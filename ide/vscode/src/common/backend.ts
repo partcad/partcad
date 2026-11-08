@@ -1667,7 +1667,7 @@ export class CliFailed extends Error {
     }
 }
 
-function runCli(
+export function runCli(
     cliPath: string | undefined,
     args: string[],
     cwd: string,
