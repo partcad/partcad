@@ -1,0 +1,16 @@
+{
+  "name": "partcad",
+  "version": "0.10.43",
+  "description": "Mechanical and robotics engineering with PartCAD: the skills, and the MCP server (pc mcp)",
+  "contextFileName": "GEMINI.md",
+  "mcpServers": {
+    "partcad": {
+      "command": "pc",
+      "args": [
+        "-p",
+        "${workspacePath}",
+        "mcp"
+      ]
+    }
+  }
+}
