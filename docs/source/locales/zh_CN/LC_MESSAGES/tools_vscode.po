@@ -276,20 +276,21 @@ msgstr ""
 
 #: ../../source/tools_vscode.rst:110
 msgid ""
-"**Draft** — a dimensioned technical drawing of a part or an assembly, "
-"made by a drawing package the way ``pc render -e`` uses one. **Drawn by**"
-" names it: ``//pub/feature/render/draftwright`` unless you choose "
+"**Draft** — a technical drawing of a part or an assembly, made by a "
+"drawing package the way ``pc render -e`` uses one; draftwright and "
+"CADCraft dimension theirs, SolidCraft does not. **Drawn by** names it: "
+"``//pub/feature/render/draftwright`` unless you choose "
 "``//pub/feature/cad/solidcraft`` or ``//pub/feature/cad/cadcraft``, or "
 "type another, and the formats are whatever it declares (PDF, SVG and DXF;"
 " PNG for SolidCraft and CADCraft, and DWG for CADCraft). The first "
 "drawing takes a few minutes while PartCAD installs the package."
 msgstr ""
-"**Draft** — 零件或装配体的带尺寸技术图纸，由某个制图包按 ``pc render -e`` 使用它的方式绘制。**Drawn by**"
-" 指出用的是哪一个：除非你选择 ``//pub/feature/cad/solidcraft`` 或 "
-"``//pub/feature/cad/cadcraft`` ，或手工输入另一个，否则就是 "
-"``//pub/feature/render/draftwright`` ，而可用格式就是它所声明的那些（PDF、SVG 和 "
-"DXF；SolidCraft 和 CADCraft 还有 PNG，CADCraft 还有 DWG）。第一张图会花几分钟，因为 PartCAD "
-"要先安装该包。"
+"**Draft** — 零件或装配体的技术图纸，由某个制图包按 ``pc render -e`` 使用它的方式绘制；draftwright 和 "
+"CADCraft 会标注尺寸，SolidCraft 不会。**Drawn by** 指出用的是哪一个：除非你选择 "
+"``//pub/feature/cad/solidcraft`` 或 ``//pub/feature/cad/cadcraft`` "
+"，或手工输入另一个，否则就是 ``//pub/feature/render/draftwright`` "
+"，而可用格式就是它所声明的那些（PDF、SVG 和 DXF；SolidCraft 和 CADCraft 还有 PNG，CADCraft 还有 "
+"DWG）。第一张图会花几分钟，因为 PartCAD 要先安装该包。"
 
 #: ../../source/tools_vscode.rst:115
 msgid ""
@@ -332,19 +333,19 @@ msgstr ""
 "针对零件或装配体：列出构成它的每一个零件、每一块原材料和每一个子装配体，附带图片、数量、尺寸、重量和材料，以及一个表示它是自制还是采购的开关。只能二选一的条目，其开关是固定的；两者都做不到的条目会被标记为"
 " **不完整** 。这些选择保存在你自己的机器上， ``pc instructions`` 也会读取它们。"
 
-#: ../../source/tools_vscode.rst:128
+#: ../../source/tools_vscode.rst:129
 msgid ""
 "**Build** — for whatever is built: the order to make it in, with the "
 "instructions for the selected step."
 msgstr "**自制** — 针对所有自制的部分：制造它们的先后顺序，以及所选步骤的说明。"
 
-#: ../../source/tools_vscode.rst:129
+#: ../../source/tools_vscode.rst:130
 msgid ""
 "**Buy** — for whatever is bought: what it can be bought from, and a quote "
 "per supplier."
 msgstr "**采购** — 针对所有采购的部分：可以从哪里买到，以及每个供应商的报价。"
 
-#: ../../source/tools_vscode.rst:130
+#: ../../source/tools_vscode.rst:131
 msgid ""
 "**Bill of Materials** — for a part or an assembly: what has to be procured "
 "to have it, as ``pc bom`` lists it. A made part is the stock it is made "
@@ -354,25 +355,25 @@ msgstr ""
 "**物料清单** — 针对零件或装配体：要得到它需要采购些什么，与 ``pc bom`` 列出的内容一致。自制零件对应的是它所用的原材料，而声明了 "
 "vendor 和 SKU 的子装配体则是整体订购的一个条目。"
 
-#: ../../source/tools_vscode.rst:133
+#: ../../source/tools_vscode.rst:134
 msgid ""
 "**Assembly** — for an assembly: the assembly instructions, as PDF or HTML, "
 "to read and save (``pc instructions``)."
 msgstr "**装配** — 针对装配体：装配说明，以 PDF 或 HTML 形式呈现，可阅读也可保存（ ``pc instructions`` ）。"
 
-#: ../../source/tools_vscode.rst:136
+#: ../../source/tools_vscode.rst:137
 msgid ""
 "Manufacturing is for a part or an assembly; for a scene, a sketch or an "
 "interface it is disabled."
 msgstr "制造组只适用于零件或装配体；对于场景、草图或接口，它处于禁用状态。"
 
-#: ../../source/tools_vscode.rst:137
+#: ../../source/tools_vscode.rst:138
 msgid ""
 "**Validation** — whether the object is what it claims to be, and does what "
 "it is supposed to:"
 msgstr "**Validation** — 对象是否就是它自称的样子，以及是否做到它应该做的事："
 
-#: ../../source/tools_vscode.rst:139
+#: ../../source/tools_vscode.rst:140
 msgid ""
 "**Test** — every check ``pc test`` runs, with how each came out on this "
 "object: passed, failed, warned, skipped, or not applicable and why. The "
@@ -387,7 +388,7 @@ msgstr ""
 " :doc:`/digital_thread/lifecycle/testing` ）。干涉会留下一个由那两个零件及它们共有部分组成的装配体，可以在 "
 "3D 中打开。它永远是第一个标签页，并且永远启用；不属于任何包的对象没有什么可以向 PartCAD 询问的，标签页会如实说明。"
 
-#: ../../source/tools_vscode.rst:144
+#: ../../source/tools_vscode.rst:145
 msgid ""
 "**Simulation** — for a part, an assembly or a scene that declares a "
 "``simulate:`` section (see :doc:`/digital_thread/lifecycle/simulation`): the"
@@ -411,7 +412,7 @@ msgstr ""
 "左边是任何东西开始运动之前，右边是运行结束时，中间有一个箭头 -- "
 "而没有视频的运行则把这两张并排显示。所有这些都取自渲染该场景时的观察位置。不拍图片的插件并不算失败：本该放图片的位置会有一行文字说明。"
 
-#: ../../source/tools_vscode.rst:154
+#: ../../source/tools_vscode.rst:155
 msgid ""
 "Whether each run held is a green or red mark before its name in the list. "
 "Above the pictures, as on the Draft tab, **Simulated by** names the plugin "
@@ -428,17 +429,17 @@ msgstr ""
 "会重新运行一次。图片下方，**Criteria**、**Before** 和 **After** 点击即可展开：分别是 ``validation:`` "
 "表达式，以及插件报告的 ``before`` 和 ``after``，而那个表达式正是在它们之上求值的。"
 
-#: ../../source/tools_vscode.rst:160
+#: ../../source/tools_vscode.rst:161
 msgid "**Process Emulation** — nothing yet; always disabled."
 msgstr "**过程模拟** — 暂无内容；始终处于禁用状态。"
 
-#: ../../source/tools_vscode.rst:162
+#: ../../source/tools_vscode.rst:163
 msgid ""
 "Validation is always enabled, for its Test tab; Simulation is disabled for "
 "anything that declares no simulation."
 msgstr "Validation 始终启用，因为它有 Test 标签页；而 Simulation 对于没有声明任何仿真的对象是禁用的。"
 
-#: ../../source/tools_vscode.rst:165
+#: ../../source/tools_vscode.rst:166
 msgid ""
 "Every group always shows all of its tabs and disables the ones that do not "
 "apply, and a group none of whose tabs apply is disabled itself, and says why"
@@ -451,7 +452,7 @@ msgstr ""
 "标签始终可用，也是在尚未选中任何对象时 Digital Thread "
 "所显示的内容。打开一个组时，会回到你上次在该组中打开的那个标签——前提是它适用于当前对象，否则就定位到第一个适用的标签。"
 
-#: ../../source/tools_vscode.rst:170
+#: ../../source/tools_vscode.rst:171
 msgid ""
 "The 3D view arrives over the viewer protocol from whichever ``partcad`` "
 "asked for the shape to be shown; the other tabs are questions put to the "
@@ -462,7 +463,7 @@ msgstr ""
 "3D 视图由请求显示该形状的那个 ``partcad`` 通过查看器协议送来；其余标签则是向 PartCAD "
 "守护进程提出的问询，在该标签第一次被查看时获取，并一直缓存到下一个对象被显示为止。不属于任何包的对象只有 3D 视图。"
 
-#: ../../source/tools_vscode.rst:174
+#: ../../source/tools_vscode.rst:175
 msgid ""
 "The 3D view and the analysis models use the graphics card where the window "
 "can (WebGL, else WebGPU). In a window that cannot -- a virtual machine, a "
@@ -475,7 +476,7 @@ msgstr ""
 " -- "
 "它们改为不借助显卡来绘制模型：采用平面着色，速度更慢，而大模型在被转动时会画成一堆方盒子。视图角落里的一条提示会说明这一点，把鼠标悬停在上面会告诉你怎样把显卡用回来。"
 
-#: ../../source/tools_vscode.rst:179
+#: ../../source/tools_vscode.rst:180
 msgid ""
 "Down the left of the 3D view is a list of **what is on screen**, with a "
 "checkbox on every line: unticking one hides that line and everything under "
@@ -484,7 +485,7 @@ msgstr ""
 "3D 视图左侧是一张 **屏幕上有什么** "
 "的列表，每一行都有一个复选框：取消勾选某一行会隐藏那一行及它下面的一切，再次勾选则会把之前显示的内容原样恢复回来。"
 
-#: ../../source/tools_vscode.rst:184
+#: ../../source/tools_vscode.rst:185
 msgid ""
 "Down the right of every tab that shows the object -- 3D, 2D and Draft, each "
 "analysis, and Simulation -- is the **view panel**, folded away until the "
@@ -495,7 +496,7 @@ msgstr ""
 "**视图面板**，它默认收起，直到那一侧顶端的按钮（编辑器自带的“side "
 "bar”图标）把它展开；一旦展开或收起，所有标签页会同时保持这个状态。从上往下："
 
-#: ../../source/tools_vscode.rst:188
+#: ../../source/tools_vscode.rst:189
 msgid ""
 "an **orientation gizmo**, the object's X, Y and Z as they lie from where it "
 "is looked at. Drag it to turn the view, or click an axis to look along it; "
@@ -504,7 +505,7 @@ msgstr ""
 "一个 **方位小控件**，显示从当前观察位置看去对象的 X、Y、Z "
 "轴的朝向。拖动它可以转动视图，点击某个轴可以沿该轴观察；当这个小控件获得焦点时，方向键可以让视图一步一步地转动；"
 
-#: ../../source/tools_vscode.rst:190
+#: ../../source/tools_vscode.rst:191
 msgid ""
 "a button per axis, **X**, **-X**, **Y**, **-Y**, **Z** and **-Z**, each "
 "looking along that axis from that end. They are the views ``pc render "
@@ -516,7 +517,7 @@ msgstr ""
 "render --view`` 所指名的那些视图 -- X 是 ``right`` ，-Y 是 ``front`` ，Z 是 ``top`` 且 +Y "
 "朝上 -- 所以点过其中之一后，2D 标签页上的图就是那条命令画出来的图；"
 
-#: ../../source/tools_vscode.rst:193
+#: ../../source/tools_vscode.rst:194
 msgid ""
 "a **section** slider per axis, each with two ends, which start at the two "
 "faces of the object's bounding box: moving an end inwards cuts that much off"
@@ -530,7 +531,7 @@ msgstr ""
 "PartCAD 在精确几何上完成，发生在绘制之前 -- 3D 视图会以剖切后的样子重新显示，而 2D 和 Draft 标签页画的也是剖切后的对象 -- "
 "所以它是实体的剖面，而不是对图片的裁剪。3D、2D 和 Draft 标签页共用同一个剖切，并在该对象停留在屏幕上期间一直保留；"
 
-#: ../../source/tools_vscode.rst:198
+#: ../../source/tools_vscode.rst:199
 msgid ""
 "the **viewpoint**: where the view is looked at from (**Origin**), which way "
 "is up (**Up**) and, in a 3D view, the point it looks at (**Target**), in "
@@ -546,13 +547,13 @@ msgstr ""
 "上；也可以手工输入或粘贴进去 -- ``1, 2, 3``、``[1, 2, 3]`` 和 ``1 2 3`` 都能识别。**Reset** "
 "会回到该标签页最初的视图；"
 
-#: ../../source/tools_vscode.rst:203
+#: ../../source/tools_vscode.rst:204
 msgid ""
 "**Animate** and **Opacity**, which turn the 3D view's model on its own and "
 "make it see-through."
 msgstr "**Animate** 和 **Opacity**，前者让 3D 视图中的模型自行转动，后者让它变成半透明。"
 
-#: ../../source/tools_vscode.rst:205
+#: ../../source/tools_vscode.rst:206
 msgid ""
 "What does not apply on a tab is disabled, and says why: a drawing package "
 "lays its views out itself, an analysis's result is the solver's mesh rather "
@@ -563,31 +564,31 @@ msgstr ""
 "在某个标签页上不适用的功能会被禁用，并说明原因：制图包自己安排它的各个视图、分析结果是求解器的网格而不是 PartCAD "
 "所剖切的几何，而一张图片是不会转动的。在 Simulation 标签页上，视角就是插件拍照所用的位置，所以选择一个视角会重新运行仿真，并从那里拍照。"
 
-#: ../../source/tools_vscode.rst:210
+#: ../../source/tools_vscode.rst:211
 msgid ""
 "The list is the object itself. Every object PartCAD can show is a tree, and "
 "the pane is that tree:"
 msgstr "这份清单就是对象本身。PartCAD 能够显示的每一个对象都是一棵树，而这个面板就是那棵树："
 
-#: ../../source/tools_vscode.rst:212
+#: ../../source/tools_vscode.rst:213
 msgid "a **part** or a **sketch** is one line — itself;"
 msgstr "一个 **零件** 或一个 **草图** 只有一行——它自己；"
 
-#: ../../source/tools_vscode.rst:213
+#: ../../source/tools_vscode.rst:214
 msgid ""
 "an **assembly** or a **scene** is a line per thing it holds, named as the "
 "``.assy`` file names it, as deeply as the file nests them;"
 msgstr ""
 "一个 **装配体** 或一个 **场景** ，它所包含的每一样东西各占一行，名称取自 ``.assy`` 文件中的命名，嵌套层级也与该文件中的一致；"
 
-#: ../../source/tools_vscode.rst:215
+#: ../../source/tools_vscode.rst:216
 msgid ""
 "an **interface** is a line per port it is drawn with, with a line per "
 "interface it inherits holding the whole of that one (see :doc:`/assy`)."
 msgstr ""
 "**接口** 对应的是它所绘制的每个端口各一行，再加上它所继承的每个接口各一行，其中整条包含那个接口的全部内容（参见 :doc:`/assy` ）。"
 
-#: ../../source/tools_vscode.rst:218
+#: ../../source/tools_vscode.rst:219
 msgid ""
 "Under each of those lines is what that object says about connections: a line"
 " per **interface** instance with the ports it is made of underneath it, and "
@@ -603,7 +604,7 @@ msgstr ""
 "画在投影上的那些坐标系相同（参见 :doc:`/cli` ）。装配体自己的端口就是它所声明的端口以及它的 ``map:`` "
 "对外暴露的端口，所以它们列在装配体自己那一行上，而不是列在它内部的东西上。"
 
-#: ../../source/tools_vscode.rst:224
+#: ../../source/tools_vscode.rst:225
 msgid ""
 "A port that is drawn with a sketch — the circle of a hole, the profile of a "
 "rail — shows that too, in the blue of the ``+Z`` line of its own frame: the "
@@ -617,7 +618,7 @@ msgstr ""
 "轴的那种蓝色：它表示连接所跨越的那个形状，正是它让一个开口一看就是开口。草图是半透明的，因此它所覆盖的开口依然能被看成开口；而 **不透明度** "
 "滑块不会影响它——那个滑块针对的是形状本身，而不是画在形状之上的东西。草图是端口的一部分，所以端口的复选框会同时绘制或隐藏两者。"
 
-#: ../../source/tools_vscode.rst:230
+#: ../../source/tools_vscode.rst:231
 msgid ""
 "The ``<ports>`` and ``<interfaces>`` lines start folded up — for an assembly"
 " they run to hundreds of rows, and unfolded they bury the hierarchy they "
@@ -632,7 +633,7 @@ msgstr ""
 "每个零件也一样是折叠的，因为这两行就是零件下面的全部内容。它们用斜体书写，这样当它们与装配体的各个零件并列出现时，不会被读成又多了两个零件。把鼠标指向某个零件或子装配体会让它在"
 " 3D 视图中 **闪动**，这就是在不移动相机的情况下分辨某一行对应屏幕上哪个形状的办法。"
 
-#: ../../source/tools_vscode.rst:236
+#: ../../source/tools_vscode.rst:237
 msgid ""
 "The 3D view, and the model of an FEA or CFD result, can also be navigated "
 "with a `3Dconnexion <https://3dconnexion.com/>`_ **SpaceMouse**: the cap "
@@ -660,7 +661,7 @@ msgstr ""
 "``partcad.spaceMouse.sensitivity`` 设置速度， ``partcad.spaceMouse.invert`` "
 "反转个别坐标轴， ``partcad.spaceMouse.enabled`` 则可以把它关掉。"
 
-#: ../../source/tools_vscode.rst:247
+#: ../../source/tools_vscode.rst:248
 msgid ""
 "What the Digital Thread is showing can be asked of it from outside: ``pc ide"
 " state`` (see :doc:`/cli`) reports the tab and sub-tab on screen, the filter"
@@ -673,7 +674,7 @@ msgstr ""
 "）会报告屏幕上的标签页和子标签页、每个子标签页的过滤条件和选中项，以及当前屏幕上那一个的截图 -- 连同 Explorer 的选中项和 "
 "Inspector 的参数。在你旁边工作的 AI 智能体正是读取这些来看到你所看到的东西。"
 
-#: ../../source/tools_vscode.rst:252
+#: ../../source/tools_vscode.rst:253
 msgid ""
 "An object's own ports start out drawn. The ports of everything inside it do "
 "not: an assembly of forty parts has a frame at every hole of every one of "
@@ -683,7 +684,7 @@ msgid ""
 msgstr ""
 "对象自身的端口默认是画出来的，它内部各个对象的端口则不是：一个由四十个零件组成的装配体，每个零件的每个孔上都有一个坐标系，全部一起画出来等于什么也看不见。某一行的勾选标记是灰色而不是实心的，说明它本身在显示，但它下面有东西被隐藏了——折叠起来的行就是这样告诉你的。"
 
-#: ../../source/tools_vscode.rst:257
+#: ../../source/tools_vscode.rst:258
 msgid ""
 "The analysis tabs are the exception to \"questions\": looking at one *runs* "
 "the analysis. Each is enabled for a part that declares scenarios of that "
@@ -711,11 +712,11 @@ msgstr ""
 " 会重新运行一次。模型按实现方所选的格式来绘制：3D 结果可以转动和缩放，2D "
 "结果则像一张图片那样平移和缩放。任何发现都列在它下面；而一个没有任何可报告内容的场景会占满整个面板。"
 
-#: ../../source/tools_vscode.rst:272
+#: ../../source/tools_vscode.rst:273
 msgid "Terminal"
 msgstr "终端"
 
-#: ../../source/tools_vscode.rst:274
+#: ../../source/tools_vscode.rst:275
 msgid ""
 "What PartCAD is busy with -- its log and the progress of a long operation --"
 " appears in the ``PartCAD`` terminal. It opens the first time there is "
@@ -728,7 +729,7 @@ msgstr ""
 "``Shell`` 的 shell 右侧打开：这是一个运行你的默认 shell 的终端，其 ``PATH`` 中带有 PartCAD "
 "命令行工具，可以在其中启动编码代理，与 PartCAD 正在做的事情并排进行。"
 
-#: ../../source/tools_vscode.rst:279
+#: ../../source/tools_vscode.rst:280
 msgid ""
 "Close it whenever you like. It stays closed until you run **PartCAD: Show "
 "Terminal** or pick **PartCAD** from the terminal panel's **+** menu, and "
@@ -743,11 +744,11 @@ msgstr ""
 "，新的输出就会改为重新打开它；设置 ``partcad.popupTerminal`` ，则每出现一行新输出都会把它提到前台。如果 PartCAD "
 "在该窗口中停止工作——没有 PartCAD 服务，或者服务无法启动、不断停止——它会自行打开并说明原因；如果它原先是关闭的，还会弹出提示。"
 
-#: ../../source/tools_vscode.rst:288
+#: ../../source/tools_vscode.rst:289
 msgid "Edit"
 msgstr "编辑"
 
-#: ../../source/tools_vscode.rst:290
+#: ../../source/tools_vscode.rst:291
 msgid ""
 "PartCAD is Code-CAD: every object is a file, and the file is the thing to "
 "change. So the Explorer does more than list objects -- it puts you in the "
@@ -757,22 +758,22 @@ msgstr ""
 "PartCAD 是 Code-CAD：每一个对象都是一个文件，而要改的就是那个文件。所以 Explorer 做的不止是列出对象 -- "
 "它会把你带到正确的文件里，而建模的循环就在左边的编辑器和右边的 ``Digital Thread`` 之间进行。"
 
-#: ../../source/tools_vscode.rst:295
+#: ../../source/tools_vscode.rst:296
 msgid ""
 "**Edit**, on an object in the Explorer, opens the file that object *is*:"
 msgstr "在 Explorer 中对某个对象使用 **Edit**，会打开那个对象所 *就是* 的那个文件："
 
-#: ../../source/tools_vscode.rst:297
+#: ../../source/tools_vscode.rst:298
 msgid ""
 "a **part** written as a script -- CadQuery, build123d, chili3d or OpenSCAD "
 "-- opens that script;"
 msgstr "写成脚本的 **零件** -- CadQuery、build123d、chili3d 或 OpenSCAD -- 会打开那个脚本；"
 
-#: ../../source/tools_vscode.rst:299
+#: ../../source/tools_vscode.rst:300
 msgid "an **assembly** of type ``assy`` or ``urdf`` opens that file;"
 msgstr "类型为 ``assy`` 或 ``urdf`` 的 **装配体** 会打开那个文件；"
 
-#: ../../source/tools_vscode.rst:300
+#: ../../source/tools_vscode.rst:301
 msgid ""
 "a **scene** of type ``assy``, or one that is an engine's own world or model "
 "(``sim-gazebo:world``, ``sim-mujoco:mjcf``), opens that file;"
@@ -780,7 +781,7 @@ msgstr ""
 "类型为 ``assy`` 的 **场景**，或者本身就是某个引擎自有世界或模型的场景（ ``sim-gazebo:world``、``sim-"
 "mujoco:mjcf`` ），会打开那个文件；"
 
-#: ../../source/tools_vscode.rst:302
+#: ../../source/tools_vscode.rst:303
 msgid ""
 "a **package** in the tree opens its ``partcad.yaml``, and the button at the "
 "top of the Explorer, **Top level config**, opens the workspace's own."
@@ -788,7 +789,7 @@ msgstr ""
 "树中的 **包** 会打开它的 ``partcad.yaml`` ，而 Explorer 顶端的按钮 **Top level config** "
 "会打开工作区自己的那一个。"
 
-#: ../../source/tools_vscode.rst:305
+#: ../../source/tools_vscode.rst:306
 msgid ""
 "An object with no source of its own -- an ``alias``, an ``enrich``, a part "
 "read from a STEP or an STL file -- does not get the entry. What *declares* "
@@ -802,7 +803,7 @@ msgstr ""
 "读入的草图确实有自己的文件，但目前也同样不提供这个菜单项；可以从编辑器自带的 Explorer 打开它，或者用下面的 **Open in > "
 "CADCraft** 把它交给某个制图应用程序。"
 
-#: ../../source/tools_vscode.rst:312
+#: ../../source/tools_vscode.rst:313
 msgid ""
 "``partcad.yaml`` and ``.assy`` are languages of their own here, with their "
 "own syntax highlighting and their own icon, which is why an ASSY file does "
@@ -811,7 +812,7 @@ msgstr ""
 "``partcad.yaml`` 和 ``.assy`` 在这里是各自独立的语言，有自己的语法高亮和自己的图标，这也是 ASSY 文件不被当作普通 "
 "YAML 来读的原因。"
 
-#: ../../source/tools_vscode.rst:316
+#: ../../source/tools_vscode.rst:317
 msgid ""
 "**What a save costs is only what changed.** The PartCAD daemon keeps a warm "
 "context between commands, and at every request it stats the ``partcad.yaml``"
@@ -834,7 +835,7 @@ msgstr ""
 "连这一步都不需要：构建出来的对象是按它所由之构建的那些文件的摘要来缓存的，所以改过的脚本就是一个不同的问题，答案也不同，而由那个零件构建出来的一切 --"
 " 放置它的每一个装配体、它的物料清单、它的各项检查 -- 都会被重新提问，而包的其余部分则从缓存读回（参见 :ref:`caching` ）。"
 
-#: ../../source/tools_vscode.rst:329
+#: ../../source/tools_vscode.rst:330
 msgid ""
 "What a save does **not** do is redraw the panel on its own. Showing the "
 "object again is the other half of the loop: **Display** in the Explorer, or "
@@ -847,11 +848,11 @@ msgstr ""
 " ``PartCAD`` 终端里敲 ``pc ide view`` 。**Reload the package** 和 **Restart "
 "PartCAD** 的用处在于 stat 看不到的东西 -- 手工抓取的依赖、位于请求所指名各包之外的文件 -- 而不是用于日常编辑。"
 
-#: ../../source/tools_vscode.rst:336
+#: ../../source/tools_vscode.rst:337
 msgid "Two things help while you type, and neither waits for a build:"
 msgstr "有两样东西在你打字时提供帮助，而且都不必等待构建："
 
-#: ../../source/tools_vscode.rst:338
+#: ../../source/tools_vscode.rst:339
 msgid ""
 "**Linting.** A ``partcad.yaml`` or an ASSY file is checked *as it renders* "
 "-- the templates expanded, the schema applied, the names resolved -- on "
@@ -863,7 +864,7 @@ msgstr ""
 "schema、解析名称 -- 每敲一个键都检查，每次保存再检查一次，而有问题的地方会在它被写下的位置画上下划线。这与 ``pc lint`` "
 "运行的是同一项检查，所以编辑器和 CI 不可能给出不一致的结果。"
 
-#: ../../source/tools_vscode.rst:343
+#: ../../source/tools_vscode.rst:344
 msgid ""
 "**Completion from the selection.** Whatever is selected in the Explorer can "
 "be written into the file you are editing. In an ASSY file or a "
@@ -882,17 +883,17 @@ msgstr ""
 "``pc.get_part_cadquery`` 或 ``pc.get_part_build123d`` "
 "调用，使用同样的包、名称和参数。在树里找到那个对象，然后让补全把它拼出来。参见 :doc:`教程 </tutorial>` 。"
 
-#: ../../source/tools_vscode.rst:353
+#: ../../source/tools_vscode.rst:354
 msgid ""
 "For a change that is easier made by drawing than by typing, the next section"
 " is the way out of the editor and back."
 msgstr "对于那些画出来比敲出来更省事的改动，下一节讲的就是离开编辑器再回来的路。"
 
-#: ../../source/tools_vscode.rst:359
+#: ../../source/tools_vscode.rst:360
 msgid "Open"
 msgstr "打开"
 
-#: ../../source/tools_vscode.rst:361
+#: ../../source/tools_vscode.rst:362
 msgid ""
 "**Open in >**, on an object in the Explorer, opens the object's own source "
 "file in the application that made it -- a design application that draws, "
@@ -905,25 +906,25 @@ msgstr ""
 "也就是在一个不画图的编辑器旁边，摆上一个会画图的设计应用程序。它就是一条命令，``pc ide open`` ，**在你的机器上** "
 "运行：它完全不会去碰 PartCAD 守护进程（守护进程可能根本在别的地方），而且也不存在用于打开窗口的 RPC 方法。"
 
-#: ../../source/tools_vscode.rst:367
+#: ../../source/tools_vscode.rst:368
 msgid "Seven applications, each offered for the objects it can actually open:"
 msgstr "共七个应用程序，每一个只在它确实打得开的对象上提供："
 
-#: ../../source/tools_vscode.rst:369
+#: ../../source/tools_vscode.rst:370
 msgid "**FreeCAD**"
 msgstr "**FreeCAD**"
 
-#: ../../source/tools_vscode.rst:370
+#: ../../source/tools_vscode.rst:371
 msgid ""
 "A part or an assembly. A ``.FCStd`` document is opened as it is, and "
 "anything else is converted to STEP on the way."
 msgstr "零件或装配体。``.FCStd`` 文档原样打开，其他任何东西都会在交付途中被转换成 STEP。"
 
-#: ../../source/tools_vscode.rst:373
+#: ../../source/tools_vscode.rst:374
 msgid "**Blender**"
 msgstr "**Blender**"
 
-#: ../../source/tools_vscode.rst:374
+#: ../../source/tools_vscode.rst:375
 msgid ""
 "A part or an assembly. Blender reads meshes and nothing else, so an STL, an "
 "OBJ or a glTF goes as it is and everything else -- a STEP file, a CadQuery "
@@ -932,11 +933,11 @@ msgstr ""
 "零件或装配体。Blender 只读网格，别的都不读，所以 STL、OBJ 或 glTF 原样交过去，而其他一切 -- STEP 文件、CadQuery "
 "脚本 -- 都先被转换成 STL。"
 
-#: ../../source/tools_vscode.rst:378
+#: ../../source/tools_vscode.rst:379
 msgid "**SolidCraft**"
 msgstr "**SolidCraft**"
 
-#: ../../source/tools_vscode.rst:379
+#: ../../source/tools_vscode.rst:380
 msgid ""
 "A part or an assembly, in a workspace that imports `partcad-solidcraft "
 "<https://github.com/partcad/partcad-solidcraft>`_, which is what declares "
@@ -947,11 +948,11 @@ msgstr ""
 "solidcraft>`_ ，正是它声明了这个应用程序。SolidCraft 设计原样打开，并带着它的历史记录；STEP、IGES "
 "和网格也原样打开；其他任何东西都被转换成 STEP。"
 
-#: ../../source/tools_vscode.rst:384
+#: ../../source/tools_vscode.rst:385
 msgid "**CADCraft**"
 msgstr "**CADCraft**"
 
-#: ../../source/tools_vscode.rst:385
+#: ../../source/tools_vscode.rst:386
 msgid ""
 "A drawing: any sketch PartCAD reads from a file, and a part or an assembly "
 "read from a DWG or a DXF -- in a workspace that imports `partcad-cadcraft "
@@ -963,11 +964,11 @@ msgstr ""
 " <https://github.com/partcad/partcad-cadcraft>`_ 。DXF 或 DWG 原样打开；SVG 草图，或者写成"
 " CadQuery 或 build123d 脚本的草图，会先被画成 DXF。"
 
-#: ../../source/tools_vscode.rst:391
+#: ../../source/tools_vscode.rst:392
 msgid "**Gazebo**"
 msgstr "**Gazebo**"
 
-#: ../../source/tools_vscode.rst:392
+#: ../../source/tools_vscode.rst:393
 msgid ""
 "A scene that *is* a Gazebo world -- one of type ``sim-gazebo:world``, which "
 "is also what ``pc export -S -t sim-gazebo:world`` writes out of any scene. "
@@ -981,11 +982,11 @@ msgstr ""
 " <sim-in-the-ui>` 交给引擎的那个世界，在引擎自己的窗口里打开。由 `partcad-sim-gazebo "
 "<https://github.com/partcad/partcad-sim-gazebo>`_ 声明。"
 
-#: ../../source/tools_vscode.rst:399
+#: ../../source/tools_vscode.rst:400
 msgid "**MuJoCo**"
 msgstr "**MuJoCo**"
 
-#: ../../source/tools_vscode.rst:400
+#: ../../source/tools_vscode.rst:401
 msgid ""
 "A scene that *is* an MJCF model -- ``sim-mujoco:mjcf``, which ``pc export -S"
 " -t sim-mujoco:mjcf`` writes out of any scene. MuJoCo reads MJCF and no "
@@ -998,17 +999,17 @@ msgstr ""
 "MJCF，不读任何其他模型格式，而且没有任何东西会在交付途中把一个世界转换成它。由 `partcad-sim-mujoco "
 "<https://github.com/partcad/partcad-sim-mujoco>`_ 声明。"
 
-#: ../../source/tools_vscode.rst:406
+#: ../../source/tools_vscode.rst:407
 msgid "**KiCad**"
 msgstr "**KiCad**"
 
-#: ../../source/tools_vscode.rst:407
+#: ../../source/tools_vscode.rst:408
 msgid ""
 "A part of type ``kicad``. What opens is the board beside the STEP file the "
 "part is, because that is the file KiCad has anything to say about."
 msgstr "类型为 ``kicad`` 的零件。打开的是该零件所对应 STEP 文件旁边的那块电路板，因为那才是 KiCad 有话可说的文件。"
 
-#: ../../source/tools_vscode.rst:410
+#: ../../source/tools_vscode.rst:411
 msgid ""
 "SolidCraft, CADCraft, Gazebo and MuJoCo are not PartCAD's own: each one's "
 "``open:`` entry is declared by the plugin package for it (see "
@@ -1022,7 +1023,7 @@ msgstr ""
 "只有在导入了那个包的工作区里才找得到它。菜单项无论如何都在，而在没有导入该包的情况下点选它，会显示 ``pc ide open`` "
 "确实知道的那些应用程序，而不是去猜。"
 
-#: ../../source/tools_vscode.rst:417
+#: ../../source/tools_vscode.rst:418
 msgid ""
 "An application installed here is started here. Where there is none and "
 "``partcad.open.useDocker`` is on -- it is, by default -- PartCAD runs it in "
@@ -1045,7 +1046,7 @@ msgstr ""
 "PartCAD 启动的其他每一个容器那样清理这些容器；而既没有该应用程序也没有 Docker "
 "的机器会被明确告知，而不是留下一个点了却默默什么都不做的菜单项。"
 
-#: ../../source/tools_vscode.rst:429
+#: ../../source/tools_vscode.rst:430
 msgid ""
 "**While it is open, the editor waits.** A banner fills the editor saying "
 "what is being edited and where, and every PartCAD command is paused, so that"
@@ -1061,11 +1062,11 @@ msgstr ""
 "为了打开而不得不做过转换的，会再转换回它自己的格式；而无法转换回去的（比如由脚本生成的图纸），则保存在该文件旁边。此后 PartCAD "
 "手上拿到的是一个变动过的文件，这与在编辑器里敲出来的改动是同一回事。"
 
-#: ../../source/tools_vscode.rst:439
+#: ../../source/tools_vscode.rst:440
 msgid "Export"
 msgstr "导出"
 
-#: ../../source/tools_vscode.rst:441
+#: ../../source/tools_vscode.rst:442
 msgid ""
 "Objects can be exported directly from the extension to any of the following "
 "formats: **SVG**, **PNG**, **JPEG**, **STEP**, **STL**, **3MF**, "

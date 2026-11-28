@@ -695,6 +695,24 @@ msgstr ""
 "nicht importiert, hat kein solches Paket; ``pc init`` fügt diesen Import "
 "hinzu, und ``examples/feature_render_custom`` zeigt ihn ausgeschrieben."
 
+#: ../../source/troubleshooting.rst:313
+msgid "The **Draft** tab says a package does not draw anything"
+msgstr "Der Tab **Draft** meldet, dass ein Paket nichts zeichnet"
+
+#: ../../source/troubleshooting.rst:315
+msgid ""
+"The workspace reads the package from an index older than the one that "
+"pins its drawing version: ``//pub/feature/cad/solidcraft`` and "
+"``//pub/feature/cad/cadcraft`` draw from the index that pins their "
+"versions with a ``render:`` section on. ``pc update`` moves ``pub`` to "
+"the index's newest; until then, draftwright still draws."
+msgstr ""
+"Der Workspace liest das Paket aus einem Index, der älter ist als der, der"
+" seine zeichnende Version festlegt: ``//pub/feature/cad/solidcraft`` und "
+"``//pub/feature/cad/cadcraft`` zeichnen ab dem Index, der ihre Versionen "
+"mit einem ``render:``-Abschnitt festlegt. ``pc update`` bringt ``pub`` "
+"auf den neuesten Index; bis dahin zeichnet draftwright weiterhin."
+
 #~ msgid ""
 #~ "Install Conda environment into the current working directory (main menu: "
 #~ "View -> Command palette -> Python: Create environment...)"

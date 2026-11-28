@@ -309,3 +309,11 @@ The **Draft** tab says a package is not found
    from the public PartCAD index. A workspace that does not import ``pub`` has
    no such package; ``pc init`` adds that import, and
    ``examples/feature_render_custom`` shows it written out.
+
+The **Draft** tab says a package does not draw anything
+
+ - The workspace reads the package from an index older than the one that pins
+   its drawing version: ``//pub/feature/cad/solidcraft`` and
+   ``//pub/feature/cad/cadcraft`` draw from the index that pins their versions
+   with a ``render:`` section on. ``pc update`` moves ``pub`` to the index's
+   newest; until then, draftwright still draws.
