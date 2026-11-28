@@ -16,7 +16,8 @@ configuration. Fix those; do not report them.
 
 ## 2. Find it
 
-With `pc mcp`: `known_issues`, with the `signature` and the error. In a shell:
+With `pc mcp`: `known_issues`, with the `signature`, or the error and its
+traceback. In a shell:
 
 ```sh
 pc --no-ansi system issue search --error "<message>" --traceback <file holding it>
@@ -36,6 +37,7 @@ Each one found has:
   this issue — and nothing else.
 
 Every other comment is withheld; do not fetch it some other way.
+`comments_complete: false` means an issue has more comments than were read.
 
 `policy` is the user's `agentIssues`: `auto`, act without asking; `ask`, ask
 the user before upvoting or filing. `off` refuses the search.
@@ -66,7 +68,8 @@ the user before upvoting or filing. `off` refuses the search.
 3. File it: the `file` command, or a GitHub tool of your own. Without access to
    GitHub, give the user the `url` and the `body`, which the `url` leaves out
    when it would be too long.
-4. Record it: `record_issue`, or `pc system issue record <signature> <number>`.
+4. Record it once it has a number (when the user files it, once they give you
+   the number): `record_issue`, or `pc system issue record <signature> <number>`.
 
 ## 6. Then
 

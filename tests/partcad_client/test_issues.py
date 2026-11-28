@@ -447,6 +447,7 @@ def test_every_page_of_comments_and_reactions_is_read(monkeypatch):
     [issue] = issues.search("pc-sig:000000000000")["issues"]
     assert [c["author"] for c in issue["guidance"]["comments"]] == ["clairbee"]
     assert issue["other_comments"]["count"] == 100
+    assert issue["comments_complete"] is True
     # Every page read, the user in none of them, and more beyond: not known.
     assert issue["upvoted_by_you"] is None
 
@@ -484,3 +485,13 @@ def test_reactions_that_cannot_all_be_read_leave_the_upvote_unknown(monkeypatch)
     monkeypatch.setattr(issues, "_token", lambda: "t")
     monkeypatch.setattr(issues, "_get", answer)
     assert issues.search("pc-sig:000000000000")["issues"][0]["upvoted_by_you"] is None
+
+
+def test_comments_beyond_the_pages_read_are_said_to_be_missing(monkeypatch):
+    def answer(path, params=None, token=None):
+        if path.startswith("search/"):
+            return {"items": [an_issue()]}
+        return [comment(2, "x", "a")] * issues.PAGE
+
+    monkeypatch.setattr(issues, "_get", answer)
+    assert issues.search("pc-sig:000000000000")["issues"][0]["comments_complete"] is False

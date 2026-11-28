@@ -255,7 +255,8 @@ def _comments(repo: str, number: int, token: Optional[str]) -> tuple:
     maintainers = trusted()
     notes = config()["notes"]
     guidance, others = [], 0
-    for comment in _all("repos/%s/issues/%d/comments" % (repo, number), {}, token)[0]:
+    comments, complete = _all("repos/%s/issues/%d/comments" % (repo, number), {}, token)
+    for comment in comments:
         author = (comment.get("user") or {}).get("id")
         if author in maintainers:
             guidance.append(
@@ -268,7 +269,7 @@ def _comments(repo: str, number: int, token: Optional[str]) -> tuple:
             )
         else:
             others += 1
-    return {"trust": notes["trusted"], "comments": guidance}, others
+    return {"trust": notes["trusted"], "comments": guidance}, others, complete
 
 
 def _upvoted(repo: str, number: int, token: Optional[str], login: Optional[str]) -> Optional[bool]:
@@ -286,7 +287,7 @@ def _upvoted(repo: str, number: int, token: Optional[str], login: Optional[str])
 def _issue(repo: str, item: dict, token: Optional[str], login: Optional[str]) -> dict:
     notes = config()["notes"]
     number = item["number"]
-    guidance, others = _comments(repo, number, token) if item.get("comments") else ({}, 0)
+    guidance, others, complete = _comments(repo, number, token) if item.get("comments") else ({}, 0, True)
     found = {
         "number": number,
         "url": item.get("html_url"),
@@ -302,6 +303,7 @@ def _issue(repo: str, item: dict, token: Optional[str], login: Optional[str]) ->
             "description": untrusted_text(item.get("body"), BODY_LIMIT),
         },
         "other_comments": {"count": others, "trust": notes["withheld"]},
+        "comments_complete": complete,
     }
     if guidance:
         found["guidance"] = guidance

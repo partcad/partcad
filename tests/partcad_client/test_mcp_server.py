@@ -1366,6 +1366,11 @@ def test_known_issues_is_the_search_and_a_refusal_is_a_result(tmp_path, monkeypa
 
     call(server, "known_issues", {"error": "KeyError: 'w'"})
     assert asked[-1] == (mcp_server.issues.signature("KeyError: 'w'"), "KeyError: 'w'", str(tmp_path))
+    # The same signature the shell's 'pc system issue search' works out from the same error and traceback.
+    call(server, "known_issues", {"error": "'width'", "traceback": _TRACEBACK})
+    assert asked[-1] == (mcp_server.issues.signature("'width'", _TRACEBACK), "'width'", str(tmp_path))
+    call(server, "known_issues", {"traceback": _TRACEBACK})
+    assert asked[-1] == (mcp_server.issues.signature(None, _TRACEBACK), "KeyError: 'width'", str(tmp_path))
 
     monkeypatch.setattr(mcp_server.issues, "search", unavailable)
     result = call(server, "known_issues", {"error": "x"})
