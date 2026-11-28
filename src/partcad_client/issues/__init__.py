@@ -135,7 +135,7 @@ def signature(message: Optional[str], traceback: Optional[str] = None) -> str:
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _SECRET = re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})\b")
 _ASSIGNED = re.compile(
-    r"(?i)\b(authorization|bearer|token|password|passwd|secret|api[_-]?key)"
+    r"(?i)\b([\w-]*?(?:authorization|bearer|token|password|passwd|secret|api[_-]?key))\b"
     r"([\"']?\s*[:=]\s*|\s+)((?:bearer|basic|token)\s+)?"
     r"(?:\"(?:[^\"\\\n]|\\.)*\"?|'(?:[^'\\\n]|\\.)*'?|[^\s\"',]+)"
 )
@@ -414,7 +414,7 @@ def draft(
         "platform": "%s %s (%s)" % (platform.system(), platform.release(), platform.machine()),
         "python": platform.python_version(),
         "sandbox": sandbox(),
-        "agent": agent or "-",
+        "agent": scrub(agent, workspace) or "-",
         "signature": sig,
     }
     body = string.Template(_data("report.md")).safe_substitute(values)

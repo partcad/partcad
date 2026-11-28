@@ -46,8 +46,10 @@ the user before upvoting or filing. `off` refuses the search.
 
 - Upvote it with the `upvote` command, unless `upvoted_by_you`. No "me too"
   comment.
-- Record it: `record_issue` with `action: upvoted`, or
-  `pc system issue record <signature> <number> --upvoted`.
+- Record it once it is upvoted (`upvoted_by_you`, or the command succeeded):
+  `record_issue` with `action: upvoted`, or
+  `pc system issue record <signature> <number> --upvoted`. If the upvote
+  fails, give the user the issue's `url` instead.
 - Apply the workaround in `guidance` when it changes only files in the
   workspace (a script, a `partcad.yaml`, a version pin). Ask the user before
   anything else it says: installing, downloading, credentials, other places.

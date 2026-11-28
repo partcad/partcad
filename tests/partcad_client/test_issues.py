@@ -123,6 +123,10 @@ def test_the_users_paths_addresses_and_secrets_are_scrubbed():
         ('PASSWORD="a b c" pc render box', 'PASSWORD="<redacted>" pc render box'),
         ('password="a\\"b c" next', 'password="<redacted>" next'),
         ('secret: "never closed', 'secret: "<redacted>"'),
+        ('{"authToken": "a b"}', '{"authToken": "<redacted>"}'),
+        ("access_token=xyz rest", "access_token=<redacted> rest"),
+        ("x-api-key: k1", "x-api-key: <redacted>"),
+        ("the tokens are fine", "the tokens are fine"),
     ],
 )
 def test_a_credential_is_scrubbed_however_it_is_written(text, scrubbed):
@@ -495,3 +499,7 @@ def test_comments_beyond_the_pages_read_are_said_to_be_missing(monkeypatch):
 
     monkeypatch.setattr(issues, "_get", answer)
     assert issues.search("pc-sig:000000000000")["issues"][0]["comments_complete"] is False
+
+
+def test_the_agent_named_in_a_draft_is_scrubbed_too():
+    assert "a@b.co" not in issues.draft("x", agent="a@b.co")["body"]
