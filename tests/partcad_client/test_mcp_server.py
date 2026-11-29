@@ -24,6 +24,7 @@ from partcad_client.client import DaemonError
 from partcad_client.mcp_server import Bridge, PathScope
 from partcad_client.mcp_server import server as mcp_server
 from partcad_client.mcp_server.server import build_server
+from partcad_utils import app_image
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
 
@@ -1352,6 +1353,91 @@ def test_an_error_the_package_caused_is_not_partcads_defect(tmp_path):
 
     _, server = serve(tmp_path, {"bom": refusing})
     assert "partcad_defect" not in body(call(server, "bom", {"object": "nope"}))
+
+
+# --- A workspace mounted read-only ---------------------------------------------
+
+_EROFS = "[Errno 30] Read-only file system: '/workspace/partcad.yaml'"
+
+
+@pytest.fixture
+def outside_the_image(monkeypatch):
+    monkeypatch.delenv(app_image.MANAGED_BY_ENV, raising=False)
+
+
+def test_a_write_a_read_only_mount_refused_is_said_so_and_not_called_partcads_defect(tmp_path, outside_the_image):
+    """The daemon passes the OSError on as an exception it did not expect: the shape of a defect, in the mount."""
+
+    def refused(params, emit):
+        raise DaemonError({"code": -32603, "message": _EROFS, "data": {"traceback": "OSError: " + _EROFS}})
+
+    _, server = serve(tmp_path, {"bom": refused})
+    reply = body(call(server, "bom", {"object": "box"}))
+    assert reply["ok"] is False and reply["error"] == _EROFS
+    assert "partcad_defect" not in reply
+    assert "not a defect" in reply["read_only"] and "tell the user" in reply["read_only"]
+    assert "MCP_GATEWAY" not in reply["read_only"], "nothing says this is Docker's gateway"
+
+
+def test_a_read_only_mount_an_error_line_reports_is_said_so(tmp_path, outside_the_image):
+    """A wrapper's write fails in the sandbox, and reaches the agent as an error line rather than an exception."""
+
+    def refused(params, emit):
+        emit("log", log(40, "Export of //pkg:box failed: " + _EROFS))
+        return None
+
+    _, server = serve(tmp_path, {"qual.run": refused})
+    assert "read_only" in body(call(server, "qual_test", {"object": "box"}))
+
+
+def test_in_the_image_the_advice_names_what_docker_mounted_it_read_only(tmp_path, monkeypatch):
+    monkeypatch.setenv(app_image.MANAGED_BY_ENV, app_image.MANAGED_BY_IMAGE)
+
+    def refused(params, emit):
+        raise DaemonError({"code": -32603, "message": _EROFS})
+
+    _, server = serve(tmp_path, {"bom": refused})
+    advice = body(call(server, "bom", {"object": "box"}))["read_only"]
+    assert "MCP_GATEWAY_DOCKER_BIND_ALLOW_WRITABLE_PATHS" in advice and "docker mcp gateway run" in advice
+
+
+def test_other_failures_carry_no_read_only_advice(tmp_path):
+    def crashing(params, emit):
+        raise DaemonError({"code": -32603, "message": "'width'", "data": {"traceback": _TRACEBACK}})
+
+    _, server = serve(tmp_path, {"bom": crashing})
+    assert "read_only" not in body(call(server, "bom", {"object": "box"}))
+
+
+def test_a_read_only_workspace_is_in_the_instructions_naming_only_real_tools(tmp_path, monkeypatch):
+    """Told at the start, an agent does not spend a call finding out, nor edits files it cannot save."""
+    assert mcp_server.read_only(str(tmp_path)) is False
+    plain = mcp_server.instructions(Bridge(str(tmp_path)), PathScope([str(tmp_path)]))
+    assert "read-only" not in plain
+
+    monkeypatch.setattr(mcp_server, "read_only", lambda path: path == Bridge(str(tmp_path)).root)
+    text = mcp_server.instructions(Bridge(str(tmp_path)), PathScope([str(tmp_path)]))
+    assert "read-only file system" in text
+    _, server = serve(tmp_path)
+    names = {tool.name for tool in using(server, lambda client: client.list_tools()).tools}
+    for word in re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", text):
+        assert word in names, word
+
+
+@pytest.mark.skipif(not hasattr(os, "statvfs"), reason="POSIX asks a mount whether it is read-only; Windows cannot")
+def test_read_only_asks_the_mount(tmp_path, monkeypatch):
+    class Mounted:
+        f_flag = os.ST_RDONLY
+
+    monkeypatch.setattr(os, "statvfs", lambda path: Mounted())
+    assert mcp_server.read_only(str(tmp_path)) is True
+    assert mcp_server.read_only(str(tmp_path / "missing")) is True, "statvfs is the one asked"
+
+    def gone(path):
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(os, "statvfs", gone)
+    assert mcp_server.read_only(str(tmp_path)) is False
 
 
 def test_known_issues_is_the_search_and_a_refusal_is_a_result(tmp_path, monkeypatch):
