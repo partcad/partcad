@@ -151,9 +151,10 @@ its v0.43.1: `pkg/gateway/docker_binds.go`, and "Host Bind Mount Safety" in its 
 * Both are read from the gateway's environment, so they go in the `env` of the MCP client's entry that starts
   `docker mcp gateway run`; several paths are separated by `:`, or `;` on Windows.
 
-Read-only, PartCAD lists, shows, looks at, qualifies, lints, compares and searches, and the tools that write into
-the workspace -- `export`, `qual_add`, `comment_add`, and an `execute` of a method that writes -- fail. Its own
-state is the `partcad-home` volume, which is no host folder and which the gateway does not check.
+Read-only, every tool marked read-only works -- listing, showing, looking at, qualifying, linting, comparing,
+searching, reading revisions -- and the ones that change the workspace fail: `export`, `qual_add`, `comment_add`,
+the `ops_rev_*` and `ops_deps_*` that stage, commit or move dependencies, and an `execute` of a method that writes.
+Its own state is the `partcad-home` volume, which is no host folder and which the gateway does not check.
 
 So the workspace's volume has no mode: an explicit `:rw` is refused unless allowed, and with no mode it is writable
 exactly when it is. Its source is the folder as the person picked it, not `volume-target` of it -- that filter is
