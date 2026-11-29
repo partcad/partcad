@@ -2989,7 +2989,7 @@ def activate(session, params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.37"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.45"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
@@ -4578,178 +4578,6 @@ def _package_of_request(ctx, pc, params):
     return project
 
 
-def _revision_of_request(params) -> str:
-    revision = params.get("revision")
-    if not isinstance(revision, str) or not revision:
-        raise JsonRpcError(USAGE_ERROR, "No revision is given")
-    return revision
-
-
-def revisions_list(session, params):
-    """The commits that changed a package, newest first: what the IDE's Revisions tab lists.
-
-    For the package ``--package`` names, or the package of the object named. A
-    package in no git repository, or none of whose files were ever committed,
-    lists none and is ``published: false`` (see ``partcad.revisions.history``).
-    """
-    ctx = _ctx(session, params)
-    if ctx is None:
-        return None
-    project = _package_of_request(ctx, session.partcad, params)
-    if project is None:
-        return None
-    from partcad import revisions
-
-    return revisions.history(ctx, project)
-
-
-def revisions_compare(session, params):
-    """An object as the context holds it and as it was at a revision, side by side and as a unified diff.
-
-    Each side is the object written out the way ``pc copy`` writes one -- or,
-    for ``kind: package``, the package's ``partcad.yaml`` as Jinja2 rendered it
-    when PartCAD read it -- and the answer is the rows of a side-by-side view
-    (see ``partcad.revisions.compare``), and the same as a unified diff
-    (``unified``, with ``lines`` lines around each change): what the IDE
-    draws, and what ``pc revisions diff`` and an agent read. The revision is
-    loaded as ``<package>@<revision>`` into the same context, where it stays.
-    """
-    ctx = _ctx(session, params)
-    if ctx is None:
-        return None
-    pc = session.partcad
-    revision = _revision_of_request(params)
-    kind = _said_kind(params) or "part"
-    from partcad import revisions
-
-    if kind == revisions.PACKAGE:
-        project = _package_of_request(ctx, pc, {"package": params.get("package")})
-        name = None
-    else:
-        resolved = _resolve_object(ctx, pc, params)
-        if resolved is None:
-            return None
-        package, name = resolved
-        project = ctx.get_project(package)
-        if project is None:
-            raise JsonRpcError(USAGE_ERROR, "Package %s is not found" % package)
-        if _said_kind(params) is None:
-            # Looked up, as every command that takes a name looks it up: an
-            # assembly compared as a part would be "not declared" on both sides.
-            # In the revision, when the package declares it no longer.
-            found = project.object_kind(name.partition(";")[0])
-            if found is None:
-                from partcad import package_versions
-
-                current = revisions.current_project(ctx, project)
-                at_revision = ctx.get_project(package_versions.versioned_name(current.name, revision))
-                found = at_revision.object_kind(name.partition(";")[0]) if at_revision is not None else None
-            kind = found or kind
-    # 'lines', not 'context', which is the context a request is about.
-    lines = params.get("lines")
-    try:
-        lines = revisions.UNIFIED_CONTEXT if lines is None else int(lines)
-    except (TypeError, ValueError) as e:
-        raise JsonRpcError(USAGE_ERROR, "'lines' is a number of lines, not %r" % (lines,)) from e
-    with pc.logging.Process("Compare", project.name, revision):
-        try:
-            return revisions.compare(ctx, project, kind, name, revision, context=lines)
-        except ValueError as e:
-            raise JsonRpcError(USAGE_ERROR, str(e)) from e
-
-
-def _revision_project(ctx, pc, params):
-    """(the package without a revision, the package at the revision a request names)."""
-    project = _package_of_request(ctx, pc, {"package": params.get("package"), "object": params.get("object")})
-    from partcad import package_versions, revisions
-
-    current = revisions.current_project(ctx, project)
-    revision = _revision_of_request(params)
-    at_revision = ctx.get_project(package_versions.versioned_name(current.name, revision))
-    if at_revision is None:
-        raise JsonRpcError(USAGE_ERROR, "%s could not be loaded at %s" % (current.name, revision))
-    return current, at_revision
-
-
-def revisions_uses(session, params):
-    """The dependencies a package declares at a revision, each with the commit it is at.
-
-    What the Revisions tab's "Uses (Dependencies)" view lists (see
-    ``partcad.usage.dependencies``). Loading a dependency may download it.
-    """
-    ctx = _ctx(session, params)
-    if ctx is None:
-        return None
-    pc = session.partcad
-    current, at_revision = _revision_project(ctx, pc, params)
-    from partcad import package_versions
-    from partcad import revision as pc_revision
-    from partcad import usage
-
-    sha = getattr(at_revision, "revision_sha", None) or pc_revision.package_revision(at_revision)
-    with pc.logging.Process("Uses", current.name, package_versions.short(sha) or ""):
-        dependencies = usage.dependencies(ctx, at_revision)
-    return {"package": current.name, "revision": sha, "loaded": at_revision.name, "dependencies": dependencies}
-
-
-def revisions_used_by(session, params):
-    """The objects the context has loaded that refer to a package at a revision, each with how many times.
-
-    What the Revisions tab's "Used By" view lists (see
-    ``partcad.usage.revision_used_by``): nothing is loaded or built to answer.
-    """
-    ctx = _ctx(session, params)
-    if ctx is None:
-        return None
-    pc = session.partcad
-    current, at_revision = _revision_project(ctx, pc, params)
-    from partcad import revision as pc_revision
-    from partcad import usage
-
-    sha = getattr(at_revision, "revision_sha", None) or pc_revision.package_revision(at_revision)
-    return {
-        "package": current.name,
-        "revision": sha,
-        "objects": usage.revision_used_by(ctx, current.name, sha) if sha else [],
-    }
-
-
-def usage_used_by(session, params):
-    """The objects the context has loaded that refer to an object, or with ``kind: package`` to a package.
-
-    Each with how many times it does: an assembly placing a bolt four times
-    uses it four times. What the IDE's Operations > Used By tab lists, and
-    ``pc used-by`` (see ``partcad.usage``); nothing is loaded or built to
-    answer, unless ``load`` asks for every package of the workspace to be
-    loaded first (``usage.load_workspace``).
-    """
-    ctx = _ctx(session, params)
-    if ctx is None:
-        return None
-    pc = session.partcad
-    from partcad import usage
-
-    if params.get("load"):
-        # 'pc used-by --load': the workspace's own packages, all of them, so
-        # that the answer is about the workspace (see 'usage.load_workspace').
-        with pc.logging.Process("Load", ctx.name):
-            usage.load_workspace(ctx)
-    if _said_kind(params) == "package":
-        project = _package_of_request(ctx, pc, {"package": params.get("package")})
-        return {"object": project.name, "objects": usage.package_used_by(ctx, project.name)}
-    resolved = _resolve_object(ctx, pc, params)
-    if resolved is None:
-        return None
-    package, name = resolved
-    project = ctx.get_project(package)
-    if project is None:
-        raise JsonRpcError(USAGE_ERROR, "Package %s is not found" % package)
-    # What uses an object uses it whatever its parameter values: the users of
-    # 'bracket;length=10' are the users of 'bracket'.
-    name = name.partition(";")[0]
-    return {"object": _qualified(project.name, name), "objects": usage.object_used_by(ctx, project.name, name)}
-
-
 def qual_report(session, params):
     """Every check ``pc qual test <object>`` runs on one object and, with ``verify``, its verdict.
 
@@ -5455,6 +5283,36 @@ def cam_settings(session, params):
     return cam_view.settings(ctx, part)
 
 
+def _restore_cam_config(project, config_path: str, before: bytes, saved: bytes) -> None:
+    """Restore an unchanged saved declaration as complete bytes, under its edit lock."""
+    import contextlib
+    import shutil
+    import tempfile
+
+    with project._editing():
+        if os.path.realpath(project.config_path) != config_path:
+            raise ValueError("partcad.yaml changed its target since the settings were saved")
+        try:
+            current = Path(config_path).read_bytes()
+        except FileNotFoundError:
+            raise ValueError("partcad.yaml changed since the settings were saved: the file no longer exists") from None
+        if current != saved:
+            raise ValueError("partcad.yaml changed since the settings were saved")
+        temporary = None
+        try:
+            # Binary output preserves the snapshot's line endings and encoding.
+            # Close the temporary file before replacing it, including on Windows.
+            with tempfile.NamedTemporaryFile(mode="wb", dir=os.path.dirname(config_path), delete=False) as f:
+                temporary = f.name
+                f.write(before)
+            shutil.copymode(config_path, temporary)
+            os.replace(temporary, config_path)
+        finally:
+            if temporary is not None:
+                with contextlib.suppress(OSError):
+                    os.remove(temporary)
+
+
 def cam_save(session, params):
     """Write the CAM tab's settings into a part's declaration, and its product again where it was materialized.
 
@@ -5475,9 +5333,10 @@ def cam_save(session, params):
     file cannot come to disagree.
 
     Where the product cannot be made again, the declaration is put back as it was
-    and the Save refused, saying why: the file still holds what the earlier
-    settings made, and a declaration that file does not match is the disagreement
-    this is here to prevent.
+    only if it still holds what this Save wrote. A later edit is kept instead,
+    and the Save refused with why the settings were not restored: the declaration
+    and the materialized file can now disagree. Snapshot, save and comparison
+    use the package's edit lock; the rebuild holds no edit lock.
 
     Answers ``{object, config, materialized, stats}``: the file written, where the
     product went (or null), and what it came to.
@@ -5503,11 +5362,14 @@ def cam_save(session, params):
     project = ctx.get_project(part.project_name)
     config_path = getattr(project, "config_path", None)
     before = None
-    if config_path and os.path.isfile(config_path):
-        with open(config_path, "rb") as f:
-            before = f.read()
     try:
-        written = cam_view.save_settings(ctx, part, machine=checked.get("machine"), values=checked["settings"])
+        with project._editing():
+            if config_path and os.path.isfile(config_path):
+                config_path = os.path.realpath(config_path)
+                before = Path(config_path).read_bytes()
+            written = cam_view.save_settings(ctx, part, machine=checked.get("machine"), values=checked["settings"])
+            if before is not None:
+                saved = Path(config_path).read_bytes()
     except pc.cam.CamConfigError as e:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
     except ValueError as e:
@@ -5524,13 +5386,28 @@ def cam_save(session, params):
     try:
         made = asyncio.run(cam_view.rematerialize_async(ctx, fresh, machine=checked.get("machine")))
     except Exception as e:  # pylint: disable=broad-except
-        # Whatever went wrong, the materialized file is what the old settings
-        # made: so the old settings are what the declaration says again.
+        # A rebuild can take minutes. Another writer must not lose its edit
+        # because this Save's earlier snapshot predates it.
         if before is not None:
-            with open(config_path, "wb") as f:
-                f.write(before)
-            ctx.reload_packages([part.project_name])
-            cam_view.forget_products()
+            restore_failure = None
+            try:
+                _restore_cam_config(project, config_path, before, saved)
+            except (OSError, ValueError) as restore_error:
+                restore_failure = str(restore_error)
+            try:
+                ctx.reload_packages([part.project_name])
+            except Exception as reload_error:  # pylint: disable=broad-except
+                # An intervening edit can itself be unreadable. It must not
+                # hide why Save failed or leave the old preview cached.
+                pc.logging.warning("Could not reload %s after the failed Save: %s" % (config_path, reload_error))
+            finally:
+                cam_view.forget_products()
+            if restore_failure is not None:
+                raise JsonRpcError(
+                    USAGE_ERROR,
+                    "The part's file could not be rebuilt (%s). Settings were not restored: %s."
+                    " The declaration and the materialized file may disagree." % (e, restore_failure),
+                ) from e
             pc.logging.info("Put the settings of %s back as they were in %s" % (path, config_path))
         if isinstance(e, (pc.cam.CamConfigError, pc.cam.CamFailed)):
             raise JsonRpcError(
