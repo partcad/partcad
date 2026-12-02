@@ -670,15 +670,36 @@ msgstr "Вкладка **Draft** сообщает, что пакет не най
 
 #: ../../source/troubleshooting.rst:307
 msgid ""
-"The drawing package, ``//pub/feature/render/draftwright``, comes from the "
-"public PartCAD index. A workspace that does not import ``pub`` has no such "
-"package; ``pc init`` adds that import, and "
+"The drawing packages, ``//pub/feature/render/draftwright``, "
+"``//pub/feature/cad/solidcraft`` and ``//pub/feature/cad/cadcraft``, come"
+" from the public PartCAD index. A workspace that does not import ``pub`` "
+"has no such package; ``pc init`` adds that import, and "
 "``examples/feature_render_custom`` shows it written out."
 msgstr ""
-"Пакет для чертежей, ``//pub/feature/render/draftwright``, поступает из "
-"публичного индекса PartCAD. В рабочей области, которая не импортирует "
-"``pub``, такого пакета нет; ``pc init`` добавляет этот импорт, а в "
-"``examples/feature_render_custom`` он выписан явно."
+"Пакеты для чертежей, ``//pub/feature/render/draftwright``, "
+"``//pub/feature/cad/solidcraft`` и ``//pub/feature/cad/cadcraft``, "
+"поступают из публичного индекса PartCAD. В рабочей области, которая не "
+"импортирует ``pub``, такого пакета нет; ``pc init`` добавляет этот "
+"импорт, а в ``examples/feature_render_custom`` он выписан явно."
+
+#: ../../source/troubleshooting.rst:313
+msgid "The **Draft** tab says a package does not draw anything"
+msgstr "Вкладка **Draft** сообщает, что пакет ничего не рисует"
+
+#: ../../source/troubleshooting.rst:315
+msgid ""
+"The workspace reads the package from an index older than the one that "
+"pins its drawing version. With such an index "
+"``//pub/feature/cad/solidcraft`` draws nothing, and "
+"``//pub/feature/cad/cadcraft`` offers only its single-view DWG and DXF, "
+"not its sheets. ``pc update`` moves ``pub`` to the index's newest; until "
+"then, draftwright still draws."
+msgstr ""
+"Рабочая область читает пакет из индекса старее того, в котором закреплена"
+" его рисующая версия. С таким индексом ``//pub/feature/cad/solidcraft`` "
+"ничего не рисует, а ``//pub/feature/cad/cadcraft`` предлагает только свои"
+" DWG и DXF с одним видом, без листов. ``pc update`` переводит ``pub`` на "
+"самый новый индекс; до тех пор draftwright по-прежнему рисует."
 
 #~ msgid ""
 #~ "Install Conda environment into the current working directory (main menu: "
