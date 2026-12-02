@@ -122,6 +122,7 @@ endfor
 endif
 endmacro
 endraw
+ends
 endset
 endwith
 engrave
@@ -378,6 +379,7 @@ revision
 revolute
 root
 roughness
+route
 routed
 safe
 sat
@@ -444,6 +446,7 @@ thermal
 thickness
 thread
 threejs
+through
 timeout
 to
 tojson
