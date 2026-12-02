@@ -2,15 +2,17 @@
 
 This is the design record for how PartCAD writes things out: an object, an analysis of it and a simulation of it, as
 files another tool goes on working with (**export**) and as pictures, drawings, videos and coloured models a person
-looks at (**render**). It starts from what the code does today, read and run, and ends in a proposal for one model
-behind six commands - `pc design export`, `pc design render`, `pc cae export`, `pc cae render`, `pc qual sim export` and
+looks at (**render**). It starts from what the code does today, read and run, and ends in one model behind the
+commands `pc design export`, `pc design render`, `pc cae export`, `pc cae render`, `pc qual sim export` and
 `pc qual sim render` - with `pc render` and `pc export` kept as shims nobody is shown. How to *use* any of it is the
 user documentation's job; this file is for whoever changes it.
 
-Status words, as in [`cmf.md`](cmf.md) and [`additive.md`](additive.md): **built** is on `devel`; **proposed** is
-written here and not agreed; **open** is not decided at all. *Unverified* marks a claim that could not be confirmed
-from a primary source. **Everything in sections 3 to 9, 11 and 12 is proposed. Nothing in this record is implemented,
-and nothing is to be until it is approved.**
+Status words, as in [`cmf.md`](cmf.md) and [`additive.md`](additive.md): **built** is on `devel`; **decided** was
+settled in review and is not built; **proposed** is written here and not agreed yet; **open** is not decided at all.
+*Unverified* marks a claim that could not be confirmed from a primary source.
+[Section 16](#16-decisions-taken-in-review) lists what the review decided, and
+[section 18](#18-open-questions) what is still open. **Nothing in this record is implemented, and nothing is to be
+until it is approved.**
 
 ## Contents
 
@@ -18,16 +20,20 @@ and nothing is to be until it is approved.**
 2. [What PartCAD does today](#2-what-partcad-does-today)
 3. [The model: two verbs, three subjects](#3-the-model-two-verbs-three-subjects)
 4. [Frames: how a video is made](#4-frames-how-a-video-is-made)
-5. [The command line](#5-the-command-line)
-6. [Configuration](#6-configuration)
-7. [The daemon and the MCP server](#7-the-daemon-and-the-mcp-server)
-8. [The Digital Thread](#8-the-digital-thread)
-9. [Compatibility](#9-compatibility)
-10. [Prototypes: what was run and measured](#10-prototypes-what-was-run-and-measured)
-11. [Specifications](#11-specifications)
-12. [Roadmap](#12-roadmap)
-13. [Open questions](#13-open-questions)
-14. [Appendix: found on the way](#14-appendix-found-on-the-way)
+5. [What a picture carries](#5-what-a-picture-carries)
+6. [What is built in](#6-what-is-built-in)
+7. [The command line](#7-the-command-line)
+8. [Configuration](#8-configuration)
+9. [The daemon and the MCP server](#9-the-daemon-and-the-mcp-server)
+10. [The Digital Thread](#10-the-digital-thread)
+11. [The plugins in the index](#11-the-plugins-in-the-index)
+12. [Documentation](#12-documentation)
+13. [Compatibility](#13-compatibility)
+14. [Prototypes: what was run and measured](#14-prototypes-what-was-run-and-measured)
+15. [Specifications](#15-specifications)
+16. [Decisions taken in review](#16-decisions-taken-in-review)
+17. [Roadmap](#17-roadmap)
+18. [Open questions](#18-open-questions)
 
 ## 1. Goal
 
@@ -46,25 +52,33 @@ So in PartCAD:
 - **A render never runs the producer again.** A picture of an analysis from another side, or a video of another five
   seconds of a simulation, is drawn from what the run left behind - not by running the solver or the simulator again,
   which is what it costs today.
-- **A video is frames, fused.** Whoever knows the state at each moment - PartCAD for an object turning, a solver for a
-  mode shape, a simulator for a trajectory - hands over frames, as 3D states or as pictures, and one piece of PartCAD
-  turns them into a file: a picture of one moment, a 2D video, or a 3D video (animated glTF; MPEG V-DMC, `.vmesh`).
+- **A video is frames, fused, while the run is still going.** Whoever knows the state at each moment - PartCAD for an
+  object turning, a solver for a mode shape, a simulator for a trajectory - hands over frames as it has them, as 3D
+  states or as pictures, and one piece of PartCAD turns them into a file: a picture of one moment, a 2D video, or a 3D
+  video (animated glTF; MPEG V-DMC, `.vmesh`). The frames live in the cache and nowhere else.
+- **A picture says what it shows.** A picture of an analysis carries its legend, and the legend says whether the
+  test passed and whether the material held. A picture of a simulation is the whole run on one sheet: what it was
+  for, before, after, and how it ended.
+- **A picture says where it came from**: "Rendered by PartCAD", small, in a corner, unless asked not to.
+- **What the Digital Thread does by default is built in.** A package from the index may add a format or a look; no
+  tab needs one to draw what it opens on.
 - **One vocabulary of options.** What `--view`, `--section`, `--size` or `-t` mean is said once, and every command and
   every tab of the Digital Thread that draws something takes the ones that apply to it.
 
 Non-goals:
 
-- **No new solver, simulator or codec in the wheel.** PartCAD ships the concept and the plumbing; a package supplies the
+- **No solver, simulator or codec in the wheel.** PartCAD ships the concept and the plumbing; a package supplies the
   program (`output.py` gives the reason for `cae:` and `simulation:`, and it holds for a V-DMC encoder).
 - **No change to what a package's `export:` and `render:` sections mean.** Every `partcad.yaml` in the index keeps
-  working unchanged; everything here is additive (see [section 9](#9-compatibility)).
-- **Not a redesign of the Digital Thread.** Section 8 lists what the tabs gain from the model; the command line comes
-  first.
+  working unchanged; everything here is additive (see [section 13](#13-compatibility)).
+- **No cache eviction.** Frames are designed so that a cache may drop the oldest of them
+  ([4.3](#43-a-feed-is-live-and-its-frames-live-in-the-cache)); the policy that does so is another project.
 
 ## 2. What PartCAD does today
 
 Read from the tree at 0.10.45 and, where it says *run*, run on a checkout
-([section 10](#10-prototypes-what-was-run-and-measured)).
+([section 14](#14-prototypes-what-was-run-and-measured)). The eight simulation and CAE plugins and the three drawing
+packages were read at the revisions the index pins.
 
 ### 2.1 One operation, two commands
 
@@ -107,17 +121,22 @@ The commands do not hold anybody to it.
 `pc cae fea|dynamic|thermal|cfd OBJECT` runs every scenario of a **part** (`cae.analyze`) and writes **one file per
 scenario**, `<part>.<analysis>.<scenario>.<extension>`, beside its findings.
 
-- The format is the implementation's ("PartCAD does not convert it"). In practice it is a binary glTF written by
-  `wrappers/cae_support.write_glb`: points, triangles and a **colour per point**. The scalar the colours stand for, its
-  range and its unit are not in the file. There is no legend.
-- So one run is one field at one range, chosen privately by the solver package. Another field, another range, a
-  deformed shape or a legend is another run - and the cache would not tell the two apart unless the choice were a
-  parameter.
-- Nothing native comes out. The deck, the mesh and the solver's own results (`.inp`, `.msh`, `.frd`, `.vtu`, an
-  OpenFOAM case) are not tracked, cached or returned: exactly one path is.
+- The format is the implementation's ("PartCAD does not convert it"). In practice it is a binary glTF of points,
+  triangles and a **colour per point**: five of the six solver packages write it with
+  `wrappers/cae_support.write_glb`, and CalculiX - the default for FEA - with a writer of its own that makes the same
+  file. The scalar the colours stand for, its range and its unit are not in the file. There is no legend.
+- So one run is one field, which the solver package chose, at one range: the run's own, or the allowable stress where
+  the package's `scale_to_allowable` says so - a parameter of the solver, so the range of the picture is part of the
+  run's cache key. Another field, a deformed shape or a legend is not to be had at all.
+- Nothing native comes out. Every solver package works in a temporary directory and deletes it: the deck, the mesh,
+  the log and the solver's own results are gone by the time the model is written. Exactly one path is tracked, cached
+  and returned.
+- What a run measured - a peak stress, a frequency - leaves as an English sentence in a warning. A finding's `where`
+  is a label ("peak von Mises stress"), not a place. The material's numbers reach the solver; its name does not.
 - There is no picture, no video and no report of a result from the command line. The only pixels of a 3D result are a
   screenshot of a running IDE (`pc ide state`).
-- No steps: `modes: 6` is asked of a modal analysis and one file comes back.
+- No steps: `modes: 6` is asked of a modal analysis, every frequency is computed, and one file comes back with the
+  first mode drawn. Nothing computes more than one load step or time step.
 
 ### 2.4 Simulation: two pictures and a video, drawn by the plugin
 
@@ -125,18 +144,23 @@ scenario**, `<part>.<analysis>.<scenario>.<extension>`, beside its findings.
 collects `before` and `after` - state dictionaries in the plugin's vocabulary.
 
 - Every run is also **asked for two PNGs** (before, after) and **a WebM** (VP9, 25 frames per simulated second, the
-  whole run). The plugin draws them from its engine's geometry and encodes the video with the FFmpeg of the
-  `imageio-ffmpeg` wheel. Each plugin carries its own rasteriser and encoder.
+  whole run). Both plugins draw them with `snapshot_raster.py`, a numpy rasteriser that is the same file in the two
+  repositories ("kept identical rather than shared"), and encode the video with the FFmpeg of the `imageio-ffmpeg`
+  wheel. MuJoCo draws its compiled geometry; Gazebo draws the SDF it reads back.
 - The viewpoint is the scene's `render: png:` viewport; the size is `simulation.videoResolution` in the *user's*
   configuration. Both are **in the cache key of the run** (`simulation._artifact_hash`), so a picture from the other
   side, or a video at another size, **runs the physics again**. The IDE's viewpoint buttons on the Simulation tab do
   exactly that.
 - `--before`, `--after` and `--video` save one simulation's states and video. There is no time range, no frame rate,
   no snapshot at a time, no other container, and no camera option on the command line.
-- The file the simulator actually ran, `scene.<ext>` with the plugin's `formatOptions` applied, stays in the state
-  directory. `pc export -t sim-mujoco:mjcf` writes a *different* file (every body welded unless told otherwise).
-- A trajectory exists, informally: both plugins take `samples: N` and report the state at N instants, plus a `parts`
-  map from labels to bodies. The core never reads either.
+- The file the simulator actually ran is not to be had. `pc export -t sim-mujoco:mjcf` writes a *different* file
+  (every body welded unless told otherwise), and what is left in the run directory is not quite it either: Gazebo
+  rewrites `scene.world` in place for gravity and step size and runs a temporary copy with sensors added, which it
+  deletes; MuJoCo overrides the time step, the gravity and the starting state in memory.
+- A trajectory exists, and is thrown away. While a video is recorded both plugins note where everything is every
+  1/25 s (`Film.watch`), and `samples: N` reports the whole state at N instants. Gazebo's poses are PartCAD's named
+  bodies already; MuJoCo's are its geometry, joined to PartCAD's names by the sidecar the exporter writes. The core
+  reads none of it.
 
 PartCAD's own video (`pc render -t mp4`) is separate from all that: frames drawn by a numpy rasteriser that reproduces
 the 3D view (`builtin/render/raster_scene.py`), piped raw into `gst-launch-1.0` (`video_encode.Pipeline.run(frames)`).
@@ -203,6 +227,19 @@ flat. It may be a 2D CAD file too: a drawing is a view of a solid.
 This is the promise `export:` and `render:` already make in a package's configuration. What is new is that the
 commands hold to it, and that it is said of analyses and simulations too.
 
+**A type can be both** (decided). `svg` and `dxf` are two types under one name each:
+
+- as an **export** they keep every layer and all the metadata: the projection's layers (`render_svg.py` draws the
+  visible edges of each colour, the annotations, the ports, the interfaces and the callouts on layers of their own
+  already), what a picture leaves out for not being seen (the hidden edges among it), a sketch's own layers as they
+  were read (`sketch_factory_dxf.py` reads them), and what the object is - its name, package, parameters, units and
+  scale - so that the file read back is the object it was;
+- as a **render** they are flattened and stripped to what is seen: one layer, nothing hidden, nothing that is not
+  visual, and the credit line ([5.3](#53-rendered-by-partcad)).
+
+Neither falls back to the other, and the command says which is meant. The shims keep today's answer for both
+commands: the render.
+
 ### 3.2 The subjects, and what each leaves behind
 
 | Subject | Named by | Produced by | What the run leaves (cached) |
@@ -218,9 +255,9 @@ directory the same way, through the same `cache_artifacts` code. A record holds:
 - **kept files** - what the producer wrote in its own tool's formats, by type: the deck, the mesh, the raw results;
   the scene as simulated and its meshes. These are what an **export** hands out, as they are.
 - **the state** - for an analysis, the mesh and its **fields** (values, not colours: name, unit, range, per point or
-  per cell) at each **step** (a load step, a time, a mode with its frequency); for a simulation, `before`, `after`
-  and the **trajectory**.
-- **a frame feed** ([section 4](#4-frames-how-a-video-is-made)) where the state changes over time.
+  per cell), the **limits** they are judged against and the findings; for a simulation, `before` and `after`.
+- **where its feed is** ([section 4](#4-frames-how-a-video-is-made)) when the state changes over time: the steps of
+  an analysis, the trajectory of a simulation. The frames themselves are not in the record.
 
 A producer that leaves less is still served: today's coloured GLB is a record with one pre-coloured field and no
 steps, and today's `video.webm` is a feed of pictures ([4.2](#42-feeds)).
@@ -229,9 +266,9 @@ steps, and today's `video.webm` is a feed of pictures ([4.2](#42-feeds)).
 
 | | **export** - for the next tool | **render** - for a person |
 |---|---|---|
-| **design** | `step`, `brep`, `iges`, `stl`, `3mf`, `obj`, `gltf`, `threejs`, `urdf`, and a package's own (`sim-mujoco:mjcf`) - **built** | `svg`, `png`, `jpeg`, `dxf`, ten video types, `readme`, `pdf`/`html`, a drawing package's types - **built** |
-| **analysis** | the solver's deck, mesh and results (`inp`, `msh`, `med`, `frd`, `vtu`, a case directory); converted data (`vtu`, `csv`) - **none today** | a picture with a legend; a video (a turn, the steps, a mode oscillating); coloured 3D geometry (`glb`, `3mf`, `step`) - **one GLB today** |
-| **simulation** | the model as simulated (`mjcf`, `world`); a state (`yaml`, `json`); the trajectory (`csv`, `json`) - **two states today** | a picture at a time; a video of a time range; a 3D video (`glb`, `vmesh`) - **two PNGs and one WebM today** |
+| **design** | `step`, `brep`, `iges`, `stl`, `3mf`, `obj`, `gltf`, `threejs`, `urdf`, and a package's own (`sim-mujoco:mjcf`) - **built**; `svg` and `dxf` with their layers - **decided** | `svg`, `png`, `jpeg`, `dxf`, ten video types, `readme`, `pdf`/`html` - **built**; the drawing - **decided** ([6.1](#61-the-drawing)) |
+| **analysis** | the solver's deck, mesh and results (`inp`, `msh`, `med`, `frd`, `vtu`, a case directory); converted data (`vtu`, `csv`) - **none today** | a picture with its legend; a video (a turn, the steps, a mode oscillating); coloured 3D geometry (`glb`, `3mf`, `step`) - **one GLB today** |
+| **simulation** | the model as simulated (`mjcf`, `world`); a state (`yaml`, `json`); the trajectory (`csv`, `json`) - **two states today** | the run on one sheet; a picture at a time; a video of a time range; a 3D video (`glb`, `vmesh`) - **two PNGs and one WebM today** |
 
 ### 3.4 A render never runs the producer again
 
@@ -243,6 +280,8 @@ already (#848). Three things follow:
 - `pc qual test` and `pc cae fea` used as gates draw nothing at all. Today a video is drawn "last, inside what is left
   of the run's budget"; here it is drawn when somebody asks for it.
 - `simulation.videoResolution` stops being a reason to run physics; it becomes the default `size` of a render.
+
+The one way a render comes to run the producer is the way any cache does: what it needs is no longer there.
 
 ## 4. Frames: how a video is made
 
@@ -258,11 +297,11 @@ A video, in all three domains, is a **frame source** and a **fuser**.
 | `trajectory` | simulation | every body where the simulator put it at that instant | proposed |
 
 `explode` and `joints` (an assembly coming apart; a declared degree of freedom swept) are the same thing for a design
-and are not proposed here.
+and are not part of this project.
 
 ### 4.2 Feeds
 
-A **feed** is what a producer leaves in its record so that frames can be made of it, in one of three kinds:
+A **feed** is what a producer hands over so that frames can be made of it, in one of three kinds:
 
 - **poses** - a time, and for each named body a position and an orientation. The compact case: PartCAD wrote the
   scene the simulator ran, so it holds the geometry already and needs only where things are. This is the plugins'
@@ -275,31 +314,71 @@ A **feed** is what a producer leaves in its record so that frames can be made of
 
 The first two are 3D frames: any camera, any size, any range of time, afterwards. The third is what it is.
 
-A feed is **files in the record directory**, described in the manifest, and fused when a render is asked for. It
-travels to the render sandbox by `request_paths.carry`, like every other file a wrapper reads, so that `upload` mode
-works. A live feed - frames arriving while a long run is still going - is [open](#13-open-questions).
+### 4.3 A feed is live, and its frames live in the cache
 
-### 4.3 Fusers
+Both decided in review.
+
+**Live.** A producer hands over each frame as it has it, not all of them when it is done.
+
+- The fuser of a video that was asked for runs beside the producer and encodes each frame as it lands.
+  `video_encode.Pipeline.run` takes an iterator of frames already; nothing in it waits for the last one.
+- A client that asked for the live feed is told of each frame on the notification stream of the request that is
+  running - the daemon serves one request at a time, so there is no second request to ask on. A poses frame is in the
+  event itself; a mesh or a raster frame is an attachment (`framing` carries attachments on any message; no
+  notification uses them yet). An older client passes the events over, as it does a timeout window.
+- A run that fails or times out halfway leaves the video of the first half, which is the run somebody most wants to
+  watch.
+
+**In the cache only.** Each frame is one entry of the artifact cache, under the run's key and its number - what
+`cache_artifacts.store_entries_async` does today for the tessellation of each shape of a tree. A frame is never a
+file in an output directory, in a package or in a record.
+
+- So a video that was asked for can come to fill most of a disk by itself, while the cache keeps the latest frames
+  and lets go of older ones as it runs out of room. **That eviction is not built and is not part of this project.**
+  What this project owes it is that frames are separate, ordered entries nothing else refers to, so that a cache which
+  drops them breaks nothing.
+- A render that needs a frame the cache no longer holds is a cache miss like any other.
+- **Except what somebody asked for.** The pictures the Simulation tab opens on, and any picture a person or a tab
+  asks for by its time, are outputs: rendered, written where they were asked for, and cached as renders. The first
+  and the last state of a run are in its record - they are `before` and `after` - so those two pictures never depend
+  on what the cache still holds of the feed.
+
+**How a frame gets from a sandbox to the cache** (proposed). Today the daemon reads what a sandbox wrote when its
+process ends, and a container hands its files back when its command returns; neither is live. Both ways a file
+reaches PartCAD have to work, as for every other caller of `partcad_utils.containers`:
+
+- *mount*: the request names a spool directory inside the cache directory; the producer writes each frame there
+  under its number, atomically; the daemon watches the spool while the wrapper runs, makes each file a cache entry and
+  removes it.
+- *upload*: `container_service` gains one method, `collect` - asked while `execute` is still running, which a
+  threaded HTTP server can answer - that returns the files that appeared under a directory since it was last asked,
+  and removes them there.
+
+A new `partcad_utils.feed` holds what the two ends agree on - the spool's layout, the manifest, the events - for the
+reason `timeouts` and `staging` are there.
+
+### 4.4 Fusers
 
 A fuser is a `render:` file type that takes frames:
 
 | File type | From 3D frames | From raster frames |
 |---|---|---|
-| `png`, `jpeg` | the frame at `--at`, drawn | the frame at `--at`, picked |
+| `png`, `jpeg` | the frame at `--at`, drawn; the run on a sheet ([5.2](#52-the-sheet-of-a-run)) | the frame at `--at`, picked |
 | `mp4`, `webm`, ... (the ten built) | each frame drawn, then encoded | trimmed, re-encoded |
 | `glb` (animated glTF) | a node per body, an animation channel per pose track; morph targets for a mesh feed | - |
 | `vmesh` (MPEG V-DMC) | the mesh sequence, encoded | - |
 
 Drawing a 3D frame is `raster_scene`, with two additions the prototypes found small
-([section 10](#10-prototypes-what-was-run-and-measured)): **posing** - moving groups of triangles relative to each
+([section 14](#14-prototypes-what-was-run-and-measured)): **posing** - moving groups of triangles relative to each
 other and lighting them again, where today only the camera moves - and an **unlit** mode for a mesh whose colours are
 the answer. So a simulation's video looks like the 3D view (CMF, finishes, `visual:`), not like each engine's debug
 renderer, and one piece of code draws it for every plugin.
 
-### 4.4 Two 3D videos
+### 4.5 Two 3D videos
 
-**Animated glTF** is the 3D video the Digital Thread can play the day it is written: three.js plays glTF animations,
-and the 3D view already loads glTF. A rigid-body run is tiny in it - poses, not geometry.
+**Animated glTF is built in** (decided): `glb`, in `//builtin/render`, is the 3D video the Digital Thread plays.
+three.js plays glTF animations, and the 3D view already loads glTF. A rigid-body run is tiny in it - poses, not
+geometry.
 
 **MPEG V-DMC** (ISO/IEC 23090-29, video-based dynamic mesh coding) is the general case - a mesh whose points, and even
 whose connectivity, change every frame - and the interchange format for volumetric video. What was established:
@@ -314,27 +393,141 @@ whose connectivity, change every frame - and the interchange format for volumetr
   point without a texture map is supported.
 
 So `vmesh` is **a render type a package supplies**, as a simulator is: PartCAD defines the mesh feed and the file
-type's contract, and a package (`partcad-render-vdmc`, in a container that carries the encoder) implements it. It is
-in the model from the start - a mesh feed is what it takes - and last in the roadmap, because nothing can play it back
-inside PartCAD yet.
+type's contract, and a package (`partcad-render-vdmc`, in a container that carries the encoder) implements it. The
+Digital Thread does not need it to draw anything, which is what keeps it out of `//builtin`
+([section 6](#6-what-is-built-in)). It is in the model from the start - a mesh feed is what it takes - and last in the
+roadmap, because nothing can play it back inside PartCAD yet.
 
-## 5. The command line
+## 5. What a picture carries
 
-### 5.1 The six commands
+Decided in review, all three. They apply to a raster picture - `png`, `jpeg` - and to every frame of a video.
+
+### 5.1 The legend of an analysis
+
+A picture of a result carries a legend, unless `--no-legend`:
+
+- **what it is of**: the part, the analysis, the scenario and its `desc`; the implementation that ran it;
+- **the scale**: the field's name and unit, the colour bar and the values at its ends; the deformation factor, where
+  the shape is drawn deformed; the step, or the mode and its frequency;
+- **whether the test failed**: the scenario's verdict as `pc cae <analysis>` and `pc qual test` judge it - passed, or
+  failed with the number of findings and the worst of them, or did not run;
+- **whether the material failed**, where that applies: the material's name, the limit it states, the peak the
+  analysis found and the margin between them, with the limit marked on the colour bar. A stress against the
+  material's `yieldStrength` is the case there is today (`cae_material.py` hands it to the solver as
+  `yield_strength`); a temperature against `max_temperature` and a frequency against `min_frequency` are limits of
+  the same kind that are no material's.
+
+"Where that applies" is where the implementation reports the limit and the peak. Today they are a log line and a
+finding's text, so until a solver package reports them ([section 11](#11-the-plugins-in-the-index)) the legend says
+the verdict, and a colour bar with no numbers: a coloured GLB does not hold its range.
+
+### 5.2 The sheet of a run
+
+`pc qual sim render -t png` with no `--at` is **the whole run on one sheet**, as the Simulation tab shows it:
+
+- the simulation's `desc` across the top;
+- `before` on the left and `after` on the right, captioned, with the arrow between them;
+- under them, the legend: whether the `validation:` held (passed, failed, or no criteria stated), the criteria,
+  how much time was simulated, the plugin and the scene.
+
+With `--at` it is one frame. The two pictures on the sheet are the two frames `--at before` and `--at after` draw,
+so the sheet, the tab and the snapshots cannot show three different things.
+
+### 5.3 "Rendered by PartCAD"
+
+Every picture and every frame of a video carries that line, small, in the bottom left corner, unless told not to:
+`--no-credit`, or `credit: false` on the file type. Not a glTF or any other 3D file, and not an export.
+
+- **It changes nothing else.** It is drawn in the margin, over the picture: the object is framed, scaled and drawn
+  exactly as it is without the line.
+- **One way of writing it.** In an SVG or a DXF it is `stroke_text` - line segments, as port labels are written
+  today, the same on every machine and with no font, so a `reproducible` drawing stays one. On a raster it is drawn
+  into the picture, and into each frame before the frame is encoded, so both encoders
+  ([13](#13-compatibility)) show the same thing.
+- **It is a field of the protocol**, as `reproducible` is, so it means the same in a package PartCAD has never heard
+  of: a package's render type is handed `credit`, and `wrapper_common` gives it the function that draws the line.
+- **Documents are credited already.** A README, an instruction book and its pages say "Generated by PartCAD" once;
+  the illustrations PartCAD composes into them carry no line of their own. Nor does a picture that is part of the
+  interface rather than an output, such as a thumbnail in the Build vs Buy table.
+- **What it costs once**: every picture checked in under `examples/` is rendered again, and anything that *measures*
+  a picture - the `gen-sketch` skill's `measure.py` - asks for `--no-credit`.
+
+## 6. What is built in
+
+**Decided:** every format and feature the Digital Thread needs to do what it does by default is in `//builtin`, not
+in a package of the index. A package may add a format or a look, and is then one more line in the "Save to ..."
+dialog ([section 10](#10-the-digital-thread)); no tab needs one to draw what it opens on.
+
+| Needed by | What | Today | Becomes |
+|---|---|---|---|
+| Design 3D | the tessellation | built in | - |
+| Design 2D | `svg`, `png`, `jpeg` | built in | - |
+| Design Draft | the drawing | one of three packages | built in ([6.1](#61-the-drawing)) |
+| Analysis | the picture and its legend; the coloured and the animated model; a video | the solver's GLB | built in: `cae: render:` of `//builtin/render` |
+| Simulation | the sheet, a frame, a video, the animated model | the plugin's PNGs and WebM | built in: `simulation: render:` of `//builtin/render` |
+| every video | an encoder | GStreamer, installed or in PartCAD's image | plus the FFmpeg of a wheel ([13](#13-compatibility)) |
+
+What stays a package: a **solver** and a **simulator** (the non-goal stands - the Analysis and Simulation tabs need
+one to have anything to draw, as today); `vmesh`; and other drawing styles.
+
+A built-in package is a directory under `src/partcad/builtin/` and a `package-data` line in `pyproject.toml`; the
+frozen bundle carries `partcad/builtin` whole. What its scripts need is installed into the sandbox when they first
+run, not into the bundle.
+
+### 6.1 The drawing
+
+**Decided:** "Drawn by" goes, and the Draft tab draws with one implementation, in `//builtin`, the one that is best
+in the IDE. **Proposed:** which. None of the three there are can be moved into `//builtin` as it is:
+
+| | draftwright | SolidCraft | CADCraft |
+|---|---|---|---|
+| Runs on | pip, in a Python 3.13 sandbox of its own, with its own CAD stack | a native `solidcraft-cli`, downloaded | a native `cadcraft-cli`, downloaded |
+| Licence of the tool | **AGPL-3.0** | MIT or Apache-2.0 | MIT or Apache-2.0 |
+| Dimensions | the most: sizes, positions, hole callouts, a section view | **none** | overall sizes, and a diameter per size of hole |
+| A part / an assembly / a sketch | yes / disputed / **refused** | yes / yes / **refused** | yes / yes / **yes** |
+| Shown in the tab (SVG or PNG) | SVG | SVG, PNG | SVG, PNG |
+| Reproducible | by a flag; its SVG still differs between architectures | no | yes, tested |
+| Into `//builtin` as it is | no: licence, and a second interpreter | no: an external program | no: an external program |
+
+The Draft tab's default today is draftwright, for being first in the list. It refuses a sketch, which the tab offers.
+
+**Proposed: PartCAD's own drawing, from the half of the CADCraft package that is PartCAD's.** That package's
+`render_sheet.py` already works out, in Python and with build123d alone, which views to draw and how to arrange them
+(first or third angle), the largest ISO 5455 scale they fit at, where the holes are, where each dimension goes and
+what the title block says; only drawing those entities and plotting the sheet goes through `cadcraft-cli`. The
+built-in draws them itself, with what `//builtin/render` has: `render_svg.project` for the views (the polygonal
+projection, or the exact one where `reproducible` asks), `stroke_text` for every letter, and the converters there are
+for PDF, PNG and DXF.
+
+- It is a package of its own, `//builtin/draft`, declaring `svg`, `pdf`, `png` and `dxf` under `render:` - the way
+  the three packages do, and for their reason: in `//builtin/render` those names are the projections, and `pdf` is
+  the instruction book. `pc design render -t //builtin/draft:pdf`, or `-e //builtin/draft -t pdf`.
+- Nothing to install or download, no second interpreter, every kind of object the tab offers, a sheet that is the
+  same bytes every time.
+- What it gives up is draftwright's richer dimensioning. That is PartCAD's own code to grow from here, and
+  draftwright, SolidCraft and CADCraft stay what they are: packages, each one more format in "Save to ...".
+
+## 7. The command line
+
+### 7.1 The commands
 
 ```shell
 # Design: an object
 pc design export -t step :bracket
 pc design export -t sim-mujoco:mjcf :cell
+pc design export -t dxf -s :outline                        # the sketch, its layers and all
 pc design render -t png --view iso --style shaded :bracket
 pc design render -t mp4 --size 1080p --duration 12 :rover
 pc design render -t dxf --section z=0:10 :bracket          # --section is new on the command line
+pc design render -t //builtin/draft:pdf :bracket           # the drawing
 pc design render                                           # every render: type the package declares, and its documents
+pc design cam :bracket                                     # what `pc cam` is today
 
 # Analysis: one scenario of one analysis of a part
 pc cae export --fea -f loaded -t inp :bracket              # the solver's own deck
 pc cae export --cfd -t vtu :duct                           # results, for ParaView
-pc cae render --fea -f loaded -t png --field von_mises --range 0:200 --deformation 50 :bracket
+pc cae render --fea -f loaded -t png :bracket              # the picture, with its legend
+pc cae render --fea -f loaded -t png --field von_mises --range 0:200 --deformation 50 --no-legend :bracket
 pc cae render --dynamic -t webm --step 3 :bracket          # the third mode, oscillating
 pc cae render --thermal -t glb :heatsink                   # coloured 3D geometry
 
@@ -342,29 +535,33 @@ pc cae render --thermal -t glb :heatsink                   # coloured 3D geometr
 pc qual sim export -f climbs -t mjcf :rover                # the model exactly as it was simulated
 pc qual sim export -f climbs -t yaml --at after :rover     # what --after writes today
 pc qual sim export -f climbs -t csv :rover                 # the trajectory
+pc qual sim render -f climbs -t png :rover                 # the run on one sheet
 pc qual sim render -f climbs -t png --at 2.5 :rover        # a snapshot
 pc qual sim render -f climbs -t webm --from 2 --to 8 --view front :rover
-pc qual sim render -f climbs -t vmesh :rover               # a video to walk around
+pc qual sim render -f climbs -t glb :rover                 # the run, to walk around
 ```
 
-- `pc design` is a new group. `pc cae` gains `export` and `render` beside `fea`, `dynamic`, `thermal` and `cfd`.
-  `pc qual` gains a `sim` group beside `test` and `add`.
-- **Each command accepts its own verb's file types and names the other command for the rest**:
+- `pc design` is a new group, and **`pc cam` moves into it** as `pc design cam`, where the Digital Thread has it
+  (decided). `pc cae` gains `export` and `render` beside `fea`, `dynamic`, `thermal` and `cfd`. `pc qual` gains a
+  `sim` group beside `test` and `add`; it has no `run` (decided: not now).
+- **Each command accepts its own verb's file types and names the other command for the rest** (decided):
   `pc design export -t png` answers "'png' is a render type: pc design render -t png". With no `-t`, `export` writes
-  the declared `export:` types and `render` the declared `render:` types and the documents. This is the one behaviour
-  that differs from today, and only in the new commands ([13](#13-open-questions), question 2).
+  the declared `export:` types and `render` the declared `render:` types and the documents. `svg` and `dxf` are both
+  ([3.1](#31-the-verbs)).
 - `pc cae export|render` choose the analysis with `--fea`, `--dynamic`, `--thermal`, `--cfd`, combinable, the way
   `pc qual test` chooses subtypes; none of them is every analysis the part declares. `-f` names a scenario and `-i` an
-  implementation, as on `pc cae fea`.
+  implementation, as on `pc cae fea`. `--set KEY=VALUE` is a parameter of the implementation for this run, spelled as
+  `pc qual add` spells it: `-p` is a parameter of the *object*, here as everywhere
+  ([17](#17-roadmap), the corrections).
 - `pc qual sim export|render` take `-f` and `--plugin`, as `pc qual test --simulation` does.
 - An export or a render **runs what it needs**: `pc cae render` of a scenario that has no cached result runs the
   solver, exactly as `pc design render` builds the shape. It does not judge: only `pc cae <analysis>` and
   `pc qual test` exit non-zero on a finding or a failed validation.
-- All six are daemon commands ("Command boundary", `src/partcad_cli/AGENTS.md`): they read the package graph and drive
-  wrappers. `-O` is resolved to an absolute path by the client; where one file is asked for by name (`--video` today),
-  the bytes come back and the client writes them.
+- All of them are daemon commands ("Command boundary", `src/partcad_cli/AGENTS.md`): they read the package graph and
+  drive wrappers. `-O` is resolved to an absolute path by the client; where one file is asked for by name, the bytes
+  come back and the client writes them.
 
-### 5.2 One vocabulary of options
+### 7.2 One vocabulary of options
 
 Each group below is one module under `src/partcad_cli/click/`, as `viewport.py` and `video.py` are today, so a command
 gains a group by a decorator and cannot spell it differently. Each option is also a field of the file type in
@@ -373,15 +570,15 @@ gains a group by a decorator and cannot spell it differently. Each option is als
 | Group | Options | design export | design render | cae export | cae render | sim export | sim render |
 |---|---|---|---|---|---|---|---|
 | what | `OBJECT`, `-P`, `-r`/`...`, `-p`, `--exclude`, `--fast-only`, `-s -i -a -S` | yes | yes | part | part | `-a -S` | `-a -S` |
-| which run | `--fea ...`, `-f`, `-i` / `-f`, `--plugin` | | | yes | yes | yes | yes |
+| which run | `--fea ...`, `-f`, `-i`, `--set` / `-f`, `--plugin` | | | yes | yes | yes | yes |
 | where to | `-t`, `-O`, `-e` | yes | yes | yes | yes | yes | yes |
 | subset | `--filter`, `--compound` | yes | yes | | | | |
 | camera | `--view`, `--viewport-origin`, `--viewport-up`, `--turn` | | yes | | yes | | yes |
 | cut | `--section` (new) | | yes | | yes | | yes |
 | look | `--style`, `--background`, `--no-visuals` | | yes | | (unlit) | | yes |
-| canvas | `--size`, `--quality`, `--reproducible` | | yes | | yes | | yes |
+| canvas | `--size`, `--quality`, `--reproducible`, `--no-credit` (new) | | yes | | yes | | yes |
 | overlays | `--with-ports`, `--with-interfaces`, callouts | | yes | | conditions, findings | | |
-| data | `--field`, `--range`, `--colormap`, `--deformation`, `--legend` | | | | yes | | |
+| data | `--field`, `--range`, `--colormap`, `--deformation`, `--no-legend` | | | | yes | | `--no-legend` |
 | moment | `--at`, `--step` | | | `--step` | yes | `--at` | `--at` |
 | video | `--fps`, `--duration`, `--speed`, `--from`, `--to`, `--playback`, `--preset`, `--append` | | yes | | yes | | yes |
 
@@ -389,35 +586,55 @@ A file type says which groups it reads, the way a `cae:` type says `reads: [forc
 option it does not read, PartCAD says so, where today the option is handed over and silently ignored. The same
 answer is what tells a tab which controls to enable, in place of the reasons hard-coded in the webview.
 
-### 5.3 The commands there are
+### 7.3 The commands there are
 
 | Today | Becomes |
 |---|---|
-| `pc render` | a **hidden shim**: not in `--help`, every option it has, the request it sends today - both sections, lax about `-t`. Silent: it is in CI logs, in every `launch.json` `pc init` wrote, and in the index's READMEs. |
-| `pc export` | the same ([13](#13-open-questions), question 1) |
+| `pc render` | a **hidden shim** (decided): not in `--help`, every option it has, the request it sends today - both sections, lax about `-t`. **Silent** (decided): it is in CI logs, in every `launch.json` `pc init` wrote, and in the index's READMEs. |
+| `pc export` | the same (decided) |
+| `pc cam` | a hidden, silent shim of `pc design cam` |
 | `pc cae fea\|dynamic\|thermal\|cfd` | unchanged: run, report, exit code. The model it writes is the scenario's default render. |
 | `pc qual test --simulation` | unchanged. `--video` is `pc qual sim render -t webm`; `--before`/`--after` are `pc qual sim export -t yaml --at before\|after`. |
 | `pc adhoc render`, `pc adhoc convert` | unchanged: the file-in, file-out twins of design render and export |
-| `pc instructions`, `pc cam`, `pc convert` | unchanged |
+| `pc instructions`, `pc convert` | unchanged |
 
-## 6. Configuration
+With `pc cam` moved, the groups of the command line are the groups of the Digital Thread but for one:
+
+| Digital Thread | Command line |
+|---|---|
+| Requirements | `pc req` |
+| Design | `pc design` |
+| Analysis | `pc cae` |
+| Manufacturing | `pc bom`, `pc instructions`, `pc supply` - three top-level commands ([18](#18-open-questions), question 1) |
+| Qualification | `pc qual` |
+| Operations | `pc ops` |
+
+## 8. Configuration
 
 `export:` and `render:` stay what they are and where they are: the file types of an **object**. The same two words,
-nested under the section a domain already has, are the file types of its records:
+**nested** under the section a domain already has (decided), are the file types of its records:
 
 ```yaml
 render:                    # of an object - as today
   png: {size: 1024x1024}
 
 cae:
-  fea: {path: fea.py, extension: glb, keeps: [inp, frd, msh]}   # a solver - as today, plus what a run keeps
+  fea:                     # a solver - as today, plus its nickname and what a run keeps
+    path: fea.py
+    extension: glb
+    nickname: CalculiX
+    keeps: [inp, frd]
   render:                  # of an analysis result
     png: {legend: true}
   export:
     vtu: {}
 
 simulation:
-  mujoco: {path: simulate.py, format: mjcf, feed: poses}        # a plugin - as today, plus the feed it leaves
+  mujoco:                  # a plugin - as today, plus its nickname and the feed it hands over
+    path: simulate.py
+    format: mjcf
+    nickname: MuJoCo
+    feed: poses
   render:                  # of a simulation run
     webm: {size: 720p, fps: 25}
 ```
@@ -446,15 +663,21 @@ assemblies:
   package, named package, options package, the object's package, the object, the declaration, the command line.
 - **`//builtin/render` declares all three**: `render:`, `cae: render:` and `simulation: render:`, each naming the
   same scripts with that subject's defaults (lines on white at 512 for a part; unlit with a legend for a result;
-  shaded at HD for a run). There is still no built-in solver and no built-in simulator.
+  shaded at HD for a run).
 - **View options are said once.** A scene's `render: png: viewport_origin` already aims a simulation's pictures
   (built). That becomes the rule: the object's own `render:` entry of the same type is a layer under the domain's, for
   the camera, the canvas and the background.
+- **`nickname`** (decided) is a new key of every declaration that a person picks from a list - an output type, a
+  `cae:` implementation, a `simulation:` plugin: a few words, shown as `<nickname> (<package>)`. It is added to
+  `output-type`, `cae-implementation` and `simulation-type` in `src/partcad_utils/schema/partcad.json` and to
+  `output.RESERVED_KEYS`, so that it is never handed to a script as a parameter. A declaration without one is shown
+  under its name.
+- **`credit`** and **`legend`** are fields of a render type, `true` unless said otherwise.
 - `render` and `export` become reserved names inside `cae:` and `simulation:`, and inside a scenario and a
   `qual: sim:` entry, as `output_dir` is reserved in a section today. `keeps:` and `feed:` are new reserved keys of an
   implementation. Nothing existing changes meaning.
 
-## 7. The daemon and the MCP server
+## 9. The daemon and the MCP server
 
 Method names mirror the commands, as the registry says they do:
 
@@ -463,56 +686,186 @@ Method names mirror the commands, as the registry says they do:
 | `design.export`, `design.render` | `render.objects` with a `verb`; with `inline`, `render.inline` |
 | `cae.export`, `cae.render` | the same body, the subject an analysis: `analysis`, `scenario`, `implementation` |
 | `qual.sim.export`, `qual.sim.render` | the same body, the subject a simulation: `simulation`, `plugin` |
-| `output.formats` | `render.formats`, for any subject and verb, each type with the option groups it reads |
+| `output.formats` | every type the **context** can write for a subject: its name, `nickname`, package, verb, extension, and the option groups it reads |
 
 - One body, three subjects: resolve the subject, get its shape or record (running what is not cached), layer the file
   type, run the implementation, and either write under `output_dir` or return the bytes (`inline`, as attachments).
   The split between `render.objects` and `render.inline` becomes a parameter, as it is on `cae.analyze` already.
+- `inline` returns **every** file a type wrote, not the newest one: a URDF and its meshes, a glTF and its `.bin`, a
+  solver's case directory.
+- `output.formats` is what "Save to ..." lists ([section 10](#10-the-digital-thread)). It reads declarations and
+  builds nothing, so it is asked whenever the dialog opens. `render.formats`, which answers for one package, stays.
+- `live: true` on a render asks for the feed's events ([4.3](#43-a-feed-is-live-and-its-frames-live-in-the-cache)).
 - `render.objects`, `render.inline`, `render.formats` and `export.part|assembly|scene` stay, answering as they do
   today; `cae.analyze` and `qual.simulate` keep `inline`, so an older extension still gets its model, its pictures and
   its recording. The protocol stays additive: a parameter is sent only when it says something.
-- The **MCP server** gets one tool per command (`design_export`, `design_render`, `cae_export`, `cae_render`,
-  `qual_sim_export`, `qual_sim_render`), a picture coming back inline where no path is given. Today's `render` and
-  `export` tools stay as they are for a release, described as what they now are. A tool must not come to mean
-  something its command does not, and today's `export` already does.
+- The **MCP server** gets one tool per command (`design_export`, `design_render`, `design_cam`, `cae_export`,
+  `cae_render`, `qual_sim_export`, `qual_sim_render`), a picture coming back inline where no path is given. Today's
+  `render` and `export` tools stay as they are for a release, described as what they now are. A tool must not come to
+  mean something its command does not, and today's `export` already does.
 
-## 8. The Digital Thread
+## 10. The Digital Thread
 
-In the order the model makes them cheap. None of it precedes the command line.
+### 10.1 Save
 
-1. **Save everywhere**, through the one bytes path: the analysis model, a simulation's pictures and video, and the
-   Explorer's "Export" - which moves off the path-on-the-daemon method and its ten hard-coded formats onto
-   `output.formats`.
-2. **A format list and "Drawn by" on every tab that draws**, beside "Analysed by" and "Simulated by", which choose the
-   producer.
-3. **Design 2D**: style, background, size, turn, and the types it leaves out (DXF, a video it can play as WebM).
-4. **Simulation**: the viewpoint stops running the simulation; a time slider that asks for the frame at `--at`; pan
-   and zoom on the pictures; and, with a poses feed, the run played **in the 3D view** - the animated glTF, orbit while
-   it plays.
-5. **Analysis**: a legend, a field and a range to choose, a deformation scale, a step or a mode to pick and play; a
-   section; the conditions drawn where `boundary` says they are; findings pinned where `where` says. The mesh stays
-   unlit - that reason stands.
-6. **One pane for a list of runs**: `AnalysisView` and `SimulationView` are near copies of each other today.
+Decided in review.
 
-## 9. Compatibility
+- **No "Drawn by".** Each tab draws with what is built in ([section 6](#6-what-is-built-in)). Which package writes a
+  file is chosen where the file is written: in "Save to ...". "Analysed by" and "Simulated by" stay; they choose who
+  runs, not who draws.
+- **Draft, the analysis tabs and Simulation: a "Save" button in the toolbar, after the button that runs** -
+  "Analyse", "Simulate". Draft has no such button, and its toolbar, without "Drawn by" and "Format", is "Save".
+- **Design 3D and 2D: the same "Save" button floating in the top right corner of the view**, under the right panel
+  when that is expanded, as the CMF chip and a finding's card float over the view today. The 2D tab's "Format" list
+  goes with its toolbar.
+- **"Save to ..." is a dialog** with an editable drop-down for the output format and the place to save to.
+  - The list is every file type the current context can write for what the tab shows - built in, and from every
+    package the context has loaded - from `output.formats`. Each is `<nickname> (<package>)`:
+    `PNG (//builtin/render)`, `Drawing, PDF (//builtin/draft)`, `Drawing, PDF (//pub/feature/render/draftwright)`,
+    `CalculiX deck (//pub/feature/cae/calculix)`.
+  - It is editable: what is typed is taken as `-t` takes it, so `<package>:<type>` reaches a package that is not
+    loaded yet.
+  - A render is saved as the tab shows it - its viewpoint, section, links, callouts, field, range, moment. An export
+    takes none of those.
+  - The file crosses as bytes and the extension writes it (`showSaveDialog`), as the 2D tab's "Save..." does today.
+- The Explorer's "Export" menu - ten formats and a path on the daemon's disk - opens the same dialog (proposed).
 
-- **Packages**: no `partcad.yaml` changes meaning; the new keys are additive. Nothing here needs the staged migration
-  "Branches, releases and breaking changes" describes - provided question 4 is answered as proposed.
-- **Commands**: `pc render` and `pc export` keep every option and behaviour. `.github/workflows`, `features/`, the
-  examples' READMEs and the agent skills go on working unedited, and are moved to the new spellings in their own
-  commits.
+### 10.2 What the tabs gain from the model
+
+Proposed, in the order the model makes them cheap. None of it precedes the command line.
+
+1. **Design 2D** shows the projection as SVG, or as a PNG where the style is shaded; style, background, size and turn
+   join its panel.
+2. **Design Draft** shows the built-in drawing, for a part, an assembly and a sketch.
+3. **Simulation**: the viewpoint stops running the simulation; the run is watched as it happens (the live feed); a
+   time slider asks for the frame at `--at`; pan and zoom on the pictures; and, with a poses feed, the run played
+   **in the 3D view** - the animated glTF, orbit while it plays.
+4. **Analysis**: the legend of [5.1](#51-the-legend-of-an-analysis) beside the model; a field and a range to choose,
+   a deformation scale, a step or a mode to pick and play; a section; the conditions drawn where `boundary` says they
+   are; findings pinned where `where` says. The mesh stays unlit - that reason stands.
+5. **One pane for a list of runs**: `AnalysisView` and `SimulationView` are near copies of each other today.
+
+## 11. The plugins in the index
+
+**Decided:** every simulation and CAE plugin the index holds is brought up to all of what this project adds. There
+are eight, each a repository of its own, read here at the revision the index pins.
+
+### 11.1 What they share, and where it goes
+
+The plugins repeat each other, and the repeats are where they would come to disagree about a limit or a frame:
+
+- the verdicts - a part yields, a safety factor is not met, a frequency is too low, a flow has not settled - are
+  copied into four `fea_*.py`, three dynamic, three thermal and four CFD scripts;
+- CalculiX carries its own colour ramp, level cut and GLB writer beside `cae_support`'s;
+- `snapshot_raster.py`, the rasteriser the two simulation plugins draw with, is the same file in both, "kept
+  identical rather than shared".
+
+So the shared half lands in PartCAD's wrappers first, which is where `simulation.md` already says one implementation
+of every rule lives:
+
+- **a record writer** in `cae_support`: the mesh, the fields with their units, the steps, the limits, and the list
+  of kept files - in place of `write_glb`;
+- **the verdicts**, so that a limit is reported by every solver as the same structure: the quantity, its peak, the
+  limit, the unit, and *where* on the part the peak is. Today the peak is a sentence in a warning and `where` is a
+  label; the place is what lets a finding be pinned on the model, and the numbers are what the legend
+  ([5.1](#51-the-legend-of-an-analysis)) prints;
+- **a feed writer** beside `wrapper_simulate.py`: frames written as they are made, atomically, into the spool.
+
+The material's *name* never reaches a solver, only its numbers; the legend takes the name from the core, which
+resolved it.
+
+### 11.2 The simulation plugins
+
+| | `partcad-sim-mujoco` | `partcad-sim-gazebo` |
+|---|---|---|
+| Kept for export | `mjcf`: the model, its meshes and the names sidecar are in the run directory already. Added: the time step, gravity and starting state the run used, which it overrides in memory today. | `world`: the copy that is actually run - sensors and systems added - kept under a stable name where today it is deleted; and the exported `scene.world` left as exported, where today it is rewritten in place. The server's log. |
+| The feed | Named bodies and joint values at the feed's rate, written live, at the place `Film.watch` copies geometry poses today - whether or not a video was asked for. | Every pose message arrives live already and is thrown away unless a reading falls on it; each is written as it arrives. Gazebo publishes poses 60 times a second of wall clock, so a faster feed slows the run - the pacing it has for `samples` is extended to the feed. |
+| Its own drawing | `Look`, `Film` and `snapshot_raster.py` stay as the fallback until its `partcad:` floor passes the release that draws; then about 1,300 lines and their tests go. | The same file, the same fate. |
+| Also | The manifest says what the exporter added to the scene - a ground plane, a light, a height field - so that the core draws what the engine saw. | The image is pinned (it is `:latest` today); joint states are aligned to each frame. |
+| Size | medium | medium to large |
+
+### 11.3 The solver packages
+
+All six run in a temporary directory and delete it; five keep it when an environment variable names one, for
+debugging. Each is changed to write into the record's directory instead.
+
+| Package | Analyses | Kept for export | Fields in hand | What it lacks |
+|---|---|---|---|---|
+| `calculix` (the default for FEA) | `fea`; `cfd`, which its README says does not work yet | `inp`, `frd` | von Mises, the displacement vector and the stress tensor, per node | No mesh file is written. Its own GLB writer, ramp and `trimesh` go, for the record writer. Large. |
+| `elmer` (the default for dynamic and thermal) | `fea`, `dynamic`, `thermal`, `cfd` | `sif`, `msh`, `vtu`, its logs | every array of its VTU | Every frequency is computed and only the first mode is drawn: the modes are looped. The smallest change of the six. |
+| `openfoam` (the default for CFD) | `cfd` | the case directory, `msh` | `U` and `p`, per cell, on polyhedra | Values are per cell, on a boundary with duplicated vertices. Medium. |
+| `code_aster` | `fea`, `dynamic`, `thermal` | `comm`, `med`, `mess` | the displacement vector, von Mises, temperature | It writes no result file of its own - it dumps JSON - so an `rmed` is added. Nodes it cannot match are drawn as zero without a word. Medium. |
+| `code_saturne` | `cfd` | the case directory, its EnSight results, `msh` | velocity and pressure, per cell | Whether its pressure is absolute is to be stated. Medium. |
+| `moose` | `fea`, `dynamic`, `thermal`, `cfd` | `i`, `msh`, `csv`; an Exodus file, new | stress, temperature, velocity, pressure - and only the *magnitude* of the displacement | The displacement vector is sampled; modes beyond the first need a loop. Medium to large. |
+
+And for every one of them:
+
+- **`scale_to_allowable` stops being a parameter of the solver.** Four FEA packages take it today, which makes the
+  range of a picture part of the cache key of a run. It becomes `--range allowable`.
+- A `nickname`; a README that says what is kept; tests of the record against a canned result. None of the six runs
+  its tests in CI today - each builds its image and no more - so that is added with them.
+
+### 11.4 What "all of it" does not reach
+
+- **Steps.** No plugin computes more than one load step or time step: every analysis is static or steady. The only
+  result with more than one state is a modal one, in three packages. The `steps` source and `--step` are in the
+  model and have modes to show; a transient analysis is a new analysis, not part of this project.
+- **CalculiX's `cfd`** is given its record when it runs. Making it run is that package's own work.
+- **`vtu`.** One solver of six writes it. So `vtu` is Elmer's kept file, and for the rest an export PartCAD writes
+  from the record.
+- **A section through a result** cuts what the record holds: a surface, until a package hands over its volume.
+
+### 11.5 The order they move in
+
+PartCAD first: the record writer, the verdicts and the feed are released, and nothing that exists changes. Then each
+plugin, with its `partcad:` floor raised to that release (they say `>=0.8.220` today). Then the index pins the new
+revisions - on its `devel` first, and on its `main` only after that PartCAD is on PyPI, as "Releasing the two
+repositories, in order" in `docs/source/contributing.rst` has it. A plugin from before and a PartCAD from after work
+together throughout ([section 13](#13-compatibility)).
+
+## 12. Documentation
+
+Decided: in scope, and moved with the stage that changes what it describes ([section 17](#17-roadmap)).
+
+| What | Where |
+|---|---|
+| The commands, their options, the shims | `docs/source/cli.rst`; `src/partcad_cli/AGENTS.md`; `README.md` |
+| The sections, `nickname`, `credit`, `legend`, `keeps`, `feed`, a type that is both | `docs/source/config_output.rst`; `docs/source/plugins/output.rst`, `analyses.rst`, `simulations.rst` |
+| Each tab, and "Save to ..." | `docs/source/digital_thread/lifecycle/design*.rst`, `analysis*.rst`, `simulation.rst`, `qualification.rst`; `docs/source/tools_vscode.rst`; `ide/vscode/README.md`, `AGENTS.md`, `docs/partcad-viewer.md` |
+| The methods, the live feed, `collect` | `src/partcad_service_json_rpc/AGENTS.md`; the root `AGENTS.md` (`partcad_utils.feed`; "Every container PartCAD starts ...") |
+| The agents' skills and the MCP tools | `ai-agents/`; `src/partcad/ai_agents`; `server.json` if a tool is named there |
+| This record's neighbours | `docs/design/simulation.md` (its contract, cache and roadmap sections) |
+| The screenshots | `docs/source/images`, retaken with `dev-tools/screenshots/shoot.mjs` (`docs/notes/screenshots.md`) |
+| The examples | every `README.md` and picture under `examples/`, rendered again; `examples/feature_cae`, `feature_simulate*`, `feature_render*`, `feature_export*` rewritten to the new commands |
+| The translations | `docs/update-translations.sh`, once per stage |
+| Each plugin | its `README.md` and `partcad.yaml` `docs:`; the index's entry for it |
+
+## 13. Compatibility
+
+- **Packages**: no `partcad.yaml` changes meaning; the new keys are additive, and the nesting of
+  [section 8](#8-configuration) needs none of the staged migration "Branches, releases and breaking changes"
+  describes. A package's own `render:` type is handed two fields it has not seen, `credit` and `legend`, and ignores
+  what it does not read.
+- **Commands**: `pc render`, `pc export` and `pc cam` keep every option and behaviour. `.github/workflows`,
+  `features/`, the examples' READMEs and the agent skills go on working unedited, and are moved to the new spellings
+  in their own commits.
+- **Pictures change, once**: the credit line is on every picture, and a rendered `svg` or `dxf` is flattened. So
+  everything rendered under `examples/` changes in the commit that brings each in, and whatever read layers out of a
+  *rendered* SVG reads them out of the export from then on.
 - **`launch.json`**: `launch_config.py` recognises its own entry by `command.split()[:2] == ["pc", "render"]`. It has
   to recognise both spellings before it writes the new one, or re-running `pc init` adds a second "Render" beside the
   first.
 - **Plugins**: a `cae:` implementation that writes a coloured GLB and a `simulation:` plugin that records a WebM are
-  served as they are ([3.2](#32-the-subjects-and-what-each-leaves-behind)). What they cannot give - another field,
-  another viewpoint - is said, with the reason, rather than re-run.
+  served as they are ([3.2](#32-the-subjects-and-what-each-leaves-behind)) until they are updated
+  ([section 11](#11-the-plugins-in-the-index)). What they cannot give - another field, another viewpoint - is said,
+  with the reason, rather than re-run.
 - **Clients**: an older extension, the FreeCAD addon and an agent's `execute` reach the methods they reach today.
-- **Encoding**: see question 7. Today a machine with no GStreamer and no Docker still gets a simulation's video,
-  because the plugin encodes it with a wheel; it gets none of PartCAD's own. Moving the fusing to the core must not
-  take the first away.
+- **Encoding** (decided): `video_encode.py` gains a second backend, the FFmpeg of the `imageio-ffmpeg` wheel the
+  plugins already use, for the plain case - frames to a file. Text, a logo and sound stay GStreamer's. Without it,
+  moving the fusing into the core would take a simulation's video away from every machine that has neither GStreamer
+  nor Docker, which today gets one from the plugin.
 
-## 10. Prototypes: what was run and measured
+## 14. Prototypes: what was run and measured
 
 On a checkout at 0.10.45, set up with `dev-tools/setup-native.sh` (venv sandbox, build123d 0.11.1, OCP 7.9, 4 cores),
 with GStreamer 1.24 from the distribution. Not part of this branch: the code is scratch, and the numbers are what the
@@ -544,7 +897,8 @@ frame written as a PNG. So `pc qual sim render -t mp4 --from 1 --to 3` and `-t p
 plugin**.
 
 **An analysis result drawn by the core.** A cantilever of 33,792 triangles with a bending-stress field, written by
-`cae_support.write_glb` as every solver package writes its model (991 KB).
+`cae_support.write_glb` as five of the six solver packages write their model (991 KB); CalculiX writes the same
+kind of file with its own code.
 
 - Read back and drawn unlit through `Painter`, with the ramp as a bar: 168 ms. On interior pixels the colours are the
   file's to within 3 in 255, and within 1 for 99.9% of them - provided the tone mapping is skipped as well as the
@@ -553,9 +907,10 @@ plugin**.
   fifty frames of it oscillating, fused to a WebM, 10.4 s.
 
 So `pc cae render -t png|webm` is the core's rasteriser plus an unlit switch, and a legend, a range and a deformation
-need the solver to hand over **the field**, which it has in hand when it calls `write_glb`.
+need the solver to hand over **the field**. Most have it in hand at that point;
+[section 11](#11-the-plugins-in-the-index) says which do not.
 
-## 11. Specifications
+## 15. Specifications
 
 Each is a requirement and the scenario that pins it.
 
@@ -563,89 +918,121 @@ Each is a requirement and the scenario that pins it.
    `pc design render -t png`. `pc export -t png :cube` writes `cube.png`, as today.
 2. **No `-t` writes the verb's declared types.** In a package declaring `export: step:` and `render: png:`,
    `pc design export` writes the STEP files only, `pc design render` the PNGs and documents only, `pc render` both.
-3. **The shims are invisible and identical.** `pc --help` lists neither `render` nor `export`; each sends the request
-   it sends today, byte for byte.
-4. **A render does not run the producer.** After `pc qual sim render -t webm :rover`, the same command with
+3. **The shims are invisible and identical.** `pc --help` lists none of `render`, `export` and `cam`; each sends the
+   request it sends today, and says nothing more than it says today.
+4. **A type that is both.** `pc design export -t dxf -s :outline`, read back as a sketch, has the layers it had.
+   `pc design render -t dxf -s :outline` has one layer, no metadata, and the credit line.
+5. **A render does not run the producer.** After `pc qual sim render -t webm :rover`, the same command with
    `--view front`, `--size 480p` or `--from 2 --to 4` logs no simulation run; likewise `pc cae render` with another
    `--field` or `--range`.
-5. **A gate draws nothing.** `pc qual test --simulation :rover` on a machine with no encoder passes or fails on its
+6. **A gate draws nothing.** `pc qual test --simulation :rover` on a machine with no encoder passes or fails on its
    validation, writes no picture and warns of none missing.
-6. **An export is the producer's own file.** `pc cae export --fea -t inp :bracket` writes bytes identical to the deck
-   the solver was run on; `pc qual sim export -t mjcf :rover` the file the simulator was handed, `formatOptions`
-   applied.
-7. **A type that is not kept is refused by name.** `pc cae export --fea -t frd` against an implementation that keeps
-   none answers with the types it does keep.
-8. **A snapshot is a frame.** `pc qual sim render -t png --at 0` is the picture `before` shows; `--at` past the end is
-   refused with the run's length.
-9. **A legacy producer is served.** With a plugin that leaves only `video.webm`, `-t mp4 --from 1 --to 3` writes a
-   two-second MP4; `--view front` is refused, saying the recording is from one viewpoint and which.
-10. **An unread option is said.** `pc design render -t dxf --style shaded` warns that `dxf` reads no `style`.
-11. **One viewpoint, said once.** A scene's `render: png: viewport_origin` aims `pc design render -t png`,
+7. **An export is the producer's own file.** `pc cae export --fea -t inp :bracket` writes bytes identical to the deck
+   the solver was run on. `pc qual sim export -t world :rover` writes the file `gz sim` was started with, and the
+   scene that was exported for it is byte for byte what the exporter wrote.
+8. **A type that is not kept is refused by name.** `pc cae export --fea -t msh` against CalculiX, which writes no
+   mesh file, answers with the types it does keep.
+9. **A snapshot is a frame.** `pc qual sim render -t png --at before` is the picture on the left of the sheet and of
+   the tab; `--at` past the end is refused with the run's length.
+10. **The sheet of a run.** `pc qual sim render -t png :rover` has the simulation's `desc` across the top, `before`
+    on the left, `after` on the right, and says whether the validation held.
+11. **The legend says pass or fail.** Of a part loaded past its material's yield, `pc cae render --fea -t png` says
+    the test failed and the material failed, naming the material, its limit and the peak. Of the same part within
+    it, that both held. With `--no-legend` there is no legend.
+12. **The credit line.** A `png`, a `jpeg`, a rendered `svg` or `dxf` and every frame of a video carries "Rendered by
+    PartCAD" in its bottom left corner; with `--no-credit` the picture is the same in every other pixel. A `glb` and
+    an export carry none.
+13. **A legacy producer is served.** With a plugin that leaves only `video.webm`, `-t mp4 --from 1 --to 3` writes a
+    two-second MP4; `--view front` is refused, saying the recording is from one viewpoint and which.
+14. **An unread option is said.** `pc design render -t dxf --style shaded` warns that `dxf` reads no `style`.
+15. **One viewpoint, said once.** A scene's `render: png: viewport_origin` aims `pc design render -t png`,
     `pc qual sim render -t png` and `-t webm` of it, unless the simulation's own `render:` says otherwise.
-12. **Colours are the answer.** A pixel inside a face of `pc cae render -t png` is the colour map's colour for the
+16. **Colours are the answer.** A pixel inside a face of `pc cae render -t png` is the colour map's colour for the
     value there, whatever the viewpoint.
-13. **Bytes cross, paths do not.** Every method that returns a file returns attachments; no new method takes or
+17. **A feed is live and leaves no files.** `pc qual sim render -t webm` of a ten-second run has a growing file
+    before the run ends. A run stopped halfway leaves a WebM that plays what ran. Afterwards the output directory
+    holds the video, and no frame is anywhere but in the cache.
+18. **What a tab opens on is built in.** In a workspace that imports nothing from the index but a solver and a
+    simulator, every tab draws and every built-in format of "Save to ..." writes. With no index at all, the Design
+    tabs do.
+19. **"Save to ..."** lists `<nickname> (<package>)` for every file type the context declares for what the tab
+    shows, and a typed `<package>:<type>` is written.
+20. **Bytes cross, paths do not.** Every method that returns a file returns attachments; no new method takes or
     returns a path on the daemon's disk.
-14. **`pc init` after the rename** leaves one "Render" entry in a `launch.json` that had one.
+21. **`pc init` after the rename** leaves one "Render" entry in a `launch.json` that had one.
 
-## 12. Roadmap
+## 16. Decisions taken in review
 
-Each stage ships on its own and leaves everything before it working.
+| | Decided | Where |
+|---|---|---|
+| 1 | `pc export` is a hidden shim, as `pc render` is, and both are silent. | [7.3](#73-the-commands-there-are) |
+| 2 | The new commands accept their own verb's file types only. | [7.1](#71-the-commands) |
+| 3 | `pc qual sim` has `export` and `render`, and no `run` for now. | [7.1](#71-the-commands) |
+| 4 | `cae: render:` and `simulation: render:` are nested under the domain's section. | [8](#8-configuration) |
+| 5 | A result record is glTF, with the fields as values; `vtu` is a kept file and an export. | [3.2](#32-the-subjects-and-what-each-leaves-behind), [11.4](#114-what-all-of-it-does-not-reach) |
+| 6 | Animated glTF comes before V-DMC, and is built in. | [4.5](#45-two-3d-videos) |
+| 7 | A machine with no GStreamer encodes with the FFmpeg of a wheel. | [13](#13-compatibility) |
+| 8 | A feed is live. Its frames are in the cache only, but for a snapshot somebody asked for; evicting them is another project. | [4.3](#43-a-feed-is-live-and-its-frames-live-in-the-cache) |
+| 9 | `svg` and `dxf` are both: layers and metadata kept as an export, flattened and visual only as a render. | [3.1](#31-the-verbs) |
+| 10 | The command line's groups follow the Digital Thread's: `pc cam` becomes `pc design cam`. | [7.3](#73-the-commands-there-are) |
+| 11 | The legend of an analysis says whether the test and the material failed. | [5.1](#51-the-legend-of-an-analysis) |
+| 12 | A whole run renders as one picture: the description, before, after, a legend. | [5.2](#52-the-sheet-of-a-run) |
+| 13 | What the Digital Thread does by default is in `//builtin`. | [6](#6-what-is-built-in) |
+| 14 | "Drawn by" is dropped: one drawing, built in. | [6.1](#61-the-drawing), [10.1](#101-save) |
+| 15 | "Save" after the run button on Draft, the analysis tabs and Simulation, floating top right on 3D and 2D; "Save to ..." lists `<nickname> (<package>)`; `nickname` joins the schema. | [10.1](#101-save), [8](#8-configuration) |
+| 16 | "Rendered by PartCAD" on every picture and frame, but for 3D formats and `--no-credit`. | [5.3](#53-rendered-by-partcad) |
+| 17 | Every simulation and CAE plugin in the index is updated. | [11](#11-the-plugins-in-the-index) |
+| 18 | The documentation is updated with it. | [12](#12-documentation) |
+| 19 | What was found on the way is fixed in this project. | [17](#17-roadmap) |
+
+## 17. Roadmap
+
+Each stage ships on its own and leaves everything before it working. The documentation
+([section 12](#12-documentation)) moves with the stage that changes what it describes.
 
 | | Stage | Touches | Proves it |
 |---|---|---|---|
-| 1 | **The commands.** `pc design export\|render`; `pc render`, `pc export` hidden; the option groups as modules; `verb` on the daemon; `--section` on the command line; `launch_config` reads both spellings | `partcad_cli`, `operations.py`, `launch_config.py`, `docs/source/cli.rst` | specifications 1-3, 10, 14; `test_command_help`, `test_command_boundary`, `test_param_option` |
-| 2 | **Records.** An analysis caches a directory with a manifest; `keeps:`; `pc cae export`, `pc qual sim export` for kept files and states | `shape.py` (analysis), `simulation.py`, `cache_artifacts.py`, `cae_support.py` | 6, 7; one solver package and one plugin updated |
-| 3 | **Renders of what there is.** `pc qual sim render` from the recorded WebM (trim, transcode, a frame); `pc cae render` of the coloured GLB (unlit picture, a turn, `glb`) | `builtin/render`, `raster_scene.py`, `operations.py` | 8, 9, 12; no plugin changes |
-| 4 | **The poses feed.** The contract; posing in `raster_scene`; pictures and video out of a run's key and drawn on demand; animated `glb` | `simulation.py`, `wrapper_simulate.py`, `builtin/render`, the MuJoCo and Gazebo plugins | 4, 5, 11 |
-| 5 | **Fields, not colours.** `cae_support.write_result`; field, range, colour map, legend, deformation, steps; `vtu` and `csv` | `cae_support.py`, `builtin/render`, the solver packages | 4, 12 |
-| 6 | **The Digital Thread** ([section 8](#8-the-digital-thread)), and the MCP tools | `ide/vscode`, `mcp_server` | the viewer suites; retaken screenshots |
-| 7 | **The mesh feed and `vmesh`**, as a package | a new `partcad-render-vdmc` | a round trip through the reference decoder |
+| 1 | **The commands.** `pc design export\|render\|cam`; `pc render`, `pc export`, `pc cam` hidden; verbs held to; the option groups as modules; `--section`; `verb` on the daemon; `nickname` in the schema; `launch_config` reads both spellings; the corrections below | `partcad_cli`, `operations.py`, `launch_config.py`, `schema/partcad.json` | specifications 1-3, 14, 21; `test_command_help`, `test_command_boundary`, `test_param_option` |
+| 2 | **What a design's picture carries.** The credit line; `svg` and `dxf` as exports with their layers and metadata, and flattened as renders; everything under `examples/` rendered again | `builtin/render`, `builtin/export`, `wrappers`, `examples/` | 4, 12 |
+| 3 | **Records and exports.** An analysis caches a directory with a manifest; `keeps:`; `--set`; `pc cae export`, `pc qual sim export`; the record writer and the verdicts in `cae_support` | `shape.py`, `simulation.py`, `cache_artifacts.py`, `cae_support.py`; `keeps` in the eight plugins | 7, 8 |
+| 4 | **Renders of what there is.** The sheet of a run from its two pictures; a recorded WebM trimmed, transcoded and sampled; the coloured GLB as a picture with the verdict in its legend; the FFmpeg backend | `builtin/render`, `raster_scene.py`, `video_encode.py` | 10, 13, 16; no plugin changes |
+| 5 | **Feeds.** `partcad_utils.feed`; frames live out of a sandbox and out of a container (`collect`); frames as cache entries; posing; pictures and video out of a run's key; animated `glb` | `simulation.py`, `wrapper_simulate.py`, `runtime_python.py`, `containers`, `container_service.py`, `builtin/render`; the two simulation plugins | 5, 6, 9, 15, 17 |
+| 6 | **Fields, not colours.** The result record; fields, limits and modes; the legend with the material; `vtu` and `csv` | `cae_support.py`, `builtin/render`; the six solver packages | 11, 16 |
+| 7 | **The drawing.** `//builtin/draft` | `builtin/draft`, `pyproject.toml` | 18 |
+| 8 | **The Digital Thread** ([section 10](#10-the-digital-thread)), and the MCP tools | `ide/vscode`, `mcp_server` | 19, 20; the viewer suites; retaken screenshots |
+| 9 | **The mesh feed and `vmesh`**, as a package | a new `partcad-render-vdmc` | a round trip through the reference decoder |
 
-Stage 1 is the only one this record asks to start on, once approved. The documentation, the examples' READMEs, the
-agent skills and the four translations move with the stage that changes what they describe.
+Stage 1 is the only one this record asks to start on, once approved.
 
-## 13. Open questions
+**The corrections** (decided: part of this project). Found while reading; each is fixed in the stage named.
+
+| What is wrong | Where | Stage |
+|---|---|---|
+| `pc export` and `pc render` are said to "differ in their defaults"; they differ in the options they offer and in a log label | `docs/source/config_output.rst` | 1 |
+| "`pc qual test` and `pc qual test --simulation` are the older spellings of" themselves - a rename applied to its own history | `src/partcad_cli/click/commands/qual/__init__.py` | 1 |
+| The flag is named `--validation-simulation`; it is `--qualification-simulation` | `ide/vscode/src/webview/simulation.ts` | 1 |
+| `_TAB_HELP` has no entry for `cam` | `src/partcad_cli/click/commands/ide/view.py` | 1 |
+| Requirements is said to appear "only for an object that declares any"; it is offered for every object that can declare one | `ide/vscode/src/webview/messages.ts`; `docs/source/digital_thread/lifecycle/index.rst` | 1 |
+| A simulation plugin is said to be named in `simulation:`; the key is `path` | `docs/source/cli.rst`; `docs/design/simulation.md` | 1 |
+| The command file `commands/sim.py` and the chapter `docs/source/simulation.rst` are named, and neither exists; the request, the result and the cache key are listed without `snapshot` and `video` | `docs/design/simulation.md` | 1, and rewritten at 5 |
+| A scenario's `params:` are said to sit "under what `-p` says for one run"; `-p` is a parameter of the object, and nothing sets one of the implementation for one run | `docs/source/cli.rst`; and `--set` | 1; 3 |
+| CalculiX is said to be the default CFD implementation; OpenFOAM is | `partcad-cae-calculix/README.md` | 3 |
+
+## 18. Open questions
 
 Each with what is recommended, so that an approval without comment is an answer.
 
-1. **Is `pc export` a hidden shim too, and are the shims silent?** Recommended: yes and yes. `deprecated_alias` prints
-   a notice on every run; for a command in every CI log that is noise, so the two get a silent variant.
-2. **Are the new commands strict about the verb?** Recommended: yes ([5.1](#51-the-six-commands)). Otherwise they are
-   the old two commands under longer names.
-3. **Does `pc qual sim` get a `run`?** `pc qual test --simulation` is already two commands in one - five of its options
-   "apply to '--simulation' on its own". Recommended: not now; `export` and `render` only, as asked.
-4. **`cae: render:` and `simulation: render:` nested as in [section 6](#6-configuration), or one `render:` section
-   whose types declare `subjects:`?** Recommended: nested. It reads as what it is, and it needs no rule for one type
-   having three sets of defaults.
-5. **What is a result record's state written in?** glTF with the fields as custom attributes and the steps as morph
-   targets, which both of PartCAD's viewers read; or VTU, which every solver here already writes and no viewer here
-   reads. Recommended: glTF as the record, `vtu` as a kept file and an export.
-6. **Animated glTF before V-DMC?** Recommended: yes ([4.4](#44-two-3d-videos)). The mesh feed is defined with stage 4
-   so that V-DMC needs no change to the model when a practical encoder exists.
-7. **Where does a machine with no GStreamer encode?** Recommended: a second backend in `video_encode.py`, the FFmpeg
-   of the `imageio-ffmpeg` wheel the plugins already use, for the plain case (frames to a file); text, logo and sound
-   stay GStreamer's. To be settled before stage 4 moves a simulation's video into the core.
-8. **A live feed** - frames while a long run is still going? Recommended: not in this design. A feed is files, fused
-   afterwards.
-9. **Is `dxf` or `svg` of a sketch an export?** A sketch round-trips through both, which is the test of
-   [3.1](#31-the-verbs). Recommended: leave both as render types in stage 1 and decide with stage 2.
-10. **Do the CLI's groups follow the Digital Thread's?** `pc cam` is under Design there, and `pc cae` is "Analysis".
-    Out of scope; noted because `pc design` is where `cam` would go.
-
-## 14. Appendix: found on the way
-
-Not part of the proposal; each is a line somebody may want fixed.
-
-- `docs/source/config_output.rst` says `pc export` and `pc render` "differ in their defaults". They differ in the
-  options they offer and in a log label; no default differs.
-- `src/partcad_cli/click/commands/qual/__init__.py`: "`pc qual test` and `pc qual test --simulation` are the older
-  spellings of `pc qual test` and `pc qual test --simulation`" - a rename applied to its own history.
-- `docs/design/simulation.md`: the plugin key is given as `simulation` (the code reads `path`); the command file as
-  `partcad_cli/click/commands/sim.py` and the user chapter as `docs/source/simulation.rst` (neither exists); the
-  request, the result and the cache key are listed without `snapshot` and `video`, which the record does not mention
-  at all.
-- `ide/vscode/src/webview/simulation.ts` names the flag `--validation-simulation`; it is `--qualification-simulation`.
-- `docs/source/cli.rst` says a scenario's `params:` sit "under what `-p` says for one run"; `cae.analyze` hands
-  `analyze_async` an implementation, an output directory and a scenario, and `-p` assigns the *object's* parameters.
-- `pc ide view`'s `_TAB_HELP` has no entry for `cam`.
+1. **Do `pc bom`, `pc instructions` and `pc supply` move under one group too?** They are the last commands outside
+   the Digital Thread's groups ([7.3](#73-the-commands-there-are)). Recommended: not in this project. It is three
+   more shims and no part of export or render.
+2. **The drawing.** None of the three can be built in as it is ([6.1](#61-the-drawing)). Recommended: PartCAD's own,
+   from the CADCraft package's layout. The alternative that keeps one of them whole is to carry `cadcraft-cli` - in
+   the bundles, as OpenSCAD is carried, or fetched on first use - and declare its sheet in `//builtin`.
+3. **Draft has no button that runs.** Recommended: its toolbar is "Save" alone; no "Draw" button is added for the
+   sake of the row.
+4. **The examples.** Recommended: render all of them again with the credit line, once, in stage 2. The alternative is
+   `credit: false` in `examples/partcad.yaml`, beside `reproducible: true`.
+5. **A package's own pictures.** Recommended: a package's render type is handed `credit` and the function that draws
+   it. The alternative is that PartCAD stamps every PNG and JPEG it is handed back, whoever drew it.
+6. **Where "every plugin, in full" stops** ([11.4](#114-what-all-of-it-does-not-reach)). Recommended: as written
+   there - no transient analysis is added, and CalculiX's `cfd` is not made to work, by this project.
