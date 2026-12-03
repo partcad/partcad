@@ -88,6 +88,9 @@ class PartFactoryRouted(SketchProfile, PartFactory):
                 self.resolve_sketch(source_project, config)
 
             self._create(config)
+            # What the assembly placing it checks the route against (D9), before
+            # this part is fetched with the route.
+            self.part.route_outer_radius_async = lambda: self._outer_radius(self.part)
             if self.source_sketch_spec is not None:
                 # As a sweep keys on its sketch: the name now, the content once
                 # 'prepare_async' has folded the sketch's own key in.

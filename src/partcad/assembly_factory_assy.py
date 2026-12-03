@@ -17,6 +17,7 @@ import yaml
 from partcad_utils import assy_filter
 
 from . import cmf
+from . import assembly_route as route_placement
 from . import joint as pc_joint
 from . import logging as pc_logging
 from . import telemetry
@@ -101,7 +102,7 @@ def _uses_connections(node) -> bool:
         return any(_uses_connections(item) for item in node)
     if not isinstance(node, dict):
         return False
-    if node.get("connect") is not None or node.get("connectPorts") is not None:
+    if any(node.get(section) is not None for section in ("connect", "connectPorts", "route")):
         return True
     return _uses_connections(node.get("links"))
 
@@ -677,18 +678,40 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                         self.report_joint_problem(result, refusal)
                     assembly.children.append(result)
 
+        routes = []
         for index, link in enumerate(node_list):
+            if self.is_route(link):
+                # Shaped by where its ends are, so built once everything else
+                # in the list is placed (D2).
+                routes.append(index)
+                continue
             if "connect" in link or "connectPorts" in link:
                 # wait for all previous nodes to get added first
                 await wait_for_tasks()
             tasks.append((index, asyncio.create_task(self.handle_node(assembly, link, names[index]))))
         await wait_for_tasks()
+        if routes:
+            routed_names = {names[index] for index in routes}
+            for index in routes:
+                child = await route_placement.place_async(self, assembly, node_list[index], names[index], routed_names)
+                if child is not None:
+                    assembly.children.append(child)
         # Every link of the list is where it goes now, so what each says it also
         # meets can be looked at.
         await self.resolve_also(assembly)
 
-    # The three ways a link is placed, in the order 'handle_node' takes them.
-    PLACEMENTS = ("location", "connect", "connectPorts")
+    @staticmethod
+    def is_route(link) -> bool:
+        """Whether a link is placed by its 'route:' alone; one that says more is placed twice (see 'placement_refusals')."""
+        return (
+            isinstance(link, dict)
+            and link.get("route") is not None
+            and not any(section in link for section in ("location", "connect", "connectPorts"))
+        )
+
+    # The ways a link is placed, in the order 'handle_node' takes them. A route
+    # is the second pass's (see 'assembly_route').
+    PLACEMENTS = ("location", "connect", "connectPorts", "route")
 
     def placement_refusals(self, node_list, names) -> dict:
         """The placements of one 'links:' list that cannot be honoured, by link index.
@@ -726,7 +749,11 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         def first(name):
             return next((position for position, other in enumerate(names) if other == name), None)
 
+        routed = {names[index] for index, link in enumerate(node_list) if self.is_route(link)}
         for index, target in targets.items():
+            if target in routed:
+                refusals.setdefault(index, []).append(route_placement.connected_to_route(target))
+                continue
             if target in names[:index]:
                 continue
             if target == names[index]:
@@ -826,6 +853,9 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
             return None
         name, with_port, to_port = entry["name"], entry["with"], entry["to"]
 
+        if any(other.name == name and other.route is not None for other in children):
+            self.report_joint_problem(child, route_placement.connected_to_route(name))
+            return None
         target = next((other for other in children[:index] if other.name == name), None)
         if target is None:
             later = any(other.name == name for other in children[index + 1 :])
@@ -1233,7 +1263,9 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                 return child
         return None
 
-    async def resolve_connection(self, item, name, spec, target_part, target_part_location) -> "ConnectionResolution":
+    async def resolve_connection(
+        self, item, name, spec, target_part, target_part_location, source_port=None
+    ) -> "ConnectionResolution":
         """Where 'item' goes when connected as 'spec' says to 'target_part',
         which sits at 'target_part_location' in this assembly's frame.
 
@@ -1241,7 +1273,13 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         them to 'compose_connection'. The target and its location are passed in
         rather than looked up, so that whatever finds them - a sibling link, or
         an item further down the tree - can share this.
+
+        'source_port', when given, is the port of 'item' that connects, and
+        every step that would otherwise detect one on its side (its only port,
+        its only interface, a pattern, a mating) is skipped. A route end that
+        names no port passes a port at the origin of the end frame (D1a).
         """
+        await prepare_ports_async(item, self.ctx)
         await prepare_ports_async(target_part, self.ctx)
         connect = spec.section
         connect_with_iface = spec.with_iface
@@ -1258,7 +1296,13 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         connect_to_port = spec.to_port
         connect_to_port_pattern = spec.to_port_pattern
 
-        source_port = None
+        given_source = source_port is not None
+        if given_source:
+            connect_with_iface = None
+            connect_with_instance = None
+            connect_with_instance_pattern = None
+            connect_with_port = source_port.name
+            connect_with_port_pattern = None
         source_iface = None
         source_iface_obj = None
         source_iface_instance = None
@@ -1273,7 +1317,8 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         # If there is no source interface specified,
         # but there is only one present, then use it
         if (
-            connect_with_iface is None
+            not given_source
+            and connect_with_iface is None
             and item.with_ports is not None
             and not item.with_ports.has_loose_ports()
             and len(list(item.with_ports.get_interfaces().keys())) == 1
@@ -1282,7 +1327,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
             pc_logging.debug("Using the only source interface: %s" % connect_with_iface)
 
         # If there is only one source port, then just use it.
-        if connect_with_port is None:
+        if connect_with_port is None and not given_source:
             if len(list(item.with_ports.get_ports().keys())) == 1:
                 connect_with_port = list(item.with_ports.get_ports().keys())[0]
                 pc_logging.debug("Using the only source port: %s" % connect_with_port)
@@ -1302,7 +1347,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                     )
 
         # If the source port is known, then use it
-        if connect_with_port is not None:
+        if connect_with_port is not None and not given_source:
             source_port = item.with_ports.get_ports()[connect_with_port]
             pc_logging.debug("Configured source port: %s" % source_port.name)
         else:

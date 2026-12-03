@@ -84,6 +84,7 @@ class AssemblyChild:
         attached=None,
         also=None,
         cmf_parameters=None,
+        route=None,
     ):
         self.item = item
         self.name = name
@@ -118,6 +119,11 @@ class AssemblyChild:
         # what the 'cmf' check holds against an assembly not bought whole
         # (docs/design/cmf.md, section 8).
         self.cmf_parameters = tuple(cmf_parameters or ())
+        # What a 'route:' placed, for a routed child: its resolved ends and
+        # 'through' entries, the path's length, tightest radius and closest
+        # approach to itself (issue #975, D7). Read by the checks rather than
+        # the shape. None for anything else.
+        self.route = route
 
     def connect_info(self):
         """What the ASSY file says about connecting this child, or None.

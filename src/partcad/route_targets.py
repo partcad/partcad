@@ -38,12 +38,16 @@ class RouteTargetError(ValueError):
 
 
 class RouteTarget:
-    """The item a route end connects to, and where it is in the frame of the route's list."""
+    """The item a route end connects to, and where it is in the frame of the route's list.
 
-    def __init__(self, path: str, item, location: Location):
+    'child' is the 'AssemblyChild' that placed it, at whatever level of the tree.
+    """
+
+    def __init__(self, path: str, item, location: Location, child=None):
         self.path = path
         self.item = item
         self.location = location
+        self.child = child
 
     def __repr__(self):
         return f"RouteTarget({self.path!r})"
@@ -80,7 +84,7 @@ async def resolve_target_async(ctx, assembly, path: str) -> RouteTarget:
         reached.append(segment)
         placement = child_placement(placement, child)
         if depth == len(segments) - 1:
-            return RouteTarget(path, child.item, Location() if placement is None else placement)
+            return RouteTarget(path, child.item, Location() if placement is None else placement, child)
 
         item = child.item
         here = NODE_SEPARATOR.join(reached)
