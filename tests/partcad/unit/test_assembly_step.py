@@ -423,6 +423,23 @@ def test_a_mechanism_is_links_joined_by_its_pairs(tmp_path, monkeypatch, stub_me
     assert (shift.lower, shift.upper) == pytest.approx((0.0, 5.0))
 
 
+def test_a_link_that_cannot_be_read_takes_no_joint_with_it(tmp_path, monkeypatch, stub_mechanism):
+    """The arm's one part fails: the arm is left out, and the bracket it held is held where drawn, not welded to it."""
+    original = AssemblyFactoryStep.part_for
+    monkeypatch.setattr(
+        AssemblyFactoryStep, "part_for", lambda self, node: None if node["name"] == "arm" else original(self, node)
+    )
+    _, ctx = package(tmp_path, monkeypatch)
+    robot = ctx._get_assembly(":AeroAssembly")
+    asyncio.run(robot.do_instantiate())
+
+    assert names(robot) == ["base", "holder", "bolt"]
+    by_name = {child.name: child for child in robot.children}
+    assert by_name["holder"].joint is None and by_name["holder"].attached is None
+    # What is still there is still joined.
+    assert [(joint.name, joint.parent) for _, joint in robot.joints()] == [("slide", "holder")]
+
+
 def test_a_mechanism_says_its_joints_in_info(tmp_path, monkeypatch, stub_mechanism):
     """'pc info' of a 'type: step' assembly names its joints, as it does an ASSY assembly's."""
     _, ctx = package(tmp_path, monkeypatch)
@@ -483,10 +500,13 @@ def test_the_example_mechanism_is_the_same_urdf_used_or_imported(tmp_path):
     exporters read a joint the same way, through 'wrappers/kinematics.py').
     """
     ctx = pc.init(str(ROOT_DIR / "examples"))
+    # Only reading the file needs the sandbox: whatever goes wrong after it
+    # is a failure of what is under test.
     try:
-        used = _urdf(ctx, "ArmMechanism", str(tmp_path / "used"))
+        asyncio.run(ctx._get_assembly("%s:ArmMechanism" % ARM_PACKAGE).do_instantiate())
     except Exception as e:
         pytest.skip("Sandbox unavailable for the STEP assembly reader: %s" % e)
+    used = _urdf(ctx, "ArmMechanism", str(tmp_path / "used"))
     imported = _urdf(ctx, "Arm/arm", str(tmp_path / "imported"))
 
     # What the file states: the arm turns on the ground by 'shoulder', -1.5 to

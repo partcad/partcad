@@ -37,11 +37,13 @@ from .test_import_mechanism import (
     assert_same,
     link,
     mechanism,
+    move,
     moved,
     pair,
     part,
     placed,
     tree,
+    turn,
 )
 
 sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
@@ -295,6 +297,30 @@ def test_a_welded_link_is_a_connection_that_keeps_nothing_free(tmp_path):
     assert (joints["slide"]["parent"], joints["slide"]["child"]) == ("holder", "bolt")
 
 
+def test_a_mechanism_in_a_link_still_to_be_placed_waits_for_it():
+    """Neither the frame nor the bracket's bolt leads to the ground, and the bolt's pair comes first.
+
+    The frame, in no link, is held where the file draws it; the bracket's
+    mechanism is welded to the holder that frame turns, once it is placed, and
+    not held where it is drawn while the holder moves away.
+    """
+    bracket = {"type": "assembly", "name": "bracket", "occurrence": 20, "links": [part("plate", 21), part("bolt", 22)]}
+    root = tree(part("base", 10), part("frame", 11), part("holder", 12), bracket)
+    stated = mechanism(
+        [link("base", 10), link("frame", 11), link("holder", 12), link("plate", 21), link("bolt", 22)],
+        [
+            pair("slide", "plate", "bolt", "prismatic", IDENTITY, IDENTITY, limits=[0.0, 5.0]),
+            pair("hinge", "frame", "holder", "revolute", TILTED, TILTED, limits=[-90.0, 90.0]),
+        ],
+    )
+    stated["links"][2]["occurrences"].append(20)
+    order = dict(layout(root, stated).order)
+    assert order["frame"] is None
+    assert isinstance(order["holder"], LaidJoint) and order["holder"].parent == "frame"
+    assert isinstance(order["plate"], Weld) and order["plate"].parent == "holder"
+    assert isinstance(order["bolt"], LaidJoint) and order["bolt"].parent == "plate"
+
+
 def test_what_nothing_holds_is_held_where_it_is_drawn_and_says_so():
     root = tree(part("base", 10), part("arm", 11), part("left", 12), part("right", 13))
     stated = mechanism(
@@ -319,6 +345,44 @@ def test_named_poses_are_reported_and_not_kept():
         "The file names 2 poses ('reach', 'rest'): each joint starts where the file draws it, and the poses are not "
         "kept"
     ]
+
+
+# -- whole turns ----------------------------------------------------------------
+
+
+def test_a_turn_starts_in_its_range_where_a_whole_turn_puts_it_there():
+    """Drawn at 270 degrees, free from 240 to 300: it starts at 270, not at the -90 that places it alike."""
+    root = tree(part("base", 10), part("arm", 11))
+    stated = mechanism(
+        [link("base", 10), link("arm", 11)],
+        [pair("hinge", "base", "arm", "revolute", IDENTITY, moved(IDENTITY, turn(270.0)), limits=[240.0, 300.0])],
+    )
+    laid = layout(root, stated)
+    (joint,) = laid.joints
+    assert joint.freedoms[0].value == pytest.approx(270.0)
+    assert laid.warnings == []
+    assert_same(motion(joint.freedoms), moved(IDENTITY, turn(270.0)))
+
+    # With no range, the turn nearest nought.
+    stated["pairs"][0]["limits"] = None
+    (joint,) = layout(root, stated).joints
+    assert joint.freedoms[0].value == pytest.approx(-90.0)
+
+
+@pytest.mark.parametrize("angle", [360.0, 450.0, -270.0, 90.0])
+def test_a_screw_is_drawn_as_many_turns_as_its_move_says(angle):
+    """A 2 mm pitch: the move along the axis says how many whole turns the frames' one rotation is."""
+    advance = 2.0 * angle / 360.0
+    root = tree(part("base", 10), part("arm", 11))
+    drawn = moved(IDENTITY, turn(angle), move(0.0, 0.0, advance))
+    stated = mechanism(
+        [link("base", 10), link("arm", 11)], [pair("thread", "base", "arm", "screw", IDENTITY, drawn, pitch=2.0)]
+    )
+    laid = layout(root, stated)
+    (joint,) = laid.joints
+    assert [freedom.value for freedom in joint.freedoms] == pytest.approx([angle, advance])
+    assert laid.warnings == []
+    assert_same(joint.plug.as_packed(), Location(drawn).as_packed())
 
 
 # -- what a URDF is made of -----------------------------------------------------

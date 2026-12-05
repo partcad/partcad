@@ -48,6 +48,9 @@ from typing import Optional
 
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.error import YAMLError
+
+from partcad_utils.config_template import literal
 
 from ... import logging as pc_logging
 from ...assembly_step_reader import read_assembly_tree
@@ -228,6 +231,55 @@ def import_compound_action(
     return name
 
 
+def _declared(project: Project) -> dict:
+    """'partcad.yaml' as it is on disk: what this process added since the package was loaded is there and not in it.
+
+    The package's own configuration where the file is not plain YAML -- one
+    that only rendering makes YAML.
+    """
+    try:
+        with open(project.config_path, encoding="utf-8") as f:
+            return YAML(typ="safe").load(f) or {}
+    except (OSError, YAMLError):
+        return project.config_obj
+
+
+def _mechanism_refusals(project: Project, plan, project_root: Path) -> list:
+    """Why the objects a mechanism is imported as cannot be written, one reason each; none if they can.
+
+    A link's assembly is written over only where 'partcad.yaml' declares it as
+    the '.assy' file it would be written to -- what an earlier import of the
+    same file wrote. An assembly of that name declared otherwise, an object of
+    another kind with its name or with an interface's, and a file at its path
+    that no such declaration owns are each in the way.
+    """
+    config = _declared(project)
+    declared = config.get("assemblies") or {}
+    refusals = []
+    for obj, _ in plan.links:
+        path = (project_root / ("%s.assy" % obj)).resolve()
+        taken = project.name_taken("assembly", obj, config)
+        if taken:
+            refusals.append(taken)
+            continue
+        existing = declared.get(obj)
+        ours = (
+            isinstance(existing, dict)
+            and existing.get("type") == "assy"
+            and existing.get("path") is not None
+            and (project_root / str(existing["path"])).resolve() == path
+        )
+        if existing is not None and not ours:
+            refusals.append("the package already has an assembly named '%s' that is not a link of this file" % obj)
+        elif not ours and path.exists():
+            refusals.append("'%s' is in the way of the link '%s'; rename it or remove it first" % (path, obj))
+    for name in plan.interfaces:
+        taken = project.name_taken("interface", name, config)
+        if taken:
+            refusals.append(taken)
+    return refusals
+
+
 def _write_mechanism(project: Project, plan, links_of) -> list:
     """Write the link assemblies and the interfaces a mechanism needs, and return the links that place them.
 
@@ -235,7 +287,7 @@ def _write_mechanism(project: Project, plan, links_of) -> list:
     draws them, and declared with the sockets and plugs it implements; the
     links returned go into the top-level ``.assy`` (see 'import_mechanism').
     """
-    from .convert import _flow, _flow_map, _location, apply_config
+    from .convert import _apply_config, _flow, _flow_map, _location
 
     # Unfolded: ruamel folds a long plain scalar - a link's description - and
     # leaves a space at the end of the line it folds.
@@ -244,33 +296,44 @@ def _write_mechanism(project: Project, plan, links_of) -> list:
     yaml.width = 4096
 
     project_root = Path(project.config_dir).resolve()
-    assemblies = CommentedMap()
-    for obj, tree in plan.links:
-        path = project_root / ("%s.assy" % obj)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as file:
-            yaml.dump({"name": Path(obj).name, "description": plan.descriptions[obj], "links": links_of(tree)}, file)
-        declaration = CommentedMap()
-        declaration["type"] = "assy"
-        declaration["path"] = path.relative_to(project_root).as_posix()
-        declaration["desc"] = plan.descriptions[obj]
-        implements = CommentedMap()
-        for interface, instances in plan.implements.get(obj, {}).items():
-            implements[interface] = CommentedMap(
-                (instance, _location(location)) for instance, location in instances.items()
-            )
-        if implements:
-            declaration["implements"] = implements
-        assemblies[obj] = declaration
+    with project._editing():
+        # Asked of 'partcad.yaml' as it is now, under the lock the edit below
+        # takes, and before a file is written: nothing of the package's is
+        # written over unless it is what an import of this file wrote.
+        refusals = _mechanism_refusals(project, plan, project_root)
+        if refusals:
+            raise ValueError("The mechanism cannot be imported: %s" % "; ".join(refusals))
 
-    interfaces = CommentedMap()
-    for name, interface in plan.interfaces.items():
-        entry = CommentedMap(interface)
-        entry["ports"] = CommentedMap(
-            (port, None if location is None else _location(location)) for port, location in interface["ports"].items()
-        )
-        interfaces[name] = entry
-    apply_config(project, {"interfaces": interfaces, "assemblies": assemblies})
+        assemblies = CommentedMap()
+        for obj, tree in plan.links:
+            path = project_root / ("%s.assy" % obj)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            description = literal(plan.descriptions[obj])
+            with open(path, "w", encoding="utf-8") as file:
+                yaml.dump({"name": Path(obj).name, "description": description, "links": links_of(tree)}, file)
+            declaration = CommentedMap()
+            declaration["type"] = "assy"
+            declaration["path"] = path.relative_to(project_root).as_posix()
+            declaration["desc"] = description
+            implements = CommentedMap()
+            for interface, instances in plan.implements.get(obj, {}).items():
+                implements[interface] = CommentedMap(
+                    (instance, _location(location)) for instance, location in instances.items()
+                )
+            if implements:
+                declaration["implements"] = implements
+            assemblies[obj] = declaration
+
+        interfaces = CommentedMap()
+        for name, interface in plan.interfaces.items():
+            entry = CommentedMap(interface)
+            entry["desc"] = literal(entry.get("desc"))
+            entry["ports"] = CommentedMap(
+                (port, None if location is None else _location(location))
+                for port, location in interface["ports"].items()
+            )
+            interfaces[name] = entry
+        _apply_config(project, {"interfaces": interfaces, "assemblies": assemblies})
 
     nodes = []
     for node in plan.nodes:
@@ -396,7 +459,11 @@ def import_assy_action(
             # copied into the assembly's folder by the import.
             name = "%s/%s" % (assembly_name, Path(part_file).stem)
         import_part_action(
-            project, part_kind, name, part_file, dict(part_config, desc=description) if description else part_config
+            project,
+            part_kind,
+            name,
+            part_file,
+            dict(part_config, desc=literal(description)) if description else part_config,
         )
         registered[part_file] = name
         return name
@@ -405,7 +472,7 @@ def import_assy_action(
         if node["type"] == "assembly":
             group = {"type": "assembly", "name": node["name"]}
             if node.get("description"):
-                group["description"] = node["description"]
+                group["description"] = literal(node["description"])
             group["links"] = [build(child) for child in node.get("links", [])]
             return group
         location = CommentedSeq(node["location"])
@@ -444,7 +511,7 @@ def import_assy_action(
     # Prepare .assy file data. What the file says its root product is
     # describes the assembly unless '--desc' says otherwise.
     if not config.get("desc") and root.get("description"):
-        config = dict(config, desc=root["description"])
+        config = dict(config, desc=literal(root["description"]))
     assembly_data = {
         "name": root["name"].replace("\\", "/"),
         "description": config.get("desc", ""),

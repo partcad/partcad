@@ -296,6 +296,27 @@ def test_what_no_link_holds_stays_where_it_is_and_names_do_not_collide():
     assert result.warnings == ["The link 'ghost' holds no part of the assembly, and is left out"]
 
 
+def test_names_left_the_same_by_a_files_characters_are_made_unique(tmp_path):
+    """'Left arm' and 'Left_arm', and pairs 'a b' and 'a_b', are four objects, not two declared twice."""
+    root = tree(part("base", 10), part("Left arm", 11), part("Left_arm", 12))
+    ranges = {"turnZ": [-10.0, 10.0], "turnY": [-10.0, 10.0], "turnX": [-10.0, 10.0]}
+    pairs = [
+        pair("a b", "base", "Left arm", "ball", IDENTITY, IDENTITY),
+        pair("a_b", "base", "Left_arm", "ball", TILTED, TILTED),
+    ]
+    for stated in pairs:
+        stated["ranges"] = ranges
+    result = plan(
+        root, mechanism([link("base", 10), link("Left arm", 11), link("Left_arm", 12)], pairs), "robot", PRECISION
+    )
+    assert [obj for obj, _ in result.links] == ["robot/links/base", "robot/links/Left_arm", "robot/links/Left_arm_2"]
+    assert {"robot/pairs/a_b", "robot/pairs/a_b_2"} <= set(result.interfaces)
+    locations, joints = placed(tmp_path, result)
+    assert set(joints) == {"a b", "a_b"}
+    for name in ("Left arm", "Left_arm"):
+        assert_as_drawn(locations[name])
+
+
 def test_a_mechanism_of_no_pair_is_nothing_to_make():
     result = plan(tree(part("base", 10)), mechanism([link("base", 10)], []), "robot")
     assert result.links == [] and result.nodes == []
@@ -349,6 +370,40 @@ def test_the_example_imports_as_its_mechanism(project):
 
 
 # -- the wrapper's descent into a placed sub-assembly ---------------------------
+
+
+def test_importing_the_file_again_writes_over_what_it_wrote(project):
+    project, root = project
+    import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+    project = Context(str(root)).get_project("")
+    assert import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}) == "arm"
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [
+        {"assemblies": {"fixture": {"type": "assy", "path": "Arm/links/ground.assy"}}},
+        {"assemblies": {"Arm/links/ground": {"type": "assy", "path": "fixture.assy"}}},
+        {"parts": {"Arm/links/ground": {"type": "step", "path": "ground.step"}}},
+    ],
+    ids=["a file another assembly reads", "an assembly of the name", "a part of the name"],
+)
+def test_a_link_writes_over_nothing_of_the_packages(tmp_path, declared):
+    """A link is written only where nothing the package has is: refused, with nothing of it written."""
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(dict({"parts": {}}, **declared)))
+    occupied = tmp_path / "Arm" / "links" / "ground.assy"
+    if "fixture" in declared.get("assemblies", {}):
+        occupied.parent.mkdir(parents=True)
+        occupied.write_text("links: []\n")
+    project = Context(str(tmp_path)).get_project("")
+    with pytest.raises(ValueError, match="The mechanism cannot be imported"):
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+    if occupied.exists():
+        assert occupied.read_text() == "links: []\n"
+    assert not (tmp_path / "Arm" / "links" / "upper_arm.assy").exists()
+    assert "Arm/links/upper_arm" not in (
+        yaml.safe_load((tmp_path / "partcad.yaml").read_text()).get("assemblies") or {}
+    )
 
 
 def test_a_sub_assembly_is_read_where_its_occurrence_places_it(tmp_path):

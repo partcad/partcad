@@ -339,7 +339,12 @@ def decoded(argument):
     def wide(match):
         hexes = match.group(1)
         width = 8 if match.group(0).startswith("\\X4\\") else 4
-        return "".join(chr(int(hexes[i : i + width], 16)) for i in range(0, len(hexes) - width + 1, width))
+        try:
+            return "".join(chr(int(hexes[i : i + width], 16)) for i in range(0, len(hexes) - width + 1, width))
+        except (ValueError, OverflowError):
+            # A code point no character has: kept as the file wrote it, which
+            # says more than dropping it, and is no reason to stop reading.
+            return match.group(0)
 
     value = re.sub(r"\\X[24]\\([0-9A-Fa-f]*)\\X0\\", wide, value)
     value = re.sub(r"\\X\\([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), value)

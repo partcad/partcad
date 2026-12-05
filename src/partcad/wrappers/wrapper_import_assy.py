@@ -563,7 +563,7 @@ def process(request):
     if mechanism is not None or descriptions["occurrences"]:
         # Read so that every node knows the occurrence that placed it: what a
         # link is made of, and what a product says it is, are said of those.
-        with step_kinematics.tagged(assembly_file) as tagged_path:
+        with step_kinematics.tagged(assembly_file, text) as tagged_path:
             root_nodes = parse_step_tree(tagged_path, descend=mechanism is not None, tagged=True)
     else:
         root_nodes = parse_step_tree(assembly_file)

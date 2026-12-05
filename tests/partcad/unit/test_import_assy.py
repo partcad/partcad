@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -167,7 +168,7 @@ def test_import_invalid_file(setup_test_project):
         import_assy_action(project, "step", "invalid_file.step", {})
 
 
-def _described_step(path):
+def _described_step(path, **overrides):
     """A STEP assembly whose products say what they are: 'robot' of a 'base', an 'arm' and a 'wrist' of two parts."""
     import re
 
@@ -192,6 +193,7 @@ def _described_step(path):
         "base": "base",
         "wrist": "The wrist, with its hand",
     }
+    said.update(overrides)
     text = path.read_text(encoding="latin-1")
     text = re.sub(
         r"PRODUCT\('(\w+)','(\w+)','[^']*'",
@@ -253,3 +255,19 @@ def test_a_step_assembly_is_described_as_its_file_describes_it(tmp_path):
     named = ctx.get_assembly("named")
     asyncio.run(named.do_instantiate())
     assert named.desc == "Said in partcad.yaml"
+
+
+def test_what_the_file_says_is_kept_as_it_says_it_whatever_it_holds(setup_test_project, tmp_path):
+    """A description holding a template's delimiters is read back as written: 'partcad.yaml' and '.assy' are rendered."""
+    project, project_dir = setup_test_project
+    arm = "Braces {{ kept }}, {% as is %} and {# this #}, as the arm says"
+    wrist = "The wrist {% if %} and all"
+    source = _described_step(tmp_path / "robot.step", arm=arm, wrist=wrist)
+    import_assy_action(project, "step", str(source), {})
+
+    ctx = Context(str(project_dir))
+    assert ctx.get_part("robot/arm").desc == arm
+    assembly = ctx.get_assembly("robot/robot")
+    asyncio.run(assembly.do_instantiate())
+    (group,) = [child.item for child in assembly.children if child.name == "wrist"]
+    assert group.desc == wrist

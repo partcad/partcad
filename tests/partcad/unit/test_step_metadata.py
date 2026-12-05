@@ -448,3 +448,8 @@ def test_a_description_that_says_nothing_is_none():
     """Blank, or the product's own name or id again - what many exporters write there."""
     text = PRODUCTS.replace("'The arm, anodised \\X2\\00E4\\X0\\'", "'  '").replace("'A two-link robot'", "'ROBOT'")
     assert step_metadata.descriptions("DATA;\n" + text + "ENDSEC;\n") == {"occurrences": {}, "root": None}
+
+
+def test_an_escape_that_names_no_character_is_kept_as_written():
+    """A code point past the last one Unicode has is no reason to stop reading the file, or to lose the rest."""
+    assert step_metadata.decoded("'a\\X4\\00110000\\X0\\b \\X2\\00E9\\X0\\'") == "a\\X4\\00110000\\X0\\b \u00e9"

@@ -114,6 +114,10 @@ def plan(root, mechanism, assembly_name, precision=5):
 
     socket, plug = interface_names(assembly_name)
     result.interfaces = interfaces(assembly_name, mechanism.get("name"))
+    # Names in which only a file's characters are left can be the same for two
+    # links, 'Left arm' and 'Left_arm', or for two pairs.
+    objects = _unique({name: object_name(assembly_name, name) for name, _ in laid.order})
+    plugs = _unique({joint.name: plug_name(assembly_name, joint.name) for joint in laid.joints})
     taken = _top_level_names(laid.unclaimed)
     node_names = {}
     for name, _ in laid.order:
@@ -134,7 +138,7 @@ def plan(root, mechanism, assembly_name, precision=5):
         return name
 
     for name, how in laid.order:
-        obj = object_name(assembly_name, name)
+        obj = objects[name]
         result.links.append((obj, laid.trees[name]))
         result.descriptions[obj] = "The link '%s' of %s" % (
             name,
@@ -146,7 +150,7 @@ def plan(root, mechanism, assembly_name, precision=5):
             result.nodes.append(node)
             continue
 
-        parent = object_name(assembly_name, how.parent)
+        parent = objects[how.parent]
         if isinstance(how, Weld):
             # Held by the link it is in, rigidly: a connection that keeps
             # nothing free, at the frame the file states the link's in.
@@ -164,7 +168,9 @@ def plan(root, mechanism, assembly_name, precision=5):
             result.nodes.append(node)
             continue
 
-        node["connect"] = _connection(how, node_names[how.parent], assembly_name, precision, result)
+        node["connect"] = _connection(
+            how, node_names[how.parent], obj, plugs[how.name], socket, plug, precision, result
+        )
         result.implements.setdefault(parent, {}).setdefault(socket, {})[how.name] = _packed(how.contact, precision)
         result.nodes.append(node)
     return result
@@ -177,12 +183,13 @@ def plan(root, mechanism, assembly_name, precision=5):
 JOINT_DECIMALS = 10
 
 
-def _connection(joint: Joint, parent_node, assembly_name, precision, result):
-    """The 'connect:' of the link a joint places, and the plug it is placed by."""
+def _connection(joint: Joint, parent_node, obj, pair_plug, socket, plug, precision, result):
+    """The 'connect:' of the link a joint places, 'obj', and the plug it is placed by.
+
+    'pair_plug' is the name of the plug of the pair's own, if it needs one.
+    """
     placement_precision, precision = precision, max(precision, JOINT_DECIMALS)
-    socket, plug = interface_names(assembly_name)
     connect = {"name": parent_node, "to": socket, "toInstance": joint.name}
-    obj = object_name(assembly_name, joint.child)
     if joint.kind == "fixed":
         connect.update({"with": plug, "withInstance": joint.name})
         result.implements.setdefault(obj, {}).setdefault(plug, {})[joint.name] = _packed(
@@ -217,7 +224,7 @@ def _connection(joint: Joint, parent_node, assembly_name, precision, result):
         if abs(freedom.value) > 10.0**-precision
     }
     if per_freedom:
-        with_plug = plug_name(assembly_name, joint.name)
+        with_plug = pair_plug
         result.interfaces[with_plug] = {
             "desc": (
                 "The kinematic pair '%s', on the link it moves: each of its freedoms, with the range the STEP file "
@@ -253,6 +260,18 @@ def _connection(joint: Joint, parent_node, assembly_name, precision, result):
     if joint.thread is not None:
         connect["how"] = {"threadStep": _round(joint.thread, precision)}
     return connect
+
+
+def _unique(wanted):
+    """{key: name} with every name made unique, in order: the second of two is '<name>_2', and so on."""
+    used, result = set(), {}
+    for key, name in wanted.items():
+        candidate, suffix = name, 2
+        while candidate in used:
+            candidate, suffix = "%s_%d" % (name, suffix), suffix + 1
+        used.add(candidate)
+        result[key] = candidate
+    return result
 
 
 def _axis(name):

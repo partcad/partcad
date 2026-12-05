@@ -152,6 +152,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             taken.add(name)
             names[link] = name
 
+        built = set()
         for link, how in laid.order:
             item = Assembly(
                 assembly.project_name,
@@ -168,10 +169,22 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             item.instantiate = lambda _self: True
             await self.handle_tree(item, laid.trees[link])
             if not item.children:
+                pc_logging.warning(
+                    "%s: the link '%s' has no part that could be read, and is left out" % (self.name, link)
+                )
                 continue
+            built.add(link)
 
             attachment = {}
-            if isinstance(how, step_mechanism.Joint):
+            if how is not None and how.parent not in built:
+                # Joined to a link that is not there: held where the file draws
+                # it, as a link nothing leads to is, rather than by a joint to
+                # nothing.
+                pc_logging.warning(
+                    "%s: the link '%s' is joined to '%s', which is left out: it is held where the file draws it"
+                    % (self.name, link, how.parent)
+                )
+            elif isinstance(how, step_mechanism.Joint):
                 record = step_mechanism.envelope(how)
                 record.update(parent=names[how.parent], child=names[link])
                 if any(entry["type"] == "free" for entry in record["steps"]):

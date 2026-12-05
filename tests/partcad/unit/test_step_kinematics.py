@@ -385,6 +385,58 @@ def test_the_example_states_an_arm_and_the_bracket_it_carries():
     assert mechanism["warnings"] == []
 
 
+def _with_records(text, *records):
+    """'text' with 'records' added at the end of its data section."""
+    head, tail = text.rsplit("ENDSEC;", 1)
+    return head + "".join(record + "\n" for record in records) + "ENDSEC;" + tail
+
+
+def test_the_mechanism_is_the_assemblys_whichever_property_comes_first():
+    """The bracket says its mechanism is its product's too, in a record before the arm's: the arm is still the file's."""
+    text = EXAMPLE.read_text(encoding="latin-1").replace(
+        "#302=KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION(", "#9302=KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION("
+    )
+    text = _with_records(
+        text,
+        "#9300=PRODUCT_DEFINITION_KINEMATICS('bracket','',#205);",
+        "#9301=KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION(#9300,#248,#227);",
+    )
+    mechanism = step_kinematics.read(text)
+    assert (mechanism["name"], mechanism["base"]) == ("arm", "ground")
+    assert {pair["name"] for pair in mechanism["pairs"]} == {"shoulder", "screw"}
+
+
+def test_one_association_said_of_two_occurrences_holds_both():
+    """The bolts' one association, said in the context of each bolt: the link is made of both."""
+    text = EXAMPLE.read_text(encoding="latin-1")
+    for record in ("#239=", "#240=", "#241="):
+        text = "\n".join(line for line in text.split("\n") if not line.startswith(record))
+    text = text.replace(
+        "#243=CONTEXT_DEPENDENT_KINEMATIC_LINK_REPRESENTATION(#241,#242);",
+        "#243=CONTEXT_DEPENDENT_KINEMATIC_LINK_REPRESENTATION(#236,#242);",
+    )
+    mechanism = step_kinematics.read(text)
+    (bolts,) = [link for link in mechanism["links"].values() if link["name"] == "bolts"]
+    assert bolts["members"] == [("occurrence", 213), ("occurrence", 218)]
+
+
+def test_a_frame_two_links_share_is_in_the_units_of_the_link_it_is_on():
+    """The base's frame '#33', in millimetres, is the arm's too, in an arm stated in inches: 10 in is 254 mm."""
+    inches = (
+        "#110=( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNIT_ASSIGNED_CONTEXT((#111,#102)) "
+        "REPRESENTATION_CONTEXT('','') );\n"
+        "#111=( CONVERSION_BASED_UNIT('INCH',#112) LENGTH_UNIT() NAMED_UNIT(#104) );\n"
+        "#112=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#113);\n"
+        "#113=( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n"
+    )
+    text = step_file(low_order("REVOLUTE_PAIR", flags("turnZ")).replace("#35", "#33"), extra=inches).replace(
+        "#37=RIGID_LINK_REPRESENTATION('arm',(#35),#100,#21);", "#37=RIGID_LINK_REPRESENTATION('arm',(#33),#110,#21);"
+    )
+    _, pair = only_pair(text)
+    assert pair["frame1"][0] == pytest.approx([0.0, 0.0, 10.0])
+    assert pair["frame2"][0] == pytest.approx([0.0, 0.0, 254.0])
+
+
 # -- the frame ----------------------------------------------------------------
 
 
@@ -421,6 +473,14 @@ def test_only_a_record_is_tagged_not_a_string_that_looks_like_one():
     assert step_kinematics.tag_text(text) == (text, 0)
 
 
+def test_the_tagged_copy_is_of_the_text_already_read(tmp_path):
+    """Handed the text it was read as, the copy is of that text, whatever the file holds by then."""
+    source = tmp_path / "replaced.step"
+    source.write_text("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n")
+    with step_kinematics.tagged(str(source), EXAMPLE.read_text(encoding="latin-1")) as copy:
+        assert "PCOCC" in Path(copy).read_text(encoding="latin-1")
+
+
 def test_the_tagged_copy_is_a_temporary_file(tmp_path):
     source = tmp_path / "robot.step"
     source.write_text(step_file(low_order("REVOLUTE_PAIR", flags("turnZ"))))
@@ -453,6 +513,17 @@ def test_a_mechanism_that_cannot_be_put_on_the_tree_is_left_out():
     mechanism["occurrences"][12] = {"relating": 3, "related": 6}
     claims, warnings = step_kinematics.resolve(mechanism, {10: 1, 11: 1, 12: 1})
     assert claims is None and "used 2 times" in warnings[0]
+
+
+def test_a_link_that_names_its_occurrence_twice_is_made_of_it_once():
+    """The occurrence itself, and the definition only it uses: one link, one member, and its frame either way."""
+    mechanism = {
+        "occurrences": {10: {"relating": 3, "related": 9}},
+        "links": {1: {"name": "arm", "members": [("occurrence", 10), ("definition", 9)], "frame": ("definition", 9)}},
+    }
+    claims, warnings = step_kinematics.resolve(mechanism, {10: 1})
+    assert claims == {"arm": {"occurrences": [10], "root": False, "frame": 10}}
+    assert warnings == []
 
 
 def test_a_link_made_of_the_whole_assembly_is_the_root():

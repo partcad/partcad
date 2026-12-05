@@ -329,10 +329,11 @@ class _Reader:
         # the mechanism is named after the one the file says is the product's
         # (see '_main_mechanism').
         mechanism_ids = self.file.ids("MECHANISM_REPRESENTATION")
+        properties = self._properties()
         name = None
         allowed = None
         if mechanism_ids:
-            main = self._main_mechanism(mechanism_ids)
+            main = self._main_mechanism(mechanism_ids, properties)
             allowed = set()
             for mechanism_id in mechanism_ids:
                 arguments = self.file.arguments(mechanism_id, (("REPRESENTATION", 3),)) or []
@@ -361,7 +362,7 @@ class _Reader:
         _unique(pairs)
         states = self._values(pairs)
 
-        base = self._base(links, representations)
+        base = self._base(links, representations, properties)
         return {
             "name": name,
             "links": links,
@@ -372,14 +373,32 @@ class _Reader:
             "warnings": self.warnings,
         }
 
-    def _main_mechanism(self, mechanism_ids):
-        """The mechanism a 'KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION' says is a product's; the first one else."""
+    def _properties(self):
+        """Every 'KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION''s arguments, the assembly's own first.
+
+        A sub-assembly can state a mechanism of its own, and say it is its
+        product's just as the assembly does; the one of a product definition no
+        occurrence uses -- the assembly itself -- is the mechanism the file is,
+        and its base the ground, whatever order the records are in.
+        """
+        used = {occurrence["related"] for occurrence in self._occurrences().values()}
+        found = []
         for id in self.file.ids("KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION"):
             arguments = self.file.arguments(id) or []
-            if len(arguments) >= 2:
-                mechanism = (_references(arguments[1]) or [None])[0]
-                if mechanism in mechanism_ids:
-                    return mechanism
+            if len(arguments) < 2:
+                continue
+            definition = (_references(arguments[0]) or [None])[0]
+            definition_arguments = self.file.arguments(definition) or []
+            product = (_references(definition_arguments[2]) or [None])[0] if len(definition_arguments) >= 3 else None
+            found.append((product is None or product in used, id, arguments))
+        return [arguments for _, _, arguments in sorted(found, key=lambda entry: entry[:2])]
+
+    def _main_mechanism(self, mechanism_ids, properties):
+        """The mechanism a 'KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION' says is the assembly's; the first one else."""
+        for arguments in properties:
+            mechanism = (_references(arguments[1]) or [None])[0]
+            if mechanism in mechanism_ids:
+                return mechanism
         return mechanism_ids[0]
 
     def _links(self):
@@ -468,7 +487,8 @@ class _Reader:
             if len(arguments) >= 3:
                 contexts[id] = (_references(arguments[2]) or [None])[0]
 
-        # The occurrence each association is said in the context of.
+        # The occurrences each association is said in the context of: one shape
+        # can be placed by several, each its own record.
         in_context = {}
         for id in self.file.ids("CONTEXT_DEPENDENT_KINEMATIC_LINK_REPRESENTATION"):
             arguments = self.file.arguments(id) or []
@@ -478,7 +498,7 @@ class _Reader:
             relationship = (_references(arguments[1]) or [None])[0]
             relationship_arguments = self.file.arguments(relationship) or []
             if len(relationship_arguments) >= 3:
-                in_context[association] = (_references(relationship_arguments[2]) or [None])[0]
+                in_context.setdefault(association, []).append((_references(relationship_arguments[2]) or [None])[0])
 
         for id in self.file.ids("KINEMATIC_LINK_REPRESENTATION_ASSOCIATION"):
             arguments = self.file.arguments(id) or []
@@ -489,30 +509,31 @@ class _Reader:
             if link_representation not in representations:
                 continue
             link = links[representations[link_representation]["link"]]
-            occurrence = in_context.get(id)
-            if occurrence is not None:
-                if "NEXT_ASSEMBLY_USAGE_OCCURRENCE" not in self.file.kinds(occurrence):
+            members = []
+            for occurrence in in_context.get(id, []):
+                if occurrence is None or "NEXT_ASSEMBLY_USAGE_OCCURRENCE" not in self.file.kinds(occurrence):
                     self.warn(
-                        "The link '%s' is associated with #%d, which is not an occurrence this reads (only a "
+                        "The link '%s' is associated with #%s, which is not an occurrence this reads (only a "
                         "NEXT_ASSEMBLY_USAGE_OCCURRENCE is)" % (link["name"], occurrence)
                     )
                     continue
-                member = ("occurrence", occurrence)
-            elif shape in definitions:
-                member = ("definition", definitions[shape])
-            else:
-                self.warn(
-                    "The link '%s' is associated with #%s, which is the shape of no product the file defines"
-                    % (link["name"], shape)
-                )
-                continue
-            if member not in link["members"]:
-                link["members"].append(member)
-            # The frames of a link are in its representation's context: the
-            # member whose shape is in that same context is the one whose
-            # coordinates they are.
-            if link["frame"] is None and contexts.get(shape) == representations[link_representation]["context"]:
-                link["frame"] = member
+                members.append(("occurrence", occurrence))
+            if id not in in_context:
+                if shape in definitions:
+                    members.append(("definition", definitions[shape]))
+                else:
+                    self.warn(
+                        "The link '%s' is associated with #%s, which is the shape of no product the file defines"
+                        % (link["name"], shape)
+                    )
+            for member in members:
+                if member not in link["members"]:
+                    link["members"].append(member)
+                # The frames of a link are in its representation's context: the
+                # member whose shape is in that same context is the one whose
+                # coordinates they are.
+                if link["frame"] is None and contexts.get(shape) == representations[link_representation]["context"]:
+                    link["frame"] = member
 
         for link in links.values():
             if link["frame"] is None and link["members"]:
@@ -522,9 +543,8 @@ class _Reader:
                     "coordinates of the first of them" % link["name"]
                 )
 
-    def _base(self, links, representations):
-        for id in self.file.ids("KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION"):
-            arguments = self.file.arguments(id) or []
+    def _base(self, links, representations, properties):
+        for arguments in properties:
             if len(arguments) >= 3:
                 base = (_references(arguments[2]) or [None])[0]
                 if base in representations:
@@ -680,11 +700,19 @@ class _Reader:
         return None
 
     def _context_of(self, item, link, representations):
+        """The context a pair's frame on 'link' is in: of the representation of that link that lists it.
+
+        Two links' representations can share a placement record, each in its own
+        context and so in its own units; the link the frame is on says which.
+        """
         for representation in representations.values():
-            if item in representation["items"]:
+            if representation["link"] == link and item in representation["items"]:
                 return representation["context"]
         for representation in representations.values():
             if representation["link"] == link:
+                return representation["context"]
+        for representation in representations.values():
+            if item in representation["items"]:
                 return representation["context"]
         return None
 
@@ -984,12 +1012,18 @@ def tag_text(text):
 
 
 @contextlib.contextmanager
-def tagged(path):
-    """A copy of the STEP file at 'path' with its occurrences tagged (see 'tag_text'), for the 'with' block."""
-    with open(path, "rb") as f:
-        # Part 21 is 7-bit text with escapes for anything else, so latin-1 is a
-        # lossless way to get at it as a string and back.
-        text = f.read().decode("latin-1")
+def tagged(path, text=None):
+    """A copy of the STEP file at 'path' with its occurrences tagged (see 'tag_text'), for the 'with' block.
+
+    'text' is the file as it was read already, when it was: the copy is then of
+    the very text whose records the caller has read, even if the file was
+    replaced since.
+    """
+    if text is None:
+        with open(path, "rb") as f:
+            # Part 21 is 7-bit text with escapes for anything else, so latin-1
+            # is a lossless way to get at it as a string and back.
+            text = f.read().decode("latin-1")
     text, _ = tag_text(step_metadata._without_comments(text))
     handle, copy = tempfile.mkstemp(prefix="partcad-occurrences-", suffix=os.path.splitext(path)[1] or ".step")
     try:
@@ -1070,14 +1104,17 @@ def resolve(mechanism, found):
                         "mechanism is left out" % (link["name"], occurrence, count)
                     )
                     return None, warnings
-                if occurrence in claimed_by:
+                if claimed_by.get(occurrence, link["name"]) != link["name"]:
                     warnings.append(
                         "The occurrence #%d is in both '%s' and '%s': the mechanism is left out"
                         % (occurrence, claimed_by[occurrence], link["name"])
                     )
                     return None, warnings
-                claimed_by[occurrence] = link["name"]
-                claim["occurrences"].append(occurrence)
+                # A link can name one occurrence twice -- itself, and the
+                # definition only it uses -- and is made of it once.
+                if occurrence not in claimed_by:
+                    claimed_by[occurrence] = link["name"]
+                    claim["occurrences"].append(occurrence)
             if member == link["frame"]:
                 claim["frame"] = occurrence
         claims[link["name"]] = claim

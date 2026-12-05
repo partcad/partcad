@@ -269,7 +269,11 @@ def layout(root, mechanism) -> Layout:
             if holder in placed:
                 break
         else:
-            start, holder = starts[0], None
+            # Held where the file draws it: a component in no link, before one
+            # whose link is still to be placed -- which may be what this one
+            # places, and is welded to once it is.
+            free = [name for name in starts if enclosing.get(name) is None]
+            start, holder = (free or starts)[0], None
         if holder is None or holder not in placed:
             result.warnings.append(
                 "The link '%s' is joined to nothing that leads to the ground '%s', and is in no link: it is held "
@@ -389,6 +393,7 @@ def _joint(pair, parent, links, warnings) -> Joint:
             "at its zero" % pair["name"]
         )
         values = [0.0] * len(freedoms)
+    values = _whole_turns(delta, freedoms, values)
     for freedom, value in zip(freedoms, values):
         freedom.value = value
     moved = motion(freedoms)
@@ -420,6 +425,53 @@ def _joint(pair, parent, links, warnings) -> Joint:
                     % (pair["name"], name, sign * value, mine.value)
                 )
     return joint
+
+
+def _whole_turns(delta, freedoms, values):
+    """Of the values a whole turn apart that place 'delta' alike, the ones the joint is drawn at.
+
+    A turn is solved for between -180 and 180 degrees, and adding a whole turn
+    to it places nothing differently -- but for a turn a move follows, as a
+    screw's does, it moves the follower a whole pitch: the move along its axis
+    says how many turns the file draws. A turn nothing follows starts in its
+    range, where a whole number of turns puts it there: a pair drawn at 270
+    degrees, free from 240 to 300, is drawn there and not at -90.
+    """
+    values = list(values)
+    followers = {freedom.follows: i for i, freedom in enumerate(freedoms) if freedom.follows is not None}
+    for i, freedom in enumerate(freedoms):
+        if freedom.kind != TURN or freedom.follows is not None:
+            continue
+        follower = followers.get(i)
+        if follower is None:
+            values[i] = _into_range(values[i], freedom.lower, freedom.upper)
+            continue
+        ratio = freedoms[follower].ratio or 0.0
+        if freedoms[follower].kind != MOVE or abs(ratio) < 1e-12:
+            continue
+        along = motion(freedoms[:follower], values[:follower]).rotate_vector(freedoms[follower].axis)
+        drawn = sum(t * a for t, a in zip(delta.translation, along))
+        turns = round((drawn / ratio - values[i]) / 360.0)
+        if turns:
+            values[i] += 360.0 * turns
+            values[follower] = ratio * values[i]
+    return values
+
+
+def _into_range(value, lower, upper):
+    """'value', a whole number of turns away, in [lower, upper] where that can be; 'value' where it cannot."""
+    if lower is None and upper is None:
+        return value
+    inside = (lower is None or value >= lower - TOLERANCE_DEG) and (upper is None or value <= upper + TOLERANCE_DEG)
+    if inside:
+        return value
+    if lower is not None:
+        candidate = value + 360.0 * math.ceil((lower - TOLERANCE_DEG - value) / 360.0)
+    else:
+        candidate = value + 360.0 * math.floor((upper + TOLERANCE_DEG - value) / 360.0)
+    if (lower is None or candidate >= lower - TOLERANCE_DEG) and (upper is None or candidate <= upper + TOLERANCE_DEG):
+        return candidate
+    return value
 
 
 def _axis_name(axis):
