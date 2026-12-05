@@ -44,6 +44,18 @@ def _companions_to_copy(source_path: Path, target_path: Path) -> list:
     return pairs
 
 
+def part_file_path(project: Project, kind: str, name: str, source_path) -> Path:
+    """Where importing the file 'source_path' as the part 'name' of type 'kind' writes it in 'project'."""
+    # Under the name the type looks for a file under: 'fcstd' parts are
+    # '.FCStd' files, and a CadQuery script is a '.py' one.
+    extension = project.extension_for("parts", kind)
+    if kind == "gltf" and _is_glb(Path(source_path)):
+        # A binary glTF keeps its own extension: '<name>.glb' is what the type
+        # finds by default too (see 'part_factory_gltf').
+        extension = "glb"
+    return (Path(project.path) / f"{name}.{extension}").resolve()
+
+
 def import_part_action(
     project: Project,
     kind: str,
@@ -105,14 +117,7 @@ def import_part_action(
         kind, source_path = target_format, converted_path
         pc_logging.info(f"Ad-hoc conversion successful: {converted_path}")
 
-    # Under the name the type looks for a file under: 'fcstd' parts are
-    # '.FCStd' files, and a CadQuery script is a '.py' one.
-    extension = project.extension_for("parts", kind)
-    if kind == "gltf" and _is_glb(source_path):
-        # A binary glTF keeps its own extension: '<name>.glb' is what the type
-        # finds by default too (see 'part_factory_gltf').
-        extension = "glb"
-    target_path = (Path(project.path) / f"{name}.{extension}").resolve()
+    target_path = part_file_path(project, kind, name, source_path)
     if not target_path.exists() or not source_path.samefile(target_path):
         # Checked before anything is copied, so a refusal leaves nothing behind.
         companions = _companions_to_copy(source_path, target_path) if kind == "gltf" else []

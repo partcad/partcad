@@ -132,6 +132,9 @@ def open_document(path):
     from OCP.TDocStd import TDocStd_Document
     from OCP.XCAFApp import XCAFApp_Application
 
+    import wrapper_common
+
+    wrapper_common.quiet_occt()
     document = TDocStd_Document(TCollection_ExtendedString("XmlOcaf"))
     XCAFApp_Application.GetApplication_s().NewDocument(TCollection_ExtendedString("MDTV-XCAF"), document)
     reader = STEPCAFControl_Reader()
@@ -773,6 +776,9 @@ class Writer:
         from OCP.STEPCAFControl import STEPCAFControl_Writer
         from OCP.STEPControl import STEPControl_AsIs
 
+        import wrapper_common
+
+        wrapper_common.quiet_occt()
         self.shape_tool.UpdateAssemblies()
         writer = STEPCAFControl_Writer()
         writer.SetColorMode(True)

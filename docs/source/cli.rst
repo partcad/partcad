@@ -522,7 +522,9 @@ Object commands
 ``pc import``
   Import an existing object into a package. Subcommands: ``part`` (import an existing part and optionally
   convert its format), ``assembly`` (import an assembly from a STEP, glTF or URDF file, creating the parts
-  and an Assembly YAML file: a glTF file becomes a ``gltf`` part per mesh, in its materials' colours), and
+  and an Assembly YAML file: a glTF file becomes a ``gltf`` part per mesh, in its materials' colours, and an
+  AP242 file that states its mechanism becomes an assembly per link and a joint per pair, see
+  :ref:`assembly_step_kinematics`), and
   ``scene`` (import an arrangement file -- a Gazebo world, an MJCF model -- creating the
   parts and an Assembly YAML scene). ``pc import scene -t`` names the format where the file's extension does
   not say, or says the wrong thing, and is how a format a *package* reads is named: ``sim-gazebo:world``,

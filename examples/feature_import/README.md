@@ -1,6 +1,6 @@
 # //pub/examples/partcad/feature_import
 
-PartCAD example project that takes one imported STEP assembly from a record of a file to something that can be built, in three stages - and defines a part from an STL file.
+PartCAD example project that takes one imported STEP assembly from a record of a file to something that can be built, in three stages, reads a second one whose joints the STEP file states - imported, and as it is - and defines a part from an STL file.
 
 ## One STEP file, three stages
 
@@ -103,6 +103,56 @@ steps, their order, the two items each joins and the direction they come
 apart all come from `connect:`. The result is checked in as
 [`AeroAssembly_connected.pdf`](./AeroAssembly_assy_example/AeroAssembly_connected.pdf).
 
+## A STEP file that says how it moves
+
+`Arm.step` is an AP242 (ISO 10303-242) assembly whose file states one
+thing AP214 has no words for: the mechanism its parts make, in the terms
+of ISO 10303-105, *Kinematics*. A plate is the **ground**; an **upper
+arm** turns on it about Z through the pair `shoulder`, between -1.5 and
+1.5 rad; and the arm carries a bracket, a sub-assembly with a mechanism of
+its own, in which two **bolts** slide along Z through the pair `screw` (a
+prismatic pair, whatever its name says). The file names two poses of the
+shoulder too, `rest` and `reach`.
+
+**Where the file came from.** It is
+[`samples/mechanism-solid.stp`](https://github.com/rdeioris/cadaclysm-sdk/blob/c9ec8ca9302322240b749bb3df60d54c32c3611a/samples/mechanism-solid.stp)
+of the [cadaclysm SDK](https://github.com/rdeioris/cadaclysm-sdk), as
+cadaclysm 0.10.0 wrote it. Copyright 2026 Blitter S.r.l. and Roberto De
+Ioris, it is here under the SDK's Apache License, Version 2.0, unchanged
+but for its name.
+
+It is used two ways, which come to the same mechanism:
+
+* `pc import assembly Arm.step` took it over: the parts, an assembly per
+  link and the assembly `Arm/arm` joining them are the package's now, and
+  the STEP file is no longer read;
+* `ArmMechanism` is declared `type: step`: the STEP file stays what says
+  what the assembly is, and is read every time the assembly is used.
+
+| ISO 10303-105, in AP242 | PartCAD |
+|---|---|
+| a `KINEMATIC_LINK` and the occurrences it is made of | an assembly per link, `Arm/links/<link>.assy`, holding its parts where the file draws them |
+| the base link of the product's mechanism | the link placed first, at the origin |
+| a pair's frame on each of its links | the `pair-socket` the link nearer the ground implements there, and the `pair-plug` the other one does |
+| the pair's kind and the freedoms it keeps | the connection's `motion:` - its `type:`, and its `axis:` when that is not Z |
+| a `..._PAIR_WITH_RANGE`'s range | `motion.limits` for a pair of one freedom; for one of several, a plug of the pair's own, `Arm/pairs/<pair>`, declaring each freedom as a parameter with its range, and `motion.dof` where their order is not the one the kind implies |
+| where the file draws the pair | where the joint starts, `toParams` |
+| a mechanism of a sub-assembly, which no pair joins to the ground | welded to the link holding that sub-assembly: the bracket moves with the arm |
+| a `MECHANISM_STATE_REPRESENTATION`, a named pose | reported, and not kept: each joint starts where the file draws it |
+
+`pc info -a Arm/arm` and `pc info -a ArmMechanism` report the same two
+joints - `shoulder`, revolute about Z between -85.94 and 85.94 degrees,
+and `screw`, prismatic along Z - and `pc export -t urdf` writes the same
+URDF for both: the links, the joints, their frames, axes and ranges that
+a simulator moving joints (Gazebo, or MuJoCo through MJCF) is given.
+
+Revolute, prismatic, cylindrical, screw, spherical, planar, universal,
+unconstrained and rigid pairs are read. A pair that closes a loop and a
+higher pair (a cam, a gear, a rolling contact) are not, and the import
+says so of each one it leaves out. Every link is still placed where the
+file draws it: the file draws the two frames of `screw` 3 mm apart across
+its axis, which no prismatic pair can, and the import says that too.
+
 
 ## Usage
 ```shell
@@ -119,6 +169,13 @@ pc render -t svg --with-all AeroAssembly_assy_example/AeroFrame_Plate
 
 # the assembly instructions, which only stage 3 has
 pc render -t pdf -a AeroAssembly_assy_example/AeroAssembly_connected
+
+# a mechanism from AP242, imported and used as it is: its joints, and the
+# links they join
+pc info -a Arm/arm
+pc info -a ArmMechanism
+pc ide view -a ArmMechanism
+pc export -t urdf -a ArmMechanism
 
 # the billet a part is cut out of, and the part beside it
 pc ide view AeroAssembly_assy_example/AeroFrame_Plate_stock

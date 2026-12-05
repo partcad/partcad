@@ -140,7 +140,7 @@ def _write_merged(obj, path, builder) -> bool:
     """
     import build123d as b3d
     from OCP.BRepTools import BRepTools
-    from OCP.Message import Message, Message_Gravity, Message_ProgressRange
+    from OCP.Message import Message_ProgressRange
     from OCP.RWGltf import RWGltf_CafWriter
     from OCP.TColStd import TColStd_IndexedDataMapOfStringString
     from OCP.TCollection import TCollection_AsciiString
@@ -149,10 +149,9 @@ def _write_merged(obj, path, builder) -> bool:
     obj.location *= b3d.Location((0, 0, 0), (1, 0, 0), -90)
     try:
         doc = builder(obj, b3d.Unit.MM, auto_naming=False)
-        # OCCT reports progress and warnings through the default messenger, which
-        # prints to this process's stdout - and stdout is how a wrapper answers.
-        for printer in Message.DefaultMessenger_s().Printers():
-            printer.SetTraceLevel(Message_Gravity.Message_Fail)
+        # OCCT reports progress and warnings through the default messenger:
+        # see 'wrapper_common.quiet_occt()'.
+        wrapper_common.quiet_occt()
         writer = RWGltf_CafWriter(TCollection_AsciiString(path), True)
         writer.SetParallel(True)
         writer.SetMergeFaces(True)

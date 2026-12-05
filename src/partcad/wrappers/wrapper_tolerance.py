@@ -152,6 +152,7 @@ def referenced_shapes(path):
     from OCP.TDocStd import TDocStd_Document
     from OCP.XCAFDoc import XCAFDoc_DimTolTool, XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
 
+    wrapper_common.quiet_occt()
     document = TDocStd_Document(TCollection_ExtendedString("partcad-tolerance"))
     reader = STEPCAFControl_Reader()
     reader.SetGDTMode(True)

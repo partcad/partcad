@@ -21,7 +21,11 @@ SUPPORTED_ASSEMBLY_FORMATS_WITH_EXT = {
 
 @click.command(help="Import an assembly from a file, creating parts and an ASSY (Assembly YAML).")
 @click.argument("assembly_file", type=str, required=True)
-@click.option("--desc", type=str, help="Optional description for the imported assembly.")
+@click.option(
+    "--desc",
+    type=str,
+    help="The description of the imported assembly. Its parts are described as the file describes them, if it does.",
+)
 @click.option(
     "--compound",
     is_flag=True,

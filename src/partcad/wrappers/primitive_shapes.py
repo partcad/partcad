@@ -72,6 +72,9 @@ def write_primitive_step(kind, dimensions, name, context):
         suffix += 1
     context["written"].add(path)
 
+    import wrapper_common
+
+    wrapper_common.quiet_occt()
     writer = STEPControl_Writer()
     if writer.Transfer(shape, STEPControl_AsIs) != 1 or writer.Write(path) != 1:
         raise ValueError("Failed to write the STEP file for a %s primitive: %s" % (kind, path))
