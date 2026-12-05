@@ -338,9 +338,17 @@ def decoded(argument):
 
     def wide(match):
         hexes = match.group(1)
-        width = 8 if match.group(0).startswith("\\X4\\") else 4
         try:
-            return "".join(chr(int(hexes[i : i + width], 16)) for i in range(0, len(hexes) - width + 1, width))
+            if match.group(0).startswith("\\X4\\"):
+                text = "".join(chr(int(hexes[i : i + 8], 16)) for i in range(0, len(hexes) - 7, 8))
+            else:
+                # Sixteen bits each, read as UTF-16: a writer that puts a
+                # character beyond them here writes it as a surrogate pair.
+                text = bytes.fromhex(hexes[: len(hexes) - len(hexes) % 4]).decode("utf-16-be")
+            # A surrogate on its own is no character, and would stop the
+            # answer being written as UTF-8 long after this.
+            text.encode("utf-8")
+            return text
         except (ValueError, OverflowError):
             # A code point no character has: kept as the file wrote it, which
             # says more than dropping it, and is no reason to stop reading.

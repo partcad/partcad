@@ -262,6 +262,12 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             item = self.part_for(node)
             if item is None:
                 return None
+            # Products that share their geometry share a part, described as
+            # the first of them is: each of the others the file describes
+            # otherwise says so itself, as an imported link does.
+            description = node.get("description")
+            if description and description != item.desc:
+                return AssemblyChild(item, name, location, description=description)
 
         return AssemblyChild(item, name, location)
 

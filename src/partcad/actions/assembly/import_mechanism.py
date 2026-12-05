@@ -69,8 +69,15 @@ def object_name(assembly_name, link_name):
     return "%s/links/%s" % (assembly_name, _file_name(link_name, "link"))
 
 
-def interface_names(assembly_name):
-    return "%s/pair-socket" % assembly_name, "%s/pair-plug" % assembly_name
+def interface_names(assembly_name, taken=()):
+    """The socket and the plug every pair is a connection of, '<file>/pair-socket' and '<file>/pair-plug'.
+
+    Made unique against 'taken', the names the import gives other objects of
+    the package: a component of the file can be called 'pair-socket' too.
+    """
+    socket = _unique({"socket": "%s/pair-socket" % assembly_name}, taken)["socket"]
+    plug = _unique({"plug": "%s/pair-plug" % assembly_name}, set(taken) | {socket})["plug"]
+    return socket, plug
 
 
 def plug_name(assembly_name, pair_name):
@@ -78,9 +85,8 @@ def plug_name(assembly_name, pair_name):
     return "%s/pairs/%s" % (assembly_name, _file_name(pair_name, "pair"))
 
 
-def interfaces(assembly_name, mechanism_name):
-    """The socket and the plug every pair of the mechanism is a connection of."""
-    socket, plug = interface_names(assembly_name)
+def interfaces(socket, plug, assembly_name, mechanism_name):
+    """The declarations of the socket and the plug every pair of the mechanism is a connection of."""
     return {
         socket: {
             "desc": (
@@ -99,12 +105,15 @@ def interfaces(assembly_name, mechanism_name):
     }
 
 
-def plan(root, mechanism, assembly_name, precision=5):
+def plan(root, mechanism, assembly_name, precision=5, reserved=()):
     """The link assemblies, the connections and the declarations a mechanism is imported as.
 
     'root' is the tree the reader returned, its nodes stating the occurrence that
     placed them; 'mechanism' what the reader made of the file's kinematics
-    (see 'wrapper_import_assy.place_mechanism'). Returns a 'Plan'.
+    (see 'wrapper_import_assy.place_mechanism'). 'reserved' are the names the
+    same import gives the package's other objects -- its parts, and the
+    assembly of the whole file -- which none of these is given. Returns a
+    'Plan'.
     """
     laid = layout(root, mechanism)
     result = Plan(warnings=laid.warnings)
@@ -112,12 +121,15 @@ def plan(root, mechanism, assembly_name, precision=5):
         return result
     result.unclaimed = laid.unclaimed
 
-    socket, plug = interface_names(assembly_name)
-    result.interfaces = interfaces(assembly_name, mechanism.get("name"))
+    given = set(reserved)
+    socket, plug = interface_names(assembly_name, given)
+    result.interfaces = interfaces(socket, plug, assembly_name, mechanism.get("name"))
+    given |= {socket, plug}
     # Names in which only a file's characters are left can be the same for two
     # links, 'Left arm' and 'Left_arm', or for two pairs.
-    objects = _unique({name: object_name(assembly_name, name) for name, _ in laid.order})
-    plugs = _unique({joint.name: plug_name(assembly_name, joint.name) for joint in laid.joints})
+    objects = _unique({name: object_name(assembly_name, name) for name, _ in laid.order}, given)
+    given |= set(objects.values())
+    plugs = _unique({joint.name: plug_name(assembly_name, joint.name) for joint in laid.joints}, given)
     taken = _top_level_names(laid.unclaimed)
     node_names = {}
     for name, _ in laid.order:
@@ -262,9 +274,12 @@ def _connection(joint: Joint, parent_node, obj, pair_plug, socket, plug, precisi
     return connect
 
 
-def _unique(wanted):
-    """{key: name} with every name made unique, in order: the second of two is '<name>_2', and so on."""
-    used, result = set(), {}
+def _unique(wanted, taken=()):
+    """{key: name} with every name made unique, in order: the second of two is '<name>_2', and so on.
+
+    None is any of 'taken' either.
+    """
+    used, result = set(taken), {}
     for key, name in wanted.items():
         candidate, suffix = name, 2
         while candidate in used:

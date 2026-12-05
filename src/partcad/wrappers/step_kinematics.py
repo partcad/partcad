@@ -332,8 +332,11 @@ class _Reader:
         properties = self._properties()
         name = None
         allowed = None
+        # The property the mechanism is read from is the one its ground is read
+        # from too: a nested mechanism's ground is not the assembly's.
+        chosen = properties[0] if properties else None
         if mechanism_ids:
-            main = self._main_mechanism(mechanism_ids, properties)
+            main, chosen = self._main_mechanism(mechanism_ids, properties)
             allowed = set()
             for mechanism_id in mechanism_ids:
                 arguments = self.file.arguments(mechanism_id, (("REPRESENTATION", 3),)) or []
@@ -362,7 +365,7 @@ class _Reader:
         _unique(pairs)
         states = self._values(pairs)
 
-        base = self._base(links, representations, properties)
+        base = self._base(links, representations, chosen)
         return {
             "name": name,
             "links": links,
@@ -394,12 +397,15 @@ class _Reader:
         return [arguments for _, _, arguments in sorted(found, key=lambda entry: entry[:2])]
 
     def _main_mechanism(self, mechanism_ids, properties):
-        """The mechanism a 'KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION' says is the assembly's; the first one else."""
+        """The mechanism a 'KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION' says is the assembly's, and that property.
+
+        The first mechanism, and no property, if none names one.
+        """
         for arguments in properties:
             mechanism = (_references(arguments[1]) or [None])[0]
             if mechanism in mechanism_ids:
-                return mechanism
-        return mechanism_ids[0]
+                return mechanism, arguments
+        return mechanism_ids[0], None
 
     def _links(self):
         links = {}
@@ -543,14 +549,21 @@ class _Reader:
                     "coordinates of the first of them" % link["name"]
                 )
 
-    def _base(self, links, representations, properties):
-        for arguments in properties:
-            if len(arguments) >= 3:
-                base = (_references(arguments[2]) or [None])[0]
-                if base in representations:
-                    return representations[base]["link"]
-                if base in links:
-                    return base
+    def _base(self, links, representations, arguments):
+        """The link the property 'arguments' says is the ground; None if it names none this reads.
+
+        Only that property's: a ground the assembly's own property does not
+        resolve is no ground, and the layout chooses one (see
+        'step_mechanism.layout'), rather than another mechanism's being taken
+        for it.
+        """
+        if arguments is None or len(arguments) < 3:
+            return None
+        base = (_references(arguments[2]) or [None])[0]
+        if base in representations:
+            return representations[base]["link"]
+        if base in links:
+            return base
         return None
 
     def _pair(self, id, links, representations):

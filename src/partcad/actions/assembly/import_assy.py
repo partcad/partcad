@@ -231,6 +231,16 @@ def import_compound_action(
     return name
 
 
+def _part_nodes(node):
+    """Every part node of a tree the reader returned."""
+    if node is None:
+        return
+    if node["type"] == "part":
+        yield node
+    for child in node.get("links", []):
+        yield from _part_nodes(child)
+
+
 def _declared(project: Project) -> dict:
     """'partcad.yaml' as it is on disk: what this process added since the package was loaded is there and not in it.
 
@@ -249,15 +259,24 @@ def _mechanism_refusals(project: Project, plan, project_root: Path) -> list:
 
     A link's assembly is written over only where 'partcad.yaml' declares it as
     the '.assy' file it would be written to -- what an earlier import of the
-    same file wrote. An assembly of that name declared otherwise, an object of
-    another kind with its name or with an interface's, and a file at its path
-    that no such declaration owns are each in the way.
+    same file wrote -- and an interface only where it is declared with the
+    ports, and the socket it mates, that this import declares it with. An
+    assembly or an interface of that name declared otherwise, an object of
+    another kind with its name, a file at a link's path that no such
+    declaration owns, and one path two links come to are each in the way.
     """
     config = _declared(project)
     declared = config.get("assemblies") or {}
+    declared_interfaces = config.get("interfaces") or {}
     refusals = []
+    destinations = {}
     for obj, _ in plan.links:
         path = (project_root / ("%s.assy" % obj)).resolve()
+        if path in destinations:
+            # Two names, one file: a link already there that leads elsewhere.
+            refusals.append("the links '%s' and '%s' would both be written to '%s'" % (destinations[path], obj, path))
+            continue
+        destinations[path] = obj
         taken = project.name_taken("assembly", obj, config)
         if taken:
             refusals.append(taken)
@@ -271,13 +290,53 @@ def _mechanism_refusals(project: Project, plan, project_root: Path) -> list:
         )
         if existing is not None and not ours:
             refusals.append("the package already has an assembly named '%s' that is not a link of this file" % obj)
-        elif not ours and path.exists():
+        elif not ours and (path.exists() or (project_root / ("%s.assy" % obj)).is_symlink()):
             refusals.append("'%s' is in the way of the link '%s'; rename it or remove it first" % (path, obj))
-    for name in plan.interfaces:
+    for name, interface in plan.interfaces.items():
         taken = project.name_taken("interface", name, config)
         if taken:
             refusals.append(taken)
+            continue
+        existing = declared_interfaces.get(name)
+        ours = (
+            isinstance(existing, dict)
+            and set(existing.get("ports") or {}) == set(interface.get("ports") or {})
+            and existing.get("mates") == interface.get("mates")
+        )
+        if existing is not None and not ours:
+            refusals.append(
+                "the package already has an interface named '%s' that is not one this file's mechanism is "
+                "imported with" % name
+            )
     return refusals
+
+
+def _write_links(project: Project, plan, links_of, yaml, project_root: Path, created: list) -> CommentedMap:
+    """Write each link's '.assy', adding to 'created' each one that was not there, and return their declarations."""
+    from .convert import _location
+
+    assemblies = CommentedMap()
+    for obj, tree in plan.links:
+        path = project_root / ("%s.assy" % obj)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        description = literal(plan.descriptions[obj])
+        if not path.resolve().exists():
+            created.append(path.resolve())
+        with open(path, "w", encoding="utf-8") as file:
+            yaml.dump({"name": Path(obj).name, "description": description, "links": links_of(tree)}, file)
+        declaration = CommentedMap()
+        declaration["type"] = "assy"
+        declaration["path"] = path.relative_to(project_root).as_posix()
+        declaration["desc"] = description
+        implements = CommentedMap()
+        for interface, instances in plan.implements.get(obj, {}).items():
+            implements[interface] = CommentedMap(
+                (instance, _location(location)) for instance, location in instances.items()
+            )
+        if implements:
+            declaration["implements"] = implements
+        assemblies[obj] = declaration
+    return assemblies
 
 
 def _write_mechanism(project: Project, plan, links_of) -> list:
@@ -304,36 +363,29 @@ def _write_mechanism(project: Project, plan, links_of) -> list:
         if refusals:
             raise ValueError("The mechanism cannot be imported: %s" % "; ".join(refusals))
 
-        assemblies = CommentedMap()
-        for obj, tree in plan.links:
-            path = project_root / ("%s.assy" % obj)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            description = literal(plan.descriptions[obj])
-            with open(path, "w", encoding="utf-8") as file:
-                yaml.dump({"name": Path(obj).name, "description": description, "links": links_of(tree)}, file)
-            declaration = CommentedMap()
-            declaration["type"] = "assy"
-            declaration["path"] = path.relative_to(project_root).as_posix()
-            declaration["desc"] = description
-            implements = CommentedMap()
-            for interface, instances in plan.implements.get(obj, {}).items():
-                implements[interface] = CommentedMap(
-                    (instance, _location(location)) for instance, location in instances.items()
+        # What this import writes that was not there before it, and is taken
+        # away again if the import fails before 'partcad.yaml' declares it:
+        # left there, it would be in the way of the next attempt.
+        created = []
+        try:
+            assemblies = _write_links(project, plan, links_of, yaml, project_root, created)
+            interfaces = CommentedMap()
+            for name, interface in plan.interfaces.items():
+                entry = CommentedMap(interface)
+                entry["desc"] = literal(entry.get("desc"))
+                entry["ports"] = CommentedMap(
+                    (port, None if location is None else _location(location))
+                    for port, location in interface["ports"].items()
                 )
-            if implements:
-                declaration["implements"] = implements
-            assemblies[obj] = declaration
-
-        interfaces = CommentedMap()
-        for name, interface in plan.interfaces.items():
-            entry = CommentedMap(interface)
-            entry["desc"] = literal(entry.get("desc"))
-            entry["ports"] = CommentedMap(
-                (port, None if location is None else _location(location))
-                for port, location in interface["ports"].items()
-            )
-            interfaces[name] = entry
-        _apply_config(project, {"interfaces": interfaces, "assemblies": assemblies})
+                interfaces[name] = entry
+            _apply_config(project, {"interfaces": interfaces, "assemblies": assemblies})
+        except BaseException:
+            for path in created:
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+            raise
 
     nodes = []
     for node in plan.nodes:
@@ -417,12 +469,26 @@ def import_assy_action(
         )
         part_kind = "step"
 
+    def part_name(part_file: str) -> str:
+        """The name the part 'part_file' is registered under."""
+        try:
+            # Written into the package already (a STEP import's parts).
+            return Path(part_file).resolve().with_suffix("").relative_to(project_root).as_posix()
+        except ValueError:
+            # Written where the reader keeps what it generates (a glTF's), and
+            # copied into the assembly's folder by the import.
+            return "%s/%s" % (assembly_name, Path(part_file).stem)
+
     # The joints, when the file states how its parts move.
     plan = None
     if mechanism:
         from .import_mechanism import plan as plan_mechanism
 
-        plan = plan_mechanism(root, mechanism, assembly_name, precision=5)
+        # The names the parts and the whole file's assembly are given, which
+        # no interface or link is: a component may be called 'pair-socket'.
+        reserved = {part_name(node["part_file"]) for node in _part_nodes(root)}
+        reserved.add("%s/%s" % (assembly_name, Path(root["name"]).name))
+        plan = plan_mechanism(root, mechanism, assembly_name, precision=5, reserved=reserved)
         for warning in plan.warnings:
             pc_logging.warning("%s: %s" % (assembly_name, warning))
         if not plan.links:
@@ -444,20 +510,19 @@ def import_assy_action(
     # '--desc' describes the assembly and nothing in it: each part is described
     # by what the file says of the product it is (see
     # 'step_metadata.descriptions'), and not at all where the file says nothing.
+    #
+    # Products that share their geometry share a part, described as the first
+    # of them is; each of the others that the file describes otherwise says so
+    # on its own link ('description').
     part_config = {key: value for key, value in config.items() if key != "desc"}
     registered: dict = {}
 
-    def register(part_file: str, description=None) -> str:
+    def register(part_file: str, description=None):
+        """The name of the part 'part_file' is, registered on first use, and what that part is described as."""
         part_file = str(Path(part_file).resolve())
         if part_file in registered:
             return registered[part_file]
-        try:
-            # Written into the package already (a STEP import's parts).
-            name = Path(part_file).with_suffix("").relative_to(project_root).as_posix()
-        except ValueError:
-            # Written where the reader keeps what it generates (a glTF's), and
-            # copied into the assembly's folder by the import.
-            name = "%s/%s" % (assembly_name, Path(part_file).stem)
+        name = part_name(part_file)
         import_part_action(
             project,
             part_kind,
@@ -465,8 +530,8 @@ def import_assy_action(
             part_file,
             dict(part_config, desc=literal(description)) if description else part_config,
         )
-        registered[part_file] = name
-        return name
+        registered[part_file] = name, description
+        return registered[part_file]
 
     def build(node):
         if node["type"] == "assembly":
@@ -477,12 +542,11 @@ def import_assy_action(
             return group
         location = CommentedSeq(node["location"])
         location.fa.set_flow_style()
-        link = {
-            "type": "part",
-            "name": node["name"],
-            "part": register(node["part_file"], node.get("description")),
-            "location": location,
-        }
+        name, described = register(node["part_file"], node.get("description"))
+        link = {"type": "part", "name": node["name"], "part": name}
+        if node.get("description") and node["description"] != described:
+            link["description"] = literal(node["description"])
+        link["location"] = location
         params = _instance_params(project, node.get("cmf"))
         if params:
             link["params"] = params

@@ -25,6 +25,8 @@ report each of them as a property set stating nothing.
 import os
 import sys
 
+import pytest
+
 import partcad as pc
 
 sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
@@ -453,3 +455,16 @@ def test_a_description_that_says_nothing_is_none():
 def test_an_escape_that_names_no_character_is_kept_as_written():
     """A code point past the last one Unicode has is no reason to stop reading the file, or to lose the rest."""
     assert step_metadata.decoded("'a\\X4\\00110000\\X0\\b \\X2\\00E9\\X0\\'") == "a\\X4\\00110000\\X0\\b \u00e9"
+
+
+@pytest.mark.parametrize("escape", ["\\X2\\D800\\X0\\", "\\X2\\DC00\\X0\\", "\\X4\\0000D800\\X0\\"])
+def test_a_surrogate_on_its_own_is_kept_as_written(escape):
+    """Half of a pair is no character: kept as written, so that the answer can still be written as UTF-8."""
+    value = step_metadata.decoded("'a%sb \\X2\\00E9\\X0\\'" % escape)
+    assert value == "a%sb é" % escape
+    value.encode("utf-8")
+
+
+def test_a_pair_of_surrogates_is_the_character_it_stands_for():
+    """A writer that says a character past sixteen bits in '\\X2\\' says it as UTF-16 does."""
+    assert step_metadata.decoded("'\\X2\\D83DDE00\\X0\\'") == "\U0001f600"

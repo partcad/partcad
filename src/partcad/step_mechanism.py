@@ -238,6 +238,14 @@ def layout(root, mechanism) -> Layout:
     placed = set()
     used = set()
 
+    def holder_of(name):
+        """The nearest link around 'name' that is laid out: one holding no part is passed through."""
+        holder, seen = enclosing.get(name), {name}
+        while holder is not None and holder not in trees and holder not in seen:
+            seen.add(holder)
+            holder = enclosing.get(holder)
+        return holder if holder in trees else None
+
     def place_from(start, how):
         """Place 'start', and then every link pairs lead to from it, breadth first."""
         placed.add(start)
@@ -265,14 +273,14 @@ def layout(root, mechanism) -> Layout:
         rest = [name for name in trees if name not in placed]
         starts = [pair["link1"] for pair in pairs if pair["link1"] in rest] + rest
         for start in starts:
-            holder = enclosing.get(start)
+            holder = holder_of(start)
             if holder in placed:
                 break
         else:
             # Held where the file draws it: a component in no link, before one
             # whose link is still to be placed -- which may be what this one
             # places, and is welded to once it is.
-            free = [name for name in starts if enclosing.get(name) is None]
+            free = [name for name in starts if holder_of(name) is None]
             start, holder = (free or starts)[0], None
         if holder is None or holder not in placed:
             result.warnings.append(
@@ -460,18 +468,18 @@ def _whole_turns(delta, freedoms, values):
 
 def _into_range(value, lower, upper):
     """'value', a whole number of turns away, in [lower, upper] where that can be; 'value' where it cannot."""
-    if lower is None and upper is None:
-        return value
-    inside = (lower is None or value >= lower - TOLERANCE_DEG) and (upper is None or value <= upper + TOLERANCE_DEG)
-    if inside:
+    if (lower is None and upper is None) or _within(value, lower, upper):
         return value
     if lower is not None:
         candidate = value + 360.0 * math.ceil((lower - TOLERANCE_DEG - value) / 360.0)
     else:
         candidate = value + 360.0 * math.floor((upper + TOLERANCE_DEG - value) / 360.0)
-    if (lower is None or candidate >= lower - TOLERANCE_DEG) and (upper is None or candidate <= upper + TOLERANCE_DEG):
-        return candidate
-    return value
+    return candidate if _within(candidate, lower, upper) else value
+
+
+def _within(value, lower, upper):
+    """Whether the angle 'value' is in [lower, upper], either of them None for no bound, to 'TOLERANCE_DEG'."""
+    return (lower is None or value >= lower - TOLERANCE_DEG) and (upper is None or value <= upper + TOLERANCE_DEG)
 
 
 def _axis_name(axis):
@@ -517,8 +525,9 @@ def decompose(delta, freedoms):
     The turns are solved for first -- a move turns nothing -- each about its
     axis in the frame the turns before it leave; then the moves, each along its
     axis as those turns leave it. A freedom that follows another follows it.
-    Of the two sets of turns that make most rotations, the one nearer nought is
-    taken, every angle between -180 and 180.
+    Of the two sets of turns that make most rotations, the one whose turns are
+    in their ranges is taken, and of two that both are, or neither, the one
+    nearer nought; every angle between -180 and 180.
     """
     rotation = Location([[-t for t in delta.translation], [0.0, 0.0, 1.0], 0.0]) * delta
     turns = [i for i, f in enumerate(freedoms) if f.kind == TURN and f.follows is None]
@@ -531,7 +540,7 @@ def decompose(delta, freedoms):
     elif len(axes) == 2:
         angles = _two_turns(rotation, axes)
     elif len(axes) == 3:
-        angles = _three_turns(rotation, axes)
+        angles = _three_turns(rotation, axes, [(freedoms[i].lower, freedoms[i].upper) for i in turns])
     elif not axes:
         angles = []
     else:
@@ -581,13 +590,16 @@ def _two_turns(rotation, axes):
     return [first, _about(n2, n1, rest.rotate_vector(n1))]
 
 
-def _three_turns(rotation, axes):
+def _three_turns(rotation, axes, bounds=None):
     """Three turns about 'axes', each in the frame the ones before it leave, that make 'rotation'.
 
     Davenport's generalisation of Euler angles, for axes each square to the
     next; None for any others. Of the two sets every rotation has, the one
-    nearer nought; at gimbal lock, where only the sum of the first and the
-    third is decided, the third is nought.
+    whose turns are each in its range of 'bounds' -- a (lower, upper) per
+    turn -- a whole number of turns away where need be, and then the one
+    nearer nought: a ball drawn at (170, 20, 170) is not at (-10, 160, -10)
+    when its second turn is bounded to [0, 40]. At gimbal lock, where only the
+    sum of the first and the third is decided, the third is nought.
     """
     n1, n2, n3 = axes
     if abs(_dot(n1, n2)) > 1e-9 or abs(_dot(n2, n3)) > 1e-9:
@@ -609,7 +621,13 @@ def _three_turns(rotation, axes):
             u = Location([[0.0, 0.0, 0.0], list(n2), -second]).rotate_vector(n1)
             third = -_about(n3, u, y)
         candidates.append([_signed(first), _signed(second), _signed(third)])
-    return min(candidates, key=lambda angles: sum(abs(a) for a in angles))
+
+    def outside(angles):
+        return bounds is not None and not all(
+            _within(_into_range(angle, lower, upper), lower, upper) for angle, (lower, upper) in zip(angles, bounds)
+        )
+
+    return min(candidates, key=lambda angles: (outside(angles), sum(abs(a) for a in angles)))
 
 
 def _least_squares(columns, vector):

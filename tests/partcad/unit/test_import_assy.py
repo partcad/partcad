@@ -271,3 +271,53 @@ def test_what_the_file_says_is_kept_as_it_says_it_whatever_it_holds(setup_test_p
     asyncio.run(assembly.do_instantiate())
     (group,) = [child.item for child in assembly.children if child.name == "wrist"]
     assert group.desc == wrist
+
+
+def _twins_step(path):
+    """'pair', of two products of one shape, 'left' and 'right', which the file describes each its own way."""
+    import re
+
+    import build123d as bd
+
+    left = bd.Box(2, 2, 8)
+    left.label = "left"
+    right = bd.Box(2, 2, 8)
+    right.label = "right"
+    right.location = bd.Location((10, 0, 0))
+    bd.export_step(bd.Compound(children=[left, right], label="pair"), str(path))
+    said = {"left": "The left one, painted", "right": "The right one, bare"}
+    text = path.read_text(encoding="latin-1")
+    text = re.sub(
+        r"PRODUCT\('(\w+)','(\w+)','[^']*'",
+        lambda m: "PRODUCT('%s','%s','%s'" % (m.group(1), m.group(2), said.get(m.group(1), "")),
+        text,
+    )
+    path.write_text(text, encoding="latin-1")
+    return path
+
+
+def test_products_of_one_shape_are_each_described_as_the_file_describes_them(setup_test_project, tmp_path):
+    """One part for both; the one it is not described as says what it is on its own link, imported or 'type: step'."""
+    project, project_dir = setup_test_project
+    source = _twins_step(tmp_path / "pair.step")
+    import_assy_action(project, "step", str(source), {})
+
+    config = load_yaml(project_dir / "partcad.yaml")
+    (part,) = [name for name in config["parts"] if name.startswith("pair/")]
+    assert config["parts"][part]["desc"] == "The left one, painted"
+    links = {link["name"]: link for link in load_yaml(project_dir / "pair" / "pair.assy")["links"]}
+    assert links["left"]["part"] == links["right"]["part"] == part
+    assert "description" not in links["left"]
+    assert links["right"]["description"] == "The right one, bare"
+
+    package = tmp_path / "pkg"
+    package.mkdir()
+    _twins_step(package / "pair.step")
+    (package / "partcad.yaml").write_text("assemblies:\n  pair:\n    type: step\n")
+    assembly = Context(str(package)).get_assembly("pair")
+    asyncio.run(assembly.do_instantiate())
+    children = {child.name: child for child in assembly.children}
+    assert children["left"].item is children["right"].item
+    assert children["left"].item.desc == "The left one, painted"
+    assert children["left"].description is None
+    assert children["right"].description == "The right one, bare"

@@ -233,6 +233,18 @@ def test_a_ranged_ball_is_three_turns_in_the_order_the_file_bounds_them():
     assert connect["withParams"] == pytest.approx(values)
 
 
+def test_a_ball_starts_at_the_turns_in_its_ranges():
+    """Drawn at (170, 20, 170), which (-10, 160, -10) places alike: the pitch is bounded to [0, 40], so it is the first."""
+    ranges = {"turnZ": (-180.0, 180.0), "turnY": (0.0, 40.0), "turnX": (-180.0, 180.0)}
+    values = {"turnZ": 170.0, "turnY": 20.0, "turnX": 170.0}
+    root, stated = ranged_pair("ball", ranges, values)
+    laid = layout(root, stated)
+    assert laid.warnings == []
+    (joint,) = laid.joints
+    got = {freedom.name: (freedom.lower, freedom.upper, freedom.value) for freedom in joint.freedoms}
+    assert_freedoms(got, {name: (*ranges[name], values[name]) for name in values}, tolerance=1e-6)
+
+
 def test_an_unbounded_joint_says_its_kind_and_starts_where_it_is_drawn():
     """With no range to keep, the freedoms are the ones the kind implies, in its order: 'type:' says them all."""
     values = {"turnZ": 25.0, "turnY": -12.0, "turnX": 4.0}
@@ -319,6 +331,30 @@ def test_a_mechanism_in_a_link_still_to_be_placed_waits_for_it():
     assert isinstance(order["holder"], LaidJoint) and order["holder"].parent == "frame"
     assert isinstance(order["plate"], Weld) and order["plate"].parent == "holder"
     assert isinstance(order["bolt"], LaidJoint) and order["bolt"].parent == "plate"
+
+
+def test_a_link_holding_no_part_passes_its_mechanism_to_the_link_around_it():
+    """The bracket's link holds nothing of its own -- the plate and the bolt are links -- and is in the arm's.
+
+    The plate is welded to the arm, as it would be to the bracket's link, and
+    turns with it; it is not held where the file draws it while the arm turns.
+    """
+    bracket = {"type": "assembly", "name": "bracket", "occurrence": 20, "links": [part("plate", 21), part("bolt", 22)]}
+    on_arm = {"type": "assembly", "name": "on_arm", "occurrence": 15, "links": [part("arm", 11), bracket]}
+    root = tree(part("base", 10), on_arm)
+    stated = mechanism(
+        [link("base", 10), link("arm", 15), link("bracket", 20), link("plate", 21), link("bolt", 22)],
+        [
+            pair("hinge", "base", "arm", "revolute", TILTED, TILTED, limits=[-90.0, 90.0]),
+            pair("slide", "plate", "bolt", "prismatic", IDENTITY, IDENTITY, limits=[0.0, 5.0]),
+        ],
+    )
+    laid = layout(root, stated)
+    order = dict(laid.order)
+    assert isinstance(order["arm"], LaidJoint) and order["arm"].parent == "base"
+    assert isinstance(order["plate"], Weld) and order["plate"].parent == "arm"
+    assert isinstance(order["bolt"], LaidJoint) and order["bolt"].parent == "plate"
+    assert laid.warnings == ["The link 'bracket' holds no part of the assembly, and is left out"]
 
 
 def test_what_nothing_holds_is_held_where_it_is_drawn_and_says_so():

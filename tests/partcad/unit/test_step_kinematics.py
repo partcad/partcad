@@ -406,6 +406,21 @@ def test_the_mechanism_is_the_assemblys_whichever_property_comes_first():
     assert {pair["name"] for pair in mechanism["pairs"]} == {"shoulder", "screw"}
 
 
+def test_the_ground_is_only_the_assemblys_own_propertys():
+    """The arm's property names a ground that is no link, and the bracket's one that is: the arm has no ground."""
+    text = EXAMPLE.read_text(encoding="latin-1").replace(
+        "#302=KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION(#301,#300,#280);",
+        "#302=KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION(#301,#300,#301);",
+    )
+    text = _with_records(
+        text,
+        "#9300=PRODUCT_DEFINITION_KINEMATICS('bracket','',#205);",
+        "#9301=KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION(#9300,#248,#227);",
+    )
+    mechanism = step_kinematics.read(text)
+    assert (mechanism["name"], mechanism["base"]) == ("arm", None)
+
+
 def test_one_association_said_of_two_occurrences_holds_both():
     """The bolts' one association, said in the context of each bolt: the link is made of both."""
     text = EXAMPLE.read_text(encoding="latin-1")

@@ -385,8 +385,9 @@ def test_importing_the_file_again_writes_over_what_it_wrote(project):
         {"assemblies": {"fixture": {"type": "assy", "path": "Arm/links/ground.assy"}}},
         {"assemblies": {"Arm/links/ground": {"type": "assy", "path": "fixture.assy"}}},
         {"parts": {"Arm/links/ground": {"type": "step", "path": "ground.step"}}},
+        {"interfaces": {"Arm/pair-socket": {"ports": {"mine": None}}}},
     ],
-    ids=["a file another assembly reads", "an assembly of the name", "a part of the name"],
+    ids=["a file another assembly reads", "an assembly of the name", "a part of the name", "an interface of the name"],
 )
 def test_a_link_writes_over_nothing_of_the_packages(tmp_path, declared):
     """A link is written only where nothing the package has is: refused, with nothing of it written."""
@@ -401,9 +402,75 @@ def test_a_link_writes_over_nothing_of_the_packages(tmp_path, declared):
     if occupied.exists():
         assert occupied.read_text() == "links: []\n"
     assert not (tmp_path / "Arm" / "links" / "upper_arm.assy").exists()
-    assert "Arm/links/upper_arm" not in (
-        yaml.safe_load((tmp_path / "partcad.yaml").read_text()).get("assemblies") or {}
+    config = yaml.safe_load((tmp_path / "partcad.yaml").read_text())
+    assert "Arm/links/upper_arm" not in (config.get("assemblies") or {})
+    assert config.get("interfaces") == declared.get("interfaces")
+
+
+def test_two_links_are_never_written_to_one_file(tmp_path):
+    """The upper arm's '.assy' is a link to where the ground's goes: refused, rather than one written over the other."""
+    import os
+
+    (tmp_path / "partcad.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "parts": {},
+                "assemblies": {"Arm/links/upper_arm": {"type": "assy", "path": "Arm/links/upper_arm.assy"}},
+            }
+        )
     )
+    links = tmp_path / "Arm" / "links"
+    links.mkdir(parents=True)
+    try:
+        os.symlink("ground.assy", links / "upper_arm.assy")
+    except (OSError, NotImplementedError):
+        pytest.skip("this machine makes no symbolic links")
+    project = Context(str(tmp_path)).get_project("")
+    with pytest.raises(ValueError, match="'Arm/links/ground' and 'Arm/links/upper_arm' would both be written to"):
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+    assert not (links / "ground.assy").exists()
+
+
+def test_a_failed_import_leaves_nothing_in_the_way_of_the_next(project, monkeypatch):
+    """'partcad.yaml' cannot be written: the links written for it are taken away, and the import can be run again."""
+    from partcad.actions.assembly import convert
+
+    project, root = project
+    apply_config = convert._apply_config
+
+    def fail(project, sections):
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(convert, "_apply_config", fail)
+    with pytest.raises(OSError, match="the disk is full"):
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+    assert list((root / "Arm" / "links").glob("*.assy")) == []
+
+    monkeypatch.setattr(convert, "_apply_config", apply_config)
+    project = Context(str(root)).get_project("")
+    assert import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}) == "arm"
+
+
+def test_a_component_named_as_an_interface_keeps_its_name(project):
+    """A component of the file is called 'pair-socket': it is the part 'Arm/pair-socket', and the socket is another."""
+    project, root = project
+    source = root / "Arm.step"
+    source.write_text(
+        (EXAMPLES_DIR / "Arm.step")
+        .read_text(encoding="latin-1")
+        .replace("NEXT_ASSEMBLY_USAGE_OCCURRENCE('4','base'", "NEXT_ASSEMBLY_USAGE_OCCURRENCE('4','pair-socket'")
+        .replace("NEXT_ASSEMBLY_USAGE_OCCURRENCE('1','plate'", "NEXT_ASSEMBLY_USAGE_OCCURRENCE('1','pair-socket'"),
+        encoding="latin-1",
+    )
+    import_assy_action(project, "step", str(source), {})
+    config = yaml.safe_load((root / "partcad.yaml").read_text())
+    assert "Arm/pair-socket" in config["parts"]
+    assert "Arm/pair-socket" not in config["interfaces"]
+    assert config["interfaces"]["Arm/pair-plug"]["mates"] == "Arm/pair-socket_2"
+
+    assembly = Context(str(root)).get_assembly("Arm/arm")
+    asyncio.run(assembly.do_instantiate())
+    assert {joint.name for _, joint in assembly.joints()} == {"shoulder", "screw"}
 
 
 def test_a_sub_assembly_is_read_where_its_occurrence_places_it(tmp_path):
