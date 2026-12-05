@@ -46,6 +46,7 @@ CACHE_VERSION = 4
 
 def _plain(readable_path):
     """The geometry alone, as every STEP part was read before 'step_cmf'."""
+    wrapper_common.quiet_occt()
     reader = STEPControl_Reader()
     readStatus = reader.ReadFile(readable_path)
     if readStatus != OCP.IFSelect.IFSelect_RetDone:

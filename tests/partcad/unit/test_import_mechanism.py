@@ -261,7 +261,7 @@ def test_a_pose_outside_the_range_or_off_the_state_is_reported():
     root, stated = two_links("revolute", TILTED, moved(TILTED, turn(30.0)), limits=[0.0, 10.0], value={"turnZ": 5.0})
     result = plan(root, stated, "robot", precision=PRECISION)
     assert result.warnings == [
-        "The file draws the pair 'hinge' at 30, outside its own range [0, 10]",
+        "The file draws the pair 'hinge' at turnZ = 30, outside its own range [0, 10]",
         "The file's state puts the pair 'hinge' at turnZ = 5, and draws it at 30; it is placed as drawn",
     ]
 
@@ -311,30 +311,41 @@ def project(tmp_path):
 
 
 def test_the_example_imports_as_its_mechanism(project):
-    """examples/feature_import/ShockAbsorber.step: what the import writes is what the example holds."""
+    """examples/feature_import/Arm.step: what the import writes is what the example holds."""
     project, root = project
-    name = import_assy_action(project, "step", str(EXAMPLES_DIR / "ShockAbsorber.step"), {})
-    assert name == "motorcycle_shock_absorber"
+    name = import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+    assert name == "arm"
 
-    for written in ("motorcycle_shock_absorber.assy", "links/damper_body.assy", "links/piston_rod_cartridge.assy"):
-        assert yaml.safe_load((root / "ShockAbsorber" / written).read_text()) == yaml.safe_load(
-            (EXAMPLES_DIR / "ShockAbsorber" / written).read_text()
+    for written in ("arm.assy", "links/ground.assy", "links/upper_arm.assy", "links/fixed.assy", "links/bolts.assy"):
+        assert yaml.safe_load((root / "Arm" / written).read_text()) == yaml.safe_load(
+            (EXAMPLES_DIR / "Arm" / written).read_text()
         ), written
 
     config = yaml.safe_load((root / "partcad.yaml").read_text())
     example = yaml.safe_load((EXAMPLES_DIR / "partcad.yaml").read_text())
     for kind in ("interfaces", "assemblies"):
         for key, value in config[kind].items():
-            if key != "ShockAbsorber/motorcycle_shock_absorber":
+            if key != "Arm/arm":
                 assert value == example[kind][key], key
 
-    assembly = Context(str(root)).get_assembly("ShockAbsorber/motorcycle_shock_absorber")
+    assembly = Context(str(root)).get_assembly("Arm/arm")
     asyncio.run(assembly.do_instantiate())
     for child in assembly.children:
         assert_as_drawn(child.location)
-    joints = {joint.name: joint.info(prefix) for prefix, joint in assembly.joints()}
-    assert joints["damper_stroke"]["type"] == "prismatic"
-    assert joints["damper_stroke"]["free"][0]["range"] == "0 to 30 mm"
+    joints = {joint.name: joint for _, joint in assembly.joints()}
+    assert set(joints) == {"shoulder", "screw"}
+    assert (joints["shoulder"].parent, joints["shoulder"].child) == ("ground", "upper arm")
+    (turn,) = joints["shoulder"].free_steps()
+    assert (turn.kind, list(turn.axis), turn.value) == ("turn", [0.0, 0.0, 1.0], 0.0)
+    # The file's 1.5 rad, to the tenth decimal of a degree.
+    assert (turn.lower, turn.upper) == pytest.approx((-math.degrees(1.5), math.degrees(1.5)), abs=1e-9)
+    # The bracket's mechanism rides on the arm: its ground is welded to the
+    # arm's link, and its pair is a joint from there.
+    fixed = next(child for child in assembly.children if child.name == "fixed")
+    assert fixed.joint is None and fixed.attached == "upper arm"
+    assert (joints["screw"].parent, joints["screw"].child) == ("fixed", "bolts")
+    (slide,) = joints["screw"].free_steps()
+    assert (slide.kind, list(slide.axis), slide.lower, slide.upper) == ("move", [0.0, 0.0, 1.0], None, None)
 
 
 # -- the wrapper's descent into a placed sub-assembly ---------------------------
@@ -369,7 +380,9 @@ def test_a_sub_assembly_is_read_where_its_occurrence_places_it(tmp_path):
     bd.export_step(bd.Compound(children=[base, arm], label="robot"), str(path))
 
     with step_kinematics.tagged(str(path)) as tagged:
-        (root,) = [node for node in wrapper_import_assy.parse_step_tree(tagged, descend=True) if node is not None]
+        (root,) = [
+            node for node in wrapper_import_assy.parse_step_tree(tagged, descend=True, tagged=True) if node is not None
+        ]
 
     def find(node, name):
         if node["name"] == name:

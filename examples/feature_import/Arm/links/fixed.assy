@@ -1,0 +1,10 @@
+name: fixed
+description: The link 'fixed' of the mechanism 'arm'
+links:
+  - type: assembly
+    name: upper
+    links:
+      - type: part
+        name: plate
+        part: Arm/base
+        location: [[0.0, 0.0, 10.0], [1.0, 0.0, 0.0], 0.0]

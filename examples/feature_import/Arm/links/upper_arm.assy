@@ -1,0 +1,7 @@
+name: upper_arm
+description: The link 'upper arm' of the mechanism 'arm'
+links:
+  - type: part
+    name: pin
+    part: Arm/bolt
+    location: [[5.0, 5.0, 2.0], [1.0, 0.0, 0.0], 0.0]

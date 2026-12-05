@@ -81,6 +81,31 @@ def protect_response_channel():
         _response_fd = None
 
 
+def quiet_occt():
+    """Let only OCCT's failures through to the console, and none of its chatter.
+
+    OCCT reports through one messenger shared by the whole process, and its
+    default printer writes everything it is sent: a STEP writer's "Statistics on
+    Transfer" banner and "Write Done" on every file, a reader's per-entity
+    notes. In a wrapper that lands on standard error (see
+    'protect_response_channel()'), and the runtime reports anything a wrapper
+    that succeeded wrote there as a warning, with the wrapper's command line -
+    so every STEP file a part or an assembly import wrote put a screenful of
+    banners in front of the user, as a warning, about nothing. Whether a
+    transfer worked is what its return value says, and every caller checks it.
+
+    Called by 'handle_input()' when OCP is already loaded, and by every wrapper
+    beside the reader or writer it is about to use, since most import OCP only
+    there. Idempotent and cheap; a sandbox without OCP has nothing to quieten.
+    """
+    try:
+        from OCP.Message import Message, Message_Gravity
+    except ImportError:
+        return
+    for printer in Message.DefaultMessenger_s().Printers():
+        printer.SetTraceLevel(Message_Gravity.Message_Fail)
+
+
 def handle_input(decode=True):
     """Read the (path, request) pair a wrapper is invoked with.
 
@@ -98,6 +123,8 @@ def handle_input(decode=True):
 
     # Before the script runs, and before anything it imports can print.
     protect_response_channel()
+    if "OCP" in sys.modules:
+        quiet_occt()
 
     try:
         locale.setlocale(locale.LC_ALL, "en_US.UTF-8")

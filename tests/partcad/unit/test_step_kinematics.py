@@ -25,7 +25,7 @@ import partcad as pc
 sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
 import step_kinematics  # noqa: E402
 
-EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "feature_import" / "ShockAbsorber.step"
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "feature_import" / "Arm.step"
 
 MILLIMETRE = "#101=( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n"
 RADIAN = "#102=( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) );\n"
@@ -218,15 +218,62 @@ def test_an_open_end_of_a_range_is_none():
     assert pair["limits"] == [None, 5.0]
 
 
-def test_the_range_of_a_pair_of_several_freedoms_is_not_carried():
+def test_the_range_of_every_freedom_is_carried_by_freedom():
+    # A cylindrical pair's range: translation first, then rotation.
     _, pair = only_pair(
         step_file(low_order("CYLINDRICAL_PAIR_WITH_RANGE", flags("moveZ", "turnZ"), 0.0, 10.0, -1.0, 1.0))
     )
     assert pair["kind"] == "cylindrical"
+    # 'limits' is the one range of a joint of one freedom, and this has two.
     assert pair["limits"] is None
-    assert pair["notes"] == [
-        "bounds moveZ, turnZ, which an imported cylindrical joint has no place for: the range is not carried"
-    ]
+    assert pair["ranges"] == {
+        "moveZ": pytest.approx([0.0, 10.0]),
+        "turnZ": pytest.approx([-math.degrees(1.0), math.degrees(1.0)]),
+    }
+    assert pair["freedoms"] == ["moveZ", "turnZ"]
+    assert pair["notes"] == []
+
+
+def test_a_spherical_pairs_range_is_its_yaw_pitch_and_roll():
+    _, pair = only_pair(
+        step_file(
+            low_order(
+                "SPHERICAL_PAIR_WITH_RANGE",
+                flags("turnX", "turnY", "turnZ"),
+                -1.0,
+                1.0,
+                "$",
+                0.5,
+                -0.25,
+                0.25,
+            )
+        )
+    )
+    assert pair["kind"] == "ball"
+    assert pair["ranges"] == {
+        "turnZ": pytest.approx([-math.degrees(1.0), math.degrees(1.0)]),
+        "turnY": [None, pytest.approx(math.degrees(0.5))],
+        "turnX": pytest.approx([-math.degrees(0.25), math.degrees(0.25)]),
+    }
+
+
+def test_every_mechanism_of_the_file_is_read():
+    """An assembly states its own mechanism, and a sub-assembly it uses may state one too: their pairs are one set."""
+    extra = (
+        "#71=PRISMATIC_PAIR('slide','slide','',#33,#35,#22,.F.,.F.,.T.,.F.,.F.,.F.);\n"
+        "#72=PAIR_REPRESENTATION_RELATIONSHIP('slide','slide','',#36,#37,#71);\n"
+        "#73=MECHANISM_REPRESENTATION('bracket',(#72),#100,#63);\n"
+        # Not the one the product's kinematic property names: listed first all the same.
+    )
+    text = step_file(low_order("REVOLUTE_PAIR", flags("turnZ")), extra=extra)
+    text = text.replace("#62=MECHANISM_REPRESENTATION", "#74=MECHANISM_REPRESENTATION").replace(
+        "MECHANISM_REPRESENTATION(#64,#62,#36)", "MECHANISM_REPRESENTATION(#64,#74,#36)"
+    )
+    mechanism = step_kinematics.read(text)
+    assert sorted(pair["name"] for pair in mechanism["pairs"]) == ["hinge", "slide"]
+    # Named after the product's, which is not the first in the file.
+    assert mechanism["name"] == "robot"
+    assert mechanism["warnings"] == []
 
 
 def test_a_complex_instance_is_read_as_its_most_specific_kind():
@@ -278,6 +325,20 @@ def test_the_state_poses_a_pair_in_the_contexts_units():
     assert pair["value"] == pytest.approx({"turnZ": math.degrees(0.5)})
 
 
+def test_several_poses_are_named_and_none_is_the_one_drawn():
+    extra = (
+        "#72=REVOLUTE_PAIR_VALUE('hinge',#60,0.5);\n"
+        "#73=MECHANISM_STATE_REPRESENTATION('reach',(#72),#100,#62);\n"
+        "#74=REVOLUTE_PAIR_VALUE('hinge',#60,0.);\n"
+        "#75=MECHANISM_STATE_REPRESENTATION('rest',(#74),#100,#62);\n"
+    )
+    mechanism, pair = only_pair(step_file(low_order("REVOLUTE_PAIR", flags("turnZ")), extra=extra))
+    assert pair["value"] is None
+    assert [state["name"] for state in mechanism["states"]] == ["reach", "rest"]
+    assert mechanism["states"][0]["values"] == {"hinge": {"turnZ": pytest.approx(math.degrees(0.5))}}
+    assert mechanism["states"][1]["values"] == {"hinge": {"turnZ": 0.0}}
+
+
 def test_names_are_decoded_and_made_unique():
     pair = low_order("REVOLUTE_PAIR", flags("turnZ"), name="Gelenk \\X2\\00FC\\X0\\ber")
     text = step_file(pair).replace("KINEMATIC_LINK('arm')", "KINEMATIC_LINK('base')")
@@ -295,17 +356,32 @@ def test_a_context_with_no_units_is_read_as_millimetres_and_radians_and_says_so(
     assert pair["limits"] == pytest.approx([0.0, math.degrees(1.0)])
 
 
-def test_the_example_states_the_shock_absorbers_stroke():
-    """examples/feature_import/ShockAbsorber.step, which 'ShockAbsorber.py' wrote."""
-    mechanism, pair = only_pair(EXAMPLE.read_text(encoding="utf-8"))
-    assert mechanism["name"] == "motorcycle_shock_absorber"
-    assert mechanism["base"] == "damper_body"
-    assert sorted(link["name"] for link in mechanism["links"].values()) == ["damper_body", "piston_rod_cartridge"]
-    assert pair["name"] == "damper_stroke"
-    assert (pair["link1"], pair["link2"]) == ("damper_body", "piston_rod_cartridge")
-    assert (pair["kind"], pair["axis"], pair["limits"]) == ("prismatic", [0.0, 0.0, 1.0], [0.0, 30.0])
-    assert pair["frame1"] == pair["frame2"] == [[0.0, 0.0, 20.0], [0.0, 0.0, 1.0], 0.0]
-    assert pair["value"] == {"moveZ": 0.0}
+def test_the_example_states_an_arm_and_the_bracket_it_carries():
+    """examples/feature_import/Arm.step, the cadaclysm SDK's sample: two mechanisms, one inside the other."""
+    mechanism = step_kinematics.read(EXAMPLE.read_text(encoding="latin-1"))
+    # Named after the one the product's kinematic property names, with its base.
+    assert mechanism["name"] == "arm"
+    assert mechanism["base"] == "ground"
+    assert sorted(link["name"] for link in mechanism["links"].values()) == ["bolts", "fixed", "ground", "upper arm"]
+    pairs = {pair["name"]: pair for pair in mechanism["pairs"]}
+    # Both mechanisms' pairs: the arm's own, and the bracket's.
+    assert set(pairs) == {"shoulder", "screw"}
+
+    shoulder = pairs["shoulder"]
+    assert (shoulder["link1"], shoulder["link2"]) == ("ground", "upper arm")
+    # Stated in radians: 1.5 of them.
+    assert (shoulder["kind"], shoulder["axis"]) == ("revolute", [0.0, 0.0, 1.0])
+    assert shoulder["limits"] == pytest.approx([-math.degrees(1.5), math.degrees(1.5)])
+    assert shoulder["ranges"] == {"turnZ": pytest.approx([-math.degrees(1.5), math.degrees(1.5)])}
+    # Two named poses, so neither is the one the file draws.
+    assert shoulder["value"] is None
+    assert [state["name"] for state in mechanism["states"]] == ["reach", "rest"]
+    assert mechanism["states"][0]["values"]["shoulder"]["turnZ"] == pytest.approx(math.degrees(0.5))
+
+    # The bracket's pair: a prismatic one, whatever its name says.
+    screw = pairs["screw"]
+    assert (screw["link1"], screw["link2"]) == ("fixed", "bolts")
+    assert (screw["kind"], screw["axis"], screw["limits"]) == ("prismatic", [0.0, 0.0, 1.0], None)
     assert mechanism["warnings"] == []
 
 

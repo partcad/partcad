@@ -1183,7 +1183,17 @@ at all).
   the file draws it (`tests/partcad/unit/test_import_mechanism.py`). A pair's freedoms are read off its six flags,
   not its entity name, because Part 105 contradicts itself about the prismatic pair's axis. A screw drawn off its
   zero states its move beside its turn in `toParams`: PartCAD places a coupled step at the value it is given.
-  `type: step` assemblies do not read a mechanism; only the import does.
+
+  Both ways of using the file share one layout, `step_mechanism.layout`: which parts each link holds, the joints as a
+  tree from the ground, the freedoms of each in order with their ranges and the values the file draws them at, and
+  the welds of links no pair reaches (a sub-assembly's own mechanism). The import writes it (`import_mechanism.plan`,
+  a pair bounded freedom by freedom getting a plug of its own, `<file>/pairs/<pair>`); a `type: step` assembly builds
+  it (`assembly_factory_step.handle_mechanism`, each joint `Joint.from_envelope(step_mechanism.envelope(joint))`), so
+  the two export as one URDF -- `tests/partcad/unit/test_step_mechanism.py` holds every kind, either way round, to
+  that, and to what `wrappers/kinematics.classify` makes of it for the MJCF and SDFormat exporters. A bounded
+  non-commuting pair's freedoms are in Part 105's order (a ball's yaw, pitch, roll), reversed with the values negated
+  when the pair is joined from its second link; a reversed universal pair keeps its order in a contact frame turned
+  by `SWAP_Z_AND_X` instead.
 
 - **How big it is and how much of it there is** (`shape_measure.py`, `ocp_serialize.encode_shape`,
   `Shape.get_measurements_async`): `pc info` reports a shape's `BoundingBox` and, where it holds a solid, its

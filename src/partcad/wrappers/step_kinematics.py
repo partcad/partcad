@@ -34,10 +34,14 @@ What is read, and how it is related:
     cylindrical, spherical, planar, universal, unconstrained, fully constrained,
     and the general one) and the screw pair, simple or complex instances, with
     their ranges; the 'KINEMATIC_JOINT' each constrains says which two links;
+  * every 'MECHANISM_REPRESENTATION': an assembly states its own, and a
+    sub-assembly it uses may state one of its own -- a bracket whose bolts
+    slide, on an arm that turns. Their pairs are one set;
   * the ground: the link a 'KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION' names
-    as its base;
-  * the 'pair values' of a 'MECHANISM_STATE_REPRESENTATION', where a file
-    states the pose it draws.
+    as the base of the product's mechanism, which is also the one the
+    mechanism is named after;
+  * the 'pair values' of each 'MECHANISM_STATE_REPRESENTATION': a named pose
+    each. A file that states one says where it draws its pairs.
 
 A pair's freedoms are read off the six flags a 'low_order_kinematic_pair'
 states ('t_x' ... 'r_z', TRUE for a freedom), and its kind is what those
@@ -52,10 +56,13 @@ Lengths come out in millimetres and angles in degrees, converted from the units
 of the context each value is stated in. A frame comes out as PartCAD's packed
 location, '[[x, y, z], [ax, ay, az], angle]'.
 
+A '_WITH_RANGE' pair's range is read freedom by freedom, in the
+parameterisation Part 105 states it against (a spherical pair's yaw, pitch and
+roll), so that a joint of several freedoms keeps each one's range: see
+'partcad.step_mechanism', which lays the mechanism out as PartCAD's joints.
+
 Gear, rack-and-pinion, cam and other higher pairs are reported and left out:
-PartCAD's joints are lower pairs. So is a range PartCAD has no place for -- a
-joint of more than one freedom is bounded per parameter, which an import does
-not declare -- and the caller is told.
+PartCAD's joints are lower pairs.
 
 Runs inside the sandbox, so it uses nothing but the standard library and the
 text reader beside it.
@@ -182,17 +189,19 @@ _NAUO = r"#(\d+)\s*=\s*NEXT_ASSEMBLY_USAGE_OCCURRENCE\s*\("
 def read(text: str):
     """The mechanism the Part 21 'text' states, or None when it states none.
 
-    ``{"name", "links", "base", "pairs", "occurrences", "warnings"}``, in the
+    ``{"name", "links", "base", "pairs", "states", "occurrences", "warnings"}``, in the
     file's own terms -- records by their numbers -- for 'resolve()' to tie to
     the occurrences an import found. 'links' maps a link's record to
     ``{"name", "members", "frame"}``: what it is made of, each an
     ``("occurrence", <NAUO>)`` or a ``("definition", <PRODUCT_DEFINITION>)``,
     and which of them its coordinates are those of. 'pairs' is a list of
     ``{"name", "entity", "link1", "link2", "frame1", "frame2", "kind", "axis",
-    "limits", "pitch", "value", "notes"}``: 'kind' is PartCAD's name for the
-    joint (None for one it has none for), 'axis' its axis in the pair frame,
-    'limits' the one freedom's range, 'value' where the file's state poses it,
-    and 'notes' what of it could not be carried.
+    "limits", "ranges", "freedoms", "pitch", "value", "notes"}``: 'kind' is
+    PartCAD's name for the joint ('fixed' for one it has none for), 'axis' its
+    axis in the pair frame, 'limits' the range of a joint of one freedom,
+    'ranges' every bounded freedom's, 'value' where the file draws it when it
+    states one pose, and 'notes' what of it could not be carried. 'states' are
+    the poses, ``{"name", "values": {<pair>: {<freedom>: <value>}}}``.
     """
     if "KINEMATIC_LINK" not in text:
         return None
@@ -262,18 +271,7 @@ class _File:
 
 def _text(argument):
     """A string argument, its Part 21 escapes decoded; None for '$' or a non-string."""
-    value = step_metadata._text(argument)
-    if value is None or "\\" not in value:
-        return value
-
-    def wide(match):
-        hexes = match.group(1)
-        width = 8 if match.group(0).startswith("\\X4\\") else 4
-        return "".join(chr(int(hexes[i : i + width], 16)) for i in range(0, len(hexes) - width + 1, width))
-
-    value = re.sub(r"\\X[24]\\([0-9A-Fa-f]*)\\X0\\", wide, value)
-    value = re.sub(r"\\X\\([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), value)
-    return value.replace("\\\\", "\\")
+    return step_metadata.decoded(argument)
 
 
 def _number(argument):
@@ -325,22 +323,25 @@ class _Reader:
         occurrences = self._occurrences()
         self._members(links, representations)
 
+        # Every mechanism the file states: an assembly states its own, and a
+        # sub-assembly it uses may state one of its own as well -- a bracket
+        # whose bolts slide, on an arm that turns. Their pairs are one set, and
+        # the mechanism is named after the one the file says is the product's
+        # (see '_main_mechanism').
         mechanism_ids = self.file.ids("MECHANISM_REPRESENTATION")
         name = None
         allowed = None
         if mechanism_ids:
-            if len(mechanism_ids) > 1:
-                self.warn(
-                    "The file states %d mechanisms; the first one, #%d, is read and the others are not"
-                    % (len(mechanism_ids), mechanism_ids[0])
-                )
-            arguments = self.file.arguments(mechanism_ids[0], (("REPRESENTATION", 3),)) or []
-            name = _text(arguments[0]) if arguments else None
+            main = self._main_mechanism(mechanism_ids)
             allowed = set()
-            for relationship in _references(arguments[1] if len(arguments) > 1 else ""):
-                relationship_arguments = self.file.arguments(relationship, self.PAIR_RELATIONSHIP) or []
-                if len(relationship_arguments) >= 6:
-                    allowed.update(_references(relationship_arguments[5]))
+            for mechanism_id in mechanism_ids:
+                arguments = self.file.arguments(mechanism_id, (("REPRESENTATION", 3),)) or []
+                if mechanism_id == main:
+                    name = _text(arguments[0]) if arguments else None
+                for relationship in _references(arguments[1] if len(arguments) > 1 else ""):
+                    relationship_arguments = self.file.arguments(relationship, self.PAIR_RELATIONSHIP) or []
+                    if len(relationship_arguments) >= 6:
+                        allowed.update(_references(relationship_arguments[5]))
 
         pairs = []
         for id in self.file.ids(*_PAIRS):
@@ -358,7 +359,7 @@ class _Reader:
                     "draws them" % (id, entity.lower())
                 )
         _unique(pairs)
-        self._values(pairs)
+        states = self._values(pairs)
 
         base = self._base(links, representations)
         return {
@@ -366,9 +367,20 @@ class _Reader:
             "links": links,
             "base": None if base is None else links[base]["name"],
             "pairs": pairs,
+            "states": states,
             "occurrences": occurrences,
             "warnings": self.warnings,
         }
+
+    def _main_mechanism(self, mechanism_ids):
+        """The mechanism a 'KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION' says is a product's; the first one else."""
+        for id in self.file.ids("KINEMATIC_PROPERTY_MECHANISM_REPRESENTATION"):
+            arguments = self.file.arguments(id) or []
+            if len(arguments) >= 2:
+                mechanism = (_references(arguments[1]) or [None])[0]
+                if mechanism in mechanism_ids:
+                    return mechanism
+        return mechanism_ids[0]
 
     def _links(self):
         links = {}
@@ -616,6 +628,8 @@ class _Reader:
                     None if lower is None else lower * scale,
                     None if upper is None else upper * scale,
                 )
+        # The one range of a joint of one freedom, as 'motion.limits' states it;
+        # every range, by freedom, for whatever states them one by one.
         limits = None
         bounded = {
             "revolute": "turn",
@@ -623,14 +637,10 @@ class _Reader:
             "screw": "turn",
         }.get(kind)
         if bounded is not None:
-            freedom = bounded + _axis_name(axis)
-            if freedom in bounds:
-                limits = bounds.pop(freedom)
-        if bounds:
-            notes.append(
-                "bounds %s, which an imported %s joint has no place for: the range is not carried"
-                % (", ".join(sorted(bounds)), kind)
-            )
+            limits = bounds.get(bounded + _axis_name(axis))
+        if kind == "fixed" and bounds:
+            notes.append("bounds %s, which a pair held as drawn does not move through" % ", ".join(sorted(bounds)))
+            bounds = {}
 
         return {
             "id": id,
@@ -643,6 +653,8 @@ class _Reader:
             "kind": kind,
             "axis": None if axis is None else list(axis),
             "limits": None if limits is None else list(limits),
+            "ranges": {freedom: list(bound) for freedom, bound in bounds.items()},
+            "freedoms": list(freedoms) if kind not in ("screw", "fixed") else [],
             "pitch": pitch,
             "value": None,
             "context": context,
@@ -766,8 +778,16 @@ class _Reader:
     # -- the state ----------------------------------------------------------
 
     def _values(self, pairs):
-        """Where the file's state poses each pair, by freedom, in millimetres and degrees."""
+        """The poses the file states, and the one each pair is drawn in where it states only one.
+
+        Each 'MECHANISM_STATE_REPRESENTATION' is a named pose: ``{"name",
+        "values": {<pair>: {<freedom>: <value>}}}``, in millimetres and degrees,
+        in the file's order. A pair's own 'value' is its value in the pose when
+        the file states exactly one, which is then the pose the file draws; of
+        several, nothing says which that is.
+        """
         by_id = {pair["id"]: pair for pair in pairs}
+        values_of = {}
         for entity, slots in _VALUES.items():
             for id in self.file.ids(entity):
                 arguments = self.file.arguments(id) or []
@@ -785,10 +805,33 @@ class _Reader:
                         continue
                     freedom = _slot(slot, freedoms)
                     value[freedom] = number * (angles if freedom.startswith("turn") else lengths)
+                values_of[id] = (pair, value)
+
+        states = []
+        for id in self.file.ids("MECHANISM_STATE_REPRESENTATION"):
+            arguments = self.file.arguments(id, (("REPRESENTATION", 3),)) or []
+            state = {"name": (_text(arguments[0]) if arguments else None) or "state%d" % id, "values": {}}
+            for item in _references(arguments[1] if len(arguments) > 1 else ""):
+                if item in values_of:
+                    pair, value = values_of[item]
+                    state["values"][pair["name"]] = dict(value)
+            if state["values"]:
+                states.append(state)
+        _unique(states)
+
+        if len(states) == 1:
+            for pair in pairs:
+                if pair["name"] in states[0]["values"]:
+                    pair["value"] = dict(states[0]["values"][pair["name"]])
+        elif not states:
+            # Values no state holds: a file that states the pose without the
+            # representation around it.
+            for pair, value in values_of.values():
                 pair["value"] = value
         for pair in pairs:
             pair.pop("id", None)
             pair.pop("context", None)
+        return states
 
 
 def _slot(slot, freedoms):

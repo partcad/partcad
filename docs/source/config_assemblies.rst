@@ -580,27 +580,47 @@ scene.glb`` writes a ``.glb`` per mesh, each an ordinary ``gltf`` part, and an
 A STEP file that says how it moves
 ----------------------------------
 
-AP242 can carry an assembly's **mechanism** besides its placements: the
-kinematics of ISO 10303-105, which group the components into *links*, each one
-rigid body, and join two links in each *pair*, which is a frame on either link
-and the motion between the two frames. ``pc import assembly`` reads it, and a
-file that states one is imported as that mechanism rather than as solids placed
-by coordinates:
+AP242 (ISO 10303-242) can carry an assembly's **mechanism** besides its
+placements: the kinematics of ISO 10303-105, *Kinematics*, which group the
+components into *links*, each one rigid body, and join two links in each
+*pair*, which is a frame on either link and the motion between the two frames.
+Both ways of using a STEP file read it, and lay it out the same way
+(``partcad.step_mechanism``):
 
-* every link becomes an assembly of its own, ``<file>/links/<link>.assy``,
-  holding its parts where the file draws them, and the top-level ``.assy``
-  places the links;
-* the mechanism's base link is placed at the origin, and every other link is
-  *connected* (see :ref:`joints`) to the link nearer the base by the pair
-  between them: that link implements the interface ``<file>/pair-socket`` at
-  the pair's frame on it, the moving one implements ``<file>/pair-plug``, and
-  the connection's ``motion:`` is the pair's kind, its axis when that is not
-  Z, and the range of a ``..._PAIR_WITH_RANGE``;
-* where the file draws a pair is where its joint starts (``toParams``), so
-  every link still comes in where the file draws it; a pair whose two frames
-  disagree with that, or with the ``MECHANISM_STATE_REPRESENTATION``, is
-  reported;
-* the parts no link holds are placed where the file draws them.
+* every link is an assembly of its own, holding its parts where the file draws
+  them; the base link of the product's mechanism is placed at the origin, and
+  every other link is joined (see :ref:`joints`) to the link nearer the base by
+  the pair between them, its kind, its axis and its range as the joint's own;
+* where the file draws a pair is where its joint starts, so every link still
+  comes in where the file draws it; a pair whose two frames disagree with that,
+  or that is drawn outside its own range, is reported;
+* a pair whose freedoms are bounded one by one -- a spherical pair's yaw, pitch
+  and roll, a planar pair's two moves and turn -- keeps each freedom's range,
+  in the order the file bounds them;
+* the mechanism of a sub-assembly, which no pair joins to the base, moves with
+  the link that holds the sub-assembly: it is welded to it. The parts no link
+  holds are placed where the file draws them;
+* a named pose (a ``MECHANISM_STATE_REPRESENTATION``) is reported and not kept.
+
+``pc import assembly`` writes that into the package: an assembly per link,
+``<file>/links/<link>.assy``, and a top-level ``.assy`` that *connects* them.
+The link nearer the base implements the interface ``<file>/pair-socket`` at the
+pair's frame on it, the moving one ``<file>/pair-plug``, and the connection's
+``motion:`` says the rest -- or, for a pair bounded freedom by freedom, the
+moving link implements a plug of the pair's own, ``<file>/pairs/<pair>``,
+declaring each freedom as a parameter with its range, and the connection names
+them in ``dof:`` where their order is not the one the kind implies. A weld is a
+connection that keeps nothing free.
+
+A ``type: step`` assembly builds the same layout every time it is used, with
+nothing written: its children are the links, each a sub-assembly at the origin,
+and each carries the joint that moves it. ``pc info`` lists the joints of
+either, and ``pc export -t urdf`` (or the MJCF and SDFormat exports of the
+``sim-mujoco`` and ``sim-gazebo`` packages, which read a joint the same way)
+writes the same links and joints for both -- the frames, the axes and the
+ranges a simulator moves a mechanism by. Where a component's or the assembly's
+product describes it, that is its ``desc``; ``pc import assembly --desc``
+describes the assembly only.
 
 Revolute, prismatic, cylindrical, screw, spherical, planar, universal,
 unconstrained and rigid pairs are read, whether a pair is a simple record or a
@@ -608,14 +628,15 @@ complex one, and lengths and angles in whatever units the file's contexts
 declare. The pair's six freedom flags decide which freedoms it keeps; a file
 that leaves them unset gets the ones Part 105's text gives its kind. What has no
 counterpart is left out, and the import says so of each: a pair that closes a
-loop (PartCAD places each link once, against one already placed), a higher pair
--- a cam, a gear, a rolling contact -- and the range of a pair with more than one
-freedom.
+loop (PartCAD places each link once, against one already placed) and a higher
+pair -- a cam, a gear, a rolling contact.
 
-The reading is in ``wrappers/step_kinematics.py`` and the mapping in
-``actions/assembly/import_mechanism.py``. A ``type: step`` assembly does not
-read the mechanism; only the import does. ``examples/feature_import`` imports
-one, a shock absorber whose cartridge slides 0 to 30 mm along the damper's axis.
+The reading is in ``wrappers/step_kinematics.py``, the layout in
+``step_mechanism.py``, and what the import writes in
+``actions/assembly/import_mechanism.py``. ``examples/feature_import`` uses one
+both ways: an arm that turns on its base within 1.5 rad either side, carrying a
+bracket whose bolts slide, from the `cadaclysm SDK
+<https://github.com/rdeioris/cadaclysm-sdk>`_'s samples.
 
 .. _assembly-gltf:
 

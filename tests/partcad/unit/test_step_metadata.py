@@ -415,3 +415,36 @@ def test_a_real_file_exported_by_a_cad_application(tmp_path):
     # ...and that nothing is invented for a file which states neither.
     assert "Layers" not in read
     assert "Properties" not in read
+
+
+# -- what each product is -------------------------------------------------------
+
+# A root, 'robot', placing 'base' once and 'arm' twice.
+PRODUCTS = (
+    "#1=PRODUCT('robot','robot','A two-link robot',(#90));\n"
+    "#2=PRODUCT_DEFINITION_FORMATION('','',#1);\n"
+    "#3=PRODUCT_DEFINITION('design','',#2,#91);\n"
+    "#4=PRODUCT('arm','arm','The arm, anodised \\X2\\00E4\\X0\\',(#90));\n"
+    "#5=PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE('','',#4,.NOT_KNOWN.);\n"
+    "#6=PRODUCT_DEFINITION('design','',#5,#91);\n"
+    "#7=PRODUCT('base','BASE-01','base',(#90));\n"
+    "#8=PRODUCT_DEFINITION_FORMATION('','',#7);\n"
+    "#9=PRODUCT_DEFINITION('design','',#8,#91);\n"
+    "#10=NEXT_ASSEMBLY_USAGE_OCCURRENCE('1','base','',#3,#9,$);\n"
+    "#11=NEXT_ASSEMBLY_USAGE_OCCURRENCE('2','arm','',#3,#6,$);\n"
+    "#12=NEXT_ASSEMBLY_USAGE_OCCURRENCE('3','arm','',#3,#6,$);\n"
+)
+
+
+def test_each_occurrence_is_described_by_the_product_it_places():
+    described = step_metadata.descriptions("DATA;\n" + PRODUCTS + "ENDSEC;\n")
+    # Decoded, and once per occurrence: the arm is placed twice.
+    assert described["occurrences"] == {11: "The arm, anodised ä", 12: "The arm, anodised ä"}
+    # The product nothing places is the root.
+    assert described["root"] == "A two-link robot"
+
+
+def test_a_description_that_says_nothing_is_none():
+    """Blank, or the product's own name or id again - what many exporters write there."""
+    text = PRODUCTS.replace("'The arm, anodised \\X2\\00E4\\X0\\'", "'  '").replace("'A two-link robot'", "'ROBOT'")
+    assert step_metadata.descriptions("DATA;\n" + text + "ENDSEC;\n") == {"occurrences": {}, "root": None}

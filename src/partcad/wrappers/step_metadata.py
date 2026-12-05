@@ -325,6 +325,27 @@ def _text(argument):
     return argument[1:-1].replace("''", "'")
 
 
+def decoded(argument):
+    """A string argument with its Part 21 escapes decoded; None for '$' or a non-string.
+
+    '\\X2\\...\\X0\\' and '\\X4\\...\\X0\\' are code points in hex, four or eight digits
+    each, '\\X\\hh' one in the upper half of ISO 8859-1, and a doubled backslash is
+    one: how a file written in 7-bit ASCII says anything else.
+    """
+    value = _text(argument)
+    if value is None or "\\" not in value:
+        return value
+
+    def wide(match):
+        hexes = match.group(1)
+        width = 8 if match.group(0).startswith("\\X4\\") else 4
+        return "".join(chr(int(hexes[i : i + width], 16)) for i in range(0, len(hexes) - width + 1, width))
+
+    value = re.sub(r"\\X[24]\\([0-9A-Fa-f]*)\\X0\\", wide, value)
+    value = re.sub(r"\\X\\([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), value)
+    return value.replace("\\\\", "\\")
+
+
 def _reference(argument):
     """The record id an argument refers to, or None if it is not a reference."""
     match = re.match(r"^#(\d+)$", argument or "")
@@ -500,6 +521,60 @@ def _properties(records: list) -> list:
                 metadata[pair[0]] = pair[1]
         properties.append({"name": name, "owner": owners.get(owner), "metadata": metadata})
     return properties
+
+
+def descriptions(text: str) -> dict:
+    """What the Part 21 'text' says each product it places is, by the occurrence that places it.
+
+    ``{"occurrences": {<NEXT_ASSEMBLY_USAGE_OCCURRENCE record>: <description>},
+    "root": <description> | None}``: the 'description' of the 'PRODUCT' an
+    occurrence uses, followed through its definition and formation, and that of
+    the product nothing uses -- the file's root -- where there is exactly one.
+
+    Only a description that says something is kept. A blank one says nothing,
+    and so does one that repeats the product's name or id, which is what many
+    exporters write there: an import would otherwise describe every part as
+    itself.
+    """
+    text = _without_comments(text)
+    cut = _outside_strings(text, "DATA;")
+    records = list(_scan(text if cut < 0 else text[cut + len("DATA;") :]))
+
+    products = {}
+    for id, arguments in _records(records, "PRODUCT"):
+        if len(arguments) < 3:
+            continue
+        description = (decoded(arguments[2]) or "").strip()
+        said = {(decoded(argument) or "").strip().lower() for argument in arguments[:2]}
+        if description and description.lower() not in said:
+            products[id] = description
+
+    formations = {}
+    for entity in ("PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE", "PRODUCT_DEFINITION_FORMATION"):
+        for id, arguments in _records(records, entity):
+            if len(arguments) >= 3:
+                formations[id] = products.get(_reference(arguments[2]))
+
+    definitions = {}
+    for entity in ("PRODUCT_DEFINITION", "PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS"):
+        for id, arguments in _records(records, entity):
+            if len(arguments) >= 3:
+                definitions[id] = formations.get(_reference(arguments[2]))
+
+    occurrences = {}
+    relating, related = set(), set()
+    for id, arguments in _records(records, "NEXT_ASSEMBLY_USAGE_OCCURRENCE"):
+        if len(arguments) < 5:
+            continue
+        relating.add(_reference(arguments[3]))
+        used = _reference(arguments[4])
+        related.add(used)
+        if definitions.get(used):
+            occurrences[id] = definitions[used]
+
+    roots = [definition for definition in (relating or set(definitions)) if definition not in related]
+    root = definitions.get(roots[0]) if len(roots) == 1 else None
+    return {"occurrences": occurrences, "root": root}
 
 
 def _owners(records: list) -> dict:

@@ -27,6 +27,7 @@ def process(path, request):
         write_pcurves = 1 if request.get("write_pcurves", True) else 0
         precision_mode = request.get("precision_mode", 0)
 
+        wrapper_common.quiet_occt()
         writer = IGESControl_Writer()
         Interface_Static.SetIVal_s("write.surfacecurve.mode", write_pcurves)
         Interface_Static.SetIVal_s("write.precision.mode", precision_mode)

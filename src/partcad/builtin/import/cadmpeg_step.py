@@ -118,6 +118,9 @@ def _read_plain(path, step):
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.STEPControl import STEPControl_Reader
 
+    import wrapper_common
+
+    wrapper_common.quiet_occt()
     reader = STEPControl_Reader()
     if reader.ReadFile(path) != IFSelect_RetDone or reader.TransferRoots() == 0:
         raise RuntimeError("OpenCASCADE could not read %s" % os.path.basename(step))

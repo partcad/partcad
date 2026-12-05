@@ -165,3 +165,91 @@ def test_import_invalid_file(setup_test_project):
 
     with pytest.raises(FileNotFoundError, match="File 'invalid_file.step' not found."):
         import_assy_action(project, "step", "invalid_file.step", {})
+
+
+def _described_step(path):
+    """A STEP assembly whose products say what they are: 'robot' of a 'base', an 'arm' and a 'wrist' of two parts."""
+    import re
+
+    import build123d as bd
+
+    base = bd.Box(4, 4, 4)
+    base.label = "base"
+    arm = bd.Box(2, 2, 8)
+    arm.label = "arm"
+    arm.location = bd.Location((10, 0, 0))
+    hand = bd.Box(1, 1, 1)
+    hand.label = "hand"
+    hand.location = bd.Location((0, 10, 0))
+    finger = bd.Box(1, 1, 3)
+    finger.label = "finger"
+    finger.location = bd.Location((0, 12, 0))
+    wrist = bd.Compound(children=[hand, finger], label="wrist")
+    bd.export_step(bd.Compound(children=[base, arm, wrist], label="robot"), str(path))
+    said = {
+        "robot": "A two-link robot",
+        "arm": "The arm, anodised",
+        "base": "base",
+        "wrist": "The wrist, with its hand",
+    }
+    text = path.read_text(encoding="latin-1")
+    text = re.sub(
+        r"PRODUCT\('(\w+)','(\w+)','[^']*'",
+        lambda m: "PRODUCT('%s','%s','%s'" % (m.group(1), m.group(2), said.get(m.group(1), "")),
+        text,
+    )
+    path.write_text(text, encoding="latin-1")
+    return path
+
+
+def test_desc_describes_the_assembly_and_the_file_describes_its_parts(setup_test_project, tmp_path):
+    """'--desc' is the assembly's own; each part is what the file says its product is, and nothing if it says nothing."""
+    project, project_dir = setup_test_project
+    source = _described_step(tmp_path / "robot.step")
+    import_assy_action(project, "step", str(source), {"desc": "Imported for the demo"})
+
+    config = load_yaml(project_dir / "partcad.yaml")
+    assert config["parts"]["robot/arm"]["desc"] == "The arm, anodised"
+    # 'base' only repeats its name, which describes nothing.
+    assert "desc" not in config["parts"]["robot/base"]
+    (assembly,) = [entry for name, entry in config["assemblies"].items()]
+    assert assembly["desc"] == "Imported for the demo"
+    assert load_yaml(project_dir / "robot" / "robot.assy")["description"] == "Imported for the demo"
+    # A group of the file is a sub-assembly of the '.assy', described as its product is.
+    (wrist,) = [link for link in load_yaml(project_dir / "robot" / "robot.assy")["links"] if link["name"] == "wrist"]
+    assert wrist["description"] == "The wrist, with its hand"
+
+
+def test_without_desc_the_assembly_is_what_the_file_says_its_root_is(setup_test_project, tmp_path):
+    project, project_dir = setup_test_project
+    source = _described_step(tmp_path / "robot.step")
+    import_assy_action(project, "step", str(source), {})
+    (assembly,) = [entry for name, entry in load_yaml(project_dir / "partcad.yaml")["assemblies"].items()]
+    assert assembly["desc"] == "A two-link robot"
+
+
+def test_a_step_assembly_is_described_as_its_file_describes_it(tmp_path):
+    """'type: step' reads the same descriptions: its parts', and its own unless 'partcad.yaml' gives one."""
+    import asyncio
+
+    package = tmp_path / "pkg"
+    package.mkdir()
+    _described_step(package / "robot.step")
+    (package / "partcad.yaml").write_text(
+        "assemblies:\n  robot:\n    type: step\n  named:\n    type: step\n    path: robot.step\n"
+        "    desc: Said in partcad.yaml\n"
+    )
+    ctx = Context(str(package))
+    robot = ctx.get_assembly("robot")
+    asyncio.run(robot.do_instantiate())
+    assert robot.desc == "A two-link robot"
+    assert ctx.get_part("robot/arm").desc == "The arm, anodised"
+    assert ctx.get_part("robot/base").desc == "Component 'base' of the STEP assembly 'robot'"
+    (wrist,) = [child.item for child in robot.children if child.name == "wrist"]
+    assert wrist.desc == "The wrist, with its hand"
+    # Named after what it is in, as an ASSY file's container is.
+    assert wrist.name == "robot:wrist"
+
+    named = ctx.get_assembly("named")
+    asyncio.run(named.do_instantiate())
+    assert named.desc == "Said in partcad.yaml"

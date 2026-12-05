@@ -377,9 +377,14 @@ def import_assy_action(
     # Register each unique part exactly once. The reader deduplicates by
     # geometry, so distinct nodes may point at the same part file; they share one
     # registered part and differ only by their location.
+    #
+    # '--desc' describes the assembly and nothing in it: each part is described
+    # by what the file says of the product it is (see
+    # 'step_metadata.descriptions'), and not at all where the file says nothing.
+    part_config = {key: value for key, value in config.items() if key != "desc"}
     registered: dict = {}
 
-    def register(part_file: str) -> str:
+    def register(part_file: str, description=None) -> str:
         part_file = str(Path(part_file).resolve())
         if part_file in registered:
             return registered[part_file]
@@ -390,23 +395,25 @@ def import_assy_action(
             # Written where the reader keeps what it generates (a glTF's), and
             # copied into the assembly's folder by the import.
             name = "%s/%s" % (assembly_name, Path(part_file).stem)
-        import_part_action(project, part_kind, name, part_file, config)
+        import_part_action(
+            project, part_kind, name, part_file, dict(part_config, desc=description) if description else part_config
+        )
         registered[part_file] = name
         return name
 
     def build(node):
         if node["type"] == "assembly":
-            return {
-                "type": "assembly",
-                "name": node["name"],
-                "links": [build(child) for child in node.get("links", [])],
-            }
+            group = {"type": "assembly", "name": node["name"]}
+            if node.get("description"):
+                group["description"] = node["description"]
+            group["links"] = [build(child) for child in node.get("links", [])]
+            return group
         location = CommentedSeq(node["location"])
         location.fa.set_flow_style()
         link = {
             "type": "part",
             "name": node["name"],
-            "part": register(node["part_file"]),
+            "part": register(node["part_file"], node.get("description")),
             "location": location,
         }
         params = _instance_params(project, node.get("cmf"))
@@ -434,7 +441,10 @@ def import_assy_action(
     if plan is not None:
         links += _write_mechanism(project, plan, links_of)
 
-    # Prepare .assy file data.
+    # Prepare .assy file data. What the file says its root product is
+    # describes the assembly unless '--desc' says otherwise.
+    if not config.get("desc") and root.get("description"):
+        config = dict(config, desc=root["description"])
     assembly_data = {
         "name": root["name"].replace("\\", "/"),
         "description": config.get("desc", ""),

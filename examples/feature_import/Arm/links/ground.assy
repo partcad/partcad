@@ -1,0 +1,7 @@
+name: ground
+description: The link 'ground' of the mechanism 'arm'
+links:
+  - type: part
+    name: base
+    part: Arm/base
+    location: [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.0]

@@ -1,7 +1,8 @@
 desc: >-
   PartCAD example project that takes one imported STEP assembly from a record of
-  a file to something that can be built, in three stages, imports a second one
-  whose joints the STEP file states - and defines a part from an STL file.
+  a file to something that can be built, in three stages, reads a second one
+  whose joints the STEP file states - imported, and as it is - and defines a
+  part from an STL file.
 
 docs:
   intro: |
@@ -108,49 +109,53 @@ docs:
 
     ## A STEP file that says how it moves
 
-    `ShockAbsorber.step` is an AP242 assembly of eleven solids, and of one
-    thing AP214 has no words for: the mechanism they make, in AP242's
-    kinematics (ISO 10303-105). It groups the solids into **links** - the
-    damper body with the spring, which is the ground, and the piston-rod
-    cartridge - and states one **pair** between them, `damper_stroke`: a
-    prismatic pair whose frame on each link is the top of the gland cap, free
-    along Z from 0 to 30 mm.
+    `Arm.step` is an AP242 (ISO 10303-242) assembly whose file states one
+    thing AP214 has no words for: the mechanism its parts make, in the terms
+    of ISO 10303-105, *Kinematics*. A plate is the **ground**; an **upper
+    arm** turns on it about Z through the pair `shoulder`, between -1.5 and
+    1.5 rad; and the arm carries a bracket, a sub-assembly with a mechanism of
+    its own, in which two **bolts** slide along Z through the pair `screw` (a
+    prismatic pair, whatever its name says). The file names two poses of the
+    shoulder too, `rest` and `reach`.
 
-    `pc import assembly` reads that and says it in PartCAD's terms:
+    **Where the file came from.** It is
+    [`samples/mechanism-solid.stp`](https://github.com/rdeioris/cadaclysm-sdk/blob/c9ec8ca9302322240b749bb3df60d54c32c3611a/samples/mechanism-solid.stp)
+    of the [cadaclysm SDK](https://github.com/rdeioris/cadaclysm-sdk), as
+    cadaclysm 0.10.0 wrote it. Copyright 2026 Blitter S.r.l. and Roberto De
+    Ioris, it is here under the SDK's Apache License, Version 2.0, unchanged
+    but for its name.
 
-    | AP242 | PartCAD |
+    It is used two ways, which come to the same mechanism:
+
+    * `pc import assembly Arm.step` took it over: the parts, an assembly per
+      link and the assembly `Arm/arm` joining them are the package's now, and
+      the STEP file is no longer read;
+    * `ArmMechanism` is declared `type: step`: the STEP file stays what says
+      what the assembly is, and is read every time the assembly is used.
+
+    | ISO 10303-105, in AP242 | PartCAD |
     |---|---|
-    | a `KINEMATIC_LINK` and the occurrences it is made of | an assembly per link, `ShockAbsorber/links/<link>.assy`, holding its parts where the file draws them |
-    | the mechanism's base link | the link placed first, at the origin |
+    | a `KINEMATIC_LINK` and the occurrences it is made of | an assembly per link, `Arm/links/<link>.assy`, holding its parts where the file draws them |
+    | the base link of the product's mechanism | the link placed first, at the origin |
     | a pair's frame on each of its links | the `pair-socket` the link nearer the ground implements there, and the `pair-plug` the other one does |
     | the pair's kind and the freedoms it keeps | the connection's `motion:` - its `type:`, and its `axis:` when that is not Z |
-    | a `..._PAIR_WITH_RANGE`'s range | `motion.limits` |
-    | where the file draws the pair, held to its `MECHANISM_STATE_REPRESENTATION` | where the joint starts, `toParams` |
+    | a `..._PAIR_WITH_RANGE`'s range | `motion.limits` for a pair of one freedom; for one of several, a plug of the pair's own, `Arm/pairs/<pair>`, declaring each freedom as a parameter with its range, and `motion.dof` where their order is not the one the kind implies |
+    | where the file draws the pair | where the joint starts, `toParams` |
+    | a mechanism of a sub-assembly, which no pair joins to the ground | welded to the link holding that sub-assembly: the bracket moves with the arm |
+    | a `MECHANISM_STATE_REPRESENTATION`, a named pose | reported, and not kept: each joint starts where the file draws it |
 
-    So `motorcycle_shock_absorber.assy` gives the cartridge no `location:`.
-    It is connected to the body by the joint the file names, and
-    `pc info -a ShockAbsorber/motorcycle_shock_absorber` reports
-    `damper_stroke` as a prismatic joint free along Z, 0 to 30 mm, starting at
-    0 - which is what a scene or a simulation that moves joints moves.
+    `pc info -a Arm/arm` and `pc info -a ArmMechanism` report the same two
+    joints - `shoulder`, revolute about Z between -85.94 and 85.94 degrees,
+    and `screw`, prismatic along Z - and `pc export -t urdf` writes the same
+    URDF for both: the links, the joints, their frames, axes and ranges that
+    a simulator moving joints (Gazebo, or MuJoCo through MJCF) is given.
 
     Revolute, prismatic, cylindrical, screw, spherical, planar, universal,
-    unconstrained and rigid pairs are read. A pair that closes a loop, a
-    higher pair (a cam, a gear, a rolling contact) and the range of a pair
-    with more than one freedom are not, and the import says so of each one it
-    leaves out. Every link is still placed where the file draws it.
-
-    **Where the file came from.**
-    [text-to-cad](https://github.com/earthtojake/text-to-cad) describes every
-    mechanism it builds in Part 105's terms and exports it to URDF and MJCF,
-    but none of the files it publishes is AP242 with kinematics in it: it
-    keeps a mechanism in a document format of its own and writes STEP with
-    placements only, because OpenCASCADE reads AP242 kinematics and does not
-    write them. So `ShockAbsorber.py` writes what that export would be, for
-    text-to-cad's motorcycle shock absorber: the assembly through
-    OpenCASCADE, then the mechanism as the Part 105 records that state it.
-    Its docstring says what it changed from the original and why. Mostly that
-    is that text-to-cad's solids overlap wherever they meet, so its rod ran
-    through a solid tube it could not slide in. Here no two share any volume.
+    unconstrained and rigid pairs are read. A pair that closes a loop and a
+    higher pair (a cam, a gear, a rolling contact) are not, and the import
+    says so of each one it leaves out. Every link is still placed where the
+    file draws it: the file draws the two frames of `screw` 3 mm apart across
+    its axis, which no prismatic pair can, and the import says that too.
 
   usage: |
     ```shell
@@ -168,9 +173,12 @@ docs:
     # the assembly instructions, which only stage 3 has
     pc render -t pdf -a AeroAssembly_assy_example/AeroAssembly_connected
 
-    # a mechanism imported from AP242: its joint, and the two links it joins
-    pc info -a ShockAbsorber/motorcycle_shock_absorber
-    pc ide view -a ShockAbsorber/motorcycle_shock_absorber
+    # a mechanism from AP242, imported and used as it is: its joints, and the
+    # links they join
+    pc info -a Arm/arm
+    pc info -a ArmMechanism
+    pc ide view -a ArmMechanism
+    pc export -t urdf -a ArmMechanism
 
     # the billet a part is cut out of, and the part beside it
     pc ide view AeroAssembly_assy_example/AeroFrame_Plate_stock
@@ -290,24 +298,26 @@ interfaces:
     mates: aero-cap-seat
 
   # The two interfaces 'pc import assembly' declared for the mechanism in
-  # 'ShockAbsorber.step', as it declared them. Each pair the file states is a
-  # connection between the two links it joins, through these: the link nearer
-  # the ground implements the socket at the pair's frame on it, and the link
-  # the pair moves implements the plug. The socket's port is the half turn that
-  # makes two ports face each other, which the connection undoes, so the frame
-  # the joint moves in is the pair's own frame as the file states it.
-  ShockAbsorber/pair-socket:
+  # 'Arm.step', as it declared them. Each pair the file states is a connection
+  # between the two links it joins, through these: the link nearer the ground
+  # implements the socket at the pair's frame on it, and the link the pair
+  # moves implements the plug. The socket's port is the half turn that makes
+  # two ports face each other, which the connection undoes, so the frame the
+  # joint moves in is the pair's own frame as the file states it. The bracket's
+  # link is held by the arm through them too ('weld-fixed'), by a connection
+  # that keeps nothing free.
+  Arm/pair-socket:
     desc: >-
-      A kinematic pair of 'motorcycle_shock_absorber', on the link nearer the
-      ground: the pair's frame on that link, as the STEP file states it. The
-      connection says how the pair moves
+      A kinematic pair of 'arm', on the link nearer the ground: the pair's frame
+      on that link, as the STEP file states it. The connection says how the
+      pair moves
     ports:
       frame: [[0.0, 0.0, 0.0], [0.71, 0.71, 0.0], 180.0]
-  ShockAbsorber/pair-plug:
-    desc: A kinematic pair of 'motorcycle_shock_absorber', on the link it moves
+  Arm/pair-plug:
+    desc: A kinematic pair of 'arm', on the link it moves
     ports:
       frame:
-    mates: ShockAbsorber/pair-socket
+    mates: Arm/pair-socket
 
 parts:
   # The eight solids, shared by all three stages: not one part file differs
@@ -670,48 +680,15 @@ parts:
   cube:
     type: stl
 
-  # The eleven solids of 'ShockAbsorber.step', each a STEP part of its own as
-  # 'pc import assembly' wrote it. The file carries what 'AeroAssembly.step'
-  # does - solids, their tree, names, millimetres and colours - and the
-  # mechanism besides, which is not here but in the assemblies below: a part is
-  # one rigid solid, and how solids move is said by what holds them.
-  ShockAbsorber/mounting_eye_lower:
+  # The two solids of 'Arm.step', each a STEP part of its own as 'pc import
+  # assembly' wrote it: a plate, which is the ground and the bracket, and a
+  # pin, which is the arm's and the two bolts. The mechanism is not here but in
+  # the assemblies below: a part is one rigid solid, and how solids move is
+  # said by what holds them.
+  Arm/base:
     type: step
-    desc: The lower mounting eye, bored for its bushing
-  ShockAbsorber/eye_shank:
+  Arm/bolt:
     type: step
-    desc: The forging from the lower eye up to the pressure tube
-  ShockAbsorber/pressure_tube:
-    type: step
-    desc: The damper's pressure tube, which the piston rod works in
-  ShockAbsorber/gland_cap:
-    type: step
-    desc: The rod guide that closes the top of the pressure tube
-  ShockAbsorber/preload_adjuster_collar:
-    type: step
-    desc: The threaded ring on the tube that sets the spring's preload
-  ShockAbsorber/lower_spring_seat:
-    type: step
-    desc: The spring's lower perch, standing on the gland cap
-  ShockAbsorber/rebound_adjuster_knob:
-    type: step
-    desc: The rebound damping clicker on the tube's wall
-  ShockAbsorber/coil_spring:
-    type: step
-    # A link is rigid, and a spring is the one part here that is not, so the
-    # file has to put it in one link or the other. It is in the damper body's,
-    # as text-to-cad has it, and the upper seat lifts off it as the rod
-    # extends.
-    desc: The coil spring, which the mechanism fastens to the damper body
-  ShockAbsorber/piston_rod_chrome:
-    type: step
-    desc: The chrome piston rod
-  ShockAbsorber/upper_spring_seat:
-    type: step
-    desc: The spring's upper seat, locked to the rod
-  ShockAbsorber/mounting_eye_upper:
-    type: step
-    desc: The upper mounting eye, at the end of the rod
 
 assemblies:
   # Stage 1 - import.
@@ -780,38 +757,69 @@ assemblies:
 
   # A mechanism, imported.
   #
-  # What 'pc import assembly' made of 'ShockAbsorber.step', which says how its
-  # parts move in AP242's kinematics - see 'docs.intro' above, and
-  # 'ShockAbsorber.py', which wrote it. Each link of the mechanism is an
-  # assembly of its own, its parts where the file draws them; the one pair is a
-  # connection between the two, with the pair's motion as its own. All three
+  # What 'pc import assembly' made of 'Arm.step', which says how its parts move
+  # in AP242's kinematics - see 'docs.intro' above. Each link of the mechanism
+  # is an assembly of its own, its parts where the file draws them; each pair a
+  # connection between two of them, with the pair's motion as its own. The
   # files are kept as the importer wrote them, like stage 1's.
-  ShockAbsorber/links/damper_body:
+  Arm/links/ground:
     type: assy
-    path: ShockAbsorber/links/damper_body.assy
-    desc: The link 'damper_body' of the mechanism 'motorcycle_shock_absorber'
+    path: Arm/links/ground.assy
+    desc: The link 'ground' of the mechanism 'arm'
     implements:
-      ShockAbsorber/pair-socket:
-        damper_stroke: [[0.0, 0.0, 20.0], [0.0, 0.0, 1.0], 0.0]
-  ShockAbsorber/links/piston_rod_cartridge:
+      Arm/pair-socket:
+        shoulder: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
+  Arm/links/upper_arm:
     type: assy
-    path: ShockAbsorber/links/piston_rod_cartridge.assy
-    desc: The link 'piston_rod_cartridge' of the mechanism 'motorcycle_shock_absorber'
+    path: Arm/links/upper_arm.assy
+    desc: The link 'upper arm' of the mechanism 'arm'
     implements:
-      ShockAbsorber/pair-plug:
-        damper_stroke: [[0.0, 0.0, 20.0], [0.0, 0.0, 1.0], 0.0]
-  # Unlike stage 1 it has no interference to report, at the pose it is drawn
-  # in. It is still a record rather than something anyone can build: nothing
-  # says what its parts are made of, and its connection says how the cartridge
-  # moves, not how anybody puts it in ('how:'), which is what a manufacturable
-  # assembly's instructions are made of.
-  ShockAbsorber/motorcycle_shock_absorber:
+      Arm/pair-plug:
+        shoulder: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
+      Arm/pair-socket:
+        weld-fixed: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
+  Arm/links/fixed:
+    type: assy
+    path: Arm/links/fixed.assy
+    desc: The link 'fixed' of the mechanism 'arm'
+    implements:
+      Arm/pair-plug:
+        weld-fixed: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
+      Arm/pair-socket:
+        screw: [[1.0, 2.0, 13.0], [0.0, 0.0, 1.0], 0.0]
+  Arm/links/bolts:
+    type: assy
+    path: Arm/links/bolts.assy
+    desc: The link 'bolts' of the mechanism 'arm'
+    implements:
+      Arm/pair-plug:
+        screw: [[1.0, 2.0, 13.0], [0.0, 0.0, 1.0], 0.0]
+  # Like stage 1, it is a record rather than something anyone can build:
+  # nothing says what its parts are made of, and its connections say how the
+  # links move, not how anybody puts them together ('how:').
+  Arm/arm:
     type: assy
     manufacturable: false
     desc: >-
-      text-to-cad's motorcycle rear shock absorber, imported from an AP242 STEP
-      file that says how it moves: two links, and the damper's 0 to 30 mm
-      stroke between them.
+      The sample mechanism of the cadaclysm SDK, imported from an AP242 STEP
+      file that says how it moves: an arm turning on a ground plate, and a
+      bracket on the arm whose bolts slide.
+  # The same file, used as it is: read every time the assembly is, so that the
+  # STEP file stays what says what the assembly is. It comes out as the same
+  # mechanism - the same links, joints, ranges and starting values - without
+  # an '.assy' written for it.
+  #
+  # 'Arm.step' is 'samples/mechanism-solid.stp' of the cadaclysm SDK
+  # (https://github.com/rdeioris/cadaclysm-sdk), written by cadaclysm 0.10.0.
+  # Copyright 2026 Blitter S.r.l. and Roberto De Ioris; licensed under the
+  # Apache License, Version 2.0, and unchanged but for its name.
+  ArmMechanism:
+    type: step
+    path: Arm.step
+    manufacturable: false
+    desc: >-
+      The sample mechanism of the cadaclysm SDK, read from its AP242 STEP file
+      every time it is used.
 
 # The package document: 'docs.intro' and 'docs.usage' above, plus what the
 # package declares. It is what a reader meets on GitHub, and it is what the
@@ -824,7 +832,7 @@ render:
     # would be a heading with nothing under it. What the package has to say is
     # in 'docs' above.
     exclude:
-      - assemblies
-      - interfaces
-      - parts
-      - sketches
+    - assemblies
+    - interfaces
+    - parts
+    - sketches
