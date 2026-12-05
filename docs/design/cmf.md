@@ -306,7 +306,22 @@ the STEP attribute is. The set covering most of a solid is the solid's (a materi
 one is said of it), and faces in another say theirs, so a part exported to glTF reads back with the sets it had.
 The `obj` reader (`wrapper_obj`) states a face's material (`usemtl`) the same way, through the same code
 (`cmf_capture.note_bodies`): its name as the colour, the `Kd` its `.mtl` library declares as the colour it displays
-(with `d` or `Tr` as the alpha), and `Pr` and `Pm` as the finish's display.
+(with `d` or `Tr` as the alpha), and `Pr` and `Pm` as the finish's display. A library PartCAD's OBJ export wrote
+carries the references after each `newmtl`, in a comment (`# partcad.cmf {...}`), read in sets of origin `raw:partcad`
+as glTF's `extras` are. What else a material states that changes how it looks - its maps, `Ke`, `Ps`, `Pc`/`Pcr`,
+`aniso`/`anisor`, a spectral or XYZ `Kd` - is said, once per part, not to be carried (`wrapper_obj.unread_warning`);
+the Phong model's `Ka`, `Ks`, `Ns`, `Ni`, `Tf` and `illum`, which PBR replaces and nearly every writer states, are not.
+`note_bodies` gives a body its commonest set only where every face's set says how it is drawn: a face in a material
+that draws nothing (a name the library does not describe) would otherwise come back in the body's colour wherever the
+part is read again, since a solid's colour is what its uncoloured faces take (a STEP file says it of the solid).
+
+**Appearance names.** `gltf`, `obj` and `usd` are appearance conventions (`Convention.appearance`): what such a file
+calls a material is one name for how a surface looks - its colour, its finish and what it is made of at once. Its
+reader states it as the colour; the converter looks it up as a colour, a material and a finish, each of which may
+claim it, and reports it only when none does. A colour nothing claims is the display-only `rgba` of its value, which
+then keeps the source's name in a second parameter (`//builtin/color:rgba;color=CC1A0AFF,name=red_paint`,
+`cmf.rgba_reference`), so that an export names the material as the source did (`cmf_export.reference_name`): an OBJ
+read and written again keeps its material names.
 `ldraw` is partcad-ldraw's to read. Open: telling the CAD tool that wrote a STEP file from its `FILE_NAME`
 originating system, and conventions of its own for each of the tools the public index holds STEP files from
 (`solidworks`, `onshape`, `fusion`, `inventor`, `creo`, `nx`, `catia`); a package declares such a convention in
@@ -477,7 +492,8 @@ where there is room.
     the `partcad` convention reads it back as), described as its declaration says, and with its density in g/cm³; the
     core resolves those (`output.CMF_KEY`, `cmf.export_facts`), since the export runs where declarations are not. And
     **PartCAD's references** for every face and solid - colours by the declarations that claim them, finishes, a
-    material per solid - as one user-defined attribute per part's product, `partcad.cmf`: JSON of the sets and the runs
+    material per solid, and the roughness and metalness a set is lit with, whether or not it names a finish (an OBJ's
+    `Pr` and `Pm` name none) - as one user-defined attribute per part's product, `partcad.cmf`: JSON of the sets and the runs
     a section addresses faces and solids with, percent-encoded so no STEP string escaping touches it. It is written in
     the CAx-IF `GENERAL_PROPERTY` form, on the product definition's *shape*: OCCT 7.9's writer writes no user-defined
     attribute at all (no `SetMetaMode`), its reader reads only that form into a `TDataStd_NamedData` (keyed by the
@@ -494,11 +510,19 @@ where there is room.
   - **3MF** (`cmf_3mf`): a `<basematerials>` base per set, its name and its display (`#RRGGBBAA`), the object's
     `pid`/`pindex` its commonest and each other triangle's `pid`/`p1`, counted off the mesh CadQuery's writer writes;
     faces left uncoloured in a coloured object are in a base named `unspecified`, which the reader reads as nothing.
+    Where a set has a finish, the group's `displaypropertiesid` names a `<m:pbmetallicdisplayproperties>` of the
+    Materials and Properties Extension, a `<m:pbmetallic>` per base in order, stating `roughness` and `metallicness`
+    where the set does (the extension's defaults otherwise); the reader reads them back.
+  - **OBJ** (`export_obj`): a material per set in a `.mtl` named after the file (`mtllib`, reported in `files`), each
+    face's triangles under its set's `usemtl`, the faces in no set first; a material named after its set
+    (`display_name`, a `#` dropped, numbered where two sets share a name), with `Kd` and `d` of its display, `Pr` and
+    `Pm` of its finish, and the references in a `# partcad.cmf {...}` comment after its `newmtl`, which the `obj`
+    reader reads back. A part with no CMF is the bytes it was.
     The package is also made one lib3mf reads, which CadQuery's never was (`.rels` typed only by an `Override`, a
     resource numbered 0). `cmf_capture.read_mesh` reads a face per triangle back, found by its corners.
   - **URDF**: a `<visual>` per set of a part whose faces are in several (a mesh each, collision still one); one visual,
     as before, otherwise.
-  - **STL**, OBJ, three.js, IGES and BREP: one warning per file that the CMF is not in it.
+  - **STL**, three.js, IGES and BREP: one warning per file that the CMF is not in it.
   - **Open:** a material per *solid* in the STEP form other tools read (CAx-IF user-defined attributes on shape
     aspects; OCCT writes a material per product only, and reads a multi-solid product's onto its first solid); finishes
     in a STEP form other tools read (only in `partcad.cmf`); instance overrides (SHUO), which PartCAD has no use for
@@ -742,7 +766,12 @@ gives it, with the viewer's own material, and a primitive with no material in it
 - *Scenario:* a part in three sets exported to glTF → three materials, named after their declarations, linear factors,
   the finish's roughness and metallic, and each one's emission, index, specular strength and transmission where it
   says them; read back by the `gltf` part type, the same.
-- *Scenario:* the same part exported to 3MF and read back as a mesh part → its faces in their colours.
+- *Scenario:* the same part exported to 3MF and read back as a mesh part → its faces in their colours, and the
+  matte faces with the finish's roughness and metalness.
+- *Scenario:* the same part exported to OBJ → a `.mtl` beside it with a material per set, which an `obj` part reads
+  back as the same references.
+- *Scenario:* an OBJ part whose library leaves one material undescribed, exported to STEP and read back → that face
+  uncoloured, as it was, and the roughness and metalness the library states on the others.
 - *Scenario:* a part in two colours exported to URDF → two visuals, one per colour.
 - *Scenario:* a coloured part exported to STL → one warning that the CMF is not in the file; an uncoloured one →
   none.
@@ -775,7 +804,8 @@ gives it, with the viewer's own material, and a primitive with no material in it
 | Assembly propagation, the visualization-only rule, the `cmf` check (as a warning) | built |
 | STEP via XCAF; scripts and OpenSCAD as sources; converters; `pc import` keeping CMF | built |
 | IDE: explorer, CMF tab, BOM columns, per-primitive materials, finishes in 3D, a set singled out | built |
-| Exports: STEP via XCAF, glTF, 3MF, URDF; the formats with no CMF warn | built |
+| Exports: STEP via XCAF, glTF, 3MF, URDF, OBJ; the formats with no CMF warn | built |
+| A finish's roughness and metalness through STEP (`partcad.cmf`) and 3MF (display properties); OBJ and glTF material names claimable as a colour, a material or a finish, and kept when unclaimed | built |
 | References read back from a glTF export (`extras.partcad`), and a glTF's own materials under the `gltf` convention | built |
 | Exports: STEP's shared forms of a per-solid material and a finish, MJCF, references read from 3MF | open |
 | `//builtin/color:rgba` shipped with PartCAD; LEGO in partcad-ldraw and its examples | decided |

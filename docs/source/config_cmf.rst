@@ -287,7 +287,10 @@ A declaration may take parameters, which its fields name as ``%<parameter>%`` --
 
 ``//builtin/color:rgba;color=C91A09FF`` is that declaration, shipped with PartCAD: the quick way to draw something in
 a colour without claiming anything, and what PartCAD reads a hex or CSS colour as. A parametric declaration named
-without values is its defaults, under its plain name: ``//builtin/color:rgba`` is goldenrod.
+without values is its defaults, under its plain name: ``//builtin/color:rgba`` is goldenrod. Its second parameter,
+``name``, keeps what a part's source called the colour where nothing in scope claims that name -- an OBJ's or a glTF's
+material, ``//builtin/color:rgba;color=CC1A0AFF,name=red_paint`` -- so that an export can call it that again; it changes
+nothing about what the colour is.
 
 **A field may be computed.** A field that is nothing but an expression is the value it comes to, a number staying a
 number -- which is what lets a material state its grades by what they are made of rather than one by one. The
@@ -476,13 +479,14 @@ The CAD applications' files (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, ``catpart`
 
 ``gltf``
   Each face in the material of its triangle's primitive, as glTF states it, under the ``gltf`` convention: the
-  material's name is the colour's, which a package claims with ``ids: {gltf: <name>}`` (one with no name is the colour
-  it draws, as ``#RRGGBB``); its base colour -- glTF's linear factor, restated as sRGB -- is what the face is drawn in;
-  and its roughness and metallic factors are the finish's display; its ``emissiveFactor`` and the
-  ``KHR_materials_emissive_strength``, ``KHR_materials_ior``, ``KHR_materials_specular`` and
-  ``KHR_materials_transmission`` it uses are how it is lit (see :ref:`cmf-light`). Only what a material states is read:
-  one drawn with a texture and no colour factor states no colour, and one that leaves out roughness or metallic does
-  not have glTF's defaults stated for it. The material that covers most of a solid is the solid's, and the faces in another say
+  material's name is how the face looks, which a package claims with ``ids: {gltf: <name>}`` on a colour, a material
+  or a finish, as an OBJ's (one with no name is the colour it draws, as ``#RRGGBB``); its base colour -- glTF's linear
+  factor, restated as sRGB -- is what the face is drawn in; and its roughness and metallic factors are the finish's
+  display; its ``emissiveFactor`` and the ``KHR_materials_emissive_strength``, ``KHR_materials_ior``,
+  ``KHR_materials_specular`` and ``KHR_materials_transmission`` it uses are how it is lit (see :ref:`cmf-light`). Only
+  what a material states is read: one drawn with a texture and no colour factor states no colour, and one that leaves
+  out roughness or metallic does not have glTF's defaults stated for it. The material that covers most of a solid is
+  the solid's, and the faces in another say
   theirs. A material PartCAD's own export wrote is read as the references it keeps under ``extras.partcad`` -- the
   colour, material and finish the part had, whatever ``cmfConvention`` says. Textures and vertex colours are not read.
   The parts of a ``gltf`` assembly, and of one ``pc import assembly`` makes of a glTF file, are read the same way.
@@ -496,12 +500,20 @@ The CAD applications' files (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, ``catpart`
           gltf: RedPaint          # a glTF material named 'RedPaint' is this colour
 
 ``obj``
-  Each face in the material it is drawn in (``usemtl``), under the ``obj`` convention: the material's name is the
-  colour's, which a package claims with ``ids: {obj: <name>}``; what the material library (``mtllib``) beside the file
-  says of it is what the face is drawn in -- its diffuse colour ``Kd``, taken as the colour it displays, with the
-  opacity ``d`` (or ``Tr``) -- and its PBR roughness ``Pr`` and metallic ``Pm`` are the finish's display. A material
-  the library does not declare, or one whose library is not there, is a name with no colour. Textures and vertex
-  colours are not read.
+  Each face in the material it is drawn in (``usemtl``), under the ``obj`` convention: the material's name is how the
+  face looks, which a package claims with ``ids: {obj: <name>}`` on a colour, a material or a finish -- or on several
+  of them; what the material library (``mtllib``) beside the file says of it is what the face is drawn in -- its
+  diffuse colour ``Kd``, taken as the colour it displays, with the opacity ``d`` (or ``Tr``) -- and its PBR roughness
+  ``Pr`` and metallic ``Pm`` are the finish's display. A material the library does not declare, or one whose library
+  is not there, is a name with no colour, and the face is left uncoloured rather than in the colour of the rest of
+  its body. A library PartCAD's own OBJ export wrote also carries the references the part had, which are read as they
+  are (see :ref:`cmf-exports`).
+
+  What else a material states that changes how it looks is not carried, and the part says what it left out, once:
+  its images (``map_Kd``, ``bump``, ``norm`` and the other maps), an emission (``Ke``), and the PBR extension's sheen,
+  clearcoat and anisotropy. The Phong model's specular colour and exponent (``Ks``, ``Ns``), ambient colour (``Ka``),
+  refractive index (``Ni``), transmission filter (``Tf``) and illumination model (``illum``), which nearly every writer
+  states, are not read and not said. Vertex colours are not read.
 
   .. code-block:: yaml
 
@@ -510,6 +522,10 @@ The CAD applications' files (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, ``catpart`
         display: "#C91A09"
         ids:
           obj: red_paint          # 'usemtl red_paint' is this colour
+    materials:
+      glass:
+        ids:
+          obj: glass_pane         # ... and 'usemtl glass_pane' is made of this
 
 A package's own part type (``partTypes:`` of kind ``wrapper``)
   Its script may hand back, beside the shape, what each face (and solid) of it is in, as plain data in its own terms,
@@ -564,6 +580,11 @@ each type uses its own, and a part's ``cmfConvention`` parameter names another. 
 ``//builtin/color:rgba`` of its value; a material or a finish nothing claims is left for the parameters. Either is
 reported once per part.
 
+What a glTF, an OBJ or a USD file calls a material is one name for how a surface looks -- its colour, its finish and
+what it is made of at once -- so a colour, a material and a finish declaration may each claim it, and it is reported
+only when none does. Nothing claims it as a colour, and the colour it is drawn in keeps its name
+(``//builtin/color:rgba;color=CC1A0AFF,name=red_paint``).
+
 A package declares conventions of its own, each a variation on a builtin one:
 
 .. code-block:: yaml
@@ -594,7 +615,8 @@ What the exports write
   one product placed twice -- through OpenCASCADE's XCAF writer. Each face's display colour, as sRGB, on the product,
   a solid or the face, whichever says it once; the material on the product where every solid of it is made of one,
   named by its reference, with what its declaration says it is and its density; and PartCAD's own references for
-  every face and solid, as a user-defined attribute of the product (``partcad.cmf``). Read back as a ``step`` part,
+  every face and solid, with the roughness and metalness each is drawn with, as a user-defined attribute of the product
+  (``partcad.cmf``). Read back as a ``step`` part,
   that attribute is what the part's CMF is read from -- the same colours, materials and finishes on every face and
   solid, by reference, whatever ``cmfConvention`` says -- for as long as the file still draws each face in the colour
   the attribute says. A file another tool has edited since is read by value, saying so.
@@ -608,13 +630,22 @@ What the exports write
 
 ``3mf``
   A base material per set, with its name and its display colour, named by the mesh object and by every triangle in
-  another one. PartCAD's own mesh reader reads it back, triangle by triangle.
+  another one; and where any set has a finish, the base materials' display properties (the Materials and Properties
+  Extension's ``<m:pbmetallic>``), with the roughness and metalness of each that states them. PartCAD's own mesh reader
+  reads it back, triangle by triangle.
+
+``obj``
+  A material per set, in a material library (``.mtl``) beside the file and named after it: named after the set's
+  colour, material and finish, its display as the diffuse colour ``Kd`` and the opacity ``d``, its finish's roughness
+  ``Pr`` and metalness ``Pm``, and the references after its ``newmtl`` in a comment (``# partcad.cmf {...}``), which
+  other readers skip and an ``obj`` part reads back (see :ref:`cmf-sources`). A part that states no CMF is written as
+  before, with no library.
 
 ``urdf``
   A ``<visual>`` per set of a part whose faces are in several, each in its display colour; a part in one is one
   visual, as before.
 
-``stl``, ``obj``, ``threejs``, ``iges`` and ``brep`` carry no CMF, and exporting a part that states any says, once per
+``stl``, ``threejs``, ``iges`` and ``brep`` carry no CMF, and exporting a part that states any says, once per
 file, that it is not in the file. ``mjcf`` is written by ``partcad/partcad-sim-mujoco``, which writes what it writes.
 
 A face nobody coloured is written uncoloured, so that the reading tool draws it in its own default, rather than in the

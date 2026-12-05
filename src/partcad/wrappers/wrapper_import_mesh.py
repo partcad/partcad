@@ -30,8 +30,9 @@ import wrapper_common
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 2: a 3MF of several objects is all of them, not the
 # first, and each object's colour is carried in the part's CMF section. 3: a
-# triangle in a base material of its own is a face in it (see 'cmf_3mf').
-CACHE_VERSION = 3
+# triangle in a base material of its own is a face in it (see 'cmf_3mf'). 4: in
+# the roughness and metalness its base's display properties state.
+CACHE_VERSION = 4
 
 
 def _plain_mesh(path):

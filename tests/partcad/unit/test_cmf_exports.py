@@ -137,6 +137,47 @@ def test_a_step_export_reads_back_with_the_same_references_on_every_face_and_sol
     assert found.face_set(0).rgba == (201, 26, 9, 1.0)
 
 
+def test_a_step_export_keeps_the_roughness_and_metalness_each_set_states(tmp_path):
+    """A finish's look, and one a source states with no finish named (an OBJ's 'Pr' and 'Pm'), come back as written."""
+    import ocp_serialize
+    import step_cmf
+
+    bd = _kernel()
+    shape, section = _two_bodies()
+    path = tmp_path / "bodies.step"
+    _export("export_step.py", path, _envelope(shape, section))
+    _read, found = step_cmf.read(str(path))
+    # As a payload holds them: to a 255th.
+    looks = [(found.face_set(i).roughness, found.face_set(i).metallic) for i in range(6, 12)]
+    assert looks == [(pytest.approx(0.9, abs=1 / 255), pytest.approx(0.1, abs=1 / 255))] * 6
+    assert {(found.face_set(i).roughness, found.face_set(i).metallic) for i in range(6)} == {(None, None)}
+
+    steel = CmfSet(color="//builtin/color:rgba;color=B2B2B8FF", origin="source:obj", rgba=(178, 178, 184, 1.0))
+    brushed = CmfSet(steel.color, None, None, steel.origin, steel.rgba, 0.2, 1.0)
+    box = bd.Box(10, 10, 10)
+    faces = {face.wrapped: (brushed if index else steel) for index, face in enumerate(box.faces())}
+    section = ocp_serialize.cmf_section_for(box.wrapped, faces=faces)
+    path = tmp_path / "steel.step"
+    _export("export_step.py", path, _envelope(box.wrapped, section))
+    _read, found = step_cmf.read(str(path))
+    looks = [(found.face_set(i).roughness, found.face_set(i).metallic) for i in range(6)]
+    assert looks == [(None, None)] + [(pytest.approx(0.2, abs=1 / 255), 1.0)] * 5
+
+
+def test_a_display_only_colour_keeps_the_name_its_source_gave_it():
+    import cmf_export
+
+    named = cmf.rgba_reference((204, 26, 10, 1.0), name="red paint, glossy")
+    assert named == "//builtin/color:rgba;color=CC1A0AFF,name=red paint, glossy"
+    assert cmf.rgba_of_reference(named) == (204, 26, 10, 1.0)
+    assert cmf.rgba_name_of_reference(named) == "red paint, glossy"
+    assert cmf.canonical(None, "color", named) == named
+    assert cmf_export.reference_name(named) == "red paint, glossy"
+    # Without one, what it always was.
+    assert cmf.rgba_reference((204, 26, 10, 1.0)) == "//builtin/color:rgba;color=CC1A0AFF"
+    assert cmf_export.reference_name("//builtin/color:rgba;color=CC1A0AFF") == "#CC1A0A"
+
+
 def test_a_step_colour_is_the_srgb_the_file_states(tmp_path):
     """OCCT turns a 'COLOUR_RGB' into linear values; the file's numbers are what goes in and comes out."""
     import step_cmf
@@ -397,11 +438,29 @@ def test_a_3mf_is_a_base_material_per_set_per_triangle_and_reads_back(tmp_path):
     # Every resource numbered from 1, as the core specification has it.
     assert all(int(element.get("id")) > 0 for element in model.find(core + "resources"))
 
+    # The matte faces' finish, as the bases' display properties; the others' unstated.
+    material = "{%s}" % cmf_3mf.MATERIAL
+    group = next(model.iter(core + "basematerials"))
+    looks = next(model.iter(material + "pbmetallicdisplayproperties"))
+    assert group.get("displaypropertiesid") == looks.get("id")
+    said = {
+        look.get("name"): (look.get("roughness"), look.get("metallicness"))
+        for look in looks.iter(material + "pbmetallic")
+    }
+    assert said == {
+        "grey / abs": (None, None),
+        "grey / al-6061 / matte": ("0.901961", "0.101961"),
+        "signal-red / abs": (None, None),
+    }
+
     _read, found = cmf_capture.read_mesh(str(path))
     colors = [found.face_set(i).color for i in range(len(found.faces))]
     assert set(colors) == {"#C91A09", "#808080"}
     # The one red face of each box is two triangles of its twelve.
     assert colors.count("#C91A09") == 2
+    finishes = [(found.face_set(i).roughness, found.face_set(i).metallic) for i in range(len(found.faces))]
+    assert finishes.count((pytest.approx(0.901961), pytest.approx(0.101961))) == 12
+    assert finishes.count((None, None)) == 12
 
 
 def test_a_3mf_of_a_shape_that_states_nothing_keeps_its_model(tmp_path):
@@ -443,10 +502,51 @@ def test_a_3mf_of_an_assembly_paints_each_part_where_it_is_placed(tmp_path):
     assert colors.count("#0000FF") == colors.count(None) > 0
 
 
+# ---------------------------------------------------------------- OBJ
+
+
+def test_an_obj_is_a_material_per_set_in_a_library_beside_it_and_reads_back(tmp_path):
+    """'usemtl' per set, a '.mtl' named after the file with each set's display and look, and PartCAD's references."""
+    import wrapper_obj
+
+    shape, section = _two_bodies()
+    result = _export("export_obj.py", tmp_path / "bodies.obj", _envelope(shape, section))
+    assert result["files"] == ["bodies.mtl"]
+    assert "warnings" not in result
+
+    lines = (tmp_path / "bodies.obj").read_text().splitlines()
+    assert lines[1] == "mtllib bodies.mtl"
+    used = [line[len("usemtl ") :] for line in lines if line.startswith("usemtl ")]
+    library = wrapper_obj.parse_library((tmp_path / "bodies.mtl").read_text().splitlines(keepends=True))
+    assert sorted(used) == sorted(library)
+    assert len(used) == 3
+    red = [material for material in library.values() if material.references.get("color") == "//src:signal-red"]
+    assert len(red) == 1 and red[0].diffuse == pytest.approx((201 / 255, 26 / 255, 9 / 255), abs=1e-6)
+    assert (red[0].roughness, red[0].metallic, red[0].opacity) == (None, None, None)
+    matte = [material for material in library.values() if material.references.get("finish") == "//src:matte"]
+    assert len(matte) == 1 and matte[0].roughness == pytest.approx(0.9, abs=1 / 255)
+
+    _read, found, warnings = wrapper_obj.read(str(tmp_path / "bodies.obj"))
+    assert warnings == []
+    stated = {_components(section.face_set(i)) for i in range(12)}
+    assert {_components(cmf_set) for cmf_set in found.sets} == stated
+    # PartCAD's own terms, which the core looks up as references.
+    assert {cmf_set.origin for cmf_set in found.sets} == {"raw:partcad"}
+
+
+def test_an_obj_of_a_shape_that_states_nothing_is_what_it_always_was(tmp_path):
+    bd = _kernel()
+    result = _export("export_obj.py", tmp_path / "plain.obj", _envelope(bd.Box(1, 1, 1).wrapped))
+    assert result["files"] == []
+    text = (tmp_path / "plain.obj").read_text()
+    assert "mtllib" not in text and "usemtl" not in text
+    assert not (tmp_path / "plain.mtl").exists()
+
+
 # ---------------------------------------------------------------- formats with no CMF
 
 
-@pytest.mark.parametrize("script", ["export_stl.py", "export_obj.py", "export_brep.py"])
+@pytest.mark.parametrize("script", ["export_stl.py", "export_brep.py"])
 def test_a_format_with_no_cmf_says_it_dropped_it_once(tmp_path, script):
     bd = _kernel()
     shape, section = _two_bodies()

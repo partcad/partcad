@@ -21,6 +21,14 @@ part of several colours is written here, and read back by 'cmf_capture.read_mesh
   writer's is not;
 - 'read' gives each triangle of each mesh object of a 3MF the base it is in.
 
+A set's finish - its roughness and metalness - is the base's display
+properties, as the Materials and Properties Extension has them: a
+'<m:pbmetallicdisplayproperties>' group the base material group names by its
+'displaypropertiesid', a '<m:pbmetallic>' per base in the same order, which
+states 'roughness' and 'metallicness' where the set does and leaves them to the
+extension's defaults where it does not. Written only where some set has a
+finish, and read back by 'read'.
+
 A part some of whose faces nobody coloured still has to give those triangles a
 property, once its object has a default one; they are given the display default,
 under 'cmf_export.UNSPECIFIED', which 'read' answers as nothing. A file with no
@@ -44,6 +52,10 @@ MODEL = "3D/3dmodel.model"
 
 def _tag(name):
     return "{%s}%s" % (CORE, name)
+
+
+def _material_tag(name):
+    return "{%s}%s" % (MATERIAL, name)
 
 
 def triangle_sets(whole, tree, warnings=None):
@@ -94,24 +106,36 @@ def triangle_sets(whole, tree, warnings=None):
 
 
 def _bases(per_triangle):
-    """'(bases, index per triangle)': a base per set a triangle is in, and the display default where one is needed."""
+    """'(bases, index per triangle)': a base per set a triangle is in, and the display default where one is needed.
+
+    A base is '(name, display colour, roughness, metalness)', the last two None
+    where the set states no finish.
+    """
     import appearance
     import cmf_export
 
     bases, keys, indices = [], {}, []
     for cmf_set in per_triangle:
+        look = (None, None)
         if cmf_export.is_plain(cmf_set) or cmf_set.rgba is None:
             key, name, rgba = None, cmf_export.UNSPECIFIED, appearance.parse(appearance.DEFAULT_COLOR)
             if cmf_set is not None and not cmf_export.is_plain(cmf_set):
                 # Named, and drawn in nothing: named, in the display default.
                 key, name = cmf_export.appearance_key(cmf_set), cmf_export.display_name(cmf_set)
+                look = (cmf_set.roughness, cmf_set.metallic)
         else:
             key, name, rgba = cmf_export.appearance_key(cmf_set), cmf_export.display_name(cmf_set), cmf_set.rgba
+            look = (cmf_set.roughness, cmf_set.metallic)
         if key not in keys:
             keys[key] = len(bases)
-            bases.append((name, cmf_export.hex_rgba(rgba)))
+            bases.append((name, cmf_export.hex_rgba(rgba)) + look)
         indices.append(keys[key])
     return bases, indices
+
+
+def _number(value) -> str:
+    """A number from 0 to 1 as an XML attribute holds it: as few digits as say it."""
+    return ("%.6f" % value).rstrip("0").rstrip(".") or "0"
 
 
 CONTENT_TYPES = "[Content_Types].xml"
@@ -167,6 +191,7 @@ def finish(path, per_triangle=None) -> bool:
     model = next((data for info, data in members if info.filename == MODEL), None)
     if model is not None:
         ElementTree.register_namespace("", CORE)
+        ElementTree.register_namespace("m", MATERIAL)
         root = ElementTree.fromstring(model)
         changed = _renumbered(root)
         if per_triangle is not None and _painted(root, per_triangle):
@@ -295,10 +320,22 @@ def _painted(root, per_triangle) -> bool:
     ids = [int(value) for value in (element.get("id") for element in resources) if value and value.isdigit()]
     group_id = str(max(ids, default=0) + 1)
     group = ElementTree.Element(_tag("basematerials"), {"id": group_id})
-    for name, color in bases:
+    for name, color, _roughness, _metallic in bases:
         ElementTree.SubElement(group, _tag("base"), {"name": name, "displaycolor": color})
     # Before everything that names it: a resource is defined before it is used.
     resources.insert(0, group)
+    if any(roughness is not None or metallic is not None for _name, _color, roughness, metallic in bases):
+        looks_id = str(int(group_id) + 1)
+        looks = ElementTree.Element(_material_tag("pbmetallicdisplayproperties"), {"id": looks_id})
+        for name, _color, roughness, metallic in bases:
+            said = {"name": name}
+            if metallic is not None:
+                said["metallicness"] = _number(metallic)
+            if roughness is not None:
+                said["roughness"] = _number(roughness)
+            ElementTree.SubElement(looks, _material_tag("pbmetallic"), said)
+        group.set("displaypropertiesid", looks_id)
+        resources.insert(0, looks)
 
     offset = 0
     for element, triangles in objects:
@@ -316,13 +353,24 @@ def _painted(root, per_triangle) -> bool:
     return True
 
 
+def _fraction(text):
+    """An attribute's number from 0 to 1, or None where it states none or none that is one."""
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        return None
+    return value if 0.0 <= value <= 1.0 else None
+
+
 def read(path):
     """'[(vertices, triangles, bases), ...]' for every mesh object of the 3MF at 'path', in document order.
 
     'vertices' are '(x, y, z)' as the file states them, 'triangles' the vertex
-    indices of each, and 'bases' the '(name, rgba)' each triangle is in - its
-    own property, else its object's - or None where it is in none, or in
-    UNSPECIFIED. None for a file that is not a 3MF this can read.
+    indices of each, and 'bases' the '(name, rgba, roughness, metalness)' each
+    triangle is in - its own property, else its object's - or None where it is
+    in none, or in UNSPECIFIED. The roughness and metalness are its base's
+    display properties' ('<m:pbmetallic>'), each None where they state none.
+    None for a file that is not a 3MF this can read.
     """
     import appearance
     import cmf_export
@@ -340,13 +388,21 @@ def read(path):
     resources = root.find(_tag("resources"))
     if resources is None:
         return None
+    looks = {}
+    for group in resources.findall(_material_tag("pbmetallicdisplayproperties")):
+        looks[group.get("id")] = [
+            (_fraction(look.get("roughness")), _fraction(look.get("metallicness")))
+            for look in group.findall(_material_tag("pbmetallic"))
+        ]
     groups = {}
     for group in resources.findall(_tag("basematerials")):
         entries = []
-        for base in group.findall(_tag("base")):
+        said = looks.get(group.get("displaypropertiesid")) or []
+        for index, base in enumerate(group.findall(_tag("base"))):
             name = base.get("name") or ""
             rgba = appearance.parse(base.get("displaycolor") or "")
-            entries.append(None if name == cmf_export.UNSPECIFIED or rgba is None else (name, rgba))
+            look = said[index] if index < len(said) else (None, None)
+            entries.append(None if name == cmf_export.UNSPECIFIED or rgba is None else (name, rgba) + look)
         groups[group.get("id")] = entries
 
     def base(pid, index):
