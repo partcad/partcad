@@ -1166,6 +1166,25 @@ at all).
   cache entry and merges it into `pc info` **as the wrapper named it**, so the sections stay the format's own
   vocabulary and the core never learns one.
 
+- **A STEP file's mechanism comes in as joints** (`wrappers/step_kinematics.py`, `wrappers/wrapper_import_assy.py`,
+  `actions/assembly/import_mechanism.py`): AP242's kinematics (ISO 10303-105) -- links, the pairs between them, their
+  frames, ranges and state -- read as text in the import wrapper, for `step_metadata`'s reason and one more: OCP binds
+  neither OCCT's `StepKinematics` package nor the transfer map, and returns copies of entities, so nothing on the OCCT
+  side can say which XCAF label a `NEXT_ASSEMBLY_USAGE_OCCURRENCE` became. The wrapper therefore reads a copy of the
+  file whose every NAUO *description* is rewritten to `PCOCC<record>:` plus the text OCCT would have named the label
+  after (`tag_text`), and reads the record back off each label (`untag`). Do not "simplify" that into matching labels by
+  name: names repeat. A link can be an occurrence at any depth, so with a mechanism the wrapper reads a component that
+  places an assembly *as* that assembly (`descend`), its shapes moved into the file's coordinates, where a plain import
+  splits it into solids.
+
+  `import_mechanism.plan` then makes each link an assembly of its own and each pair a connection between two of them,
+  with the pair's kind, axis and range as the connection's `motion:`, through a `pair-socket`/`pair-plug` interface
+  pair at the pair's frames; the test that matters is that PartCAD's own connection solver puts every link back where
+  the file draws it (`tests/partcad/unit/test_import_mechanism.py`). A pair's freedoms are read off its six flags,
+  not its entity name, because Part 105 contradicts itself about the prismatic pair's axis. A screw drawn off its
+  zero states its move beside its turn in `toParams`: PartCAD places a coupled step at the value it is given.
+  `type: step` assemblies do not read a mechanism; only the import does.
+
 - **How big it is and how much of it there is** (`shape_measure.py`, `ocp_serialize.encode_shape`,
   `Shape.get_measurements_async`): `pc info` reports a shape's `BoundingBox` and, where it holds a solid, its
   `Volume` and `Solids`. Neither can be read off a declaration - a part is a script, a file or a boolean of

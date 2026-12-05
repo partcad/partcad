@@ -1,0 +1,24 @@
+name: piston_rod_cartridge
+description: The link 'piston_rod_cartridge' of the mechanism 'motorcycle_shock_absorber'
+links:
+  - type: assembly
+    name: piston_rod_cartridge
+    links:
+      - type: part
+        name: piston_rod_chrome
+        part: ShockAbsorber/piston_rod_chrome
+        location: [[0.0, 0.0, 77.5], [1.0, 0.0, 0.0], 0.0]
+      - type: part
+        name: upper_spring_seat
+        part: ShockAbsorber/upper_spring_seat
+        location: [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.0]
+        params:
+          color: //builtin/color:rgba;color=3F3F45FF
+          sourceCmf: color
+      - type: part
+        name: mounting_eye_upper
+        part: ShockAbsorber/mounting_eye_upper
+        location: [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.0]
+        params:
+          color: //builtin/color:rgba;color=DFE2E1FF
+          sourceCmf: color

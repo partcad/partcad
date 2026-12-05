@@ -32,6 +32,7 @@ from OCP.TCollection import TCollection_ExtendedString
 from OCP.TDocStd import TDocStd_Document
 
 from OCP.TopoDS import TopoDS_Shape
+from OCP.TopLoc import TopLoc_Location
 from OCP.gp import gp_Trsf
 from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
 from OCP.STEPControl import STEPControl_Writer, STEPControl_AsIs
@@ -46,6 +47,7 @@ from OCP.TopAbs import TopAbs_SOLID
 
 sys.path.append(os.path.dirname(__file__))
 import step_cmf
+import step_kinematics
 import step_repair
 import wrapper_common
 
@@ -190,7 +192,7 @@ def _solids(shape):
     return solids
 
 
-def parse_label_recursive(label, shape_tool, parent_trsf: gp_Trsf, visited, bodies=None):
+def parse_label_recursive(label, shape_tool, parent_trsf: gp_Trsf, visited, bodies=None, descend=False, nested=False):
     """
     Recursively traverses the XDE tree:
       - If it's an Assembly, processes child components.
@@ -204,6 +206,16 @@ def parse_label_recursive(label, shape_tool, parent_trsf: gp_Trsf, visited, bodi
     alone, which leaves out whatever else a compound holds; a reader that has to
     hand over a body that did not come through whole, so that it is judged rather
     than lost, says what a body is.
+
+    'descend' is for a file that states a mechanism, whose links are occurrences
+    at any depth: a component that places an assembly is read as that assembly,
+    its own components each a node under the name the file gives it, where it
+    would otherwise be split into the solids of its compound; and each node is
+    told the occurrence that placed it, read off its label's tagged name (see
+    'step_kinematics.tag_text'). 'nested' says that 'label' is a component of
+    such an assembly, so that the shape it gives is placed in that assembly's
+    coordinates, which 'parent_trsf' places in the file's, rather than in the
+    file's own.
     """
     if label in visited:
         return None
@@ -214,7 +226,20 @@ def parse_label_recursive(label, shape_tool, parent_trsf: gp_Trsf, visited, bodi
     combined_trsf = combine_transformations(parent_trsf, local_trsf, tolerance=1e-7)
 
     name = get_label_name(label, default="Unnamed")
+    occurrence = None
+    if descend:
+        occurrence, name = step_kinematics.untag(name)
 
+    node = _parse_node(
+        label, shape_tool, combined_trsf, name, visited, bodies, descend, parent_trsf if nested else None
+    )
+    if node is not None and occurrence is not None:
+        node["occurrence"] = occurrence
+    return node
+
+
+def _parse_node(label, shape_tool, combined_trsf, name, visited, bodies, descend, placed_in):
+    """The node of one label, its placement and its name worked out (see 'parse_label_recursive')."""
     # Handle Assembly
     if shape_tool.IsAssembly_s(label):
         node = {"type": "assembly", "name": name, "trsf": combined_trsf, "children": []}
@@ -224,11 +249,29 @@ def parse_label_recursive(label, shape_tool, parent_trsf: gp_Trsf, visited, bodi
 
         for i in range(child_labels.Length()):
             child_label = child_labels.Value(i + 1)
-            child_node = parse_label_recursive(child_label, shape_tool, combined_trsf, visited, bodies)
+            child_node = parse_label_recursive(child_label, shape_tool, combined_trsf, visited, bodies, descend)
             if child_node:
                 node["children"].append(child_node)
 
         return node
+
+    # A component placing an assembly, read as that assembly. Its components are
+    # the definition's, shared by every place it is used, so each placement
+    # reads them afresh.
+    if descend and shape_tool.IsReference_s(label):
+        referred = TDF_Label()
+        if shape_tool.GetReferredShape_s(label, referred) and shape_tool.IsAssembly_s(referred):
+            node = {"type": "assembly", "name": name, "trsf": combined_trsf, "children": []}
+            child_labels = TDF_LabelSequence()
+            shape_tool.GetComponents_s(referred, child_labels)
+            seen = set()
+            for i in range(child_labels.Length()):
+                child_node = parse_label_recursive(
+                    child_labels.Value(i + 1), shape_tool, combined_trsf, seen, bodies, descend, nested=True
+                )
+                if child_node:
+                    node["children"].append(child_node)
+            return node
 
     # The colour this instance sets itself, whatever its definition says: an
     # overriding style on an occurrence, said of the link that places it.
@@ -236,6 +279,9 @@ def parse_label_recursive(label, shape_tool, parent_trsf: gp_Trsf, visited, bodi
 
     # Handle Simple Shape
     shape = shape_tool.GetShape_s(label)
+    if placed_in is not None and not shape.IsNull():
+        # Into the file's coordinates, where every other shape is.
+        shape = shape.Moved(TopLoc_Location(placed_in))
     # (A reader that says what a body is has every shape split by it, below.)
     if shape_tool.IsSimpleShape_s(label) and not shape.IsNull() and bodies is None:
         return {"type": "part", "name": name, "shape": shape, "trsf": combined_trsf, "override": override}
@@ -267,10 +313,11 @@ def parse_label_recursive(label, shape_tool, parent_trsf: gp_Trsf, visited, bodi
     return None
 
 
-def parse_step_tree(step_file: str, bodies=None):
+def parse_step_tree(step_file: str, bodies=None, descend=False):
     """Reads a STEP file and returns a hierarchical structure of its components.
 
-    'bodies' is what a part can be made of in a shape (see 'parse_label_recursive').
+    'bodies' is what a part can be made of in a shape, and 'descend' whether a
+    component placing an assembly is read as one (see 'parse_label_recursive').
     """
     if not os.path.isfile(step_file):
         raise FileNotFoundError(step_file)
@@ -285,13 +332,13 @@ def parse_step_tree(step_file: str, bodies=None):
         read = reader.ReadFile(readable_path)
     if read != IFSelect_RetDone or reader.Transfer(doc) != 1:
         raise ValueError(f"Failed to read STEP file: {step_file}")
-    return parse_document(doc, bodies=bodies)
+    return parse_document(doc, bodies=bodies, descend=descend)
 
 
-def parse_document(doc, bodies=None):
+def parse_document(doc, bodies=None, descend=False):
     """The hierarchical structure of an XCAF document's components, and what it states of their CMF.
 
-    'bodies' is what a part can be made of in a shape (see 'parse_label_recursive').
+    'bodies' and 'descend' are as 'parse_label_recursive' takes them.
     """
     shape_tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
     root_nodes = []
@@ -301,7 +348,7 @@ def parse_document(doc, bodies=None):
 
     for i in range(free_shapes.Length()):
         label = free_shapes.Value(i + 1)
-        root_nodes.append(parse_label_recursive(label, shape_tool, identity_trsf, set(), bodies))
+        root_nodes.append(parse_label_recursive(label, shape_tool, identity_trsf, set(), bodies, descend))
 
     # What the file states of its products' colours and materials, for the
     # part files to keep (see 'flatten_assembly_tree').
@@ -336,11 +383,14 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
     global_trsf = node["trsf"]
 
     if node_type == "assembly":
-        return {
+        flat = {
             "type": "assembly",
             "name": node_name,
             "links": [flatten_assembly_tree(ch, output_folder, precision) for ch in node.get("children", [])],
         }
+        if node.get("occurrence") is not None:
+            flat["occurrence"] = node["occurrence"]
+        return flat
 
     shape = node["shape"]
     zeroed_shape = BRepBuilderAPI_Transform(shape, invert_transformation(global_trsf), True).Shape()
@@ -381,6 +431,8 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
     override = node.get("override")
     if override is not None:
         link["cmf"] = {"color": override[0], "rgba": list(override[1])}
+    if node.get("occurrence") is not None:
+        link["occurrence"] = node["occurrence"]
     return link
 
 
@@ -400,7 +452,75 @@ def flatten(node, output_folder: str, precision: int):
     return flatten_assembly_tree(node, output_folder, precision)
 
 
+def read_mechanism(assembly_file: str, file_type: str):
+    """What the file states of how its parts move (see 'step_kinematics'), with a pair at least; or None.
+
+    Returns ``(mechanism, warnings)``.
+    """
+    if file_type.lower() not in ("step", "stp"):
+        return None, []
+    with open(assembly_file, "r", encoding="utf-8", errors="replace") as f:
+        mechanism = step_kinematics.read(f.read())
+    if mechanism is None:
+        return None, []
+    if not mechanism["pairs"]:
+        return None, mechanism["warnings"] + [
+            "The file states kinematic links and no pair that joins two of them: the assembly is read without them"
+        ]
+    return mechanism, []
+
+
+def place_mechanism(mechanism: dict, root: dict) -> dict:
+    """The mechanism, tied to the nodes of the tree read with it.
+
+    ``{"name", "base", "links", "pairs", "warnings"}``. Each link is
+    ``{"name", "occurrences", "root", "frame"}``: the occurrence records whose
+    nodes it is made of (a node's whole subtree, but for what another link
+    claims within it), whether it is the whole assembly, and where its
+    coordinates are -- the placement, in the file's, of the occurrence its
+    frames are stated in. The pairs are as 'step_kinematics.read' gives them.
+    With no links, the mechanism could not be put on the tree, and the warnings
+    say why.
+    """
+    nodes = {}
+
+    def walk(node):
+        if node.get("occurrence") is not None:
+            nodes.setdefault(node["occurrence"], []).append(node)
+        for child in node.get("children", []):
+            walk(child)
+
+    walk(root)
+    claims, warnings = step_kinematics.resolve(
+        mechanism, {occurrence: len(found) for occurrence, found in nodes.items()}
+    )
+    placed = {"name": mechanism["name"], "base": mechanism["base"], "warnings": mechanism["warnings"] + warnings}
+    if claims is None:
+        placed.update(links=[], pairs=[])
+        return placed
+
+    links = []
+    for name, claim in claims.items():
+        frame = gp_Trsf() if claim["frame"] in (None, "root") else nodes[claim["frame"]][0]["trsf"]
+        links.append(
+            {
+                "name": name,
+                "occurrences": claim["occurrences"],
+                "root": claim["root"],
+                "frame": convert_location(frame, 12),
+            }
+        )
+    placed.update(links=links, pairs=mechanism["pairs"])
+    return placed
+
+
 def process(request):
+    """The tree of the assembly file a request names, and what it states of how its parts move.
+
+    Returns ``(root, mechanism)``: the mechanism is read only when the request
+    asks for it ('"mechanism": true') and the file states one, and is None
+    otherwise.
+    """
     assembly_file = request["assembly_file"]
     file_type = request["file_type"]
     assembly_name = request["assembly_name"]
@@ -412,7 +532,13 @@ def process(request):
     global _facts
     _facts = None
 
-    root_nodes = parse_assembly_tree(assembly_file, file_type)
+    mechanism, warnings = read_mechanism(assembly_file, file_type) if request.get("mechanism") else (None, [])
+    if mechanism is not None:
+        # Read so that every node knows the occurrence that placed it.
+        with step_kinematics.tagged(assembly_file) as tagged_path:
+            root_nodes = parse_step_tree(tagged_path, descend=True)
+    else:
+        root_nodes = parse_assembly_tree(assembly_file, file_type)
     if not root_nodes or all(node is None for node in root_nodes):
         raise ValueError(f"No shapes found in {assembly_file}")
     root_nodes = [node for node in root_nodes if node is not None]
@@ -428,7 +554,12 @@ def process(request):
     else:
         final_structure = root_nodes[0]
 
-    return flatten(final_structure, output_folder, precision)
+    placed = None
+    if mechanism is not None:
+        placed = place_mechanism(mechanism, final_structure)
+    elif warnings:
+        placed = {"warnings": warnings, "links": [], "pairs": []}
+    return flatten(final_structure, output_folder, precision), placed
 
 
 if __name__ == "__main__":
@@ -436,9 +567,9 @@ if __name__ == "__main__":
     # authoritative request travels via stdin.
     _, request = wrapper_common.handle_input()
     try:
-        root = process(request)
-        model = {"success": True, "exception": None, "root": root}
+        root, mechanism = process(request)
+        model = {"success": True, "exception": None, "root": root, "mechanism": mechanism}
     except Exception as e:
         wrapper_common.handle_exception(e)
-        model = {"success": False, "exception": str(e), "root": None}
+        model = {"success": False, "exception": str(e), "root": None, "mechanism": None}
     wrapper_common.handle_output(model)

@@ -11,7 +11,9 @@ rather than a declaration that points back at the foreign file. (Declaring one
 is what ``pc add assembly`` is for.) Every supported format works that way:
 
   * **STEP** - the file is split into one zeroed STEP part per solid and an
-    ``.assy`` that places them.
+    ``.assy`` that places them. A file that states how its parts move -- AP242's
+    kinematics -- gets its links as assemblies and its pairs as joints between
+    them (see 'import_mechanism').
   * **glTF** (``.gltf``, ``.glb``) - the file is split into one ``gltf`` part
     per mesh, a ``.glb`` each holding that mesh and its materials, by the
     reader the ``gltf`` assembly type uses (``builtin/import/import_gltf.py``),
@@ -45,7 +47,7 @@ from pathlib import Path
 from typing import Optional
 
 from ruamel.yaml import YAML
-from ruamel.yaml.comments import CommentedSeq
+from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
 from ... import logging as pc_logging
 from ...assembly_step_reader import read_assembly_tree
@@ -226,6 +228,73 @@ def import_compound_action(
     return name
 
 
+def _write_mechanism(project: Project, plan, links_of) -> list:
+    """Write the link assemblies and the interfaces a mechanism needs, and return the links that place them.
+
+    Each link is an ``.assy`` of its own, holding its parts where the file
+    draws them, and declared with the sockets and plugs it implements; the
+    links returned go into the top-level ``.assy`` (see 'import_mechanism').
+    """
+    from .convert import _flow, _flow_map, _location, apply_config
+
+    # Unfolded: ruamel folds a long plain scalar - a link's description - and
+    # leaves a space at the end of the line it folds.
+    yaml = YAML()
+    yaml.indent(mapping=2, sequence=4, offset=2)
+    yaml.width = 4096
+
+    project_root = Path(project.config_dir).resolve()
+    assemblies = CommentedMap()
+    for obj, tree in plan.links:
+        path = project_root / ("%s.assy" % obj)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as file:
+            yaml.dump({"name": Path(obj).name, "description": plan.descriptions[obj], "links": links_of(tree)}, file)
+        declaration = CommentedMap()
+        declaration["type"] = "assy"
+        declaration["path"] = path.relative_to(project_root).as_posix()
+        declaration["desc"] = plan.descriptions[obj]
+        implements = CommentedMap()
+        for interface, instances in plan.implements.get(obj, {}).items():
+            implements[interface] = CommentedMap(
+                (instance, _location(location)) for instance, location in instances.items()
+            )
+        if implements:
+            declaration["implements"] = implements
+        assemblies[obj] = declaration
+
+    interfaces = CommentedMap()
+    for name, interface in plan.interfaces.items():
+        entry = CommentedMap(interface)
+        entry["ports"] = CommentedMap(
+            (port, None if location is None else _location(location)) for port, location in interface["ports"].items()
+        )
+        interfaces[name] = entry
+    apply_config(project, {"interfaces": interfaces, "assemblies": assemblies})
+
+    nodes = []
+    for node in plan.nodes:
+        node = CommentedMap(node)
+        if "location" in node:
+            node["location"] = _location(node["location"])
+        connect = node.get("connect")
+        if connect is not None:
+            connect = node["connect"] = CommentedMap(connect)
+            motion = connect.get("motion")
+            if motion is not None:
+                motion = connect["motion"] = CommentedMap(motion)
+                if "limits" in motion:
+                    motion["limits"] = _flow_map(motion["limits"])
+                if "axis" in motion:
+                    motion["axis"] = _flow(motion["axis"])
+            if "toParams" in connect:
+                connect["toParams"] = _flow_map(connect["toParams"])
+            if "how" in connect:
+                connect["how"] = _flow_map(connect["how"])
+        nodes.append(node)
+    return nodes
+
+
 def import_assy_action(
     project: Project,
     file_type: str,
@@ -268,20 +337,42 @@ def import_assy_action(
     project_root = Path(project.config_dir).resolve()
     output_folder = project_root / assembly_name
 
+    mechanism = None
     if file_type == "gltf":
         root = _read_gltf_tree(project, assembly_file, assembly_name)
         part_kind = "gltf"
     else:
-        root = asyncio.run(
+        root, mechanism = asyncio.run(
             read_assembly_tree(
                 project.ctx,
                 str(file_path.resolve()),
                 str(output_folder),
                 file_type=file_type,
                 precision=5,
+                mechanism=True,
             )
         )
         part_kind = "step"
+
+    # The joints, when the file states how its parts move.
+    plan = None
+    if mechanism:
+        from .import_mechanism import plan as plan_mechanism
+
+        plan = plan_mechanism(root, mechanism, assembly_name, precision=5)
+        for warning in plan.warnings:
+            pc_logging.warning("%s: %s" % (assembly_name, warning))
+        if not plan.links:
+            plan = None
+        else:
+            pc_logging.info(
+                "Importing the mechanism '%s': %d link(s) and %d joint(s)"
+                % (
+                    mechanism.get("name") or assembly_name,
+                    len(plan.links),
+                    sum(1 for node in plan.nodes if "connect" in node),
+                )
+            )
 
     # Register each unique part exactly once. The reader deduplicates by
     # geometry, so distinct nodes may point at the same part file; they share one
@@ -323,23 +414,34 @@ def import_assy_action(
             link["params"] = params
         return link
 
+    def links_of(node):
+        # When the STEP root is a single part rather than an assembly, reference
+        # it as the sole link - otherwise the part is registered but never linked
+        # and the .assy comes out empty, silently losing the import.
+        if node is None:
+            return []
+        built = build(node)
+        return built["links"] if built["type"] == "assembly" else [built]
+
+    yaml = YAML()
+    yaml.indent(mapping=2, sequence=4, offset=2)
+
     output_folder.mkdir(parents=True, exist_ok=True)
-    top_data = build(root)
-    assy_name = Path(top_data["name"]).name
+    assy_name = Path(root["name"]).name
     assy_file_path = output_folder / f"{assy_name}.assy"
 
-    # Prepare .assy file data. When the STEP root is a single part rather than an
-    # assembly, reference it as the sole link - otherwise the part is registered
-    # but never linked and the .assy comes out empty, silently losing the import.
+    links = links_of(root) if plan is None else links_of(plan.unclaimed)
+    if plan is not None:
+        links += _write_mechanism(project, plan, links_of)
+
+    # Prepare .assy file data.
     assembly_data = {
-        "name": top_data["name"].replace("\\", "/"),
+        "name": root["name"].replace("\\", "/"),
         "description": config.get("desc", ""),
-        "links": top_data["links"] if top_data["type"] == "assembly" else [top_data],
+        "links": links,
     }
 
     # Save assembly data to YAML format
-    yaml = YAML()
-    yaml.indent(mapping=2, sequence=4, offset=2)
     with open(assy_file_path, "w", encoding="utf-8") as file:
         yaml.dump(assembly_data, file)
 

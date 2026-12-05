@@ -1,0 +1,18 @@
+name: motorcycle_shock_absorber
+description: ''
+links:
+  - assembly: ShockAbsorber/links/damper_body
+    name: damper_body
+    location: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+  - assembly: ShockAbsorber/links/piston_rod_cartridge
+    name: piston_rod_cartridge
+    connect:
+      name: damper_body
+      to: ShockAbsorber/pair-socket
+      toInstance: damper_stroke
+      with: ShockAbsorber/pair-plug
+      withInstance: damper_stroke
+      joint: damper_stroke
+      motion:
+        type: prismatic
+        limits: {lower: 0.0, upper: 30.0}

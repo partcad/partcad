@@ -575,6 +575,48 @@ The same holds for a glTF file (see :ref:`assembly-gltf`): ``pc import assembly
 scene.glb`` writes a ``.glb`` per mesh, each an ordinary ``gltf`` part, and an
 ``.assy`` that places them.
 
+.. _assembly_step_kinematics:
+
+A STEP file that says how it moves
+----------------------------------
+
+AP242 can carry an assembly's **mechanism** besides its placements: the
+kinematics of ISO 10303-105, which group the components into *links*, each one
+rigid body, and join two links in each *pair*, which is a frame on either link
+and the motion between the two frames. ``pc import assembly`` reads it, and a
+file that states one is imported as that mechanism rather than as solids placed
+by coordinates:
+
+* every link becomes an assembly of its own, ``<file>/links/<link>.assy``,
+  holding its parts where the file draws them, and the top-level ``.assy``
+  places the links;
+* the mechanism's base link is placed at the origin, and every other link is
+  *connected* (see :ref:`joints`) to the link nearer the base by the pair
+  between them: that link implements the interface ``<file>/pair-socket`` at
+  the pair's frame on it, the moving one implements ``<file>/pair-plug``, and
+  the connection's ``motion:`` is the pair's kind, its axis when that is not
+  Z, and the range of a ``..._PAIR_WITH_RANGE``;
+* where the file draws a pair is where its joint starts (``toParams``), so
+  every link still comes in where the file draws it; a pair whose two frames
+  disagree with that, or with the ``MECHANISM_STATE_REPRESENTATION``, is
+  reported;
+* the parts no link holds are placed where the file draws them.
+
+Revolute, prismatic, cylindrical, screw, spherical, planar, universal,
+unconstrained and rigid pairs are read, whether a pair is a simple record or a
+complex one, and lengths and angles in whatever units the file's contexts
+declare. The pair's six freedom flags decide which freedoms it keeps; a file
+that leaves them unset gets the ones Part 105's text gives its kind. What has no
+counterpart is left out, and the import says so of each: a pair that closes a
+loop (PartCAD places each link once, against one already placed), a higher pair
+-- a cam, a gear, a rolling contact -- and the range of a pair with more than one
+freedom.
+
+The reading is in ``wrappers/step_kinematics.py`` and the mapping in
+``actions/assembly/import_mechanism.py``. A ``type: step`` assembly does not
+read the mechanism; only the import does. ``examples/feature_import`` imports
+one, a shock absorber whose cartridge slides 0 to 30 mm along the damper's axis.
+
 .. _assembly-gltf:
 
 glTF

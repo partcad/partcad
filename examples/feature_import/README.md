@@ -1,6 +1,6 @@
 # //pub/examples/partcad/feature_import
 
-PartCAD example project that takes one imported STEP assembly from a record of a file to something that can be built, in three stages - and defines a part from an STL file.
+PartCAD example project that takes one imported STEP assembly from a record of a file to something that can be built, in three stages, imports a second one whose joints the STEP file states - and defines a part from an STL file.
 
 ## One STEP file, three stages
 
@@ -103,6 +103,52 @@ steps, their order, the two items each joins and the direction they come
 apart all come from `connect:`. The result is checked in as
 [`AeroAssembly_connected.pdf`](./AeroAssembly_assy_example/AeroAssembly_connected.pdf).
 
+## A STEP file that says how it moves
+
+`ShockAbsorber.step` is an AP242 assembly of eleven solids, and of one
+thing AP214 has no words for: the mechanism they make, in AP242's
+kinematics (ISO 10303-105). It groups the solids into **links** - the
+damper body with the spring, which is the ground, and the piston-rod
+cartridge - and states one **pair** between them, `damper_stroke`: a
+prismatic pair whose frame on each link is the top of the gland cap, free
+along Z from 0 to 30 mm.
+
+`pc import assembly` reads that and says it in PartCAD's terms:
+
+| AP242 | PartCAD |
+|---|---|
+| a `KINEMATIC_LINK` and the occurrences it is made of | an assembly per link, `ShockAbsorber/links/<link>.assy`, holding its parts where the file draws them |
+| the mechanism's base link | the link placed first, at the origin |
+| a pair's frame on each of its links | the `pair-socket` the link nearer the ground implements there, and the `pair-plug` the other one does |
+| the pair's kind and the freedoms it keeps | the connection's `motion:` - its `type:`, and its `axis:` when that is not Z |
+| a `..._PAIR_WITH_RANGE`'s range | `motion.limits` |
+| where the file draws the pair, held to its `MECHANISM_STATE_REPRESENTATION` | where the joint starts, `toParams` |
+
+So `motorcycle_shock_absorber.assy` gives the cartridge no `location:`.
+It is connected to the body by the joint the file names, and
+`pc info -a ShockAbsorber/motorcycle_shock_absorber` reports
+`damper_stroke` as a prismatic joint free along Z, 0 to 30 mm, starting at
+0 - which is what a scene or a simulation that moves joints moves.
+
+Revolute, prismatic, cylindrical, screw, spherical, planar, universal,
+unconstrained and rigid pairs are read. A pair that closes a loop, a
+higher pair (a cam, a gear, a rolling contact) and the range of a pair
+with more than one freedom are not, and the import says so of each one it
+leaves out. Every link is still placed where the file draws it.
+
+**Where the file came from.**
+[text-to-cad](https://github.com/earthtojake/text-to-cad) describes every
+mechanism it builds in Part 105's terms and exports it to URDF and MJCF,
+but none of the files it publishes is AP242 with kinematics in it: it
+keeps a mechanism in a document format of its own and writes STEP with
+placements only, because OpenCASCADE reads AP242 kinematics and does not
+write them. So `ShockAbsorber.py` writes what that export would be, for
+text-to-cad's motorcycle shock absorber: the assembly through
+OpenCASCADE, then the mechanism as the Part 105 records that state it.
+Its docstring says what it changed from the original and why. Mostly that
+is that text-to-cad's solids overlap wherever they meet, so its rod ran
+through a solid tube it could not slide in. Here no two share any volume.
+
 
 ## Usage
 ```shell
@@ -119,6 +165,10 @@ pc render -t svg --with-all AeroAssembly_assy_example/AeroFrame_Plate
 
 # the assembly instructions, which only stage 3 has
 pc render -t pdf -a AeroAssembly_assy_example/AeroAssembly_connected
+
+# a mechanism imported from AP242: its joint, and the two links it joins
+pc info -a ShockAbsorber/motorcycle_shock_absorber
+pc ide view -a ShockAbsorber/motorcycle_shock_absorber
 
 # the billet a part is cut out of, and the part beside it
 pc ide view AeroAssembly_assy_example/AeroFrame_Plate_stock

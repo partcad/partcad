@@ -1,0 +1,390 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""A mechanism read from a STEP file, as PartCAD's joints: 'actions/assembly/import_mechanism.py'.
+
+The mapping is held to one thing above all: put through PartCAD's own
+connection solver, every link comes out **where the file draws it**, whichever
+way round a pair is stated, about whichever axis, at whatever value it is drawn
+at. So most of these tests write what 'plan()' returns into a package, build the
+assembly's connections - which reads the ASSY files and not any geometry, so
+the links hold nothing - and compare. They plan at nine decimals: at the five an
+import writes, a pair frame 10 mm off the axis it turns about comes back a few
+hundred-thousandths of a millimetre off, which is the import's own rounding.
+
+'test_the_example_imports_as_its_mechanism' then imports the example's STEP
+file through the whole of 'pc import assembly'.
+"""
+
+import asyncio
+import math
+from pathlib import Path
+
+import pytest
+import yaml
+
+from partcad.actions.assembly import import_assy_action
+from partcad.actions.assembly.import_mechanism import plan
+from partcad.context import Context
+from partcad.geom import Location
+
+EXAMPLES_DIR = Path(__file__).resolve().parents[3] / "examples" / "feature_import"
+
+# Enough decimals that what the solver gets back is what was drawn (see above).
+PRECISION = 9
+
+IDENTITY = [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+# A pair frame that is not the assembly's: off the origin, its Z along -Y.
+TILTED = [[10.0, 0.0, 0.0], [1.0, 0.0, 0.0], 90.0]
+
+
+def part(name, occurrence):
+    return {"type": "part", "name": name, "part_file": "%s.step" % name, "location": IDENTITY, "occurrence": occurrence}
+
+
+def tree(*children):
+    return {"type": "assembly", "name": "robot", "links": list(children)}
+
+
+def link(name, occurrence, frame=IDENTITY):
+    return {"name": name, "occurrences": [occurrence], "root": False, "frame": frame}
+
+
+def pair(name, link1, link2, kind, frame1, frame2, axis=(0.0, 0.0, 1.0), limits=None, pitch=None, value=None):
+    return {
+        "name": name,
+        "entity": "TEST",
+        "link1": link1,
+        "link2": link2,
+        "frame1": frame1,
+        "frame2": frame2,
+        "kind": kind,
+        "axis": None if axis is None else list(axis),
+        "limits": limits,
+        "pitch": pitch,
+        "value": value,
+        "notes": [],
+    }
+
+
+def mechanism(links, pairs, base="base"):
+    return {"name": "robot", "base": base, "warnings": [], "links": links, "pairs": pairs}
+
+
+def moved(frame, *motions):
+    """'frame', then each motion in turn: a packed location."""
+    location = Location(frame)
+    for motion in motions:
+        location = location * Location(motion)
+    return [list(v) if isinstance(v, (list, tuple)) else v for v in location.as_packed()]
+
+
+def turn(degrees, axis=(0.0, 0.0, 1.0)):
+    return [[0.0, 0.0, 0.0], list(axis), degrees]
+
+
+def move(x, y, z):
+    return [[x, y, z], [0.0, 0.0, 1.0], 0.0]
+
+
+def placed(tmp_path, result):
+    """Where PartCAD's connection solver puts each link of the planned assembly, and its joints."""
+    config = {"interfaces": result.interfaces, "assemblies": {}}
+    for obj, _ in result.links:
+        path = tmp_path / ("%s.assy" % obj)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(yaml.safe_dump({"links": []}))
+        declaration = {"type": "assy"}
+        if obj in result.implements:
+            declaration["implements"] = result.implements[obj]
+        config["assemblies"][obj] = declaration
+    (tmp_path / "robot").mkdir(exist_ok=True)
+    (tmp_path / "robot" / "robot.assy").write_text(yaml.safe_dump({"links": result.nodes}))
+    config["assemblies"]["robot/robot"] = {"type": "assy"}
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(config))
+
+    assembly = Context(str(tmp_path)).get_assembly("robot/robot")
+    asyncio.run(assembly.do_instantiate())
+    locations = {child.name: child.location for child in assembly.children}
+    joints = {joint.name: joint.info(prefix) for prefix, joint in assembly.joints()}
+    return locations, joints
+
+
+def assert_same(one, other, tolerance=1e-6):
+    """Two locations, within 'tolerance' millimetres and degrees of each other."""
+    translation, _, angle = (Location(other).inverse() * Location(one)).as_packed()
+    assert math.dist(translation, (0.0, 0.0, 0.0)) < tolerance, (one, other)
+    assert min(abs(angle) % 360.0, 360.0 - abs(angle) % 360.0) < tolerance, (one, other)
+
+
+def assert_as_drawn(location, tolerance=1e-6):
+    assert_same(location, IDENTITY, tolerance)
+
+
+def two_links(kind, frame1, frame2, reverse=False, **attributes):
+    """'base' and 'arm' joined by one pair, the base the ground; stated arm-first when 'reverse'."""
+    ends = ("arm", "base") if reverse else ("base", "arm")
+    return tree(part("base", 10), part("arm", 11)), mechanism(
+        [link("base", 10), link("arm", 11)], [pair("hinge", *ends, kind, frame1, frame2, **attributes)]
+    )
+
+
+def connection(result, name="arm"):
+    return next(node for node in result.nodes if node["name"] == name)["connect"]
+
+
+def test_a_link_is_an_assembly_and_a_pair_a_connection_between_two(tmp_path):
+    root, stated = two_links("revolute", TILTED, TILTED, limits=[-45.0, 60.0])
+    result = plan(root, stated, "robot", precision=PRECISION)
+    assert [obj for obj, _ in result.links] == ["robot/links/base", "robot/links/arm"]
+    assert [child["name"] for child in result.links[1][1]["links"]] == ["arm"]
+    assert result.unclaimed is None
+    assert result.nodes[0] == {"assembly": "robot/links/base", "name": "base", "location": IDENTITY}
+    assert connection(result) == {
+        "name": "base",
+        "to": "robot/pair-socket",
+        "toInstance": "hinge",
+        "with": "robot/pair-plug",
+        "withInstance": "hinge",
+        "joint": "hinge",
+        "motion": {"type": "revolute", "limits": {"lower": -45.0, "upper": 60.0}},
+    }
+    assert result.implements == {
+        "robot/links/base": {"robot/pair-socket": {"hinge": TILTED}},
+        "robot/links/arm": {"robot/pair-plug": {"hinge": TILTED}},
+    }
+    assert result.warnings == []
+
+    locations, joints = placed(tmp_path, result)
+    assert_as_drawn(locations["arm"])
+    assert joints["hinge"]["type"] == "revolute"
+    assert (joints["hinge"]["parent"], joints["hinge"]["child"]) == ("base", "arm")
+
+
+def test_a_joint_drawn_off_its_zero_starts_where_it_is_drawn(tmp_path):
+    root, stated = two_links("revolute", TILTED, moved(TILTED, turn(30.0)), limits=[-45.0, 60.0])
+    result = plan(root, stated, "robot", precision=PRECISION)
+    assert connection(result)["toParams"] == {"turnZ": 30.0}
+    assert result.warnings == []
+    locations, joints = placed(tmp_path, result)
+    assert_as_drawn(locations["arm"])
+    assert joints["hinge"]["free"][0]["value"] == pytest.approx(30.0)
+
+
+def test_a_pair_stated_from_the_moving_link_is_turned_round(tmp_path):
+    # The arm's frame first: as stated, the base is at +30 from the arm, so the
+    # arm is at -30 from the base, and the range turns round with it.
+    root, stated = two_links("revolute", TILTED, moved(TILTED, turn(30.0)), reverse=True, limits=[-45.0, 60.0])
+    result = plan(root, stated, "robot", precision=PRECISION)
+    assert connection(result)["toParams"] == {"turnZ": -30.0}
+    assert connection(result)["motion"]["limits"] == {"lower": -60.0, "upper": 45.0}
+    # As written, at nine decimals.
+    assert_same(result.implements["robot/links/base"]["robot/pair-socket"]["hinge"], moved(TILTED, turn(30.0)), 1e-5)
+    locations, _ = placed(tmp_path, result)
+    assert_as_drawn(locations["arm"])
+
+
+def test_a_joint_about_another_axis_says_which(tmp_path):
+    root, stated = two_links(
+        "prismatic", TILTED, moved(TILTED, move(5.0, 0.0, 0.0)), axis=(1.0, 0.0, 0.0), limits=[0.0, 20.0]
+    )
+    result = plan(root, stated, "robot", precision=PRECISION)
+    assert connection(result)["motion"] == {
+        "type": "prismatic",
+        "axis": [1.0, 0.0, 0.0],
+        "limits": {"lower": 0.0, "upper": 20.0},
+    }
+    assert connection(result)["toParams"] == {"moveX": 5.0}
+    locations, joints = placed(tmp_path, result)
+    assert_as_drawn(locations["arm"])
+    assert joints["hinge"]["free"][0]["axis"] == pytest.approx([1.0, 0.0, 0.0])
+
+
+def test_a_screw_advances_by_its_pitch(tmp_path):
+    # A quarter turn of a 2 mm thread is half a millimetre along it.
+    root, stated = two_links("screw", TILTED, moved(TILTED, turn(90.0), move(0.0, 0.0, 0.5)), pitch=2.0)
+    result = plan(root, stated, "robot", precision=PRECISION)
+    assert connection(result)["how"] == {"threadStep": 2.0}
+    # Both, although the move follows the turn: PartCAD places a coupled step
+    # at the value it is given and keeps the coupling from there.
+    assert connection(result)["toParams"] == {"turnZ": 90.0, "moveZ": 0.5}
+    assert result.warnings == []
+    locations, _ = placed(tmp_path, result)
+    assert_as_drawn(locations["arm"])
+
+
+def test_a_universal_joint_stated_the_other_way_round_turns_about_x_first(tmp_path):
+    root, stated = two_links("universal", TILTED, TILTED, reverse=True)
+    result = plan(root, stated, "robot", precision=PRECISION)
+    assert connection(result)["motion"] == {"type": "universal"}
+    locations, joints = placed(tmp_path, result)
+    assert_as_drawn(locations["arm"])
+    assert joints["hinge"]["type"] == "universal"
+
+
+@pytest.mark.parametrize("kind", ["ball", "planar", "cylindrical", "floating"])
+def test_every_kind_comes_in_where_it_is_drawn(tmp_path, kind):
+    root, stated = two_links(kind, TILTED, TILTED, axis=None if kind in ("ball", "floating") else (0.0, 0.0, 1.0))
+    result = plan(root, stated, "robot", precision=PRECISION)
+    assert connection(result)["motion"]["type"] == kind
+    locations, _ = placed(tmp_path, result)
+    assert_as_drawn(locations["arm"])
+
+
+def test_frames_in_the_coordinates_of_a_placed_occurrence(tmp_path):
+    # The arm's pair frame is stated in the coordinates of the occurrence the
+    # arm is: 50 mm up and a quarter turn round from the assembly's.
+    placement = [[0.0, 0.0, 50.0], [0.0, 0.0, 1.0], 90.0]
+    local = moved(Location(placement).inverse().as_packed(), TILTED)
+    root, stated = two_links("revolute", TILTED, local)
+    stated["links"][1]["frame"] = placement
+    result = plan(root, stated, "robot", precision=PRECISION)
+    assert result.warnings == []
+    assert "toParams" not in connection(result)
+    locations, _ = placed(tmp_path, result)
+    assert_as_drawn(locations["arm"])
+
+
+def test_a_rigid_pair_welds_and_says_when_its_frames_disagree():
+    root, stated = two_links("fixed", TILTED, moved(TILTED, move(0.0, 1.0, 0.0)), axis=None)
+    result = plan(root, stated, "robot", precision=PRECISION)
+    assert "joint" not in connection(result) and "motion" not in connection(result)
+    assert result.warnings == [
+        "The file draws the two frames of the pair 'hinge' 1 mm and 0 degrees from where a fixed pair can put "
+        "them: the link is placed as drawn, and moves from there"
+    ]
+
+
+def test_a_pose_outside_the_range_or_off_the_state_is_reported():
+    root, stated = two_links("revolute", TILTED, moved(TILTED, turn(30.0)), limits=[0.0, 10.0], value={"turnZ": 5.0})
+    result = plan(root, stated, "robot", precision=PRECISION)
+    assert result.warnings == [
+        "The file draws the pair 'hinge' at 30, outside its own range [0, 10]",
+        "The file's state puts the pair 'hinge' at turnZ = 5, and draws it at 30; it is placed as drawn",
+    ]
+
+
+def test_a_loop_is_closed_by_no_connection():
+    root = tree(part("base", 10), part("arm", 11), part("hand", 12))
+    stated = mechanism(
+        [link("base", 10), link("arm", 11), link("hand", 12)],
+        [
+            pair("shoulder", "base", "arm", "revolute", TILTED, TILTED),
+            pair("wrist", "arm", "hand", "revolute", TILTED, TILTED),
+            pair("brace", "hand", "base", "revolute", TILTED, TILTED),
+        ],
+    )
+    result = plan(root, stated, "robot", precision=PRECISION)
+    assert [node.get("connect", {}).get("joint") for node in result.nodes] == [None, "shoulder", "brace"]
+    assert result.warnings == [
+        "The pair 'wrist' closes a loop: PartCAD places each link once, against one already placed, so it is left out"
+    ]
+
+
+def test_what_no_link_holds_stays_where_it_is_and_names_do_not_collide():
+    root = tree(part("base", 10), part("arm", 11), part("arm", 13), part("bolt", 14))
+    stated = mechanism(
+        [link("base", 10), link("arm", 11), link("ghost", 99)],
+        [pair("hinge", "base", "arm", "revolute", TILTED, TILTED)],
+    )
+    result = plan(root, stated, "robot", precision=PRECISION)
+    assert [child["occurrence"] for child in result.unclaimed["links"]] == [13, 14]
+    assert [node["name"] for node in result.nodes] == ["base", "arm_2"]
+    assert connection(result, "arm_2")["name"] == "base"
+    assert result.warnings == ["The link 'ghost' holds no part of the assembly, and is left out"]
+
+
+def test_a_mechanism_of_no_pair_is_nothing_to_make():
+    result = plan(tree(part("base", 10)), mechanism([link("base", 10)], []), "robot")
+    assert result.links == [] and result.nodes == []
+
+
+# -- the whole of 'pc import assembly' -----------------------------------------
+
+
+@pytest.fixture
+def project(tmp_path):
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump({"parts": {}}))
+    return Context(str(tmp_path)).get_project(""), tmp_path
+
+
+def test_the_example_imports_as_its_mechanism(project):
+    """examples/feature_import/ShockAbsorber.step: what the import writes is what the example holds."""
+    project, root = project
+    name = import_assy_action(project, "step", str(EXAMPLES_DIR / "ShockAbsorber.step"), {})
+    assert name == "motorcycle_shock_absorber"
+
+    for written in ("motorcycle_shock_absorber.assy", "links/damper_body.assy", "links/piston_rod_cartridge.assy"):
+        assert yaml.safe_load((root / "ShockAbsorber" / written).read_text()) == yaml.safe_load(
+            (EXAMPLES_DIR / "ShockAbsorber" / written).read_text()
+        ), written
+
+    config = yaml.safe_load((root / "partcad.yaml").read_text())
+    example = yaml.safe_load((EXAMPLES_DIR / "partcad.yaml").read_text())
+    for kind in ("interfaces", "assemblies"):
+        for key, value in config[kind].items():
+            if key != "ShockAbsorber/motorcycle_shock_absorber":
+                assert value == example[kind][key], key
+
+    assembly = Context(str(root)).get_assembly("ShockAbsorber/motorcycle_shock_absorber")
+    asyncio.run(assembly.do_instantiate())
+    for child in assembly.children:
+        assert_as_drawn(child.location)
+    joints = {joint.name: joint.info(prefix) for prefix, joint in assembly.joints()}
+    assert joints["damper_stroke"]["type"] == "prismatic"
+    assert joints["damper_stroke"]["free"][0]["range"] == "0 to 30 mm"
+
+
+# -- the wrapper's descent into a placed sub-assembly ---------------------------
+
+
+def test_a_sub_assembly_is_read_where_its_occurrence_places_it(tmp_path):
+    """A mechanism's link may be an occurrence at any depth, so its sub-assembly is read rather than split.
+
+    Each of its components comes out in the file's coordinates: placed by its
+    own occurrence, and that by the sub-assembly's, here a quarter turn about Z
+    and 100 mm along X.
+    """
+    import os
+    import sys
+
+    import build123d as bd
+
+    import partcad as pc
+
+    sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
+    import step_kinematics
+    import wrapper_import_assy
+
+    pin = bd.Box(2, 2, 2)
+    pin.label = "pin"
+    pin.location = bd.Location((10, 0, 0))
+    arm = bd.Compound(children=[pin], label="arm")
+    arm.location = bd.Location((100, 0, 0), (0, 0, 1), 90)
+    base = bd.Box(4, 4, 4)
+    base.label = "base"
+    path = tmp_path / "nested.step"
+    bd.export_step(bd.Compound(children=[base, arm], label="robot"), str(path))
+
+    with step_kinematics.tagged(str(path)) as tagged:
+        (root,) = [node for node in wrapper_import_assy.parse_step_tree(tagged, descend=True) if node is not None]
+
+    def find(node, name):
+        if node["name"] == name:
+            return node
+        for child in node.get("children", []):
+            found = find(child, name)
+            if found is not None:
+                return found
+        return None
+
+    arm_node, pin_node = find(root, "arm"), find(root, "pin")
+    assert arm_node["type"] == "assembly" and arm_node["occurrence"] is not None
+    assert pin_node["type"] == "part" and pin_node["occurrence"] is not None
+    center = bd.Shape(pin_node["shape"]).bounding_box().center()
+    assert (center.X, center.Y, center.Z) == pytest.approx((100.0, 10.0, 0.0), abs=1e-6)
+    # The node's placement is the shape's: its own origin, where the file puts it.
+    origin = pin_node["trsf"].TranslationPart()
+    assert (origin.X(), origin.Y(), origin.Z()) == pytest.approx((100.0, 10.0, 0.0), abs=1e-6)
