@@ -272,6 +272,80 @@ def section_for(shape):
     )
 
 
+def _off_the_solid(cmf_set):
+    """'cmf_set' without the material it names, which is its solid's to say, and still lit as the file says.
+
+    A material is a solid's, so faces that disagree on one name none; but the
+    index and the transmission are what the file says of the faces' own
+    material, and stay with them where their solid says no material of its own.
+    """
+    import cmf_section
+
+    kept = cmf_set.without(("material",))
+    values = {name: getattr(kept, name) for name in kept.__slots__}
+    values.update(ior=cmf_set.ior, transmission=cmf_set.transmission)
+    return cmf_section.CmfSet(**values)
+
+
+def note_bodies(colored, set_of):
+    """Note each mesh body's faces in the CMF set of the material they are drawn in.
+
+    'colored' is '(body, materials)' pairs: a 'mesh_brep.Body', and the
+    material of each of its faces, in the order of 'body.faces', as a numpy
+    array of numbers, negative for none. 'set_of(number)' is the CMF set of
+    material 'number', or None where it states nothing; it is asked once a
+    material. What the glTF and the OBJ readers both do with what they read.
+
+    A body all of whose faces are in one set is noted in it. Otherwise the
+    commonest set is the body's, as a part PartCAD made states it, and the
+    other faces say their own; and where some faces are in no set, they must
+    not take on the body's, so each set is said of its own faces only. A CMF
+    material is a solid's, not a face's, so what the faces' sets say of one is
+    said of the solid they bound, when they agree on it.
+    """
+    import cmf_section
+    import numpy as np
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS_Compound
+
+    sets = {}
+    builder = BRep_Builder()
+    for body, of_faces in colored:
+        present = []
+        for material_index in np.unique(of_faces).tolist():
+            if material_index < 0:
+                continue
+            if material_index not in sets:
+                sets[material_index] = set_of(material_index)
+            if sets[material_index] is not None:
+                present.append(material_index)
+        if len(present) == 1 and np.all(of_faces == present[0]):
+            _note(body.shape, sets[present[0]], 0)
+            continue
+        solid_materials = {sets[material_index].material for material_index in present}
+        agreed = solid_materials.pop() if len(solid_materials) == 1 else None
+        if present and set(np.unique(of_faces).tolist()) <= set(present):
+            # Every face is in a set: the commonest is the body's, as a part
+            # PartCAD made states it, and the other faces say their own.
+            counts = {material_index: int(np.sum(of_faces == material_index)) for material_index in present}
+            commonest = max(present, key=lambda material_index: (counts[material_index], -material_index))
+            said = sets[commonest]
+            _note(body.shape, said if agreed is not None else _off_the_solid(said), 0)
+            others = [material_index for material_index in present if material_index != commonest]
+        else:
+            # Some faces are in no set, and must not take on the body's.
+            others = present
+            if agreed is not None:
+                material = cmf_section.CmfSet(material=agreed, origin=sets[present[0]].origin)
+                _note(body.shape, material, 0)
+        for material_index in others:
+            faces = TopoDS_Compound()
+            builder.MakeCompound(faces)
+            for face_index in np.nonzero(of_faces == material_index)[0]:
+                builder.Add(faces, body.faces[face_index])
+            _note(faces, _off_the_solid(sets[material_index]), 0)
+
+
 def read_mesh(path, convention="3mf"):
     """'(shape, section)' of the mesh file at 'path' (3MF, STL), with each object in the colour it states.
 
