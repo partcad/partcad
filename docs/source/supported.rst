@@ -88,8 +88,8 @@ own:
 
 - `SolidCraft`_ designs (``.solidcraft``), Rhino (``.3dm``) and IGES, from the SolidCraft plugin package
   (`partcad-solidcraft`_), which downloads SolidCraft on first use or runs in its own container image
-- `µcad`_ source files (``.mu``), from the µcad plugin package, incubated in PartCAD's repository for now
-  (`partcad-mucad`_), which runs µcad's own ``mucad`` command line tool, installed with ``cargo``
+- `µcad`_ source files (``.mu``), from the µcad plugin package (`partcad-mucad`_), which downloads the build of
+  µcad's command line tool it publishes on first use
 
 ==================================
 Part and interface blueprints (2D)
@@ -291,6 +291,6 @@ Output types a package implements itself, for both ``render:`` and ``export:``. 
 .. _SolidCraft: https://github.com/tangency-labs/solidcraft
 .. _partcad-solidcraft: https://github.com/partcad/partcad-solidcraft
 .. _µcad: https://mucad.org
-.. _partcad-mucad: https://github.com/partcad/partcad/tree/devel/incubator/partcad-mucad
+.. _partcad-mucad: https://github.com/partcad/partcad-mucad
 .. _partcad-sim-gazebo: https://github.com/partcad/partcad-sim-gazebo
 .. _partcad-sim-mujoco: https://github.com/partcad/partcad-sim-mujoco

@@ -213,9 +213,7 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. One package is here today, `partcad-mucad`: a part type for [µcad](https://mucad.org) source files,
-  compiled by a `mucad` it finds on the machine or builds with cargo (µcad publishes none), whose own tests run
-  by hand with `cd incubator/partcad-mucad && ../../.venv/bin/python -m pytest`. DigiKey, Octopart, McMaster-Carr and Mouser -- each a store provider and
+  whole. No package is here today: DigiKey, Octopart, McMaster-Carr and Mouser -- each a store provider and
   a catalogue (a repository plugin) from one API -- have moved out to `partcad/partcad-svc-commerce-*`. All
   four share a toolkit (`_shared/distributor.py`, which builds on `plugin_models`): `_shared/` is the copy to
   edit, and `_shared/copy.sh` copies it into checkouts of their repositories, each held to it by a digest. The README has the evaluation of the eleven distributors considered. Google Earth,
