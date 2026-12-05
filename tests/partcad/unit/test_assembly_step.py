@@ -15,8 +15,9 @@ not something a unit test can rely on having, so most of these stub the one
 method that runs it and hand back the tree the reader really returns for
 'examples/feature_import/AeroAssembly.step' - the same tree
 'examples/feature_import/AeroAssembly_assy_example/AeroAssembly.assy' records.
-The one test that reads a real STEP file end to end is marked 'slow' and skips
-itself when there is no sandbox to read it with.
+The tests that read a real STEP file end to end are marked 'slow' and skip
+themselves when there is no sandbox to read it with -- asked before reading,
+so that nothing the reader does wrong is taken for a missing sandbox.
 """
 
 import asyncio
@@ -32,6 +33,7 @@ from pathlib import Path
 import pytest
 
 import partcad as pc
+from partcad import sandbox_versions
 from partcad.assembly_factory_step import AssemblyFactoryStep
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
@@ -304,6 +306,23 @@ def test_step_assembly_from_url(tmp_path, monkeypatch, stub_reader):
     assert ctx.get_project("").get_part("AeroAssembly/AeroFrame_Plate") is not None
 
 
+def _sandbox_or_skip(ctx):
+    """Skip unless the sandbox the STEP reader runs in can be had and reads STEP: that is the machine's to lack.
+
+    Asked before the file is read, rather than by catching whatever reading it
+    raises, so that a failure of the reader, of the layout or of anything built
+    from them fails the test instead of skipping it.
+    """
+    try:
+        runtime = ctx.get_python_runtime(version=sandbox_versions.DEFAULT_PYTHON_VERSION)
+        asyncio.run(runtime.ensure_async(sandbox_versions.OCP))
+        exitcode, _, errors = asyncio.run(runtime.run_async(["-c", "import OCP"]))
+    except Exception as e:
+        pytest.skip("Sandbox unavailable for the STEP assembly reader: %s" % e)
+    if exitcode != 0:
+        pytest.skip("The sandbox for the STEP assembly reader has no OCCT: %s" % (errors or exitcode))
+
+
 @pytest.mark.slow
 def test_step_assembly_end_to_end(tmp_path):
     """A real STEP file, read by the real reader (needs the sandbox).
@@ -319,10 +338,8 @@ def test_step_assembly_end_to_end(tmp_path):
     ctx = pc.Context(str(pkg))
     aero = ctx._get_assembly(":AeroAssembly")
     assert aero is not None
-    try:
-        asyncio.run(aero.do_instantiate())
-    except Exception as e:
-        pytest.skip("Sandbox unavailable for the STEP assembly reader: %s" % e)
+    _sandbox_or_skip(ctx)
+    asyncio.run(aero.do_instantiate())
 
     assert names(aero) == [
         "AeroFrameAssembly",
@@ -500,12 +517,8 @@ def test_the_example_mechanism_is_the_same_urdf_used_or_imported(tmp_path):
     exporters read a joint the same way, through 'wrappers/kinematics.py').
     """
     ctx = pc.init(str(ROOT_DIR / "examples"))
-    # Only reading the file needs the sandbox: whatever goes wrong after it
-    # is a failure of what is under test.
-    try:
-        asyncio.run(ctx._get_assembly("%s:ArmMechanism" % ARM_PACKAGE).do_instantiate())
-    except Exception as e:
-        pytest.skip("Sandbox unavailable for the STEP assembly reader: %s" % e)
+    _sandbox_or_skip(ctx)
+    asyncio.run(ctx._get_assembly("%s:ArmMechanism" % ARM_PACKAGE).do_instantiate())
     used = _urdf(ctx, "ArmMechanism", str(tmp_path / "used"))
     imported = _urdf(ctx, "Arm/arm", str(tmp_path / "imported"))
 

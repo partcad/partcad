@@ -337,9 +337,9 @@ def decoded(argument):
         return value
 
     def wide(match):
-        hexes = match.group(1)
+        hexes = match.group("wide")
         try:
-            if match.group(0).startswith("\\X4\\"):
+            if match.group("width") == "4":
                 text = "".join(chr(int(hexes[i : i + 8], 16)) for i in range(0, len(hexes) - 7, 8))
             else:
                 # Sixteen bits each, read as UTF-16: a writer that puts a
@@ -354,9 +354,17 @@ def decoded(argument):
             # says more than dropping it, and is no reason to stop reading.
             return match.group(0)
 
-    value = re.sub(r"\\X[24]\\([0-9A-Fa-f]*)\\X0\\", wide, value)
-    value = re.sub(r"\\X\\([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), value)
-    return value.replace("\\\\", "\\")
+    def one(match):
+        if match.group("width") is not None:
+            return wide(match)
+        if match.group("byte") is not None:
+            return chr(int(match.group("byte"), 16))
+        return "\\"
+
+    # In one pass, from the left: what an escape stands for is text, and a
+    # backslash in it -- or one a doubled backslash stands for -- starts no
+    # escape of its own.
+    return re.sub(r"\\\\|\\X(?P<width>[24])\\(?P<wide>[0-9A-Fa-f]*)\\X0\\|\\X\\(?P<byte>[0-9A-Fa-f]{2})", one, value)
 
 
 def _reference(argument):

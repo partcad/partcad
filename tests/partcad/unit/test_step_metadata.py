@@ -468,3 +468,19 @@ def test_a_surrogate_on_its_own_is_kept_as_written(escape):
 def test_a_pair_of_surrogates_is_the_character_it_stands_for():
     """A writer that says a character past sixteen bits in '\\X2\\' says it as UTF-16 does."""
     assert step_metadata.decoded("'\\X2\\D83DDE00\\X0\\'") == "\U0001f600"
+
+
+@pytest.mark.parametrize(
+    "written, text",
+    [
+        # A wide escape standing for the text '\X\41' is that text, not 'A'.
+        ("'\\X2\\005C0058005C00340031\\X0\\'", "\\X\\41"),
+        # A doubled backslash is one, and starts no escape of its own.
+        ("'\\\\X\\41'", "\\X\\41"),
+        ("'\\\\X2\\00E9\\X0\\'", "\\X2\\00E9\\X0\\"),
+        ("'a\\X\\E9 \\X2\\00E9\\X0\\ \\\\'", "aé é \\"),
+    ],
+)
+def test_each_escape_is_decoded_once(written, text):
+    """What an escape stands for is text: a backslash it holds is not read as the start of another."""
+    assert step_metadata.decoded(written) == text

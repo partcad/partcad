@@ -1,3 +1,4 @@
+# Written by 'pc import assembly', which writes over it when the same file is imported again.
 name: upper_arm
 description: The link 'upper arm' of the mechanism 'arm'
 links:

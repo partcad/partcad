@@ -612,6 +612,11 @@ declaring each freedom as a parameter with its range, and the connection names
 them in ``dof:`` where their order is not the one the kind implies. A weld is a
 connection that keeps nothing free.
 
+Importing the same file again writes over what the last import wrote, and
+nothing else: a link's ``.assy`` starts with a comment saying the import wrote
+it, and one that does not, or that another declaration of the package also
+names, stops the import before anything is written.
+
 A ``type: step`` assembly builds the same layout every time it is used, with
 nothing written: its children are the links, each a sub-assembly at the origin,
 and each carries the joint that moves it. ``pc info`` lists the joints of

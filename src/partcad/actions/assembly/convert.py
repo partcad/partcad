@@ -471,6 +471,14 @@ def _keep_requirements(replaced, entry) -> None:
 
 
 def _apply_config(project: Project, sections: dict) -> None:
+    _refresh_config(project, _write_config(project, sections), sections)
+
+
+def _write_config(project: Project, sections: dict):
+    """Write 'sections' into 'partcad.yaml', in one replacement of the file, and return what it now holds.
+
+    Nothing of the file has changed if this raises; all of it has if it returns.
+    """
     yaml = _yaml()
     with open(project.config_path, encoding="utf-8") as f:
         config = yaml.load(f)
@@ -495,7 +503,11 @@ def _apply_config(project: Project, sections: dict) -> None:
     with open(tmp_path, "w", encoding="utf-8") as f:
         yaml.dump(config, f)
     os.replace(tmp_path, project.config_path)
+    return config
 
+
+def _refresh_config(project: Project, config, sections: dict) -> None:
+    """Keep the loaded package in step with the 'config' '_write_config' wrote."""
     # Keep the loaded package in step with what was just written, so a daemon
     # that goes on serving this context sees the converted object rather than
     # the one it had already built.

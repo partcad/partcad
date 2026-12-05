@@ -1,3 +1,4 @@
+# Written by 'pc import assembly', which writes over it when the same file is imported again.
 name: fixed
 description: The link 'fixed' of the mechanism 'arm'
 links:
