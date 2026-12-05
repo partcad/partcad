@@ -477,7 +477,8 @@ def _apply_config(project: Project, sections: dict) -> None:
 def _write_config(project: Project, sections: dict):
     """Write 'sections' into 'partcad.yaml', in one replacement of the file, and return what it now holds.
 
-    Nothing of the file has changed if this raises; all of it has if it returns.
+    An entry of None removes the declaration of that name. Nothing of the file
+    has changed if this raises; all of it has if it returns.
     """
     yaml = _yaml()
     with open(project.config_path, encoding="utf-8") as f:
@@ -493,6 +494,9 @@ def _write_config(project: Project, sections: dict):
             config[section] = CommentedMap()
             existing = config[section]
         for name, entry in entries.items():
+            if entry is None:
+                existing.pop(name, None)
+                continue
             _keep_requirements(existing.get(name), entry)
             existing[name] = entry
 
@@ -522,7 +526,9 @@ def _refresh_config(project: Project, config, sections: dict) -> None:
         kind = SECTION_KINDS[section]
         known = project._object_configs.get(kind)
         for name, entry in entries.items():
-            if known is not None:
+            if known is not None and entry is None:
+                known.pop(name, None)
+            elif known is not None:
                 known[name] = entry
             # Drop what was built from the old configuration; the next lookup
             # rebuilds it from the new one.

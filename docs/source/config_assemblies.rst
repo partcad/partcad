@@ -620,8 +620,12 @@ are read outside it, and copied in only once nothing is in the way. So does an
 interface of a name the import gives one, unless a link the last import wrote
 says the import declared it: each link's file records the interfaces the import
 had it implement, and one added to its declaration by hand is somebody else's.
-The parts and the assembly's own ``.assy`` are written over as every ``pc
-import assembly`` writes them.
+An interface the last import declared and this one does not -- the plug of a
+pair the file no longer bounds freedom by freedom -- is removed, unless another
+declaration of the package names it. The parts and the assembly's own ``.assy``
+are written over as every ``pc import assembly`` writes them; an import of a
+mechanism that fails before ``partcad.yaml`` declares its links puts back every
+file it wrote, the parts included, and ``partcad.yaml`` as it was.
 
 A ``type: step`` assembly builds the same layout every time it is used, with
 nothing written: its children are the links, each a sub-assembly at the origin,

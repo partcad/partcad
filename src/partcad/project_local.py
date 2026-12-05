@@ -62,6 +62,11 @@ class ProjectLocal(Project):
         # Kept for a revision of this package, which is read with the same ones
         # (see 'Context._load_revision').
         self.include_paths = list(include_paths or [])
+        # What 'partcad.yaml' is rendered with as 'package_name': where the
+        # package is loaded, which for the root is not the name it then takes
+        # (see 'ProjectConfiguration'). Kept so that whatever renders the file
+        # again renders what loading it did ('render_config').
+        self.render_name = name
         # 'partcad.yaml' as Jinja2 rendered it, before it was parsed: what the
         # Revisions tab compares two revisions of a package by, so that the text
         # it shows is the text PartCAD read rather than a second rendering of it.

@@ -20,6 +20,7 @@ file through the whole of 'pc import assembly'.
 
 import asyncio
 import math
+import os
 from pathlib import Path
 
 import pytest
@@ -422,6 +423,44 @@ def test_importing_a_changed_file_again_updates_what_it_declares(project):
     assert shoulder["connect"]["motion"]["limits"] == pytest.approx({"lower": -57.2957795131, "upper": 57.2957795131})
 
 
+def test_importing_a_changed_file_again_updates_the_ranges_of_a_pair_bounded_freedom_by_freedom(project):
+    """The shoulder made a cylindrical pair, bounded along and about its axis: its plug declares the two ranges as
+    parameters, and a file bounding them closer changes them."""
+    project, root = project
+    text = (EXAMPLES_DIR / "Arm.step").read_text(encoding="latin-1")
+    revolute = "REVOLUTE_PAIR_WITH_RANGE('shoulder',*,'',#279,#286,#296,*,*,*,*,*,*,-1.5,1.5);"
+    assert text.count(revolute) == 1
+
+    def cylindrical(move, turn):
+        result = text.replace(
+            revolute,
+            "CYLINDRICAL_PAIR_WITH_RANGE('shoulder',*,'',#279,#286,#296,*,*,*,*,*,*,-%s,%s,-%s,%s);"
+            % (move, move, turn, turn),
+        )
+        for value in ("0.5", "0."):
+            pair_value = "REVOLUTE_PAIR_VALUE('shoulder',#298,%s);" % value
+            assert result.count(pair_value) == 1
+            result = result.replace(pair_value, "CYLINDRICAL_PAIR_VALUE('shoulder',#298,0.,%s);" % value)
+        return result
+
+    source = root / "elsewhere" / "Arm.step"
+    source.parent.mkdir()
+    ranges = {}
+    for move, turn in (("2.", "1.5"), ("1.", "1.")):
+        source.write_text(cylindrical(move, turn), encoding="latin-1")
+        project = Context(str(root)).get_project("")
+        assert import_assy_action(project, "step", str(source), {}) == "arm"
+        written = yaml.safe_load((root / "partcad.yaml").read_text())["interfaces"]["Arm/pairs/shoulder"]
+        assert written["parameters"] == project.config_obj["interfaces"]["Arm/pairs/shoulder"]["parameters"]
+        ranges[move, turn] = {
+            name: [value["min"], value["max"]] for name, value in sorted(written["parameters"].items())
+        }
+    assert ranges == {
+        ("2.", "1.5"): {"moveZ": [-2.0, 2.0], "turnZ": pytest.approx([-math.degrees(1.5), math.degrees(1.5)])},
+        ("1.", "1."): {"moveZ": [-1.0, 1.0], "turnZ": pytest.approx([-math.degrees(1.0), math.degrees(1.0)])},
+    }
+
+
 def test_an_interface_added_to_a_link_the_import_wrote_is_not_its(project):
     """A link's file records the interfaces the import declared it implementing: one added in 'partcad.yaml' since,
     with the ports and the socket the import gives it, is somebody else's."""
@@ -601,6 +640,53 @@ def test_a_link_file_a_template_spells_is_not_written_over(project):
     assert ground.read_text() == written
 
 
+def test_a_root_package_is_read_as_loading_renders_it(tmp_path):
+    """The root says 'name: //demo', and a template asks which name it is loaded under: the file it names is the one
+    loading it names, rendered under the name it is loaded under rather than the one it then takes."""
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //demo\n"
+        "parts: {}\n"
+        "software:\n"
+        "  fixture:\n"
+        "    path: \"{{ 'fixture.bin' if package_name == '//' else 'Arm/links/ground.assy' }}\"\n"
+    )
+    project = Context(str(tmp_path)).get_project("")
+    assert project.config_obj["software"]["fixture"]["path"] == "fixture.bin"
+    assert import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}) == "arm"
+
+
+@pytest.mark.parametrize(
+    "recorded, named_elsewhere, removed",
+    [(True, False, True), (False, False, False), (True, True, False)],
+    ids=["the last import declared it", "declared by hand", "another declaration names it"],
+)
+def test_an_interface_the_last_import_declared_and_this_one_does_not_is_removed(
+    project, recorded, named_elsewhere, removed
+):
+    """A plug of a pair's own, as an import of the file leaves it when the file bounds the pair freedom by freedom;
+    imported again once it does not: removed if the last import declared it and nothing else names it."""
+    project, root = project
+    import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+    config = yaml.safe_load((root / "partcad.yaml").read_text())
+    config["interfaces"]["Arm/pairs/old"] = {"ports": {"frame": None}}
+    config["assemblies"]["Arm/links/upper_arm"]["implements"]["Arm/pairs/old"] = {"old": [[0.0] * 3, [0, 0, 1], 0]}
+    if named_elsewhere:
+        config["interfaces"]["fixture"] = {"inherits": {"Arm/pairs/old": None}, "ports": {}}
+    (root / "partcad.yaml").write_text(yaml.safe_dump(config))
+    if recorded:
+        path = root / "Arm" / "links" / "upper_arm.assy"
+        lines = path.read_text().splitlines(keepends=True)
+        lines[1] = '%s ["Arm/pair-plug", "Arm/pair-socket", "Arm/pairs/old"]\n' % IMPLEMENTS_MARK
+        path.write_text("".join(lines))
+
+    project = Context(str(root)).get_project("")
+    assert import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}) == "arm"
+    written = yaml.safe_load((root / "partcad.yaml").read_text())
+    assert ("Arm/pairs/old" not in written["interfaces"]) == removed
+    assert ("Arm/pairs/old" not in project.config_obj["interfaces"]) == removed
+    assert "Arm/pairs/old" not in written["assemblies"]["Arm/links/upper_arm"]["implements"]
+
+
 def test_what_is_written_literally_is_kept_in_memory_as_it_reads(project):
     """A mechanism named 'arm {{ title }}': the package that imported it describes its links as a fresh load does."""
     project, root = project
@@ -656,8 +742,6 @@ def test_a_link_that_cannot_be_put_back_is_named(project, monkeypatch):
 
 def test_two_links_are_never_written_to_one_file(tmp_path):
     """The upper arm's '.assy' is a link to where the ground's goes: refused, rather than one written over the other."""
-    import os
-
     (tmp_path / "partcad.yaml").write_text(
         yaml.safe_dump(
             {
@@ -696,6 +780,28 @@ def test_a_failed_import_leaves_nothing_in_the_way_of_the_next(project, monkeypa
     monkeypatch.setattr(convert, "_write_config", write_config)
     project = Context(str(root)).get_project("")
     assert import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}) == "arm"
+
+
+@pytest.mark.parametrize("again", [False, True], ids=["imported first", "imported again"])
+def test_an_import_that_fails_before_partcad_yaml_declares_it_puts_everything_back(project, monkeypatch, again):
+    """'partcad.yaml' cannot be written: every part, link and '.assy' the import wrote is as it was, and so are the
+    declarations of the parts it copied in -- a part changed since the last import included."""
+    from partcad.actions.assembly import convert
+
+    project, root = project
+    if again:
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+        sorted((root / "Arm").glob("*.step"))[0].write_bytes(b"changed")
+        project = Context(str(root)).get_project("")
+    before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+
+    def fail(project, sections):
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(convert, "_write_config", fail)
+    with pytest.raises(OSError, match="the disk is full"):
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+    assert {path: path.read_bytes() for path in root.rglob("*") if path.is_file()} == before
 
 
 def test_a_failed_import_again_puts_back_what_the_last_one_wrote(project, monkeypatch):
@@ -788,6 +894,33 @@ def test_an_import_interrupted_as_partcad_yaml_is_replaced_keeps_what_it_declare
     assert (root / "Arm" / "arm.assy").exists()
 
 
+def test_an_import_interrupted_as_partcad_yaml_is_replaced_by_the_same_bytes_keeps_what_it_wrote(project, monkeypatch):
+    """Imported again from the same file, a link edited since: 'partcad.yaml' is replaced, as '_write_config' replaces
+    it, by the very bytes it held, and the import is stopped before the write returns. It was replaced all the same,
+    so the links are the ones the import wrote, not the edit."""
+    from partcad.actions.assembly import convert
+
+    project, root = project
+    import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+    ground = root / "Arm" / "links" / "ground.assy"
+    written = ground.read_text()
+    ground.write_text(written + "# edited\n")
+
+    def interrupted(project, sections):
+        # One replacement, by a file written beside the one it replaces,
+        # holding what that one does.
+        same = Path("%s.same" % project.config_path)
+        same.write_bytes(Path(project.config_path).read_bytes())
+        os.replace(same, project.config_path)
+        raise KeyboardInterrupt()
+
+    monkeypatch.setattr(convert, "_write_config", interrupted)
+    project = Context(str(root)).get_project("")
+    with pytest.raises(KeyboardInterrupt):
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+    assert ground.read_text() == written
+
+
 def test_an_import_interrupted_once_partcad_yaml_is_written_keeps_what_it_declares(project, monkeypatch):
     """Stopped after 'partcad.yaml' declares the links, while the package is brought in step: the links stay."""
     from partcad.actions.assembly import convert
@@ -835,7 +968,6 @@ def test_a_sub_assembly_is_read_where_its_occurrence_places_it(tmp_path):
     own occurrence, and that by the sub-assembly's, here a quarter turn about Z
     and 100 mm along X.
     """
-    import os
     import sys
 
     import build123d as bd

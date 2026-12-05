@@ -44,6 +44,7 @@ the package as a STEP part, which keeps the colours and materials it states.
 
 import asyncio
 import json
+import os
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -61,6 +62,7 @@ from ...assembly_step_reader import read_assembly_tree
 from ...project import Project
 from ...project_local import render_config
 from ..part import add_part_action, import_part_action
+from ..part.import_part import part_file_path
 
 
 def _instance_params(project, cmf_override):
@@ -256,7 +258,12 @@ def _declared(project: Project) -> dict:
     try:
         with open(project.config_path, encoding="utf-8") as f:
             text = f.read()
-        rendered = render_config(text, project.config_dir, getattr(project, "include_paths", None), project.name)
+        rendered = render_config(
+            text,
+            project.config_dir,
+            getattr(project, "include_paths", None),
+            getattr(project, "render_name", project.name),
+        )
         return YAML(typ="safe").load(rendered) or {}
     except (OSError, YAMLError, TemplateError):
         return project.config_obj
@@ -352,6 +359,44 @@ def _imported_interfaces(assemblies: dict, project_root: Path, links) -> set:
             if _marked(path):
                 names.update(set(declaration["implements"]) & _recorded_interfaces(path))
     return names
+
+
+def _named(value):
+    """Every string in 'value', and every key of a mapping in it."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield str(key)
+            yield from _named(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _named(item)
+    elif isinstance(value, str):
+        yield value
+
+
+def _obsolete_interfaces(config: dict, project_root: Path, plan) -> set:
+    """The interfaces an earlier import of this file declared that this one does not: removed as it writes its own.
+
+    Only those its links say it declared ('_imported_interfaces'), and only
+    where no other declaration of the package names one -- an object that
+    implements it, or an interface that mates or inherits it. A per-pair plug
+    the file no longer bounds is one: left declared, nothing would say it is
+    the import's when the file bounds the pair again.
+    """
+    links = {obj for obj, _ in plan.links}
+    declared = config.get("interfaces") or {}
+    obsolete = {
+        name
+        for name in _imported_interfaces(config.get("assemblies") or {}, project_root, links)
+        if name in declared and name not in plan.interfaces
+    }
+    for section in object_names.SECTIONS.values():
+        for name, declaration in (config.get(section) or {}).items():
+            if obsolete and not (
+                (section == "assemblies" and name in links) or (section == "interfaces" and name in obsolete)
+            ):
+                obsolete -= set(_named(declaration))
+    return obsolete
 
 
 def _plain(value):
@@ -515,15 +560,62 @@ def _contents(path) -> Optional[bytes]:
         return None
 
 
-def _write_mechanism(project: Project, plan, links_of, root_file: Path, write_root):
-    """Write the link assemblies and the interfaces a mechanism needs, and the top-level ``.assy`` that places them.
+def _identity(path) -> Optional[tuple]:
+    """Which file is at 'path', as the file system tells them apart -- one put there in place of it is another --
+    or None if it cannot be asked."""
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    return stat.st_dev, stat.st_ino
+
+
+def _replaced(path, before: tuple) -> Optional[bool]:
+    """Whether the file at 'path' was replaced since it was 'before' ('_identity', '_contents'); None if unknown.
+
+    Either is enough: a replacement gives the path another file, whatever it
+    holds -- the same bytes, on a re-import that changes no declaration -- and
+    a file system that numbers no file still shows what it now holds.
+    """
+    identity, contents = before
+    now = _identity(path), _contents(path)
+    if now == (None, None):
+        return None
+    if before == (None, None):
+        # Nothing was there to be asked, and something is now.
+        return True
+    if None not in (identity, now[0]) and now[0] != identity:
+        return True
+    return None not in (contents, now[1]) and now[1] != contents
+
+
+def _put_back_config(project: Project, before: Optional[bytes]) -> None:
+    """Make 'partcad.yaml' hold 'before' again, in one replacement of it; said beside the failure if it cannot be."""
+    if before is None or _contents(project.config_path) == before:
+        return
+    tmp_path = "%s.tmp" % project.config_path
+    try:
+        with open(tmp_path, "wb") as file:
+            file.write(before)
+        os.replace(tmp_path, project.config_path)
+    except OSError as error:
+        pc_logging.warning(
+            "'%s' could not be put back as it was (%s): it declares the parts this import copied in"
+            % (project.config_path, error)
+        )
+
+
+def _write_mechanism(project: Project, plan, links_of, root_file: Path, write_root, written: list):
+    """Write the parts, the link assemblies and the interfaces a mechanism needs, and the top-level ``.assy``.
 
     Each link is an ``.assy`` of its own, holding its parts where the file
     draws them, and declared with the sockets and plugs it implements. The
-    links that place them go to 'write_root', which writes 'root_file' with
+    links of the top-level ``.assy`` -- what no link holds, and the links that
+    place the mechanism's -- go to 'write_root', which writes 'root_file' with
     them and returns what it wrote; that is what this returns (see
-    'import_mechanism'). Called under the edit lock, once
-    '_mechanism_refusals' has found nothing.
+    'import_mechanism'). 'links_of' registers each part it meets, adding its
+    file to 'written' as every file this writes is. Called under the edit lock,
+    once '_mechanism_refusals' has found nothing.
     """
     from .convert import _location, _refresh_config, _write_config
 
@@ -535,15 +627,20 @@ def _write_mechanism(project: Project, plan, links_of, root_file: Path, write_ro
 
     project_root = Path(project.config_dir).resolve()
     with project._editing():
-        # Every link file this import writes, with what it held before: put
-        # back if the import fails before 'partcad.yaml' is replaced. A file
-        # that was not there would be in the way of the next attempt, and one
-        # an earlier import wrote is what the declarations left in place say
-        # its link holds.
-        written = []
+        # Every file this import writes -- each part, each link and the
+        # top-level '.assy' -- with what it held before, and 'partcad.yaml' as
+        # it was: put back if the import fails before 'partcad.yaml' declares
+        # the links. A file that was not there would be in the way of the next
+        # attempt, and one an earlier import wrote is what the declarations
+        # left in place say its object holds.
+        original = _contents(project.config_path)
         placed = _mechanism_nodes(plan)
-        declared = None
+        # Asked before a link is written over: its file says what the last
+        # import declared.
+        obsolete = _obsolete_interfaces(_declared(project), project_root, plan)
+        about_to_replace = None
         try:
+            unclaimed = links_of(plan.unclaimed)
             assemblies = _write_links(project, plan, links_of, yaml, project_root, written)
             interfaces = CommentedMap()
             for name, interface in plan.interfaces.items():
@@ -554,22 +651,32 @@ def _write_mechanism(project: Project, plan, links_of, root_file: Path, write_ro
                     for port, location in interface["ports"].items()
                 )
                 interfaces[name] = entry
-            sections = {"interfaces": interfaces, "assemblies": assemblies}
+            sections = {
+                "interfaces": dict(interfaces, **{name: None for name in sorted(obsolete)}),
+                "assemblies": assemblies,
+            }
             # The top-level '.assy' too: it names the interfaces' instances
             # the declarations below define, so it is replaced with them, and
             # put back with the links if they are not.
             root_file = Path(root_file).resolve()
             written.append((root_file, root_file.read_bytes() if root_file.exists() else None))
-            root = write_root(placed)
-            # What 'partcad.yaml' holds as it is about to be replaced -- after
-            # the parts are, which writes it too: something can fail after the
-            # replacement and before '_write_config' returns, and only the file
-            # says which side of it the failure came on.
-            declared = _contents(project.config_path)
+            root = write_root(unclaimed + placed)
+            # Which file 'partcad.yaml' is, and what it holds, as it is about to
+            # be replaced -- after the parts are declared, which writes it too:
+            # something can fail after the replacement and before
+            # '_write_config' returns, and only the file says which side of it
+            # the failure came on.
+            about_to_replace = _identity(project.config_path), _contents(project.config_path)
             config = _write_config(project, sections)
         except BaseException:
-            now = None if declared is None else _contents(project.config_path)
-            if now is not None and now != declared:
+            replaced = None if about_to_replace is None else _replaced(project.config_path, about_to_replace)
+            if replaced is None and about_to_replace is not None:
+                pc_logging.warning(
+                    "'%s' cannot be read, so whether it declares what this import wrote is not known: "
+                    "what it wrote is left as it is" % project.config_path
+                )
+                raise
+            if replaced:
                 # 'partcad.yaml' was replaced before what failed: it declares
                 # the files, which are left as they are past here.
                 raise
@@ -586,6 +693,8 @@ def _write_mechanism(project: Project, plan, links_of, root_file: Path, write_ro
                         "'%s' could not be %s (%s): importing the file again writes it anew"
                         % (path, "removed" if before is None else "put back as it was", error)
                     )
+            # Registering the parts declared them.
+            _put_back_config(project, original)
             raise
         # Past here 'partcad.yaml' declares the files: whatever goes wrong
         # leaves them, as it leaves the declarations. Kept in memory as a load
@@ -722,6 +831,9 @@ def _import_tree(project: Project, file_type: str, file_path: Path, config: dict
     # on its own link ('description').
     part_config = {key: value for key, value in config.items() if key != "desc"}
     registered: dict = {}
+    # The files a mechanism's import writes, with what each held before (see
+    # '_write_mechanism'); an import of no mechanism has nothing to put back.
+    written = None if plan is None else []
 
     def register(part_file: str, description=None):
         """The name of the part 'part_file' is, registered on first use, and what that part is described as."""
@@ -729,6 +841,9 @@ def _import_tree(project: Project, file_type: str, file_path: Path, config: dict
         if part_file in registered:
             return registered[part_file]
         name = part_name(part_file)
+        if written is not None:
+            target = part_file_path(project, part_kind, name, part_file)
+            written.append((target, target.read_bytes() if target.exists() else None))
         import_part_action(
             project,
             part_kind,
@@ -784,28 +899,27 @@ def _import_tree(project: Project, file_type: str, file_path: Path, config: dict
                 raise ValueError("The mechanism cannot be imported: %s" % "; ".join(refusals))
 
         output_folder.mkdir(parents=True, exist_ok=True)
-        links = links_of(root) if plan is None else links_of(plan.unclaimed)
 
         # What the file says its root product is describes the assembly
         # unless '--desc' says otherwise.
         if not config.get("desc") and root.get("description"):
             config = dict(config, desc=literal(root["description"]))
 
-        def write_root(placed=()) -> dict:
-            """Write the top-level '.assy': the links read, and those 'placed' that place a mechanism's links."""
+        def write_root(links) -> dict:
+            """Write the top-level '.assy' with 'links', and return what it holds."""
             data = {
                 "name": root["name"].replace("\\", "/"),
                 "description": config.get("desc", ""),
-                "links": links + list(placed),
+                "links": links,
             }
             with open(assy_file_path, "w", encoding="utf-8") as file:
                 yaml.dump(data, file)
             return data
 
         if plan is None:
-            assembly_data = write_root()
+            assembly_data = write_root(links_of(root))
         else:
-            assembly_data = _write_mechanism(project, plan, links_of, assy_file_path, write_root)
+            assembly_data = _write_mechanism(project, plan, links_of, assy_file_path, write_root, written)
 
         # Add assembly to the project. Pass the absolute path: Project._validate_path
         # resolves a relative one against the *process* working directory, which is
