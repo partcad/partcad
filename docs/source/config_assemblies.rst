@@ -612,10 +612,16 @@ declaring each freedom as a parameter with its range, and the connection names
 them in ``dof:`` where their order is not the one the kind implies. A weld is a
 connection that keeps nothing free.
 
-Importing the same file again writes over what the last import wrote, and
-nothing else: a link's ``.assy`` starts with a comment saying the import wrote
-it, and one that does not, or that another declaration of the package also
-names, stops the import before anything is written.
+Importing the same file again writes over the link files the last import
+wrote, and no others: a link's ``.assy`` starts with a comment saying the import
+wrote it, and one that does not, or that another declaration of the package also
+names, stops the import before it writes anything into the package -- the parts
+are read outside it, and copied in only once nothing is in the way. So does an
+interface of a name the import gives one, unless a link the last import wrote
+says the import declared it: each link's file records the interfaces the import
+had it implement, and one added to its declaration by hand is somebody else's.
+The parts and the assembly's own ``.assy`` are written over as every ``pc
+import assembly`` writes them.
 
 A ``type: step`` assembly builds the same layout every time it is used, with
 nothing written: its children are the links, each a sub-assembly at the origin,
@@ -715,11 +721,13 @@ hid, the sketches and points beside the bodies -- and every part of the assembly
 whole fails to build, by name, rather than leaving the assembly quietly a body
 short.
 
-The design's history does not survive, and neither do its joints, which STEP
-has no place for: the assembly is the mechanism at rest, as the file last placed
-it. cadmpeg 0.6.7 does not yet place a Fusion component nested inside another
-component reliably, so a design with a deep component tree can come out
-misplaced -- declare it as an ``f3d`` *part* to keep its geometry as one shape.
+The design's history does not survive, and neither do its joints, which the
+conversion does not write into the STEP file it makes, though STEP has a place
+for them (see :ref:`assembly_step_kinematics`): the assembly is the mechanism at
+rest, as the file last placed it. cadmpeg 0.6.7 does not yet place a Fusion
+component nested inside another component reliably, so a design with a deep
+component tree can come out misplaced -- declare it as an ``f3d`` *part* to keep
+its geometry as one shape.
 Inventor (``.iam``) and SolidWorks (``.sldasm``) assemblies are not read: an
 Inventor assembly names the files its parts are in, which cadmpeg deliberately
 does not open, and cadmpeg 0.6.7 does not read a SolidWorks assembly's component

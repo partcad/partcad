@@ -36,6 +36,25 @@ def partcad_version() -> str:
 DEFAULT_CONFIG_FILENAME = "partcad.yaml"
 
 
+def render_config(text: str, config_dir: str, include_paths, name: str) -> str:
+    """The text of a package's 'partcad.yaml' as Jinja2 renders it on its way to being parsed.
+
+    The one rendering of it: what loads the package and what asks, before it
+    writes into one, which files its declarations name (see 'pc import
+    assembly') must read the same declarations.
+    """
+    loaders = [FileSystemLoader(config_dir + os.path.sep)]
+    # TODO(clairbee): mark the build as non-hermetic if includePaths is used
+    for include_path in include_paths or []:
+        include_path = os.path.join(config_dir, include_path) + os.path.sep
+        loaders.append(FileSystemLoader(include_path))
+    template = Environment(loader=ChoiceLoader(loaders)).from_string(text)
+    # What the template may name, including which PartCAD is reading it -
+    # see 'partcad.config_template', which is also where a package that has
+    # to serve two of them is shown how.
+    return template.render(config_template.render_context(name, partcad_version()))
+
+
 @telemetry.instrument()
 class ProjectLocal(Project):
     def __init__(self, ctx, name, path, include_paths=None, inherited_config=None):
@@ -81,17 +100,7 @@ class ProjectLocal(Project):
         fp.close()
 
         # Resolve Jinja templates
-        loaders = [FileSystemLoader(config_dir + os.path.sep)]
-        # TODO(clairbee): mark the build as non-hermetic if includePaths is used
-        for include_path in include_paths or []:
-            include_path = os.path.join(config_dir, include_path) + os.path.sep
-            loaders.append(FileSystemLoader(include_path))
-        loader = ChoiceLoader(loaders)
-        template = Environment(loader=loader).from_string(config)
-        # What the template may name, including which PartCAD is reading it -
-        # see 'partcad.config_template', which is also where a package that has
-        # to serve two of them is shown how.
-        config = template.render(config_template.render_context(name, partcad_version()))
+        config = render_config(config, config_dir, include_paths, name)
         self.rendered_config = config
 
         # Parse the config, an int keeping the text it was written as where

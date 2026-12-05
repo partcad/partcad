@@ -185,6 +185,12 @@ def plan(root, mechanism, assembly_name, precision=5, reserved=()):
         )
         result.implements.setdefault(parent, {}).setdefault(socket, {})[how.name] = _packed(how.contact, precision)
         result.nodes.append(node)
+
+    # Only what a link implements: a pair the layout left out -- its moving
+    # link holds no part -- leaves nothing to be a connection of, and an
+    # interface declared for nothing is one no later import can tell is its own.
+    implemented = {name for interfaces in result.implements.values() for name in interfaces}
+    result.interfaces = {name: entry for name, entry in result.interfaces.items() if name in implemented}
     return result
 
 
