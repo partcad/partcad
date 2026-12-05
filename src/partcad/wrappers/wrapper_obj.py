@@ -45,9 +45,15 @@ smoothing groups are not geometry.
 material library ('.mtl') beside the file states it - its diffuse colour 'Kd',
 its opacity 'd' (or 'Tr'), and its PBR roughness 'Pr' and metallic 'Pm' where it
 states them - written into the part's CMF section in OBJ's own terms
-(convention 'obj': the material's name) for the core to convert.
+(convention 'obj': the material's name) for the core to convert, which a
+colour, a material or a finish declaration may claim. A library PartCAD wrote
+also says PartCAD's own references (MATERIAL_COMMENT), which are read as they
+are. What else a material states that changes how it looks - its images, an
+emission, the PBR extension's sheen, clearcoat and anisotropy - is not carried,
+and is said not to be ('unread_warning').
 """
 
+import json
 import math
 import os
 import sys
@@ -70,7 +76,11 @@ import wrapper_common
 # closes, with the edges between faces shared, rather than loose faces; a quad
 # that is not planar one face on its bilinear surface rather than two
 # triangles; a line ending in '\' joined to the next; the materials' colours.
-CACHE_VERSION = 3
+# 4: a body with a face in a material that draws nothing is in no colour,
+# rather than its commonest ('cmf_capture.note_bodies'); what a material states
+# and is not read is said ('unread_warning'); PartCAD's references in a library
+# PartCAD wrote are read back (MATERIAL_COMMENT).
+CACHE_VERSION = 4
 
 CONVENTION = "obj"
 
@@ -730,7 +740,7 @@ def build(vertices, faces):
 class Material:
     """What a material library says of one material: its colour, its opacity, its roughness and metallic."""
 
-    __slots__ = ("name", "diffuse", "opacity", "roughness", "metallic")
+    __slots__ = ("name", "diffuse", "opacity", "roughness", "metallic", "references", "unread")
 
     def __init__(self, name):
         self.name = name
@@ -738,6 +748,38 @@ class Material:
         self.opacity = None
         self.roughness = None
         self.metallic = None
+        # PartCAD's references, where PartCAD wrote the library (see
+        # MATERIAL_COMMENT): '{"color": ..., "material": ..., "finish": ...}'.
+        self.references = None
+        # What it states that changes how it looks and is not read, by what it
+        # is ('images', 'emission', ...), each with the statements that say it
+        # - see UNREAD and 'unread_warning'.
+        self.unread = {}
+
+
+# What a material library may state that changes how a surface looks and that
+# PartCAD does not carry, by what it is: the statements are read only to say
+# that they were not (see 'unread_warning'). An image is any map; the PBR
+# extension's sheen, clearcoat and anisotropy, and an emission, only where they
+# are something other than none. A specular colour and exponent ('Ks', 'Ns'),
+# an ambient colour ('Ka'), a refractive index ('Ni'), a transmission filter
+# ('Tf') and an illumination model ('illum') are the Phong model PBR replaces,
+# which nearly every writer states whatever the material, and are not said.
+IMAGES = ("map_", "bump", "disp", "decal", "refl", "norm")
+
+# The comment PartCAD's OBJ exporter writes after a material's 'newmtl', with its
+# references ('# partcad.cmf {"color": "//pkg:signal-red", ...}'): read back as
+# PartCAD's own terms, as a glTF's 'extras' are. A comment, so that every other
+# reader skips it. The twin of 'export_obj.MATERIAL_COMMENT'.
+MATERIAL_COMMENT = "partcad.cmf"
+UNREAD = {
+    "Ke": "emission",
+    "Ps": "sheen",
+    "Pc": "clearcoat",
+    "Pcr": "clearcoat",
+    "aniso": "anisotropy",
+    "anisor": "anisotropy",
+}
 
 
 def _numbers(values, count):
@@ -756,10 +798,16 @@ def parse_library(lines):
     the opacity ('d', or 'Tr', which is its complement), and the roughness
     ('Pr') and metallic ('Pm') of the PBR extension. A colour stated as a
     spectral curve or a CIE XYZ value ('Kd spectral', 'Kd xyz') is not read.
+    What else a material states that changes how it looks is noted in its
+    'unread' (see UNREAD), and the references PartCAD wrote in a comment after
+    its 'newmtl' are its 'references' (see MATERIAL_COMMENT).
     """
+    lines = list(lines)
+    comments = _material_comments(lines)
     materials = {}
     current = None
-    for _line_number, text in logical_lines(lines):
+    started = []
+    for line_number, text in logical_lines(lines):
         fields = text.split()
         if not fields:
             continue
@@ -767,12 +815,22 @@ def parse_library(lines):
         if keyword == "newmtl":
             name = _rest(text)
             current = materials[name] = Material(name)
+            started.append((line_number, current))
         elif current is None:
             continue
-        elif keyword == "Kd" and values and values[0] not in ("spectral", "xyz"):
+        elif keyword == "Kd" and values and values[0] in ("spectral", "xyz"):
+            current.unread.setdefault("a colour as %s" % values[0], set()).add("Kd " + values[0])
+        elif keyword == "Kd" and values:
             found = _numbers(values, 3) or _numbers(values, 1)
             if found is not None:
                 current.diffuse = tuple(found) * (3 // len(found))
+        elif keyword.startswith(IMAGES):
+            current.unread.setdefault("images", set()).add(keyword)
+        elif keyword in UNREAD:
+            found = [value for value in values if value not in ("spectral", "xyz")]
+            amounts = _numbers(found, len(found)) if found else None
+            if amounts is None or any(amount != 0.0 for amount in amounts):
+                current.unread.setdefault(UNREAD[keyword], set()).add(keyword)
         elif keyword == "d":
             found = _numbers([value for value in values if value != "-halo"], 1)
             if found is not None:
@@ -785,7 +843,39 @@ def parse_library(lines):
             found = _numbers(values, 1)
             if found is not None:
                 setattr(current, "roughness" if keyword == "Pr" else "metallic", min(1.0, max(0.0, found[0])))
+    for line_number, references in comments:
+        # The material whose 'newmtl' the comment follows.
+        owner = None
+        for start, material in started:
+            if start >= line_number:
+                break
+            owner = material
+        if owner is not None and owner.references is None:
+            owner.references = references
     return materials
+
+
+def _material_comments(lines):
+    """'[(line number, references), ...]': every MATERIAL_COMMENT in 'lines' whose references can be read."""
+    found = []
+    for number, line in enumerate(lines, start=1):
+        text = line.strip()
+        if not text.startswith("#"):
+            continue
+        text = text[1:].strip()
+        if not text.startswith(MATERIAL_COMMENT + " "):
+            continue
+        try:
+            data = json.loads(text[len(MATERIAL_COMMENT) :])
+        except ValueError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        said = {key: data.get(key) for key in ("color", "material", "finish")}
+        said = {key: value for key, value in said.items() if isinstance(value, str) and value}
+        if said:
+            found.append((number, said))
+    return found
 
 
 def _library_paths(base_dir, name):
@@ -823,6 +913,33 @@ def materials(path, libraries):
     return found, warnings
 
 
+def unread_warning(library, names):
+    """The one warning of what the materials 'names' state that PartCAD does not carry, or None if there is none.
+
+    'library' is the materials by name, as 'materials' answers. The faces are
+    drawn in what is read - the colour, the opacity, the roughness and the
+    metalness - and whoever reads the part is told what that leaves out
+    rather than finding it missing.
+    """
+    found = {}
+    for name in names:
+        material = library.get(name)
+        for what, statements in (material.unread if material is not None else {}).items():
+            entry = found.setdefault(what, [set(), []])
+            entry[0].update(statements)
+            entry[1].append(name)
+    if not found:
+        return None
+    said = [
+        "%s (%s) in %s" % (what, ", ".join(sorted(statements)), ", ".join("'%s'" % name for name in sorted(materials)))
+        for what, (statements, materials) in sorted(found.items())
+    ]
+    return (
+        "the material library states what PartCAD does not carry, and the faces are drawn without it: %s"
+        % "; ".join(said)
+    )
+
+
 def _byte(channel):
     return int(round(min(max(float(channel), 0.0), 1.0) * 255))
 
@@ -839,6 +956,18 @@ def cmf_set_of(name, material):
             opacity = 1.0 if material.opacity is None else min(max(material.opacity, 0.0), 1.0)
             rgba = tuple(_byte(channel) for channel in material.diffuse) + (round(opacity, 6),)
         roughness, metallic = material.roughness, material.metallic
+        if material.references:
+            import cmf_capture
+
+            # Written by PartCAD: its own references, whatever the material is
+            # called, as a glTF's 'extras' are read.
+            return cmf_section.CmfSet(
+                **material.references,
+                rgba=rgba,
+                roughness=roughness,
+                metallic=metallic,
+                origin=cmf_capture.PARTCAD,
+            )
     return cmf_section.CmfSet(
         color=name,
         rgba=rgba,
@@ -858,6 +987,9 @@ def _section(obj, built, shape, path):
     if not names:
         return None, []
     library, warnings = materials(path, obj.libraries)
+    unread = unread_warning(library, names)
+    if unread is not None:
+        warnings.append(unread)
     number_of = {name: number for number, name in enumerate(names)}
     of_source = [-1 if name is None else number_of[name] for name in obj.materials]
     colored = []

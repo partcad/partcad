@@ -48,13 +48,29 @@ SECTION = "cmfConventions"
 class Convention:
     """How one tool's CMF is read into PartCAD's: where its names are looked up, and how."""
 
-    def __init__(self, name: str, ids: typing.Optional[str], case_fold: bool, catalogs=(), extends=None, package=""):
+    def __init__(
+        self,
+        name: str,
+        ids: typing.Optional[str],
+        case_fold: bool,
+        catalogs=(),
+        extends=None,
+        package="",
+        appearance: bool = False,
+    ):
         self.name = name
         self.ids = ids
         self.case_fold = case_fold
         self.catalogs = tuple(catalogs or ())
         self.extends = extends or name
         self.package = package
+        # Whether the name a source states for how a surface looks is one name
+        # for all three: what an OBJ's '.mtl', a glTF or a USD file calls a
+        # material is its colour, its finish and what it is made of at once.
+        # Its reader states it as the colour; a colour, a material and a finish
+        # declaration may each claim it, and it is unclaimed only when none
+        # does. See 'convert'.
+        self.appearance = appearance
 
     def key(self, value) -> str:
         text = str(value).strip()
@@ -71,11 +87,12 @@ BUILTIN = {
     "cadquery": Convention("cadquery", "cadquery", True),
     "openscad": Convention("openscad", "openscad", True),
     "3mf": Convention("3mf", "3mf", False),
-    "gltf": Convention("gltf", "gltf", False),
+    # glTF: a material's name (see 'Convention.appearance').
+    "gltf": Convention("gltf", "gltf", False, appearance=True),
     # Wavefront OBJ: the name of a material its '.mtl' library declares (see the 'obj' part type).
-    "obj": Convention("obj", "obj", False),
+    "obj": Convention("obj", "obj", False, appearance=True),
     # OpenUSD: a material's name, as USD names it (see the 'usd' part type).
-    "usd": Convention("usd", "usd", False),
+    "usd": Convention("usd", "usd", False, appearance=True),
     # MagicaVoxel: a palette index, '1' to '255' (see the 'voxels' part type).
     "vox": Convention("vox", "vox", False),
     "ldraw": Convention("ldraw", "ldraw", False),
@@ -107,6 +124,7 @@ def _declared(ctx, package: str, name: str) -> typing.Optional[Convention]:
         catalogs=config.get("catalogs") or (),
         extends=base.name,
         package=package,
+        appearance=base.appearance,
     )
 
 
@@ -191,6 +209,7 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
 
     package = shape.project_name
     conventions = {}
+    sources = {}
     indices = {}
     unmatched = []
     sets = []
@@ -206,22 +225,40 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
         if key not in conventions:
             conventions[key] = resolve(ctx, asked, package, default)
         convention = conventions[key]
+        # Whether the source's names are appearances is the source's to say,
+        # whichever convention they are looked up in.
+        if default not in sources:
+            sources[default] = convention if asked is None else resolve(ctx, None, package, default)
+        appearance = sources[default].appearance
         values = {}
+
+        def claimed(kind, stated):
+            if convention.ids is None:
+                found = pc_cmf.lookup(ctx, kind, stated, package, quiet=True)
+                return found.reference() if found is not None else None
+            if convention.name not in indices:
+                indices[convention.name] = _Index(ctx, convention, package)
+            return indices[convention.name].get(kind, stated, convention)
+
         for kind in pc_cmf.KINDS:
             stated = getattr(cmf_set, kind)
             if stated is None:
                 values[kind] = None
                 continue
-            if convention.ids is None:
-                found = pc_cmf.lookup(ctx, kind, stated, package, quiet=True)
-                reference = found.reference() if found is not None else None
-            else:
-                if convention.name not in indices:
-                    indices[convention.name] = _Index(ctx, convention, package)
-                reference = indices[convention.name].get(kind, stated, convention)
-            if reference is None:
+            reference = claimed(kind, stated)
+            if reference is None and not appearance:
                 unmatched.append((kind, stated))
             values[kind] = reference
+        name = cmf_set.color if appearance else None
+        if name is not None:
+            # One name for how the surface looks: a material or a finish may
+            # claim it as well as a colour, and nothing is unclaimed unless no
+            # declaration of any kind claims it.
+            for kind in ("material", "finish"):
+                if values[kind] is None and getattr(cmf_set, kind) is None:
+                    values[kind] = claimed(kind, name)
+            if not any(values[kind] for kind in pc_cmf.KINDS):
+                unmatched.extend((kind, name) for kind in pc_cmf.KINDS)
         rgba, texture = cmf_set.rgba, cmf_set.texture
         # The rest of how the source draws it - the light it gives off and lets
         # through, its index - is the source's own unless a declaration claiming
@@ -233,8 +270,10 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
             else None
         )
         if values["color"] is None and rgba is not None and cmf_set.color is not None:
-            # Still the colour the source drew, and now said to be only that.
-            values["color"] = pc_cmf.rgba_reference(rgba)
+            # Still the colour the source drew, and now said to be only that -
+            # under the source's name for it, where the source named it rather
+            # than stating its value, so that the name is not lost on the way.
+            values["color"] = pc_cmf.rgba_reference(rgba, name=_source_name(cmf_set.color, appearance))
         elif values["color"] is not None and pc_cmf.rgba_of_reference(values["color"]) is None:
             # Drawn as its declaration says, which is what claiming the name
             # means - with the image it is drawn with, if it is one.
@@ -293,6 +332,23 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
             % (package, shape.name, _unmatched(unmatched), ", ".join(sorted(conventions)), _ids_key(conventions))
         )
     return cmf_section.Section(sets, section.default, section.solids, section.faces).compacted()
+
+
+def _source_name(stated, appearance: bool):
+    """The name a display-only colour keeps of what its source called it: an appearance's name, and not a colour's value.
+
+    Only an appearance (see 'Convention.appearance') is a name of the source's
+    own: what another tool states as a colour is its value or a name for that
+    value ('#C91A09', 'red'), which the reference states already. One that is
+    a value - a glTF material with no name is called after its colour - is not
+    kept either.
+    """
+    if not appearance or not isinstance(stated, str):
+        return None
+    text = stated.strip()
+    if not text or text.startswith("#"):
+        return None
+    return text
 
 
 def _unmatched(unmatched) -> str:

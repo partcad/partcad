@@ -26,8 +26,8 @@ What every exporter needs of that is here, once, so that a STEP file, a glTF, a
   its own geometry, in 'TopExp::MapShapes' order, the order the section
   addresses them in;
 - 'groups' gathers a shape's faces by set, which is what a format with a
-  material per primitive (glTF), per visual (URDF) or per triangle (3MF) makes
-  of them;
+  material per primitive (glTF), per visual (URDF) or per triangle (3MF, OBJ)
+  makes of them;
 - 'display_name' is what a set is called where a format names its materials;
 - 'dropped' is the one warning a format that carries none of it gives.
 
@@ -388,21 +388,43 @@ def gltf_extensions_used(materials) -> list:
 _RGBA = "//builtin/color:rgba"
 
 
+def _parameters(text) -> dict:
+    """The parameters after a reference's ';', as 'partcad_utils.utils.parse_parameterized_name' reads them.
+
+    A copy, since this runs where the core cannot be imported: a ',' separates
+    one parameter from the next, a fragment with no '=' continues the value
+    before it, and a value's reserved characters come percent-encoded.
+    """
+    values = {}
+    last = None
+    for pair in text.split(","):
+        if "=" not in pair and last is not None:
+            values[last] += "," + pair
+            continue
+        name, _, value = pair.partition("=")
+        values[name] = value
+        last = name
+    return {name: urllib.parse.unquote(value) for name, value in values.items()}
+
+
 def reference_name(reference) -> str:
     """What a reference is called where a person reads it: its declaration's name, its parameters dropped.
 
     '//pkg:Medium Stone Grey' is 'Medium Stone Grey', '//pkg:PA12%2C glass
     filled' is 'PA12, glass filled', and the display-only '//builtin/color:rgba'
-    of a colour is the colour, '#C91A09'.
+    of a colour is the colour, '#C91A09' - or what its source called it, where
+    it keeps that ('rgba;color=C91A09FF,name=red_paint' is 'red_paint').
     """
     text = str(reference)
     if text.startswith(_RGBA + ";"):
-        for parameter in text[len(_RGBA) + 1 :].split(";"):
-            name, _, value = parameter.partition("=")
-            if name == "color" and len(value) in (6, 8):
-                parsed = appearance.parse(value)
-                if parsed is not None:
-                    return hex_of(parsed)
+        values = _parameters(text[len(_RGBA) + 1 :])
+        if values.get("name"):
+            return values["name"]
+        value = values.get("color") or ""
+        if len(value) in (6, 8):
+            parsed = appearance.parse(value)
+            if parsed is not None:
+                return hex_of(parsed)
     name = text.rpartition(":")[2].split(";")[0]
     return urllib.parse.unquote(name) or text
 
@@ -454,7 +476,7 @@ def carries_cmf(tree) -> bool:
 def dropped(request, format_name: str):
     """The warning a file of a format that carries no CMF gives, once per file - or None when there is nothing to drop.
 
-    An STL is triangles and nothing else, and so is what PartCAD writes as OBJ,
+    An STL is triangles and nothing else, and so is what PartCAD writes as
     three.js, IGES and BREP: the colour, material and finish of every face of
     the part are not in the file, and whoever opens it should be told rather
     than find out.

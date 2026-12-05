@@ -120,7 +120,10 @@ export:
     reproducible: false
 
   obj:
-    desc: Wavefront OBJ mesh.
+    desc: >-
+      Wavefront OBJ mesh. A part's colours, and its finishes' roughness and
+      metalness, are written as materials in a material library ('.mtl')
+      beside the file and named after it.
     path: export_obj.py
     extension: obj
     pythonRequirements:

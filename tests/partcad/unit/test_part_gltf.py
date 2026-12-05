@@ -346,11 +346,12 @@ def test_a_package_claims_a_gltf_material_by_its_name(tmp_path):
     assert asyncio.run(part.get_wrapped(ctx)) is not None, part.errors
 
     colors = {entry["color"]: entry.get("faces") for entry in cmf.summary_of(part)["sets"] if entry.get("color")}
-    # Claimed, it is the package's colour; unclaimed, the colour the file draws.
+    # Claimed, it is the package's colour; unclaimed, the colour the file draws,
+    # under the name the file gave it.
     assert colors["//src:signal-red"] == 24
     assert {color for color in colors if color != "//src:signal-red"} == {
-        "//builtin/color:rgba;color=0000FFFF",
-        "//builtin/color:rgba;color=808080FF",
+        "//builtin/color:rgba;color=0000FFFF,name=Blue",
+        "//builtin/color:rgba;color=808080FF,name=Grey",
     }
 
 
