@@ -417,6 +417,22 @@ The CAD applications' files (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, ``catpart`
         ids:
           gltf: RedPaint          # a glTF material named 'RedPaint' is this colour
 
+``obj``
+  Each face in the material it is drawn in (``usemtl``), under the ``obj`` convention: the material's name is the
+  colour's, which a package claims with ``ids: {obj: <name>}``; what the material library (``mtllib``) beside the file
+  says of it is what the face is drawn in -- its diffuse colour ``Kd``, taken as the colour it displays, with the
+  opacity ``d`` (or ``Tr``) -- and its PBR roughness ``Pr`` and metallic ``Pm`` are the finish's display. A material
+  the library does not declare, or one whose library is not there, is a name with no colour. Textures and vertex
+  colours are not read.
+
+  .. code-block:: yaml
+
+    colors:
+      signal-red:
+        display: "#C91A09"
+        ids:
+          obj: red_paint          # 'usemtl red_paint' is this colour
+
 A package's own part type (``partTypes:`` of kind ``wrapper``)
   Its script may hand back, beside the shape, what each face (and solid) of it is in, as plain data in its own terms,
   for the convention it names to convert:
@@ -463,7 +479,8 @@ source's convention:
         step: Aluminium 6061      # a STEP product made of 'Aluminium 6061'
 
 The builtin conventions are ``partcad`` (references, as ``set_cmf`` writes them), ``step``, ``build123d``,
-``cadquery``, ``openscad``, ``3mf``, ``gltf``, ``ldraw``, ``usd`` (a USD material's name, see :ref:`the usd part type <usd-files>`)
+``cadquery``, ``openscad``, ``3mf``, ``gltf``, ``obj`` (an OBJ material's name, see :ref:`the obj part type <obj-files>`),
+``ldraw``, ``usd`` (a USD material's name, see :ref:`the usd part type <usd-files>`)
 and ``vox`` (a MagicaVoxel palette index, ``"1"`` to ``"255"``, see :ref:`the voxels part type <measured-data>`);
 each type uses its own, and a part's ``cmfConvention`` parameter names another. A colour nothing claims is drawn as the source drew it, as the display-only
 ``//builtin/color:rgba`` of its value; a material or a finish nothing claims is left for the parameters. Either is

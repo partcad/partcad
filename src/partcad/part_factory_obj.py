@@ -1,4 +1,13 @@
+"""A part read from a Wavefront OBJ file, and the material libraries ('.mtl') it names.
+
+The file is read by 'wrappers/wrapper_obj.py': its polygons made into a solid
+per closed piece and a shell per open one, a quad that is not planar one face on
+its bilinear surface, and each face in its material's colour.
+"""
+
+import mmap
 import os
+from pathlib import Path
 
 from . import logging as pc_logging
 from . import shape_envelope, wrapper
@@ -6,8 +15,62 @@ from .exception import PartFactoryError
 from .part_factory_file import PartFactoryFile
 from .process_crash import command_failure
 
+LIBRARY_KEYWORD = b"mtllib"
+
+
+def _library_names(source_path) -> list:
+    """What each 'mtllib' statement of the OBJ file at 'source_path' says, in order.
+
+    Found without reading the file line by line - it is read here, in the core,
+    for what to key the part on, and a scan is hundreds of megabytes - by
+    looking for the keyword where it starts a line. A statement continued on
+    the next line ('\\') is read as far as its first.
+    """
+    names = []
+    try:
+        with open(source_path, "rb") as f:
+            if os.fstat(f.fileno()).st_size == 0:
+                return []
+            with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                position = data.find(LIBRARY_KEYWORD)
+                while position >= 0:
+                    start = data.rfind(b"\n", 0, position) + 1
+                    end = data.find(b"\n", position)
+                    end = len(data) if end < 0 else end
+                    if not data[start:position].strip():
+                        text = data[position:end].split(b"#", 1)[0].decode("utf-8", errors="replace").rstrip("\\ \t\r")
+                        fields = text.split(None, 1)
+                        if fields and fields[0] == "mtllib" and len(fields) > 1 and fields[1].strip() not in names:
+                            names.append(fields[1].strip())
+                    position = data.find(LIBRARY_KEYWORD, end)
+    except (OSError, ValueError):
+        return []  # nothing there yet: 'fileFrom' has not fetched it
+    return names
+
+
+def obj_companions(source_path) -> list:
+    """The material libraries an OBJ file names beside itself that are there, relative to it.
+
+    'mtllib <name>' is the whole of '<name>' where that is a file, as most
+    writers mean it, and each word of it otherwise, as the specification has
+    it - which is how 'wrapper_obj' reads it, too. Only what sits at or below
+    the OBJ file: a copy must land inside the package it is imported into.
+    """
+    source_path = Path(source_path)
+    found = []
+    for name in _library_names(source_path):
+        candidates = [name] if (source_path.parent / name).is_file() else name.split()
+        for relative in candidates:
+            if os.path.isabs(relative) or relative.startswith(("/", "\\")) or ".." in Path(relative).parts:
+                continue
+            if (source_path.parent / relative).is_file() and relative not in found:
+                found.append(relative)
+    return found
+
 
 class PartFactoryObj(PartFactoryFile):
+    # Its version covers 'mesh_brep', which a file of triangles is built by and
+    # which states none of its own.
     WRAPPERS = ("obj.py",)
 
     PYTHON_SANDBOX_VERSION = "3.10"
@@ -21,13 +84,21 @@ class PartFactoryObj(PartFactoryFile):
             self._create(config)
             self.runtime = None  # Lazy initialization for the sandbox runtime
 
+    def post_create(self) -> None:
+        # The colours are read from the material libraries, so a new colour is a new part.
+        if self.path and os.path.isfile(self.path):
+            for relative in obj_companions(self.path):
+                self.part.cache_dependencies.append(os.path.join(os.path.dirname(self.path), relative))
+        super().post_create()
+
     async def instantiate(self, part):
         """
         Instantiate an OBJ part by reading it in a sandbox wrapper.
 
         Turning an OBJ mesh into OCCT faces needs OCCT, so it happens in a
         sandboxed runtime - the core process never touches a CAD library. The
-        factory just forwards the resulting BREP envelope (a compound of faces).
+        factory just forwards the resulting BREP envelope: a solid per closed
+        piece of the mesh, a shell per open one.
         """
         await super().instantiate(part)
 
@@ -67,6 +138,11 @@ class PartFactoryObj(PartFactoryFile):
                 )
                 pc_logging.error(message)
                 raise PartFactoryError(message)
+
+            # What the file draws that the part does not: faces left out, open
+            # pieces read as surfaces, material libraries that are not there.
+            for warning in response.get("warnings") or []:
+                pc_logging.warning("%s:%s: %s" % (part.project_name, part.name, warning))
 
             self.ctx.stats_parts_instantiated += 1
             return response["shape"]

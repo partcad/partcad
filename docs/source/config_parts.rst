@@ -528,7 +528,7 @@ Define parts with CAD files using the following syntax:
      - 3MF
      - ``<name>.3mf``
    * - ``obj``
-     - Wavefront OBJ
+     - Wavefront OBJ, with the material libraries it names (see :ref:`OBJ files <obj-files>`)
      - ``<name>.obj``
    * - ``gltf``
      - glTF: a ``.gltf`` with its buffers, or a ``.glb`` (see :ref:`gltf-files`)
@@ -585,6 +585,43 @@ download it on demand.
 
 ``gltf`` reads every mesh a `glTF <https://www.khronos.org/gltf/>`_ file draws,
 including the compressed glTF made for the web -- see :ref:`gltf-files`.
+
+.. _obj-files:
+
+An ``obj`` part is the polygons of a `Wavefront OBJ
+<https://en.wikipedia.org/wiki/Wavefront_.obj_file>`_ file, made into bodies the
+way a glTF's triangles are (see :ref:`gltf-files`): vertices at one place are
+made one, polygons that share an edge are one piece, and a piece every edge of
+which has a polygon on both sides is a solid, its faces turned to face out of
+it; any other piece is a surface (a shell), which the part keeps with a warning.
+The faces on either side of an edge share it, so the solid is one a boolean or a
+fillet can work on. Each polygon is one face wherever it can be:
+
+- a triangle, or a polygon whose corners lie on one plane, is a planar face --
+  concave or not. A corner off the plane by no more than a millionth of the
+  polygon's size, which is what writing coordinates to six significant digits
+  does to a planar polygon, still leaves it planar: the face states that much
+  tolerance;
+- a quad that is not planar -- what 3ds Max, Blender and every subdivision
+  modeller write -- is one face on the bilinear surface its four corners span:
+  its four edges straight, and every corner exactly where the file puts it. It
+  is not split into two triangles;
+- any other polygon that is not planar becomes triangles that cover it and stay
+  inside it, since no one surface through it would meet its neighbours' faces
+  along straight edges; so does a quad that folds over itself (a dart);
+- a polygon that crosses itself, or that bounds nothing, is left out, and
+  counted in a warning.
+
+A file of triangles only is read as fast as a glTF of them. A line ending in ``\``
+goes on on the next one. Groups and objects (``g``, ``o``), texture coordinates,
+normals and smoothing groups are not read.
+
+**Colours.** Each face is in the colour of the material it is drawn in
+(``usemtl``), as the material library the file names (``mtllib``) declares it,
+stated in the part's CMF in OBJ's own terms for the ``obj`` convention to
+convert -- see :ref:`cmf-sources`. The library is part of what the part is
+read from: change it, and the part is read again; ``pc import part`` copies it
+into the package with the file.
 
 A CAD application's own file -- ``fcstd`` to ``pvz`` in the table -- is read
 without the application that wrote it, and the part is what the file shows: the

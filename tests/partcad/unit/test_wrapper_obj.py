@@ -3,12 +3,13 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The built-in 'obj' part type: an OBJ mesh read into OCCT faces ('wrapper_obj').
+"""The built-in 'obj' part type: an OBJ mesh read into the bodies it draws ('wrapper_obj').
 
 What is read ('parse') and what is made of it ('build') are tested here, in
 this process, on files the tests write; and the two cases that used to end the
-sandbox or put a face in the wrong place are also tested through PartCAD, the
-way a package declaring an 'obj' part reads it.
+sandbox or put a face in the wrong place, and a package claiming a material's
+colour, are also tested through PartCAD, the way a package declaring an 'obj'
+part reads it.
 """
 
 import asyncio
@@ -17,13 +18,20 @@ import os
 import sys
 
 import pytest
+import yaml
+from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepGProp import BRepGProp
+from OCP.GeomAbs import GeomAbs_BSplineSurface
 from OCP.GProp import GProp_GProps
-from OCP.TopAbs import TopAbs_FACE
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
 from OCP.TopExp import TopExp
+from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_IndexedMapOfShape
 
 import partcad as pc
+from partcad.actions.part import import_part_action
+from partcad.part_factory_obj import obj_companions
 
 WRAPPERS = os.path.join(os.path.dirname(pc.__file__), "wrappers")
 sys.path.append(WRAPPERS)
@@ -39,20 +47,53 @@ def _module():
 wrapper_obj = _module()
 
 
-def _parse(text):
+def _read(text):
     return wrapper_obj.parse(text.splitlines(keepends=True))
 
 
-def _faces(shape):
+def _parse(text):
+    obj = _read(text)
+    return obj.vertices, obj.faces
+
+
+def _build(text):
+    obj = _read(text)
+    return wrapper_obj.build(obj.vertices, obj.faces)
+
+
+def _map(shape, kind):
     found = TopTools_IndexedMapOfShape()
-    TopExp.MapShapes_s(shape, TopAbs_FACE, found)
-    return found.Extent()
+    if shape is not None:
+        TopExp.MapShapes_s(shape, kind, found)
+    return found
+
+
+def _faces(shape):
+    return _map(shape, TopAbs_FACE).Extent()
+
+
+def _surfaces(shape):
+    found = _map(shape, TopAbs_FACE)
+    return sorted(
+        str(BRepAdaptor_Surface(TopoDS.Face_s(found.FindKey(index))).GetType()).split(".")[-1]
+        for index in range(1, found.Extent() + 1)
+    )
 
 
 def _area(shape):
     props = GProp_GProps()
     BRepGProp.SurfaceProperties_s(shape, props)
     return props.Mass()
+
+
+def _volume(shape):
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape, props)
+    return props.Mass()
+
+
+def _valid(shape):
+    return BRepCheck_Analyzer(shape).IsValid()
 
 
 TRIANGLE = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
@@ -180,20 +221,48 @@ def test_malformed_lines_are_named(text, message):
 
 
 def test_a_planar_polygon_stays_one_face():
-    vertices, faces = _parse("v 0 0 0\nv 2 0 0\nv 2 1 0\nv 1 2 0\nv 0 1 0\nf 1 2 3 4 5\n")
-    compound, skipped = wrapper_obj.build(vertices, faces)
-    assert skipped == 0
-    assert _faces(compound) == 1
-    assert _area(compound) == pytest.approx(3.0)
+    built = _build("v 0 0 0\nv 2 0 0\nv 2 1 0\nv 1 2 0\nv 0 1 0\nf 1 2 3 4 5\n")
+    assert built.skipped == 0
+    assert _faces(built.shape) == 1
+    assert _surfaces(built.shape) == ["GeomAbs_Plane"]
+    assert _area(built.shape) == pytest.approx(3.0)
 
 
-def test_a_non_planar_quad_becomes_two_triangles():
-    vertices, faces = _parse(NON_PLANAR_QUAD)
-    compound, skipped = wrapper_obj.build(vertices, faces)
-    assert skipped == 0
-    assert _faces(compound) == 2
-    # Fan from vertex 1: (0,0,0) (1,0,0) (1,1,1), and (0,0,0) (1,1,1) (0,1,0).
-    assert _area(compound) == pytest.approx(2 * (2**0.5 / 2))
+def test_a_non_planar_quad_is_one_face_on_its_bilinear_surface():
+    built = _build(NON_PLANAR_QUAD)
+    assert built.skipped == 0
+    shape = built.shape
+    assert _faces(shape) == 1
+    assert _map(shape, TopAbs_EDGE).Extent() == 4
+    assert _valid(shape)
+    face = TopoDS.Face_s(_map(shape, TopAbs_FACE).FindKey(1))
+    surface = BRepAdaptor_Surface(face)
+    assert surface.GetType() == GeomAbs_BSplineSurface
+    assert (surface.UDegree(), surface.VDegree()) == (1, 1)
+    assert (surface.NbUPoles(), surface.NbVPoles()) == (2, 2)
+    # z = u v over the unit square: the integral of sqrt(1 + u^2 + v^2).
+    assert _area(shape) == pytest.approx(1.2807895, abs=1e-6)
+    # Through every corner, exactly.
+    corners = {(0, 0): (0, 0, 0), (1, 0): (1, 0, 0), (1, 1): (1, 1, 1), (0, 1): (0, 1, 0)}
+    for (u, v), corner in corners.items():
+        point = surface.Value(u, v)
+        assert (point.X(), point.Y(), point.Z()) == pytest.approx(corner)
+
+
+def test_a_nearly_planar_polygon_is_a_planar_face_that_says_how_nearly():
+    # A corner off the plane of the others by three micrometres in ten millimetres,
+    # as writing the coordinates of a tilted planar face to six digits leaves it.
+    built = _build("v 0 0 0\nv 10 0 0\nv 10 10 0.000003\nv 5 12 0\nv 0 10 0\nf 1 2 3 4 5\n")
+    assert _surfaces(built.shape) == ["GeomAbs_Plane"]
+    assert _valid(built.shape)
+
+
+def test_a_quad_that_folds_over_itself_is_cut_into_triangles():
+    # A dart: its third corner inside the triangle of the other three, and lifted.
+    built = _build("v 0 0 0\nv 2 0 0\nv 0.5 0.5 0.3\nv 0 2 0\nf 1 2 3 4\n")
+    assert built.skipped == 0
+    assert _surfaces(built.shape) == ["GeomAbs_Plane", "GeomAbs_Plane"]
+    assert _valid(built.shape)
 
 
 # An L, listed from the corner beside its notch, with one corner lifted off
@@ -246,9 +315,15 @@ def test_a_polygon_crossing_itself_is_left_out_and_counted():
     # A bow tie, lifted at one corner so that it is not planar either.
     vertices, faces = _parse("v 0 0 0\nv 1 1 0\nv 1 0 0.5\nv 0 1 0\nf 1 2 3 4\n")
     assert wrapper_obj.triangles([vertices[i] for i in faces[0]]) is None
-    compound, skipped = wrapper_obj.build(vertices, faces)
-    assert skipped == 1
-    assert _faces(compound) == 0
+    built = wrapper_obj.build(vertices, faces)
+    assert built.skipped == 1
+    assert built.bodies == []
+
+
+def test_a_planar_polygon_crossing_itself_is_left_out_and_counted():
+    built = _build("v 0 0 0\nv 1 1 0\nv 1 0 0\nv 0 1 0\nv 5 5 5\nv 6 5 5\nv 5 6 5\nf 1 2 3 4\nf 5 6 7\n")
+    assert built.skipped == 1
+    assert _faces(built.shape) == 1
 
 
 def test_a_polygon_whose_projection_crosses_itself_has_no_triangles():
@@ -259,18 +334,219 @@ def test_a_polygon_whose_projection_crosses_itself_has_no_triangles():
 
 def test_a_concave_non_planar_polygon_builds_inside_its_outline():
     text = "".join("v %g %g %g\n" % point for point in CONCAVE) + "f 1 2 3 4 5 6\n"
-    vertices, faces = _parse(text)
-    compound, skipped = wrapper_obj.build(vertices, faces)
-    assert skipped == 0
-    assert _faces(compound) == 4
+    built = _build(text)
+    assert built.skipped == 0
+    assert _faces(built.shape) == 4
+    # The four triangles of the one polygon are one piece, sharing their diagonals.
+    assert built.shape.ShapeType() == TopAbs_SHELL
+    assert _map(built.shape, TopAbs_EDGE).Extent() == 6 + 3
+    assert _valid(built.shape)
 
 
 def test_a_face_occt_cannot_make_is_left_out_and_counted():
     # All three corners the same point: OCCT makes no wire of it, let alone a face.
-    vertices, faces = _parse("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 1 1\nf 1 2 3\n")
-    compound, skipped = wrapper_obj.build(vertices, faces)
-    assert skipped == 1
-    assert _faces(compound) == 1
+    built = _build("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 1 1\nf 1 2 3\n")
+    assert built.skipped == 1
+    assert _faces(built.shape) == 1
+
+
+# --- Bodies ----------------------------------------------------------------
+
+# A unit cube of six quads, each listed outward.
+CUBE = """v 0 0 0
+v 1 0 0
+v 1 1 0
+v 0 1 0
+v 0 0 1
+v 1 0 1
+v 1 1 1
+v 0 1 1
+f 1 4 3 2
+f 5 6 7 8
+f 1 2 6 5
+f 2 3 7 6
+f 3 4 8 7
+f 4 1 5 8
+"""
+
+
+def test_a_closed_mesh_of_quads_is_a_valid_solid():
+    built = _build(CUBE)
+    shape = built.shape
+    assert shape.ShapeType() == TopAbs_SOLID
+    assert _valid(shape)
+    assert _faces(shape) == 6
+    # Every edge is one edge of both faces beside it.
+    assert _map(shape, TopAbs_EDGE).Extent() == 12
+    assert _volume(shape) == pytest.approx(1.0)
+    assert _surfaces(shape) == ["GeomAbs_Plane"] * 6
+
+
+def test_a_closed_mesh_listed_inward_and_inconsistently_is_turned_outward():
+    inward = CUBE.replace("f 1 4 3 2", "f 1 2 3 4").replace("f 5 6 7 8", "f 8 7 6 5")
+    for text in (inward, "\n".join(" ".join(line.split()[:1] + line.split()[1:][::-1]) for line in CUBE.splitlines())):
+        shape = _build(text).shape
+        assert shape.ShapeType() == TopAbs_SOLID
+        assert _valid(shape)
+        assert _volume(shape) == pytest.approx(1.0)
+
+
+def test_a_closed_mesh_with_a_non_planar_quad_is_the_solid_its_bilinear_face_bounds():
+    # The cube with one top corner raised by a half: its top a hyperbolic
+    # paraboloid, z = 1 + u v / 2, under which the volume is 1 + 1/8.
+    built = _build(CUBE.replace("v 1 1 1", "v 1 1 1.5"))
+    shape = built.shape
+    assert shape.ShapeType() == TopAbs_SOLID
+    assert _valid(shape)
+    assert _surfaces(shape) == ["GeomAbs_BSplineSurface"] + ["GeomAbs_Plane"] * 5
+    assert _volume(shape) == pytest.approx(1.125)
+
+
+def test_an_open_mesh_is_a_shell_and_says_so():
+    built = _build("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 2 0 0.5\nv 2 1 0\nf 1 2 3 4\nf 2 5 6 3\n")
+    assert built.shape.ShapeType() == TopAbs_SHELL
+    assert built.open == 1
+    assert _valid(built.shape)
+    assert _surfaces(built.shape) == ["GeomAbs_BSplineSurface", "GeomAbs_Plane"]
+
+
+def test_triangles_and_quads_share_their_edges():
+    # A square pyramid: a quad base and four triangles.
+    text = "v 0 0 0\nv 2 0 0\nv 2 2 0\nv 0 2 0\nv 1 1 3\nf 1 2 3 4\nf 1 2 5\nf 2 3 5\nf 3 4 5\nf 4 1 5\n"
+    built = _build(text)
+    shape = built.shape
+    assert shape.ShapeType() == TopAbs_SOLID
+    assert _valid(shape)
+    assert _map(shape, TopAbs_EDGE).Extent() == 8
+    assert _volume(shape) == pytest.approx(4.0)
+
+
+def test_a_mesh_of_triangles_only_is_built_as_a_glb_s_is():
+    # A tetrahedron: the triangles go through 'mesh_brep', and are a solid too.
+    built = _build("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 2 4\nf 2 3 4\nf 3 1 4\n")
+    shape = built.shape
+    assert shape.ShapeType() == TopAbs_SOLID
+    assert _valid(shape)
+    assert _volume(shape) == pytest.approx(1 / 6)
+    assert [built.made[index].source for index in built.bodies[0].triangles] == [0, 1, 2, 3]
+
+
+def test_pieces_that_share_no_edge_are_bodies_of_their_own():
+    # The cube, and the cube again 5 along x: its vertices 9 to 16.
+    lines = CUBE.splitlines()
+    moved = ["v %g %s" % (float(line.split()[1]) + 5, " ".join(line.split()[2:])) for line in lines[:8]]
+    faces = ["f " + " ".join(str(int(index) + 8) for index in line.split()[1:]) for line in lines[8:]]
+    built = _build(CUBE + "\n".join(moved + faces) + "\n")
+    assert len(built.bodies) == 2
+    assert all(body.closed for body in built.bodies)
+    assert _map(built.shape, TopAbs_SOLID).Extent() == 2
+    assert _volume(built.shape) == pytest.approx(2.0)
+
+
+def test_a_line_ending_in_a_backslash_goes_on_on_the_next():
+    vertices, faces = _parse("v 0 0 0\nv 1 0 0\nv 1 1 1\nv 0 1 0\nf 1 2 \\\n  3 4\n# a comment \\\nf 1 2 3\n")
+    assert faces == [[0, 1, 2, 3], [0, 1, 2]]
+
+
+def test_a_statement_is_numbered_by_the_line_it_starts_on():
+    with pytest.raises(wrapper_obj.ObjError, match=r"line 2: .*vertex 9"):
+        _parse("v 0 0 0\nf 1 \\\n 1 \\\n 9\n")
+
+
+# --- Materials --------------------------------------------------------------
+
+LIBRARY = """# two materials
+newmtl red_paint
+Ka 0 0 0
+Kd 0.8 0.1 0.04
+Pr 0.4
+Pm 0.0
+newmtl glass pane
+Kd 0.5
+d 0.25
+"""
+
+TWO_TONE = (
+    """mtllib colours.mtl
+usemtl red_paint
+"""
+    + CUBE.split("f 1 4 3 2")[0]
+    + """f 1 4 3 2
+f 5 6 7 8
+f 1 2 6 5
+f 2 3 7 6
+usemtl glass pane
+f 3 4 8 7
+usemtl undeclared
+f 4 1 5 8
+"""
+)
+
+
+def test_the_faces_say_what_they_are_drawn_in():
+    obj = _read(TWO_TONE)
+    assert obj.libraries == ["colours.mtl"]
+    assert obj.materials == ["red_paint"] * 4 + ["glass pane", "undeclared"]
+
+
+def test_a_material_library_says_colour_opacity_roughness_and_metallic():
+    library = wrapper_obj.parse_library(LIBRARY.splitlines(keepends=True))
+    red, glass = library["red_paint"], library["glass pane"]
+    assert red.diffuse == (0.8, 0.1, 0.04)
+    assert (red.roughness, red.metallic, red.opacity) == (0.4, 0.0, None)
+    assert glass.diffuse == (0.5, 0.5, 0.5)
+    assert glass.opacity == 0.25
+
+
+def test_each_face_is_in_its_material_s_colour(tmp_path):
+    (tmp_path / "colours.mtl").write_text(LIBRARY)
+    (tmp_path / "box.obj").write_text(TWO_TONE)
+    shape, section, warnings = wrapper_obj.read(str(tmp_path / "box.obj"))
+    assert warnings == []
+    assert shape.ShapeType() == TopAbs_SOLID
+    faces = {}
+    for index in range(len(section.faces)):
+        found = section.face_set(index)
+        key = (found.color, found.rgba, found.roughness, found.metallic, found.origin)
+        faces[key] = faces.get(key, 0) + 1
+    assert faces == {
+        ("red_paint", (204, 26, 10, 1.0), 0.4, 0.0, "raw:obj"): 4,
+        ("glass pane", (128, 128, 128, 0.25), None, None, "raw:obj"): 1,
+        ("undeclared", None, None, None, "raw:obj"): 1,
+    }
+
+
+def test_a_material_library_that_is_not_there_is_said_to_be_missing(tmp_path):
+    (tmp_path / "box.obj").write_text(TWO_TONE)
+    _shape, section, warnings = wrapper_obj.read(str(tmp_path / "box.obj"))
+    assert warnings == [
+        "the material library 'colours.mtl' the file names is not there, so the faces drawn in its materials have"
+        " no colour"
+    ]
+    assert {section.face_set(index).rgba for index in range(len(section.faces))} == {None}
+
+
+def test_the_material_libraries_are_the_files_companions(tmp_path):
+    (tmp_path / "colours.mtl").write_text(LIBRARY)
+    (tmp_path / "more colours.mtl").write_text(LIBRARY)
+    (tmp_path / "box.obj").write_text(
+        "# mtllib commented.mtl\nmtllib colours.mtl\nv 0 0 0\n  mtllib more colours.mtl\nmtllib ../outside.mtl gone.mtl\n"
+    )
+    assert obj_companions(tmp_path / "box.obj") == ["colours.mtl", "more colours.mtl"]
+
+
+def test_importing_an_obj_brings_its_material_library(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "colours.mtl").write_text(LIBRARY)
+    (source / "box.obj").write_text(TWO_TONE)
+    package = tmp_path / "package"
+    package.mkdir()
+    (package / "partcad.yaml").write_text("parts: {}\n")
+    project = pc.Context(str(package)).get_project("")
+    import_part_action(project, "obj", "imported", str(source / "box.obj"))
+    assert (package / "imported.obj").read_text() == TWO_TONE
+    assert (package / "colours.mtl").read_text() == LIBRARY
 
 
 # --- Through PartCAD -------------------------------------------------------
@@ -295,3 +571,26 @@ def test_negative_index_through_partcad(tmp_path):
     """'-1' at the end of the file used to be read as the vertex before the last."""
     wrapped = _part(tmp_path, "v 0 0 7\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf -3 -2 -1\n")
     assert wrapped["metadata"]["measurements"]["bbox"] == pytest.approx([0, 0, 0, 1, 1, 0])
+
+
+def test_a_package_claims_an_obj_material_by_its_name(tmp_path):
+    from partcad import cmf
+
+    (tmp_path / "colours.mtl").write_text(LIBRARY)
+    (tmp_path / "box.obj").write_text(TWO_TONE)
+    package = {
+        "name": "//src",
+        "colors": {"signal-red": {"display": "#C91A09", "ids": {"obj": "red_paint"}}},
+        "parts": {"box": {"type": "obj"}},
+    }
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(package))
+    ctx = pc.Context(str(tmp_path))
+    part = ctx.get_part("//src:box")
+    wrapped = asyncio.run(part.get_wrapped(ctx))
+    assert wrapped is not None, part.errors
+    assert wrapped["metadata"]["measurements"]["solids"] == 1
+    assert wrapped["metadata"]["measurements"]["volume"] == pytest.approx(1.0)
+    colors = {entry["color"]: entry.get("faces") for entry in cmf.summary_of(part)["sets"] if entry.get("color")}
+    # Claimed, it is the package's colour; unclaimed, the colour the library draws it in.
+    assert colors["//src:signal-red"] == 4
+    assert "//builtin/color:rgba;color=80808040" in colors

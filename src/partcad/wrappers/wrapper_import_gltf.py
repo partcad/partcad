@@ -132,10 +132,7 @@ def read(path):
     as PartCAD's own export and OCCT's writer draw one - is one body again,
     while two closed bodies that touch stay two.
     """
-    import cmf_section
     import ocp_serialize
-    from OCP.BRep import BRep_Builder
-    from OCP.TopoDS import TopoDS_Compound
 
     document = gltf_document.Document(path)
     built = {}
@@ -194,45 +191,8 @@ def read(path):
 
     # Each body's faces in the colours of their triangles' materials, said of
     # the body as it was built: 'section_for' finds it wherever it was placed.
-    # A CMF material is a solid's, not a face's, so what the faces' sets say of
-    # one is said of the solid they bound, when they agree on it.
     cmf_capture.reset()
-    sets = {}
-    builder = BRep_Builder()
-    for body, of_faces in colored:
-        present = []
-        for material_index in np.unique(of_faces).tolist():
-            if material_index < 0:
-                continue
-            if material_index not in sets:
-                sets[material_index] = cmf_set_of(document.material(material_index))
-            if sets[material_index] is not None:
-                present.append(material_index)
-        if len(present) == 1 and np.all(of_faces == present[0]):
-            cmf_capture._note(body.shape, sets[present[0]], 0)
-            continue
-        solid_materials = {sets[material_index].material for material_index in present}
-        agreed = solid_materials.pop() if len(solid_materials) == 1 else None
-        if present and set(np.unique(of_faces).tolist()) <= set(present):
-            # Every face is in a set: the commonest is the body's, as a part
-            # PartCAD made states it, and the other faces say their own.
-            counts = {material_index: int(np.sum(of_faces == material_index)) for material_index in present}
-            commonest = max(present, key=lambda material_index: (counts[material_index], -material_index))
-            said = sets[commonest]
-            cmf_capture._note(body.shape, said if agreed is not None else said.without(("material",)), 0)
-            others = [material_index for material_index in present if material_index != commonest]
-        else:
-            # Some faces are in no set, and must not take on the body's.
-            others = present
-            if agreed is not None:
-                material = cmf_section.CmfSet(material=agreed, origin=sets[present[0]].origin)
-                cmf_capture._note(body.shape, material, 0)
-        for material_index in others:
-            faces = TopoDS_Compound()
-            builder.MakeCompound(faces)
-            for face_index in np.nonzero(of_faces == material_index)[0]:
-                builder.Add(faces, body.faces[face_index])
-            cmf_capture._note(faces, sets[material_index].without(("material",)), 0)
+    cmf_capture.note_bodies(colored, lambda material_index: cmf_set_of(document.material(material_index)))
     section = cmf_capture.section_for(shape)
 
     warnings = gltf_document.warnings_of(document.dropped)
