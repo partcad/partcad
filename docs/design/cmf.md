@@ -271,7 +271,8 @@ reference (each optional), the display values resolved for them, and their origi
 face a colour and a finish, defaulting to its solid's.
 
 **Converters** map another tool's convention into it. `cmfConvention` names one; each type has a default (`step`,
-`3mf`, `gltf`, `openscad`, `build123d`, `cadquery`, `ldraw`; `partcad` takes references, as `set_cmf` writes them).
+`3mf`, `gltf`, `obj`, `openscad`, `build123d`, `cadquery`, `ldraw`; `partcad` takes references, as `set_cmf` writes
+them).
 A source's reader - the wrapper that reads its file or runs its script - writes the source's facts into the CMF
 section as they were stated, in sets of origin `raw:<convention>`: a colour's RGB and its name where it has one, a
 material's designation. The core converts every such set as the part is read, before the part's own parameters
@@ -284,7 +285,7 @@ names one in `cmfConvention`, which never applies to what `set_cmf` said in Part
 run code of its own (a tool whose names cannot be matched by a table) would be an implementation a package supplies,
 the way file types are under `render:`; none needs one yet.
 
-Built: `partcad` (identity), `step`, `build123d`, `cadquery`, `openscad`, `3mf` and `gltf`; a CSS colour written where a
+Built: `partcad` (identity), `step`, `build123d`, `cadquery`, `openscad`, `3mf`, `gltf` and `obj`; a CSS colour written where a
 reference belongs is read as its `rgba` ([section 4](#4-names-and-references)). A STEP file PartCAD wrote states its
 references in an attribute of its own ([section 9](#9-presentation), "Exports"), and the reader states them in sets of
 origin `raw:partcad`, as `set_cmf` does: PartCAD's own terms, which no `cmfConvention` applies to. A reference that does
@@ -303,6 +304,9 @@ says its own default where it says nothing more, as glTF reads it. A material
 PartCAD's glTF export wrote is read as the references under its `extras.partcad`, in sets of origin `raw:partcad`, as
 the STEP attribute is. The set covering most of a solid is the solid's (a material is a solid's, so the faces' agreed
 one is said of it), and faces in another say theirs, so a part exported to glTF reads back with the sets it had.
+The `obj` reader (`wrapper_obj`) states a face's material (`usemtl`) the same way, through the same code
+(`cmf_capture.note_bodies`): its name as the colour, the `Kd` its `.mtl` library declares as the colour it displays
+(with `d` or `Tr` as the alpha), and `Pr` and `Pm` as the finish's display.
 `ldraw` is partcad-ldraw's to read. Open: telling the CAD tool that wrote a STEP file from its `FILE_NAME`
 originating system, and conventions of its own for each of the tools the public index holds STEP files from
 (`solidworks`, `onshape`, `fusion`, `inventor`, `creo`, `nx`, `catia`); a package declares such a convention in
