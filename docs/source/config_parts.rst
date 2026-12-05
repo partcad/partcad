@@ -530,7 +530,7 @@ Define parts with CAD files using the following syntax:
      - 3MF
      - ``<name>.3mf``
    * - ``obj``
-     - Wavefront OBJ
+     - Wavefront OBJ, with the material libraries it names (see :ref:`OBJ files <obj-files>`)
      - ``<name>.obj``
    * - ``gltf``
      - glTF: a ``.gltf`` with its buffers, or a ``.glb`` (see :ref:`gltf-files`)
@@ -591,11 +591,9 @@ download it on demand.
 ``gltf`` reads every mesh a `glTF <https://www.khronos.org/gltf/>`_ file draws,
 including the compressed glTF made for the web -- see :ref:`gltf-files`.
 
-``obj`` and ``threejs`` make their triangles into bodies the way ``gltf`` does
-(see :ref:`gltf-files`): a solid for every piece of the mesh that closes, and a
-surface, with a warning, for every piece that does not. An OBJ face of more than
-three corners is cut into triangles, and one that bounds nothing -- its corners
-at one place or on one line -- is left out and counted. ``threejs`` reads the three
+``threejs`` makes its triangles into bodies the way ``gltf`` does (see
+:ref:`gltf-files`): a solid for every piece of the mesh that closes, and a
+surface, with a warning, for every piece that does not. ``threejs`` reads the three
 forms of three.js' JSON: the JSON model of format 3, which is what ``pc export -t
 threejs`` writes; a ``BufferGeometry``; and an ``Object``, which is what the
 three.js editor saves, with every mesh placed by the objects above it and an
@@ -604,8 +602,45 @@ are two solids, and a body drawn as several meshes that close only together is
 one. A position stored as normalized integers (a quantized mesh) is read as
 three.js reads it. A geometry three.js makes from parameters (a ``BoxGeometry``)
 is not stored in the file and is not read, nor is a ``BatchedMesh``, nor are
-points and lines; each is reported. Neither format has units: a coordinate is
-read as the millimetres it says.
+points and lines; each is reported. Neither it nor OBJ has units: a coordinate
+is read as the millimetres it says.
+
+.. _obj-files:
+
+An ``obj`` part is the polygons of a `Wavefront OBJ
+<https://en.wikipedia.org/wiki/Wavefront_.obj_file>`_ file, made into bodies the
+way a glTF's triangles are (see :ref:`gltf-files`): vertices at one place are
+made one, polygons that share an edge are one piece, and a piece every edge of
+which has a polygon on both sides is a solid, its faces turned to face out of
+it; any other piece is a surface (a shell), which the part keeps with a warning.
+The faces on either side of an edge share it, so the solid is one a boolean or a
+fillet can work on. Each polygon is one face wherever it can be:
+
+- a triangle, or a polygon whose corners lie on one plane, is a planar face --
+  concave or not. A corner off the plane by no more than a millionth of the
+  polygon's size, which is what writing coordinates to six significant digits
+  does to a planar polygon, still leaves it planar: the face states that much
+  tolerance;
+- a quad that is not planar -- what 3ds Max, Blender and every subdivision
+  modeller write -- is one face on the bilinear surface its four corners span:
+  its four edges straight, and every corner exactly where the file puts it. It
+  is not split into two triangles;
+- any other polygon that is not planar becomes triangles that cover it and stay
+  inside it, since no one surface through it would meet its neighbours' faces
+  along straight edges; so does a quad that folds over itself (a dart);
+- a polygon that crosses itself, or that bounds nothing, is left out, and
+  counted in a warning.
+
+A file of triangles only is read as fast as a glTF of them. A line ending in ``\``
+goes on on the next one. Groups and objects (``g``, ``o``), texture coordinates,
+normals and smoothing groups are not read.
+
+**Colours.** Each face is in the colour of the material it is drawn in
+(``usemtl``), as the material library the file names (``mtllib``) declares it,
+stated in the part's CMF in OBJ's own terms for the ``obj`` convention to
+convert -- see :ref:`cmf-sources`. The library is part of what the part is
+read from: change it, and the part is read again; ``pc import part`` copies it
+into the package with the file.
 
 A CAD application's own file -- ``fcstd`` to ``pvz`` in the table -- is read
 without the application that wrote it, and the part is what the file shows: the

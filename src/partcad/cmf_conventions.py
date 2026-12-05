@@ -72,6 +72,8 @@ BUILTIN = {
     "openscad": Convention("openscad", "openscad", True),
     "3mf": Convention("3mf", "3mf", False),
     "gltf": Convention("gltf", "gltf", False),
+    # Wavefront OBJ: the name of a material its '.mtl' library declares (see the 'obj' part type).
+    "obj": Convention("obj", "obj", False),
     # OpenUSD: a material's name, as USD names it (see the 'usd' part type).
     "usd": Convention("usd", "usd", False),
     # MagicaVoxel: a palette index, '1' to '255' (see the 'voxels' part type).

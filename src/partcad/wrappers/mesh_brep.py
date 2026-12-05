@@ -5,7 +5,8 @@
 #
 """A triangle mesh as the bodies it is: a solid per closed piece, a shell per open one, a planar face per triangle.
 
-What a mesh read as a part becomes ('wrapper_import_gltf', 'wrapper_obj'). A part is a body,
+What a mesh read as a part becomes ('wrapper_import_gltf', and 'wrapper_obj' for a file of triangles only;
+a polygon mesh is built there the same way, face by face). A part is a body,
 and a mesh file states only triangles, so the triangles that make one body have
 to be found and made into it:
 
@@ -39,9 +40,9 @@ that do not close on their own together before building them (see
 
 import numpy as np
 
-# What this produces is what a 'gltf' and an 'obj' part are made of: a change
-# to what it builds is a change to the CACHE_VERSION of 'wrapper_import_gltf'
-# and of 'wrapper_obj', which are the numbers the cache reads (see
+# What this produces is what a 'gltf' part, and an 'obj' part of triangles, is
+# made of: a change to what it builds is a change to 'wrapper_import_gltf''s and
+# 'wrapper_obj''s CACHE_VERSION, which are the numbers the cache reads (see
 # 'partcad.code_version').
 
 # The area (in the units of the points, squared) below which a triangle bounds
