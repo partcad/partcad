@@ -297,12 +297,17 @@ def _declared_files(config: dict, project_root: Path, besides=()) -> dict:
     return files
 
 
-def _imported_interfaces(assemblies: dict, project_root: Path) -> set:
-    """The interfaces that the link assemblies an import wrote -- their files start with 'LINK_MARK' -- implement."""
+def _imported_interfaces(assemblies: dict, project_root: Path, links) -> set:
+    """The interfaces that 'links' implement, of those an import wrote -- their files start with 'LINK_MARK'.
+
+    'links' are the links this import writes: what another import's links
+    implement says nothing about whether this one declared it.
+    """
     names = set()
-    for declaration in assemblies.values():
+    for name, declaration in assemblies.items():
         if (
-            isinstance(declaration, dict)
+            name in links
+            and isinstance(declaration, dict)
             and declaration.get("type") == "assy"
             and declaration.get("path") is not None
             and isinstance(declaration.get("implements"), dict)
@@ -331,7 +336,7 @@ def _mechanism_refusals(project: Project, plan, project_root: Path) -> list:
     to, that file starts with 'LINK_MARK', and no other declaration of the
     package names the file. An interface is written over only where it is
     declared with the ports, and the socket it mates, that this import declares
-    it with, and a link an import wrote implements it. An assembly or an interface of that name declared otherwise, an
+    it with, and a link of this file an import wrote implements it. An assembly or an interface of that name declared otherwise, an
     object of another kind with its name, a file at a link's path that no such
     declaration owns or that is not marked, a file another declaration names,
     and one path two links come to are each in the way.
@@ -379,9 +384,10 @@ def _mechanism_refusals(project: Project, plan, project_root: Path) -> list:
             )
         elif existing is None and (path.exists() or (project_root / ("%s.assy" % obj)).is_symlink()):
             refusals.append("'%s' is in the way of the link '%s'; rename it or remove it first" % (path, obj))
-    # What an import's links implement is an import's: an interface that only
-    # looks like one -- its ports and the socket it mates -- is not evidence.
-    imported = _imported_interfaces(declared, project_root)
+    # What an earlier import of this file's links implement is this import's:
+    # an interface that only looks like one -- its ports and the socket it
+    # mates -- is not evidence, and neither is another import's link.
+    imported = _imported_interfaces(declared, project_root, {obj for obj, _ in plan.links})
     for name, interface in plan.interfaces.items():
         taken = project.name_taken("interface", name, config)
         if taken:

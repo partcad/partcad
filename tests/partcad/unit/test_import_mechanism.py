@@ -456,6 +456,34 @@ def test_a_link_file_another_declaration_names_is_not_written_over(project):
     assert yaml.safe_load((root / "partcad.yaml").read_text()) == config
 
 
+def test_an_interface_another_imports_link_implements_is_not_this_imports(tmp_path):
+    """'Arm/pair-socket' is declared as the import declares it, and a link another import wrote implements it: refused."""
+    interfaces = {"Arm/pair-socket": {"ports": {"frame": [[0.0, 0.0, 0.0], [0.71, 0.71, 0.0], 180.0]}}}
+    other = tmp_path / "Other" / "links" / "ground.assy"
+    other.parent.mkdir(parents=True)
+    other.write_text(LINK_MARK + "\nname: ground\nlinks: []\n")
+    (tmp_path / "partcad.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "parts": {},
+                "interfaces": interfaces,
+                "assemblies": {
+                    "Other/links/ground": {
+                        "type": "assy",
+                        "path": "Other/links/ground.assy",
+                        "implements": {"Arm/pair-socket": {"mine": [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]}},
+                    }
+                },
+            }
+        )
+    )
+    project = Context(str(tmp_path)).get_project("")
+    with pytest.raises(ValueError, match="an interface named 'Arm/pair-socket' that is not one this file's"):
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+    assert yaml.safe_load((tmp_path / "partcad.yaml").read_text())["interfaces"] == interfaces
+    assert not (tmp_path / "Arm" / "links").exists()
+
+
 def test_two_links_are_never_written_to_one_file(tmp_path):
     """The upper arm's '.assy' is a link to where the ground's goes: refused, rather than one written over the other."""
     import os
