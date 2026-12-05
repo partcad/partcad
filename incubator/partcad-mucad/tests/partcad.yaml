@@ -1,0 +1,70 @@
+# The package these tests build parts from: what a workspace using this plugin
+# looks like, with the plugin imported through a `local` dependency rather than
+# from the public index.
+#
+# The `.pcignore` beside this file is what keeps it out of the plugin's own
+# package tree. Without it this folder would be a subpackage of the plugin --
+# listed wherever the plugin is used -- and a workspace opened in here would
+# climb to the plugin as its root.
+desc: |
+  Parts written in µcad: a cube and a block whose sizes are their parameters,
+  three parts of one model in their colours, a hollow ball, a plate whose holes
+  are in a file module of its own, and two that fail -- a sketch, and a
+  parameter the model has no value for.
+
+dependencies:
+  mucad:
+    type: local
+    path: ..
+
+materials:
+  pla:
+    density: 1240
+
+parts:
+  cube:
+    type: mucad:mucad
+    parameters:
+      size:
+        type: float
+        default: 10.0
+  # The cube in a material: PartCAD's own parameter, which it hands the part
+  # type with the cube's, and which is not looked for in the source.
+  pla_cube:
+    type: mucad:mucad
+    path: cube.mu
+    parameters:
+      material:
+        type: string
+        default: ":pla"
+  # An 'Integer' in the source, which a whole number has to be written as.
+  row:
+    type: mucad:mucad
+    parameters:
+      n:
+        type: int
+        default: 2
+  colors:
+    type: mucad:mucad
+  hollow:
+    type: mucad:mucad
+  # The same ball, meshed four times as finely as µcad's default.
+  fine_hollow:
+    type: mucad:mucad
+    path: hollow.mu
+    resolution: 0.0625mm
+  bracket:
+    type: mucad:mucad
+    parameters:
+      width:
+        type: float
+        default: 40.0
+  flat:
+    type: mucad:mucad
+  misspelt:
+    type: mucad:mucad
+    path: cube.mu
+    parameters:
+      sise:
+        type: float
+        default: 20.0

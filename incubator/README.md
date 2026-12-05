@@ -159,6 +159,20 @@ what it serves beyond the process that fetched it. The index publishes it as
 `//pub/collection/google-earth`, beside the other collections, once a PartCAD that keeps a
 package's answers for the process only is released.
 
+## Parts in µcad
+
+[`partcad-mucad`](partcad-mucad/README.md) is a part type plugin, `//pub/feature/cad/mucad` once
+the index has it: a part written in [µcad](https://mucad.org), the declarative CAD language, as a
+`.mu` file compiled by µcad's own `mucad export`, read back from its mesh as solids in the colours
+the file gives them. A part's parameters set the file's top-level values of the same names, spelled
+in µcad by what they replace (`width: 60` over `width = 40mm;` is `60mm`), and the file modules it
+loads are the part's dependencies.
+
+µcad publishes no build of its command line tool, so the package uses a `mucad` of the release it
+pins from the machine, or builds one with the machine's `cargo`. That is also what it needs before
+it moves out to `partcad/partcad-mucad`: an image carrying `mucad` for PartCAD's `docker` sandbox,
+or builds of its own to download. Its README says what else.
+
 ## Into the index
 
 Once a package has a repository, `svc/commerce/partcad.yaml` in `partcad/partcad-index`
@@ -196,4 +210,12 @@ checkouts of the packages' repositories beside this one:
 ```shell
 incubator/_shared/copy.sh ../partcad-svc-commerce-digikey ../partcad-svc-commerce-octopart \
   ../partcad-svc-commerce-mscmaster-carr ../partcad-svc-commerce-mouser
+```
+
+The µcad plugin's tests have a configuration of their own, and need PartCAD's OpenCASCADE
+bindings, which a PartCAD checkout's `.venv` has, and `mucad` 0.7.0 (the tests that compile µcad
+skip without it); `-m slow` selects the ones that build parts through PartCAD:
+
+```shell
+cd incubator/partcad-mucad && ../../.venv/bin/python -m pytest
 ```

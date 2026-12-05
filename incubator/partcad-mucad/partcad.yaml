@@ -1,0 +1,42 @@
+# µcad for PartCAD: parts written in µcad (https://mucad.org), the declarative
+# CAD programming language, compiled by µcad's own compiler.
+#
+# Everything here runs µcad's command line tool, `mucad`, at the release
+# `mucad_tool.py` pins. It is found on the PATH or in cargo's `bin` directory,
+# or built on first use with the machine's cargo -- µcad publishes no build of
+# its command line tool -- into this package's cache directory, and kept there.
+# A machine with neither has to install it: `cargo install mucad --version 0.7.0
+# --locked`.
+#
+# Needs a PartCAD whose partTypes take the files a script read
+# (`reportsDependencies`, 0.9.11), which is also the first to have everything
+# else this uses: `extension:` handing a script its file and cache directory
+# (0.8.228), colours in a script's `cmf` (0.8.280) and `requireSolid` (0.8.287). An older PartCAD refuses the package with
+# "Incompatible PartCAD version!" rather than reading every part as a failure.
+partcad: ">=0.9.11"
+
+name: //pub/feature/cad/mucad
+desc: |
+  [µcad](https://mucad.org) for PartCAD: parts written in µcad, the declarative
+  CAD programming language, compiled by µcad itself -- with the part's
+  parameters set on the values its source starts with, and in the colours it
+  gives its parts.
+url: https://mucad.org
+
+partTypes:
+  mucad:
+    desc: |
+      A µcad source file (`.mu`): the 3D parts its start code makes, each a
+      solid in the colour its `#[color]` gives it. Every parameter the part
+      declares sets the top-level assignment or constant of the same name
+      (`size: 60` over `size = 50mm;` is `60mm`); `resolution` is how finely
+      curved surfaces are meshed (`0.1mm`, or `200%` of µcad's 0.25 mm).
+    path: mucad_part.py
+    extension: mu
+    # A µcad part is a solid by construction -- µcad's geometry is closed
+    # meshes -- so one that comes back as anything else was read wrongly, and
+    # fails rather than being built with a warning.
+    requireSolid: true
+    # The file modules a source loads (`mod gears;`) are read along with it: the
+    # script lists them, and the part is built again when one of them changes.
+    reportsDependencies: true
