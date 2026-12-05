@@ -573,9 +573,11 @@ def _identity(path) -> Optional[tuple]:
 def _replaced(path, before: tuple) -> Optional[bool]:
     """Whether the file at 'path' was replaced since it was 'before' ('_identity', '_contents'); None if unknown.
 
-    Either is enough: a replacement gives the path another file, whatever it
-    holds -- the same bytes, on a re-import that changes no declaration -- and
-    a file system that numbers no file still shows what it now holds.
+    Either is enough to say it was: a replacement gives the path another file,
+    whatever it holds -- the same bytes, on a re-import that changes no
+    declaration -- and a file that cannot be told from another still shows
+    what it now holds. Only the identity can say it was not: the same bytes
+    are what a replacement by them leaves too.
     """
     identity, contents = before
     now = _identity(path), _contents(path)
@@ -584,9 +586,11 @@ def _replaced(path, before: tuple) -> Optional[bool]:
     if before == (None, None):
         # Nothing was there to be asked, and something is now.
         return True
-    if None not in (identity, now[0]) and now[0] != identity:
+    if None not in (contents, now[1]) and now[1] != contents:
         return True
-    return None not in (contents, now[1]) and now[1] != contents
+    if None not in (identity, now[0]):
+        return now[0] != identity
+    return None
 
 
 def _put_back_config(project: Project, before: Optional[bytes]) -> None:
@@ -672,7 +676,7 @@ def _write_mechanism(project: Project, plan, links_of, root_file: Path, write_ro
             replaced = None if about_to_replace is None else _replaced(project.config_path, about_to_replace)
             if replaced is None and about_to_replace is not None:
                 pc_logging.warning(
-                    "'%s' cannot be read, so whether it declares what this import wrote is not known: "
+                    "Whether '%s' was replaced, and so declares what this import wrote, cannot be told: "
                     "what it wrote is left as it is" % project.config_path
                 )
                 raise

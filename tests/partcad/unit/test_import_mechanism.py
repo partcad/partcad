@@ -894,17 +894,27 @@ def test_an_import_interrupted_as_partcad_yaml_is_replaced_keeps_what_it_declare
     assert (root / "Arm" / "arm.assy").exists()
 
 
-def test_an_import_interrupted_as_partcad_yaml_is_replaced_by_the_same_bytes_keeps_what_it_wrote(project, monkeypatch):
+@pytest.mark.parametrize(
+    "identity", ["known", "lost", "never known"], ids=["files told apart", "not after", "neither before nor after"]
+)
+def test_an_import_interrupted_as_partcad_yaml_is_replaced_by_the_same_bytes_keeps_what_it_wrote(
+    project, monkeypatch, identity
+):
     """Imported again from the same file, a link edited since: 'partcad.yaml' is replaced, as '_write_config' replaces
     it, by the very bytes it held, and the import is stopped before the write returns. It was replaced all the same,
-    so the links are the ones the import wrote, not the edit."""
+    so the links are the ones the import wrote, not the edit. Where the file at the path cannot be told from the one
+    that was there, the bytes cannot say it was not replaced either: what the import wrote is left, and that is
+    said."""
+    from partcad import logging as pc_logging
     from partcad.actions.assembly import convert
+    from partcad.actions.assembly import import_assy as module
 
     project, root = project
     import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
     ground = root / "Arm" / "links" / "ground.assy"
     written = ground.read_text()
     ground.write_text(written + "# edited\n")
+    replaced = []
 
     def interrupted(project, sections):
         # One replacement, by a file written beside the one it replaces,
@@ -912,13 +922,27 @@ def test_an_import_interrupted_as_partcad_yaml_is_replaced_by_the_same_bytes_kee
         same = Path("%s.same" % project.config_path)
         same.write_bytes(Path(project.config_path).read_bytes())
         os.replace(same, project.config_path)
+        replaced.append(True)
         raise KeyboardInterrupt()
 
+    file_identity = module._identity
+
+    def told_apart(path):
+        if identity == "never known" or (identity == "lost" and replaced):
+            return None
+        return file_identity(path)
+
+    warnings = []
     monkeypatch.setattr(convert, "_write_config", interrupted)
+    monkeypatch.setattr(module, "_identity", told_apart)
+    monkeypatch.setattr(pc_logging, "warning", lambda message, *args: warnings.append(message))
     project = Context(str(root)).get_project("")
     with pytest.raises(KeyboardInterrupt):
         import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+    assert replaced == [True]
     assert ground.read_text() == written
+    told = [warning for warning in warnings if "cannot be told" in warning]
+    assert len(told) == (0 if identity == "known" else 1)
 
 
 def test_an_import_interrupted_once_partcad_yaml_is_written_keeps_what_it_declares(project, monkeypatch):
