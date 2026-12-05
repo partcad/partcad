@@ -850,7 +850,8 @@ def test_a_part_type_says_how_rough_and_how_metallic_its_faces_look(tmp_path):
     byte = pytest.approx
     assert by_color["//src:Glaze"]["roughness"] == byte(0.15, abs=1 / 255)
     assert by_color["//src:Glaze"]["metallic"] == 0.0
-    steel = by_color["//builtin/color:rgba;color=BCBCBCFF"]
+    # Unclaimed, the colour the file draws, under the name it gave the material.
+    steel = by_color["//builtin/color:rgba;color=BCBCBCFF,name=Steel"]
     assert (steel["roughness"], steel["metallic"]) == (byte(0.3, abs=1 / 255), 1.0)
     odd = [entry for entry in by_color.values() if entry.get("faces") == 1]
     assert all("roughness" not in entry and "metallic" not in entry for entry in odd)

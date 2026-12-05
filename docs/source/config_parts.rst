@@ -638,9 +638,13 @@ normals and smoothing groups are not read.
 **Colours.** Each face is in the colour of the material it is drawn in
 (``usemtl``), as the material library the file names (``mtllib``) declares it,
 stated in the part's CMF in OBJ's own terms for the ``obj`` convention to
-convert -- see :ref:`cmf-sources`. The library is part of what the part is
-read from: change it, and the part is read again; ``pc import part`` copies it
-into the package with the file.
+convert -- see :ref:`cmf-sources`, which also says how a package claims a
+material's name as a colour, a material or a finish, and what of a library is
+not read. The library is part of what the part is read from: change it, and
+the part is read again; ``pc import part`` copies it into the package with the
+file. An OBJ export of a part writes a library beside the file (see
+:ref:`cmf-exports`), which reads back as the colours, materials and finishes
+the part had.
 
 A CAD application's own file -- ``fcstd`` to ``pvz`` in the table -- is read
 without the application that wrote it, and the part is what the file shows: the

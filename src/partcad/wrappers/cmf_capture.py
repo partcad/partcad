@@ -287,6 +287,11 @@ def _off_the_solid(cmf_set):
     return cmf_section.CmfSet(**values)
 
 
+def _is_drawn(cmf_set) -> bool:
+    """Whether a set says how its faces are drawn: a display colour, or an image."""
+    return cmf_set.rgba is not None or cmf_set.texture is not None
+
+
 def note_bodies(colored, set_of):
     """Note each mesh body's faces in the CMF set of the material they are drawn in.
 
@@ -299,9 +304,14 @@ def note_bodies(colored, set_of):
     A body all of whose faces are in one set is noted in it. Otherwise the
     commonest set is the body's, as a part PartCAD made states it, and the
     other faces say their own; and where some faces are in no set, they must
-    not take on the body's, so each set is said of its own faces only. A CMF
-    material is a solid's, not a face's, so what the faces' sets say of one is
-    said of the solid they bound, when they agree on it.
+    not take on the body's, so each set is said of its own faces only. A face
+    whose set says nothing of how it is drawn - a material named and never
+    described, as an OBJ's '.mtl' may leave one - counts as in no set for
+    that: what a body's set says is what every face that leaves it unsaid
+    takes, wherever the part is read again (a STEP file says it of the solid),
+    and such a face would come back in the body's colour. A CMF material is a
+    solid's, not a face's, so what the faces' sets say of one is said of the
+    solid they bound, when they agree on it.
     """
     import cmf_section
     import numpy as np
@@ -324,7 +334,8 @@ def note_bodies(colored, set_of):
             continue
         solid_materials = {sets[material_index].material for material_index in present}
         agreed = solid_materials.pop() if len(solid_materials) == 1 else None
-        if present and set(np.unique(of_faces).tolist()) <= set(present):
+        drawn = [material_index for material_index in present if _is_drawn(sets[material_index])]
+        if drawn and set(np.unique(of_faces).tolist()) <= set(drawn):
             # Every face is in a set: the commonest is the body's, as a part
             # PartCAD made states it, and the other faces say their own.
             counts = {material_index: int(np.sum(of_faces == material_index)) for material_index in present}
@@ -333,7 +344,8 @@ def note_bodies(colored, set_of):
             _note(body.shape, said if agreed is not None else _off_the_solid(said), 0)
             others = [material_index for material_index in present if material_index != commonest]
         else:
-            # Some faces are in no set, and must not take on the body's.
+            # Some faces are in no set, or in one that does not say how they
+            # are drawn, and must not take on the body's.
             others = present
             if agreed is not None:
                 material = cmf_section.CmfSet(material=agreed, origin=sets[present[0]].origin)
@@ -451,5 +463,11 @@ def _note_triangles(shape, read, origin):
         base = by_corners.get(_corners(points)) if len(points) == 3 else None
         if base is None:
             continue
-        _name, rgba = base
-        _note(face, cmf_section.CmfSet(color="#%02X%02X%02X" % rgba[:3], rgba=rgba, origin=origin), 1)
+        _name, rgba, roughness, metallic = base
+        _note(
+            face,
+            cmf_section.CmfSet(
+                color="#%02X%02X%02X" % rgba[:3], rgba=rgba, roughness=roughness, metallic=metallic, origin=origin
+            ),
+            1,
+        )
