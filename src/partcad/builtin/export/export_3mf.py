@@ -32,8 +32,9 @@ import wrapper_common
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 2: base materials per CMF set, and the package's
-# parts typed so that lib3mf reads it.
-CACHE_VERSION = 2
+# parts typed so that lib3mf reads it. 3: a set's finish as its base's display
+# properties.
+CACHE_VERSION = 3
 
 # How this implementation meshes what it is handed, so that the files of one
 # object written together can share one decoding of it and one mesh (see

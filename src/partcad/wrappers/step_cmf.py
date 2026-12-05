@@ -376,6 +376,23 @@ def instance_color(label):
     return None
 
 
+# What a set says of how it is lit, besides its references and its display: a
+# finish's roughness and metalness, from 0 to 1. Optional keys of a set in
+# PARTCAD_ATTRIBUTE, read back by 'decode_table' as they were written; a file
+# written before they were simply has none.
+_LOOK = ("roughness", "metallic")
+
+
+def _look_of(found) -> dict:
+    """The roughness and metalness a set of PARTCAD_ATTRIBUTE states, each a number from 0 to 1, as keyword arguments."""
+    said = {}
+    for key in _LOOK:
+        value = found.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and 0.0 <= value <= 1.0:
+            said[key] = float(value)
+    return said
+
+
 def _is_reference(cmf_set) -> bool:
     """Whether a set names anything in PartCAD's own terms: a set of the core's, or one 'set_cmf' states.
 
@@ -419,11 +436,16 @@ def encode_table(face_sets, solid_sets):
 
     'face_sets' and 'solid_sets' are a 'cmf_section.CmfSet' per face and per
     solid of the product, in 'TopExp::MapShapes' order. What is written is
-    every set that names something - its references, and the display it is
-    drawn in - and which of them each face and each solid is in, as runs, the
-    way the CMF section addresses them. A face or a solid in nothing is -1. A
-    solid's set is what it is made of, and the colour and finish its faces
-    take where they state none, as a section holds it.
+    every set that names something - its references, the display it is drawn
+    in, and the roughness and metalness it is lit with where it states them -
+    and which of them each face and each solid is in, as runs, the way the CMF
+    section addresses them. A face or a solid in nothing is -1. A solid's set
+    is what it is made of, and the colour and finish its faces take where they
+    state none, as a section holds it.
+
+    The roughness and metalness are written whether or not a finish is named:
+    a source that states them by value (an OBJ's 'Pr' and 'Pm', a glTF's
+    factors) names none, and STEP has nowhere else a reader would keep them.
     """
     import cmf_export
 
@@ -437,6 +459,9 @@ def encode_table(face_sets, solid_sets):
         entry = {}
         if _is_reference(cmf_set):
             entry = {key: getattr(cmf_set, key) for key in ("color", "material", "finish") if getattr(cmf_set, key)}
+            for key in _LOOK:
+                if getattr(cmf_set, key) is not None:
+                    entry[key] = getattr(cmf_set, key)
         if cmf_set.rgba is not None:
             entry["display"] = cmf_export.hex_rgba(cmf_set.rgba)
         if not entry:
@@ -533,6 +558,7 @@ def decode_table(text, definition, drawn):
                 finish=found.get("finish"),
                 origin=PARTCAD,
                 rgba=stated if found.get("color") else None,
+                **_look_of(found),
             )
         )
     result_solids = []
@@ -549,6 +575,7 @@ def decode_table(text, definition, drawn):
                 finish=found.get("finish"),
                 origin=PARTCAD,
                 rgba=display,
+                **_look_of(found),
             )
         )
     return Table(definition, result_faces, result_solids), None

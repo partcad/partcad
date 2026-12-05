@@ -39,8 +39,9 @@ import wrapper_common
 # before is produced again -- and with any change to what 'gltf_document',
 # 'meshopt_decode' or 'mesh_brep' read or build, whose output this is. 2: read
 # by PartCAD's own reader rather than OCCT's, a body per piece, and the
-# materials' colours.
-CACHE_VERSION = 2
+# materials' colours. 3: a body with a face in a material that draws nothing
+# is in no colour, rather than its commonest ('cmf_capture.note_bodies').
+CACHE_VERSION = 3
 
 CONVENTION = "gltf"
 

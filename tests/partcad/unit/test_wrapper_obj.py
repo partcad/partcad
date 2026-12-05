@@ -498,6 +498,59 @@ def test_a_material_library_says_colour_opacity_roughness_and_metallic():
     assert glass.opacity == 0.25
 
 
+RICH = """newmtl lacquer
+Ka 0.1 0.1 0.1
+Kd 0.8 0.1 0.04
+Ks 0.5 0.5 0.5
+Ns 250
+Ni 1.5
+illum 2
+Ke 0 0 0
+Pc 0.8
+Pcr 0.1
+Ps 0
+newmtl steel
+Kd spectral steel.rfl
+map_Kd -s 2 2 1 steel.png
+map_bump -bm 0.5 steel_bump.png
+norm steel_normal.png
+Ke 0.2 0.2 0.2
+aniso 0.5
+newmtl unused
+map_Ks shine.png
+"""
+
+
+def test_what_a_material_states_and_is_not_read_is_noted():
+    library = wrapper_obj.parse_library(RICH.splitlines(keepends=True))
+    # The Phong model's statements are not noted, nor what states nothing ('Ke 0 0 0', 'Ps 0').
+    assert library["lacquer"].unread == {"clearcoat": {"Pc", "Pcr"}}
+    assert library["steel"].unread == {
+        "a colour as spectral": {"Kd spectral"},
+        "images": {"map_Kd", "map_bump", "norm"},
+        "emission": {"Ke"},
+        "anisotropy": {"aniso"},
+    }
+    assert library["steel"].diffuse is None
+    assert wrapper_obj.unread_warning(library, ["lacquer", "steel"]) == (
+        "the material library states what PartCAD does not carry, and the faces are drawn without it: a colour as"
+        " spectral (Kd spectral) in 'steel'; anisotropy (aniso) in 'steel'; clearcoat (Pc, Pcr) in 'lacquer';"
+        " emission (Ke) in 'steel'; images (map_Kd, map_bump, norm) in 'steel'"
+    )
+    # Only what the faces are drawn in is said.
+    assert wrapper_obj.unread_warning(library, []) is None
+    assert (
+        wrapper_obj.unread_warning(wrapper_obj.parse_library(LIBRARY.splitlines(keepends=True)), ["red_paint"]) is None
+    )
+
+
+def test_a_file_whose_materials_state_images_says_they_are_not_drawn(tmp_path):
+    (tmp_path / "colours.mtl").write_text(RICH.replace("newmtl steel", "newmtl red_paint"))
+    (tmp_path / "box.obj").write_text(TWO_TONE)
+    _shape, _section, warnings = wrapper_obj.read(str(tmp_path / "box.obj"))
+    assert [warning for warning in warnings if "images (map_Kd, map_bump, norm) in 'red_paint'" in warning]
+
+
 def test_each_face_is_in_its_material_s_colour(tmp_path):
     (tmp_path / "colours.mtl").write_text(LIBRARY)
     (tmp_path / "box.obj").write_text(TWO_TONE)
@@ -514,6 +567,22 @@ def test_each_face_is_in_its_material_s_colour(tmp_path):
         ("glass pane", (128, 128, 128, 0.25), None, None, "raw:obj"): 1,
         ("undeclared", None, None, None, "raw:obj"): 1,
     }
+
+
+def test_a_face_in_a_material_that_draws_nothing_leaves_the_body_uncoloured(tmp_path):
+    """The body is in no colour: a solid's colour is what its uncoloured faces take wherever the part is read again."""
+    (tmp_path / "colours.mtl").write_text(LIBRARY)
+    (tmp_path / "box.obj").write_text(TWO_TONE)
+    _shape, section, _warnings = wrapper_obj.read(str(tmp_path / "box.obj"))
+    assert section.solid_set(0).color is None
+    assert section.solid_set(0).rgba is None
+
+
+def test_a_body_whose_every_face_is_drawn_is_in_its_commonest_colour(tmp_path):
+    (tmp_path / "colours.mtl").write_text(LIBRARY)
+    (tmp_path / "box.obj").write_text(TWO_TONE.replace("usemtl undeclared\n", ""))
+    _shape, section, _warnings = wrapper_obj.read(str(tmp_path / "box.obj"))
+    assert (section.solid_set(0).color, section.solid_set(0).rgba) == ("red_paint", (204, 26, 10, 1.0))
 
 
 def test_a_material_library_that_is_not_there_is_said_to_be_missing(tmp_path):
@@ -591,6 +660,70 @@ def test_a_package_claims_an_obj_material_by_its_name(tmp_path):
     assert wrapped["metadata"]["measurements"]["solids"] == 1
     assert wrapped["metadata"]["measurements"]["volume"] == pytest.approx(1.0)
     colors = {entry["color"]: entry.get("faces") for entry in cmf.summary_of(part)["sets"] if entry.get("color")}
-    # Claimed, it is the package's colour; unclaimed, the colour the library draws it in.
+    # Claimed, it is the package's colour; unclaimed, the colour the library
+    # draws it in, under the name the library gives it.
     assert colors["//src:signal-red"] == 4
-    assert "//builtin/color:rgba;color=80808040" in colors
+    assert colors["//builtin/color:rgba;color=80808040,name=glass pane"] == 1
+    assert cmf.rgba_name_of_reference("//builtin/color:rgba;color=80808040,name=glass pane") == "glass pane"
+
+
+def _obj_package(tmp_path, **declared):
+    (tmp_path / "colours.mtl").write_text(LIBRARY)
+    (tmp_path / "box.obj").write_text(TWO_TONE)
+    package = {"name": "//src", "parts": {"box": {"type": "obj"}}}
+    package.update(declared)
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(package))
+    ctx = pc.Context(str(tmp_path))
+    part = ctx.get_part("//src:box")
+    assert asyncio.run(part.get_wrapped(ctx)) is not None, part.errors
+    return ctx, part
+
+
+def _looks(summary):
+    """'{(colour, material, finish, roughness, metallic): faces}' of a CMF summary."""
+    return {
+        tuple(entry.get(key) for key in ("color", "material", "finish", "roughness", "metallic")): entry.get("faces")
+        for entry in summary["sets"]
+        if entry.get("faces")
+    }
+
+
+def test_an_obj_material_is_claimed_as_a_material_or_a_finish_too(tmp_path):
+    """What an OBJ calls a material is how the surface looks, which a material or a finish declaration may claim."""
+    from partcad import cmf
+
+    _ctx, part = _obj_package(
+        tmp_path,
+        materials={"glass": {"ids": {"obj": "glass pane"}}},
+        finishes={"satin": {"display": {"roughness": 0.6, "metallic": 0.0}, "ids": {"obj": "red_paint"}}},
+    )
+    looks = _looks(cmf.summary_of(part))
+    # Claimed as a finish: the finish's look, the library's colour, display only.
+    assert looks[("//builtin/color:rgba;color=CC1A0AFF,name=red_paint", None, "//src:satin", 0.6, 0.0)] == 4
+    # Claimed as a material: what it is made of, drawn in the library's colour.
+    assert looks[("//builtin/color:rgba;color=80808040,name=glass pane", "//src:glass", None, None, None)] == 1
+
+
+def test_an_obj_part_exported_to_step_reads_back_as_itself(tmp_path):
+    """Its colours, the roughness and metalness its library states, and a face it leaves uncoloured, uncoloured."""
+    from partcad import cmf
+
+    _obj_package(tmp_path)
+    config = yaml.safe_load((tmp_path / "partcad.yaml").read_text())
+    config["parts"]["again"] = {
+        "type": "step",
+        "path": "out/box.step",
+        "parameters": {"cmfConvention": {"type": "string", "default": "partcad"}},
+    }
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(config))
+    ctx = pc.Context(str(tmp_path))
+    box = ctx.get_part("//src:box")
+    asyncio.run(box.render_async(ctx, "step", filepath=str(tmp_path / "out" / "box.step")))
+    again = ctx.get_part("//src:again")
+    assert asyncio.run(again.get_wrapped(ctx)) is not None, again.errors
+
+    before, after = _looks(cmf.summary_of(box)), _looks(cmf.summary_of(again))
+    assert after == before
+    assert before[("//builtin/color:rgba;color=CC1A0AFF,name=red_paint", None, None, 0.4, 0.0)] == 4
+    # In nothing, not in the red the body would have lent it.
+    assert before[(None, None, None, None, None)] == 1
