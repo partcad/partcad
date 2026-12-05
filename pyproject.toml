@@ -379,7 +379,13 @@ force-exclude = """
 # own ("flatted"). Nothing checks it out by default, so this only bites after an
 # `npm ci` in "ide/vscode" -- and then `flake8 .` reports thirteen findings in a
 # file this repository does not own.
-extend-exclude = ".venv,examples,features,node_modules"
+# ".cache" is the same thing once more: the cache PartCAD keeps for a package
+# used from its folder, beside its "partcad.yaml". Building a part of
+# "incubator/partcad-text-to-cad" puts a whole virtual environment there
+# (gitignored, so only after a local build), and `flake8 .` then dies of a
+# recursion in sympy. black reads ".gitignore" and needs no entry; isort skips it
+# below.
+extend-exclude = ".venv,examples,features,node_modules,.cache"
 max-line-length = 120
 
 # E203 is the usual black-compatibility waiver (black puts a space before the
@@ -447,6 +453,13 @@ known_first_party = [
   "partcad_service_json_rpc",
   "partcad_utils",
 ]
+# text-to-cad's library, which the scripts under `incubator/partcad-text-to-cad`
+# import. isort otherwise takes it for this repository's own, because of the
+# `cad/` folder at the root -- CAD applications' addons, no module anything
+# imports -- and sorts a user's `from cad import model` apart from build123d:
+# in every file named on its command line (the hook), and in only some of the
+# same files walking the tree (the job).
+known_third_party = ["cad"]
 
 # Where the import order is what the dynamic loader needs rather than what
 # reads tidily, so sorting it is a bug rather than a tidy-up:
@@ -469,7 +482,11 @@ known_first_party = [
 # wrong order here is a render failing on a machine that has VTK, long after the
 # commit that sorted it. The comments in those files say the same thing, but a
 # comment does not stop `isort .`.
-extend_skip = ["src/partcad/__init__.py"]
+#
+# ".cache" is not that kind of entry: it is a package's cache, which can hold a
+# virtual environment of somebody else's code (see `extend-exclude` in
+# `[tool.flake8]`).
+extend_skip = ["src/partcad/__init__.py", ".cache"]
 # The last two are the held-out trees the comment above `[tool.black]`
 # explains; the first two are the sandbox scripts this comment is about.
 extend_skip_glob = [

@@ -1,0 +1,47 @@
+# text-to-cad for PartCAD: parts that are models of text-to-cad's scripts.
+#
+# text-to-cad (https://github.com/earthtojake/text-to-cad) is a set of agent
+# skills that write CAD as build123d Python, each model a function decorated
+# with `@model`, built by text-to-cad's own library (`cad` on PyPI). A part of
+# the type below names such a script as its file and is one of its models; see
+# `read_model.py`.
+#
+# Text-to-cad's library needs build123d and OCP at releases PartCAD's sandbox
+# does not have, so the model is built in an environment of its own, made by uv
+# on first use in this package's cache directory and kept there: the release
+# pinned in `text_to_cad_env.py`, installed exactly as `cad-constraints.txt`
+# lists it (see `text_to_cad_env.py`).
+#
+# Needs a PartCAD whose partTypes read a file (`extension:`, 0.8.228), state
+# what a part is in (`output["cmf"]`, 0.8.280), and report the other files a
+# part is built from (`reportsDependencies`, 0.9.11). An older PartCAD refuses
+# the package with "Incompatible PartCAD version!" rather than failing every
+# part, or caching one after the module it imports has changed.
+partcad: ">=0.9.11"
+
+name: //pub/feature/cad/text-to-cad
+desc: |
+  [text-to-cad](https://github.com/earthtojake/text-to-cad) for PartCAD: parts
+  that are the models text-to-cad's agent skills write -- build123d scripts
+  whose models are `@model` functions -- built by text-to-cad's own library,
+  with their parameters, names and colours.
+
+partTypes:
+  model:
+    desc: |
+      A model of a text-to-cad script (`.py`): the one the part's `modelName`
+      parameter names, else the script's only one, else the one called like
+      the part. Every other parameter of the part sets the script's
+      `model.param` of the same name. Built by text-to-cad's own library, in an
+      environment of its own made on first use.
+    url: https://github.com/earthtojake/text-to-cad
+    path: read_model.py
+    extension: py
+    # A model imports the project's other modules and reads files of its own
+    # (`step.read`, `xbf.read`, `open`): the script reports every one of them as
+    # it builds the part, and the part is rebuilt when one of them changes.
+    reportsDependencies: true
+    pythonRequirements:
+      # What makes text-to-cad's environment. Not text-to-cad's library itself,
+      # which cannot be installed here (see above).
+      - uv==0.13.13

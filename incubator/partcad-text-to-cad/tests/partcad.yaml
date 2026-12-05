@@ -1,0 +1,64 @@
+# The package these tests build parts from: what a workspace using this plugin
+# looks like, with the plugin imported through a `local` dependency rather than
+# from the public index.
+#
+# The `.pcignore` beside this file is what keeps it out of the plugin's own
+# package tree. Without it this folder would be a subpackage of the plugin --
+# listed wherever the plugin is used -- and a workspace opened in here would
+# climb to the plugin as its root.
+
+desc: |
+  Parts that are models of the text-to-cad scripts in `src/`, laid out as a
+  text-to-cad project lays them out:
+
+  - `bracket.py`, a bracket whose width is the parameter `width`, and a wide
+    variant of it: two models in one script;
+  - `plate.py` and `standoff.py`, a plate whose thickness `spec.py` says and a
+    standoff;
+  - `assembly.py`, the plate with two standoffs `pitch` apart, raised by what
+    `data/layout.json` says: a model calling other scripts' models, under the
+    name `@model(name="rig")` gives it.
+
+dependencies:
+  text-to-cad:
+    type: local
+    path: ..
+
+# The colours the scripts give their parts, claimed in build123d's terms: what
+# a script says with `.color = "#4a6fa5"` is this package's `steel-blue`. The
+# standoff's gold is claimed by nothing, and is drawn as the script drew it.
+colors:
+  steel-blue:
+    display: "#4A6FA5"
+    ids:
+      build123d: "#4A6FA5"
+  silver:
+    display: "#C0C0C0"
+    ids:
+      build123d: "#C0C0C0"
+
+parts:
+  bracket:
+    type: text-to-cad:model
+    path: src/bracket.py # the script's 'bracket', the model called like the part
+    parameters:
+      width:
+        type: float
+        default: 40
+  wide:
+    type: text-to-cad:model
+    path: src/bracket.py
+    parameters:
+      modelName:
+        type: string
+        default: bracket_wide
+  plate:
+    type: text-to-cad:model
+    path: src/plate.py # the script's only model
+  rig:
+    type: text-to-cad:model
+    path: src/assembly.py # by the name the model declares
+    parameters:
+      pitch:
+        type: float
+        default: 30

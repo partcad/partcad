@@ -213,7 +213,11 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. No package is here today: DigiKey, Octopart, McMaster-Carr and Mouser -- each a store provider and
+  whole. One package is here today, `partcad-text-to-cad`: a partType that makes the models of
+  [text-to-cad](https://github.com/earthtojake/text-to-cad)'s build123d scripts parts, built by text-to-cad's own
+  library in a uv environment it makes in the package's cache -- the library needs a build123d and an OCP other
+  than the sandbox's, and two OCP builds cannot share an interpreter -- and reporting every module and file a model
+  read (`reportsDependencies`). DigiKey, Octopart, McMaster-Carr and Mouser -- each a store provider and
   a catalogue (a repository plugin) from one API -- have moved out to `partcad/partcad-svc-commerce-*`. All
   four share a toolkit (`_shared/distributor.py`, which builds on `plugin_models`): `_shared/` is the copy to
   edit, and `_shared/copy.sh` copies it into checkouts of their repositories, each held to it by a digest. The README has the evaluation of the eleven distributors considered. Google Earth,
@@ -221,7 +225,10 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   own key, was incubated here too and has moved out to `partcad/partcad-repo-google-earth` -- the one package
   that says `"persist": false`, so that PartCAD keeps none of what it serves beyond the process. Nothing here is built, packaged or tested
   by CI (`changed-scopes` counts it as documentation); the linters read it, and the toolkit's tests run by
-  hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`.
+  hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, as do text-to-cad's (`cd
+  incubator/partcad-text-to-cad && pytest`, with `PC_TEST_TEXT_TO_CAD=1` for the builds). The dev container's
+  whole-repository `Run: pytest` does collect both when something else turns it on, which is why text-to-cad's
+  builds, which install its library first, wait to be asked for.
 
 * [README.md](./README.md) and [docs/source](./docs/source):
 

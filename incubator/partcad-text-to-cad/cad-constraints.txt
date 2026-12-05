@@ -1,0 +1,89 @@
+# The environment text-to-cad's library is built in, exactly: every package
+# 'cad[build123d]' at the release 'text_to_cad_env.VERSION' names resolves to,
+# for every platform and every Python it supports. It is installed as the
+# constraints of that release, so that two machines building one part build it
+# with the same build123d and the same OCCT -- the ranges 'cad' itself declares
+# would let each take whatever was newest on the day.
+#
+# It is that release's alone: a part that asks for another ('cadVersion') is
+# built with whatever that release's own ranges resolve to.
+#
+# Regenerated with VERSION, and with nothing else:
+#
+#   echo "cad[build123d]==<VERSION>" > /tmp/cad.in
+#   uv pip compile --universal --python-version 3.11 --no-header --no-annotate /tmp/cad.in -o cad-constraints.txt
+#
+# then this header put back. Raise 'read_model.CACHE_VERSION' with it: the
+# environment is what builds every part.
+anytree==2.13.0
+asttokens==3.0.2
+bd-materials==0.2.6
+build123d==0.13.0
+cad==0.11.22
+cadquery-ocp-novtk==8.0.1.1.0
+cadquery-ocp-proxy==8.0.1.1.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+cloudpickle==3.1.3
+colorama==0.4.6 ; sys_platform == 'win32'
+contourpy==1.3.3 ; python_full_version < '3.12'
+contourpy==1.4.0 ; python_full_version >= '3.12'
+cycler==0.12.1
+dataclasses-json==0.6.7
+deprecated==1.3.1 ; python_full_version < '3.12'
+deprecated==3.0.1 ; python_full_version >= '3.12'
+executing==2.3.0
+ezdxf==1.4.5
+fonttools==4.69.1
+idna==3.21
+ipython==9.19.1
+ipython-pygments-lexers==1.2.0
+jedi==0.20.1
+joblib==1.6.0
+kiwisolver==1.5.1
+lib3mf==2.5.0 ; platform_machine != 'aarch64' or sys_platform != 'linux'
+marshmallow==3.26.2
+matplotlib==3.11.2
+matplotlib-inline==0.2.2
+mpmath==1.3.0
+mypy-extensions==1.2.0
+narwhals==2.30.0
+numpy==2.4.6 ; python_full_version < '3.12'
+numpy==2.5.5 ; python_full_version >= '3.12'
+ocp-gordon==0.3.1
+ocpsvg==0.7.0
+packaging==26.4
+parso==0.8.7
+pexpect==4.9.0 ; sys_platform != 'emscripten' and sys_platform != 'win32'
+pillow==13.0.0
+platformdirs==4.14.9
+prompt-toolkit==3.0.53
+psutil==7.2.2 ; sys_platform != 'android' and sys_platform != 'cygwin' and sys_platform != 'emscripten'
+ptyprocess==0.7.0 ; sys_platform != 'emscripten' and sys_platform != 'win32'
+pure-eval==0.2.4
+py-lib3mf==2.5.0 ; platform_machine == 'aarch64' and sys_platform == 'linux'
+pygltflib==1.16.5
+pygments==2.21.0
+pyparsing==3.3.3
+python-dateutil==4.0.0
+requests==2.34.2
+scikit-learn==1.9.1
+scipy==1.17.1 ; python_full_version < '3.12'
+scipy==1.18.1 ; python_full_version >= '3.12'
+shapely==2.2.0
+stack-data==0.6.3
+svgelements==1.9.6
+svgpathtools==1.8.0
+svgwrite==1.4.3
+sympy==1.14.0
+threadpoolctl==3.8.0
+threejs-materials==1.2.5
+traitlets==5.16.1
+trianglesolver==1.2
+typing-extensions==4.16.0
+typing-inspect==0.9.0
+tzdata==2026.6
+urllib3==2.8.0
+wcwidth==0.9.6
+webcolors==24.8.0
+wrapt==2.5.2

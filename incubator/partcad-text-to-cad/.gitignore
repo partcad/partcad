@@ -1,0 +1,8 @@
+# What the scripts make on first use: text-to-cad's environment (see text_to_cad_env.py).
+.cache/
+
+# What PartCAD and Python leave behind in a package they have worked in.
+.partcad
+__pycache__
+*.pyc
+.pytest_cache

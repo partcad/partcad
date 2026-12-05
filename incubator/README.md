@@ -11,10 +11,43 @@ git push git@github.com:partcad/partcad-svc-commerce-digikey.git digikey:main
 ```
 
 A repository needs what a directory here does not carry: a `LICENSE` (Apache 2.0, as the
-scripts say), a `.gitignore` for `__pycache__/`, and a CI job running its `pytest`. The
-index's `svc/commerce/partcad.yaml` then pins it beside the other stores (see
-[Into the index](#into-the-index)). Nothing here is built, packaged or tested by
-PartCAD's CI (the linters still read it); each package's tests are run by hand, as below.
+scripts say), a `.gitignore` for `__pycache__/` where the package has none of its own, and a
+CI job running its `pytest`. The index then pins it: a store in `svc/commerce/partcad.yaml`
+beside the other stores (see [Into the index](#into-the-index)). Nothing here is built,
+packaged or tested by PartCAD's CI (the linters still read it); each package's tests are run
+by hand, as below.
+
+## text-to-cad models as parts
+
+[`partcad-text-to-cad`](partcad-text-to-cad/README.md) is a partType plugin for the scripts
+[text-to-cad](https://github.com/earthtojake/text-to-cad)'s agent skills write: build123d
+Python whose models are `@model` functions and whose parameters are `model.param`
+declarations. A part names a script and is one of its models -- the one its `modelName`
+parameter names, else the script's only one, else the one called like the part -- and every
+other parameter of the part sets the script's `model.param` of the same name.
+
+It is built by text-to-cad's own library (`cad` on PyPI), the way `cad run` builds it, which
+needs build123d 0.13 and OCP 8.0 where PartCAD's sandbox pins other releases of both. Two OCP
+builds cannot share an interpreter, so the library gets an environment of its own: a uv
+virtual environment made on first use in the package's cache directory, the pinned release
+installed exactly as `cad-constraints.txt` lists it. `build_model.py` runs there and writes the
+model as STEP, which `read_model.py`, in the sandbox, reads with its colours and materials in
+build123d's terms. The build reports every module of the project the model imported and every
+file it opened (`reportsDependencies`), and the part is built again when one of them changes.
+
+Its `.gitignore` is one a package here does carry: the environment is some 900 MB in `.cache/`
+beside its `partcad.yaml` when the package is used from its folder, and this repository's own
+`.gitignore` does not cover that directory.
+
+### Status
+
+Built and tested end to end with PartCAD's `venv` sandbox and text-to-cad 0.11.22: models
+chosen each of the three ways, an assembly calling other scripts' models, parameter values set
+and refused in text-to-cad's words, colours and materials claimed through `ids: {build123d:
+...}`, and a part built again when a module it imports or a file it opens changes. Not run yet
+in the `docker` sandbox; in `upload` mode a container is sent the script alone, so a model
+reading the rest of its project fails there. It waits for a repository of its own, which the
+index then pins as `//pub/feature/cad/text-to-cad`, beside SolidCraft.
 
 ## Distributors as both a store and a catalogue
 
@@ -190,7 +223,19 @@ cd incubator/_shared && pytest -c /dev/null --rootdir . .
 ```
 
 `-c /dev/null` keeps this repository's own pytest configuration, which is PartCAD's, out of
-it. The shared files are edited in `_shared/` and copied out with `_shared/copy.sh`, into
+it. text-to-cad's carry a `pytest.ini` of their own, and need PartCAD for the half that
+builds parts, which also installs text-to-cad's library first and so waits to be asked for:
+
+```shell
+cd incubator/partcad-text-to-cad && pytest              # offline, and the package as PartCAD reads it
+cd incubator/partcad-text-to-cad && PC_TEST_TEXT_TO_CAD=1 pytest
+```
+
+The dev container's whole-repository `Run: pytest` collects both suites when another change
+turns it on, with a worker per CPU, so a test here has to hold up under that as PartCAD's own
+do.
+
+The shared files are edited in `_shared/` and copied out with `_shared/copy.sh`, into
 checkouts of the packages' repositories beside this one:
 
 ```shell
