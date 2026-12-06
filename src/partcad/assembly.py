@@ -171,6 +171,10 @@ class Assembly(Shape):
 
         # self.children contains all child parts and assemblies before they turn into 'self.shape'
         self.children = []
+        # '(link name, problem)' for each link of this assembly's 'links:' list
+        # that was left out rather than placed (a route that cannot be built,
+        # issue #975 D9). Read with its children's by 'get_connect_problems'.
+        self.left_out = []
 
         # Set by the factory (see AssemblyFactory._create): which assemblies
         # this one is built out of, without building any of them. None for an
@@ -302,6 +306,7 @@ class Assembly(Shape):
                 if len(self.children) != 0:
                     return
                 self._wrapped = None  # Invalidate if any
+                self.left_out = []
                 # Detached, not constrained: an assembly does not compute
                 # anything itself, and the constrained pool's slots are for what
                 # does. Assemblies waiting in that pool for the parts they are
@@ -602,15 +607,25 @@ class Assembly(Shape):
         are resolved the same lenient way, and what that found is here too: a
         'motion:' that contradicts itself, a 'dof' naming no parameter, two
         interfaces disagreeing about the physics of the joint they make, two
-        joints of one name, and a connection that would close a loop.
+        joints of one name, and a connection that would close a loop. So is
+        every link a list left out, under its name: a route that could not be
+        built (issue #975, D9).
         """
         await self.do_instantiate()
-        problems = []
+        problems = list(self.left_out_links())
         for child in self.connected_children():
             if child.how is not None:
                 problems.extend([(child.name, problem) for problem in child.how.problems])
             problems.extend([(child.name, problem) for problem in child.joint_problems])
         return problems
+
+    def left_out_links(self):
+        """'(link name, problem)' for each link this assembly and the 'links:' lists it embeds left out."""
+        yield from self.left_out
+        for child in self.children:
+            item = child.item
+            if isinstance(item, Assembly) and item.config.get("child", False):
+                yield from item.left_out_links()
 
     async def get_bounding_box_async(self, ctx):
         """The box around everything in this assembly, built from its children's boxes.
