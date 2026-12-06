@@ -3666,7 +3666,10 @@ def bom(session, params):
     table is emitted here, through PartCAD logging, the way `pc list` renders its
     own. What is listed is what has to be procured: see
     ``Assembly.get_bom_detailed_async`` and ``part_bom_detailed_async``.
-    ``stop_at_purchasable`` is passed through and no longer changes anything.
+    ``choices`` (or ``bvb``, see ``_choices``) are the user's Build vs Buy
+    choices, which decide what of it is built and so procured as what it is
+    made of (see ``_chosen_builds``). ``stop_at_purchasable`` is passed through
+    and no longer changes anything.
     """
     import asyncio
 
@@ -3714,7 +3717,8 @@ def bom(session, params):
                 return None
             from partcad.assembly import part_bom_detailed_async
 
-            bom_items = asyncio.run(part_bom_detailed_async(ctx, part))
+            build = _chosen_builds(ctx, part, params, path)
+            bom_items = asyncio.run(part_bom_detailed_async(ctx, part, build))
         else:
             assembly = ctx.get_scene(path) if is_scene else ctx.get_assembly(path)
             if assembly is None:
@@ -3726,8 +3730,12 @@ def bom(session, params):
                 pc.logging.error("%s %s is not found" % ("Scene" if is_scene else "Assembly", path))
                 return None
 
+            # A scene has no Build vs Buy table of its own to have chosen in.
+            build = frozenset() if is_scene else _chosen_builds(ctx, assembly, params, path)
             bom_items = asyncio.run(
-                assembly.get_bom_detailed_async(ctx, stop_at_purchasable=bool(params.get("stop_at_purchasable")))
+                assembly.get_bom_detailed_async(
+                    ctx, stop_at_purchasable=bool(params.get("stop_at_purchasable")), build=build
+                )
             )
 
         items = [{"name": name, **entry} for name, entry in sorted(bom_items.items())]
@@ -3830,6 +3838,25 @@ def _choices(params, path) -> dict:
     if not isinstance(choices, dict):
         choices = (params.get("bvb") or {}).get(path)
     return dict(choices) if isinstance(choices, dict) else {}
+
+
+def _chosen_builds(ctx, obj, params, path) -> frozenset:
+    """What the user's Build vs Buy choices for 'path' make built that would be bought.
+
+    The set ``partcad.build_plan.chosen_builds`` answers, from the same tree
+    the IDE's Build vs Buy table and the instruction book are drawn from, so
+    that a bill of materials and a quote cannot disagree with either about
+    what is built. Empty, at no cost, when nothing was chosen to be built.
+    """
+    choices = _choices(params, path)
+    if "build" not in choices.values():
+        return frozenset()
+
+    import asyncio
+
+    from partcad import build_plan
+
+    return asyncio.run(build_plan.chosen_builds_async(ctx, obj, choices))
 
 
 def _flag(params, name, default):
@@ -5938,6 +5965,10 @@ def supply_quote(session, params):
     Each option is quoted from a cart holding that one line item, rather than
     from one cart per supplier: a cart of the whole assembly comes back as a
     single price for all of it, which cannot say what any one part costs.
+
+    ``choices`` (or ``bvb``, see ``_choices``) are the user's Build vs Buy
+    choices: what they build is not quoted, what it is made of is (see
+    ``ProviderCart.add_object``).
     """
     import asyncio
 
@@ -5961,20 +5992,21 @@ def supply_quote(session, params):
                 qos=params.get("qos") or None,
                 recursive=bool(params.get("recursive")),
                 cheapest=bool(params.get("cheapest")),
+                choices=_choices(params, path),
             )
         )
     result["object"] = path
     return result
 
 
-async def _supply_quote_async(pc, ctx, path, qos, recursive, cheapest=False):
+async def _supply_quote_async(pc, ctx, path, qos, recursive, cheapest=False, choices=None):
     """The body of 'supply_quote', once the request has been made sense of."""
     from partcad.plugin_provider_data_cart import ProviderCart, resolve_cart_object
 
     cart = ProviderCart(qos=qos)
     cart.cheapest = cheapest
     try:
-        await cart.add_object(ctx, path, recursive=recursive)
+        await cart.add_object(ctx, path, recursive=recursive, bvb={path: choices or {}})
     except Exception as e:
         raise JsonRpcError(USAGE_ERROR, "Nothing to supply for %s: %s" % (path, e)) from e
 

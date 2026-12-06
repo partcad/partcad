@@ -331,12 +331,12 @@ class ProviderCart:
         self.ignore_missing = bool(ignore_missing)
         self.cheapest = bool(cheapest)
 
-    async def add_objects(self, ctx, objects: list[str], recursive: bool = False):
-        """Add parts or assemblies"""
+    async def add_objects(self, ctx, objects: list[str], recursive: bool = False, bvb: dict = None):
+        """Add parts or assemblies (see 'add_object' for 'bvb')"""
         for object in objects:
-            await self.add_object(ctx, object, recursive=recursive)
+            await self.add_object(ctx, object, recursive=recursive, bvb=bvb)
 
-    async def add_object(self, ctx, object: str, recursive: bool = False):
+    async def add_object(self, ctx, object: str, recursive: bool = False, bvb: dict = None):
         """Add a part, an assembly or a scene.
 
         An assembly the model declares as supplied assembled (see
@@ -366,6 +366,15 @@ class ProviderCart:
         What a scene holds is optional (see 'ProviderCartItem.optional'): a
         quote goes without what nobody supplies. What anything else holds is
         optional only in a cart made with 'ignore_missing'.
+
+        'bvb' is the user's Build vs Buy choices, '{object name: {line: "build"
+        or "buy"}}' as 'partcad_utils.garage.load_all_bvb' reads them on the
+        client; the ones of the object added are applied (see
+        'partcad.build_plan.chosen_builds'). What the user builds is not
+        bought: an assembly they put together themselves is broken down into
+        what it is made of although it is sold assembled, and a part they make
+        is procured as its stock although it is sold as it is - the object
+        added among them. A scene has no choices of its own.
         """
         name, count = resolve_cart_item(object)
         project_name, object_name = resolve_resource_path(
@@ -375,14 +384,17 @@ class ProviderCart:
         name = project_name + ":" + object_name
         prj = ctx.get_project(project_name)
 
+        choices = (bvb or {}).get(name)
+
         part = await prj.get_part_async(object_name, quiet=True)
         if part:
             # A part that is made is procured as what it is made from, and one
             # made from nothing it names needs nothing procured at all (see
             # 'partcad.procurement'). A bought part is procured as itself.
-            from . import procurement
+            from . import build_plan, procurement
 
-            for procured in await procurement.procured_as(ctx, part):
+            build = await build_plan.chosen_builds_async(ctx, part, choices)
+            for procured in await procurement.procured_as(ctx, part, build):
                 if procured != name and resolve_cart_object(ctx, procured) is None:
                     # What 'procured_as' keeps a missing stock as, so that it
                     # is said here, against the part that names it.
@@ -398,12 +410,17 @@ class ProviderCart:
             assembly = prj.get_assembly(object_name, quiet=True)
             scene = prj.get_scene(object_name, quiet=True) if assembly is None else None
             holder = assembly or scene
+            build = frozenset()
+            if assembly is not None:
+                from . import build_plan
+
+                build = await build_plan.chosen_builds_async(ctx, assembly, choices)
             if holder:
                 # The shortcut is an assembly's alone. 'Scene' inherits
                 # 'is_declared_purchasable()', which answers from 'vendor' and
                 # 'sku' in the configuration -- but nobody sells an
                 # arrangement, so a scene is expanded whatever it carries.
-                if assembly is not None and not recursive and assembly.is_declared_purchasable():
+                if assembly is not None and not recursive and assembly.is_declared_purchasable() and name not in build:
                     pc_logging.debug(f"Adding assembly '{object_name}' to the cart as is")
                     item = ProviderCartItem()
                     await item.set_spec(ctx, name)
@@ -421,9 +438,9 @@ class ProviderCart:
                 suppliers = await prj.get_suppliers_async()
                 procurement.load_suppliers(ctx, suppliers)
                 if recursive:
-                    bom = await _procured(ctx, await holder.get_bom())
+                    bom = await _procured(ctx, await holder.get_bom(), build)
                 else:
-                    bom = await holder.get_supply_bom(ctx)
+                    bom = await holder.get_supply_bom(ctx, build)
                 optional = scene is not None or self.ignore_missing
                 tasks = []
                 for item_name, item_count in bom.items():
@@ -532,7 +549,7 @@ class ProviderCart:
         return str(self.compose())
 
 
-async def _procured(ctx, bom: dict) -> dict:
+async def _procured(ctx, bom: dict, build=frozenset()) -> dict:
     """A bill of materials of parts, as what each of them is procured as.
 
     A module function rather than a method: '@telemetry.instrument()' wraps
@@ -543,7 +560,7 @@ async def _procured(ctx, bom: dict) -> dict:
     procured = {}
     for name, count in bom.items():
         part = await procurement.get_part_async(ctx, name)
-        names = [name] if part is None else await procurement.procured_as(ctx, part)
+        names = [name] if part is None else await procurement.procured_as(ctx, part, build)
         for one in names:
             procured[one] = procured.get(one, 0) + count
     return procured

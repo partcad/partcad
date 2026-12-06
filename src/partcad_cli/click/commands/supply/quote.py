@@ -13,11 +13,17 @@ import rich_click as click
 
 import partcad as pc
 from partcad.render_overlay import price_label
+from partcad_utils import garage
 
 from ...cli_context import CliContext
 
 
-@click.command(help="Get a quote from suppliers")
+@click.command(
+    help=(
+        "Get a quote from suppliers for what an object is procured as. What is built is quoted as what it is "
+        "made of rather than as itself, as chosen in the IDE's Build vs Buy tab and saved on this machine"
+    )
+)
 @click.option(
     "--json",
     "-j",
@@ -78,7 +84,9 @@ def cli(cli_ctx: CliContext, api, qos, provider, recursive, ignore_missing, chea
 
         with pc.logging.Process("SupplyQuote", "this"):
             cart = pc.ProviderCart(qos=qos, ignore_missing=ignore_missing, cheapest=cheapest)
-            asyncio.run(cart.add_objects(ctx, specs, recursive=recursive))
+            # The Build vs Buy choices saved on this machine (see
+            # 'partcad_utils.garage'): what the user builds is not bought.
+            asyncio.run(cart.add_objects(ctx, specs, recursive=recursive, bvb=garage.load_all_bvb()))
             pc.logging.debug("Cart: %s" % str(cart.parts))
 
             if provider:

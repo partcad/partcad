@@ -89,5 +89,16 @@ that choice is written down, versioned and reviewed like everything else.
   yet. Today an assembly is procured from the parts it actually resolves to, so the positions have to be
   concrete by the time you ask ``pc supply`` or ``pc bom`` for an answer.
 
+==================================
+Concrete is not the same as bought
+==================================
+
+A concrete part can be bought; whether *you* buy it is your choice, made in the IDE's
+:doc:`Build vs Buy </digital_thread/lifecycle/manufacturing_bvb>` tab and kept on your machine. A part that names
+an SKU *and* says how it is made is bought until you choose to build it, and from then on ``pc bom``, ``pc supply
+find``, ``pc supply quote`` and the bill of materials in ``pc instructions`` list it as the stock it is made from
+instead -- the same position in the bill of materials, filled from the sheet rather than from the shelf. A
+sub-assembly sold assembled works the same way: chosen to be built, it is listed as what it is made of.
+
 See :doc:`/config_making` for how a concrete part is bought or made, and :doc:`/cli` for ``pc bom``, which
 prints the list the assembly resolves to.

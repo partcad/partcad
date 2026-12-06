@@ -3167,6 +3167,14 @@ function onChoicesChanged(choices: Choices): void {
         requested.delete(tab);
         awaiting.delete(tab);
     }
+    // The bill of materials and the quote follow the choices too: what is built
+    // is listed and quoted as what it is made of. The host reads them from the
+    // garage, which the save above has written by the time either is asked.
+    for (const tab of DATA_TABS) {
+        requested.delete(tab);
+        awaiting.delete(tab);
+        reset(tab);
+    }
     buildView.setBusy('Select this tab to see how this is built.');
     assemblyView.setBusy('Select this tab to write the assembly instructions.');
     manufacturingTabs.setTabs(manufacturingTabsFor(shown), { keepCurrent: true });

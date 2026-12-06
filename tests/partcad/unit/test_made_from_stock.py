@@ -310,3 +310,110 @@ def test_a_part_whose_stock_is_missing_is_reported_by_the_cart():
     blank.config = dict(blank.config, manufacturing={"method": "subtractive", "source": "gone"})
     with pytest.raises(ValueError, match="'//:gone', which '//:blank' is made from, is not found"):
         asyncio.run(ProviderCart().add_object(ctx, "//:blank"))
+
+
+#
+# The user's Build vs Buy choices
+#
+# The spacer is sold and could be cut from the sheet: it is bought until the
+# user chooses to build it (see 'build_plan.effective_choice'). The choices are
+# kept by the object whose Build vs Buy table they were made in, and reach the
+# walks as the set of what they make built ('build_plan.chosen_builds').
+
+
+def _built(ctx, obj, choices):
+    from partcad import build_plan
+
+    return asyncio.run(build_plan.chosen_builds_async(ctx, obj, choices))
+
+
+def test_only_a_line_that_can_be_both_is_built_by_choice():
+    """A choice to build what cannot be built, or what is built anyway, changes nothing."""
+    ctx = _context()
+    kit = ctx._get_assembly("//:kit")
+    choices = {"//:spacer": "build", "//:sheet": "build", "//:blank": "build", "//:plate": "build"}
+    assert _built(ctx, kit, choices) == {"//:spacer"}
+    assert _built(ctx, kit, {"//:spacer": "buy"}) == frozenset()
+    assert _built(ctx, kit, {}) == frozenset()
+
+
+@pytest.mark.parametrize(
+    "choice, expected",
+    [
+        # Bought: as itself, by its own SKU.
+        ("buy", {"//:spacer": ("part", 1, "SPACER-1")}),
+        # Built: the sheet it is cut from.
+        ("build", {"//:sheet": ("stock", 1, "SHEET-1")}),
+    ],
+)
+def test_the_bill_of_materials_of_a_part_follows_its_choice(choice, expected):
+    from partcad.assembly import part_bom_detailed_async
+
+    ctx = _context()
+    spacer = _part(ctx, "spacer")
+    build = _built(ctx, spacer, {"//:spacer": choice})
+    bom = asyncio.run(part_bom_detailed_async(ctx, spacer, build))
+    assert {key: (entry["kind"], entry["count"], entry["sku"]) for key, entry in bom.items()} == expected
+
+
+@pytest.mark.parametrize(
+    "choice, expected",
+    [
+        ("buy", {"//:sheet": ("stock", 3), "//:spacer": ("part", 1), "//:plate": ("part", 1)}),
+        # The spacer is cut from a sheet of its own: one more sheet, no spacer.
+        ("build", {"//:sheet": ("stock", 4), "//:plate": ("part", 1)}),
+    ],
+)
+def test_the_bill_of_materials_of_an_assembly_follows_the_choices(choice, expected):
+    ctx = _context()
+    kit = ctx._get_assembly("//:kit")
+    build = _built(ctx, kit, {"//:spacer": choice})
+    bom = asyncio.run(kit.get_bom_detailed_async(ctx, build=build))
+    assert {name: (entry["kind"], entry["count"]) for name, entry in bom.items()} == expected
+    # The bill of materials and the cart are still one rule.
+    assert {name: entry["count"] for name, entry in bom.items()} == asyncio.run(kit.get_supply_bom(ctx, build))
+
+
+@pytest.mark.parametrize(
+    "spec, choice, expected",
+    [
+        ("//:kit", "buy", {"//:sheet": 3, "//:spacer": 1, "//:plate": 1}),
+        ("//:kit", "build", {"//:sheet": 4, "//:plate": 1}),
+        ("//:spacer#2", "buy", {"//:spacer": 2}),
+        ("//:spacer#2", "build", {"//:sheet": 2}),
+    ],
+)
+def test_the_cart_quotes_what_is_bought_and_not_what_is_built(spec, choice, expected):
+    """What 'pc supply quote' and 'pc supply find' fill, from every object's choices as the client sends them."""
+    ctx = _context()
+    name = spec.split("#")[0]
+    bvb = {name: {"//:spacer": choice}, "//:other": {"//:spacer": "build" if choice == "buy" else "buy"}}
+    cart = ProviderCart()
+    asyncio.run(cart.add_object(ctx, spec, bvb=bvb))
+    assert {item_name: item.count for item_name, item in cart.parts.items()} == expected
+
+
+def test_the_choices_of_another_object_do_not_apply():
+    """They are kept by the object whose table they were made in."""
+    ctx = _context()
+    cart = ProviderCart()
+    asyncio.run(cart.add_object(ctx, "//:kit", bvb={"//:spacer": {"//:spacer": "build"}}))
+    assert {name: item.count for name, item in cart.parts.items()} == {"//:sheet": 3, "//:spacer": 1, "//:plate": 1}
+
+
+def test_the_instruction_book_s_bill_of_materials_makes_what_is_built():
+    """The book's stock and what it says is made are the parts its plan makes."""
+    ctx = _context()
+    kit = ctx._get_assembly("//:kit")
+    grouped = asyncio.run(kit.get_bom_grouped_async(ctx, build=_built(ctx, kit, {"//:spacer": "build"})))
+
+    stock = grouped["stock"]["//"]
+    assert stock["sheet"]["count"] == 4
+    assert sorted(stock["sheet"]["for"]) == ["//:blank", "//:bracket", "//:spacer"]
+    made = grouped["manufactured"]["//"]
+    assert {name: entry["count"] for name, entry in made.items()} == {"bracket": 2, "blank": 1, "knob": 1, "spacer": 1}
+
+    # Bought, as nothing chose otherwise: neither made nor cut from a sheet.
+    grouped = asyncio.run(kit.get_bom_grouped_async(ctx, build=frozenset()))
+    assert grouped["stock"]["//"]["sheet"]["count"] == 3
+    assert "spacer" not in grouped["manufactured"]["//"]

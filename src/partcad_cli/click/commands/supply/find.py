@@ -11,11 +11,17 @@ from typing import List
 import rich_click as click
 
 import partcad as pc
+from partcad_utils import garage
 
 from ...cli_context import CliContext
 
 
-@click.command(help="Find suppliers")
+@click.command(
+    help=(
+        "Find suppliers of what an object is procured as. What is built is looked for as what it is made of "
+        "rather than as itself, as chosen in the IDE's Build vs Buy tab and saved on this machine"
+    )
+)
 @click.option(
     "--json",
     "-j",
@@ -62,7 +68,9 @@ def cli(
 
         with pc.logging.Process("SupplyFind", "this"):
             cart = pc.ProviderCart(qos=qos, ignore_missing=ignore_missing)
-            asyncio.run(cart.add_objects(ctx, specs, recursive=recursive))
+            # The Build vs Buy choices saved on this machine (see
+            # 'partcad_utils.garage'): what the user builds is not bought.
+            asyncio.run(cart.add_objects(ctx, specs, recursive=recursive, bvb=garage.load_all_bvb()))
 
             suppliers = {}
             if provider:

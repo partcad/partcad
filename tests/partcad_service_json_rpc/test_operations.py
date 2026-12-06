@@ -2509,8 +2509,9 @@ class FakeCart:
         self.qos = qos
         self.parts = {}
 
-    async def add_object(self, ctx, name, recursive=False):
+    async def add_object(self, ctx, name, recursive=False, bvb=None):
         self.recursive = recursive
+        ctx.carted_with = bvb
         if name not in ctx.cart_contents:
             raise Exception("Part or assembly '%s' not found" % name)
         for item in ctx.cart_contents[name]:
@@ -2641,6 +2642,19 @@ def test_supply_quotes_each_line_item_on_its_own(monkeypatch):
     operations.supply_quote(session, {"package": "//", "object": "top"})
 
     assert ctx.provider_plugins["//:cheap"].quoted == [["//:bolt"]]
+
+
+def test_supply_fills_its_cart_with_the_build_vs_buy_choices(monkeypatch):
+    """The Buy tab sends the choices as 'pc supply quote' does; the cart is filled with this object's."""
+    session, ctx = make_supply_session(monkeypatch)
+    bvb = {"//:top": {"//:bolt": "build"}, "//:else": {"//:nut": "build"}}
+
+    operations.supply_quote(session, {"package": "//", "object": "top", "bvb": bvb})
+    assert ctx.carted_with == {"//:top": {"//:bolt": "build"}}
+
+    # The IDE's own spelling: the choices of the object on screen.
+    operations.supply_quote(session, {"package": "//", "object": "top", "choices": {"//:nut": "build"}})
+    assert ctx.carted_with == {"//:top": {"//:nut": "build"}}
 
 
 def test_supply_of_a_part_is_the_one_thing_to_order(monkeypatch):
@@ -3013,7 +3027,7 @@ def test_bom_of_a_part_is_what_it_is_procured_as(monkeypatch):
     """A part declared as one gets the part's BoM, not a refusal for not being an assembly."""
     asked = []
 
-    async def part_bom_detailed_async(ctx, part):
+    async def part_bom_detailed_async(ctx, part, build=frozenset()):
         asked.append(part)
         return {"//:sheet": {"kind": "stock", "count": 1, "desc": "A sheet", "vendor": "acme", "sku": "S-1"}}
 
@@ -3035,6 +3049,70 @@ def test_bom_of_a_part_is_what_it_is_procured_as(monkeypatch):
     assert result["total"] == 1
 
 
+def test_bom_applies_the_build_vs_buy_choices_of_the_object_it_resolves(monkeypatch):
+    """'pc bom' sends every object's choices, and the ones of the name the daemon resolved apply.
+
+    What the choices make built is worked out from the Build vs Buy tree
+    ('build_plan.chosen_builds_async') and handed to the walk: a line chosen
+    to be built is procured as what it is made of.
+    """
+    asked = []
+
+    async def chosen_builds_async(ctx, obj, choices):
+        asked.append(("chosen", obj, choices))
+        return frozenset(name for name, value in choices.items() if value == "build")
+
+    async def part_bom_detailed_async(ctx, part, build=frozenset()):
+        asked.append(("bom", part, build))
+        return {}
+
+    install_fake_partcad_modules(
+        monkeypatch,
+        {
+            "partcad.assembly": {"part_bom_detailed_async": part_bom_detailed_async},
+            "partcad.build_plan": {"chosen_builds_async": chosen_builds_async},
+        },
+    )
+    session, _ = make_session()
+    session.partcad_ctx.projects["//"].add("parts", FakeObject("spacer"))
+    spacer = FakeObject("spacer", project_name="//")
+    session.partcad_ctx.shapes[("part", "//:spacer")] = spacer
+    bvb = {
+        "//:spacer": {"//:spacer": "build", "//:sheet": "buy"},
+        "//:other": {"//:other": "build"},
+    }
+
+    operations.bom(session, {"package": "//", "object": "spacer", "json": True, "bvb": bvb})
+
+    assert asked == [
+        ("chosen", spacer, {"//:spacer": "build", "//:sheet": "buy"}),
+        ("bom", spacer, frozenset({"//:spacer"})),
+    ]
+
+
+def test_bom_with_nothing_chosen_to_be_built_works_out_no_tree(monkeypatch):
+    """Choices that only say "buy" change nothing, so they cost nothing either."""
+    asked = []
+
+    async def part_bom_detailed_async(ctx, part, build=frozenset()):
+        asked.append(build)
+        return {}
+
+    # No 'partcad.build_plan' at all: asking for it would fail the request.
+    install_fake_partcad_modules(
+        monkeypatch, {"partcad.assembly": {"part_bom_detailed_async": part_bom_detailed_async}}
+    )
+    session, _ = make_session()
+    session.partcad_ctx.projects["//"].add("parts", FakeObject("spacer"))
+    session.partcad_ctx.shapes[("part", "//:spacer")] = FakeObject("spacer", project_name="//")
+
+    operations.bom(
+        session, {"package": "//", "object": "spacer", "json": True, "bvb": {"//:spacer": {"//:spacer": "buy"}}}
+    )
+
+    assert asked == [frozenset()]
+
+
 def test_bom_names_the_scene_it_could_not_find():
     # The other half of the same rule: a name the package declares as a scene is
     # looked for as a scene, so a scene is what the refusal has to name.
@@ -3054,7 +3132,7 @@ def test_bom_of_an_instance_of_a_part_is_that_part_s(monkeypatch):
     """
     asked = []
 
-    async def part_bom_detailed_async(ctx, part):
+    async def part_bom_detailed_async(ctx, part, build=frozenset()):
         asked.append(part)
         return {}
 
