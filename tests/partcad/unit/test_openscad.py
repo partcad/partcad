@@ -257,3 +257,14 @@ def test_windows_install_puts_the_folder_holding_openscad_on_path(windows_releas
     assert pc_openscad.WindowsOpenSCADCheck().fix() is True
     assert len(windows_release) == 1
     assert os.path.isfile(os.path.join(windows_release[0], "openscad.exe"))
+
+
+def test_windows_install_names_that_folder_when_it_cannot_update_path(windows_release, monkeypatch):
+    """The install still succeeds, and the warning names the folder to add by hand."""
+    warnings = []
+    monkeypatch.setattr(pc_openscad.WindowsOpenSCADCheck, "add_to_user_path", staticmethod(lambda d: False))
+    monkeypatch.setattr(pc_openscad.pc_logging, "warning", warnings.append)
+    check = pc_openscad.WindowsOpenSCADCheck()
+    assert check.fix() is True
+    assert warnings == [f"Please add '{check.executable_path}' to your PATH to use OpenSCAD."]
+    assert os.path.isfile(os.path.join(check.executable_path, "openscad.exe"))
