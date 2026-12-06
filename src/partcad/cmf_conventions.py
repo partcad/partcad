@@ -221,6 +221,15 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
                 unmatched.append((kind, stated))
             values[kind] = reference
         rgba, texture = cmf_set.rgba, cmf_set.texture
+        # The rest of how the source draws it - the light it gives off and lets
+        # through, its index - is the source's own unless a declaration claiming
+        # its name says otherwise, as its finish's roughness is below.
+        look = {key: getattr(cmf_set, key) for key in ("emission", "transmission", "ior")}
+        material = (
+            pc_cmf.lookup(ctx, "material", values["material"], package, quiet=True)
+            if values["material"] is not None
+            else None
+        )
         if values["color"] is None and rgba is not None and cmf_set.color is not None:
             # Still the colour the source drew, and now said to be only that.
             values["color"] = pc_cmf.rgba_reference(rgba)
@@ -231,16 +240,20 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
             declared = pc_cmf.display(ctx, color)
             rgba = declared if declared is not None else rgba
             texture = pc_cmf.texture_of(ctx, color)
-        if values["color"] is None and values["material"] is not None:
-            claim = getattr(
-                pc_cmf.lookup(ctx, "material", values["material"], package, quiet=True), "color_claim", None
-            )
+            look.update(pc_cmf.look_of(ctx, color))
+        if values["color"] is None and material is not None:
+            claim = getattr(material, "color_claim", None)
             if claim:
                 values["color"] = pc_cmf.canonical(ctx, "color", claim, package, quiet=True)
                 color = pc_cmf.lookup(ctx, "color", values["color"], package, quiet=True)
                 rgba = pc_cmf.rgba_of_reference(values["color"]) or pc_cmf.display(ctx, color)
                 texture = pc_cmf.texture_of(ctx, color)
-        roughness, metallic = cmf_set.roughness, cmf_set.metallic
+            if cmf_set.color is None:
+                # Nothing of the source colours it: drawn as its material comes.
+                look.update({key: value for key, value in pc_cmf.look_of(ctx, material).items() if key != "ior"})
+        if getattr(material, "ior", None) is not None:
+            look["ior"] = material.ior
+        roughness, metallic, specular = cmf_set.roughness, cmf_set.metallic, cmf_set.specular
         if values["finish"] is not None:
             # What the finish's declaration says to draw it as, and the
             # source's own values for what it leaves unsaid.
@@ -249,6 +262,8 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
             roughness = declared if declared is not None else roughness
             declared = getattr(finish, "metallic", None)
             metallic = declared if declared is not None else metallic
+            declared = getattr(finish, "specular", None)
+            specular = declared if declared is not None else specular
         sets.append(
             cmf_section.CmfSet(
                 color=values["color"],
@@ -259,6 +274,10 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
                 roughness=roughness,
                 metallic=metallic,
                 texture=texture,
+                specular=specular,
+                ior=look["ior"],
+                transmission=look["transmission"],
+                emission=look["emission"],
             )
         )
     if unmatched:

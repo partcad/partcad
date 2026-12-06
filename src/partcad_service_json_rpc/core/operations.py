@@ -3290,6 +3290,10 @@ def _cmf_rows(ctx, project, kind: str) -> dict:
             if texture is not None:
                 # Drawn with an image, and as that colour where only a colour can be.
                 look += " (image %s)" % texture.name
+            # And lit as it is: what it lets through, gives off and bends light by.
+            words = cmf.look_words(cmf.look_of(ctx, declaration))
+            if words:
+                look += " (%s)" % ", ".join(words)
         made = "" if declaration.manufacturable else " (display only)"
         rows[name] = "%-11s%s%s%s" % (look, " " + desc if desc else "", made, alias)
     return rows

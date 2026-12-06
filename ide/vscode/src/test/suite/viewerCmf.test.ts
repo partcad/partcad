@@ -22,7 +22,15 @@ import * as assert from 'assert';
 
 import { renderBom } from '../../webview/bom';
 import { lineCmf } from '../../webview/bvb';
-import { CmfView, cmfCells, finishLook, referenceName, standingOf, unspecifiedText } from '../../webview/cmf';
+import {
+    CmfView,
+    cmfCells,
+    finishLook,
+    lightLook,
+    referenceName,
+    standingOf,
+    unspecifiedText,
+} from '../../webview/cmf';
 import { BomData, CmfData, CmfInfo, CmfItem, TreeNode, isDeclaration } from '../../webview/messages';
 
 /** Just enough of an element for 'dom.ts' and the panes drawn with it. */
@@ -186,6 +194,34 @@ suite('CMF in the Digital Thread', () => {
         );
         assert.strictEqual(unspecifiedText({ sets: [] }), '');
         assert.strictEqual(finishLook({ roughness: 0.25 }), 'roughness 0.25');
+        assert.strictEqual(finishLook({ roughness: 1, specular: 0 }), 'roughness 1, specular 0');
+        assert.strictEqual(
+            lightLook({ ior: 1.586, transmission: 0.89, emission: { color: '#30FF40', strength: 2 } }),
+            'ior 1.586, transmission 0.89, emission #30FF40 2',
+        );
+        assert.strictEqual(lightLook({}), '');
+    });
+
+    test("a set's light is said in the cell of what says it: the colour's glow, the material's index", () => {
+        const info: CmfInfo = {
+            sets: [
+                {
+                    color: '//pkg:led',
+                    material: '//pkg:pc',
+                    ior: 1.586,
+                    transmission: 0.6,
+                    emission: { color: '#30FF40', strength: 2 },
+                },
+                { material: '//pkg:glass', ior: 1.52, transmission: 0.92 },
+            ],
+        };
+        const [led] = cmfCells({ sets: [info.sets[0]] }, 'color');
+        assert.match(led.title, /transmission 0\.6, emission #30FF40 2/);
+        const [pc] = cmfCells({ sets: [info.sets[0]] }, 'material');
+        assert.match(pc.title, /ior 1\.586$/);
+        // Named no colour, it is drawn as its material comes, and that says how clear.
+        const [glass] = cmfCells({ sets: [info.sets[1]] }, 'material');
+        assert.match(glass.title, /ior 1\.52, transmission 0\.92/);
     });
 
     test('an item stands as the check says it does, and one that could not be read says so first', () => {
@@ -330,6 +366,17 @@ suite('CMF in the Digital Thread', () => {
         assert.strictEqual(find(claim, 'cmf-swatch')[0].style.backgroundColor, '#A8A9AD');
         assert.match(text(alu), /Density 2700 kg\/m\^3/);
 
+        const glass = draw({
+            name: 'glass',
+            kind: 'material',
+            package: '//pkg',
+            reference: '//pkg:glass',
+            manufacturable: true,
+            ior: 1.52,
+            transmission: 0.92,
+        });
+        assert.match(text(glass), /Light ior 1\.52, transmission 0\.92/);
+
         const satin = draw({
             name: 'satin',
             kind: 'finish',
@@ -342,6 +389,7 @@ suite('CMF in the Digital Thread', () => {
         // A finish draws no colour, so it has no swatch.
         assert.strictEqual(find(satin, 'cmf-swatch').length, 0);
         assert.match(text(satin), /Display roughness 0\.6, metallic 0/);
+        assert.doesNotMatch(text(satin), /Light/);
     });
 
     test('the bill of materials has Color, Material and Finish columns, after what to order it as', () => {

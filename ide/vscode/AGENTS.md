@@ -619,9 +619,19 @@ Four things about it are load-bearing:
   it (`releaseTemplate`); `disposeMaterial` leaves a texture marked `cached` alone. A primitive whose CMF set says
   a finish (`extras.partcadFinish`, also written by `_with_looks`) keeps it in `userData` beside its colour, and is
   still drawn with the viewer's Phong material -- set as `finish.ts` says, to agree with a shaded `pc render`'s
-  `finished_light`: shininess `2 / r^4 - 2` (three's 30 at the default 0.5), the specular colour the dielectric's
-  0.04 blended into the colour by the metalness, the diffuse colour times `1 - metallic`, and the room's
-  reflection - the rig's lights evaluated along the mirrored view direction. Not `MeshStandardMaterial`: a different
+  `finished_light`: shininess `2 / r^4 - 2` (three's 30 at the default 0.5), the specular colour what a dielectric
+  reflects head on (`dielectricF0`: `((n - 1) / (n + 1))^2` times the specular strength, the 0.04 of the defaults)
+  blended into the colour by the metalness, three's `specularStrength` the share reflected at a glance
+  (`(1 - metallic) * specular + metallic`), the diffuse colour times `(1 - metallic) * (1 - transmission)`, the
+  emission as three's `emissive` (linear, times its strength), and the room's reflection - the rig's lights
+  evaluated along the mirrored view direction. `extras.partcadFinish` says the roughness and metallic always and the
+  specular, ior, transmission and emission only where they are said; `parseFinish` fills in the defaults, and
+  `finishKey` (`appearance.ts`) adds to a material's key only what differs from them, so a finish that says no more
+  than before shares the material it did. What a face lets through is a blend, not a refraction (`transmissionBlend`):
+  `CustomBlending` with `SrcAlphaFactor` and `ConstantColorFactor`, the constant `(1 - opacity) + opacity *
+  transmission * (1 - metallic) * colour` - not `ConstantAlphaFactor`, which three's WebGPU backend maps to the whole
+  constant colour - and the alpha left alone; the painter multiplies, then adds. WebGPU blends into a linear target
+  before tone mapping, so it differs from WebGL there, and the render test leaves transmission out. Not `MeshStandardMaterial`: a different
   lighting model would make a finished face of the default roughness look unlike an unfinished one beside it. That
   last term is one formula given to each renderer its own way, and **all three have to keep agreeing**: WebGL by a
   shader patch (`ROOM_REFLECTION`, `onBeforeCompile`), WebGPU by a lighting model of its own (`finishNode.ts`, loaded
@@ -629,8 +639,8 @@ Four things about it are load-bearing:
   the extension host's tests cannot load), the painter per triangle (`painter.ts`, `roomFresnel`, `blinnPhong`).
   Under WebGPU a finished material reads its own values through `materialReference`, not uniform nodes made per
   material: three builds one program for every material whose nodes look alike and keeps the first one's nodes, so
-  per-material uniforms drew every finish as the first. Below 100% on the Opacity slider a finish is drawn plain
-  (`setFinishShown`, a change of values and never of program). A primitive with no finish is drawn exactly as
+  per-material uniforms drew every finish as the first. Below 100% on the Opacity slider a finish is drawn plain, with no
+  glow and nothing let through (`setFinishShown`, a change of values and never of program). A primitive with no finish is drawn exactly as
   before. **A set chosen in the CMF tab** ("Show in 3D", `choice.ts`) is drawn as it always is and everything else
   faint, by swapping in a faded material per material (`Geometry.fadedMaterial`) and back; the Opacity slider goes on
   setting the swapped-out ones meanwhile. A set's faces are found by the mesh `extras.partcadSets` PartCAD writes for

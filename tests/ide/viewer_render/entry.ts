@@ -16,7 +16,7 @@
 import * as THREE from 'three';
 import * as WEBGPU from 'three/webgpu';
 
-import { applyFinish, setFinishShown } from '../../../ide/vscode/src/webview/finish';
+import { DEFAULT_IOR, DEFAULT_SPECULAR, Finish, applyFinish, setFinishShown } from '../../../ide/vscode/src/webview/finish';
 import { finishedNodeMaterial } from '../../../ide/vscode/src/webview/finishNode';
 import { createSurface } from '../../../ide/vscode/src/webview/surface';
 
@@ -29,9 +29,15 @@ const STEP = 6;
 
 interface Case {
     color: number;
-    finish?: { roughness: number; metallic: number };
+    /** Roughness and metallic, and any of the rest of a finish: the default for each it leaves out. */
+    finish?: Partial<Finish> & { roughness: number; metallic: number };
     plain?: boolean;
     textured?: boolean;
+}
+
+/** A case's finish, the rest as a finish that says no more is read ('parseFinish'). */
+function finishOf(c: Case): Finish | undefined {
+    return c.finish && { specular: DEFAULT_SPECULAR, ior: DEFAULT_IOR, transmission: 0, ...c.finish };
 }
 
 function stage() {
@@ -99,8 +105,9 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
             const material = new THREE.MeshPhongMaterial(
                 c.textured ? { color: 0xffffff, map: pixelOf(c.color) } : { color: c.color },
             );
-            if (c.finish) {
-                applyFinish(material, c.textured ? 0xffffff : c.color, c.finish, c.color);
+            const finish = finishOf(c);
+            if (finish) {
+                applyFinish(material, c.textured ? 0xffffff : c.color, finish, c.color);
             }
             const mesh = new THREE.Mesh(geometry, material);
             scene.add(mesh);
@@ -131,8 +138,9 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
     const target = new WEBGPU.RenderTarget(SIZE, SIZE, { type: THREE.FloatType });
     for (const c of cases) {
         const parameters = c.textured ? { color: 0xffffff, map: pixelOf(c.color) } : { color: c.color };
-        const material = c.finish
-            ? finishedNodeMaterial(parameters, c.textured ? 0xffffff : c.color, c.finish, c.color, rig)
+        const finish = finishOf(c);
+        const material = finish
+            ? finishedNodeMaterial(parameters, c.textured ? 0xffffff : c.color, finish, c.color, rig)
             : new THREE.MeshPhongMaterial(parameters);
         const mesh = new THREE.Mesh(geometry, material);
         scene.add(mesh);

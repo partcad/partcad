@@ -16,8 +16,10 @@
 #
 # Each face is in the colour of its triangle's material, stated in the part's
 # CMF section in glTF's own terms (convention 'gltf': the material's name, its
-# display, its roughness and metallic), or in PartCAD's own where PartCAD wrote
-# the file (the references 'export_gltf' keeps in the material's 'extras').
+# display, its roughness and metallic, and its emission, index, specular strength
+# and transmission where its 'KHR_materials_*' extensions say them), or in
+# PartCAD's own where PartCAD wrote the file (the references 'export_gltf' keeps
+# in the material's 'extras').
 
 import os
 import sys
@@ -39,8 +41,9 @@ import wrapper_common
 # before is produced again -- and with any change to what 'gltf_document',
 # 'meshopt_decode' or 'mesh_brep' read or build, whose output this is. 2: read
 # by PartCAD's own reader rather than OCCT's, a body per piece, and the
-# materials' colours.
-CACHE_VERSION = 2
+# materials' colours. 3: and their emission, index, specular strength and
+# transmission.
+CACHE_VERSION = 3
 
 CONVENTION = "gltf"
 
@@ -56,6 +59,23 @@ def srgb(channel: float) -> int:
     return int(round(value * 255))
 
 
+def optics_of(material) -> dict:
+    """How a glTF material says it is lit beyond its colour and finish, as a CMF set keeps it.
+
+    Its specular strength, index and transmission as its extensions say them,
+    and its emission in sRGB bytes with its strength, as a colour's is stated.
+    """
+    optics = {
+        name: getattr(material, name, None)
+        for name in ("specular", "ior", "transmission")
+        if getattr(material, name, None) is not None
+    }
+    emission = getattr(material, "emission", None)
+    if emission is not None:
+        optics["emission"] = tuple(srgb(channel) for channel in emission[:3]) + (float(emission[3]),)
+    return optics
+
+
 def cmf_set_of(material):
     """What a glTF material states, as a CMF set in the terms it was stated in; None if it states nothing."""
     import cmf_section
@@ -65,6 +85,7 @@ def cmf_set_of(material):
     rgba = None
     if material.rgba is not None:
         rgba = tuple(srgb(channel) for channel in material.rgba[:3]) + (round(float(material.rgba[3]), 6),)
+    optics = optics_of(material)
     references = material.extras.get(_EXTRAS_KEY)
     if isinstance(references, dict):
         said = {key: references.get(key) for key in ("color", "material", "finish")}
@@ -76,6 +97,7 @@ def cmf_set_of(material):
                 roughness=material.roughness,
                 metallic=material.metallic,
                 origin=cmf_capture.PARTCAD,
+                **optics,
             )
     # What glTF calls an appearance is its material, by name; one with no name
     # is the colour it draws, as a 3MF's is, and one with neither says nothing.
@@ -89,6 +111,7 @@ def cmf_set_of(material):
         metallic=material.metallic,
         # The part's 'cmfConvention', if it names one, is applied by the core.
         origin="raw:" + CONVENTION,
+        **optics,
     )
 
 

@@ -16,8 +16,9 @@ A sphere is drawn with the view's own materials under the view's own light rig, 
 a real Chromium-family browser (SwiftShader where there is no GPU), into a
 floating point target before tone mapping, and each sampled pixel is compared with
 what `finished_light` says it is at that point. Rough and smooth, metal and not,
-drawn with an image, and switched off as the Opacity slider below 100% switches
-it - and with no finish at all, which holds the harness itself to three's Phong.
+of a weaker specular and a denser index, glowing, drawn with an image, and
+switched off as the Opacity slider below 100% switches it - and with no finish
+at all, which holds the harness itself to three's Phong.
 
 **Off unless asked for**: `PC_TEST_IDE_RENDER=1`. It needs the extension's
 `node_modules` (`npm ci` in `ide/vscode`), `npx` to fetch the pinned esbuild that
@@ -71,7 +72,15 @@ CASES = [
     {"color": COPPER, "finish": {"roughness": 0.3, "metallic": 1.0}, "plain": True},
     {"color": COPPER, "finish": {"roughness": 0.3, "metallic": 1.0}, "textured": True},
     {"color": RED, "finish": {"roughness": 0.15, "metallic": 0.5}, "textured": True},
+    # How strong the specular is and what the index is: a weaker and a denser dielectric, and a half metal.
+    {"color": SLATE, "finish": {"roughness": 0.2, "metallic": 0.0, "specular": 0.3}},
+    {"color": SLATE, "finish": {"roughness": 0.2, "metallic": 0.0, "ior": 2.4}},
+    {"color": RED, "finish": {"roughness": 0.15, "metallic": 0.5, "specular": 0.2, "ior": 1.33}},
+    # And the light it gives off, added.
+    {"color": SLATE, "finish": {"roughness": 0.5, "metallic": 0.0, "emission": {"color": 0x30FF40, "strength": 0.6}}},
 ]
+# What a face lets through is not among them: it is a blend with what is behind
+# it, which this harness - one sphere, read before tone mapping - has nothing of.
 
 # How far a pixel may be from 'finished_light': float arithmetic in a shader
 # against numpy's, and a sphere of triangles against a sphere. Measured at
@@ -276,9 +285,16 @@ def _expected(case, points, eye):
         finish = case["finish"]
         roughness = np.full(len(p), finish["roughness"])
         metallic = np.full(len(p), finish["metallic"])
-        lit = raster_scene.finished_light(p, n, eye, 1.0, albedo, roughness, metallic, irradiance)
+        specular = np.full(len(p), finish.get("specular", raster_scene.DEFAULT_SPECULAR))
+        ior = np.full(len(p), finish.get("ior", raster_scene.DEFAULT_IOR))
+        lit = raster_scene.finished_light(p, n, eye, 1.0, albedo, roughness, metallic, irradiance, specular, ior)
+        glow = np.zeros(3)
+        if "emission" in finish:
+            e = finish["emission"]["color"]
+            rgb = np.array([(e >> 16) & 255, (e >> 8) & 255, e & 255]) / 255.0
+            glow = raster_scene.srgb_to_linear(rgb) * finish["emission"]["strength"]
         # A one-pixel image of the colour is that colour, as '_textured' tints a metal by it.
-        return albedo * lit[0][:, None] + lit[1]
+        return albedo * lit[0][:, None] + lit[1] + glow
     return albedo * (irradiance / np.pi)[:, None] + raster_scene.specular(p, n, eye, 1.0)[:, None]
 
 

@@ -497,6 +497,14 @@
                   "oneOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/expression" }],
                   "description": "Coefficient of sliding friction, dimensionless. The same number SDFormat states as '<friction><ode><mu>', URDF as '<gazebo><mu1>' and MJCF as the first 'friction' component; a part made of this material gets it unless it states a 'friction' of its own"
                 },
+                "ior": {
+                  "oneOf": [{ "type": "number", "minimum": 1 }, { "$ref": "#/definitions/expression" }],
+                  "description": "The refractive index n_D, at the sodium line (589 nm) near room temperature, as a datasheet states it (ISO 489, ASTM D542): polycarbonate is about 1.586, acrylic 1.49, water 1.333. The substance's, whatever pigment a part is made in, and what the surface of a part made of it is drawn reflecting head on: ((n - 1) / (n + 1))^2, the 0.04 of 1.5 that a part whose material states none is drawn with. A metal states none: its index is complex, and its reflection the colour of its metal"
+                },
+                "transmission": {
+                  "oneOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "$ref": "#/definitions/expression" }],
+                  "description": "How much of the light falling on the substance as it comes - natural, unpigmented - goes through it, from 0 to 1: the datasheet's luminous transmittance (ISO 13468-1, ASTM D1003) as a fraction, 0.89 for a clear polycarbonate. Stated only for a substance that comes clear; one that states none is opaque. A part made of it that states no colour of its own is drawn letting that much through; one in a colour of its own is drawn as that colour is, opaque unless the colour says how clear it is"
+                },
                 "tags": {
                   "oneOf": [
                     { "type": "string", "minLength": 1 },
@@ -540,9 +548,9 @@
                     { "type": "string", "minLength": 1, "description": "What the colour is drawn in: any CSS colour ('#C91A09', 'rgb(201 26 9)', 'oklch(52% 0.19 33)', 'firebrick'), or a colour declaration whose display it takes" },
                     {
                       "type": "object",
-                      "description": "An image the colour's surfaces are drawn with: a texture, laid on every face in copies 'size' apart",
+                      "description": "The long form: what the colour is drawn in, or the image its surfaces are drawn with (a texture, laid on every face in copies 'size' apart), and how else a surface in it is lit - the light it gives off and the light it lets through",
                       "properties": {
-                        "image": { "type": "string", "pattern": "\\.([pP][nN][gG]|[jJ][pP][eE]?[gG])$", "description": "A PNG or a JPEG file in the package, relative to its 'partcad.yaml'" },
+                        "image": { "type": "string", "pattern": "\\.([pP][nN][gG]|[jJ][pP][eE]?[gG])$", "description": "A PNG or a JPEG file in the package, relative to its 'partcad.yaml', its surfaces are drawn with" },
                         "size": {
                           "description": "How much of a surface one copy of the image covers, in millimetres: its width, its height in proportion, or [width, height]. 100 mm across if unset",
                           "oneOf": [
@@ -550,9 +558,14 @@
                             { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 2, "maxItems": 2 }
                           ]
                         },
-                        "color": { "type": "string", "minLength": 1, "description": "What the colour is drawn as where an image cannot be - a line of a drawing, a swatch: any CSS colour. The image's mean colour if unset" }
+                        "color": { "type": "string", "minLength": 1, "description": "What the colour is drawn in: any CSS colour or, where no 'image' is named, a colour declaration whose display it takes. With an image, what it is drawn as where an image cannot be - a line of a drawing, a swatch - and the image's mean colour if unset" },
+                        "emission": {
+                          "description": "The light a surface in this colour gives off, as a lit indicator, a screen or a glow-in-the-dark pigment does: a strength from 0 (none, the default) in the colour's own display - 1 is that colour at full brightness, more is brighter - or a CSS colour it glows in at a strength of 1",
+                          "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "minLength": 1 }]
+                        },
+                        "transmission": { "type": "number", "minimum": 0, "maximum": 1, "description": "How much of the light falling on a surface in this colour goes through it, from 0 (opaque, the default: a pigment hides what it colours) to 1 (clear). A clear or a tinted colour says how clear it is; a part in it is drawn letting that much through" }
                       },
-                      "required": ["image"],
+                      "anyOf": [{ "required": ["image"] }, { "required": ["color"] }],
                       "additionalProperties": false
                     }
                   ]
@@ -592,7 +605,8 @@
                   "description": "How the finish looks in a 3D view. A hint, not a claim",
                   "properties": {
                     "roughness": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 is a mirror, 1 is matte" },
-                    "metallic": { "type": "number", "minimum": 0, "maximum": 1 }
+                    "metallic": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 is no metal, 1 is a metal, whose reflection is the colour of its surface" },
+                    "specular": { "type": "number", "minimum": 0, "maximum": 1, "description": "How strong the specular reflection of what is no metal of the surface is, from 0 (none) to 1 (the default: what the refractive index of its material makes it, 0.04 head on at 1.5). glTF's KHR_materials_specular 'specularFactor'" }
                   },
                   "additionalProperties": false
                 }

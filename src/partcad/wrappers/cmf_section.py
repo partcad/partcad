@@ -21,6 +21,7 @@ reader; the section is what PartCAD finds after it::
                u8 flags                                          1 colour, 2 roughness, 4 metallic present
     runs(x) := u32 count of x, u32 k, k x (u32 length, i32 set)  TopExp::MapShapes order; -1 for none
     [looks]                                                      optional, see below
+    [optics]                                                     optional, see below
 
 A set whose colour is drawn with an image (a texture: see 'Texture') says so in
 a trailer after the runs, which a reader that does not know it never reaches -
@@ -30,6 +31,17 @@ it, which is what the texture is drawn as where only a colour can be::
     looks   := b"PCTX", u16 k, k x look, u16 j, j x image
     look    := i32 set, i32 name, i32 image, f64 width, f64 height     name a string index
     image   := u32 len, bytes                                          PNG or JPEG, each once
+
+A set that says more of how its surface is lit than a colour, a roughness and
+a metalness - its finish's specular strength, its material's refractive index,
+how much light it lets through, the light it gives off (see 'CmfSet') - says
+so in a second trailer, after the first. A reader that knows neither stops
+before both; one that knows only textures reads them and stops::
+
+    optics  := b"PCOP", u16 k, k x optic
+    optic   := i32 set, u8 flags, u8 specular, u8 transmission, f32 ior,
+               u8 r, u8 g, u8 b, f32 strength                          the emission
+    flags   := 1 specular, 2 ior, 4 transmission, 8 emission present
 
 How it reads: a face's colour and finish are its set's, else the part's own
 set's; a solid's material is its set's, else the part's own set's. A face's set
@@ -53,6 +65,26 @@ NONE = -1
 
 COMPONENTS = ("color", "material", "finish")
 FLAG_COLOR, FLAG_ROUGHNESS, FLAG_METALLIC = 1, 2, 4
+
+# What starts the trailer of the rest of how a set's surface is lit, how each
+# of its entries is written, and which of an entry's values it says.
+OPTICS_MAGIC = b"PCOP"
+_OPTIC = struct.Struct("<iBBBfBBBf")
+FLAG_SPECULAR, FLAG_IOR, FLAG_TRANSMISSION, FLAG_EMISSION = 1, 2, 4, 8
+
+# What each component of a set brings with it of how its surface is drawn: the
+# colour its display, the image it is drawn with, the light it gives off and how
+# much it lets through; the material its refractive index; the finish how rough,
+# how metallic and how strongly specular it looks. A component taken from
+# another set ('CmfSet.filled_from') or taken out ('CmfSet.without') takes these
+# with it. A set that names no colour lets through what its material does as it
+# comes, so its 'transmission' goes with the material instead (see 'CmfSet').
+COLOR_LOOK = ("color", "rgba", "texture", "emission", "transmission")
+MATERIAL_LOOK = ("material", "ior")
+FINISH_LOOK = ("finish", "roughness", "metallic", "specular")
+# What a set says of its surface beyond its colour and its image: what
+# 'appearance.finish_of' draws a surface by.
+OPTICS = ("roughness", "metallic", "specular", "ior", "transmission", "emission")
 
 # What starts the trailer of textures, and how each of its entries is written.
 LOOKS_MAGIC = b"PCTX"
@@ -129,9 +161,38 @@ class CmfSet:
     where the set came from ('source:step', 'declared', ...), for whoever shows it.
     'texture' is the image the colour is drawn with where a surface can be drawn
     with one (see 'Texture'), and 'rgba' is then what it is drawn as elsewhere.
+
+    The rest of how the surface is lit, each None where nothing says it:
+
+    - 'specular', the finish's: how strong its specular reflection is, from 0 to
+      1, of what its refractive index makes a surface that is no metal reflect
+      (glTF's 'KHR_materials_specular'); 1 where unsaid.
+    - 'ior', the material's: its refractive index, 1.5 where unsaid - which is the
+      0.04 a surface that is no metal reflects head on.
+    - 'transmission': how much of the light falling on the surface goes through
+      it, from 0 to 1. The colour's where the set names one - a colour that says
+      none is opaque, as a pigment makes a part - and otherwise its material's,
+      as the substance comes.
+    - 'emission', the colour's: the light the surface gives off, as
+      '(red, green, blue, strength)', the colour sRGB from 0 to 255 and the
+      strength from 0 (glTF's 'emissiveFactor' times its
+      'KHR_materials_emissive_strength').
     """
 
-    __slots__ = ("color", "material", "finish", "origin", "rgba", "roughness", "metallic", "texture")
+    __slots__ = (
+        "color",
+        "material",
+        "finish",
+        "origin",
+        "rgba",
+        "roughness",
+        "metallic",
+        "texture",
+        "specular",
+        "ior",
+        "transmission",
+        "emission",
+    )
 
     def __init__(
         self,
@@ -143,6 +204,10 @@ class CmfSet:
         roughness=None,
         metallic=None,
         texture=None,
+        specular=None,
+        ior=None,
+        transmission=None,
+        emission=None,
     ) -> None:
         self.color = color or None
         self.material = material or None
@@ -152,10 +217,17 @@ class CmfSet:
         self.roughness = roughness
         self.metallic = metallic
         self.texture = texture
+        self.specular = specular
+        self.ior = ior
+        self.transmission = transmission
+        self.emission = tuple(emission) if emission is not None else None
 
     def key(self) -> tuple:
         texture = self.texture.key() if self.texture is not None else None
-        return (self.color, self.material, self.finish, self.origin, self.rgba, self.roughness, self.metallic, texture)
+        key = (self.color, self.material, self.finish, self.origin, self.rgba, self.roughness, self.metallic, texture)
+        optics = (self.specular, self.ior, self.transmission, self.emission)
+        # A set that says none of them is keyed as it was before there were any.
+        return key + optics if any(value is not None for value in optics) else key
 
     def __eq__(self, other) -> bool:
         return isinstance(other, CmfSet) and self.key() == other.key()
@@ -169,15 +241,29 @@ class CmfSet:
     def has(self, component: str) -> bool:
         return getattr(self, component) is not None
 
+    def colored(self) -> bool:
+        """Whether the set says what colour its surface is: a colour, a display or an image."""
+        return self.color is not None or self.rgba is not None or self.texture is not None
+
     def without(self, components) -> "CmfSet":
         """This set with 'components' taken out, and the display that goes with them."""
         values = {name: getattr(self, name) for name in self.__slots__}
+        colored = self.colored()
         for component in components:
-            values[component] = None
             if component == "color":
-                values["rgba"] = values["texture"] = None
-            if component == "finish":
-                values["roughness"] = values["metallic"] = None
+                for name in COLOR_LOOK:
+                    values[name] = None
+            elif component == "material":
+                for name in MATERIAL_LOOK:
+                    values[name] = None
+                if not colored:
+                    # What it let through was its material's, as the substance comes.
+                    values["transmission"] = None
+            elif component == "finish":
+                for name in FINISH_LOOK:
+                    values[name] = None
+            else:
+                values[component] = None
         if all(values[component] is None for component in COMPONENTS):
             # Nothing of where it came from is left in it.
             values["origin"] = None
@@ -189,11 +275,17 @@ class CmfSet:
             return self
         values = {name: getattr(self, name) for name in self.__slots__}
         if self.color is None and other.color is not None:
-            values["color"], values["rgba"], values["texture"] = other.color, other.rgba, other.texture
+            for name in COLOR_LOOK:
+                values[name] = getattr(other, name)
+        elif not self.colored() and not other.colored() and self.material is None and other.material is not None:
+            # Neither says a colour, so it is drawn as the material it takes comes.
+            values["transmission"] = other.transmission
         if self.material is None and other.material is not None:
-            values["material"] = other.material
+            for name in MATERIAL_LOOK:
+                values[name] = getattr(other, name)
         if self.finish is None and other.finish is not None:
-            values["finish"], values["roughness"], values["metallic"] = other.finish, other.roughness, other.metallic
+            for name in FINISH_LOOK:
+                values[name] = getattr(other, name)
         if values["origin"] is None:
             values["origin"] = other.origin
         return CmfSet(**values)
@@ -203,16 +295,42 @@ class CmfSet:
         result = {name: getattr(self, name) for name in ("color", "material", "finish", "origin")}
         if self.rgba is not None:
             result["display"] = "#%02X%02X%02X%02X" % (self.rgba[0], self.rgba[1], self.rgba[2], _byte(self.rgba[3]))
-        if self.roughness is not None:
-            result["roughness"] = self.roughness
-        if self.metallic is not None:
-            result["metallic"] = self.metallic
+        for name in ("roughness", "metallic", "specular", "ior", "transmission"):
+            if getattr(self, name) is not None:
+                result[name] = getattr(self, name)
+        if self.emission is not None:
+            result["emission"] = emission_dict(self.emission)
         if self.texture is not None:
             result["texture"] = self.texture.as_dict()
         return {key: value for key, value in result.items() if value is not None}
 
     def textured(self) -> bool:
         return self.texture is not None
+
+    def says_optics(self) -> bool:
+        """Whether the set says how its surface is lit beyond its colour: what 'appearance.finish_of' draws."""
+        return any(getattr(self, name) is not None for name in OPTICS)
+
+
+def emission_dict(emission) -> dict:
+    """'(red, green, blue, strength)' as a summary says it: '{"color": "#RRGGBB", "strength": s}'."""
+    red, green, blue, strength = emission
+    return {"color": "#%02X%02X%02X" % (int(red), int(green), int(blue)), "strength": float(strength)}
+
+
+def emission_of_dict(value):
+    """The inverse of 'emission_dict', or None where 'value' is not one."""
+    if not isinstance(value, dict) or not isinstance(value.get("color"), str):
+        return None
+    text = value["color"].lstrip("#")
+    strength = value.get("strength", 1.0)
+    if len(text) != 6 or isinstance(strength, bool) or not isinstance(strength, (int, float)):
+        return None
+    try:
+        channels = [int(text[i : i + 2], 16) for i in (0, 2, 4)]
+    except ValueError:
+        return None
+    return (channels[0], channels[1], channels[2], max(0.0, float(strength)))
 
 
 class Section:
@@ -431,6 +549,11 @@ def merge_summaries(summaries) -> dict:
     }
 
 
+def _single(value) -> float:
+    """A number read back from the 32 bits it was written in, to the seven digits those hold: 1.586, not 1.5859999656."""
+    return float("%.7g" % value)
+
+
 def _byte(fraction) -> int:
     return max(0, min(255, int(round(float(fraction) * 255))))
 
@@ -502,6 +625,30 @@ def encode(section: Section) -> bytes:
         looks.append(
             _LOOK.pack(set_index, string(texture.name), image_index[texture.digest], texture.width, texture.height)
         )
+    # The rest of how a set is lit, for the sets that say any of it: after the
+    # textures, so that a reader knowing only those reads them and stops.
+    optics = []
+    for set_index, cmf_set in enumerate(section.sets):
+        if all(getattr(cmf_set, name) is None for name in ("specular", "ior", "transmission", "emission")):
+            continue
+        flags = 0
+        specular = transmission = 0
+        ior = strength = 0.0
+        red = green = blue = 0
+        if cmf_set.specular is not None:
+            flags |= FLAG_SPECULAR
+            specular = _byte(cmf_set.specular)
+        if cmf_set.ior is not None:
+            flags |= FLAG_IOR
+            ior = float(cmf_set.ior)
+        if cmf_set.transmission is not None:
+            flags |= FLAG_TRANSMISSION
+            transmission = _byte(cmf_set.transmission)
+        if cmf_set.emission is not None:
+            flags |= FLAG_EMISSION
+            red, green, blue = (max(0, min(255, int(c))) for c in cmf_set.emission[:3])
+            strength = max(0.0, float(cmf_set.emission[3]))
+        optics.append(_OPTIC.pack(set_index, flags, specular, transmission, ior, red, green, blue, strength))
     out = [struct.pack("<H", len(strings))]
     for value in strings:
         data = value.encode("utf-8")
@@ -518,6 +665,9 @@ def encode(section: Section) -> bytes:
         out.extend(looks)
         out.append(struct.pack("<H", len(images)))
         out.extend(_LENGTH.pack(len(image)) + image for image in images)
+    if optics:
+        out.append(OPTICS_MAGIC + struct.pack("<H", len(optics)))
+        out.extend(optics)
     return b"".join(out)
 
 
@@ -586,6 +736,22 @@ def decode(data: bytes) -> Section:
             if not (0 <= set_index < len(sets) and 0 <= image < len(images)):
                 raise ValueError("a CMF section's texture names a set or an image it does not hold")
             sets[set_index].texture = Texture(images[image], string(name), width, height)
+    if data[offset : offset + len(OPTICS_MAGIC)] == OPTICS_MAGIC:
+        offset += len(OPTICS_MAGIC)
+        (count,) = take("<H")
+        for _ in range(count):
+            set_index, flags, specular, transmission, ior, red, green, blue, strength = take(_OPTIC.format)
+            if not 0 <= set_index < len(sets):
+                raise ValueError("a CMF section's optics name a set it does not hold")
+            said = sets[set_index]
+            if flags & FLAG_SPECULAR:
+                said.specular = specular / 255.0
+            if flags & FLAG_IOR:
+                said.ior = _single(ior)
+            if flags & FLAG_TRANSMISSION:
+                said.transmission = transmission / 255.0
+            if flags & FLAG_EMISSION:
+                said.emission = (red, green, blue, _single(strength))
     return Section(sets, default, expanded[0], expanded[1])
 
 

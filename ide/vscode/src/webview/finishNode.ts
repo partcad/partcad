@@ -15,7 +15,10 @@
 //
 //   * The positional lights - the spot and the two point lights - come to the
 //     lighting model one at a time, already attenuated ('direct'), and each adds
-//     what it sends along the mirrored direction.
+//     what it sends along the mirrored direction. Each adds its highlight too,
+//     written here rather than left to three's model, since that one reads the
+//     specular strength from a specular map and a finish says it of itself
+//     ('PhongLook.specularStrength' in 'finish.ts').
 //   * The room's light - the light probe, the ambient light and the hemisphere -
 //     reaches a node lighting model only as the irradiance along the normal, so
 //     it is evaluated again along the mirrored direction from the rig's own
@@ -38,6 +41,7 @@ import {
     mix,
     normalView,
     positionViewDirection,
+    shininess,
     specularColor,
     uniform,
     uniformArray,
@@ -105,6 +109,7 @@ const PROPERTIES: Record<FinishUniform, string> = {
     roughness: 'partcadRoughness',
     strength: 'partcadRoomStrength',
     mapMetal: 'partcadMapMetal',
+    specularStrength: 'partcadSpecularStrength',
 };
 
 function property(name: FinishUniform): NodeAny {
@@ -114,7 +119,8 @@ function property(name: FinishUniform): NodeAny {
 /** Phong, plus the room as the face mirrors it ('finish.ts', 'ROOM_REFLECTION'). */
 class FinishedLightingModel extends (PhongLightingModel as NodeAny) {
     constructor(private readonly room: RigUniforms) {
-        super();
+        // Diffuse only: the highlights are 'direct''s own.
+        super(false);
     }
 
     /** 'dot(N, V)' clamped, and the view direction mirrored about the normal, in view space. */
@@ -127,9 +133,10 @@ class FinishedLightingModel extends (PhongLightingModel as NodeAny) {
     /** What the room's light from the mirrored direction is multiplied by: 'roomFresnel' over pi. */
     private reflects(dotNV: NodeAny): NodeAny {
         const roughness = property('roughness');
-        const f0 = specularColor as NodeAny;
+        const edge = property('specularStrength');
+        const f0 = (specularColor as NodeAny).mul(edge);
         const strongest = f0.r.max(f0.g).max(f0.b);
-        const glance = vec3(float(1).sub(roughness).max(strongest));
+        const glance = vec3(float(1).sub(roughness).mul(edge).max(strongest));
         const fresnel = f0.add(glance.sub(f0).mul(float(1).sub(dotNV).pow(5)));
         return fresnel
             .mul(1 / Math.PI)
@@ -140,6 +147,21 @@ class FinishedLightingModel extends (PhongLightingModel as NodeAny) {
     direct(lightData: NodeAny, builder: NodeAny): void {
         super.direct(lightData, builder);
         const { lightDirection, lightColor, reflectedLight } = lightData;
+        // three's 'BRDF_BlinnPhong' times the specular strength: 'blinnPhong' in 'finish.ts'.
+        const irradiance = (normalView as NodeAny).dot(lightDirection).clamp().mul(lightColor);
+        const half = lightDirection.add(positionViewDirection).normalize();
+        const dotNH = (normalView as NodeAny).dot(half).clamp();
+        const dotVH = (positionViewDirection as NodeAny).dot(half).clamp();
+        const fresnel = dotVH.mul(-5.55473).sub(6.98316).mul(dotVH).exp2();
+        const f = (specularColor as NodeAny).mul(float(1).sub(fresnel)).add(fresnel);
+        const lobe = (shininess as NodeAny)
+            .mul(0.5)
+            .add(1)
+            .mul(1 / Math.PI)
+            .mul(dotNH.pow(shininess));
+        reflectedLight.directSpecular.addAssign(
+            irradiance.mul(f).mul(0.25).mul(lobe).mul(property('specularStrength')),
+        );
         const { dotNV, mirrored } = this.mirror();
         const sent = mirrored.dot(lightDirection).clamp().mul(lightColor);
         reflectedLight.indirectSpecular.addAssign(sent.mul(this.reflects(dotNV)));

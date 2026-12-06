@@ -39,7 +39,7 @@
 
 import { CmfChoice, identityOf, setLabel } from './choice';
 import { el, empty, link, placeholder } from './dom';
-import { CmfComponent, CmfData, CmfDeclaration, CmfInfo, CmfItem, CmfSet, CmfTexture } from './messages';
+import { CmfComponent, CmfData, CmfDeclaration, CmfEmission, CmfInfo, CmfItem, CmfSet, CmfTexture } from './messages';
 
 /** The three components, in the order every view lists them. */
 export const COMPONENTS: CmfComponent[] = ['color', 'material', 'finish'];
@@ -71,8 +71,8 @@ export function referenceName(reference: string): string {
     return name.replace(/%([0-9A-Fa-f]{2})/g, (_match, hex: string) => String.fromCharCode(parseInt(hex, 16)));
 }
 
-/** A finish's look, as it is said beside it: 'roughness 0.6, metallic 0'. */
-export function finishLook(entry: { roughness?: number; metallic?: number }): string {
+/** A finish's look, as it is said beside it: 'roughness 0.6, metallic 0, specular 0.5'. */
+export function finishLook(entry: { roughness?: number; metallic?: number; specular?: number }): string {
     const hints: string[] = [];
     if (entry.roughness !== undefined && entry.roughness !== null) {
         hints.push(`roughness ${round(entry.roughness)}`);
@@ -80,7 +80,43 @@ export function finishLook(entry: { roughness?: number; metallic?: number }): st
     if (entry.metallic !== undefined && entry.metallic !== null) {
         hints.push(`metallic ${round(entry.metallic)}`);
     }
+    if (entry.specular !== undefined && entry.specular !== null) {
+        hints.push(`specular ${round(entry.specular)}`);
+    }
     return hints.join(', ');
+}
+
+/**
+ * How a colour or a material is lit beyond its colour, as it is said beside it:
+ * 'ior 1.586, transmission 0.89, emission #30FF40 2'. '' where it says none of it.
+ */
+export function lightLook(entry: { ior?: number; transmission?: number; emission?: CmfEmission }): string {
+    const hints: string[] = [];
+    if (entry.ior !== undefined && entry.ior !== null) {
+        hints.push(`ior ${String(Number(entry.ior.toFixed(4)))}`);
+    }
+    if (entry.transmission !== undefined && entry.transmission !== null) {
+        hints.push(`transmission ${round(entry.transmission)}`);
+    }
+    if (entry.emission !== undefined && entry.emission !== null) {
+        hints.push(`emission ${entry.emission.color} ${round(entry.emission.strength)}`);
+    }
+    return hints.join(', ');
+}
+
+/**
+ * What of a set's light its colour or its material says, for the cell of each:
+ * the colour's emission and transmission, and the material's index - and its
+ * transmission where the set names no colour, since it is drawn as it comes.
+ */
+function setLightLook(set: CmfSet, component: CmfComponent): string {
+    if (component === 'color') {
+        return lightLook({ transmission: set.transmission, emission: set.emission });
+    }
+    if (component === 'material') {
+        return lightLook({ ior: set.ior, transmission: set.color ? undefined : set.transmission });
+    }
+    return '';
 }
 
 function round(value: number): string {
@@ -136,7 +172,12 @@ export function cmfCells(info: CmfInfo | null | undefined, component: CmfCompone
         }
         seen.add(reference);
         const displayOnly = (set.displayOnly ?? []).includes(component);
-        const look = component === 'finish' ? finishLook(set) : component === 'color' ? textureLook(set.texture) : '';
+        const look = [
+            component === 'finish' ? finishLook(set) : component === 'color' ? textureLook(set.texture) : '',
+            setLightLook(set, component),
+        ]
+            .filter((said) => said)
+            .join('\n');
         cells.push({
             text: referenceName(reference),
             title:
@@ -442,6 +483,10 @@ function drawSet(set: CmfSet, declared: boolean, choose?: (set: CmfSet) => void)
             if (component === 'finish' && finishLook(set)) {
                 cell.appendChild(el('div', 'cmf-look', finishLook(set)));
             }
+            const light = setLightLook(set, component);
+            if (light) {
+                cell.appendChild(el('div', 'cmf-look', light));
+            }
         } else if (component === 'finish') {
             // None stated is as produced, which is a finish too.
             cell.appendChild(el('span', 'cmf-implied', 'as produced'));
@@ -565,6 +610,11 @@ export function drawDeclaration(declaration: CmfDeclaration): HTMLElement {
     const look = finishLook(declaration);
     if (look) {
         row('Display', look);
+    }
+    const light = lightLook(declaration);
+    if (light) {
+        // What it lets through, gives off and bends light by: how it is drawn, beside its colour.
+        row('Light', light);
     }
     if (declaration.parametric && declaration.parametric.length > 0) {
         row('Parameters', `${declaration.parametric.join(', ')} (shown with their defaults)`);
