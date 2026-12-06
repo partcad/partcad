@@ -13,9 +13,9 @@
 # envelope drawn in its own XY plane. The swept solid goes back as a BREP
 # envelope.
 #
-# The profile is placed in the first end's frame and swept with an auxiliary
-# spine through each sample moved along its frame's X, so that the profile turns
-# with the frames the core computed (roll included) rather than with OCCT's own.
+# The profile is placed in the frame the core computed at sample after sample of
+# the path - each end, 'through' entry and 'via' point among them, roll included
+# - and lofted through those sections (see '_section_indices' and '_loft').
 # What comes out has to be exactly one valid solid of positive volume (design D9,
 # after the sweep): anything else means the path could not carry the profile,
 # and is refused with the defect named rather than handed back with a warning.
@@ -35,63 +35,66 @@ import wrapper_common
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again.
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 
-# How far the auxiliary spine runs beside the path, in millimetres. Where the
-# profile rolls, the auxiliary spine winds round the path and is longer there,
-# so matching the two by share of length ('CurvilinearEquivalence') is off
-# between the ends by about the square of this, and more the faster it rolls.
-# At 0.01 mm a flat profile half a turn rolled at a 'through' entry is within
-# 1e-5 rad of its X over 25 mm or more, 1e-4 over 10 mm, 1e-3 over 5 mm (D6);
-# at 1 mm it was 5.65 mrad over 50 mm. Still well above the modeling
-# tolerance (1e-7 mm).
-AUX_OFFSET = 0.01
+# Where a section of the profile is placed between the knots: once the path or
+# the profile's roll has turned this far, in degrees, since the last one, or
+# this many samples on. The loft between two sections is ruled, straight from
+# one to the next, as near the path as the turn between them is small: at 2
+# degrees the volume of a tube or a strip, rolled or not, is within 0.1% of its
+# section times its length. A smooth loft through the same sections was not:
+# it overshot between close ones, by up to a hundred times the volume.
+SECTION_TURN = 2.0
+SECTION_GAP = 50
 
-# The most samples the spine is interpolated through. The route's samples are
-# dense for measuring; the B-spline needs far fewer, and every knot is kept.
-MAX_SPINE_POINTS = 400
+# How far the swept solid's volume may be from the profile's area times the
+# path's length, as a share of that. A sweep that follows the path comes within
+# a fraction of a percent; one that shears or turns the profile is off by tens
+# of percent, or inside out.
+VOLUME_TOLERANCE = 0.02
 
 
 class RouteBuildError(Exception):
     """The path could not carry the profile (D9, after the sweep)."""
 
 
-def _spine_indices(count, knots):
-    step = max(1, math.ceil(count / MAX_SPINE_POINTS))
-    keep = set(range(0, count, step)) | set(knots) | {count - 1}
-    return sorted(index for index in keep if 0 <= index < count)
+def _turn(a, b) -> float:
+    """The angle between two unit vectors, in degrees."""
+    return math.degrees(math.acos(max(-1.0, min(1.0, sum(p * q for p, q in zip(a, b))))))
 
 
-def _bspline_wire(points, start_tangent=None, end_tangent=None):
-    """A wire along a B-spline through 'points', exactly: interpolated, not
-    approximated, and with the tangents at its ends pinned where given, so that
-    the swept solid's end faces are square to the ends' axes."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
-    from OCP.GeomAPI import GeomAPI_Interpolate
-    from OCP.gp import gp_Pnt, gp_Vec
-    from OCP.TColgp import TColgp_HArray1OfPnt
+def _section_indices(path):
+    """The samples a section of the profile is placed at, in order along the path.
 
-    array = TColgp_HArray1OfPnt(1, len(points))
-    for i, (x, y, z) in enumerate(points, 1):
-        array.SetValue(i, gp_Pnt(x, y, z))
-    interpolate = GeomAPI_Interpolate(array, False, 1e-9)
-    if start_tangent is not None and end_tangent is not None:
-        interpolate.Load(gp_Vec(*start_tangent), gp_Vec(*end_tangent), True)
-    interpolate.Perform()
-    if not interpolate.IsDone():
-        raise RouteBuildError("the path could not be interpolated")
-    return BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(interpolate.Curve()).Edge()).Wire()
+    Every knot - the ends, each 'through' entry and each 'via' point - so that
+    the profile meets each exactly as the core turned it, and enough samples
+    between for the loft to follow the path's bends and the profile's roll (see
+    SECTION_TURN).
+    """
+    count = len(path["points"])
+    knots = {knot for knot in path.get("knots", []) if 0 <= knot < count} | {0, count - 1}
+    chosen = [0]
+    for index in range(1, count):
+        last = chosen[-1]
+        if (
+            index in knots
+            or index - last >= SECTION_GAP
+            or _turn(path["z"][last], path["z"][index]) >= SECTION_TURN
+            or _turn(path["x"][last], path["x"][index]) >= SECTION_TURN
+        ):
+            chosen.append(index)
+    return chosen
 
 
-def _first_frame(path):
+def _frame(path, index):
+    """The frame the core computed at a sample: its point, the path's tangent as Z, the profile's X."""
     from OCP.gp import gp_Ax3, gp_Dir, gp_Pnt
 
-    origin, z, x = path["points"][0], path["z"][0], path["x"][0]
-    return gp_Ax3(gp_Pnt(*origin), gp_Dir(*z), gp_Dir(*x))
+    return gp_Ax3(gp_Pnt(*path["points"][index]), gp_Dir(*path["z"][index]), gp_Dir(*path["x"][index]))
 
 
 def _profiles(request, frame):
-    """The profile as (outer wire, [inner wires]) pairs, placed in the first frame."""
+    """The profile as (outer wire, [inner wires]) pairs, placed in 'frame'."""
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire, BRepBuilderAPI_Transform
     from OCP.BRepTools import BRepTools
     from OCP.gp import gp_Ax2, gp_Ax3, gp_Circ, gp_Trsf
@@ -134,24 +137,28 @@ def _profiles(request, frame):
     return profiles
 
 
-def _sweep(spine, aux, wire):
-    from OCP.BRepFill import BRepFill_TypeOfContact
-    from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipeShell
+def _loft(sections):
+    """A solid ruled through one wire of the profile placed at each section, in order.
 
-    maker = BRepOffsetAPI_MakePipeShell(spine)
-    # The auxiliary spine sets the profile's normal: from each point of the path
-    # towards the point the same share of the way along the auxiliary spine
-    # ('CurvilinearEquivalence'). Exact at both ends, where the share is 0 and 1,
-    # and as near as the two lengths are elsewhere: the auxiliary spine runs only
-    # AUX_OFFSET beside the path (see there). Finding that point instead where the plane
-    # square to the path meets the auxiliary spine fails on interpolated curves.
-    maker.SetMode(aux, True, BRepFill_TypeOfContact.BRepFill_NoContact)
-    maker.Add(wire, False, False)
+    A loft rather than a sweep along the path: each section is where the core
+    placed the profile, roll included, so the solid turns exactly as the frames
+    do. A sweep steered by an auxiliary spine beside the path, the way this was
+    first done, matched the two curves by share of length, which is off along
+    the path wherever the lengths differ: a tube rolled half a turn on its way to
+    a 'through' entry came out sheared into a solid of negative volume, and a
+    flat strip on an S-bend at half its volume. OCCT's own sweep frames cannot
+    hold a roll.
+    """
+    from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
+
+    maker = BRepOffsetAPI_ThruSections(True, True, 1e-6)
+    # The sections are one wire moved: matched already, and not to be re-matched.
+    maker.CheckCompatibility(False)
+    for wire in sections:
+        maker.AddWire(wire)
     maker.Build()
     if not maker.IsDone():
-        raise RouteBuildError("the sweep along the path failed")
-    if not maker.MakeSolid():
-        raise RouteBuildError("the swept profile does not close into a solid")
+        raise RouteBuildError("the profile could not be carried along the path")
     return maker.Shape()
 
 
@@ -160,6 +167,40 @@ def _defects(shape):
     return wrapper_common.solid_defect(
         shape, "the sweep made", "the swept solid", "the profile intersects itself along the path"
     )
+
+
+def _profile_area(request):
+    """The area of the profile's section, holes left out."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    if request.get("diameter") is not None:
+        inner = request.get("innerDiameter") or 0.0
+        return math.pi * (request["diameter"] ** 2 - inner**2) / 4.0
+    props = GProp_GProps()
+    BRepGProp.SurfaceProperties_s(request["sketch"], props)
+    return props.Mass()
+
+
+def _misshapen(shape, request, length):
+    """Why the swept solid is not the profile carried along the path, or None.
+
+    A sweep that follows the path has the volume of its section times the
+    path's length, near enough; one off by more than VOLUME_TOLERANCE turned or
+    sheared the profile somewhere along the way, and is not the cable.
+    """
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    expected = _profile_area(request) * length
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape, props)
+    if expected > 0 and abs(props.Mass() - expected) > VOLUME_TOLERANCE * expected:
+        return (
+            f"the swept solid is {props.Mass():.1f} mm^3, not the {expected:.1f} mm^3 of the profile carried along "
+            "the path: the sweep turned the profile out of the path's frames on the way"
+        )
+    return None
 
 
 def process(request):
@@ -172,21 +213,17 @@ def process(request):
     count = len(path["points"])
     if count < 2:
         raise RouteBuildError("the route has fewer than two samples")
-    indices = _spine_indices(count, path.get("knots", []))
-    spine = _bspline_wire([path["points"][i] for i in indices], path["z"][0], path["z"][-1])
-    aux = _bspline_wire(
-        [[p + AUX_OFFSET * x for p, x in zip(path["points"][i], path["x"][i])] for i in indices],
-    )
-    frame = _first_frame(path)
-
+    # The profile at each section: per face of it, its outer wire and each hole,
+    # each of them once per section, in the same order.
+    placed = [_profiles(request, _frame(path, index)) for index in _section_indices(path)]
     result = None
-    for outer, inner in _profiles(request, frame):
-        solid = _sweep(spine, aux, outer)
-        for hole in inner:
-            solid = BRepAlgoAPI_Cut(solid, _sweep(spine, aux, hole)).Shape()
+    for face in range(len(placed[0])):
+        solid = _loft([profiles[face][0] for profiles in placed])
+        for hole in range(len(placed[0][face][1])):
+            solid = BRepAlgoAPI_Cut(solid, _loft([profiles[face][1][hole] for profiles in placed])).Shape()
         result = solid if result is None else BRepAlgoAPI_Fuse(result, solid).Shape()
 
-    defect = _defects(result)
+    defect = _defects(result) or _misshapen(result, request, path["length"])
     if defect is not None:
         raise RouteBuildError(defect)
     return result

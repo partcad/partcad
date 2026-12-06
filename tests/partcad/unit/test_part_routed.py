@@ -243,6 +243,35 @@ def test_a_flat_profile_meets_each_end_turned_as_its_x_axis():
         assert math.acos(min(1.0, alignment)) == pytest.approx(0.0, abs=1e-6)
 
 
+@pytest.mark.parametrize(
+    "request_, area",
+    [({"diameter": 4}, math.pi * 4), ({"diameter": 4, "innerDiameter": 2}, math.pi * 3), ({"sketch": None}, 16.0)],
+    ids=["tube", "hollow-tube", "strip"],
+)
+def test_a_profile_rolled_half_a_turn_into_a_through_entry_is_carried_along_the_path(request_, area):
+    """A route from an assembly that once swept into a solid of negative volume:
+    the entry's X is half a turn from the first end's, and its axis square to both."""
+    stops = [
+        EndFrame((0, 0, 10), (0, 0, 1), (0, -1, 0)),
+        EndFrame((65, 5, 45), (-1, 0, 0), (0, 1, 0)),
+        EndFrame((150, 40, 10), (0, 0, 1), (0.5, -0.866025, 0)),
+    ]
+    if "sketch" in request_:
+        request_ = {"sketch": _rect(8, 2)}
+    route = canonical_json(stops)
+    shape = wrapper_route.process({"route": route, **request_})
+    assert _volume(shape) == pytest.approx(area * RoutePath(canonical_stops(stops)).length, rel=0.005)
+
+
+def test_a_solid_not_of_its_section_times_its_length_is_refused():
+    """The check after the sweep: a solid of the wrong volume is not the cable."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+
+    box = BRepPrimAPI_MakeBox(10, 10, 10).Shape()
+    assert wrapper_route._misshapen(box, {"diameter": 2}, 1000 / math.pi) is None
+    assert "not the 2000.0 mm^3 of the profile" in wrapper_route._misshapen(box, {"diameter": 2}, 2000 / math.pi)
+
+
 def test_a_request_without_a_route_is_refused():
     with pytest.raises(wrapper_route.RouteBuildError, match="no route"):
         wrapper_route.process({"route": "", "diameter": 6})

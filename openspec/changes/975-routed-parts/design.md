@@ -269,36 +269,28 @@ against the part fetched *without* `route`, which is why the spec forbids ports
 that depend on it.
 
 ### D6. A wrapper of its own; the factory-side sketch handling is shared with `sweep`
-`PartFactoryRouted` runs a new `wrapper_route.py`: a spine interpolated
-(`GeomAPI_Interpolate`) through the samples with the end directions pinned, the
-profile placed in the first end frame, and `BRepOffsetAPI_MakePipeShell` with an
-auxiliary spine through each sample offset along its frame's X, so that the
-profile follows the D4 frames and their roll rather than OCCT's own, then
-`finish_request`. The auxiliary spine is matched by length along the path
-(`CurvilinearEquivalence`), not by plane intersection, which failed on these
-curves. Matching by share of length is exact at the ends only: where the
-profile rolls, the auxiliary spine winds round the path and is longer there,
-so between the ends the profile is turned by about the square of the offset,
-and more the faster it rolls. At 1 mm a flat profile was 5.65 mrad off at a
-`through` entry rolled half a turn over 50 mm; the auxiliary spine runs
-0.01 mm off the path. Measured at a `through` entry rolled half a turn from the
-port before it:
+`PartFactoryRouted` runs a new `wrapper_route.py`: the profile placed in the D4
+frame of sample after sample of the path, every knot among them (each end,
+`through` entry and `via` point), and a ruled loft
+(`BRepOffsetAPI_ThruSections`) through those sections, then `finish_request`.
+A section is added once the path or the roll has turned 2 degrees since the last
+one, or 50 samples on, so the profile meets each knot exactly as D4 turned it,
+and the solid's volume is within 0.1% of its section times its length. What
+comes back more than 2% off that is refused as a profile turned out of the
+path's frames on the way (D9, after the sweep).
 
-| Over | Off the entry's X |
-|---|---|
-| 50 mm | 0.6 µrad |
-| 25 mm | 6 µrad |
-| 10 mm | 0.1 mrad |
-| 5 mm | 0.8 mrad |
-| 3 mm | 4.4 mrad |
-
-A quarter turn is 20 to 40 times nearer, a round profile shows none of it, and
-the ends stay exact (1e-6 rad). The bound stated and tested is therefore 1e-5
-rad at a `through` entry for up to half a turn over 25 mm or more, and 1e-3 rad
-down to 5 mm. Splitting both spines into an edge per knot stretch made it worse,
-and pre-turning the auxiliary spine by the computed share-of-length drift, or
-tighter sweep tolerances, did not change it: the remainder is OCCT's own. An approximated spine (`GeomAPI_PointsToBSpline`) was tried and
-dropped: it turned the end faces by up to 1.7 mrad.
+The first version swept along a spine interpolated through the samples with
+`BRepOffsetAPI_MakePipeShell`, steered by an auxiliary spine through each
+sample offset 0.01 mm along its frame's X and matched by share of length
+(`CurvilinearEquivalence`). Exact at the ends, it sheared the profile between
+them wherever the two lengths differed: a tube rolled half a turn on its way to a
+`through` entry square to both ends came out as a solid of negative volume, and
+a flat strip on an S-bend at half its volume. Matching by plane intersection
+failed to close a solid on these curves, OCCT's own frames (corrected Frenet,
+discrete) cannot hold a roll given at more than one section, and a smooth loft
+through the same sections overshot between close ones. Measured on that route
+and on the half-turn `through` cases of the tests, the ruled loft stays within
+0.2% of the volume at any section spacing, and a section sits at every knot.
 The sketch resolution and sketch cache-key folding of `PartFactorySweep` move into
 a helper that both factories use.
 
