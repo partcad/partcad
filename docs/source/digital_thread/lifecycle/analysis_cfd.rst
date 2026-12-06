@@ -106,6 +106,6 @@ pressure exactly the inlet force over the bore's area, and the part's own
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:qual-test``
   Runs every scenario as part of giving each requirement a verdict, and reports
   one that names a ``feature:`` as evidence for that feature.

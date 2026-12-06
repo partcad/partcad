@@ -1198,7 +1198,7 @@ at all).
 - **How big it is and how much of it there is** (`shape_measure.py`, `ocp_serialize.encode_shape`,
   `Shape.get_measurements_async`): `pc info` reports a shape's `BoundingBox` and, where it holds a solid, its
   `Volume` and `Solids`. Neither can be read off a declaration - a part is a script, a file or a boolean of
-  two others - so building it is the only way to know, and it is where `/pc:describe` gets the size it would
+  two others - so building it is the only way to know, and it is where `/pc:des-describe` gets the size it would
   otherwise estimate off a projection rendered to fit its frame.
 
   It is measured **as the shape is encoded**, in the process that built the geometry, and comes back in the

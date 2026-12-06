@@ -120,12 +120,12 @@ whether the route a machine is to cut it with can be produced. See
 
 Agent skills
 ============
-``/pc:validate``
+``/pc:qual-test``
   Reads the bill of materials and the assembly instructions as part of giving a
   requirement its verdict, which is the one skill that exercises this phase end
   to end.
 
-``/pc:export`` and ``/pc:convert``
+``/pc:des-export`` and ``/pc:des-convert``
   Write the file a supplier or a machine is given, in the format it asks for.
 
 Choosing what to build and what to buy is deliberately not something a skill

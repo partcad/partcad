@@ -142,6 +142,6 @@ declares a ``manufacturer`` and parts it makes from their models.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:qual-test``
   Reads the bill of materials, which is what is procured, as part of giving a
   requirement its verdict.

@@ -58,5 +58,5 @@ what reports a step the declaration says nothing about.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:qual-test``
   Reads the assembly instructions as part of giving a requirement its verdict.

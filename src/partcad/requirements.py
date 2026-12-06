@@ -17,7 +17,7 @@ terms whoever asked for the design thinks in:
                 scenario of an engineering analysis (``fea: <name>:``, see
                 'partcad.cae') -- "carries a full shelf" is demonstrated by the
                 stress analysis under one. Everything else is for a reader -- a
-                person, or an LLM running ``/pc:validate`` -- to judge against
+                person, or an LLM running ``/pc:qual-test`` -- to judge against
                 the renders, the bill of materials and the instructions.
     ports       the ports the object has to have, by name, and as much of where
                 each one is as matters. Every part of that may be null, and most

@@ -8,18 +8,18 @@ and scenes that place them, and the requirements each is held to.
 
 It brings PartCAD's skills and one MCP server.
 
-- `/pc:setup` puts PartCAD's `pc` command on this machine, and the PartCAD
+- `/pc:sys-setup` puts PartCAD's `pc` command on this machine, and the PartCAD
   extension into Visual Studio Code or VSCodium when the session runs there.
-- `/pc:init` creates a package; `/pc:gen` generates a part, an assembly, a
-  scene or a sketch from a description, and `/pc:gen-part`, `/pc:gen-assembly`,
-  `/pc:gen-scene` and `/pc:gen-sketch` each of those directly. They settle
+- `/pc:sys-init` creates a package; `/pc:des-gen` generates a part, an assembly, a
+  scene or a sketch from a description, and `/pc:des-part-gen`, `/pc:des-assy-gen`,
+  `/pc:des-scene-gen` and `/pc:des-sketch-gen` each of those directly. They settle
   dimensions on measured sketches first, and check what they built by rendering
-  it from several angles. `/pc:gen-landscape` builds a piece of the real world,
+  it from several angles. `/pc:des-landscape-gen` builds a piece of the real world,
   from public elevation and map data, as a scene to test things in.
-- `/pc:validate` holds an object to its requirements; `/pc:add-interfaces`
-  gives a part ports so others mate to it; `/pc:sim-assembly-fea` turns a
+- `/pc:qual-test` holds an object to its requirements; `/pc:des-interfaces-add`
+  gives a part ports so others mate to it; `/pc:cae-fea-from-sim` turns a
   simulation into a stress analysis of one part.
-- `/pc:render`, `/pc:export`, `/pc:convert`, `/pc:describe` and `/pc:search`
+- `/pc:des-render`, `/pc:des-export`, `/pc:des-convert`, `/pc:des-describe` and `/pc:des-search`
   draw, write out, convert, describe and find objects.
 - The `partcad` MCP server, `pc mcp`, lets the agent list, inspect, render,
   qualify and export the objects of the project it is working in.
@@ -29,7 +29,7 @@ It brings PartCAD's skills and one MCP server.
 ```text
 /plugin marketplace add partcad/partcad@plugin-dist
 /plugin install pc@partcad
-/pc:setup
+/pc:sys-setup
 ```
 
 The plugin is versioned with PartCAD itself: a release publishes both.

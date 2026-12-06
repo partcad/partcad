@@ -81,16 +81,36 @@ notice.
 The skills PartCAD ships
 ========================
 
-Sixteen of them. The name in each heading is what you type in Claude Code; under
+Seventeen of them. The name in each heading is what you type in Claude Code; under
 every other agent, and as a prompt of ``pc mcp``, the same skill is ``pc-<name>``,
 and an agent that chooses skills by their description will reach for the right one
 without being told.
+
+.. _skill-names:
+
+How they are named
+==================
+
+A skill is named after the place in the Digital Thread where you would do the same job by hand, as
+``<phase>-<tab>-<verb>``:
+
+* **phase** is the Digital Thread's top-level tab, abbreviated the way ``pc`` abbreviates it: ``req``
+  (Requirements), ``des`` (Design), ``cae`` (Analysis), ``mfg`` (Manufacturing), ``qual`` (Qualification),
+  ``ops`` (Operations) -- and ``sys`` for the machine and the workspace, which no tab shows.
+* **tab** is the tab under it, spelled the way ``partcad.yaml`` and ``pc`` spell it (``fea``, ``bvb``,
+  ``assy``), and left out when the skill works the whole phase.
+* **verb** is what the skill does there (``gen``, ``add``, ``test``), and is left out when the skill is the
+  whole of the tab's work.
+
+So the skills sort by phase in any listing, ``/pc:des-`` completes to everything that makes geometry, and the
+name says where in the IDE to look at what the skill did. Until 0.10.50 the skills had shorter names
+(``gen-part``, ``render``, ``validate``); ``pc mcp`` still finds a skill asked for by its former name.
 
 
 Setting up
 ==========
 
-``/pc:setup``
+``/pc:sys-setup``
   Puts ``pc`` on this machine so the other skills have something to run, and
   does nothing if a working one is already there -- the first thing it does is
   check, because the common case is that PartCAD is installed and the agent
@@ -104,23 +124,23 @@ Setting up
   installs the PartCAD extension into that editor -- and works out which editor
   it is in rather than guessing, stopping early when there is nothing to do.
 
-``/pc:init``
+``/pc:sys-init``
   Creates a package in the current directory by running ``pc init``, which writes
   a ``partcad.yaml`` and installs the skills into the repository. It locates the
-  command first and falls back to ``/pc:setup`` when there is nothing installed.
+  command first and falls back to ``/pc:sys-setup`` when there is nothing installed.
 
 
 Generating geometry
 ===================
 
-``/pc:gen``
+``/pc:des-gen``
   The one to use when it does not matter which kind of object the request is.
   It decides whether what was asked for is a single part, a multi-part assembly,
   a scene or a 2D sketch, and then follows the matching skill below. "Model me a
   shelf bracket" is a part; "model me a gearbox" is an assembly; "lay out my
   living room" is a scene; "draw me the profile" is a sketch.
 
-``/pc:gen-part``
+``/pc:des-part-gen``
   Models one part from a description, and the order it works in is the point:
 
   1. It reads the request, and chooses a representation -- build123d, CadQuery,
@@ -131,7 +151,7 @@ Generating geometry
      about to build. Requirements written afterwards describe the design, and
      then everything meets them.
   3. **It settles the dimensions in 2D before any geometry**: it runs
-     ``/pc:gen-sketch`` on a temporary sketch of each view that carries
+     ``/pc:des-sketch-gen`` on a temporary sketch of each view that carries
      dimensions, and iterates each until its measured dimensions match the ones
      stated, derived or measured from the reference. A part that is one constant
      profile is then simply an extrusion of the sketch that was validated.
@@ -154,7 +174,7 @@ Generating geometry
   part take shape rather than a series of restarts. A version that fails is never shown: the view holds the last one that
   worked.
 
-``/pc:gen-assembly``
+``/pc:des-assy-gen``
   Models an assembly, and is the longest of the skills because putting things
   together is where the hard-won rules live. It decomposes the request, takes an
   inventory of parts that already exist and generates only what is missing,
@@ -174,11 +194,11 @@ Generating geometry
   each other; and, above all, **do not predict a mate -- try it**, and look at
   the result.
 
-  Beside an IDE it shows its progress the way ``/pc:gen-part`` does: each part it
+  Beside an IDE it shows its progress the way ``/pc:des-part-gen`` does: each part it
   generates as it takes shape, then every version of the assembly that builds
   and renders, all on one continuous turn of the 3D view.
 
-``/pc:gen-scene``
+``/pc:des-scene-gen``
   Lays out a :ref:`scene <scenes>`: an arrangement of objects rather than a
   product -- a room, a building inside or out, a workcell, a world to simulate
   something in. It says where things are, and nothing about putting them
@@ -205,14 +225,14 @@ Generating geometry
     first: each one an extrusion of its elevation sketch with the doors and
     windows as holes, placed side by side along the building's outline.
 
-  It settles the placements on a layout sketch the way ``/pc:gen-assembly`` does,
+  It settles the placements on a layout sketch the way ``/pc:des-assy-gen`` does,
   renders four views and measures the distances again on the scene's
   projections. Since a scene is not manufacturable, ``pc qual test`` only warns when
   two of its objects overlap, and the skill judges each warning by what the
   overlap touches: walls sharing a corner are left alone, a mobile object inside
   another never is.
 
-``/pc:gen-landscape``
+``/pc:des-landscape-gen``
   Makes a landscape: a piece of the real world at an address, a point or between
   two corners, as a package of its own, to drop objects into and test them there.
   The ground comes from a public elevation model -- the AWS Terrain Tiles by
@@ -226,7 +246,7 @@ Generating geometry
   the very surface PartCAD builds. Nothing is taken from Google, whose terms forbid
   keeping or deriving models from its data.
 
-``/pc:gen-sketch``
+``/pc:des-sketch-gen``
   Authors a 2D sketch -- build123d, CadQuery, DXF, SVG or a basic outline --
   whose dimensions are **measured rather than estimated**. Whatever it is given
   becomes a 2D drawing it can measure: a description is written down as a table
@@ -251,12 +271,12 @@ Generating geometry
   supports is resolved before it is trusted. Its 3D counterpart, for two parts
   or assemblies rather than two drawings, is ``pc compare``.
 
-  ``/pc:gen-part`` and ``/pc:gen-assembly`` run the same loop first, on
+  ``/pc:des-part-gen`` and ``/pc:des-assy-gen`` run the same loop first, on
   temporary sketches, to settle a part's dimensions and an assembly's placements
   before they model anything. Sketches are also what parts are extruded and
   swept from, and what a port's boundary is drawn with.
 
-``/pc:add-interfaces``
+``/pc:des-interfaces-add``
   Adds ``interfaces``, ports and ``implements:`` to a part that has none, so that
   PartCAD can mate it by connection instead of by hand-written coordinates.
 
@@ -271,14 +291,14 @@ Generating geometry
 Finding and describing
 ======================
 
-``/pc:search``
+``/pc:des-search``
   Finds parts and assemblies in the catalog whose name, description or source
   matches a natural-language query, by running ``pc search``; then presents the
   matches and, if you pick one, inspects or renders it. The reason to reach for
   it first is that the public repository already has the fastener, the bearing
   or the motor, and a part that is reused is a part nobody has to validate.
 
-``/pc:describe``
+``/pc:des-describe``
   Writes a narratable, accessibility-oriented description of an existing object
   and stores it in the object's ``summary:``, where ``pc ide view`` and the
   Explorer show it. It does not guess from the name: it measures the bounding
@@ -289,7 +309,7 @@ Finding and describing
 Producing files
 ===============
 
-``/pc:render``
+``/pc:des-render``
   Draws an object as a PNG, JPEG, SVG or DXF. It handles both cases -- ``pc
   render`` for an object a package declares, ``pc adhoc render`` for a file that
   belongs to no package -- and that distinction is the first thing it works out.
@@ -300,13 +320,13 @@ Producing files
   when the question is about how something connects, and rendering part of an
   assembly when the whole of it would be unreadable.
 
-``/pc:export``
+``/pc:des-export``
   Writes a CAD file out of an object a package declares -- STEP, BREP, STL, 3MF,
   OBJ, IGES, glTF, three.js, URDF, or a file type the package implements itself
   -- and **changes nothing in** ``partcad.yaml``. It can export part of an
   assembly rather than all of it. Use it to hand something to somebody else.
 
-``/pc:convert``
+``/pc:des-convert``
   Changes what something *is*, which is the difference from exporting. For an
   object in a package it rewrites the declaration to point at the new file, so
   the package now says the object is a STEP where it used to say it was a
@@ -316,7 +336,7 @@ Producing files
 Checking and analysing
 ======================
 
-``/pc:validate``
+``/pc:qual-test``
   The skill for the :doc:`Qualification phase </digital_thread/lifecycle/qualification>`,
   and the only one that judges a requirement no program can measure.
 
@@ -329,7 +349,7 @@ Checking and analysing
   the evidence named for each. The third verdict is what keeps it honest; a
   feature it has no evidence for is reported as unjudged rather than passed.
 
-``/pc:sim-assembly-fea``
+``/pc:cae-fea-from-sim``
   Turns what a simulation measured into a stress analysis of one part, which is
   a thing neither tool does on its own.
 
@@ -341,7 +361,7 @@ Checking and analysing
   show it. The step that matters is the third: a force on a welded body is not a
   force on the part until somebody decides which of it the part carries.
 
-``/pc:report-issue``
+``/pc:sys-issue-report``
   When PartCAD itself fails, finds the defect's issue on GitHub, upvotes it or files it, and applies the
   workaround PartCAD's maintainers give there. ``agentIssues`` in the user configuration (``PC_AGENT_ISSUES``)
   is ``auto`` (the default: no asking), ``ask``, or ``off``.

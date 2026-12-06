@@ -331,12 +331,12 @@ Open a terminal in the IDE (**Terminal > New Terminal**) and run the same simula
 ===========================================================
 
 The simulation says what holds the assembly up; it cannot say what that does to the stand, which is rigid there. A
-stress analysis can, given the loads. PartCAD's ``sim-assembly-fea`` skill works them out from the simulation: in
+stress analysis can, given the loads. PartCAD's ``cae-fea-from-sim`` skill works them out from the simulation: in
 Claude Code, in this package, run
 
 .. code-block:: text
 
-  /pc:sim-assembly-fea stand-with-block stands stand
+  /pc:cae-fea-from-sim stand-with-block stands stand
 
 It runs ``stands``, reads the loads at its end in the stand's own frame (its helper, ``part_loads.py``, does the
 arithmetic), and works out what they do to the stand: the stand and the block are one body, so the block's weight

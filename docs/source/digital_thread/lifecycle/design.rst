@@ -136,40 +136,40 @@ On the command line
 Agent skills
 ============
 
-``/pc:gen``
+``/pc:des-gen``
   Decides whether the request is a part, an assembly, a scene or a sketch and
   follows the matching skill below. The one to use when it does not matter which
   it is.
 
-``/pc:gen-part``, ``/pc:gen-assembly``, ``/pc:gen-sketch``
+``/pc:des-part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``
   Model from a description. Each settles the dimensions first, on sketches
-  ``/pc:gen-sketch`` measures and iterates until they match what was stated or
+  ``/pc:des-sketch-gen`` measures and iterates until they match what was stated or
   shown, and validates what it wrote by rendering it -- from several angles,
   because a single projection hides whatever is behind it -- comparing each
   view against the description it started from, and measuring the same
   dimensions on its projections.
 
-``/pc:gen-scene``
+``/pc:des-scene-gen``
   Lays out a scene from a description -- a room standing on its floor plan, a
   building with its walls, doors and windows, a workcell, a world to simulate in
   -- with every object a ``basic`` primitive unless it needs more detail, placed
   by ``location:``, fixed to the world unless it is mobile, and standing on a
   bottom surface at or above z = 0 unless it is in space.
 
-``/pc:gen-landscape``
+``/pc:des-landscape-gen``
   Makes a landscape at an address or between two corners -- the terrain, the
   roads, the buildings and the trees there, from public data -- as a scene to
   place objects in and test them.
 
-``/pc:add-interfaces``
+``/pc:des-interfaces-add``
   Adds ``interfaces``, ports and ``implements:`` to a part that has none, so it
   can be mated by connection instead of by hand-written coordinates. It works
   the positions out of the geometry and proves them twice: by drawing them on
   the part, and by mating two instances in a throwaway assembly.
 
-``/pc:search``, ``/pc:describe``
+``/pc:des-search``, ``/pc:des-describe``
   Find an existing object, and write a description of one from its measured size
   and its renders into the object's ``summary:``.
 
-``/pc:render``, ``/pc:export``, ``/pc:convert``
+``/pc:des-render``, ``/pc:des-export``, ``/pc:des-convert``
   Produce pictures and files from what is declared.

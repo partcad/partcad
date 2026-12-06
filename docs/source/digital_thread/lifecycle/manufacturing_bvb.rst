@@ -59,6 +59,6 @@ them is:
 Agent skills
 ============
 
-No skill chooses. ``/pc:validate`` reads the bill of materials and the assembly
+No skill chooses. ``/pc:qual-test`` reads the bill of materials and the assembly
 instructions that follow from whatever was chosen, as part of giving a
 requirement its verdict.

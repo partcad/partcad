@@ -33,10 +33,35 @@ SKILLS_DIR = os.path.normpath(
 )
 
 # What a skill of ours is called where there is no plugin to namespace it. The
-# prefix is the Claude plugin's name because they are the same skill: `/pc:init`
-# in Claude Code is `pc-init` everywhere else -- in Cursor's skills directory,
+# prefix is the Claude plugin's name because they are the same skill: `/pc:sys-init`
+# in Claude Code is `pc-sys-init` everywhere else -- in Cursor's skills directory,
 # in GitHub Copilot's, in Codex's, and as an MCP prompt.
 PREFIX = "pc-"
+
+# What each skill was called before the skills were named `<phase>-<tab>-<verb>`
+# after the Digital Thread tab they work in (see `docs/source/ai_agents/skills.rst`).
+# Only for finding a skill asked for by its old name -- in a person's habit, or in
+# instructions somebody wrote for their agent before the rename; nothing is
+# installed or listed under these.
+FORMER_NAMES = {
+    "setup": "sys-setup",
+    "init": "sys-init",
+    "report-issue": "sys-issue-report",
+    "search": "des-search",
+    "gen": "des-gen",
+    "gen-part": "des-part-gen",
+    "gen-assembly": "des-assy-gen",
+    "gen-sketch": "des-sketch-gen",
+    "gen-scene": "des-scene-gen",
+    "gen-landscape": "des-landscape-gen",
+    "add-interfaces": "des-interfaces-add",
+    "describe": "des-describe",
+    "render": "des-render",
+    "export": "des-export",
+    "convert": "des-convert",
+    "validate": "qual-test",
+    "sim-assembly-fea": "cae-fea-from-sim",
+}
 
 ISSUES_TEXT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent_issues.md")
 
@@ -155,7 +180,7 @@ def stamped_version(text: str) -> Optional[str]:
 def rename_references(text: str, skills: list[str]) -> str:
     """Return `text` with every `pc:<skill>` spelled `pc-<skill>`.
 
-    `/pc:setup` in prose and `# pc:init` as a title name a skill through the
+    `/pc:sys-setup` in prose and `# pc:sys-init` as a title name a skill through the
     Claude plugin's namespace, which exists nowhere else. Only the names in
     `skills` are rewritten, so a `pc:` that is something else, and the
     `pc render` and `pc adhoc convert` command lines that fill these files, are

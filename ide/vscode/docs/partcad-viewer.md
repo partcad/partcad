@@ -229,7 +229,7 @@ view on the last one says nothing about it. The box sits right after Animate, wo
 on the 3D tab's panel (`onAutoFit`). A fit runs over `FIT_MILLISECONDS` (one
 second), eased in and out (`fitProgress`), the distance and the target move to the fit, worked out again on every
 frame because the camera goes on turning and the canvas can change shape (`stepFit`). So an agent showing each step
-of its work (`/pc:gen-part`, `/pc:gen-assembly`) reads as one model changing while it turns, never cut off and never
+of its work (`/pc:des-part-gen`, `/pc:des-assy-gen`) reads as one model changing while it turns, never cut off and never
 jumping. A cut, and the show that takes one away, keep the camera still instead, for the reason the model is kept
 where it was: the slider is moving through the object. Taking hold of the view — a drag, the wheel, a SpaceMouse, a
 viewpoint chosen in the view panel — stops a fit where it is. The clipping planes follow the distance, so a fit that
@@ -716,7 +716,7 @@ The features follow, as a table: the name, what the feature is, and what validat
 part's `fea:`, `dynamic:`, `thermal:` or `cfd:` with a `feature:`), labelled with its analysis as its tab is --
 **FEA: loaded** -- because scenarios are named within an analysis, in a colour of its own and with the command
 that runs it as its tooltip (`pc cae fea -f loaded`), then an **LLM** banner on every feature, whose tooltip
-names the skill that does it: "Validate using /pc-validate". The LLM is on the features a simulation or an
+names the skill that does it: "Validate using /pc-qual-test". The LLM is on the features a simulation or an
 analysis already stands behind as well, because each demonstrates the claim it was written for and cannot say
 whether that is the whole of the feature.
 

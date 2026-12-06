@@ -1467,7 +1467,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
 #     -- what a person picks from a menu or types as a slash command (but see
 #     `PartcadServer` for the client that splits that request into words);
 #   * the **`skill` tool**, which every client has, and which is how an agent
-#     follows a skill that names another (`/pc-gen-sketch` from `/pc-gen-part`)
+#     follows a skill that names another (`/pc-des-sketch-gen` from `/pc-des-part-gen`)
 #     or reads one before it starts, as the instructions tell it to;
 #   * a **resource**, `partcad://skills/<name>`, for a client that attaches
 #     resources as context.
@@ -1496,10 +1496,10 @@ WORD_SPLITTING_CLIENTS = {"claude-code"}
 # Clients that put the text typed after a prompt's command only into arguments
 # the prompt *requires* -- the whole of it, when one is required -- and drop it
 # when every argument is optional. Gemini CLI does (`McpPromptLoader`, seen in
-# 0.70.0, `clientInfo.name` "gemini-cli-mcp-client"): `/pc-gen-part a bracket`
+# 0.70.0, `clientInfo.name` "gemini-cli-mcp-client"): `/pc-des-part-gen a bracket`
 # would reach an optional `request` as nothing at all. So such a client is told
 # the request is required -- which nobody else is, because Visual Studio Code
-# then refuses to run `/pc-setup` until something is typed into its box.
+# then refuses to run `/pc-sys-setup` until something is typed into its box.
 REQUIRED_REQUEST_CLIENTS = {"gemini-cli-mcp-client"}
 
 # How many words of a request such a client can send: the request argument and
@@ -1589,12 +1589,20 @@ def join_request(arguments: dict) -> str:
 
 
 def _skill_name(name: str, skills: List[str]) -> Optional[str]:
-    """The skill `name` means, spelled any way an agent or a person might: `gen-part`, `pc-gen-part`, `/pc:gen-part`."""
+    """The skill `name` means, spelled any way an agent or a person might: `des-part-gen`, `pc-des-part-gen`, `/pc:des-part-gen`.
+
+    A skill's former name (`gen-part`, `/pc:render`) finds it too; see `agent_skills.FORMER_NAMES`.
+    """
     bare = name.strip().lstrip("/")
-    for prefix in ("pc:", agent_skills.PREFIX):
-        if bare.startswith(prefix) and bare[len(prefix) :] in skills:
-            return bare[len(prefix) :]
-    return bare if bare in skills else None
+    candidates = [bare] + [bare[len(prefix) :] for prefix in ("pc:", agent_skills.PREFIX) if bare.startswith(prefix)]
+    for candidate in candidates:
+        if candidate in skills:
+            return candidate
+    for candidate in candidates:
+        renamed = agent_skills.FORMER_NAMES.get(candidate)
+        if renamed in skills:
+            return renamed
+    return None
 
 
 def skill_text(skill: str, request: Optional[str] = None, skills_dir: str = agent_skills.SKILLS_DIR) -> str:
@@ -1681,7 +1689,7 @@ def serve_skills(server: MCPServer, skills_dir: str = agent_skills.SKILLS_DIR) -
         "partcad://skills/{name}",
         name="skill",
         title="A PartCAD skill",
-        description="One of PartCAD's skills, by its name ('pc-gen-part'), as the skill tool returns it.",
+        description="One of PartCAD's skills, by its name ('pc-des-part-gen'), as the skill tool returns it.",
         mime_type="text/markdown",
     )
     async def skill_resource(name: str) -> str:
@@ -1737,7 +1745,7 @@ def _defect(method: str, failure: CallFailed) -> Optional[dict]:
     return {
         "signature": issues.signature(str(failure), traceback),
         "method": method,
-        "next": "A defect in PartCAD %s, not in the package: follow the pc-report-issue skill, starting with "
+        "next": "A defect in PartCAD %s, not in the package: follow the pc-sys-issue-report skill, starting with "
         "known_issues for this signature." % __version__,
     }
 

@@ -909,7 +909,7 @@ def test_qual_add_declares_a_test_as_pc_qual_add_does(tmp_path):
 
 
 def test_every_skill_is_a_prompt_named_as_it_is_outside_the_claude_plugin(tmp_path):
-    """`/pc:gen-part` in the Claude plugin is `pc-gen-part` everywhere else, a prompt included."""
+    """`/pc:des-part-gen` in the Claude plugin is `pc-des-part-gen` everywhere else, a prompt included."""
     from partcad_utils import agent_skills
 
     _, server = serve(tmp_path)
@@ -923,7 +923,7 @@ def test_every_skill_is_a_prompt_named_as_it_is_outside_the_claude_plugin(tmp_pa
 
 def test_a_prompt_is_the_skill_with_the_request_in_place_of_its_arguments(tmp_path):
     _, server = serve(tmp_path)
-    got = using(server, lambda client: client.get_prompt("pc-add-interfaces", {"request": "//pub/x:bolt"}))
+    got = using(server, lambda client: client.get_prompt("pc-des-interfaces-add", {"request": "//pub/x:bolt"}))
     text = got.messages[0].content.text
     assert "$ARGUMENTS" not in text
     assert "//pub/x:bolt" in text
@@ -933,11 +933,11 @@ def test_a_prompt_is_the_skill_with_the_request_in_place_of_its_arguments(tmp_pa
 
 
 def test_a_skill_names_other_skills_as_they_are_served_here(tmp_path):
-    """A `/pc:gen-sketch` left in the text names a namespace that exists only in Claude Code."""
+    """A `/pc:des-sketch-gen` left in the text names a namespace that exists only in Claude Code."""
     _, server = serve(tmp_path)
-    text = body_text(call(server, "skill", {"name": "pc-gen-part"}))
-    assert "pc:gen-sketch" not in text
-    assert "/pc-gen-sketch" in text
+    text = body_text(call(server, "skill", {"name": "pc-des-part-gen"}))
+    assert "pc:des-sketch-gen" not in text
+    assert "/pc-des-sketch-gen" in text
 
 
 def test_the_skill_tool_says_where_the_skills_files_are(tmp_path):
@@ -945,18 +945,37 @@ def test_the_skill_tool_says_where_the_skills_files_are(tmp_path):
     from partcad_utils import agent_skills
 
     _, server = serve(tmp_path)
-    text = body_text(call(server, "skill", {"name": "gen-sketch"}))
-    directory = os.path.join(agent_skills.SKILLS_DIR, "gen-sketch")
+    text = body_text(call(server, "skill", {"name": "des-sketch-gen"}))
+    directory = os.path.join(agent_skills.SKILLS_DIR, "des-sketch-gen")
     assert directory in text
     assert os.path.isfile(os.path.join(directory, "measure.py"))
 
 
-@pytest.mark.parametrize("name", ["gen-part", "pc-gen-part", "pc:gen-part", "/pc:gen-part", "/pc-gen-part"])
+@pytest.mark.parametrize(
+    "name", ["des-part-gen", "pc-des-part-gen", "pc:des-part-gen", "/pc:des-part-gen", "/pc-des-part-gen"]
+)
 def test_a_skill_is_found_however_it_is_spelled(tmp_path, name):
     _, server = serve(tmp_path)
     result = call(server, "skill", {"name": name})
     assert not result.is_error
-    assert "'pc-gen-part'" in body_text(result)
+    assert "'pc-des-part-gen'" in body_text(result)
+
+
+@pytest.mark.parametrize("name", ["gen-part", "pc-gen-part", "/pc:gen-part", "/pc-gen-part"])
+def test_a_skill_is_found_by_its_former_name(tmp_path, name):
+    """`/pc:gen-part` is in instructions written before the skills were named after their tab."""
+    _, server = serve(tmp_path)
+    result = call(server, "skill", {"name": name})
+    assert not result.is_error
+    assert "'pc-des-part-gen'" in body_text(result)
+
+
+def test_every_former_name_is_of_a_skill_that_ships():
+    from partcad_utils import agent_skills
+
+    shipped = set(agent_skills.available_skills())
+    assert set(agent_skills.FORMER_NAMES.values()) <= shipped
+    assert not set(agent_skills.FORMER_NAMES) & shipped
 
 
 def test_the_skill_tool_lists_the_skills_when_asked_for_none(tmp_path):
@@ -972,7 +991,7 @@ def test_an_unknown_skill_is_a_failed_result_naming_the_real_ones(tmp_path):
     _, server = serve(tmp_path)
     result = call(server, "skill", {"name": "pc-nope"})
     assert result.is_error
-    assert "pc-gen-part" in body(result)["error"]
+    assert "pc-des-part-gen" in body(result)["error"]
 
 
 def test_a_skill_is_a_resource_too(tmp_path):
@@ -982,12 +1001,12 @@ def test_a_skill_is_a_resource_too(tmp_path):
         templates = await client.list_resource_templates()
         return (
             [str(template.uri_template) for template in templates.resource_templates],
-            await client.read_resource("partcad://skills/pc-render"),
+            await client.read_resource("partcad://skills/pc-des-render"),
         )
 
     templates, render = using(server, read)
     assert templates == ["partcad://skills/{name}"]
-    assert "'pc-render'" in render.contents[0].text
+    assert "'pc-des-render'" in render.contents[0].text
 
 
 def test_the_instructions_point_at_the_skills(tmp_path):
@@ -1020,7 +1039,7 @@ def test_claude_code_is_told_of_an_argument_per_word(tmp_path):
     _, server = serve(tmp_path)
     prompts = using_as(server, "claude-code", lambda client: client.list_prompts()).prompts
 
-    skill = next(prompt for prompt in prompts if prompt.name == "pc-gen-part")
+    skill = next(prompt for prompt in prompts if prompt.name == "pc-des-part-gen")
     names = [argument.name for argument in skill.arguments]
     assert names[0] == "request"
     assert len(names) == mcp_server.REQUEST_WORDS
@@ -1036,12 +1055,12 @@ def test_every_other_client_is_told_of_one(tmp_path):
 
 
 def test_the_words_are_put_back_together_into_the_request(tmp_path):
-    """What Claude Code sends for `/mcp__partcad__pc-add-interfaces //pub/x:bolt so it fits an M4 nut`."""
+    """What Claude Code sends for `/mcp__partcad__pc-des-interfaces-add //pub/x:bolt so it fits an M4 nut`."""
     _, server = serve(tmp_path)
     words = "//pub/x:bolt so it fits an M4 nut".split(" ")
     arguments = {"request": words[0], **{str(index + 1): word for index, word in enumerate(words) if index}}
 
-    got = using_as(server, "claude-code", lambda client: client.get_prompt("pc-add-interfaces", arguments))
+    got = using_as(server, "claude-code", lambda client: client.get_prompt("pc-des-interfaces-add", arguments))
 
     text = got.messages[0].content.text
     assert "The request: //pub/x:bolt so it fits an M4 nut\n" in text
@@ -1073,12 +1092,12 @@ def test_gemini_cli_is_told_the_request_is_required(tmp_path):
     _, server = serve(tmp_path)
     prompts = using_as(server, "gemini-cli-mcp-client", lambda client: client.list_prompts()).prompts
 
-    skill = next(prompt for prompt in prompts if prompt.name == "pc-gen-part")
+    skill = next(prompt for prompt in prompts if prompt.name == "pc-des-part-gen")
     assert [(argument.name, argument.required) for argument in skill.arguments] == [("request", True)]
 
 
 def test_no_other_client_is_made_to_give_a_request(tmp_path):
-    """Visual Studio Code would refuse to run `/pc-setup` until something was typed into its box."""
+    """Visual Studio Code would refuse to run `/pc-sys-setup` until something was typed into its box."""
     _, server = serve(tmp_path)
     for name in ("Visual Studio Code", "opencode", "claude-code"):
         prompts = using_as(server, name, lambda client: client.list_prompts()).prompts

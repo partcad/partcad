@@ -1022,7 +1022,7 @@
     },
     "requirement-features": {
       "type": ["object", "null"],
-      "description": "The features this object has to have: a name for each, and a sentence saying what it is. A 'qual: sim:' entry may name the one it demonstrates ('feature:'); the rest are judged by whoever reads the evidence -- see the '/pc:validate' skill",
+      "description": "The features this object has to have: a name for each, and a sentence saying what it is. A 'qual: sim:' entry may name the one it demonstrates ('feature:'); the rest are judged by whoever reads the evidence -- see the '/pc:qual-test' skill",
       "patternProperties": {
         "^[a-zA-Z0-9_/.%-]+$": { "type": ["string", "null"] }
       },

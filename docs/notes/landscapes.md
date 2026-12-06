@@ -1,7 +1,7 @@
 # Landscapes
 
 How a piece of the real world becomes a PartCAD scene to test objects in: what other tools do, which formats and
-public data there are, what may and may not be taken from Google, what `/pc:gen-landscape` does about it today, and
+public data there are, what may and may not be taken from Google, what `/pc:des-landscape-gen` does about it today, and
 what the core could do next. Researched in November 2026; every source is linked where it is used.
 
 ## What other tools do
@@ -45,12 +45,12 @@ a closed solid is then the grid's surface, four walls and a base.
 
 | Source | Licence | Key | Notes |
 | --- | --- | --- | --- |
-| [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) | attribution per source dataset ([list](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)) | no | `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png`, zoom 0-15 (about 4.8 m a pixel at the equator): SRTM, GMTED, ETOPO1, NED/3DEP, EU-DEM, UK LIDAR and others merged by Mapzen. What `/pc:gen-landscape` reads by default. |
+| [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) | attribution per source dataset ([list](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)) | no | `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png`, zoom 0-15 (about 4.8 m a pixel at the equator): SRTM, GMTED, ETOPO1, NED/3DEP, EU-DEM, UK LIDAR and others merged by Mapzen. What `/pc:des-landscape-gen` reads by default. |
 | [Copernicus GLO-30/90](https://registry.opendata.aws/copernicus-dem/) | free, with a notice (© DLR / Airbus, under Copernicus) ([licence](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf)) | no | COG on S3, `copernicus-dem-30m/Copernicus_DSM_COG_10_N47_00_E008_00_DEM/...tif`. A surface model: it has the buildings and the trees in it. |
 | SRTM GL1, NASADEM, ASTER GDEM v3 | public domain / no restrictions | Earthdata login | 30 m |
 | ALOS AW3D30, FABDEM | JAXA's terms; FABDEM CC BY-NC-SA | account | FABDEM is bare earth, non-commercial |
 | [USGS 3DEP](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer) | public domain | no | down to 1 m lidar in the USA: `exportImage?bbox=W,S,E,N&bboxSR=4326&size=W,H&format=tiff&pixelType=F32&f=image` (float32 TIFF), and a point query at `epqs.nationalmap.gov/v1/json` |
-| [Open Topo Data](https://www.opentopodata.org) | per dataset | no | `api.opentopodata.org/v1/{dataset}?locations=lat,lon|...`, 100 points a request, 1 a second, 1000 a day: `ned10m`, `eudem25m`, `srtm30m`, `aster30m`, `mapzen`, ... `/pc:gen-landscape --dem opentopodata:<dataset>`. |
+| [Open Topo Data](https://www.opentopodata.org) | per dataset | no | `api.opentopodata.org/v1/{dataset}?locations=lat,lon|...`, 100 points a request, 1 a second, 1000 a day: `ned10m`, `eudem25m`, `srtm30m`, `aster30m`, `mapzen`, ... `/pc:des-landscape-gen --dem opentopodata:<dataset>`. |
 | [OpenTopography](https://opentopography.org/developers) | per dataset | yes, not to be shared or embedded | SRTM, AW3D30, NASADEM, COP30; 50 calls a day |
 | National lidar: UK EA, France RGE ALTI, Netherlands AHN4 | OGL-like, Etalab 2.0, CC0 | no | 0.5-1 m; national projections, downloaded by area |
 | Mapbox Terrain-RGB, MapTiler | their terms | token | |
@@ -94,9 +94,9 @@ below, the surface on top, as the `heightmap` type builds one - so it is rendere
 other part, and `surface` is drawn with Google Earth's own mesh as its `visual:`. Whether a particular use is within
 Google's terms is for the person whose key it is. (A reading of the terms, not legal advice.)
 
-## What `/pc:gen-landscape` does
+## What `/pc:des-landscape-gen` does
 
-`ai-agents/common/skills/gen-landscape/`: a skill and its helper, `landscape.py`, standard-library Python with no GDAL
+`ai-agents/common/skills/des-landscape-gen/`: a skill and its helper, `landscape.py`, standard-library Python with no GDAL
 and no PartCAD. `fetch` geocodes an address with Nominatim (or takes a point or two corners), samples the AWS
 Terrain Tiles (or Open Topo Data), asks Overpass for the map, and writes `site.json` in the scene's frame - mm, X
 east, Y north, the origin at the centre, the lowest ground 1000 mm above z = 0. `package` writes a package of its

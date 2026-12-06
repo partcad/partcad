@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""`part_loads.py`, the helper the `sim-assembly-fea` skill ships beside its `SKILL.md`.
+"""`part_loads.py`, the helper the `cae-fea-from-sim` skill ships beside its `SKILL.md`.
 
 It is arithmetic on poses, and an agent reading its answer has no way to tell a
 wrong frame from a right one: a load turned the wrong way is still three
@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-HELPER = Path(__file__).resolve().parents[3] / "ai-agents" / "common" / "skills" / "sim-assembly-fea" / "part_loads.py"
+HELPER = Path(__file__).resolve().parents[3] / "ai-agents" / "common" / "skills" / "cae-fea-from-sim" / "part_loads.py"
 
 
 @pytest.fixture(scope="module")

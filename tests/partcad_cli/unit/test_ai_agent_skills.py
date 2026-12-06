@@ -150,7 +150,7 @@ def _library_files():
     """Every file the library and the manifest consist of, as the wheel sees them.
 
     Relative to the data package, which is what a `package-data` pattern is
-    matched against: `skills/init/SKILL.md`, `plugin.json`.
+    matched against: `skills/sys-init/SKILL.md`, `plugin.json`.
     """
     names = [p.relative_to(SKILLS.parent).as_posix() for p in SKILLS.rglob("*") if p.is_file()]
     return sorted(names + [MANIFEST_LINK.name])

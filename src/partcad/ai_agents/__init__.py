@@ -29,16 +29,16 @@ The agents are not all given the same thing:
   * **Claude Code** gets the *plugin*, written into `.claude/skills/pc/` as a
     manifest plus the skills under it. A directory there holding a
     `.claude-plugin/plugin.json` is loaded as a plugin, which is what puts every
-    skill in one namespace: `/pc:init`, not `/init`. The name comes from the
+    skill in one namespace: `/pc:sys-init`, not `/init`. The name comes from the
     manifest, so it is the same `pc` a marketplace install produces, and a
     project that has both does not end up with two spellings of one skill.
 
   * **Cursor** has no plugin to namespace anything, so a skill is whatever its
     directory is called. `init`, `gen`, `render`, `search`, `export` -- shipped
     as they are, PartCAD would be claiming five of the most generic names in a
-    user's `.cursor/skills`. They are installed prefixed instead, as `pc-init`
+    user's `.cursor/skills`. They are installed prefixed instead, as `pc-sys-init`
     and its siblings, and the `pc:<skill>` cross-references in the text are
-    rewritten to match: a skill that tells the agent to run `/pc:setup` in an
+    rewritten to match: a skill that tells the agent to run `/pc:sys-setup` in an
     editor where that resolves to nothing is worse than one that says nothing.
 
   * **Every other agent** -- GitHub Copilot, Codex, Gemini CLI, Zed, OpenCode,
@@ -107,8 +107,8 @@ CLAUDE_PLUGIN_DIR = ".claude-plugin"
 
 # What a skill of ours is called by every agent but Claude Code, and what the
 # plugin calls it. The prefix is the plugin's name because they are the same
-# skill: `/pc:init` in Claude Code is `pc-init` in Cursor, in GitHub Copilot and
-# the rest, and the `pc-init` prompt of `pc mcp`. The name is historical; the
+# skill: `/pc:sys-init` in Claude Code is `pc-sys-init` in Cursor, in GitHub Copilot and
+# the rest, and the `pc-sys-init` prompt of `pc mcp`. The name is historical; the
 # value is `partcad_utils.agent_skills.PREFIX`, which `pc mcp` reads too.
 CURSOR_PREFIX = agent_skills.PREFIX
 

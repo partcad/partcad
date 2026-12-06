@@ -405,7 +405,7 @@ On the assembly, under ``qual: basic: connectivity:``: ``allowDuplicates: true``
 
 Whether the model is what its ``requirements:`` say it has to be, as far as that can be measured: each required port is there, facing where it has to; each required interface is implemented, its instances where they have to be; and each required physical property - its mass, its centre of mass, its inertia, its friction - has a value that meets the requirement; and its volume, its displacement and its mass are within the percentage ``match:`` allows of each object it names - the numbers ``pc compare <that object> <this one>`` reports. Asked again every time, never read from the cache.
 
-The ``features:`` are sentences rather than measurements, and are judged by the ``/pc:validate`` agent skill. What this check asks of them is only that a ``qual: sim:`` entry or an analysis scenario naming one (``feature:``) names one that is declared.
+The ``features:`` are sentences rather than measurements, and are judged by the ``/pc:qual-test`` agent skill. What this check asks of them is only that a ``qual: sim:`` entry or an analysis scenario naming one (``feature:``) names one that is declared.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -834,7 +834,7 @@ Checks of other tools' own, which plugins supply. None is built in.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:qual-test``
   Runs ``pc qual test`` as the first thing it does, and then goes beyond it: it runs
   every simulation and every analysis scenario, renders the object from every
   angle that matters with its ports and interfaces drawn, reads the bill of
@@ -843,7 +843,7 @@ Agent skills
   named. The ``features:`` half of a requirement is prose, which no check here
   can measure, and it is judged there and nowhere else.
 
-``/pc:sim-assembly-fea``
+``/pc:cae-fea-from-sim``
   Produces the ``fea:`` scenario that the ``fea`` check below then holds the
   part to, out of what a simulation of its assembly measured.
 

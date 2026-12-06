@@ -119,7 +119,7 @@ answer -- which is how an implementation is checked rather than believed.
 Agent skills
 ============
 
-``/pc:sim-assembly-fea``
+``/pc:cae-fea-from-sim``
   Writes an ``fea:`` scenario from what a simulation of the assembly measured:
   it reads the forces and moments acting on the body the part is welded into,
   works out which of them load the part and where, and adds a scenario named
@@ -127,7 +127,7 @@ Agent skills
   produces a load case, and it produces it from a measurement rather than from a
   description.
 
-``/pc:validate``
+``/pc:qual-test``
   Runs every scenario as part of giving each requirement a verdict, and reports
   one that names a ``feature:`` as evidence for that feature.
 

@@ -257,7 +257,7 @@ again regardless.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:qual-test``
   The skill for this phase. It runs ``pc qual test`` and ``pc qual test --simulation``, renders the
   object from every angle that matters with its ports and interfaces drawn, reads
   the bill of materials and the assembly instructions of an assembly, and gives
@@ -265,11 +265,11 @@ Agent skills
   the requirements -- prose, which no program can measure -- is judged there and
   nowhere else.
 
-``/pc:sim-assembly-fea``
+``/pc:cae-fea-from-sim``
   Turns the forces a simulation measured into an FEA scenario on one part, which
   is then checked like any other (see :doc:`/digital_thread/lifecycle/analysis`).
 
-``/pc:render``
+``/pc:des-render``
   Produces the views that are the evidence for a feature nothing can measure.
 
 A skill runs the same commands, through the same cache, so a verdict an agent

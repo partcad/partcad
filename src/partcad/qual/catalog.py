@@ -447,7 +447,7 @@ object it names - the numbers `pc compare <that object> <this one>` reports. Ask
 never read from the cache.
 
 The `features:` are sentences rather than measurements, and are judged by the
-`/pc:validate` agent skill. What this check asks of them is only that a
+`/pc:qual-test` agent skill. What this check asks of them is only that a
 `qual: sim:` entry or an analysis scenario naming one (`feature:`) names one that
 is declared.
 

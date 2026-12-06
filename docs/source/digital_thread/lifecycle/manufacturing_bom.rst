@@ -41,6 +41,6 @@ concrete part fills.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:qual-test``
   Reads the bill of materials as part of giving a requirement its verdict: a
   line of it is evidence for a feature that no measurement can judge.

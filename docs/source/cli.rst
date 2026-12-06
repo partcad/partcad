@@ -636,7 +636,7 @@ Object commands
   applies and what to do when it fails, in :doc:`/digital_thread/lifecycle/qualification_tests`. ``requirements`` fails a
   requirement on something it cannot find out -- a mass with no material to work it out from -- rather than
   passing it, and says, for each requirement not met, what it found instead. The features a section lists are
-  prose, and are for the ``/pc:validate`` agent skill to judge.
+  prose, and are for the ``/pc:qual-test`` agent skill to judge.
 
   ``manufacturability`` answered to the name ``cam`` until :ref:`pc cam <cam>` existed, at which point one word
   was answering two questions -- "can this be made at all" and "here is the program that makes it". They are
@@ -1018,7 +1018,7 @@ Object commands
   A name under an interface is one of its instances, or one of their **ports**: a gear draws each tooth as a
   port of one instance, so a tooth is loaded by its port's name. That is a whole example, in
   ``examples/feature_simulate_fea``: the gear in a robot arm's knee, under what the worm holds it with at the end
-  of a simulation of the arm -- the scenario the ``/pc:sim-assembly-fea`` skill adds, named after the
+  of a simulation of the arm -- the scenario the ``/pc:cae-fea-from-sim`` skill adds, named after the
   simulation it came from.
 
   Both have to be *read* by the implementation, and one that does not would answer as if they had not been
@@ -1659,7 +1659,7 @@ Object commands
   triangulation and draws a curve as a run of short lines, in seconds on a model the exact one takes minutes over.
   Left off, the file type decides. The two draw one geometry as different shapes and different numbers of them,
   which is why a drawing that will be measured is drawn both ways and the two read against each other (the
-  ``gen-sketch`` skill's ``measure.py compare`` does that).
+  ``des-sketch-gen`` skill's ``measure.py compare`` does that).
 
   .. code-block:: shell
 

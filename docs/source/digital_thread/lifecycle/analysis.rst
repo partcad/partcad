@@ -332,7 +332,7 @@ See :ref:`pc cae <cae>` for the command and the units it accepts.
 Agent skills
 ============
 
-``/pc:sim-assembly-fea``
+``/pc:cae-fea-from-sim``
   Turns what a simulation measured into a stress analysis of one part. It runs
   the assembly's ``qual: sim:`` entry, reads the forces and moments acting on the
   body the part is welded into at the end of the run, works out which of them
@@ -341,7 +341,7 @@ Agent skills
   halves of this phase: a simulation says what the world does to an assembly,
   and this turns that into the load case one part has to survive.
 
-``/pc:validate``
+``/pc:qual-test``
   Runs every analysis scenario as part of giving each requirement a verdict, and
   reports a scenario that names a ``feature:`` as evidence for that feature.
 
