@@ -79,7 +79,7 @@ Tests marked *(sandbox)* run OCP in the Python sandbox and are kept few. Everyth
 
 ## 5. Checks and instructions
 
-- [ ] 5.1 Add `qual/basic/route.py` (D7). Verify with `tests/partcad/unit/test_qual_route.py`:
+- [x] 5.1 Add `qual/basic/route.py` (D7). Verify with `tests/partcad/unit/test_qual_route.py`:
   - too short fails, naming the link and both values;
   - port offsets are not counted in the length;
   - bending tighter than `minBendRadius` (but wider than the profile) builds the part and fails, naming both values;
