@@ -117,22 +117,20 @@ msgid "``manufacturing:``, ``vendor:``/``sku:``, materials, instructions"
 msgstr "``manufacturing:``, ``vendor:``/``sku:``, материалы, инструкции"
 
 #: ../../source/digital_thread/lifecycle/index.rst:50
-#, fuzzy
 msgid ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
-msgstr ":doc:`Validation </digital_thread/lifecycle/validation>`"
+msgstr ":doc:`Квалификация </digital_thread/lifecycle/qualification>`"
 
 #: ../../source/digital_thread/lifecycle/index.rst:51
 msgid "Is it what it claims to be, and does it do what it is supposed to?"
 msgstr "Является ли оно тем, чем себя заявляет, и делает ли оно то, что должно?"
 
 #: ../../source/digital_thread/lifecycle/index.rst:52
-#, fuzzy
 msgid ""
 "every claim above, checked by ``pc qual test``, ``pc qual test "
 "--simulation`` and ``qual: sim:``"
 msgstr ""
-"каждое заявление выше, проверенное через ``pc test``, ``pc sim`` и "
-"``simulate:``"
+"каждое заявление выше, проверяемое ``pc qual test``, ``pc qual test "
+"--simulation`` и ``qual: sim:``"
 
 #: ../../source/digital_thread/lifecycle/index.rst:53
 msgid ":doc:`Operations </digital_thread/lifecycle/operations>`"
@@ -140,11 +138,11 @@ msgstr ":doc:`Operations </digital_thread/lifecycle/operations>`"
 
 #: ../../source/digital_thread/lifecycle/index.rst:54
 msgid "What has become of it since: how did it get here, and what depends on it?"
-msgstr ""
+msgstr "Что с ним стало с тех пор: как он сюда попал и что от него зависит?"
 
 #: ../../source/digital_thread/lifecycle/index.rst:55
 msgid "its package's git history, and the references the loaded packages make"
-msgstr ""
+msgstr "git-история его пакета и ссылки, которые делают загруженные пакеты"
 
 #: ../../source/digital_thread/lifecycle/index.rst:57
 msgid ""
@@ -175,7 +173,6 @@ msgstr ""
 "говорит, для чего они нужны в этой фазе:"
 
 #: ../../source/digital_thread/lifecycle/index.rst:70
-#, fuzzy
 msgid ""
 "**The Digital Thread panel.** The panel of the :ref:`PartCAD IDE "
 "<partcad-ide>` and of the :ref:`Visual Studio Code extension <vscode-"
@@ -193,17 +190,18 @@ msgid ""
 "</digital_thread/lifecycle/operations>` chapter lists."
 msgstr ""
 "**Панель Digital Thread.** Панель :ref:`PartCAD IDE <partcad-ide>` и "
-":ref:`расширения для Visual Studio Code <vscode-extension>` -- это и есть"
-" этот список фаз, в виде полосы вкладок над тем объектом, который выбран."
-" Пять из них присутствуют всегда -- **Design**, **Analysis**, "
-"**Manufacturing**, **Validation** и **Operations**, -- а **Requirements**"
-" появляется перед ними для объекта, который их объявляет. Большинство из "
-"этих пяти открывают под собой **вторую полосу**, и у каждой её вкладки "
-"здесь есть глава, под той фазой, которой она принадлежит: объект тремя "
-"способами под Design, четыре расчёта под Analysis, пять шагов от решения "
-"до книги инструкций под Manufacturing и два способа проверки под "
-"Validation. **Operations** показана отключённой, потому что в ней пока "
-"ничего нет."
+":ref:`расширения Visual Studio Code <vscode-extension>` -- это этот "
+"список фаз в виде полосы вкладок над выбранным объектом. Пять из них есть"
+" всегда -- **Design**, **Analysis**, **Manufacturing**, **Qualification**"
+" и **Operations** -- а **Requirements** появляется перед ними у объекта, "
+"который их объявляет. Большая часть из пяти открывает под собой **вторую "
+"полосу** вкладок, и у каждой её вкладки здесь есть глава под фазой, к "
+"которой она относится: объект тремя способами под Design, четыре расчёта "
+"под Analysis, пять шагов от решения до книги инструкций под "
+"Manufacturing, вкладка на каждый подтип квалификационного теста под "
+"Qualification и ревизии объекта и то, что его использует, под Operations."
+" К интерфейсу, эскизу и пакету применимо меньше из них, что перечисляет "
+"глава :doc:`Operations </digital_thread/lifecycle/operations>`."
 
 #: ../../source/digital_thread/lifecycle/index.rst:84
 msgid ""

@@ -73,7 +73,7 @@ msgstr "`CadQuery <https://github.com/CadQuery/cadquery>`_"
 msgid ""
 "Sketch types a package defines itself (``sketchTypes``): see "
 ":doc:`/plugins/sketch_types`"
-msgstr ""
+msgstr "包自己定义的草图类型（ ``sketchTypes`` ）：参见 :doc:`/plugins/sketch_types`"
 
 #: ../../source/config_sketches.rst:30
 msgid "Sketches are declared in ``partcad.yaml`` using the following syntax:"
@@ -108,6 +108,10 @@ msgid ""
 "-- so a tool path or an extrusion made from it does not depend on which "
 "of the two built it. :ref:`basic_parts` are built the same way."
 msgstr ""
+"基本草图不用 CAD 内核来构建：PartCAD 在请求它的进程中自己写出面的 BREP，而不是启动 CAD 沙箱来构建它。这个面就是 OCCT "
+"用同样的轮廓构建出的那个面 -- 位于 XY 平面内，外形按逆时针绘制（圆）时朝向 +Z，按顺时针绘制（正方形、矩形、长槽）时朝向 "
+"-Z，每个孔的走向相反 -- 因此由它生成的刀具路径或拉伸，不取决于是两者中哪一个构建了它。 :ref:`basic_parts` "
+"的构建方式相同。"
 
 #: ../../source/config_sketches.rst:105
 msgid ""
@@ -395,9 +399,8 @@ msgid "See the \"CAD Scripts\" section in the \"Parts\" chapter below."
 msgstr "请参见下面“零件”一章中的“CAD 脚本”一节。"
 
 #: ../../source/config_sketches.rst:344
-#, fuzzy
 msgid "Sketch types"
-msgstr "草图"
+msgstr "草图类型"
 
 #: ../../source/config_sketches.rst:346
 msgid ""
@@ -407,6 +410,9 @@ msgid ""
 "which runs in the sandbox with the sketch's resolved ``parameters`` and "
 "hands back its faces, wires and edges:"
 msgstr ""
+"``type`` 为 ``:<name>`` （它自己的包的一个 ``sketchTypes:`` 条目）或 "
+"``<package>:<name>`` （另一个包的，包括仓库插件的）的草图，由该草图类型的脚本构建，脚本在沙箱中运行，带着草图已解析的 "
+"``parameters`` ，并交回它的面、线框和边："
 
 #: ../../source/config_sketches.rst:365
 msgid ""
@@ -414,4 +420,6 @@ msgid ""
 "it hands back, and ``examples/produce_sketch_wrapper`` for the whole of "
 "it."
 msgstr ""
+"关于脚本会拿到什么、会交回什么，参见 :doc:`/plugins/sketch_types` ，完整的内容见 "
+"``examples/produce_sketch_wrapper`` 。"
 

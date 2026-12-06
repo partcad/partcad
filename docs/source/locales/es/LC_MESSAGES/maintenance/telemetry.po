@@ -203,7 +203,7 @@ msgstr ""
 
 #: ../../source/maintenance/telemetry.rst:151
 msgid "Country, Language, Currency and Location"
-msgstr ""
+msgstr "País, idioma, moneda y ubicación"
 
 #: ../../source/maintenance/telemetry.rst:153
 msgid ""
@@ -212,6 +212,10 @@ msgid ""
 " money, pages in another language, the shop round the corner. Four "
 "options say where the user is:"
 msgstr ""
+"Una tienda, un catálogo o cualquier otra cosa de la que un plugin es "
+"cliente es distinta en distintos lugares: otro surtido, otros precios en "
+"otra moneda, páginas en otro idioma, la tienda de la esquina. Cuatro "
+"opciones dicen dónde está el usuario:"
 
 #: ../../source/maintenance/telemetry.rst:165
 #, python-brace-format
@@ -219,6 +223,8 @@ msgid ""
 "``location`` can also be written ``{latitude: 52.37, longitude: 4.89}``, "
 "and in the ``user`` section as ``user.location``."
 msgstr ""
+"``location`` también puede escribirse ``{latitude: 52.37, longitude: "
+"4.89}``, y en la sección ``user`` como ``user.location``."
 
 #: ../../source/maintenance/telemetry.rst:168
 msgid ""
@@ -228,6 +234,11 @@ msgid ""
 "language; and ``currency`` is the country's. ``location`` is never worked"
 " out: it is the user's to give, or not."
 msgstr ""
+"Ninguna de ellas tiene que escribirse. ``country`` es el ``countryCode`` "
+"de la dirección del usuario, o si no el país de la configuración regional"
+" con que se inició PartCAD (``nl_NL.UTF-8`` son los Países Bajos); "
+"``language`` es el idioma de la configuración regional; y ``currency`` es"
+" la del país. ``location`` nunca se calcula: es del usuario darla, o no."
 
 #: ../../source/maintenance/telemetry.rst:174
 msgid ""
@@ -238,6 +249,12 @@ msgid ""
 "was started. (The editor extension sends no configuration: the daemon it "
 "starts on the user's own machine works them out there.)"
 msgstr ""
+"Las calcula el cliente -- ``pc``, ``pc mcp`` -- en la máquina de quien "
+"ejecuta el comando, y se entregan al daemon con el resto de la "
+"configuración. El daemon usa lo que se le entrega y nada propio, de modo "
+"que un comando se responde para donde está su usuario, dondequiera que se"
+" inició el daemon. (La extensión del editor no envía configuración: el "
+"daemon que inicia en la propia máquina del usuario las calcula allí.)"
 
 #: ../../source/maintenance/telemetry.rst:181
 msgid ""
@@ -248,4 +265,10 @@ msgid ""
 "config`` and ``pc system status env`` report whether a location is set, "
 "not where it is."
 msgstr ""
+"A un plugin se le dice el país, el estado y la ciudad de la dirección, el"
+" idioma y la moneda (véase :ref:`providers`), nunca el nombre, la calle, "
+"el código postal ni la ubicación. Una tienda que elige entre sus "
+"comercios pregunta a PartCAD cuál es el más cercano, y PartCAD responde "
+"con un comercio. ``pc config`` y ``pc system status env`` informan de si "
+"hay una ubicación establecida, no de dónde."
 

@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/plugins/sketch_types.rst:3
 msgid "Sketch types"
-msgstr ""
+msgstr "Tipos de boceto"
 
 #: ../../source/plugins/sketch_types.rst:5
 msgid ""
@@ -33,6 +33,13 @@ msgid ""
 " declares one more, belonging to the package that writes it, and sketches"
 " then name that instead."
 msgstr ""
+"Un **plugin de tipo de boceto** enseña a PartCAD a construir un boceto, "
+"como un :doc:`tipo de pieza </plugins/part_types>` le enseña a construir "
+"una pieza. Los tipos que implementa el propio PartCAD -- ``basic``, "
+"``dxf``, ``svg``, ``build123d``, ``cadquery`` y el resto de :ref:`la "
+"lista <sketches>` -- son lo que normalmente nombra el ``type:`` de un "
+"boceto. Una sección ``sketchTypes:`` declara uno más, que pertenece al "
+"paquete que lo escribe, y los bocetos entonces nombran ese."
 
 #: ../../source/plugins/sketch_types.rst:12
 msgid ""
@@ -42,10 +49,16 @@ msgid ""
 "PartCAD cannot read -- where the difference between one sketch and the "
 "next is a handful of parameters or a file, not a script each."
 msgstr ""
+"Vale la pena por las mismas razones que un tipo de pieza: **una familia "
+"de perfiles producidos siempre del mismo modo** -- un sistema de "
+"perfiles, un generador de juntas, un kernel 2D que PartCAD no conoce, un "
+"formato de archivo que PartCAD no puede leer -- donde la diferencia entre"
+" un boceto y el siguiente es un puñado de parámetros o un archivo, no un "
+"script cada uno."
 
 #: ../../source/plugins/sketch_types.rst:19
 msgid "Using one"
-msgstr ""
+msgstr "Usar uno"
 
 #: ../../source/plugins/sketch_types.rst:21
 msgid ""
@@ -54,6 +67,11 @@ msgid ""
 "loads. Write the package path out to use another package's, including one"
 " a :doc:`repository plugin </plugins/repositories>` serves:"
 msgstr ""
+"Un ``type:`` que empieza por ``:`` nombra un tipo de boceto del propio "
+"paquete del boceto y se expande a ``<package path>:<name>`` cuando se "
+"carga el paquete. Escriba la ruta del paquete completa para usar la de "
+"otro paquete, incluido uno que sirve un :doc:`plugin de repositorio "
+"</plugins/repositories>`:"
 
 #: ../../source/plugins/sketch_types.rst:46
 msgid ""
@@ -63,10 +81,15 @@ msgid ""
 "and it keeps a namespace of its own, as a part type does: a sketch may "
 "share its type's name."
 msgstr ""
+"Un boceto construido así es un boceto corriente en todo lo demás: se "
+"renderiza, se exporta, se extruye y se barre. Un tipo de boceto se "
+"enumera como cualquier otro objeto de su paquete pero **nunca es una "
+"forma por derecho propio**, y mantiene un espacio de nombres propio, como"
+" un tipo de pieza: un boceto puede compartir el nombre de su tipo."
 
 #: ../../source/plugins/sketch_types.rst:53
 msgid "Writing one"
-msgstr ""
+msgstr "Escribir uno"
 
 #: ../../source/plugins/sketch_types.rst:73
 msgid ""
@@ -83,10 +106,24 @@ msgid ""
 "sweep path is a wire -- so what a sketch must be is said by what uses it "
 "(an extrusion wants faces)."
 msgstr ""
+"Una entrada de ``sketchTypes:`` admite las claves que admite una de "
+"``partTypes:``, con los mismos significados: ``kind``, ``desc``, ``url``,"
+" ``unless``, ``path``, ``extension``, ``dockerImage``, ``container``, "
+"``reportsDependencies`` y ``pythonRequirements``. Con ``container:`` el "
+"script se ejecuta en esa imagen tal cual, en lugar de en un sandbox de "
+"Python, exactamente como el de un tipo de pieza -- lo que necesita la "
+"imagen, cómo le llegan el archivo del boceto y "
+"``request[\"cache_dir\"]``, y bajo qué clave se guarda en caché el boceto"
+" están en :ref:`part-type-container`. ``requireSolid`` es solo de las "
+"piezas, y no tiene equivalente en los bocetos: ningún tipo de boceto de "
+"PartCAD obliga a sus bocetos a ser cerrados o planos -- un DXF de líneas "
+"de plegado es abierto, una trayectoria de barrido es un wire --, de modo "
+"que lo que un boceto debe ser lo dice lo que lo usa (una extrusión quiere"
+" caras)."
 
 #: ../../source/plugins/sketch_types.rst:85
 msgid "What the script is handed"
-msgstr ""
+msgstr "Lo que se entrega al script"
 
 #: ../../source/plugins/sketch_types.rst:87
 msgid ""
@@ -94,38 +131,46 @@ msgid ""
 "imported, under the run name ``__partcad_sketch__`` -- with a ``request``"
 " dictionary in its globals:"
 msgstr ""
+"El script se ejecuta en el sandbox una vez por boceto -- se ejecuta, no "
+"se importa, con el nombre de ejecución ``__partcad_sketch__`` -- con un "
+"diccionario ``request`` en sus globales:"
 
 #: ../../source/plugins/sketch_types.rst:91
 msgid "``request[\"kind\"]``"
-msgstr ""
+msgstr "``request[\"kind\"]``"
 
 #: ../../source/plugins/sketch_types.rst:92
 msgid "``\"sketch\"`` (a part type's script is handed ``\"part\"``)."
-msgstr ""
+msgstr "``\"sketch\"`` (al script de un tipo de pieza se le entrega ``\"part\"``)."
 
 #: ../../source/plugins/sketch_types.rst:93
 msgid "``request[\"name\"]``, ``request[\"label\"]``, ``request[\"orig_name\"]``"
-msgstr ""
+msgstr "``request[\"name\"]``, ``request[\"label\"]``, ``request[\"orig_name\"]``"
 
 #: ../../source/plugins/sketch_types.rst:94
 msgid ""
 "The sketch's full name (``<package>:<name>``), its name, and the name it "
 "was declared under."
 msgstr ""
+"El nombre completo del boceto (``<package>:<name>``), su nombre, y el "
+"nombre con que se declaró."
 
 #: ../../source/plugins/sketch_types.rst:96
 msgid "``request[\"parameters\"]``"
-msgstr ""
+msgstr "``request[\"parameters\"]``"
 
 #: ../../source/plugins/sketch_types.rst:97
 msgid ""
 "The sketch's ``parameters``, each resolved to its value: the "
 "declaration's ``default``, or what a reference to the sketch set it to."
 msgstr ""
+"Los ``parameters`` del boceto, cada uno resuelto a su valor: el "
+"``default`` de la declaración, o aquello a lo que lo fijó una referencia "
+"al boceto."
 
 #: ../../source/plugins/sketch_types.rst:99
 msgid "``request[\"config\"]``"
-msgstr ""
+msgstr "``request[\"config\"]``"
 
 #: ../../source/plugins/sketch_types.rst:100
 msgid ""
@@ -133,10 +178,13 @@ msgid ""
 "type's own (``type:`` and the keys above are PartCAD's; anything else is "
 "passed on)."
 msgstr ""
+"La declaración completa del boceto, de modo que un boceto puede llevar "
+"campos propios del tipo (``type:`` y las claves anteriores son de "
+"PartCAD; cualquier otra cosa se pasa tal cual)."
 
 #: ../../source/plugins/sketch_types.rst:102
 msgid "``request[\"cache_dir\"]``"
-msgstr ""
+msgstr "``request[\"cache_dir\"]``"
 
 #: ../../source/plugins/sketch_types.rst:103
 msgid ""
@@ -144,10 +192,13 @@ msgid ""
 " script downloads or builds once and keeps -- a converter, a compiled "
 "tool."
 msgstr ""
+"Un directorio que pertenece al paquete que declara el tipo, para lo que "
+"el script descarga o construye una vez y conserva -- un conversor, una "
+"herramienta compilada."
 
 #: ../../source/plugins/sketch_types.rst:105
 msgid "``request[\"path\"]``"
-msgstr ""
+msgstr "``request[\"path\"]``"
 
 #: ../../source/plugins/sketch_types.rst:106
 msgid ""
@@ -158,14 +209,20 @@ msgid ""
 " file, and every file in the sketch's ``dependencies:``, is what the "
 "sketch's cache entry is keyed on."
 msgstr ""
+"Solo para un tipo que declara una ``extension``: la ruta absoluta del "
+"archivo del que se lee el boceto -- el ``path`` del boceto, relativo al "
+"propio paquete del boceto, o ``<sketch name>.<extension>`` junto a su "
+"``partcad.yaml``, descargado antes si el boceto dice ``fileFrom: url``. "
+"El archivo, y cada archivo de las ``dependencies:`` del boceto, es "
+"aquello por lo que se indexa la entrada de caché del boceto."
 
 #: ../../source/plugins/sketch_types.rst:114
 msgid "What the script hands back"
-msgstr ""
+msgstr "Lo que devuelve el script"
 
 #: ../../source/plugins/sketch_types.rst:116
 msgid "The script leaves its result in a global ``output``:"
-msgstr ""
+msgstr "El script deja su resultado en un global ``output``:"
 
 #: ../../source/plugins/sketch_types.rst:124
 msgid ""
@@ -174,6 +231,11 @@ msgid ""
 "A sketch is made of **faces, wires and edges**, and those are what may be"
 " handed back -- or compounds and shells of them, which are taken apart:"
 msgstr ""
+"Una forma es un ``TopoDS_Shape`` de OCP o cualquier cosa que contenga uno"
+" en su atributo ``wrapped``, de modo que los objetos de build123d se "
+"devuelven tal cual. Un boceto está hecho de **caras, wires y aristas**, y"
+" eso es lo que se puede devolver -- o compuestos y carcasas de ellos, que"
+" se desmontan:"
 
 #: ../../source/plugins/sketch_types.rst:129
 msgid ""
@@ -181,10 +243,14 @@ msgid ""
 " ``BRepBuilderAPI_MakeFace`` builds when the hole's wires are added to "
 "it, and what a build123d ``Rectangle(...) - Circle(...)`` is."
 msgstr ""
+"**Una región con agujeros** es una cara cuyos agujeros son sus wires "
+"interiores: lo que construye ``BRepBuilderAPI_MakeFace`` cuando se le "
+"añaden los wires de los agujeros, y lo que es un ``Rectangle(...) - "
+"Circle(...)`` de build123d."
 
 #: ../../source/plugins/sketch_types.rst:132
 msgid "**An open curve** is a wire, or a single edge."
-msgstr ""
+msgstr "**Una curva abierta** es un wire, o una sola arista."
 
 #: ../../source/plugins/sketch_types.rst:133
 msgid ""
@@ -193,6 +259,11 @@ msgid ""
 " is extruded, rendered or exported to DXF, rather than becoming a "
 "polygon."
 msgstr ""
+"**Líneas, arcos y curvas de Bézier o B-spline** conservan su geometría "
+"exacta: un boceto es una representación de contorno (boundary "
+"representation), de modo que un círculo sigue siendo un círculo al "
+"extruirse, renderizarse o exportarse a DXF, en lugar de convertirse en un"
+" polígono."
 
 #: ../../source/plugins/sketch_types.rst:137
 msgid ""
@@ -202,6 +273,11 @@ msgid ""
 "the sketch. A solid among them fails the sketch rather than being "
 "dropped, as does handing back nothing."
 msgstr ""
+"Dibuje en el **plano XY**: es el plano desde el que ``extrude`` extruye, "
+"a lo largo de +Z, y aquel sobre el que ``pc render`` proyecta un boceto. "
+"Cada forma devuelta es uno de los componentes del boceto; todos juntos "
+"son el boceto. Un sólido entre ellos hace fallar el boceto en lugar de "
+"descartarse, como también devolver nada."
 
 #: ../../source/plugins/sketch_types.rst:143
 msgid ""
@@ -212,10 +288,16 @@ msgid ""
 "``request[\"path\"]``; ``None`` if it cannot tell, and the sketch is then"
 " not cached."
 msgstr ""
+"Un script cuyo tipo dice ``reportsDependencies: true`` puede decir "
+"también qué archivos leyó además de ``request[\"path\"]``, de modo que el"
+" boceto se construye de nuevo cuando cambia uno de ellos -- "
+"``output[\"dependencies\"] = [\"other.dat\", ...]``, cada uno absoluto o "
+"relativo al directorio de ``request[\"path\"]``; ``None`` si no puede "
+"saberlo, y el boceto entonces no se guarda en caché."
 
 #: ../../source/plugins/sketch_types.rst:150
 msgid "Why shapes, and not a file"
-msgstr ""
+msgstr "Por qué formas, y no un archivo"
 
 #: ../../source/plugins/sketch_types.rst:152
 msgid ""
@@ -227,10 +309,18 @@ msgid ""
 "has a file -- a tool that writes SVG or DXF -- reads it itself, with what"
 " the sandbox already has:"
 msgstr ""
+"La respuesta es la propia geometría y no un SVG o un DXF que el script "
+"escribió para que PartCAD lo lea de vuelta, porque un formato de archivo "
+"es la mitad con pérdidas del camino: un SVG no tiene agujeros como tales,"
+" solo reglas de relleno, y cada formato dice a su manera en qué unidades "
+"están sus números. Las formas son lo que devuelve cada otro tipo de "
+"boceto, y lo que es un boceto. Un script que tiene un archivo -- una "
+"herramienta que escribe SVG o DXF -- lo lee él mismo, con lo que ya tiene"
+" el sandbox:"
 
 #: ../../source/plugins/sketch_types.rst:170
 msgid "``CACHE_VERSION``"
-msgstr ""
+msgstr "``CACHE_VERSION``"
 
 #: ../../source/plugins/sketch_types.rst:172
 msgid ""
@@ -241,10 +331,17 @@ msgid ""
 "it builds. A sketch type a repository plugin serves is keyed on the "
 "plugin's version instead."
 msgstr ""
+"Un boceto construido por un tipo de boceto se guarda en caché como "
+"cualquier otro, con clave en la versión que informa el script además de "
+"en la configuración propia del boceto -- un ``CACHE_VERSION = <int>`` a "
+"nivel de módulo, leído **sin ejecutar el script**. Súbalo siempre que un "
+"cambio en el script cambie los bocetos que construye. Un tipo de boceto "
+"que sirve un plugin de repositorio tiene en cambio como clave la versión "
+"del plugin."
 
 #: ../../source/plugins/sketch_types.rst:180
 msgid "An example"
-msgstr ""
+msgstr "Un ejemplo"
 
 #: ../../source/plugins/sketch_types.rst:182
 msgid ""
@@ -252,14 +349,19 @@ msgid ""
 "sketches built with it, each setting the type's parameters to its own "
 "values:"
 msgstr ""
+"``examples/produce_sketch_wrapper`` declara un tipo de boceto y dos "
+"bocetos construidos con él, cada uno fijando los parámetros del tipo a "
+"sus propios valores:"
 
 #: ../../source/plugins/sketch_types.rst:200
 msgid ""
 "``plate.py`` hands back a face with holes and an open wire made of a line"
 " and an arc:"
 msgstr ""
+"``plate.py`` devuelve una cara con agujeros y un wire abierto hecho de "
+"una línea y un arco:"
 
 #: ../../source/plugins/sketch_types.rst:227
 msgid "From that directory:"
-msgstr ""
+msgstr "Desde ese directorio:"
 

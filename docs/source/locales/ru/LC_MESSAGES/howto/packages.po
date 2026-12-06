@@ -22,7 +22,7 @@ msgstr ""
 
 #: ../../source/howto/packages.rst:3
 msgid "Use what others have made"
-msgstr ""
+msgstr "Используйте то, что создали другие"
 
 #: ../../source/howto/packages.rst:5
 msgid ""
@@ -31,14 +31,18 @@ msgid ""
 "not even on the public repository: a package sees only what its "
 "``partcad.yaml`` declares."
 msgstr ""
+"Пакет может использовать объекты любого пакета, от которого он зависит, "
+"по имени, как ``//<dependency>/<path>:<object>``. В PartCAD нет "
+"встроенных зависимостей, даже от публичного репозитория: пакет видит "
+"только то, что объявляет его ``partcad.yaml``."
 
 #: ../../source/howto/packages.rst:13
 msgid "Use another package"
-msgstr ""
+msgstr "Используйте другой пакет"
 
 #: ../../source/howto/packages.rst:15 ../../source/howto/packages.rst:49
 msgid "In the IDE"
-msgstr ""
+msgstr "В IDE"
 
 #: ../../source/howto/packages.rst:16
 msgid ""
@@ -49,10 +53,17 @@ msgid ""
 " the pin of one that tracks a branch, and **Remove** takes one out. The "
 "Explorer lists a dependency's objects under it once it is declared."
 msgstr ""
+"Покажите сам пакет и откройте **Operations** > **Dependencies**: то, что "
+"объявляет пакет, каждое с веткой, которую оно отслеживает, и коммитом, к "
+"которому оно закреплено, и пакеты, которые его объекты используют без "
+"объявления, каждый с **Declare…**. **Add dependency…** добавляет "
+"зависимость; **Update** сдвигает закрепление той, что отслеживает ветку, "
+"а **Remove** убирает её. Explorer перечисляет объекты зависимости под "
+"ней, как только она объявлена."
 
 #: ../../source/howto/packages.rst:21 ../../source/howto/packages.rst:54
 msgid "On the command line"
-msgstr ""
+msgstr "В командной строке"
 
 #: ../../source/howto/packages.rst:31
 msgid ""
@@ -63,20 +74,30 @@ msgid ""
 "package sees without one, comment it out (prepend ``#``) and run ``pc "
 "list packages`` again."
 msgstr ""
+"Зависимость ``git`` закрепляется за коммитом, на котором находится её "
+"ветка в момент добавления, и остаётся там -- загрузка пакета никогда её "
+"не сдвигает, -- пока это не сделает ``pc ops deps update``. Почему так, "
+"см. в :ref:`pinning-dependencies`, а о каждом виде зависимости -- в "
+":doc:`/config_package`. Чтобы увидеть, что видит пакет без неё, "
+"закомментируйте её (добавьте ``#`` в начало) и снова выполните ``pc list "
+"packages``."
 
 #: ../../source/howto/packages.rst:36 ../../source/howto/packages.rst:64
 msgid "With an agent"
-msgstr ""
+msgstr "С агентом"
 
 #: ../../source/howto/packages.rst:37
 msgid ""
 "``/pc:ops-deps-add`` adds the dependency, pins it, fetches it, and checks"
 " that the objects you meant to use resolve through it."
 msgstr ""
+"``/pc:ops-deps-add`` добавляет зависимость, закрепляет её, загружает и "
+"проверяет, что объекты, которые вы собирались использовать, через неё "
+"разрешаются."
 
 #: ../../source/howto/packages.rst:44
 msgid "Find an object to reuse"
-msgstr ""
+msgstr "Найдите объект для повторного использования"
 
 #: ../../source/howto/packages.rst:46
 msgid ""
@@ -84,6 +105,9 @@ msgid ""
 "public repository holds thousands, and a part from it comes with its "
 "interfaces, its materials and its supplier."
 msgstr ""
+"Прежде чем моделировать крепёж, двигатель или профиль, поищите готовый: "
+"публичный репозиторий содержит тысячи, а деталь из него приходит со "
+"своими интерфейсами, материалами и поставщиком."
 
 #: ../../source/howto/packages.rst:50
 msgid ""
@@ -92,10 +116,17 @@ msgid ""
 "click ``fastener/hexhead-din931``: the Inspector shows its parameters, "
 "and **Update** redraws it with the values you type."
 msgstr ""
+"Просмотрите пакеты в Explorer и щёлкните деталь, чтобы увидеть её в "
+"Digital Thread. Например, откройте ``//pub/std/metric/cqwarehouse`` и "
+"щёлкните ``fastener/hexhead-din931``: Inspector покажет её параметры, а "
+"**Update** перерисует её с введёнными вами значениями."
 
 #: ../../source/howto/packages.rst:65
 msgid ""
 "``/pc:des-search`` searches the packages you depend on, renders what it "
 "finds so that it can be looked at, and says which one fits and why."
 msgstr ""
+"``/pc:des-search`` ищет в пакетах, от которых вы зависите, отображает "
+"найденное, чтобы на него можно было посмотреть, и говорит, какой вариант "
+"подходит и почему."
 

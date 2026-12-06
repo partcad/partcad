@@ -38,7 +38,6 @@ msgstr ""
 "插件提供了一组技能，可以生成零件、装配体和 2D 草图，描述和搜索某个包中已有的内容，并替你安装下文介绍的命令行工具。"
 
 #: ../../source/installation.rst:20
-#, fuzzy
 msgid ""
 "Then ``/pc:sys-setup`` puts ``pc`` on this machine -- and, when it is run"
 " from a Visual Studio Code or VSCodium terminal, :ref:`the extension "
@@ -49,9 +48,9 @@ msgid ""
 ":doc:`/cli`, so nothing they produce depends on the agent that produced "
 "it."
 msgstr ""
-"随后，``/pc:setup`` 会把 ``pc`` 装到本机上 -- 如果它是在 Visual Studio Code 或 VSCodium "
-"的终端中运行的，还会把 :ref:`扩展 <vscode-extension>` 装进该编辑器 -- ``/pc:init`` 会新建一个包，而 "
-"``/pc:gen a mounting bracket with four M4 holes`` 则会编写 CAD "
+"随后，``/pc:sys-setup`` 会把 ``pc`` 装到本机上——如果它是在 Visual Studio Code 或 VSCodium"
+" 的终端中运行的，还会把 :ref:`扩展 <vscode-extension>` 装进该编辑器——``/pc:sys-init`` "
+"会新建一个包，而 ``/pc:des-gen a mounting bracket with four M4 holes`` 则会编写 CAD "
 "脚本、渲染出结果的四个视图，并对照所要求的内容逐一检查。这些技能运行的就是 :doc:`/cli` "
 "中所记载的那些命令，因此它们产出的任何东西都不取决于是哪个智能体产出的。"
 
@@ -1373,7 +1372,7 @@ msgstr "在未安装它的情况下启用 ``cacheS3`` 会报错，并指明需�
 
 #: ../../source/installation.rst:684
 msgid "Docker"
-msgstr ""
+msgstr "Docker"
 
 #: ../../source/installation.rst:686
 msgid ""
@@ -1386,6 +1385,10 @@ msgid ""
 "editor and the 3D view of the :ref:`PartCAD IDE <partcad-ide>` or the "
 ":ref:`extension <vscode-extension>`."
 msgstr ""
+"PartCAD 也是一个镜像，``ghcr.io/partcad/partcad``：其中有 ``pc`` 命令行、MCP 服务器和守护进程，以及"
+" conda 和 OpenSCAD，适用于你宁愿运行容器也不想安装任何东西的机器。它尤其适合两件事——AI 智能体的 MCP 服务器，其 CAD "
+"脚本此时运行在容器内而不是你的机器上，以及 CI 作业。它不适合手工设计零件，那需要 :ref:`PartCAD IDE <partcad-"
+"ide>` 或 :ref:`扩展 <vscode-extension>` 的编辑器和 3D 视图。"
 
 #: ../../source/installation.rst:698
 msgid ""
@@ -1395,10 +1398,14 @@ msgid ""
 "is not one of ``pc``'s commands runs as it is, so ``... "
 "ghcr.io/partcad/partcad bash`` is a shell in the image."
 msgstr ""
+"镜像之后的内容就是 ``pc`` 的命令行：``... ghcr.io/partcad/partcad render my_part`` 就是 "
+"``pc render my_part``，而 ``... ghcr.io/partcad/partcad --help`` "
+"会列出各个命令。凡不是 ``pc`` 命令的内容都会原样运行，所以 ``... ghcr.io/partcad/partcad bash`` "
+"就是镜像中的一个 shell。"
 
 #: ../../source/installation.rst:703
 msgid "Your files, and PartCAD's"
-msgstr ""
+msgstr "你的文件，以及 PartCAD 的文件"
 
 #: ../../source/installation.rst:705
 msgid ""
@@ -1411,6 +1418,11 @@ msgid ""
 "as the user who owns that package. ``-e PC_UID=<uid> -e PC_GID=<gid>`` "
 "says otherwise, and ``--user`` is honoured."
 msgstr ""
+"``-v \"$PWD:$PWD\" -w \"$PWD\"`` 把你所在的目录挂载到容器内的同一路径，并在那里工作。路径相同是有意为之：这样 "
+"PartCAD 打印的每一条路径——在它的日志中、在 MCP 工具的结果中、在它写出的文件中——同时也是你机器上的路径。PartCAD "
+"以拥有该目录的用户身份运行，所以它在那里写出的内容归你所有——或者，如果在工作目录之外给出了 ``-p "
+"<directory>``，则以拥有该包的用户身份运行。``-e PC_UID=<uid> -e PC_GID=<gid>`` "
+"可以另行指定，``--user`` 也会被采纳。"
 
 #: ../../source/installation.rst:711
 msgid ""
@@ -1419,17 +1431,20 @@ msgid ""
 "volume. Without it every run builds a CAD sandbox from nothing, which "
 "takes minutes. ``docker volume rm partcad-home`` starts over."
 msgstr ""
+"``-v partcad-home:/home/pc/.partcad`` 把 PartCAD 在两次运行之间保留的内容——它的沙箱、它的 "
+"conda 包缓存、它的各种缓存——保存在一个具名卷中。没有它，每次运行都要从零构建一个 CAD 沙箱，需要好几分钟。``docker "
+"volume rm partcad-home`` 可以重新开始。"
 
 #: ../../source/installation.rst:715
 msgid ""
 "CAD scripts run in a conda sandbox inside the container, so a package "
 "asking for a particular Python version gets that version, as it does on a"
 " machine with conda."
-msgstr ""
+msgstr "CAD 脚本在容器内的 conda 沙箱中运行，所以要求特定 Python 版本的包会得到那个版本，就像在装有 conda 的机器上一样。"
 
 #: ../../source/installation.rst:719
 msgid "With the host's Docker"
-msgstr ""
+msgstr "使用宿主机的 Docker"
 
 #: ../../source/installation.rst:721
 msgid ""
@@ -1438,6 +1453,8 @@ msgid ""
 "``container:``, and a package that names a ``dockerImage``. Give it the "
 "host's Docker and they work:"
 msgstr ""
+"像这样挂载时，容器无法自行启动容器，而有三样东西需要这样做：KiCad PCB、声明了 ``container:`` 的插件，以及指名了 "
+"``dockerImage`` 的包。把宿主机的 Docker 交给它，它们就能工作："
 
 #: ../../source/installation.rst:732
 msgid ""
@@ -1447,6 +1464,9 @@ msgid ""
 " the socket, joins the group that may use it, and sets "
 "``useDockerRemote`` (see :ref:`python-sandbox`)."
 msgstr ""
+"此时 PartCAD 会在宿主机的 Docker 上，在这个容器旁边的容器中运行它的沙箱、KiCad "
+"和插件，并把它们需要的文件发送给它们，而不是挂载。无需再配置其他任何东西：镜像会找到套接字，加入可以使用它的组，并设置 "
+"``useDockerRemote`` （参见 :ref:`python-sandbox` ）。"
 
 #: ../../source/installation.rst:738
 msgid ""
@@ -1456,24 +1476,30 @@ msgid ""
 "scripts otherwise run inside the container and can reach nothing but your"
 " workspace and the volume."
 msgstr ""
+"Docker 套接字意味着对宿主机 Docker 的控制权，这等同于宿主机上的 root。只把它交给你信得过这一点的容器——并且在把它交给 AI "
+"智能体的 MCP 服务器之前要三思，否则后者的脚本运行在容器内，除了你的工作区和那个卷之外什么都碰不到。"
 
 #: ../../source/installation.rst:742
 msgid ""
 "Where the socket is somewhere else, mount it at ``/var/run/docker.sock`` "
 "all the same:"
-msgstr ""
+msgstr "如果套接字在别处，也要把它挂载到 ``/var/run/docker.sock``："
 
 #: ../../source/installation.rst:744
 msgid ""
 "**Docker Desktop** on macOS and Windows: as above. From PowerShell or "
 "``cmd``, write the source as ``//var/run/docker.sock``."
 msgstr ""
+"macOS 和 Windows 上的 **Docker Desktop**：如上所述。在 PowerShell 或 ``cmd`` 中，把源写作 "
+"``//var/run/docker.sock``。"
 
 #: ../../source/installation.rst:746
 msgid ""
 "**Rootless Docker**: ``-v "
 "\"$XDG_RUNTIME_DIR/docker.sock:/var/run/docker.sock\"``."
 msgstr ""
+"**无根 Docker**：``-v "
+"\"$XDG_RUNTIME_DIR/docker.sock:/var/run/docker.sock\"``。"
 
 #: ../../source/installation.rst:747
 msgid ""
@@ -1481,16 +1507,19 @@ msgid ""
 "\"$XDG_RUNTIME_DIR/podman/podman.sock:/var/run/docker.sock\"``, after "
 "``systemctl --user start podman.socket``."
 msgstr ""
+"**Podman**：``-v "
+"\"$XDG_RUNTIME_DIR/podman/podman.sock:/var/run/docker.sock\"``，在 "
+"``systemctl --user start podman.socket`` 之后。"
 
 #: ../../source/installation.rst:750
 msgid ""
 "``pc healthcheck --filters docker`` in the container says whether it has "
 "a Docker to use, and what to add if not."
-msgstr ""
+msgstr "在容器中运行 ``pc healthcheck --filters docker`` 会说明它有没有可用的 Docker，以及没有的话要添加什么。"
 
 #: ../../source/installation.rst:753
 msgid "As an MCP server"
-msgstr ""
+msgstr "作为 MCP 服务器"
 
 #: ../../source/installation.rst:755
 msgid ""
@@ -1499,6 +1528,9 @@ msgid ""
 "``docker run -i`` where it would have started ``pc``. Cursor and Visual "
 "Studio Code fill the workspace in themselves:"
 msgstr ""
+"``pc mcp`` 在镜像中和在其他任何地方一样，在标准输入输出上提供 Model Context Protocol（参见 "
+":doc:`/ai_agents/mcp` ），所以客户端在本来会启动 ``pc`` 的地方启动 ``docker run -i``。Cursor"
+" 和 Visual Studio Code 会自行填入工作区："
 
 #: ../../source/installation.rst:772
 msgid ""
@@ -1506,13 +1538,15 @@ msgid ""
 "rather than ``mcpServers``.) In Claude Code, from the package's "
 "directory, which the shell then writes into the configuration:"
 msgstr ""
+"（Visual Studio Code 的 ``.vscode/mcp.json`` 把这个对象称为 ``servers``，而不是 "
+"``mcpServers``。）在 Claude Code 中，从包的目录运行，这样 shell 就会把它写入配置："
 
 #: ../../source/installation.rst:780
 #, python-brace-format
 msgid ""
 "Claude Desktop starts servers from no particular directory, so write the "
 "package's absolute path in place of ``${workspaceFolder}``."
-msgstr ""
+msgstr "Claude Desktop 不是从任何特定目录启动服务器的，所以请写入包的绝对路径来取代 ``${workspaceFolder}``。"
 
 #: ../../source/installation.rst:783
 #, python-brace-format
@@ -1534,6 +1568,15 @@ msgid ""
 " rather than writing an entry that cannot start; add the server by hand "
 "with the project's absolute path in place of ``${workspaceFolder}``."
 msgstr ""
+"在镜像中运行的 ``pc init`` 会把这样的条目写入它所设置的文件夹的 ``.mcp.json`` 和 "
+"``.cursor/mcp.json`` 中，因为容器之外没有可供命名的 ``pc``；``pc init --mcp-via docker`` "
+"在任何地方都做同样的事，``--mcp-via pc`` 则相反。它会挂载整个文件夹，其中包含修订工具所读取的仓库，并在其中指名 PartCAD "
+"的根。Cursor 的 ``${workspaceFolder}`` 无论 Cursor 在哪里启动，都是那个文件夹；``.mcp.json`` "
+"没有对应的变量，所以它的条目挂载的是 ``${PWD}``，即启动 Claude Code 的那个目录——请在那个文件夹中启动 Claude "
+"Code，如果是在别处启动的，服务器会这样告诉你。这些都不会传递 Docker 套接字：请自行把它加入参数，并清楚它会放出什么权限。``pc "
+"init`` 所配置的其他智能体（Codex、Gemini CLI、Zed、Kiro、Devin "
+"Desktop、OpenCode）在其配置中无法指名项目目录，而 Docker 需要挂载它，所以对这些智能体，``pc init`` "
+"会这样说明，而不是写入一个无法启动的条目；请手工添加服务器，并用项目的绝对路径取代 ``${workspaceFolder}``。"
 
 #: ../../source/installation.rst:795
 msgid ""
@@ -1542,18 +1585,20 @@ msgid ""
 "Running any ``render`` once, with the same volume, gets that out of the "
 "way."
 msgstr ""
+"第一次构建某样东西的工具调用也会构建沙箱，在新卷上这需要好几分钟，可能比你的客户端等待的时间还长。用同一个卷运行一次任何 "
+"``render``，就能把这件事先解决掉。"
 
 #: ../../source/installation.rst:799
 msgid "In CI"
-msgstr ""
+msgstr "在 CI 中"
 
 #: ../../source/installation.rst:801
 msgid "In GitHub Actions, run the job in the image:"
-msgstr ""
+msgstr "在 GitHub Actions 中，让作业在镜像中运行："
 
 #: ../../source/installation.rst:813
 msgid "In GitLab CI:"
-msgstr ""
+msgstr "在 GitLab CI 中："
 
 #: ../../source/installation.rst:822
 msgid ""
@@ -1565,10 +1610,14 @@ msgid ""
 "with ``DOCKER_HOST`` pointed at it -- PartCAD sends containers their "
 "files either way."
 msgstr ""
+"两者都以 root 身份、在镜像中运行其步骤，并且不使用它的入口点，这对于一次性的 CI 容器正是你想要的。在作业之间缓存 "
+"``/home/pc/.partcad`` 以保留沙箱。KiCad 和容器化的插件在这里同样需要 Docker "
+"守护进程：把套接字交给作业的运行器能提供一个，带有指向它的 ``DOCKER_HOST`` 的 ``docker:dind`` "
+"服务也能——无论哪种方式，PartCAD 都会把文件发送给容器。"
 
 #: ../../source/installation.rst:828
 msgid "Versions and upgrading"
-msgstr ""
+msgstr "版本与升级"
 
 #: ../../source/installation.rst:830
 msgid ""
@@ -1577,6 +1626,9 @@ msgid ""
 "``<major>.<minor>``, the newest release of that series; and ``latest``. "
 "Upgrading is pulling:"
 msgstr ""
+"每个版本都会为 ``linux/amd64`` 和 ``linux/arm64`` "
+"以三个标签发布：``<version>``，永远不变，是用于固定的那个；``<major>.<minor>``，该系列的最新版本；以及 "
+"``latest``。升级就是拉取："
 
 #: ../../source/installation.rst:838
 msgid ""
@@ -1584,11 +1636,12 @@ msgid ""
 " change that one container and the next ``docker run`` would start the "
 "old PartCAD again."
 msgstr ""
+"容器内的 ``pc upgrade`` 会拒绝并说明原因，因为它只会改变那一个容器，而下一次 ``docker run`` 又会启动旧的 "
+"PartCAD。"
 
 #: ../../source/installation.rst:842
-#, fuzzy
 msgid "What it does not do"
-msgstr "里面有什么"
+msgstr "它不做什么"
 
 #: ../../source/installation.rst:844
 msgid ""
@@ -1598,6 +1651,9 @@ msgid ""
 "<partcad-ide>`, the :ref:`extension <vscode-extension>`, or the "
 ":ref:`command line tools <standalone-cli>` for those."
 msgstr ""
+"容器中没有编辑器，也没有 3D 视图。``pc ide view`` 在运行它的机器上的 IDE 或扩展中显示零件，``pc ide open``"
+" 在那里打开 CAD 应用程序；这些请使用 :ref:`PartCAD IDE <partcad-ide>`、:ref:`扩展 <vscode-"
+"extension>` 或 :ref:`命令行工具 <standalone-cli>` 。"
 
 #: ../../source/installation.rst:853
 msgid "Visual Studio Code extension"
@@ -1610,14 +1666,13 @@ msgid ""
 msgstr "适用于你已经拥有的编辑器。如果你想一次下载就同时获得扩展、工具和编辑器，请参见 :ref:`PartCAD IDE <partcad-ide>` 。"
 
 #: ../../source/installation.rst:858
-#, fuzzy
 msgid ""
 "Running ``/pc:sys-setup`` from a terminal inside Visual Studio Code or "
 "VSCodium installs this extension along with the command line tools. The "
 "rest of this section is how to do it by hand."
 msgstr ""
-"在 Visual Studio Code 或 VSCodium 内部的终端中运行 "
-"``/pc:setup``，会把该扩展连同命令行工具一起装好。本节余下的内容讲的是如何手动完成这件事。"
+"在 Visual Studio Code 或 VSCodium 内部的终端中运行 ``/pc:sys-"
+"setup``，会把该扩展连同命令行工具一起装好。本节余下的内容讲的是如何手动完成这件事。"
 
 #: ../../source/installation.rst:861
 msgid ""

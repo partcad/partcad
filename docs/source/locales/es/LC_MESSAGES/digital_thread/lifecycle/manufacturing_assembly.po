@@ -106,7 +106,6 @@ msgid "How the steps are decided"
 msgstr "Cómo se deciden los pasos"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:52
-#, fuzzy
 msgid ""
 "See :ref:`how an assembly is manufactured <assembly-manufacturing>` and "
 ":doc:`/assy` for what each ``connect:`` says about the joining -- the "
@@ -116,10 +115,10 @@ msgid ""
 msgstr ""
 "Véanse :ref:`cómo se fabrica un ensamblaje <assembly-manufacturing>` y "
 ":doc:`/assy` para saber qué dice cada ``connect:`` sobre la unión -- el "
-"emparejamiento, el ``how:``, el par y la rosca -- y "
-":doc:`/digital_thread/lifecycle/testing` para la comprobación "
-"``connect``, que es la que informa de un paso sobre el que la declaración"
-" no dice nada."
+"acoplamiento, el ``how:``, el par de apriete y la rosca -- y "
+":doc:`/digital_thread/lifecycle/qualification_tests` para la comprobación"
+" ``connect``, que es la que informa de un paso sobre el que la "
+"declaración no dice nada."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:59
 msgid "Agent skills"
@@ -127,7 +126,7 @@ msgstr "Skills de agente"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:61
 msgid "``/pc:mfg-assy-instructions``"
-msgstr ""
+msgstr "``/pc:mfg-assy-instructions``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:62
 msgid ""
@@ -135,11 +134,13 @@ msgid ""
 "and the Build vs Buy choices, and fixes the assembly where a step cannot "
 "be followed."
 msgstr ""
+"Escribe las instrucciones, lee cada página contra la lista de materiales "
+"y las elecciones de Build vs Buy, y corrige el ensamblaje donde no se "
+"puede seguir un paso."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:66
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:67
 msgid ""

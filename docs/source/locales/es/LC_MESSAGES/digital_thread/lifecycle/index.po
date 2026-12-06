@@ -116,22 +116,20 @@ msgid "``manufacturing:``, ``vendor:``/``sku:``, materials, instructions"
 msgstr "``manufacturing:``, ``vendor:``/``sku:``, materiales, instrucciones"
 
 #: ../../source/digital_thread/lifecycle/index.rst:50
-#, fuzzy
 msgid ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
-msgstr ":doc:`Validation </digital_thread/lifecycle/validation>`"
+msgstr ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
 
 #: ../../source/digital_thread/lifecycle/index.rst:51
 msgid "Is it what it claims to be, and does it do what it is supposed to?"
 msgstr "¿Es lo que afirma ser, y hace lo que se supone que debe hacer?"
 
 #: ../../source/digital_thread/lifecycle/index.rst:52
-#, fuzzy
 msgid ""
 "every claim above, checked by ``pc qual test``, ``pc qual test "
 "--simulation`` and ``qual: sim:``"
 msgstr ""
-"todas las afirmaciones anteriores, comprobadas por ``pc test``, ``pc "
-"sim`` y ``simulate:``"
+"todas las afirmaciones anteriores, comprobadas por ``pc qual test``, ``pc"
+" qual test --simulation`` y ``qual: sim:``"
 
 #: ../../source/digital_thread/lifecycle/index.rst:53
 msgid ":doc:`Operations </digital_thread/lifecycle/operations>`"
@@ -140,10 +138,14 @@ msgstr ":doc:`Operations </digital_thread/lifecycle/operations>`"
 #: ../../source/digital_thread/lifecycle/index.rst:54
 msgid "What has become of it since: how did it get here, and what depends on it?"
 msgstr ""
+"Qué ha sido de él desde entonces: cómo llegó hasta aquí, y qué depende de"
+" él?"
 
 #: ../../source/digital_thread/lifecycle/index.rst:55
 msgid "its package's git history, and the references the loaded packages make"
 msgstr ""
+"el historial git de su paquete, y las referencias que hacen los paquetes "
+"cargados"
 
 #: ../../source/digital_thread/lifecycle/index.rst:57
 msgid ""
@@ -174,7 +176,6 @@ msgstr ""
 "abajo dice cuáles son para esa fase:"
 
 #: ../../source/digital_thread/lifecycle/index.rst:70
-#, fuzzy
 msgid ""
 "**The Digital Thread panel.** The panel of the :ref:`PartCAD IDE "
 "<partcad-ide>` and of the :ref:`Visual Studio Code extension <vscode-"
@@ -194,16 +195,18 @@ msgstr ""
 "**El panel Digital Thread.** El panel del :ref:`IDE de PartCAD <partcad-"
 "ide>` y de la :ref:`extensión de Visual Studio Code <vscode-extension>` "
 "es esta lista de fases, como una tira de pestañas sobre el objeto que "
-"esté seleccionado. Cinco de ellas están siempre presentes -- **Design**, "
-"**Analysis**, **Manufacturing**, **Validation** y **Operations** -- y "
-"**Requirements** aparece delante de ellas para un objeto que declare "
-"alguno. La mayoría de esas cinco abre debajo una **segunda tira** propia,"
-" y cada pestaña de esta tiene un capítulo aquí, bajo la fase a la que "
+"esté seleccionado. Cinco de ellas están siempre -- **Design**, "
+"**Analysis**, **Manufacturing**, **Qualification** y **Operations** -- y "
+"**Requirements** aparece delante de ellas para un objeto que declara "
+"alguno. La mayoría de las cinco abren una **segunda tira** propia debajo,"
+" y cada pestaña de ella tiene un capítulo aquí, bajo la fase a la que "
 "pertenece: el objeto de tres maneras bajo Design, los cuatro análisis "
-"bajo Analysis, los cinco pasos que van de una decisión a un manual de "
-"instrucciones bajo Manufacturing, y las dos formas de comprobar bajo "
-"Validation. **Operations** se muestra deshabilitada, porque todavía no "
-"hay nada en ella."
+"bajo Analysis, los cinco pasos desde una decisión hasta un manual de "
+"instrucciones bajo Manufacturing, una pestaña por subtipo de prueba de "
+"qualification bajo Qualification, y las revisiones del objeto y lo que lo"
+" usa bajo Operations. Menos de ellas se aplican a una interfaz, un boceto"
+" y un paquete, que lista el capítulo :doc:`Operations "
+"</digital_thread/lifecycle/operations>`."
 
 #: ../../source/digital_thread/lifecycle/index.rst:84
 msgid ""

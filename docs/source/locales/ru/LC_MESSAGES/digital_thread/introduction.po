@@ -98,9 +98,8 @@ msgid "``requirements:`` -- features, ports, interfaces, physical properties"
 msgstr "``requirements:`` -- функции, порты, интерфейсы, физические свойства"
 
 #: ../../source/digital_thread/introduction.rst:38
-#, fuzzy
 msgid "``pc qual test``, ``/pc:qual-test``"
-msgstr "``pc test``, ``/pc:validate``"
+msgstr "``pc qual test``, ``/pc:qual-test``"
 
 #: ../../source/digital_thread/introduction.rst:39
 msgid "**Requirements**"
@@ -131,18 +130,16 @@ msgid ":doc:`Analysis </digital_thread/lifecycle/analysis>`"
 msgstr ":doc:`Analysis </digital_thread/lifecycle/analysis>`"
 
 #: ../../source/digital_thread/introduction.rst:46
-#, fuzzy
 msgid ""
 "``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
 "``qual: sim:``"
 msgstr ""
 "``physics:``, материалы, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
-"``simulate:``"
+"``qual: sim:``"
 
 #: ../../source/digital_thread/introduction.rst:48
-#, fuzzy
 msgid "``pc info``, ``pc cae``, ``pc qual test --simulation``"
-msgstr "``pc info``, ``pc cae``, ``pc sim``"
+msgstr "``pc info``, ``pc cae``, ``pc qual test --simulation``"
 
 #: ../../source/digital_thread/introduction.rst:49
 msgid "**Analysis**"
@@ -169,23 +166,20 @@ msgid "**Manufacturing**"
 msgstr "**Manufacturing**"
 
 #: ../../source/digital_thread/introduction.rst:55
-#, fuzzy
 msgid ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
-msgstr ":doc:`Validation </digital_thread/lifecycle/validation>`"
+msgstr ":doc:`Квалификация </digital_thread/lifecycle/qualification>`"
 
 #: ../../source/digital_thread/introduction.rst:56
 msgid "the claims all of the above make, checked"
 msgstr "заявления, которые делает всё вышеперечисленное, проверенные"
 
 #: ../../source/digital_thread/introduction.rst:57
-#, fuzzy
 msgid "``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test``"
-msgstr "``pc test``, ``pc sim``, ``/pc:validate``"
+msgstr "``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test``"
 
 #: ../../source/digital_thread/introduction.rst:58
-#, fuzzy
 msgid "**Qualification**"
-msgstr "**Validation**"
+msgstr "**Квалификация**"
 
 #: ../../source/digital_thread/introduction.rst:60
 msgid ""
@@ -253,7 +247,6 @@ msgid "Every claim can be checked"
 msgstr "Каждое заявление можно проверить"
 
 #: ../../source/digital_thread/introduction.rst:88
-#, fuzzy
 msgid ""
 "A declaration states claims: this part is made by laser cutting, this "
 "assembly's parts do not overlap, this mass is under 50 grams, this robot "
@@ -265,11 +258,11 @@ msgid ""
 msgstr ""
 "Объявление формулирует заявления: эта деталь изготавливается лазерной "
 "резкой, детали этой сборки не перекрываются, эта масса меньше 50 граммов,"
-" этот робот не опрокидывается. ``pc test`` проверяет каждое заявление, "
-"которое можно измерить, ``pc sim`` -- каждое заявление о поведении, "
-"которое может показать симуляция, а навык агента ``/pc:validate`` судит "
-"об остальном по тем доказательствам, которые он собирает и называет. См. "
-":doc:`/digital_thread/lifecycle/validation`."
+" этот робот не опрокидывается. ``pc qual test`` проверяет каждое "
+"заявление, которое можно измерить, ``pc qual test --simulation`` -- "
+"каждое заявление о поведении, которое может показать симуляция, а навык "
+"агента ``/pc:qual-test`` судит об остальном по доказательствам, которые "
+"собирает и называет. См. :doc:`/digital_thread/lifecycle/qualification`."
 
 #: ../../source/digital_thread/introduction.rst:95
 msgid "Packages build on packages"

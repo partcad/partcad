@@ -42,35 +42,34 @@ msgid "From an idea to a part"
 msgstr "De una idea a una pieza"
 
 #: ../../source/digital_thread/workflows.rst:15
-#, fuzzy
 msgid ""
 "Describe the part to an agent: ``/pc:des-part-gen`` (or ``/pc:des-assy-"
 "gen``) writes the ``requirements:`` down from the description first, in "
 "its own terms, and only then models it (see :ref:`claude-plugin`)."
 msgstr ""
-"Describa la pieza a un agente: ``/pc:gen-part`` (o ``/pc:gen-assembly``) "
-"escribe primero los ``requirements:`` a partir de la descripción, en sus "
-"propios términos, y solo después la modela (véase :ref:`claude-plugin`)."
+"Describa la pieza a un agente: ``/pc:des-part-gen`` (o ``/pc:des-assy-"
+"gen``) escribe primero los ``requirements:`` a partir de la descripción, "
+"en sus propios términos, y solo después la modela (véase :ref:`claude-"
+"plugin`)."
 
 #: ../../source/digital_thread/workflows.rst:18
-#, fuzzy
 msgid ""
 "``pc qual test`` proves it builds, can be made, and has the ports, "
 "interfaces and physical properties it is required to have."
 msgstr ""
-"``pc test`` demuestra que se construye, que se puede fabricar y que tiene"
-" los puertos, las interfaces y las propiedades físicas que se le exigen."
+"``pc qual test`` demuestra que se construye, que se puede fabricar y que "
+"tiene los puertos, las interfaces y las propiedades físicas que se exige "
+"que tenga."
 
 #: ../../source/digital_thread/workflows.rst:20
-#, fuzzy
 msgid ""
 "``/pc:qual-test`` runs everything, looks at the part from every angle "
 "that matters, and gives each requirement a verdict -- met, not met, or "
 "\"cannot tell\", with the evidence named."
 msgstr ""
-"``/pc:validate`` lo ejecuta todo, mira la pieza desde todos los ángulos "
+"``/pc:qual-test`` lo ejecuta todo, mira la pieza desde todos los ángulos "
 "que importan y da a cada requisito un veredicto -- cumplido, no cumplido "
-"o \"no se puede determinar\", con la evidencia nombrada."
+"o \"no se puede saber\", con la evidencia nombrada."
 
 #: ../../source/digital_thread/workflows.rst:25
 msgid "Changing a design without breaking it"
@@ -85,29 +84,28 @@ msgstr ""
 "objeto en cuanto se guarda."
 
 #: ../../source/digital_thread/workflows.rst:29
-#, fuzzy
 msgid ""
 "Open **Qualification**: every test runs again, through the cache, so what"
 " did not change is not asked again. A failure says what it found; a "
 "topology one -- an interference, a face nobody toleranced -- shows where "
 "it is, on the object."
 msgstr ""
-"Abra **Validation**: todas las comprobaciones se vuelven a ejecutar, a "
-"través de la caché, así que lo que no cambió no se vuelve a preguntar. Un"
-" fallo dice qué encontró; una interferencia deja un ensamblaje de las dos"
-" piezas y lo que comparten para poder mirarlo."
+"Abra **Qualification**: todas las comprobaciones se vuelven a ejecutar, a"
+" través de la caché, de modo que lo que no cambió no se vuelve a "
+"preguntar. Un fallo dice lo que encontró; uno de topología -- una "
+"interferencia, una cara a la que nadie puso tolerancia -- muestra dónde "
+"está, sobre el objeto."
 
 #: ../../source/digital_thread/workflows.rst:32
-#, fuzzy
 msgid ""
 "``pc qual test`` and ``pc qual test --simulation`` in CI hold every "
 "change to the same checks, and rendered pictures checked in beside the "
 "package make a change in how anything looks a diff somebody reviews."
 msgstr ""
-"``pc test`` y ``pc sim`` en CI someten cada cambio a las mismas "
-"comprobaciones, y las imágenes renderizadas registradas junto al paquete "
-"convierten un cambio en el aspecto de cualquier cosa en un diff que "
-"alguien revisa."
+"``pc qual test`` y ``pc qual test --simulation`` en CI someten cada "
+"cambio a las mismas comprobaciones, y las imágenes renderizadas guardadas"
+" junto al paquete hacen que un cambio en el aspecto de cualquier cosa sea"
+" una diferencia que alguien revisa."
 
 #: ../../source/digital_thread/workflows.rst:37
 msgid "From a design to an order"
@@ -144,16 +142,15 @@ msgid "Reviewing somebody else's product"
 msgstr "Revisar el producto de otra persona"
 
 #: ../../source/digital_thread/workflows.rst:50
-#, fuzzy
 msgid ""
 "``pc qual test -P <package>...`` checks every object of a package and "
 "everything below it. In the Digital Thread, each object shows its "
 "requirements, its design, its analyses, how it is made, and its checks "
 "with what each one found -- the whole thread of one object on one screen."
 msgstr ""
-"``pc test -P <package>...`` comprueba todos los objetos de un paquete y "
-"todo lo que hay por debajo. En el Digital Thread, cada objeto muestra sus"
-" requisitos, su diseño, sus análisis, cómo se fabrica y sus "
-"comprobaciones con lo que encontró cada una -- todo el thread de un "
-"objeto en una sola pantalla."
+"``pc qual test -P <package>...`` comprueba todos los objetos de un "
+"paquete y todo lo que hay por debajo. En el Digital Thread, cada objeto "
+"muestra sus requisitos, su diseño, sus análisis, cómo se fabrica y sus "
+"comprobaciones con lo que encontró cada una -- todo el hilo de un objeto "
+"en una sola pantalla."
 

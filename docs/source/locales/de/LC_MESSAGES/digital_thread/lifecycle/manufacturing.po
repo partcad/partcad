@@ -85,7 +85,6 @@ msgid "Made"
 msgstr "Hergestellt"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:44
-#, fuzzy
 msgid ""
 "A part that is made says how, in a ``manufacturing:`` section: the method"
 " (``additive``, ``subtractive``, ``forming``, ``sheet_metal``), the stock"
@@ -98,15 +97,18 @@ msgid ""
 " section; the firmware a board is flashed with is its :ref:`software "
 "<software>`."
 msgstr ""
-"Ein Teil, das hergestellt wird, sagt wie, in einem "
-"``manufacturing:``-Abschnitt: das Verfahren (``additive``, "
-"``subtractive``, ``forming``, ``sheet_metal``), das Rohmaterial, aus dem "
-"es besteht (``source:``), die Maschinen, auf denen es geschnitten wird "
-"(``cnc:``, ``laser:``, ``drill:``, ``cut:``), und was ihnen gesagt wird, "
-"und die Toleranz, auf die es gefertigt wird. Siehe :ref:`made-from-"
-"stock`, :ref:`subtractive` und :ref:`sheet-metal`. Woraus es besteht, ist"
-" sein :ref:`Material <materials>`; die Firmware, mit der eine Platine "
-"geflasht wird, ist seine :ref:`Software <software>`."
+"Ein Teil, das hergestellt wird, sagt in einem Abschnitt "
+"``manufacturing:``, wie: das Verfahren (``additive``, ``subtractive``, "
+"``forming``, ``sheet_metal``), den Rohling, aus dem es hergestellt wird "
+"(``source:``) -- oder, bei einem gedruckten Teil, das Design, dessen "
+"Druck es ist --, die Maschinen, auf denen es geschnitten wird (``cnc:``, "
+"``laser:``, ``drill:``, ``cut:``), oder den Prozess, durch den es "
+"gedruckt wird (``fff:``), und was ihnen gesagt wird, sowie die Toleranz, "
+"auf die es hergestellt wird. Siehe :ref:`made-from-stock`, "
+":ref:`additive`, :ref:`subtractive` und :ref:`sheet-metal`. Woraus es "
+"besteht, ist sein :ref:`Material <materials>`, nie sein Abschnitt "
+"manufacturing; die Firmware, mit der eine Platine geflasht wird, ist "
+"seine :ref:`Software <software>`."
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:55
 msgid "Put together"
@@ -264,7 +266,6 @@ msgid "How manufacturing is checked"
 msgstr "Wie die Fertigung geprüft wird"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:114
-#, fuzzy
 msgid ""
 "``pc qual test`` asks of every manufacturable object what ``pc supply`` "
 "would order and what ``pc instructions`` would tell somebody to do: the "
@@ -273,22 +274,21 @@ msgid ""
 "-- plus ``cam``, whether the route a machine is to cut it with can be "
 "produced. See :doc:`/digital_thread/lifecycle/qualification_tests`."
 msgstr ""
-"``pc test`` fragt bei jedem fertigbaren Objekt nach dem, was ``pc "
-"supply`` bestellen würde und was ``pc instructions`` jemandem zu tun "
-"aufgeben würde: die ``manufacturability``-Prüfung und eine für jedes "
-"Verfahren -- additiv, subtraktiv, umformend, Blech und die Laser-, Bohr- "
-"und Schneidmaschinen -- plus ``cam``, ob die Bahn erzeugt werden kann, "
-"mit der eine Maschine es schneiden soll. Siehe "
-":doc:`/digital_thread/lifecycle/testing`."
+"``pc qual test`` fragt von jedem fertigbaren Objekt, was ``pc supply`` "
+"bestellen würde und was ``pc instructions`` jemandem zu tun auftragen "
+"würde: die ``manufacturability``-Prüfung und eine für jedes Verfahren -- "
+"additiv, subtraktiv, Umformen, Blech und die Laser-, Bohr- und "
+"Schneidemaschinen -- sowie ``cam``, ob die Route, auf der eine Maschine "
+"es schneiden soll, erzeugt werden kann. Siehe "
+":doc:`/digital_thread/lifecycle/qualification_tests`."
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:122
 msgid "Agent skills"
 msgstr "Agent-Skills"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:123
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:124
 msgid ""
@@ -301,9 +301,8 @@ msgstr ""
 "bis Ende durchspielt."
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:128
-#, fuzzy
 msgid "``/pc:des-export`` and ``/pc:des-convert``"
-msgstr "``/pc:export`` und ``/pc:convert``"
+msgstr "``/pc:des-export`` und ``/pc:des-convert``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:129
 msgid ""
@@ -314,9 +313,8 @@ msgstr ""
 "Format, das sie verlangt."
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:131
-#, fuzzy
 msgid "``/pc:mfg-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:mfg-add``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:132
 msgid ""
@@ -324,13 +322,15 @@ msgid ""
 "machine's settings -- produces the route, and looks at the result in "
 "section."
 msgstr ""
+"Deklariert, wie ein Teil hergestellt wird -- das Verfahren, woraus, die "
+"Einstellungen der Maschine --, erzeugt die Route und betrachtet das "
+"Ergebnis im Schnitt."
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:135
 msgid "``/pc:mfg-bvb``"
-msgstr ""
+msgstr "``/pc:mfg-bvb``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:136
-#, fuzzy
 msgid ""
 "Works out, line by line, what can be bought and what can be made, and "
 "records the choices you agree to. Choosing what to build and what to buy "
@@ -339,30 +339,35 @@ msgid ""
 "this phase that is nobody else's to guess: the skill recommends, and you "
 "decide."
 msgstr ""
-"Zu wählen, was gebaut und was gekauft wird, ist absichtlich nichts, was "
-"ein Skill tut: es ist eine Entscheidung darüber, wer welche Maschinen "
-"hat, es wird auf dem Rechner dessen gehalten, der sie getroffen hat, und "
-"nicht im Paket, und es ist die eine Eingabe in diese Phase, die niemand "
-"anders zu erraten hat."
+"Ermittelt Zeile für Zeile, was gekauft und was hergestellt werden kann, "
+"und hält die Entscheidungen fest, denen Sie zustimmen. Zu wählen, was "
+"gebaut und was gekauft wird, ist eine Entscheidung darüber, wer welche "
+"Maschinen hat, auf der Maschine dessen aufbewahrt, der sie getroffen hat,"
+" statt im Paket, und es ist die eine Eingabe in diese Phase, die niemand "
+"anderes zu raten hat: Der Skill empfiehlt, und Sie entscheiden."
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:142
-#, fuzzy
 msgid "``/pc:mfg-buy`` and ``/pc:mfg-buy-order``"
-msgstr "``/pc:export`` und ``/pc:convert``"
+msgstr "``/pc:mfg-buy`` und ``/pc:mfg-buy-order``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:143
 msgid ""
 "List what has to be procured and get it quoted; then lay out exactly what"
 " to order from each supplier, for you to place on your word."
 msgstr ""
+"Listen auf, was beschafft werden muss, und lassen es anbieten; legen dann"
+" genau dar, was bei jedem Lieferanten zu bestellen ist, damit Sie es auf "
+"Ihr Wort aufgeben."
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:146
 msgid "``/pc:mfg-assy-instructions``"
-msgstr ""
+msgstr "``/pc:mfg-assy-instructions``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:147
 msgid ""
 "Writes the assembly instructions and checks them against the bill of "
 "materials and the Build vs Buy choices."
 msgstr ""
+"Schreibt die Montageanweisungen und prüft sie gegen die Stückliste und "
+"die Entscheidungen von Build vs Buy."
 

@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/howto/qualification.rst:3
 msgid "Qualification"
-msgstr ""
+msgstr "校验"
 
 #: ../../source/howto/qualification.rst:5
 msgid ""
@@ -29,10 +29,13 @@ msgid ""
 "to. These are the **Qualification** tabs of the Digital Thread, and the "
 "skills are ``qual-``. See :doc:`/digital_thread/lifecycle/qualification`."
 msgstr ""
+"对象是否就是它所声称的东西，是否做到了它应该做的事。这些就是 Digital Thread 的 **Qualification** "
+"标签页，相应的技能以 ``qual-`` 开头。参见 :doc:`/digital_thread/lifecycle/qualification`"
+" 。"
 
 #: ../../source/howto/qualification.rst:12
 msgid "Test it"
-msgstr ""
+msgstr "测试它"
 
 #: ../../source/howto/qualification.rst:14
 msgid ""
@@ -41,12 +44,12 @@ msgid ""
 "topology tests (do the parts of an assembly overlap, is everything that "
 "is made toleranced), by the simulations and analysis scenarios it "
 "declares, and by tests that plugins supply."
-msgstr ""
+msgstr "每个对象都要经过基本测试（它能否构建、是否封闭、有没有说明它由什么制成、是否满足它的需求）、拓扑测试（装配体的各零件是否重叠、所有要制造的东西是否都标注了公差）、它所声明的仿真和分析场景，以及插件提供的测试。"
 
 #: ../../source/howto/qualification.rst:18
 #: ../../source/howto/qualification.rst:63
 msgid "In the IDE"
-msgstr ""
+msgstr "在 IDE 中"
 
 #: ../../source/howto/qualification.rst:19
 msgid ""
@@ -55,22 +58,27 @@ msgid ""
 " **Other**, each test with how it came out and why. A topology finding's "
 "**Show** draws it on the model."
 msgstr ""
+"Explorer 中对象上的 **Test** 会把它们全部运行一遍。**Qualification** "
+"按子类型每类一个标签页显示它们：**Basic**、**Topology**、**Simulation** 和 "
+"**Other**，每一项测试都带有它的结果以及原因。拓扑类发现的 **Show** 会把它画在模型上。"
 
 #: ../../source/howto/qualification.rst:23
 #: ../../source/howto/qualification.rst:69
 msgid "On the command line"
-msgstr ""
+msgstr "在命令行中"
 
 #: ../../source/howto/qualification.rst:32
 msgid ""
 "See :doc:`/digital_thread/lifecycle/qualification_tests` for what each "
 "test checks and what to do when it fails."
 msgstr ""
+"每项测试检查什么以及它失败时该怎么办，参见 "
+":doc:`/digital_thread/lifecycle/qualification_tests` 。"
 
 #: ../../source/howto/qualification.rst:35
 #: ../../source/howto/qualification.rst:79
 msgid "With an agent"
-msgstr ""
+msgstr "借助智能体"
 
 #: ../../source/howto/qualification.rst:36
 msgid ""
@@ -79,10 +87,12 @@ msgid ""
 " the object from every side, in section, and in its assembly "
 "instructions."
 msgstr ""
+"``/pc:qual-test`` "
+"运行每一项检查，然后判定任何检查都无法判定的东西——需求中的每一项特性是否真的存在——办法是从各个侧面、用剖面以及在它的装配说明中查看对象。"
 
 #: ../../source/howto/qualification.rst:44
 msgid "Check a behaviour in simulation"
-msgstr ""
+msgstr "在仿真中检查某个行为"
 
 #: ../../source/howto/qualification.rst:46
 msgid ""
@@ -91,6 +101,8 @@ msgid ""
 "an expression over what the simulation reported, what has to be true at "
 "the end (see :doc:`/digital_thread/lifecycle/simulation`)."
 msgstr ""
+"“它不会倾倒”、“机械臂够得着搁板”、“浮子能自行扶正”：对一个行为的检查，是通过仿真它，并用一个基于仿真所报告内容的表达式说明最终必须成立什么（参见"
+" :doc:`/digital_thread/lifecycle/simulation` ）。"
 
 #: ../../source/howto/qualification.rst:64
 msgid ""
@@ -100,12 +112,15 @@ msgid ""
 " **Criteria**, **Before** and **After** what the validation was evaluated"
 " over. **Simulated by** runs it with another engine."
 msgstr ""
+"**Qualification** > **Simulation** 列出对象所声明的仿真；选中一个会运行它，并显示它的 "
+"``validation:`` 是否成立，同时显示运行的视频、前后的图片，以及在 **Criteria**、**Before** 和 "
+"**After** 下校验所求值的内容。**Simulated by** 用另一个引擎来运行它。"
 
 #: ../../source/howto/qualification.rst:77
 msgid ""
 "Read ``--json`` before writing a validation: it is what ``before`` and "
 "``after`` hold."
-msgstr ""
+msgstr "在写校验条件之前先读 ``--json``：``before`` 和 ``after`` 里存放的就是它。"
 
 #: ../../source/howto/qualification.rst:80
 msgid ""
@@ -113,4 +128,6 @@ msgid ""
 "words, looks at what the engine reports to write the validation against "
 "it, and runs it until it says what the behaviour means."
 msgstr ""
+"``/pc:qual-sim-add`` "
+"为用文字描述的行为写出仿真，查看引擎所报告的内容以便据此写出校验条件，并反复运行它，直到它说出的恰是这个行为的含义。"
 

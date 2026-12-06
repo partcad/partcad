@@ -37,7 +37,6 @@ msgstr ""
 "的断言变成可以被检查的东西。"
 
 #: ../../source/plugins/simulations.rst:13
-#, fuzzy
 msgid ""
 "A part says what it **is**. ``qual: sim:`` is where a part, an assembly "
 "or a scene says what it is supposed to **do** once it is placed in a "
@@ -46,9 +45,10 @@ msgid ""
 "test --simulation`` runs those, and ``pc qual test`` holds the object to "
 "them every time it runs, as its ``sim`` check."
 msgstr ""
-"零件说明自己 **是** 什么。而 ``simulate:`` 是零件、装配体或场景说明自己在被放进一个世界、而这个世界被开启之后应该 **做**"
-" 什么的地方 -- 或者更常见的是，说明它应该 *不* 做什么：不倾倒、不滑落、不散开。``pc sim`` 运行这些断言，而 ``pc "
-"test`` 每次运行时都以它们来约束该对象，作为它的 ``sim`` 检查项。"
+"零件说明自己 **是** 什么。而 ``qual: sim:`` 是零件、装配体或场景说明自己在被放进一个世界、而这个世界被开启之后应该 "
+"**做** 什么的地方——或者更常见的是，说明它应该 *不* 做什么：不倾倒、不滑落、不散开。``pc qual test "
+"--simulation`` 运行这些断言，而 ``pc qual test`` 每次运行时都以它们来约束该对象，作为它的 ``sim`` "
+"检查项。"
 
 #: ../../source/plugins/simulations.rst:19
 msgid ""
@@ -64,14 +64,13 @@ msgid "What a simulation plugin is for"
 msgstr "仿真插件的用途"
 
 #: ../../source/plugins/simulations.rst:26
-#, fuzzy
 msgid ""
 "**Proving a behavioural requirement.** A ``qual: sim:`` entry that names "
 "a ``feature:`` of the object's ``requirements:`` becomes the evidence for"
 " that feature, which is otherwise a sentence no program can measure."
 msgstr ""
-"**证明一项关于行为的需求。** 一个指名了该对象 ``requirements:`` 中某个 ``feature:`` 的 "
-"``simulate:`` 条目，会成为该特性的证据；否则那就只是一句任何程序都无法测量的话。"
+"**证明一项关于行为的需求。** 一个指名了该对象 ``requirements:`` 中某个 ``feature:`` 的 ``qual: "
+"sim:`` 条目，会成为该特性的证据；否则那就只是一句任何程序都无法测量的话。"
 
 #: ../../source/plugins/simulations.rst:29
 msgid ""
@@ -81,13 +80,12 @@ msgid ""
 msgstr "**抓住几何无法显示的问题。** 一摞东西立得住、一个夹爪夹得牢、一台机器人在斜坡上不倾倒：这些形状本身对其中任何一点都没有说明。"
 
 #: ../../source/plugins/simulations.rst:32
-#, fuzzy
 msgid ""
 "**Regression-testing motion.** The simulations run in ``pc qual test``, "
 "through the cache, so a change that makes a mechanism bind is a failed "
 "check rather than a discovery."
 msgstr ""
-"**对运动做回归测试。** 这些仿真会在 ``pc test`` "
+"**对运动做回归测试。** 这些仿真会在 ``pc qual test`` "
 "中运行，并走缓存，所以一个让机构卡死的改动会表现为一项检查失败，而不是某人偶然发现。"
 
 #: ../../source/plugins/simulations.rst:35
@@ -283,7 +281,6 @@ msgid "``sim-gazebo:gazebo``"
 msgstr "``sim-gazebo:gazebo``"
 
 #: ../../source/plugins/simulations.rst:164
-#, fuzzy
 msgid ""
 "``examples/feature_simulate`` is the worked example. Its scenes are "
 "arrangements of blocks that each declare a ``qual: sim:`` entry with a "
@@ -293,7 +290,7 @@ msgid ""
 "too."
 msgstr ""
 "``examples/feature_simulate`` 就是那个完整的例子。它的各个场景都是方块的摆放，每一个都声明了一条带 "
-"``validation:`` 的 ``simulate:`` 条目，用来判定有东西移动了多远：``stable`` 应该立得住，而 "
+"``validation:`` 的 ``qual: sim:`` 条目，用来判定有东西移动了多远：``stable`` 应该立得住，而 "
 "``unstable``、``slippery`` 和 ``tilted`` 应该立不住，至于 ``tank`` "
 "则注满了水，这样浮力和阻力也一并得到检验。"
 

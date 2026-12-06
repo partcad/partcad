@@ -124,7 +124,6 @@ msgstr ""
 " wird (siehe :ref:`pinning-dependencies`):"
 
 #: ../../source/digital_thread/change_management.rst:46
-#, fuzzy
 msgid ""
 "``pc ops deps add`` and ``pc init`` write it that way, and loading a "
 "package never moves it. (``pc init`` pins only when it can ask the "
@@ -134,14 +133,14 @@ msgid ""
 " ask: it moves every ``revision:`` to the tip of its ``track:`` and "
 "leaves the change in ``partcad.yaml`` for you to review and commit. So:"
 msgstr ""
-"``pc add dep`` und ``pc init`` schreiben sie so, und das Laden eines "
-"Pakets bewegt sie nie. (``pc init`` schreibt nur dann fest, wenn es das "
-"Repository fragen kann, wo der Branch steht: offline, oder wenn das "
+"``pc ops deps add`` und ``pc init`` schreiben es so, und das Laden eines "
+"Pakets bewegt es nie. (``pc init`` schreibt nur fest, wenn es das "
+"Repository fragen kann, wo der Branch steht: Offline oder wenn das "
 "Repository nicht erreichbar ist, lässt es ``revision:`` weg und warnt, "
-"und ``pc update`` schreibt sie später.) ``pc update`` bewegt sie, wenn "
-"Sie es verlangen: es bewegt jede ``revision:`` auf die Spitze ihres "
-"``track:`` und lässt die Änderung in ``partcad.yaml`` zurück, damit Sie "
-"sie prüfen und committen. Also:"
+"und ``pc ops deps update --all`` schreibt es später.) ``pc ops deps "
+"update --all`` bewegt es, wenn Sie darum bitten: Es bewegt jede "
+"``revision:`` an die Spitze ihres ``track:`` und lässt die Änderung in "
+"``partcad.yaml`` zum Prüfen und Committen. Also: "
 
 #: ../../source/digital_thread/change_management.rst:52
 msgid ""
@@ -168,7 +167,6 @@ msgstr ""
 " Sie vornehmen, in einem eigenen Commit, und die Sie zurücknehmen können."
 
 #: ../../source/digital_thread/change_management.rst:56
-#, fuzzy
 msgid ""
 "Run ``pc ops deps update --all`` as a change of its own and review what "
 "moved, the way a dependency bot's pull request is reviewed -- on a "
@@ -177,13 +175,14 @@ msgid ""
 "writing anything down, which is right for trying out what a dependency is"
 " about to release and wrong for anything you will need to reproduce."
 msgstr ""
-"Führen Sie ``pc update`` als eigene Änderung aus und prüfen Sie, was sich"
-" bewegt hat, so wie der Pull Request eines Abhängigkeits-Bots geprüft "
-"wird -- nach einem Zeitplan, wenn Sie einen wollen. Verwenden Sie nicht "
-"``forceUpdate`` (``--force-update``), um aktuell zu bleiben: es folgt "
-"``track:`` über den Pin hinaus, ohne etwas aufzuschreiben, was richtig "
-"ist, um auszuprobieren, was eine Abhängigkeit gerade veröffentlichen "
-"will, und falsch für alles, was Sie reproduzieren müssen."
+"Führen Sie ``pc ops deps update --all`` als eigene Änderung aus und "
+"prüfen Sie, was sich bewegt hat, so wie der Pull Request eines "
+"Dependency-Bots geprüft wird -- nach einem Zeitplan, wenn Sie einen "
+"wollen. Verwenden Sie ``forceUpdate`` (``--force-update``) nicht, um "
+"aktuell zu bleiben: Es folgt ``track:`` über den Pin hinaus, ohne etwas "
+"festzuhalten, was richtig ist, um auszuprobieren, was eine Abhängigkeit "
+"gerade veröffentlichen will, und falsch für alles, was Sie reproduzieren "
+"müssen. "
 
 #: ../../source/digital_thread/change_management.rst:61
 msgid ""
@@ -298,17 +297,16 @@ msgstr ""
 "eigenen Merge und nie durch einen Commit, der darauf gemacht wird:"
 
 #: ../../source/digital_thread/change_management.rst:109
-#, fuzzy
 msgid ""
 "So ``main`` is always a commit that ``devel`` has had, and a consumer's "
 "``pc ops deps update --all`` takes a release, never work in progress. "
 "Make ``devel`` the default branch and protect ``main`` so that nothing "
 "merges to it."
 msgstr ""
-"``main`` ist also immer ein Commit, den ``devel`` schon hatte, und das "
-"``pc update`` eines Konsumenten holt ein Release und niemals laufende "
-"Arbeit. Machen Sie ``devel`` zum Standard-Branch und schützen Sie "
-"``main``, sodass nichts darin zusammengeführt wird."
+"``main`` ist also immer ein Commit, den ``devel`` hatte, und das ``pc ops"
+" deps update --all`` eines Konsumenten nimmt ein Release, nie Arbeit in "
+"Bearbeitung. Machen Sie ``devel`` zum Standard-Branch und schützen Sie "
+"``main``, sodass nichts dorthin gemergt wird. "
 
 #: ../../source/digital_thread/change_management.rst:112
 msgid ""
@@ -327,17 +325,16 @@ msgid "A tracked branch is a promise"
 msgstr "Ein verfolgter Branch ist ein Versprechen"
 
 #: ../../source/digital_thread/change_management.rst:120
-#, fuzzy
 msgid ""
 "Once another package tracks a branch of yours, every commit you push to "
 "it reaches that package at its next ``pc ops deps update --all``. The "
 "branch therefore has to keep working for everybody it worked for when "
 "they started tracking it:"
 msgstr ""
-"Sobald ein anderes Paket einen Ihrer Branches verfolgt, erreicht jeder "
-"Commit, den Sie darauf pushen, dieses Paket bei seinem nächsten ``pc "
-"update``. Der Branch muss daher weiterhin für jeden funktionieren, für "
-"den er funktionierte, als er anfing, ihn zu verfolgen:"
+"Sobald ein anderes Paket einen Branch von Ihnen verfolgt, erreicht jeder "
+"Commit, den Sie dorthin pushen, dieses Paket bei seinem nächsten ``pc ops"
+" deps update --all``. Der Branch muss daher für alle weiterfunktionieren,"
+" für die er funktionierte, als sie begannen, ihn zu verfolgen: "
 
 #: ../../source/digital_thread/change_management.rst:124
 msgid ""
@@ -427,16 +424,15 @@ msgstr ""
 "auschecken könnte, der sie nennt."
 
 #: ../../source/digital_thread/change_management.rst:149
-#, fuzzy
 msgid ""
 "**Move each consumer deliberately**, in a change of its own: switch its "
 "``track:`` to the new branch, run ``pc ops deps update --all``, and fix "
 "what the new branch broke, in the same commit."
 msgstr ""
-"**Bewegen Sie jeden Konsumenten absichtlich**, in einer eigenen Änderung:"
-" stellen Sie sein ``track:`` auf den neuen Branch um, führen Sie ``pc "
-"update`` aus und beheben Sie im selben Commit, was der neue Branch "
-"gebrochen hat."
+"**Bewegen Sie jeden Konsumenten bewusst**, in einer eigenen Änderung: "
+"Stellen Sie sein ``track:`` auf den neuen Branch um, führen Sie ``pc ops "
+"deps update --all`` aus und beheben Sie, was der neue Branch gebrochen "
+"hat, im selben Commit. "
 
 #: ../../source/digital_thread/change_management.rst:151
 msgid ""
@@ -528,17 +524,16 @@ msgstr ""
 "``devel`` mit den Produkten getestet wurde, die es verwenden."
 
 #: ../../source/digital_thread/change_management.rst:187
-#, fuzzy
 msgid ""
 "**Pins move in reviewed changes.** ``pc ops deps update --all`` in a "
 "checkout of the index moves every tracked dependency to the tip of its "
 "branch at once; the diff is the list of packages that changed, to review "
 "before it is merged."
 msgstr ""
-"**Pins bewegen sich in geprüften Änderungen.** ``pc update`` in einem "
-"Checkout des Index bewegt jede verfolgte Abhängigkeit auf einmal auf die "
-"Spitze ihres Branches; der Diff ist die Liste der Pakete, die sich "
-"geändert haben, zum Prüfen, bevor er zusammengeführt wird."
+"**Pins bewegen sich in geprüften Änderungen.** ``pc ops deps update "
+"--all`` in einem Checkout des Index bewegt jede verfolgte Abhängigkeit "
+"auf einmal an die Spitze ihres Branches; der Diff ist die Liste der "
+"Pakete, die sich geändert haben, zum Prüfen, bevor er gemergt wird. "
 
 #: ../../source/digital_thread/change_management.rst:189
 msgid ""
@@ -551,11 +546,10 @@ msgstr ""
 " der Bibliothek behebt, das das Gebrochene verwendete."
 
 #: ../../source/digital_thread/change_management.rst:192
-#, fuzzy
 msgid ""
 "Products ``pc ops deps update --all`` to take a release of the library, "
 "and every product can be on a different one."
 msgstr ""
-"Produkte führen ``pc update`` aus, um ein Release der Bibliothek zu "
-"übernehmen, und jedes Produkt kann auf einem anderen sein."
+"Produkte führen ``pc ops deps update --all`` aus, um ein Release der "
+"Bibliothek zu übernehmen, und jedes Produkt kann auf einem anderen sein. "
 

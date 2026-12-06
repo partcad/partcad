@@ -77,6 +77,8 @@ msgid ""
 "Sketch types a package defines itself (``sketchTypes``): see "
 ":doc:`/plugins/sketch_types`"
 msgstr ""
+"Типы эскизов, которые пакет определяет сам (``sketchTypes``): см. "
+":doc:`/plugins/sketch_types`"
 
 #: ../../source/config_sketches.rst:30
 msgid "Sketches are declared in ``partcad.yaml`` using the following syntax:"
@@ -113,6 +115,14 @@ msgid ""
 "-- so a tool path or an extrusion made from it does not depend on which "
 "of the two built it. :ref:`basic_parts` are built the same way."
 msgstr ""
+"Базовый эскиз строится без CAD-ядра: PartCAD записывает BREP грани сам, в"
+" процессе, который его запрашивает, а не запускает CAD-песочницу для его "
+"построения. Грань -- та, что строит OCCT из тех же контуров: лежит в "
+"плоскости XY, обращена к +Z, когда её внешняя форма нарисована против "
+"часовой стрелки (круг), и к -Z, когда по часовой стрелке (квадрат, "
+"прямоугольник, паз), а каждое отверстие идёт в обратную сторону, -- так "
+"что траектория инструмента или выдавливание, сделанные из неё, не зависят"
+" от того, какой из двух её построил. :ref:`basic_parts` строятся так же."
 
 #: ../../source/config_sketches.rst:105
 msgid ""
@@ -471,9 +481,8 @@ msgid "See the \"CAD Scripts\" section in the \"Parts\" chapter below."
 msgstr "См. секцию «CAD-скрипты» в главе «Детали» ниже."
 
 #: ../../source/config_sketches.rst:344
-#, fuzzy
 msgid "Sketch types"
-msgstr "Эскизы"
+msgstr "Типы эскизов"
 
 #: ../../source/config_sketches.rst:346
 msgid ""
@@ -483,6 +492,11 @@ msgid ""
 "which runs in the sandbox with the sketch's resolved ``parameters`` and "
 "hands back its faces, wires and edges:"
 msgstr ""
+"Эскиз, чей ``type`` -- ``:<name>`` (запись ``sketchTypes:`` собственного "
+"пакета) или ``<package>:<name>`` (запись другого пакета, в том числе "
+"плагина репозитория), строится скриптом этого типа эскиза, который "
+"запускается в песочнице с разрешёнными ``parameters`` эскиза и возвращает"
+" его грани, контуры и рёбра:"
 
 #: ../../source/config_sketches.rst:365
 msgid ""
@@ -490,4 +504,6 @@ msgid ""
 "it hands back, and ``examples/produce_sketch_wrapper`` for the whole of "
 "it."
 msgstr ""
+"См. :doc:`/plugins/sketch_types` о том, что передаётся скрипту и что он "
+"возвращает, и ``examples/produce_sketch_wrapper`` -- о нём целиком."
 

@@ -24,7 +24,6 @@ msgid "MCP server"
 msgstr "Servidor MCP"
 
 #: ../../source/ai_agents/mcp.rst:5
-#, fuzzy
 msgid ""
 "``pc mcp`` serves the `Model Context Protocol "
 "<https://modelcontextprotocol.io>`_ (MCP) on stdio. It is how an AI agent"
@@ -40,11 +39,14 @@ msgstr ""
 "``pc mcp`` sirve el `Model Context Protocol "
 "<https://modelcontextprotocol.io>`_ (MCP) por stdio. Es la forma en que "
 "un agente de IA maneja PartCAD sin un shell: cualquier cliente MCP -- "
-"Claude Code, Claude Desktop, Cursor, Visual Studio Code y los demás -- lo"
-" arranca como un subproceso y llama a sus herramientas para ver qué "
-"contiene un paquete, leer la declaración de un objeto, mirarlo, probarlo "
-"y escribirlo, y para alcanzar todo lo demás que puede hacer el daemon de "
-"PartCAD."
+"Claude Code, Claude Desktop, Cursor, Visual Studio Code, Codex, Gemini "
+"CLI, Zed, Kiro, OpenCode, Devin Desktop y los demás -- lo arranca como un"
+" subproceso y llama a sus herramientas para ver qué contiene un paquete, "
+"leer la declaración de un objeto, mirarlo, calificarlo y escribirlo, y "
+"para alcanzar todo lo demás que puede hacer el daemon de PartCAD. También"
+" sirve las :doc:`/ai_agents/skills` de PartCAD, de modo que un agente que"
+" no lee ningún archivo ``SKILL.md`` las tiene igualmente (véase :ref"
+":`mcp-skills`)."
 
 #: ../../source/ai_agents/mcp.rst:12
 msgid ""
@@ -102,6 +104,14 @@ msgid ""
 "host's Docker for KiCad and containerized plugins, is under :ref:`docker-"
 "image`."
 msgstr ""
+"``uvx`` es la forma más ligera de ejecutarlo donde está instalado `uv "
+"<https://docs.astral.sh/uv/>`_, y lo primero que ofrece el MCP Registry. "
+"La imagen de PartCAD, ``ghcr.io/partcad/partcad``, es la forma de "
+"mantener lo que ejecuta el agente fuera de su máquina: los scripts que "
+"escribe se ejecutan en un sandbox dentro del contenedor, que puede "
+"alcanzar el espacio de trabajo y nada más de lo suyo. Su configuración "
+"para cada cliente, y cómo darle el Docker del host para KiCad y los "
+"plugins en contenedores, está en :ref:`docker-image`."
 
 #: ../../source/ai_agents/mcp.rst:46
 msgid "Setting up a client"
@@ -109,7 +119,7 @@ msgstr "Configurar un cliente"
 
 #: ../../source/ai_agents/mcp.rst:49
 msgid "What ``pc init`` writes"
-msgstr ""
+msgstr "Lo que escribe ``pc init``"
 
 #: ../../source/ai_agents/mcp.rst:51
 msgid ""
@@ -118,10 +128,14 @@ msgid ""
 "your editor or agent opens, since none of them reads it from anywhere "
 "else. Which folder that is, in order:"
 msgstr ""
+"``pc init`` escribe el servidor en la configuración de proyecto de cada "
+"agente para el que instala (véase ``pc init`` en :doc:`/cli`), en la "
+"carpeta que abre su editor o agente, ya que ninguno lo lee de otro sitio."
+" Qué carpeta es, por orden:"
 
 #: ../../source/ai_agents/mcp.rst:55
 msgid "``--editor-folder DIR``;"
-msgstr ""
+msgstr "``--editor-folder DIR``;"
 
 #: ../../source/ai_agents/mcp.rst:56
 msgid ""
@@ -135,12 +149,24 @@ msgid ""
 " IDE's first starter package -- so the editor writes what a terminal "
 "writes;"
 msgstr ""
+"la carpeta que tiene abierta la ventana, cuando ``pc init`` se ejecuta en"
+" una terminal de Visual Studio Code o del PartCAD IDE con la extensión de"
+" PartCAD instalada: la extensión establece ``PARTCAD_WORKSPACE_FOLDER`` "
+"en las terminales de cada carpeta del espacio de trabajo, cada una con su"
+" propia carpeta en un espacio de trabajo multirraíz. Solo se usa cuando "
+"el paquete está dentro de esa carpeta -- una terminal la conserva después"
+" de hacer ``cd`` a otro sitio. El comando *Init package* de la extensión "
+"ejecuta él mismo ``pc init``, informado de lo mismo, y también lo hace el"
+" primer paquete inicial del IDE -- así que el editor escribe lo mismo que"
+" escribe una terminal;"
 
 #: ../../source/ai_agents/mcp.rst:62
 msgid ""
 "the root of the git repository the package is in, or, outside a "
 "repository, its PartCAD root (the topmost package above it)."
 msgstr ""
+"la raíz del repositorio git en el que está el paquete o, fuera de un "
+"repositorio, su raíz de PartCAD (el paquete más alto por encima de él)."
 
 #: ../../source/ai_agents/mcp.rst:65
 msgid ""
@@ -148,6 +174,9 @@ msgid ""
 "terminal's ``TERM_PROGRAM=vscode`` names the editor, not the folder -- so"
 " ``pc init`` does not guess, and takes the repository's root."
 msgstr ""
+"Sin la extensión, nada indica qué carpeta tiene abierta un editor -- el "
+"``TERM_PROGRAM=vscode`` de una terminal nombra al editor, no la carpeta "
+"-- así que ``pc init`` no adivina y toma la raíz del repositorio."
 
 #: ../../source/ai_agents/mcp.rst:68
 msgid ""
@@ -160,6 +189,15 @@ msgid ""
 "entries for folders that are gone. ``pc init --skills-only``, run where "
 "there is no package, writes an entry for every root below the folder."
 msgstr ""
+"Un ``pc mcp`` sirve una raíz de PartCAD, así que hay una entrada por "
+"raíz: ``partcad`` para la primera y ``partcad-<path>`` para cada otra de "
+"la misma carpeta. Un subpaquete lo sirve la entrada de su raíz, y una "
+"carpeta apartada con un ``.pcignore`` es una raíz propia. Volver a "
+"ejecutar ``pc init`` actualiza la entrada que ya sirve la raíz, con el "
+"nombre que tiene -- un agente guarda sus aprobaciones por ese nombre -- y"
+" elimina las entradas de PartCAD de las carpetas que ya no existen. ``pc "
+"init --skills-only``, ejecutado donde no hay ningún paquete, escribe una "
+"entrada por cada raíz que haya bajo la carpeta."
 
 #: ../../source/ai_agents/mcp.rst:75
 #, python-brace-format
@@ -177,20 +215,31 @@ msgid ""
 "init`` leaves one alone rather than rewrite it without them, but an entry"
 " added to it by hand works):"
 msgstr ""
+"Cada entrada nombra su raíz relativa a la carpeta que contiene el "
+"archivo, porque el archivo se confirma en el repositorio. Cursor escribe "
+"esa carpeta como ``${workspaceFolder}``. Ningún otro agente tiene una "
+"forma de escribirla, y el directorio en que se inicia un servidor tampoco"
+" es siempre esa carpeta -- Claude Code lee el ``.mcp.json`` de cada "
+"carpeta por encima de aquella en que se inició, e inicia el servidor en "
+"esta última -- así que sus entradas dicen ``pc mcp --root <path> --from "
+"<file>``: la raíz relativa a la carpeta que contiene la configuración, y "
+"el archivo de esa configuración, que ``pc mcp`` busca hacia arriba desde "
+"donde se inició. También se lee una configuración con comentarios (``pc "
+"init`` la deja como está en lugar de reescribirla sin ellos, pero una "
+"entrada añadida a mano funciona):"
 
 #: ../../source/ai_agents/mcp.rst:95
 msgid "Claude Code"
 msgstr "Claude Code"
 
 #: ../../source/ai_agents/mcp.rst:97
-#, fuzzy
 msgid ""
 "The ``pc`` plugin (see :ref:`claude-plugin`) brings the server along with"
 " the skills, and ``pc init`` adds it to the ``.mcp.json`` of the folder "
 "it sets up. Anywhere else:"
 msgstr ""
 "El plugin ``pc`` (véase :ref:`claude-plugin`) trae el servidor junto con "
-"las skills, y ``pc init`` lo añade al ``.mcp.json`` del repositorio que "
+"las skills, y ``pc init`` lo añade al ``.mcp.json`` de la carpeta que "
 "prepara. En cualquier otro sitio:"
 
 #: ../../source/ai_agents/mcp.rst:107
@@ -202,10 +251,12 @@ msgid ""
 "``pc init`` adds it to ``.cursor/mcp.json``. To add it for every project "
 "instead, open this link with Cursor installed:"
 msgstr ""
+"``pc init`` lo añade a ``.cursor/mcp.json``. Para añadirlo en cambio a "
+"todos los proyectos, abra este enlace con Cursor instalado:"
 
 #: ../../source/ai_agents/mcp.rst:116
 msgid "By hand:"
-msgstr ""
+msgstr "A mano:"
 
 #: ../../source/ai_agents/mcp.rst:127
 msgid "Visual Studio Code"
@@ -224,6 +275,15 @@ msgid ""
 "<https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522partcad%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522pc%2522%252C%2522args%2522%253A%255B%2522-p%2522%252C%2522%2524%257BworkspaceFolder%257D%2522%252C%2522mcp%2522%255D%257D>`_,"
 " or put it in ``.vscode/mcp.json``:"
 msgstr ""
+"La extensión de PartCAD registra un servidor por cada carpeta del espacio"
+" de trabajo que contenga un ``partcad.yaml``, usando el ``pc`` que "
+"encontró o descargó -- no hay nada que configurar, y ``pc init`` no "
+"escribe ningún ``.vscode/mcp.json``, que sería un segundo servidor con el"
+" mismo nombre. Visual Studio Code también lee un ``.mcp.json`` en la raíz"
+" de cada carpeta del espacio de trabajo, que es donde ``pc init`` escribe"
+" la entrada de Claude Code. Sin la extensión, `instálelo con un clic "
+"<https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522partcad%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522pc%2522%252C%2522args%2522%253A%255B%2522-p%2522%252C%2522%2524%257BworkspaceFolder%257D%2522%252C%2522mcp%2522%255D%257D>`_,"
+" o póngalo en ``.vscode/mcp.json``:"
 
 #: ../../source/ai_agents/mcp.rst:144
 msgid ""
@@ -231,16 +291,22 @@ msgid ""
 "editor, reads its servers from the repository's settings on GitHub "
 "(*Copilot* > *Coding agent* > *MCP configuration*), not from a file:"
 msgstr ""
+"El agente de programación de GitHub Copilot, que trabaja en GitHub y no "
+"en un editor, lee sus servidores de la configuración del repositorio en "
+"GitHub (*Copilot* > *Coding agent* > *MCP configuration*), no de un "
+"archivo:"
 
 #: ../../source/ai_agents/mcp.rst:155
 msgid ""
 "That needs ``pc`` in the agent's environment -- a ``copilot-setup-"
 "steps.yml`` that installs PartCAD."
 msgstr ""
+"Eso requiere ``pc`` en el entorno del agente -- un ``copilot-setup-"
+"steps.yml`` que instale PartCAD."
 
 #: ../../source/ai_agents/mcp.rst:158
 msgid "Codex"
-msgstr ""
+msgstr "Codex"
 
 #: ../../source/ai_agents/mcp.rst:160
 msgid ""
@@ -250,16 +316,24 @@ msgid ""
 " as it was. Codex has no variable for the project's directory, so the "
 "root is named relative to the folder holding the file:"
 msgstr ""
+"``pc init --agents codex`` (o ``pc init`` en un repositorio que tenga un "
+"``.codex``) añade una tabla a ``.codex/config.toml``, que Codex lee en un"
+" proyecto que usted ha marcado como de confianza, y conserva todas las "
+"demás líneas del archivo como estaban. Codex no tiene ninguna variable "
+"para el directorio del proyecto, así que la raíz se nombra relativa a la "
+"carpeta que contiene el archivo:"
 
 #: ../../source/ai_agents/mcp.rst:171
 msgid ""
 "The same table in ``~/.codex/config.toml`` serves whichever directory "
 "Codex is started in, with ``args = [\"mcp\"]``."
 msgstr ""
+"La misma tabla en ``~/.codex/config.toml`` sirve para cualquier "
+"directorio en el que se inicie Codex, con ``args = [\"mcp\"]``."
 
 #: ../../source/ai_agents/mcp.rst:175
 msgid "Gemini CLI"
-msgstr ""
+msgstr "Gemini CLI"
 
 #: ../../source/ai_agents/mcp.rst:177
 msgid ""
@@ -268,16 +342,22 @@ msgid ""
 "adds it to ``.gemini/settings.json``, and tells Gemini CLI to read "
 "``AGENTS.md`` as well as ``GEMINI.md``:"
 msgstr ""
+"La extensión de PartCAD trae el servidor junto con las skills (véase "
+":doc:`/ai_agents/plugins`). Por repositorio, ``pc init --agents gemini`` "
+"lo añade a ``.gemini/settings.json`` y le dice a Gemini CLI que lea "
+"``AGENTS.md`` además de ``GEMINI.md``:"
 
 #: ../../source/ai_agents/mcp.rst:190
 msgid ""
 "Its server prompts become slash commands, so ``/pc-des-part-gen a bracket"
 " with two M4 holes`` runs the skill."
 msgstr ""
+"Los prompts de su servidor se convierten en comandos con barra, de modo "
+"que ``/pc-des-part-gen a bracket with two M4 holes`` ejecuta la skill."
 
 #: ../../source/ai_agents/mcp.rst:193
 msgid "Zed"
-msgstr ""
+msgstr "Zed"
 
 #: ../../source/ai_agents/mcp.rst:195
 msgid ""
@@ -286,10 +366,14 @@ msgid ""
 "file with comments in it is left alone with a warning rather than "
 "rewritten without them; add it by hand there:"
 msgstr ""
+"``pc init --agents zed`` lo añade a ``.zed/settings.json``, que Zed lee "
+"en un worktree de confianza. Los ajustes de Zed suelen llevar "
+"comentarios, y un archivo con comentarios se deja como está con una "
+"advertencia en lugar de reescribirse sin ellos; añádalo a mano ahí:"
 
 #: ../../source/ai_agents/mcp.rst:208
 msgid "Kiro"
-msgstr ""
+msgstr "Kiro"
 
 #: ../../source/ai_agents/mcp.rst:210
 msgid ""
@@ -297,10 +381,13 @@ msgid ""
 "same shape as Cursor's but with ``pc mcp --root``, since Kiro has no "
 "variable for the project's directory."
 msgstr ""
+"``pc init --agents kiro`` lo añade a ``.kiro/settings/mcp.json``, con la "
+"misma forma que el de Cursor pero con ``pc mcp --root``, ya que Kiro no "
+"tiene ninguna variable para el directorio del proyecto."
 
 #: ../../source/ai_agents/mcp.rst:214
 msgid "Devin Desktop (Windsurf)"
-msgstr ""
+msgstr "Devin Desktop (Windsurf)"
 
 #: ../../source/ai_agents/mcp.rst:216
 msgid ""
@@ -308,10 +395,14 @@ msgid ""
 "``.devin/mcp_config.json``, the configuration Devin Desktop reads for a "
 "project and the one to commit, in the same shape as Kiro's."
 msgstr ""
+"``pc init --agents devin`` (``windsurf`` también funciona) lo añade a "
+"``.devin/mcp_config.json``, la configuración que Devin Desktop lee para "
+"un proyecto y la que conviene confirmar en el repositorio, con la misma "
+"forma que la de Kiro."
 
 #: ../../source/ai_agents/mcp.rst:220
 msgid "OpenCode"
-msgstr ""
+msgstr "OpenCode"
 
 #: ../../source/ai_agents/mcp.rst:222
 msgid ""
@@ -321,6 +412,11 @@ msgid ""
 "already has -- in the shape OpenCode 2 reads, with the root relative to "
 "the folder holding the file:"
 msgstr ""
+"``pc init --agents opencode`` (o ``pc init`` en un repositorio con un "
+"``opencode.json`` o un ``.opencode``) lo añade a ``opencode.json`` -- o "
+"al ``opencode.jsonc`` o ``.opencode/opencode.json`` que el repositorio ya"
+" tenga -- con la forma que lee OpenCode 2, con la raíz relativa a la "
+"carpeta que contiene el archivo:"
 
 #: ../../source/ai_agents/mcp.rst:237
 msgid ""
@@ -328,6 +424,9 @@ msgid ""
 "OpenCode 2 still migrates, is moved under ``servers`` rather than left "
 "beside it."
 msgstr ""
+"Una entrada de PartCAD directamente bajo ``mcp``, la forma que usaba "
+"OpenCode 1 y que OpenCode 2 aún migra, se mueve bajo ``servers`` en lugar"
+" de dejarla al lado."
 
 #: ../../source/ai_agents/mcp.rst:241
 msgid "Claude Desktop"
@@ -347,7 +446,6 @@ msgid "The MCP Registry"
 msgstr "El MCP Registry"
 
 #: ../../source/ai_agents/mcp.rst:257
-#, fuzzy
 msgid ""
 "The server is listed in the `MCP Registry "
 "<https://registry.modelcontextprotocol.io>`_ as "
@@ -358,19 +456,21 @@ msgid ""
 "name mounted at ``/workspace`` and the ``partcad-home`` volume for its "
 "sandboxes. Neither passes the host's Docker socket."
 msgstr ""
-"El servidor está listado en el `MCP Registry "
+"El servidor figura en el `MCP Registry "
 "<https://registry.modelcontextprotocol.io>`_ como "
 "``io.github.partcad/partcad``, que es lo que encuentran los clientes que "
-"instalan servidores desde el registro. Un cliente así lo ejecuta como "
-"``uvx partcad mcp``, y ofrece ``PC_PATH`` para indicar el paquete que "
-"debe servir."
+"instalan servidores desde el registro. Lista dos formas de ejecutarlo: "
+"``uvx partcad mcp``, que ofrece ``PC_PATH`` para indicar el paquete que "
+"debe servir; y la imagen ``ghcr.io/partcad/partcad``, ejecutada con "
+"``docker`` con el espacio de trabajo que usted nombre montado en "
+"``/workspace`` y el volumen ``partcad-home`` para sus sandboxes. Ninguna "
+"de las dos pasa el socket de Docker del host."
 
 #: ../../source/ai_agents/mcp.rst:265
 msgid "Tools"
 msgstr "Herramientas"
 
 #: ../../source/ai_agents/mcp.rst:267
-#, fuzzy
 msgid ""
 "Each tool is one daemon method, with the parameters the ``pc`` command it"
 " mirrors sends. The ones that name an object -- ``info``, ``render``, "
@@ -380,9 +480,9 @@ msgid ""
 msgstr ""
 "Cada herramienta es un método del daemon, con los parámetros que envía el"
 " comando ``pc`` al que refleja. Las que nombran un objeto -- ``info``, "
-"``render``, ``export``, ``test``, ``bom`` e ``instructions`` -- toman "
-"``params``, los valores de los parámetros propios del objeto por su "
-"nombre, que en la línea de comandos es ``-p <name>=<value>`` (véase :ref"
+"``render``, ``export``, ``qual_test``, ``bom`` e ``instructions`` -- "
+"toman ``params``, los valores de los parámetros propios del objeto por su"
+" nombre, que en la línea de comandos es ``-p <name>=<value>`` (véase :ref"
 ":`parameter-values`)."
 
 #: ../../source/ai_agents/mcp.rst:272
@@ -401,6 +501,20 @@ msgid ""
 "false: every part drawn as it is, rather than as the ``visual:`` it "
 "declares -- what an export, a test and a simulation see."
 msgstr ""
+"``render`` y ``export`` también toman lo que ``pc render`` dibuja además "
+"de la geometría, con los nombres con los que lo envía: ``with_ports``, "
+"``with_interfaces`` y ``with_internals`` para los puertos y las "
+"interfaces; ``with_component_names`` y ``with_component_prices`` para una"
+" anotación en cada componente; ``with_materials`` para una en cada grupo "
+"de un material; y ``with_port_names`` y ``with_interface_names``, ambos "
+"verdaderos salvo que se pongan en falso, para decidir si esas dos "
+"superposiciones escriben sus nombres. Cada uno es la opción "
+"``--with-...`` del mismo nombre (véase ``pc render`` en :doc:`/cli`). Un "
+"precio pide a los proveedores una cotización, así que es el único de "
+"ellos que sale al mercado. ``render`` también toma ``visuals``, verdadero"
+" salvo que se ponga en falso, que es ``pc render --no-visuals`` cuando es"
+" falso: cada pieza se dibuja tal como es, en lugar de como el ``visual:``"
+" que declara -- lo que ven una exportación, una prueba y una simulación."
 
 #: ../../source/ai_agents/mcp.rst:282
 msgid ""
@@ -408,6 +522,9 @@ msgid ""
 " an assembly or a scene written as one part, its compound, rather than as"
 " the tree of what it places (see :ref:`part-compound`)."
 msgstr ""
+"``export`` toma además ``compound``, que es ``pc export --compound``: un "
+"ensamblaje o una escena escritos como una sola pieza, su compuesto, en "
+"lugar de como el árbol de lo que colocan (véase :ref:`part-compound`)."
 
 #: ../../source/ai_agents/mcp.rst:289
 msgid "Tool"
@@ -484,14 +601,12 @@ msgstr ""
 "OBJ, glTF, BREP, PNG, SVG, ..."
 
 #: ../../source/ai_agents/mcp.rst:304
-#, fuzzy
 msgid "``qual_test``"
-msgstr "``test``"
+msgstr "``qual_test``"
 
 #: ../../source/ai_agents/mcp.rst:305
-#, fuzzy
 msgid "``pc qual test``"
-msgstr "``pc test``"
+msgstr "``pc qual test``"
 
 #: ../../source/ai_agents/mcp.rst:306
 msgid ""
@@ -500,15 +615,19 @@ msgid ""
 "``topology``, ``sim``, ``other``); ``filter`` keeps the tests whose names"
 " start with it. See :doc:`/digital_thread/lifecycle/qualification`."
 msgstr ""
+"Ejecuta las pruebas de calificación a las que se somete a los objetos y "
+"las que ellos declaran, los cuatro subtipos o los ``subtypes`` pedidos "
+"(``basic``, ``topology``, ``sim``, ``other``); ``filter`` conserva las "
+"pruebas cuyos nombres empiezan por él. Véase "
+":doc:`/digital_thread/lifecycle/qualification`."
 
 #: ../../source/ai_agents/mcp.rst:309
 msgid "``qual_add``"
-msgstr ""
+msgstr "``qual_add``"
 
 #: ../../source/ai_agents/mcp.rst:310
-#, fuzzy
 msgid "``pc qual add``"
-msgstr "``pc list``"
+msgstr "``pc qual add``"
 
 #: ../../source/ai_agents/mcp.rst:311
 msgid ""
@@ -516,31 +635,34 @@ msgid ""
 "``partcad.yaml``, as ``<object>.qual.<subtype>.<name>``: a built-in "
 "test's parameters, a plugin's test (``path``), or a simulation."
 msgstr ""
+"Declara una prueba de calificación de un objeto en el ``partcad.yaml`` de"
+" su paquete, como ``<object>.qual.<subtype>.<name>``: los parámetros de "
+"una prueba integrada, una prueba de un plugin (``path``) o una "
+"simulación."
 
 #: ../../source/ai_agents/mcp.rst:313
-#, fuzzy
 msgid "``comment_list``"
-msgstr "``pc list``"
+msgstr "``comment_list``"
 
 #: ../../source/ai_agents/mcp.rst:314
-#, fuzzy
 msgid "``pc comment list``"
-msgstr "``pc list``"
+msgstr "``pc comment list``"
 
 #: ../../source/ai_agents/mcp.rst:315
 msgid ""
 "The threads of comments on an object, or on a package, each with what it "
 "is about and every comment of it (see :ref:`comments`)."
 msgstr ""
+"Los hilos de comentarios de un objeto, o de un paquete, cada uno con "
+"aquello de lo que trata y todos sus comentarios (véase :ref:`comments`)."
 
 #: ../../source/ai_agents/mcp.rst:317
 msgid "``comment_add``"
-msgstr ""
+msgstr "``comment_add``"
 
 #: ../../source/ai_agents/mcp.rst:318
-#, fuzzy
 msgid "``pc comment add``"
-msgstr "``pc render``"
+msgstr "``pc comment add``"
 
 #: ../../source/ai_agents/mcp.rst:319
 msgid ""
@@ -553,6 +675,13 @@ msgid ""
 "otherwise; ``execute`` signs a ``comment.add`` that names nobody the same"
 " way."
 msgstr ""
+"Escribe un comentario sobre un objeto, o sobre un paquete, en su "
+"``partcad.yaml``: un hilo propio o una respuesta (``thread``). ``ref`` "
+"dice de qué trata -- ``face:12``, una selección de CadQuery como "
+"``faces(\">Z\")``, una de build123d como ``faces().sort_by(Axis.Z)[-1]``,"
+" un enlace de un ensamblaje. Se firma con el ``git config user.name`` del"
+" usuario en esta máquina salvo que ``author`` diga otra cosa; ``execute``"
+" firma del mismo modo un ``comment.add`` que no nombra a nadie."
 
 #: ../../source/ai_agents/mcp.rst:324
 msgid "``lint``"
@@ -595,14 +724,12 @@ msgstr ""
 "implementan."
 
 #: ../../source/ai_agents/mcp.rst:333
-#, fuzzy
 msgid "``login``"
-msgstr "``lint``"
+msgstr "``login``"
 
 #: ../../source/ai_agents/mcp.rst:334
-#, fuzzy
 msgid "``pc login --agent``"
-msgstr "``pc lint``"
+msgstr "``pc login --agent``"
 
 #: ../../source/ai_agents/mcp.rst:335
 msgid ""
@@ -610,6 +737,9 @@ msgid ""
 "credentials that work, and otherwise says what the user has to do and "
 "takes back what they found as ``values``."
 msgstr ""
+"Inicia sesión en un sitio de modelos o en un proveedor del que un plugin "
+"es cliente: conserva las credenciales que funcionan y, si no, dice qué "
+"tiene que hacer el usuario y recoge lo que encontró como ``values``."
 
 #: ../../source/ai_agents/mcp.rst:337
 msgid "``instructions``"
@@ -628,14 +758,12 @@ msgstr ""
 " Buy de esta máquina aplicadas."
 
 #: ../../source/ai_agents/mcp.rst:340
-#, fuzzy
 msgid "``compare``"
-msgstr "``pc bom``"
+msgstr "``compare``"
 
 #: ../../source/ai_agents/mcp.rst:341
-#, fuzzy
 msgid "``pc compare --json``"
-msgstr "``pc version``"
+msgstr "``pc compare --json``"
 
 #: ../../source/ai_agents/mcp.rst:342
 msgid ""
@@ -644,14 +772,18 @@ msgid ""
 "``surface_distance`` how far apart their surfaces are. ``ok`` is false "
 "when something it was held to does not hold."
 msgstr ""
+"Lee una pieza o un ensamblaje frente a otro: volumen, masa, tolerancias, "
+"con ``displacement`` lo que cada uno desplazaría si se sumergiera, y con "
+"``surface_distance`` a qué distancia están sus superficies. ``ok`` es "
+"falso cuando algo a lo que se les sometió no se cumple."
 
 #: ../../source/ai_agents/mcp.rst:344
 msgid "``ops_summary``"
-msgstr ""
+msgstr "``ops_summary``"
 
 #: ../../source/ai_agents/mcp.rst:345
 msgid "``pc ops summary --json``"
-msgstr ""
+msgstr "``pc ops summary --json``"
 
 #: ../../source/ai_agents/mcp.rst:346
 msgid ""
@@ -660,15 +792,18 @@ msgid ""
 "what is staged, dependencies, users. See "
 ":doc:`/digital_thread/lifecycle/operations`."
 msgstr ""
+"Qué vistas de Operations tiene un objeto -- o, sin objeto, un paquete --,"
+" las herramientas de cada una que se le aplican, y una línea de cada una:"
+" revisiones, qué está en staging, dependencias, usuarios. Véase "
+":doc:`/digital_thread/lifecycle/operations`."
 
 #: ../../source/ai_agents/mcp.rst:349
-#, fuzzy
 msgid "``ops_rev_list``"
-msgstr "``pc list``"
+msgstr "``ops_rev_list``"
 
 #: ../../source/ai_agents/mcp.rst:350
 msgid "``pc ops rev list --json``"
-msgstr ""
+msgstr "``pc ops rev list --json``"
 
 #: ../../source/ai_agents/mcp.rst:351
 msgid ""
@@ -676,15 +811,17 @@ msgid ""
 "that changed an object, each with how, newest first, a page at a time "
 "(``limit``, ``after``), and which is checked out."
 msgstr ""
+"Las revisiones de un paquete -- cada commit que lo cambió -- o solo las "
+"que cambiaron un objeto, cada una con cómo, las más recientes primero, "
+"una página cada vez (``limit``, ``after``), y cuál está extraída."
 
 #: ../../source/ai_agents/mcp.rst:353
 msgid "``ops_rev_diff``"
-msgstr ""
+msgstr "``ops_rev_diff``"
 
 #: ../../source/ai_agents/mcp.rst:354
-#, fuzzy
 msgid "``pc ops rev diff``"
-msgstr "``pc render``"
+msgstr "``pc ops rev diff``"
 
 #: ../../source/ai_agents/mcp.rst:355
 msgid ""
@@ -694,14 +831,19 @@ msgid ""
 " A unified diff, as text after the result, of both sides written as ``pc "
 "copy`` writes them; ``lines`` is ``-U``."
 msgstr ""
+"Qué cambió en un objeto -- o en un paquete, objeto por objeto y su "
+"``partcad.yaml`` renderizado -- entre dos estados (``from_state``, HEAD "
+"por defecto; ``to_state``, WORKTREE): una revisión, ``STAGED`` o "
+"``WORKTREE``. Un diff unificado, como texto tras el resultado, de ambos "
+"lados escritos como los escribe ``pc copy``; ``lines`` es ``-U``."
 
 #: ../../source/ai_agents/mcp.rst:359
 msgid "``ops_rev_status``"
-msgstr ""
+msgstr "``ops_rev_status``"
 
 #: ../../source/ai_agents/mcp.rst:360
 msgid "``pc ops rev status --json``"
-msgstr ""
+msgstr "``pc ops rev status --json``"
 
 #: ../../source/ai_agents/mcp.rst:361
 msgid ""
@@ -709,15 +851,17 @@ msgid ""
 "object, what else in the repository is, the ``index`` a new revision is "
 "checked against, and what to stage."
 msgstr ""
+"Qué de un objeto o de un paquete está en staging y qué no, objeto por "
+"objeto, qué más hay en el repositorio, el ``index`` contra el que se "
+"comprueba una nueva revisión, y qué poner en staging."
 
 #: ../../source/ai_agents/mcp.rst:363
 msgid "``ops_rev_stage``"
-msgstr ""
+msgstr "``ops_rev_stage``"
 
 #: ../../source/ai_agents/mcp.rst:364
-#, fuzzy
 msgid "``pc ops rev stage``"
-msgstr "``pc test``"
+msgstr "``pc ops rev stage``"
 
 #: ../../source/ai_agents/mcp.rst:365
 msgid ""
@@ -725,16 +869,17 @@ msgid ""
 "declaration's lines) or of a package (its own files) that is not staged "
 "yet."
 msgstr ""
+"Pone en staging todos los cambios de un objeto (sus archivos y solo las "
+"líneas de su propia declaración) o de un paquete (sus propios archivos) "
+"que aún no estén en staging."
 
 #: ../../source/ai_agents/mcp.rst:367
-#, fuzzy
 msgid "``ops_rev_new``"
-msgstr "``pc render``"
+msgstr "``ops_rev_new``"
 
 #: ../../source/ai_agents/mcp.rst:368
-#, fuzzy
 msgid "``pc ops rev new``"
-msgstr "``pc render``"
+msgstr "``pc ops rev new``"
 
 #: ../../source/ai_agents/mcp.rst:369
 msgid ""
@@ -744,15 +889,20 @@ msgid ""
 " changes of it are not staged (``yes``), or when the index moved "
 "(``expect_index``). Ask the user first."
 msgstr ""
+"Confirma lo que está en staging como una nueva revisión, firmada con la "
+"identidad git del usuario, una vez que pasan el lint y las pruebas de "
+"calificación correspondientes. Se rechaza con un ``code`` cuando hay algo"
+" más en staging (``include_others`` lo acepta), cuando hay cambios suyos "
+"que no están en staging (``yes``), o cuando el índice se movió "
+"(``expect_index``). Pregunte antes al usuario."
 
 #: ../../source/ai_agents/mcp.rst:373
-#, fuzzy
 msgid "``ops_deps_list``"
-msgstr "``pc list``"
+msgstr "``ops_deps_list``"
 
 #: ../../source/ai_agents/mcp.rst:374
 msgid "``pc ops deps list --json``"
-msgstr ""
+msgstr "``pc ops deps list --json``"
 
 #: ../../source/ai_agents/mcp.rst:375
 msgid ""
@@ -760,14 +910,17 @@ msgid ""
 "packages; or what an object names and places, each with how and how many "
 "times. At a revision as ``//package@<state>``."
 msgstr ""
+"Qué declara un paquete, qué usa sin declarar y qué contiene como "
+"subpaquetes; o qué nombra y coloca un objeto, cada cosa con cómo y "
+"cuántas veces. En una revisión como ``//package@<state>``."
 
 #: ../../source/ai_agents/mcp.rst:377
 msgid "``ops_deps_add``, ``ops_deps_remove``, ``ops_deps_update``"
-msgstr ""
+msgstr "``ops_deps_add``, ``ops_deps_remove``, ``ops_deps_update``"
 
 #: ../../source/ai_agents/mcp.rst:378
 msgid "``pc ops deps add``, ``remove``, ``update``"
-msgstr ""
+msgstr "``pc ops deps add``, ``remove``, ``update``"
 
 #: ../../source/ai_agents/mcp.rst:379
 msgid ""
@@ -776,14 +929,18 @@ msgid ""
 "tracked ones to the tip of their branches (``all`` for the whole "
 "workspace). Ask the user first."
 msgstr ""
+"Declaran una dependencia de un paquete (una de git fijada a la punta de "
+"la rama que sigue), quitan una (nombrando qué la sigue usando) o mueven "
+"las que se siguen a la punta de sus ramas (``all`` para todo el espacio "
+"de trabajo). Pregunte antes al usuario."
 
 #: ../../source/ai_agents/mcp.rst:382
 msgid "``ops_used_by``"
-msgstr ""
+msgstr "``ops_used_by``"
 
 #: ../../source/ai_agents/mcp.rst:383
 msgid "``pc ops used-by --json``"
-msgstr ""
+msgstr "``pc ops used-by --json``"
 
 #: ../../source/ai_agents/mcp.rst:384
 msgid ""
@@ -793,14 +950,19 @@ msgid ""
 "workspace first. A package at a revision, ``//package@<state>``, is what "
 "uses it then."
 msgstr ""
+"Qué usa un objeto, o un paquete: los paquetes que lo declaran como "
+"dependencia (con la revisión que fija cada uno y cuánto se ha quedado "
+"atrás) y los objetos cargados que lo usan, con cómo y cuántas veces; "
+"``load`` carga antes el espacio de trabajo. Un paquete en una revisión, "
+"``//package@<state>``, es lo que lo usa entonces."
 
 #: ../../source/ai_agents/mcp.rst:387
 msgid "``ops_impact``"
-msgstr ""
+msgstr "``ops_impact``"
 
 #: ../../source/ai_agents/mcp.rst:388
 msgid "``pc ops impact --json``"
-msgstr ""
+msgstr "``pc ops impact --json``"
 
 #: ../../source/ai_agents/mcp.rst:389
 msgid ""
@@ -810,6 +972,11 @@ msgid ""
 "that changed, and the packages pinned to an older revision, which it does"
 " not reach. ``measure`` and ``test`` build shapes."
 msgstr ""
+"Qué alcanza un cambio -- de ``from_state`` a ``to_state``, por defecto "
+"todo lo no confirmado --, cada objeto alcanzado con sus hallazgos "
+"(``breaking``, ``changed``, ``verify``, ``info``), qué usa un objeto que "
+"cambió, y los paquetes fijados a una revisión más antigua, que no "
+"alcanza. ``measure`` y ``test`` construyen formas."
 
 #: ../../source/ai_agents/mcp.rst:393
 msgid "``version``"
@@ -832,13 +999,14 @@ msgid "Every daemon method, with a one-line summary."
 msgstr "Todos los métodos del daemon, con un resumen de una línea."
 
 #: ../../source/ai_agents/mcp.rst:399
-#, fuzzy
 msgid "``skill``"
-msgstr "``version``"
+msgstr "``skill``"
 
 #: ../../source/ai_agents/mcp.rst:401
 msgid "One of PartCAD's skills, or the list of them (see :ref:`mcp-skills`)."
 msgstr ""
+"Una de las skills de PartCAD, o la lista de ellas (véase :ref:`mcp-"
+"skills`)."
 
 #: ../../source/ai_agents/mcp.rst:402
 msgid "``execute``"
@@ -854,44 +1022,46 @@ msgstr ""
 
 #: ../../source/ai_agents/mcp.rst:405
 msgid "``known_issues``"
-msgstr ""
+msgstr "``known_issues``"
 
 #: ../../source/ai_agents/mcp.rst:406
-#, fuzzy
 msgid "``pc system issue search``"
-msgstr "``pc search``"
+msgstr "``pc system issue search``"
 
 #: ../../source/ai_agents/mcp.rst:407
 msgid ""
 "PartCAD's GitHub issues for a defect. Titles and descriptions are marked "
 "untrusted; of the comments, only PartCAD's maintainers' are returned."
 msgstr ""
+"Las issues de GitHub de PartCAD sobre un defecto. Los títulos y las "
+"descripciones se marcan como no confiables; de los comentarios, solo se "
+"devuelven los de los mantenedores de PartCAD."
 
 #: ../../source/ai_agents/mcp.rst:409
 msgid "``draft_issue``"
-msgstr ""
+msgstr "``draft_issue``"
 
 #: ../../source/ai_agents/mcp.rst:410
-#, fuzzy
 msgid "``pc system issue draft``"
-msgstr "``pc test``"
+msgstr "``pc system issue draft``"
 
 #: ../../source/ai_agents/mcp.rst:411
 msgid "A new issue for a defect, without the user's paths or credentials."
 msgstr ""
+"Una issue nueva sobre un defecto, sin las rutas ni las credenciales del "
+"usuario."
 
 #: ../../source/ai_agents/mcp.rst:412
-#, fuzzy
 msgid "``record_issue``"
-msgstr "``render``"
+msgstr "``record_issue``"
 
 #: ../../source/ai_agents/mcp.rst:413
 msgid "``pc system issue record``"
-msgstr ""
+msgstr "``pc system issue record``"
 
 #: ../../source/ai_agents/mcp.rst:414
 msgid "Remembers which issue a defect was filed or upvoted as."
-msgstr ""
+msgstr "Recuerda con qué issue se registró un defecto o se votó a favor de él."
 
 #: ../../source/ai_agents/mcp.rst:416
 msgid ""
@@ -921,6 +1091,15 @@ msgid ""
 "``instructions`` for the user: where to sign in, what to copy, and the "
 "``names`` to hand it back under (see :ref:`plugin-login`)."
 msgstr ""
+"``login`` es la única herramienta que hace más que preguntar al daemon, "
+"porque lo que hace tiene que suceder en esta máquina: lo que funciona se "
+"guarda en el ``~/.partcad/config.yaml`` del usuario, como lo guarda ``pc "
+"login``, y su resultado nombra lo que se guardó y nunca lo repite. No "
+"abre ningún navegador salvo que el agente pase ``interactive`` -- cosa "
+"que solo debe hacer cuando el usuario dice que está ante la pantalla -- "
+"y, en otro caso, responde con ``instructions`` para el usuario: dónde "
+"iniciar sesión, qué copiar y los ``names`` con los que devolvérselo "
+"(véase :ref:`plugin-login`)."
 
 #: ../../source/ai_agents/mcp.rst:427
 msgid ""
@@ -934,13 +1113,15 @@ msgstr ""
 
 #: ../../source/ai_agents/mcp.rst:434
 msgid "Skills"
-msgstr ""
+msgstr "Skills"
 
 #: ../../source/ai_agents/mcp.rst:436
 msgid ""
 "Every one of PartCAD's :doc:`/ai_agents/skills` is served three ways, "
 "because MCP clients differ in which of the three they show:"
 msgstr ""
+"Cada una de las :doc:`/ai_agents/skills` de PartCAD se sirve de tres "
+"formas, porque los clientes MCP difieren en cuál de las tres muestran:"
 
 #: ../../source/ai_agents/mcp.rst:439
 msgid ""
@@ -950,6 +1131,11 @@ msgid ""
 "in Gemini CLI, ``/partcad:pc-des-part-gen`` in OpenCode, "
 "``/mcp__partcad__pc-des-part-gen`` in Claude Code and Devin Desktop."
 msgstr ""
+"**un prompt**, ``pc-<name>``, con un argumento opcional, ``request``, que"
+" ocupa el lugar del ``$ARGUMENTS`` en torno al cual está escrita la "
+"skill. Es lo que un cliente ofrece como comando con barra -- ``/pc-des-"
+"part-gen`` en Gemini CLI, ``/partcad:pc-des-part-gen`` en OpenCode, "
+"``/mcp__partcad__pc-des-part-gen`` en Claude Code y Devin Desktop."
 
 #: ../../source/ai_agents/mcp.rst:444
 msgid ""
@@ -964,6 +1150,17 @@ msgid ""
 "as the command's arguments, and the prompt says that text wins should a "
 "request ever be longer."
 msgstr ""
+"Claude Code divide por espacios lo que se escribe tras el comando y "
+"entrega las palabras a los argumentos del prompt una a una, en orden, "
+"descartando lo que sobre -- las comillas no mantienen unidas las palabras"
+" --, de modo que a un prompt con un argumento se le enviaría la primera "
+"palabra de la petición. Así que cuando el cliente es Claude Code (como lo"
+" dice al conectarse), el prompt de cada skill se lista con un argumento "
+"por palabra, treinta y dos en total (``request``, ``2``, ``3``, ...), y "
+"las palabras se vuelven a unir antes de que la skill las vea. Claude Code"
+" también muestra al modelo todo lo que se escribió, como argumentos del "
+"comando, y el prompt dice que ese texto prevalece si alguna vez una "
+"petición fuera más larga."
 
 #: ../../source/ai_agents/mcp.rst:452
 msgid ""
@@ -974,6 +1171,12 @@ msgid ""
 " a box of its own and would not run ``/pc-sys-setup`` until something was"
 " typed into it."
 msgstr ""
+"Gemini CLI recibe el trato opuesto: entrega lo que se escribe tras un "
+"comando solo a los argumentos que un prompt *requiere*, todo cuando hay "
+"uno, así que se le dice que la petición es obligatoria. A todos los demás"
+" clientes se les habla de un argumento opcional: Visual Studio Code, por "
+"ejemplo, pide cada argumento en un cuadro propio y no ejecutaría ``/pc-"
+"sys-setup`` hasta que se escribiera algo en él."
 
 #: ../../source/ai_agents/mcp.rst:456
 msgid ""
@@ -983,12 +1186,19 @@ msgid ""
 "doing it, and this is also how it follows a skill that names another "
 "(``/pc-des-sketch-gen`` from ``/pc-des-part-gen``)."
 msgstr ""
+"**la herramienta** ``skill``, que tienen todos los clientes: ``skill`` "
+"con un ``name`` devuelve esa skill, y sin él las lista todas. Las "
+"instrucciones del servidor le dicen al agente que lea la skill de un tipo"
+" de trabajo antes de hacerlo, y así es también como sigue una skill que "
+"nombra a otra (``/pc-des-sketch-gen`` desde ``/pc-des-part-gen``)."
 
 #: ../../source/ai_agents/mcp.rst:460
 msgid ""
 "**a resource**, ``partcad://skills/<name>``, for a client that attaches "
 "resources as context."
 msgstr ""
+"**un recurso**, ``partcad://skills/<name>``, para un cliente que adjunta "
+"recursos como contexto."
 
 #: ../../source/ai_agents/mcp.rst:462
 msgid ""
@@ -999,13 +1209,19 @@ msgid ""
 "from the PartCAD that is running, so unlike a copy in a repository they "
 "cannot fall behind it."
 msgstr ""
+"Los tres son el mismo texto: el ``SKILL.md`` con sus referencias "
+"renombradas como en todas partes fuera del plugin de Claude, precedido de"
+" una nota que dice en qué directorio están los archivos propios de la "
+"skill -- dos de las skills ejecutan un script que vive junto a ellas -- y"
+" cómo llegar a las demás. Se leen del PartCAD que se está ejecutando, de "
+"modo que, a diferencia de una copia en un repositorio, no pueden quedarse"
+" atrás respecto a él."
 
 #: ../../source/ai_agents/mcp.rst:469
 msgid "Results and errors"
 msgstr "Resultados y errores"
 
 #: ../../source/ai_agents/mcp.rst:471
-#, fuzzy
 msgid ""
 "Every tool returns one JSON text block: ``ok``; the daemon's ``result`` "
 "when there is one; ``errors``, the error lines the daemon logged; and "
@@ -1018,12 +1234,11 @@ msgstr ""
 "del daemon cuando hay uno; ``errors``, las líneas de error que registró "
 "el daemon; y ``log``, todo lo demás que registró mientras trabajaba. La "
 "mayor parte de PartCAD responde registrando -- ``pc list`` imprime una "
-"tabla -- así que para ``list_objects``, ``info``, ``test`` y ``search`` "
-"el registro *es* la respuesta. La imagen de un renderizado sigue al "
-"bloque de texto como imagen."
+"tabla -- así que para ``list_objects``, ``info``, ``qual_test`` y "
+"``search`` el registro *es* la respuesta. La imagen de un renderizado "
+"sigue al bloque de texto como imagen."
 
 #: ../../source/ai_agents/mcp.rst:476
-#, fuzzy
 msgid ""
 "A failure is a result with ``ok`` false and the error in it, never a "
 "protocol error: an object that does not build, a qualification test that "
@@ -1043,23 +1258,32 @@ msgid ""
 " on its own -- and the next call reconnects."
 msgstr ""
 "Un fallo es un resultado con ``ok`` en falso y el error dentro, nunca un "
-"error de protocolo: un objeto que no se construye, una prueba que falla, "
-"un daemon que no se puede alcanzar, una ruta fuera del espacio de "
-"trabajo. El protocolo solo rechaza una llamada a herramienta mal formada."
+"error de protocolo: un objeto que no se construye, una prueba de "
+"calificación que falla, un daemon que no se puede alcanzar, una ruta "
+"fuera del espacio de trabajo. Solo una llamada a herramienta mal formada "
+"la rechaza el protocolo. Una excepción que PartCAD no esperaba lleva "
+"además ``partcad_defect``: su firma, para ``known_issues`` (véase ``/pc"
+":sys-issue-report`` en :doc:`/ai_agents/skills`). Una escritura que un "
+"sistema de archivos de solo lectura rechazó no lo es, aunque llegue del "
+"mismo modo: lleva ``read_only`` en su lugar, que dice que la carpeta está"
+" montada así y, en la imagen de PartCAD, que el gateway MCP de Docker "
+"hace eso con una carpeta que "
+"``MCP_GATEWAY_DOCKER_BIND_ALLOW_WRITABLE_PATHS`` no nombra. Un espacio de"
+" trabajo que es de solo lectura desde el principio también figura en las "
+"instrucciones del servidor, junto con las herramientas que fallarán allí."
 " Cuando se pierde la conexión con el daemon en medio de una llamada, el "
 "resultado dice que la llamada puede haber terminado o no -- el servidor "
 "nunca la vuelve a enviar por su cuenta -- y la siguiente llamada se "
 "reconecta."
 
 #: ../../source/ai_agents/mcp.rst:487
-#, fuzzy
 msgid ""
 "The first render or qualification of an object builds it in its sandbox, "
 "which can take minutes; clients that ask for progress are told what the "
 "daemon is working on."
 msgstr ""
-"El primer renderizado o la primera prueba de un objeto lo construye en su"
-" sandbox, lo que puede tardar minutos; a los clientes que piden el "
+"El primer renderizado o la primera calificación de un objeto lo construye"
+" en su sandbox, lo que puede tardar minutos; a los clientes que piden el "
 "progreso se les dice en qué está trabajando el daemon."
 
 #: ../../source/ai_agents/mcp.rst:492

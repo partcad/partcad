@@ -24,7 +24,6 @@ msgid "Output files"
 msgstr "Archivos de salida"
 
 #: ../../source/config_output.rst:11
-#, fuzzy
 msgid ""
 "``pc export`` writes 3D and CAD files; ``pc render`` writes 2D "
 "projections, and videos of an object turning (see `Videos`_). Both are "
@@ -32,9 +31,10 @@ msgid ""
 "``export:`` and ``render:`` -- with one subsection per output file type:"
 msgstr ""
 "``pc export`` escribe archivos 3D y CAD; ``pc render`` escribe "
-"proyecciones 2D. Ambos se configuran mediante una sección de "
-"``partcad.yaml`` con el nombre del comando -- ``export:`` y ``render:`` "
-"-- con una subsección por cada tipo de archivo de salida:"
+"proyecciones 2D y vídeos de un objeto girando (véase `Vídeos`_). Ambos se"
+" configuran mediante una sección de ``partcad.yaml`` con el nombre del "
+"comando -- ``export:`` y ``render:`` -- con una subsección por cada tipo "
+"de archivo de salida:"
 
 #: ../../source/config_output.rst:40
 msgid ""
@@ -227,7 +227,6 @@ msgstr ""
 " en cuyo caso gana el valor del objeto:"
 
 #: ../../source/config_output.rst:135
-#, fuzzy
 msgid ""
 "A parameter can also be given for one command instead of written down. "
 "The two that aim a 2D projection -- ``viewport_origin``, which is the "
@@ -247,9 +246,14 @@ msgstr ""
 " que es la dirección desde la que se mira la forma, y ``viewport_up``, "
 "que es cuál es la dirección hacia arriba en la imagen -- son ``pc render "
 "--viewport-origin``/``--viewport-up``, con ``--view`` nombrando las "
-"direcciones comunes (véase :doc:`/cli`). Pasados de ese modo se "
-"superponen a todo lo de más abajo, tanto del paquete como del objeto, "
-"solo para esa ejecución."
+"direcciones comunes (véase :doc:`/cli`). ``turn`` -- ``[x, y, z]`` "
+"grados, o un solo número alrededor de Z, que se hace girar al objeto "
+"delante de esa cámara, por su centro y alrededor de sus propios ejes, "
+"como lo gira *Animate* en la vista 3D -- es ``--turn``, y va con "
+"cualquier vista: ``--view front --turn 0,0,45`` es el frente del objeto "
+"girado un octavo de vuelta. Todo tipo de archivo de ``//builtin/render`` "
+"lo admite. Pasados de ese modo se superponen a todo lo de más abajo, "
+"tanto del paquete como del objeto, solo para esa ejecución."
 
 #: ../../source/config_output.rst:147
 msgid ""
@@ -583,6 +587,10 @@ msgid ""
 "part in what the implementation is handed that declares a :ref:`visual "
 "<part-visual>` is drawn as that visual:"
 msgstr ""
+"``visuals`` dice que lo que escribe una implementación es una **imagen** "
+"de un objeto -- el aspecto que tiene -- y no su geometría. Con él, cada "
+"pieza de lo que recibe la implementación que declara un :ref:`visual "
+"<part-visual>` se dibuja como ese visual:"
 
 #: ../../source/config_output.rst:303
 msgid ""
@@ -597,6 +605,17 @@ msgid ""
 " in ``render:``: an export is what another tool computes with, and a "
 "visual is not what the part is. It is not handed to the script."
 msgstr ""
+"``//builtin/render`` lo dice de sus ``svg``, ``png`` y ``jpeg`` -- las "
+"imágenes que muestra la pestaña 2D del IDE -- y de todos los vídeos; no "
+"de ``dxf``, que es la proyección de la que corta un láser y que abre otra"
+" herramienta CAD. Es la palabra del paquete que implementa sobre su "
+"propio script, leída de su declaración del tipo de archivo y de ninguna "
+"otra capa: un paquete que solo ajusta ``svg`` conserva la respuesta de "
+"PartCAD, y uno que declara un ``path`` propio -- el ``svg`` acotado de un"
+" paquete de dibujo -- responde por sí mismo, y dibuja las piezas tal como"
+" son salvo que diga otra cosa. Solo cuenta en ``render:``: una "
+"exportación es lo que otra herramienta usa para calcular, y un visual no "
+"es lo que la pieza es. No se pasa al script."
 
 #: ../../source/config_output.rst:313
 msgid ""
@@ -604,6 +623,8 @@ msgid ""
 "visuals whatever the file type says: a dimensioned drawing is of the "
 "object as it is."
 msgstr ""
+"La pestaña Draft del IDE va más allá, y pide su dibujo sin visuals sea "
+"cual sea el tipo de archivo: un dibujo acotado es del objeto tal como es."
 
 #: ../../source/config_output.rst:318
 msgid ""
@@ -615,6 +636,14 @@ msgid ""
 "implementation is handed another object and never sees the field. ``pc "
 "export --compound`` asks the same of every file type for one run."
 msgstr ""
+"``compound`` dice que una implementación está escrita para **una sola "
+"forma**: un ensamblaje o una escena se le entrega como su compuesto -- "
+"una pieza, con cada elemento que contiene, en los colores y materiales "
+"que cada uno indica (véase :ref:`part-compound`) -- y no como el árbol de"
+" lo que coloca con el compuesto a su lado. Es propio de PartCAD, como "
+"``filter:``: la implementación recibe otro objeto y nunca ve el campo. "
+"``pc export --compound`` pide lo mismo para todos los tipos de archivo en"
+" una ejecución."
 
 #: ../../source/config_output.rst:333
 msgid ""
@@ -625,6 +654,12 @@ msgid ""
 " (``step``, ``gltf``, ``urdf``) from ``request[\"shape_tree\"]``, which "
 "is what they are for."
 msgstr ""
+"Ninguno de los tipos de archivo incorporados lo declara, porque cada uno "
+"de ellos ya lee todo lo que recibe: los que se escriben a partir de la "
+"geometría (``brep``, ``stl``, ``obj``, ...) lo hacen desde "
+"``request[\"wrapped\"]``, que ya es el compuesto de un ensamblaje, y los "
+"que se escriben a partir de la estructura (``step``, ``gltf``, ``urdf``) "
+"desde ``request[\"shape_tree\"]``, que es para lo que sirven."
 
 #: ../../source/config_output.rst:340
 msgid "Custom implementations"
@@ -1170,6 +1205,10 @@ msgid ""
 "and the interpreter for PartCAD to fill in: ``{version}`` is the release "
 "running it and ``{python}`` the interpreter its sandbox runs, so"
 msgstr ""
+"Una declaración que nombra una de las imágenes propias de PartCAD puede "
+"dejar que PartCAD complete la versión y el intérprete: ``{version}`` es "
+"la versión de PartCAD que la ejecuta y ``{python}`` el intérprete que "
+"ejecuta su sandbox, de modo que"
 
 #: ../../source/config_output.rst:634
 msgid ""
@@ -1179,6 +1218,12 @@ msgid ""
 "cached keys on the declaration as written, so a release does not move the"
 " key of anything rendered in it."
 msgstr ""
+"es la imagen de la versión de PartCAD que esté renderizando -- que es "
+"como los tipos de archivo de vídeo de ``//builtin/render`` nombran "
+"aquella en la que codifican (véase `Vídeos`_). Se lee en el "
+"``dockerImage`` de un tipo de archivo, y lo que se guarda en caché se "
+"indexa por la declaración tal como está escrita, de modo que una nueva "
+"versión no mueve la clave de nada de lo renderizado en ella."
 
 #: ../../source/config_output.rst:639
 msgid ""
@@ -1258,7 +1303,6 @@ msgstr ""
 "distribuye nada, porque PartCAD no implementa ningún solver."
 
 #: ../../source/config_output.rst:671
-#, fuzzy
 msgid ""
 "``//builtin/export`` implements ``step``, ``brep``, ``stl``, ``3mf``, "
 "``obj``, ``gltf``, ``iges``, ``threejs`` and ``urdf``. "
@@ -1272,8 +1316,11 @@ msgid ""
 msgstr ""
 "``//builtin/export`` implementa ``step``, ``brep``, ``stl``, ``3mf``, "
 "``obj``, ``gltf``, ``iges``, ``threejs`` y ``urdf``. ``//builtin/render``"
-" implementa ``svg``, ``png``, ``jpeg`` y ``dxf``. Leer su "
-"``partcad.yaml`` es la forma más directa de ver qué parámetros admite "
+" implementa ``svg``, ``png``, ``jpeg`` y ``dxf`` -- un ``png`` o un "
+"``jpeg`` dibujado en líneas o sombreado (véase `Imágenes: líneas o "
+"sombreadas`_) -- y los vídeos ``mp4``, ``m4v``, ``mov``, ``qt``, ``mkv``,"
+" ``webm``, ``avi``, ``wmv``, ``asf`` y ``ogv`` (véase `Vídeos`_). Leer su"
+" ``partcad.yaml`` es la forma más directa de ver qué parámetros admite "
 "cada tipo de archivo y qué aspecto debería tener la implementación propia"
 " de un paquete."
 
@@ -1458,6 +1505,13 @@ msgid ""
 "per set -- and the others say, once per file, that they dropped them. "
 ":ref:`cmf-exports` says what each one writes."
 msgstr ""
+"Los tipos de archivo de exportación escriben los colores, materiales y "
+"acabados de una pieza cara por cara cuando el formato tiene sitio para "
+"ellos -- ``step`` con su estructura de producto, sus nombres y las "
+"referencias propias de PartCAD, ``gltf`` como un material por conjunto, "
+"``3mf`` como materiales base por triángulo, ``urdf`` como un visual por "
+"conjunto -- y los demás dicen, una vez por archivo, que los descartaron. "
+":ref:`cmf-exports` dice qué escribe cada uno."
 
 #: ../../source/config_output.rst:778
 msgid "Analyses"
@@ -1521,7 +1575,6 @@ msgstr ""
 "cuyo contenido es otra cosa."
 
 #: ../../source/config_output.rst:811
-#, fuzzy
 msgid ""
 "**The implementation reports findings.** Beside ``success`` it returns "
 "``findings``, a JSON array of what it has to say about the part. An empty"
@@ -1531,7 +1584,7 @@ msgstr ""
 "**La implementación informa de hallazgos.** Junto a ``success`` devuelve "
 "``findings``, un array JSON de lo que tiene que decir sobre la pieza. Uno"
 " vacío es un apto, y es lo que exigen las comprobaciones de análisis de "
-"``pc test``."
+"``pc qual test``."
 
 #: ../../source/config_output.rst:815
 msgid ""
@@ -1638,6 +1691,20 @@ msgid ""
 "volume scaled by the fraction of the design the printer deposits (see "
 ":ref:`additive`)."
 msgstr ""
+"**De qué está hecha la pieza** rellena los parámetros de la sustancia. Un"
+" parámetro que la implementación admite -- ``youngs_modulus``, "
+"``poissons_ratio``, ``yield_strength``, ``density``, ``conductivity`` -- "
+"que no establecen ni las capas de esta sección, ni los ``params:`` del "
+"escenario, ni la ejecución, es el del material de la pieza, donde lo "
+"indica (``youngsModulus``, ``poissonsRatio``, ``yieldStrength``, "
+"``density`` y ``thermalConductivity``; véase :ref:`materials`); lo que "
+"queda cuando ninguno lo dice es el valor por defecto de la propia "
+"implementación. Una indicación aquí es sobre este análisis, y el material"
+" es una indicación sobre todo lo hecho con él, de modo que prevalece la "
+"más específica. Una pieza que es lo que produce su impresora se analiza "
+"como su diseño, con los cuatro de esos valores que son por unidad de "
+"volumen escalados por la fracción del diseño que deposita la impresora "
+"(véase :ref:`additive`)."
 
 #: ../../source/config_output.rst:869
 msgid ""
@@ -1648,9 +1715,14 @@ msgid ""
 "what flows through it. A fluid, in turn, fills nothing in any other "
 "analysis."
 msgstr ""
+"Un análisis ``cfd`` es la excepción, porque aquello en lo que malla la "
+"pieza es el fluido que la llena: toma ``density`` y ``viscosity`` de una "
+"pieza hecha de un fluido -- un material que indica una ``viscosity`` -- y"
+" nada de una pieza hecha de cualquier otra cosa, cuya densidad no es la "
+"de lo que fluye por ella. Un fluido, a su vez, no llena nada en ningún "
+"otro análisis."
 
 #: ../../source/config_output.rst:875
-#, fuzzy
 msgid ""
 "``wrapped`` is the part with every port's sketch imprinted on it, which "
 "is what makes an inlet smaller than its face a face of its own; ``faces``"
@@ -1671,7 +1743,13 @@ msgstr ""
 "una forma. ``cae_support``, junto al meta-wrapper e importable desde "
 "cualquier script de implementación, la malla con gmsh con esas caras "
 "nombradas, y dibuja un resultado como el glTF que muestra el Digital "
-"Thread -- la mitad de una implementación que no depende del solver."
+"Thread -- la mitad de una implementación que no depende del solver. Un "
+"resultado se colorea por punto, que es lo que dibuja cualquier visor, y "
+"sus triángulos se cortan allí donde el campo cruza un tope de la rampa de"
+" color o el extremo superior o inferior de su escala, de modo que el "
+"color que un visor mezcla a lo largo de un triángulo es el color del "
+"valor allí: una región por encima del extremo superior de la escala se "
+"dibuja en el color superior hasta donde el campo la cruza."
 
 #: ../../source/config_output.rst:890
 msgid "Routes"
@@ -1950,27 +2028,31 @@ msgstr ""
 
 #: ../../source/config_output.rst:1060
 msgid "Pictures: lines or shaded"
-msgstr ""
+msgstr "Imágenes: líneas o sombreadas"
 
 #: ../../source/config_output.rst:1062
 msgid ""
 "A ``png`` or a ``jpeg`` is drawn in one of two styles, which its "
 "``style`` field picks and ``pc render --style`` picks for one run:"
 msgstr ""
+"Un ``png`` o un ``jpeg`` se dibuja en uno de dos estilos, que elige su "
+"campo ``style`` y, para una ejecución, ``pc render --style``:"
 
 #: ../../source/config_output.rst:1065
 msgid "``lines``, the default"
-msgstr ""
+msgstr "``lines``, el valor por defecto"
 
 #: ../../source/config_output.rst:1066
 msgid ""
 "The SVG projection, rasterized: the visible edges of the object, each in "
 "the colour of its part. What every picture under ``examples/`` is."
 msgstr ""
+"La proyección SVG, rasterizada: las aristas visibles del objeto, cada una"
+" en el color de su pieza. Lo que es toda imagen bajo ``examples/``."
 
 #: ../../source/config_output.rst:1069
 msgid "``shaded``"
-msgstr ""
+msgstr "``shaded``"
 
 #: ../../source/config_output.rst:1070
 msgid ""
@@ -1980,6 +2062,12 @@ msgid ""
 "video is (see `Videos`_), drawn by the same code from the same fields, so"
 " any frame of a video can be had as a picture of its own."
 msgstr ""
+"El objeto iluminado y en perspectiva, como lo dibuja la vista 3D del "
+"Digital Thread: su cámara, su equipo de luces, su material, cada pieza en"
+" su color sobre el ``background``. Es exactamente la imagen que es cada "
+"fotograma de un vídeo (véase `Vídeos`_), dibujada por el mismo código a "
+"partir de los mismos campos, de modo que cualquier fotograma de un vídeo "
+"puede obtenerse como una imagen propia."
 
 #: ../../source/config_output.rst:1082
 msgid ""
@@ -1989,6 +2077,12 @@ msgid ""
 "it and keeps its own proportions; a shaded picture is exactly that size. "
 "``background`` is white for both."
 msgstr ""
+"``size`` es ``<width>x<height>`` -- ``512x512`` por defecto -- o un "
+"nombre que también admite un vídeo (``square``, ``reels``, ``1080p``, "
+"...); ``width`` y ``height`` sobrescriben cada uno un lado. Un dibujo de "
+"líneas se ajusta a él y conserva sus propias proporciones; una imagen "
+"sombreada tiene exactamente ese tamaño. ``background`` es blanco en "
+"ambos."
 
 #: ../../source/config_output.rst:1088
 #, python-format
@@ -2006,14 +2100,27 @@ msgid ""
 " the object is turned -- so no turn of it, and no frame of a video, "
 "leaves the picture."
 msgstr ""
+"``margin`` es cuánto de la imagen se deja vacío a cada lado del objeto: "
+"``0.075`` -- un 7,5 % a cada lado, de modo que el objeto ocupa el 85 % de"
+" la imagen. Eso es a lo que sujetan los sitios que publican imágenes de "
+"productos: `Google Merchant Center "
+"<https://support.google.com/merchants/answer/6183479>`_ recomienda que el"
+" producto ocupe del 75 % al 90 % de la imagen, y Amazon pide que su "
+"imagen principal llene el 85 % o más del encuadre. Un dibujo de líneas "
+"lleva el mismo relleno en todos los lados. Una imagen sombreada se "
+"encuadra sobre la esfera que rodea la caja del objeto, en el lado más "
+"estrecho de la imagen -- el encuadre que usan los visores 3D para una "
+"miniatura, porque la distancia que da no depende de cómo esté girado el "
+"objeto -- de modo que ningún giro suyo, ni ningún fotograma de un vídeo, "
+"se sale de la imagen."
 
 #: ../../source/config_output.rst:1099
 msgid "The rest is a shaded picture's alone:"
-msgstr ""
+msgstr "El resto es exclusivo de una imagen sombreada:"
 
 #: ../../source/config_output.rst:1101
 msgid "``perspective``"
-msgstr ""
+msgstr "``perspective``"
 
 #: ../../source/config_output.rst:1102
 msgid ""
@@ -2021,10 +2128,14 @@ msgid ""
 "``0``, or ``false``, draws without perspective, framed the same -- what a"
 " picture measured off, or compared with a drawing, wants."
 msgstr ""
+"El campo de visión vertical, en grados: el 50 de la vista 3D por defecto."
+" ``0``, o ``false``, dibuja sin perspectiva, con el mismo encuadre -- lo "
+"que quiere una imagen de la que se toman medidas o que se compara con un "
+"dibujo."
 
 #: ../../source/config_output.rst:1106
 msgid "``zoom``"
-msgstr ""
+msgstr "``zoom``"
 
 #: ../../source/config_output.rst:1107
 msgid ""
@@ -2032,10 +2143,14 @@ msgid ""
 "The 3D view frames the same sphere with no margin beyond it, so ``margin:"
 " 0`` is the object exactly as the 3D view frames it."
 msgstr ""
+"Más cerca de lo que ``margin`` encuadra el objeto (por encima de 1), o "
+"más lejos (por debajo). La vista 3D encuadra la misma esfera sin margen "
+"más allá de ella, de modo que ``margin: 0`` es el objeto exactamente como"
+" lo encuadra la vista 3D."
 
 #: ../../source/config_output.rst:1111
 msgid "``viewport_origin``, ``viewport_up``"
-msgstr ""
+msgstr "``viewport_origin``, ``viewport_up``"
 
 #: ../../source/config_output.rst:1112
 msgid ""
@@ -2043,10 +2158,14 @@ msgid ""
 " of shape it is -- not the corner a drawing of lines is looked at from. "
 "``--view`` and ``--turn`` aim it as they aim any projection."
 msgstr ""
+"Sin establecer, los de la vista 3D: desde el frente a la derecha, un poco"
+" por encima, sea cual sea el tipo de forma -- no la esquina desde la que "
+"se mira un dibujo de líneas. ``--view`` y ``--turn`` la orientan como "
+"orientan cualquier proyección."
 
 #: ../../source/config_output.rst:1116
 msgid "``antialias`` and ``line_weight``"
-msgstr ""
+msgstr "``antialias`` y ``line_weight``"
 
 #: ../../source/config_output.rst:1117
 msgid ""
@@ -2055,6 +2174,10 @@ msgid ""
 "face is: so many pixels in a picture 512 across, and as much wider as a "
 "larger one is."
 msgstr ""
+"Cuántas muestras en cada sentido promedia un píxel (2; 1 es unas cuatro "
+"veces más rápido y tiene bordes más duros), y cuán ancha es una línea que"
+" no delimita ninguna cara: tantos píxeles en una imagen de 512 de ancho, "
+"y proporcionalmente más ancha cuanto mayor sea la imagen."
 
 #: ../../source/config_output.rst:1121
 msgid ""
@@ -2064,10 +2187,14 @@ msgid ""
 "time on one machine, and on another as the same as the tessellation OCCT "
 "makes there."
 msgstr ""
+"Dibujar sombreado no añade nada al sandbox: es numpy, que build123d trae "
+"consigo, y OCP, que ya usa toda proyección. ``reproducible`` no decide "
+"nada para él -- son los mismos píxeles cada vez en una misma máquina, y "
+"en otra son los mismos que la teselación que OCCT hace allí."
 
 #: ../../source/config_output.rst:1129
 msgid "Videos"
-msgstr ""
+msgstr "Vídeos"
 
 #: ../../source/config_output.rst:1131
 msgid ""
@@ -2080,143 +2207,153 @@ msgid ""
 "<https://gstreamer.freedesktop.org/>`_ into whichever container the file "
 "type names:"
 msgstr ""
+"``//builtin/render`` escribe un vídeo de un objeto girando, como lo "
+"muestra la vista 3D del Digital Thread con *Animate* marcada: cada "
+"fotograma es una imagen sombreada (véase `Imágenes: líneas o "
+"sombreadas`_) sobre el fondo del editor, ``#1F1F1F``. Gira alrededor de "
+"su centro, a treinta grados por segundo alrededor de la vertical salvo "
+"que se indique otra cosa -- una vuelta cada doce segundos, que es lo que "
+"dura un vídeo por defecto -- y lo codifica `GStreamer "
+"<https://gstreamer.freedesktop.org/>`_ en el contenedor que nombre el "
+"tipo de archivo:"
 
 #: ../../source/config_output.rst:1140
 msgid "Type"
-msgstr ""
+msgstr "Tipo"
 
 #: ../../source/config_output.rst:1140
-#, fuzzy
 msgid "What it is"
-msgstr "Lo que cuesta"
+msgstr "Qué es"
 
 #: ../../source/config_output.rst:1140
 msgid "Container"
-msgstr ""
+msgstr "Contenedor"
 
 #: ../../source/config_output.rst:1142
 msgid "``mp4``"
-msgstr ""
+msgstr "``mp4``"
 
 #: ../../source/config_output.rst:1142
 msgid "H.264 (or H.265), AAC sound"
-msgstr ""
+msgstr "H.264 (o H.265), sonido AAC"
 
 #: ../../source/config_output.rst:1142
 msgid "MP4 -- what every social network takes"
-msgstr ""
+msgstr "MP4 -- lo que admite cualquier red social"
 
 #: ../../source/config_output.rst:1144
 msgid "``m4v``"
-msgstr ""
+msgstr "``m4v``"
 
 #: ../../source/config_output.rst:1144
 msgid "The same, under Apple's extension"
-msgstr ""
+msgstr "Lo mismo, con la extensión de Apple"
 
 #: ../../source/config_output.rst:1144
 msgid "MP4"
-msgstr ""
+msgstr "MP4"
 
 #: ../../source/config_output.rst:1145
 msgid "``mov``"
-msgstr ""
+msgstr "``mov``"
 
 #: ../../source/config_output.rst:1145
 msgid "H.264 (or H.265, Motion JPEG), AAC"
-msgstr ""
+msgstr "H.264 (o H.265, Motion JPEG), AAC"
 
 #: ../../source/config_output.rst:1145 ../../source/config_output.rst:1146
 msgid "QuickTime"
-msgstr ""
+msgstr "QuickTime"
 
 #: ../../source/config_output.rst:1146
-#, fuzzy
 msgid "``qt``"
-msgstr "``dxf``"
+msgstr "``qt``"
 
 #: ../../source/config_output.rst:1146
 msgid "The same, under QuickTime's old one"
-msgstr ""
+msgstr "Lo mismo, con la extensión antigua de QuickTime"
 
 #: ../../source/config_output.rst:1147
 msgid "``mkv``"
-msgstr ""
+msgstr "``mkv``"
 
 #: ../../source/config_output.rst:1147
 msgid "H.264, H.265, VP9, VP8 or Theora"
-msgstr ""
+msgstr "H.264, H.265, VP9, VP8 o Theora"
 
 #: ../../source/config_output.rst:1147
 msgid "Matroska"
-msgstr ""
+msgstr "Matroska"
 
 #: ../../source/config_output.rst:1148
 msgid "``webm``"
-msgstr ""
+msgstr "``webm``"
 
 #: ../../source/config_output.rst:1148
 msgid "VP9 (or VP8), Opus or Vorbis sound"
-msgstr ""
+msgstr "VP9 (o VP8), sonido Opus o Vorbis"
 
 #: ../../source/config_output.rst:1148
 msgid "WebM -- what a web page plays"
-msgstr ""
+msgstr "WebM -- lo que reproduce una página web"
 
 #: ../../source/config_output.rst:1149
 msgid "``avi``"
-msgstr ""
+msgstr "``avi``"
 
 #: ../../source/config_output.rst:1149
 msgid "H.264, Motion JPEG or MPEG-4, MP3"
-msgstr ""
+msgstr "H.264, Motion JPEG o MPEG-4, MP3"
 
 #: ../../source/config_output.rst:1149
 msgid "AVI"
-msgstr ""
+msgstr "AVI"
 
 #: ../../source/config_output.rst:1150
 msgid "``wmv``"
-msgstr ""
+msgstr "``wmv``"
 
 #: ../../source/config_output.rst:1150
 msgid "Windows Media Video, no sound"
-msgstr ""
+msgstr "Windows Media Video, sin sonido"
 
 #: ../../source/config_output.rst:1150 ../../source/config_output.rst:1151
 msgid "ASF"
-msgstr ""
+msgstr "ASF"
 
 #: ../../source/config_output.rst:1151
-#, fuzzy
 msgid "``asf``"
-msgstr "``dxf``"
+msgstr "``asf``"
 
 #: ../../source/config_output.rst:1151
 msgid "The same, under ASF's own extension"
-msgstr ""
+msgstr "Lo mismo, con la propia extensión de ASF"
 
 #: ../../source/config_output.rst:1152
 msgid "``ogv``"
-msgstr ""
+msgstr "``ogv``"
 
 #: ../../source/config_output.rst:1152
 msgid "Theora, Vorbis or Opus sound"
-msgstr ""
+msgstr "Theora, sonido Vorbis u Opus"
 
 #: ../../source/config_output.rst:1152
 msgid "Ogg"
-msgstr ""
+msgstr "Ogg"
 
 #: ../../source/config_output.rst:1155
 msgid ""
 "None of them is written by a bare ``pc render``, which writes what a "
 "package declares; a package declares one, or a command names it:"
 msgstr ""
+"Ninguno lo escribe un ``pc render`` a secas, que escribe lo que declara "
+"un paquete; un paquete declara uno, o un comando lo nombra:"
 
 #: ../../source/config_output.rst:1165
 msgid "Every option is a field of the file type, so a package says it once:"
 msgstr ""
+"Cada opción es un campo del tipo de archivo, de modo que un paquete la "
+"dice una sola vez:"
 
 #: ../../source/config_output.rst:1190
 msgid ""
@@ -2230,6 +2367,16 @@ msgid ""
 "what each defaults to, is the comment above the video file types in "
 "``//builtin/render``'s ``partcad.yaml``."
 msgstr ""
+"``pc render`` establece ``size``, ``background``, ``fps``, ``duration``, "
+"``speed``, ``append``, ``preset`` y ``quality`` para una ejecución "
+"(``--size``, ``--fps``, ...), por encima de los del paquete y del objeto,"
+" como hacen ``--view`` y ``--turn`` con el punto desde el que se mira el "
+"objeto -- que un vídeo también admite, y desde el que empieza su giro. "
+"Los campos de la imagen que es cada fotograma -- ``margin``, "
+"``perspective``, ``zoom``, ``antialias``, ``line_weight`` -- son los de "
+"una imagen. La lista completa, con el valor por defecto de cada uno, es "
+"el comentario que hay sobre los tipos de archivo de vídeo en el "
+"``partcad.yaml`` de ``//builtin/render``."
 
 #: ../../source/config_output.rst:1199
 msgid ""
@@ -2239,16 +2386,24 @@ msgid ""
 "fields of its first frame -- so the frame two seconds into a turn at the "
 "default speed is::"
 msgstr ""
+"Cualquier fotograma es una imagen que dibuja ``pc render -t png``: el "
+"fotograma *k* es el que tiene los campos del vídeo y ``turn`` aumentado "
+"en ``speed`` × *k* / ``fps``. El resultado de un vídeo dice qué pedir -- "
+"bajo ``video.picture``, los campos de su primer fotograma -- de modo que "
+"el fotograma dos segundos después de iniciado un giro a la velocidad por "
+"defecto es::"
 
 #: ../../source/config_output.rst:1206
 msgid ""
 "What the video lays over its frames is its own: the text, the logo, the "
 "fades and the filters."
 msgstr ""
+"Lo que el vídeo superpone a sus fotogramas es propio de él: el texto, el "
+"logotipo, los fundidos y los filtros."
 
 #: ../../source/config_output.rst:1209
 msgid "``size``"
-msgstr ""
+msgstr "``size``"
 
 #: ../../source/config_output.rst:1210
 msgid ""
@@ -2261,10 +2416,19 @@ msgid ""
 "``1440p`` and ``4k``, and ``4:3``, ``21:9``, ``vertical-720p`` and "
 "``vertical-4k``, are there too, and so is any ``<width>x<height>``."
 msgstr ""
+"Adónde va el vídeo. ``reels`` -- 1080 por 1920, 9:16, pantalla completa "
+"en un teléfono: Instagram Reels e Historias, YouTube Shorts, TikTok -- es"
+" el valor por defecto, y ``shorts``, ``tiktok``, ``story`` y ``vertical``"
+" son otros nombres para él. ``portrait`` es el 4:5 que una galería de "
+"fotos muestra en línea (1080 por 1350), ``square`` 1080 por 1080, "
+"``pinterest`` 2:3, ``landscape`` o ``youtube`` 1920 por 1080; también "
+"están los nombres de difusión ``720p``, ``1080p``, ``1440p`` y ``4k``, y "
+"``4:3``, ``21:9``, ``vertical-720p`` y ``vertical-4k``, y cualquier "
+"``<width>x<height>``."
 
 #: ../../source/config_output.rst:1219
 msgid "``speed`` and ``turn``"
-msgstr ""
+msgstr "``speed`` y ``turn``"
 
 #: ../../source/config_output.rst:1220
 msgid ""
@@ -2273,10 +2437,14 @@ msgid ""
 "turns at its own speed, so ``[0, 0, 30]`` is a turntable and ``[20, 0, "
 "45]`` tumbles."
 msgstr ""
+"Cuán rápido gira el objeto alrededor de cada uno de X, Y y Z, en grados "
+"por segundo, y desde dónde empieza -- el ``turn`` que admite toda "
+"proyección. Cada eje gira a su propia velocidad, de modo que ``[0, 0, "
+"30]`` es un plato giratorio y ``[20, 0, 45]`` da vueltas de campana."
 
 #: ../../source/config_output.rst:1224
 msgid "``preset`` and ``quality``"
-msgstr ""
+msgstr "``preset`` y ``quality``"
 
 #: ../../source/config_output.rst:1225
 msgid ""
@@ -2288,10 +2456,18 @@ msgid ""
 "that encodes it again should be. ``bitrate``, in kbit/s, asks for a "
 "bitrate instead."
 msgstr ""
+"El equilibrio entre cuánto tarda la codificación y cuán pequeño sale el "
+"archivo, en los nombres de x264, de los que a cada codificador se le "
+"indica el equivalente más cercano; y cuánto de la imagen sobrevive al "
+"codificador. Para H.264 y H.265 la calidad es un CRF de 51 × (100 − "
+"quality) / 100, de modo que el 65 por defecto es CRF 18 -- visualmente "
+"sin pérdida, que es lo que debe ser un vídeo que se sube a un sitio que "
+"lo vuelve a codificar. ``bitrate``, en kbit/s, pide una tasa de bits en "
+"su lugar."
 
 #: ../../source/config_output.rst:1232
 msgid "``append``"
-msgstr ""
+msgstr "``append``"
 
 #: ../../source/config_output.rst:1233
 msgid ""
@@ -2308,10 +2484,22 @@ msgid ""
 "and a video of another size is fitted into the new one's frame, with "
 "bars."
 msgstr ""
+"Añade al vídeo que ya está en la ruta de salida en lugar de escribirlo de"
+" nuevo. Un vídeo guarda dónde se detuvo su giro en una de las etiquetas "
+"de su contenedor, y la parte que se le añade empieza desde ahí, de modo "
+"que un objeto renderizado en varias ejecuciones -- tras cada cambio en "
+"él, o a otra velocidad, con otro texto -- se reproduce como un único "
+"giro. El texto, el logotipo, los fundidos y el sonido de la ejecución "
+"están solo en su propia parte. Un ``ogv`` lo guarda como comentarios "
+"Vorbis, los pares clave-valor que lleva todo flujo Ogg: "
+"``PARTCAD_VIDEO=1``, ``PARTCAD_ANGLES=<x>,<y>,<z>``, ``PARTCAD_FRAMES`` y"
+" ``PARTCAD_FPS``, junto a su ``TITLE``. A un vídeo que no dice nada de su"
+" giro (uno que PartCAD no escribió) se le añade desde ``turn``, y un "
+"vídeo de otro tamaño se ajusta al encuadre del nuevo, con barras."
 
 #: ../../source/config_output.rst:1245
 msgid "``text``, ``logo``, ``audio`` and ``filters``"
-msgstr ""
+msgstr "``text``, ``logo``, ``audio`` y ``filters``"
 
 #: ../../source/config_output.rst:1246
 msgid ""
@@ -2329,6 +2517,21 @@ msgid ""
 "that package along with the render whenever ``logo`` or ``audio`` names a"
 " file in it, and nothing else of it."
 msgstr ""
+"Lo que convierte una grabación en una publicación. ``text`` es uno o "
+"varios textos sobre la imagen, cada uno mostrado todo el tiempo o entre "
+"``start`` y ``end``, con su propia ``position``, ``size``, ``font`` y "
+"``color``, con contorno y opcionalmente con sombra o recuadro. ``logo`` "
+"es una imagen en una esquina. ``audio`` es un extracto de una banda "
+"sonora -- cualquier cosa que GStreamer pueda reproducir, desde ``start`` "
+"segundos, cortado a la duración del vídeo, con fundido y fijado a un "
+"``volume``, y repetido (``loop``) para llenar un vídeo más largo que lo "
+"que queda de él. ``filters`` son filtros de vídeo de GStreamer por los "
+"que pasan los fotogramas (``videobalance saturation=1.3``). Una ruta "
+"relativa se lee desde el paquete del objeto. A un sandbox que intercambia"
+" archivos en lugar de compartirlos -- ``remote``, o ``docker`` con "
+"``useDockerRemote`` -- se le envía ese paquete junto con el renderizado "
+"siempre que ``logo`` o ``audio`` nombran un archivo en él, y nada más de "
+"él."
 
 #: ../../source/config_output.rst:1260
 msgid ""
@@ -2340,10 +2543,18 @@ msgid ""
 "sends the package, whatever it says: a line of ``text`` that is the name "
 "of a file is a line of text."
 msgstr ""
+"Qué campos son esos le corresponde declararlo al tipo de archivo, como "
+"``packageFiles``: una lista de los campos que nombran archivos del "
+"paquete del objeto -- cada uno una ruta, un mapa con un ``path``, o una "
+"lista de cualquiera de los dos. Los tipos de archivo de vídeo declaran "
+"``[logo, audio]``, y una implementación propia de un paquete que lee un "
+"archivo así declara los suyos. Ningún otro campo envía el paquete, diga "
+"lo que diga: una línea de ``text`` que es el nombre de un archivo es una "
+"línea de texto."
 
 #: ../../source/config_output.rst:1268
 msgid "Where GStreamer comes from"
-msgstr ""
+msgstr "De dónde viene GStreamer"
 
 #: ../../source/config_output.rst:1270
 msgid ""
@@ -2360,12 +2571,27 @@ msgid ""
 "``good``, ``bad``, ``ugly`` and ``libav`` plugins and the Pango text "
 "overlay. On Debian and Ubuntu that is::"
 msgstr ""
+"GStreamer no es algo que pip pueda instalar, así que cada tipo de archivo"
+" de vídeo nombra la imagen de GStreamer de PartCAD como su "
+"``dockerImage`` (véase `Traer dependencias que pip no puede instalar`_): "
+"``partcad-container-python`` con GStreamer, publicada junto a la normal "
+"para el intérprete en el que se ejecuta ``//builtin/render``. Una máquina"
+" que renderiza en el sandbox ``docker`` -- el valor por defecto "
+"dondequiera que se ejecute Docker -- renderiza allí sus vídeos y no "
+"necesita nada más, y lo mismo vale para una que renderiza en un sandbox "
+"``remote``, cuyo servicio ejecuta la imagen. En cualquier otro sitio es "
+"el ``gst-launch-1.0`` de la propia máquina: en el ``PATH``, donde lo "
+"ponen los instaladores de GStreamer en macOS y Windows, o donde diga "
+"``PC_GSTREAMER``, con los plugins ``good``, ``bad``, ``ugly`` y ``libav``"
+" y la superposición de texto de Pango. En Debian y Ubuntu es::"
 
 #: ../../source/config_output.rst:1286
 msgid ""
 "A machine with neither is told so before anything is drawn, and ``pc "
 "healthcheck`` says the same ahead of time (``GStreamer``)."
 msgstr ""
+"A una máquina que no tenga ninguno de los dos se le dice antes de dibujar"
+" nada, y ``pc healthcheck`` lo dice de antemano (``GStreamer``)."
 
 #: ../../source/config_output.rst:1292
 msgid ""
@@ -2377,6 +2603,14 @@ msgid ""
 "frames are drawn at once, one per core up to four. The encoder's "
 "``preset`` trades the other half."
 msgstr ""
+"Cada fotograma se dibuja en la CPU, en el sandbox, como una imagen "
+"sombreada: una pieza tarda una fracción de segundo por fotograma al "
+"tamaño por defecto, de modo que un Reel de doce segundos son uno o dos "
+"minutos con cuatro núcleos. ``antialias: 1`` -- que dibuja cada fotograma"
+" una vez en lugar de al doble de su tamaño en cada sentido -- es unas "
+"cuatro veces más rápido y tiene bordes más duros; ``threads`` es cuántos "
+"fotogramas se dibujan a la vez, uno por núcleo hasta cuatro. El "
+"``preset`` del codificador compensa la otra mitad."
 
 #: ../../source/config_output.rst:1299
 msgid ""
@@ -2386,6 +2620,12 @@ msgid ""
 " on, so such a video is made afresh every time. ``reproducible`` decides "
 "nothing for a video: a container is stamped with the time it is written."
 msgstr ""
+"Un vídeo se guarda en caché como cualquier otro archivo, indexado por el "
+"objeto y por cada campo -- excepto uno que lee un archivo: una banda "
+"sonora, un logotipo o el vídeo al que se añade. Lo que contienen no está "
+"en la pregunta por la que se indexa la caché, de modo que un vídeo así se"
+" hace de nuevo cada vez. ``reproducible`` no decide nada para un vídeo: "
+"un contenedor lleva sellada la hora en que se escribe."
 
 #~ msgid "Three names are not entirely the package's own."
 #~ msgstr "Tres nombres no son del todo propiedad del paquete."

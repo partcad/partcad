@@ -370,7 +370,6 @@ msgid "Part: Files"
 msgstr "零件：文件"
 
 #: ../../source/digital_thread/use_cases.rst:365
-#, fuzzy
 msgid ""
 "One way to define parts in PartCAD is by providing a file in any of the "
 "currently supported formats: STEP, IGES, STL, 3MF, a FreeCAD, Autodesk "
@@ -379,9 +378,10 @@ msgid ""
 "support of your favorite file format (ideally, implicitly, by adding the "
 "corresponding support to build123d)."
 msgstr ""
-"在 PartCAD "
-"中定义零件的一种方式，是提供一个当前受支持格式的文件：STEP、BREP、STL、3MF、OBJ。我们无意限制受支持文件格式的范围。欢迎你为自己喜爱的文件格式贡献支持（最好是间接地，通过为"
-" build123d 添加相应的支持来实现）。"
+"在 PartCAD 中定义零件的一种方式，是提供一个任何当前受支持格式的文件：STEP、IGES、STL、3MF、FreeCAD、Autodesk"
+" Fusion 或 SolidWorks 文件，以及 :doc:`/supported` "
+"所列出的其余格式。我们无意限制受支持文件格式的范围。欢迎你为自己喜爱的文件格式贡献支持（最好是间接地，通过为 build123d "
+"添加相应的支持来实现）。"
 
 #: ../../source/digital_thread/use_cases.rst:387
 msgid "Part: CAD scripts"

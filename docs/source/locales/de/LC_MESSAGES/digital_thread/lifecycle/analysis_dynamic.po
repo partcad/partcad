@@ -178,9 +178,8 @@ msgid "Agent skills"
 msgstr "Agent-Skills"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:96
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:97
 msgid ""
@@ -192,9 +191,8 @@ msgstr ""
 "Feature."
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:100
-#, fuzzy
 msgid "``/pc:cae-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:cae-add``"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:101
 msgid ""
@@ -203,12 +201,18 @@ msgid ""
 " reads the result against its limits. It asks for each condition it is "
 "not given rather than guessing one."
 msgstr ""
+"Schreibt ein ``dynamic:``-Szenario aus den Bedingungen, die Sie angeben "
+"-- was das Teil hält und welchen Frequenzen es fernbleiben muss --, führt"
+" es aus und liest das Ergebnis gegen seine Grenzwerte. Er fragt nach "
+"jeder Bedingung, die er nicht erhält, statt eine zu raten."
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:106
 msgid ""
 "What holds the part is a judgement about the real assembly, which is why "
 "it is yours to state."
 msgstr ""
+"Was das Teil hält, ist eine Einschätzung der realen Baugruppe, weshalb es"
+" an Ihnen ist, es anzugeben."
 
 #~ msgid ""
 #~ "As with FEA, nothing writes a "

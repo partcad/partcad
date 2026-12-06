@@ -377,12 +377,12 @@ msgstr ""
 " 会列出被丢弃的内容。反方向是 ``sim-mujoco:mjcf`` 导出文件类型，它会写出一个 ``.xml`` 文件以及它所引用的网格文件："
 
 #: ../../source/plugins/importers.rst:254
-#, fuzzy
 msgid ""
 "It is also the format ``pc qual test --simulation`` hands a scene to "
 "MuJoCo in (see :ref:`sim-engines`), and the one ``pc ide open --with "
 "mujoco`` expects a file to already be in (see :ref:`sim-opening`)."
 msgstr ""
-"它同时也是 ``pc sim`` 把场景交给 MuJoCo 时所用的那种格式（参见 :ref:`sim-engines` ），也是 ``pc "
-"ide open --with mujoco`` 要求文件本来就处于的那种格式（参见 :ref:`sim-opening` ）。"
+"它同时也是 ``pc qual test --simulation`` 把场景交给 MuJoCo 时所用的那种格式（参见 :ref:`sim-"
+"engines` ），也是 ``pc ide open --with mujoco`` 要求文件本来就处于的那种格式（参见 :ref:`sim-"
+"opening` ）。"
 

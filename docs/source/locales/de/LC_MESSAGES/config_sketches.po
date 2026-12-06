@@ -76,6 +76,8 @@ msgid ""
 "Sketch types a package defines itself (``sketchTypes``): see "
 ":doc:`/plugins/sketch_types`"
 msgstr ""
+"Skizzentypen, die ein Paket selbst definiert (``sketchTypes``): siehe "
+":doc:`/plugins/sketch_types` "
 
 #: ../../source/config_sketches.rst:30
 msgid "Sketches are declared in ``partcad.yaml`` using the following syntax:"
@@ -112,6 +114,16 @@ msgid ""
 "-- so a tool path or an extrusion made from it does not depend on which "
 "of the two built it. :ref:`basic_parts` are built the same way."
 msgstr ""
+"Eine Grundskizze wird ohne CAD-Kernel gebaut: PartCAD schreibt das BREP "
+"der Fläche selbst, in dem Prozess, der sie anfragt, statt eine CAD-"
+"Sandbox zu starten, um sie zu bauen. Die Fläche ist die, die OCCT aus "
+"denselben Umrissen baut -- in der XY-Ebene liegend, nach +Z zeigend, wenn"
+" ihre äußere Form gegen den Uhrzeigersinn gezeichnet ist (ein Kreis), und"
+" nach -Z, wenn sie im Uhrzeigersinn gezeichnet ist (ein Quadrat, ein "
+"Rechteck, ein Langloch), wobei jedes Loch andersherum läuft --, sodass "
+"ein daraus gemachter Werkzeugpfad oder eine Extrusion nicht davon "
+"abhängt, welches der beiden sie gebaut hat. :ref:`basic_parts` werden auf"
+" dieselbe Weise gebaut. "
 
 #: ../../source/config_sketches.rst:105
 msgid ""
@@ -482,9 +494,8 @@ msgid "See the \"CAD Scripts\" section in the \"Parts\" chapter below."
 msgstr "Siehe den Abschnitt „CAD Scripts“ im nachfolgenden Kapitel „Parts“."
 
 #: ../../source/config_sketches.rst:344
-#, fuzzy
 msgid "Sketch types"
-msgstr "Skizzen"
+msgstr "Skizzentypen "
 
 #: ../../source/config_sketches.rst:346
 msgid ""
@@ -494,6 +505,11 @@ msgid ""
 "which runs in the sandbox with the sketch's resolved ``parameters`` and "
 "hands back its faces, wires and edges:"
 msgstr ""
+"Eine Skizze, deren ``type`` ``:<name>`` ist (ein ``sketchTypes:``-Eintrag"
+" ihres eigenen Pakets) oder ``<package>:<name>`` (einer eines anderen "
+"Pakets, auch eines Repository-Plugins), wird vom Skript dieses "
+"Skizzentyps gebaut, das in der Sandbox mit den aufgelösten ``parameters``"
+" der Skizze läuft und ihre Flächen, Linienzüge und Kanten zurückgibt: "
 
 #: ../../source/config_sketches.rst:365
 msgid ""
@@ -501,4 +517,6 @@ msgid ""
 "it hands back, and ``examples/produce_sketch_wrapper`` for the whole of "
 "it."
 msgstr ""
+"Siehe :doc:`/plugins/sketch_types`, was dem Skript übergeben wird und was"
+" es zurückgibt, und ``examples/produce_sketch_wrapper`` für das Ganze. "
 

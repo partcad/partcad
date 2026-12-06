@@ -58,7 +58,6 @@ msgid "``features``"
 msgstr "``features``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:38
-#, fuzzy
 msgid ""
 "What the object has to have or do, in the words of whoever asked. A "
 "feature is a sentence, not a number, and no program can measure it: it is"
@@ -70,14 +69,13 @@ msgstr ""
 "hat. Ein Feature ist ein Satz und keine Zahl, und kein Programm kann es "
 "messen: es wird aus Nachweisen beurteilt -- einer Simulation, die es "
 "nennt, einer Ansicht, in der es zu sehen ist, einer Zeile der Stückliste "
-"-- von einem Menschen oder von dem Agent-Skill ``/pc:validate``."
+"-- von einem Menschen oder vom Agent-Skill ``/pc:qual-test``."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:43
 msgid "``ports``, ``interfaces`` and ``physics``"
 msgstr "``ports``, ``interfaces`` und ``physics``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:44
-#, fuzzy
 msgid ""
 "What PartCAD can measure: a port that has to be there and face a given "
 "way, an interface that has to be implemented and where, a physical "
@@ -91,11 +89,11 @@ msgstr ""
 "eine physikalische Eigenschaft, die einen Wert haben muss. Jeder Teil "
 "davon darf ``null`` sein -- keine Anforderung -- und ein Wert darf eine "
 "Konstante, ein Vergleich (``>0``, ``<=1``, ``!0``) oder mehrere davon "
-"sein. ``pc test`` prüft jede einzelne davon, jedes Mal."
+"sein. ``pc qual test`` prüft jede einzelne davon, jedes Mal."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:50
 msgid "``has_color``, ``has_material``, ``has_finish`` and ``has_weight``"
-msgstr ""
+msgstr "``has_color``, ``has_material``, ``has_finish`` und ``has_weight``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:51
 msgid ""
@@ -107,10 +105,19 @@ msgid ""
 "them as any other may, which is how the maintainer of a package of a "
 "vendor's parts can make sure each says what it is made of."
 msgstr ""
+"Ob das Objekt spezifiziert ist: jede Fläche in einer Farbe und mit einer "
+"Oberflächenveredelung, jeder Volumenkörper in einem Material -- jeweils "
+"eine CMF-Deklaration, die beansprucht, beschafft werden zu können -- und "
+"eine Masse, die PartCAD kennt. Jede ist ``true`` oder ``false``, und bei "
+"einer Baugruppe gilt sie für jedes Teil darin. Sie sind optional: nichts "
+"wird daran gemessen außer einem Objekt, das sie deklariert. Ein gekauftes"
+" Teil darf sie wie jedes andere deklarieren, womit der Betreuer eines "
+"Pakets mit Teilen eines Lieferanten sicherstellen kann, dass jedes sagt, "
+"woraus es besteht."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:59
 msgid "``has_dependencies`` and ``has_private_dependencies``"
-msgstr ""
+msgstr "``has_dependencies`` und ``has_private_dependencies``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:60
 msgid ""
@@ -120,15 +127,20 @@ msgid ""
 "false`` is how an object that is going to be published says that "
 "everything it needs is published too."
 msgstr ""
+"Ob das Objekt aus irgendetwas außerhalb seines eigenen Pakets gebaut ist "
+"-- und, bei der zweiten, aus irgendetwas außerhalb von ``//pub``, dem "
+"öffentlichen Index --, verfolgt durch alles, woraus es besteht. "
+"``has_private_dependencies: false`` ist die Art, wie ein Objekt, das "
+"veröffentlicht werden soll, sagt, dass alles, was es braucht, ebenfalls "
+"veröffentlicht ist."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:66
-#, fuzzy
 msgid ""
 "A ``qual: sim:`` entry names the feature it demonstrates with "
 "``feature:``, which is how a simulation becomes evidence for a "
 "requirement rather than a test that happens to exist."
 msgstr ""
-"Ein ``simulate:``-Eintrag benennt mit ``feature:`` das Feature, das er "
+"Ein ``qual: sim:``-Eintrag benennt mit ``feature:`` das Feature, das er "
 "belegt, und so wird eine Simulation zum Nachweis für eine Anforderung und"
 " nicht zu einem Test, der zufällig existiert."
 
@@ -137,7 +149,6 @@ msgid "Writing requirements first"
 msgstr "Anforderungen zuerst schreiben"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:73
-#, fuzzy
 msgid ""
 "Requirements written after the design describe the design, and then "
 "everything meets them. They are worth having when they are written first,"
@@ -149,9 +160,9 @@ msgstr ""
 "Anforderungen, die nach dem Design geschrieben werden, beschreiben das "
 "Design, und dann erfüllt alles sie. Sie lohnen sich, wenn sie zuerst "
 "geschrieben werden, aus der Beschreibung, in deren eigenen Begriffen -- "
-"\"vier M3-Löcher auf einem 40-mm-Quadrat\" statt \"die Löcher in Skizze "
-"3\". Die Agent-Skills ``/pc:gen-part`` und ``/pc:gen-assembly`` tun genau"
-" das, bevor sie irgendetwas modellieren; von Hand geschrieben gilt "
+"„vier M3-Löcher auf einem 40-mm-Quadrat“ statt „die Löcher in Skizze 3“. "
+"Die Agent-Skills ``/pc:des-part-gen`` und ``/pc:des-assy-gen`` tun genau "
+"das, bevor sie irgendetwas modellieren; von Hand geschrieben gilt "
 "dieselbe Reihenfolge."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:80
@@ -168,7 +179,6 @@ msgid "In the UI"
 msgstr "In der Benutzeroberfläche"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:86
-#, fuzzy
 msgid ""
 "Every part, assembly, scene and sketch has a **Requirements** tab in "
 "front of all the others, always enabled -- an object that requires "
@@ -177,13 +187,15 @@ msgid ""
 " strip of its own -- there is nothing to divide it into, because a "
 "requirement is one thing either met or not."
 msgstr ""
-"Ein Objekt, das Anforderungen deklariert, erhält vor allen anderen einen "
-"**Requirements**-Tab. Es ist der eine Tab ohne eigene Leiste -- es gibt "
-"nichts, worin er zu unterteilen wäre, denn eine Anforderung ist eine "
-"Sache, die entweder erfüllt ist oder nicht."
+"Jedes Teil, jede Baugruppe, jede Szene und jede Skizze hat vor allen "
+"anderen einen Tab **Requirements**, der immer aktiviert ist -- ein "
+"Objekt, das noch nichts fordert, ist der Ort, an dem seine erste "
+"Anforderung hinzugefügt wird --, auch wenn beim Anzeigen eines Objekts "
+"weiterhin Design geöffnet wird. Es ist der eine Tab ohne eigene Leiste --"
+" es gibt nichts, worin er zu unterteilen wäre, denn eine Anforderung ist "
+"eine Sache, die entweder erfüllt ist oder nicht."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:92
-#, fuzzy
 msgid ""
 "It lists every port, interface and physical property required, each with "
 "a green or a red mark from the same check ``pc qual test`` runs, and then"
@@ -196,13 +208,13 @@ msgid ""
 msgstr ""
 "Er listet jeden geforderten Port, jedes geforderte Interface und jede "
 "geforderte physikalische Eigenschaft auf, jedes mit einer grünen oder "
-"roten Markierung aus derselben Prüfung, die ``pc test`` ausführt, und "
-"dann eine Tabelle der Features. Jedes Feature trägt seine Beschreibung "
-"und ein Banner je Sache, die es validiert: eines für jede Simulation, die"
-" es mit ``feature:`` nennt, eines für jedes Analyse-Szenario, das das tut"
-" (**FEA: loaded**), und ein **LLM**-Banner -- \"Validate using /pc-"
-"validate\" --, denn ein Satz ist von einem Agenten oder einem Menschen zu"
-" beurteilen und von keinem Programm zu messen."
+"roten Markierung aus derselben Prüfung, die ``pc qual test`` ausführt, "
+"und dann eine Tabelle der Features. Jedes Feature trägt seine "
+"Beschreibung und ein Banner je Sache, die es validiert: eines für jede "
+"Simulation, die es mit ``feature:`` nennt, eines für jedes Analyse-"
+"Szenario, das das tut (**FEA: loaded**), und ein **LLM**-Banner -- "
+"„Validate using /pc-qual-test“ --, denn ein Satz ist von einem Agenten "
+"oder einem Menschen zu beurteilen und von keinem Programm zu messen."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:100
 msgid ""
@@ -227,12 +239,29 @@ msgid ""
 "change -- an alias, whose requirements are its source's, or one in a "
 "templated ``partcad.yaml`` -- says why, and offers no buttons."
 msgstr ""
+"Jede Anforderung lässt sich dort ändern. Die Leiste über den Listen -- "
+"**Feature**, **Port**, **Interface**, **Physics**, **Match**, "
+"**Specified** -- öffnet ein Formular, um eine von dieser Art "
+"hinzuzufügen, und jede Zeile hat **Edit** und **Remove**. Das sind ``pc "
+"req add`` und ``pc req remove``, über dieselben Daemon-Methoden, sodass "
+"der Tab genau das schreibt, was die Befehlszeile schreiben würde, und mit"
+" denselben Worten ablehnt, was sie ablehnen würde. Ein Feld wird so "
+"getippt wie ein Wert auf der Befehlszeile: ``5`` ist die Zahl, ``>5`` der"
+" Vergleich, ohne YAML-Anführungszeichen. Das Entfernen eines Features, "
+"das eine Simulation oder ein Analyse-Szenario nennt, fragt zuerst nach "
+"und nimmt es dann auch aus diesen heraus. Ein Objekt, dessen "
+"Anforderungen nicht seine eigenen zum Ändern sind -- ein Alias, dessen "
+"Anforderungen die seiner Quelle sind, oder eines in einer per Vorlage "
+"erzeugten ``partcad.yaml`` --, sagt, warum, und bietet keine "
+"Schaltflächen an."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:117
 msgid ""
 "``pc ide view`` has a flag per tab of the five groups and none for this "
 "one."
 msgstr ""
+"``pc ide view`` hat ein Flag je Tab der fünf Gruppen und keines für "
+"diesen."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:120
 msgid "On the command line"
@@ -244,9 +273,11 @@ msgid ""
 "req remove`` change it one requirement at a time, from options alone or "
 "from YAML on standard input (see :ref:`pc-req`)::"
 msgstr ""
+"``pc req list`` gibt den Abschnitt als YAML aus, und ``pc req add`` und "
+"``pc req remove`` ändern ihn Anforderung für Anforderung, allein aus "
+"Optionen oder aus YAML auf der Standardeingabe (siehe :ref:`pc-req`)::"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:130
-#, fuzzy
 msgid ""
 "``pc req test`` -- ``pc qual test --basic --filter requirements`` -- runs"
 " the ``requirements`` check alone, and ``pc qual test`` runs it with all "
@@ -255,31 +286,33 @@ msgid ""
 "find out -- a mass with no density to work it out from -- fails as \"not "
 "known\" rather than passing."
 msgstr ""
-"``pc test`` führt die ``requirements``-Prüfung aus (siehe :ref:`test-"
-"requirements`): jede gemessene Anforderung, mit dem, was anstelle jeder "
-"nicht erfüllten gefunden wurde. Ein Wert, den PartCAD nicht ermitteln "
-"kann -- eine Masse ohne Dichte, aus der sie sich errechnen ließe --, "
-"schlägt als \"nicht bekannt\" fehl, statt zu bestehen."
+"``pc req test`` -- ``pc qual test --basic --filter requirements`` -- "
+"führt die ``requirements``-Prüfung allein aus, und ``pc qual test`` führt"
+" sie mit allen anderen aus (siehe :ref:`test-requirements`): jede "
+"gemessene Anforderung, mit dem, was anstelle jeder nicht erfüllten "
+"gefunden wurde. Ein Wert, den PartCAD nicht ermitteln kann -- eine Masse "
+"ohne Dichte, aus der sie sich errechnen ließe --, schlägt als „nicht "
+"bekannt“ fehl, statt zu bestehen."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:136
-#, fuzzy
 msgid ""
 "``pc qual test --simulation`` runs every simulation, including those that"
 " name a feature."
-msgstr "``pc sim`` führt jede Simulation aus, auch die, die ein Feature nennen."
+msgstr ""
+"``pc qual test --simulation`` führt jede Simulation aus, auch die, die "
+"ein Feature nennen."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:137
-#, fuzzy
 msgid ""
 "``/pc:qual-test`` gathers the rest of the evidence -- renders from every "
 "angle that matters, the bill of materials and the assembly instructions "
 "-- and gives each requirement a verdict. See "
 ":doc:`/digital_thread/lifecycle/qualification`."
 msgstr ""
-"``/pc:validate`` sammelt die übrigen Nachweise -- Renderings aus jedem "
+"``/pc:qual-test`` sammelt die übrigen Nachweise -- Renderings aus jedem "
 "Winkel, auf den es ankommt, die Stückliste und die Montageanweisungen -- "
 "und gibt jeder Anforderung ein Urteil. Siehe "
-":doc:`/digital_thread/lifecycle/validation`."
+":doc:`/digital_thread/lifecycle/qualification`."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:141
 msgid ""
@@ -297,9 +330,8 @@ msgid "Agent skills"
 msgstr "Agent-Skills"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:148
-#, fuzzy
 msgid "``/pc:des-part-gen`` and ``/pc:des-assy-gen``"
-msgstr "``/pc:gen-part`` und ``/pc:gen-assembly``"
+msgstr "``/pc:des-part-gen`` und ``/pc:des-assy-gen``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:149
 msgid ""
@@ -315,9 +347,8 @@ msgstr ""
 "wurde."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:154
-#, fuzzy
 msgid "``/pc:req-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:req-add``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:155
 msgid ""
@@ -325,11 +356,13 @@ msgid ""
 "what it is for rather than how it is modelled now, and only those you "
 "agree to."
 msgstr ""
+"Schreibt die Anforderungen eines Objekts, das bereits existiert, in "
+"Begriffen dessen, wofür es gedacht ist, und nicht dessen, wie es jetzt "
+"modelliert ist, und nur diejenigen, denen Sie zustimmen."
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:158
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:159
 msgid ""

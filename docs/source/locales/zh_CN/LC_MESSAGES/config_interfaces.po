@@ -228,12 +228,13 @@ msgid "a side ``limits`` does not state is the parameter's own;"
 msgstr "``limits`` 没有写明的那一侧，取参数自己的那一侧；"
 
 #: ../../source/config_interfaces.rst:171
-#, fuzzy
 msgid ""
 "a side the parameter states as well has to say the same, or ``pc qual "
 "test`` fails the assembly's ``connect`` check (and the parameter's range "
 "is used);"
-msgstr "参数也写明了的那一侧必须说法一致，否则 ``pc test`` 会让该装配体的 ``connect`` 检查失败（并且采用参数的取值范围）；"
+msgstr ""
+"参数也写明了的那一侧必须说法一致，否则 ``pc qual test`` 会让该装配体的 ``connect`` "
+"检查失败（并且采用参数的取值范围）；"
 
 #: ../../source/config_interfaces.rst:173
 #, python-brace-format
@@ -267,7 +268,6 @@ msgstr ""
 "关节（见下文）而不是球关节。自由度多于一个的其他任何类型，都在各自的参数上写明每一个自由度的取值范围，并在 ``dof`` 中指名它们。"
 
 #: ../../source/config_interfaces.rst:186
-#, fuzzy
 msgid ""
 "An implied degree of freedom is the interface's parameter of the same "
 "kind along the same axis when there is one - which is what makes it "
@@ -285,8 +285,9 @@ msgstr ""
 "否则它就是自带的一个参数：沿主轴时是 ``turnZ``、``moveX`` 及其同族，沿其他任何轴时是 ``angle`` 和 "
 "``offset`` （这些正是 ``pc convert assembly -t assy`` "
 "写出的名称）。无论哪种情况，连接都可以给它赋值。``dof`` 是声明，而 ``type`` 是它的简写形式，所以同时写了两者的 "
-"``motion:`` 等于在断言它们说的是同一件事：说法不一致时，``pc test`` 会让 ``connect`` 检查失败（关节是按 "
-"``dof`` 构建的）；说法一致时，``type`` 的 ``limits`` 会限定 ``dof`` 所指名的那些参数，如上所述。"
+"``motion:`` 等于在断言它们说的是同一件事：说法不一致时，``pc qual test`` 会让 ``connect`` "
+"检查失败（关节是按 ``dof`` 构建的）；说法一致时，``type`` 的 ``limits`` 会限定 ``dof`` "
+"所指名的那些参数，如上所述。"
 
 #: ../../source/config_interfaces.rst:198
 msgid "Where it is declared"
@@ -416,7 +417,6 @@ msgid "What it costs"
 msgstr "代价是什么"
 
 #: ../../source/config_interfaces.rst:268
-#, fuzzy
 msgid ""
 "``physics:`` on an interface, a mating or a connection, with the "
 "precedence of ``motion:``. Where both interfaces state physics they are "
@@ -426,7 +426,7 @@ msgid ""
 msgstr ""
 "接口、配合或连接上的 ``physics:`` ，优先顺序与 ``motion:`` "
 "相同。两个接口都写明了物理属性时，它们会被一并考虑，而两者都写明的某个值必须一致，否则就必须由配合写明它自己的值：串联的两个阻尼器不是简单相加，所以也就没有什么和可以取。``pc"
-" test`` 会报告这种不一致。"
+" qual test`` 会报告这种不一致。"
 
 #: ../../source/config_interfaces.rst:274
 msgid ""
@@ -837,6 +837,9 @@ msgid ""
 "``string``, ``bool`` or ``array``), which a freedom of movement never "
 "does."
 msgstr ""
+"它写明了 ``min``、``max`` 或 ``dir`` ，或者 ``type: move`` / ``type: turn`` -- "
+"除非它写明的是取值的类型（``type: float``、``int``、``string``、``bool`` 或 ``array`` "
+"），运动自由度绝不会这样写。"
 
 #: ../../source/config_interfaces.rst:573
 msgid ""
@@ -858,6 +861,9 @@ msgid ""
 " freedom of movement -- and, with no ``dir``, as one that is missing its "
 "axis."
 msgstr ""
+"例外针对写明了取值范围的构造参数，任何数值参数都可以这样（参见 :ref:`parameters` ）：``size: {type: float,"
+" default: 3, min: 1.6, max: 30}`` 是由引用设置的值，超出该范围会被拒绝。没有它的 ``type`` "
+"，它会被读作运动自由度 -- 并且由于没有 ``dir`` ，会被当作缺少轴的自由度。"
 
 #: ../../source/config_interfaces.rst:583
 msgid ""
@@ -910,7 +916,6 @@ msgstr ""
 "——取值都可以写成基于接口自身取值的表达式，放在百分号之间："
 
 #: ../../source/config_interfaces.rst:629
-#, fuzzy
 msgid ""
 "A value that is *nothing but* an expression evaluates to the value "
 "itself, which is what lets a coordinate be written as one; a value that "
@@ -934,13 +939,12 @@ msgid ""
 "value rather than the package."
 msgstr ""
 "一个 *完全由* "
-"表达式构成的取值，其求值结果就是该值本身，这正是坐标可以写成表达式的原因；而仅仅包含表达式的取值，会把求值结果格式化进去，这正是用来构造名称或描述的方式。定界符内部是一个基于对象参数的普通算术表达式，可以使用常见的函数（"
-" ``sqrt`` 、 ``sin`` 、 ``cos`` 、 ``floor`` 、 ``min`` 、 ``max`` 、 ``round``"
-" ……）以及与模板相同的常量（ ``PI`` 、 ``SQRT_2`` 、 ``INCH`` ……；参见 :ref:`templates` "
+"表达式构成的取值，其求值结果就是该值本身，这正是坐标可以写成表达式的原因；而仅仅包含表达式的取值，会把求值结果格式化进去，这正是用来构造名称或描述的方式。定界符内部是一个基于对象参数的普通算术表达式，可以使用常见的函数（``abs``、``bool``、``float``、``int``、``len``、``max``、``min``、``round``、``str``、``acos``、``asin``、``atan``、``atan2``、``ceil``、``cos``、``degrees``、``floor``、``hypot``、``log``、``pow``、``radians``、``sin``、``sqrt``、``tan``"
+" ）、下面的表函数，以及与模板相同的常量（``PI``、``SQRT_2``、``INCH`` ……；参见 :ref:`templates` "
 "）。常量和其他数字没有区别，因此 ``%PI * size / 4%`` "
-"是一个表达式；同名的参数会取代它。算术运算、比较、条件表达式、索引，以及字符串或数字的普通方法（ ``index`` 、 ``split`` 、 "
-"``replace`` 、 ``startswith`` ……）就是全部内容了：声明在每次加载包时都会被读取——远在任何东西被构建、任何 CAD "
-"脚本运行之前——所以表达式不能调用其他任何东西，不能深入某个对象，也不能定义对象。无法求值的表达式会按名称被报告出来，并原样保留为它书写时的文本，因此拼写错误只会损失那一个取值，而不会损失整个包。"
+"是一个表达式；同名的参数会取代它。算术运算、比较、条件表达式、索引，以及字符串或数字的普通方法（``index``、``split``、``replace``、``startswith``"
+" ……）就是全部内容了：声明在每次加载包时都会被读取 -- 远在任何东西被构建、任何 CAD 脚本运行之前 -- "
+"所以表达式不能调用其他任何东西，不能深入某个对象，也不能定义对象。无法求值的表达式会按名称被报告出来，并原样保留为它书写时的文本，因此拼写错误只会损失那一个取值，而不会损失整个包。"
 
 #: ../../source/config_interfaces.rst:649
 msgid ""
@@ -950,28 +954,32 @@ msgid ""
 "and a value between them is read off the line through them rather than "
 "off a formula nobody measured."
 msgstr ""
+"有六个函数从表中算出一个值，材料或颜色的参数化声明主要就是用它们来写的（参见 :ref:`cmf-parametric` "
+"）：表是别人测得的取值的列表，介于它们之间的值是沿穿过它们的直线读取的，而不是由没人测量过的公式得出的。"
 
 #: ../../source/config_interfaces.rst:655
 msgid "``clamp(x, lo, hi)``"
-msgstr ""
+msgstr "``clamp(x, lo, hi)``"
 
 #: ../../source/config_interfaces.rst:656
 msgid "``x``, bounded to ``[lo, hi]``."
-msgstr ""
+msgstr "``x`` ，限制在 ``[lo, hi]`` 内。"
 
 #: ../../source/config_interfaces.rst:658
 msgid "``lerp(a, b, t)``"
-msgstr ""
+msgstr "``lerp(a, b, t)``"
 
 #: ../../source/config_interfaces.rst:659
 msgid ""
 "``a + (b - a) * t``: ``a`` at ``t = 0``, ``b`` at ``t = 1``, and the same"
 " line beyond them (``t`` is not clamped)."
 msgstr ""
+"``a + (b - a) * t`` ：``t = 0`` 时为 ``a`` ，``t = 1`` 时为 ``b`` "
+"，超出它们之后仍沿同一条直线（``t`` 不被限制）。"
 
 #: ../../source/config_interfaces.rst:662
 msgid "``interpolate(x, xs, ys)``"
-msgstr ""
+msgstr "``interpolate(x, xs, ys)``"
 
 #: ../../source/config_interfaces.rst:663
 msgid ""
@@ -983,10 +991,14 @@ msgid ""
 "and not extrapolated: a declaration that means to extrapolate writes the "
 "line itself, with ``lerp``, and says so."
 msgstr ""
+"通过各点 ``(xs[i], ys[i])`` 的分段线性函数在 ``x`` 处的值：``interpolate(izod, [15, 30, "
+"45], [0.15, 0.2, 0.25])`` 。``xs`` 严格递增，至少有两个，``ys`` "
+"的个数与之相同。在某个节点上，它恰好是为它写下的值。超出两端时是端点的值 -- 低于 ``xs[0]`` 时是 ``ys[0]`` ，高于 "
+"``xs[-1]`` 时是 ``ys[-1]`` -- 而不外推：想要外推的声明应自己用 ``lerp`` 写出那条直线，并说明这一点。"
 
 #: ../../source/config_interfaces.rst:671
 msgid "``pick(key, keys, values)``"
-msgstr ""
+msgstr "``pick(key, keys, values)``"
 
 #: ../../source/config_interfaces.rst:672
 msgid ""
@@ -995,10 +1007,12 @@ msgid ""
 "276e6])``. A key that is not among ``keys`` is an error naming it and "
 "them."
 msgstr ""
+"``values[keys.index(key)]`` ，即表达式没有其他写法的表查找：``pick(temper, ['O', 'T4', "
+"'T6'], [55e6, 145e6, 276e6])`` 。不在 ``keys`` 中的键是一个错误，会指出这个键和所有的候选键。"
 
 #: ../../source/config_interfaces.rst:676
 msgid "``color_mix(c0, c1, t)``"
-msgstr ""
+msgstr "``color_mix(c0, c1, t)``"
 
 #: ../../source/config_interfaces.rst:677
 msgid ""
@@ -1009,16 +1023,20 @@ msgid ""
 "``#636363``, a grey that looks half way, and not the lighter mean of the "
 "sRGB numbers."
 msgstr ""
+"两个 CSS 颜色，按 CSS 的 ``color-mix(in oklab, c0, c1 t)`` 的混合方式混合，``t`` 是 "
+"``c1`` 所占的份额（限制在 ``[0, 1]`` 内），结果为 ``#RRGGBB`` -- 不是不透明时为 ``#RRGGBBAA`` "
+"。在 Oklab 中进行，因为它的距离就是眼睛所见的距离：从白到黑的中点是 ``#636363`` ，一种看起来恰好居中的灰色，而不是 sRGB "
+"数值取平均得到的更浅的颜色。"
 
 #: ../../source/config_interfaces.rst:683
 msgid "``interpolate_color(x, xs, colors)``"
-msgstr ""
+msgstr "``interpolate_color(x, xs, colors)``"
 
 #: ../../source/config_interfaces.rst:684
 msgid ""
 "``interpolate`` for colours: the stops' colours mixed in Oklab, the first"
 " and the last colour past the ends."
-msgstr ""
+msgstr "颜色版本的 ``interpolate`` ：各节点的颜色在 Oklab 中混合，两端之外取第一个和最后一个颜色。"
 
 #: ../../source/config_interfaces.rst:687
 msgid ""
@@ -1028,6 +1046,9 @@ msgid ""
 "written-out list of numbers, answer a number, and may be multiplied like "
 "one."
 msgstr ""
+"每个函数都会拒绝不成其为表的表 -- 不递增的节点、长度不同的列表、CSS 读不懂的颜色 -- "
+"并说明它哪里有问题。``clamp``、``lerp``、``interpolate`` ，以及从写出的数字列表取值的 ``pick`` "
+"，返回的都是数字，可以像数字那样相乘。"
 
 #: ../../source/config_interfaces.rst:692
 #, python-format
@@ -1040,6 +1061,10 @@ msgid ""
 "colour's, a material's and a finish's fields are rendered with their "
 "parameters the same way (see :ref:`cmf-parametric`)."
 msgstr ""
+"在接口之外，同样的表达式可用于零件的参数在它的 ``offset`` 中，以及基本草图或基本零件的参数在它的尺寸中（参见 "
+":ref:`basic_parts` ）。参数化零件的每个实例按它自己的取值移动：``offset: [[0, 0, \"%length / "
+"2%\"], [0, 0, 1], 0]`` 让任意长度的零件立在 XY 平面上。颜色、材料和表面处理的字段同样用它们的参数渲染（参见 :ref"
+":`cmf-parametric` ）。"
 
 #: ../../source/config_interfaces.rst:702
 msgid ""
@@ -1213,6 +1238,8 @@ msgid ""
 "target's mating, found by a connection that reaches the target under "
 "either name, ``how`` and all."
 msgstr ""
+"反过来也成立：另一个接口针对别名声明的配合 -- ``mates: {m3-thru-3: {how: ...}}`` -- "
+"就是目标的配合，不论连接以哪个名称到达目标，都能找到它，连同 ``how`` 等一切。"
 
 #: ../../source/config_interfaces.rst:866
 msgid ""

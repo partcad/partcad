@@ -107,7 +107,6 @@ msgid "How the steps are decided"
 msgstr "Wie die Schritte entschieden werden"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:52
-#, fuzzy
 msgid ""
 "See :ref:`how an assembly is manufactured <assembly-manufacturing>` and "
 ":doc:`/assy` for what each ``connect:`` says about the joining -- the "
@@ -116,11 +115,11 @@ msgid ""
 "check, which is what reports a step the declaration says nothing about."
 msgstr ""
 "Siehe :ref:`wie eine Baugruppe gefertigt wird <assembly-manufacturing>` "
-"und :doc:`/assy` dazu, was jedes ``connect:`` über das Fügen sagt -- die "
-"Paarung, das ``how:``, das Drehmoment und das Gewinde -- und "
-":doc:`/digital_thread/lifecycle/testing` für die ``connect``-Prüfung, die"
-" das ist, was einen Schritt berichtet, über den die Deklaration nichts "
-"sagt."
+"und :doc:`/assy`, was jedes ``connect:`` über die Verbindung sagt -- das "
+"Paaren, das ``how:``, das Drehmoment und das Gewinde -- und "
+":doc:`/digital_thread/lifecycle/qualification_tests` für die "
+"``connect``-Prüfung, die einen Schritt meldet, zu dem die Deklaration "
+"nichts sagt."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:59
 msgid "Agent skills"
@@ -128,7 +127,7 @@ msgstr "Agent-Skills"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:61
 msgid "``/pc:mfg-assy-instructions``"
-msgstr ""
+msgstr "``/pc:mfg-assy-instructions``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:62
 msgid ""
@@ -136,11 +135,13 @@ msgid ""
 "and the Build vs Buy choices, and fixes the assembly where a step cannot "
 "be followed."
 msgstr ""
+"Schreibt die Anweisungen, liest jede Seite gegen die Stückliste und die "
+"Entscheidungen von Build vs Buy und korrigiert die Baugruppe, wo ein "
+"Schritt nicht befolgt werden kann."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:66
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:67
 msgid ""

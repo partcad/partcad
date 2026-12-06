@@ -106,7 +106,6 @@ msgid "How the steps are decided"
 msgstr "Как определяются шаги"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:52
-#, fuzzy
 msgid ""
 "See :ref:`how an assembly is manufactured <assembly-manufacturing>` and "
 ":doc:`/assy` for what each ``connect:`` says about the joining -- the "
@@ -114,11 +113,12 @@ msgid ""
 ":doc:`/digital_thread/lifecycle/qualification_tests` for the ``connect`` "
 "check, which is what reports a step the declaration says nothing about."
 msgstr ""
-"О том, что каждый ``connect:`` говорит о соединении -- о сопряжении, о "
-"``how:``, о моменте затяжки и о резьбе, -- см. :ref:`как изготавливается "
-"сборка <assembly-manufacturing>` и :doc:`/assy`, а о проверке "
+"См. :ref:`как изготавливается сборка <assembly-manufacturing>` и "
+":doc:`/assy` о том, что каждый ``connect:`` говорит о соединении -- "
+"сопряжение, ``how:``, момент затяжки и резьба, -- и "
+":doc:`/digital_thread/lifecycle/qualification_tests` о проверке "
 "``connect``, которая сообщает о шаге, о котором объявление ничего не "
-"говорит, -- :doc:`/digital_thread/lifecycle/testing`."
+"говорит."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:59
 msgid "Agent skills"
@@ -126,7 +126,7 @@ msgstr "Навыки агентов"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:61
 msgid "``/pc:mfg-assy-instructions``"
-msgstr ""
+msgstr "``/pc:mfg-assy-instructions``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:62
 msgid ""
@@ -134,11 +134,13 @@ msgid ""
 "and the Build vs Buy choices, and fixes the assembly where a step cannot "
 "be followed."
 msgstr ""
+"Пишет инструкции, читает каждую страницу относительно спецификации "
+"материалов и выборов Build vs Buy и исправляет сборку там, где шаг нельзя"
+" выполнить."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:66
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:67
 msgid ""

@@ -120,9 +120,8 @@ msgid "Agent skills"
 msgstr "Skills de agente"
 
 #: ../../source/digital_thread/lifecycle/design_draft.rst:59
-#, fuzzy
 msgid "``/pc:des-render``"
-msgstr "``/pc:render``"
+msgstr "``/pc:des-render``"
 
 #: ../../source/digital_thread/lifecycle/design_draft.rst:60
 msgid "Asks for a drawing like any other rendered file."

@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/howto/requirements.rst:3
 msgid "Requirements"
-msgstr ""
+msgstr "需求"
 
 #: ../../source/howto/requirements.rst:5
 msgid ""
@@ -31,10 +31,13 @@ msgid ""
 ":doc:`/digital_thread/lifecycle/requirements` for what a requirement can "
 "say."
 msgstr ""
+"一个对象被要求成为什么样，先于它实际是什么样写下来，以便能够对照它检查实际的样子。这就是 Digital Thread 的 "
+"**Requirements** 标签页，排在 Design 之前，相应的技能以 ``req-`` 开头。需求可以说明什么，参见 "
+":doc:`/digital_thread/lifecycle/requirements` 。"
 
 #: ../../source/howto/requirements.rst:13
 msgid "Write down what it must be"
-msgstr ""
+msgstr "写下它必须是什么样"
 
 #: ../../source/howto/requirements.rst:15
 msgid ""
@@ -44,10 +47,12 @@ msgid ""
 "object, or something it must or must not have (a material, a private "
 "dependency)."
 msgstr ""
+"需求可以是用文字写的特性（“两侧都能拧入 M3 "
+"螺钉”）、对象必须具备的端口或接口、在限值之内的物理属性（质量、质心）、与另一个对象的匹配，或者它必须具备或不得具备的东西（某种材料、某个私有依赖）。"
 
 #: ../../source/howto/requirements.rst:19
 msgid "In the IDE"
-msgstr ""
+msgstr "在 IDE 中"
 
 #: ../../source/howto/requirements.rst:20
 msgid ""
@@ -60,10 +65,14 @@ msgid ""
 "agent reading the evidence with ``/pc:qual-test``. An object that "
 "declares no requirements yet is where the first one is added."
 msgstr ""
+"显示该对象并打开 **Requirements**。列表上方的那一条为每一种类型添加一项需求，通过一个表单，在 **Save** 时把它写入对象的"
+" "
+"``partcad.yaml``；每一行上的按钮用于编辑或移除它。每个端口、接口和物理属性都有一个绿色或红色的标记，表示对象是否满足它；每个特性则说明由什么来校验它：仿真、分析场景，或"
+" **LLM**——一个用 ``/pc:qual-test`` 阅读证据的智能体。尚未声明任何需求的对象，就是添加第一项需求的地方。"
 
 #: ../../source/howto/requirements.rst:26
 msgid "On the command line"
-msgstr ""
+msgstr "在命令行中"
 
 #: ../../source/howto/requirements.rst:37
 msgid ""
@@ -71,10 +80,12 @@ msgid ""
 "remove <kind>`` takes one out. See :ref:`pc-req` for every kind and its "
 "options."
 msgstr ""
+"``--replace`` 重写已有的需求，``pc req remove <kind>`` 则把一项需求去掉。每一种类型及其选项，参见 :ref"
+":`pc-req` 。"
 
 #: ../../source/howto/requirements.rst:40
 msgid "With an agent"
-msgstr ""
+msgstr "借助智能体"
 
 #: ../../source/howto/requirements.rst:41
 msgid ""
@@ -83,4 +94,6 @@ msgid ""
 "them the object meets. ``/pc:des-part-gen`` writes a new part's "
 "requirements before its geometry, the same way."
 msgstr ""
+"``/pc:req-add`` 为一个已有对象写下它的需求，依据的是它是做什么用的，而不是它现在是怎么建模的，并检查对象满足了其中哪些。``/pc"
+":des-part-gen`` 则以同样的方式，在新零件的几何形状之前写下它的需求。"
 

@@ -76,6 +76,8 @@ msgid ""
 "Sketch types a package defines itself (``sketchTypes``): see "
 ":doc:`/plugins/sketch_types`"
 msgstr ""
+"Tipos de boceto que define un paquete por sí mismo (``sketchTypes``): "
+"véase :doc:`/plugins/sketch_types`"
 
 #: ../../source/config_sketches.rst:30
 msgid "Sketches are declared in ``partcad.yaml`` using the following syntax:"
@@ -112,6 +114,16 @@ msgid ""
 "-- so a tool path or an extrusion made from it does not depend on which "
 "of the two built it. :ref:`basic_parts` are built the same way."
 msgstr ""
+"Un boceto básico se construye sin un kernel CAD: PartCAD escribe él mismo"
+" el BREP de la cara, en el proceso que lo pide, en lugar de iniciar un "
+"sandbox CAD para construirlo. La cara es la que construye OCCT a partir "
+"de los mismos contornos -- en el plano XY, mirando a +Z cuando su forma "
+"exterior se dibuja en sentido antihorario (un círculo) y a -Z cuando se "
+"dibuja en sentido horario (un cuadrado, un rectángulo, una ranura), con "
+"cada agujero yendo en el sentido contrario -- de modo que una trayectoria"
+" de herramienta o una extrusión hecha a partir de ella no depende de cuál"
+" de los dos la construyó. Las :ref:`basic_parts` se construyen del mismo "
+"modo."
 
 #: ../../source/config_sketches.rst:105
 msgid ""
@@ -479,9 +491,8 @@ msgstr ""
 "adelante."
 
 #: ../../source/config_sketches.rst:344
-#, fuzzy
 msgid "Sketch types"
-msgstr "Bocetos"
+msgstr "Tipos de boceto"
 
 #: ../../source/config_sketches.rst:346
 msgid ""
@@ -491,6 +502,11 @@ msgid ""
 "which runs in the sandbox with the sketch's resolved ``parameters`` and "
 "hands back its faces, wires and edges:"
 msgstr ""
+"Un boceto cuyo ``type`` es ``:<name>`` (una entrada ``sketchTypes:`` de "
+"su propio paquete) o ``<package>:<name>`` (una de otro paquete, incluido "
+"el de un plugin de repositorio) lo construye el script de ese tipo de "
+"boceto, que se ejecuta en el sandbox con los ``parameters`` resueltos del"
+" boceto y devuelve sus caras, contornos y aristas:"
 
 #: ../../source/config_sketches.rst:365
 msgid ""
@@ -498,4 +514,7 @@ msgid ""
 "it hands back, and ``examples/produce_sketch_wrapper`` for the whole of "
 "it."
 msgstr ""
+"Véase :doc:`/plugins/sketch_types` para saber qué recibe y qué devuelve "
+"el script, y ``examples/produce_sketch_wrapper`` para el conjunto "
+"completo."
 

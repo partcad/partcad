@@ -103,7 +103,6 @@ msgstr ""
 "而不是靠坐标来配合的装配体，并不指名位置；它指名的是连接。所以把一个螺栓换成另一个实现了同一接口的螺栓，并不会让任何东西移动：那个配合会从新零件的端口重新算出来。正是这一点让物料清单中的一个位置成为可互换的，而不只是可编辑的。"
 
 #: ../../source/config_bom.rst:71
-#, fuzzy
 msgid ""
 "It is also what makes the refinement chain above safe. An ``enrich`` of a"
 " part keeps the source's interfaces, so a part narrowed three times still"
@@ -112,7 +111,7 @@ msgid ""
 "actually resolves to."
 msgstr ""
 "这也正是让上面那条细化链是安全的原因。对某个零件的 ``enrich`` "
-"会保留源对象的那些接口，所以一个被细化过三次的零件，配合方式仍然与那个抽象零件一样 -- 而 ``pc test`` "
+"会保留源对象的那些接口，所以一个被细化过三次的零件，配合方式仍然与那个抽象零件一样 -- 而 ``pc qual test`` "
 "会检查这一点确实成立，因为连接测试是针对装配体实际解析到的那个东西来运行的。"
 
 #: ../../source/config_bom.rst:77

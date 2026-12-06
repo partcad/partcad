@@ -41,7 +41,6 @@ msgstr ""
 "kann."
 
 #: ../../source/plugins/simulations.rst:13
-#, fuzzy
 msgid ""
 "A part says what it **is**. ``qual: sim:`` is where a part, an assembly "
 "or a scene says what it is supposed to **do** once it is placed in a "
@@ -50,12 +49,13 @@ msgid ""
 "test --simulation`` runs those, and ``pc qual test`` holds the object to "
 "them every time it runs, as its ``sim`` check."
 msgstr ""
-"Ein Teil sagt, was es **ist**. ``simulate:`` ist der Ort, an dem ein "
+"Ein Teil sagt, was es **ist**. ``qual: sim:`` ist der Ort, an dem ein "
 "Teil, eine Baugruppe oder eine Szene sagt, was sie **tun** soll, sobald "
 "sie in eine Welt gestellt und die Welt eingeschaltet wird -- oder, "
 "häufiger, was sie *nicht* tun soll: nicht umfallen, nicht abrutschen, "
-"nicht auseinanderfallen. ``pc sim`` führt die aus, und ``pc test`` hält "
-"das Objekt bei jedem Lauf daran, als seine ``sim``-Prüfung."
+"nicht auseinanderfallen. ``pc qual test --simulation`` führt die aus, und"
+" ``pc qual test`` hält das Objekt bei jedem Lauf daran, als seine "
+"``sim``-Prüfung."
 
 #: ../../source/plugins/simulations.rst:19
 msgid ""
@@ -73,13 +73,12 @@ msgid "What a simulation plugin is for"
 msgstr "Wofür ein Simulations-Plugin da ist"
 
 #: ../../source/plugins/simulations.rst:26
-#, fuzzy
 msgid ""
 "**Proving a behavioural requirement.** A ``qual: sim:`` entry that names "
 "a ``feature:`` of the object's ``requirements:`` becomes the evidence for"
 " that feature, which is otherwise a sentence no program can measure."
 msgstr ""
-"**Eine Verhaltensanforderung belegen.** Ein ``simulate:``-Eintrag, der "
+"**Eine Verhaltensanforderung belegen.** Ein ``qual: sim:``-Eintrag, der "
 "ein ``feature:`` der ``requirements:`` des Objekts nennt, wird zum "
 "Nachweis für dieses Feature, das sonst ein Satz ist, den kein Programm "
 "messen kann."
@@ -95,15 +94,15 @@ msgstr ""
 "nichts an den Formen sagt irgendetwas davon."
 
 #: ../../source/plugins/simulations.rst:32
-#, fuzzy
 msgid ""
 "**Regression-testing motion.** The simulations run in ``pc qual test``, "
 "through the cache, so a change that makes a mechanism bind is a failed "
 "check rather than a discovery."
 msgstr ""
 "**Bewegung durch Regressionstests sichern.** Die Simulationen laufen in "
-"``pc test``, über den Cache, eine Änderung, die einen Mechanismus klemmen"
-" lässt, ist daher eine fehlgeschlagene Prüfung und keine Entdeckung."
+"``pc qual test``, über den Cache, eine Änderung, die einen Mechanismus "
+"klemmen lässt, ist daher eine fehlgeschlagene Prüfung und keine "
+"Entdeckung."
 
 #: ../../source/plugins/simulations.rst:35
 msgid ""
@@ -328,7 +327,6 @@ msgid "``sim-gazebo:gazebo``"
 msgstr "``sim-gazebo:gazebo``"
 
 #: ../../source/plugins/simulations.rst:164
-#, fuzzy
 msgid ""
 "``examples/feature_simulate`` is the worked example. Its scenes are "
 "arrangements of blocks that each declare a ``qual: sim:`` entry with a "
@@ -338,7 +336,7 @@ msgid ""
 "too."
 msgstr ""
 "``examples/feature_simulate`` ist das durchgearbeitete Beispiel. Seine "
-"Szenen sind Anordnungen von Blöcken, die je einen ``simulate:``-Eintrag "
+"Szenen sind Anordnungen von Blöcken, die je einen ``qual: sim:``-Eintrag "
 "mit einem ``validation:`` darüber deklarieren, wie weit sich etwas bewegt"
 " hat: ``stable`` soll stehen, ``unstable``, ``slippery`` und ``tilted`` "
 "sollen es nicht, und ``tank`` ist mit Wasser gefüllt, sodass auch "

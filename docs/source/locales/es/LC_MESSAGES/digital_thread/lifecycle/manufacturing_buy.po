@@ -166,6 +166,12 @@ msgid ""
 "wherever the package is imported rather than only at its place in the "
 "public index (see :ref:`relative-references`)."
 msgstr ""
+"Un paquete que el plugin sirve por debajo de la cima de su propio paquete"
+" -- el ``<package>/products/<category>/<subcategory>`` de un catálogo -- "
+"nombra una tienda de ese mismo paquete de forma relativa, con un ``..`` "
+"por nivel (``\"../../..:store\"`` desde una subcategoría), de modo que "
+"sigue funcionando dondequiera que se importe el paquete y no solo en su "
+"lugar del índice público (véase :ref:`relative-references`)."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:109
 msgid ""
@@ -187,7 +193,6 @@ msgstr ""
 "igualmente en esa tienda:"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:126
-#, fuzzy
 msgid ""
 "A part asked for on its own, rather than as part of an assembly, is "
 "looked for at its own package's suppliers only, and so is every part ``pc"
@@ -195,7 +200,7 @@ msgid ""
 msgstr ""
 "Una pieza que se pide por sí sola, en lugar de como parte de un "
 "ensamblaje, se busca solo en los proveedores de su propio paquete, y lo "
-"mismo ocurre con cada pieza que comprueba ``pc test``."
+"mismo toda pieza que comprueba ``pc qual test``."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:129
 msgid ""
@@ -236,17 +241,19 @@ msgstr "Skills de agente"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:145
 msgid "``/pc:mfg-buy``"
-msgstr ""
+msgstr "``/pc:mfg-buy``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:146
 msgid ""
 "Gets every line that is bought quoted, by every supplier that can provide"
 " it."
 msgstr ""
+"Pide presupuesto de cada línea que se compra, a cada proveedor que puede "
+"suministrarla."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:148
 msgid "``/pc:mfg-buy-order``"
-msgstr ""
+msgstr "``/pc:mfg-buy-order``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:149
 msgid ""
@@ -254,11 +261,13 @@ msgid ""
 "hands it over for you to place on your word: PartCAD cannot place an "
 "order itself yet."
 msgstr ""
+"Detalla exactamente qué pedir a cada proveedor y a qué precio, y se lo "
+"entrega para que usted lo haga bajo su palabra: PartCAD todavía no puede "
+"hacer un pedido por sí mismo."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:153
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:154
 msgid ""

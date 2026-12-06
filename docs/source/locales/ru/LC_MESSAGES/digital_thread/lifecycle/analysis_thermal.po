@@ -179,9 +179,8 @@ msgid "Agent skills"
 msgstr "Навыки агентов"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:97
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:98
 msgid ""
@@ -193,9 +192,8 @@ msgstr ""
 "доказательство для этой функции."
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:101
-#, fuzzy
 msgid "``/pc:cae-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:cae-add``"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:102
 msgid ""
@@ -204,4 +202,8 @@ msgid ""
 "reads the result against its limits. It asks for each condition it is not"
 " given rather than guessing one."
 msgstr ""
+"Записывает сценарий ``thermal:`` по условиям, которые вы указываете, -- "
+"где тепло входит и выходит и какие температуры допустимы, -- запускает "
+"его и читает результат относительно его пределов. Он спрашивает про "
+"каждое условие, которое ему не дали, а не угадывает его."
 

@@ -61,9 +61,8 @@ msgstr ""
 "本身。它所产出的东西会按产出它的那个环境来缓存，与其他一切一样。"
 
 #: ../../source/plugins/index.rst:36
-#, fuzzy
 msgid "The eight kinds"
-msgstr "七种插件"
+msgstr "八种插件"
 
 #: ../../source/plugins/index.rst:38
 msgid ""
@@ -108,19 +107,16 @@ msgid ":doc:`/plugins/part_types`"
 msgstr ":doc:`/plugins/part_types`"
 
 #: ../../source/plugins/index.rst:54
-#, fuzzy
 msgid "``sketchTypes:``"
-msgstr "``partTypes:``"
+msgstr "``sketchTypes:``"
 
 #: ../../source/plugins/index.rst:55
-#, fuzzy
 msgid "how to build a sketch of a type the package defines"
-msgstr "如何构建一个由该包自行定义类型的零件"
+msgstr "如何构建一个由该包自行定义类型的草图"
 
 #: ../../source/plugins/index.rst:56
-#, fuzzy
 msgid ":doc:`/plugins/sketch_types`"
-msgstr ":doc:`/plugins/part_types`"
+msgstr ":doc:`/plugins/sketch_types`"
 
 #: ../../source/plugins/index.rst:57
 msgid "``render:`` / ``export:``"
@@ -183,7 +179,6 @@ msgid ":doc:`/plugins/repositories`"
 msgstr ":doc:`/plugins/repositories`"
 
 #: ../../source/plugins/index.rst:73
-#, fuzzy
 msgid ""
 "They are not eight unrelated mechanisms. Five of them -- ``render:``, "
 "``export:``, ``cae:``, ``cam:`` and ``simulation:`` -- are **the same "
@@ -194,10 +189,11 @@ msgid ""
 "one is most of learning the rest, and the chapters say where each differs"
 " rather than repeating the shape."
 msgstr ""
-"它们并不是七种互不相干的机制。其中五种 -- ``render:`` 、 ``export:`` 、 ``cae:`` 、 ``cam:`` 和 "
-"``simulation:`` -- 是 **同一种声明换了个名字**：一个指向脚本的 ``path`` "
-"、那个脚本所需要的沙箱，以及交给它的参数。``partTypes:`` 和 ``import:`` "
-"又是同一种声明，只是分别指向构建一个形状和读取一个文件。所以学会一种就等于学会了其余大部分，而各章说的是每一种在哪里不同，而不是把这个形状重复一遍。"
+"它们并不是八种互不相干的机制。其中五种——``render:``、``export:``、``cae:``、``cam:`` 和 "
+"``simulation:``——是 **同一种声明换了个名字**：一个指向脚本的 "
+"``path``、那个脚本所需要的沙箱，以及交给它的参数。``partTypes:``、``sketchTypes:`` 和 "
+"``import:`` "
+"又是同一种声明，只是分别指向构建一个零件、构建一个草图和读取一个文件。所以学会一种就等于学会了其余大部分，而各章说的是每一种在哪里不同，而不是把这个形状重复一遍。"
 
 #: ../../source/plugins/index.rst:80
 msgid "What they have in common"
@@ -225,7 +221,6 @@ msgstr ""
 "``mjcf`` 的格式，而某条声明指的究竟是哪一个，必须写在那条声明里。"
 
 #: ../../source/plugins/index.rst:102
-#, fuzzy
 msgid ""
 "**A relative name is resolved from where it is written.** "
 "``calculix:fea`` inside a package means the package *that* package "
@@ -236,11 +231,10 @@ msgid ""
 "below."
 msgstr ""
 "**相对名称是从它被写下的地方解析的。** 包内部的 ``calculix:fea`` 指的是 *那个* 包以 ``calculix`` "
-"的名义导入的那个包，不管它在树里有多深。而你在命令行上敲的名称，则改为从你当前所处的位置解析。这个差别在 ``pc test -P //...``"
-" 之下很要紧，因为它是以树的根为当前位置运行的，而其中每一个对象都位于下面若干层的包里。"
+"的名义导入的那个包，不管它在树里有多深。而你在命令行上敲的名称，则改为从你当前所处的位置解析。这个差别在 ``pc qual test -P "
+"//...`` 之下很要紧，因为它是以树的根为当前位置运行的，而其中每一个对象都位于下面若干层的包里。"
 
 #: ../../source/plugins/index.rst:107
-#, fuzzy
 msgid ""
 "**A plugin brings its own environment.** ``pythonVersion`` and "
 "``pythonRequirements`` on the declaration describe the sandbox its script"
@@ -259,9 +253,13 @@ msgid ""
 "``container:`` wins."
 msgstr ""
 "**插件自带它的环境。** 声明上的 ``pythonVersion`` 和 ``pythonRequirements`` "
-"描述的是它的脚本所运行的那个沙箱，而它们只从附带该脚本的那个包读取，别处一概不读 -- 所以插件的依赖是插件自己的事。需要某种 ``pip`` "
-"装不上的东西的插件，改为指名一个 ``dockerImage`` 或一个 ``container:`` ，并会拿到 "
-"``request[\"cache_dir\"]`` 用来存放它首次使用时下载的东西。"
+"描述的是它的脚本所运行的那个沙箱，而它们只从附带该脚本的那个包读取，别处一概不读——所以插件的依赖是插件自己的事。需要某种 ``pip`` "
+"装不上的东西的插件，改为指名一个 ``dockerImage`` 或一个 ``container:``，并会拿到 "
+"``request[\"cache_dir\"]`` 用来存放它首次使用时下载的东西。这两者并不相同：``dockerImage`` 是 "
+"``docker`` 沙箱 *所基于构建的* 镜像，这只是一个偏好，使用其他沙箱的机器会忽略它，转而安装 "
+"``pythonRequirements``；``container:`` 则在该镜像 *原样* "
+"之中运行脚本，不安装任何东西，并且在没有容器运行时的地方会失败。输出实现（``export:``、``render:``、``cae:``、``cam:``）和零件类型（``partTypes:``）都可以声明其中任何一个，两者都声明时以"
+" ``container:`` 为准。"
 
 #: ../../source/plugins/index.rst:118
 msgid ""

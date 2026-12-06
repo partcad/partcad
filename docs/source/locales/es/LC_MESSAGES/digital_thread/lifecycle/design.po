@@ -129,16 +129,16 @@ msgid "Properties"
 msgstr "Propiedades"
 
 #: ../../source/digital_thread/lifecycle/design.rst:53
-#, fuzzy
 msgid ""
 "What an object is made of and in -- its colour, material and finish, see "
 ":doc:`design_cmf` -- what it is called by whoever sells it, and any other"
 " :ref:`properties <properties>` -- read by the phases after this one "
 "rather than by the geometry."
 msgstr ""
-"De qué está hecho un objeto (:ref:`materials`), cómo lo llama quien lo "
-"vende, su color, y cualquier otra :ref:`propiedad <properties>` -- leídas"
-" por las fases posteriores a esta y no por la geometría."
+"De qué está hecho un objeto y en qué -- su color, material y acabado, "
+"véase :doc:`design_cmf` --, cómo lo llama quien lo vende, y cualquier "
+"otra :ref:`propiedad <properties>` -- que leen las fases posteriores a "
+"esta y no la geometría."
 
 #: ../../source/digital_thread/lifecycle/design.rst:59
 msgid "Reuse"
@@ -163,15 +163,15 @@ msgid "In the UI"
 msgstr "En la interfaz"
 
 #: ../../source/digital_thread/lifecycle/design.rst:69
-#, fuzzy
 msgid ""
 "**Design** is what the Digital Thread opens on, and it is five tabs over "
 "one object -- the same geometry asked for three different ways, what it "
 "is in, and what its machine makes of it. Each has a chapter of its own:"
 msgstr ""
-"**Design** es aquello con lo que abre el Digital Thread, y son tres "
+"**Design** es aquello con lo que abre el Digital Thread, y son cinco "
 "pestañas sobre un mismo objeto -- la misma geometría pedida de tres "
-"maneras distintas. Cada una tiene un capítulo propio:"
+"maneras distintas, en qué está hecho, y lo que su máquina hace de él. "
+"Cada una tiene un capítulo propio:"
 
 #: ../../source/digital_thread/lifecycle/design.rst:73
 msgid ":doc:`3D </digital_thread/lifecycle/design_3d>`"
@@ -219,9 +219,8 @@ msgstr ""
 "de dibujo y no por PartCAD, al que la pestaña da nombre."
 
 #: ../../source/digital_thread/lifecycle/design.rst:89
-#, fuzzy
 msgid ":doc:`CMF </digital_thread/lifecycle/design_cmf>`"
-msgstr ":doc:`3D </digital_thread/lifecycle/design_3d>`"
+msgstr ":doc:`CMF </digital_thread/lifecycle/design_cmf>`"
 
 #: ../../source/digital_thread/lifecycle/design.rst:90
 msgid ""
@@ -229,11 +228,14 @@ msgid ""
 "made of, the ones that are not specified first. A colour, a material or a"
 " finish opened from the PartCAD Explorer is shown on this tab alone."
 msgstr ""
+"El color, el material y el acabado de cada elemento de que está hecha una"
+" pieza o un ensamblaje, empezando por los que no están especificados. Un "
+"color, un material o un acabado abierto desde el PartCAD Explorer se "
+"muestra solo en esta pestaña."
 
 #: ../../source/digital_thread/lifecycle/design.rst:94
-#, fuzzy
 msgid ":doc:`CAM </digital_thread/lifecycle/design_cam>`"
-msgstr ":doc:`3D </digital_thread/lifecycle/design_3d>`"
+msgstr ":doc:`CAM </digital_thread/lifecycle/design_cam>`"
 
 #: ../../source/digital_thread/lifecycle/design.rst:95
 msgid ""
@@ -243,18 +245,21 @@ msgid ""
 "a part made by following a route: ``additive``, ``subtractive`` or "
 "``forming``."
 msgstr ""
+"Lo que hace de una pieza la máquina con la que se fabrica -- una "
+"impresión, un corte, un moldeo -- dibujado junto a cada ajuste de esa "
+"máquina, para probarlo, examinarlo con una sección y guardarlo en el "
+"``partcad.yaml`` de la pieza. Solo para una pieza fabricada siguiendo una"
+" ruta: ``additive``, ``subtractive`` o ``forming``."
 
 #: ../../source/digital_thread/lifecycle/design.rst:100
-#, fuzzy
 msgid ""
 "The Digital Thread's Design group: its tabs, the object tree and the 3D "
 "view"
 msgstr ""
-"El grupo Design del Digital Thread: sus tres pestañas, el árbol de "
-"objetos y la vista 3D"
+"El grupo Design del Digital Thread: sus pestañas, el árbol de objetos y "
+"la vista 3D"
 
 #: ../../source/digital_thread/lifecycle/design.rst:105
-#, fuzzy
 msgid ""
 "The panel is driven by whatever is selected in the PartCAD Explorer, and "
 "the :ref:`view panel <dt-design-3d>` down its right -- the orientation "
@@ -264,9 +269,10 @@ msgid ""
 msgstr ""
 "El panel lo dirige lo que esté seleccionado en el PartCAD Explorer, y el "
 ":ref:`panel de vista <dt-design-3d>` de su derecha -- el gizmo de "
-"orientación, las vistas por ejes, las secciones y el punto de vista -- lo"
-" comparten las tres: una sección establecida en la pestaña 3D es la "
-"sección que dibujan las pestañas 2D y Draft."
+"orientación, las vistas de eje, el punto de vista y su proyección, y las "
+"secciones -- lo comparten las cuatro pestañas que dibujan el objeto: una "
+"sección establecida en la pestaña 3D es la sección que dibujan las "
+"pestañas 2D, Draft y CAM."
 
 #: ../../source/digital_thread/lifecycle/design.rst:111
 msgid ""
@@ -342,28 +348,24 @@ msgid "Agent skills"
 msgstr "Agent skills"
 
 #: ../../source/digital_thread/lifecycle/design.rst:139
-#, fuzzy
 msgid "``/pc:des-gen``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-gen``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:140
-#, fuzzy
 msgid ""
 "Decides whether the request is a part, an assembly, a scene or a sketch "
 "and follows the matching skill below. The one to use when it does not "
 "matter which it is."
 msgstr ""
-"Decide si la petición es una pieza, un ensamblaje o un boceto y sigue la "
-"skill correspondiente de más abajo. El que hay que usar cuando no importa"
-" de qué se trate."
+"Decide si la petición es una pieza, un ensamblaje, una escena o un boceto"
+" y sigue la skill correspondiente de más abajo. La que hay que usar "
+"cuando no importa cuál sea."
 
 #: ../../source/digital_thread/lifecycle/design.rst:144
-#, fuzzy
 msgid "``/pc:des-part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``"
-msgstr "``/pc:gen-part``, ``/pc:gen-assembly``, ``/pc:gen-sketch``"
+msgstr "``/pc:des-part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:145
-#, fuzzy
 msgid ""
 "Model from a description. Each settles the dimensions first, on sketches "
 "``/pc:des-sketch-gen`` measures and iterates until they match what was "
@@ -372,15 +374,16 @@ msgid ""
 "-- comparing each view against the description it started from, and "
 "measuring the same dimensions on its projections."
 msgstr ""
-"Modelan a partir de una descripción. Cada uno valida lo que escribió "
+"Modelan a partir de una descripción. Cada una fija primero las "
+"dimensiones, sobre bocetos que ``/pc:des-sketch-gen`` mide e itera hasta "
+"que coinciden con lo declarado o mostrado, y valida lo que escribió "
 "renderizándolo -- desde varios ángulos, porque una sola proyección oculta"
-" lo que haya detrás -- y comparando cada vista con la descripción de la "
-"que partió."
+" lo que hay detrás --, comparando cada vista con la descripción de la que"
+" partió, y midiendo las mismas dimensiones en sus proyecciones."
 
 #: ../../source/digital_thread/lifecycle/design.rst:152
-#, fuzzy
 msgid "``/pc:des-scene-gen``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-scene-gen``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:153
 msgid ""
@@ -391,11 +394,16 @@ msgid ""
 "mobile, and standing on a bottom surface at or above z = 0 unless it is "
 "in space."
 msgstr ""
+"Traza una escena a partir de una descripción -- una habitación sobre su "
+"plano de planta, un edificio con sus muros, puertas y ventanas, una celda"
+" de trabajo, un mundo en el que simular -- con cada objeto una primitiva "
+"``basic`` salvo que necesite más detalle, colocado con ``location:``, "
+"fijado al mundo salvo que sea móvil, y apoyado en una superficie inferior"
+" en z = 0 o por encima salvo que esté en el espacio."
 
 #: ../../source/digital_thread/lifecycle/design.rst:159
-#, fuzzy
 msgid "``/pc:des-landscape-gen``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-landscape-gen``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:160
 msgid ""
@@ -403,11 +411,13 @@ msgid ""
 "the roads, the buildings and the trees there, from public data -- as a "
 "scene to place objects in and test them."
 msgstr ""
+"Crea un paisaje en una dirección o entre dos esquinas -- el terreno, las "
+"carreteras, los edificios y los árboles que hay allí, a partir de datos "
+"públicos -- como una escena en la que colocar objetos y probarlos."
 
 #: ../../source/digital_thread/lifecycle/design.rst:164
-#, fuzzy
 msgid "``/pc:des-interfaces-add``"
-msgstr "``/pc:add-interfaces``"
+msgstr "``/pc:des-interfaces-add``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:165
 msgid ""
@@ -424,9 +434,8 @@ msgstr ""
 "emparejando dos instancias en un ensamblaje desechable."
 
 #: ../../source/digital_thread/lifecycle/design.rst:170
-#, fuzzy
 msgid "``/pc:des-search``, ``/pc:des-describe``"
-msgstr "``/pc:search``, ``/pc:describe``"
+msgstr "``/pc:des-search``, ``/pc:des-describe``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:171
 msgid ""
@@ -438,19 +447,20 @@ msgstr ""
 "objeto."
 
 #: ../../source/digital_thread/lifecycle/design.rst:174
-#, fuzzy
 msgid "``/pc:des-import``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-import``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:175
 msgid ""
 "Brings an existing CAD file into the package -- declared where it lies, "
 "or copied in and split into parts -- and checks that it builds."
 msgstr ""
+"Trae un archivo CAD existente al paquete -- declarado donde está, o "
+"copiado y dividido en piezas -- y comprueba que se construye."
 
 #: ../../source/digital_thread/lifecycle/design.rst:178
 msgid "``/pc:des-params-add``"
-msgstr ""
+msgstr "``/pc:des-params-add``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:179
 msgid ""
@@ -458,22 +468,25 @@ msgid ""
 "wires them to what builds it, and checks it at the defaults and at both "
 "ends of each range."
 msgstr ""
+"Expone las dimensiones de un objeto como ``parameters:`` con sus límites,"
+" las conecta con lo que lo construye, y lo comprueba con los valores por "
+"defecto y en ambos extremos de cada rango."
 
 #: ../../source/digital_thread/lifecycle/design.rst:182
-#, fuzzy
 msgid "``/pc:des-cmf``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-cmf``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:183
 msgid ""
 "Finds or declares a colour, a material and a finish, and assigns them to "
 "a part or to the items of an assembly or a scene."
 msgstr ""
+"Encuentra o declara un color, un material y un acabado, y los asigna a "
+"una pieza o a los elementos de un ensamblaje o una escena."
 
 #: ../../source/digital_thread/lifecycle/design.rst:186
-#, fuzzy
 msgid "``/pc:des-render``, ``/pc:des-export``, ``/pc:des-convert``"
-msgstr "``/pc:render``, ``/pc:export``, ``/pc:convert``"
+msgstr "``/pc:des-render``, ``/pc:des-export``, ``/pc:des-convert``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:187
 msgid "Produce pictures and files from what is declared."

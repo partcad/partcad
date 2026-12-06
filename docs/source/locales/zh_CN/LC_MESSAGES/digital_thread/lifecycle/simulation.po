@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-06 23:20+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -25,7 +25,6 @@ msgid "Simulation"
 msgstr "仿真"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:5
-#, fuzzy
 msgid ""
 "A part, an assembly or a scene can say what it is supposed to *do* once "
 "it is placed in a world and the world is switched on -- stand, stay "
@@ -37,10 +36,10 @@ msgid ""
 "it passed, and the robot description formats -- URDF, SDFormat, MJCF -- "
 "that the same machinery reads and writes."
 msgstr ""
-"零件、装配体或场景可以声明：当它被放进一个世界、而这个世界被开启之后，它应该 *做* 什么 -- 立得住、保持堆叠、下沉、浮起、把重的一侧转到下方"
-" -- 而 PartCAD 可以通过仿真来检查这个断言，就像 ``pc test`` "
-"检查它能否被制造出来一样。本页讲的就是如何使用它：声明一个仿真、它运行所在的世界、它读取的物理属性、如何运行它、负责物理计算的引擎、如何写出判定是否通过的条件，以及同一套机制能够读写的机器人描述格式"
-" -- URDF、SDFormat、MJCF。"
+"零件、装配体或场景可以声明：当它被放进一个世界、而这个世界被开启之后，它应该 *做* "
+"什么——立得住、保持堆叠、下沉、浮起、把重的一侧转到下方——而 PartCAD 可以通过仿真来检查这个断言，就像 ``pc qual test``"
+" "
+"检查它能否被制造出来一样。本页讲的就是如何使用它：声明一个仿真、它运行所在的世界、它读取的物理属性、如何运行它、负责物理计算的引擎、如何写出判定是否通过的条件，以及同一套机制能够读写的机器人描述格式——URDF、SDFormat、MJCF。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:14
 msgid ""
@@ -64,31 +63,27 @@ msgstr ""
 "什么：一摞零件立得住、一个夹具不会倾倒、一个浮子会浮起、一个船体会把龙骨转到下方。这些都无法从几何形状里读出来，而一个没人检查过的断言，恰恰是读者会渐渐相信、却不应该相信的东西。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:37
-#, fuzzy
 msgid ""
 "So a part, an assembly or a scene states the claim, under ``qual: sim:`` "
 "-- the world it is placed in, where it goes, the engine that runs it, and"
 " a condition over what happened -- and PartCAD runs it and judges it:"
 msgstr ""
-"所以零件、装配体或场景会在 ``simulate:`` 小节里写下这个断言 -- "
-"它被放进哪个世界、放在什么位置、由哪个引擎来运行，以及一个关于运行结果的条件 -- 然后由 PartCAD 运行并判定它："
+"所以零件、装配体或场景会在 ``qual: sim:`` "
+"之下写下这个断言——它被放进哪个世界、放在什么位置、由哪个引擎来运行，以及一个关于运行结果的条件——然后由 PartCAD 运行并判定它："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:41
-#, fuzzy
 msgid ""
 "``pc qual test --simulation`` runs the simulations an object declares and"
 " reports what each engine said;"
-msgstr "``pc sim`` 运行对象所声明的各个仿真，并报告每个引擎给出的结果；"
+msgstr "``pc qual test --simulation`` 运行对象所声明的各个仿真，并报告每个引擎给出的结果；"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:43
-#, fuzzy
 msgid ""
 "``pc qual test`` holds every object to them, as its ``sim`` check, every "
 "time it runs."
-msgstr "``pc test`` 每次运行时都会以它的 ``sim`` 检查项来约束每一个对象。"
+msgstr "``pc qual test`` 每次运行时都会以它的 ``sim`` 检查项来约束每一个对象。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:46
-#, fuzzy
 msgid ""
 "The second is what makes it worth writing the claim *first*. Declare what"
 " the part has to do, watch ``pc qual test`` fail, and change the design "
@@ -97,9 +92,8 @@ msgid ""
 "part, a slipperier material, a centre of mass moved -- fails the next "
 "test run rather than the first prototype."
 msgstr ""
-"正是后者让人值得 *先* 写下断言。先声明零件必须做到什么，看着 ``pc test`` "
-"失败，再改设计直到它通过：这就是实物产品的测试驱动开发。一旦通过，它就一直处于受检状态；而任何破坏这个断言的修改 -- "
-"更重的零件、更滑的材料、移动过的质心 -- 会让下一次测试运行失败，而不是让第一个样机失败。"
+"正是后者让人值得 *先* 写下断言。先声明零件必须做到什么，看着 ``pc qual test`` "
+"失败，再改设计直到它通过：这就是实物产品的测试驱动开发。一旦通过，它就一直处于受检状态；而任何破坏这个断言的修改——更重的零件、更滑的材料、移动过的质心——会让下一次测试运行失败，而不是让第一个样机失败。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:53
 msgid ""
@@ -138,22 +132,21 @@ msgid ""
 msgstr "不需要先安装任何东西。MuJoCo 插件是这个包的依赖，PartCAD 会把 MuJoCo 安装到运行该插件的沙箱里。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:84
-#, fuzzy
 msgid ""
 "A declaration is a dependency on an engine and one entry under ``qual: "
 "sim:``. This is ``stable``:"
-msgstr "一次声明就是对某个引擎的一项依赖，加上 ``simulate:`` 下的一个条目。下面是 ``stable`` ："
+msgstr "一次声明就是对某个引擎的一项依赖，加上 ``qual: sim:`` 下的一个条目。下面是 ``stable``："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:111
-#, fuzzy
 msgid ""
 "The validation says that no block moved 5 mm in any direction. ``pc qual "
 "test --simulation stable`` says whether it held; ``pc qual test "
 "--simulation --json stable`` prints everything the engine reported as "
 "well, which is where to look before writing a validation of your own."
 msgstr ""
-"这里的校验条件是：没有任何一块在任何方向上移动了 5 mm。``pc sim stable`` 会给出它是否成立；``pc sim --json "
-"stable`` 还会把引擎报告的全部内容打印出来，在自己动手写校验条件之前应该先看这里。"
+"这里的校验条件是：没有任何一块在任何方向上移动了 5 mm。``pc qual test --simulation stable`` "
+"会给出它是否成立；``pc qual test --simulation --json stable`` "
+"还会把引擎报告的全部内容打印出来，在自己动手写校验条件之前应该先看这里。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:116
 msgid ""
@@ -200,16 +193,14 @@ msgid "In the UI"
 msgstr "在界面中"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:141
-#, fuzzy
 msgid ""
 "**Qualification → Simulation** is this page as a tab, for a part, an "
 "assembly or a scene that declares simulations under ``qual: sim:``."
 msgstr ""
-"**Validation → Simulation**\\ （校验 → 仿真）就是以标签页形式呈现的本页内容，适用于声明了 "
-"``simulate:`` 的零件、装配体或场景。"
+"**Qualification → Simulation** 就是以标签页形式呈现的本页内容，适用于在 ``qual: sim:`` "
+"下声明了仿真的零件、装配体或场景。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:144
-#, fuzzy
 msgid ""
 "The simulations are listed down the left in the order they are declared, "
 "with the first selected and a mark before each name saying how its last "
@@ -220,7 +211,8 @@ msgid ""
 " verdict."
 msgstr ""
 "各个仿真按声明顺序列在左侧，默认选中第一个，每个名称前面有一个标记，说明它上一次运行的结果：绿色对勾表示通过，红色叉号表示失败，红色叹号表示无法运行，圆点表示运行了但没有可检查的条件。选中某一个就会"
-" **运行** 它，与 ``pc sim -f <name>`` 的运行方式完全相同，并且走同一套缓存，所以标签页和命令行给出的结论是一致的。"
+" **运行** 它，与 ``pc qual test --simulation -f <name>`` "
+"的运行方式完全相同，并且走同一套缓存，所以标签页和命令行给出的结论是一致的。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:151
 msgid ""
@@ -242,7 +234,6 @@ msgstr ""
 ":`sim-video` ）。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:162
-#, fuzzy
 msgid ""
 "Over the player, as on the Draft tab, **Simulated by** names the plugin "
 "-- filled in with the one the simulation names, offering the ones PartCAD"
@@ -254,18 +245,17 @@ msgid ""
 " expression is evaluated over. A validation that passed for the wrong "
 "reason is found here."
 msgstr ""
-"播放器上方，与 Draft 标签页一样，**Simulated by** 指出所用的插件 -- 其中预填的是该仿真指名的插件，下拉给出 "
-"PartCAD 已知的插件，也接受手工输入的任何其他名称，输入后就用那个插件来运行，效果与 ``pc sim --plugin`` 相同 -- 而"
-" **Simulate** 会重新运行一次。播放器下方，**Criteria**、**Before** 和 **After** "
-"点击即可展开：分别是 ``validation:`` 表达式，以及插件报告的 ``before`` 和 ``after`` "
-"，而那个表达式正是在它们之上求值的。因为错误的原因而通过的校验，就是在这里被发现的。"
+"播放器上方，与 Draft 标签页一样，**Simulated by** 指出所用的插件——其中预填的是该仿真指名的插件，下拉给出 PartCAD"
+" 已知的插件，也接受手工输入的任何其他名称，输入后就用那个插件来运行，效果与 ``pc qual test --simulation "
+"--plugin`` 相同——而 **Simulate** 会重新运行一次。播放器下方，**Criteria**、**Before** 和 "
+"**After** 点击即可展开：分别是 ``validation:`` 表达式，以及插件报告的 ``before`` 和 "
+"``after``，而那个表达式正是在它们之上求值的。因为错误的原因而通过的校验，就是在这里被发现的。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:171
-#, fuzzy
 msgid ""
 "The Qualification group's Simulation tab: the simulation that was run, "
 "the scene before and after it, and the criteria"
-msgstr "Validation 组的 Simulation 标签页：所运行的仿真、仿真前后的场景，以及判定条件"
+msgstr "Qualification 组的 Simulation 标签页：所运行的仿真、仿真前后的场景，以及判定条件"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:176
 msgid ""
@@ -280,7 +270,6 @@ msgstr ""
 "的视角在这里同样适用：选择一个视角会重新运行仿真，并从那个视角拍摄图片，因为视角也是一次运行被缓存时所依据的那个问题的一部分。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:182
-#, fuzzy
 msgid ""
 "The tab is disabled for anything that declares no simulation; "
 "Qualification itself never is, for its :doc:`Basic tab "
@@ -288,16 +277,15 @@ msgid ""
 "--qualification-simulation`` opens it from a terminal, and ``--scenario "
 "<name>`` selects one simulation by name."
 msgstr ""
-"对于没有声明任何仿真的对象，这个标签页是禁用的；而 Validation 本身永远不会禁用，因为它还有 :doc:`Test 标签页 "
-"</digital_thread/lifecycle/testing>` 。``pc ide view --validation-"
-"simulation`` 可以从终端打开它，``--scenario <name>`` 则按名称选择其中一个仿真。"
+"对于没有声明任何仿真的对象，这个标签页是禁用的；而 Qualification 本身永远不会禁用，因为它还有 :doc:`Basic 标签页 "
+"</digital_thread/lifecycle/qualification_tests>` 。``pc ide view "
+"--qualification-simulation`` 可以从终端打开它，``--scenario <name>`` 则按名称选择其中一个仿真。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:191
 msgid "On the command line"
 msgstr "在命令行中"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:203
-#, fuzzy
 msgid ""
 "``pc qual test --simulation`` is this page in one command, and ``pc qual "
 "test``'s ``sim`` check is the same runs with a pass or a fail on the end."
@@ -306,17 +294,16 @@ msgid ""
 "-- and ``pc qual test --simulation`` in :doc:`/cli` is the command "
 "reference."
 msgstr ""
-"``pc sim`` 就是本页内容的单条命令形式，而 ``pc test`` 的 ``sim`` "
-"检查项就是同样的运行，只是最后多一个通过或失败的结论。下面的 `Running a simulation`_ 是完整说明 -- "
-"每一个选项、一次运行的代价、哪些内容会被缓存，以及某次运行卡住或崩溃时会发生什么 -- 而 :doc:`/cli` 中的 ``pc sim`` "
-"是命令参考。"
+"``pc qual test --simulation`` 就是本页内容的单条命令形式，而 ``pc qual test`` 的 ``sim`` "
+"检查项就是同样的运行，只是最后多一个通过或失败的结论。下面的 `运行仿真`_ "
+"是完整说明——每一个选项、一次运行的代价、哪些内容会被缓存，以及某次运行卡住或崩溃时会发生什么——而 :doc:`/cli` 中的 ``pc "
+"qual test --simulation`` 是命令参考。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:213
 msgid "Declaring a simulation"
 msgstr "声明一个仿真"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:215
-#, fuzzy
 msgid ""
 "``qual: sim:`` is an optional section of a part, an assembly or a scene: "
 "simulations are the ``sim`` subtype of qualification test (see "
@@ -324,8 +311,9 @@ msgid ""
 "simulation under a name of its own -- the name is what ``-f`` selects and"
 " what a report prints beside the verdict -- and states:"
 msgstr ""
-"``simulate:`` 是零件、装配体或场景的一个可选小节。每个条目都是一个带有自己名称的仿真 -- 这个名称就是 ``-f`` "
-"所选择的、也是报告中与结论一同打印出来的 -- 它写明："
+"``qual: sim:`` 是零件、装配体或场景的一个可选小节：仿真是校验测试的 ``sim`` 子类型（参见 "
+":doc:`/digital_thread/lifecycle/qualification` "
+"）。每个条目都是一个带有自己名称的仿真——这个名称就是 ``-f`` 所选择的、也是报告中与结论一同打印出来的——它写明："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:221
 msgid "``scene``"
@@ -363,9 +351,8 @@ msgstr ""
 "才能立在地面上；``buoy`` 还额外转了 60 度，以便倾斜着被释放。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:237
-#, fuzzy
 msgid "``path``"
-msgstr "``prismatic``"
+msgstr "``path``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:238
 msgid ""
@@ -413,7 +400,6 @@ msgid "``feature``"
 msgstr "``feature``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:256
-#, fuzzy
 msgid ""
 "The feature of the object's :ref:`requirements` that this simulation "
 "demonstrates, by name, or a list of them. Nothing that runs the "
@@ -423,9 +409,9 @@ msgid ""
 " of whose simulations names a feature its requirements do not declare."
 msgstr ""
 "本仿真所证明的、对象 :ref:`requirements` "
-"中的那个特性，按名称给出，也可以是一组名称。运行仿真的过程不会读取它：它的作用是让需求的读者 -- IDE 的 Requirements "
-"标签页、运行 ``/pc:validate`` 的智能体 -- "
-"看出哪些特性有仿真作为支撑。如果某个对象的某个仿真指名了一个它的需求并未声明的特性，``pc test`` 会判该对象失败。"
+"中的那个特性，按名称给出，也可以是一组名称。运行仿真的过程不会读取它：它的作用是让需求的读者——IDE 的 Requirements 标签页、运行"
+" ``/pc:qual-test`` 的智能体——看出哪些特性有仿真作为支撑。如果某个对象的某个仿真指名了一个它的需求并未声明的特性，``pc "
+"qual test`` 会判该对象失败。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:263
 msgid ""
@@ -437,26 +423,25 @@ msgstr ""
 "中浮起，而在默认场景（真空）中下落。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:267
-#, fuzzy
 msgid ""
 "Relative names in a declaration -- ``sim-mujoco:mujoco``, ``:tilted`` -- "
 "resolve from the package the object is in, not from where the command was"
 " run, so ``pc qual test -P //...`` run at the root of a tree resolves "
 "each of them the way ``pc qual test --simulation`` in that package would."
 msgstr ""
-"声明中的相对名称 -- ``sim-mujoco:mujoco``、``:tilted`` -- "
-"是相对于对象所在的包解析的，而不是相对于命令运行所在的位置，所以在一棵树的根目录运行 ``pc test -P //...`` "
-"解析它们的方式，与在那个包里运行 ``pc sim`` 时相同。"
+"声明中的相对名称——``sim-"
+"mujoco:mujoco``、``:tilted``——是相对于对象所在的包解析的，而不是相对于命令运行所在的位置，所以在一棵树的根目录运行 "
+"``pc qual test -P //...`` 解析它们的方式，与在那个包里运行 ``pc qual test --simulation`` "
+"时相同。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:272
-#, fuzzy
 msgid ""
 "``qual: sim:`` is not part of what the object is built from: declaring or"
 " editing a simulation does not rebuild the object. The section's schema "
 "is under :ref:`simulate`."
 msgstr ""
-"``simulate:`` 不属于构建对象所依据的内容：声明或修改一个仿真不会导致对象重新构建。该小节的模式定义见 :ref:`simulate`"
-" 。"
+"``qual: sim:`` 不属于构建对象所依据的内容：声明或修改一个仿真不会导致对象重新构建。该小节的模式定义见 "
+":ref:`simulate` 。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:276
 msgid ""
@@ -465,6 +450,9 @@ msgid ""
 "sim:`` with ``path:`` instead, until the packages of the index have moved"
 " to that."
 msgstr ""
+"写一个 ``simulate:`` 小节、并以 ``simulation:`` "
+"指名每个插件，是以前的写法。它仍然会被读取，但会附带一条警告，提示改为使用带 ``path:`` 的 ``qual: "
+"sim:``，直到索引中的包都迁移到新写法为止。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:284
 msgid "Scenes as worlds"
@@ -610,7 +598,6 @@ msgstr ""
 ":ref:`scenes` 中；每个引擎如何理解介质则在 :ref:`sim-engines` 中。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:385
-#, fuzzy
 msgid ""
 "A simulation cannot ask the default scene for water. The fluid a part is "
 "simulated in is a fact about the world, like the fixture it stands on, so"
@@ -619,10 +606,9 @@ msgid ""
 "a second way of saying the same thing, resolved against "
 "``//builtin/scene`` rather than against the package that wrote it."
 msgstr ""
-"``simulate:`` "
-"无法要求默认场景提供水。零件在什么流体中被仿真，是关于那个世界的事实，就像它所站的夹具一样，所以想让自己的零件处于水下的包，要像 ``tank``"
-" 那样写一个处于水下的场景。在内置场景上加一个介质参数，就等于用第二种方式表达同一件事，而且它是相对于 ``//builtin/scene`` "
-"解析的，而不是相对于写下它的那个包。"
+"仿真无法要求默认场景提供水。零件在什么流体中被仿真，是关于那个世界的事实，就像它所站的夹具一样，所以想让自己的零件处于水下的包，要像 "
+"``tank`` 那样写一个处于水下的场景。在内置场景上加一个介质参数，就等于用第二种方式表达同一件事，而且它是相对于 "
+"``//builtin/scene`` 解析的，而不是相对于写下它的那个包。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:392
 #, python-brace-format
@@ -754,7 +740,6 @@ msgstr ""
 "由场景来说明：装配体作为一个整体是固定还是自由，由把它放入场景的那个链接决定，而固定一个场景就固定了它的每一个元素。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:459
-#, fuzzy
 msgid ""
 "A scene that is itself the claim -- a stack that stands, a pile that does"
 " not slide -- declares ``qual: sim:`` the way a part does, and the world "
@@ -763,9 +748,9 @@ msgid ""
 "test`` find one by its name, as they find a part. The ASSY keys are under"
 " :ref:`assy-scenes`."
 msgstr ""
-"本身就是断言的场景 -- 立得住的一摞、不滑动的一堆 -- 会像零件那样声明 ``simulate:`` ，而仿真它的那个世界用一个 "
-"``scene:`` 链接来放置它，这正是 ``subject_kind`` 所要求的。``pc sim`` 和 ``pc test`` "
-"像找零件一样按名称找到它。相关的 ASSY 键见 :ref:`assy-scenes` 。"
+"本身就是断言的场景——立得住的一摞、不滑动的一堆——会像零件那样声明 ``qual: sim:``，而仿真它的那个世界用一个 ``scene:``"
+" 链接来放置它，这正是 ``subject_kind`` 所要求的。``pc qual test --simulation`` 和 ``pc "
+"qual test`` 像找零件一样按名称找到它。相关的 ASSY 键见 :ref:`assy-scenes` 。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:465
 msgid ""
@@ -1046,12 +1031,10 @@ msgid "Running a simulation"
 msgstr "运行仿真"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:651
-#, fuzzy
 msgid "``pc qual test --simulation``"
-msgstr "``simulation``"
+msgstr "``pc qual test --simulation``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:662
-#, fuzzy
 msgid ""
 "It exits non-zero when a validation does not hold or a run cannot be "
 "made. A declaration with no ``validation:`` is run and reported as having"
@@ -1065,7 +1048,8 @@ msgstr ""
 "当校验不成立或某次运行无法进行时，它以非零状态退出。没有 ``validation:`` "
 "的声明会被运行，并报告为已运行，这正是在写条件之前查看插件报告了什么的办法。每次运行在 PartCAD "
 "的状态目录下都有自己的目录，每个对象每个仿真一个，并由下一次运行清空，其中保存交给引擎的场景文件、它的网格、插件写出的任何内容以及它拍下的图片（参见"
-" :ref:`sim-snapshots` ）。每一个选项都见 :doc:`/cli` 中的 ``pc sim``。"
+" :ref:`sim-snapshots` ）。每一个选项都见 :doc:`/cli` 中的 ``pc qual test "
+"--simulation``。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:670
 msgid "Three of those options are about what is asked and what is kept:"
@@ -1092,12 +1076,10 @@ msgstr ""
 "指名其中一个；而它们是写在运行该命令的那台机器上，无论仿真是在哪台机器上跑的。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:694
-#, fuzzy
 msgid "``pc qual test``'s ``sim`` check"
-msgstr "``pc test`` 的 ``sim`` 检查项"
+msgstr "``pc qual test`` 的 ``sim`` 检查项"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:696
-#, fuzzy
 msgid ""
 "``pc qual test`` holds an object to the same claims every time it runs, "
 "as its ``sim`` check -- ``pc qual test --simulation`` runs that check "
@@ -1105,17 +1087,16 @@ msgid ""
 " than whenever somebody remembers to ask. It runs a simulation through "
 "the same code ``pc qual test --simulation`` does, and shares its cache."
 msgstr ""
-"``pc test`` 每次运行时都以同样的断言来约束对象，作为它的 ``sim`` 检查项 -- ``pc test -f sim`` "
-"只运行这一项检查 -- 所以 ``simulate:`` 是在每次测试这个包的时候都被检查，而不是在有人想起来要检查的时候。它通过与 ``pc "
-"sim`` 相同的代码来运行仿真，并共享它的缓存。"
+"``pc qual test`` 每次运行时都以同样的断言来约束对象，作为它的 ``sim`` 检查项——``pc qual test "
+"--simulation`` 只运行这一项检查——所以仿真是在每次测试这个包的时候都被检查，而不是在有人想起来要检查的时候。它通过与 ``pc "
+"qual test --simulation`` 相同的代码来运行仿真，并共享它的缓存。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:702
-#, fuzzy
 msgid ""
 "It applies to a part, an assembly or a scene that declares ``qual: sim:``"
 " and to nothing else, so a package of bolts pays nothing for it. The "
 "verdicts:"
-msgstr "它只适用于声明了 ``simulate:`` 的零件、装配体或场景，别无其他，所以一个装螺栓的包不会为它付出任何代价。各种结论："
+msgstr "它只适用于声明了 ``qual: sim:`` 的零件、装配体或场景，别无其他，所以一个装螺栓的包不会为它付出任何代价。各种结论："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:709
 msgid "What happened"
@@ -1197,20 +1178,19 @@ msgstr ""
 " -- 插件的缺陷、模型的缺陷，或者包对运行耗时的说法的缺陷 -- 而跳过它就等于让一个谁都无法检查的断言通过。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:741
-#, fuzzy
 msgid ""
 "A declaration with no ``validation:`` has nothing to be judged by, so "
-"``pc test`` does not run it, and what that costs depends on what was "
-"asked. Testing a package, it is skipped with a ``WARNING`` saying why: "
+"``pc qual test`` does not run it, and what that costs depends on what was"
+" asked. Testing a package, it is skipped with a ``WARNING`` saying why: "
 "the claim may be one somebody is still writing, and the rest of the "
 "package deserves its verdict. Testing the object by name -- ``pc qual "
 "test stable`` -- it fails: somebody asked whether this object does what "
 "it says, and it says nothing."
 msgstr ""
-"没有 ``validation:`` 的声明没有任何判定依据，所以 ``pc test`` "
+"没有 ``validation:`` 的声明没有任何判定依据，所以 ``pc qual test`` "
 "不运行它，而这样做的代价取决于所要求的是什么。测试一个包时，它会被跳过，并附带一条说明原因的 "
-"``WARNING``：这个断言可能是某人还在写的，而包的其余部分理应得到它的结论。按名称测试该对象时 -- ``pc test stable``"
-" -- 它会失败：有人问了这个对象是否做到它所声明的事情，而它什么也没说。"
+"``WARNING``：这个断言可能是某人还在写的，而包的其余部分理应得到它的结论。按名称测试该对象时——``pc qual test "
+"stable``——它会失败：有人问了这个对象是否做到它所声明的事情，而它什么也没说。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:748
 msgid ""
@@ -1311,7 +1291,6 @@ msgid ""
 msgstr "插件返回时还留着在运行的任何东西也会被停掉，因为比运行活得更久的进程会一直占着它的输出，这会让这次运行一直持续到它结束为止。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:822
-#, fuzzy
 msgid ""
 "Neither a timeout nor a crash is cached, and ``pc qual test`` remembers "
 "no verdict reached on one, so the next run tries again. The engine "
@@ -1321,7 +1300,7 @@ msgid ""
 "moment its server dies and quotes what the server said. Each one's README"
 " says what it checks."
 msgstr ""
-"超时和崩溃都不会被缓存，``pc test`` "
+"超时和崩溃都不会被缓存，``pc qual test`` "
 "也不会记住在它们之上得出的任何结论，所以下一次运行会重新尝试。各个引擎插件还加了自己的防护网，并在预算用尽之前稍早停下，以便说明它们进行到了哪里：MuJoCo"
 " 插件会停掉状态已经发散的运行并指出发散位置，Gazebo 插件则在它的服务端一死就停止等待，并引用服务端所说的话。每个插件的 README "
 "都说明了它检查什么。"
@@ -1331,7 +1310,6 @@ msgid "Pictures of a run"
 msgstr "运行的图片"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:834
-#, fuzzy
 msgid ""
 "Every run is also asked for two pictures of the scene: one before "
 "anything moved and one when the run is over. They are what the IDE's "
@@ -1342,9 +1320,9 @@ msgid ""
 "the wrong reason, a block that fell *through* another rather than off it,"
 " is plain to see in them."
 msgstr ""
-"每次运行还会被要求提供场景的两张图片：一张是任何东西开始运动之前，一张是运行结束时。它们就是 IDE 的 **Validation → "
-"Simulation** 标签页所显示的内容，两张之间有一个箭头 -- 作为该次运行视频的静止画面（参见 :ref:`sim-video` "
-"），或者在没有视频时并排显示 -- 也是读者无需读数字就能用来核对结论的唯一依据：因为错误的原因而通过的校验、从另一块方块 *里面* "
+"每次运行还会被要求提供场景的两张图片：一张是任何东西开始运动之前，一张是运行结束时。它们就是 IDE 的 **Qualification → "
+"Simulation** 标签页所显示的内容，两张之间有一个箭头——作为该次运行视频的静止画面（参见 :ref:`sim-video` "
+"），或者在没有视频时并排显示——也是读者无需读数字就能用来核对结论的唯一依据：因为错误的原因而通过的校验、从另一块方块 *里面* "
 "穿过去而不是从它上面掉下来的方块，在图片里一目了然。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:842
@@ -1371,7 +1349,6 @@ msgstr ""
 "的宽高），以及每张图片要写入的文件名（相对于本次运行可以写入的目录）——并在其结果中说明它画出了哪几张："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:877
-#, fuzzy
 msgid ""
 "Pictures are optional. A plugin that cannot draw on the machine it runs "
 "on, or that predates them, reports none and the run is exactly as good: "
@@ -1381,16 +1358,15 @@ msgid ""
 " the engine's own poses, on the CPU, so a picture needs no GPU in the "
 "sandbox."
 msgstr ""
-"图片是可选的。在其运行的机器上无法绘图的插件，或者早于这项功能出现的插件，不会报告任何图片，而这次运行同样有效：没有哪个判定结果依赖于图片。 "
-"``pc sim`` 会说明每次运行的图片写到了哪里， ``--json`` 则把它们列在 ``snapshots`` "
-"之下。两个插件都根据各自引擎自己的几何体、按引擎自己的位姿、在 CPU 上绘制这些图片，因此生成图片并不需要沙箱里有 GPU。"
+"图片是可选的。在其运行的机器上无法绘图的插件，或者早于这项功能出现的插件，不会报告任何图片，而这次运行同样有效：没有哪个判定结果依赖于图片。``pc"
+" qual test --simulation`` 会说明每次运行的图片写到了哪里，``--json`` 则把它们列在 ``snapshots``"
+" 之下。两个插件都根据各自引擎自己的几何体、按引擎自己的位姿、在 CPU 上绘制这些图片，因此生成图片并不需要沙箱里有 GPU。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:887
 msgid "A video of a run"
 msgstr "运行的视频"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:889
-#, fuzzy
 msgid ""
 "Every run is asked for a video of the whole of it as well: from the same "
 "viewpoint as the pictures, 25 frames for every second of *simulated* "
@@ -1402,10 +1378,10 @@ msgid ""
 "as the still it shows until it is played. A run whose plugin recorded "
 "none is shown as two pictures side by side."
 msgstr ""
-"每次运行还会被要求提供整段过程的视频：与图片同一视角，每一秒 *仿真* 时间 25 帧，从运行开始到结束 -- "
-"这样它就能按实时速度播放这次运行，十秒即 251 帧。它就是 IDE 的 **Validation → Simulation** "
-"标签页所播放的内容，播放器带有常规控件 -- 播放与暂停、重播、可拖动的进度、速度、全屏 -- "
-"并以前后两张图片以及它们之间的箭头作为播放前显示的静止画面。如果某次运行的插件没有录制视频，就显示为并排的两张图片。"
+"每次运行还会被要求提供整段过程的视频：与图片同一视角，每一秒 *仿真* 时间 25 "
+"帧，从运行开始到结束——这样它就能按实时速度播放这次运行，十秒即 251 帧。它就是 IDE 的 **Qualification → "
+"Simulation** "
+"标签页所播放的内容，播放器带有常规控件——播放与暂停、重播、可拖动的进度、速度、全屏——并以前后两张图片以及它们之间的箭头作为播放前显示的静止画面。如果某次运行的插件没有录制视频，就显示为并排的两张图片。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:898
 msgid ""
@@ -1420,12 +1396,11 @@ msgstr ""
 "``PC_SIMULATION_VIDEO_RESOLUTION``。没有另行说明时为 HD -- 1280 乘 720："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:910
-#, fuzzy
 msgid ""
 "``none`` records no video at all, which is the setting for a machine that"
 " only runs ``pc qual test`` and has no use for one: drawing the frames is"
 " most of what a short run of a small scene costs."
-msgstr "``none`` 完全不录视频，这适合只运行 ``pc test`` 而用不上视频的机器：对于小场景的短时运行，绘制这些帧占了大部分开销。"
+msgstr "``none`` 完全不录视频，这适合只运行 ``pc qual test`` 而用不上视频的机器：对于小场景的短时运行，绘制这些帧占了大部分开销。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:914
 msgid ""
@@ -1439,7 +1414,6 @@ msgstr ""
 "用来绘制界面的 webview，而它不播放 H.264）、文件名、帧率、尺寸和视角 -- 并在它的结果中说明自己是否录制了它："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:923
-#, fuzzy
 msgid ""
 "Like the pictures it is optional, and part of the question the run is "
 "cached under: a video wanted at another size is another run. ``pc qual "
@@ -1451,10 +1425,10 @@ msgid ""
 "what is left of the run's budget, and give it up with a warning rather "
 "than let it cost the run its answer."
 msgstr ""
-"和图片一样它是可选的，而且是运行被缓存时所依据问题的一部分：换一个尺寸要的视频就是另一次运行。``pc sim`` "
-"会说明它写到了哪里，``--json`` 在 ``video`` 下给出它的名称，而 ``--video <path>`` "
-"会把副本保存到你指定的位置。两个插件绘制其帧的方式与绘制图片相同，依据各自引擎在每一帧那一刻所报告的位姿，并用 ``imageio-"
-"ffmpeg`` wheel 自带的 FFmpeg "
+"和图片一样它是可选的，而且是运行被缓存时所依据问题的一部分：换一个尺寸要的视频就是另一次运行。``pc qual test "
+"--simulation`` 会说明它写到了哪里，``--json`` 在 ``video`` 下给出它的名称，而 ``--video "
+"<path>`` 会把副本保存到你指定的位置。两个插件绘制其帧的方式与绘制图片相同，依据各自引擎在每一帧那一刻所报告的位姿，并用 "
+"``imageio-ffmpeg`` wheel 自带的 FFmpeg "
 "编码。它们最后才绘制视频，并且只用运行预算剩下的部分，一旦不够就带一条警告放弃，而不会让它把这次运行的答案也搭进去。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:935
@@ -1492,20 +1466,20 @@ msgstr ""
 "编目的包中修正其密度，会让仿真重新运行。图片与缓存的运行一同取回，就像它写下的任何其他文件一样；而从别处观察的场景是另一个问题，会重新运行。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:953
-#, fuzzy
 msgid ""
 "A ``validation:`` is not part of the question: editing one re-judges the "
 "cached run rather than repeating it, in ``pc qual test --simulation`` and"
-" in ``pc qual test`` alike. ``pc test``'s verdict is cached too, keyed on"
-" the declarations as written, ``validation:`` included, and on the key of"
-" every run it was judged on, so nothing else changes it. A skip, a run "
-"that did not deliver, a declaration that does not resolve and one with no"
-" ``validation:`` are worked out afresh every time."
+" in ``pc qual test`` alike. ``pc qual test``'s verdict is cached too, "
+"keyed on the declarations as written, ``validation:`` included, and on "
+"the key of every run it was judged on, so nothing else changes it. A "
+"skip, a run that did not deliver, a declaration that does not resolve and"
+" one with no ``validation:`` are worked out afresh every time."
 msgstr ""
-"``validation:`` 不属于那个问题的一部分：修改它只会对缓存的运行重新作出判定，而不会重跑，在 ``pc sim`` 和 ``pc "
-"test`` 中都是如此。``pc test`` 的结论也会被缓存，缓存键取决于写下来的那些声明（包括 ``validation:`` "
-"），以及它所依据的每一次运行的键，所以没有其他东西会改变它。跳过、没有交付结果的运行、无法解析的声明以及没有 ``validation:`` "
-"的声明，每次都重新算一遍。"
+"``validation:`` 不属于那个问题的一部分：修改它只会对缓存的运行重新作出判定，而不会重跑，在 ``pc qual test "
+"--simulation`` 和 ``pc qual test`` 中都是如此。``pc qual test`` "
+"的结论也会被缓存，缓存键取决于写下来的那些声明（包括 "
+"``validation:``），以及它所依据的每一次运行的键，所以没有其他东西会改变它。跳过、没有交付结果的运行、无法解析的声明以及没有 "
+"``validation:`` 的声明，每次都重新算一遍。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:965
 msgid "Engine plugins"
@@ -1923,9 +1897,8 @@ msgid ""
 msgstr "作用在浮心上，使得重量偏低的刚体会自行立正"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1144
-#, fuzzy
 msgid "modelled, in ``pc qual test --simulation``"
-msgstr "已建模，在 ``pc sim`` 中"
+msgstr "已建模，在 ``pc qual test --simulation`` 中"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1146
 msgid "a free surface: floating at a waterline, partly submerged"
@@ -2309,7 +2282,6 @@ msgstr ""
 "上面那个膝关节承担着手臂的重量和它的力矩，此时手臂处于静止："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1344
-#, fuzzy
 msgid ""
 "**Which body a part is in.** A body is the parts welded together (see "
 ":ref:`sim-bodies`), so a load on a body is not yet a load on any one part"
@@ -2325,11 +2297,10 @@ msgid ""
 msgstr ""
 "**零件在哪个刚体里。** 刚体就是焊接在一起的那些零件（参见 :ref:`sim-bodies` "
 "），所以作用在刚体上的载荷还不等于作用在其中任何一个零件上的载荷。``result[\"parts\"]`` "
-"说明每个零件在哪个刚体里：每个零件以它的标签路径给出（ ``subject/lower/knee-worm-gear/gear`` "
-"）、它是什么零件、属于哪个刚体，以及它在该刚体坐标系中的位置。结合某次读数中该刚体的位姿，那就是这个零件所在的位置，而这正是把刚体的载荷变成零件载荷的办法"
-" -- ``/pc:sim-assembly-fea`` "
-"技能做的就是这件事，它还会给这个零件添加一个施加这些载荷的应力分析场景，以该仿真命名，与它已有的场景并列（ :ref:`pc cae <cae>`"
-" ）。焊接成同一个刚体的两个零件之间传递什么，是该刚体自己的事：刚体仿真看不到它，也对它什么都不说。"
+"说明每个零件在哪个刚体里：每个零件以它的标签路径给出（``subject/lower/knee-worm-"
+"gear/gear``）、它是什么零件、属于哪个刚体，以及它在该刚体坐标系中的位置。结合某次读数中该刚体的位姿，那就是这个零件所在的位置，而这正是把刚体的载荷变成零件载荷的办法——``/pc"
+":cae-fea-from-sim`` 技能做的就是这件事，它还会给这个零件添加一个施加这些载荷的应力分析场景，以该仿真命名，与它已有的场景并列（"
+" :ref:`pc cae <cae>` ）。焊接成同一个刚体的两个零件之间传递什么，是该刚体自己的事：刚体仿真看不到它，也对它什么都不说。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1356
 #, python-brace-format
@@ -2418,7 +2389,6 @@ msgid "Reading one"
 msgstr "读取一个"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1438
-#, fuzzy
 msgid ""
 "``add`` declares an assembly of type ``urdf``. Its links become parts "
 "named ``<assembly>/<link>`` -- ordinary parts, which ``pc ide view "
@@ -2436,11 +2406,11 @@ msgid ""
 "parts, which of a link's shapes is used, and the declaration's options "
 "are under :ref:`assembly-urdf`."
 msgstr ""
-"``add`` 声明一个类型为 ``urdf`` 的装配体。它的 link 会变成名为 ``<assembly>/<link>`` 的零件 -- "
-"普通的零件，``pc ide view robot/forearm`` 和 ``pc export -t step robot/wrist`` "
-"对它们的处理与对其他零件一样 -- "
-"放置时每个关节都取零，但如果某个关节的限位范围不包含零则例外：比如一台足式机器人无法伸直的膝关节、一个无法完全闭合到零的夹爪。这样的关节会从最接近零的那个限位开始，也就是机器人能站住的位置，而不是顶在它自己的限位挡块上（那会使"
-" ``pc test`` 的 ``connect`` 检查失败）；它下方的各个 link 也按这个位置放置。link 的 "
+"``add`` 声明一个类型为 ``urdf`` 的装配体。它的 link 会变成名为 ``<assembly>/<link>`` "
+"的零件——普通的零件，``pc ide view robot/forearm`` 和 ``pc export -t step "
+"robot/wrist`` "
+"对它们的处理与对其他零件一样——放置时每个关节都取零，但如果某个关节的限位范围不包含零则例外：比如一台足式机器人无法伸直的膝关节、一个无法完全闭合到零的夹爪。这样的关节会从最接近零的那个限位开始，也就是机器人能站住的位置，而不是顶在它自己的限位挡块上（那会使"
+" ``pc qual test`` 的 ``connect`` 检查失败）；它下方的各个 link 也按这个位置放置。link 的 "
 "``<inertial>``、它的 ``<gazebo>`` 块中的摩擦与接触设置，以及它的 "
 "``<material>``，都会变成其零件的具名属性，使用 PartCAD 的单位，并在导出时写回。遇到 PartCAD 没有对应属性的 "
 "URDF 内容，导入会中止并指出它发现了什么，而不是不加解读地照抄下去。link 如何变成零件、使用 link "
@@ -3302,7 +3272,6 @@ msgstr ""
 "<https://github.com/partcad/partcad/tree/main/examples/feature_simulate_fea>`_"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1923
-#, fuzzy
 msgid ""
 "The whole way from a simulation to a stress analysis, on a real "
 "mechanism: one arm of `OpenVMP <https://github.com/openvmp/openvmp-"
@@ -3313,8 +3282,8 @@ msgid ""
 "part an ``fea:`` scenario that applies them."
 msgstr ""
 "从仿真一路走到应力分析的完整过程，在一个真实机构上：`OpenVMP <https://github.com/openvmp/openvmp-"
-"models>`_ 的 Don1 机器人的一条手臂，以及它膝关节里的蜗轮。仿真说明运行结束时作用在每个刚体上的东西；``/pc:sim-"
-"assembly-fea`` 技能（参见 :doc:`/digital_thread/lifecycle/analysis_fea` "
+"models>`_ 的 Don1 机器人的一条手臂，以及它膝关节里的蜗轮。仿真说明运行结束时作用在每个刚体上的东西；``/pc:cae-fea-"
+"from-sim`` 技能（参见 :doc:`/digital_thread/lifecycle/analysis_fea` "
 "）算出其中哪些载荷传到了某一个零件上以及传到哪里，并给这个零件写出一个施加这些载荷的 ``fea:`` 场景。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1931
@@ -3338,7 +3307,7 @@ msgstr "智能体技能"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1952
 msgid "``/pc:cae-fea-from-sim``"
-msgstr ""
+msgstr "``/pc:cae-fea-from-sim``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1953
 msgid ""
@@ -3351,9 +3320,8 @@ msgstr ""
 " 场景。它是从“世界对这个机构做了什么”通往“这一个零件必须承受什么”的桥梁。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1958
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1959
 msgid ""
@@ -3366,9 +3334,8 @@ msgstr ""
 "的仿真作为该特性的证据来报告。仿真是唯一能够为一项关于行为的断言下定论的证据类型。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1964
-#, fuzzy
 msgid "``/pc:qual-sim-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-sim-add``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1965
 msgid ""
@@ -3380,6 +3347,9 @@ msgid ""
 "are claims somebody has to mean: the skill writes the one you state and "
 "shows you the condition before it is kept."
 msgstr ""
+"把你所述的某个行为（“它在 15 度斜坡上不会倾倒”）变成一个与它所证明的需求相关联的 ``qual: sim:`` "
+"条目，运行它，并依据引擎报告的结果写出 "
+"``validation:``，其阈值与两种结果都相距甚远。一件东西应该做什么，以及判定它是否做到的条件，是必须有人认可的断言：该技能会写下你所述的那一个，并在保留之前向你展示这个条件。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1976
 msgid "Limitations"

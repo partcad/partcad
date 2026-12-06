@@ -60,7 +60,6 @@ msgid "Engineering analyses"
 msgstr "工程分析"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:38
-#, fuzzy
 msgid ""
 "A part says what holds it, what it carries and how it is heated and "
 "cooled, in a section named after the analysis -- ``fea:`` for a finite "
@@ -81,8 +80,8 @@ msgstr ""
 "零件在一个以该分析命名的小节中说明什么固定住它、它承载什么，以及它是如何被加热和冷却的 -- 有限元分析用 ``fea:`` ，它共振的频率用 "
 "``dynamic:`` ，传热用 ``thermal:`` ，计算流体动力学用 ``cfd:`` -- "
 "因为这些条件是零件的属性，而不是被问到它的那个求解器的属性。每个小节都是具名场景的映射，零件被问到的那一类的每一个问题对应一个场景，就像 "
-"``simulate:`` 是各个仿真的映射那样。每个条件都指名零件所实现的某个接口，这样它就落在零件相连的位置上。``pc cae "
-"fea``、``pc cae dynamic``、``pc cae thermal`` 和 ``pc cae cfd`` "
+"``qual: sim:`` 是各个仿真的映射那样。每个条件都指名零件所实现的某个接口，这样它就落在零件相连的位置上。 ``pc cae "
+"fea`` 、 ``pc cae dynamic`` 、 ``pc cae thermal`` 和 ``pc cae cfd`` "
 "会通过所配置的实现来运行这些场景 -- 全部运行，或者用 ``-f`` 运行其中一个 -- "
 "并报告每一个发现了什么。场景可以指名它所证明的那项需求特性（ ``feature:`` ），这会让它成为该特性的证据，与仿真的情形一样。参见 "
 ":ref:`engineering-analysis` 和 :ref:`cae` 。"
@@ -92,7 +91,6 @@ msgid "Simulations"
 msgstr "仿真"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:55
-#, fuzzy
 msgid ""
 "A part, an assembly or a scene says what it is supposed to *do* in a "
 "``qual: sim:`` section: the scene it is placed in, the simulation plugin "
@@ -103,8 +101,9 @@ msgid ""
 " which makes it evidence for that feature. See "
 ":doc:`/digital_thread/lifecycle/simulation` and :ref:`simulate`."
 msgstr ""
-"零件、装配体或场景在 ``simulate:`` 小节中说明它应该 *做* 什么：它被放入的那个场景、运行它的那个仿真插件，以及一个关于运行结果的"
-" ``validation:`` 条件，当它按应有方式运行时该条件成立 -- 比如“在 10° 斜坡上十秒之后它仍然直立”。``pc sim`` "
+"零件、装配体或场景在 ``qual: sim:`` 小节中说明它应该 *做* "
+"什么：它被放入的那个场景、运行它的那个仿真插件，以及一个关于运行结果的 ``validation:`` 条件，当它按应有方式运行时该条件成立 --"
+" 比如“在 10° 斜坡上十秒之后它仍然直立”。 ``pc qual test --simulation`` "
 "运行它们。仿真可以指名它所证明的那项需求特性（ ``feature:`` ），这会让它成为该特性的证据。参见 "
 ":doc:`/digital_thread/lifecycle/simulation` 和 :ref:`simulate` 。"
 
@@ -113,7 +112,6 @@ msgid "Analysis and validation"
 msgstr "分析与校验"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:66
-#, fuzzy
 msgid ""
 "An analysis answers a question; validation asks whether the answer is the"
 " one that was needed. The same runs serve both: ``pc qual test`` runs "
@@ -123,10 +121,11 @@ msgid ""
 "scenarios finds a problem or whose simulation does not behave as it says "
 "(see :doc:`/digital_thread/lifecycle/qualification`)."
 msgstr ""
-"分析回答一个问题；校验问的是这个答案是否就是当初所需要的那个。同样的运行同时服务于两者：``pc test`` 会运行每一个 "
-"``fea:``、``dynamic:``、``thermal:`` 和 ``cfd:`` 的每一个场景，以及每一个 ``simulate:`` "
-"条目，作为它同名的那些检查（仿真对应的是 ``sim`` ），并会让任何一个场景发现了问题、或者仿真表现与其所声明不符的对象失败（参见 "
-":doc:`/digital_thread/lifecycle/validation` ）。"
+"分析回答一个问题；验证问的是这个答案是否就是当初所需要的那个。同样的运行同时服务于两者： ``pc qual test`` 会运行每一个 "
+"``fea:`` 、 ``dynamic:`` 、 ``thermal:`` 和 ``cfd:`` 的每一个场景，以及每一个 ``qual: "
+"sim:`` 条目，作为它同名的那些检查（仿真对应的是 ``sim`` "
+"），并会让任何一个场景发现了问题、或者仿真表现与其所声明不符的对象失败（参见 "
+":doc:`/digital_thread/lifecycle/qualification` ）。"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:74
 msgid "In the UI"
@@ -198,15 +197,14 @@ msgstr ""
 "它的代价、它需要安装什么，以及它失败意味着什么，都是因分析而异的。"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:107
-#, fuzzy
 msgid ""
 "The simulations are not here. They are run from :ref:`Qualification → "
 "Simulation <sim-in-the-ui>`, because what a simulation answers is whether"
 " the object does what it says it does, which is a question of "
 "qualification rather than of analysis."
 msgstr ""
-"各个仿真不在这里。它们是从 :ref:`Validation → Simulation <sim-in-the-ui>` "
-"运行的，因为仿真所回答的是对象是否做到它所声明的事，而这是一个校验问题，不是分析问题。"
+"各个仿真不在这里。它们是从 :ref:`Qualification → Simulation <sim-in-the-ui>` "
+"运行的，因为仿真所回答的是对象是否做到它所声明的事，而这是一个 qualification 问题，不是分析问题。"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:114
 msgid "On the command line"
@@ -224,7 +222,6 @@ msgid "Running an analysis"
 msgstr "运行一项分析"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:133
-#, fuzzy
 msgid ""
 "A part can say what holds it, what it carries, how it is heated and where"
 " a fluid goes through it, and PartCAD can put that question to a solver. "
@@ -240,15 +237,14 @@ msgid ""
 "way ``qual: sim:`` is a map of named simulations:"
 msgstr ""
 "零件可以说明什么固定住它、它承载什么、它是如何被加热的，以及流体从哪里穿过它，而 PartCAD "
-"可以把这个问题提交给求解器。一共有四个问题，每一个都有自己的命令：``pc cae fea`` 用于有限元分析，``pc cae "
-"dynamic`` 用于求它的固有频率，``pc cae thermal`` 用于传热，而 ``pc cae cfd`` "
+"可以把这个问题提交给求解器。一共有四个问题，每一个都有自己的命令： ``pc cae fea`` 用于有限元分析， ``pc cae "
+"dynamic`` 用于求它的固有频率， ``pc cae thermal`` 用于传热，而 ``pc cae cfd`` "
 "用于计算流体动力学。这些条件写在零件上，位于一个以该分析命名的小节中，因为它们是零件的属性，而不是分析它的那个人的属性 -- "
 "不管被问到的是哪个求解器，支架都是在同样那几个孔处被螺栓固定住的。同一类的问题，零件会被问到不止一个 -- "
-"一个受载的搁板支架，以及同一个支架被横向撞击 -- 所以这个小节是具名 **场景** 的映射，就像 ``simulate:`` "
+"一个受载的搁板支架，以及同一个支架被横向撞击 -- 所以这个小节是具名 **场景** 的映射，就像 ``qual: sim:`` "
 "是具名仿真的映射那样："
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:180
-#, fuzzy
 msgid ""
 "``pc cae fea :bracket`` runs every scenario of the analysis and ``-f`` "
 "runs one (``pc cae fea -f loaded :bracket``); ``pc qual test`` holds the "
@@ -265,7 +261,7 @@ msgid ""
 "conditions under a name."
 msgstr ""
 "``pc cae fea :bracket`` 运行该项分析的每一个场景，而 ``-f`` 运行其中一个（ ``pc cae fea -f "
-"loaded :bracket`` ）；``pc test`` 则以全部场景来约束该零件。除了各项条件，场景还可以说明它是什么（ "
+"loaded :bracket`` ）； ``pc qual test`` 则以全部场景来约束该零件。除了各项条件，场景还可以说明它是什么（ "
 "``desc:`` ）、它证明了零件 :ref:`需求 <requirements>` 中的哪一项特性（ ``feature:`` "
 "，一个名称或一个列表 -- IDE 的 Requirements 标签页会把它列在那里，就像列出仿真那样）、由谁来运行它（ "
 "``implementation:`` ，见下文），以及仅用于那一个场景的实现参数（ ``params:`` ，比如更细的 "
@@ -444,7 +440,6 @@ msgstr ""
 "优先级最高，然后是场景，再然后是用户配置。正是靠这一点，一个包才能发布一项对任何打开它的人都能用的分析，而不必让每个读者先把自己的配置指到正确的地方。"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:265
-#, fuzzy
 msgid ""
 "A **relative** package name here -- ``calculix:fea`` rather than "
 "``//pub/feature/cae/calculix:fea`` -- means the package this one imported"
@@ -456,13 +451,13 @@ msgid ""
 "the tree's root current while every part in it sits one or more packages "
 "below."
 msgstr ""
-"这里的 **相对** 包名——比如 ``calculix:fea`` 而不是 ``//pub/feature/cae/calculix:fea``"
-" ——指的是本包以该名称导入的那个包，并从声明所在的那个包出发解析。 *用户* 输入的名称并不是从那里解析的： ``pc cae fea -i "
-"calculix:fea`` 指的是用户身边的那个 ``calculix`` ，就像命令行上携带的其他任何名称一样。这个区别在对一整棵包树执行 "
-"``pc test -P //...`` 时尤其要紧：此时当前包是整棵树的根，而其中的每个零件都位于下面一层或多层的包里。"
+"这里的 **相对** 包名 -- 比如 ``calculix:fea`` 而不是 "
+"``//pub/feature/cae/calculix:fea`` -- 指的是本包以该名称导入的那个包，并从声明所在的那个包出发解析。 "
+"*用户* 输入的名称并不是从那里解析的： ``pc cae fea -i calculix:fea`` 指的是用户身边的那个 "
+"``calculix`` ，就像命令行上携带的其他任何名称一样。这个区别在对一整棵包树执行 ``pc qual test -P //...`` "
+"时尤其要紧：此时当前包是整棵树的根，而其中的每个零件都位于下面一层或多层的包里。"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:274
-#, fuzzy
 msgid ""
 "What comes back from each scenario is two things: the model, written to "
 "``<part>.<analysis>.<scenario>.<extension>`` in whichever format the "
@@ -481,14 +476,13 @@ msgid ""
 msgstr ""
 "每一个场景返回的是两样东西：模型，写入 ``<part>.<analysis>.<scenario>.<extension>`` "
 "，格式由实现方选择（ ``bracket.fea.loaded.glb`` ）；以及 **各项发现** -- 一个 JSON "
-"数组，内容是该分析对这个零件有什么要说的。``pc test`` 为每一项分析增加一项检查 -- "
-"``fea``、``dynamic``、``thermal``、``cfd`` -- "
+"数组，内容是该分析对这个零件有什么要说的。 ``pc qual test`` 为每一项分析增加一项检查 -- ``fea`` 、 "
+"``dynamic`` 、 ``thermal`` 、 ``cfd`` -- "
 "它会运行该项分析的每一个场景，并让任何一个场景产生了发现的零件失败，同时指出是哪个场景；它们只适用于声明了相应小节的零件，所以一个装满螺栓的包不会为它们付出任何代价。通过只有一种方式"
-" -- 分析运行了，并且什么都没报告 -- 其他一切都算 "
-"**失败**：格式有误的小节、无法解析的插件（不是依赖、拼错了、没有声明这种文件类型）、能够解析却无法运行的插件（没有网格器、没有求解器、沙箱构建不起来、发生崩溃），以及运行了并且发现了问题的分析。"
+" -- 分析运行了，并且什么都没报告 -- 其他一切都算 **失败** "
+"：格式有误的小节、无法解析的插件（不是依赖、拼错了、没有声明这种文件类型）、能够解析却无法运行的插件（没有网格器、没有求解器、沙箱构建不起来、发生崩溃），以及运行了并且发现了问题的分析。"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:288
-#, fuzzy
 msgid ""
 "Not running is deliberately not a skip. A skip says the question does not"
 " apply here; a part that declares ``fea:`` has asked, and a plugin that "
@@ -503,8 +497,8 @@ msgid ""
 msgstr ""
 "跑不起来被刻意地不算作跳过。跳过的含义是这个问题在这里不适用；而声明了 ``fea:`` "
 "的零件已经提出了问题，被问到却什么也没给出的插件就是失败了。这个后果正是要点所在：在一个共享的包里声明 ``fea:`` "
-"，会让所有没有安装该实现所需环境的人在 ``pc test`` 时失败。不希望如此的包就不应该声明这个小节。失败信息中携带的是 *原因* "
-"——实现自己给出的那句话，再加上被询问的是哪个实现、以及它在哪台机器上没能工作，因为“gmsh 未安装”是个谜，而同一句话加上 "
+"，会让所有没有安装该实现所需环境的人在 ``pc qual test`` 时失败。不希望如此的包就不应该声明这个小节。失败信息中携带的是 *原因*"
+" -- 实现自己给出的那句话，再加上被询问的是哪个实现、以及它在哪台机器上没能工作，因为“gmsh 未安装”是个谜，而同一句话加上 "
 "``//pub/feature/cae/calculix:fea on Linux-aarch64`` 就成了答案。"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:298
@@ -546,7 +540,6 @@ msgstr ""
 "matching manifest for windows/amd64`` 。"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:316
-#, fuzzy
 msgid ""
 "The same policy, from the same code, decides ``pc qual test``'s ``sim`` "
 "check, which holds a part, an assembly or a scene to the ``qual: sim:`` "
@@ -555,8 +548,8 @@ msgid ""
 "never excused. See \"Running a simulation\" in "
 ":doc:`/digital_thread/lifecycle/simulation`."
 msgstr ""
-"同样的策略，出自同一份代码，也决定着 ``pc test`` 的 ``sim`` 检查，它以零件、装配体或场景所作的 ``simulate:`` "
-"断言来约束它们：能够解析却没有运行的仿真器算失败，只有那一种免责情形除外；而找不到的仿真插件从来不被免责。参见 "
+"同样的策略，出自同一份代码，也决定着 ``pc qual test`` 的 ``sim`` 检查，它以零件、装配体或场景所作的 ``qual: "
+"sim:`` 断言来约束它们：能够解析却没有运行的仿真器算失败，只有那一种免责情形除外；而找不到的仿真插件从来不被免责。参见 "
 ":doc:`/digital_thread/lifecycle/simulation` 中的“Running a simulation”。"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:322
@@ -583,10 +576,9 @@ msgstr "智能体技能"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:335
 msgid "``/pc:cae-fea-from-sim``"
-msgstr ""
+msgstr "``/pc:cae-fea-from-sim``"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:336
-#, fuzzy
 msgid ""
 "Turns what a simulation measured into a stress analysis of one part. It "
 "runs the assembly's ``qual: sim:`` entry, reads the forces and moments "
@@ -597,14 +589,13 @@ msgid ""
 "the world does to an assembly, and this turns that into the load case one"
 " part has to survive."
 msgstr ""
-"把仿真所测得的结果变成对某一个零件的应力分析。它会运行该装配体的 ``simulate:`` "
+"把仿真所测得的结果变成对某一个零件的应力分析。它会运行该装配体的 ``qual: sim:`` "
 "条目，读取运行结束时作用在该零件被焊接进去的那个刚体上的力和力矩，算出其中哪些载荷加在那个零件上以及加在哪里，然后在该零件的 ``fea:`` "
 "小节中写入一个新的具名场景，与已有的场景并列。它是这一阶段两半之间的桥梁：仿真说明世界对一个装配体做了什么，而这件事把它变成某一个零件必须承受的载荷工况。"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:344
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:345
 msgid ""
@@ -614,9 +605,8 @@ msgid ""
 msgstr "在给每一项需求下结论的过程中运行每一个分析场景，并把指名了某个 ``feature:`` 的场景作为该特性的证据来报告。"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:348
-#, fuzzy
 msgid "``/pc:cae-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:cae-add``"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:349
 msgid ""
@@ -629,6 +619,9 @@ msgid ""
 "given, and for loads that a simulation measured it hands over to ``/pc"
 ":cae-fea-from-sim``."
 msgstr ""
+"根据 *你* 所陈述的条件 -- 零件被固定在哪里、什么载荷作用在哪里，以及限值 -- "
+"写出四种分析中任何一种的场景，运行它，并对照这些限值解读结果。它从不猜测条件：零件实际是如何被固定和被加载的是一项工程判断，而对它看似合理的猜测只会产出一个看似合理却是错的数字。所以对于没有给出的每个条件，它都会询问；而对于由仿真测得的载荷，它会交给"
+" ``/pc:cae-fea-from-sim`` 。"
 
 #~ msgid "``/pc:sim-assembly-fea``"
 #~ msgstr "``/pc:sim-assembly-fea``"

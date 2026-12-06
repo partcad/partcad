@@ -118,7 +118,6 @@ msgstr ""
 "(véase :ref:`pinning-dependencies`):"
 
 #: ../../source/digital_thread/change_management.rst:46
-#, fuzzy
 msgid ""
 "``pc ops deps add`` and ``pc init`` write it that way, and loading a "
 "package never moves it. (``pc init`` pins only when it can ask the "
@@ -128,13 +127,14 @@ msgid ""
 " ask: it moves every ``revision:`` to the tip of its ``track:`` and "
 "leaves the change in ``partcad.yaml`` for you to review and commit. So:"
 msgstr ""
-"``pc add dep`` y ``pc init`` lo escriben así, y cargar un paquete nunca "
-"lo mueve. (``pc init`` lo fija solo cuando puede preguntar al repositorio"
-" dónde está la rama: sin conexión, o cuando no se puede alcanzar el "
-"repositorio, omite ``revision:`` y advierte de ello, y ``pc update`` lo "
-"escribe más tarde.) ``pc update`` lo mueve cuando usted lo pide: mueve "
-"cada ``revision:`` a la punta de su ``track:`` y deja el cambio en "
-"``partcad.yaml`` para que lo revise y lo confirme. Así que:"
+"``pc ops deps add`` y ``pc init`` lo escriben así, y cargar un paquete "
+"nunca lo mueve. (``pc init`` fija solo cuando puede preguntar al "
+"repositorio dónde está la rama: sin conexión, o cuando no se puede "
+"acceder al repositorio, omite ``revision:`` y avisa, y ``pc ops deps "
+"update --all`` lo escribe más tarde.) ``pc ops deps update --all`` lo "
+"mueve cuando usted lo pide: mueve cada ``revision:`` a la punta de su "
+"``track:`` y deja el cambio en ``partcad.yaml`` para que usted lo revise "
+"y lo confirme. Así que:"
 
 #: ../../source/digital_thread/change_management.rst:52
 msgid ""
@@ -161,7 +161,6 @@ msgstr ""
 "en un commit propio, y que puede revertir."
 
 #: ../../source/digital_thread/change_management.rst:56
-#, fuzzy
 msgid ""
 "Run ``pc ops deps update --all`` as a change of its own and review what "
 "moved, the way a dependency bot's pull request is reviewed -- on a "
@@ -170,13 +169,13 @@ msgid ""
 "writing anything down, which is right for trying out what a dependency is"
 " about to release and wrong for anything you will need to reproduce."
 msgstr ""
-"Ejecute ``pc update`` como un cambio propio y revise qué se movió, igual "
-"que se revisa la pull request de un bot de dependencias -- de forma "
-"programada, si así lo quiere. No use ``forceUpdate`` (``--force-update``)"
-" para mantenerse al día: sigue ``track:`` más allá de la fijación sin "
-"anotar nada, lo cual está bien para probar lo que una dependencia está a "
-"punto de publicar y está mal para cualquier cosa que vaya a necesitar "
-"reproducir."
+"Ejecute ``pc ops deps update --all`` como un cambio propio y revise qué "
+"se movió, igual que se revisa el pull request de un bot de dependencias "
+"-- de forma programada, si quiere una. No use ``forceUpdate`` (``--force-"
+"update``) para mantenerse al día: sigue ``track:`` más allá de la versión"
+" fijada sin anotar nada, lo que está bien para probar lo que una "
+"dependencia está a punto de publicar y mal para cualquier cosa que "
+"necesite reproducir."
 
 #: ../../source/digital_thread/change_management.rst:61
 msgid ""
@@ -288,17 +287,16 @@ msgstr ""
 " nunca por un commit hecho sobre ella:"
 
 #: ../../source/digital_thread/change_management.rst:109
-#, fuzzy
 msgid ""
 "So ``main`` is always a commit that ``devel`` has had, and a consumer's "
 "``pc ops deps update --all`` takes a release, never work in progress. "
 "Make ``devel`` the default branch and protect ``main`` so that nothing "
 "merges to it."
 msgstr ""
-"Así, ``main`` es siempre un commit que ``devel`` ha tenido, y el ``pc "
-"update`` de un consumidor toma un release, nunca trabajo en curso. Haga "
-"de ``devel`` la rama predeterminada y proteja ``main`` para que nada se "
-"fusione en ella."
+"Así, ``main`` es siempre un commit que ``devel`` ha tenido, y el ``pc ops"
+" deps update --all`` de un consumidor toma un release, nunca trabajo en "
+"curso. Haga de ``devel`` la rama por defecto y proteja ``main`` para que "
+"nada se fusione en ella."
 
 #: ../../source/digital_thread/change_management.rst:112
 msgid ""
@@ -317,7 +315,6 @@ msgid "A tracked branch is a promise"
 msgstr "Una rama seguida es una promesa"
 
 #: ../../source/digital_thread/change_management.rst:120
-#, fuzzy
 msgid ""
 "Once another package tracks a branch of yours, every commit you push to "
 "it reaches that package at its next ``pc ops deps update --all``. The "
@@ -325,9 +322,9 @@ msgid ""
 "they started tracking it:"
 msgstr ""
 "Una vez que otro paquete sigue una rama suya, cada commit que usted sube "
-"a ella llega a ese paquete en su siguiente ``pc update``. Por tanto, la "
-"rama tiene que seguir funcionando para todos aquellos para los que "
-"funcionaba cuando empezaron a seguirla:"
+"a ella llega a ese paquete en su siguiente ``pc ops deps update --all``. "
+"Por tanto, la rama tiene que seguir funcionando para todos aquellos para "
+"quienes funcionaba cuando empezaron a seguirla:"
 
 #: ../../source/digital_thread/change_management.rst:124
 msgid ""
@@ -414,15 +411,14 @@ msgstr ""
 "pueda descargar un commit que los nombre."
 
 #: ../../source/digital_thread/change_management.rst:149
-#, fuzzy
 msgid ""
 "**Move each consumer deliberately**, in a change of its own: switch its "
 "``track:`` to the new branch, run ``pc ops deps update --all``, and fix "
 "what the new branch broke, in the same commit."
 msgstr ""
 "**Mueva cada consumidor deliberadamente**, en un cambio propio: cambie su"
-" ``track:`` a la rama nueva, ejecute ``pc update`` y arregle lo que "
-"rompió la rama nueva, en el mismo commit."
+" ``track:`` a la rama nueva, ejecute ``pc ops deps update --all`` y "
+"arregle lo que rompió la rama nueva, en el mismo commit."
 
 #: ../../source/digital_thread/change_management.rst:151
 msgid ""
@@ -510,17 +506,16 @@ msgstr ""
 "probado con los productos que lo usan."
 
 #: ../../source/digital_thread/change_management.rst:187
-#, fuzzy
 msgid ""
 "**Pins move in reviewed changes.** ``pc ops deps update --all`` in a "
 "checkout of the index moves every tracked dependency to the tip of its "
 "branch at once; the diff is the list of packages that changed, to review "
 "before it is merged."
 msgstr ""
-"**Las fijaciones se mueven en cambios revisados.** ``pc update`` en un "
-"checkout del índice mueve de golpe todas las dependencias seguidas a la "
-"punta de su rama; el diff es la lista de paquetes que cambiaron, para "
-"revisarla antes de fusionarla."
+"**Las versiones fijadas se mueven en cambios revisados.** ``pc ops deps "
+"update --all`` en un checkout del índice mueve de golpe todas las "
+"dependencias seguidas a la punta de su rama; el diff es la lista de "
+"paquetes que cambiaron, que se revisa antes de fusionarlo."
 
 #: ../../source/digital_thread/change_management.rst:189
 msgid ""
@@ -533,11 +528,10 @@ msgstr ""
 "paquetes de la biblioteca que usaban lo que se rompió."
 
 #: ../../source/digital_thread/change_management.rst:192
-#, fuzzy
 msgid ""
 "Products ``pc ops deps update --all`` to take a release of the library, "
 "and every product can be on a different one."
 msgstr ""
-"Los productos hacen ``pc update`` para tomar un release de la biblioteca,"
-" y cada producto puede estar en uno distinto."
+"Los productos hacen ``pc ops deps update --all`` para tomar un release de"
+" la biblioteca, y cada producto puede estar en uno distinto."
 

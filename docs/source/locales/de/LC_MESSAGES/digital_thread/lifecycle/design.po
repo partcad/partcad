@@ -129,17 +129,16 @@ msgid "Properties"
 msgstr "Eigenschaften"
 
 #: ../../source/digital_thread/lifecycle/design.rst:53
-#, fuzzy
 msgid ""
 "What an object is made of and in -- its colour, material and finish, see "
 ":doc:`design_cmf` -- what it is called by whoever sells it, and any other"
 " :ref:`properties <properties>` -- read by the phases after this one "
 "rather than by the geometry."
 msgstr ""
-"Woraus ein Objekt besteht (:ref:`materials`), wie es von dem genannt "
-"wird, der es verkauft, seine Farbe und alle anderen :ref:`Eigenschaften "
-"<properties>` -- gelesen von den Phasen nach dieser und nicht von der "
-"Geometrie."
+"Woraus und worin ein Objekt besteht -- seine Farbe, sein Material und "
+"seine Oberfläche, siehe :doc:`design_cmf` --, wie es von dem genannt "
+"wird, der es verkauft, und alle anderen :ref:`Eigenschaften <properties>`"
+" -- gelesen von den Phasen nach dieser statt von der Geometrie."
 
 #: ../../source/digital_thread/lifecycle/design.rst:59
 msgid "Reuse"
@@ -165,15 +164,15 @@ msgid "In the UI"
 msgstr "In der Benutzeroberfläche"
 
 #: ../../source/digital_thread/lifecycle/design.rst:69
-#, fuzzy
 msgid ""
 "**Design** is what the Digital Thread opens on, and it is five tabs over "
 "one object -- the same geometry asked for three different ways, what it "
 "is in, and what its machine makes of it. Each has a chapter of its own:"
 msgstr ""
-"**Design** ist das, worauf der Digital Thread sich öffnet, und es sind "
-"drei Tabs über einem Objekt -- dieselbe Geometrie, auf drei verschiedene "
-"Weisen erfragt. Jeder hat ein eigenes Kapitel:"
+"**Design** ist das, womit der Digital Thread sich öffnet, und es sind "
+"fünf Tabs über einem Objekt -- dieselbe Geometrie auf drei verschiedene "
+"Weisen angefragt, worin es vorliegt und was seine Maschine daraus macht. "
+"Jeder hat ein eigenes Kapitel:"
 
 #: ../../source/digital_thread/lifecycle/design.rst:73
 msgid ":doc:`3D </digital_thread/lifecycle/design_3d>`"
@@ -220,9 +219,8 @@ msgstr ""
 "Zeichnungspaket und nicht von PartCAD gelayoutet, das der Tab benennt."
 
 #: ../../source/digital_thread/lifecycle/design.rst:89
-#, fuzzy
 msgid ":doc:`CMF </digital_thread/lifecycle/design_cmf>`"
-msgstr ":doc:`3D </digital_thread/lifecycle/design_3d>`"
+msgstr ":doc:`CMF </digital_thread/lifecycle/design_cmf>`"
 
 #: ../../source/digital_thread/lifecycle/design.rst:90
 msgid ""
@@ -230,11 +228,14 @@ msgid ""
 "made of, the ones that are not specified first. A colour, a material or a"
 " finish opened from the PartCAD Explorer is shown on this tab alone."
 msgstr ""
+"Die Farbe, das Material und die Oberfläche jedes Elements, aus dem ein "
+"Teil oder eine Baugruppe besteht, wobei die, die nicht angegeben sind, "
+"zuerst kommen. Eine Farbe, ein Material oder eine Oberfläche, die aus dem"
+" PartCAD Explorer geöffnet wird, wird allein auf diesem Tab gezeigt."
 
 #: ../../source/digital_thread/lifecycle/design.rst:94
-#, fuzzy
 msgid ":doc:`CAM </digital_thread/lifecycle/design_cam>`"
-msgstr ":doc:`3D </digital_thread/lifecycle/design_3d>`"
+msgstr ":doc:`CAM </digital_thread/lifecycle/design_cam>`"
 
 #: ../../source/digital_thread/lifecycle/design.rst:95
 msgid ""
@@ -244,18 +245,22 @@ msgid ""
 "a part made by following a route: ``additive``, ``subtractive`` or "
 "``forming``."
 msgstr ""
+"Was die Maschine, auf der ein Teil hergestellt wird, daraus macht -- ein "
+"Druck, ein Schnitt, eine Formung --, gezeichnet neben jeder Einstellung "
+"dieser Maschine, zum Ausprobieren, mit einem Schnitt hineinzuschauen und "
+"in der ``partcad.yaml`` des Teils zu speichern. Nur für ein Teil, das "
+"nach einer Route hergestellt wird: ``additive``, ``subtractive`` oder "
+"``forming``."
 
 #: ../../source/digital_thread/lifecycle/design.rst:100
-#, fuzzy
 msgid ""
 "The Digital Thread's Design group: its tabs, the object tree and the 3D "
 "view"
 msgstr ""
-"Die Gruppe Design des Digital Thread: ihre drei Tabs, der Objektbaum und "
-"die 3D-Ansicht"
+"Die Gruppe Design des Digital Thread: ihre Tabs, der Objektbaum und die "
+"3D-Ansicht"
 
 #: ../../source/digital_thread/lifecycle/design.rst:105
-#, fuzzy
 msgid ""
 "The panel is driven by whatever is selected in the PartCAD Explorer, and "
 "the :ref:`view panel <dt-design-3d>` down its right -- the orientation "
@@ -264,10 +269,11 @@ msgid ""
 "tab is the section the 2D, Draft and CAM tabs draw."
 msgstr ""
 "Das Panel wird von dem gesteuert, was im PartCAD Explorer ausgewählt ist,"
-" und der :ref:`Ansichtsbereich <dt-design-3d>` an seinem rechten Rand -- "
-"das Orientierungs-Gizmo, die Achsenansichten, die Schnitte und der "
-"Blickpunkt -- wird von allen drei geteilt: ein Schnitt, der auf dem 3D-"
-"Tab gesetzt wird, ist der Schnitt, den die Tabs 2D und Draft zeichnen."
+" und das :ref:`View-Panel <dt-design-3d>` an seiner rechten Seite -- das "
+"Orientierungs-Gizmo, die Achsenansichten, der Blickpunkt und seine "
+"Projektion und die Schnitte -- wird von den vier Tabs geteilt, die das "
+"Objekt zeichnen: Ein Schnitt, der auf dem Tab 3D gesetzt wird, ist der "
+"Schnitt, den die Tabs 2D, Draft und CAM zeichnen."
 
 #: ../../source/digital_thread/lifecycle/design.rst:111
 msgid ""
@@ -347,28 +353,24 @@ msgid "Agent skills"
 msgstr "Agent-Skills"
 
 #: ../../source/digital_thread/lifecycle/design.rst:139
-#, fuzzy
 msgid "``/pc:des-gen``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-gen``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:140
-#, fuzzy
 msgid ""
 "Decides whether the request is a part, an assembly, a scene or a sketch "
 "and follows the matching skill below. The one to use when it does not "
 "matter which it is."
 msgstr ""
-"Entscheidet, ob die Anfrage ein Teil, eine Baugruppe oder eine Skizze "
-"ist, und folgt dem passenden Skill unten. Der, den man verwendet, wenn es"
-" nicht darauf ankommt, was davon es ist."
+"Entscheidet, ob die Anfrage ein Teil, eine Baugruppe, eine Szene oder "
+"eine Skizze ist, und folgt dem passenden Skill unten. Der, den man "
+"verwendet, wenn es egal ist, welches von beiden es ist."
 
 #: ../../source/digital_thread/lifecycle/design.rst:144
-#, fuzzy
 msgid "``/pc:des-part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``"
-msgstr "``/pc:gen-part``, ``/pc:gen-assembly``, ``/pc:gen-sketch``"
+msgstr "``/pc:des-part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:145
-#, fuzzy
 msgid ""
 "Model from a description. Each settles the dimensions first, on sketches "
 "``/pc:des-sketch-gen`` measures and iterates until they match what was "
@@ -377,15 +379,17 @@ msgid ""
 "-- comparing each view against the description it started from, and "
 "measuring the same dimensions on its projections."
 msgstr ""
-"Modellieren aus einer Beschreibung. Jeder validiert das, was er "
-"geschrieben hat, indem er es rendert -- aus mehreren Winkeln, denn eine "
-"einzelne Projektion verbirgt alles, was dahinter liegt -- und jede "
-"Ansicht mit der Beschreibung vergleicht, von der er ausgegangen ist."
+"Modell aus einer Beschreibung. Jeder legt zuerst die Abmessungen fest, an"
+" Skizzen, die ``/pc:des-sketch-gen`` misst und iteriert, bis sie dem "
+"entsprechen, was angegeben oder gezeigt wurde, und validiert, was er "
+"geschrieben hat, durch Rendern -- aus mehreren Blickwinkeln, weil eine "
+"einzelne Projektion verbirgt, was dahinter ist --, vergleicht jede "
+"Ansicht mit der Beschreibung, von der er ausging, und misst dieselben "
+"Abmessungen an seinen Projektionen."
 
 #: ../../source/digital_thread/lifecycle/design.rst:152
-#, fuzzy
 msgid "``/pc:des-scene-gen``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-scene-gen``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:153
 msgid ""
@@ -396,11 +400,17 @@ msgid ""
 "mobile, and standing on a bottom surface at or above z = 0 unless it is "
 "in space."
 msgstr ""
+"Legt eine Szene aus einer Beschreibung an -- ein Raum, der auf seinem "
+"Grundriss steht, ein Gebäude mit Wänden, Türen und Fenstern, eine "
+"Arbeitszelle, eine Welt zum Simulieren --, wobei jedes Objekt ein "
+"``basic``-Primitiv ist, sofern es nicht mehr Detail braucht, mit "
+"``location:`` platziert, an der Welt fixiert, sofern es nicht beweglich "
+"ist, und auf einer unteren Fläche bei oder über z = 0 stehend, sofern es "
+"nicht im Weltraum ist."
 
 #: ../../source/digital_thread/lifecycle/design.rst:159
-#, fuzzy
 msgid "``/pc:des-landscape-gen``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-landscape-gen``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:160
 msgid ""
@@ -408,11 +418,13 @@ msgid ""
 "the roads, the buildings and the trees there, from public data -- as a "
 "scene to place objects in and test them."
 msgstr ""
+"Erstellt eine Landschaft an einer Adresse oder zwischen zwei Ecken -- das"
+" Gelände, die Straßen, die Gebäude und die Bäume dort, aus öffentlichen "
+"Daten -- als Szene, in der Objekte platziert und getestet werden können."
 
 #: ../../source/digital_thread/lifecycle/design.rst:164
-#, fuzzy
 msgid "``/pc:des-interfaces-add``"
-msgstr "``/pc:add-interfaces``"
+msgstr "``/pc:des-interfaces-add``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:165
 msgid ""
@@ -429,9 +441,8 @@ msgstr ""
 " und indem er zwei Instanzen in einer Wegwerf-Baugruppe paart."
 
 #: ../../source/digital_thread/lifecycle/design.rst:170
-#, fuzzy
 msgid "``/pc:des-search``, ``/pc:des-describe``"
-msgstr "``/pc:search``, ``/pc:describe``"
+msgstr "``/pc:des-search``, ``/pc:des-describe``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:171
 msgid ""
@@ -443,19 +454,21 @@ msgstr ""
 "schreiben."
 
 #: ../../source/digital_thread/lifecycle/design.rst:174
-#, fuzzy
 msgid "``/pc:des-import``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-import``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:175
 msgid ""
 "Brings an existing CAD file into the package -- declared where it lies, "
 "or copied in and split into parts -- and checks that it builds."
 msgstr ""
+"Bringt eine vorhandene CAD-Datei in das Paket -- dort deklariert, wo sie "
+"liegt, oder hineinkopiert und in Teile zerlegt -- und prüft, dass sie "
+"sich bauen lässt."
 
 #: ../../source/digital_thread/lifecycle/design.rst:178
 msgid "``/pc:des-params-add``"
-msgstr ""
+msgstr "``/pc:des-params-add``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:179
 msgid ""
@@ -463,22 +476,25 @@ msgid ""
 "wires them to what builds it, and checks it at the defaults and at both "
 "ends of each range."
 msgstr ""
+"Stellt die Abmessungen eines Objekts als ``parameters:`` mit ihren "
+"Grenzen bereit, verdrahtet sie mit dem, was es baut, und prüft es bei den"
+" Standardwerten und an beiden Enden jedes Bereichs."
 
 #: ../../source/digital_thread/lifecycle/design.rst:182
-#, fuzzy
 msgid "``/pc:des-cmf``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-cmf``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:183
 msgid ""
 "Finds or declares a colour, a material and a finish, and assigns them to "
 "a part or to the items of an assembly or a scene."
 msgstr ""
+"Findet oder deklariert eine Farbe, ein Material und eine Oberfläche und "
+"weist sie einem Teil oder den Elementen einer Baugruppe oder Szene zu."
 
 #: ../../source/digital_thread/lifecycle/design.rst:186
-#, fuzzy
 msgid "``/pc:des-render``, ``/pc:des-export``, ``/pc:des-convert``"
-msgstr "``/pc:render``, ``/pc:export``, ``/pc:convert``"
+msgstr "``/pc:des-render``, ``/pc:des-export``, ``/pc:des-convert``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:187
 msgid "Produce pictures and files from what is declared."

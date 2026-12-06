@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-06 23:20+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -21,10 +21,9 @@ msgstr ""
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:2
 msgid "Qualification tests"
-msgstr ""
+msgstr "Qualification 测试"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:4
-#, fuzzy
 msgid ""
 "``pc qual test`` holds an object to every claim its declaration makes "
 "that can be measured. It is a list of tests, each asking one question of "
@@ -33,8 +32,10 @@ msgid ""
 " the built-in ones, and it is the same text the Digital Thread shows "
 "beside each test on the **Qualification** tabs."
 msgstr ""
-"``pc test`` 会就对象声明中每一项可测量的断言来约束它。它是一张检查清单，每一项检查向一个对象提出一个问题；本页就是这张清单，而 "
-"Digital Thread 在 **Validation → Test** 标签页上每项检查旁边显示的也是同一段文字。"
+"``pc qual test`` "
+"会就对象声明中每一项可测量的断言来约束它。它是一张测试清单，每项测试向一个对象提出一个问题，每项属于四种子类型之一（参见 "
+":doc:`/digital_thread/lifecycle/qualification` ）；本页就是内置测试的清单，而 Digital "
+"Thread 在 **Qualification** 各标签页上每项测试旁边显示的也是同一段文字。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:11
 msgid "In the UI"
@@ -47,27 +48,28 @@ msgid ""
 " that the object declares. Basic is the first tab of the group and the "
 "one that is always enabled, since every object of a package has tests."
 msgstr ""
+"**Qualification → Basic** 和 **Qualification → Topology** 列出各自子类型的测试，而 "
+"**Qualification → Other** 列出对象所声明的、由插件提供的测试。Basic "
+"是这一组的第一个标签页，并且始终启用，因为包的每个对象都有测试。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:18
-#, fuzzy
 msgid ""
 "Down the left, every test of the tab's subtype, in the order they run, "
 "each with its verdict: passed, failed, warned, skipped, or not applicable"
 " -- the last saying *why*, so a test that did not apply is never mistaken"
 " for one that passed."
 msgstr ""
-"左侧列出 ``pc test`` 运行的每一项检查，按它运行的顺序，并各带一个结论：通过、失败、警告、跳过，或者不适用 -- 最后一种会说明 "
-"*为什么*，这样一项并不适用的检查就绝不会被误当成通过了的检查。"
+"左侧列出标签页子类型的每一项测试，按它运行的顺序，并各带一个结论：通过、失败、警告、跳过，或者不适用 -- 最后一种会说明 *为什么* "
+"，这样一项并不适用的测试就绝不会被误当成通过了的测试。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:22
-#, fuzzy
 msgid ""
 "In the middle, the test selected: what it found this time, and under that"
 " what the test asks, when it does not apply, what each failure means and "
 "what to do about it -- the text of this page, which is where it comes "
 "from."
 msgstr ""
-"中间是所选的那项检查：它这一次发现了什么，下面是这项检查问的是什么、它在什么情况下不适用、每种失败意味着什么以及该怎么处理 -- "
+"中间是所选的那项测试：它这一次发现了什么，下面是这项测试问的是什么、它在什么情况下不适用、每种失败意味着什么以及该怎么处理 -- "
 "也就是本页的文字，它正是从这里来的。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:25
@@ -80,20 +82,22 @@ msgid ""
 "the faces nothing tolerances; ``tolerance-edges`` the part with tubes "
 "along the edges nothing tolerances."
 msgstr ""
+"在 Topology 标签页上，对于一次失败，显示它在哪里：每项发现都作为几何形状留下来，带有 **Show** ，它会在 3D "
+"视图中打开它，以它自己的颜色显示这项发现，对象的其余部分淡化。干涉会留下重叠的那两个零件，放在装配体放置它们的位置，连同它们共有的部分； "
+"``tolerance-surfaces`` 留下零件以及没有任何公差的面； ``tolerance-edges`` "
+"留下零件以及沿没有任何公差的边的管状物。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:31
 msgid "On the Other tab, the report the plugin's tool wrote, as a table."
-msgstr ""
+msgstr "在 Other 标签页上，以表格形式显示插件的工具所写出的报告。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:33
-#, fuzzy
 msgid ""
 "The Qualification group's Basic tab: every test with its verdict, and the"
 " selected test explained"
-msgstr "Validation 组的 Test 标签页：每项检查及其结论，以及所选检查的说明"
+msgstr "Qualification 组的 Basic 标签页：每项测试及其结论，以及所选测试的说明"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:38
-#, fuzzy
 msgid ""
 "The tests **run** when a tab is first opened, as ``pc qual test "
 "--<subtype> <object>`` runs them and through the same cache, so the panel"
@@ -103,23 +107,22 @@ msgid ""
 "--qualification-basic`` (``-topology``, ``-other``) opens one from a "
 "terminal."
 msgstr ""
-"标签页第一次被打开时，这些检查就会 **运行**，运行方式与 ``pc test <object>`` "
-"相同，并走同一套缓存，所以面板和命令行给出的答案是一致的；**Run again** 则重新提问。不属于任何包的对象 -- "
-"比如从脚本显示出来的形状 -- 没有什么可以向 PartCAD 询问的，标签页会如实说明。``pc ide view --validation-"
-"test`` 可以从终端打开它。"
+"标签页第一次被打开时，这些测试就会 **运行** ，运行方式与 ``pc qual test --<subtype> <object>`` "
+"相同，并走同一套缓存，所以面板和命令行给出的答案是一致的； **Run again** 则重新提问。不属于任何包的对象 -- "
+"比如从脚本显示出来的形状 -- 没有什么可以向 PartCAD 询问的，标签页会如实说明。 ``pc ide view "
+"--qualification-basic`` （ ``-topology`` 、 ``-other`` ）可以从终端打开其中一个。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:46
 msgid "On the command line"
 msgstr "在命令行中"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:55
-#, fuzzy
 msgid ""
 "Every built-in test is asked of every object, and the tests that have "
 "nothing to ask of it -- an assembly's tests of a part, the analyses of a "
 "part that declares none -- say so and pass. Each verdict is one of:"
 msgstr ""
-"每一项检查都会向每一个对象提出，而那些对它没有什么可问的检查 -- 装配体的检查用在零件上、分析检查用在没有声明分析的零件上 -- "
+"每一项内置测试都会向每一个对象提出，而那些对它没有什么可问的测试 -- 装配体的测试用在零件上、分析测试用在没有声明分析的零件上 -- "
 "会如实说明并通过。每个结论都是下列之一："
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:59
@@ -127,9 +130,8 @@ msgid "**passed**;"
 msgstr "**通过**；"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:60
-#, fuzzy
 msgid "**failed**: the claim does not hold, and the test says what it found;"
-msgstr "**失败**：断言不成立，检查会说明它发现了什么；"
+msgstr "**failed** ：断言不成立，测试会说明它发现了什么；"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:61
 msgid ""
@@ -145,14 +147,12 @@ msgid ""
 msgstr "**跳过**：这个问题在本机提不出来 -- 没有安装的求解器、没有运行的容器运行时 -- 会明说出来，而不判失败；"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:66
-#, fuzzy
 msgid ""
 "**not applicable**: the test has nothing to ask of this object, and says "
 "why."
-msgstr "**不适用**：这项检查对该对象没有什么可问的，并说明原因。"
+msgstr "**not applicable** ：这项测试对该对象没有什么可问的，并说明原因。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:68
-#, fuzzy
 msgid ""
 "A verdict is cached under everything it depends on, so asking again about"
 " an object that has not changed costs a lookup; a failure, or a finding "
@@ -163,10 +163,10 @@ msgid ""
 "``sim`` fails a simulation with no condition to check rather than "
 "skipping it."
 msgstr ""
-"结论会按它所依赖的一切内容被缓存，所以对一个没有变化的对象再提一次问，代价只是一次查表；从缓存读出的失败会再次以“remembered from "
-"an earlier run”的形式说明，而 ``pc --cache-bypass test`` "
-"会重新提问。按名称针对某一个对象提问时，某项检查可能比它作为包的一部分被走查到时更严格 -- ``sim`` "
-"对没有判定条件的仿真会判失败，而不是跳过。"
+"结论会按它所依赖的一切内容被缓存，所以对一个没有变化的对象再提一次问，代价只是一次查表；从缓存读出的失败，或已报告但未判失败的发现（ **警告**"
+" ，比如 ``defects`` 的），会再次以“remembered from an earlier run”的形式说明，而 ``pc "
+"--cache-bypass qual test`` 会重新提问。按名称针对某一个对象提问时，某项测试可能比它作为包的一部分被走查到时更严格 --"
+" ``sim`` 对没有判定条件的仿真会判失败，而不是跳过。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:76
 msgid ""
@@ -174,40 +174,39 @@ msgid ""
 "``<object>.qual.<subtype>.<test>.<param>``: each test's **Settings** "
 "below says which it takes."
 msgstr ""
+"带参数的内置测试从对象上读取参数，写作 ``<object>.qual.<subtype>.<test>.<param>`` ：每项测试下面的 "
+"**Settings** 说明它接受哪些。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:81
-#, fuzzy
 msgid "The tests"
-msgstr "各项检查"
+msgstr "各项测试"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:83
-#, fuzzy
 msgid ""
 "They are listed by subtype, and within one in the order they run: the "
 "nearly free ones first, then those that measure geometry, then the "
 "analyses and the simulations, which are the most expensive."
-msgstr "它们按 ``pc test`` 运行的顺序列出：几乎没有代价的在最前面，然后是测量几何的，再然后是分析和仿真，它们是代价最高的。"
+msgstr "它们按子类型列出，在同一子类型之内按运行的顺序：几乎没有代价的在最前面，然后是测量几何的，再然后是分析和仿真，它们是代价最高的。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:92
 msgid "Basic"
-msgstr ""
+msgstr "Basic"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:94
 msgid ""
 "Checks whose findings are words. ``pc qual test --basic`` runs these "
 "alone."
-msgstr ""
+msgstr "发现用文字表述的检查。 ``pc qual test --basic`` 单独运行这些。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:99
 msgid "``cad``: Builds"
 msgstr "``cad``：能构建"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:101
-#, fuzzy
 msgid ""
 "**Applies to** every part, assembly, scene and sketch. ``pc qual test -f "
 "cad <object>`` runs it alone."
-msgstr "**适用于** 每个零件、装配体、场景和草图。``pc test -f cad <object>`` 单独运行它。"
+msgstr "**适用于** 每个零件、装配体、场景和草图。 ``pc qual test -f cad <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:103
 msgid ""
@@ -299,26 +298,24 @@ msgstr ""
 "<object>`` 或 ``pc --no-ansi render -t png <object>``。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:114
-#, fuzzy
 msgid ""
 "A verdict remembered from an earlier run is said again with \"remembered "
 "from an earlier run\": once the cause is fixed, ``pc --cache-bypass qual "
 "test`` asks again rather than reading the cache."
 msgstr ""
-"从早先某次运行记住的结论会再次带着“remembered from an earlier run”说明：原因修好之后，``pc --cache-"
-"bypass test`` 会重新提问，而不是读缓存。"
+"从早先某次运行记住的结论会再次带着“remembered from an earlier run”说明：原因修好之后， ``pc --cache-"
+"bypass qual test`` 会重新提问，而不是读缓存。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:119
 msgid "``manufacturability``: Can be made or bought"
 msgstr "``manufacturability``：可以制造或采购"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:121
-#, fuzzy
 msgid ""
 "**Applies to** every object that does not say ``manufacturable: false``. "
 "``pc qual test -f manufacturability <object>`` runs it alone."
 msgstr ""
-"**适用于** 每一个没有声明 ``manufacturable: false`` 的对象。``pc test -f "
+"**适用于** 每一个没有声明 ``manufacturable: false`` 的对象。 ``pc qual test -f "
 "manufacturability <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:123
@@ -465,17 +462,15 @@ msgstr ""
 " 以及零件的 ``tolerance``。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:153
-#, fuzzy
 msgid "``manufacturability-additive``: Additive: a closed solid to print"
-msgstr "``manufacturability-additive``：增材：一个封闭实体"
+msgstr "``manufacturability-additive`` ：增材：要打印的封闭实体"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:155
-#, fuzzy
 msgid ""
 "**Applies to** a part with ``manufacturing: method: additive``. ``pc qual"
 " test -f manufacturability-additive <object>`` runs it alone."
 msgstr ""
-"**适用于** 带 ``manufacturing: method: additive`` 的零件。``pc test -f "
+"**适用于** 带 ``manufacturing: method: additive`` 的零件。 ``pc qual test -f "
 "manufacturability-additive <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:157
@@ -486,6 +481,8 @@ msgid ""
 "design the part names under ``manufacturing: source:``, or the part "
 "itself where it names none."
 msgstr ""
+"要打印的零件能否被打印：它的声明可以读取，并且被打印的是封闭实体 - 即没有开放边的本体，切片软件要靠这一点才知道其中是什么。被打印的是零件在 "
+"``manufacturing: source:`` 下所指名的设计，没有指名时则是零件本身。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:162
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:189
@@ -502,25 +499,26 @@ msgid ""
 "is written on a printed part, or a ``visual:`` is written there rather "
 "than on the part itself; the sentence names which."
 msgstr ""
+"``The additive declaration says ...`` ： ``fff:`` "
+"打印机有它不接受的键或无法读取的值，打印机的设置直接写在 ``manufacturing:`` 下而不是 ``fff:`` "
+"下，切割的键写在了打印的零件上，或者 ``visual:`` 写在了那里而不是零件本身上；那句话会指出是哪一种。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:168
-#, fuzzy
 msgid ""
 "``The design '...' it is printed from is not found``: fix the name under "
 "``manufacturing: source:``."
 msgstr ""
-"``The stock '...' it is made from is not found`` / ``cannot be had``：修正 "
-"``manufacturing: source:`` 下的名称，或者让这种坯料变得可以得到。"
+"``The design '...' it is printed from is not found`` ：修正 ``manufacturing:"
+" source:`` 下的名称。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:169
-#, fuzzy
 msgid ""
 "``The design '...' is not solid`` / ``The shape is not solid``: what is "
 "printed has open edges - faces that do not meet. Close the model in the "
 "tool it comes from, or export it as a solid rather than as a surface."
 msgstr ""
-"``The shape is not solid``：零件有开放边 - "
-"也就是没有相接的面。在它来源的工具里把模型封闭起来，或者把它作为实体而不是作为曲面导出。"
+"``The design '...' is not solid`` / ``The shape is not solid`` "
+"：被打印的东西有开放边 - 也就是没有相接的面。在它来源的工具里把模型封闭起来，或者把它作为实体而不是作为曲面导出。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:170
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:218
@@ -534,18 +532,21 @@ msgid ""
 "``lineWidth``, ``walls``, ``topLayers``, ``bottomLayers``, ``infill``, "
 "``infillPattern``, ``feed``)."
 msgstr ""
+"``manufacturing:`` - ``source:`` （设计）和 ``fff:`` （打印机： ``toolAxis`` 或 "
+"``along`` 、 ``nozzle`` 、 ``filament`` 、 ``layerHeight`` 、 ``lineWidth`` 、"
+" ``walls`` 、 ``topLayers`` 、 ``bottomLayers`` 、 ``infill`` 、 "
+"``infillPattern`` 、 ``feed`` ）。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:180
 msgid "``manufacturability-subtractive``: Subtractive: cut from its stock"
 msgstr "``manufacturability-subtractive``：减材：从坯料上切出来"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:182
-#, fuzzy
 msgid ""
 "**Applies to** a part with ``manufacturing: method: subtractive``. ``pc "
 "qual test -f manufacturability-subtractive <object>`` runs it alone."
 msgstr ""
-"**适用于** 带 ``manufacturing: method: subtractive`` 的零件。``pc test -f "
+"**适用于** 带 ``manufacturing: method: subtractive`` 的零件。 ``pc qual test -f "
 "manufacturability-subtractive <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:184
@@ -603,12 +604,11 @@ msgid "``manufacturability-forming``: Forming: a closed solid"
 msgstr "``manufacturability-forming``：成形：一个封闭实体"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:205
-#, fuzzy
 msgid ""
 "**Applies to** a part with ``manufacturing: method: forming``. ``pc qual "
 "test -f manufacturability-forming <object>`` runs it alone."
 msgstr ""
-"**适用于** 带 ``manufacturing: method: forming`` 的零件。``pc test -f "
+"**适用于** 带 ``manufacturing: method: forming`` 的零件。 ``pc qual test -f "
 "manufacturability-forming <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:207
@@ -624,12 +624,11 @@ msgid "``manufacturability-sheet-metal``: Sheet metal: a flat blank and bends"
 msgstr "``manufacturability-sheet-metal``：钣金：一张平板毛坯和一些折弯"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:225
-#, fuzzy
 msgid ""
 "**Applies to** a part with ``manufacturing: method: sheet_metal``. ``pc "
 "qual test -f manufacturability-sheet-metal <object>`` runs it alone."
 msgstr ""
-"**适用于** 带 ``manufacturing: method: sheet_metal`` 的零件。``pc test -f "
+"**适用于** 带 ``manufacturing: method: sheet_metal`` 的零件。 ``pc qual test -f "
 "manufacturability-sheet-metal <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:227
@@ -685,14 +684,13 @@ msgid "``manufacturability-laser``: Laser: faces along or across the beam"
 msgstr "``manufacturability-laser``：激光：面要么顺着光束、要么横截光束"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:247
-#, fuzzy
 msgid ""
 "**Applies to** a part made by ``method: subtractive`` that names a "
 "``laser:`` machine. ``pc qual test -f manufacturability-laser <object>`` "
 "runs it alone."
 msgstr ""
-"**适用于** 以 ``method: subtractive`` 制造并指名了 ``laser:`` 机床的零件。``pc test -f "
-"manufacturability-laser <object>`` 单独运行它。"
+"**适用于** 以 ``method: subtractive`` 制造并指名了 ``laser:`` 机床的零件。 ``pc qual test"
+" -f manufacturability-laser <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:249
 msgid ""
@@ -740,14 +738,13 @@ msgid "``manufacturability-drill``: Drill: round holes along the axis"
 msgstr "``manufacturability-drill``：钻孔：沿轴线的圆孔"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:272
-#, fuzzy
 msgid ""
 "**Applies to** a part made by ``method: subtractive`` that names a "
 "``drill:`` machine. ``pc qual test -f manufacturability-drill <object>`` "
 "runs it alone."
 msgstr ""
-"**适用于** 以 ``method: subtractive`` 制造并指名了 ``drill:`` 机床的零件。``pc test -f "
-"manufacturability-drill <object>`` 单独运行它。"
+"**适用于** 以 ``method: subtractive`` 制造并指名了 ``drill:`` 机床的零件。 ``pc qual test"
+" -f manufacturability-drill <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:274
 msgid ""
@@ -803,14 +800,13 @@ msgid "``manufacturability-cut``: Cut: the cuts make the part"
 msgstr "``manufacturability-cut``：锯切：这些切口切出零件"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:298
-#, fuzzy
 msgid ""
 "**Applies to** a part made by ``method: subtractive`` that names a "
 "``cut:`` machine. ``pc qual test -f manufacturability-cut <object>`` runs"
 " it alone."
 msgstr ""
-"**适用于** 以 ``method: subtractive`` 制造并指名了 ``cut:`` 机床的零件。``pc test -f "
-"manufacturability-cut <object>`` 单独运行它。"
+"**适用于** 以 ``method: subtractive`` 制造并指名了 ``cut:`` 机床的零件。 ``pc qual test "
+"-f manufacturability-cut <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:300
 msgid ""
@@ -852,18 +848,18 @@ msgstr ""
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:321
 msgid "``materialize``: Made as it says it is"
-msgstr ""
+msgstr "``materialize`` ：按它所说的方式制造"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:323
-#, fuzzy
 msgid ""
 "**Applies to** a part with ``manufacturing: method: additive``, "
 "``subtractive`` or ``forming`` that names a ``source:`` and has a "
 "geometry of its own. ``pc qual test -f materialize <object>`` runs it "
 "alone."
 msgstr ""
-"**适用于** 以 ``method: subtractive`` 制造并指名了 ``laser:`` 机床的零件。``pc test -f "
-"manufacturability-laser <object>`` 单独运行它。"
+"**适用于** 带 ``manufacturing: method: additive`` 、 ``subtractive`` 或 "
+"``forming`` 、指名了 ``source:`` 并有自己几何形状的零件。 ``pc qual test -f materialize "
+"<object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:325
 msgid ""
@@ -879,12 +875,15 @@ msgid ""
 "changes neither: what either has that the other has not may be no deeper "
 "than the tolerance anywhere."
 msgstr ""
+"零件是否就是其机床按其指令所制造出来的东西：其设计的路径所沉积出的打印件、铣床、激光、钻头或锯在其坯料上留下的部分、模具从其型腔中给出的成品。``pc"
+" cam --materialize`` "
+"会把它写入零件自己的文件；本检查则询问这个文件——或者某人绘制的模型，或者一份按打印结果得到的扫描——是否仍然就是它。按体积和范围在零件的公差内进行比较；打印件也可以匹配其外部（其堆叠起来的各个截面），这就是按实体建模的零件。尺寸正确的切削零件或模塑件还要按形状进行比较，因为一个孔在板上移动位置既不改变体积也不改变范围：二者之中任何一方有而另一方没有的部分，在任何地方都不能深于公差。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:327
 msgid ""
 "A part that names several machines is held to what each of them makes, "
 "since each is a claim that it could be made that way."
-msgstr ""
+msgstr "指名了多台机床的零件，要符合其中每一台所制造出来的东西，因为每一台都是一项“它可以按此方式制造”的声明。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:332
 msgid ""
@@ -898,6 +897,12 @@ msgid ""
 "part taken out of it, and a profile leaves the part less what a 2.5-axis "
 "route cannot cut, which ``pc cam`` warns about as it routes it."
 msgstr ""
+"不是零件的任何对象；以其他方式制造的零件，或者没有指名其制造来源的零件；以及自身没有几何形状的零件——没有 ``type:``，也还没有文件——它"
+" *就是* "
+"其机床所制造的东西。也不适用于既没有指名机床也没有指名作业的切削零件，因为没有任何机床会用它做出什么；也不适用于沿着零件自身几何形状切削零件的铣床、激光或钻头（没有"
+" "
+"``instructions:``），此时它是机床所遵循的设计，而不是关于它留下什么的声明——型腔切削留下的是被取走零件之后的坯料，而轮廓切削留下的是零件减去"
+" 2.5 轴铣削无法切到的部分，``pc cam`` 在生成路径时会对此发出警告。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:337
 msgid ""
@@ -908,35 +913,44 @@ msgid ""
 "--materialize`` to write what the machine makes now, or fix the "
 "manufacturing settings."
 msgstr ""
+"``It is not the size its machine makes it`` / ``It is not what its "
+"machine makes`` / ``It is not the shape its machine "
+"makes``：文件来自其他设置、其他设计或其他坯料。最后一条会说明发现的第一处差异在哪里、有多深。运行 ``pc cam "
+"--materialize`` 写入机床现在制造出来的东西，或者修正制造设置。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:338
 msgid ""
 "``It could not be compared with what its machine makes``: the boolean "
 "between the two failed; the sentence says why."
 msgstr ""
+"``It could not be compared with what its machine "
+"makes``：两者之间的布尔运算失败了；该句话会说明原因。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:339
 msgid ""
 "``What its machine makes could not be worked out``: see ``pc cam`` for "
 "the route; the sentence says why."
 msgstr ""
+"``What its machine makes could not be worked out``：关于路径，参见 ``pc "
+"cam``；该句话会说明原因。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:344
 msgid ""
 "``manufacturing:`` - ``source:``, ``instructions:`` and the machine's "
 "subsection; the part's ``tolerance``."
 msgstr ""
+"``manufacturing:`` —— ``source:``、``instructions:`` 以及机床的子小节；零件的 "
+"``tolerance``。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:349
 msgid "``connect``: Connection instructions"
 msgstr "``connect``：连接说明"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:351
-#, fuzzy
 msgid ""
 "**Applies to** assemblies and scenes. ``pc qual test -f connect "
 "<object>`` runs it alone."
-msgstr "**适用于** 装配体和场景。``pc test -f connect <object>`` 单独运行它。"
+msgstr "**适用于** 装配体和场景。``pc qual test -f connect <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:353
 msgid ""
@@ -972,11 +986,10 @@ msgid "``connectivity``: Everything is held in place"
 msgstr "``connectivity``：一切都被固定在位"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:370
-#, fuzzy
 msgid ""
 "**Applies to** assemblies and scenes. ``pc qual test -f connectivity "
 "<object>`` runs it alone."
-msgstr "**适用于** 装配体和场景。``pc test -f connectivity <object>`` 单独运行它。"
+msgstr "**适用于** 装配体和场景。``pc qual test -f connectivity <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:372
 msgid ""
@@ -1017,6 +1030,8 @@ msgid ""
 "look inside it for that. The same part twice in one place, and two items "
 "on one port, are still reported."
 msgstr ""
+"整件购买的装配体（声明了 ``vendor`` 和 ``sku`` "
+"的装配体）由其供应商负责组装：其文件中的坐标描绘了它，因此其中的任何东西都不必与任何东西连接，包含它的装配体也不会查看其内部来检查这一点。同一个零件在同一位置出现两次，以及同一个端口上有两个项目，仍然会被报告。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:390
 msgid ""
@@ -1042,31 +1057,28 @@ msgstr ""
 "``connect:``。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:397
-#, fuzzy
 msgid ""
 "On the assembly, under ``qual: basic: connectivity:``: ``allowDuplicates:"
 " true`` to allow the same part twice in one place, and ``requireAnchored:"
 " false`` to allow items placed by coordinates."
 msgstr ""
-"在装配体上：``connectivity: allowDuplicates: true`` "
-"允许同一个零件在同一位置出现两次，``connectivity: requireAnchored: false`` 允许按坐标放置的项目。"
+"在装配体上，位于 ``qual: basic: connectivity:`` 之下：``allowDuplicates: true`` "
+"允许同一个零件在同一位置出现两次，``requireAnchored: false`` 允许按坐标放置的项目。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:402
 msgid "``requirements``: Meets its requirements"
 msgstr "``requirements``：满足它的需求"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:404
-#, fuzzy
 msgid ""
 "**Applies to** objects whose ``requirements:`` require ports, interfaces,"
 " physical properties or a match with another object. ``pc qual test -f "
 "requirements <object>`` runs it alone."
 msgstr ""
-"**适用于** 其 ``requirements:`` 要求了端口、接口或物理属性的对象。``pc test -f requirements "
-"<object>`` 单独运行它。"
+"**适用于** 其 ``requirements:`` 要求了端口、接口、物理属性或与另一个对象相匹配的对象。``pc qual test -f "
+"requirements <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:406
-#, fuzzy
 msgid ""
 "Whether the model is what its ``requirements:`` say it has to be, as far "
 "as that can be measured: each required port is there, facing where it has"
@@ -1079,20 +1091,20 @@ msgid ""
 " read from the cache."
 msgstr ""
 "在可以测量的范围内，模型是否就是它的 ``requirements:`` "
-"所说的样子：每一个被要求的端口都在，并朝着它该朝的方向；每一个被要求的接口都已实现，它的各个实例都在它们该在的位置；而每一项被要求的物理属性 - "
-"质量、质心、惯量、摩擦 - 都有一个满足该需求的取值。每次都重新提问，从不从缓存读取。"
+"所说的样子：每一个被要求的端口都在，并朝着它该朝的方向；每一个被要求的接口都已实现，它的各个实例都在它们该在的位置；每一项被要求的物理属性——质量、质心、惯量、摩擦——都有一个满足该要求的取值；并且它的体积、排水量和质量都在"
+" ``match:`` 所指名的每一个对象所允许的百分比之内——即 ``pc compare <that object> <this one>``"
+" 所报告的数字。每次都重新询问，从不从缓存读取。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:408
-#, fuzzy
 msgid ""
 "The ``features:`` are sentences rather than measurements, and are judged "
 "by the ``/pc:qual-test`` agent skill. What this check asks of them is "
 "only that a ``qual: sim:`` entry or an analysis scenario naming one "
 "(``feature:``) names one that is declared."
 msgstr ""
-"``features:`` 是句子而不是测量值，由 ``/pc:validate`` "
-"智能体技能来判定。这项检查对它们的要求仅仅是：指名了某个特性的 ``simulate:`` 条目或分析场景（ ``feature:`` "
-"），所指名的特性必须是已声明的。"
+"``features:`` 是句子而不是测量值，由 ``/pc:qual-test`` "
+"智能体技能来判定。这项检查对它们的要求仅仅是：指名了某个特性的 ``qual: sim:`` "
+"条目或分析场景（``feature:``），所指名的特性必须是已声明的。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:413
 msgid ""
@@ -1102,6 +1114,8 @@ msgid ""
 "``has_private_dependencies``), and whose simulations and analysis "
 "scenarios name no feature."
 msgstr ""
+"不要求任何端口、接口、物理属性、与其他对象的匹配或 ``has_`` "
+"事实（``has_color``、``has_material``、``has_finish``、``has_weight``、``has_dependencies``、``has_private_dependencies``），并且其仿真和分析场景没有指名任何特性的对象。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:418
 msgid ""
@@ -1134,6 +1148,9 @@ msgid ""
 "one>`` for the whole comparison, and change the model or the limit, "
 "whichever is wrong."
 msgstr ""
+"``match: <amount> of <object>: within N%: ... more than "
+"N%``：体积、排水量或质量与另一个对象的相差超出了该要求所允许的范围。运行 ``pc compare --displacement "
+"<object> <this one>`` 查看完整的比较，然后修改模型或限值，哪一个有错就改哪一个。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:423
 msgid ""
@@ -1143,14 +1160,13 @@ msgstr "``unreadable``：需求本身就读不懂；详细信息会说明原因�
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:428
 msgid "``cmf``: Colour, material and finish are specified"
-msgstr ""
+msgstr "``cmf``：已指定颜色、材料和表面处理"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:430
-#, fuzzy
 msgid ""
 "**Applies to** parts and assemblies that are to be made. ``pc qual test "
 "-f cmf <object>`` runs it alone."
-msgstr "**适用于** 指名了要在其上切削的机床的零件和草图。``pc test -f cam <object>`` 单独运行它。"
+msgstr "**适用于** 要被制造的零件和装配体。``pc qual test -f cmf <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:432
 msgid ""
@@ -1162,6 +1178,9 @@ msgid ""
 "from - the part's source, its ``color``, ``material`` and ``finish`` "
 "parameters - is in \"CMF\" of the configuration documentation."
 msgstr ""
+"要被制造的对象是否说明了它由什么制成、看起来是什么样子：对零件而言，每个实体上有材料，每个面上有颜色——其材料所声称的颜色也算数——每一项都是声明自己可以获得的声明（``manufacturable:"
+" true``），并且在给出表面处理的情况下，表面处理也是如此（没有给出就是按加工原样）。各项来自哪里——零件的源文件、它的 "
+"``color``、``material`` 和 ``finish`` 参数——见配置文档中的“CMF”。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:434
 msgid ""
@@ -1172,12 +1191,17 @@ msgid ""
 "``sku``. An assembly bought whole is judged by its own CMF, and nothing "
 "inside it is."
 msgstr ""
+"自己设置 CMF 的装配体——它自己的 CMF 参数、指名了颜色、材料或表面处理的链接 ``params:``、``properties: "
+"color:``——是在描绘它所包含的东西，而不是在规定它，只有整件购买时才可制造：即它声明了 ``vendor`` 和 "
+"``sku``。整件购买的装配体按它自己的 CMF 来评判，而不评判其内部的任何东西。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:436
 msgid ""
 "It warns rather than fails, unless the object says ``qual: basic: cmf: "
 "require: true``, or its package says ``cmf: require: true``."
 msgstr ""
+"它只发出警告而不判失败，除非该对象声明了 ``qual: basic: cmf: require: true``，或者其包声明了 ``cmf: "
+"require: true``。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:441
 msgid ""
@@ -1185,6 +1209,8 @@ msgid ""
 " part that is bought (``vendor`` and ``sku``), in whatever its vendor "
 "sells it in."
 msgstr ""
+"草图；不用制造的对象（``manufacturable: false``）；购买的零件（``vendor`` 和 "
+"``sku``），无论其供应商以何种形式出售。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:446
 msgid ""
@@ -1192,6 +1218,8 @@ msgid ""
 "missing component as the part's ``color`` or ``material`` parameter, or "
 "in its source."
 msgstr ""
+"``no colour on N face(s)`` 或 ``no material on N solid(s)``：把缺失的部分写成零件的 "
+"``color`` 或 ``material`` 参数，或写在它的源文件中。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:447
 msgid ""
@@ -1199,6 +1227,8 @@ msgid ""
 "claims it can be had, instead of an ``rgba`` or a ``manufacturable: "
 "false`` one."
 msgstr ""
+"``the color '...' is display-only``：指名一个声称可以获得的颜色声明，而不是 ``rgba`` 或 "
+"``manufacturable: false`` 的声明。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:448
 msgid ""
@@ -1206,6 +1236,8 @@ msgid ""
 "``enrich`` that fixes ``color`` - and link that, or declare ``vendor`` "
 "and ``sku`` on the assembly if it is bought as it is."
 msgstr ""
+"``it sets CMF itself (...)``：把该变体声明为一个零件——一个固定 ``color`` 的 "
+"``enrich``——然后链接它；或者，如果装配体是按原样购买的，就在装配体上声明 ``vendor`` 和 ``sku``。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:453
 msgid ""
@@ -1213,17 +1245,18 @@ msgid ""
 "object, as ``qual: basic: cmf: require: true``, and on its package, for "
 "every object of it, as ``cmf: require: true``."
 msgstr ""
+"``require: true`` 使其对所发现的问题判失败而不是警告：在对象上写作 ``qual: basic: cmf: require: "
+"true``，在其包上则对该包的每个对象写作 ``cmf: require: true``。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:458
 msgid "``degenerate``: Has size in every direction"
 msgstr "``degenerate``：在每个方向上都有尺寸"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:460
-#, fuzzy
 msgid ""
 "**Applies to** parts. ``pc qual test -f degenerate <object>`` runs it "
 "alone."
-msgstr "**适用于** 零件。``pc test -f degenerate <object>`` 单独运行它。"
+msgstr "**适用于** 零件。``pc qual test -f degenerate <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:462
 msgid ""
@@ -1266,15 +1299,16 @@ msgid ""
 " This one stays about the whole part, in words: a box that is flat has "
 "nothing in it to point at."
 msgstr ""
+"有尺寸但其中有些部分没有尺寸的零件——一条细长的面、一条长度为零的边——能通过本检查，并由 ``defects`` "
+"向你显示那些部分。本检查只针对零件整体，用文字表述：一个扁平的盒子里没有什么可指出的东西。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:480
 msgid "``shell``: A body, not a skin"
 msgstr "``shell``：是一个体，而不是一张皮"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:482
-#, fuzzy
 msgid "**Applies to** parts. ``pc qual test -f shell <object>`` runs it alone."
-msgstr "**适用于** 零件。``pc test -f shell <object>`` 单独运行它。"
+msgstr "**适用于** 零件。``pc qual test -f shell <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:484
 msgid ""
@@ -1312,9 +1346,8 @@ msgid "``solidity``: Not inside out"
 msgstr "``solidity``：没有里外翻转"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:501
-#, fuzzy
 msgid "**Applies to** parts. ``pc qual test -f solidity <object>`` runs it alone."
-msgstr "**适用于** 零件。``pc test -f solidity <object>`` 单独运行它。"
+msgstr "**适用于** 零件。``pc qual test -f solidity <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:503
 msgid ""
@@ -1347,9 +1380,8 @@ msgid "``validity``: A well-formed solid"
 msgstr "``validity``：一个良构的实体"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:520
-#, fuzzy
 msgid "**Applies to** parts. ``pc qual test -f validity <object>`` runs it alone."
-msgstr "**适用于** 零件。``pc test -f validity <object>`` 单独运行它。"
+msgstr "**适用于** 零件。``pc qual test -f validity <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:522
 msgid ""
@@ -1364,7 +1396,6 @@ msgstr ""
 " - 布尔运算、为打印做网格化、CAM - 都要预料到会出麻烦，所以遇到这些环节给出奇怪结果时，先往这里找原因，而不是怪工具。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:532
-#, fuzzy
 msgid ""
 "It does not fail. When it says ``the geometry is a solid but not a well "
 "formed one``, look at ``defects`` in the Topology tab, which shows the "
@@ -1372,40 +1403,38 @@ msgid ""
 "it can be - fewer tiny faces, no self-intersections - or re-export it "
 "from its source."
 msgstr ""
-"它不会判失败。当它说 ``the geometry is a solid but not a well formed one`` "
-"时，在可能的地方把零件重建得更简单一些 - 少一些细碎的面、没有自相交 - 或者从它的来源重新导出一次。"
+"它不会判失败。当它说 ``the geometry is a solid but not a well formed one`` 时，查看 "
+"Topology 标签页中的 "
+"``defects``，它会显示成为原因的那些面和边；在可能的地方把零件重建得更简单一些——少一些细碎的面、没有自相交——或者从它的来源重新导出一次。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:537
 msgid "``cam``: A machine route can be produced"
 msgstr "``cam``：能生成机床加工路径"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:539
-#, fuzzy
 msgid ""
 "**Applies to** parts and sketches that name a machine to be cut or "
 "printed on. ``pc qual test -f cam <object>`` runs it alone."
-msgstr "**适用于** 指名了要在其上切削的机床的零件和草图。``pc test -f cam <object>`` 单独运行它。"
+msgstr "**适用于** 指名了要在其上切削或打印的机床的零件和草图。``pc qual test -f cam <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:541
-#, fuzzy
 msgid ""
 "Whether the program a machine makes the object with can be produced: for "
 "every ``cnc:``, ``laser:``, ``drill:`` or ``fff:`` machine it names, the "
 "post-processor that machine uses writes a route, and the route is thrown "
 "away. The same code as ``pc cam``."
 msgstr ""
-"机床用来切削该对象的程序能否生成出来：对它所指名的每一台 ``cnc:``、``laser:`` 或 ``drill:`` "
+"机床用来制造该对象的程序能否生成出来：对它所指名的每一台 ``cnc:``、``laser:``、``drill:`` 或 ``fff:`` "
 "机床，由那台机床所用的后处理器写出一条加工路径，然后把这条路径丢掉。用的代码与 ``pc cam`` 相同。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:546
-#, fuzzy
 msgid ""
 "An object that names no machine to be routed on - nothing under "
 "``manufacturing:`` asks for one, or only a ``cut:`` or a ``mold:``, "
 "neither of which runs a program."
 msgstr ""
-"没有指名任何需要生成加工路径的机床的对象 - 也就是 ``manufacturing:`` 下没有任何内容要求机床，或者只有一台 ``cut:``"
-" 机床，而它不需要程序。"
+"没有指名任何需要生成加工路径的机床的对象——也就是 ``manufacturing:`` 下没有任何内容要求机床，或者只有 ``cut:`` 或 "
+"``mold:``，二者都不运行程序。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:551
 msgid "A sentence about the section: a job key it cannot read; fix it."
@@ -1440,11 +1469,10 @@ msgid "``fea``: Structural analysis (FEA)"
 msgstr "``fea``：结构分析（FEA）"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:562
-#, fuzzy
 msgid ""
 "**Applies to** parts that declare an ``fea:`` section. ``pc qual test -f "
 "fea <object>`` runs it alone."
-msgstr "**适用于** 声明了 ``fea:`` 小节的零件。``pc test -f fea <object>`` 单独运行它。"
+msgstr "**适用于** 声明了 ``fea:`` 小节的零件。``pc qual test -f fea <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:564
 msgid ""
@@ -1511,11 +1539,10 @@ msgid "``dynamic``: Vibration analysis (Dynamic FEA)"
 msgstr "``dynamic``：振动分析（动力学 FEA）"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:590
-#, fuzzy
 msgid ""
 "**Applies to** parts that declare a ``dynamic:`` section. ``pc qual test "
 "-f dynamic <object>`` runs it alone."
-msgstr "**适用于** 声明了 ``dynamic:`` 小节的零件。``pc test -f dynamic <object>`` 单独运行它。"
+msgstr "**适用于** 声明了 ``dynamic:`` 小节的零件。``pc qual test -f dynamic <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:592
 msgid ""
@@ -1576,11 +1603,10 @@ msgid "``thermal``: Heat transfer"
 msgstr "``thermal``：传热"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:618
-#, fuzzy
 msgid ""
 "**Applies to** parts that declare a ``thermal:`` section. ``pc qual test "
 "-f thermal <object>`` runs it alone."
-msgstr "**适用于** 声明了 ``thermal:`` 小节的零件。``pc test -f thermal <object>`` 单独运行它。"
+msgstr "**适用于** 声明了 ``thermal:`` 小节的零件。``pc qual test -f thermal <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:620
 msgid ""
@@ -1640,11 +1666,10 @@ msgid "``cfd``: Flow analysis (CFD)"
 msgstr "``cfd``：流动分析（CFD）"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:646
-#, fuzzy
 msgid ""
 "**Applies to** parts that declare a ``cfd:`` section. ``pc qual test -f "
 "cfd <object>`` runs it alone."
-msgstr "**适用于** 声明了 ``cfd:`` 小节的零件。``pc test -f cfd <object>`` 单独运行它。"
+msgstr "**适用于** 声明了 ``cfd:`` 小节的零件。``pc qual test -f cfd <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:648
 msgid ""
@@ -1686,22 +1711,21 @@ msgstr ""
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:672
 msgid "Topology"
-msgstr ""
+msgstr "Topology"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:674
 msgid ""
 "Checks whose findings are places on the object, left behind as geometry "
 "to look at. ``pc qual test --topology`` runs these alone."
-msgstr ""
+msgstr "其发现的结果是对象上的某些位置的检查，这些位置会作为几何形状留下来供查看。``pc qual test --topology`` 单独运行这些检查。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:679
 msgid "``defects``: No badly made faces or edges"
-msgstr ""
+msgstr "``defects``：没有制造不良的面或边"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:681
-#, fuzzy
 msgid "**Applies to** parts. ``pc qual test -f defects <object>`` runs it alone."
-msgstr "**适用于** 零件。``pc test -f degenerate <object>`` 单独运行它。"
+msgstr "**适用于** 零件。``pc qual test -f defects <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:683
 msgid ""
@@ -1711,44 +1735,50 @@ msgid ""
 "the whole of it. This finds the pieces that are the reason, and leaves "
 "them behind to look at:"
 msgstr ""
+"零件的哪些面和边制造不良，并在它们所在的位置显示出来。``validity`` 说明几何内核不会认证某个零件，``degenerate`` "
+"说明零件在某个方向上没有尺寸；二者针对的都是零件整体。本检查找出成为原因的那些部分，并把它们留下来供查看："
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:685
 msgid ""
-"\\*\\*free\\*\\* edges of a solid - an edge that bounds one face only, "
-"which is a hole in its skin (a part meshed from triangles that were never"
-" joined has hundreds);"
-msgstr ""
+"**free** edges of a solid - an edge that bounds one face only, which is a"
+" hole in its skin (a part meshed from triangles that were never joined "
+"has hundreds);"
+msgstr "** free** 实体的边——只围住一个面的边，也就是其表皮上的一个洞（由从未接合的三角形划分网格得到的零件会有数百个）；"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:686
 msgid ""
-"\\*\\*slivers\\*\\* - an edge shorter than a thousandth of a millimetre, "
-"or a face narrower than that, which a mesher chokes on and a CAM path "
-"stalls at: the ``degenerate`` question asked of each piece;"
+"**slivers** - an edge shorter than a thousandth of a millimetre, or a "
+"face narrower than that, which a mesher chokes on and a CAM path stalls "
+"at: the ``degenerate`` question asked of each piece;"
 msgstr ""
+"** slivers**——短于千分之一毫米的边，或窄于这个宽度的面，网格划分器会在它们上卡住，CAM "
+"路径也会在它们那里停滞：即对每一个部分提出的 ``degenerate`` 问题；"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:687
 msgid ""
 "faces and edges the kernel finds fault with on their own - a wire that "
 "crosses itself, a curve that leaves its surface - by the kernel's own "
 "name for it."
-msgstr ""
+msgstr "内核单独就能找出毛病的面和边——自相交的线环、脱离其曲面的曲线——并给出内核自己对它的称呼。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:689
 msgid ""
 "The faces and the edges (as tubes along them) are left behind in an "
 "assembly of the part and, in a sub-assembly named ``focus``, the pieces, "
 "drawn in red and orange. The IDE's Topology tab shows them with the rest "
-"of the part faded and a callout on each (\\*\\*Show\\*\\*). Like "
-"``validity``, it reports and never fails."
+"of the part faded and a callout on each (**Show**). Like ``validity``, it"
+" reports and never fails."
 msgstr ""
+"这些面和边（以沿着它们的管状体表示）被留在一个该零件的装配体中，而这些部分则在一个名为 ``focus`` 的子装配体中，以红色和橙色绘制。IDE"
+" 的 Topology 标签页会在淡化零件其余部分的同时显示它们，并为每一处加上标注（** Show**）。与 ``validity`` "
+"一样，它只报告，从不判失败。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:694
-#, fuzzy
 msgid ""
 "A sketch, a surface by its type (a wall), a part that holds no solid "
 "(``shell`` reports that), and an assembly or a scene, which is checked "
 "through its parts."
-msgstr "草图（它没有实体），以及装配体或场景（它们通过各自的零件来检查）。"
+msgstr "草图、按类型划分的曲面（墙），不含实体的零件（``shell`` 会报告它），以及装配体或场景，它们通过各自的零件来检查。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:699
 msgid ""
@@ -1758,6 +1788,9 @@ msgid ""
 " defective, nothing is drawn: that is the whole part, and ``validity`` "
 "says the same of it."
 msgstr ""
+"它不会判失败。当它报告 ``K of its N faces ... are defective`` "
+"时，在零件的源文件中重建这些部分——接合自由边、合并或移除细长的面——或者从其工具中重新导出。当每个面都有缺陷时，不会绘制任何东西：那就是整个零件，``validity``"
+" 对它说的也是同样的话。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:704
 msgid ""
@@ -1765,17 +1798,18 @@ msgid ""
 "default 0.001), the length below which an edge, and the width below which"
 " a face, is a sliver."
 msgstr ""
+"在零件上，位于 ``qual: topology: defects:`` 之下：``minLength:`` （毫米，默认 "
+"0.001），短于它的边和窄于它的面即为细长边（面）。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:709
 msgid "``interference``: Parts do not overlap"
 msgstr "``interference``：零件之间不重叠"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:711
-#, fuzzy
 msgid ""
 "**Applies to** assemblies and scenes. ``pc qual test -f interference "
 "<object>`` runs it alone."
-msgstr "**适用于** 装配体和场景。``pc test -f interference <object>`` 单独运行它。"
+msgstr "**适用于** 装配体和场景。``pc qual test -f interference <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:713
 msgid ""
@@ -1803,22 +1837,21 @@ msgstr ""
 "，它指名同一次接合动作还会压过去的其他项目。任何时候都不会按零件配对的名字来给出豁免。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:725
-#, fuzzy
 msgid ""
 "``'a' and 'b' share N mm^3``: the two are in each other. Each such "
 "failure leaves an assembly to look at: the two parts where the assembly "
 "places them, and a sub-assembly named ``interference`` holding what they "
 "share, one part per volume, drawn in red. The IDE's Topology tab shows it"
-" with everything but the overlap faded (\\*\\*Show\\*\\*); ``pc ide "
-"view`` and its name (``<assembly>/interference/<a>+<b>``) shows it whole,"
-" and switching the two parts off leaves the overlap alone. Then move one "
-"of them - or, if the overlap is the joint, say so on the joint."
+" with everything but the overlap faded (**Show**); ``pc ide view`` and "
+"its name (``<assembly>/interference/<a>+<b>``) shows it whole, and "
+"switching the two parts off leaves the overlap alone. Then move one of "
+"them - or, if the overlap is the joint, say so on the joint."
 msgstr ""
 "``'a' and 'b' share N "
 "mm^3``：两者嵌进了彼此。每一次这样的失败都会留下一个装配体供查看：这两个零件按装配体放置它们的位置摆放，再加上一个名为 "
-"``interference`` 的子装配体，装着它们共有的部分，每一块体积一个零件。从 IDE 的 Test 标签页打开它，或者用 ``pc "
-"ide view`` 加上它的名称（ ``<assembly>/interference/<a>+<b>`` "
-"），再把那两个零件关掉，就能单独看到重叠部分。然后把其中一个挪开 - 或者，如果这个重叠本身就是接合方式，就在接合处把它写明。"
+"``interference`` 的子装配体，装着它们共有的部分，每一块体积一个零件，以红色绘制。IDE 的 Topology "
+"标签页会在淡化重叠部分以外的一切的同时显示它（** Show**）；``pc ide view`` "
+"加上它的名称（``<assembly>/interference/<a>+<b>``）可以完整显示它，把那两个零件关掉就只剩下重叠部分。然后把其中一个挪开——或者，如果这个重叠本身就是接合方式，就在接合处把它写明。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:726
 msgid ""
@@ -1841,27 +1874,26 @@ msgid ""
 msgstr "标记为 ``manufacturable: false`` 的对象（场景，除非它另有声明）只会被告知哪里有重叠，而不会因此被判失败。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:733
-#, fuzzy
 msgid ""
 "On the assembly, under ``qual: topology: interference:``: ``minVolume:`` "
 "(in mm^3, default 0.05), below which an overlap is taken for the "
 "arithmetic of two surfaces that touch, and ``minFraction:``, the same "
 "floor as a share of the smaller part."
 msgstr ""
-"在装配体上：``interference: minVolume:`` （单位 mm^3，默认 "
-"0.05），低于它的重叠会被当作两个相接表面的算术误差；以及 ``interference: minFraction:`` "
-"，同样的下限，但按较小那个零件的占比给出。"
+"在装配体上，位于 ``qual: topology: interference:`` 之下：``minVolume:`` （单位 mm^3，默认 "
+"0.05），低于它的重叠会被当作两个相接表面的算术误差；以及 ``minFraction:``，同样的下限，但按较小那个零件的占比给出。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:738
 msgid "``tolerance-surfaces``: Every face of a part to be made is toleranced"
-msgstr ""
+msgstr "``tolerance-surfaces``：要制造的零件的每个面都标注了公差"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:740
-#, fuzzy
 msgid ""
 "**Applies to** parts that are to be made (``manufacturing:``). ``pc qual "
 "test -f tolerance-surfaces <object>`` runs it alone."
-msgstr "**适用于** 声明了 ``thermal:`` 小节的零件。``pc test -f thermal <object>`` 单独运行它。"
+msgstr ""
+"**适用于** 要被制造的零件（``manufacturing:``）。``pc qual test -f tolerance-surfaces "
+"<object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:742
 msgid ""
@@ -1874,6 +1906,10 @@ msgid ""
 "tolerance at all, and passes a file that tolerances some of its features;"
 " this asks which."
 msgstr ""
+"要制造的零件的每个面是否都说明了必须制造到多精确。一个面由零件的一般公差覆盖——即它的 ``tolerance:``，或者接受公差的类型的 "
+"``tolerance`` 参数，也就是图纸上的“未注公差”——或者由读取该零件的 STEP "
+"文件中引用了它的尺寸或几何公差覆盖。``manufacturability`` "
+"只询问零件是否给出了任何公差，因此对只给某些特征标注了公差的文件也会通过；本检查则询问是哪些。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:744
 msgid ""
@@ -1881,8 +1917,11 @@ msgid ""
 "them are left behind to look at: an assembly of the part and, in a sub-"
 "assembly named ``focus``, the faces themselves, drawn in red. The IDE's "
 "Topology tab shows it with the rest of the part faded and a callout on "
-"each of the largest (\\*\\*Show\\*\\*)."
+"each of the largest (**Show**)."
 msgstr ""
+"没有被任何东西覆盖的面会被计数，最大的一个会被指名，并且全部留下来供查看：一个该零件的装配体，以及在一个名为 ``focus`` "
+"的子装配体中，这些面本身，以红色绘制。IDE 的 Topology 标签页会在淡化零件其余部分的同时显示它，并为其中最大的几个各加上一个标注（**"
+" Show**）。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:746
 msgid ""
@@ -1891,6 +1930,8 @@ msgid ""
 "that part states no tolerance, which is ``manufacturability``'s finding, "
 "and this check does not apply to it."
 msgstr ""
+"不过只针对其中一部分面。完全没有标注任何公差的零件，每个面都没有公差，把它们全部显示出来也无法挑出什么：该零件没有给出公差，这是 "
+"``manufacturability`` 的发现，本检查不适用于它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:751
 msgid ""
@@ -1899,6 +1940,9 @@ msgid ""
 " a surface by its type (a wall); a part that states no general tolerance "
 "and whose file tolerances nothing (``manufacturability`` fails it)."
 msgstr ""
+"不是零件的任何对象；声明了 ``manufacturable: false`` 的零件；购买的零件（``vendor:`` 和 "
+"``sku:``）或没有说明其制造方式的零件；按类型划分的曲面（墙）；没有给出一般公差且其文件没有标注任何公差的零件（``manufacturability``"
+" 会使其失败）。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:756
 msgid ""
@@ -1907,6 +1951,8 @@ msgid ""
 "Tolerance them, or state a general tolerance for the ones that need "
 "nothing tighter."
 msgstr ""
+"``K of its N faces have no "
+"tolerance``：文件给某些面标注了公差而没有给这些面标注，并且没有一般公差来覆盖其余的面。给它们标注公差，或者为不需要更严格要求的面给出一般公差。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:757
 msgid ""
@@ -1915,6 +1961,9 @@ msgid ""
 "tolerances nothing, or nothing of the size counted. Said in words, with "
 "nothing drawn."
 msgstr ""
+"``none of its N faces has a tolerance ... that is all of "
+"it``：零件的一般公差被设置为不计入（``general: "
+"false``），并且其文件没有标注任何公差，或者没有标注任何该尺寸的公差。只用文字说明，不绘制任何东西。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:762
 msgid ""
@@ -1923,17 +1972,21 @@ msgid ""
 "``general: false``, which stops a general tolerance from covering the "
 "faces, for a part every face of which has to be toleranced on its own."
 msgstr ""
+"在零件上，位于 ``qual: topology: tolerance-surfaces:`` 之下：``minArea:`` "
+"（mm^2），小于它的面——圆角、倒角——不会被报告；以及 ``general: "
+"false``，它使一般公差不再覆盖这些面，适用于每个面都必须单独标注公差的零件。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:767
 msgid "``tolerance-edges``: Every edge of a part to be made is toleranced"
-msgstr ""
+msgstr "``tolerance-edges``：要制造的零件的每条边都标注了公差"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:769
-#, fuzzy
 msgid ""
 "**Applies to** parts that are to be made (``manufacturing:``). ``pc qual "
 "test -f tolerance-edges <object>`` runs it alone."
-msgstr "**适用于** 声明了 ``thermal:`` 小节的零件。``pc test -f thermal <object>`` 单独运行它。"
+msgstr ""
+"**适用于** 要被制造的零件（``manufacturing:``）。``pc qual test -f tolerance-edges "
+"<object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:771
 msgid ""
@@ -1943,6 +1996,8 @@ msgid ""
 "they meet being covered. A seam - the edge a round surface is cut along "
 "to be described - is not a feature of the part and is not counted."
 msgstr ""
+"与 ``tolerance-surfaces`` 相同的问题，针对每一条边：一条边由零件的一般公差覆盖，或者由其 STEP "
+"文件中引用了它的尺寸或公差覆盖，或者由它所在的相交处的两个面都被覆盖而覆盖。接缝——为了描述圆形曲面而沿其切开的边——不是零件的特征，不计入。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:773
 msgid ""
@@ -1950,10 +2005,12 @@ msgid ""
 "orange, in the same kind of assembly ``tolerance-surfaces`` leaves, and "
 "shown the same way."
 msgstr ""
+"没有被任何东西覆盖的边会作为沿着它们的管状体留下来，以橙色绘制，位于 ``tolerance-surfaces`` "
+"所留下的同类装配体中，并以同样的方式显示。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:778
 msgid "As for ``tolerance-surfaces``."
-msgstr ""
+msgstr "与 ``tolerance-surfaces`` 相同。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:783
 msgid ""
@@ -1962,6 +2019,9 @@ msgid ""
 "general tolerance covers every edge, and an edge between two toleranced "
 "faces is covered by them."
 msgstr ""
+"``K of its N edges have no tolerance``、``none of its N edges has a "
+"tolerance ... that is all of it``：与 ``tolerance-surfaces`` "
+"相同——一般公差覆盖每一条边，两个已标注公差的面之间的边由它们覆盖。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:788
 msgid ""
@@ -1969,30 +2029,32 @@ msgid ""
 "(mm), below which an edge is not reported, and ``general: false``, as for"
 " ``tolerance-surfaces``."
 msgstr ""
+"在零件上，位于 ``qual: topology: tolerance-edges:`` 之下：``minLength:`` "
+"（毫米），短于它的边不会被报告；以及 ``general: false``，与 ``tolerance-surfaces`` 相同。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:793
 msgid "Simulation"
-msgstr ""
+msgstr "Simulation"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:795
 msgid ""
 "The simulations an object declares under ``qual: sim:``, run and judged. "
 "``pc qual test --simulation`` runs this alone."
-msgstr ""
+msgstr "对象在 ``qual: sim:`` 之下声明的仿真，运行并评判。``pc qual test --simulation`` 单独运行这一项。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:800
 msgid "``sim``: Does what its simulations say"
 msgstr "``sim``：做到它的各个仿真所声明的事"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:802
-#, fuzzy
 msgid ""
 "**Applies to** parts, assemblies and scenes that declare simulations "
 "(``qual: sim:``). ``pc qual test -f sim <object>`` runs it alone."
-msgstr "**适用于** 声明了 ``simulate:`` 的零件、装配体和场景。``pc test -f sim <object>`` 单独运行它。"
+msgstr ""
+"**适用于** 声明了仿真（``qual: sim:``）的零件、装配体和场景。``pc qual test -f sim <object>`` "
+"单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:804
-#, fuzzy
 msgid ""
 "Whether the object does what its simulations say it does: each simulation"
 " declared under ``qual: sim:`` is run - the object placed in its scene "
@@ -2002,9 +2064,11 @@ msgid ""
 "plugin reported (``--json``). It is the most expensive question asked, "
 "and is asked last; the IDE plays each run in the Simulation tab."
 msgstr ""
-"对象是否做到它 ``simulate:`` 小节所说它会做的事：每一个仿真都会被运行 - 对象被放进它的场景并交给仿真插件 - 而它的 "
-"``validation:`` 条件必须在返回的结果上成立。这与 ``pc sim`` 做的是同样的运行，后者还会把插件报告的全部内容打印出来（ "
-"``--json`` ）。它是 ``pc test`` 提出的代价最高的问题，因此被放在最后提问。"
+"对象是否做到它的仿真所说它会做的事：在 ``qual: sim:`` 之下声明的每一个仿真都会被运行——对象被放进它的场景并交给其 "
+"``path:`` 所指名的仿真插件——而它的 ``validation:`` 条件必须在返回的结果上成立。``pc qual test "
+"--simulation`` "
+"单独运行这些，并且还会打印插件报告的全部内容（``--json``）。它是所提出的代价最高的问题，因此被放在最后提问；IDE 会在 "
+"Simulation 标签页中回放每一次运行。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:809
 msgid ""
@@ -2013,15 +2077,15 @@ msgid ""
 msgstr "除零件、装配体或场景以外的任何东西，以及没有声明任何仿真的对象。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:814
-#, fuzzy
 msgid ""
 "``... ran, and its 'validation' does not hold``: the object did not "
 "behave as claimed. Run ``pc qual test --simulation --json`` to see "
 "``before`` and ``after``, then change the design, or the condition if the"
 " condition is what is wrong."
 msgstr ""
-"``... ran, and its 'validation' does not hold``：对象的表现与所声明的不符。运行 ``pc sim "
-"--json`` 查看 ``before`` 和 ``after``，然后修改设计，或者，如果错的是条件，就修改条件。"
+"``... ran, and its 'validation' does not hold``：对象的表现与所声明的不符。运行 ``pc qual"
+" test --simulation --json`` 查看 ``before`` 和 "
+"``after``，然后修改设计，或者，如果错的是条件，就修改条件。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:815
 msgid ""
@@ -2045,34 +2109,32 @@ msgid ""
 msgstr "当仿真器在容器中运行而本机没有容器运行时时，它会被跳过并给出警告。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:823
-#, fuzzy
 msgid ""
 "``qual: sim: <name>:`` - ``path:`` (the plugin), ``scene:``, ``offset:``,"
 " ``validation:``, ``params:``, and ``feature:``, the feature of the "
 "requirements it demonstrates."
 msgstr ""
-"``simulate: <name>:`` - ``simulation:`` "
-"（插件）、``scene:``、``validation:``，以及 ``feature:`` ，即它所证明的需求中的那个特性。"
+"``qual: sim: <name>:`` —— ``path:`` "
+"（插件）、``scene:``、``offset:``、``validation:``、``params:``，以及 "
+"``feature:``，即它所证明的需求中的那个特性。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:828
 msgid "Other"
-msgstr ""
+msgstr "Other"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:830
 msgid "Checks of other tools' own, which plugins supply. None is built in."
-msgstr ""
+msgstr "其他工具自有的检查，由插件提供。没有任何一项是内置的。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:835
 msgid "Agent skills"
 msgstr "智能体技能"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:837
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:838
-#, fuzzy
 msgid ""
 "Runs ``pc qual test`` as the first thing it does, and then goes beyond "
 "it: it runs every simulation and every analysis scenario, renders the "
@@ -2083,14 +2145,13 @@ msgid ""
 "requirement is prose, which no check here can measure, and it is judged "
 "there and nowhere else."
 msgstr ""
-"它做的第一件事就是运行 ``pc "
-"test``，然后再走得更远：它运行每一个仿真和每一个分析场景，从每一个重要的角度渲染该对象并画出它的端口和接口，读取装配体的物料清单和装配说明，并给每一项需求下一个结论"
-" -- 满足、不满足，或者“无法判定” -- 并指明依据。需求中 ``features:`` "
-"那一半是散文，这里的任何检查都无法测量它，它只在那里被判定，别处都不判。"
+"它做的第一件事就是运行 ``pc qual "
+"test``，然后再走得更远：它运行每一个仿真和每一个分析场景，从每一个重要的角度渲染该对象并画出它的端口和接口，读取装配体的物料清单和装配说明，并给每一项需求下一个结论——满足、不满足，或者“无法判定”——并指明依据。需求中"
+" ``features:`` 那一半是散文，这里的任何检查都无法测量它，它只在那里被判定，别处都不判。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:846
 msgid "``/pc:cae-fea-from-sim``"
-msgstr ""
+msgstr "``/pc:cae-fea-from-sim``"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:847
 msgid ""

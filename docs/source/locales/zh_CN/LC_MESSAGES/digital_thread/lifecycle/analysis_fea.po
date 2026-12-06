@@ -143,15 +143,14 @@ msgid "On the command line"
 msgstr "在命令行中"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:94
-#, fuzzy
 msgid ""
 "What comes back is the model -- ``bracket.fea.loaded.glb``, in whichever "
 "format the implementation chose -- and the **findings**, which ``pc qual "
 "test`` reports as its ``fea`` check: a part any of whose scenarios found "
 "something fails."
 msgstr ""
-"返回的是模型 -- ``bracket.fea.loaded.glb`` ，格式由实现方选择 -- 以及 **各项发现**，而 ``pc "
-"test`` 会把它们作为它的 ``fea`` 检查项报告出来：任何一个场景有所发现的零件都会失败。"
+"返回的是模型 -- ``bracket.fea.loaded.glb`` ，格式由实现方选择 -- 以及 **各项发现** ，而 ``pc "
+"qual test`` 会把它们作为它的 ``fea`` 检查项报告出来：任何一个场景有所发现的零件都会失败。"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:99
 msgid "Who runs it"
@@ -201,7 +200,7 @@ msgstr "智能体技能"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:122
 msgid "``/pc:cae-fea-from-sim``"
-msgstr ""
+msgstr "``/pc:cae-fea-from-sim``"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:123
 msgid ""
@@ -216,9 +215,8 @@ msgstr ""
 "场景：它读取作用在该零件被焊接进去的那个刚体上的力和力矩，算出其中哪些加在该零件上以及加在哪里，并添加一个以该仿真及其读数命名的场景。它是唯一一项会产出载荷工况的技能，而且它是从测量结果而不是从一段描述产出它的。"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:130
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:131
 msgid ""
@@ -227,12 +225,10 @@ msgid ""
 msgstr "在给每一项需求下结论的过程中运行每一个场景，并把指名了某个 ``feature:`` 的场景作为该特性的证据来报告。"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:134
-#, fuzzy
 msgid "``/pc:cae-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:cae-add``"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:135
-#, fuzzy
 msgid ""
 "Writes an ``fea:`` scenario from the conditions you state, and asks for "
 "each one you do not: how a part is really held and loaded is an "
@@ -240,8 +236,8 @@ msgid ""
 "plausible-looking number that is wrong. It never invents a support or a "
 "load from a description of what the part is for."
 msgstr ""
-"有意不设任何根据散文写出 ``fea:`` "
-"小节的技能。一个零件实际是如何被固定和被加载的，是一项工程判断，而对它看似合理的猜测只会产出一个看似合理却是错的数字。"
+"根据你所陈述的条件写出 ``fea:`` "
+"场景，并对你没有给出的每一个条件提出询问：零件实际是如何被固定和被加载的，是一项工程判断，而对它看似合理的猜测只会产出一个看似合理却是错的数字。它绝不会根据对零件用途的描述，凭空编造一个支承或一个载荷。"
 
 #~ msgid "``/pc:sim-assembly-fea``"
 #~ msgstr "``/pc:sim-assembly-fea``"

@@ -68,7 +68,6 @@ msgid "What PartCAD works with"
 msgstr "С чем работает PartCAD"
 
 #: ../../source/intro.rst:23
-#, fuzzy
 msgid ""
 "**Parts** written as code (`CadQuery "
 "<https://github.com/CadQuery/cadquery>`_, `build123d "
@@ -85,44 +84,43 @@ msgstr ""
 "<https://github.com/gumyr/build123d>`_, `OpenSCAD "
 "<https://openscad.org/>`_, `Chili3D "
 "<https://github.com/xiangechen/chili3d>`_, `SDF "
-"<https://github.com/fogleman/sdf>`_) или прочитанные из файла (STEP, "
-"BREP, STL, 3MF, OBJ, glTF, печатные платы KiCad, документы FreeCAD), плюс"
-" любой формат, который добавляет пакет плагина."
+"<https://github.com/fogleman/sdf>`_) или читаемые из файла (STEP, BREP, "
+"IGES, STL, 3MF, OBJ, glTF, файлы FreeCAD, Autodesk Fusion, SolidWorks, "
+"Autodesk Inventor, CATIA V5, ACIS и Creo View, сцены OpenUSD, печатные "
+"платы KiCad), а также любой формат, который добавляет пакет плагина."
 
 #: ../../source/intro.rst:28
-#, fuzzy
 msgid ""
 "**Assemblies and scenes** in Assembly YAML, URDF, or a STEP, Autodesk "
 "Fusion or Creo View file, with interfaces and mating as objects of their "
 "own rather than coordinates written out by hand."
 msgstr ""
-"**Сборки и сцены** в Assembly YAML, URDF или файле STEP, с интерфейсами и"
-" сопряжениями как отдельными объектами, а не координатами, выписанными "
-"вручную."
+"**Сборки и сцены** в Assembly YAML, URDF или в файле STEP, Autodesk "
+"Fusion или Creo View, с интерфейсами и сопряжением как отдельными "
+"объектами, а не координатами, выписанными вручную."
 
 #: ../../source/intro.rst:30
-#, fuzzy
 msgid ""
 "**Outputs**: STEP, BREP, IGES, STL, 3MF, OBJ, glTF and URDF, Gazebo and "
 "MuJoCo worlds, 2D projections, dimensioned drawings, Markdown "
 "documentation, and PDF or HTML instruction books."
 msgstr ""
-"**Выходные данные**: перечисленные выше форматы CAD, миры Gazebo и "
-"MuJoCo, 2D-проекции, чертежи с размерами, документация в Markdown и книги"
-" инструкций в PDF или HTML."
+"**Выходные данные**: STEP, BREP, IGES, STL, 3MF, OBJ, glTF и URDF, миры "
+"Gazebo и MuJoCo, 2D-проекции, чертежи с размерами, документация в "
+"Markdown и книги инструкций в PDF или HTML."
 
 #: ../../source/intro.rst:32
-#, fuzzy
 msgid ""
 "**Engineering**: finite element, modal, thermal and fluid analysis (``pc "
 "cae``), simulation in MuJoCo or Gazebo (``pc qual test --simulation``), "
 "2.5D toolpaths (``pc cam``), and materials and manufacturing methods that"
 " carry through into the bill of materials."
 msgstr ""
-"**Инженерия**: расчёт методом конечных элементов, модальный, тепловой и "
-"гидродинамический расчёты (``pc cae``), симуляция в MuJoCo или Gazebo "
-"(``pc sim``), траектории 2.5D (``pc cam``), а также материалы и способы "
-"изготовления, которые переносятся в спецификацию материалов."
+"**Инженерия**: конечно-элементный, модальный, тепловой и "
+"гидродинамический анализ (``pc cae``), симуляция в MuJoCo или Gazebo "
+"(``pc qual test --simulation``), 2.5D-траектории (``pc cam``), а также "
+"материалы и методы изготовления, которые переходят в спецификацию "
+"материалов."
 
 #: ../../source/intro.rst:35
 msgid ""

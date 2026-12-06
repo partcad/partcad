@@ -77,18 +77,17 @@ msgstr "智能体技能"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:44
 msgid "``/pc:mfg-buy``"
-msgstr ""
+msgstr "``/pc:mfg-buy``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:45
 msgid ""
 "Lists what has to be procured, asks every supplier that can provide it, "
 "and lays the quotes side by side."
-msgstr ""
+msgstr "列出必须采购的东西，向每个能提供的供应商询价，并把报价并排列出。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:48
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:49
 msgid ""

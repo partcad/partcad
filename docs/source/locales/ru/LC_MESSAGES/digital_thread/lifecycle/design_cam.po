@@ -22,7 +22,7 @@ msgstr ""
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:5
 msgid "CAM"
-msgstr ""
+msgstr "CAM"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:7
 msgid ""
@@ -33,6 +33,13 @@ msgid ""
 "method:`` ``additive``, ``subtractive`` or ``forming`` (see "
 ":doc:`/config_making`) -- and disabled, saying why, for anything else."
 msgstr ""
+"**CAM** -- это то, что делает из детали её станок: печать, которую "
+"укладывает филаментный принтер по своему маршруту, то, что фрезер, лазер "
+"или сверло оставляют от заготовки, деталь, которую форма возвращает из "
+"своей полости. Он есть для детали, которая говорит, что изготавливается "
+"так, -- ``manufacturing: method:`` ``additive``, ``subtractive`` или "
+"``forming`` (см. :doc:`/config_making`), -- и отключён, с указанием "
+"причины, для всего остального."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:14
 msgid ""
@@ -40,10 +47,13 @@ msgid ""
 "machine, with every setting that machine takes beside it, to change, to "
 "look at the result of, and to save."
 msgstr ""
+"Вкладка 3D рисует деталь как она есть; эта вкладка рисует её такой, какой"
+" она сходит со станка, с каждой настройкой, которую принимает этот "
+"станок, рядом, чтобы менять, смотреть результат и сохранять."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:19
 msgid "In the UI"
-msgstr ""
+msgstr "В интерфейсе"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:21
 msgid ""
@@ -54,6 +64,12 @@ msgid ""
 "opens once it is cut -- the walls, the skins and the infill, as sparse or"
 " as full as the settings make it."
 msgstr ""
+"Середина -- это 3D-вид изделия, а не детали, нарисованный с более тонким "
+"уровнем детализации (см. :ref:`Extra details <dt-design-3d-extra>`). "
+"Печать рисуется как валики, из которых она сделана, и только с теми "
+"гранями, которые что-либо видно: её оболочка, пока она цела, и то, что "
+"открывает сечение, когда она разрезана, -- стенки, оболочки и заполнение,"
+" настолько разреженное или полное, насколько его делают настройки."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:27
 msgid ""
@@ -63,14 +79,19 @@ msgid ""
 " the product, finely. The sections are the Design group's, as they are on"
 " every other tab of it: a part cut on the 3D tab is cut here too."
 msgstr ""
+"Справа та же **панель вида**, что и на вкладке 3D -- гизмо, виды вдоль "
+"осей, точка обзора, сечения, Animate, Auto-fit и Opacity, -- но без "
+"**Extra details**, поскольку то, что рисует эта вкладка, всегда изделие, "
+"и тонко. Сечения -- те, что в группе Design, как и на каждой другой её "
+"вкладке: деталь, разрезанная на вкладке 3D, разрезана и здесь."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:33
 msgid "Down the left is **how it is made**:"
-msgstr ""
+msgstr "Слева -- **как она делается**:"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:35
 msgid "what the part is, in its own words (its ``desc:``);"
-msgstr ""
+msgstr "что такое деталь, её собственными словами (её ``desc:``);"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:36
 msgid ""
@@ -78,12 +99,17 @@ msgid ""
 "after its design, cut on a router from its stock along a drawing, molded "
 "in a mold from its cavity;"
 msgstr ""
+"как она делается, чем и из чего: печатается на филаментном принтере по "
+"своему проекту, режется на фрезере из своей заготовки по чертежу, "
+"отливается в форме из своей полости;"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:39
 msgid ""
 "where its geometry is kept: in the file ``pc cam --materialize`` wrote, "
 "or made on demand;"
 msgstr ""
+"где хранится её геометрия: в файле, который записал ``pc cam "
+"--materialize``, или делается по требованию;"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:41
 msgid ""
@@ -96,6 +122,14 @@ msgid ""
 "stepover and operation; a mold its shrinkage. Pointing at a setting says "
 "what it is."
 msgstr ""
+"поле на каждую **настройку** её станка, каждое в единицах, в которых её "
+"читает PartCAD (``0.2``, ``0.2 mm``, ``20%``), пустое, где деталь ничего "
+"не указывает, и с показанным в нём тем, что берётся тогда. Какие "
+"настройки принимает станок, определяет его схема, поэтому принтер "
+"предлагает свою ось, сопло, филамент, высоту слоя, ширину линии, стенки, "
+"верхние и нижние слои, заполнение, шаблон заполнения и подачу; фрезер -- "
+"свою фрезу, глубины, подачи, скорость, шаг и операцию; форма -- свою "
+"усадку. Если навести на настройку, будет сказано, что это."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:48
 msgid ""
@@ -103,6 +137,9 @@ msgid ""
 "layers, how much of its design a print deposits, how much filament that "
 "takes."
 msgstr ""
+"**Save** и **Revert**, а под ними то, к чему приходит изделие: его слои, "
+"какая часть его проекта наплавляется печатью, сколько на это уходит "
+"филамента."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:51
 msgid ""
@@ -113,6 +150,13 @@ msgid ""
 "notification say so; a setting the machine does not take is said, in the "
 "words ``pc qual test`` uses, in place of a picture."
 msgstr ""
+"Изменённая настройка -- настройка, которую **пробуют**: когда поля "
+"устоялись, PartCAD заново делает деталь с ней -- ничего не записывается "
+"-- и вид показывает, что из этого получается. Так сделать заполнение "
+"более редким и разрезать деталь значит увидеть, как меняется "
+"внутренность. Пока это делается, курсор и уведомление об этом говорят; "
+"настройка, которую станок не принимает, называется словами, которые "
+"использует ``pc qual test``, вместо картинки."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:58
 msgid ""
@@ -127,20 +171,33 @@ msgid ""
 "the fields cannot be changed. **Revert** puts every field back to what "
 "the part states."
 msgstr ""
+"**Save** записывает то, что пробуется, в раздел ``manufacturing:`` детали"
+" в её ``partcad.yaml`` -- под собственным подразделом станка, ``fff:`` "
+"или ``mold:`` или ``cnc:``, -- сохраняя остальную часть файла как была "
+"написана, включая комментарии. Очищенное поле убирает эту настройку. Если"
+" геометрия детали материализована -- её файл на месте, -- Save записывает"
+" и его заново, с тем, что сохранено, чтобы объявление и файл не могли "
+"разойтись; где его нельзя сделать заново, ничего не сохраняется, а строка"
+" под кнопками говорит почему. Пока идёт Save, поля менять нельзя. "
+"**Revert** возвращает каждое поле к тому, что указывает деталь."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:68
 msgid ""
 "The CAM tab: how a print is made and its settings, the print cut through "
 "to show its infill, and the view panel"
 msgstr ""
+"Вкладка CAM: как делается печать и её настройки, печать, разрезанная, "
+"чтобы показать заполнение, и панель вида"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:74
 msgid "On the command line"
-msgstr ""
+msgstr "В командной строке"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:83
 msgid ""
 "Save is what editing the ``manufacturing:`` section by hand does, "
 "followed by ``pc cam --materialize`` where the part was materialized."
 msgstr ""
+"Save -- это то, что делает ручная правка раздела ``manufacturing:``, а "
+"затем ``pc cam --materialize``, где деталь была материализована."
 

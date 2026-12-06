@@ -86,18 +86,19 @@ msgstr "Skills de agente"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:44
 msgid "``/pc:mfg-buy``"
-msgstr ""
+msgstr "``/pc:mfg-buy``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:45
 msgid ""
 "Lists what has to be procured, asks every supplier that can provide it, "
 "and lays the quotes side by side."
 msgstr ""
+"Lista lo que hay que adquirir, pregunta a cada proveedor que puede "
+"suministrarlo, y presenta los presupuestos uno junto a otro."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:48
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:49
 msgid ""

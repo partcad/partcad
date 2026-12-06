@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:5
 msgid "CAM"
-msgstr ""
+msgstr "CAM"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:7
 msgid ""
@@ -32,6 +32,13 @@ msgid ""
 "method:`` ``additive``, ``subtractive`` or ``forming`` (see "
 ":doc:`/config_making`) -- and disabled, saying why, for anything else."
 msgstr ""
+"**CAM** ist das, was die Maschine eines Teils daraus macht: der Druck, "
+"den ein Filamentdrucker entlang seiner Route legt, was eine Fräse, ein "
+"Laser oder ein Bohrer vom Rohling übrig lässt, das Teil, das eine Form "
+"aus ihrer Kavität zurückgibt. Es ist da für ein Teil, das sagt, dass es "
+"so hergestellt wird -- ``manufacturing: method:`` ``additive``, "
+"``subtractive`` oder ``forming`` (siehe :doc:`/config_making`) --, und "
+"für alles andere deaktiviert, mit Angabe des Grundes."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:14
 msgid ""
@@ -39,10 +46,13 @@ msgid ""
 "machine, with every setting that machine takes beside it, to change, to "
 "look at the result of, and to save."
 msgstr ""
+"Der Tab 3D zeichnet ein Teil, wie es ist; dieser Tab zeichnet es, wie es "
+"von der Maschine kommt, mit jeder Einstellung, die diese Maschine nimmt, "
+"daneben, zum Ändern, zum Ansehen des Ergebnisses und zum Speichern."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:19
 msgid "In the UI"
-msgstr ""
+msgstr "In der Benutzeroberfläche"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:21
 msgid ""
@@ -53,6 +63,13 @@ msgid ""
 "opens once it is cut -- the walls, the skins and the infill, as sparse or"
 " as full as the settings make it."
 msgstr ""
+"In der Mitte ist die 3D-Ansicht, des Produkts statt des Teils, gezeichnet"
+" mit dem feineren Detailgrad (siehe :ref:`Extra details <dt-design-3d-"
+"extra>`). Ein Druck wird als die Raupen gezeichnet, aus denen er besteht,"
+" und nur mit den Flächen, die etwas sehen kann: seine Haut, solange er "
+"ganz ist, und was ein Schnitt öffnet, sobald er geschnitten ist -- die "
+"Wände, die Häute und die Füllung, so dünn oder so voll, wie die "
+"Einstellungen sie machen."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:27
 msgid ""
@@ -62,14 +79,20 @@ msgid ""
 " the product, finely. The sections are the Design group's, as they are on"
 " every other tab of it: a part cut on the 3D tab is cut here too."
 msgstr ""
+"An der rechten Seite ist dasselbe **View-Panel** wie auf dem Tab 3D -- "
+"das Gizmo, die Achsenansichten, der Blickpunkt, die Schnitte, Animate, "
+"Auto-fit und Opacity -- ohne **Extra details**, da das, was dieser Tab "
+"zeichnet, immer das Produkt ist, fein. Die Schnitte gehören der Gruppe "
+"Design, wie auf jedem anderen ihrer Tabs: Ein Teil, das auf dem Tab 3D "
+"geschnitten ist, ist auch hier geschnitten."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:33
 msgid "Down the left is **how it is made**:"
-msgstr ""
+msgstr "An der linken Seite steht, **wie es hergestellt wird**:"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:35
 msgid "what the part is, in its own words (its ``desc:``);"
-msgstr ""
+msgstr "was das Teil ist, in seinen eigenen Worten (sein ``desc:``);"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:36
 msgid ""
@@ -77,12 +100,18 @@ msgid ""
 "after its design, cut on a router from its stock along a drawing, molded "
 "in a mold from its cavity;"
 msgstr ""
+"wie es hergestellt wird, womit und woraus: gedruckt auf einem "
+"Filamentdrucker nach seinem Design, geschnitten auf einer Fräse aus "
+"seinem Rohling entlang einer Zeichnung, geformt in einer Form aus seiner "
+"Kavität;"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:39
 msgid ""
 "where its geometry is kept: in the file ``pc cam --materialize`` wrote, "
 "or made on demand;"
 msgstr ""
+"wo seine Geometrie aufbewahrt wird: in der Datei, die ``pc cam "
+"--materialize`` geschrieben hat, oder bei Bedarf erzeugt;"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:41
 msgid ""
@@ -95,6 +124,15 @@ msgid ""
 "stepover and operation; a mold its shrinkage. Pointing at a setting says "
 "what it is."
 msgstr ""
+"ein Feld pro **Einstellung** seiner Maschine, jedes in den Einheiten, in "
+"denen PartCAD sie liest (``0.2``, ``0.2 mm``, ``20%``), leer, wo das Teil"
+" nichts angibt, und mit dem darin angezeigten, was dann genommen wird. "
+"Welche Einstellungen eine Maschine nimmt, sagt ihr Schema, sodass ein "
+"Drucker seine Achse, Düse, sein Filament, seine Schichthöhe, "
+"Linienbreite, Wände, oberen und unteren Schichten, Füllung, sein "
+"Füllmuster und seinen Vorschub anbietet; eine Fräse ihr Werkzeug, Tiefen,"
+" Vorschübe, ihre Drehzahl, Überlappung und Operation; eine Form ihre "
+"Schwindung. Auf eine Einstellung zu zeigen, sagt, was sie ist."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:48
 msgid ""
@@ -102,6 +140,9 @@ msgid ""
 "layers, how much of its design a print deposits, how much filament that "
 "takes."
 msgstr ""
+"**Save** und **Revert**, und darunter, worauf das Produkt hinausläuft: "
+"seine Schichten, wie viel seines Designs ein Druck aufträgt, wie viel "
+"Filament das braucht."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:51
 msgid ""
@@ -112,6 +153,14 @@ msgid ""
 "notification say so; a setting the machine does not take is said, in the "
 "words ``pc qual test`` uses, in place of a picture."
 msgstr ""
+"Eine geänderte Einstellung ist eine Einstellung, die **ausprobiert** "
+"wird: Sobald sich die Felder beruhigt haben, macht PartCAD das Teil damit"
+" erneut -- nichts wird geschrieben --, und die Ansicht zeigt, was das "
+"ergibt. Die Füllung dünner zu machen und das Teil durchzuschneiden, zeigt"
+" also, wie sich das Innere ändert. Während es erzeugt wird, sagen der "
+"Cursor und eine Benachrichtigung das; eine Einstellung, die die Maschine "
+"nicht nimmt, wird mit den Worten gesagt, die ``pc qual test`` verwendet, "
+"anstelle eines Bildes."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:58
 msgid ""
@@ -126,20 +175,37 @@ msgid ""
 "the fields cannot be changed. **Revert** puts every field back to what "
 "the part states."
 msgstr ""
+"**Save** schreibt, was ausprobiert wird, in den "
+"``manufacturing:``-Abschnitt des Teils in seiner ``partcad.yaml`` -- "
+"unter dem eigenen Unterabschnitt der Maschine, ``fff:`` oder ``mold:`` "
+"oder ``cnc:`` --, wobei der Rest der Datei so bleibt, wie er geschrieben "
+"wurde, Kommentare eingeschlossen. Ein geleertes Feld nimmt diese "
+"Einstellung heraus. Wenn die Geometrie des Teils materialisiert wurde -- "
+"seine Datei ist da --, schreibt Save sie ebenfalls neu, mit dem, was "
+"gespeichert wurde, damit Deklaration und Datei nicht auseinanderlaufen "
+"können; wo sie nicht neu erzeugt werden kann, wird nichts gespeichert, "
+"und die Zeile unter den Buttons sagt warum. Während Save läuft, können "
+"die Felder nicht geändert werden. **Revert** setzt jedes Feld auf das "
+"zurück, was das Teil angibt."
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:68
 msgid ""
 "The CAM tab: how a print is made and its settings, the print cut through "
 "to show its infill, and the view panel"
 msgstr ""
+"Der Tab CAM: wie ein Druck hergestellt wird und seine Einstellungen, der "
+"durchgeschnittene Druck, der seine Füllung zeigt, und das View-Panel"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:74
 msgid "On the command line"
-msgstr ""
+msgstr "Auf der Befehlszeile"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:83
 msgid ""
 "Save is what editing the ``manufacturing:`` section by hand does, "
 "followed by ``pc cam --materialize`` where the part was materialized."
 msgstr ""
+"Save ist das, was das Bearbeiten des ``manufacturing:``-Abschnitts von "
+"Hand tut, gefolgt von ``pc cam --materialize``, wo das Teil "
+"materialisiert wurde."
 

@@ -156,34 +156,33 @@ msgid ""
 "seconds -- for how long an object has to have taken to build for the tier"
 " to keep it:"
 msgstr ""
+"每一层还接受 ``...MaxEntrySize`` 和 ``...MinEntrySize`` ，用来设定它所接受的对象尺寸窗口，以及 "
+"``...MinBuildTime`` ——以秒为单位——表示一个对象至少要构建多久，该层才会保留它："
 
 #: ../../source/maintenance/caching.rst:73
 msgid "Setting"
-msgstr ""
+msgstr "设置项"
 
 #: ../../source/maintenance/caching.rst:75
-#, fuzzy
 msgid "``cacheFilesMinBuildTime``"
-msgstr "``cacheFiles``"
+msgstr "``cacheFilesMinBuildTime``"
 
 #: ../../source/maintenance/caching.rst:75
 msgid "0.01"
-msgstr ""
+msgstr "0.01"
 
 #: ../../source/maintenance/caching.rst:76
-#, fuzzy
 msgid "``cacheRemoteMinBuildTime``"
-msgstr "``cacheRemote``"
+msgstr "``cacheRemoteMinBuildTime``"
 
 #: ../../source/maintenance/caching.rst:76
 #: ../../source/maintenance/caching.rst:77
 msgid "0.05"
-msgstr ""
+msgstr "0.05"
 
 #: ../../source/maintenance/caching.rst:77
-#, fuzzy
 msgid "``cacheS3MinBuildTime``"
-msgstr "``cacheFiles``"
+msgstr "``cacheS3MinBuildTime``"
 
 #: ../../source/maintenance/caching.rst:80
 msgid ""
@@ -199,19 +198,22 @@ msgid ""
 "tiers at all; what is derived from it -- a render, an export, a test "
 "result -- is cached as usual."
 msgstr ""
+"读回一个条目本身也要花时间——读取文件是一两毫秒，memcached 或 S3 "
+"的一次往返则是几十毫秒——所以构建得比这更快的对象会改为保存在进程的内存中，而共享层则不会收入那些取回来也没有好处的条目。设为零则保留一切，与这些设置出现之前一样。内存也容纳不下的对象（大于"
+" ``cacheMemoryMaxEntrySize``，或者 ``cacheMem`` "
+"已关闭）会被每一个其尺寸窗口接受它的层保留，无论它构建得多快。``basic`` "
+"草图或零件的构建只需不到一毫秒，根本不会在这些层中查找或写入；由它派生出来的东西——渲染图、导出文件、测试结果——则照常缓存。"
 
 #: ../../source/maintenance/caching.rst:91
-#, fuzzy
 msgid ""
 "The memcached tier takes ``cacheRemoteNamespace`` and "
 "``cacheRemoteExpiration``. ``cacheS3`` additionally accepts "
 "``cacheS3Prefix`` and ``cacheS3EndpointUrl``, the latter for an "
 "S3-compatible store that is not AWS."
 msgstr ""
-"每一层还接受 ``...MaxEntrySize`` 和 ``...MinEntrySize`` "
-"，用来设定它所接受的对象尺寸窗口；memcached 层另外接受 ``cacheRemoteNamespace`` 和 "
-"``cacheRemoteExpiration`` 。 ``cacheS3`` 还额外接受 ``cacheS3Prefix`` 和 "
-"``cacheS3EndpointUrl`` ，后者用于非 AWS 的 S3 兼容存储。"
+"memcached 层接受 ``cacheRemoteNamespace`` 和 "
+"``cacheRemoteExpiration``。``cacheS3`` 还额外接受 ``cacheS3Prefix`` 和 "
+"``cacheS3EndpointUrl``，后者用于非 AWS 的 S3 兼容存储。"
 
 #: ../../source/maintenance/caching.rst:96
 msgid ""
@@ -270,9 +272,11 @@ msgid ""
 " built-in zstd and the ``backports.zstd`` earlier Pythons use) share "
 "those entries too."
 msgstr ""
+"凡是条目以几何形状而不是以声明作键的地方——IDE 绘制所用的曲面细分，以及由某个形状算出的测量值和剖视图——键都是该形状 BREP "
+"本身的摘要，加上其各个面上所声明的颜色和材料的摘要，而绝不是它传输时所用的压缩字节的摘要，因此压缩器不同的机器（Python 3.14 内置的 "
+"zstd 与更早的 Python 所使用的 ``backports.zstd``）也共享这些条目。"
 
 #: ../../source/maintenance/caching.rst:129
-#, fuzzy
 msgid ""
 "An object made out of others is keyed on theirs as well: an ``extrude`` "
 "or ``sweep`` on its sketch, a ``boolean`` part on its two parts, a "
@@ -281,16 +285,16 @@ msgid ""
 "object with ``cache: false`` makes everything built out of it uncached "
 "too."
 msgstr ""
-"由其他对象构成的对象，也会把那些对象的键一并算进去： ``extrude`` 或 ``sweep`` 算上它的草图， ``compound`` "
-"零件算上它的装配体， ``assy`` 装配体算上它所链接的一切。编辑一个零件会重新构建每一个用到它的装配体；而带有 ``cache: "
-"false`` 的对象，也会让一切由它构建出来的东西都不被缓存。"
+"由其他对象构成的对象，也会把那些对象的键一并算进去：``extrude`` 或 ``sweep`` 算上它的草图，``boolean`` "
+"零件算上它的两个零件，``compound`` 零件算上它的装配体，``assy`` "
+"装配体算上它所链接的一切。编辑一个零件会重新构建每一个用到它的装配体；而带有 ``cache: false`` "
+"的对象，也会让一切由它构建出来的东西都不被缓存。"
 
 #: ../../source/maintenance/caching.rst:136
 msgid "Exports, renders, analyses, routes and simulations"
 msgstr "导出、渲染、分析、刀路与仿真"
 
 #: ../../source/maintenance/caching.rst:138
-#, fuzzy
 msgid ""
 "What ``pc export``, ``pc render``, ``pc cae``, ``pc cam`` and ``pc qual "
 "test --simulation`` produce is cached in the same tiers: the result (the "
@@ -303,10 +307,11 @@ msgid ""
 "``cam`` and ``sim`` checks of ``pc qual test``, the IDE's analysis tabs, "
 "and ``pc convert`` go through the same cache."
 msgstr ""
-"``pc export``、``pc render``、``pc cae``、``pc cam`` 和 ``pc sim`` "
-"的产物缓存在同样的层级中：结果（警告、发现、刀路实现统计的数据或仿真器报告的内容）连同本次运行写出的文件 -- "
-"导出的文件或图片、分析模型、刀路程序，或者仿真的整个运行目录，包括场景、其网格以及插件留下的一切。再次提出同一个问题时，会把文件放回本次调用要求的位置，而不运行任何东西。``pc"
-" test`` 的分析、``cam`` 和 ``sim`` 检查、IDE 的分析标签页以及 ``pc convert`` 都经过同一个缓存。"
+"``pc export``、``pc render``、``pc cae``、``pc cam`` 和 ``pc qual test "
+"--simulation`` "
+"的产物缓存在同样的层级中：结果（警告、发现、路径实现统计的数据或仿真器报告的内容）连同本次运行写出的文件——导出的文件或图片、分析模型、路径程序，或者仿真的整个运行目录，包括场景、其网格以及插件留在那里的一切。再次提出同一个问题时，会把文件放回本次运行要求的位置，而不运行任何东西。``pc"
+" qual test`` 的分析、``cam`` 和 ``sim`` 检查、IDE 的分析标签页以及 ``pc convert`` "
+"都经过同一个缓存。"
 
 #: ../../source/maintenance/caching.rst:148
 msgid ""
@@ -363,7 +368,6 @@ msgstr ""
 "所以再显示一次某个对象、或者再打印一次同一本说明书，都不会启动任何沙箱。三角化结果是按形状逐个保存的，缓存键取决于那个形状的精确几何以及它被绘制得多细，所以在某个零件被编辑过之后再显示该装配体，只会把那个零件（别的都不会）送去重新三角化。"
 
 #: ../../source/maintenance/caching.rst:177
-#, fuzzy
 msgid ""
 "The question is the object's own cache key plus everything the run adds "
 "to it: the boundary conditions and where they landed, a route's job and "
@@ -383,12 +387,13 @@ msgid ""
 "are in :ref:`sim-caching`."
 msgstr ""
 "那个问题由该对象自身的缓存键，再加上这次运行往上追加的一切构成：各项边界条件以及它们落在了哪里、一条加工路径的作业和它所在的那台机床、那个实现以及它所解析到的每一个选项、它所运行的那个沙箱、它脚本的内容，以及它所来自那个包的每一个"
-" Python 模块 -- 插件各个脚本所共用的那个辅助模块和那些脚本本身一样都算 -- "
-"再加上该包从仓库抓取时所处的那个提交，以及它的脚本和运行它的那个包装器所报告的版本（也就是各自写明的 ``CACHE_VERSION`` "
-"）。改变其中任何一项都会让它重新运行一次，所以一个只改了某个辅助模块的插件发布版也会被察觉到。一次运行往包里写了什么、写了一个模型还是一张图片，都不属于那个问题；该包在磁盘上的位置、以及它的文件上次被改动的时间，也都不属于。仿真的"
+" Python "
+"模块——插件各个脚本所共用的那个辅助模块和那些脚本本身一样都算——再加上该包从仓库获取时所处的那个提交，以及它的脚本和运行它的那个包装器所报告的版本（也就是各自写明的"
+" "
+"``CACHE_VERSION``）。改变其中任何一项都会让它重新运行一次，所以一个只改了某个辅助模块的插件发布版也会被察觉到。一次运行往包里写了什么、写了一个模型还是一张图片，都不属于那个问题；该包在磁盘上的位置、以及它的文件上次被改动的时间，也都不属于。仿真的"
 " ``validation:`` "
 "不属于那个问题：它在每一次运行时都会重新求值，所以修改它只会对缓存的运行重新作出判定，而不会重跑。仿真的那个问题由什么构成，以及 ``pc "
-"test`` 对它的结论是如何保存的，都在 :ref:`sim-caching` 中。"
+"qual test`` 对它的结论是如何保存的，都在 :ref:`sim-caching` 中。"
 
 #: ../../source/maintenance/caching.rst:192
 msgid ""
@@ -405,7 +410,6 @@ msgstr ""
 "的模型不会保存在 ``cacheFiles`` 中 -- 但最小大小不适用，因为求解器的任何答案都不会小到不值得保留。"
 
 #: ../../source/maintenance/caching.rst:199
-#, fuzzy
 msgid ""
 "``pc qual test`` also remembers each check's verdict on each object, and "
 "a failure it remembers keeps what the check said about it, as does a pass"
@@ -414,9 +418,10 @@ msgid ""
 " earlier run. ``pc --cache-bypass qual test`` works every verdict out "
 "again."
 msgstr ""
-"``pc test`` "
-"还会记住每一项检查对每一个对象的结论，而它所记住的失败会保留那项检查当时的说法：读回时，它会把原因重述一遍，并说明那是从早先某次运行记住的。``pc"
-" --cache-bypass test`` 会把每一个结论都重新算一遍。"
+"``pc qual test`` "
+"还会记住每一项检查对每一个对象的结论，而它所记住的失败会保留那项检查当时的说法，带有警告的通过（``defects`` "
+"的面和边）也一样：读回时，它会把原因或警告重述一遍，并说明那是从早先某次运行记住的。``pc --cache-bypass qual test``"
+" 会把每一个结论都重新算一遍。"
 
 #: ../../source/maintenance/caching.rst:205
 msgid ""
@@ -428,7 +433,6 @@ msgstr ""
 "``cacheBypass: True`` ）会为单次运行绕过所有层级：不从任何缓存读取，构建出来的东西也不写入任何缓存。"
 
 #: ../../source/maintenance/caching.rst:209
-#, fuzzy
 msgid ""
 "The daemon keeps packages loaded between commands. Before each command it"
 " compares the ``partcad.yaml`` of the packages the command is about, and "
@@ -440,5 +444,7 @@ msgid ""
 "the packages underneath them, at most once every 15 seconds."
 msgstr ""
 "守护进程会在多条命令之间保持包的加载状态。每条命令执行之前，它会按修改时间和大小，把该命令所涉及的包、以及这些包声明为依赖的每一个包的 "
-"``partcad.yaml`` 与它先前读到的内容做比较，并把发生了变化的包连同它下面的那些包一起重新加载。每个包最多每 15 秒比较一次。"
+"``partcad.yaml`` "
+"与它先前读到的内容做比较，并把发生了变化的包连同它下面的那些包一起重新加载。该命令所涉及的包在每条命令之前都会比较，所以你刚保存的编辑就是下一条命令所看到的内容；它们所依赖的包，以及在递归命令中它们下面的包，则最多每"
+" 15 秒比较一次。"
 

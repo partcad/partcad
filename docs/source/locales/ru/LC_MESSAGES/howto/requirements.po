@@ -22,7 +22,7 @@ msgstr ""
 
 #: ../../source/howto/requirements.rst:3
 msgid "Requirements"
-msgstr ""
+msgstr "Requirements"
 
 #: ../../source/howto/requirements.rst:5
 msgid ""
@@ -32,10 +32,15 @@ msgid ""
 ":doc:`/digital_thread/lifecycle/requirements` for what a requirement can "
 "say."
 msgstr ""
+"Чем объекту было велено быть, записанное прежде того, чем он является, "
+"чтобы то, чем он является, можно было сверить с этим. Это вкладка "
+"**Requirements** Digital Thread, перед Design, а навык называется "
+"``req-``. О том, что может сказать требование, см. "
+":doc:`/digital_thread/lifecycle/requirements`."
 
 #: ../../source/howto/requirements.rst:13
 msgid "Write down what it must be"
-msgstr ""
+msgstr "Запишите, чем он должен быть"
 
 #: ../../source/howto/requirements.rst:15
 msgid ""
@@ -45,10 +50,14 @@ msgid ""
 "object, or something it must or must not have (a material, a private "
 "dependency)."
 msgstr ""
+"Требование -- это функция словами («принимает винт M3 с любой стороны»), "
+"порт или интерфейс, который объект должен иметь, физическое свойство в "
+"пределах (масса, центр масс), совпадение с другим объектом или то, что он"
+" должен или не должен иметь (материал, закрытая зависимость)."
 
 #: ../../source/howto/requirements.rst:19
 msgid "In the IDE"
-msgstr ""
+msgstr "В IDE"
 
 #: ../../source/howto/requirements.rst:20
 msgid ""
@@ -61,10 +70,18 @@ msgid ""
 "agent reading the evidence with ``/pc:qual-test``. An object that "
 "declares no requirements yet is where the first one is added."
 msgstr ""
+"Покажите объект и откройте **Requirements**. Полоса над списками "
+"добавляет требование каждого вида в форме, которая по **Save** записывает"
+" его в ``partcad.yaml`` объекта; кнопки в строке изменяют или удаляют "
+"его. У каждого порта, интерфейса и физического свойства есть зелёная или "
+"красная отметка -- выполняет ли объект его, -- а каждая функция говорит, "
+"что её подтверждает: симуляция, сценарий анализа или **LLM** -- агент, "
+"читающий свидетельства через ``/pc:qual-test``. Объект, который пока не "
+"объявляет требований, -- это место, где добавляется первое."
 
 #: ../../source/howto/requirements.rst:26
 msgid "On the command line"
-msgstr ""
+msgstr "В командной строке"
 
 #: ../../source/howto/requirements.rst:37
 msgid ""
@@ -72,10 +89,12 @@ msgid ""
 "remove <kind>`` takes one out. See :ref:`pc-req` for every kind and its "
 "options."
 msgstr ""
+"``--replace`` переписывает уже существующее требование, а ``pc req remove"
+" <kind>`` убирает его. Каждый вид и его параметры см. в :ref:`pc-req`."
 
 #: ../../source/howto/requirements.rst:40
 msgid "With an agent"
-msgstr ""
+msgstr "С агентом"
 
 #: ../../source/howto/requirements.rst:41
 msgid ""
@@ -84,4 +103,8 @@ msgid ""
 "them the object meets. ``/pc:des-part-gen`` writes a new part's "
 "requirements before its geometry, the same way."
 msgstr ""
+"``/pc:req-add`` записывает требования существующего объекта в терминах "
+"того, для чего он нужен, а не того, как он сейчас смоделирован, и "
+"проверяет, какие из них объект выполняет. ``/pc:des-part-gen`` так же "
+"записывает требования новой детали раньше её геометрии."
 

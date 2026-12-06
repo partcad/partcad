@@ -425,7 +425,6 @@ msgid "Part: Files"
 msgstr "Pieza: archivos"
 
 #: ../../source/digital_thread/use_cases.rst:365
-#, fuzzy
 msgid ""
 "One way to define parts in PartCAD is by providing a file in any of the "
 "currently supported formats: STEP, IGES, STL, 3MF, a FreeCAD, Autodesk "
@@ -435,11 +434,12 @@ msgid ""
 "corresponding support to build123d)."
 msgstr ""
 "Una forma de definir piezas en PartCAD es proporcionando un archivo en "
-"cualquiera de los formatos actualmente admitidos: STEP, BREP, STL, 3MF, "
-"OBJ. No hay intención de limitar la lista de formatos de archivo "
-"admitidos. Contribuya con soporte para su formato de archivo favorito "
-"(idealmente, de forma implícita, agregando el soporte correspondiente a "
-"build123d)."
+"cualquiera de los formatos actualmente admitidos: STEP, IGES, STL, 3MF, "
+"un archivo de FreeCAD, Autodesk Fusion o SolidWorks, y el resto que "
+"enumera :doc:`/supported`. No hay intención de limitar la lista de "
+"formatos de archivo admitidos. Contribuya con soporte para su formato de "
+"archivo favorito (idealmente, de forma implícita, agregando el soporte "
+"correspondiente a build123d)."
 
 #: ../../source/digital_thread/use_cases.rst:387
 msgid "Part: CAD scripts"

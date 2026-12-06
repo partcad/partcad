@@ -97,9 +97,8 @@ msgstr ""
 "físicas"
 
 #: ../../source/digital_thread/introduction.rst:38
-#, fuzzy
 msgid "``pc qual test``, ``/pc:qual-test``"
-msgstr "``pc test``, ``/pc:validate``"
+msgstr "``pc qual test``, ``/pc:qual-test``"
 
 #: ../../source/digital_thread/introduction.rst:39
 msgid "**Requirements**"
@@ -130,18 +129,16 @@ msgid ":doc:`Analysis </digital_thread/lifecycle/analysis>`"
 msgstr ":doc:`Analysis </digital_thread/lifecycle/analysis>`"
 
 #: ../../source/digital_thread/introduction.rst:46
-#, fuzzy
 msgid ""
 "``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
 "``qual: sim:``"
 msgstr ""
 "``physics:``, materiales, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``,"
-" ``simulate:``"
+" ``qual: sim:``"
 
 #: ../../source/digital_thread/introduction.rst:48
-#, fuzzy
 msgid "``pc info``, ``pc cae``, ``pc qual test --simulation``"
-msgstr "``pc info``, ``pc cae``, ``pc sim``"
+msgstr "``pc info``, ``pc cae``, ``pc qual test --simulation``"
 
 #: ../../source/digital_thread/introduction.rst:49
 msgid "**Analysis**"
@@ -168,23 +165,20 @@ msgid "**Manufacturing**"
 msgstr "**Manufacturing**"
 
 #: ../../source/digital_thread/introduction.rst:55
-#, fuzzy
 msgid ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
-msgstr ":doc:`Validation </digital_thread/lifecycle/validation>`"
+msgstr ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
 
 #: ../../source/digital_thread/introduction.rst:56
 msgid "the claims all of the above make, checked"
 msgstr "las afirmaciones que hace todo lo anterior, comprobadas"
 
 #: ../../source/digital_thread/introduction.rst:57
-#, fuzzy
 msgid "``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test``"
-msgstr "``pc test``, ``pc sim``, ``/pc:validate``"
+msgstr "``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test``"
 
 #: ../../source/digital_thread/introduction.rst:58
-#, fuzzy
 msgid "**Qualification**"
-msgstr "**Validation**"
+msgstr "**Qualification**"
 
 #: ../../source/digital_thread/introduction.rst:60
 msgid ""
@@ -252,7 +246,6 @@ msgid "Every claim can be checked"
 msgstr "Toda afirmación se puede comprobar"
 
 #: ../../source/digital_thread/introduction.rst:88
-#, fuzzy
 msgid ""
 "A declaration states claims: this part is made by laser cutting, this "
 "assembly's parts do not overlap, this mass is under 50 grams, this robot "
@@ -264,11 +257,12 @@ msgid ""
 msgstr ""
 "Una declaración expone afirmaciones: esta pieza se fabrica por corte "
 "láser, las piezas de este ensamblaje no se solapan, esta masa está por "
-"debajo de 50 gramos, este robot no se vuelca. ``pc test`` comprueba toda "
-"afirmación que se pueda medir, ``pc sim`` toda afirmación sobre el "
-"comportamiento que una simulación pueda mostrar, y la skill de agente "
-"``/pc:validate`` juzga el resto a partir de la evidencia que recoge y "
-"nombra. Véase :doc:`/digital_thread/lifecycle/validation`."
+"debajo de 50 gramos, este robot no vuelca. ``pc qual test`` comprueba "
+"cada afirmación que se puede medir, ``pc qual test --simulation`` cada "
+"afirmación sobre comportamiento que una simulación puede mostrar, y la "
+"skill de agente ``/pc:qual-test`` juzga el resto a partir de la evidencia"
+" que reúne y nombra. Véase "
+":doc:`/digital_thread/lifecycle/qualification`."
 
 #: ../../source/digital_thread/introduction.rst:95
 msgid "Packages build on packages"

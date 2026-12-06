@@ -67,7 +67,6 @@ msgid "What PartCAD works with"
 msgstr "Con qué trabaja PartCAD"
 
 #: ../../source/intro.rst:23
-#, fuzzy
 msgid ""
 "**Parts** written as code (`CadQuery "
 "<https://github.com/CadQuery/cadquery>`_, `build123d "
@@ -84,34 +83,33 @@ msgstr ""
 "<https://github.com/gumyr/build123d>`_, `OpenSCAD "
 "<https://openscad.org/>`_, `Chili3D "
 "<https://github.com/xiangechen/chili3d>`_, `SDF "
-"<https://github.com/fogleman/sdf>`_) o leídas de un archivo (STEP, BREP, "
-"STL, 3MF, OBJ, glTF, PCB de KiCad, documentos de FreeCAD), más cualquier "
-"formato que añada un paquete de plugin."
+"<https://github.com/fogleman/sdf>`_) o leídas de un archivo (archivos "
+"STEP, BREP, IGES, STL, 3MF, OBJ, glTF, FreeCAD, Autodesk Fusion, "
+"SolidWorks, Autodesk Inventor, CATIA V5, ACIS y Creo View, escenas "
+"OpenUSD, PCBs de KiCad), además de cualquier formato que añada un paquete"
+" de plugin."
 
 #: ../../source/intro.rst:28
-#, fuzzy
 msgid ""
 "**Assemblies and scenes** in Assembly YAML, URDF, or a STEP, Autodesk "
 "Fusion or Creo View file, with interfaces and mating as objects of their "
 "own rather than coordinates written out by hand."
 msgstr ""
-"**Ensamblajes y escenas** en Assembly YAML, URDF o un archivo STEP, con "
-"las interfaces y el emparejamiento como objetos propios en lugar de "
-"coordenadas escritas a mano."
+"**Ensamblajes y escenas** en Assembly YAML, URDF o un archivo STEP, "
+"Autodesk Fusion o Creo View, con las interfaces y los acoplamientos como "
+"objetos propios en lugar de coordenadas escritas a mano."
 
 #: ../../source/intro.rst:30
-#, fuzzy
 msgid ""
 "**Outputs**: STEP, BREP, IGES, STL, 3MF, OBJ, glTF and URDF, Gazebo and "
 "MuJoCo worlds, 2D projections, dimensioned drawings, Markdown "
 "documentation, and PDF or HTML instruction books."
 msgstr ""
-"**Salidas**: los formatos CAD anteriores, mundos de Gazebo y MuJoCo, "
-"proyecciones 2D, planos acotados, documentación en Markdown y manuales de"
-" instrucciones en PDF o HTML."
+"**Salidas**: STEP, BREP, IGES, STL, 3MF, OBJ, glTF y URDF, mundos de "
+"Gazebo y MuJoCo, proyecciones 2D, planos acotados, documentación en "
+"Markdown y libros de instrucciones en PDF o HTML."
 
 #: ../../source/intro.rst:32
-#, fuzzy
 msgid ""
 "**Engineering**: finite element, modal, thermal and fluid analysis (``pc "
 "cae``), simulation in MuJoCo or Gazebo (``pc qual test --simulation``), "
@@ -119,9 +117,9 @@ msgid ""
 " carry through into the bill of materials."
 msgstr ""
 "**Ingeniería**: análisis por elementos finitos, modal, térmico y de "
-"fluidos (``pc cae``), simulación en MuJoCo o Gazebo (``pc sim``), "
-"trayectorias de herramienta 2.5D (``pc cam``), y materiales y métodos de "
-"fabricación que se arrastran hasta la lista de materiales."
+"fluidos (``pc cae``), simulación en MuJoCo o Gazebo (``pc qual test "
+"--simulation``), trayectorias 2,5D (``pc cam``), y materiales y métodos "
+"de fabricación que llegan hasta la lista de materiales."
 
 #: ../../source/intro.rst:35
 msgid ""

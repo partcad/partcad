@@ -69,9 +69,8 @@ msgstr ""
 "под тем окружением, которое это создало, как и всё остальное."
 
 #: ../../source/plugins/index.rst:36
-#, fuzzy
 msgid "The eight kinds"
-msgstr "Семь видов"
+msgstr "Восемь видов"
 
 #: ../../source/plugins/index.rst:38
 msgid ""
@@ -118,19 +117,16 @@ msgid ":doc:`/plugins/part_types`"
 msgstr ":doc:`/plugins/part_types`"
 
 #: ../../source/plugins/index.rst:54
-#, fuzzy
 msgid "``sketchTypes:``"
-msgstr "``partTypes:``"
+msgstr "``sketchTypes:``"
 
 #: ../../source/plugins/index.rst:55
-#, fuzzy
 msgid "how to build a sketch of a type the package defines"
-msgstr "как построить деталь того типа, который определяет пакет"
+msgstr "как построить эскиз типа, который определяет пакет"
 
 #: ../../source/plugins/index.rst:56
-#, fuzzy
 msgid ":doc:`/plugins/sketch_types`"
-msgstr ":doc:`/plugins/part_types`"
+msgstr ":doc:`/plugins/sketch_types`"
 
 #: ../../source/plugins/index.rst:57
 msgid "``render:`` / ``export:``"
@@ -193,7 +189,6 @@ msgid ":doc:`/plugins/repositories`"
 msgstr ":doc:`/plugins/repositories`"
 
 #: ../../source/plugins/index.rst:73
-#, fuzzy
 msgid ""
 "They are not eight unrelated mechanisms. Five of them -- ``render:``, "
 "``export:``, ``cae:``, ``cam:`` and ``simulation:`` -- are **the same "
@@ -204,14 +199,14 @@ msgid ""
 "one is most of learning the rest, and the chapters say where each differs"
 " rather than repeating the shape."
 msgstr ""
-"Это не семь несвязанных механизмов. Пять из них -- ``render:``, "
+"Это не восемь несвязанных механизмов. Пять из них -- ``render:``, "
 "``export:``, ``cae:``, ``cam:`` и ``simulation:`` -- это **одно и то же "
 "объявление под разными именами**: ``path`` к скрипту, песочница, которая "
-"этому скрипту нужна, и параметры, которые ему передаются. ``partTypes:`` "
-"и ``import:`` -- это то же объявление, направленное на построение формы и"
-" на чтение файла. Поэтому изучить один -- значит изучить большую часть "
-"остальных, и главы говорят, чем каждый отличается, а не повторяют эту "
-"форму."
+"нужна этому скрипту, и параметры, которые ему передаются. ``partTypes:``,"
+" ``sketchTypes:`` и ``import:`` -- то же объявление, направленное на "
+"построение детали, на построение эскиза и на чтение файла. Так что, "
+"выучив одно, вы выучили большую часть остального, а главы говорят, чем "
+"каждое отличается, а не повторяют общую форму."
 
 #: ../../source/plugins/index.rst:80
 msgid "What they have in common"
@@ -244,7 +239,6 @@ msgstr ""
 "объявление, должно быть в самом объявлении."
 
 #: ../../source/plugins/index.rst:102
-#, fuzzy
 msgid ""
 "**A relative name is resolved from where it is written.** "
 "``calculix:fea`` inside a package means the package *that* package "
@@ -255,15 +249,14 @@ msgid ""
 "below."
 msgstr ""
 "**Относительное имя разрешается от того места, где оно написано.** "
-"``calculix:fea`` внутри пакета означает тот пакет, который импортировал "
-"*этот* пакет под именем ``calculix``, как бы глубоко в дереве он ни "
-"находился. А имя, которое вы набираете в командной строке, разрешается от"
-" того места, где вы стоите. Эта разница важна при ``pc test -P //...``, "
-"который работает с корнем дерева как текущим, тогда как каждый объект в "
-"нём находится на пакеты ниже."
+"``calculix:fea`` внутри пакета означает пакет, который *этот* пакет "
+"импортировал под именем ``calculix``, как бы глубоко в дереве он ни "
+"находился. Имя, которое вы набираете в командной строке, разрешается от "
+"того места, где вы стоите. Разница важна для ``pc qual test -P //...``, "
+"который выполняется с корнем дерева в качестве текущего, тогда как каждый"
+" объект в нём находится на пакеты глубже."
 
 #: ../../source/plugins/index.rst:107
-#, fuzzy
 msgid ""
 "**A plugin brings its own environment.** ``pythonVersion`` and "
 "``pythonRequirements`` on the declaration describe the sandbox its script"
@@ -282,13 +275,20 @@ msgid ""
 "``container:`` wins."
 msgstr ""
 "**Плагин приносит собственное окружение.** ``pythonVersion`` и "
-"``pythonRequirements`` в объявлении описывают ту песочницу, в которой "
-"работает его скрипт, и читаются они из того пакета, который поставляет "
-"скрипт, и больше ниоткуда -- поэтому зависимости плагина являются "
-"проблемой плагина. Плагин, которому нужно то, что ``pip`` установить не "
-"может, называет вместо этого ``dockerImage`` или ``container:``, и ему "
-"передаётся ``request[\"cache_dir\"]``, чтобы держать там то, что он "
-"загружает при первом использовании."
+"``pythonRequirements`` в объявлении описывают песочницу, в которой "
+"выполняется его скрипт, и читаются из пакета, который поставляет скрипт, "
+"и больше ниоткуда, -- так что зависимости плагина -- это забота плагина. "
+"Плагин, которому нужно то, что ``pip`` установить не может, называет "
+"вместо этого ``dockerImage`` или ``container:`` и получает "
+"``request[\"cache_dir\"]``, чтобы хранить то, что скачивает при первом "
+"использовании. Это не одно и то же: ``dockerImage`` -- образ, из которого"
+" *собирается* песочница ``docker``, предпочтение, которое машина с другой"
+" песочницей игнорирует, устанавливая вместо этого ``pythonRequirements``;"
+" ``container:`` выполняет скрипт в этом образе *как есть*, ничего не "
+"устанавливая, и завершается сбоем там, где нет среды выполнения "
+"контейнеров. Реализация вывода (``export:``, ``render:``, ``cae:``, "
+"``cam:``) и тип детали (``partTypes:``) могут объявить любое из двух, а "
+"где объявлены оба, побеждает ``container:``."
 
 #: ../../source/plugins/index.rst:118
 msgid ""

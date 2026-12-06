@@ -40,7 +40,6 @@ msgstr ""
 "заявление объекта о его *поведении* в то, что можно проверить."
 
 #: ../../source/plugins/simulations.rst:13
-#, fuzzy
 msgid ""
 "A part says what it **is**. ``qual: sim:`` is where a part, an assembly "
 "or a scene says what it is supposed to **do** once it is placed in a "
@@ -49,12 +48,12 @@ msgid ""
 "test --simulation`` runs those, and ``pc qual test`` holds the object to "
 "them every time it runs, as its ``sim`` check."
 msgstr ""
-"Деталь говорит, чем она **является**. ``simulate:`` -- это то место, где "
-"деталь, сборка или сцена говорит, что она должна **делать**, когда её "
-"помещают в мир и этот мир включают, -- или, чаще, что она делать *не* "
-"должна: не падать, не соскальзывать, не рассыпаться. ``pc sim`` это "
-"выполняет, а ``pc test`` проверяет объект по этому при каждом запуске, в "
-"рамках своей проверки ``sim``."
+"Деталь говорит, чем она **является**. ``qual: sim:`` -- это место, где "
+"деталь, сборка или сцена говорит, что она должна **делать**, когда "
+"помещена в мир и мир включён, -- или, чаще, чего она делать *не* должна: "
+"не опрокидываться, не соскальзывать, не разваливаться. ``pc qual test "
+"--simulation`` выполняет это, а ``pc qual test`` проверяет по ним объект "
+"при каждом запуске в рамках своей проверки ``sim``."
 
 #: ../../source/plugins/simulations.rst:19
 msgid ""
@@ -71,16 +70,15 @@ msgid "What a simulation plugin is for"
 msgstr "Для чего нужен плагин симуляции"
 
 #: ../../source/plugins/simulations.rst:26
-#, fuzzy
 msgid ""
 "**Proving a behavioural requirement.** A ``qual: sim:`` entry that names "
 "a ``feature:`` of the object's ``requirements:`` becomes the evidence for"
 " that feature, which is otherwise a sentence no program can measure."
 msgstr ""
-"**Доказательство требования к поведению.** Запись ``simulate:``, которая "
-"называет ``feature:`` из ``requirements:`` объекта, становится "
-"доказательством для этой функции, которая иначе является предложением, не"
-" измеримым никакой программой."
+"**Доказательство поведенческого требования.** Запись ``qual: sim:``, "
+"называющая ``feature:`` из ``requirements:`` объекта, становится "
+"свидетельством для этой функции, которая иначе -- предложение, которое "
+"никакая программа не может измерить."
 
 #: ../../source/plugins/simulations.rst:29
 msgid ""
@@ -93,15 +91,14 @@ msgstr ""
 "ничто в формах об этом не говорит."
 
 #: ../../source/plugins/simulations.rst:32
-#, fuzzy
 msgid ""
 "**Regression-testing motion.** The simulations run in ``pc qual test``, "
 "through the cache, so a change that makes a mechanism bind is a failed "
 "check rather than a discovery."
 msgstr ""
 "**Регрессионное тестирование движения.** Симуляции выполняются в ``pc "
-"test``, через кэш, поэтому изменение, из-за которого механизм "
-"заклинивает, -- это непройденная проверка, а не открытие."
+"qual test`` через кэш, так что изменение, из-за которого механизм "
+"заклинивает, -- это проваленная проверка, а не открытие."
 
 #: ../../source/plugins/simulations.rst:35
 msgid ""
@@ -322,7 +319,6 @@ msgid "``sim-gazebo:gazebo``"
 msgstr "``sim-gazebo:gazebo``"
 
 #: ../../source/plugins/simulations.rst:164
-#, fuzzy
 msgid ""
 "``examples/feature_simulate`` is the worked example. Its scenes are "
 "arrangements of blocks that each declare a ``qual: sim:`` entry with a "
@@ -332,11 +328,10 @@ msgid ""
 "too."
 msgstr ""
 "``examples/feature_simulate`` -- разобранный пример. Его сцены -- это "
-"компоновки блоков, каждая из которых объявляет запись ``simulate:`` с "
-"``validation:`` о том, насколько далеко что-либо сдвинулось: ``stable`` "
-"должна стоять, ``unstable``, ``slippery`` и ``tilted`` стоять не должны, "
-"а ``tank`` заполнена водой, так что задействуются ещё и выталкивающая "
-"сила и сопротивление."
+"расстановки блоков, каждая из которых объявляет запись ``qual: sim:`` с "
+"``validation:`` по тому, насколько что-либо сдвинулось: ``stable`` должна"
+" стоять, ``unstable``, ``slippery`` и ``tilted`` -- не должны, а ``tank``"
+" заполнен водой, так что проверяются также плавучесть и сопротивление."
 
 #: ../../source/plugins/simulations.rst:177
 msgid ""

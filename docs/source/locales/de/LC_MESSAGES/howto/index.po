@@ -21,17 +21,19 @@ msgstr ""
 
 #: ../../source/howto/index.rst:5
 msgid "How-to"
-msgstr ""
+msgstr "How-to"
 
 #: ../../source/howto/index.rst:7
 msgid ""
 "Each page here answers \"how do I ...?\" for one part of a product's "
 "life, and every answer comes three ways:"
 msgstr ""
+"Jede Seite hier beantwortet „Wie mache ich ...?“ für einen Teil des "
+"Lebens eines Produkts, und jede Antwort kommt auf drei Wegen:"
 
 #: ../../source/howto/index.rst:9 ../../source/howto/index.rst:48
 msgid "In the IDE"
-msgstr ""
+msgstr "In der IDE"
 
 #: ../../source/howto/index.rst:10
 msgid ""
@@ -39,24 +41,32 @@ msgid ""
 "Code with the PartCAD extension), and which tab of the Digital Thread "
 "shows the result;"
 msgstr ""
+"wo in der :ref:`PartCAD IDE <partcad-ide>` (oder Visual Studio Code mit "
+"der PartCAD-Erweiterung) zu klicken ist und welcher Tab des Digital "
+"Thread das Ergebnis zeigt;"
 
 #: ../../source/howto/index.rst:13 ../../source/howto/index.rst:49
 msgid "On the command line"
-msgstr ""
+msgstr "Auf der Befehlszeile"
 
 #: ../../source/howto/index.rst:14
 msgid "the ``pc`` commands that do the same, for a terminal, a script or CI;"
 msgstr ""
+"die ``pc``-Befehle, die dasselbe tun, für ein Terminal, ein Skript oder "
+"die CI;"
 
 #: ../../source/howto/index.rst:16 ../../source/howto/index.rst:50
 msgid "With an agent"
-msgstr ""
+msgstr "Mit einem Agenten"
 
 #: ../../source/howto/index.rst:17
 msgid ""
 "the :doc:`agent skill </ai_agents/skills>` that does it for you, typed as"
 " ``/pc:<skill>`` in Claude Code and as ``/pc-<skill>`` everywhere else."
 msgstr ""
+"der :doc:`Agent-Skill </ai_agents/skills>`, der es für Sie erledigt, in "
+"Claude Code als ``/pc:<skill>`` und überall sonst als ``/pc-<skill>`` "
+"getippt."
 
 #: ../../source/howto/index.rst:20
 msgid ""
@@ -65,496 +75,506 @@ msgid ""
 "other two read. A skill is named after the tab where you would do its job"
 " by hand (see :ref:`skill-names`), which is also the page it is on here."
 msgstr ""
+"Die drei sind dieselbe Sache auf drei Wegen: die IDE, ``pc`` und die "
+"Skills fragen alle den einen PartCAD-Daemon, sodass das, was eines von "
+"ihnen schreibt, die anderen beiden lesen. Ein Skill ist nach dem Tab "
+"benannt, in dem Sie seine Aufgabe von Hand erledigen würden (siehe :ref"
+":`skill-names`), und das ist auch die Seite, auf der er hier steht."
 
 #: ../../source/howto/index.rst:24
 msgid ""
 "To follow a whole product from an empty directory to a verdict instead, "
 "take a :doc:`tutorial </tutorials/index>`."
 msgstr ""
+"Um stattdessen ein ganzes Produkt von einem leeren Verzeichnis bis zu "
+"einem Urteil zu verfolgen, nehmen Sie ein :doc:`Tutorial "
+"</tutorials/index>`."
 
 #: ../../source/howto/index.rst:40
 msgid "All of it"
-msgstr ""
+msgstr "Alles"
 
 #: ../../source/howto/index.rst:47
 msgid "How to"
-msgstr ""
+msgstr "How-to"
 
 #: ../../source/howto/index.rst:51
 msgid ":ref:`Install PartCAD <howto-install>`"
-msgstr ""
+msgstr ":ref:`PartCAD installieren <howto-install>`"
 
 #: ../../source/howto/index.rst:52
 msgid "the extension's **Install or find PartCAD**"
-msgstr ""
+msgstr "**Install or find PartCAD** der Erweiterung"
 
 #: ../../source/howto/index.rst:53
 msgid "``pip install partcad``"
-msgstr ""
+msgstr "``pip install partcad``"
 
 #: ../../source/howto/index.rst:54
 msgid "``/pc:sys-setup``"
-msgstr ""
+msgstr "``/pc:sys-setup``"
 
 #: ../../source/howto/index.rst:55
 msgid ":ref:`Create a package <howto-create-package>`"
-msgstr ""
+msgstr ":ref:`Ein Paket erstellen <howto-create-package>`"
 
 #: ../../source/howto/index.rst:56
 msgid "**Initialize new package**"
-msgstr ""
+msgstr "**Initialize new package**"
 
 #: ../../source/howto/index.rst:57
 msgid "``pc init``"
-msgstr ""
+msgstr "``pc init``"
 
 #: ../../source/howto/index.rst:58
 msgid "``/pc:sys-init``"
-msgstr ""
+msgstr "``/pc:sys-init``"
 
 #: ../../source/howto/index.rst:59
 msgid ":ref:`Check and repair PartCAD <howto-healthcheck>`"
-msgstr ""
+msgstr ":ref:`PartCAD prüfen und reparieren <howto-healthcheck>`"
 
 #: ../../source/howto/index.rst:60
 msgid "**Restart PartCAD**, **Update PartCAD**"
-msgstr ""
+msgstr "**Restart PartCAD**, **Update PartCAD**"
 
 #: ../../source/howto/index.rst:61
 msgid "``pc healthcheck``, ``pc upgrade``"
-msgstr ""
+msgstr "``pc healthcheck``, ``pc upgrade``"
 
 #: ../../source/howto/index.rst:62
 msgid "``/pc:sys-healthcheck``"
-msgstr ""
+msgstr "``/pc:sys-healthcheck``"
 
 #: ../../source/howto/index.rst:63
 msgid ":ref:`Report a problem with PartCAD <howto-report-issue>`"
-msgstr ""
+msgstr ":ref:`Ein Problem mit PartCAD melden <howto-report-issue>`"
 
 #: ../../source/howto/index.rst:64 ../../source/howto/index.rst:148
 msgid "--"
-msgstr ""
+msgstr "--"
 
 #: ../../source/howto/index.rst:65
 msgid "``pc system issue``"
-msgstr ""
+msgstr "``pc system issue``"
 
 #: ../../source/howto/index.rst:66
 msgid "``/pc:sys-issue-report``"
-msgstr ""
+msgstr "``/pc:sys-issue-report``"
 
 #: ../../source/howto/index.rst:67
 msgid ":ref:`Use another package <howto-dependency>`"
-msgstr ""
+msgstr ":ref:`Ein anderes Paket verwenden <howto-dependency>`"
 
 #: ../../source/howto/index.rst:68
 msgid "Operations > **Dependencies**"
-msgstr ""
+msgstr "Operations > **Dependencies**"
 
 #: ../../source/howto/index.rst:69
 msgid "``pc ops deps add``"
-msgstr ""
+msgstr "``pc ops deps add``"
 
 #: ../../source/howto/index.rst:70
 msgid "``/pc:ops-deps-add``"
-msgstr ""
+msgstr "``/pc:ops-deps-add``"
 
 #: ../../source/howto/index.rst:71
 msgid ":ref:`Find an object to reuse <howto-search>`"
-msgstr ""
+msgstr ":ref:`Ein Objekt zur Wiederverwendung finden <howto-search>`"
 
 #: ../../source/howto/index.rst:72
 msgid "the Explorer"
-msgstr ""
+msgstr "der Explorer"
 
 #: ../../source/howto/index.rst:73
 msgid "``pc search``, ``pc list``"
-msgstr ""
+msgstr "``pc search``, ``pc list``"
 
 #: ../../source/howto/index.rst:74
 msgid "``/pc:des-search``"
-msgstr ""
+msgstr "``/pc:des-search``"
 
 #: ../../source/howto/index.rst:75
 msgid ":ref:`Model a part <howto-part>`"
-msgstr ""
+msgstr ":ref:`Ein Teil modellieren <howto-part>`"
 
 #: ../../source/howto/index.rst:76
 msgid "Explorer > **Add** > **Add a part**"
-msgstr ""
+msgstr "Explorer > **Add** > **Add a part**"
 
 #: ../../source/howto/index.rst:77
 msgid "``pc add part``"
-msgstr ""
+msgstr "``pc add part``"
 
 #: ../../source/howto/index.rst:78
 msgid "``/pc:des-part-gen``"
-msgstr ""
+msgstr "``/pc:des-part-gen``"
 
 #: ../../source/howto/index.rst:79
 msgid ":ref:`Import a CAD file <howto-import>`"
-msgstr ""
+msgstr ":ref:`Eine CAD-Datei importieren <howto-import>`"
 
 #: ../../source/howto/index.rst:80
 msgid "Explorer > **Import**"
-msgstr ""
+msgstr "Explorer > **Import**"
 
 #: ../../source/howto/index.rst:81
 msgid "``pc import``, ``pc add part``"
-msgstr ""
+msgstr "``pc import``, ``pc add part``"
 
 #: ../../source/howto/index.rst:82
 msgid "``/pc:des-import``"
-msgstr ""
+msgstr "``/pc:des-import``"
 
 #: ../../source/howto/index.rst:83
 msgid ":ref:`Make dimensions adjustable <howto-parameters>`"
-msgstr ""
+msgstr ":ref:`Maße einstellbar machen <howto-parameters>`"
 
 #: ../../source/howto/index.rst:84
 msgid "the Inspector"
-msgstr ""
+msgstr "der Inspector"
 
 #: ../../source/howto/index.rst:85
 msgid "``parameters:``, ``-p name=value``"
-msgstr ""
+msgstr "``parameters:``, ``-p name=value``"
 
 #: ../../source/howto/index.rst:86
 msgid "``/pc:des-params-add``"
-msgstr ""
+msgstr "``/pc:des-params-add``"
 
 #: ../../source/howto/index.rst:87
 msgid ":ref:`Draw a sketch <howto-sketch>`"
-msgstr ""
+msgstr ":ref:`Eine Skizze zeichnen <howto-sketch>`"
 
 #: ../../source/howto/index.rst:88
 msgid "Explorer > **Add** > **Add a sketch**"
-msgstr ""
+msgstr "Explorer > **Add** > **Add a sketch**"
 
 #: ../../source/howto/index.rst:89
 msgid "``pc add sketch``"
-msgstr ""
+msgstr "``pc add sketch``"
 
 #: ../../source/howto/index.rst:90
 msgid "``/pc:des-sketch-gen``"
-msgstr ""
+msgstr "``/pc:des-sketch-gen``"
 
 #: ../../source/howto/index.rst:91
 msgid ":ref:`Give a part ports and interfaces <howto-interfaces>`"
-msgstr ""
+msgstr ":ref:`Einem Teil Ports und Interfaces geben <howto-interfaces>`"
 
 #: ../../source/howto/index.rst:92
 msgid "Explorer > **Add** > **Add an interface**"
-msgstr ""
+msgstr "Explorer > **Add** > **Add an interface**"
 
 #: ../../source/howto/index.rst:93
 msgid "``interfaces:``, ``pc render --with-ports``"
-msgstr ""
+msgstr "``interfaces:``, ``pc render --with-ports``"
 
 #: ../../source/howto/index.rst:94
 msgid "``/pc:des-interfaces-add``"
-msgstr ""
+msgstr "``/pc:des-interfaces-add``"
 
 #: ../../source/howto/index.rst:95
 msgid ":ref:`Put parts together in an assembly <howto-assembly>`"
-msgstr ""
+msgstr ":ref:`Teile in einer Baugruppe zusammenfügen <howto-assembly>`"
 
 #: ../../source/howto/index.rst:96
 msgid "Explorer > **Add** > **Add an assembly**"
-msgstr ""
+msgstr "Explorer > **Add** > **Add an assembly**"
 
 #: ../../source/howto/index.rst:97
 msgid "``pc add assembly``"
-msgstr ""
+msgstr "``pc add assembly``"
 
 #: ../../source/howto/index.rst:98
 msgid "``/pc:des-assy-gen``"
-msgstr ""
+msgstr "``/pc:des-assy-gen``"
 
 #: ../../source/howto/index.rst:99
 msgid ":ref:`Lay out a scene <howto-scene>`"
-msgstr ""
+msgstr ":ref:`Eine Szene anordnen <howto-scene>`"
 
 #: ../../source/howto/index.rst:100
 msgid "Explorer > **Add** > **Add a scene**"
-msgstr ""
+msgstr "Explorer > **Add** > **Add a scene**"
 
 #: ../../source/howto/index.rst:101
 msgid "``pc add scene``"
-msgstr ""
+msgstr "``pc add scene``"
 
 #: ../../source/howto/index.rst:102
 msgid "``/pc:des-scene-gen``, ``/pc:des-landscape-gen``"
-msgstr ""
+msgstr "``/pc:des-scene-gen``, ``/pc:des-landscape-gen``"
 
 #: ../../source/howto/index.rst:103
 msgid ":ref:`Choose colour, material and finish <howto-cmf>`"
-msgstr ""
+msgstr ":ref:`Farbe, Material und Oberfläche wählen <howto-cmf>`"
 
 #: ../../source/howto/index.rst:104
 msgid "Design > **CMF**"
-msgstr ""
+msgstr "Design > **CMF**"
 
 #: ../../source/howto/index.rst:105
 msgid "``pc list materials``, ``pc info``"
-msgstr ""
+msgstr "``pc list materials``, ``pc info``"
 
 #: ../../source/howto/index.rst:106
 msgid "``/pc:des-cmf``"
-msgstr ""
+msgstr "``/pc:des-cmf``"
 
 #: ../../source/howto/index.rst:107
 msgid ":ref:`Look at an object and describe it <howto-describe>`"
-msgstr ""
+msgstr ":ref:`Ein Objekt ansehen und beschreiben <howto-describe>`"
 
 #: ../../source/howto/index.rst:108
 msgid "**Display**"
-msgstr ""
+msgstr "**Display**"
 
 #: ../../source/howto/index.rst:109
 msgid "``pc ide view``, ``pc info``"
-msgstr ""
+msgstr "``pc ide view``, ``pc info``"
 
 #: ../../source/howto/index.rst:110
 msgid "``/pc:des-describe``"
-msgstr ""
+msgstr "``/pc:des-describe``"
 
 #: ../../source/howto/index.rst:111
 msgid ":ref:`Render a picture <howto-render>`"
-msgstr ""
+msgstr ":ref:`Ein Bild rendern <howto-render>`"
 
 #: ../../source/howto/index.rst:112
 msgid "Design > **2D**, **Draft**"
-msgstr ""
+msgstr "Design > **2D**, **Draft**"
 
 #: ../../source/howto/index.rst:113
 msgid "``pc render``"
-msgstr ""
+msgstr "``pc render``"
 
 #: ../../source/howto/index.rst:114
 msgid "``/pc:des-render``"
-msgstr ""
+msgstr "``/pc:des-render``"
 
 #: ../../source/howto/index.rst:115
 msgid ":ref:`Export a file <howto-export>`"
-msgstr ""
+msgstr ":ref:`Eine Datei exportieren <howto-export>`"
 
 #: ../../source/howto/index.rst:116
 msgid "Explorer > **Export**"
-msgstr ""
+msgstr "Explorer > **Export**"
 
 #: ../../source/howto/index.rst:117
 msgid "``pc export``"
-msgstr ""
+msgstr "``pc export``"
 
 #: ../../source/howto/index.rst:118
 msgid "``/pc:des-export``"
-msgstr ""
+msgstr "``/pc:des-export``"
 
 #: ../../source/howto/index.rst:119
 msgid ":ref:`Convert an object to another format <howto-convert>`"
-msgstr ""
+msgstr ":ref:`Ein Objekt in ein anderes Format konvertieren <howto-convert>`"
 
 #: ../../source/howto/index.rst:120
 msgid "Explorer > **Convert**"
-msgstr ""
+msgstr "Explorer > **Convert**"
 
 #: ../../source/howto/index.rst:121
 msgid "``pc convert``, ``pc adhoc convert``"
-msgstr ""
+msgstr "``pc convert``, ``pc adhoc convert``"
 
 #: ../../source/howto/index.rst:122
 msgid "``/pc:des-convert``"
-msgstr ""
+msgstr "``/pc:des-convert``"
 
 #: ../../source/howto/index.rst:123
 msgid ":ref:`Write down what it must be <howto-requirements>`"
-msgstr ""
+msgstr ":ref:`Aufschreiben, was es sein muss <howto-requirements>`"
 
 #: ../../source/howto/index.rst:124
 msgid "**Requirements**"
-msgstr ""
+msgstr "**Requirements**"
 
 #: ../../source/howto/index.rst:125
 msgid "``pc req add``"
-msgstr ""
+msgstr "``pc req add``"
 
 #: ../../source/howto/index.rst:126
 msgid "``/pc:req-add``"
-msgstr ""
+msgstr "``/pc:req-add``"
 
 #: ../../source/howto/index.rst:127
 msgid ":ref:`Analyse it <howto-analysis>`"
-msgstr ""
+msgstr ":ref:`Es analysieren <howto-analysis>`"
 
 #: ../../source/howto/index.rst:128
 msgid "**Analysis** > FEA, Dynamic FEA, Heat Transfer, CFD"
-msgstr ""
+msgstr "**Analysis** > FEA, Dynamic FEA, Heat Transfer, CFD"
 
 #: ../../source/howto/index.rst:129
 msgid "``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``"
-msgstr ""
+msgstr "``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``"
 
 #: ../../source/howto/index.rst:130
 msgid "``/pc:cae-add``"
-msgstr ""
+msgstr "``/pc:cae-add``"
 
 #: ../../source/howto/index.rst:131
 msgid ""
 ":ref:`Analyse it under the loads a simulation measured <howto-fea-from-"
 "sim>`"
 msgstr ""
+":ref:`Es unter den Lasten analysieren, die eine Simulation gemessen hat "
+"<howto-fea-from-sim>`"
 
 #: ../../source/howto/index.rst:132
 msgid "**Analysis** > FEA"
-msgstr ""
+msgstr "**Analysis** > FEA"
 
 #: ../../source/howto/index.rst:133
 msgid "``pc qual test --simulation``, ``pc cae fea``"
-msgstr ""
+msgstr "``pc qual test --simulation``, ``pc cae fea``"
 
 #: ../../source/howto/index.rst:134
 msgid "``/pc:cae-fea-from-sim``"
-msgstr ""
+msgstr "``/pc:cae-fea-from-sim``"
 
 #: ../../source/howto/index.rst:135
 msgid ":ref:`Say how it is made <howto-make>`"
-msgstr ""
+msgstr ":ref:`Sagen, wie es hergestellt wird <howto-make>`"
 
 #: ../../source/howto/index.rst:136
 msgid "Design > **CAM**, Manufacturing > **Build**"
-msgstr ""
+msgstr "Design > **CAM**, Manufacturing > **Build**"
 
 #: ../../source/howto/index.rst:137
 msgid "``pc cam``"
-msgstr ""
+msgstr "``pc cam``"
 
 #: ../../source/howto/index.rst:138
 msgid "``/pc:mfg-add``"
-msgstr ""
+msgstr "``/pc:mfg-add``"
 
 #: ../../source/howto/index.rst:139
 msgid ":ref:`Decide what to build and what to buy <howto-bvb>`"
-msgstr ""
+msgstr ":ref:`Entscheiden, was gebaut und was gekauft wird <howto-bvb>`"
 
 #: ../../source/howto/index.rst:140
 msgid "Manufacturing > **Build vs Buy**"
-msgstr ""
+msgstr "Manufacturing > **Build vs Buy**"
 
 #: ../../source/howto/index.rst:141
 msgid "``pc supply find``"
-msgstr ""
+msgstr "``pc supply find``"
 
 #: ../../source/howto/index.rst:142
 msgid "``/pc:mfg-bvb``"
-msgstr ""
+msgstr "``/pc:mfg-bvb``"
 
 #: ../../source/howto/index.rst:143
 msgid ":ref:`List what to procure and get quotes <howto-buy>`"
-msgstr ""
+msgstr ":ref:`Beschaffung auflisten und Angebote einholen <howto-buy>`"
 
 #: ../../source/howto/index.rst:144
 msgid "Manufacturing > **Bill of Materials**, **Buy**"
-msgstr ""
+msgstr "Manufacturing > **Bill of Materials**, **Buy**"
 
 #: ../../source/howto/index.rst:145
 msgid "``pc bom``, ``pc supply quote``"
-msgstr ""
+msgstr "``pc bom``, ``pc supply quote``"
 
 #: ../../source/howto/index.rst:146
 msgid "``/pc:mfg-buy``"
-msgstr ""
+msgstr "``/pc:mfg-buy``"
 
 #: ../../source/howto/index.rst:147
 msgid ":ref:`Order what was quoted <howto-order>`"
-msgstr ""
+msgstr ":ref:`Bestellen, was angeboten wurde <howto-order>`"
 
 #: ../../source/howto/index.rst:149
 msgid "``pc supply quote`` (ordering: not yet)"
-msgstr ""
+msgstr "``pc supply quote`` (Bestellen: noch nicht)"
 
 #: ../../source/howto/index.rst:150
 msgid "``/pc:mfg-buy-order``"
-msgstr ""
+msgstr "``/pc:mfg-buy-order``"
 
 #: ../../source/howto/index.rst:151
 msgid ":ref:`Write the assembly instructions <howto-instructions>`"
-msgstr ""
+msgstr ":ref:`Die Montageanweisungen schreiben <howto-instructions>`"
 
 #: ../../source/howto/index.rst:152
 msgid "Manufacturing > **Assembly**"
-msgstr ""
+msgstr "Manufacturing > **Assembly**"
 
 #: ../../source/howto/index.rst:153
 msgid "``pc instructions``"
-msgstr ""
+msgstr "``pc instructions``"
 
 #: ../../source/howto/index.rst:154
 msgid "``/pc:mfg-assy-instructions``"
-msgstr ""
+msgstr "``/pc:mfg-assy-instructions``"
 
 #: ../../source/howto/index.rst:155
 msgid ":ref:`Test it <howto-test>`"
-msgstr ""
+msgstr ":ref:`Es testen <howto-test>`"
 
 #: ../../source/howto/index.rst:156
 msgid "**Qualification**, **Test**"
-msgstr ""
+msgstr "**Qualification**, **Test**"
 
 #: ../../source/howto/index.rst:157
 msgid "``pc qual test``"
-msgstr ""
+msgstr "``pc qual test``"
 
 #: ../../source/howto/index.rst:158
 msgid "``/pc:qual-test``"
-msgstr ""
+msgstr "``/pc:qual-test``"
 
 #: ../../source/howto/index.rst:159
 msgid ":ref:`Check a behaviour in simulation <howto-simulation>`"
-msgstr ""
+msgstr ":ref:`Ein Verhalten in der Simulation prüfen <howto-simulation>`"
 
 #: ../../source/howto/index.rst:160
 msgid "Qualification > **Simulation**"
-msgstr ""
+msgstr "Qualification > **Simulation**"
 
 #: ../../source/howto/index.rst:161
 msgid "``pc qual add --simulation``"
-msgstr ""
+msgstr "``pc qual add --simulation``"
 
 #: ../../source/howto/index.rst:162
 msgid "``/pc:qual-sim-add``"
-msgstr ""
+msgstr "``/pc:qual-sim-add``"
 
 #: ../../source/howto/index.rst:163
 msgid ":ref:`Act on review comments <howto-comments>`"
-msgstr ""
+msgstr ":ref:`Auf Review-Kommentare reagieren <howto-comments>`"
 
 #: ../../source/howto/index.rst:164
 msgid "**Comments** in the 3D view"
-msgstr ""
+msgstr "**Comments** in der 3D-Ansicht"
 
 #: ../../source/howto/index.rst:165
 msgid "``pc comment list``, ``pc comment add``"
-msgstr ""
+msgstr "``pc comment list``, ``pc comment add``"
 
 #: ../../source/howto/index.rst:166
 msgid "``/pc:ops-comments``"
-msgstr ""
+msgstr "``/pc:ops-comments``"
 
 #: ../../source/howto/index.rst:167
 msgid ":ref:`See what a change reaches <howto-impact>`"
-msgstr ""
+msgstr ":ref:`Sehen, was eine Änderung erreicht <howto-impact>`"
 
 #: ../../source/howto/index.rst:168
 msgid "Operations > **Impact**, **Used By**, **Revisions**"
-msgstr ""
+msgstr "Operations > **Impact**, **Used By**, **Revisions**"
 
 #: ../../source/howto/index.rst:169
 msgid "``pc ops impact``, ``pc ops rev``"
-msgstr ""
+msgstr "``pc ops impact``, ``pc ops rev``"
 
 #: ../../source/howto/index.rst:170
 msgid "``/pc:ops-impact``"
-msgstr ""
+msgstr "``/pc:ops-impact``"
 

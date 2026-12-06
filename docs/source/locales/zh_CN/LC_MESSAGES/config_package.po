@@ -134,7 +134,6 @@ msgid "Object IDs"
 msgstr "对象 ID"
 
 #: ../../source/config_package.rst:71
-#, fuzzy
 msgid ""
 "PartCAD packages contain objects of different types: *sketches*, *parts*,"
 " *assemblies*, *scenes*, *interfaces*, *mates*, *materials*, *providers*,"
@@ -142,7 +141,7 @@ msgid ""
 "referenced."
 msgstr ""
 "PartCAD 包中包含不同类型的对象： *草图* 、 *零件* 、 *装配体* 、 *场景* 、 *接口* 、 *配合* 、 *材料* 、 "
-"*提供方* 、 *软件* 和 *partTypes* 。所有这些对象都需要被引用。"
+"*提供方* 、 *软件* 、 *partTypes* 和 *sketchTypes* 。所有这些对象都需要被引用。"
 
 #: ../../source/config_package.rst:77
 msgid "Single object"
@@ -288,7 +287,7 @@ msgstr ""
 
 #: ../../source/config_package.rst:217
 msgid "Relative references"
-msgstr ""
+msgstr "相对引用"
 
 #: ../../source/config_package.rst:219
 msgid ""
@@ -298,6 +297,8 @@ msgid ""
 " it. In the package half of a reference, a name is a package below that "
 "one and each ``..`` is one level up:"
 msgstr ""
+"对另一个包的引用 -- 供应商、对象的 ``source`` 、装配体条目的 ``package`` -- 以 ``//`` "
+"开头时是绝对的，否则就从写下它的那个包所在的位置来读。在引用的包的部分中，一个名称是该包之下的一个包，而每个 ``..`` 向上一级："
 
 #: ../../source/config_package.rst:232
 msgid ""
@@ -306,6 +307,8 @@ msgid ""
 "Only a whole path segment is a ``..``: ``...`` is the wildcard, and a "
 "name with dots in it is a name."
 msgstr ""
+"因为它是从所在位置来读的，所以无论包含这两者的目录树被导入到哪里，相对引用指名的始终是同一个包。只有完整的路径段才是 ``..`` ： "
+"``...`` 是通配符，而带点的名称就只是一个名称。"
 
 #: ../../source/config_package.rst:237
 msgid ""
@@ -316,11 +319,12 @@ msgid ""
 "reference that miscounted its levels should not quietly name some other "
 "package."
 msgstr ""
+"一个引用中的 ``..`` 比写下它的包之上的层数还多，它不指名任何包。它不会被理解成根：它会以“未找到”失败，其名称保留了多出来的 ``..``"
+" （在 ``//vendor`` 中写的 ``../..:x`` 是 ``//..:x`` ），因为数错了层数的引用不应该悄悄地指名某个别的包。"
 
 #: ../../source/config_package.rst:246
-#, fuzzy
 msgid "A package at a revision"
-msgstr "包是什么"
+msgstr "某个修订版本下的包"
 
 #: ../../source/config_package.rst:248
 msgid ""
@@ -332,6 +336,9 @@ msgid ""
 "make it unique), a tag or a branch of the git repository the package's "
 "files are in."
 msgstr ""
+"引用所指名的包是它被加载时的样子：对于你所在的包，是工作树；对于 PartCAD 下载的依赖，是该依赖被固定到的那个提交。在包名之后写 "
+"``@<revision>`` -- ``[<path>/]<name>@<revision>`` -- 则改为指名该包在那个修订版本时 "
+"*当时的样子* ：可以是一个提交 id（完整的，或取到足以唯一确定它的若干字符）、该包的文件所在 git 仓库的一个标签或一个分支。"
 
 #: ../../source/config_package.rst:265
 msgid ""
@@ -343,6 +350,11 @@ msgid ""
 " not: it is part of that commit, and is named at another revision as "
 "itself (``//brackets/sub@v3``)."
 msgstr ""
+"凡是指名对象的地方都适用，命令行上也是如此（ ``pc info //brackets@v1.2:corner`` 、 ``pc copy "
+"//brackets@v1.2:corner corner_v1`` ）。修订版本之内的包也可以反过来用它自己的修订版本来指名： "
+"``//brackets@v1.2/std@v3:m3`` 是 ``v1.2`` 所依赖的那个 ``std`` ，取它在 ``v3`` "
+"时的样子。修订版本的子文件夹则不行：它是那个提交的一部分，要以它自己的身份在另一个修订版本下指名（ ``//brackets/sub@v3`` "
+"）。"
 
 #: ../../source/config_package.rst:271
 msgid ""
@@ -357,6 +369,12 @@ msgid ""
 "reference out of it -- to a package beside it -- names that package as it"
 " is loaded now."
 msgstr ""
+"**每个修订版本都是同一上下文中的一个独立的包，以它的提交命名。** ``//brackets@v1.2`` 和 "
+"``//brackets@main`` 各自只加载一次，名为 ``//brackets@<the full commit id>`` "
+"，而请求它们时所用的名称是那一个包的其他名称 -- 同一个提交的两种写法是一个包，而两个修订版本是两个包。它的对象是 "
+"``//brackets@<commit id>:<name>`` "
+"。修订版本对它自己的包、或对它之下的包所作的引用，仍留在该修订版本之内：写在其中的 ``//brackets:plate`` 就是 "
+"*该修订版本下的* 那块板。指向它之外的引用 -- 指向它旁边的某个包 -- 指名的是那个包现在被加载的样子。"
 
 #: ../../source/config_package.rst:281
 msgid ""
@@ -372,6 +390,11 @@ msgid ""
 " fetched from where it came from; one the repository of the package you "
 "are in does not have is not -- what it lacks is yours to fetch."
 msgstr ""
+"**文件来自** ``~/.partcad/git`` **，绝不来自工作树。** 提交会被从仓库写出到一个以仓库和提交命名的目录中，与 "
+"PartCAD 下载的依赖的副本放在一起，因此未提交的编辑不属于任何修订版本，而修订版本无论被读取多少次，读到的都一样。不带 ``@`` "
+"的包按一贯的方式加载，用它的普通名称。即使对于已下载的依赖所检出的那个提交， ``<dependency>@<commit>`` "
+"也会单独写出，以便它像每个修订版本一样是只读的。已下载的依赖所没有的修订版本，会从它的来源处获取；而你所在包的仓库所没有的修订版本则不会 -- "
+"它缺少的东西要由你自己去获取。"
 
 #: ../../source/config_package.rst:292
 msgid ""
@@ -382,6 +405,10 @@ msgid ""
 ":doc:`Revisions tab </digital_thread/lifecycle/operations>` lists the "
 "revisions of a package and compares any of them with what is on screen."
 msgstr ""
+"不在任何 git 仓库中的包没有修订版本，对它按修订版本指名则是“未找到”。 **绝不会向修订版本写入任何东西** "
+"：针对它的编辑、添加的需求或复制都会被拒绝，因为那会改变那个提交被认为所包含的内容。Digital Thread 的 "
+":doc:`Revisions 标签页 </digital_thread/lifecycle/operations>` "
+"列出包的各个修订版本，并把其中任何一个与屏幕上的内容进行比较。"
 
 #: ../../source/config_package.rst:302
 msgid "Templates"
@@ -648,7 +675,6 @@ msgid "Pinning git dependencies"
 msgstr "固定 git 依赖"
 
 #: ../../source/config_package.rst:460
-#, fuzzy
 msgid ""
 "A ``git`` dependency says which branch it follows with ``track:``, and "
 "which commit of it the package is built against with ``revision:``. ``pc "
@@ -657,15 +683,14 @@ msgid ""
 "``revision:`` -- in your ``partcad.yaml``."
 msgstr ""
 "``git`` 依赖用 ``track:`` 说明它跟随哪个分支，用 ``revision:`` "
-"说明包是针对它的哪一个提交构建的。把两者连起来的正是 ``pc update`` ：它去问仓库那个被跟踪的分支现在在哪里，并把那个提交写进 "
-"``revision:`` -- 写进你的 ``partcad.yaml`` 里。"
+"说明包是针对它的哪一个提交构建的。把两者连起来的正是 ``pc ops deps update --all`` "
+"：它去问仓库那个被跟踪的分支现在在哪里，并把那个提交写进 ``revision:`` -- 写进你的 ``partcad.yaml`` 里。"
 
 #: ../../source/config_package.rst:473
-#, fuzzy
 msgid ""
 "This is the recommended way to declare every ``git`` dependency, and it "
 "is what ``pc init`` and ``pc ops deps add`` write for you:"
-msgstr "这是声明每一个 ``git`` 依赖的推荐方式，也是 ``pc init`` 和 ``pc add dep`` 替你写下的内容："
+msgstr "这是声明每一个 ``git`` 依赖的推荐方式，也是 ``pc init`` 和 ``pc ops deps add`` 替你写下的内容："
 
 #: ../../source/config_package.rst:482
 msgid ""
@@ -679,7 +704,6 @@ msgstr ""
 "不会再去检查它的分支是否移动过 -- 第二天不会，永远都不会 -- 所以在你决定改变之前，包的构建方式始终一致。"
 
 #: ../../source/config_package.rst:485
-#, fuzzy
 msgid ""
 "``pc ops deps update --all`` **is how you decide otherwise.** It moves "
 "every tracked dependency of your workspace -- the root package and the "
@@ -695,35 +719,33 @@ msgid ""
 "the new pin gets a copy of its own and the other workspace's is left "
 "where it is."
 msgstr ""
-"``pc update`` **就是你改变主意的办法。** 它会把你工作区中每一个被跟踪的依赖 -- 根包以及它下面的 ``local`` 包 "
-"-- 移到它所在分支最新的提交上，然后下载新固定值所指名的内容。变动的结果就是 ``partcad.yaml`` 中的一个 "
-"diff：审阅它、提交它、回退它；而只要别人拿到了那个提交，你这个包的其他每一份检出都会针对同样的提交来构建。在什么都没移动时再运行一次，不会改变任何东西。在磁盘上，一个被跟踪的依赖每个分支只有一份副本，``pc"
-" update`` 是把它从一个提交移到另一个提交，而不是为它曾被固定到的每一个提交都加一份副本 -- "
+"``pc ops deps update --all`` **就是你改变主意的办法。** 它会把你工作区中每一个被跟踪的依赖 -- "
+"根包以及它下面的 ``local`` 包 -- 移到它所在分支最新的提交上，然后下载新固定值所指名的内容。变动的结果就是 "
+"``partcad.yaml`` 中的一个 "
+"diff：审阅它、提交它、回退它；而只要别人拿到了那个提交，你这个包的其他每一份检出都会针对同样的提交来构建。在什么都没移动时再运行一次，不会改变任何东西。在磁盘上，一个被跟踪的依赖每个分支只有一份副本，"
+" ``pc ops deps update --all`` 是把它从一个提交移到另一个提交，而不是为它曾被固定到的每一个提交都加一份副本 -- "
 "除非同时打开的另一个工作区正以另一个提交从那份副本来构建，这时新的固定值会得到一份它自己的副本，而另一个工作区的那份则留在原处。"
 
 #: ../../source/config_package.rst:493
-#, fuzzy
 msgid ""
 "A dependency with ``track:`` and no ``revision:`` yet is downloaded at "
 "the newest commit of that branch the first time it is needed, and stays "
 "there until ``pc ops deps update --all`` pins it."
 msgstr ""
 "一个有 ``track:`` 而还没有 ``revision:`` 的依赖，会在第一次被需要时按那个分支最新的提交下载下来，并一直停在那里，直到 "
-"``pc update`` 把它固定住。"
+"``pc ops deps update --all`` 把它固定住。"
 
 #: ../../source/config_package.rst:495
-#, fuzzy
 msgid ""
 "``pc ops deps update --all`` never edits a package it imported. The pins "
 "in an imported package are its maintainers' to move, and they move for "
 "you when you ``pc ops deps update --all`` to a release of that package in"
 " which they moved them."
 msgstr ""
-"``pc update`` 绝不会去改它所导入的那些包。被导入包里的那些固定值该由它的维护者去移动，而当你用 ``pc update`` "
-"更新到那个包的某个发布版、而他们在其中移动了那些固定值时，它们也就替你移动了。"
+"``pc ops deps update --all`` 绝不会去改它所导入的那些包。被导入包里的那些固定值该由它的维护者去移动，而当你用 "
+"``pc ops deps update --all`` 更新到那个包的某个发布版、而他们在其中移动了那些固定值时，它们也就替你移动了。"
 
 #: ../../source/config_package.rst:497
-#, fuzzy
 msgid ""
 "A dependency without ``track:`` works as it always did: ``revision:`` "
 "names a commit, a tag or a branch, and with no ``revision:`` the "
@@ -733,13 +755,12 @@ msgid ""
 "one can be building against different commits without anything saying so "
 "-- add ``track:`` to fix that."
 msgstr ""
-"没有 ``track:`` 的依赖和一向一样：``revision:`` 指名一个提交、一个标签或一个分支，而在没有 ``revision:`` "
-"时则使用仓库的默认分支。以这种方式指名的分支同样不会因为加载而被移动。``pc update`` "
+"没有 ``track:`` 的依赖和一向一样： ``revision:`` 指名一个提交、一个标签或一个分支，而在没有 ``revision:``"
+" 时则使用仓库的默认分支。以这种方式指名的分支同样不会因为加载而被移动。 ``pc ops deps update --all`` "
 "仍然会抓取它最新的提交，但没有地方可以把它写下来，所以你的机器和下一台机器可能在针对不同的提交构建，而又没有任何东西说明这件事 -- 加上 "
 "``track:`` 就能解决这个问题。"
 
 #: ../../source/config_package.rst:502
-#, fuzzy
 msgid ""
 "``pc ops deps update --all`` only rewrites a ``revision:`` it can find "
 "unambiguously: one plain line in the dependency's own block under the "
@@ -750,10 +771,10 @@ msgid ""
 "revision that is itself a template expression -- is reported, together "
 "with the commit to write into it by hand."
 msgstr ""
-"``pc update`` 只会改写它能无歧义地找到的那个 ``revision:`` ：顶层 ``dependencies:`` "
-"小节下该依赖自己那个块中的一个普通行，或者紧贴在它 ``track:`` 下面新加的一行。注释、各键的顺序以及该条目周围的任何 Jinja2 "
-"都会被完全原样保留。它无法以那种方式编辑的声明 -- 用流式风格写的、由模板产出两次的、修订版本本身就是一个模板表达式的 -- "
-"会被报告出来，并连同应该手工写进去的那个提交一起给出。"
+"``pc ops deps update --all`` 只会改写它能无歧义地找到的那个 ``revision:`` ：顶层 "
+"``dependencies:`` 小节下该依赖自己那个块中的一个普通行，或者紧贴在它 ``track:`` "
+"下面新加的一行。注释、各键的顺序以及该条目周围的任何 Jinja2 都会被完全原样保留。它无法以那种方式编辑的声明 -- "
+"用流式风格写的、由模板产出两次的、修订版本本身就是一个模板表达式的 -- 会被报告出来，并连同应该手工写进去的那个提交一起给出。"
 
 #: ../../source/config_package.rst:509
 msgid "Forcing auto-update"
@@ -775,7 +796,6 @@ msgstr ""
 "的依赖会被用在那个分支最新的提交上，而不是用在它的 ``revision:`` 上。它不会改动 ``partcad.yaml`` 。"
 
 #: ../../source/config_package.rst:517
-#, fuzzy
 msgid ""
 "That is for trying a package out against whatever its dependencies are "
 "about to release. It is not a way to keep a package up to date: what it "
@@ -783,8 +803,8 @@ msgid ""
 "nothing in the package records which commits those were. ``pc ops deps "
 "update --all`` is."
 msgstr ""
-"那是用来拿一个包去试它各个依赖即将发布的内容的。它不是让一个包保持最新的办法：那样一来，它所针对构建的东西取决于你碰巧在什么时候运行了它，而包里没有任何东西记下那些提交是哪些。``pc"
-" update`` 才是那个办法。"
+"那是用来拿一个包去试它各个依赖即将发布的内容的。它不是让一个包保持最新的办法：那样一来，它所针对构建的东西取决于你碰巧在什么时候运行了它，而包里没有任何东西记下那些提交是哪些。"
+" ``pc ops deps update --all`` 才是那个办法。"
 
 #: ../../source/config_package.rst:521
 msgid ""
@@ -834,7 +854,6 @@ msgstr ""
 "，用于将其请求限定在仓库内的相应范围。通过这种方式，一个插件可以服务于整棵包树，其中每个包都有自己的草图、零件、装配体、提供方以及更深一层的子项。"
 
 #: ../../source/config_package.rst:555
-#, fuzzy
 msgid ""
 "Non-null responses from a plugin are cached on disk, keyed by the "
 "plugin's full object path - the directory of the package that declares "
@@ -846,7 +865,10 @@ msgid ""
 "restart. The same key also names the directory the plugin's own files are"
 " materialized into, and a file already there is served without asking the"
 " plugin again."
-msgstr "插件返回的非空响应会缓存在磁盘上，以插件引用和请求作为键；对于插件给不出答案的请求，只会在发出该请求的那一次运行中被记住，重启之后会再次向插件发出。同一个键也用来命名插件自身文件被具体化到的那个目录，而已经存在于其中的文件会直接提供，不再去询问插件。"
+msgstr ""
+"插件返回的非空响应会缓存在磁盘上，以插件的完整对象路径 -- 声明它的包的目录，以及它在那里的名称 -- "
+"和请求作为键。仅靠引用是不够的：每个项目的根包都是 ``//`` ，因此插件 ``:repo`` 在每个项目中都是 ``//:repo`` "
+"，两个项目就会从对方的缓存中得到回答。对于插件给不出答案的请求，只会在发出该请求的那一次运行中被记住，重启之后会再次向插件发出。同一个键也用来命名插件自身文件被具体化到的那个目录，而已经存在于其中的文件会直接提供，不再去询问插件。"
 
 #: ../../source/config_package.rst:564
 msgid ""
@@ -967,7 +989,7 @@ msgid ""
 msgstr "这些键以统一的方式对每一种数据进行寻址，因此提供一种新类型的对象或一项新的元数据都无需新的 API："
 
 #: ../../source/config_package.rst:643
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid ""
 "``objects/<kind>`` -- all objects of a kind, as ``{name: config, ...}``. "
 "The kinds are those in ``Project.OBJECT_KINDS``: ``material``, ``color``,"
@@ -975,10 +997,11 @@ msgid ""
 "``scene``, ``provider``, ``repository``, ``software``, ``partType``, "
 "``sketchType``"
 msgstr ""
-"``objects/<kind>`` —— 某一种类的全部对象，形式为 ``{name: config, ...}`` 。种类就是 "
-"``Project.OBJECT_KINDS`` 中的那十种： ``material`` 、 ``interface`` 、 ``sketch``"
-" 、 ``part`` 、 ``assembly`` 、 ``scene`` 、 ``provider`` 、 ``repository`` 、 "
-"``software`` 、 ``partType``"
+"``objects/<kind>`` -- 某一种类的全部对象，形式为 ``{name: config, ...}`` 。种类就是 "
+"``Project.OBJECT_KINDS`` 中的那些： ``material`` 、 ``color`` 、 ``finish`` 、 "
+"``interface`` 、 ``sketch`` 、 ``part`` 、 ``assembly`` 、 ``scene`` 、 "
+"``provider`` 、 ``repository`` 、 ``software`` 、 ``partType`` 、 "
+"``sketchType``"
 
 #: ../../source/config_package.rst:647
 msgid ""
@@ -991,14 +1014,14 @@ msgid "``deps`` -- the names of the child packages"
 msgstr "``deps`` —— 各子包的名称"
 
 #: ../../source/config_package.rst:650
-#, fuzzy
 msgid ""
 "``meta`` -- package-level properties (``desc``, ``render``, "
 "``manufacturable``, ``suppliers``, ...), and ``objectKinds``, "
 "``searchKinds`` and ``instanceKinds`` (see below)"
 msgstr ""
-"``meta`` —— 包级别的属性（ ``desc`` 、 ``render`` 、 ``manufacturable`` 、 "
-"``suppliers`` ……），以及 ``objectKinds`` （见下文）"
+"``meta`` -- 包级别的属性（ ``desc`` 、 ``render`` 、 ``manufacturable`` 、 "
+"``suppliers`` ……），以及 ``objectKinds`` 、 ``searchKinds`` 和 "
+"``instanceKinds`` （见下文）"
 
 #: ../../source/config_package.rst:653
 #, python-brace-format
@@ -1010,6 +1033,10 @@ msgid ""
 "answers for every package below it, which a recursive search then does "
 "not ask again"
 msgstr ""
+"``search/<kind>?q=<text>&limit=<n>`` -- 仓库为一次搜索找到的某一种类的对象，形式为 ``{name: "
+"config, ...}`` ，最佳的在前。只会向 ``meta`` 在 ``searchKinds`` 下列出该种类的包提出请求。如果 "
+"``meta`` 还写了 ``\"searchScope\": \"tree\"`` "
+"，它就会替它之下的每个包作答，这样递归搜索就不会再向它们重复询问"
 
 #: ../../source/config_package.rst:658
 msgid ""
@@ -1017,6 +1044,8 @@ msgid ""
 "instance, resolved by the repository itself. Asked only of a package "
 "whose ``meta`` lists the kind under ``instanceKinds``"
 msgstr ""
+"``objects/<kind>/<name>;<param>=<value>,...`` -- 一个参数化的实例，由仓库自己来解析。只会向 "
+"``meta`` 在 ``instanceKinds`` 下列出该种类的包提出请求"
 
 #: ../../source/config_package.rst:661
 msgid ""
@@ -1074,7 +1103,7 @@ msgstr ""
 
 #: ../../source/config_package.rst:694
 msgid "Search a catalog nobody can list"
-msgstr ""
+msgstr "搜索一个谁也无法列举的目录"
 
 #: ../../source/config_package.rst:696
 msgid ""
@@ -1083,10 +1112,13 @@ msgid ""
 " too large to enumerate, declares nothing to match -- so it may search "
 "its catalog itself. A package's ``meta`` says which kinds it searches:"
 msgstr ""
+"``pc search parts -k bolt`` "
+"会把关键字与每个包所声明的内容进行匹配。如果仓库的目录是某个模型网站的，或是其他大到无法枚举的东西，它就没有可供匹配的声明 -- "
+"所以它可以自己搜索它的目录。包的 ``meta`` 说明它搜索哪些种类："
 
 #: ../../source/config_package.rst:705
 msgid "and the search is then asked of the repository, as a query string:"
-msgstr ""
+msgstr "于是搜索会作为一个查询字符串向仓库提出："
 
 #: ../../source/config_package.rst:711
 #, python-brace-format
@@ -1102,6 +1134,12 @@ msgid ""
 "the complete instruction for getting its geometry. Parameters are written"
 " as PartCAD writes them: sorted by name, separated by commas."
 msgstr ""
+"答案的形状是一个枚举， ``{name: config, ...}`` ，按仓库对命中项的排名顺序排列，给出 ``limit`` "
+"时最多有那么多项。包能解析的名称，是带有声明的一次命中，对它执行 ``pc inspect <package>:<name>`` "
+"就是那次命中。仓库也可以报告它找到了但无法提供的东西 -- 一个有 ``desc`` 和 ``url`` 而没有 ``type`` 的配置 -- "
+"它会被列出，但并不是一个对象。名称可以带参数（ ``763622;file=1234567`` "
+"），这是命中项为某个模型的一个文件时说明是哪一个文件的方式，因此一次命中就是获取其几何形状的完整指令。参数按 PartCAD "
+"的写法书写：按名称排序，以逗号分隔。"
 
 #: ../../source/config_package.rst:721
 msgid ""
@@ -1111,10 +1149,13 @@ msgid ""
 "nothing more. A search by ``--interface`` is matched against what the "
 "package declares, as before."
 msgstr ""
+"搜索绝不会缓存在磁盘上 -- 目录在不断变化，而查询是任何人输入的任何东西 -- "
+"但它所返回的每个声明都会在进程的其余时间里保留，因此实例化一个命中项不会再向仓库询问任何东西。按 ``--interface`` "
+"的搜索像以前一样，与包所声明的内容进行匹配。"
 
 #: ../../source/config_package.rst:727
 msgid "Resolve an instance"
-msgstr ""
+msgstr "解析一个实例"
 
 #: ../../source/config_package.rst:729
 msgid ""
@@ -1125,12 +1166,15 @@ msgid ""
 "a different ``path`` and a different ``type``. A package's ``meta`` may "
 "therefore list the kinds whose instances the repository resolves itself:"
 msgstr ""
+"带参数的名称 -- ``bolt;length=20`` -- "
+"通常就是基础声明，只是参数的默认值被设为名称所给的值。这无法表达一个不仅仅是值有所不同的实例：模型的另一个文件，或同一个模型的另一种格式，是不同的"
+" ``path`` 和不同的 ``type`` 。因此，包的 ``meta`` 可以列出其实例由仓库自己解析的那些种类："
 
 #: ../../source/config_package.rst:740
 msgid ""
 "PartCAD then asks for the instance by its whole name before deriving "
 "anything from the base:"
-msgstr ""
+msgstr "于是 PartCAD 在从基础声明推导出任何东西之前，先按实例的完整名称来请求它："
 
 #: ../../source/config_package.rst:747
 msgid ""
@@ -1144,10 +1188,14 @@ msgid ""
 "should declare the parameters an instance may be given, so that ``pc "
 "info`` and the canonical spelling of a name both know them."
 msgstr ""
+"返回的声明就是这个实例，原样创建：它的参数（如果声明了的话）应该已经带有名称所给的值，这也使它们成为它的缓存键的一部分。解析某一种类实例的仓库要解析其中的全部实例，而它给不出答案的实例就是不存在：退回到基础声明，会把"
+" ``model;file=<a typo>`` "
+"构建成该模型的默认文件，而名称却说它是另一个。基础声明仍然会被请求，并且应该声明实例可以被给予的参数，这样 ``pc info`` "
+"和名称的规范写法都能知道它们。"
 
 #: ../../source/config_package.rst:758
 msgid "Keep nothing beyond the process"
-msgstr ""
+msgstr "进程之外不保留任何东西"
 
 #: ../../source/config_package.rst:760
 msgid ""
@@ -1155,6 +1203,8 @@ msgid ""
 "own credentials under terms that limit keeping it -- Google's, for the "
 "Google Earth package -- says so in its ``meta``:"
 msgstr ""
+"如果仓库提供的是别人的数据，用用户自己的凭据获取，而其条款限制保留这些数据 -- 例如 Google 对 Google Earth 包的条款 --"
+" 它会在 ``meta`` 中这样声明："
 
 #: ../../source/config_package.rst:768
 msgid ""
@@ -1165,9 +1215,12 @@ msgid ""
 " since it is what says so. The objects should say ``cache: false`` as "
 "well, so that what is built of them is not kept either."
 msgstr ""
+"于是 PartCAD "
+"会把该包的其他每个答案都保存在获取它的那个进程的内存中，而不把其中任何一个写到磁盘上；包所提供的文件，只是因为零件类型要读取路径才被写到磁盘上，并在进程退出时被删除。"
+" ``meta`` 本身仍然会被保留，因为正是它这样声明。对象也应该写上 ``cache: false`` "
+"，这样由它们构建出来的东西同样不会被保留。"
 
 #: ../../source/config_package.rst:775
-#, fuzzy
 msgid ""
 "Responses are cached per key (in memory and, unless the package says "
 "``\"persist\": false``, on disk), so a repository that is slow or remote "
@@ -1176,8 +1229,8 @@ msgid ""
 " (an HTTP-backed repository) and ``examples/plugin_repository_tree`` (a "
 "hierarchy)."
 msgstr ""
-"响应会按键进行缓存（在内存中和磁盘上），因此对于速度慢或位于远程的仓库，会尽可能少地查询它。参见 "
-"``examples/plugin_repository_basic`` 、 "
-"``examples/plugin_repository_full`` （一个由 HTTP 支撑的仓库）和 "
+"响应会按键进行缓存（在内存中，以及在包没有写 ``\"persist\": false`` "
+"时也在磁盘上），因此对于速度慢或位于远程的仓库，会尽可能少地查询它。参见 ``examples/plugin_repository_basic``"
+" 、 ``examples/plugin_repository_full`` （一个由 HTTP 支撑的仓库）和 "
 "``examples/plugin_repository_tree`` （一个层级结构）。"
 

@@ -203,9 +203,8 @@ msgid "Agent skills"
 msgstr "Навыки агентов"
 
 #: ../../source/digital_thread/lifecycle/analysis_cfd.rst:109
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/analysis_cfd.rst:110
 msgid ""
@@ -217,9 +216,8 @@ msgstr ""
 "доказательство для этой функции."
 
 #: ../../source/digital_thread/lifecycle/analysis_cfd.rst:113
-#, fuzzy
 msgid "``/pc:cae-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:cae-add``"
 
 #: ../../source/digital_thread/lifecycle/analysis_cfd.rst:114
 msgid ""
@@ -228,4 +226,8 @@ msgid ""
 "against its limits. It asks for each condition it is not given rather "
 "than guessing one."
 msgstr ""
+"Записывает сценарий ``cfd:`` по условиям, которые вы указываете, -- вход,"
+" выход, жидкость и пределы, -- запускает его и читает результат "
+"относительно его пределов. Он спрашивает про каждое условие, которое ему "
+"не дали, а не угадывает его."
 

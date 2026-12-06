@@ -184,17 +184,16 @@ msgstr ""
 "неё дало бы файлу имя, не соответствующее его содержимому."
 
 #: ../../source/plugins/analyses.rst:92
-#, fuzzy
 msgid ""
 "**The implementation reports findings.** Beside ``success`` it returns "
 "``findings``, a JSON array of what it has to say about the part. An empty"
 " one is a pass, and is what the analysis checks of ``pc qual test`` "
 "require."
 msgstr ""
-"**Реализация сообщает находки.** Помимо ``success`` она возвращает "
-"``findings`` -- массив JSON того, что она может сказать о детали. Пустой "
-"массив означает прохождение, и именно его требуют проверки расчётов в "
-"``pc test``."
+"**Реализация сообщает выводы.** Наряду с ``success`` она возвращает "
+"``findings`` -- массив JSON с тем, что она имеет сказать о детали. Пустой"
+" массив означает успех, и именно этого требуют проверки анализа ``pc qual"
+" test``."
 
 #: ../../source/plugins/analyses.rst:96
 msgid ""

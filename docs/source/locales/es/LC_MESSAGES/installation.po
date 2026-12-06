@@ -40,7 +40,6 @@ msgstr ""
 "las herramientas de línea de comandos descritas más abajo."
 
 #: ../../source/installation.rst:20
-#, fuzzy
 msgid ""
 "Then ``/pc:sys-setup`` puts ``pc`` on this machine -- and, when it is run"
 " from a Visual Studio Code or VSCodium terminal, :ref:`the extension "
@@ -51,14 +50,14 @@ msgid ""
 ":doc:`/cli`, so nothing they produce depends on the agent that produced "
 "it."
 msgstr ""
-"Después ``/pc:setup`` pone ``pc`` en esta máquina -- y, cuando se ejecuta"
-" desde un terminal de Visual Studio Code o de VSCodium, :ref:`la "
-"extensión <vscode-extension>` en ese editor -- ``/pc:init`` inicia un "
-"paquete, y ``/pc:gen a mounting bracket with four M4 holes`` escribe el "
-"script CAD, renderiza cuatro vistas de lo que salió y las comprueba "
-"contra lo que se pidió. Las skills ejecutan los mismos comandos "
-"documentados en :doc:`/cli`, así que nada de lo que producen depende del "
-"agente que lo produjo."
+"Después ``/pc:sys-setup`` pone ``pc`` en esta máquina -- y, cuando se "
+"ejecuta desde un terminal de Visual Studio Code o VSCodium, :ref:`la "
+"extensión <vscode-extension>` en ese editor -- ``/pc:sys-init`` inicia un"
+" paquete, y ``/pc:des-gen a mounting bracket with four M4 holes`` escribe"
+" el script CAD, renderiza cuatro vistas de lo que salió y las comprueba "
+"frente a lo que se pidió. Las skills ejecutan los mismos comandos "
+"documentados en :doc:`/cli`, de modo que nada de lo que producen depende "
+"del agente que lo produjo."
 
 #: ../../source/installation.rst:28
 msgid ""
@@ -1608,7 +1607,7 @@ msgstr ""
 
 #: ../../source/installation.rst:684
 msgid "Docker"
-msgstr ""
+msgstr "Docker"
 
 #: ../../source/installation.rst:686
 msgid ""
@@ -1621,6 +1620,14 @@ msgid ""
 "editor and the 3D view of the :ref:`PartCAD IDE <partcad-ide>` or the "
 ":ref:`extension <vscode-extension>`."
 msgstr ""
+"PartCAD es también una imagen, ``ghcr.io/partcad/partcad``: la línea de "
+"comandos ``pc``, el servidor MCP y el daemon, con conda y OpenSCAD "
+"dentro, para una máquina en la que prefiera ejecutar un contenedor antes "
+"que instalar nada. Sirve sobre todo para dos cosas -- el servidor MCP de "
+"un agente de IA, cuyos scripts CAD entonces se ejecutan dentro de un "
+"contenedor y no en su máquina, y un trabajo de CI. No sirve para diseñar "
+"piezas a mano, que requiere el editor y la vista 3D del :ref:`IDE de "
+"PartCAD <partcad-ide>` o de la :ref:`extensión <vscode-extension>`."
 
 #: ../../source/installation.rst:698
 msgid ""
@@ -1630,10 +1637,15 @@ msgid ""
 "is not one of ``pc``'s commands runs as it is, so ``... "
 "ghcr.io/partcad/partcad bash`` is a shell in the image."
 msgstr ""
+"Lo que sigue a la imagen es la línea de comandos de ``pc``: ``... "
+"ghcr.io/partcad/partcad render my_part`` es ``pc render my_part``, y "
+"``... ghcr.io/partcad/partcad --help`` enumera los comandos. Cualquier "
+"cosa que no sea uno de los comandos de ``pc`` se ejecuta tal cual, de "
+"modo que ``... ghcr.io/partcad/partcad bash`` es un shell en la imagen."
 
 #: ../../source/installation.rst:703
 msgid "Your files, and PartCAD's"
-msgstr ""
+msgstr "Sus archivos, y los de PartCAD"
 
 #: ../../source/installation.rst:705
 msgid ""
@@ -1646,6 +1658,15 @@ msgid ""
 "as the user who owns that package. ``-e PC_UID=<uid> -e PC_GID=<gid>`` "
 "says otherwise, and ``--user`` is honoured."
 msgstr ""
+"``-v \"$PWD:$PWD\" -w \"$PWD\"`` monta el directorio en el que está en la"
+" misma ruta dentro del contenedor y trabaja allí. La misma ruta es "
+"deliberada: toda ruta que PartCAD imprime -- en su registro, en el "
+"resultado de una herramienta MCP, en un archivo que escribe -- es "
+"entonces también una ruta de su máquina. PartCAD se ejecuta como el "
+"usuario propietario de ese directorio, de modo que lo que escribe allí es"
+" suyo -- o, si se da ``-p <directory>`` fuera del directorio de trabajo, "
+"como el usuario propietario de ese paquete. ``-e PC_UID=<uid> -e "
+"PC_GID=<gid>`` dice lo contrario, y ``--user`` se respeta."
 
 #: ../../source/installation.rst:711
 msgid ""
@@ -1654,6 +1675,11 @@ msgid ""
 "volume. Without it every run builds a CAD sandbox from nothing, which "
 "takes minutes. ``docker volume rm partcad-home`` starts over."
 msgstr ""
+"``-v partcad-home:/home/pc/.partcad`` guarda en un volumen con nombre lo "
+"que PartCAD conserva entre ejecuciones -- sus sandboxes, su caché de "
+"paquetes de conda, sus cachés. Sin él, cada ejecución construye un "
+"sandbox de CAD desde cero, lo que tarda minutos. ``docker volume rm "
+"partcad-home`` empieza de nuevo."
 
 #: ../../source/installation.rst:715
 msgid ""
@@ -1661,10 +1687,13 @@ msgid ""
 "asking for a particular Python version gets that version, as it does on a"
 " machine with conda."
 msgstr ""
+"Los scripts CAD se ejecutan en un sandbox de conda dentro del contenedor,"
+" de modo que un paquete que pide una versión concreta de Python obtiene "
+"esa versión, como en una máquina con conda."
 
 #: ../../source/installation.rst:719
 msgid "With the host's Docker"
-msgstr ""
+msgstr "Con el Docker del anfitrión"
 
 #: ../../source/installation.rst:721
 msgid ""
@@ -1673,6 +1702,10 @@ msgid ""
 "``container:``, and a package that names a ``dockerImage``. Give it the "
 "host's Docker and they work:"
 msgstr ""
+"Montado así, el contenedor no puede iniciar contenedores propios, y tres "
+"cosas necesitan uno: una PCB de KiCad, un plugin que declara un "
+"``container:`` y un paquete que nombra un ``dockerImage``. Désele el "
+"Docker del anfitrión y funcionan:"
 
 #: ../../source/installation.rst:732
 msgid ""
@@ -1682,6 +1715,11 @@ msgid ""
 " the socket, joins the group that may use it, and sets "
 "``useDockerRemote`` (see :ref:`python-sandbox`)."
 msgstr ""
+"PartCAD entonces ejecuta sus sandboxes, KiCad y los plugins en "
+"contenedores junto a este, en el Docker del anfitrión, y les envía los "
+"archivos que necesitan en lugar de montárselos. No hay que configurar "
+"nada más: la imagen encuentra el socket, se une al grupo que puede usarlo"
+" y establece ``useDockerRemote`` (véase :ref:`python-sandbox`)."
 
 #: ../../source/installation.rst:738
 msgid ""
@@ -1691,24 +1729,36 @@ msgid ""
 "scripts otherwise run inside the container and can reach nothing but your"
 " workspace and the volume."
 msgstr ""
+"El socket de Docker es el control del Docker del anfitrión, lo que "
+"equivale a ser root en el anfitrión. Désele solo a un contenedor en el "
+"que confiaría para eso -- y piénselo dos veces antes de dárselo al "
+"servidor MCP de un agente de IA, cuyos scripts de otro modo se ejecutan "
+"dentro del contenedor y no pueden alcanzar nada salvo su espacio de "
+"trabajo y el volumen."
 
 #: ../../source/installation.rst:742
 msgid ""
 "Where the socket is somewhere else, mount it at ``/var/run/docker.sock`` "
 "all the same:"
 msgstr ""
+"Donde el socket está en otro sitio, móntelo igualmente en "
+"``/var/run/docker.sock``:"
 
 #: ../../source/installation.rst:744
 msgid ""
 "**Docker Desktop** on macOS and Windows: as above. From PowerShell or "
 "``cmd``, write the source as ``//var/run/docker.sock``."
 msgstr ""
+"**Docker Desktop** en macOS y Windows: como arriba. Desde PowerShell o "
+"``cmd``, escriba el origen como ``//var/run/docker.sock``."
 
 #: ../../source/installation.rst:746
 msgid ""
 "**Rootless Docker**: ``-v "
 "\"$XDG_RUNTIME_DIR/docker.sock:/var/run/docker.sock\"``."
 msgstr ""
+"**Docker sin privilegios (rootless)**: ``-v "
+"\"$XDG_RUNTIME_DIR/docker.sock:/var/run/docker.sock\"``."
 
 #: ../../source/installation.rst:747
 msgid ""
@@ -1716,16 +1766,21 @@ msgid ""
 "\"$XDG_RUNTIME_DIR/podman/podman.sock:/var/run/docker.sock\"``, after "
 "``systemctl --user start podman.socket``."
 msgstr ""
+"**Podman**: ``-v "
+"\"$XDG_RUNTIME_DIR/podman/podman.sock:/var/run/docker.sock\"``, después "
+"de ``systemctl --user start podman.socket``."
 
 #: ../../source/installation.rst:750
 msgid ""
 "``pc healthcheck --filters docker`` in the container says whether it has "
 "a Docker to use, and what to add if not."
 msgstr ""
+"``pc healthcheck --filters docker`` en el contenedor dice si tiene un "
+"Docker que usar, y qué añadir si no."
 
 #: ../../source/installation.rst:753
 msgid "As an MCP server"
-msgstr ""
+msgstr "Como servidor MCP"
 
 #: ../../source/installation.rst:755
 msgid ""
@@ -1734,6 +1789,10 @@ msgid ""
 "``docker run -i`` where it would have started ``pc``. Cursor and Visual "
 "Studio Code fill the workspace in themselves:"
 msgstr ""
+"``pc mcp`` sirve el Model Context Protocol por stdio en la imagen como en"
+" cualquier otro sitio (véase :doc:`/ai_agents/mcp`), de modo que el "
+"cliente inicia ``docker run -i`` donde habría iniciado ``pc``. Cursor y "
+"Visual Studio Code rellenan el espacio de trabajo por sí mismos:"
 
 #: ../../source/installation.rst:772
 msgid ""
@@ -1741,6 +1800,10 @@ msgid ""
 "rather than ``mcpServers``.) In Claude Code, from the package's "
 "directory, which the shell then writes into the configuration:"
 msgstr ""
+"(El ``.vscode/mcp.json`` de Visual Studio Code llama al objeto "
+"``servers`` en lugar de ``mcpServers``.) En Claude Code, desde el "
+"directorio del paquete, que el shell escribe entonces en la "
+"configuración:"
 
 #: ../../source/installation.rst:780
 #, python-brace-format
@@ -1748,6 +1811,9 @@ msgid ""
 "Claude Desktop starts servers from no particular directory, so write the "
 "package's absolute path in place of ``${workspaceFolder}``."
 msgstr ""
+"Claude Desktop inicia los servidores desde ningún directorio concreto, "
+"así que escriba la ruta absoluta del paquete en lugar de "
+"``${workspaceFolder}``."
 
 #: ../../source/installation.rst:783
 #, python-brace-format
@@ -1769,6 +1835,24 @@ msgid ""
 " rather than writing an entry that cannot start; add the server by hand "
 "with the project's absolute path in place of ``${workspaceFolder}``."
 msgstr ""
+"``pc init`` ejecutado en la imagen escribe una entrada así en el "
+"``.mcp.json`` y el ``.cursor/mcp.json`` de la carpeta que configura, "
+"porque no hay ningún ``pc`` fuera del contenedor al que nombrar; ``pc "
+"init --mcp-via docker`` hace lo mismo en cualquier sitio, y ``--mcp-via "
+"pc`` lo contrario. Monta esa carpeta entera, que contiene el repositorio "
+"que leen las herramientas de revisión, y nombra la raíz de PartCAD dentro"
+" de ella. El ``${workspaceFolder}`` de Cursor es esa carpeta dondequiera "
+"que se inicie Cursor; ``.mcp.json`` no tiene ninguna variable para ello, "
+"así que su entrada monta ``${PWD}``, el directorio en el que se inició "
+"Claude Code -- inicie Claude Code en esa carpeta, y el servidor lo dice "
+"cuando se inició en otra parte. Ninguna de ellas pasa el socket de "
+"Docker: añádalo usted mismo a los argumentos, sabiendo lo que cede. Los "
+"demás agentes que configura ``pc init`` (Codex, Gemini CLI, Zed, Kiro, "
+"Devin Desktop, OpenCode) no tienen forma de nombrar en su configuración "
+"el directorio del proyecto, que Docker tiene que montar, así que para "
+"ellos ``pc init`` lo dice en lugar de escribir una entrada que no puede "
+"iniciarse; añada el servidor a mano con la ruta absoluta del proyecto en "
+"lugar de ``${workspaceFolder}``."
 
 #: ../../source/installation.rst:795
 msgid ""
@@ -1777,18 +1861,22 @@ msgid ""
 "Running any ``render`` once, with the same volume, gets that out of the "
 "way."
 msgstr ""
+"La primera llamada a una herramienta que construye algo construye también"
+" el sandbox, lo que son minutos en un volumen nuevo y puede ser más de lo"
+" que espera su cliente. Ejecutar un ``render`` cualquiera una vez, con el"
+" mismo volumen, lo quita de en medio."
 
 #: ../../source/installation.rst:799
 msgid "In CI"
-msgstr ""
+msgstr "En CI"
 
 #: ../../source/installation.rst:801
 msgid "In GitHub Actions, run the job in the image:"
-msgstr ""
+msgstr "En GitHub Actions, ejecute el trabajo en la imagen:"
 
 #: ../../source/installation.rst:813
 msgid "In GitLab CI:"
-msgstr ""
+msgstr "En GitLab CI:"
 
 #: ../../source/installation.rst:822
 msgid ""
@@ -1800,10 +1888,17 @@ msgid ""
 "with ``DOCKER_HOST`` pointed at it -- PartCAD sends containers their "
 "files either way."
 msgstr ""
+"Ambos ejecutan sus pasos en la imagen como root y sin su entrypoint, que "
+"en un contenedor de CI desechable es lo que se quiere. Guarde en caché "
+"``/home/pc/.partcad`` entre trabajos para conservar el sandbox. KiCad y "
+"los plugins en contenedor necesitan también aquí un daemon de Docker: un "
+"runner que entrega su socket a los trabajos les da uno, y también lo hace"
+" un servicio ``docker:dind`` con ``DOCKER_HOST`` apuntando a él -- "
+"PartCAD envía a los contenedores sus archivos en ambos casos."
 
 #: ../../source/installation.rst:828
 msgid "Versions and upgrading"
-msgstr ""
+msgstr "Versiones y actualización"
 
 #: ../../source/installation.rst:830
 msgid ""
@@ -1812,6 +1907,10 @@ msgid ""
 "``<major>.<minor>``, the newest release of that series; and ``latest``. "
 "Upgrading is pulling:"
 msgstr ""
+"Cada versión se publica para ``linux/amd64`` y ``linux/arm64`` con tres "
+"etiquetas: ``<version>``, que nunca cambia y es la que conviene fijar; "
+"``<major>.<minor>``, la versión más reciente de esa serie; y ``latest``. "
+"Actualizar es hacer pull:"
 
 #: ../../source/installation.rst:838
 msgid ""
@@ -1819,11 +1918,13 @@ msgid ""
 " change that one container and the next ``docker run`` would start the "
 "old PartCAD again."
 msgstr ""
+"``pc upgrade`` dentro del contenedor lo rechaza y lo dice, porque "
+"cambiaría ese único contenedor y el siguiente ``docker run`` volvería a "
+"iniciar el PartCAD antiguo."
 
 #: ../../source/installation.rst:842
-#, fuzzy
 msgid "What it does not do"
-msgstr "Qué hay dentro"
+msgstr "Lo que no hace"
 
 #: ../../source/installation.rst:844
 msgid ""
@@ -1833,6 +1934,11 @@ msgid ""
 "<partcad-ide>`, the :ref:`extension <vscode-extension>`, or the "
 ":ref:`command line tools <standalone-cli>` for those."
 msgstr ""
+"No hay editor ni vista 3D en un contenedor. ``pc ide view`` muestra una "
+"pieza en el IDE o en la extensión de la máquina que lo ejecuta, y ``pc "
+"ide open`` abre allí una aplicación CAD; use para ello el :ref:`IDE de "
+"PartCAD <partcad-ide>`, la :ref:`extensión <vscode-extension>` o las "
+":ref:`herramientas de línea de comandos <standalone-cli>`."
 
 #: ../../source/installation.rst:853
 msgid "Visual Studio Code extension"
@@ -1848,15 +1954,14 @@ msgstr ""
 "ide>`."
 
 #: ../../source/installation.rst:858
-#, fuzzy
 msgid ""
 "Running ``/pc:sys-setup`` from a terminal inside Visual Studio Code or "
 "VSCodium installs this extension along with the command line tools. The "
 "rest of this section is how to do it by hand."
 msgstr ""
-"Ejecutar ``/pc:setup`` desde una terminal dentro de Visual Studio Code o "
-"VSCodium instala esta extensión junto con las herramientas de línea de "
-"comandos. El resto de esta sección explica cómo hacerlo a mano."
+"Ejecutar ``/pc:sys-setup`` desde un terminal dentro de Visual Studio Code"
+" o VSCodium instala esta extensión junto con las herramientas de línea de"
+" comandos. El resto de esta sección explica cómo hacerlo a mano."
 
 #: ../../source/installation.rst:861
 msgid ""

@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/howto/operations.rst:3
 msgid "Operations"
-msgstr ""
+msgstr "Operations"
 
 #: ../../source/howto/operations.rst:5
 msgid ""
@@ -31,10 +31,17 @@ msgid ""
 "``ops-``. See :doc:`/digital_thread/lifecycle/operations`. Adding a "
 "dependency, which is the **Dependencies** tab, is on :doc:`packages`."
 msgstr ""
+"Was aus einem Objekt wird, sobald es existiert: was Leute darüber sagen "
+"und was seine Änderung erreicht. Das sind die **Operations**-Tabs des "
+"Digital Thread und die auf die 3D-Ansicht gezeichneten Kommentare; die "
+"Skills heißen ``ops-``. Siehe "
+":doc:`/digital_thread/lifecycle/operations`. Eine Abhängigkeit "
+"hinzuzufügen, was der Tab **Dependencies** ist, steht auf "
+":doc:`packages`."
 
 #: ../../source/howto/operations.rst:14
 msgid "Act on review comments"
-msgstr ""
+msgstr "Auf Review-Kommentare reagieren"
 
 #: ../../source/howto/operations.rst:16
 msgid ""
@@ -43,10 +50,15 @@ msgid ""
 "``partcad.yaml`` that declares the object -- so it is reviewed, versioned"
 " and merged with the design it is about (see :ref:`comments`)."
 msgstr ""
+"Ein Kommentar ist ein Thread an einem Paket oder an irgendeinem Objekt "
+"darin, über das Ganze oder über eine Fläche, eine Kante oder ein Teil, "
+"geschrieben in die ``partcad.yaml``, die das Objekt deklariert -- er wird"
+" also zusammen mit dem Design, um das es geht, geprüft, versioniert und "
+"zusammengeführt (siehe :ref:`comments`)."
 
 #: ../../source/howto/operations.rst:20 ../../source/howto/operations.rst:53
 msgid "In the IDE"
-msgstr ""
+msgstr "In der IDE"
 
 #: ../../source/howto/operations.rst:21
 msgid ""
@@ -57,10 +69,17 @@ msgid ""
 "Markdown, may have files of the package attached, and is signed with "
 "``git config user.name`` on your machine."
 msgstr ""
+"Setzen Sie ein Häkchen bei **Comments** unter der Liste links in der 3D-"
+"Ansicht: jeder Thread zu dem, was auf dem Bildschirm ist, wird in einer "
+"Beschriftung geschrieben, die an die Fläche, Kante oder das Teil geheftet"
+" ist, um das es geht. Ein Klick auf eine Fläche, eine Kante oder ein Teil"
+" beginnt einen Thread darüber, und ein Klick auf einen Thread beantwortet"
+" ihn. Ein Kommentar ist Markdown, kann Dateien des Pakets angehängt haben"
+" und wird mit ``git config user.name`` auf Ihrer Maschine signiert."
 
 #: ../../source/howto/operations.rst:26 ../../source/howto/operations.rst:62
 msgid "On the command line"
-msgstr ""
+msgstr "Auf der Befehlszeile"
 
 #: ../../source/howto/operations.rst:35
 msgid ""
@@ -68,10 +87,13 @@ msgid ""
 "assembly, or a CadQuery or build123d selection such as "
 "``'faces(\">Z\")'``."
 msgstr ""
+"``--ref`` nimmt eine Fläche oder eine Kante über ihren Index, einen Link-"
+"Pfad innerhalb einer Baugruppe oder eine CadQuery- oder build123d-Auswahl"
+" wie ``'faces(\">Z\")'``."
 
 #: ../../source/howto/operations.rst:38 ../../source/howto/operations.rst:76
 msgid "With an agent"
-msgstr ""
+msgstr "Mit einem Agenten"
 
 #: ../../source/howto/operations.rst:39
 msgid ""
@@ -80,10 +102,15 @@ msgid ""
 "was changed -- signed as you, since you are the one it works for, and "
 "saying that an agent made the change."
 msgstr ""
+"``/pc:ops-comments`` liest die offenen Threads zu einem Objekt, nimmt die"
+" Änderung vor, die jeder verlangt, prüft sie und beantwortet den Thread "
+"mit der Angabe, was geändert wurde -- als Sie signiert, da Sie derjenige "
+"sind, für den es arbeitet, und mit dem Hinweis, dass ein Agent die "
+"Änderung gemacht hat."
 
 #: ../../source/howto/operations.rst:47
 msgid "See what a change reaches"
-msgstr ""
+msgstr "Sehen, was eine Änderung erreicht"
 
 #: ../../source/howto/operations.rst:49
 msgid ""
@@ -92,20 +119,27 @@ msgid ""
 "-- see everything it reaches, what each of those risks, and whether they "
 "still pass their tests."
 msgstr ""
+"Ein Teil wird von Baugruppen verwendet, eine Baugruppe von Szenen und von"
+" anderen Paketen, die sie festpinnen. Bevor eine Änderung committet wird "
+"-- oder danach, seit einer Revision -- sehen Sie alles, was sie erreicht,"
+" was davon jeweils gefährdet ist und ob es seine Tests noch besteht."
 
 #: ../../source/howto/operations.rst:54
 msgid "Display the object, or the package, and open **Operations**:"
-msgstr ""
+msgstr "Zeigen Sie das Objekt oder das Paket an und öffnen Sie **Operations**:"
 
 #: ../../source/howto/operations.rst:56
 msgid ""
 "**Impact** -- what a change reaches: not committed, staged, not staged, "
 "or since a revision, and what each object reached risks;"
 msgstr ""
+"**Impact** -- was eine Änderung erreicht: nicht committet, gestaged, "
+"nicht gestaged oder seit einer Revision, und was jedes erreichte Objekt "
+"riskiert;"
 
 #: ../../source/howto/operations.rst:58
 msgid "**Used By** -- what refers to it, how and how many times;"
-msgstr ""
+msgstr "**Used By** -- was darauf verweist, wie und wie oft;"
 
 #: ../../source/howto/operations.rst:59
 msgid ""
@@ -113,12 +147,17 @@ msgid ""
 "side with another state; **Stage all** and **New revision…** commit the "
 "change, after the lint and the tests pass."
 msgstr ""
+"**Revisions** -- seine Revisionen, die neueste zuerst, jede im direkten "
+"Vergleich mit einem anderen Stand; **Stage all** und **New revision…** "
+"committen die Änderung, nachdem Lint und Tests bestanden sind."
 
 #: ../../source/howto/operations.rst:74
 msgid ""
 "See :doc:`/digital_thread/lifecycle/operations` for the states a change "
 "can be compared at."
 msgstr ""
+"Siehe :doc:`/digital_thread/lifecycle/operations` für die Stände, mit "
+"denen eine Änderung verglichen werden kann."
 
 #: ../../source/howto/operations.rst:77
 msgid ""
@@ -126,4 +165,8 @@ msgid ""
 "everything it reached, and says which of them the change breaks -- and "
 "makes a revision of it only when you ask."
 msgstr ""
+"``/pc:ops-impact`` findet, was eine Änderung erreicht, führt die Tests "
+"von allem aus, was sie erreicht hat, und sagt, welche davon die Änderung "
+"bricht -- und legt nur dann eine Revision davon an, wenn Sie darum "
+"bitten."
 

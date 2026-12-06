@@ -169,7 +169,6 @@ msgid "On the command line"
 msgstr "Auf der Befehlszeile"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:94
-#, fuzzy
 msgid ""
 "What comes back is the model -- ``bracket.fea.loaded.glb``, in whichever "
 "format the implementation chose -- and the **findings**, which ``pc qual "
@@ -178,8 +177,8 @@ msgid ""
 msgstr ""
 "Was zurückkommt, ist das Modell -- ``bracket.fea.loaded.glb``, in dem "
 "Format, das die Implementierung gewählt hat -- und die **Befunde**, die "
-"``pc test`` als seine ``fea``-Prüfung berichtet: ein Teil, von dessen "
-"Szenarien eines etwas gefunden hat, schlägt fehl."
+"``pc qual test`` als seine ``fea``-Prüfung meldet: Ein Teil, bei dem "
+"irgendein Szenario etwas gefunden hat, fällt durch."
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:99
 msgid "Who runs it"
@@ -234,7 +233,7 @@ msgstr "Agent-Skills"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:122
 msgid "``/pc:cae-fea-from-sim``"
-msgstr ""
+msgstr "``/pc:cae-fea-from-sim``"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:123
 msgid ""
@@ -254,9 +253,8 @@ msgstr ""
 "Messung und nicht aus einer Beschreibung."
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:130
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:131
 msgid ""
@@ -268,12 +266,10 @@ msgstr ""
 "Feature."
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:134
-#, fuzzy
 msgid "``/pc:cae-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:cae-add``"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:135
-#, fuzzy
 msgid ""
 "Writes an ``fea:`` scenario from the conditions you state, and asks for "
 "each one you do not: how a part is really held and loaded is an "
@@ -281,10 +277,12 @@ msgid ""
 "plausible-looking number that is wrong. It never invents a support or a "
 "load from a description of what the part is for."
 msgstr ""
-"Es gibt absichtlich keinen Skill, der einen ``fea:``-Abschnitt aus Prosa "
-"schreibt. Wie ein Teil wirklich gehalten und belastet wird, ist ein "
-"technisches Urteil, und eine plausibel aussehende Schätzung davon erzeugt"
-" eine plausibel aussehende Zahl, die falsch ist."
+"Schreibt ein ``fea:``-Szenario aus den Bedingungen, die Sie angeben, und "
+"fragt nach jeder, die Sie nicht angeben: Wie ein Teil tatsächlich "
+"gehalten und belastet wird, ist eine Ingenieursentscheidung, und eine "
+"plausibel aussehende Vermutung dazu erzeugt eine plausibel aussehende "
+"Zahl, die falsch ist. Er erfindet nie eine Lagerung oder eine Last aus "
+"einer Beschreibung dessen, wofür das Teil gedacht ist."
 
 #~ msgid "``/pc:sim-assembly-fea``"
 #~ msgstr "``/pc:sim-assembly-fea``"

@@ -201,7 +201,7 @@ msgstr ""
 
 #: ../../source/maintenance/telemetry.rst:151
 msgid "Country, Language, Currency and Location"
-msgstr ""
+msgstr "Страна, язык, валюта и местоположение"
 
 #: ../../source/maintenance/telemetry.rst:153
 msgid ""
@@ -210,6 +210,10 @@ msgid ""
 " money, pages in another language, the shop round the corner. Four "
 "options say where the user is:"
 msgstr ""
+"Магазин, каталог или что угодно ещё, клиентом чего является плагин, в "
+"разных местах разное: другой ассортимент, другие цены в другой валюте, "
+"страницы на другом языке, магазин за углом. Четыре параметра говорят, где"
+" пользователь:"
 
 #: ../../source/maintenance/telemetry.rst:165
 #, python-brace-format
@@ -217,6 +221,8 @@ msgid ""
 "``location`` can also be written ``{latitude: 52.37, longitude: 4.89}``, "
 "and in the ``user`` section as ``user.location``."
 msgstr ""
+"``location`` можно также записать как ``{latitude: 52.37, longitude: "
+"4.89}``, а в разделе ``user`` -- как ``user.location``."
 
 #: ../../source/maintenance/telemetry.rst:168
 msgid ""
@@ -226,6 +232,11 @@ msgid ""
 "language; and ``currency`` is the country's. ``location`` is never worked"
 " out: it is the user's to give, or not."
 msgstr ""
+"Ни один из них не обязательно записывать. ``country`` -- это "
+"``countryCode`` адреса пользователя, иначе страна локали, в которой был "
+"запущен PartCAD (``nl_NL.UTF-8`` -- Нидерланды); ``language`` -- язык "
+"локали; а ``currency`` -- валюта страны. ``location`` никогда не "
+"вычисляется: это пользователь даёт сам, или не даёт."
 
 #: ../../source/maintenance/telemetry.rst:174
 msgid ""
@@ -236,6 +247,13 @@ msgid ""
 "was started. (The editor extension sends no configuration: the daemon it "
 "starts on the user's own machine works them out there.)"
 msgstr ""
+"Они вычисляются клиентом -- ``pc``, ``pc mcp`` -- на машине того, кто "
+"выполняет команду, и передаются демону вместе с остальной конфигурацией. "
+"Демон использует то, что ему передали, и ничего своего, так что команда "
+"обслуживается для того места, где находится её пользователь, где бы ни "
+"был запущен демон. (Расширение редактора не отправляет конфигурацию: "
+"демон, который оно запускает на собственной машине пользователя, "
+"вычисляет их там.)"
 
 #: ../../source/maintenance/telemetry.rst:181
 msgid ""
@@ -246,4 +264,9 @@ msgid ""
 "config`` and ``pc system status env`` report whether a location is set, "
 "not where it is."
 msgstr ""
+"Плагину сообщаются страна, штат и город адреса, язык и валюта (см. "
+":ref:`providers`), но никогда не имя, улица, почтовый индекс или "
+"местоположение. Магазин, выбирающий между своими точками, спрашивает "
+"PartCAD, какая ближайшая, а PartCAD отвечает точкой. ``pc config`` и ``pc"
+" system status env`` сообщают, задано ли местоположение, а не где оно."
 

@@ -161,15 +161,14 @@ msgstr ""
 "图——是实现的决定，替它猜测只会给一个内容完全是别的东西的文件安上名字。"
 
 #: ../../source/plugins/analyses.rst:92
-#, fuzzy
 msgid ""
 "**The implementation reports findings.** Beside ``success`` it returns "
 "``findings``, a JSON array of what it has to say about the part. An empty"
 " one is a pass, and is what the analysis checks of ``pc qual test`` "
 "require."
 msgstr ""
-"**实现要报告各项发现。** 除了 ``success`` 之外，它还返回 ``findings`` ，这是一个 JSON "
-"数组，内容是它对这个零件有什么要说的。空数组表示通过，而这正是 ``pc test`` 的各项分析检查所要求的。"
+"**实现要报告各项发现。** 除了 ``success`` 之外，它还返回 ``findings``，这是一个 JSON "
+"数组，内容是它对这个零件有什么要说的。空数组表示通过，而这正是 ``pc qual test`` 的各项分析检查所要求的。"
 
 #: ../../source/plugins/analyses.rst:96
 msgid ""

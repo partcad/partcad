@@ -22,7 +22,7 @@ msgstr ""
 
 #: ../../source/howto/setup.rst:3
 msgid "Set up and keep going"
-msgstr ""
+msgstr "Настройка и продолжение работы"
 
 #: ../../source/howto/setup.rst:5
 msgid ""
@@ -30,10 +30,14 @@ msgid ""
 "working. The skills for these are ``sys-``: they are about the machine "
 "and the workspace, which no tab of the Digital Thread shows."
 msgstr ""
+"Установка PartCAD на машину, создание пакета и поддержание их обоих в "
+"рабочем состоянии. Навыки для этого называются ``sys-``: они о машине и "
+"рабочем пространстве, которые не показывает ни одна вкладка Digital "
+"Thread."
 
 #: ../../source/howto/setup.rst:12
 msgid "Install PartCAD"
-msgstr ""
+msgstr "Установите PartCAD"
 
 #: ../../source/howto/setup.rst:14
 msgid ""
@@ -43,11 +47,16 @@ msgid ""
 "already use. :doc:`/installation` describes each; pick the IDE if you are"
 " not sure."
 msgstr ""
+"PartCAD поставляется как PartCAD IDE (настольное приложение со всем "
+"внутри), как автономные инструменты командной строки, которым не нужен "
+"Python, как пакет Python, как образ контейнера и как расширение для уже "
+"используемого вами редактора. :doc:`/installation` описывает каждый "
+"вариант; если не уверены, выбирайте IDE."
 
 #: ../../source/howto/setup.rst:18 ../../source/howto/setup.rst:47
 #: ../../source/howto/setup.rst:104 ../../source/howto/setup.rst:138
 msgid "In the IDE"
-msgstr ""
+msgstr "В IDE"
 
 #: ../../source/howto/setup.rst:19
 msgid ""
@@ -58,11 +67,17 @@ msgid ""
 "offers **Install or find PartCAD**, which downloads one for it or points "
 "it at a Python environment that has one (see :ref:`vscode-extension`)."
 msgstr ""
+"Скачайте :ref:`PartCAD IDE <partcad-ide>` и запустите его: PartCAD уже "
+"внутри. В Visual Studio Code установите `расширение PartCAD "
+"<https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-"
+"official>`_; когда оно не находит PartCAD, оно говорит об этом в своём "
+"Explorer и предлагает **Install or find PartCAD**, который скачивает его "
+"или указывает на среду Python, где он есть (см. :ref:`vscode-extension`)."
 
 #: ../../source/howto/setup.rst:24 ../../source/howto/setup.rst:51
 #: ../../source/howto/setup.rst:110 ../../source/howto/setup.rst:142
 msgid "On the command line"
-msgstr ""
+msgstr "В командной строке"
 
 #: ../../source/howto/setup.rst:30
 msgid ""
@@ -70,11 +85,14 @@ msgid ""
 ":`standalone-cli`). Either way ``pc`` and ``partcad`` are the same "
 "command."
 msgstr ""
+"Или автономные инструменты, которые несут собственный Python (см. :ref"
+":`standalone-cli`). В любом случае ``pc`` и ``partcad`` -- одна и та же "
+"команда."
 
 #: ../../source/howto/setup.rst:33 ../../source/howto/setup.rst:91
 #: ../../source/howto/setup.rst:125 ../../source/howto/setup.rst:148
 msgid "With an agent"
-msgstr ""
+msgstr "С агентом"
 
 #: ../../source/howto/setup.rst:34
 msgid ""
@@ -83,10 +101,15 @@ msgid ""
 "asking which when it matters, and installs the editor extension when the "
 "agent runs inside Visual Studio Code or VSCodium."
 msgstr ""
+"``/pc:sys-setup`` сначала проверяет наличие рабочего ``pc`` и ничего не "
+"делает, если он есть. В противном случае он устанавливает автономную "
+"сборку или колесо, спрашивая, какое именно, когда это важно, и "
+"устанавливает расширение редактора, когда агент запущен внутри Visual "
+"Studio Code или VSCodium."
 
 #: ../../source/howto/setup.rst:42
 msgid "Create a package"
-msgstr ""
+msgstr "Создайте пакет"
 
 #: ../../source/howto/setup.rst:44
 msgid ""
@@ -94,6 +117,9 @@ msgid ""
 "a product -- its parts, how they are assembled, analysed, made and tested"
 " -- is declared there (see :doc:`/config_package`)."
 msgstr ""
+"Пакет -- это каталог с ``partcad.yaml``. Всё об изделии -- его детали, "
+"как они собираются, анализируются, изготавливаются и тестируются -- "
+"объявляется там (см. :doc:`/config_package`)."
 
 #: ../../source/howto/setup.rst:48
 msgid ""
@@ -101,6 +127,10 @@ msgid ""
 "**Initialize new package** (or **Initialize new package at a custom "
 "path**, for one below the folder) writes a ``partcad.yaml`` and loads it."
 msgstr ""
+"Откройте пустую папку. Explorer сообщает, что пакет PartCAD не обнаружен;"
+" **Initialize new package** (или **Initialize new package at a custom "
+"path** для пакета ниже по папке) записывает ``partcad.yaml`` и загружает "
+"его."
 
 #: ../../source/howto/setup.rst:56
 msgid ""
@@ -113,10 +143,18 @@ msgid ""
 "created all the same, with no ``revision:`` yet, and a warning says how "
 "to pin it later."
 msgstr ""
+"Без ``-p`` пакет зависит от публичного репозитория PartCAD, ``pub``. Он "
+"отслеживает выпускаемую ветку репозитория, ``main``, и закрепляется за "
+"коммитом, на котором находится ``main`` в момент создания пакета: ``pc "
+"init`` записывает этот коммит в строку ``revision:`` под ``track: main``,"
+" и пакет собирается по нему, куда бы ни ушла ``main``, пока вы не "
+"сдвинете закрепление (см. :ref:`howto-dependency`). Без сети пакет "
+"создаётся всё равно, пока без ``revision:``, а предупреждение говорит, "
+"как закрепить его позже."
 
 #: ../../source/howto/setup.rst:62
 msgid "``pc init`` also:"
-msgstr ""
+msgstr "``pc init`` также:"
 
 #: ../../source/howto/setup.rst:64
 msgid ""
@@ -125,6 +163,10 @@ msgid ""
 "Debug\" view as ``pc render`` does from a terminal -- added to an "
 "existing ``launch.json`` rather than replacing it;"
 msgstr ""
+"добавляет команду **Render** в ``.vscode/launch.json`` в корне "
+"git-репозитория, которая отображает пакет из представления «Run and "
+"Debug» редактора так, как ``pc render`` делает это из терминала, -- "
+"добавляется в существующий ``launch.json``, а не заменяет его;"
 
 #: ../../source/howto/setup.rst:67
 msgid ""
@@ -136,24 +178,32 @@ msgid ""
 "installs them into a package that already exists, and touches nothing "
 "else."
 msgstr ""
+"устанавливает :doc:`навыки агента </ai_agents/skills>` в репозиторий: для"
+" Claude Code как плагин ``pc`` (``/pc:des-part-gen``), а для других "
+"агентов с префиксом ``pc-`` (``pc-des-part-gen``), и регистрирует "
+":doc:`MCP-сервер </ai_agents/mcp>` PartCAD у каждого из них. ``--no-"
+"skills`` и ``--no-mcp`` их пропускают; ``pc init --skills-only`` "
+"устанавливает их в уже существующий пакет и больше ничего не трогает."
 
 #: ../../source/howto/setup.rst:72
 msgid "The same package can be written by hand:"
-msgstr ""
+msgstr "Тот же пакет можно написать вручную:"
 
 #: ../../source/howto/setup.rst:83
 msgid "and then pinned the way ``pc init`` would have pinned it:"
-msgstr ""
+msgstr "а затем закрепить так, как закрепил бы ``pc init``:"
 
 #: ../../source/howto/setup.rst:92
 msgid ""
 "``/pc:sys-init`` runs ``pc init`` in the current directory, and falls "
 "back to ``/pc:sys-setup`` when there is no PartCAD to run it with."
 msgstr ""
+"``/pc:sys-init`` выполняет ``pc init`` в текущем каталоге и переходит на "
+"``/pc:sys-setup``, когда нет PartCAD, чтобы его выполнить."
 
 #: ../../source/howto/setup.rst:99
 msgid "Check and repair PartCAD"
-msgstr ""
+msgstr "Проверьте и восстановите PartCAD"
 
 #: ../../source/howto/setup.rst:101
 msgid ""
@@ -162,6 +212,9 @@ msgid ""
 "a command reporting the wrong version -- check the machine before the "
 "package."
 msgstr ""
+"Когда то, что PartCAD раньше делал, перестаёт работать без видимой "
+"причины в пакете -- песочница не запускается, демон не отвечает, команда "
+"сообщает не ту версию, -- проверяйте машину прежде пакета."
 
 #: ../../source/howto/setup.rst:105
 msgid ""
@@ -171,6 +224,12 @@ msgid ""
 " The PartCAD IDE is updated by installing a newer one, and refuses ``pc "
 "upgrade`` for the tools inside it."
 msgstr ""
+"Терминал **PartCAD** говорит, что делает PartCAD и почему остановился "
+"(см. :ref:`partcad-terminal`). **Restart PartCAD** (панель инструментов "
+"представления Context) запускает его демон заново; **Update PartCAD** "
+"выполняет ``pc upgrade``. PartCAD IDE обновляется установкой более новой "
+"версии и отказывается выполнять ``pc upgrade`` для инструментов внутри "
+"себя."
 
 #: ../../source/howto/setup.rst:120
 msgid ""
@@ -180,16 +239,24 @@ msgid ""
 "keeps on the machine -- caches, sandboxes, fetched packages, containers "
 "-- to be fetched or built again; see :doc:`/cli` for what each removes."
 msgstr ""
+"Демон переживает рабочую копию и обновление: тот, что всё ещё выполняет "
+"старый код, отвечает по-старому, и ``pc version`` -- быстрый способ это "
+"увидеть. ``pc system reset`` и ``pc system prune`` удаляют то, что "
+"PartCAD хранит на машине, -- кэши, песочницы, загруженные пакеты, "
+"контейнеры, -- чтобы загрузить или собрать это заново; что удаляет "
+"каждая, см. в :doc:`/cli`."
 
 #: ../../source/howto/setup.rst:126
 msgid ""
 "``/pc:sys-healthcheck`` runs the checks, reads what failed, repairs what "
 "it can, and asks before anything that deletes or upgrades."
 msgstr ""
+"``/pc:sys-healthcheck`` выполняет проверки, читает, что провалилось, "
+"исправляет что может и спрашивает перед всем, что удаляет или обновляет."
 
 #: ../../source/howto/setup.rst:133
 msgid "Report a problem with PartCAD"
-msgstr ""
+msgstr "Сообщите о проблеме с PartCAD"
 
 #: ../../source/howto/setup.rst:135
 msgid ""
@@ -197,6 +264,9 @@ msgid ""
 "from inside PartCAD, a command doing something other than what its "
 "documentation says -- belongs in PartCAD's issue tracker, once."
 msgstr ""
+"Сбой, который относится к PartCAD, а не к пакету, -- исключение изнутри "
+"PartCAD, команда, делающая не то, что говорит её документация, -- должен "
+"попасть в трекер задач PartCAD один раз."
 
 #: ../../source/howto/setup.rst:139
 msgid ""
@@ -204,6 +274,9 @@ msgid ""
 "into an issue at `github.com/partcad/partcad "
 "<https://github.com/partcad/partcad/issues>`_."
 msgstr ""
+"Кнопки для этого нет: скопируйте ошибку из терминала **PartCAD** в задачу"
+" на `github.com/partcad/partcad "
+"<https://github.com/partcad/partcad/issues>`_."
 
 #: ../../source/howto/setup.rst:149
 msgid ""
@@ -211,4 +284,7 @@ msgid ""
 " exists, and drafts a new one for you to file when it does not. Every "
 "skill hands a PartCAD defect to it rather than working around it."
 msgstr ""
+"``/pc:sys-issue-report`` сначала ищет задачу, дополняет её, если она "
+"есть, и составляет новую для вас, чтобы вы её завели, если нет. Каждый "
+"навык передаёт ему дефект PartCAD, а не обходит его."
 

@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/tutorials/index.rst:3
 msgid "Tutorials"
-msgstr ""
+msgstr "Tutoriales"
 
 #: ../../source/tutorials/index.rst:5
 msgid ""
@@ -32,10 +32,16 @@ msgid ""
 " up how one particular thing is done, see the the :doc:`how-to guides "
 "</howto/index>` instead."
 msgstr ""
+"Un tutorial construye un producto desde un directorio vacío hasta un "
+"veredicto, paso a paso, y cada paso se muestra de tres maneras: en el "
+":ref:`IDE de PartCAD <partcad-ide>`, en la línea de comandos y mediante "
+"las skills de un agente de IA. Cada uno está escrito para seguirse de "
+"principio a fin; para consultar cómo se hace una cosa concreta, véanse en"
+" su lugar las :doc:`guías prácticas </howto/index>`."
 
 #: ../../source/tutorials/index.rst:16
 msgid ":doc:`A printed stand under load <printed_stand>`"
-msgstr ""
+msgstr ":doc:`Un soporte impreso bajo carga <printed_stand>`"
 
 #: ../../source/tutorials/index.rst:17
 msgid ""
@@ -51,4 +57,17 @@ msgid ""
 "or by hand -- strength and stiffness as two separate questions, and ``pc "
 "qual test`` failing and passing for the same reasons the IDE shows."
 msgstr ""
+"Un soporte impreso en 3D, con forma de mesa, carga un bloque de acero en "
+"el centro de su superficie. Usted modela el soporte y el bloque, dice "
+"cómo se imprime el soporte, junta los dos en un ensamblaje, muestra en "
+"una simulación que nada se mueve, y convierte lo que midió la simulación "
+"en un análisis de tensiones del soporte. El análisis encuentra primero "
+"que una impresión ligera se rompería, lo que se arregla imprimiendo más "
+"denso; y luego que la superficie se hunde demasiado, lo que ningún "
+"relleno arregla y una superficie más gruesa sí. Enseña materiales e "
+"interfaces, piezas ``basic`` y ``boolean``, una pieza que *es* su "
+"impresión, un ensamblaje, una simulación, un escenario de FEA -- escrito "
+"por una skill de agente o a mano --, la resistencia y la rigidez como dos"
+" preguntas separadas, y ``pc qual test`` fallando y pasando por las "
+"mismas razones que muestra el IDE."
 

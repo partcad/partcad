@@ -22,7 +22,7 @@ msgstr ""
 
 #: ../../source/plugins/sketch_types.rst:3
 msgid "Sketch types"
-msgstr ""
+msgstr "Типы эскизов"
 
 #: ../../source/plugins/sketch_types.rst:5
 msgid ""
@@ -34,6 +34,13 @@ msgid ""
 " declares one more, belonging to the package that writes it, and sketches"
 " then name that instead."
 msgstr ""
+"**Плагин типа эскиза** учит PartCAD строить эскиз так же, как :doc:`тип "
+"детали </plugins/part_types>` учит его строить деталь. Типы, которые "
+"PartCAD реализует сам, -- ``basic``, ``dxf``, ``svg``, ``build123d``, "
+"``cadquery`` и остальные из :ref:`списка <sketches>`, -- это то, что "
+"обычно называет ``type:`` эскиза. Раздел ``sketchTypes:`` объявляет ещё "
+"один, принадлежащий пакету, который его написал, и тогда эскизы называют "
+"его."
 
 #: ../../source/plugins/sketch_types.rst:12
 msgid ""
@@ -43,10 +50,16 @@ msgid ""
 "PartCAD cannot read -- where the difference between one sketch and the "
 "next is a handful of parameters or a file, not a script each."
 msgstr ""
+"Это стоит делать по тем же причинам, что и тип детали: **семейство "
+"профилей, всякий раз создаваемых одним способом**, -- система профилей, "
+"генератор прокладок, 2D-ядро, о котором PartCAD не знает, формат файла, "
+"который PartCAD не может прочитать, -- где разница между одним эскизом и "
+"следующим -- это горсть параметров или файл, а не отдельный скрипт для "
+"каждого."
 
 #: ../../source/plugins/sketch_types.rst:19
 msgid "Using one"
-msgstr ""
+msgstr "Использование"
 
 #: ../../source/plugins/sketch_types.rst:21
 msgid ""
@@ -55,6 +68,11 @@ msgid ""
 "loads. Write the package path out to use another package's, including one"
 " a :doc:`repository plugin </plugins/repositories>` serves:"
 msgstr ""
+"``type:``, начинающийся с ``:``, называет тип эскиза собственного пакета "
+"эскиза и при загрузке пакета разворачивается в ``<package path>:<name>``."
+" Чтобы использовать тип другого пакета, в том числе обслуживаемого "
+":doc:`плагином репозитория </plugins/repositories>`, напишите путь пакета"
+" полностью:"
 
 #: ../../source/plugins/sketch_types.rst:46
 msgid ""
@@ -64,10 +82,15 @@ msgid ""
 "and it keeps a namespace of its own, as a part type does: a sketch may "
 "share its type's name."
 msgstr ""
+"Эскиз, построенный так, во всех остальных отношениях -- обычный эскиз: он"
+" отображается, экспортируется, выдавливается и протягивается. Тип эскиза "
+"перечисляется как любой другой объект его пакета, но **никогда не "
+"является формой сам по себе** и сохраняет собственное пространство имён, "
+"как и тип детали: эскиз может носить то же имя, что и его тип."
 
 #: ../../source/plugins/sketch_types.rst:53
 msgid "Writing one"
-msgstr ""
+msgstr "Написание"
 
 #: ../../source/plugins/sketch_types.rst:73
 msgid ""
@@ -84,10 +107,22 @@ msgid ""
 "sweep path is a wire -- so what a sketch must be is said by what uses it "
 "(an extrusion wants faces)."
 msgstr ""
+"Запись ``sketchTypes:`` принимает те же ключи, что и запись "
+"``partTypes:``, с теми же значениями: ``kind``, ``desc``, ``url``, "
+"``unless``, ``path``, ``extension``, ``dockerImage``, ``container``, "
+"``reportsDependencies`` и ``pythonRequirements``. С ``container:`` скрипт"
+" выполняется в этом образе как есть, а не в песочнице Python, точно как у"
+" типа детали -- что нужно образу, как до него доходят файл эскиза и "
+"``request[\"cache_dir\"]`` и под чем кэшируется эскиз, см. в :ref:`part-"
+"type-container`. ``requireSolid`` есть только у детали, и у эскиза "
+"аналога нет: ни один тип эскиза PartCAD не требует от своих эскизов быть "
+"замкнутыми или плоскими -- DXF линий сгиба разомкнут, путь протяжки -- "
+"это контур, -- так что то, чем эскиз должен быть, определяется тем, что "
+"его использует (выдавливание хочет грани)."
 
 #: ../../source/plugins/sketch_types.rst:85
 msgid "What the script is handed"
-msgstr ""
+msgstr "Что передаётся скрипту"
 
 #: ../../source/plugins/sketch_types.rst:87
 msgid ""
@@ -95,38 +130,45 @@ msgid ""
 "imported, under the run name ``__partcad_sketch__`` -- with a ``request``"
 " dictionary in its globals:"
 msgstr ""
+"Скрипт выполняется в песочнице один раз на эскиз -- он исполняется, а не "
+"импортируется, под именем запуска ``__partcad_sketch__`` -- со словарём "
+"``request`` в глобальных переменных:"
 
 #: ../../source/plugins/sketch_types.rst:91
 msgid "``request[\"kind\"]``"
-msgstr ""
+msgstr "``request[\"kind\"]``"
 
 #: ../../source/plugins/sketch_types.rst:92
 msgid "``\"sketch\"`` (a part type's script is handed ``\"part\"``)."
-msgstr ""
+msgstr "``\"sketch\"`` (скрипту типа детали передаётся ``\"part\"``)."
 
 #: ../../source/plugins/sketch_types.rst:93
 msgid "``request[\"name\"]``, ``request[\"label\"]``, ``request[\"orig_name\"]``"
-msgstr ""
+msgstr "``request[\"name\"]``, ``request[\"label\"]``, ``request[\"orig_name\"]``"
 
 #: ../../source/plugins/sketch_types.rst:94
 msgid ""
 "The sketch's full name (``<package>:<name>``), its name, and the name it "
 "was declared under."
 msgstr ""
+"Полное имя эскиза (``<package>:<name>``), его имя и имя, под которым он "
+"был объявлен."
 
 #: ../../source/plugins/sketch_types.rst:96
 msgid "``request[\"parameters\"]``"
-msgstr ""
+msgstr "``request[\"parameters\"]``"
 
 #: ../../source/plugins/sketch_types.rst:97
 msgid ""
 "The sketch's ``parameters``, each resolved to its value: the "
 "declaration's ``default``, or what a reference to the sketch set it to."
 msgstr ""
+"``parameters`` эскиза, каждый разрешён до своего значения: ``default`` "
+"объявления или то, чем его задала ссылка на эскиз."
 
 #: ../../source/plugins/sketch_types.rst:99
 msgid "``request[\"config\"]``"
-msgstr ""
+msgstr "``request[\"config\"]``"
 
 #: ../../source/plugins/sketch_types.rst:100
 msgid ""
@@ -134,10 +176,13 @@ msgid ""
 "type's own (``type:`` and the keys above are PartCAD's; anything else is "
 "passed on)."
 msgstr ""
+"Всё объявление эскиза, так что эскиз может нести поля самого типа "
+"(``type:`` и ключи выше принадлежат PartCAD; всё остальное передаётся "
+"дальше)."
 
 #: ../../source/plugins/sketch_types.rst:102
 msgid "``request[\"cache_dir\"]``"
-msgstr ""
+msgstr "``request[\"cache_dir\"]``"
 
 #: ../../source/plugins/sketch_types.rst:103
 msgid ""
@@ -145,10 +190,13 @@ msgid ""
 " script downloads or builds once and keeps -- a converter, a compiled "
 "tool."
 msgstr ""
+"Каталог, принадлежащий пакету, который объявляет тип, для того, что "
+"скрипт скачивает или собирает один раз и хранит, -- конвертера, "
+"скомпилированного инструмента."
 
 #: ../../source/plugins/sketch_types.rst:105
 msgid "``request[\"path\"]``"
-msgstr ""
+msgstr "``request[\"path\"]``"
 
 #: ../../source/plugins/sketch_types.rst:106
 msgid ""
@@ -159,14 +207,20 @@ msgid ""
 " file, and every file in the sketch's ``dependencies:``, is what the "
 "sketch's cache entry is keyed on."
 msgstr ""
+"Только для типа, объявляющего ``extension``: абсолютный путь файла, из "
+"которого читается эскиз, -- ``path`` эскиза относительно пакета самого "
+"эскиза или ``<sketch name>.<extension>`` рядом с его ``partcad.yaml``, "
+"сначала загруженный, если эскиз говорит ``fileFrom: url``. По этому файлу"
+" и каждому файлу из ``dependencies:`` эскиза ключуется запись кэша "
+"эскиза."
 
 #: ../../source/plugins/sketch_types.rst:114
 msgid "What the script hands back"
-msgstr ""
+msgstr "Что скрипт возвращает"
 
 #: ../../source/plugins/sketch_types.rst:116
 msgid "The script leaves its result in a global ``output``:"
-msgstr ""
+msgstr "Скрипт оставляет результат в глобальной переменной ``output``:"
 
 #: ../../source/plugins/sketch_types.rst:124
 msgid ""
@@ -175,6 +229,10 @@ msgid ""
 "A sketch is made of **faces, wires and edges**, and those are what may be"
 " handed back -- or compounds and shells of them, which are taken apart:"
 msgstr ""
+"Форма -- это ``TopoDS_Shape`` из OCP или всё, что держит её в атрибуте "
+"``wrapped``, так что объекты build123d возвращаются как есть. Эскиз "
+"состоит из **граней, контуров и рёбер**, и именно их можно вернуть -- или"
+" составные объекты и оболочки из них, которые разбираются:"
 
 #: ../../source/plugins/sketch_types.rst:129
 msgid ""
@@ -182,10 +240,14 @@ msgid ""
 " ``BRepBuilderAPI_MakeFace`` builds when the hole's wires are added to "
 "it, and what a build123d ``Rectangle(...) - Circle(...)`` is."
 msgstr ""
+"**Область с отверстиями** -- это одна грань, чьи отверстия -- её "
+"внутренние контуры: то, что строит ``BRepBuilderAPI_MakeFace``, когда к "
+"ней добавляются контуры отверстий, и то, чем является ``Rectangle(...) - "
+"Circle(...)`` в build123d."
 
 #: ../../source/plugins/sketch_types.rst:132
 msgid "**An open curve** is a wire, or a single edge."
-msgstr ""
+msgstr "**Открытая кривая** -- это контур или одно ребро."
 
 #: ../../source/plugins/sketch_types.rst:133
 msgid ""
@@ -194,6 +256,10 @@ msgid ""
 " is extruded, rendered or exported to DXF, rather than becoming a "
 "polygon."
 msgstr ""
+"**Линии, дуги и кривые Безье или B-сплайны** сохраняют свою точную "
+"геометрию: эскиз -- это граничное представление, так что окружность "
+"остаётся окружностью при выдавливании, отображении или экспорте в DXF, а "
+"не становится многоугольником."
 
 #: ../../source/plugins/sketch_types.rst:137
 msgid ""
@@ -203,6 +269,11 @@ msgid ""
 "the sketch. A solid among them fails the sketch rather than being "
 "dropped, as does handing back nothing."
 msgstr ""
+"Рисуйте в **плоскости XY**: это плоскость, из которой ``extrude`` "
+"выдавливает вдоль +Z, и та, на которую ``pc render`` проецирует эскиз. "
+"Каждая возвращённая форма -- один из компонентов эскиза; все вместе они и"
+" есть эскиз. Тело среди них проваливает эскиз, а не отбрасывается, как и "
+"возврат пустоты."
 
 #: ../../source/plugins/sketch_types.rst:143
 msgid ""
@@ -213,10 +284,16 @@ msgid ""
 "``request[\"path\"]``; ``None`` if it cannot tell, and the sketch is then"
 " not cached."
 msgstr ""
+"Скрипт, чей тип говорит ``reportsDependencies: true``, может также "
+"сказать, какие файлы он прочитал помимо ``request[\"path\"]``, чтобы "
+"эскиз пересобирался при изменении любого из них, -- "
+"``output[\"dependencies\"] = [\"other.dat\", ...]``, каждый абсолютный "
+"или относительно каталога ``request[\"path\"]``; ``None``, если сказать "
+"не может, и тогда эскиз не кэшируется."
 
 #: ../../source/plugins/sketch_types.rst:150
 msgid "Why shapes, and not a file"
-msgstr ""
+msgstr "Почему формы, а не файл"
 
 #: ../../source/plugins/sketch_types.rst:152
 msgid ""
@@ -228,10 +305,17 @@ msgid ""
 "has a file -- a tool that writes SVG or DXF -- reads it itself, with what"
 " the sandbox already has:"
 msgstr ""
+"Ответ -- это сама геометрия, а не SVG или DXF, который скрипт записал для"
+" обратного чтения PartCAD, потому что формат файла -- это теряющая "
+"половина пути: в SVG нет отверстий как таковых, только правила заливки, а"
+" оба формата по-своему говорят, в каких единицах их числа. Формы -- это "
+"то, что возвращает любой другой тип эскиза, и то, что такое эскиз. "
+"Скрипт, у которого есть файл -- инструмент, пишущий SVG или DXF, -- "
+"читает его сам тем, что уже есть в песочнице:"
 
 #: ../../source/plugins/sketch_types.rst:170
 msgid "``CACHE_VERSION``"
-msgstr ""
+msgstr "``CACHE_VERSION``"
 
 #: ../../source/plugins/sketch_types.rst:172
 msgid ""
@@ -242,10 +326,16 @@ msgid ""
 "it builds. A sketch type a repository plugin serves is keyed on the "
 "plugin's version instead."
 msgstr ""
+"Эскиз, построенный типом эскиза, кэшируется как любой другой, по версии, "
+"о которой сообщает скрипт, и собственной конфигурации эскиза -- "
+"``CACHE_VERSION = <int>`` на уровне модуля, читаемый **без выполнения "
+"скрипта**. Увеличивайте его всякий раз, когда изменение скрипта меняет "
+"эскизы, которые он строит. Тип эскиза, который обслуживает плагин "
+"репозитория, ключуется вместо этого по версии плагина."
 
 #: ../../source/plugins/sketch_types.rst:180
 msgid "An example"
-msgstr ""
+msgstr "Пример"
 
 #: ../../source/plugins/sketch_types.rst:182
 msgid ""
@@ -253,14 +343,19 @@ msgid ""
 "sketches built with it, each setting the type's parameters to its own "
 "values:"
 msgstr ""
+"``examples/produce_sketch_wrapper`` объявляет один тип эскиза и два "
+"эскиза, построенных им, каждый из которых задаёт параметры типа "
+"собственными значениями:"
 
 #: ../../source/plugins/sketch_types.rst:200
 msgid ""
 "``plate.py`` hands back a face with holes and an open wire made of a line"
 " and an arc:"
 msgstr ""
+"``plate.py`` возвращает грань с отверстиями и открытый контур из линии и "
+"дуги:"
 
 #: ../../source/plugins/sketch_types.rst:227
 msgid "From that directory:"
-msgstr ""
+msgstr "Из этого каталога:"
 

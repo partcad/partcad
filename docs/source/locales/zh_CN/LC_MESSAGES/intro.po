@@ -60,7 +60,6 @@ msgid "What PartCAD works with"
 msgstr "PartCAD 处理什么"
 
 #: ../../source/intro.rst:23
-#, fuzzy
 msgid ""
 "**Parts** written as code (`CadQuery "
 "<https://github.com/CadQuery/cadquery>`_, `build123d "
@@ -77,37 +76,37 @@ msgstr ""
 "<https://openscad.org/>`_ 、 `Chili3D "
 "<https://github.com/xiangechen/chili3d>`_ 、 `SDF "
 "<https://github.com/fogleman/sdf>`_ "
-"），或者从文件读入（STEP、BREP、STL、3MF、OBJ、glTF、KiCad PCB、FreeCAD "
-"文档），再加上插件包所添加的任何格式。"
+"），或者从文件读入（STEP、BREP、IGES、STL、3MF、OBJ、glTF，FreeCAD、Autodesk "
+"Fusion、SolidWorks、Autodesk Inventor、CATIA V5、ACIS 和 Creo View 文件，OpenUSD "
+"stage，KiCad PCB），再加上插件包所添加的任何格式。"
 
 #: ../../source/intro.rst:28
-#, fuzzy
 msgid ""
 "**Assemblies and scenes** in Assembly YAML, URDF, or a STEP, Autodesk "
 "Fusion or Creo View file, with interfaces and mating as objects of their "
 "own rather than coordinates written out by hand."
-msgstr "**装配体与场景**，以 Assembly YAML、URDF 或 STEP 文件的形式，其中接口和配合本身就是独立的对象，而不是手工写出来的坐标。"
+msgstr ""
+"**装配体与场景**，以 Assembly YAML、URDF 或者 STEP、Autodesk Fusion 或 Creo View "
+"文件的形式，其中接口和配合本身就是独立的对象，而不是手工写出来的坐标。"
 
 #: ../../source/intro.rst:30
-#, fuzzy
 msgid ""
 "**Outputs**: STEP, BREP, IGES, STL, 3MF, OBJ, glTF and URDF, Gazebo and "
 "MuJoCo worlds, 2D projections, dimensioned drawings, Markdown "
 "documentation, and PDF or HTML instruction books."
 msgstr ""
-"**输出**：上面那些 CAD 格式、Gazebo 和 MuJoCo 世界、2D 投影、带尺寸的图纸、Markdown 文档，以及 PDF 或 "
-"HTML 说明书。"
+"**输出**：STEP、BREP、IGES、STL、3MF、OBJ、glTF 和 URDF、Gazebo 和 MuJoCo 世界、2D "
+"投影、带尺寸的图纸、Markdown 文档，以及 PDF 或 HTML 说明书。"
 
 #: ../../source/intro.rst:32
-#, fuzzy
 msgid ""
 "**Engineering**: finite element, modal, thermal and fluid analysis (``pc "
 "cae``), simulation in MuJoCo or Gazebo (``pc qual test --simulation``), "
 "2.5D toolpaths (``pc cam``), and materials and manufacturing methods that"
 " carry through into the bill of materials."
 msgstr ""
-"**工程**：有限元、模态、热和流体分析（ ``pc cae`` ）、在 MuJoCo 或 Gazebo 中的仿真（ ``pc sim`` "
-"）、2.5D 刀路（ ``pc cam`` ），以及会一路带进物料清单的材料和制造方式。"
+"**工程**：有限元、模态、热和流体分析（ ``pc cae`` ）、在 MuJoCo 或 Gazebo 中的仿真（ ``pc qual test"
+" --simulation`` ）、2.5D 刀路（ ``pc cam`` ），以及会一路带进物料清单的材料和制造方式。"
 
 #: ../../source/intro.rst:35
 msgid ""

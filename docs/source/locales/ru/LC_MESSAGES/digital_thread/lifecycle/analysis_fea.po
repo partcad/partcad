@@ -168,17 +168,16 @@ msgid "On the command line"
 msgstr "В командной строке"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:94
-#, fuzzy
 msgid ""
 "What comes back is the model -- ``bracket.fea.loaded.glb``, in whichever "
 "format the implementation chose -- and the **findings**, which ``pc qual "
 "test`` reports as its ``fea`` check: a part any of whose scenarios found "
 "something fails."
 msgstr ""
-"Возвращаются модель -- ``bracket.fea.loaded.glb``, в том формате, который"
-" выбрала реализация, -- и **находки**, о которых ``pc test`` сообщает как"
-" о своей проверке ``fea``: деталь, любой сценарий которой что-то нашёл, "
-"не проходит."
+"Возвращается модель -- ``bracket.fea.loaded.glb``, в том формате, который"
+" выбрала реализация, -- и **находки**, о которых ``pc qual test`` "
+"сообщает как о своей проверке ``fea``: деталь, у которой любой сценарий "
+"что-то нашёл, бракуется."
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:99
 msgid "Who runs it"
@@ -232,7 +231,7 @@ msgstr "Навыки агентов"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:122
 msgid "``/pc:cae-fea-from-sim``"
-msgstr ""
+msgstr "``/pc:cae-fea-from-sim``"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:123
 msgid ""
@@ -251,9 +250,8 @@ msgstr ""
 "по измерению, а не по описанию."
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:130
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:131
 msgid ""
@@ -265,12 +263,10 @@ msgstr ""
 "доказательство для этой функции."
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:134
-#, fuzzy
 msgid "``/pc:cae-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:cae-add``"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:135
-#, fuzzy
 msgid ""
 "Writes an ``fea:`` scenario from the conditions you state, and asks for "
 "each one you do not: how a part is really held and loaded is an "
@@ -278,10 +274,12 @@ msgid ""
 "plausible-looking number that is wrong. It never invents a support or a "
 "load from a description of what the part is for."
 msgstr ""
-"Навыка, который писал бы раздел ``fea:`` по прозе, намеренно не "
-"существует. То, как деталь действительно закреплена и нагружена, -- это "
-"инженерное суждение, а правдоподобно выглядящая догадка о нём даёт "
-"правдоподобно выглядящее число, которое неверно."
+"Записывает сценарий ``fea:`` по условиям, которые вы указываете, и "
+"спрашивает про каждое, которое вы не указали: как деталь на самом деле "
+"закреплена и нагружена -- инженерное суждение, а правдоподобная догадка о"
+" нём порождает правдоподобное, но неверное число. Он никогда не "
+"придумывает опору или нагрузку по описанию того, для чего предназначена "
+"деталь."
 
 #~ msgid "``/pc:sim-assembly-fea``"
 #~ msgstr "``/pc:sim-assembly-fea``"

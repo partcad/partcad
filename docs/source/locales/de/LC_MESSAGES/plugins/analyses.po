@@ -189,7 +189,6 @@ msgstr ""
 "Namen geben, deren Inhalt etwas anderes ist."
 
 #: ../../source/plugins/analyses.rst:92
-#, fuzzy
 msgid ""
 "**The implementation reports findings.** Beside ``success`` it returns "
 "``findings``, a JSON array of what it has to say about the part. An empty"
@@ -199,7 +198,7 @@ msgstr ""
 "**Die Implementierung berichtet Befunde.** Neben ``success`` gibt sie "
 "``findings`` zurück, ein JSON-Array dessen, was sie über das Teil zu "
 "sagen hat. Ein leeres ist ein Bestehen, und das ist es, was die "
-"Analyseprüfungen von ``pc test`` verlangen."
+"Analyseprüfungen von ``pc qual test`` verlangen."
 
 #: ../../source/plugins/analyses.rst:96
 msgid ""

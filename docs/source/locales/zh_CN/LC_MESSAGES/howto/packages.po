@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/howto/packages.rst:3
 msgid "Use what others have made"
-msgstr ""
+msgstr "使用他人制作的东西"
 
 #: ../../source/howto/packages.rst:5
 msgid ""
@@ -30,14 +30,16 @@ msgid ""
 "not even on the public repository: a package sees only what its "
 "``partcad.yaml`` declares."
 msgstr ""
+"包可以按名称使用它所依赖的任何包的对象，写作 ``//<dependency>/<path>:<object>``。PartCAD "
+"没有任何内置的依赖，甚至对公共仓库也没有：包只能看到它的 ``partcad.yaml`` 所声明的内容。"
 
 #: ../../source/howto/packages.rst:13
 msgid "Use another package"
-msgstr ""
+msgstr "使用另一个包"
 
 #: ../../source/howto/packages.rst:15 ../../source/howto/packages.rst:49
 msgid "In the IDE"
-msgstr ""
+msgstr "在 IDE 中"
 
 #: ../../source/howto/packages.rst:16
 msgid ""
@@ -48,10 +50,14 @@ msgid ""
 " the pin of one that tracks a branch, and **Remove** takes one out. The "
 "Explorer lists a dependency's objects under it once it is declared."
 msgstr ""
+"显示包本身并打开 **Operations** > "
+"**Dependencies**：包所声明的依赖，每一个都带有它所跟踪的分支和固定到的提交，以及其对象在未声明的情况下所使用的包，每一个都带有 "
+"**Declare…**。**Add dependency…** 添加一个依赖；**Update** "
+"移动跟踪某个分支的依赖的固定点，**Remove** 则把一个依赖去掉。依赖一经声明，Explorer 就会在它下面列出它的对象。"
 
 #: ../../source/howto/packages.rst:21 ../../source/howto/packages.rst:54
 msgid "On the command line"
-msgstr ""
+msgstr "在命令行中"
 
 #: ../../source/howto/packages.rst:31
 msgid ""
@@ -62,27 +68,31 @@ msgid ""
 "package sees without one, comment it out (prepend ``#``) and run ``pc "
 "list packages`` again."
 msgstr ""
+"``git`` 依赖在添加时会固定到其分支当时所在的提交，并一直停留在那里——加载包永远不会移动它——直到 ``pc ops deps "
+"update`` 去移动它。原因参见 :ref:`pinning-dependencies` ，每一种依赖的写法见 "
+":doc:`/config_package` 。要看包在没有它的情况下能看到什么，把它注释掉（在前面加 ``#``）并再次运行 ``pc list"
+" packages``。"
 
 #: ../../source/howto/packages.rst:36 ../../source/howto/packages.rst:64
 msgid "With an agent"
-msgstr ""
+msgstr "借助智能体"
 
 #: ../../source/howto/packages.rst:37
 msgid ""
 "``/pc:ops-deps-add`` adds the dependency, pins it, fetches it, and checks"
 " that the objects you meant to use resolve through it."
-msgstr ""
+msgstr "``/pc:ops-deps-add`` 添加依赖、固定它、获取它，并检查你打算使用的对象能够通过它解析出来。"
 
 #: ../../source/howto/packages.rst:44
 msgid "Find an object to reuse"
-msgstr ""
+msgstr "查找可复用的对象"
 
 #: ../../source/howto/packages.rst:46
 msgid ""
 "Before modelling a fastener, a motor or a profile, look for one: the "
 "public repository holds thousands, and a part from it comes with its "
 "interfaces, its materials and its supplier."
-msgstr ""
+msgstr "在为紧固件、电机或型材建模之前，先找一找有没有现成的：公共仓库里有成千上万个，而且其中的零件自带它的接口、材料和供应商。"
 
 #: ../../source/howto/packages.rst:50
 msgid ""
@@ -91,10 +101,13 @@ msgid ""
 "click ``fastener/hexhead-din931``: the Inspector shows its parameters, "
 "and **Update** redraws it with the values you type."
 msgstr ""
+"在 Explorer 中浏览各个包，点击一个零件即可在 Digital Thread 中查看它。例如，打开 "
+"``//pub/std/metric/cqwarehouse`` 并点击 ``fastener/hexhead-"
+"din931``：Inspector 会显示它的参数，**Update** 则用你输入的值重绘它。"
 
 #: ../../source/howto/packages.rst:65
 msgid ""
 "``/pc:des-search`` searches the packages you depend on, renders what it "
 "finds so that it can be looked at, and says which one fits and why."
-msgstr ""
+msgstr "``/pc:des-search`` 搜索你所依赖的各个包，渲染它找到的东西以便查看，并说明哪一个合适以及为什么。"
 

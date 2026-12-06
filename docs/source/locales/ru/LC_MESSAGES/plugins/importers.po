@@ -467,13 +467,12 @@ msgstr ""
 "на которые он ссылается:"
 
 #: ../../source/plugins/importers.rst:254
-#, fuzzy
 msgid ""
 "It is also the format ``pc qual test --simulation`` hands a scene to "
 "MuJoCo in (see :ref:`sim-engines`), and the one ``pc ide open --with "
 "mujoco`` expects a file to already be in (see :ref:`sim-opening`)."
 msgstr ""
-"Это также тот формат, в котором ``pc sim`` передаёт сцену MuJoCo (см. "
-":ref:`sim-engines`), и тот, в котором ``pc ide open --with mujoco`` "
-"ожидает файл уже получить (см. :ref:`sim-opening`)."
+"Это также формат, в котором ``pc qual test --simulation`` передаёт сцену "
+"MuJoCo (см. :ref:`sim-engines`), и тот, в котором, как ожидает ``pc ide "
+"open --with mujoco``, уже находится файл (см. :ref:`sim-opening`)."
 

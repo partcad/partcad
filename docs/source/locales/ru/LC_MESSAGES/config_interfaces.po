@@ -262,15 +262,14 @@ msgid "a side ``limits`` does not state is the parameter's own;"
 msgstr "сторона, которую ``limits`` не указывают, берётся из самого параметра;"
 
 #: ../../source/config_interfaces.rst:171
-#, fuzzy
 msgid ""
 "a side the parameter states as well has to say the same, or ``pc qual "
 "test`` fails the assembly's ``connect`` check (and the parameter's range "
 "is used);"
 msgstr ""
 "сторона, которую указывает и параметр, должна говорить то же самое, иначе"
-" ``pc test`` проваливает проверку ``connect`` сборки (и используется "
-"диапазон параметра);"
+" ``pc qual test`` проваливает проверку ``connect`` сборки (и используется"
+" диапазон параметра);"
 
 #: ../../source/config_interfaces.rst:173
 #, python-brace-format
@@ -310,7 +309,6 @@ msgstr ""
 "указывает диапазон каждой на её параметре и называет их в ``dof``."
 
 #: ../../source/config_interfaces.rst:186
-#, fuzzy
 msgid ""
 "An implied degree of freedom is the interface's parameter of the same "
 "kind along the same axis when there is one - which is what makes it "
@@ -325,16 +323,16 @@ msgid ""
 "``dof`` names, as above."
 msgstr ""
 "Подразумеваемая степень свободы -- это параметр интерфейса того же вида "
-"вдоль той же оси, когда такой есть (именно это делает её доступной из "
-"``toParams``), а иначе та, которую она приносит с собой: ``turnZ``, "
+"вдоль той же оси, когда такой есть, -- что и делает её адресуемой из "
+"``toParams``, -- а иначе тот, что она приносит с собой: ``turnZ``, "
 "``moveX`` и их собратья вдоль главной оси, ``angle`` и ``offset`` вдоль "
-"любой другой (те имена, которые записывает ``pc convert assembly -t "
-"assy``). В любом случае соединение может дать ей значение. ``dof`` -- это"
-" объявление, а ``type`` -- его краткая форма, поэтому ``motion:``, "
-"указывающий и то и другое, утверждает, что они говорят одно и то же: там,"
-" где это не так, ``pc test`` проваливает проверку ``connect`` (шарнир "
-"строится по ``dof``); там, где это так, ``limits`` из ``type`` "
-"ограничивают те параметры, которые называет ``dof``, как выше."
+"любой другой (имена, которые записывает ``pc convert assembly -t assy``)."
+" В любом случае соединение может дать ей значение. ``dof`` -- это "
+"объявление, а ``type`` -- его краткая форма, поэтому ``motion:``, "
+"задающий оба, утверждает, что они говорят одно и то же: где это не так, "
+"``pc qual test`` проваливает проверку ``connect`` (шарнир строится по "
+"``dof``); где так, ``limits`` из ``type`` ограничивают параметры, которые"
+" называет ``dof``, как выше."
 
 #: ../../source/config_interfaces.rst:198
 msgid "Where it is declared"
@@ -496,7 +494,6 @@ msgid "What it costs"
 msgstr "Чего это стоит"
 
 #: ../../source/config_interfaces.rst:268
-#, fuzzy
 msgid ""
 "``physics:`` on an interface, a mating or a connection, with the "
 "precedence of ``motion:``. Where both interfaces state physics they are "
@@ -505,11 +502,11 @@ msgid ""
 "sum to take. ``pc qual test`` reports a disagreement."
 msgstr ""
 "``physics:`` на интерфейсе, сопряжении или соединении, с тем же "
-"приоритетом, что и ``motion:``. Там, где физику указывают оба интерфейса,"
-" они берутся вместе, а значение, которое указывают оба, должно совпадать,"
-" иначе сопряжение должно указать своё: два демпфера последовательно не "
-"складываются, поэтому суммы брать нечего. ``pc test`` сообщает о "
-"расхождении."
+"приоритетом, что и ``motion:``. Там, где физику задают оба интерфейса, "
+"они берутся вместе, а значение, которое задают оба, должно совпадать, или"
+" сопряжение должно задать своё: два демпфера последовательно не "
+"складываются, поэтому суммы, которую можно взять, нет. ``pc qual test`` "
+"сообщает о расхождении."
 
 #: ../../source/config_interfaces.rst:274
 msgid ""
@@ -1003,6 +1000,10 @@ msgid ""
 "``string``, ``bool`` or ``array``), which a freedom of movement never "
 "does."
 msgstr ""
+"он задаёт ``min``, ``max`` или ``dir``, либо ``type: move`` / ``type: "
+"turn`` -- если только он не задаёт тип значения (``type: float``, "
+"``int``, ``string``, ``bool`` или ``array``), чего степень свободы "
+"движения не делает никогда."
 
 #: ../../source/config_interfaces.rst:573
 msgid ""
@@ -1026,6 +1027,12 @@ msgid ""
 " freedom of movement -- and, with no ``dir``, as one that is missing its "
 "axis."
 msgstr ""
+"Исключение -- параметр построения, задающий диапазон, который он может "
+"принимать, как может любой числовой параметр (см. :ref:`parameters`): "
+"``size: {type: float, default: 3, min: 1.6, max: 30}`` -- значение, "
+"которое задаёт ссылка и которое отвергается вне этого диапазона. Без "
+"своего ``type`` он читался бы как степень свободы движения -- и, без "
+"``dir``, как та, у которой нет оси."
 
 #: ../../source/config_interfaces.rst:583
 msgid ""
@@ -1091,7 +1098,6 @@ msgstr ""
 "значениями интерфейса, между знаками процента:"
 
 #: ../../source/config_interfaces.rst:629
-#, fuzzy
 msgid ""
 "A value that is *nothing but* an expression evaluates to the value "
 "itself, which is what lets a coordinate be written as one; a value that "
@@ -1115,23 +1121,25 @@ msgid ""
 "value rather than the package."
 msgstr ""
 "Значение, которое *не содержит ничего, кроме* выражения, вычисляется в "
-"само это значение — именно это позволяет записать координату выражением; "
-"а значение, которое выражение лишь содержит, получает его "
-"отформатированным внутрь — именно так строится имя или описание. Внутри "
-"ограничителей находится обычное арифметическое выражение над параметрами "
-"объекта, с доступными привычными функциями (``sqrt``, ``sin``, ``cos``, "
-"``floor``, ``min``, ``max``, ``round`` ...) и теми же константами, что "
-"есть у шаблона (``PI``, ``SQRT_2``, ``INCH`` ...; см. :ref:`templates`). "
-"Константа — такое же число, как любое другое, поэтому ``%PI * size / 4%``"
-" является выражением; параметр с тем же именем занимает её место. "
-"Арифметика, сравнения, условный оператор, индексирование и простые методы"
-" строки или числа (``index``, ``split``, ``replace``, ``startswith`` ...)"
-" — это всё: объявление читается при каждой загрузке пакета, задолго до "
-"того как что-либо собрано и запущен хоть один CAD-скрипт, поэтому "
-"выражение не может вызывать ничего другого, залезать внутрь объекта или "
-"объявлять его. О выражении, которое не удалось вычислить, сообщается с "
-"указанием имени, а само оно остаётся тем текстом, которым было записано, "
-"так что опечатка стоит одного значения, а не всего пакета."
+"само это значение -- именно это позволяет записать координату выражением;"
+" значение, которое лишь содержит выражение, получает его подставленным в "
+"текст -- так строится имя или описание. Внутри разделителей -- обычное "
+"арифметическое выражение над параметрами объекта с доступными обычными "
+"функциями (``abs``, ``bool``, ``float``, ``int``, ``len``, ``max``, "
+"``min``, ``round``, ``str``, ``acos``, ``asin``, ``atan``, ``atan2``, "
+"``ceil``, ``cos``, ``degrees``, ``floor``, ``hypot``, ``log``, ``pow``, "
+"``radians``, ``sin``, ``sqrt``, ``tan``), табличными функциями ниже и "
+"теми же константами, что есть в шаблоне (``PI``, ``SQRT_2``, ``INCH`` "
+"...; см. :ref:`templates`). Константа -- такое же число, как любое "
+"другое, поэтому ``%PI * size / 4%`` -- выражение; параметр с тем же "
+"именем занимает её место. Арифметика, сравнения, условие, индексирование "
+"и простые методы строки или числа (``index``, ``split``, ``replace``, "
+"``startswith`` ...) -- это всё: объявление читается при каждой загрузке "
+"пакета -- задолго до того, как что-либо собирается и запускается "
+"какой-либо CAD-скрипт, -- поэтому выражение не может вызывать ничего "
+"другого, залезать в объект или определять его. Выражение, которое "
+"невозможно вычислить, сообщается по имени и остаётся стоять текстом, "
+"каким было записано, так что опечатка стоит одного значения, а не пакета."
 
 #: ../../source/config_interfaces.rst:649
 msgid ""
@@ -1141,28 +1149,35 @@ msgid ""
 "and a value between them is read off the line through them rather than "
 "off a formula nobody measured."
 msgstr ""
+"Шесть функций вычисляют значение по таблице, чем в основном и пишется "
+"параметрическое объявление материала или цвета (см. :ref:`cmf-"
+"parametric`): таблица -- это список значений, которые кто-то измерил, а "
+"значение между ними считывается с прямой через них, а не с формулы, "
+"которую никто не измерял."
 
 #: ../../source/config_interfaces.rst:655
 msgid "``clamp(x, lo, hi)``"
-msgstr ""
+msgstr "``clamp(x, lo, hi)``"
 
 #: ../../source/config_interfaces.rst:656
 msgid "``x``, bounded to ``[lo, hi]``."
-msgstr ""
+msgstr "``x``, ограниченное отрезком ``[lo, hi]``."
 
 #: ../../source/config_interfaces.rst:658
 msgid "``lerp(a, b, t)``"
-msgstr ""
+msgstr "``lerp(a, b, t)``"
 
 #: ../../source/config_interfaces.rst:659
 msgid ""
 "``a + (b - a) * t``: ``a`` at ``t = 0``, ``b`` at ``t = 1``, and the same"
 " line beyond them (``t`` is not clamped)."
 msgstr ""
+"``a + (b - a) * t``: ``a`` при ``t = 0``, ``b`` при ``t = 1`` и та же "
+"прямая за ними (``t`` не ограничивается)."
 
 #: ../../source/config_interfaces.rst:662
 msgid "``interpolate(x, xs, ys)``"
-msgstr ""
+msgstr "``interpolate(x, xs, ys)``"
 
 #: ../../source/config_interfaces.rst:663
 msgid ""
@@ -1174,10 +1189,17 @@ msgid ""
 "and not extrapolated: a declaration that means to extrapolate writes the "
 "line itself, with ``lerp``, and says so."
 msgstr ""
+"Кусочно-линейная функция через точки ``(xs[i], ys[i])``, в ``x``: "
+"``interpolate(izod, [15, 30, 45], [0.15, 0.2, 0.25])``. ``xs`` строго "
+"возрастают, их не меньше двух, и столько же ``ys``. В узле это ровно "
+"записанное для него значение. За краями это значение на краю -- ``ys[0]``"
+" ниже ``xs[0]``, ``ys[-1]`` выше ``xs[-1]`` -- и не экстраполяция: "
+"объявление, которое хочет экстраполировать, записывает саму прямую через "
+"``lerp`` и говорит об этом."
 
 #: ../../source/config_interfaces.rst:671
 msgid "``pick(key, keys, values)``"
-msgstr ""
+msgstr "``pick(key, keys, values)``"
 
 #: ../../source/config_interfaces.rst:672
 msgid ""
@@ -1186,10 +1208,14 @@ msgid ""
 "276e6])``. A key that is not among ``keys`` is an error naming it and "
 "them."
 msgstr ""
+"``values[keys.index(key)]`` -- поиск по таблице, который выражение больше"
+" никак записать не может: ``pick(temper, ['O', 'T4', 'T6'], [55e6, 145e6,"
+" 276e6])``. Ключ, которого нет среди ``keys``, -- ошибка, называющая его "
+"и их."
 
 #: ../../source/config_interfaces.rst:676
 msgid "``color_mix(c0, c1, t)``"
-msgstr ""
+msgstr "``color_mix(c0, c1, t)``"
 
 #: ../../source/config_interfaces.rst:677
 msgid ""
@@ -1200,16 +1226,24 @@ msgid ""
 "``#636363``, a grey that looks half way, and not the lighter mean of the "
 "sRGB numbers."
 msgstr ""
+"Два цвета CSS, смешанные так, как их смешивает ``color-mix(in oklab, c0, "
+"c1 t)`` в CSS, где ``t`` -- доля ``c1`` (ограничивается отрезком ``[0, "
+"1]``), в виде ``#RRGGBB`` -- ``#RRGGBBAA``, если цвет не непрозрачен. В "
+"Oklab, потому что его расстояния -- те, что видит глаз: на полпути от "
+"белого к чёрному -- ``#636363``, серый, который выглядит серединой, а не "
+"более светлое среднее чисел sRGB."
 
 #: ../../source/config_interfaces.rst:683
 msgid "``interpolate_color(x, xs, colors)``"
-msgstr ""
+msgstr "``interpolate_color(x, xs, colors)``"
 
 #: ../../source/config_interfaces.rst:684
 msgid ""
 "``interpolate`` for colours: the stops' colours mixed in Oklab, the first"
 " and the last colour past the ends."
 msgstr ""
+"``interpolate`` для цветов: цвета узлов, смешанные в Oklab, а за краями "
+"-- первый и последний цвет."
 
 #: ../../source/config_interfaces.rst:687
 msgid ""
@@ -1219,6 +1253,11 @@ msgid ""
 "written-out list of numbers, answer a number, and may be multiplied like "
 "one."
 msgstr ""
+"Каждая отвергает таблицу, которая таковой не является, -- узлы, которые "
+"не возрастают, списки разной длины, цвет, который CSS не читает, -- "
+"говоря, что с ней не так. ``clamp``, ``lerp``, ``interpolate`` и ``pick``"
+" по выписанному списку чисел отвечают числом и могут умножаться, как "
+"число."
 
 #: ../../source/config_interfaces.rst:692
 #, python-format
@@ -1231,6 +1270,13 @@ msgid ""
 "colour's, a material's and a finish's fields are rendered with their "
 "parameters the same way (see :ref:`cmf-parametric`)."
 msgstr ""
+"Помимо интерфейсов, те же выражения работают над параметрами детали в её "
+"``offset`` и над параметрами базового эскиза или базовой детали в её "
+"размерах (см. :ref:`basic_parts`). Каждый экземпляр параметризованной "
+"детали смещается по своим значениям: ``offset: [[0, 0, \"%length / 2%\"],"
+" [0, 0, 1], 0]`` ставит деталь любой длины на плоскость XY. Поля цвета, "
+"материала и отделки отрисовываются с их параметрами так же (см. :ref"
+":`cmf-parametric`)."
 
 #: ../../source/config_interfaces.rst:702
 msgid ""
@@ -1437,6 +1483,10 @@ msgid ""
 "target's mating, found by a connection that reaches the target under "
 "either name, ``how`` and all."
 msgstr ""
+"Работает и в обратную сторону: сопряжение, объявленное другим интерфейсом"
+" против алиаса, -- ``mates: {m3-thru-3: {how: ...}}`` -- это сопряжение "
+"цели, находимое соединением, которое достигает цели под любым из имён, "
+"вместе с ``how``."
 
 #: ../../source/config_interfaces.rst:866
 msgid ""

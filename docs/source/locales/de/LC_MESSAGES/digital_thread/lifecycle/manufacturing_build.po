@@ -198,7 +198,6 @@ msgstr ""
 "Fehlschlag, der bis hin zur Maschine wie ein Erfolg aussieht."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:107
-#, fuzzy
 msgid ""
 "``pc qual test`` runs the same thing as its ``cam`` check -- it produces "
 "the route and passes the object only if one came back -- and applies it "
@@ -208,14 +207,14 @@ msgid ""
 "one ``pc cam`` writes, so it routes into a temporary directory and "
 "deletes it."
 msgstr ""
-"``pc test`` führt dasselbe als seine ``cam``-Prüfung aus -- es erzeugt "
-"die Bahn und lässt das Objekt nur dann bestehen, wenn eine zurückkam -- "
-"und wendet sie auf ein Objekt an, das den Abschnitt deklariert, und auf "
-"nichts sonst, sodass ein Paket voller Schrauben nichts dafür zahlt. "
-"Anders als die Analysen behält es das Erzeugte nicht: eine von einer "
-"Prüfung geschriebene Bahn wäre von der nicht zu unterscheiden, die ``pc "
-"cam`` schreibt, daher fräst sie in ein temporäres Verzeichnis und löscht "
-"es."
+"``pc qual test`` führt dasselbe als seine ``cam``-Prüfung aus -- es "
+"erzeugt die Route und lässt das Objekt nur bestehen, wenn eine herauskam "
+"-- und wendet sie auf ein Objekt an, das den Abschnitt deklariert, und "
+"auf nichts sonst, sodass ein Paket aus Schrauben nichts dafür zahlt. "
+"Anders als die Analysen behält sie nicht, was sie erzeugt hat: Eine "
+"Route, die eine Prüfung geschrieben hat, wäre von der, die ``pc cam`` "
+"schreibt, nicht zu unterscheiden, daher routet sie in ein temporäres "
+"Verzeichnis und löscht es."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:114
 msgid ""
@@ -258,20 +257,20 @@ msgid "Agent skills"
 msgstr "Agent-Skills"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:131
-#, fuzzy
 msgid "``/pc:mfg-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:mfg-add``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:132
 msgid ""
 "Declares how a part is made and produces its route, which is what this "
 "tab lists for each part that is built."
 msgstr ""
+"Deklariert, wie ein Teil hergestellt wird, und erzeugt seine Route, die "
+"dieser Tab für jedes Teil auflistet, das gebaut wird."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:135
-#, fuzzy
 msgid "``/pc:des-export`` and ``/pc:des-convert``"
-msgstr "``/pc:export`` und ``/pc:convert``"
+msgstr "``/pc:des-export`` und ``/pc:des-convert``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:136
 msgid "Write the file a machine or a shop is given, in the format it asks for."
@@ -280,9 +279,8 @@ msgstr ""
 " Format, das sie verlangt."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:138
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:139
 msgid ""

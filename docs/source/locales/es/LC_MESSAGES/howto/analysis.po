@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/howto/analysis.rst:3
 msgid "Analysis"
-msgstr ""
+msgstr "Análisis"
 
 #: ../../source/howto/analysis.rst:5
 msgid ""
@@ -31,6 +31,11 @@ msgid ""
 "the **Analysis** tabs of the Digital Thread, and the skills are ``cae-``."
 " See :doc:`/digital_thread/lifecycle/analysis`."
 msgstr ""
+"Lo que dice el análisis de ingeniería sobre una pieza: cómo se flexiona y"
+" dónde se tensiona (FEA), cómo se mueve y resuena (Dynamic FEA), cómo se "
+"calienta (Heat Transfer) y cómo fluye algo a través de ella o a su "
+"alrededor (CFD). Son las pestañas **Analysis** del Digital Thread, y las "
+"skills son ``cae-``. Véase :doc:`/digital_thread/lifecycle/analysis`."
 
 #: ../../source/howto/analysis.rst:9
 msgid ""
@@ -40,14 +45,19 @@ msgid ""
 " how strong the part is, so a part without one cannot be analysed (see "
 ":ref:`howto-cmf`)."
 msgstr ""
+"Un análisis se declara en la pieza como un conjunto de **escenarios** -- "
+"las cargas, dónde actúan y dónde se sujeta la pieza, dados en sus puertos"
+" -- cada uno con los límites dentro de los cuales debe mantenerse. El "
+"material dice cuán rígida y cuán resistente es la pieza, así que una "
+"pieza sin él no se puede analizar (véase :ref:`howto-cmf`)."
 
 #: ../../source/howto/analysis.rst:17
 msgid "Analyse it"
-msgstr ""
+msgstr "Analizarla"
 
 #: ../../source/howto/analysis.rst:19 ../../source/howto/analysis.rst:52
 msgid "In the IDE"
-msgstr ""
+msgstr "En el IDE"
 
 #: ../../source/howto/analysis.rst:20
 msgid ""
@@ -59,18 +69,27 @@ msgid ""
 " again. A tab is enabled only for a part that declares scenarios of its "
 "analysis."
 msgstr ""
+"Muestre la pieza y abra **Analysis** > **FEA** (o **Dynamic FEA**, **Heat"
+" Transfer**, **CFD**): los escenarios que declara la pieza se enumeran a "
+"la izquierda, y seleccionar uno lo ejecuta, como lo hace ``pc cae fea -f "
+"<scenario>``, y muestra el modelo coloreado según el resultado con los "
+"hallazgos debajo. **Analysed by** elige el solver, y **Analyse** vuelve a"
+" ejecutar el escenario. Una pestaña solo está activada para una pieza que"
+" declara escenarios de su análisis."
 
 #: ../../source/howto/analysis.rst:25 ../../source/howto/analysis.rst:56
 msgid "On the command line"
-msgstr ""
+msgstr "En la línea de comandos"
 
 #: ../../source/howto/analysis.rst:36
 msgid "See :ref:`cae` for the scenarios' keys and what each analysis reports."
 msgstr ""
+"Véase :ref:`cae` para las claves de los escenarios y lo que informa cada "
+"análisis."
 
 #: ../../source/howto/analysis.rst:38 ../../source/howto/analysis.rst:63
 msgid "With an agent"
-msgstr ""
+msgstr "Con un agente"
 
 #: ../../source/howto/analysis.rst:39
 msgid ""
@@ -79,10 +98,14 @@ msgid ""
 "limits from the requirements or the material, runs it, and reads the "
 "result against them."
 msgstr ""
+"``/pc:cae-add`` convierte un caso de carga en palabras (\"una estantería "
+"de 20 kg sobre la brida superior, atornillada a la pared\") en un "
+"escenario en los puertos correctos, con límites tomados de los requisitos"
+" o del material, lo ejecuta y lee el resultado frente a ellos."
 
 #: ../../source/howto/analysis.rst:47
 msgid "Analyse it under the loads a simulation measured"
-msgstr ""
+msgstr "Analizarla bajo las cargas que midió una simulación"
 
 #: ../../source/howto/analysis.rst:49
 msgid ""
@@ -90,6 +113,9 @@ msgid ""
 "weight on a shelf, the pull of a joint -- and a stress analysis of one "
 "part needs exactly that."
 msgstr ""
+"Una simulación de todo el ensamblaje sabe qué soporta cada pieza -- el "
+"peso sobre una estantería, el tirón de una articulación -- y un análisis "
+"de tensiones de una pieza necesita exactamente eso."
 
 #: ../../source/howto/analysis.rst:53
 msgid ""
@@ -97,6 +123,10 @@ msgid ""
 "**After**, the loads it measured; the scenario made from them is then on "
 "the part's **Analysis** > **FEA** tab, like any other."
 msgstr ""
+"**Qualification** > **Simulation** ejecuta la simulación y muestra, bajo "
+"**After**, las cargas que midió; el escenario hecho a partir de ellas "
+"está entonces en la pestaña **Analysis** > **FEA** de la pieza, como "
+"cualquier otro."
 
 #: ../../source/howto/analysis.rst:64
 msgid ""
@@ -105,4 +135,8 @@ msgid ""
 "scenario, and runs it. The :doc:`/tutorials/printed_stand` tutorial does "
 "this step by step."
 msgstr ""
+"``/pc:cae-fea-from-sim`` ejecuta la simulación, lee cada carga sobre el "
+"cuerpo de la pieza, convierte cada una en una condición en uno de sus "
+"puertos, escribe el escenario y lo ejecuta. El tutorial "
+":doc:`/tutorials/printed_stand` lo hace paso a paso."
 

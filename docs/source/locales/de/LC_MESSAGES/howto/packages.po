@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/howto/packages.rst:3
 msgid "Use what others have made"
-msgstr ""
+msgstr "Verwenden, was andere gemacht haben"
 
 #: ../../source/howto/packages.rst:5
 msgid ""
@@ -30,14 +30,18 @@ msgid ""
 "not even on the public repository: a package sees only what its "
 "``partcad.yaml`` declares."
 msgstr ""
+"Ein Paket kann die Objekte jedes Pakets verwenden, von dem es abhängt, "
+"über den Namen, als ``//<dependency>/<path>:<object>``. PartCAD hat keine"
+" eingebaute Abhängigkeit, nicht einmal vom öffentlichen Repository: ein "
+"Paket sieht nur, was seine ``partcad.yaml`` deklariert."
 
 #: ../../source/howto/packages.rst:13
 msgid "Use another package"
-msgstr ""
+msgstr "Ein anderes Paket verwenden"
 
 #: ../../source/howto/packages.rst:15 ../../source/howto/packages.rst:49
 msgid "In the IDE"
-msgstr ""
+msgstr "In der IDE"
 
 #: ../../source/howto/packages.rst:16
 msgid ""
@@ -48,10 +52,18 @@ msgid ""
 " the pin of one that tracks a branch, and **Remove** takes one out. The "
 "Explorer lists a dependency's objects under it once it is declared."
 msgstr ""
+"Zeigen Sie das Paket selbst an und öffnen Sie **Operations** > "
+"**Dependencies**: was das Paket deklariert, jeweils mit dem Branch, dem "
+"es folgt, und dem Commit, auf den es gepinnt ist, und die Pakete, die "
+"seine Objekte verwenden, ohne sie zu deklarieren, jeweils mit einem "
+"**Declare…**. **Add dependency…** fügt eine hinzu; **Update** bewegt den "
+"Pin einer, die einem Branch folgt, und **Remove** nimmt eine heraus. Der "
+"Explorer listet die Objekte einer Abhängigkeit darunter auf, sobald sie "
+"deklariert ist."
 
 #: ../../source/howto/packages.rst:21 ../../source/howto/packages.rst:54
 msgid "On the command line"
-msgstr ""
+msgstr "Auf der Befehlszeile"
 
 #: ../../source/howto/packages.rst:31
 msgid ""
@@ -62,20 +74,30 @@ msgid ""
 "package sees without one, comment it out (prepend ``#``) and run ``pc "
 "list packages`` again."
 msgstr ""
+"Eine ``git``-Abhängigkeit wird auf den Commit gepinnt, auf dem ihr Branch"
+" beim Hinzufügen steht, und bleibt dort -- das Laden eines Pakets bewegt "
+"sie nie --, bis ``pc ops deps update`` es tut. Siehe :ref:`pinning-"
+"dependencies` für das Warum und :doc:`/config_package` für jede Art von "
+"Abhängigkeit. Um zu sehen, was das Paket ohne eine sieht, kommentieren "
+"Sie sie aus (``#`` voranstellen) und führen Sie ``pc list packages`` "
+"erneut aus."
 
 #: ../../source/howto/packages.rst:36 ../../source/howto/packages.rst:64
 msgid "With an agent"
-msgstr ""
+msgstr "Mit einem Agenten"
 
 #: ../../source/howto/packages.rst:37
 msgid ""
 "``/pc:ops-deps-add`` adds the dependency, pins it, fetches it, and checks"
 " that the objects you meant to use resolve through it."
 msgstr ""
+"``/pc:ops-deps-add`` fügt die Abhängigkeit hinzu, pinnt sie, holt sie ab "
+"und prüft, dass sich die Objekte, die Sie verwenden wollten, darüber "
+"auflösen."
 
 #: ../../source/howto/packages.rst:44
 msgid "Find an object to reuse"
-msgstr ""
+msgstr "Ein Objekt zur Wiederverwendung finden"
 
 #: ../../source/howto/packages.rst:46
 msgid ""
@@ -83,6 +105,10 @@ msgid ""
 "public repository holds thousands, and a part from it comes with its "
 "interfaces, its materials and its supplier."
 msgstr ""
+"Bevor Sie ein Befestigungselement, einen Motor oder ein Profil "
+"modellieren, suchen Sie nach einem: das öffentliche Repository enthält "
+"Tausende, und ein Teil daraus kommt mit seinen Interfaces, seinen "
+"Materialien und seinem Lieferanten."
 
 #: ../../source/howto/packages.rst:50
 msgid ""
@@ -91,10 +117,18 @@ msgid ""
 "click ``fastener/hexhead-din931``: the Inspector shows its parameters, "
 "and **Update** redraws it with the values you type."
 msgstr ""
+"Stöbern Sie im Explorer durch die Pakete und klicken Sie auf ein Teil, um"
+" es im Digital Thread zu sehen. Öffnen Sie zum Beispiel "
+"``//pub/std/metric/cqwarehouse`` und klicken Sie auf ``fastener/hexhead-"
+"din931``: der Inspector zeigt seine Parameter, und **Update** zeichnet es"
+" mit den Werten neu, die Sie tippen."
 
 #: ../../source/howto/packages.rst:65
 msgid ""
 "``/pc:des-search`` searches the packages you depend on, renders what it "
 "finds so that it can be looked at, and says which one fits and why."
 msgstr ""
+"``/pc:des-search`` durchsucht die Pakete, von denen Sie abhängen, "
+"rendert, was es findet, damit es angesehen werden kann, und sagt, welches"
+" passt und warum."
 

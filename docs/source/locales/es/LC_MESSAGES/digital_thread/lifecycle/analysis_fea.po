@@ -170,7 +170,6 @@ msgid "On the command line"
 msgstr "En la línea de comandos"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:94
-#, fuzzy
 msgid ""
 "What comes back is the model -- ``bracket.fea.loaded.glb``, in whichever "
 "format the implementation chose -- and the **findings**, which ``pc qual "
@@ -178,9 +177,9 @@ msgid ""
 "something fails."
 msgstr ""
 "Lo que vuelve es el modelo -- ``bracket.fea.loaded.glb``, en el formato "
-"que haya elegido la implementación -- y los **hallazgos**, que ``pc "
-"test`` informa como su comprobación ``fea``: una pieza en cualquiera de "
-"cuyos escenarios se encontró algo falla."
+"que haya elegido la implementación -- y los **hallazgos**, que ``pc qual "
+"test`` informa como su comprobación ``fea``: una pieza en la que alguno "
+"de sus escenarios encontró algo falla."
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:99
 msgid "Who runs it"
@@ -235,7 +234,7 @@ msgstr "Skills de agente"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:122
 msgid "``/pc:cae-fea-from-sim``"
-msgstr ""
+msgstr "``/pc:cae-fea-from-sim``"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:123
 msgid ""
@@ -255,9 +254,8 @@ msgstr ""
 "descripción."
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:130
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:131
 msgid ""
@@ -269,12 +267,10 @@ msgstr ""
 " esa característica."
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:134
-#, fuzzy
 msgid "``/pc:cae-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:cae-add``"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:135
-#, fuzzy
 msgid ""
 "Writes an ``fea:`` scenario from the conditions you state, and asks for "
 "each one you do not: how a part is really held and loaded is an "
@@ -282,10 +278,12 @@ msgid ""
 "plausible-looking number that is wrong. It never invents a support or a "
 "load from a description of what the part is for."
 msgstr ""
-"Deliberadamente no hay ninguna skill que escriba una sección ``fea:`` a "
-"partir de prosa. Cómo se sujeta y se carga realmente una pieza es un "
-"juicio de ingeniería, y una conjetura de aspecto plausible al respecto "
-"produce un número de aspecto plausible que es incorrecto."
+"Escribe un escenario ``fea:`` a partir de las condiciones que usted "
+"declara, y pide cada una que usted no da: cómo está realmente sujeta y "
+"cargada una pieza es un juicio de ingeniería, y una conjetura de "
+"apariencia plausible produce un número de apariencia plausible que es "
+"erróneo. Nunca inventa un apoyo ni una carga a partir de una descripción "
+"de para qué sirve la pieza."
 
 #~ msgid "``/pc:sim-assembly-fea``"
 #~ msgstr "``/pc:sim-assembly-fea``"

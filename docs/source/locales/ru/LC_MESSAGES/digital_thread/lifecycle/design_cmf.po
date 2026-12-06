@@ -22,7 +22,7 @@ msgstr ""
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:2
 msgid "CMF"
-msgstr ""
+msgstr "CMF"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:4
 msgid ""
@@ -33,10 +33,16 @@ msgid ""
 "carried with its geometry, checked before it is made, and shown the same "
 "way wherever the item is."
 msgstr ""
+"Цвет, материал и покрытие -- CMF -- часть того, чем элемент *является*. "
+"Красный корпус и чёрный корпус -- два элемента, заказываемых, хранимых и "
+"проверяемых раздельно; LEGO продаёт *элемент*, деталь определённого "
+"цвета. Поэтому в PartCAD CMF элемента указывается собственным "
+"определением элемента, переносится вместе с его геометрией, проверяется "
+"до изготовления и показывается одинаково везде, где присутствует элемент."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:10
 msgid "Declarations, and claims"
-msgstr ""
+msgstr "Объявления и заявления"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:12
 msgid ""
@@ -44,12 +50,18 @@ msgid ""
 "that uses it (see :ref:`cmf`): a name, what other systems call it, and "
 "how to draw it. Two things are kept apart:"
 msgstr ""
+"Цвет, материал или покрытие -- это **объявление CMF** пакета, который его"
+" использует (см. :ref:`cmf`): имя, то, как называют его другие системы, и"
+" как его рисовать. Две вещи держатся раздельно:"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:15
 msgid ""
 "**the claim** -- a declaration with ``manufacturable: true``, the "
 "default, says that what it declares can be sourced or made as declared;"
 msgstr ""
+"**заявление** -- объявление с ``manufacturable: true``, по умолчанию, "
+"говорит, что то, что оно объявляет, можно получить или изготовить как "
+"объявлено;"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:17
 msgid ""
@@ -59,6 +71,12 @@ msgid ""
 "picture, such as ``//builtin/color:rgba;color=C91A09FF``, declares "
 "``manufacturable: false``."
 msgstr ""
+"**отображение** -- цвет, которым его рисовать, или изображение, которым "
+"рисовать его поверхности (текстура: древесный рисунок, ткань; см. :ref"
+":`cmf-textures`), что ничего не говорит о том, что можно получить. Цвет, "
+"являющийся лишь картинкой, например "
+"``//builtin/color:rgba;color=C91A09FF``, объявляет ``manufacturable: "
+"false``."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:21
 msgid ""
@@ -67,14 +85,18 @@ msgid ""
 "as produced. A material may claim the colour of its natural surface, so "
 "an unpainted aluminium part is specified by its material."
 msgstr ""
+"Покрытие называет процесс и спецификацию поверхности (ссылка VDI 3400, "
+"класс SPI, тип анодирования); деталь, не указывающая ни одного, -- как "
+"изготовлена. Материал может заявлять цвет своей естественной поверхности,"
+" так что неокрашенная алюминиевая деталь задаётся своим материалом."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:26
 msgid "Where an item's CMF comes from"
-msgstr ""
+msgstr "Откуда берётся CMF элемента"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:28
 msgid "From its definition, and nothing else:"
-msgstr ""
+msgstr "Из его определения и ни из чего другого:"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:30
 msgid ""
@@ -82,16 +104,23 @@ msgid ""
 "script's, an OpenSCAD model's -- read through the converter for the tool "
 "it came from (``cmfConvention``; see :ref:`cmf-sources`);"
 msgstr ""
+"то, что указывает его **источник** -- цвета и материалы файла STEP, "
+"скрипта, модели OpenSCAD, -- читаемое через преобразователь для "
+"инструмента, откуда он пришёл (``cmfConvention``; см. :ref:`cmf-"
+"sources`);"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:32
 msgid ""
 "its **CMF parameters** -- ``color``, ``material`` and ``finish`` -- which"
 " fill what the source leaves unset, or, with ``sourceCmf``, replace it;"
 msgstr ""
+"его **параметры CMF** -- ``color``, ``material`` и ``finish`` -- которые "
+"заполняют то, что источник оставляет незаданным, или, с ``sourceCmf``, "
+"заменяют его;"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:34
 msgid "for its colour, its **material's** claim."
-msgstr ""
+msgstr "для его цвета -- заявление его **материала**."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:36
 msgid ""
@@ -99,6 +128,10 @@ msgid ""
 "solid's, a solid's over the part's. A face nothing colours is drawn in "
 "goldenrod, the colour OCCT draws what nobody coloured."
 msgstr ""
+"Внутри детали побеждает более конкретное: собственный цвет грани над "
+"цветом её тела, цвет тела над цветом детали. Грань, которую ничто не "
+"раскрашивает, рисуется золотарниковым -- цветом, в котором OCCT рисует "
+"то, что никто не раскрасил."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:39
 msgid ""
@@ -106,10 +139,13 @@ msgid ""
 "red``, or an ``enrich`` that fixes ``color``, has its own line in the "
 "bill of materials and its own question to a supplier."
 msgstr ""
+"Деталь другого цвета -- это **другой элемент**: ``bracket;color=:signal-"
+"red`` или ``enrich``, фиксирующий ``color``, имеет собственную строку в "
+"спецификации материалов и собственный вопрос к поставщику."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:45
 msgid "What manufacturing asks of it"
-msgstr ""
+msgstr "Чего от него требует производство"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:47
 msgid ""
@@ -117,6 +153,10 @@ msgid ""
 " face in a colour, each a declaration that claims it can be had. A "
 "display-only colour does not; neither does a face nothing coloured."
 msgstr ""
+"Деталь, которую предстоит изготовить, должна иметь каждое тело из "
+"материала и каждую грань в цвете, причём каждое -- объявление, "
+"заявляющее, что его можно получить. Цвет только для отображения этого не "
+"делает; не делает и грань, которую ничто не раскрасило."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:50
 msgid ""
@@ -130,6 +170,15 @@ msgid ""
 "CMF: how its vendor put it together, and what the parts inside it are "
 "made of, are its vendor's to say."
 msgstr ""
+"Сборка может задавать CMF для того, что она содержит -- её собственные "
+"параметры CMF передаются ссылкам, чьи элементы ничего не указывают, а "
+"``params:`` ссылки выбирают вариант, -- но это рисует сборку; это не "
+"задаёт элементы в ней. Сборка, задающая CMF, технологична, только если "
+"она покупается целиком и объявляет собственные ``vendor`` и ``sku``. "
+"Вариант, который нужно изготовить или купить как таковой, объявляется как"
+" деталь, а сборка ссылается на него по имени. Сборка, покупаемая целиком,"
+" оценивается по собственному CMF: как её поставщик её собрал и из чего "
+"сделаны детали внутри неё -- это дело её поставщика."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:57
 msgid ""
@@ -138,10 +187,14 @@ msgid ""
 "object that says ``qual: basic: cmf: require: true``, or whose package "
 "says ``cmf: require: true``."
 msgstr ""
+"``pc qual test`` спрашивает всё это обо всём, что предстоит изготовить, в"
+" своей проверке ``cmf`` (см. :ref:`cmf-check`). Пока она предупреждает и "
+"бракует объект, который говорит ``qual: basic: cmf: require: true`` или "
+"чей пакет говорит ``cmf: require: true``."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:62
 msgid "Seeing it"
-msgstr ""
+msgstr "Как это увидеть"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:64
 msgid ""
@@ -150,6 +203,10 @@ msgid ""
 "picture, and what it is. ``pc info`` of a part says what its CMF comes "
 "to."
 msgstr ""
+"``pc list colors``, ``pc list materials`` и ``pc list finishes`` "
+"одинаково перечисляют объявления пакета: имя, отображение, является ли "
+"оно лишь картинкой и что это такое. ``pc info`` для детали говорит, к "
+"чему сводится её CMF."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:67
 msgid ""
@@ -162,6 +219,15 @@ msgid ""
 " face it colours, and a drawing of lines draws those faces' edges in the "
 "colour the image stands for."
 msgstr ""
+"CMF детали путешествует вместе с её геометрией, внутри её BREP, поэтому "
+"всё, что рисует деталь, рисует её в её цветах: чертежи SVG, PNG и JPEG "
+"окрашивают каждую грань так, как говорит её CMF, а glTF, с которым "
+"показывается деталь, несёт материал на каждый цвет, в котором 3D-вид "
+"Digital Thread рисует каждую грань. Цвет, нарисованный изображением, "
+"путешествует так же, вместе с изображением: картинка с заливкой, видео и "
+"3D-вид рисуют изображение на каждой грани, которую оно окрашивает, а "
+"рисунок линиями рисует рёбра этих граней в цвете, который представляет "
+"изображение."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:73
 msgid ""
@@ -171,10 +237,16 @@ msgid ""
 "material per set, a URDF a visual per set. A format with no room for CMF,"
 " such as STL, says that it dropped it. See :ref:`cmf-exports`."
 msgstr ""
+"И то, во что деталь экспортируется: файл STEP имеет цвета, материалы и "
+"ссылки PartCAD на каждой грани и теле и читается обратно как та деталь, "
+"которой был; у glTF -- материал на набор, у 3MF -- базовый материал на "
+"набор, у URDF -- визуальный объект на набор. Формат, в котором нет места "
+"для CMF, такой как STL, сообщает, что отбросил его. См. :ref:`cmf-"
+"exports`."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:78
 msgid "In the UI"
-msgstr ""
+msgstr "В интерфейсе"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:80
 msgid ""
@@ -188,6 +260,15 @@ msgid ""
 "the reference an item names it by, what other systems call it (``ids``), "
 "and its aliases."
 msgstr ""
+"**PartCAD Explorer** перечисляет цвета, материалы и покрытия пакета после"
+" его объектов, каждый с цветом, в котором он рисуется, и отметкой у того,"
+" что только для отображения. Открытие одного показывает его в Digital "
+"Thread отдельно -- в нём нечего вращать или отрисовывать -- как страницу,"
+" говорящую, что это: его имя и образец его отображения (заявленный цвет "
+"материала; шероховатость и металличность покрытия), его описание, "
+"является ли оно заявлением, что его можно получить, или только картинкой,"
+" ссылку, по которой его называет элемент, как его называют другие системы"
+" (``ids``) и его псевдонимы."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:86
 msgid ""
@@ -201,6 +282,15 @@ msgid ""
 " test``'s ``cmf`` check. The items the check finds incomplete come first."
 " ``pc ide view --design-cmf`` opens on it."
 msgstr ""
+"**Вкладка CMF** под Design рядом с 3D, 2D и Draft говорит, в чём выполнен"
+" объект. Деталь -- один элемент; сборка или сцена -- каждая деталь в ней "
+"и каждая вложенная сборка, покупаемая целиком, по одному разу, с "
+"количеством. Каждый элемент перечисляет свои наборы -- цвет, материал и "
+"покрытие, каждый по имени с образцом, с отметкой, когда только для "
+"отображения, и сколько граней и тел в нём и откуда он взят, -- что "
+"остаётся незаданным и что мешает его изготовить, словами проверки ``cmf``"
+" команды ``pc qual test``. Элементы, которые проверка находит неполными, "
+"идут первыми. ``pc ide view --design-cmf`` открывается на ней."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:93
 msgid ""
@@ -213,6 +303,14 @@ msgid ""
 "shown; its **×** shows all of it again, and so does showing another "
 "object."
 msgstr ""
+"**Show in 3D** рядом с элементом и рядом с каждым из его наборов "
+"открывает вкладку 3D на том же объекте с выделенным этим: элемент -- это "
+"каждый его экземпляр в объекте, а набор -- это грани в нём, на каждом "
+"экземпляре его элемента, так что два набора одного цвета, красная грань "
+"из ABS и красная из PLA, различаются. Выбранное рисуется как всегда, а "
+"всё остальное бледно, чтобы грани читались на месте. Метка вверху вида "
+"говорит, что показано; её **×** показывает всё снова, как и показ другого"
+" объекта."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:99
 #, python-format
@@ -224,6 +322,12 @@ msgid ""
 "**Opacity** slider every face is drawn plain, finish or no finish: a see-"
 "through model is for seeing what is inside it."
 msgstr ""
+"**Вкладка 3D** рисует каждую грань в её цвете и, где покрытие говорит, "
+"насколько оно шероховато или металлично, так, как рисует ``pc render`` с "
+"заливкой: гладкое покрытие даёт чёткий блик, металлическое берёт цвет от "
+"того, что отражает, и оба отражают комнату. Ниже 100% на ползунке "
+"**Opacity** каждая грань рисуется просто, с покрытием или без: "
+"полупрозрачная модель нужна, чтобы увидеть, что внутри."
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:104
 msgid ""
@@ -232,4 +336,9 @@ msgid ""
 "what its geometry carries once the item has been built -- showing it in "
 "3D builds it -- and what it declares until then, which its tooltip says."
 msgstr ""
+"В таблицах **Bill of Materials и Build vs Buy** есть столбцы Color, "
+"Material и Finish, чтобы строка заказывалась в том, в чём выполнена. "
+"Строка говорит, что несёт её геометрия, когда элемент построен, -- показ "
+"его в 3D строит его, -- а до этого то, что он объявляет, о чём говорит её"
+" подсказка."
 

@@ -206,40 +206,46 @@ msgid ""
 "included: Draco, meshoptimizer (``EXT_meshopt_compression``, "
 "``KHR_meshopt_compression``), quantized and GPU-instanced meshes"
 msgstr ""
+"glTF (``.gltf`` mit seinen Puffern oder ``.glb``), einschließlich "
+"komprimierter Web-Assets: Draco, meshoptimizer "
+"(``EXT_meshopt_compression``, ``KHR_meshopt_compression``), quantisierte "
+"und GPU-instanziierte Meshes"
 
 #: ../../source/supported.rst:71
 msgid "FreeCAD (``.FCStd``)"
-msgstr ""
+msgstr "FreeCAD (``.FCStd``)"
 
 #: ../../source/supported.rst:72
 msgid "Autodesk Fusion (``.f3d``)"
-msgstr ""
+msgstr "Autodesk Fusion (``.f3d``)"
 
 #: ../../source/supported.rst:73
 msgid "SolidWorks parts (``.SLDPRT``)"
-msgstr ""
+msgstr "SolidWorks-Teile (``.SLDPRT``)"
 
 #: ../../source/supported.rst:74
 msgid "Autodesk Inventor parts (``.ipt``)"
-msgstr ""
+msgstr "Autodesk-Inventor-Teile (``.ipt``)"
 
 #: ../../source/supported.rst:75
 msgid "CATIA V5 parts (``.CATPart``)"
-msgstr ""
+msgstr "CATIA-V5-Teile (``.CATPart``)"
 
 #: ../../source/supported.rst:76
 msgid "ACIS and ShapeManager (``.sat``, ``.sab``, ``.smt``, ``.smb``)"
-msgstr ""
+msgstr "ACIS und ShapeManager (``.sat``, ``.sab``, ``.smt``, ``.smb``)"
 
 #: ../../source/supported.rst:77
 msgid "Creo View (``.pvz``)"
-msgstr ""
+msgstr "Creo View (``.pvz``)"
 
 #: ../../source/supported.rst:78
 msgid ""
 "OpenUSD (``.usd``, ``.usda``, ``.usdc``, ``.usdz``), as the meshes a "
 "stage shows"
 msgstr ""
+"OpenUSD (``.usd``, ``.usda``, ``.usdc``, ``.usdz``), als die Meshes, die "
+"eine Stage zeigt"
 
 #: ../../source/supported.rst:79
 msgid ""
@@ -249,6 +255,11 @@ msgid ""
 "and point clouds (LAS and LAZ, E57, PLY, ``.xyz`` and other text), as "
 "height-field solids"
 msgstr ""
+"Höhenkarten (ESRI-ASCII-Raster ``.asc``, Graustufen-, Gleitkomma- und "
+"Terrarium-/Terrain-RGB-Bilder, 2D-NumPy-Arrays), Höhenmodelle in jedem "
+"Rasterformat, das GDAL liest (GeoTIFF, SRTM ``.hgt``, DTED, ERDAS "
+"Imagine), und Punktwolken (LAS und LAZ, E57, PLY, ``.xyz`` und anderer "
+"Text), als Höhenfeld-Volumenkörper"
 
 #: ../../source/supported.rst:82
 msgid ""
@@ -256,11 +267,13 @@ msgid ""
 "NIfTI volumes), as exact solids in their palette's colours; and point "
 "clouds as voxels"
 msgstr ""
+"Voxel (MagicaVoxel ``.vox``, ``.binvox``, 3D-NumPy-Arrays, NRRD- und "
+"NIfTI-Volumen), als exakte Volumenkörper in den Farben ihrer Palette; und"
+" Punktwolken als Voxel"
 
 #: ../../source/supported.rst:84
-#, fuzzy
 msgid "`KiCad EDA`_ PCBs"
-msgstr "`KiCad EDA`_ (PCB)"
+msgstr "`KiCad EDA`_-Platinen"
 
 #: ../../source/supported.rst:86
 msgid ""
@@ -286,6 +299,9 @@ msgid ""
 "mucad`_), which downloads the build of µcad's command line tool it "
 "publishes on first use"
 msgstr ""
+"`µcad`_-Quelldateien (``.mu``), aus dem µcad-Plugin-Paket (`partcad-"
+"mucad`_), das beim ersten Gebrauch den von µcad veröffentlichten Build "
+"seines Befehlszeilenwerkzeugs herunterlädt"
 
 #: ../../source/supported.rst:96
 msgid "Part and interface blueprints (2D)"
@@ -304,14 +320,14 @@ msgid "SVG"
 msgstr "SVG"
 
 #: ../../source/supported.rst:108
-#, fuzzy
 msgid ""
 "Using a sketch type the package defines itself (``sketchTypes``), "
 "including one that reads a file format of its own (see "
 ":doc:`/plugins/sketch_types`)."
 msgstr ""
-"Mit einem Teiletyp, den das Paket selbst definiert (``partTypes``), "
-"einschließlich eines, der ein eigenes Dateiformat liest:"
+"Mit einem Skizzentyp, den das Paket selbst definiert (``sketchTypes``), "
+"einschließlich eines, der ein eigenes Dateiformat liest (siehe "
+":doc:`/plugins/sketch_types`)."
 
 #: ../../source/supported.rst:113
 msgid "Assembly models (3D)"
@@ -342,12 +358,16 @@ msgid ""
 "Using a CAD file that stays the source: STEP, Autodesk Fusion (``.f3d``) "
 "or Creo View (``.pvz``)"
 msgstr ""
+"Mit einer CAD-Datei, die die Quelle bleibt: STEP, Autodesk Fusion "
+"(``.f3d``) oder Creo View (``.pvz``)"
 
 #: ../../source/supported.rst:122
 msgid ""
 "Using a glTF scene (``.gltf``, ``.glb``), a part per mesh, placed as its "
 "nodes place them"
 msgstr ""
+"Mit einer glTF-Szene (``.gltf``, ``.glb``), ein Teil je Mesh, so "
+"platziert, wie seine Knoten es platzieren"
 
 #: ../../source/supported.rst:123
 msgid ""
@@ -398,12 +418,11 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/simulation`."
 
 #: ../../source/supported.rst:143
-#, fuzzy
 msgid ""
 "``qual: sim:`` on a part, an assembly or a scene: a scene, where in it "
 "the object goes, and the condition that says whether it went as it should"
 msgstr ""
-"``simulate:`` an einem Teil, einer Baugruppe oder einer Szene: eine "
+"``qual: sim:`` an einem Teil, einer Baugruppe oder einer Szene: eine "
 "Szene, wohin darin das Objekt kommt, und die Bedingung, die sagt, ob es "
 "so gelaufen ist, wie es sollte"
 
@@ -421,18 +440,16 @@ msgstr ""
 "platzieren"
 
 #: ../../source/supported.rst:148
-#, fuzzy
 msgid "``pc qual test --simulation``, which runs it and validates the result"
-msgstr "``pc sim``, das sie ausführt und das Ergebnis validiert"
+msgstr "``pc qual test --simulation``, das sie ausführt und das Ergebnis validiert"
 
 #: ../../source/supported.rst:149
-#, fuzzy
 msgid ""
 "``pc qual test`` holds every object to it, as its ``sim`` check: write "
 "the claim first, then make it pass"
 msgstr ""
-"``pc test`` hält jedes Objekt daran fest, als seine ``sim``-Prüfung: "
-"schreiben Sie die Behauptung zuerst, und bringen Sie sie dann zum "
+"``pc qual test`` hält jedes Objekt daran fest, als seine ``sim``-Prüfung:"
+" schreiben Sie die Behauptung zuerst, und bringen Sie sie dann zum "
 "Bestehen"
 
 #: ../../source/supported.rst:150
@@ -501,15 +518,14 @@ msgstr ""
 " hinausgeht, der Rest eine Wand"
 
 #: ../../source/supported.rst:167
-#, fuzzy
 msgid ""
 "Each a map of named scenarios, as ``qual: sim:`` is of simulations: ``pc "
 "cae fea`` runs them all, ``-f`` one, and ``pc qual test`` holds the part "
 "to every one"
 msgstr ""
-"Jede eine Abbildung benannter Szenarien, wie ``simulate:`` eine von "
+"Jede eine Abbildung benannter Szenarien, wie ``qual: sim:`` eine von "
 "Simulationen ist: ``pc cae fea`` führt sie alle aus, ``-f`` eines, und "
-"``pc test`` hält das Teil an jedem einzelnen fest"
+"``pc qual test`` hält das Teil an jedem einzelnen fest"
 
 #: ../../source/supported.rst:169
 msgid ""
@@ -638,7 +654,6 @@ msgstr ""
 "als das ``pc``-Plugin für Claude Code (siehe :ref:`claude-plugin`)"
 
 #: ../../source/supported.rst:212
-#, fuzzy
 msgid ""
 "Generate a part, an assembly or a 2D sketch (``/pc:des-gen``, ``/pc:des-"
 "part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``): the agent "
@@ -646,9 +661,11 @@ msgid ""
 " CAD script from those numbers, and validates it by rendering it and "
 "measuring its projections"
 msgstr ""
-"Ein Teil, eine Baugruppe oder eine 2D-Skizze erzeugen (``/pc:gen``, ``/pc"
-":gen-part``, ``/pc:gen-assembly``, ``/pc:gen-sketch``): der Agent "
-"schreibt das CAD-Skript und validiert es durch Rendern"
+"Ein Teil, eine Baugruppe oder eine 2D-Skizze erzeugen (``/pc:des-gen``, "
+"``/pc:des-part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``): der "
+"Agent legt jedes Maß an einer Skizze fest, die er misst, und iteriert, "
+"schreibt aus diesen Zahlen das CAD-Skript und validiert es, indem er es "
+"rendert und seine Projektionen misst"
 
 #: ../../source/supported.rst:215
 msgid ""
@@ -658,6 +675,11 @@ msgid ""
 " detail, placed by ``location:`` and fixed to the world unless it is "
 "mobile"
 msgstr ""
+"Eine Szene anordnen (``/pc:des-scene-gen``): ein Raum auf seinem "
+"Grundriss, ein Gebäude mit massiven Wänden, Türen und Fenstern, eine "
+"Arbeitszelle oder eine Welt zum Simulieren, mit jedem Objekt als "
+"``basic``-Primitiv, sofern es nicht mehr Details braucht, platziert per "
+"``location:`` und an der Welt befestigt, sofern es nicht beweglich ist"
 
 #: ../../source/supported.rst:218
 msgid ""
@@ -665,34 +687,35 @@ msgid ""
 " from a public elevation model, and the roads, buildings, fences, trees "
 "and signs from OpenStreetMap, as a scene to test objects in"
 msgstr ""
+"Eine Landschaft an einem echten Ort erzeugen (``/pc:des-landscape-gen``):"
+" das Gelände aus einem öffentlichen Höhenmodell und die Straßen, Gebäude,"
+" Zäune, Bäume und Schilder aus OpenStreetMap, als Szene, in der Objekte "
+"getestet werden"
 
 #: ../../source/supported.rst:220
-#, fuzzy
 msgid ""
 "Describe an existing object (``/pc:des-describe``), search the catalog "
 "(``/pc:des-search``), add interfaces (``/pc:des-interfaces-add``)"
 msgstr ""
-"Ein vorhandenes Objekt beschreiben (``/pc:describe``), den Katalog "
-"durchsuchen (``/pc:search``), Interfaces hinzufügen (``/pc:add-"
-"interfaces``)"
+"Ein vorhandenes Objekt beschreiben (``/pc:des-describe``), den Katalog "
+"durchsuchen (``/pc:des-search``), Interfaces hinzufügen (``/pc:des-"
+"interfaces-add``)"
 
 #: ../../source/supported.rst:222
-#, fuzzy
 msgid ""
 "Validate an object against its ``requirements:`` (``/pc:qual-test``): "
 "``pc qual test`` for the ports, interfaces and physics it measures, and "
 "the agent's judgement of every feature from simulations, renders, the "
 "bill of materials and the assembly instructions"
 msgstr ""
-"Ein Objekt gegen seine ``requirements:`` validieren (``/pc:validate``): "
-"``pc test`` für die Ports, Interfaces und Physik, die es messen kann, und"
-" das Urteil des Agenten über jedes Feature aus Simulationen, Renderings, "
-"der Stückliste und den Montageanweisungen"
+"Ein Objekt gegen seine ``requirements:`` validieren (``/pc:qual-test``): "
+"``pc qual test`` für die Ports, Interfaces und Physik, die es messen "
+"kann, und das Urteil des Agenten über jedes Feature aus Simulationen, "
+"Renderings, der Stückliste und den Montageanweisungen"
 
 #: ../../source/supported.rst:225
-#, fuzzy
 msgid "Set a project up (``/pc:sys-init``, ``/pc:sys-setup``)"
-msgstr "Ein Projekt einrichten (``/pc:init``, ``/pc:setup``)"
+msgstr "Ein Projekt einrichten (``/pc:sys-init``, ``/pc:sys-setup``)"
 
 #: ../../source/supported.rst:227
 msgid ""
@@ -738,7 +761,6 @@ msgstr ""
 "und Paarungsinformationen"
 
 #: ../../source/supported.rst:239
-#, fuzzy
 msgid ""
 "Live preview of 3D models while working in Visual Studio Code, with the "
 "requirements an object declares and whether ``pc qual test`` finds them "
@@ -750,9 +772,9 @@ msgid ""
 msgstr ""
 "Live-Vorschau von 3D-Modellen während der Arbeit in Visual Studio Code, "
 "mit den Anforderungen, die ein Objekt deklariert, und der Angabe, ob ``pc"
-" test`` sie als erfüllt findet, 2D-Renderings, bemaßten Zeichnungen, "
-"technischer Analyse, der Build-oder-Buy-Entscheidung, der Stückliste, den"
-" Montageanweisungen und Lieferantenangeboten auf Tabs neben der 3D-"
+" qual test`` sie als erfüllt findet, 2D-Renderings, bemaßten Zeichnungen,"
+" technischer Analyse, der Build-oder-Buy-Entscheidung, der Stückliste, "
+"den Montageanweisungen und Lieferantenangeboten auf Tabs neben der 3D-"
 "Ansicht, und einem Software-Fallback, der das Modell auch ohne WebGL noch"
 " in einem Fenster zeichnet, etwa in einer virtuellen Maschine oder auf "
 "einem Remote-Desktop (siehe :doc:`/tools_vscode`)"

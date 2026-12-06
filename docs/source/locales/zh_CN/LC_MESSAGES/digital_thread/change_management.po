@@ -102,7 +102,6 @@ msgstr ""
 ":`pinning-dependencies` ）："
 
 #: ../../source/digital_thread/change_management.rst:46
-#, fuzzy
 msgid ""
 "``pc ops deps add`` and ``pc init`` write it that way, and loading a "
 "package never moves it. (``pc init`` pins only when it can ask the "
@@ -112,10 +111,11 @@ msgid ""
 " ask: it moves every ``revision:`` to the tip of its ``track:`` and "
 "leaves the change in ``partcad.yaml`` for you to review and commit. So:"
 msgstr ""
-"``pc add dep`` 和 ``pc init`` 就是这样写的，而加载包时从不移动它。（ ``pc init`` "
-"只在能够向仓库问出分支位于何处时才固定：离线时，或者仓库无法访问时，它会省掉 ``revision:`` 并给出警告，而 ``pc "
-"update`` 稍后会把它写上。）``pc update`` 会在你要求时移动它：它把每一个 ``revision:`` 移到它 "
-"``track:`` 分支的末端，并把这个改动留在 ``partcad.yaml`` 里，供你审阅和提交。于是："
+"``pc ops deps add`` 和 ``pc init`` 就是这样写的，而加载包时从不移动它。（ ``pc init`` "
+"只在能够向仓库问出分支位于何处时才固定：离线时，或者仓库无法访问时，它会省掉 ``revision:`` 并给出警告，而 ``pc ops "
+"deps update --all`` 稍后会把它写上。） ``pc ops deps update --all`` "
+"会在你要求时移动它：它把每一个 ``revision:`` 移到它 ``track:`` 分支的末端，并把这个改动留在 "
+"``partcad.yaml`` 里，供你审阅和提交。于是："
 
 #: ../../source/digital_thread/change_management.rst:52
 msgid ""
@@ -136,7 +136,6 @@ msgid ""
 msgstr "采纳某个依赖的新提交是你自己做的一次改动，位于它自己的提交中，而且可以回退。"
 
 #: ../../source/digital_thread/change_management.rst:56
-#, fuzzy
 msgid ""
 "Run ``pc ops deps update --all`` as a change of its own and review what "
 "moved, the way a dependency bot's pull request is reviewed -- on a "
@@ -145,9 +144,10 @@ msgid ""
 "writing anything down, which is right for trying out what a dependency is"
 " about to release and wrong for anything you will need to reproduce."
 msgstr ""
-"把 ``pc update`` 当作一次独立的改动来运行，并审阅都移动了什么，就像审阅依赖机器人的 pull request 那样 -- "
-"如果你愿意，也可以定期做。不要用 ``forceUpdate`` （ ``--force-update`` ）来保持最新：它会越过固定值去跟随 "
-"``track:`` ，却什么都不写下来，这对于试用某个依赖即将发布的内容是合适的，而对于任何你以后需要复现的东西都是错的。"
+"把 ``pc ops deps update --all`` 当作一次独立的改动来运行，并审阅都移动了什么，就像审阅依赖机器人的 pull "
+"request 那样 -- 如果你愿意，也可以定期做。不要用 ``forceUpdate`` （ ``--force-update`` "
+"）来保持最新：它会越过固定值去跟随 ``track:`` "
+"，却什么都不写下来，这对于试用某个依赖即将发布的内容是合适的，而对于任何你以后需要复现的东西都是错的。"
 
 #: ../../source/digital_thread/change_management.rst:61
 msgid ""
@@ -241,15 +241,14 @@ msgid ""
 msgstr "其他包所跟踪的分支。它只通过快进到 ``devel`` 上某个已经测试过的提交来移动 -- 绝不通过它自己的合并，也绝不通过在它上面所做的提交："
 
 #: ../../source/digital_thread/change_management.rst:109
-#, fuzzy
 msgid ""
 "So ``main`` is always a commit that ``devel`` has had, and a consumer's "
 "``pc ops deps update --all`` takes a release, never work in progress. "
 "Make ``devel`` the default branch and protect ``main`` so that nothing "
 "merges to it."
 msgstr ""
-"于是 ``main`` 永远是 ``devel`` 曾经处在过的某个提交，而使用方的 ``pc update`` "
-"取到的是一个发布版，绝不会是正在进行中的工作。把 ``devel`` 设为默认分支，并保护 ``main``，使任何东西都无法合并到它。"
+"于是 ``main`` 永远是 ``devel`` 曾经处在过的某个提交，而使用方的 ``pc ops deps update --all`` "
+"取到的是一个发布版，绝不会是正在进行中的工作。把 ``devel`` 设为默认分支，并保护 ``main`` ，使任何东西都无法合并到它。"
 
 #: ../../source/digital_thread/change_management.rst:112
 msgid ""
@@ -266,14 +265,13 @@ msgid "A tracked branch is a promise"
 msgstr "被跟踪的分支是一项承诺"
 
 #: ../../source/digital_thread/change_management.rst:120
-#, fuzzy
 msgid ""
 "Once another package tracks a branch of yours, every commit you push to "
 "it reaches that package at its next ``pc ops deps update --all``. The "
 "branch therefore has to keep working for everybody it worked for when "
 "they started tracking it:"
 msgstr ""
-"一旦另一个包跟踪了你的某个分支，你推送到它上面的每一个提交都会在那个包的下一次 ``pc update`` "
+"一旦另一个包跟踪了你的某个分支，你推送到它上面的每一个提交都会在那个包的下一次 ``pc ops deps update --all`` "
 "时到达它。因此这个分支必须对每一个在开始跟踪它时它就能用的使用者继续可用："
 
 #: ../../source/digital_thread/change_management.rst:124
@@ -343,14 +341,13 @@ msgstr ""
 "对于正被跟踪或曾被跟踪的分支，绝不要强推、变基或删除：其他包所固定的那些提交必须一直可以抓取到，只要还有人可能检出一个指名它们的提交。"
 
 #: ../../source/digital_thread/change_management.rst:149
-#, fuzzy
 msgid ""
 "**Move each consumer deliberately**, in a change of its own: switch its "
 "``track:`` to the new branch, run ``pc ops deps update --all``, and fix "
 "what the new branch broke, in the same commit."
 msgstr ""
-"**有意识地逐个迁移每一个使用方**，各自作为一次独立的改动：把它的 ``track:`` 切到新分支、运行 ``pc "
-"update``，并在同一个提交里修好新分支所破坏的东西。"
+"**有意识地逐个迁移每一个使用方** ，各自作为一次独立的改动：把它的 ``track:`` 切到新分支、运行 ``pc ops deps "
+"update --all`` ，并在同一个提交里修好新分支所破坏的东西。"
 
 #: ../../source/digital_thread/change_management.rst:151
 msgid ""
@@ -423,15 +420,14 @@ msgstr ""
 "``devel`` 已经与使用它的那些产品一起测试过。"
 
 #: ../../source/digital_thread/change_management.rst:187
-#, fuzzy
 msgid ""
 "**Pins move in reviewed changes.** ``pc ops deps update --all`` in a "
 "checkout of the index moves every tracked dependency to the tip of its "
 "branch at once; the diff is the list of packages that changed, to review "
 "before it is merged."
 msgstr ""
-"**固定值在经过评审的改动中移动。** 在索引的检出中运行 ``pc update`` 会把每一个被跟踪的依赖一次性移到它所在分支的末端；而那个 "
-"diff 就是发生变化的包的清单，供合并之前审阅。"
+"**固定值在经过评审的改动中移动。** 在索引的检出中运行 ``pc ops deps update --all`` "
+"会把每一个被跟踪的依赖一次性移到它所在分支的末端；而那个 diff 就是发生变化的包的清单，供合并之前审阅。"
 
 #: ../../source/digital_thread/change_management.rst:189
 msgid ""
@@ -443,9 +439,8 @@ msgstr ""
 "**切到一个新分支**，这是一次对索引的改动，而这次改动同时还要修好库中每一个用到了被破坏之物的包。"
 
 #: ../../source/digital_thread/change_management.rst:192
-#, fuzzy
 msgid ""
 "Products ``pc ops deps update --all`` to take a release of the library, "
 "and every product can be on a different one."
-msgstr "产品通过 ``pc update`` 来取用这个库的某个发布版，而每一个产品都可以处在不同的版本上。"
+msgstr "产品通过 ``pc ops deps update --all`` 来取用这个库的某个发布版，而每一个产品都可以处在不同的版本上。"
 

@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/howto/packages.rst:3
 msgid "Use what others have made"
-msgstr ""
+msgstr "Usar lo que han hecho otros"
 
 #: ../../source/howto/packages.rst:5
 msgid ""
@@ -30,14 +30,18 @@ msgid ""
 "not even on the public repository: a package sees only what its "
 "``partcad.yaml`` declares."
 msgstr ""
+"Un paquete puede usar los objetos de cualquier paquete del que dependa, "
+"por nombre, como ``//<dependency>/<path>:<object>``. PartCAD no trae "
+"ninguna dependencia incorporada, ni siquiera del repositorio público: un "
+"paquete ve solo lo que declara su ``partcad.yaml``."
 
 #: ../../source/howto/packages.rst:13
 msgid "Use another package"
-msgstr ""
+msgstr "Usar otro paquete"
 
 #: ../../source/howto/packages.rst:15 ../../source/howto/packages.rst:49
 msgid "In the IDE"
-msgstr ""
+msgstr "En el IDE"
 
 #: ../../source/howto/packages.rst:16
 msgid ""
@@ -48,10 +52,16 @@ msgid ""
 " the pin of one that tracks a branch, and **Remove** takes one out. The "
 "Explorer lists a dependency's objects under it once it is declared."
 msgstr ""
+"Muestre el propio paquete y abra **Operations** > **Dependencies**: lo "
+"que declara el paquete, cada uno con la rama que sigue y el commit al que"
+" está fijado, y los paquetes que sus objetos usan sin declararlos, cada "
+"uno con un **Declare…**. **Add dependency…** añade una; **Update** mueve "
+"el fijado de una que sigue una rama, y **Remove** quita una. El Explorer "
+"enumera los objetos de una dependencia bajo ella una vez declarada."
 
 #: ../../source/howto/packages.rst:21 ../../source/howto/packages.rst:54
 msgid "On the command line"
-msgstr ""
+msgstr "En la línea de comandos"
 
 #: ../../source/howto/packages.rst:31
 msgid ""
@@ -62,20 +72,29 @@ msgid ""
 "package sees without one, comment it out (prepend ``#``) and run ``pc "
 "list packages`` again."
 msgstr ""
+"Una dependencia ``git`` se fija al commit en que está su rama cuando se "
+"añade, y se queda ahí -- cargar un paquete nunca la mueve -- hasta que lo"
+" hace ``pc ops deps update``. Véase :ref:`pinning-dependencies` para "
+"saber por qué, y :doc:`/config_package` para cada tipo de dependencia. "
+"Para ver lo que ve el paquete sin una, coméntela (anteponga ``#``) y "
+"ejecute ``pc list packages`` de nuevo."
 
 #: ../../source/howto/packages.rst:36 ../../source/howto/packages.rst:64
 msgid "With an agent"
-msgstr ""
+msgstr "Con un agente"
 
 #: ../../source/howto/packages.rst:37
 msgid ""
 "``/pc:ops-deps-add`` adds the dependency, pins it, fetches it, and checks"
 " that the objects you meant to use resolve through it."
 msgstr ""
+"``/pc:ops-deps-add`` añade la dependencia, la fija, la descarga y "
+"comprueba que los objetos que usted quería usar se resuelven a través de "
+"ella."
 
 #: ../../source/howto/packages.rst:44
 msgid "Find an object to reuse"
-msgstr ""
+msgstr "Encontrar un objeto para reutilizar"
 
 #: ../../source/howto/packages.rst:46
 msgid ""
@@ -83,6 +102,9 @@ msgid ""
 "public repository holds thousands, and a part from it comes with its "
 "interfaces, its materials and its supplier."
 msgstr ""
+"Antes de modelar un elemento de fijación, un motor o un perfil, busque "
+"uno: el repositorio público tiene miles, y una pieza de él viene con sus "
+"interfaces, sus materiales y su proveedor."
 
 #: ../../source/howto/packages.rst:50
 msgid ""
@@ -91,10 +113,16 @@ msgid ""
 "click ``fastener/hexhead-din931``: the Inspector shows its parameters, "
 "and **Update** redraws it with the values you type."
 msgstr ""
+"Explore los paquetes en el Explorer y haga clic en una pieza para verla "
+"en el Digital Thread. Por ejemplo, abra ``//pub/std/metric/cqwarehouse`` "
+"y haga clic en ``fastener/hexhead-din931``: el Inspector muestra sus "
+"parámetros, y **Update** la vuelve a dibujar con los valores que escriba."
 
 #: ../../source/howto/packages.rst:65
 msgid ""
 "``/pc:des-search`` searches the packages you depend on, renders what it "
 "finds so that it can be looked at, and says which one fits and why."
 msgstr ""
+"``/pc:des-search`` busca en los paquetes de los que depende, renderiza lo"
+" que encuentra para que se pueda mirar, y dice cuál encaja y por qué."
 

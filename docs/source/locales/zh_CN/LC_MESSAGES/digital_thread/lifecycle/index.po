@@ -106,20 +106,20 @@ msgid "``manufacturing:``, ``vendor:``/``sku:``, materials, instructions"
 msgstr "``manufacturing:``、``vendor:``/``sku:``、材料、装配说明"
 
 #: ../../source/digital_thread/lifecycle/index.rst:50
-#, fuzzy
 msgid ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
-msgstr ":doc:`Validation </digital_thread/lifecycle/validation>`"
+msgstr ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
 
 #: ../../source/digital_thread/lifecycle/index.rst:51
 msgid "Is it what it claims to be, and does it do what it is supposed to?"
 msgstr "它是否就是它自称的样子，以及它是否做到了它应该做的事？"
 
 #: ../../source/digital_thread/lifecycle/index.rst:52
-#, fuzzy
 msgid ""
 "every claim above, checked by ``pc qual test``, ``pc qual test "
 "--simulation`` and ``qual: sim:``"
-msgstr "上面的每一条断言，由 ``pc test``、``pc sim`` 和 ``simulate:`` 来检查"
+msgstr ""
+"上面的每一条断言，由 ``pc qual test`` 、 ``pc qual test --simulation`` 和 ``qual: "
+"sim:`` 来检查"
 
 #: ../../source/digital_thread/lifecycle/index.rst:53
 msgid ":doc:`Operations </digital_thread/lifecycle/operations>`"
@@ -127,11 +127,11 @@ msgstr ":doc:`Operations </digital_thread/lifecycle/operations>`"
 
 #: ../../source/digital_thread/lifecycle/index.rst:54
 msgid "What has become of it since: how did it get here, and what depends on it?"
-msgstr ""
+msgstr "它自那以后变成了什么样：它是怎么到这一步的，什么依赖于它？"
 
 #: ../../source/digital_thread/lifecycle/index.rst:55
 msgid "its package's git history, and the references the loaded packages make"
-msgstr ""
+msgstr "它所在包的 git 历史，以及已加载的包所作的引用"
 
 #: ../../source/digital_thread/lifecycle/index.rst:57
 msgid ""
@@ -156,7 +156,6 @@ msgid ""
 msgstr "每一个阶段都可以用三种方式来开展工作，而下面每一章都会说明这三种方式在那个阶段分别是什么："
 
 #: ../../source/digital_thread/lifecycle/index.rst:70
-#, fuzzy
 msgid ""
 "**The Digital Thread panel.** The panel of the :ref:`PartCAD IDE "
 "<partcad-ide>` and of the :ref:`Visual Studio Code extension <vscode-"
@@ -175,12 +174,14 @@ msgid ""
 msgstr ""
 "**Digital Thread 面板。** :ref:`PartCAD IDE <partcad-ide>` 和 :ref:`Visual "
 "Studio Code 扩展 <vscode-extension>` "
-"中的那个面板，就是这份阶段清单，以覆盖在所选对象之上的一条标签条的形式呈现。其中五个始终都在 -- "
-"**Design**、**Analysis**、**Manufacturing**、**Validation** 和 **Operations**"
-" -- 而 **Requirements** 会在声明了任何需求的对象上出现在它们之前。这五个当中的大多数会在下面再打开一条属于它们自己的 "
-"**第二条标签条**，而那上面的每一个标签页在这里都有一章，归在它所属的那个阶段之下：Design 之下是对象的三种看法，Analysis "
-"之下是四项分析，Manufacturing 之下是从一项决定到一本说明书的五个步骤，而 Validation "
-"之下是两种检查方式。**Operations** 显示为禁用，因为它里面还什么都没有。"
+"中的那个面板，就是这份阶段清单，以覆盖在所选对象之上的一条标签条的形式呈现。其中五个始终都在 -- **Design** 、 "
+"**Analysis** 、 **Manufacturing** 、 **Qualification** 和 **Operations** -- "
+"而 **Requirements** 会在声明了任何需求的对象上出现在它们之前。这五个当中的大多数会在下面再打开一条属于它们自己的 "
+"**第二条标签条** ，而那上面的每一个标签页在这里都有一章，归在它所属的那个阶段之下：Design 之下是对象的三种看法，Analysis "
+"之下是四项分析，Manufacturing 之下是从一项决定到一本说明书的五个步骤，Qualification 之下是每种 "
+"qualification 测试子类型各一个标签页，而 Operations "
+"之下是对象的各个修订版本以及谁在使用它。其中适用于接口、草图和包的更少，在 :doc:`Operations "
+"</digital_thread/lifecycle/operations>` 一章中列出。"
 
 #: ../../source/digital_thread/lifecycle/index.rst:84
 msgid ""

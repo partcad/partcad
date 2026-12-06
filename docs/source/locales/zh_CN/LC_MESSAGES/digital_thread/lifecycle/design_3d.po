@@ -87,7 +87,6 @@ msgid ""
 msgstr "把鼠标指向某个零件或子装配体会让它在视图中 **闪动**，这就是在不移动相机的情况下分辨某一行对应屏幕上哪个形状的办法。"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:41
-#, fuzzy
 msgid ""
 "Down the right is the **view panel**, folded away until the side bar "
 "button at the top of that edge brings it out -- and then out on every tab"
@@ -104,13 +103,15 @@ msgid ""
 " the model on its own, and is on from the start (but see below for a "
 "window with no graphics card); Opacity makes it see-through."
 msgstr ""
-"右侧是 **视图面板**，它默认收起，直到那一侧顶端的侧边栏按钮把它展开 -- 而一展开，所有标签页就同时展开。从上往下：一个 "
-"**方位小控件**，可以拖动它来转动视图，或者点击某个轴以沿该轴观察；每个轴一个按钮（ "
-"**X**、**-X**、**Y**、**-Y**、**Z**、**-Z** ），它们就是 ``pc render --view`` "
-"所指名的那些视图；每个轴一个两端的 **剖切** 滑块，起始位置是包围盒的各个面，它是在绘制之前对精确几何作剖切，而不是对图片作裁剪；以 "
-"``viewport_origin`` 、 ``viewport_up`` 和一个目标点给出的 **视角**，随时可以复制到某个 "
-"``render:`` 小节里，或者复制到 ``pc render --viewport-origin`` 上；还有 **Animate** 和 "
-"**Opacity**，前者让模型自行转动，后者让它变成半透明。"
+"右侧是 **视图面板** ，它默认收起，直到那一侧顶端的侧边栏按钮把它展开 -- 而一展开，所有标签页就同时展开。从上往下：一个 "
+"**方位小控件** ，可以拖动它来转动视图，或者点击某个轴以沿该轴观察；每个轴一个按钮（ **X** 、 **-X** 、 **Y** 、 "
+"**-Y** 、 **Z** 、 **-Z** ），它们就是 ``pc render --view`` 所指名的那些视图；以 "
+"``viewport_origin`` 、 ``viewport_up`` 和一个目标点给出的 **视角** ，随时可以复制到某个 "
+"``render:`` 小节里，或者复制到 ``pc render --viewport-origin`` 上，它的标题之后紧跟着 **投影** "
+"，旁边是 **Fit** 和 **Reset** ；每个轴一个两端的 **剖切** "
+"滑块，起始位置是包围盒的各个面，它是在绘制之前对精确几何作剖切，而不是对图片作裁剪； **Animate** 、 **Auto-fit** 和 "
+"**Opacity** ；以及最后的 **Extra details** 。Animate "
+"让模型自行转动，并且一开始就是开启的（没有显卡的窗口见下文）；Opacity 让它变成半透明。"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:57
 msgid ""
@@ -126,6 +127,11 @@ msgid ""
 "closely, and cleared for an assembly, a scene or an interface, and is "
 "kept while the same object is shown again."
 msgstr ""
+"**Extra details** "
+"决定对象如何绘制。勾选时，按它本来的样子精细绘制：每个零件都用它自己的几何形状，每条曲线都以像素的一小部分来细分，而不是预览所用的半个像素 -- "
+"小孔会画成圆的，而不是多边形。取消勾选时，则按它的图片的画法来绘制：声明了 ``visual:`` "
+"的零件按那个可视外观绘制（墙画成平面图所显示的曲面），打印件或模塑件按它的设计绘制（参见 :doc:`/config_making` "
+"），并采用预览的细节层次，这正是让大型装配体转动起来仍然快速的原因。它对零件或草图一开始是勾选的，因为它们要被近距离观看；对装配体、场景或接口则是取消勾选的，并且在同一对象再次显示时保持不变。"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:68
 msgid ""
@@ -141,6 +147,10 @@ msgid ""
 "The :doc:`CAM tab <design_cam>` draws the same thing finely, beside the "
 "settings it is made with."
 msgstr ""
+"遵循某条工艺路线制造的零件 -- 打印、切割或模塑 -- "
+"在勾选该框时，会绘制成它的机器所制造出来的样子：打印件是打印机铺设的熔丝线条，切割件是刀具留下的毛坯部分，模塑件是收缩后的型腔。切割或模塑的零件与任何零件一样，按该框所说的精细程度绘制：钻出的孔或模塑出的曲线是圆的。打印件是平面分层的，它的每个面都是平的，所以无论如何都按预览的细节层次绘制，这样不会更粗糙，而且快得多；并且只发送它的外侧"
+" -- 任何东西都看不到的面（一层压在下一层上、被表皮封住的填充）在绘制之前就被略去。 :doc:`CAM 标签页 <design_cam>` "
+"在制造它所用的设置旁边精细地绘制同样的东西。"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:82
 msgid ""
@@ -157,6 +167,10 @@ msgid ""
 "where a skin line meets a wall -- can be left out, showing as a fine dark"
 " line."
 msgstr ""
+"“任何东西都看不到”的是哪些面，是近似地算出来的，并且偏向安全的一侧。每一层都以半层精细的网格采样；它的空白空间被分成若干块，与上下层的块连起来，并在到达外部的地方被算作敞开的"
+" -- 绕着打印件的周围、穿过切割打开的一圈，或越过上方或下方没有任何东西的那一层。面在它前面有敞开空间的地方被保留。这样会保留相机从 *某个* "
+"位置能看到的一切，而不只是它现在所在的位置，因此透过切口看到的填充的远侧会被绘制出来，尽管近侧遮住了它的大部分；并且它把窄于约一层的缝隙当作封闭的，所以只能透过这样的缝隙才看得到的面"
+" -- 在两根熔丝线条之间，或表皮线与墙相接处 -- 可能被略去，显示为一条细细的暗线。"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:94
 msgid ""
@@ -171,12 +185,17 @@ msgid ""
 " why, in the notification and under the sliders. Ticking or clearing "
 "Extra details asks for the object again the same way."
 msgstr ""
+"**剖切在松开滑块后由 PartCAD 完成。** "
+"拖动滑块时，视图只裁剪它已有的内容，这样无需等待就能把切口放在想要的位置；裁剪所打开的部分被绘制成对象颜色的平面，因此零件看起来就是它本来的那个实体。松开后，会对精确几何进行剖切并重新绘制"
+" -- "
+"对于打印件，带着切口所暴露的填充，并且只有透过切口能看到的面。在请求期间，光标和通知会说明它正在加载；无法完成的剖切会在通知中以及滑块下方说明原因。勾选或取消勾选"
+" Extra details 时，也会以同样的方式再次请求对象。"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:104
 msgid ""
 "The 3D tab with Extra details ticked: a printed block cut through along "
 "Y, its walls, skins and infill showing in the cut"
-msgstr ""
+msgstr "勾选 Extra details 的 3D 标签页：沿 Y 剖开的打印块，切口中显示它的壁、表皮和填充"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:109
 msgid ""
@@ -190,6 +209,10 @@ msgid ""
 "then says Orthographic. Without perspective, zooming in shows less of the"
 " model rather than going into it."
 msgstr ""
+"投影是模型的绘制方式。 **Perspective** （默认）把近处的画得更大，如同眼睛所见； **Orthographic** "
+"不带透视绘制，因此长度无论多远都一样大，如同图纸； **Isometric** 是从最近的角上看去的正交视图，三个轴被缩短的程度相同。选择 "
+"Isometric 会把视图转到那个角，并在那里保持不动；把视图从那个角转开，它仍然不带透视，此时投影显示为 "
+"Orthographic。不带透视时，放大显示的是模型更少的部分，而不是深入其中。"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:118
 msgid ""
@@ -203,6 +226,10 @@ msgid ""
 "which it is by default; untick it while zoomed in on a detail, and a save"
 " leaves the view exactly where you put it."
 msgstr ""
+"**Fit** 会在一秒之内，从相机现在所看的位置，把相机拉近或拉远，直到整个模型无论如何转动都能装下； **Reset** "
+"则立即回到标签页开始时的视图。第一个之后显示的每个对象都保持视图当时的角度，然后另一个对象按 **Fit** "
+"的方式适配，所以在智能体处理过程中不断变化的模型会继续转动并保持在视野内，而不会跳来跳去。同一个对象在编辑后再次显示时，只要勾选了 **Auto-"
+"fit** （默认勾选），也会被适配；放大查看某个细节时请取消勾选，这样保存后视图会精确地停在你放置的位置。"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:127
 msgid ""
@@ -211,7 +238,6 @@ msgid ""
 msgstr "Design 组的 3D 标签页：屏幕上内容的那棵树、那个形状，以及视图面板"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:132
-#, fuzzy
 msgid ""
 "The view uses the graphics card where the window can (WebGL, else "
 "WebGPU). In a window that cannot -- a virtual machine, a remote desktop, "
@@ -222,7 +248,8 @@ msgid ""
 "here too; see :doc:`/tools_vscode`."
 msgstr ""
 "在窗口条件允许时，视图会使用显卡（WebGL，否则 WebGPU）。在条件不允许的窗口里 -- 虚拟机、远程桌面、编辑器无法使用的驱动 -- "
-"它会不借助显卡来绘制：采用平面着色，速度更慢，而大模型在被转动时会画成一堆方盒子。角落里的一条提示会说明这一点。一个 `3Dconnexion "
+"它会不借助显卡来绘制：采用平面着色，速度更慢，Animate "
+"要勾选后才会开启，而大模型在被转动时会画成一堆方盒子。角落里的一条提示会说明这一点。一个 `3Dconnexion "
 "<https://3dconnexion.com/>`_ **SpaceMouse** 在这里同样可以移动模型；参见 "
 ":doc:`/tools_vscode` 。"
 
@@ -245,23 +272,22 @@ msgid "Agent skills"
 msgstr "智能体技能"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:157
-#, fuzzy
 msgid "``/pc:des-part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``"
-msgstr "``/pc:gen-part``、``/pc:gen-assembly``、``/pc:gen-sketch``"
+msgstr "``/pc:des-part-gen`` 、 ``/pc:des-assy-gen`` 、 ``/pc:des-sketch-gen``"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:158
-#, fuzzy
 msgid ""
 "Model from a description, and check what they wrote by rendering it from "
 "several angles rather than by looking at one. With this view open, ``/pc"
 ":des-part-gen`` and ``/pc:des-assy-gen`` show every version that builds "
 "and renders here as they go."
-msgstr "根据一段描述建模，并通过从多个角度渲染来检查它们所写出的东西，而不是只看一个角度。"
+msgstr ""
+"根据一段描述建模，并通过从多个角度渲染来检查它们所写出的东西，而不是只看一个角度。打开这个视图时， ``/pc:des-part-gen`` 和 "
+"``/pc:des-assy-gen`` 会在进行过程中，把在这里构建并渲染成功的每个版本显示出来。"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:163
-#, fuzzy
 msgid "``/pc:des-interfaces-add``"
-msgstr "``/pc:add-interfaces``"
+msgstr "``/pc:des-interfaces-add``"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:164
 msgid ""

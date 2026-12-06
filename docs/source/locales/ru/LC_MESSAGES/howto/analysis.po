@@ -22,7 +22,7 @@ msgstr ""
 
 #: ../../source/howto/analysis.rst:3
 msgid "Analysis"
-msgstr ""
+msgstr "Анализ"
 
 #: ../../source/howto/analysis.rst:5
 msgid ""
@@ -32,6 +32,11 @@ msgid ""
 "the **Analysis** tabs of the Digital Thread, and the skills are ``cae-``."
 " See :doc:`/digital_thread/lifecycle/analysis`."
 msgstr ""
+"Что говорит о детали инженерный анализ: как она изгибается и где "
+"испытывает напряжения (FEA), как движется и звенит (Dynamic FEA), как "
+"нагревается (Heat Transfer) и как что-то течёт сквозь неё или вокруг неё "
+"(CFD). Это вкладки **Analysis** Digital Thread, а навыки называются "
+"``cae-``. См. :doc:`/digital_thread/lifecycle/analysis`."
 
 #: ../../source/howto/analysis.rst:9
 msgid ""
@@ -41,14 +46,19 @@ msgid ""
 " how strong the part is, so a part without one cannot be analysed (see "
 ":ref:`howto-cmf`)."
 msgstr ""
+"Анализ объявляется у детали как набор **сценариев** -- нагрузок, мест, "
+"где они действуют, и где деталь закреплена, заданных на её портах, -- "
+"каждый с пределами, в которых она должна оставаться. Материал говорит, "
+"насколько деталь жёсткая и прочная, поэтому деталь без него "
+"проанализировать нельзя (см. :ref:`howto-cmf`)."
 
 #: ../../source/howto/analysis.rst:17
 msgid "Analyse it"
-msgstr ""
+msgstr "Проанализируйте её"
 
 #: ../../source/howto/analysis.rst:19 ../../source/howto/analysis.rst:52
 msgid "In the IDE"
-msgstr ""
+msgstr "В IDE"
 
 #: ../../source/howto/analysis.rst:20
 msgid ""
@@ -60,18 +70,25 @@ msgid ""
 " again. A tab is enabled only for a part that declares scenarios of its "
 "analysis."
 msgstr ""
+"Покажите деталь и откройте **Analysis** > **FEA** (или **Dynamic FEA**, "
+"**Heat Transfer**, **CFD**): сценарии, которые объявляет деталь, "
+"перечислены слева, а выбор одного из них запускает его, как это делает "
+"``pc cae fea -f <scenario>``, и показывает модель, раскрашенную по "
+"результату, с выводами под ней. **Analysed by** выбирает решатель, а "
+"**Analyse** запускает сценарий заново. Вкладка включена только для "
+"детали, которая объявляет сценарии своего анализа."
 
 #: ../../source/howto/analysis.rst:25 ../../source/howto/analysis.rst:56
 msgid "On the command line"
-msgstr ""
+msgstr "В командной строке"
 
 #: ../../source/howto/analysis.rst:36
 msgid "See :ref:`cae` for the scenarios' keys and what each analysis reports."
-msgstr ""
+msgstr "Ключи сценариев и то, о чём сообщает каждый анализ, см. в :ref:`cae`."
 
 #: ../../source/howto/analysis.rst:38 ../../source/howto/analysis.rst:63
 msgid "With an agent"
-msgstr ""
+msgstr "С агентом"
 
 #: ../../source/howto/analysis.rst:39
 msgid ""
@@ -80,10 +97,14 @@ msgid ""
 "limits from the requirements or the material, runs it, and reads the "
 "result against them."
 msgstr ""
+"``/pc:cae-add`` превращает вариант нагрузки словами («полка 20 кг на "
+"верхнем фланце, прикрученная к стене») в сценарий на нужных портах, с "
+"пределами из требований или материала, запускает его и читает результат "
+"относительно них."
 
 #: ../../source/howto/analysis.rst:47
 msgid "Analyse it under the loads a simulation measured"
-msgstr ""
+msgstr "Проанализируйте её при нагрузках, измеренных симуляцией"
 
 #: ../../source/howto/analysis.rst:49
 msgid ""
@@ -91,6 +112,9 @@ msgid ""
 "weight on a shelf, the pull of a joint -- and a stress analysis of one "
 "part needs exactly that."
 msgstr ""
+"Симуляция всей сборки знает, что несёт каждая деталь -- вес на полке, "
+"усилие соединения, -- а расчёт напряжений одной детали нуждается именно в"
+" этом."
 
 #: ../../source/howto/analysis.rst:53
 msgid ""
@@ -98,6 +122,9 @@ msgid ""
 "**After**, the loads it measured; the scenario made from them is then on "
 "the part's **Analysis** > **FEA** tab, like any other."
 msgstr ""
+"**Qualification** > **Simulation** запускает симуляцию и показывает под "
+"**After** измеренные нагрузки; сценарий, построенный по ним, затем "
+"оказывается на вкладке **Analysis** > **FEA** детали, как любой другой."
 
 #: ../../source/howto/analysis.rst:64
 msgid ""
@@ -106,4 +133,8 @@ msgid ""
 "scenario, and runs it. The :doc:`/tutorials/printed_stand` tutorial does "
 "this step by step."
 msgstr ""
+"``/pc:cae-fea-from-sim`` запускает симуляцию, читает каждую нагрузку на "
+"тело детали, превращает каждую в условие на одном из её портов, пишет "
+"сценарий и запускает его. Руководство :doc:`/tutorials/printed_stand` "
+"проходит этот шаг пошагово."
 

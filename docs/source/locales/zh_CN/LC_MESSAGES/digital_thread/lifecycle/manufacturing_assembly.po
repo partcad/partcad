@@ -93,7 +93,6 @@ msgid "How the steps are decided"
 msgstr "这些步骤是如何决定的"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:52
-#, fuzzy
 msgid ""
 "See :ref:`how an assembly is manufactured <assembly-manufacturing>` and "
 ":doc:`/assy` for what each ``connect:`` says about the joining -- the "
@@ -103,7 +102,8 @@ msgid ""
 msgstr ""
 "每个 ``connect:`` 关于接合所说的内容 -- 那个配合、那个 ``how:`` 、扭矩和螺纹 -- 参见 "
 ":ref:`装配体是如何制造出来的 <assembly-manufacturing>` 和 :doc:`/assy` ；而 ``connect``"
-" 检查参见 :doc:`/digital_thread/lifecycle/testing` ，它正是报告某一步在声明中什么都没说的那项检查。"
+" 检查参见 :doc:`/digital_thread/lifecycle/qualification_tests` "
+"，它正是报告某一步在声明中什么都没说的那项检查。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:59
 msgid "Agent skills"
@@ -111,19 +111,18 @@ msgstr "智能体技能"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:61
 msgid "``/pc:mfg-assy-instructions``"
-msgstr ""
+msgstr "``/pc:mfg-assy-instructions``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:62
 msgid ""
 "Writes the instructions, reads every page against the bill of materials "
 "and the Build vs Buy choices, and fixes the assembly where a step cannot "
 "be followed."
-msgstr ""
+msgstr "编写说明，对照物料清单和 Build vs Buy 的选择阅读每一页，并在某一步无法照着做时修正装配体。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:66
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_assembly.rst:67
 msgid ""

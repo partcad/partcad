@@ -205,40 +205,46 @@ msgid ""
 "included: Draco, meshoptimizer (``EXT_meshopt_compression``, "
 "``KHR_meshopt_compression``), quantized and GPU-instanced meshes"
 msgstr ""
+"glTF (``.gltf`` с его буферами или ``.glb``), включая сжатые веб-ресурсы:"
+" Draco, meshoptimizer (``EXT_meshopt_compression``, "
+"``KHR_meshopt_compression``), квантованные сетки и сетки с "
+"GPU-инстансингом"
 
 #: ../../source/supported.rst:71
 msgid "FreeCAD (``.FCStd``)"
-msgstr ""
+msgstr "FreeCAD (``.FCStd``)"
 
 #: ../../source/supported.rst:72
 msgid "Autodesk Fusion (``.f3d``)"
-msgstr ""
+msgstr "Autodesk Fusion (``.f3d``)"
 
 #: ../../source/supported.rst:73
 msgid "SolidWorks parts (``.SLDPRT``)"
-msgstr ""
+msgstr "Детали SolidWorks (``.SLDPRT``)"
 
 #: ../../source/supported.rst:74
 msgid "Autodesk Inventor parts (``.ipt``)"
-msgstr ""
+msgstr "Детали Autodesk Inventor (``.ipt``)"
 
 #: ../../source/supported.rst:75
 msgid "CATIA V5 parts (``.CATPart``)"
-msgstr ""
+msgstr "Детали CATIA V5 (``.CATPart``)"
 
 #: ../../source/supported.rst:76
 msgid "ACIS and ShapeManager (``.sat``, ``.sab``, ``.smt``, ``.smb``)"
-msgstr ""
+msgstr "ACIS и ShapeManager (``.sat``, ``.sab``, ``.smt``, ``.smb``)"
 
 #: ../../source/supported.rst:77
 msgid "Creo View (``.pvz``)"
-msgstr ""
+msgstr "Creo View (``.pvz``)"
 
 #: ../../source/supported.rst:78
 msgid ""
 "OpenUSD (``.usd``, ``.usda``, ``.usdc``, ``.usdz``), as the meshes a "
 "stage shows"
 msgstr ""
+"OpenUSD (``.usd``, ``.usda``, ``.usdc``, ``.usdz``), как сетки, которые "
+"показывает сцена"
 
 #: ../../source/supported.rst:79
 msgid ""
@@ -248,6 +254,11 @@ msgid ""
 "and point clouds (LAS and LAZ, E57, PLY, ``.xyz`` and other text), as "
 "height-field solids"
 msgstr ""
+"Карты высот (сетки ESRI ASCII ``.asc``, изображения в градациях серого, с"
+" плавающей точкой и Terrarium / Terrain-RGB, двумерные массивы NumPy), "
+"модели рельефа в любом растровом формате, который читает GDAL (GeoTIFF, "
+"SRTM ``.hgt``, DTED, ERDAS Imagine), и облака точек (LAS и LAZ, E57, PLY,"
+" ``.xyz`` и другой текст) как тела по полю высот"
 
 #: ../../source/supported.rst:82
 msgid ""
@@ -255,11 +266,13 @@ msgid ""
 "NIfTI volumes), as exact solids in their palette's colours; and point "
 "clouds as voxels"
 msgstr ""
+"Воксели (MagicaVoxel ``.vox``, ``.binvox``, трёхмерные массивы NumPy, "
+"тома NRRD и NIfTI) как точные тела в цветах своей палитры; и облака точек"
+" как воксели"
 
 #: ../../source/supported.rst:84
-#, fuzzy
 msgid "`KiCad EDA`_ PCBs"
-msgstr "`KiCad EDA`_ (печатные платы)"
+msgstr "Печатные платы `KiCad EDA`_"
 
 #: ../../source/supported.rst:86
 msgid ""
@@ -286,6 +299,9 @@ msgid ""
 "mucad`_), which downloads the build of µcad's command line tool it "
 "publishes on first use"
 msgstr ""
+"Исходные файлы `µcad`_ (``.mu``) из пакета плагина µcad (`partcad-"
+"mucad`_), который при первом использовании скачивает опубликованную "
+"сборку инструмента командной строки µcad"
 
 #: ../../source/supported.rst:96
 msgid "Part and interface blueprints (2D)"
@@ -304,14 +320,14 @@ msgid "SVG"
 msgstr "SVG"
 
 #: ../../source/supported.rst:108
-#, fuzzy
 msgid ""
 "Using a sketch type the package defines itself (``sketchTypes``), "
 "including one that reads a file format of its own (see "
 ":doc:`/plugins/sketch_types`)."
 msgstr ""
-"С использованием типа детали, который пакет определяет сам "
-"(``partTypes``), включая такой, который читает собственный формат файлов:"
+"Использование типа эскиза, который определяет сам пакет "
+"(``sketchTypes``), включая тот, что читает собственный формат файла (см. "
+":doc:`/plugins/sketch_types`)."
 
 #: ../../source/supported.rst:113
 msgid "Assembly models (3D)"
@@ -342,12 +358,16 @@ msgid ""
 "Using a CAD file that stays the source: STEP, Autodesk Fusion (``.f3d``) "
 "or Creo View (``.pvz``)"
 msgstr ""
+"Использование файла CAD, остающегося источником: STEP, Autodesk Fusion "
+"(``.f3d``) или Creo View (``.pvz``)"
 
 #: ../../source/supported.rst:122
 msgid ""
 "Using a glTF scene (``.gltf``, ``.glb``), a part per mesh, placed as its "
 "nodes place them"
 msgstr ""
+"Использование сцены glTF (``.gltf``, ``.glb``): деталь на каждую сетку, "
+"размещённая так, как размещают её узлы"
 
 #: ../../source/supported.rst:123
 msgid ""
@@ -396,13 +416,12 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/simulation`."
 
 #: ../../source/supported.rst:143
-#, fuzzy
 msgid ""
 "``qual: sim:`` on a part, an assembly or a scene: a scene, where in it "
 "the object goes, and the condition that says whether it went as it should"
 msgstr ""
-"``simulate:`` у детали, сборки или сцены: сцена, место в ней, куда "
-"попадает объект, и условие, которое говорит, прошло ли всё как должно"
+"``qual: sim:`` у детали, сборки или сцены: сцена, место в ней объекта и "
+"условие, говорящее, оказался ли он там, где должен"
 
 #: ../../source/supported.rst:145
 msgid ""
@@ -417,19 +436,16 @@ msgstr ""
 "относительно мира, а сцена может размещать сцену"
 
 #: ../../source/supported.rst:148
-#, fuzzy
 msgid "``pc qual test --simulation``, which runs it and validates the result"
-msgstr "``pc sim``, который её выполняет и проверяет результат"
+msgstr "``pc qual test --simulation``, который выполняет его и проверяет результат"
 
 #: ../../source/supported.rst:149
-#, fuzzy
 msgid ""
 "``pc qual test`` holds every object to it, as its ``sim`` check: write "
 "the claim first, then make it pass"
 msgstr ""
-"``pc test`` проверяет по ней каждый объект в рамках своей проверки "
-"``sim``: сначала напишите заявление, потом добейтесь, чтобы оно "
-"выполнялось"
+"``pc qual test`` проверяет по нему каждый объект в рамках своей проверки "
+"``sim``: сначала напишите заявление, затем добейтесь его выполнения"
 
 #: ../../source/supported.rst:150
 msgid ""
@@ -497,15 +513,14 @@ msgstr ""
 " а остальное -- стенка"
 
 #: ../../source/supported.rst:167
-#, fuzzy
 msgid ""
 "Each a map of named scenarios, as ``qual: sim:`` is of simulations: ``pc "
 "cae fea`` runs them all, ``-f`` one, and ``pc qual test`` holds the part "
 "to every one"
 msgstr ""
-"Каждый из них -- набор именованных сценариев, как ``simulate:`` -- набор "
-"симуляций: ``pc cae fea`` выполняет их все, ``-f`` -- один, а ``pc test``"
-" проверяет деталь по каждому"
+"Каждый -- словарь именованных сценариев, как ``qual: sim:`` -- словарь "
+"симуляций: ``pc cae fea`` выполняет их все, ``-f`` -- один, а ``pc qual "
+"test`` проверяет по каждому деталь"
 
 #: ../../source/supported.rst:169
 msgid ""
@@ -634,7 +649,6 @@ msgstr ""
 ":ref:`claude-plugin`)"
 
 #: ../../source/supported.rst:212
-#, fuzzy
 msgid ""
 "Generate a part, an assembly or a 2D sketch (``/pc:des-gen``, ``/pc:des-"
 "part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``): the agent "
@@ -642,9 +656,10 @@ msgid ""
 " CAD script from those numbers, and validates it by rendering it and "
 "measuring its projections"
 msgstr ""
-"Генерация детали, сборки или 2D-эскиза (``/pc:gen``, ``/pc:gen-part``, "
-"``/pc:gen-assembly``, ``/pc:gen-sketch``): агент пишет CAD-скрипт и "
-"проверяет его отрисовкой"
+"Создайте деталь, сборку или 2D-эскиз (``/pc:des-gen``, ``/pc:des-part-"
+"gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``): агент устанавливает"
+" каждый размер на эскизе, который измеряет, и итерирует, пишет скрипт CAD"
+" по этим числам и проверяет его, отображая и измеряя его проекции"
 
 #: ../../source/supported.rst:215
 msgid ""
@@ -654,6 +669,11 @@ msgid ""
 " detail, placed by ``location:`` and fixed to the world unless it is "
 "mobile"
 msgstr ""
+"Скомпонуйте сцену (``/pc:des-scene-gen``): комнату по плану этажа, здание"
+" со сплошными стенами, дверями и окнами, рабочую ячейку или мир для "
+"симуляции, где каждый объект -- примитив ``basic``, если ему не нужна "
+"большая детализация, размещённый через ``location:`` и закреплённый в "
+"мире, если он не подвижен"
 
 #: ../../source/supported.rst:218
 msgid ""
@@ -661,33 +681,33 @@ msgid ""
 " from a public elevation model, and the roads, buildings, fences, trees "
 "and signs from OpenStreetMap, as a scene to test objects in"
 msgstr ""
+"Создайте ландшафт реального места (``/pc:des-landscape-gen``): рельеф по "
+"публичной модели высот и дороги, здания, ограды, деревья и знаки из "
+"OpenStreetMap, как сцену для проверки объектов"
 
 #: ../../source/supported.rst:220
-#, fuzzy
 msgid ""
 "Describe an existing object (``/pc:des-describe``), search the catalog "
 "(``/pc:des-search``), add interfaces (``/pc:des-interfaces-add``)"
 msgstr ""
-"Описание существующего объекта (``/pc:describe``), поиск по каталогу "
-"(``/pc:search``), добавление интерфейсов (``/pc:add-interfaces``)"
+"Опишите существующий объект (``/pc:des-describe``), найдите в каталоге "
+"(``/pc:des-search``), добавьте интерфейсы (``/pc:des-interfaces-add``)"
 
 #: ../../source/supported.rst:222
-#, fuzzy
 msgid ""
 "Validate an object against its ``requirements:`` (``/pc:qual-test``): "
 "``pc qual test`` for the ports, interfaces and physics it measures, and "
 "the agent's judgement of every feature from simulations, renders, the "
 "bill of materials and the assembly instructions"
 msgstr ""
-"Проверка объекта по его ``requirements:`` (``/pc:validate``): ``pc test``"
-" для портов, интерфейсов и физики, которые он измеряет, и суждение агента"
-" по каждой функции на основе симуляций, отрисовок, спецификации "
-"материалов и инструкций по сборке"
+"Проверьте объект по его ``requirements:`` (``/pc:qual-test``): ``pc qual "
+"test`` для портов, интерфейсов и физики, которые он измеряет, и суждение "
+"агента о каждой функции по симуляциям, отображениям, спецификации "
+"материалов и инструкциям по сборке"
 
 #: ../../source/supported.rst:225
-#, fuzzy
 msgid "Set a project up (``/pc:sys-init``, ``/pc:sys-setup``)"
-msgstr "Настройка проекта (``/pc:init``, ``/pc:setup``)"
+msgstr "Настройте проект (``/pc:sys-init``, ``/pc:sys-setup``)"
 
 #: ../../source/supported.rst:227
 msgid ""
@@ -733,7 +753,6 @@ msgstr ""
 "информации о сопряжениях"
 
 #: ../../source/supported.rst:239
-#, fuzzy
 msgid ""
 "Live preview of 3D models while working in Visual Studio Code, with the "
 "requirements an object declares and whether ``pc qual test`` finds them "
@@ -744,14 +763,13 @@ msgid ""
 "machine or a remote desktop (see :doc:`/tools_vscode`)"
 msgstr ""
 "Живой предпросмотр 3D-моделей при работе в Visual Studio Code, с "
-"требованиями, которые объявляет объект, и тем, считает ли ``pc test`` их "
-"выполненными, с 2D-отрисовками, чертежами с размерами, инженерными "
-"расчётами, решением об изготовлении или покупке, спецификацией "
-"материалов, инструкциями по сборке и предложениями поставщиков на "
-"вкладках рядом с 3D-видом, а также с программным резервным режимом, "
-"который всё равно рисует модель в окне без WebGL -- например, в "
-"виртуальной машине или на удалённом рабочем столе (см. "
-":doc:`/tools_vscode`)"
+"требованиями, которые объявляет объект, и тем, находит ли ``pc qual "
+"test`` их выполненными, 2D-отображения, чертежи с размерами, инженерный "
+"анализ, решение «изготовить или купить», спецификация материалов, "
+"инструкции по сборке и расценки поставщиков на вкладках рядом с 3D-видом,"
+" а также программный запасной режим, который по-прежнему рисует модель в "
+"окне без WebGL, например в виртуальной машине или удалённом рабочем столе"
+" (см. :doc:`/tools_vscode`)"
 
 #: ../../source/supported.rst:244
 msgid ""

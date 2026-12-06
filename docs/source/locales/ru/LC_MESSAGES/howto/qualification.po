@@ -22,7 +22,7 @@ msgstr ""
 
 #: ../../source/howto/qualification.rst:3
 msgid "Qualification"
-msgstr ""
+msgstr "Qualification"
 
 #: ../../source/howto/qualification.rst:5
 msgid ""
@@ -30,10 +30,13 @@ msgid ""
 "to. These are the **Qualification** tabs of the Digital Thread, and the "
 "skills are ``qual-``. See :doc:`/digital_thread/lifecycle/qualification`."
 msgstr ""
+"Является ли объект тем, чем он себя называет, и делает ли он то, что "
+"должен. Это вкладки **Qualification** Digital Thread, а навыки называются"
+" ``qual-``. См. :doc:`/digital_thread/lifecycle/qualification`."
 
 #: ../../source/howto/qualification.rst:12
 msgid "Test it"
-msgstr ""
+msgstr "Протестируйте его"
 
 #: ../../source/howto/qualification.rst:14
 msgid ""
@@ -43,11 +46,16 @@ msgid ""
 "is made toleranced), by the simulations and analysis scenarios it "
 "declares, and by tests that plugins supply."
 msgstr ""
+"Каждый объект проверяется базовыми тестами (собирается ли он, замкнут ли "
+"он, говорит ли он, из чего сделан, удовлетворяет ли своим требованиям), "
+"топологическими тестами (перекрываются ли детали сборки, у всего ли "
+"изготавливаемого заданы допуски), объявленными им симуляциями и "
+"сценариями анализа и тестами, которые поставляют плагины."
 
 #: ../../source/howto/qualification.rst:18
 #: ../../source/howto/qualification.rst:63
 msgid "In the IDE"
-msgstr ""
+msgstr "В IDE"
 
 #: ../../source/howto/qualification.rst:19
 msgid ""
@@ -56,22 +64,28 @@ msgid ""
 " **Other**, each test with how it came out and why. A topology finding's "
 "**Show** draws it on the model."
 msgstr ""
+"**Test** на объекте в Explorer запускает их все. **Qualification** "
+"показывает их по вкладке на подтип: **Basic**, **Topology**, "
+"**Simulation** и **Other**, каждый тест -- с тем, чем он закончился, и "
+"почему. **Show** у результата топологии рисует его на модели."
 
 #: ../../source/howto/qualification.rst:23
 #: ../../source/howto/qualification.rst:69
 msgid "On the command line"
-msgstr ""
+msgstr "В командной строке"
 
 #: ../../source/howto/qualification.rst:32
 msgid ""
 "See :doc:`/digital_thread/lifecycle/qualification_tests` for what each "
 "test checks and what to do when it fails."
 msgstr ""
+"Что проверяет каждый тест и что делать, когда он проваливается, см. в "
+":doc:`/digital_thread/lifecycle/qualification_tests`."
 
 #: ../../source/howto/qualification.rst:35
 #: ../../source/howto/qualification.rst:79
 msgid "With an agent"
-msgstr ""
+msgstr "С агентом"
 
 #: ../../source/howto/qualification.rst:36
 msgid ""
@@ -80,10 +94,14 @@ msgid ""
 " the object from every side, in section, and in its assembly "
 "instructions."
 msgstr ""
+"``/pc:qual-test`` выполняет каждую проверку, а затем судит о том, чего не"
+" может ни одна проверка, -- действительно ли присутствует каждая функция "
+"из требований, -- рассматривая объект со всех сторон, в разрезе и в его "
+"инструкциях по сборке."
 
 #: ../../source/howto/qualification.rst:44
 msgid "Check a behaviour in simulation"
-msgstr ""
+msgstr "Проверьте поведение в симуляции"
 
 #: ../../source/howto/qualification.rst:46
 msgid ""
@@ -92,6 +110,10 @@ msgid ""
 "an expression over what the simulation reported, what has to be true at "
 "the end (see :doc:`/digital_thread/lifecycle/simulation`)."
 msgstr ""
+"«Он не опрокидывается», «рука достаёт до полки», «поплавок выправляется»:"
+" поведение проверяется симуляцией и записью, в виде выражения над тем, о "
+"чём сообщила симуляция, того, что должно быть истинно в конце (см. "
+":doc:`/digital_thread/lifecycle/simulation`)."
 
 #: ../../source/howto/qualification.rst:64
 msgid ""
@@ -101,12 +123,19 @@ msgid ""
 " **Criteria**, **Before** and **After** what the validation was evaluated"
 " over. **Simulated by** runs it with another engine."
 msgstr ""
+"**Qualification** > **Simulation** перечисляет симуляции, которые "
+"объявляет объект; выбор одной запускает её и показывает, выполнилась ли "
+"её ``validation:``, с видео запуска, снимками до и после, а под "
+"**Criteria**, **Before** и **After** -- то, над чем вычислялась проверка."
+" **Simulated by** запускает её другим движком."
 
 #: ../../source/howto/qualification.rst:77
 msgid ""
 "Read ``--json`` before writing a validation: it is what ``before`` and "
 "``after`` hold."
 msgstr ""
+"Прочитайте ``--json``, прежде чем писать проверку: это то, что содержат "
+"``before`` и ``after``."
 
 #: ../../source/howto/qualification.rst:80
 msgid ""
@@ -114,4 +143,7 @@ msgid ""
 "words, looks at what the engine reports to write the validation against "
 "it, and runs it until it says what the behaviour means."
 msgstr ""
+"``/pc:qual-sim-add`` пишет симуляцию для поведения, описанного словами, "
+"смотрит, о чём сообщает движок, чтобы написать по этому проверку, и "
+"запускает её, пока она не скажет то, что означает это поведение."
 

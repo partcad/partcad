@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/howto/operations.rst:3
 msgid "Operations"
-msgstr ""
+msgstr "Operaciones"
 
 #: ../../source/howto/operations.rst:5
 msgid ""
@@ -31,10 +31,15 @@ msgid ""
 "``ops-``. See :doc:`/digital_thread/lifecycle/operations`. Adding a "
 "dependency, which is the **Dependencies** tab, is on :doc:`packages`."
 msgstr ""
+"Lo que ocurre con un objeto una vez que existe: lo que la gente dice de "
+"él y a qué llega cambiarlo. Son las pestañas **Operations** del Digital "
+"Thread y los comentarios dibujados en la vista 3D; las skills son "
+"``ops-``. Véase :doc:`/digital_thread/lifecycle/operations`. Añadir una "
+"dependencia, que es la pestaña **Dependencies**, está en :doc:`packages`."
 
 #: ../../source/howto/operations.rst:14
 msgid "Act on review comments"
-msgstr ""
+msgstr "Actuar según los comentarios de revisión"
 
 #: ../../source/howto/operations.rst:16
 msgid ""
@@ -43,10 +48,15 @@ msgid ""
 "``partcad.yaml`` that declares the object -- so it is reviewed, versioned"
 " and merged with the design it is about (see :ref:`comments`)."
 msgstr ""
+"Un comentario es un hilo sobre un paquete o sobre cualquier objeto de él,"
+" sobre su conjunto o sobre una cara, una arista o una pieza, escrito en "
+"el ``partcad.yaml`` que declara el objeto -- de modo que se revisa, se "
+"versiona y se fusiona con el diseño al que se refiere (véase "
+":ref:`comments`)."
 
 #: ../../source/howto/operations.rst:20 ../../source/howto/operations.rst:53
 msgid "In the IDE"
-msgstr ""
+msgstr "En el IDE"
 
 #: ../../source/howto/operations.rst:21
 msgid ""
@@ -57,10 +67,16 @@ msgid ""
 "Markdown, may have files of the package attached, and is signed with "
 "``git config user.name`` on your machine."
 msgstr ""
+"Marque **Comments** bajo la lista de la izquierda de la vista 3D: cada "
+"hilo sobre lo que hay en pantalla se escribe en una llamada anclada a la "
+"cara, la arista o la pieza a la que se refiere. Un clic en una cara, una "
+"arista o una pieza inicia un hilo sobre ella, y un clic en un hilo lo "
+"responde. Un comentario es Markdown, puede tener archivos del paquete "
+"adjuntos y se firma con ``git config user.name`` de su máquina."
 
 #: ../../source/howto/operations.rst:26 ../../source/howto/operations.rst:62
 msgid "On the command line"
-msgstr ""
+msgstr "En la línea de comandos"
 
 #: ../../source/howto/operations.rst:35
 msgid ""
@@ -68,10 +84,13 @@ msgid ""
 "assembly, or a CadQuery or build123d selection such as "
 "``'faces(\">Z\")'``."
 msgstr ""
+"``--ref`` acepta una cara o una arista por su índice, una ruta de enlaces"
+" dentro de un ensamblaje, o una selección de CadQuery o build123d como "
+"``'faces(\">Z\")'``."
 
 #: ../../source/howto/operations.rst:38 ../../source/howto/operations.rst:76
 msgid "With an agent"
-msgstr ""
+msgstr "Con un agente"
 
 #: ../../source/howto/operations.rst:39
 msgid ""
@@ -80,10 +99,14 @@ msgid ""
 "was changed -- signed as you, since you are the one it works for, and "
 "saying that an agent made the change."
 msgstr ""
+"``/pc:ops-comments`` lee los hilos abiertos de un objeto, hace el cambio "
+"que pide cada uno, lo comprueba y responde al hilo diciendo qué se cambió"
+" -- firmado como usted, ya que usted es para quien trabaja, y diciendo "
+"que el cambio lo hizo un agente."
 
 #: ../../source/howto/operations.rst:47
 msgid "See what a change reaches"
-msgstr ""
+msgstr "Ver a qué llega un cambio"
 
 #: ../../source/howto/operations.rst:49
 msgid ""
@@ -92,20 +115,26 @@ msgid ""
 "-- see everything it reaches, what each of those risks, and whether they "
 "still pass their tests."
 msgstr ""
+"Una pieza la usan ensamblajes, un ensamblaje lo usan escenas y otros "
+"paquetes que lo fijan. Antes de confirmar un cambio -- o después, desde "
+"una revisión -- vea todo a lo que llega, qué arriesga cada cosa y si "
+"todavía pasan sus pruebas."
 
 #: ../../source/howto/operations.rst:54
 msgid "Display the object, or the package, and open **Operations**:"
-msgstr ""
+msgstr "Muestre el objeto, o el paquete, y abra **Operations**:"
 
 #: ../../source/howto/operations.rst:56
 msgid ""
 "**Impact** -- what a change reaches: not committed, staged, not staged, "
 "or since a revision, and what each object reached risks;"
 msgstr ""
+"**Impact** -- a qué llega un cambio: sin confirmar, preparado, no "
+"preparado, o desde una revisión, y qué arriesga cada objeto alcanzado;"
 
 #: ../../source/howto/operations.rst:58
 msgid "**Used By** -- what refers to it, how and how many times;"
-msgstr ""
+msgstr "**Used By** -- qué se refiere a él, cómo y cuántas veces;"
 
 #: ../../source/howto/operations.rst:59
 msgid ""
@@ -113,12 +142,18 @@ msgid ""
 "side with another state; **Stage all** and **New revision…** commit the "
 "change, after the lint and the tests pass."
 msgstr ""
+"**Revisions** -- sus revisiones, la más reciente primero, cualquiera de "
+"ellas comparada lado a lado con otro estado; **Stage all** y **New "
+"revision…** confirman el cambio, después de que pasen el lint y las "
+"pruebas."
 
 #: ../../source/howto/operations.rst:74
 msgid ""
 "See :doc:`/digital_thread/lifecycle/operations` for the states a change "
 "can be compared at."
 msgstr ""
+"Véase :doc:`/digital_thread/lifecycle/operations` para los estados con "
+"los que se puede comparar un cambio."
 
 #: ../../source/howto/operations.rst:77
 msgid ""
@@ -126,4 +161,7 @@ msgid ""
 "everything it reached, and says which of them the change breaks -- and "
 "makes a revision of it only when you ask."
 msgstr ""
+"``/pc:ops-impact`` encuentra a qué llega un cambio, ejecuta las pruebas "
+"de todo aquello a lo que llegó y dice cuáles de ellas rompe el cambio -- "
+"y hace una revisión de él solo cuando usted lo pide."
 

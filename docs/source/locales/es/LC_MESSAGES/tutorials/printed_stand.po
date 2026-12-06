@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/tutorials/printed_stand.rst:3
 msgid "A printed stand under load"
-msgstr ""
+msgstr "Un soporte impreso bajo carga"
 
 #: ../../source/tutorials/printed_stand.rst:5
 msgid ""
@@ -39,6 +39,20 @@ msgid ""
 "of its own -- and you will see both in the PartCAD IDE and on the command"
 " line, side by side."
 msgstr ""
+"Este tutorial construye un pequeño producto de principio a fin y le hace "
+"la pregunta que le haría su diseñador: *¿aguantará?* Un soporte impreso "
+"en 3D, con forma de mesa, carga un bloque de acero de 100 mm en el centro"
+" de su superficie, lo más lejos que puede de sus patas, donde su peso "
+"flexiona más la superficie. Usted modelará el soporte, dirá cómo se "
+"imprime, juntará los dos en un ensamblaje, mostrará en una simulación que"
+" nada se mueve, y convertirá lo que midió la simulación en un análisis de"
+" tensiones del soporte. Luego le hará dos preguntas, una cada vez. *¿Se "
+"romperá?* Una impresión ligera corre ese riesgo, y imprimirlo más denso "
+"lo arregla. *¿Se doblará demasiado?* Se hunde más de lo que debería una "
+"mesa, y ningún relleno lo arregla: hay que cambiar la forma. La "
+"resistencia y la rigidez son preguntas distintas, cada una con su propio "
+"arreglo -- y verá ambos en el IDE de PartCAD y en la línea de comandos, "
+"lado a lado."
 
 #: ../../source/tutorials/printed_stand.rst:14
 msgid ""
@@ -46,24 +60,29 @@ msgid ""
 "(see :doc:`/installation`); it works the same in Visual Studio Code or "
 "VSCodium with the PartCAD extension. The screenshots are of the IDE."
 msgstr ""
+"Cada paso se hace en el **IDE de PartCAD**, la aplicación independiente "
+"(véase :doc:`/installation`); funciona igual en Visual Studio Code o "
+"VSCodium con la extensión de PartCAD. Las capturas son del IDE."
 
 #: ../../source/tutorials/printed_stand.rst:19
 msgid "Steps"
-msgstr ""
+msgstr "Pasos"
 
 #: ../../source/tutorials/printed_stand.rst:23
 msgid "Before you start"
-msgstr ""
+msgstr "Antes de empezar"
 
 #: ../../source/tutorials/printed_stand.rst:25
 msgid "You need:"
-msgstr ""
+msgstr "Necesita:"
 
 #: ../../source/tutorials/printed_stand.rst:27
 msgid ""
 "PartCAD, with ``pc`` on the ``PATH`` (``pc version`` answers), and the "
 "PartCAD IDE."
 msgstr ""
+"PartCAD, con ``pc`` en el ``PATH`` (``pc version`` responde), y el IDE de"
+" PartCAD."
 
 #: ../../source/tutorials/printed_stand.rst:28
 msgid ""
@@ -72,6 +91,10 @@ msgid ""
 "``//pub/feature/cae/calculix``), installed into sandboxes of their own "
 "when they are first used."
 msgstr ""
+"Una conexión a internet la primera vez: la simulación y el análisis son "
+"plugins del índice público (``//pub/feature/simulate/mujoco`` y "
+"``//pub/feature/cae/calculix``), que se instalan en sandboxes propios la "
+"primera vez que se usan."
 
 #: ../../source/tutorials/printed_stand.rst:31
 msgid ""
@@ -79,6 +102,9 @@ msgid ""
 "runs the analysis in a container (it does where Docker is available). On "
 "Debian and Ubuntu: ``sudo apt-get install calculix-ccx``."
 msgstr ""
+"El solver de `CalculiX <http://www.calculix.de/>`_, ``ccx``, salvo que "
+"PartCAD ejecute el análisis en un contenedor (lo hace donde Docker está "
+"disponible). En Debian y Ubuntu: ``sudo apt-get install calculix-ccx``."
 
 #: ../../source/tutorials/printed_stand.rst:33
 msgid ""
@@ -86,10 +112,13 @@ msgid ""
 "PartCAD's skills (``pc init`` installs them into the package; see "
 ":doc:`/ai_agents/skills`). It is optional: step 10 does the same by hand."
 msgstr ""
+"Para el paso 9, `Claude Code <https://claude.com/claude-code>`_ con las "
+"skills de PartCAD (``pc init`` las instala en el paquete; véase "
+":doc:`/ai_agents/skills`). Es opcional: el paso 10 hace lo mismo a mano."
 
 #: ../../source/tutorials/printed_stand.rst:38
 msgid "1. Create the package and open it"
-msgstr ""
+msgstr "1. Crear el paquete y abrirlo"
 
 #: ../../source/tutorials/printed_stand.rst:47
 msgid ""
@@ -97,14 +126,17 @@ msgid ""
 "(``pub``), and ``pc ide workspace`` opens the directory in the IDE, in "
 "the PartCAD workbench."
 msgstr ""
+"``pc init`` escribe un ``partcad.yaml`` que depende del índice público "
+"(``pub``), y ``pc ide workspace`` abre el directorio en el IDE, en el "
+"espacio de trabajo de PartCAD."
 
 #: ../../source/tutorials/printed_stand.rst:50
 msgid "The PartCAD IDE with the new, empty package open"
-msgstr ""
+msgstr "El IDE de PartCAD con el paquete nuevo y vacío abierto"
 
 #: ../../source/tutorials/printed_stand.rst:56
 msgid "2. Say what it is made of, and where it connects"
-msgstr ""
+msgstr "2. Decir de qué está hecho y dónde se conecta"
 
 #: ../../source/tutorials/printed_stand.rst:58
 msgid ""
@@ -113,6 +145,11 @@ msgid ""
 " rest of this tutorial adds to those rather than writing them again. Add "
 "two materials and two interfaces as sections of their own:"
 msgstr ""
+"Abra ``partcad.yaml``. ``pc init`` escribió una sección ``sketches:``, "
+"otra ``parts:`` y otra ``assemblies:``, cada una sin nada dentro salvo "
+"comentarios; el resto de este tutorial añade a ellas en lugar de "
+"escribirlas de nuevo. Añada dos materiales y dos interfaces como "
+"secciones propias:"
 
 #: ../../source/tutorials/printed_stand.rst:87
 msgid ""
@@ -123,10 +160,17 @@ msgid ""
 " under each leg and a ``pad`` in the middle of its top, and the analysis "
 "in step 9 will hold the stand by the first and load it at the second."
 msgstr ""
+"La densidad de un material es lo que pesa cada pieza hecha de él; su "
+"rigidez (``youngsModulus``) y su resistencia (``yieldStrength``) son lo "
+"que se entrega al análisis de una pieza así (véase :ref:`materials`). Una"
+" interfaz es un tipo de lugar donde algo se conecta: el soporte tendrá un"
+" ``foot`` bajo cada pata y un ``pad`` en el centro de su superficie, y el"
+" análisis del paso 9 sujetará el soporte por el primero y lo cargará en "
+"el segundo."
 
 #: ../../source/tutorials/printed_stand.rst:94
 msgid "3. Model the design"
-msgstr ""
+msgstr "3. Modelar el diseño"
 
 #: ../../source/tutorials/printed_stand.rst:96
 msgid ""
@@ -139,6 +183,15 @@ msgid ""
 "join them with ``boolean`` parts -- a ``boolean`` combines exactly two "
 "parts, so six boxes take five:"
 msgstr ""
+"El soporte son seis cajas: una superficie de 200 por 120 mm y 2,8 mm de "
+"grosor, cuatro patas de 8 mm de lado y 60 mm de largo en sus esquinas, y "
+"un asiento de 20 mm de lado y 2 mm de alto en el centro de la superficie,"
+" que es sobre lo que se apoyará el bloque -- no toca nada más. El asiento"
+" pone todo el peso del bloque en el centro de la superficie, a más de 100"
+" mm de cada pata, que es el lugar más difícil para que lo cargue una "
+"mesa. Añádalas bajo ``parts:``, y únalas con piezas ``boolean`` -- un "
+"``boolean`` combina exactamente dos piezas, de modo que seis cajas "
+"necesitan cinco:"
 
 #: ../../source/tutorials/printed_stand.rst:160
 msgid ""
@@ -147,14 +200,18 @@ msgid ""
 " file and select ``stand-design`` in the PartCAD side bar: the Digital "
 "Thread opens on its **Design > 3D** tab."
 msgstr ""
+"``stand-design`` es lo que el diseñador tiene en mente: una mesa maciza, "
+"de PLA, con un foot bajo cada pata y el pad encima de su asiento. Guarde "
+"el archivo y seleccione ``stand-design`` en la barra lateral de PartCAD: "
+"el Digital Thread se abre en su pestaña **Design > 3D**."
 
 #: ../../source/tutorials/printed_stand.rst:164
 msgid "The stand's design in the Digital Thread's 3D view"
-msgstr ""
+msgstr "El diseño del soporte en la vista 3D del Digital Thread"
 
 #: ../../source/tutorials/printed_stand.rst:170
 msgid "4. Say how it is printed"
-msgstr ""
+msgstr "4. Decir cómo se imprime"
 
 #: ../../source/tutorials/printed_stand.rst:172
 msgid ""
@@ -162,6 +219,9 @@ msgid ""
 "*printed* -- and printed light and fast, with two walls, two solid layers"
 " top and bottom, and a sparse infill inside. Say so, under ``parts:``:"
 msgstr ""
+"El soporte que fabricará no es el diseño macizo: es el diseño *impreso* "
+"-- e impreso ligero y rápido, con dos paredes, dos capas macizas arriba y"
+" abajo, y un relleno disperso por dentro. Dígalo, bajo ``parts:``:"
 
 #: ../../source/tutorials/printed_stand.rst:191
 msgid ""
@@ -173,6 +233,13 @@ msgid ""
 "solid design would weigh 103. It is made of the design's PLA and has the "
 "design's ports."
 msgstr ""
+"``stand`` no tiene ``type:`` ni archivo: **es lo que la impresora hace** "
+"de su diseño (véase :ref:`manufactured-parts`). PartCAD escribe la "
+"trayectoria que seguiría una impresora -- el mismo G-code que escribe "
+"``pc cam :stand`` -- y la sigue, cordón a cordón, de modo que la pieza es"
+" la impresión, hueca por dentro salvo por su relleno, y pesa lo que "
+"deposita la impresora: 39 gramos, donde el diseño macizo pesaría 103. "
+"Está hecha del PLA del diseño y tiene los puertos del diseño."
 
 #: ../../source/tutorials/printed_stand.rst:197
 msgid ""
@@ -182,10 +249,16 @@ msgid ""
 "cuts what it already has and the print looks solid; let go, and the cut "
 "print arrives (see :doc:`/digital_thread/lifecycle/design_3d`)."
 msgstr ""
+"Seleccione ``stand``. Su pestaña **3D** dibuja la impresión -- **Extra "
+"details**, el último del panel de vista, está marcado para una pieza -- y"
+" cortada con una sección desde el panel de vista, se ve su relleno. "
+"Mientras se mueve un deslizador, la vista corta lo que ya tiene y la "
+"impresión parece maciza; suéltelo, y llega la impresión cortada (véase "
+":doc:`/digital_thread/lifecycle/design_3d`)."
 
 #: ../../source/tutorials/printed_stand.rst:201
 msgid "The printed stand in section, with its walls, skins and sparse infill"
-msgstr ""
+msgstr "El soporte impreso en sección, con sus paredes, pieles y relleno disperso"
 
 #: ../../source/tutorials/printed_stand.rst:205
 msgid ""
@@ -193,6 +266,9 @@ msgid ""
 " which you will come back to in step 14 (see "
 ":doc:`/digital_thread/lifecycle/design_cam`)."
 msgstr ""
+"Su pestaña **CAM** muestra la misma impresión junto a cada ajuste de su "
+"impresora, a lo que volverá en el paso 14 (véase "
+":doc:`/digital_thread/lifecycle/design_cam`)."
 
 #: ../../source/tutorials/printed_stand.rst:210
 msgid ""
@@ -201,18 +277,22 @@ msgid ""
 "rather than worked out, and ``pc qual test`` checks that it is still what"
 " the printer makes. Nothing in this tutorial needs it."
 msgstr ""
+"``pc cam --materialize :stand`` escribe la impresión en ``stand.brep`` (y"
+" su trayectoria en ``stand.nc``). A partir de entonces el archivo es la "
+"pieza, leída en lugar de calculada, y ``pc qual test`` comprueba que "
+"sigue siendo lo que hace la impresora. Nada de este tutorial lo necesita."
 
 #: ../../source/tutorials/printed_stand.rst:216
 msgid "5. The steel block"
-msgstr ""
+msgstr "5. El bloque de acero"
 
 #: ../../source/tutorials/printed_stand.rst:226
 msgid "A 100 mm cube of steel weighs 7.85 kg."
-msgstr ""
+msgstr "Un cubo de acero de 100 mm pesa 7,85 kg."
 
 #: ../../source/tutorials/printed_stand.rst:230
 msgid "6. Put them together in an assembly"
-msgstr ""
+msgstr "6. Juntarlos en un ensamblaje"
 
 #: ../../source/tutorials/printed_stand.rst:232
 msgid ""
@@ -221,6 +301,11 @@ msgid ""
 "origin and the block on its seat -- the seat's upper face is 64.8 mm up, "
 "and the block's origin is its centre, 50 mm above its bottom:"
 msgstr ""
+"Un ensamblaje es un archivo propio. Cree ``stand-with-block.assy`` junto "
+"a ``partcad.yaml`` (**File > New File...**), y coloque el soporte en el "
+"origen y el bloque sobre su asiento -- la cara superior del asiento está "
+"a 64,8 mm de altura, y el origen del bloque es su centro, 50 mm por "
+"encima de su base:"
 
 #: ../../source/tutorials/printed_stand.rst:246
 msgid ""
@@ -228,20 +313,26 @@ msgid ""
 "(see :ref:`howto-assembly`). Then declare the assembly under "
 "``assemblies:`` in ``partcad.yaml``:"
 msgstr ""
+"Escribir ``- pa`` en un archivo ASSY ofrece la pieza seleccionada en la "
+"barra lateral (véase :ref:`howto-assembly`). Luego declare el ensamblaje "
+"bajo ``assemblies:`` en ``partcad.yaml``:"
 
 #: ../../source/tutorials/printed_stand.rst:256
 msgid "The block standing on the printed stand"
-msgstr ""
+msgstr "El bloque sobre el soporte impreso"
 
 #: ../../source/tutorials/printed_stand.rst:262
 msgid "7. Show that nothing moves -- in the IDE"
-msgstr ""
+msgstr "7. Mostrar que nada se mueve -- en el IDE"
 
 #: ../../source/tutorials/printed_stand.rst:264
 msgid ""
 "A simulation drops the assembly onto a floor, lets it settle for two "
 "seconds, and judges what happened. Add one to the assembly's declaration:"
 msgstr ""
+"Una simulación deja caer el ensamblaje sobre un suelo, lo deja asentarse "
+"durante dos segundos y juzga lo que ocurrió. Añada una a la declaración "
+"del ensamblaje:"
 
 #: ../../source/tutorials/printed_stand.rst:287
 msgid ""
@@ -252,10 +343,16 @@ msgid ""
 "holds it up: a ``contact`` from the ``world`` of 77.39 N at its four "
 "feet, against the ``gravity`` of the same."
 msgstr ""
+"Seleccione ``stand-with-block`` y abra **Qualification > Simulation**. "
+"Ejecute ``stands``: pasa, con el vídeo de la ejecución e imágenes de "
+"antes y después. Despliegue **After**: el ensamblaje es un solo cuerpo "
+"rígido de 7,889 kg -- el bloque y los 39 g de soporte impreso -- y sus "
+"``loads`` son lo que lo sostiene: un ``contact`` del ``world`` de 77,39 N"
+" en sus cuatro apoyos, frente a la ``gravity`` igual."
 
 #: ../../source/tutorials/printed_stand.rst:292
 msgid "The simulation tab: the run passed, and the forces at its end"
-msgstr ""
+msgstr "La pestaña de simulación: la ejecución pasó, y las fuerzas al final"
 
 #: ../../source/tutorials/printed_stand.rst:296
 msgid ""
@@ -263,30 +360,38 @@ msgid ""
 "rigid body collides with its outside, and a print's beads would be far "
 "more triangles than a physics engine reads from one mesh."
 msgstr ""
+"Una impresión se simula como el exterior de su diseño y se pesa como la "
+"impresión: un cuerpo rígido colisiona con su exterior, y los cordones de "
+"una impresión serían muchos más triángulos de los que un motor de física "
+"lee de una sola malla."
 
 #: ../../source/tutorials/printed_stand.rst:301
 msgid "8. The same, on the command line"
-msgstr ""
+msgstr "8. Lo mismo, en la línea de comandos"
 
 #: ../../source/tutorials/printed_stand.rst:303
 msgid ""
 "Open a terminal in the IDE (**Terminal > New Terminal**) and run the same"
 " simulation, writing its end state to a file:"
 msgstr ""
+"Abra un terminal en el IDE (**Terminal > New Terminal**) y ejecute la "
+"misma simulación, escribiendo su estado final en un archivo:"
 
 #: ../../source/tutorials/printed_stand.rst:323
 msgid ""
 "``--json`` prints the whole result instead, ``loads`` included, which is "
 "what a script or an agent reads."
 msgstr ""
+"``--json`` imprime en su lugar el resultado completo, ``loads`` "
+"incluidas, que es lo que lee un script o un agente."
 
 #: ../../source/tutorials/printed_stand.rst:325
 msgid "The simulation run in the IDE's terminal"
-msgstr ""
+msgstr "La simulación ejecutada en el terminal del IDE"
 
 #: ../../source/tutorials/printed_stand.rst:331
 msgid "9. Turn the simulation into an analysis -- with Claude Code"
-msgstr ""
+msgstr "9. Convertir la simulación en un análisis -- con Claude Code"
 
 #: ../../source/tutorials/printed_stand.rst:333
 msgid ""
@@ -295,6 +400,10 @@ msgid ""
 " loads. PartCAD's ``cae-fea-from-sim`` skill works them out from the "
 "simulation: in Claude Code, in this package, run"
 msgstr ""
+"La simulación dice qué sostiene el ensamblaje; no puede decir qué le hace"
+" eso al soporte, que ahí es rígido. Un análisis de tensiones sí puede, "
+"dadas las cargas. La skill ``cae-fea-from-sim`` de PartCAD las calcula a "
+"partir de la simulación: en Claude Code, en este paquete, ejecute"
 
 #: ../../source/tutorials/printed_stand.rst:341
 msgid ""
@@ -306,14 +415,21 @@ msgid ""
 "holding the stand where the load leaves it and loading it where the load "
 "enters, and runs it:"
 msgstr ""
+"Ejecuta ``stands``, lee las cargas al final en el propio sistema de "
+"referencia del soporte (su auxiliar, ``part_loads.py``, hace la "
+"aritmética), y calcula lo que le hacen al soporte: el soporte y el bloque"
+" son un solo cuerpo, de modo que el peso del bloque pasa por el soporte "
+"-- entra por el pad, sale por los cuatro apoyos. Añade al soporte un "
+"escenario de FEA con el nombre de la simulación, sujetando el soporte "
+"donde sale la carga y cargándolo donde entra, y lo ejecuta:"
 
 #: ../../source/tutorials/printed_stand.rst:363
 msgid "The FEA scenario the skill added, in partcad.yaml"
-msgstr ""
+msgstr "El escenario de FEA que añadió la skill, en partcad.yaml"
 
 #: ../../source/tutorials/printed_stand.rst:369
 msgid "10. Or write the analysis yourself"
-msgstr ""
+msgstr "10. O escribir el análisis usted mismo"
 
 #: ../../source/tutorials/printed_stand.rst:371
 msgid ""
@@ -321,24 +437,33 @@ msgid ""
 "``partcad.yaml``. The editor checks it against PartCAD's schema as you "
 "type. What each key says:"
 msgstr ""
+"Sin Claude Code, escriba el mismo escenario bajo ``stand:`` en "
+"``partcad.yaml``. El editor lo comprueba contra el esquema de PartCAD "
+"mientras escribe. Lo que dice cada clave:"
 
 #: ../../source/tutorials/printed_stand.rst:374
 msgid ""
 "``fea:`` holds named **scenarios**, each one set of conditions; a part "
 "may have several."
 msgstr ""
+"``fea:`` contiene **escenarios** con nombre, cada uno un conjunto de "
+"condiciones; una pieza puede tener varios."
 
 #: ../../source/tutorials/printed_stand.rst:375
 msgid ""
 "``implementation:`` is who runs it: the CalculiX package from the public "
 "index."
 msgstr ""
+"``implementation:`` es quien lo ejecuta: el paquete de CalculiX del "
+"índice público."
 
 #: ../../source/tutorials/printed_stand.rst:376
 msgid ""
 "``fix:`` lists the interfaces whose ports are held still -- every "
 "``foot``."
 msgstr ""
+"``fix:`` enumera las interfaces cuyos puertos se mantienen inmóviles -- "
+"cada ``foot``."
 
 #: ../../source/tutorials/printed_stand.rst:377
 msgid ""
@@ -346,14 +471,17 @@ msgid ""
 "magnitude (``77 N``, pulling straight down) or as a vector in the part's "
 "frame."
 msgstr ""
+"``load:`` pone una fuerza en un puerto: una interfaz, y luego la fuerza, "
+"como una magnitud (``77 N``, tirando recto hacia abajo) o como un vector "
+"en el sistema de referencia de la pieza."
 
 #: ../../source/tutorials/printed_stand.rst:379
 msgid "``gravity:`` adds the part's own weight."
-msgstr ""
+msgstr "``gravity:`` añade el peso propio de la pieza."
 
 #: ../../source/tutorials/printed_stand.rst:383
 msgid "11. One question at a time"
-msgstr ""
+msgstr "11. Una pregunta cada vez"
 
 #: ../../source/tutorials/printed_stand.rst:385
 msgid ""
@@ -366,6 +494,14 @@ msgid ""
 "them one at a time: switch the second off for the stand. Under "
 "``stand:``, above its ``fea:``, add:"
 msgstr ""
+"El análisis da por buena una pieza solo si no informa de nada, y plantea "
+"dos preguntas. *¿Se romperá?* La tensión máxima se limita al límite "
+"elástico del material dividido por un factor de seguridad de 1,5, y el "
+"material es el PLA del soporte. *¿Se doblará demasiado?* La pieza puede "
+"moverse no más de ``max_displacement``, que es 1 mm salvo que se diga "
+"otra cosa. Son preguntas distintas, con respuestas y arreglos distintos, "
+"así que tómelas una cada vez: desactive la segunda para el soporte. Bajo "
+"``stand:``, encima de su ``fea:``, añada:"
 
 #: ../../source/tutorials/printed_stand.rst:404
 msgid ""
@@ -374,16 +510,22 @@ msgid ""
 "-- the ``fea`` file type of the CalculiX package -- for the stand alone. "
 "``null`` turns the check off."
 msgstr ""
+"``fea:`` contiene los escenarios del soporte: lo que se le pregunta. "
+"``cae: fea:`` contiene los ajustes de la implementación que responde a "
+"todos ellos -- el tipo de archivo ``fea`` del paquete de CalculiX -- solo"
+" para el soporte. ``null`` desactiva la comprobación."
 
 #: ../../source/tutorials/printed_stand.rst:408
 msgid ""
 "The stand's cae section in partcad.yaml, with the displacement limit "
 "switched off"
 msgstr ""
+"La sección cae del soporte en partcad.yaml, con el límite de "
+"desplazamiento desactivado"
 
 #: ../../source/tutorials/printed_stand.rst:414
 msgid "12. Will it break? Run the analysis, and see it fail"
-msgstr ""
+msgstr "12. ¿Se romperá? Ejecute el análisis, y véalo fallar"
 
 #: ../../source/tutorials/printed_stand.rst:416
 #, python-format
@@ -394,6 +536,12 @@ msgid ""
 "deposit 38% of the design's volume, so the analysis is handed PLA at 38% "
 "of its stiffness, strength and density. The log says so:"
 msgstr ""
+"Seleccione ``stand`` y abra **Analysis > FEA**. Elija ``stands`` y pulse "
+"**Analyse**. El soporte se malla como su diseño, y está hecho de lo que "
+"es su impresión: dos paredes, dos capas macizas arriba y abajo y un 10 % "
+"de relleno depositan el 38 % del volumen del diseño, de modo que al "
+"análisis se le entrega PLA al 38 % de su rigidez, resistencia y densidad."
+" El registro lo dice:"
 
 #: ../../source/tutorials/printed_stand.rst:425
 #, python-format
@@ -404,10 +552,16 @@ msgid ""
 "the allowable is 12.6 MPa, and the stand is past it. The scenario is "
 "marked failed with a red cross, and the finding is under the picture:"
 msgstr ""
+"El 38 % del PLA cede a 19 MPa, y el soporte llega a 16,2 MPa sosteniendo "
+"el bloque: hoy lo sostiene, a seis séptimos de lo que lo rompe, y un "
+"golpe o un bloque más pesado son el resto. Para eso sirve el factor de "
+"seguridad -- el admisible es 12,6 MPa, y el soporte lo supera. El "
+"escenario se marca como fallido con una cruz roja, y el hallazgo está "
+"bajo la imagen:"
 
 #: ../../source/tutorials/printed_stand.rst:434
 msgid "The FEA tab: the scenario failed, short of its safety factor"
-msgstr ""
+msgstr "La pestaña FEA: el escenario falló, por debajo de su factor de seguridad"
 
 #: ../../source/tutorials/printed_stand.rst:438
 msgid ""
@@ -417,10 +571,16 @@ msgid ""
 " says that. The log line also says the top moves 10.3 mm; with the limit "
 "off, the verdict says nothing about it."
 msgstr ""
+"Los colores son la tensión, de ninguna (azul) al pico de esta ejecución "
+"(rojo): dicen *dónde* trabaja más el soporte -- donde las patas sujetan "
+"la superficie, y bajo el bloque --, no si eso es demasiado. Eso lo dice "
+"el veredicto. La línea del registro dice también que la superficie se "
+"mueve 10,3 mm; con el límite desactivado, el veredicto no dice nada de "
+"ello."
 
 #: ../../source/tutorials/printed_stand.rst:444
 msgid "13. ``pc qual test`` fails for the same reason"
-msgstr ""
+msgstr "13. ``pc qual test`` falla por la misma razón"
 
 #: ../../source/tutorials/printed_stand.rst:446
 msgid ""
@@ -428,18 +588,21 @@ msgid ""
 "what failed in the IDE fails a qualification run, a commit hook or a CI "
 "job too:"
 msgstr ""
+"El análisis es una de las comprobaciones que ejecuta ``pc qual test`` "
+"(``fea``), de modo que lo que falló en el IDE hace fallar también una "
+"ejecución de cualificación, un hook de commit o un trabajo de CI:"
 
 #: ../../source/tutorials/printed_stand.rst:458
 msgid "It exits with status 1."
-msgstr ""
+msgstr "Sale con el estado 1."
 
 #: ../../source/tutorials/printed_stand.rst:460
 msgid "pc qual test failing in the IDE's terminal, on strength"
-msgstr ""
+msgstr "pc qual test fallando en el terminal del IDE, por resistencia"
 
 #: ../../source/tutorials/printed_stand.rst:466
 msgid "14. Print it denser, and it holds"
-msgstr ""
+msgstr "14. Imprimirlo más denso, y aguanta"
 
 #: ../../source/tutorials/printed_stand.rst:468
 msgid ""
@@ -448,14 +611,18 @@ msgid ""
 "``partcad.yaml``. With the section on, the CAM tab shows the denser "
 "inside before you save."
 msgstr ""
+"Abra la pestaña **Design > CAM** del soporte, fije **infill** en 50 % y "
+"pulse **Save** -- o cambie ``infill: 10%`` por ``infill: 50%`` en "
+"``partcad.yaml``. Con la sección activada, la pestaña CAM muestra el "
+"interior más denso antes de guardar."
 
 #: ../../source/tutorials/printed_stand.rst:471
 msgid "The CAM tab with the infill raised to 50%"
-msgstr ""
+msgstr "La pestaña CAM con el relleno subido al 50 %"
 
 #: ../../source/tutorials/printed_stand.rst:475
 msgid "Run the check again:"
-msgstr ""
+msgstr "Vuelva a ejecutar la comprobación:"
 
 #: ../../source/tutorials/printed_stand.rst:486
 #, python-format
@@ -464,15 +631,18 @@ msgid ""
 " so the same 16.2 MPa is 75% of an allowable 21.6 MPa, and the run exits "
 "with status 0."
 msgstr ""
+"La impresión ahora deposita el 65 % del diseño -- 67 g de PLA en lugar de"
+" 39 --, de modo que los mismos 16,2 MPa son el 75 % de un admisible de "
+"21,6 MPa, y la ejecución sale con el estado 0."
 
 #: ../../source/tutorials/printed_stand.rst:489
 #, python-format
 msgid "pc qual test passing in the IDE's terminal, at 50% infill"
-msgstr ""
+msgstr "pc qual test pasando en el terminal del IDE, con un 50 % de relleno"
 
 #: ../../source/tutorials/printed_stand.rst:495
 msgid "15. See it hold in the IDE, and look at the sag"
-msgstr ""
+msgstr "15. Verlo aguantar en el IDE, y mirar el hundimiento"
 
 #: ../../source/tutorials/printed_stand.rst:497
 msgid ""
@@ -482,11 +652,17 @@ msgid ""
 " the same block the same way -- and what changed is how much of PLA's "
 "strength there is to carry it with."
 msgstr ""
+"De vuelta en **Analysis > FEA**, pulse **Analyse** de nuevo: la cruz roja"
+" del escenario es una marca de verificación, y no hay ningún hallazgo "
+"bajo ella. Los colores de la imagen apenas han cambiado, porque la "
+"tensión no lo ha hecho -- un soporte más denso carga el mismo bloque del "
+"mismo modo --, y lo que cambió es cuánta resistencia del PLA hay para "
+"cargarlo."
 
 #: ../../source/tutorials/printed_stand.rst:501
 #, python-format
 msgid "The FEA tab: the scenario passed at 50% infill"
-msgstr ""
+msgstr "La pestaña FEA: el escenario pasó con un 50 % de relleno"
 
 #: ../../source/tutorials/printed_stand.rst:505
 msgid ""
@@ -495,10 +671,14 @@ msgid ""
 "the line every run logs (step 14's, above): the middle of the top sinks "
 "5.99 mm under the block."
 msgstr ""
+"Así que el soporte no se romperá. Si es suficientemente bueno es la otra "
+"pregunta. La pestaña FEA colorea la tensión; cuánto se mueve la pieza "
+"está en la línea que registra cada ejecución (la del paso 14, arriba): el"
+" centro de la superficie se hunde 5,99 mm bajo el bloque."
 
 #: ../../source/tutorials/printed_stand.rst:510
 msgid "16. Will it bend too far? Say how far, and see it fail"
-msgstr ""
+msgstr "16. ¿Se doblará demasiado? Diga cuánto, y véalo fallar"
 
 #: ../../source/tutorials/printed_stand.rst:512
 msgid ""
@@ -507,22 +687,26 @@ msgid ""
 "hundredth of its length, by setting the ``max_displacement`` line from "
 "step 11 to ``2``."
 msgstr ""
+"Seis milímetros son muchos para una mesa de 200 mm de largo: lo que se "
+"apoya en ella se inclina, y lo que rueda, rueda hacia el centro. Limite "
+"la superficie a 2 mm, una centésima de su longitud, fijando la línea "
+"``max_displacement`` del paso 11 en ``2``."
 
 #: ../../source/tutorials/printed_stand.rst:521
 msgid "Press **Analyse**: the scenario fails again, on how far it moves alone."
-msgstr ""
+msgstr "Pulse **Analyse**: el escenario vuelve a fallar, solo por cuánto se mueve."
 
 #: ../../source/tutorials/printed_stand.rst:523
 msgid "The FEA tab: the scenario failed, sagging past 2 mm"
-msgstr ""
+msgstr "La pestaña FEA: el escenario falló, hundiéndose más de 2 mm"
 
 #: ../../source/tutorials/printed_stand.rst:527
 msgid "``pc qual test`` says the same, and exits with status 1:"
-msgstr ""
+msgstr "``pc qual test`` dice lo mismo, y sale con el estado 1:"
 
 #: ../../source/tutorials/printed_stand.rst:534
 msgid "pc qual test failing in the IDE's terminal, on sag"
-msgstr ""
+msgstr "pc qual test fallando en el terminal del IDE, por el hundimiento"
 
 #: ../../source/tutorials/printed_stand.rst:538
 #, python-format
@@ -538,10 +722,22 @@ msgid ""
 " at 99%, still 3.94 mm. The fraction stops at 100%, so this shape cannot "
 "get under 2 mm however it is printed. The shape has to change."
 msgstr ""
+"Imprimir más denso no arreglará esta, y las cifras dicen por qué. La "
+"**tensión** es la carga repartida sobre la forma, y ninguna de las dos ha"
+" cambiado: 16,2 MPa con un 10 % de relleno, con un 50 %, y también con un"
+" 100 % (el mismo análisis de un soporte impreso macizo lo dice). Lo que "
+"cambia el relleno es lo que el soporte puede admitir -- un admisible de "
+"12,6, 21,6 y 32,9 MPa. El **hundimiento** es la carga dividida por la "
+"rigidez, y la rigidez es el módulo del material por la forma. El módulo "
+"escala con lo que deposita la impresora: la superficie se hunde 10,3 mm "
+"con el 38 % del diseño, 5,99 mm con el 65 % y, impreso macizo, con el 99 "
+"%, todavía 3,94 mm. La fracción se detiene en el 100 %, de modo que esta "
+"forma no puede bajar de 2 mm por mucho que se imprima. Hay que cambiar la"
+" forma."
 
 #: ../../source/tutorials/printed_stand.rst:548
 msgid "17. Make the top thicker"
-msgstr ""
+msgstr "17. Hacer la superficie más gruesa"
 
 #: ../../source/tutorials/printed_stand.rst:550
 msgid ""
@@ -551,6 +747,12 @@ msgid ""
 "downwards, so that its upper face, the seat, the block and the ports all "
 "stay where they are. In ``top:``, change two numbers:"
 msgstr ""
+"El hundimiento de una placa va aproximadamente con uno partido por su "
+"grosor al cubo, así que el grosor es la forma barata de conseguir "
+"rigidez: una superficie de 6 mm de grosor es (6 / 2,8)\\ :sup:`3`, unas "
+"diez veces, tan rígida como una de 2,8 mm. Engrósela hacia abajo, de modo"
+" que su cara superior, el asiento, el bloque y los puertos se queden "
+"donde están. En ``top:``, cambie dos números:"
 
 #: ../../source/tutorials/printed_stand.rst:561
 msgid ""
@@ -559,14 +761,18 @@ msgid ""
 "the assembly, the simulation and the scenario stay as they are, and the "
 "load is still the block's weight."
 msgstr ""
+"La superficie ahora llega 3,2 mm hacia abajo sobre las patas; ``stand-"
+"design`` es la unión de las dos, de modo que el solapamiento simplemente "
+"desaparece. Nada más cambia: el ensamblaje, la simulación y el escenario "
+"se quedan como están, y la carga sigue siendo el peso del bloque."
 
 #: ../../source/tutorials/printed_stand.rst:565
 msgid "The thicker top in partcad.yaml, and the design in the 3D view"
-msgstr ""
+msgstr "La superficie más gruesa en partcad.yaml, y el diseño en la vista 3D"
 
 #: ../../source/tutorials/printed_stand.rst:571
 msgid "18. Pass, on the command line and in the IDE"
-msgstr ""
+msgstr "18. Pasa, en la línea de comandos y en el IDE"
 
 #: ../../source/tutorials/printed_stand.rst:582
 #, python-format
@@ -578,10 +784,17 @@ msgid ""
 " 115 g where it weighed 67: stiffness is paid for in plastic, as strength"
 " was."
 msgstr ""
+"Sale con el estado 0. Una superficie más gruesa es más rígida y más "
+"resistente a la vez: la tensión baja a 6,83 MPa, un tercio de lo que el "
+"soporte puede admitir, y la superficie se hunde 1,09 mm, algo más de la "
+"mitad de lo que puede. La superficie más gruesa se imprime más dispersa, "
+"al 58 % del diseño en lugar del 65 %, y aun así la impresión pesa 115 g "
+"donde pesaba 67: la rigidez se paga en plástico, como se pagó la "
+"resistencia."
 
 #: ../../source/tutorials/printed_stand.rst:587
 msgid "pc qual test passing in the IDE's terminal, with the thicker top"
-msgstr ""
+msgstr "pc qual test pasando en el terminal del IDE, con la superficie más gruesa"
 
 #: ../../source/tutorials/printed_stand.rst:591
 msgid ""
@@ -591,42 +804,56 @@ msgid ""
 " moved: the thick top is mostly blue, and what works hardest now is the "
 "legs, just under the top."
 msgstr ""
+"En **Analysis > FEA**, pulse **Analyse**: la marca de verificación ha "
+"vuelto, sin ningún hallazgo bajo ella. Los colores han cambiado esta vez,"
+" porque ha cambiado la forma. Siguen yendo de la nada al pico de esta "
+"propia ejecución, y el pico se ha movido: la superficie gruesa es casi "
+"toda azul, y lo que trabaja más ahora son las patas, justo bajo la "
+"superficie."
 
 #: ../../source/tutorials/printed_stand.rst:595
 msgid "The FEA tab: the scenario passed with the thicker top"
-msgstr ""
+msgstr "La pestaña FEA: el escenario pasó con la superficie más gruesa"
 
 #: ../../source/tutorials/printed_stand.rst:601
 msgid "Where to go next"
-msgstr ""
+msgstr "Adónde ir después"
 
 #: ../../source/tutorials/printed_stand.rst:603
 msgid ""
 ":ref:`manufactured-parts` -- parts that are what their machine makes: "
 "prints, cut parts, moldings, and ``pc cam --materialize``."
 msgstr ""
+":ref:`manufactured-parts` -- piezas que son lo que hace su máquina: "
+"impresiones, piezas cortadas, moldeados y ``pc cam --materialize``."
 
 #: ../../source/tutorials/printed_stand.rst:605
 msgid ""
 ":ref:`additive` -- every printer setting, and what each one does to the "
 "route."
 msgstr ""
+":ref:`additive` -- cada ajuste de la impresora, y lo que hace cada uno a "
+"la trayectoria."
 
 #: ../../source/tutorials/printed_stand.rst:606
 msgid ""
 ":ref:`cae-section` and :ref:`pc cae <cae>` -- analyses, their scenarios "
 "and their implementations."
 msgstr ""
+":ref:`cae-section` y :ref:`pc cae <cae>` -- análisis, sus escenarios y "
+"sus implementaciones."
 
 #: ../../source/tutorials/printed_stand.rst:607
 msgid ""
 ":doc:`/digital_thread/lifecycle/simulation` -- simulations, and how their"
 " verdicts are judged."
 msgstr ""
+":doc:`/digital_thread/lifecycle/simulation` -- simulaciones, y cómo se "
+"juzgan sus veredictos."
 
 #: ../../source/tutorials/printed_stand.rst:611
 msgid "The whole package"
-msgstr ""
+msgstr "El paquete completo"
 
 #: ../../source/tutorials/printed_stand.rst:613
 #, python-format
@@ -634,8 +861,11 @@ msgid ""
 "``partcad.yaml`` as it stands at the end of the tutorial -- the top 6 mm "
 "thick, printed at 50% infill, held to a 2 mm sag:"
 msgstr ""
+"``partcad.yaml`` tal como queda al final del tutorial -- la superficie de"
+" 6 mm de grosor, impresa con un 50 % de relleno, limitada a un "
+"hundimiento de 2 mm:"
 
 #: ../../source/tutorials/printed_stand.rst:620
 msgid "and ``stand-with-block.assy``:"
-msgstr ""
+msgstr "y ``stand-with-block.assy``:"
 

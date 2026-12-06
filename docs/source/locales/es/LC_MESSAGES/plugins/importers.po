@@ -467,13 +467,13 @@ msgstr ""
 "archivo ``.xml`` más las mallas a las que hace referencia:"
 
 #: ../../source/plugins/importers.rst:254
-#, fuzzy
 msgid ""
 "It is also the format ``pc qual test --simulation`` hands a scene to "
 "MuJoCo in (see :ref:`sim-engines`), and the one ``pc ide open --with "
 "mujoco`` expects a file to already be in (see :ref:`sim-opening`)."
 msgstr ""
-"Es además el formato en el que ``pc sim`` entrega una escena a MuJoCo "
-"(véase :ref:`sim-engines`), y el que ``pc ide open --with mujoco`` espera"
-" que un archivo ya tenga (véase :ref:`sim-opening`)."
+"Es además el formato en el que ``pc qual test --simulation`` entrega una "
+"escena a MuJoCo (véase :ref:`sim-engines`), y aquel en el que ``pc ide "
+"open --with mujoco`` espera que ya esté un archivo (véase :ref:`sim-"
+"opening`)."
 

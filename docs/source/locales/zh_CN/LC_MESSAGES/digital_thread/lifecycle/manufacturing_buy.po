@@ -143,6 +143,9 @@ msgid ""
 "wherever the package is imported rather than only at its place in the "
 "public index (see :ref:`relative-references`)."
 msgstr ""
+"插件在它自己的包顶层之下提供的包 -- 目录的 ``<package>/products/<category>/<subcategory>`` "
+"-- 以相对方式指名同一个包的某个 store，每一层一个 ``..`` （从子类别出发是 ``\"../../..:store\"`` "
+"），这样无论包被导入到哪里它都继续有效，而不只是在它位于公共索引中的位置有效（参见 :ref:`relative-references` ）。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:109
 msgid ""
@@ -158,14 +161,13 @@ msgstr ""
 "把一个装配体（或一个场景）分解成它所由之采购的东西时，其中每一个零件都会先在声明该装配体的那个包的各个供应商处查找，然后才去它自己所在包所指名的那些供应商处查找。所以一个由某个零件库搭出模型的包，即使那个库对某家特定商店一无所知，也照样能在那家商店得到报价："
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:126
-#, fuzzy
 msgid ""
 "A part asked for on its own, rather than as part of an assembly, is "
 "looked for at its own package's suppliers only, and so is every part ``pc"
 " qual test`` checks."
 msgstr ""
-"单独被问到的零件 -- 也就是不是作为某个装配体的一部分被问到的 -- 只会在它自己所在包的那些供应商处查找，而 ``pc test`` "
-"检查的每一个零件也是如此。"
+"单独被问到的零件 -- 也就是不是作为某个装配体的一部分被问到的 -- 只会在它自己所在包的那些供应商处查找，而 ``pc qual test``"
+" 检查的每一个零件也是如此。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:129
 msgid ""
@@ -200,29 +202,28 @@ msgstr "智能体技能"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:145
 msgid "``/pc:mfg-buy``"
-msgstr ""
+msgstr "``/pc:mfg-buy``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:146
 msgid ""
 "Gets every line that is bought quoted, by every supplier that can provide"
 " it."
-msgstr ""
+msgstr "让每个能提供的供应商，对每一个采购的行都给出报价。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:148
 msgid "``/pc:mfg-buy-order``"
-msgstr ""
+msgstr "``/pc:mfg-buy-order``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:149
 msgid ""
 "Lays out exactly what to order from each supplier and at what price, and "
 "hands it over for you to place on your word: PartCAD cannot place an "
 "order itself yet."
-msgstr ""
+msgstr "准确列出向每个供应商订购什么以及价格，并交给你确认后下单：PartCAD 目前还不能自己下单。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:153
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:154
 msgid ""

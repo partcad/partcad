@@ -34,12 +34,11 @@ msgstr "PartCAD имеет постоянно растущий список сп
 
 #: ../../source/config_parts.rst:12 ../../source/config_parts.rst:221
 msgid "Basic shapes"
-msgstr ""
+msgstr "Базовые формы"
 
 #: ../../source/config_parts.rst:14
-#, fuzzy
 msgid "``cuboid``, ``cylinder``"
-msgstr "в ``src/cylinder.py``"
+msgstr "``cuboid``, ``cylinder``"
 
 #: ../../source/config_parts.rst:16
 msgid "Files"
@@ -96,7 +95,6 @@ msgid ""
 msgstr "В зависимости от типа детали конфигурация может иметь разные параметры."
 
 #: ../../source/config_parts.rst:128
-#, fuzzy
 msgid ""
 "``multiConnect`` says whether one instance of an interface may take more "
 "than one object. It is ``false`` by default, because most joints are made"
@@ -109,8 +107,8 @@ msgstr ""
 "более одного объекта. По умолчанию ``false``, потому что большинство "
 "соединений делается один раз: шип принимает один кирпичик, отверстие под "
 "болт принимает один болт, а два объекта, подключённые к одному "
-"экземпляру, — это ошибка, о которой сообщает ``pc test``. Задавайте его "
-"для тех соединений, которые делаются не однократно: вал, несущий "
+"экземпляру, -- это ошибка, о которой сообщает ``pc qual test``. Задавайте"
+" его для тех соединений, которые делаются не однократно: вал, несущий "
 "несколько деталей по своей длине, рельс, шина:"
 
 #: ../../source/config_parts.rst:141
@@ -169,7 +167,7 @@ msgstr "Дополнительную информацию об объекте OC
 
 #: ../../source/config_parts.rst:166
 msgid "Visual"
-msgstr ""
+msgstr "Визуальное представление"
 
 #: ../../source/config_parts.rst:168
 msgid ""
@@ -178,6 +176,10 @@ msgid ""
 "right **picture** of it is something else, and ``visual:`` names the part"
 " a picture draws in its place:"
 msgstr ""
+"Деталь -- это то, что она есть: тело, которое измеряет ``pc qual test``, "
+"с которым сталкивается симуляция, которое разбивает на сетку анализ и "
+"записывает экспорт. Иногда правильная **картинка** её -- нечто другое, и "
+"``visual:`` называет деталь, которую картинка рисует вместо неё:"
 
 #: ../../source/config_parts.rst:184
 msgid ""
@@ -196,14 +198,30 @@ msgid ""
 "another package cannot do is name that private visual itself -- as a "
 "link, an alias, or a ``visual:`` of its own."
 msgstr ""
+"Стена на плане этажа -- это тело с толщиной, а план рисует её как "
+"поверхность, сквозь которую видна комната (это "
+"``//builtin/building:wall``). Деталь, упрощённая до того, с чем "
+"сталкивается симуляция, рисуется как подробная модель, которую она "
+"замещает. ``visual:`` -- это ссылка на деталь, записанная так, как её "
+"записывает ссылка ASSY -- имя из этого пакета, ``:name``, "
+"``//package:name``, с ``;parameter=value,...`` для её экземпляра и "
+"``%...%``, вычисляемым по параметрам этой детали, -- и она может называть"
+" :ref:`приватную <private-objects>` деталь того же пакета. Именно это "
+"позволяет всем остальным пакетам использовать деталь: сборка, псевдоним "
+"или обогащение в другом пакете размещает публичную деталь, и она рисуется"
+" как её визуальное представление, приватное или нет, потому что "
+"визуальное представление -- это ссылка, которую написал собственный пакет"
+" детали. Чего другой пакет не может, так это назвать само приватное "
+"визуальное представление -- как ссылку, псевдоним или собственный "
+"``visual:``."
 
 #: ../../source/config_parts.rst:194
 msgid "**It is drawn only where a picture is drawn**, and only there:"
-msgstr ""
+msgstr "**Оно рисуется только там, где рисуется картинка**, и только там:"
 
 #: ../../source/config_parts.rst:196
 msgid "in the Digital Thread's **3D view**;"
-msgstr ""
+msgstr "в **3D-виде** Digital Thread;"
 
 #: ../../source/config_parts.rst:197
 msgid ""
@@ -213,6 +231,12 @@ msgid ""
 ":ref:`visuals <output-visuals>`); one another package supplies draws each"
 " part as it is unless it says it too."
 msgstr ""
+"в типе файла ``render:``, реализация которого рисует картинки: "
+"собственные SVG, PNG и JPEG PartCAD (то, что показывает 2D-вкладка IDE) и"
+" его видео. Реализация говорит об этом ``visuals: true`` в своём типе "
+"файла (см. :ref:`visuals <output-visuals>`); реализация, поставляемая "
+"другим пакетом, рисует каждую деталь как есть, если она тоже не скажет "
+"этого."
 
 #: ../../source/config_parts.rst:201
 msgid ""
@@ -225,10 +249,20 @@ msgid ""
 "kept nowhere else; a picture is cached under the visuals it drew, so a "
 "picture of a part whose visual changed is drawn again."
 msgstr ""
+"**Везде в остальных местах деталь -- это она сама, а её визуальное "
+"представление не оставляет следа**: в каждом экспорте, в DXF, в чертеже с"
+" размерами -- вкладка Draft в IDE запрашивает у своего пакета чертежей "
+"деталь как она есть, кто бы его ни реализовывал, -- в каждой проверке, "
+"которую запускает ``pc qual test``, в технологичности, в анализе, в "
+"маршруте, в спецификации материалов и в симуляции. Подстановка делается "
+"на пути к картинке и нигде больше не сохраняется; картинка кэшируется под"
+" теми визуальными представлениями, которые она нарисовала, поэтому "
+"картинка детали, чьё визуальное представление изменилось, рисуется "
+"заново."
 
 #: ../../source/config_parts.rst:207
 msgid "What is drawn:"
-msgstr ""
+msgstr "Что рисуется:"
 
 #: ../../source/config_parts.rst:209
 msgid ""
@@ -237,6 +271,10 @@ msgid ""
 "wall 4200 mm long is drawn as a surface 4200 mm long, in the wall's "
 "colour."
 msgstr ""
+"Визуальное представление запрашивается и с **собственными значениями этой"
+" детали** каждого объявляемого ею параметра, и с теми, что названы в его "
+"ссылке поверх них: стена длиной 4200 мм рисуется как поверхность длиной "
+"4200 мм, в цвете стены."
 
 #: ../../source/config_parts.rst:211
 msgid ""
@@ -245,6 +283,10 @@ msgid ""
 "placement and its ports: what the 3D view selects, and what a filter and "
 "a callout name."
 msgstr ""
+"Оно рисуется **там, где находится эта деталь**, так, как её строит её "
+"собственное объявление (включая её собственный ``offset``). Деталь "
+"сохраняет своё имя, ссылку, размещение и порты: то, что выбирает 3D-вид и"
+" что называют фильтр и выноска."
 
 #: ../../source/config_parts.rst:213
 msgid ""
@@ -252,18 +294,26 @@ msgid ""
 "visual, moved by its own ``offset``; one that scales the part is drawn as"
 " itself."
 msgstr ""
+"``alias`` или ``enrich`` детали с визуальным представлением рисуется как "
+"это визуальное представление, смещённое собственным ``offset``; тот, что "
+"масштабирует деталь, рисуется как она сама."
 
 #: ../../source/config_parts.rst:215
 msgid ""
 "A visual's own ``visual:`` is not followed, and a visual that cannot be "
 "had is reported and the part drawn as itself."
 msgstr ""
+"Собственный ``visual:`` визуального представления не отслеживается, а "
+"визуальное представление, которое получить нельзя, сообщается в отчёте, и"
+" деталь рисуется как она сама."
 
 #: ../../source/config_parts.rst:223
 msgid ""
 "A part that is one primitive solid is declared by its dimensions alone, "
 "with nothing to read and no script to run:"
 msgstr ""
+"Деталь, являющаяся одним примитивным телом, объявляется одними размерами,"
+" без чтения чего-либо и без запуска скрипта:"
 
 #: ../../source/config_parts.rst:241
 msgid ""
@@ -276,12 +326,22 @@ msgid ""
 "in the ``offset``, may be an expression over the part's ``parameters`` "
 "(see :ref:`parameters`), which is how a basic part is made parametric:"
 msgstr ""
+"Должно быть ровно одно поле ``cuboid`` или ``cylinder``. Оба тела "
+"строятся **с центром в начале координат**, как ``Box`` и ``Cylinder`` в "
+"build123d и ``box`` и ``cylinder`` в CadQuery: цилиндр высотой 10 идёт от"
+" ``z = -5`` до ``z = 5``. Деталь -- одно тело, поэтому она размещается "
+"так же, как любая другая, через свой ``offset`` (см. :ref:`location`), "
+"который её и поворачивает. Каждый размер и каждое число в ``offset`` "
+"может быть выражением над ``parameters`` детали (см. :ref:`parameters`), "
+"так базовая деталь становится параметрической:"
 
 #: ../../source/config_parts.rst:265
 msgid ""
 "A basic part is a homogeneous body, so it takes the ``material``, "
 "``color`` and ``tolerance`` parameters."
 msgstr ""
+"Базовая деталь -- однородное тело, поэтому она принимает параметры "
+"``material``, ``color`` и ``tolerance``."
 
 #: ../../source/config_parts.rst:268
 msgid ""
@@ -291,16 +351,24 @@ msgid ""
 "built from the same numbers, and it renders, exports, measures and takes "
 "part in a boolean like one."
 msgstr ""
+"Ни базовая деталь, ни базовый эскиз (см. :ref:`sketches`) не строятся "
+"CAD-ядром: PartCAD записывает их BREP сам, за миллисекунды и без запуска "
+"CAD-песочницы. Это по-прежнему то самое тело, которое OCCT построил бы из"
+" тех же чисел, и оно отрисовывается, экспортируется, измеряется и "
+"участвует в булевой операции так же."
 
 #: ../../source/config_parts.rst:276
 msgid "Booleans"
-msgstr ""
+msgstr "Булевы операции"
 
 #: ../../source/config_parts.rst:278
 msgid ""
 "A part may be two other parts combined, by the material both occupy, the "
 "material either occupies, or the material only one of them occupies:"
 msgstr ""
+"Деталь может быть двумя другими деталями, объединёнными по материалу, "
+"который занимают обе, по материалу, который занимает любая из них, или по"
+" материалу, который занимает только одна из них:"
 
 #: ../../source/config_parts.rst:290
 msgid ""
@@ -309,6 +377,10 @@ msgid ""
 "``//pub/acme:bracket;size=4``), so either may be a part of another "
 "package, or one named with parameters."
 msgstr ""
+"Каждая из двух ``parts`` -- это ссылка, разрешаемая относительно пакета "
+"как любая ссылка (``bracket``, ``:bracket``, "
+"``//pub/acme:bracket;size=4``), поэтому любая может быть деталью другого "
+"пакета или названной с параметрами."
 
 #: ../../source/config_parts.rst:294
 msgid ""
@@ -318,6 +390,12 @@ msgid ""
 " ``xor`` the material exactly one of them occupies -- each part with the "
 "other cut out of it, side by side."
 msgstr ""
+"**По объёму**, по умолчанию, операция -- это то, что CAD-система понимает"
+" под булевой: ``and`` -- материал, который занимают обе детали, ``or`` --"
+" материал, который занимает любая из них, сплавленный в одно тело там, "
+"где они касаются или перекрываются, а ``xor`` -- материал, который "
+"занимает ровно одна из них: каждая деталь с вырезанной из неё другой, "
+"рядом друг с другом."
 
 #: ../../source/config_parts.rst:300
 msgid ""
@@ -332,6 +410,16 @@ msgid ""
 "slice of the hub along with the bolt. ``xor`` with what was taken out is "
 "then the rest of the model, without it:"
 msgstr ""
+"**По целым телам** (``whole: true``) каждая деталь есть набор своих тел, "
+"и тело одной детали находится *в* другой, когда оно целиком лежит внутри "
+"неё. Ничего не вырезается: ``and`` оставляет тела первой детали, которые "
+"находятся во второй; ``or`` оставляет все тела первой и те тела второй, "
+"которых в ней нет; ``xor`` оставляет те тела первой, которых нет во "
+"второй, и те тела второй, которых нет в первой. Так из модели, "
+"составленной из нескольких касающихся частей, достаётся одна часть -- "
+"зажимной болт из STEP-файла ступицы -- вместе с коробкой вокруг него, "
+"которая по объёму вырезала бы из ступицы ломоть заодно с болтом. ``xor`` "
+"с вынутым тогда является остальной частью модели без него:"
 
 #: ../../source/config_parts.rst:335
 msgid ""
@@ -347,6 +435,17 @@ msgid ""
 "said. A boolean is not one homogeneous body, so it takes no "
 "``tolerance``."
 msgstr ""
+"Каждая грань и тело результата имеют цвет, материал и покрытие, которые "
+"были у них в детали, откуда они взяты (см. :ref:`cmf`), переносимые через"
+" историю операции в OCCT. Там, где тело результата является частью обеих "
+"-- что ``and`` и ``or`` делают по объёму, -- оно сделано из того, из чего"
+" сделана первая деталь, и то же верно для грани, которая у двух деталей "
+"была в одном и том же месте. Грань сохраняет цвет и покрытие, но не "
+"материал: из чего сделана грань -- это тело, которое она ограничивает. "
+"Собственные параметры детали ``color``, ``material`` и ``finish`` затем "
+"дополняют то, что осталось незаданным, как у любой детали, -- либо, с "
+"``sourceCmf``, заменяют то, что говорили две детали. Булева операция -- "
+"не одно однородное тело, поэтому ``tolerance`` она не принимает."
 
 #: ../../source/config_parts.rst:345
 msgid ""
@@ -354,6 +453,9 @@ msgid ""
 "result is cached under the two parts' own keys: editing either builds it "
 "again."
 msgstr ""
+"Операция выполняется в песочнице Python, как и выдавливание, а результат "
+"кэшируется под ключами двух деталей: правка любой из них строит его "
+"заново."
 
 #: ../../source/config_parts.rst:349
 msgid "CAD Scripts"
@@ -584,269 +686,256 @@ msgid "Define parts with CAD files using the following syntax:"
 msgstr "Определяйте детали с помощью CAD-файлов, используя следующий синтаксис:"
 
 #: ../../source/config_parts.rst:512
-#, fuzzy
 msgid "``type``"
-msgstr "``texture``"
+msgstr "``type``"
 
 #: ../../source/config_parts.rst:513
 msgid "Format"
-msgstr ""
+msgstr "Формат"
 
 #: ../../source/config_parts.rst:514
 msgid "File, by default"
-msgstr ""
+msgstr "Файл по умолчанию"
 
 #: ../../source/config_parts.rst:515
-#, fuzzy
 msgid "``step``"
-msgstr "``texture``"
+msgstr "``step``"
 
 #: ../../source/config_parts.rst:516
-#, fuzzy
 msgid "STEP"
-msgstr "Протягивание"
+msgstr "STEP"
 
 #: ../../source/config_parts.rst:517
-#, fuzzy
 msgid "``<name>.step``"
-msgstr "``parameters``"
+msgstr "``<name>.step``"
 
 #: ../../source/config_parts.rst:518
-#, fuzzy
 msgid "``brep``"
-msgstr "``texture``"
+msgstr "``brep``"
 
 #: ../../source/config_parts.rst:519
 msgid "OpenCASCADE BREP"
-msgstr ""
+msgstr "OpenCASCADE BREP"
 
 #: ../../source/config_parts.rst:520
 msgid "``<name>.brep``"
-msgstr ""
+msgstr "``<name>.brep``"
 
 #: ../../source/config_parts.rst:521
-#, fuzzy
 msgid "``iges``"
-msgstr "``finish``"
+msgstr "``iges``"
 
 #: ../../source/config_parts.rst:522
-#, fuzzy
 msgid "IGES"
-msgstr "Файлы"
+msgstr "IGES"
 
 #: ../../source/config_parts.rst:523
-#, fuzzy
 msgid "``<name>.iges``"
-msgstr "``parameters``"
+msgstr "``<name>.iges``"
 
 #: ../../source/config_parts.rst:524
-#, fuzzy
 msgid "``stl``"
-msgstr "``wasm``"
+msgstr "``stl``"
 
 #: ../../source/config_parts.rst:525
 msgid "STL"
-msgstr ""
+msgstr "STL"
 
 #: ../../source/config_parts.rst:526
 msgid "``<name>.stl``"
-msgstr ""
+msgstr "``<name>.stl``"
 
 #: ../../source/config_parts.rst:527
-#, fuzzy
 msgid "``3mf``"
-msgstr "``wasm``"
+msgstr "``3mf``"
 
 #: ../../source/config_parts.rst:528
 msgid "3MF"
-msgstr ""
+msgstr "3MF"
 
 #: ../../source/config_parts.rst:529
 msgid "``<name>.3mf``"
-msgstr ""
+msgstr "``<name>.3mf``"
 
 #: ../../source/config_parts.rst:530
-#, fuzzy
 msgid "``obj``"
-msgstr "``color``"
+msgstr "``obj``"
 
 #: ../../source/config_parts.rst:531
 msgid "Wavefront OBJ"
-msgstr ""
+msgstr "Wavefront OBJ"
 
 #: ../../source/config_parts.rst:532
 msgid "``<name>.obj``"
-msgstr ""
+msgstr "``<name>.obj``"
 
 #: ../../source/config_parts.rst:533
 msgid "``gltf``"
-msgstr ""
+msgstr "``gltf``"
 
 #: ../../source/config_parts.rst:534
 msgid "glTF: a ``.gltf`` with its buffers, or a ``.glb`` (see :ref:`gltf-files`)"
-msgstr ""
+msgstr "glTF: ``.gltf`` с буферами или ``.glb`` (см. :ref:`gltf-files`)"
 
 #: ../../source/config_parts.rst:535
 msgid "``<name>.gltf``, or ``<name>.glb`` where that is the file there is"
-msgstr ""
+msgstr "``<name>.gltf`` или ``<name>.glb``, если именно такой файл есть"
 
 #: ../../source/config_parts.rst:536
-#, fuzzy
 msgid "``fcstd``"
-msgstr "``friction``"
+msgstr "``fcstd``"
 
 #: ../../source/config_parts.rst:537
-#, fuzzy
 msgid "FreeCAD document"
-msgstr "Документы FreeCAD"
+msgstr "Документ FreeCAD"
 
 #: ../../source/config_parts.rst:538
 msgid "``<name>.FCStd``"
-msgstr ""
+msgstr "``<name>.FCStd``"
 
 #: ../../source/config_parts.rst:539
-#, fuzzy
 msgid "``f3d``"
-msgstr "``chili3d``"
+msgstr "``f3d``"
 
 #: ../../source/config_parts.rst:540
 msgid "Autodesk Fusion design"
-msgstr ""
+msgstr "Проект Autodesk Fusion"
 
 #: ../../source/config_parts.rst:541
 msgid "``<name>.f3d``"
-msgstr ""
+msgstr "``<name>.f3d``"
 
 #: ../../source/config_parts.rst:542
-#, fuzzy
 msgid "``sldprt``"
-msgstr "``color``"
+msgstr "``sldprt``"
 
 #: ../../source/config_parts.rst:543
 msgid "SolidWorks part"
-msgstr ""
+msgstr "Деталь SolidWorks"
 
 #: ../../source/config_parts.rst:544
 msgid "``<name>.SLDPRT``"
-msgstr ""
+msgstr "``<name>.SLDPRT``"
 
 #: ../../source/config_parts.rst:545
-#, fuzzy
 msgid "``ipt``"
-msgstr "``inertia``"
+msgstr "``ipt``"
 
 #: ../../source/config_parts.rst:546
 msgid "Autodesk Inventor part"
-msgstr ""
+msgstr "Деталь Autodesk Inventor"
 
 #: ../../source/config_parts.rst:547
 msgid "``<name>.ipt``"
-msgstr ""
+msgstr "``<name>.ipt``"
 
 #: ../../source/config_parts.rst:548
-#, fuzzy
 msgid "``catpart``"
-msgstr "``parameters``"
+msgstr "``catpart``"
 
 #: ../../source/config_parts.rst:549
 msgid "CATIA V5 part"
-msgstr ""
+msgstr "Деталь CATIA V5"
 
 #: ../../source/config_parts.rst:550
 msgid "``<name>.CATPart``"
-msgstr ""
+msgstr "``<name>.CATPart``"
 
 #: ../../source/config_parts.rst:551
-#, fuzzy
 msgid "``sat``"
-msgstr "``wasm``"
+msgstr "``sat``"
 
 #: ../../source/config_parts.rst:552
 msgid ""
 "ACIS or ShapeManager body: text ``.sat``, binary ``.sab``, ``.smt``, "
 "``.smb``"
 msgstr ""
+"Тело ACIS или ShapeManager: текстовый ``.sat``, двоичные ``.sab``, "
+"``.smt``, ``.smb``"
 
 #: ../../source/config_parts.rst:553
 msgid "``<name>.sat``"
-msgstr ""
+msgstr "``<name>.sat``"
 
 #: ../../source/config_parts.rst:554
 msgid "``pvz``"
-msgstr ""
+msgstr "``pvz``"
 
 #: ../../source/config_parts.rst:555
 msgid "Creo View package, every component's bodies as one part"
-msgstr ""
+msgstr "Пакет Creo View, тела каждого компонента как одна деталь"
 
 #: ../../source/config_parts.rst:556
 msgid "``<name>.pvz``"
-msgstr ""
+msgstr "``<name>.pvz``"
 
 #: ../../source/config_parts.rst:557
-#, fuzzy
 msgid "``usd``"
-msgstr "``wasm``"
+msgstr "``usd``"
 
 #: ../../source/config_parts.rst:558
 msgid ""
 "OpenUSD stage: a ``.usd``, ``.usda`` or ``.usdc`` layer, or a ``.usdz`` "
 "package; the meshes it shows"
 msgstr ""
+"Сцена OpenUSD: слой ``.usd``, ``.usda`` или ``.usdc`` либо пакет "
+"``.usdz``; сетки, которые она показывает"
 
 #: ../../source/config_parts.rst:559
 msgid "``<name>.usd``"
-msgstr ""
+msgstr "``<name>.usd``"
 
 #: ../../source/config_parts.rst:560
 msgid "``heightmap``"
-msgstr ""
+msgstr "``heightmap``"
 
 #: ../../source/config_parts.rst:561
 msgid ""
 "Heights on a grid: an ESRI ASCII grid, an image, a 2D NumPy array (see "
 ":ref:`measured-data`)"
 msgstr ""
+"Высоты на сетке: сетка ESRI ASCII, изображение, двумерный массив NumPy "
+"(см. :ref:`measured-data`)"
 
 #: ../../source/config_parts.rst:562
-#, fuzzy
 msgid "``<name>.asc``"
-msgstr "``mass``"
+msgstr "``<name>.asc``"
 
 #: ../../source/config_parts.rst:563
-#, fuzzy
 msgid "``pointcloud``"
-msgstr "``color``"
+msgstr "``pointcloud``"
 
 #: ../../source/config_parts.rst:564
 msgid "Points: LAS, LAZ, PLY, or text (see :ref:`measured-data`)"
-msgstr ""
+msgstr "Точки: LAS, LAZ, PLY или текст (см. :ref:`measured-data`)"
 
 #: ../../source/config_parts.rst:565
-#, fuzzy
 msgid "``<name>.las``"
-msgstr "``mass``"
+msgstr "``<name>.las``"
 
 #: ../../source/config_parts.rst:566
-#, fuzzy
 msgid "``voxels``"
-msgstr "``color``"
+msgstr "``voxels``"
 
 #: ../../source/config_parts.rst:567
 msgid ""
 "Filled cells: a MagicaVoxel model, a binvox grid, a 3D NumPy array (see "
 ":ref:`measured-data`)"
 msgstr ""
+"Заполненные ячейки: модель MagicaVoxel, сетка binvox, трёхмерный массив "
+"NumPy (см. :ref:`measured-data`)"
 
 #: ../../source/config_parts.rst:568
 msgid "``<name>.vox``"
-msgstr ""
+msgstr "``<name>.vox``"
 
 #: ../../source/config_parts.rst:570
 msgid ""
 "A file of another name or extension -- a ``.stp``, an ``.igs``, a binary "
 "ACIS ``.sab`` -- is named with ``path``:"
 msgstr ""
+"Файл с другим именем или расширением -- ``.stp``, ``.igs``, двоичный ACIS"
+" ``.sab`` -- называется через ``path``:"
 
 #: ../../source/config_parts.rst:582
 msgid ""
@@ -864,6 +953,9 @@ msgid ""
 "draws, including the compressed glTF made for the web -- see :ref:`gltf-"
 "files`."
 msgstr ""
+"``gltf`` читает каждую сетку, которую рисует файл `glTF "
+"<https://www.khronos.org/gltf/>`_, включая сжатый glTF, сделанный для "
+"веба, -- см. :ref:`gltf-files`."
 
 #: ../../source/config_parts.rst:589
 msgid ""
@@ -881,9 +973,21 @@ msgid ""
 "followed. A Fusion design or a Creo View package can also be declared as "
 "an :ref:`assembly <assembly-f3d-pvz>`, which keeps its components apart."
 msgstr ""
+"Собственный файл CAD-приложения -- от ``fcstd`` до ``pvz`` в таблице -- "
+"читается без приложения, которое его записало, а деталь есть то, что "
+"показывает файл: тела, которые он отображает, а не те, что скрыл его "
+"автор, и не эскизы, оси и точки рядом с ними. Геометрия -- это точный "
+"B-rep, который приложение вычислило последним, а не его сетка; история --"
+" элементы, эскизы, ограничения, параметры, конфигурации -- не "
+"переносится. В документе `FreeCAD <https://www.freecad.org/>`_ он "
+"показывает формы элементов, которые ничто другое в нём не потребляет и "
+"которые не скрыты и не подавлены: Pad тела PartDesign, вырезанный в нём "
+"Pocket и Fillet поверх -- это три тела в файле, а деталь -- последнее из "
+"них. Объекты, размещённые через ``App::Link``, не отслеживаются. Проект "
+"Fusion или пакет Creo View можно также объявить как :ref:`сборку "
+"<assembly-f3d-pvz>`, которая сохраняет компоненты раздельными."
 
 #: ../../source/config_parts.rst:602
-#, fuzzy
 msgid ""
 "Those types are read with `cadmpeg "
 "<https://github.com/cadmpeg/cadmpeg>`_, which converts each file to STEP."
@@ -898,13 +1002,19 @@ msgid ""
 "and the two ``.prt`` formats, Siemens NX's and Creo Parametric's, are not"
 " read yet: cadmpeg does not read their bodies into solids."
 msgstr ""
-"Он читается с помощью `cadmpeg <https://github.com/cadmpeg/cadmpeg>`_, "
-"который PartCAD не поставляет: первая прочитанная деталь загружает тот "
-"релиз, который закрепляет PartCAD, проверяет его по опубликованному "
-"SHA-256 и держит его в каталоге состояния PartCAD (если ``cadmpeg`` уже "
-"есть в ``PATH``, используется он). ``fcstd`` -- это :ref:`partType <part-"
-"types>`, который PartCAD объявляет в ``//builtin/import``, и то же самое "
-"делает пакет, чтобы научить PartCAD собственному формату."
+"Эти типы читаются с помощью `cadmpeg "
+"<https://github.com/cadmpeg/cadmpeg>`_, который преобразует каждый файл в"
+" STEP. В колесе его нет: первая прочитанная деталь загружает тот релиз, "
+"который закрепляет PartCAD, проверяет его по опубликованному SHA-256 и "
+"держит его в каталоге состояния PartCAD. ``cadmpeg``, уже лежащий в "
+"``PATH``, используется вместо этого, когда это тот самый релиз, что и "
+"несут образы песочницы ``docker`` от PartCAD; другой релиз пропускается, "
+"потому что детали, прочитанные с его помощью, кэшируются под "
+"закреплённым. Каждый из них -- :ref:`partType <part-types>`, который "
+"PartCAD объявляет в ``//builtin/import``, и то же самое делает пакет, "
+"чтобы научить PartCAD собственному формату. Rhino ``.3dm`` и два формата "
+"``.prt`` -- Siemens NX и Creo Parametric -- пока не читаются: cadmpeg не "
+"читает их тела в виде твёрдых тел."
 
 #: ../../source/config_parts.rst:616
 msgid ""
@@ -913,6 +1023,11 @@ msgid ""
 "what is made, so this is a surface and not necessarily a solid: it is "
 "built either way, and PartCAD says when it is not one. What is read:"
 msgstr ""
+"Деталь ``usd`` -- это сцена `OpenUSD <https://openusd.org>`_, а деталь "
+"есть сетки, которые она показывает. USD описывает то, что рисует средство"
+" визуализации, а не то, что изготавливается, поэтому это поверхность, а "
+"не обязательно тело: она строится в любом случае, и PartCAD сообщает, "
+"когда это не тело. Что читается:"
 
 #: ../../source/config_parts.rst:621
 msgid ""
@@ -925,12 +1040,23 @@ msgid ""
 "its control mesh; a cube, sphere, cylinder, cone or capsule is meshed; "
 "curves, points and volumes are left out, and counted."
 msgstr ""
+"**Что.** Основной prim сцены по умолчанию -- то, что приносит ссылка на "
+"ресурс, -- а не то, что находится рядом с ним, например студия, в которой"
+" отрисовывалась миниатюра; ``prim: /Path/To/Prim`` строит другой, а "
+"``prim: /`` -- всю сцену. Каждая сетка под ним, которая видима и имеет "
+"запрошенное назначение (``purpose``: ``render`` по умолчанию, ``proxy`` "
+"или ``all``), через нативные инстансы и точечные инстансеры. Поверхность "
+"подразделения -- это её управляющая сетка; куб, сфера, цилиндр, конус или"
+" капсула разбиваются на сетку; кривые, точки и объёмы опускаются и "
+"подсчитываются."
 
 #: ../../source/config_parts.rst:629
 msgid ""
 "**Where.** In millimetres, by the stage's ``metersPerUnit``, with Z up: a"
 " Y-up stage is turned onto Z, as a glTF is."
 msgstr ""
+"**Где.** В миллиметрах, по ``metersPerUnit`` сцены, с осью Z вверх: сцена"
+" с осью Y вверх поворачивается на Z, как и glTF."
 
 #: ../../source/config_parts.rst:631
 msgid ""
@@ -938,6 +1064,9 @@ msgid ""
 " its earliest sample -- unless ``time`` names one, which also poses a "
 "skinned character."
 msgstr ""
+"**Когда.** В момент, когда просмотрщик открывает сцену -- её начальный "
+"временной код или самый ранний сэмпл, -- если только ``time`` не называет"
+" другой, который заодно задаёт позу персонажа со скелетной анимацией."
 
 #: ../../source/config_parts.rst:634
 msgid ""
@@ -949,6 +1078,15 @@ msgid ""
 "glTF. ``surface`` chooses (``faces``, ``mesh`` or ``auto``), and "
 "``maxTriangles`` (5 000 000) refuses a scene too large to build."
 msgstr ""
+"**Как что.** До 20 000 треугольников каждый треугольник -- это грань, а "
+"два, имеющие общее ребро, делят его: деталь рисуется линиями, "
+"записывается в STEP и становится телом, которое она ограничивает, где "
+"сетка замкнута. Сверх этого треугольники каждого внешнего вида образуют "
+"одну грань, являющуюся лишь триангуляцией: быстро при любом размере, "
+"рисуется ``pc render --style shaded`` и записывается как STL, 3MF или "
+"glTF. Выбирает ``surface`` (``faces``, ``mesh`` или ``auto``), а "
+"``maxTriangles`` (5 000 000) отклоняет слишком большую для построения "
+"сцену."
 
 #: ../../source/config_parts.rst:641
 msgid ""
@@ -970,6 +1108,25 @@ msgid ""
 "what the face is made of. A shaded ``pc render`` draws the roughness and "
 "metalness too."
 msgstr ""
+"**Из чего.** Внешний вид каждой грани, как CMF детали (см. "
+":doc:`config_cmf`): цвет, шероховатость и металличность материала, "
+"привязанного к ней -- к её сетке или к подмножеству её граней, которое "
+"привязывает ``GeomSubset``, -- и степень её прозрачности. Цвет, заданный "
+"текстурой, считывается с изображения там, где грань на ней лежит, по её "
+"UV, а тот, что называет читатель примитивной переменной, -- с этой "
+"переменной; цвета каждого материала составляют его палитру, по медианному"
+" сечению, так что деталь рисуется не более чем в 1024 видах. Читаются "
+"шейдеры ``UsdPreviewSurface``, ``standard_surface`` из MaterialX, "
+"поверхности OpenPBR и glTF PBR -- в сцене или в документе MaterialX "
+"(``.mtlx``), на который она ссылается, который ``usd-core`` в "
+"опубликованном виде не собирает, а тип читает сам, -- и OmniPBR, "
+"OmniGlass и OmniSurface от NVIDIA или предустановка MDL в пакете, который"
+" вызывает один из них; где материал не привязан или не подходит ни один "
+"из этих, грань имеет свои ``displayColor`` и ``displayOpacity``, как USD "
+"говорит, что рисует средство визуализации, не умеющее читать материал. "
+"Имя материала SimReady (``opaque__metal__aluminium``) говорит, из чего "
+"сделана грань. ``pc render`` с заливкой рисует и шероховатость с "
+"металличностью."
 
 #: ../../source/config_parts.rst:658
 #, python-brace-format
@@ -980,6 +1137,12 @@ msgid ""
 "says; a name nothing claims is drawn as the stage says it looks, and is "
 "display-only. A face with no material is named ``displayColor``."
 msgstr ""
+"Каждый внешний вид указывается в соглашении ``usd``, называется так же, "
+"как материал, так что цвет, материал или покрытие пакета заявляет "
+"материал USD по его имени (``ids: {usd: Ceramic}``) и рисуется так, как "
+"говорит его собственное объявление; имя, которое ничто не заявляет, "
+"рисуется так, как сцена говорит, что оно выглядит, и годится только для "
+"отображения. Грань без материала называется ``displayColor``."
 
 #: ../../source/config_parts.rst:664
 msgid ""
@@ -995,6 +1158,18 @@ msgid ""
 "colour - a texture's mean, where one gives it - and no finish. Each "
 "parameter is a part's own, declared under ``parameters`` like any other:"
 msgstr ""
+"Сцена читается собственной библиотекой USD от Pixar, ``usd-core``, "
+"которую тип устанавливает в песочницу, строящую деталь, и больше никуда, "
+"с Pillow для чтения её изображений (PNG, JPEG, BMP, TGA, TIFF, DDS: не "
+"EXR и не Ptex). Деталь может сказать вместо этого ``reader: cadmpeg``: "
+"`cadmpeg <https://github.com/cadmpeg/cadmpeg>`_ читает OpenUSD начиная с "
+"0.6.8 -- релиз, который PartCAD получает только для этого типа, -- и "
+"собирает сцену сам. Он читает то, что показывает отрисовка при "
+"статических значениях сцены, и ничего от точечного инстансера; куб или "
+"сферу он читает как B-rep, который опускается и подсчитывается. Его "
+"внешние виды -- имя и цвет внешности, среднее текстуры, где оно её даёт, "
+"-- и никакого покрытия. Каждый параметр принадлежит самой детали, "
+"объявляется в ``parameters``, как любой другой:"
 
 #: ../../source/config_parts.rst:689
 msgid ""
@@ -1009,6 +1184,17 @@ msgid ""
 "layers needs nothing listed for it. A stage that cannot be walked is "
 "built every time rather than cached."
 msgstr ""
+"Построенная деталь сохраняется и строится заново, когда меняется то, из "
+"чего она прочитана: её файл и каждый другой файл, из которого прочитана "
+"сцена, -- слои, которые она собирает (подслои, ссылки, полезные "
+"нагрузки), и изображения, документы MaterialX и модули MDL, из которых "
+"берутся её внешние виды, -- и каждый из названных сценой, которого там "
+"нет, так что появление такого файла тоже строит деталь заново. Тип "
+"сообщает их по мере построения детали (он говорит "
+"``reportsDependencies``, см. :ref:`part-types`), по собственному обходу "
+"сцены ``usd-core`` и тому, что открыло чтение её внешних видов, так что "
+"для сцены из отдельных слоёв ничего перечислять не нужно. Сцена, которую "
+"нельзя обойти, строится каждый раз, а не кэшируется."
 
 #: ../../source/config_parts.rst:699
 msgid ""
@@ -1025,6 +1211,19 @@ msgid ""
 "geometry admits, and a shell that closes is the solid it bounds. It is a "
 "``partType`` of ``//builtin/import`` too."
 msgstr ""
+"Деталь ``iges`` читается с помощью `OpenCASCADE "
+"<https://dev.opencascade.org/>`_, чей читатель IGES является парой "
+"писателя, которым пользуется ``pc export -t iges``, так что то, что пишет"
+" PartCAD, он читает обратно. Деталь -- это тела, которые показывает файл,"
+" в цветах, которые он на них накладывает; сущность, которую он погасил, "
+"опускается. Тело, заданное как тело (многообразный твёрдый B-rep, "
+"сущность IGES 186), читается как есть. Заданное только гранями, которые "
+"его ограничивают, -- обрезанными поверхностями без чего-либо, говорящего,"
+" что они одно тело, как OpenCASCADE записывает IGES по умолчанию и как "
+"его записывают многие CAD-приложения, -- сшивается обратно: грани каждого"
+" тела, как их группирует файл, соединяются через зазоры, которые "
+"допускает собственная геометрия файла, а замкнувшаяся оболочка становится"
+" ограничиваемым ею телом. Это тоже ``partType`` из ``//builtin/import``."
 
 #: ../../source/config_parts.rst:711
 msgid ""
@@ -1037,6 +1236,14 @@ msgid ""
 "So an IGES surface model whose faces bound no solid is not an ``iges`` "
 "part."
 msgstr ""
+"``iges`` и от ``fcstd`` до ``pvz`` также **требуют тело** "
+"(``requireSolid``, см. :ref:`part-types`). Тело, которое прошло не "
+"целиком -- грань, чью геометрию не удалось декодировать, грани, которые "
+"не замыкаются, тело, оказавшееся открытым или недопустимым, -- не деталь "
+"с дырой: оно не строится и сообщает, что с ним не так, той же проверкой, "
+"которая лишь предупреждает о любой другой детали, не являющейся телом. "
+"Так модель поверхностей IGES, чьи грани не ограничивают никакого тела, не"
+" является деталью ``iges``."
 
 #: ../../source/config_parts.rst:721
 msgid "CAD file"
@@ -1060,7 +1267,7 @@ msgstr ""
 
 #: ../../source/config_parts.rst:735
 msgid "Height maps, point clouds and voxels"
-msgstr ""
+msgstr "Карты высот, облака точек и воксели"
 
 #: ../../source/config_parts.rst:737
 msgid ""
@@ -1077,6 +1284,18 @@ msgid ""
 "libE57Format -- comes inside their wheels, so nothing is installed beside"
 " PartCAD."
 msgstr ""
+"Измеренные данные сами по себе не ограничивают никакого тела: карта высот"
+" -- это пиксели, скан -- точки, воксельная сетка -- ячейки. Каждый из "
+"этих типов делает такое тело, точное или гладкое, а не по треугольнику на"
+" отсчёт, так что STEP-файл, чертёж со скрытыми линиями, булева операция и"
+" масса оказываются такими же, как для детали, смоделированной вручную. "
+"Все пять -- ``heightmap``, ``dem``, ``pointcloud``, ``e57`` и ``voxels`` "
+"-- это ``partTypes`` из ``//builtin/import`` с ``requireSolid``, и каждый"
+" читает несколько форматов по расширению файла; файл с именем, отличным "
+"от собственного расширения типа, называется через ``path``. То, ради чего"
+" формату нужна библиотека, тип устанавливает в свою песочницу через pip; "
+"нативный код, нужный этим библиотекам, -- GDAL, libE57Format -- приходит "
+"внутри их колёс, поэтому рядом с PartCAD ничего не устанавливается."
 
 #: ../../source/config_parts.rst:762
 msgid ""
@@ -1093,10 +1312,23 @@ msgid ""
 "above z = 0 (twice the cell, by default), and every height "
 "``exaggeration`` times what it is above the lowest."
 msgstr ""
+"**Поле высот** -- то, что делает ``heightmap``, и ``pointcloud`` по "
+"умолчанию -- это тело под высотами: одна кубическая B-сплайновая грань "
+"над прямоугольником, который покрывает сетка, четыре плоские стороны и "
+"плоское основание при z = 0. Полюса поверхности стоят на регулярной сетке"
+" (в абсциссах Гревиля её узлов), так что это настоящее поле высот z(x, "
+"y), и полюсов у него столько, сколько в сетке ячеек, до ``maxPoles`` "
+"(256) вдоль стороны, а более мелкая сетка усредняется до этого. Оно "
+"сглаживает: ступенька в данных превращается в склон шириной в шаг "
+"полюсов. Отсутствующая высота -- значение «нет данных», прозрачный "
+"пиксель, ячейка, в которую не попала ни одна точка, -- берётся у "
+"ближайшей имеющейся. Деталь центрируется на начале координат, её низшая "
+"высота -- ``base`` мм над z = 0 (по умолчанию две ячейки), а каждая "
+"высота -- ``exaggeration`` раз то, что она есть над низшей."
 
 #: ../../source/config_parts.rst:771
 msgid "A ``heightmap`` reads:"
-msgstr ""
+msgstr "``heightmap`` читает:"
 
 #: ../../source/config_parts.rst:773
 msgid ""
@@ -1104,6 +1336,9 @@ msgid ""
 "as, at its own cell size, its heights in ``unit`` (``m`` by default; "
 "``cm``, ``mm``, ``in``, ``ft``, ``us-ft``);"
 msgstr ""
+"сетку ESRI ASCII (``.asc``), в виде которой ГИС-инструменты экспортируют "
+"цифровую модель рельефа, с её собственным размером ячейки, высоты в "
+"``unit`` (по умолчанию ``m``; ``cm``, ``mm``, ``in``, ``ft``, ``us-ft``);"
 
 #: ../../source/config_parts.rst:775
 msgid ""
@@ -1114,10 +1349,16 @@ msgid ""
 "``unit``, as a GeoTIFF's are; ``terrarium`` and ``terrain-rgb`` are the "
 "AWS Terrain Tiles' and Mapbox's RGB encodings, in metres;"
 msgstr ""
+"изображение (``.png``, ``.tif`` и всё остальное, что читает Pillow), по "
+"его ``encoding``: ``gray`` (по умолчанию) -- один канал, целые уровни от "
+"нуля до ``relief`` мм на самом ярком, который хранит формат, как игровой "
+"движок читает 16-битную карту высот, либо высоты с плавающей точкой в "
+"``unit``, как у GeoTIFF; ``terrarium`` и ``terrain-rgb`` -- RGB-кодировки"
+" AWS Terrain Tiles и Mapbox, в метрах;"
 
 #: ../../source/config_parts.rst:779
 msgid "a two-dimensional NumPy array (``.npy``) of heights in ``unit``."
-msgstr ""
+msgstr "двумерный массив NumPy (``.npy``) высот в ``unit``."
 
 #: ../../source/config_parts.rst:781
 msgid ""
@@ -1127,6 +1368,11 @@ msgid ""
 "and a metre otherwise. Georeferencing is not read: the part is in its own"
 " frame."
 msgstr ""
+"Первая строка растра -- его северный край, как рисуется изображение, "
+"поэтому деталь смотрит сверху, как и файл. Пиксель -- это ``cell`` мм "
+"(одно число или два: по X и по Y), собственный размер сетки, где он "
+"указан, и иначе метр. Георезференция не читается: деталь находится в "
+"собственной системе координат."
 
 #: ../../source/config_parts.rst:785
 msgid ""
@@ -1145,6 +1391,21 @@ msgid ""
 "a degree a side. Heights are in ``unit`` (``m``); ``base``, "
 "``exaggeration`` and ``maxPoles`` are a ``heightmap``'s."
 msgstr ""
+"``dem`` -- это цифровая модель рельефа в том виде, как её публикуют "
+"съёмки, в любом растровом формате, который читает GDAL, -- GeoTIFF "
+"(``.tif``), тайл SRTM (``.hgt``, названный по его юго-западному углу, "
+"``N38W078.hgt``), DTED (``.dt0``, ``.dt1``, ``.dt2``), ERDAS Imagine "
+"(``.img``), ESRI BIL (``.bil``), -- читаемый с помощью `rasterio "
+"<https://rasterio.readthedocs.io>`_. Это тело ``heightmap`` с тем, что "
+"файл знает о себе: ячейка по его георезференции, в единицах проекционной "
+"системы координат (включая футы) или, в географической, в её градусах, "
+"переведённых в метры на средней широте растра; его дыры -- по значению "
+"«нет данных»; какой край северный. ``band`` -- читаемый канал (1), а "
+"``bounds`` -- ``west south east north``, в собственной системе координат "
+"растра -- берёт ту его часть, которая нужна сцене, поскольку тайл обычно "
+"гораздо больше: целый тайл SRTM -- градус в стороне. Высоты в ``unit`` "
+"(``m``); ``base``, ``exaggeration`` и ``maxPoles`` -- как у "
+"``heightmap``."
 
 #: ../../source/config_parts.rst:795
 msgid ""
@@ -1164,6 +1425,21 @@ msgid ""
 "``classes: 2`` keeps the ground, ``6`` the buildings, ``\"3,4,5\"`` the "
 "vegetation. What it makes is its ``as``:"
 msgstr ""
+"``pointcloud`` читает LAS и LAZ (``.las``, ``.laz``, с `laspy "
+"<https://laspy.readthedocs.io>`_ и lazrs, которые тип устанавливает в "
+"свою песочницу), PLY (``.ply``, ASCII или двоичный; грани сетки не "
+"читаются) и текст (``.xyz``, ``.txt``, ``.csv``, ``.pts``: точка в "
+"строке, x y z, затем r g b). ``e57`` -- это скан наземного или мобильного"
+" лазерного сканера (ASTM E57, ``.e57``), читаемый с помощью `pye57 "
+"<https://github.com/davidcaron/pye57>`_: каждый скан в файле, каждый "
+"перенесённый своей позой в систему координат файла, в его цветах, где они"
+" есть; он принимает всё, что принимает ``pointcloud``, и является "
+"отдельным типом лишь потому, что pye57 не публикует колеса для Linux на "
+"ARM и для macOS на Intel, где все остальные облака точек по-прежнему "
+"читаются. Координаты в ``unit`` (``m``), читается не более ``maxPoints`` "
+"(20 000 000) точек, равномерно по файлу, а лидар фильтруется по классам "
+"его точек: ``classes: 2`` оставляет землю, ``6`` -- здания, ``\"3,4,5\"``"
+" -- растительность. Что он делает, определяет его ``as``:"
 
 #: ../../source/config_parts.rst:805
 msgid ""
@@ -1174,6 +1450,12 @@ msgid ""
 "part is that height field. What an airborne scan or a photogrammetry "
 "survey is made into."
 msgstr ""
+"``heightfield`` (по умолчанию): точки раскладываются на плане по ячейкам "
+"шириной ``cell`` мм (по умолчанию примерно четыре точки на ячейку), "
+"каждая ячейка имеет высоту ``statistic`` своих точек -- ``max`` (по "
+"умолчанию: крыши и кроны), ``min`` (земля под ними) или ``mean``, -- и "
+"деталь есть это поле высот. Во что превращается аэросъёмка или "
+"фотограмметрическая съёмка."
 
 #: ../../source/config_parts.rst:809
 msgid ""
@@ -1183,6 +1465,11 @@ msgid ""
 "cell thick. Where the points have colours, each cell is in its points' "
 "mean colour, to 64 shades."
 msgstr ""
+"``voxels``: ячейки со стороной ``cell`` мм (по умолчанию 128-я часть "
+"самой длинной стороны облака), содержащие не менее ``minPoints`` точек, "
+"как воксели (ниже). Точки скана лежат на поверхностях, так что это "
+"просканированная оболочка толщиной в ячейку. Где у точек есть цвета, "
+"каждая ячейка имеет средний цвет своих точек, с точностью до 64 оттенков."
 
 #: ../../source/config_parts.rst:813
 msgid ""
@@ -1194,6 +1481,14 @@ msgid ""
 "its classes. A voxel grid of more than 2\\ :sup:`27` cells is refused, "
 "before it is allocated: make the ``cell`` coarser."
 msgstr ""
+"``origin: file`` сохраняет точки там, где они в файле, вместо "
+"центрирования облака на начале координат: самая низкая точка поля высот "
+"-- на измеренной высоте, а его основание -- на ``base`` мм под ней. "
+"``maxPoints`` применяется по мере чтения файла, поэтому съёмка, "
+"превышающая память, никогда не оказывается в ней целиком, а ``classes`` "
+"оставляет те из прочитанных точек, что принадлежат его классам. "
+"Воксельная сетка из более чем 2\\ :sup:`27` ячеек отклоняется до "
+"выделения памяти: сделайте ``cell`` крупнее."
 
 #: ../../source/config_parts.rst:819
 msgid ""
@@ -1207,6 +1502,17 @@ msgid ""
 "solids, as a valid B-rep has to be. ``maxBoxes`` (50 000) refuses a grid "
 "too fine to fuse in reasonable time. A ``voxels`` part reads:"
 msgstr ""
+"**Воксели** -- то, что делает ``voxels``, и ``pointcloud`` с ``as: "
+"voxels`` -- точны: каждая заполненная ячейка -- это параллелепипед, "
+"параллелепипеды одного цвета или метки жадно объединяются в как можно "
+"меньшее число более крупных, которое позволяет сетка, и сплавляются в "
+"тела, которые они образуют, а деталь есть эти тела, по одному или более "
+"на цвет. Два соприкасающихся цвета остаются двумя телами, грань к грани, "
+"так что каждый сохраняет свой внешний вид, а печать несколькими "
+"материалами имеет тело на материал; ячейки одного цвета, касающиеся лишь "
+"по ребру, -- два тела, как и положено допустимому B-rep. ``maxBoxes`` (50"
+" 000) отклоняет сетку, слишком мелкую для сплавления за разумное время. "
+"``voxels`` читает:"
 
 #: ../../source/config_parts.rst:826
 #, python-brace-format
@@ -1218,12 +1524,20 @@ msgid ""
 "claims an index (``ids: {vox: \"17\"}``) and the voxels of that index are"
 " made of it (see :doc:`config_cmf`);"
 msgstr ""
+"модель MagicaVoxel (``.vox``): каждую модель, которую размещает её сцена,"
+" там, где она размещает, и повёрнутую так, как она говорит, каждый "
+"воксель в цвете своей палитры. Каждый цвет указывается в соглашении "
+"``vox`` по индексу палитры, от ``\"1\"`` до ``\"255\"``, так что цвет, "
+"материал или покрытие пакета заявляет индекс (``ids: {vox: \"17\"}``), и "
+"воксели этого индекса сделаны из него (см. :doc:`config_cmf`);"
 
 #: ../../source/config_parts.rst:830
 msgid ""
 "a binvox grid (``.binvox``), as mesh voxelizers write one, at its own "
 "scale unless ``size`` says otherwise;"
 msgstr ""
+"сетку binvox (``.binvox``), как их пишут воксельные преобразователи "
+"сеток, в её собственном масштабе, если ``size`` не говорит иного;"
 
 #: ../../source/config_parts.rst:831
 msgid ""
@@ -1233,6 +1547,11 @@ msgid ""
 "filled at ``threshold`` (0.5) and above, a CT scan's or a simulation's "
 "density field;"
 msgstr ""
+"трёхмерный массив NumPy (``.npy``): булевы -- заполнены там, где истина; "
+"целые -- по телу на каждое значение, отличное от нуля, метки сегментации,"
+" если только ``threshold`` не говорит, что это плотности; с плавающей "
+"точкой -- заполнены при ``threshold`` (0.5) и выше, поле плотности "
+"КТ-скана или симуляции;"
 
 #: ../../source/config_parts.rst:834
 msgid ""
@@ -1244,6 +1563,14 @@ msgid ""
 "states, and in millimetres for NRRD, which states none. The array's axes "
 "are the grid's; the volume's orientation in the scanner is not applied."
 msgstr ""
+"том в виде, в каком его записывают исследовательские и медицинские "
+"средства визуализации, читаемый как массив: NRRD (``.nrrd``, ``.nhdr``, "
+"как его пишут 3D Slicer и ITK, с `pynrrd "
+"<https://github.com/mhe/pynrrd>`_) и NIfTI (``.nii``, ``.nii.gz``, с "
+"`nibabel <https://nipy.org/nibabel/>`_), каждый воксель размером, который"
+" указывает его заголовок вдоль каждой оси, -- в единице, указанной в "
+"заголовке NIfTI, и в миллиметрах для NRRD, который её не указывает. Оси "
+"массива -- это оси сетки; ориентация тома в сканере не применяется."
 
 #: ../../source/config_parts.rst:840
 msgid ""
@@ -1255,10 +1582,17 @@ msgid ""
 "with the data file it names, and the part is built again when either "
 "changes."
 msgstr ""
+"Воксель -- это ``size`` мм (одно число или три, по осям файла), 1 мм, "
+"если файл не говорит иного. Сетка обрезается до заполненных ячеек, её "
+"середина кладётся на начало координат, а низ -- на z = 0 (``origin: "
+"file`` сохраняет её там, где она в файле), а ``up: y`` поворачивает "
+"модель с осью Y вверх на Z, вместе с гранями её вокселей. Отсоединённый "
+"заголовок NRRD (``.nhdr``) читается вместе с файлом данных, который он "
+"называет, а деталь строится заново, когда меняется любой из них."
 
 #: ../../source/config_parts.rst:848
 msgid "glTF and compressed web assets"
-msgstr ""
+msgstr "glTF и сжатые веб-ресурсы"
 
 #: ../../source/config_parts.rst:850
 msgid ""
@@ -1269,6 +1603,12 @@ msgid ""
 "package has (and, for a file ``fileFrom`` fetches, whichever its URL ends"
 " in):"
 msgstr ""
+"Деталь ``gltf`` -- это всё, что рисует файл `glTF 2.0 "
+"<https://www.khronos.org/gltf/>`_: ``.gltf`` с буферами, которые он "
+"называет рядом с ним, или один двоичный ``.glb``. Без ``path`` деталь -- "
+"это ``<name>.gltf`` или ``<name>.glb``, где именно такой файл есть в "
+"пакете (а для файла, который получает ``fileFrom``, -- тот, которым "
+"оканчивается его URL):"
 
 #: ../../source/config_parts.rst:869
 msgid ""
@@ -1278,12 +1618,20 @@ msgid ""
 "export -t gltf`` writes reads back where it was. A node's scale, a non-"
 "uniform one included, is made into the mesh it scales."
 msgstr ""
+"**Где она.** Сцена, которую показывает файл, читается узел за узлом, "
+"каждая сетка размещается преобразованиями узлов над ней, а метры и +Y "
+"вверх у glTF пересчитываются в миллиметры и +Z вверх у PartCAD, так что "
+"то, что записывает ``pc export -t gltf``, читается обратно там, где было."
+" Масштаб узла, в том числе неравномерный, вносится в сетку, которую он "
+"масштабирует."
 
 #: ../../source/config_parts.rst:875
 msgid ""
 "**What it is made of.** A mesh file states only triangles, and a part is "
 "a body, so the triangles are made into bodies:"
 msgstr ""
+"**Из чего она сделана.** Файл сетки указывает только треугольники, а "
+"деталь -- это тело, поэтому из треугольников делаются тела:"
 
 #: ../../source/config_parts.rst:878
 msgid ""
@@ -1291,18 +1639,25 @@ msgid ""
 "vertex per corner of each face -- as a mesh with hard edges always is -- "
 "is joined up again;"
 msgstr ""
+"вершины, находящиеся в одном и том же месте, становятся одной, так что "
+"сетка, нарисованная с вершиной на каждый угол каждой грани, как всегда "
+"рисуется сетка с жёсткими рёбрами, соединяется заново;"
 
 #: ../../source/config_parts.rst:881
 msgid ""
 "a triangle with no area (two corners at one place, or all three on one "
 "line) is dropped, and counted;"
 msgstr ""
+"треугольник без площади (два угла в одном месте или все три на одной "
+"прямой) отбрасывается и подсчитывается;"
 
 #: ../../source/config_parts.rst:883
 msgid ""
 "triangles that share an edge are one piece, so a file that draws three "
 "boxes in one mesh is three solids;"
 msgstr ""
+"треугольники, имеющие общее ребро, -- одна часть, так что файл, рисующий "
+"три параллелепипеда в одной сетке, даёт три тела;"
 
 #: ../../source/config_parts.rst:885
 msgid ""
@@ -1311,6 +1666,10 @@ msgid ""
 "shell), which the part keeps with a warning, as it does any part that is "
 "not a solid."
 msgstr ""
+"часть, у каждого ребра которой по обе стороны есть треугольник, -- это "
+"тело, а его треугольники повёрнуты лицом наружу от него; любая другая "
+"часть -- поверхность (оболочка), которую деталь сохраняет с "
+"предупреждением, как любую деталь, не являющуюся телом."
 
 #: ../../source/config_parts.rst:889
 msgid ""
@@ -1322,6 +1681,13 @@ msgid ""
 " not merged. A mesh the scene draws many times is built once and placed "
 "many times."
 msgstr ""
+"Тело, которое файл рисует несколькими сетками -- сетка на цвет, как "
+"рисуют его собственный экспорт PartCAD и писатель OpenCASCADE, -- снова "
+"становится одним телом: части, не замыкающиеся сами по себе, собираются "
+"вместе до превращения в тела, а два замкнутых тела, лишь касающихся друг "
+"друга, остаются двумя. Каждый треугольник -- плоская грань B-rep, а "
+"компланарные грани не объединяются. Сетка, которую сцена рисует много "
+"раз, строится один раз и размещается много раз."
 
 #: ../../source/config_parts.rst:896
 #, python-brace-format
@@ -1334,6 +1700,14 @@ msgid ""
 "references it keeps, so a part exported to glTF and read back is in the "
 "colours, material and finish it had. See :ref:`cmf-sources`."
 msgstr ""
+"**Цвета.** Каждая грань имеет цвет материала своего треугольника, "
+"указанный в CMF детали в собственных терминах glTF -- имя материала, его "
+"базовый цвет, шероховатость и металличность, -- для преобразования "
+"соглашением ``gltf``, и пакет заявляет материал по его имени через ``ids:"
+" {gltf: <name>}``. Материал, записанный собственным экспортом PartCAD, "
+"читается как ссылки, которые он хранит, так что деталь, экспортированная "
+"в glTF и прочитанная обратно, имеет те же цвета, материал и покрытие, что"
+" имела. См. :ref:`cmf-sources`."
 
 #: ../../source/config_parts.rst:904
 msgid ""
@@ -1343,28 +1717,35 @@ msgid ""
 "with one of these extensions, and a file made that way is read like any "
 "other:"
 msgstr ""
+"**Сжатые веб-ресурсы.** glTF, сделанный для доставки по вебу, обычно "
+"уменьшают инструменты, которые его готовят, -- ``gltfpack``, ``gltf-"
+"transform``, экспортёры Blender и three.js, магазины 3D-ресурсов, -- "
+"одним из этих расширений, и файл, сделанный так, читается как любой "
+"другой:"
 
 #: ../../source/config_parts.rst:913
 msgid "Extension"
-msgstr ""
+msgstr "Расширение"
 
 #: ../../source/config_parts.rst:914
 msgid "What it does to the file"
-msgstr ""
+msgstr "Что оно делает с файлом"
 
 #: ../../source/config_parts.rst:915
 msgid "How PartCAD reads it"
-msgstr ""
+msgstr "Как его читает PartCAD"
 
 #: ../../source/config_parts.rst:916
 msgid "``KHR_draco_mesh_compression``"
-msgstr ""
+msgstr "``KHR_draco_mesh_compression``"
 
 #: ../../source/config_parts.rst:917
 msgid ""
 "Compresses each primitive with Google's `Draco "
 "<https://google.github.io/draco/>`_"
 msgstr ""
+"Сжимает каждый примитив с помощью `Draco "
+"<https://google.github.io/draco/>`_ от Google"
 
 #: ../../source/config_parts.rst:918
 msgid ""
@@ -1372,10 +1753,14 @@ msgid ""
 "bindings to Draco's own decoder, which the sandbox installs the first "
 "time a Draco-compressed file is read, and never for any other"
 msgstr ""
+"Декодируется `DracoPy <https://github.com/seung-lab/DracoPy>`_, "
+"привязками Python к собственному декодеру Draco, которые песочница "
+"устанавливает при первом чтении файла, сжатого Draco, и никогда -- для "
+"любого другого"
 
 #: ../../source/config_parts.rst:921
 msgid "``EXT_meshopt_compression``, ``KHR_meshopt_compression``"
-msgstr ""
+msgstr "``EXT_meshopt_compression``, ``KHR_meshopt_compression``"
 
 #: ../../source/config_parts.rst:922
 msgid ""
@@ -1384,38 +1769,48 @@ msgid ""
 "the codec), triangle lists, index sequences, and the octahedral, "
 "quaternion, exponential and colour filters"
 msgstr ""
+"Сжимает представления буферов кодеками `meshoptimizer "
+"<https://meshoptimizer.org/>`_: данные вершин (обе версии кодека), списки"
+" треугольников, последовательности индексов и октаэдрические, "
+"кватернионные, экспоненциальные и цветовые фильтры"
 
 #: ../../source/config_parts.rst:925
 msgid ""
 "Decoded by PartCAD itself, which is checked against meshoptimizer's own "
 "encoder and decoder"
 msgstr ""
+"Декодируется самим PartCAD, который сверяется с собственными кодировщиком"
+" и декодером meshoptimizer"
 
 #: ../../source/config_parts.rst:927
 msgid "``KHR_mesh_quantization``"
-msgstr ""
+msgstr "``KHR_mesh_quantization``"
 
 #: ../../source/config_parts.rst:928
 msgid ""
 "Stores positions as 8- or 16-bit integers, with the node's scale undoing "
 "it"
 msgstr ""
+"Хранит позиции как 8- или 16-битные целые, а масштаб узла их "
+"восстанавливает"
 
 #: ../../source/config_parts.rst:929
 msgid "Read as the numbers they stand for"
-msgstr ""
+msgstr "Читается как числа, которые они обозначают"
 
 #: ../../source/config_parts.rst:930
 msgid "``EXT_mesh_gpu_instancing``"
-msgstr ""
+msgstr "``EXT_mesh_gpu_instancing``"
 
 #: ../../source/config_parts.rst:931
 msgid "Draws a node's mesh many times, a translation, rotation and scale per copy"
 msgstr ""
+"Рисует сетку узла много раз, с переносом, поворотом и масштабом на каждую"
+" копию"
 
 #: ../../source/config_parts.rst:932
 msgid "Each copy is a body where its row puts it"
-msgstr ""
+msgstr "Каждая копия -- тело там, куда её ставит её строка"
 
 #: ../../source/config_parts.rst:934
 msgid ""
@@ -1427,6 +1822,13 @@ msgid ""
 " textures (``KHR_texture_transform``, ``KHR_texture_basisu``, "
 "``EXT_texture_webp``, ``EXT_texture_avif``) and lights."
 msgstr ""
+"Draco и квантование -- с потерями: читается то, что хранит файл, то есть "
+"модель, округлённая до точности, с которой её сжали. Файл, который "
+"*требует* (``extensionsRequired``) любое другое расширение, отклоняется, "
+"а ошибка называет его, -- если только расширение не меняет лишь внешний "
+"вид файла, которого форма не несёт: его материалы (``KHR_materials_*``), "
+"текстуры (``KHR_texture_transform``, ``KHR_texture_basisu``, "
+"``EXT_texture_webp``, ``EXT_texture_avif``) и источники света."
 
 #: ../../source/config_parts.rst:941
 msgid ""
@@ -1436,6 +1838,12 @@ msgid ""
 "skeleton would put it in. Each of these is reported once, as a warning, "
 "when the file has it."
 msgstr ""
+"**Что не читается.** Точки и линии, анимации, цели морфинга, узлы, "
+"которые скрывает ``KHR_node_visibility``, камеры и источники света, "
+"текстуры и цвета вершин. Сетка со скелетной привязкой читается как "
+"привязана, а не в какой-либо позе, в которую её поставил бы скелет. О "
+"каждом из них сообщается один раз, как предупреждение, когда оно есть в "
+"файле."
 
 #: ../../source/config_parts.rst:946
 msgid ""
@@ -1446,6 +1854,12 @@ msgid ""
 "make it. A scanned or sculpted model is best simplified before it is made"
 " a part."
 msgstr ""
+"**Размер.** Грань на каждый треугольник делает из плотной сетки большой "
+"B-rep: десятки тысяч треугольников строятся за секунду-две, несколько "
+"сотен тысяч -- за десятки секунд, а всё, что затем делается с гранями -- "
+"булева операция, сечение, экспорт в STEP, -- так же медленно, как "
+"позволяет такое число граней. Отсканированную или вылепленную модель "
+"лучше упростить, прежде чем делать из неё деталь."
 
 #: ../../source/config_parts.rst:952
 msgid ""
@@ -1456,6 +1870,12 @@ msgid ""
 " or one that climbs out with ``..`` -- is not read, and the part fails "
 "saying so. A ``.glb`` is imported as a ``.glb``."
 msgstr ""
+"Буферы и изображения ``.gltf`` входят в его ключ кэша, а ``pc import "
+"part`` копирует их вместе с ним, отказывая, если это заменило бы другой "
+"файл с тем же именем, уже лежащий в пакете. Буфер, который ``.gltf`` "
+"называет за пределами собственного каталога, -- абсолютный путь или "
+"поднимающийся наружу через ``..``, -- не читается, и деталь не строится, "
+"сообщая об этом. ``.glb`` импортируется как ``.glb``."
 
 #: ../../source/config_parts.rst:958
 msgid ""
@@ -1463,6 +1883,9 @@ msgid ""
 "which keeps its meshes apart, a part each, placed as its nodes place "
 "them."
 msgstr ""
+"Файл glTF можно также объявить как :ref:`сборку <assembly-gltf>`, которая"
+" сохраняет его сетки раздельными, по детали на каждую, размещёнными так, "
+"как их размещают его узлы."
 
 #: ../../source/config_parts.rst:964
 msgid "Extrude"
@@ -1486,7 +1909,7 @@ msgstr ""
 
 #: ../../source/config_parts.rst:1019
 msgid "Wall"
-msgstr ""
+msgstr "Стена"
 
 #: ../../source/config_parts.rst:1021
 msgid ""
@@ -1497,6 +1920,12 @@ msgid ""
 "cut out of it by a sketch -- and what that is depends on its "
 "``thickness``:"
 msgstr ""
+"Стена -- это то, чем выкладывается комната, когда пространство "
+"планируется, а не изготавливается: план этажа, квартира на продажу, "
+"помещение, в котором встанет станок. Это её **фасад** -- прямоугольник "
+"заданной длины и высоты, прямой или изогнутый по дуге, с дверями и "
+"окнами, вырезанными из него эскизом, -- а чем он является, зависит от её "
+"``thickness``:"
 
 #: ../../source/config_parts.rst:1027
 msgid ""
@@ -1506,6 +1935,11 @@ msgid ""
 "outside is taken through the walls nearest the camera, and shows the far "
 "walls from the inside. It is geometry for a picture."
 msgstr ""
+"**Без толщины** (по умолчанию) она -- **поверхность**, а не тело, лист из"
+" граней, и она **односторонняя**: рисуется со стороны, куда обращена, а с"
+" другой её нет вовсе. Поэтому картина комнаты, снятая снаружи, снимается "
+"сквозь ближайшие к камере стены и показывает дальние стены изнутри. Это "
+"геометрия для картинки."
 
 #: ../../source/config_parts.rst:1032
 msgid ""
@@ -1515,6 +1949,10 @@ msgid ""
 "wall: ``pc qual test`` measures it like any part, a simulation collides "
 "with it and an export writes it."
 msgstr ""
+"С **толщиной** она -- **тело**: фасад, выдавленный прямо назад на толщину"
+" со стороны, с которой он виден, -- призма для прямой стены и вдоль "
+"радиуса для стены-дуги. Физическая стена: ``pc qual test`` измеряет её, "
+"как любую деталь, симуляция с ней сталкивается, а экспорт её записывает."
 
 #: ../../source/config_parts.rst:1038
 msgid ""
@@ -1527,6 +1965,15 @@ msgid ""
 "side: what the walls standing in a room are -- around a closet or a shaft"
 " in its plan, and between its parts (see :ref:`scenes-walls`)."
 msgstr ""
+"``//builtin/building:wall`` -- это стена-тело, которая рисуется как её "
+"поверхность: её :ref:`visual <part-visual>` -- односторонняя ``wall-"
+"surface`` рядом с ней, которая :ref:`приватна <private-objects>` для "
+"этого пакета. Комната, выложенная ею, имеет стены и всё равно видна "
+"снаружи в 3D-виде и на каждой картинке. ``//builtin/building:interior-"
+"wall`` -- та же стена-тело без визуального представления, рисуемая как "
+"тело, которым она является, со всех сторон: то, чем являются стены, "
+"стоящие в комнате, -- вокруг шкафа или шахты на её плане и между её "
+"частями (см. :ref:`scenes-walls`)."
 
 #: ../../source/config_parts.rst:1061
 msgid ""
@@ -1544,6 +1991,19 @@ msgid ""
 "the size it was drawn. An arc wall bending away from its front has to be "
 "thinner than its radius."
 msgstr ""
+"Основание стены начинается в начале координат и идёт вдоль +X, а сама "
+"стена поднимается вдоль +Z. Её **лицо** обращено к -Y, так, как на неё "
+"смотрит ``pc render --view front``, так что стена, увиденная спереди, -- "
+"это её проёмы такими, какими их нарисовали, дверь слева, там, где её "
+"нарисовали слева. Пройдите вдоль неё от начала, и сторона, с которой она "
+"видна, -- та, что у вас справа. Стена-дуга изгибается к своему лицу при "
+"положительном ``radius`` -- внутренняя сторона круглой комнаты -- и от "
+"него при отрицательном, снаружи колонны, которую комната обходит; в любом"
+" случае её ``length`` измеряется вдоль дуги, и она делает не более одного"
+" оборота. Её ``thickness`` отходит назад от лица, к +Y: снаружи комнаты, "
+"обходимой по часовой стрелке, так что лицо находится там, где его провёл "
+"план, а комната имеет нарисованный размер. Стена-дуга, изгибающаяся от "
+"своего лица, должна быть тоньше своего радиуса."
 
 #: ../../source/config_parts.rst:1074
 msgid ""
@@ -1554,6 +2014,12 @@ msgid ""
 "them at every right-angle corner of a room. A wall with no thickness, "
 "which is a face and nothing else, and an arc wall refuse them."
 msgstr ""
+"``extendStart`` и ``extendEnd`` сдвигают концы тела прямой стены вдоль её"
+" основания -- дальше любого конца на столько-то миллиметров или короче "
+"для отрицательного числа -- и оставляют её лицо на месте. Так две стены "
+"сходятся в углу: см. :ref:`scenes-walls`, которые задают их в каждом "
+"прямом углу комнаты. Стена без толщины, являющаяся лишь гранью, и "
+"стена-дуга их отклоняют."
 
 #: ../../source/config_parts.rst:1081
 msgid ""
@@ -1568,6 +2034,16 @@ msgid ""
 "in the drawing or in the wall, and either is worth hearing about. So is "
 "an opening off the XY plane, and one that does not close."
 msgstr ""
+"Проёмы -- это эскиз, нарисованный так, будто стена развёрнута плоско "
+"перед вами: X вдоль её основания от 0 до ``length``, Y вверх от 0 до "
+"``height``, в плоскости XY. Каждая грань эскиза, или каждый замкнутый "
+"контур, вырезается из стены; у стены-дуги X -- это расстояние вдоль дуги,"
+" так что дверь шириной 900 мм имеет ширину 900 мм при любом радиусе. "
+"Проём может касаться края стены -- дверь стоит на полу, -- а проём, "
+"выходящий **за** него, -- ошибка, говорящая, насколько, а не проём, молча"
+" обрезанный по размеру: слишком широко нарисованное окно -- ошибка в "
+"чертеже или в стене, и о любой стоит узнать. То же относится к проёму вне"
+" плоскости XY и к проёму, который не замыкается."
 
 #: ../../source/config_parts.rst:1091
 msgid ""
@@ -1578,12 +2054,20 @@ msgid ""
 "unless it is told otherwise) as parameters, so any package can use a wall"
 " without declaring one:"
 msgstr ""
+"Любое из пяти может быть выражением ``%...%`` над параметрами детали, "
+"именно так объявлена собственная стена PartCAD: "
+"``//builtin/building:wall`` принимает ``length``, ``height``, ``radius``,"
+" ``openings`` и ``thickness`` (114,3 мм -- 4,5 дюйма, стойка 2x4 между "
+"двумя полудюймовыми гипсокартонными листами, -- если не сказано иное) как"
+" параметры, так что любой пакет может использовать стену, не объявляя её:"
 
 #: ../../source/config_parts.rst:1108
 msgid ""
 "A room is the walls standing on the outline of a sketch, each looking in:"
 " see :ref:`scenes-walls`."
 msgstr ""
+"Комната -- это стены, стоящие на контуре эскиза, каждая смотрит внутрь: "
+"см. :ref:`scenes-walls`."
 
 #: ../../source/config_parts.rst:1111
 msgid ""
@@ -1594,18 +2078,29 @@ msgid ""
 "over it, and fails an assembly that is to be made with a wall in it: put "
 "walls in a scene."
 msgstr ""
+"Какой бы ни была её толщина, стена **никогда не технологична** и должна "
+"об этом говорить. Деталь ``type: wall``, которая не указывает "
+"``manufacturable: false`` -- сама или через свой пакет, -- отклоняется с "
+"сообщением о том, что добавить. Проверка технологичности ``pc qual test``"
+" её пропускает и бракует сборку, которую нужно изготовить со стеной в "
+"ней: помещайте стены в сцену."
 
 #: ../../source/config_parts.rst:1117
 msgid ""
 "A wall with no thickness is a surface on purpose, and that is decided by "
 "the type and its thickness and by nothing else the part could say:"
 msgstr ""
+"Стена без толщины -- поверхность намеренно, и это решают тип и толщина, и"
+" ничто другое, что могла бы сказать деталь:"
 
 #: ../../source/config_parts.rst:1120
 msgid ""
 "It is **not turned into a solid**, nor reported for not being one, as it "
 "is built (see \"A part is a body, not a skin\" in the contributor notes)."
 msgstr ""
+"Она **не превращается в тело** и о том, что она не тело, не сообщается "
+"при её построении (см. «A part is a body, not a skin» в заметках для "
+"участников)."
 
 #: ../../source/config_parts.rst:1122
 msgid ""
@@ -1614,6 +2109,10 @@ msgid ""
 "applicable, saying why. A straight wall is as flat as a sheet of paper, "
 "because that is what it is."
 msgstr ""
+"Проверки, спрашивающие, является ли деталь телом, -- ``shell``, "
+"``degenerate``, ``solidity`` и ``validity`` -- пропускают её как "
+"неприменимую, говоря почему. Прямая стена плоская, как лист бумаги, "
+"потому что это то, чем она является."
 
 #: ../../source/config_parts.rst:1125
 msgid ""
@@ -1625,6 +2124,13 @@ msgid ""
 "where it turns away -- so that from straight above every wall is seen "
 "edge-on and the drawing is the plan. An alias of a wall is one-sided too."
 msgstr ""
+"Она сообщает ``oneSided: true`` среди своих :ref:`свойств <properties>`, "
+"и именно это читает всё, что её рисует: 3D-вид в IDE отсекает обратные "
+"стороны её граней, картинка с заливкой или видео (``--style shaded``) "
+"делает то же кадр за кадром, а рисунок линиями опускает грани, которые "
+"камера увидела бы сзади, -- разрезая изогнутую стену там, где она "
+"отворачивается, -- так что строго сверху каждая стена видна с ребра, а "
+"рисунок является планом. Псевдоним стены тоже односторонний."
 
 #: ../../source/config_parts.rst:1133
 msgid ""
@@ -1632,6 +2138,9 @@ msgid ""
 "hold it to being one. What a picture draws of it is its ``visual:``, if "
 "it says one."
 msgstr ""
+"Стена с толщиной -- такое же тело, как любая другая деталь, и проверки "
+"требуют от неё этого. То, что рисует картинка, -- её ``visual:``, если он"
+" указан."
 
 #: ../../source/config_parts.rst:1136
 msgid ""
@@ -1644,6 +2153,14 @@ msgid ""
 "painted in need not be one anybody can buy, either; a colour that is only"
 " a picture says so:"
 msgstr ""
+"Стена раскрашивается, как любая деталь, параметром :ref:`CMF <cmf>` "
+"``color`` (и ей так же задаются ``material`` или ``finish``): тем, чем "
+"она окрашена. ``//builtin/building:wall`` -- тёплый серый, если не "
+"сказано иное, -- цвет только для отображения ``//builtin/building:wall``,"
+" который ничего не заявляет, поскольку стена никогда не изготавливается, "
+"-- так что ``wall;color=//my/apartment:sage`` -- шалфейная стена. Цвет, "
+"которым окрашена стена, также не обязан быть таким, который кто-либо "
+"может купить; цвет, являющийся лишь картинкой, говорит об этом:"
 
 #: ../../source/config_parts.rst:1151
 msgid ""
@@ -1651,6 +2168,10 @@ msgid ""
 ":ref:`cmf-textures`): the image is laid on its front, and the wall is "
 "still one-sided -- seen from behind, it is not there, image and all."
 msgstr ""
+"Стена, оклеенная обоями или выложенная плиткой, -- это стена цвета, "
+"нарисованного с изображением (см. :ref:`cmf-textures`): изображение "
+"наложено на её лицо, а стена по-прежнему односторонняя -- сзади её нет, "
+"вместе с изображением."
 
 #: ../../source/config_parts.rst:1162
 msgid "References"
@@ -1801,7 +2322,7 @@ msgstr ""
 
 #: ../../source/config_parts.rst:1257
 msgid "Compound"
-msgstr ""
+msgstr "Компаунд"
 
 #: ../../source/config_parts.rst:1259
 msgid ""
@@ -1814,6 +2335,14 @@ msgid ""
 "every item of the assembly placed in it as the assembly places it, in the"
 " colours and materials each states."
 msgstr ""
+"Сборка хранится как дерево того, что она размещает, -- узел на деталь, "
+"каждый со своим именем, размещением и тем, что он говорит о себе, -- и "
+"именно это читает каждое использование сборки: IDE показывает и скрывает "
+"её по одной ссылке, фильтр выбирает из неё, а STEP, glTF и URDF "
+"записываются из неё как структура изделия, граф сцены и робот. Деталь "
+"``compound`` -- это другой способ получить сборку: **одна деталь**, в "
+"которой каждый элемент сборки размещён так, как его размещает сборка, в "
+"цветах и материалах, которые каждый указывает."
 
 #: ../../source/config_parts.rst:1275
 msgid ""
@@ -1823,6 +2352,12 @@ msgid ""
 " so the compound is not closed into solids on the way out: a shell a STEP"
 " part was reported to be stays the shell it was."
 msgstr ""
+"Это такая же деталь, как любая другая: строится один раз в песочнице и "
+"кэшируется, ключуясь по собственному ключу сборки, так что правка "
+"чего-либо внутри сборки строит её заново. Каждый элемент в ней уже был "
+"построен как собственная деталь, поэтому компаунд на выходе не замыкается"
+" в тела: оболочка, которой, как сообщалось, была деталь STEP, остаётся "
+"оболочкой."
 
 #: ../../source/config_parts.rst:1281
 msgid ""
@@ -1835,6 +2370,14 @@ msgid ""
 "says ``compound: true`` in its ``export:`` or ``render:`` declaration, "
 "and an assembly is handed to it as its compound whatever the run asks."
 msgstr ""
+"Ту же деталь можно получить, не объявляя её: ``pc export --compound`` "
+"записывает сборку или сцену как её компаунд, ``pc import part "
+"--compound`` и ``pc import assembly --compound`` импортируют файл сборки "
+"как одну деталь, а ``pc adhoc convert part --compound`` преобразует его "
+"(см. :doc:`cli`). ``pc import part`` без этого отклоняет файл, содержащий"
+" сборку. Тип файла, чья реализация написана для одной формы, говорит "
+"``compound: true`` в своём объявлении ``export:`` или ``render:``, и "
+"сборка передаётся ему как её компаунд, что бы ни просил запуск."
 
 #: ../../source/config_parts.rst:1292
 msgid "Part types the package defines itself"
@@ -1970,6 +2513,12 @@ msgid ""
 "script lists them as it builds the part, absolute or relative to the "
 "directory of ``request[\"path\"]``:"
 msgstr ""
+"Формат, чьи файлы называют другие файлы -- сцена OpenUSD, собирающая слои"
+" и называющая текстуры, -- читается из большего числа файлов, чем тот "
+"один, который называет деталь, а они неизвестны, пока файл не прочитан. "
+"``partType``, чей скрипт говорит, какие он прочитал, объявляет "
+"``reportsDependencies: true``; скрипт перечисляет их по мере построения "
+"детали, абсолютными или относительными к каталогу ``request[\"path\"]``:"
 
 #: ../../source/config_parts.rst:1394
 msgid ""
@@ -1985,6 +2534,17 @@ msgid ""
 "all. A part's ``dependencies:`` is still read too, for the files a script"
 " does not report."
 msgstr ""
+"PartCAD хранит этот список рядом с деталью в кэше и с этого момента "
+"ключует деталь по содержимому каждого файла в нём, поэтому правка любого "
+"из них строит деталь заново, а это построение заново сообщает список. В "
+"конфигурации детали ничего перечислять не нужно. У первого построения нет"
+" списка, на который можно опереться, но это не потеря: ещё нечего "
+"прочитать из кэша. Файл, который скрипт искал и не нашёл, тоже входит в "
+"список: он ключуется как отсутствующий, так что его появление строит "
+"деталь заново. Скрипт, который не может сказать, что он прочитал, говорит"
+" ``output[\"dependencies\"] = None``, и тогда деталь не кэшируется вовсе."
+" ``dependencies:`` детали по-прежнему читается тоже, для файлов, о "
+"которых скрипт не сообщает."
 
 #: ../../source/config_parts.rst:1404
 msgid ""
@@ -2022,6 +2582,16 @@ msgid ""
 "pinned. :doc:`/plugins/part_types` says what the image needs and how the "
 "part's file and ``cache_dir`` reach it."
 msgstr ""
+"``partType`` может вместо этого сказать, что программа лежит в образе, "
+"через ``container:`` -- только образ либо ``image``, ``name`` и "
+"``command``, -- и тогда его скрипт запускается в этом образе как есть, "
+"без чего-либо, установленного в него, и без песочницы вокруг него: "
+"``dockerImage`` и ``pythonRequirements`` для него не читаются, а машина "
+"без среды выполнения контейнеров не может построить его детали. Образу "
+"нужны ``python3`` и OCP, а деталь ключуется по образу в том виде, как он "
+"объявлен, поэтому он должен быть закреплён. :doc:`/plugins/part_types` "
+"говорит, что нужно образу и как файл детали и ``cache_dir`` до него "
+"доходят."
 
 #: ../../source/config_parts.rst:1430
 msgid ""
@@ -2035,15 +2605,27 @@ msgid ""
 "true``, and then such a part fails to build instead, saying what is wrong"
 " with it. Nothing about the check changes; only what its answer means:"
 msgstr ""
+"Каждая деталь при построении проверяется по одному определению тела, чем "
+"бы она ни была сделана: в ней есть тело, нет граней, ничего не "
+"ограничивающих, нет открытого или недопустимого тела, нет тела без "
+"объёма. Деталь, которая этому не удовлетворяет, всё равно строится и о "
+"ней сообщается, потому что модель поверхностей -- законная вещь для "
+"импорта и рисования. ``partType``, чьи детали по определению являются "
+"телами, -- прежде всего преобразователь из нативного CAD-формата, где "
+"деталь, не удовлетворяющая этому, была неверно прочитана "
+"преобразователем, -- говорит об этом ``requireSolid: true``, и тогда "
+"такая деталь не строится, сообщая, что с ней не так. В самой проверке "
+"ничего не меняется; меняется только то, что значит её ответ:"
 
 #: ../../source/config_parts.rst:1447
 msgid ""
 "An ``import:`` reader declares the same key for the parts it registers "
 "(see :ref:`assemblies`)."
 msgstr ""
+"Читатель ``import:`` объявляет тот же ключ для деталей, которые он "
+"регистрирует (см. :ref:`assemblies`)."
 
 #: ../../source/config_parts.rst:1450
-#, fuzzy
 msgid ""
 "PartCAD ships ``partType`` s of its own in ``//builtin/import`` -- "
 "``iges`` and the CAD applications' files, ``fcstd`` to ``pvz`` (see :ref"
@@ -2056,14 +2638,14 @@ msgid ""
 " :ref:`.pcignore <pcignore>`)."
 msgstr ""
 "PartCAD поставляет собственные ``partType`` в ``//builtin/import`` -- "
-"``fcstd`` для документов FreeCAD, -- и деталь называет один из них просто"
-" по имени, ``type: fcstd``, как если бы он был встроенным. Плагин "
-"SolidCraft, `partcad-solidcraft <https://github.com/partcad/partcad-"
-"solidcraft>`_, -- это целый пакет таких типов: проекты SolidCraft, Rhino "
-"и IGES, с загрузкой инструмента командной строки SolidCraft по требованию"
-" или с работой в том образе, который он публикует, а его тесты держатся "
-"рядом с ним в папке, которую PartCAD игнорирует (см. :ref:`.pcignore "
-"<pcignore>`)."
+"``iges`` и файлы CAD-приложений, от ``fcstd`` до ``pvz`` (см. :ref:`cad-"
+"files`), -- и деталь называет один из них просто по имени, ``type: "
+"fcstd``, как если бы он был встроенным. Плагин SolidCraft, `partcad-"
+"solidcraft <https://github.com/partcad/partcad-solidcraft>`_, -- это "
+"целый пакет таких типов: проекты SolidCraft, Rhino и IGES, с загрузкой "
+"инструмента командной строки SolidCraft по требованию или запуском в "
+"опубликованном им образе, с тестами, лежащими рядом в папке, которую "
+"PartCAD игнорирует (см. :ref:`.pcignore <pcignore>`)."
 
 #: ../../source/config_parts.rst:1459
 msgid ""
@@ -2107,7 +2689,6 @@ msgstr ""
 "получившаяся деталь."
 
 #: ../../source/config_parts.rst:1479
-#, fuzzy
 msgid ""
 "Most parameters are the part's own invention. A script may call one "
 "whatever it likes, and nothing outside that script knows what it means, "
@@ -2117,14 +2698,13 @@ msgid ""
 "therefore only available on the types that can honour them. There are two"
 " groups."
 msgstr ""
-"Большинство параметров — собственное изобретение детали. Скрипт может "
+"Большинство параметров -- собственное изобретение детали. Скрипт может "
 "назвать параметр как угодно, и вне этого скрипта никто не знает, что он "
 "означает, поэтому PartCAD позволяет детали объявлять любое имя. Но есть "
 "немногие **параметры типа объекта**: их добавляет *тип* детали, а не "
 "объявляет кто-то на пустом месте, и у них есть смысл, на который "
 "реагирует сам PartCAD. Поэтому они доступны только на тех типах, которые "
-"могут их соблюсти. Сегодня их три — ``material``, ``color`` и "
-"``tolerance``."
+"могут их соблюсти. Есть две группы."
 
 #: ../../source/config_parts.rst:1486
 msgid ""
@@ -2135,9 +2715,14 @@ msgid ""
 "and per face, a script per sub-shape - and these complete it, or with "
 "``sourceCmf`` replace it."
 msgstr ""
+"**Параметры CMF** -- ``color``, ``material``, ``finish``, ``sourceCmf`` и"
+" ``cmfConvention`` -- принимаются каждым типом детали и каждым типом "
+"сборки (см. :ref:`cmf-parameters`). Из чего бы ни была построена деталь, "
+"её источник может указывать собственный CMF -- файл STEP для каждого тела"
+" и каждой грани, скрипт для каждой подформы, -- и эти параметры его "
+"дополняют или, с ``sourceCmf``, заменяют."
 
 #: ../../source/config_parts.rst:1492
-#, fuzzy
 msgid ""
 "``tolerance`` is accepted only by the types that build a single "
 "homogeneous body - one solid, made of one thing - because that is what "
@@ -2151,15 +2736,18 @@ msgid ""
 "field`. Every other part type rejects it too, but for a different reason:"
 " whether it should accept it has not been decided yet."
 msgstr ""
-"Какие типы их принимают, определяется тем, является ли деталь одним "
-"однородным телом — одним телом, сделанным из одного материала, — потому "
-"что именно это должно быть верно, чтобы один ``material:``, один "
-"``color:`` или один ``tolerance:`` были верны для всей детали. Сетка — "
-"это одно тело: файл STL — это поверхность, внутри которой нечему "
-"различаться, и материал у неё вообще появляется только тогда, когда "
-"кто-то о нём скажет. Таким же является тело, построенное скриптом, и "
-"таким же — выдавленное из единственного эскиза. ``stl``, ``cadquery``, "
-"``build123d``, ``sdf``, ``scad`` и ``extrude`` принимают все три."
+"``tolerance`` принимается только типами, которые строят одно однородное "
+"тело -- одно твёрдое тело, сделанное из одного материала, -- потому что "
+"именно это должно быть верно, чтобы один допуск был верен для всей "
+"детали. Сетка -- это одно тело: файл STL -- это поверхность, внутри "
+"которой нечему меняться. Таково же тело, построенное скриптом, и тело, "
+"выдавленное из одного эскиза. ``stl``, ``cadquery``, ``build123d``, "
+"``sdf``, ``scad`` и ``extrude`` его принимают. Файл STEP -- не одно тело,"
+" и ``step`` его отвергает, как и ``kicad``, который является файлом STEP "
+"за посадочным местом; как точно такую деталь нужно изготовить, имеет "
+"собственный ответ, ниже: см. :ref:`tolerance-field`. Любой другой тип "
+"детали его тоже отвергает, но по иной причине: вопрос о том, должен ли он"
+" его принимать, ещё не решён."
 
 #: ../../source/config_parts.rst:1503
 msgid ""
@@ -2184,7 +2772,6 @@ msgstr ""
 "выглядит одно из его значений, независимо от типа детали."
 
 #: ../../source/config_parts.rst:1513
-#, fuzzy
 msgid ""
 "``tolerance`` is the one of them that has a default, ``0.0``: it reads "
 "back as that on any type that accepts it, whether or not a part declares "
@@ -2195,18 +2782,17 @@ msgid ""
 "nobody set. A tolerance somebody did declare keys the cache like any "
 "other input, because it is one."
 msgstr ""
-"``tolerance`` — единственный из трёх, у которого есть значение по "
-"умолчанию, ``0.0``: именно оно считывается на любом типе, который его "
-"принимает, объявила ли деталь своё значение или нет. Значение по "
-"умолчанию применяется при чтении и никогда не записывается в раздел "
-"``parameters:`` детали, потому что этот раздел входит в состав ключа кэша"
-" форм: запись значения по умолчанию сдвинула бы ключ кэша каждой детали, "
-"которая никогда не упоминала допуск, ради значения, которого никто не "
-"задавал. Допуск, который кто-то действительно объявил, участвует в ключе "
-"кэша, как и любой другой вход, — потому что он и есть вход."
+"``tolerance`` -- единственный из них, у которого есть значение по "
+"умолчанию, ``0.0``: оно считывается на любом типе, который его принимает,"
+" объявила ли деталь своё значение или нет. Значение по умолчанию "
+"применяется при чтении и никогда не записывается в раздел ``parameters:``"
+" детали, потому что этот раздел входит в то, по чему ключуется кэш формы:"
+" запись значения по умолчанию сдвинула бы ключ кэша каждой детали, не "
+"упоминавшей допуск, ради значения, которое никто не задавал. Допуск, "
+"который кто-то объявил, ключует кэш, как любой другой вход, потому что он"
+" им и является."
 
 #: ../../source/config_parts.rst:1521
-#, fuzzy
 msgid ""
 "A tolerance of ``0.0`` means nobody said. It reads as a demand for "
 "perfect precision, which is not something a manufacturer can be asked "
@@ -2217,10 +2803,10 @@ msgid ""
 msgstr ""
 "Допуск ``0.0`` означает, что никто ничего не сказал. Он читается как "
 "требование идеальной точности, а этого у изготовителя попросить нельзя, "
-"поэтому :doc:`pc test </cli>` бракует деталь, которую собираются "
-"*изготавливать* и у которой нет допуска, - включая деталь, до которой "
-"добираются через сборку в пакете. У детали, которая покупается, а не "
-"изготавливается, ничего не спрашивают: она приходит такой, какая есть."
+"поэтому :doc:`pc qual test </cli>` бракует деталь, которую собираются "
+"*изготавливать* и у которой нет допуска, -- включая деталь, до которой "
+"добираются через сборку в пакете. Деталь, которую покупают, а не "
+"изготавливают, об этом не спрашивают: она приходит такой, какая есть."
 
 #: ../../source/config_parts.rst:1527
 msgid ""
@@ -2250,7 +2836,6 @@ msgstr ""
 "поэтому там такого вопроса никогда не возникало."
 
 #: ../../source/config_parts.rst:1538
-#, fuzzy
 msgid ""
 "Each part may have a list of parameters that are passed into the scripts "
 "to modify the part. The parameters can be of types ``string``, ``float``,"
@@ -2263,8 +2848,10 @@ msgstr ""
 "Каждая деталь может иметь список параметров, которые передаются в скрипты"
 " для изменения детали. Параметры могут быть типов ``string``, ``float``, "
 "``int``, ``bool`` и ``array``. Значения параметров можно ограничить, "
-"указав список возможных значений в ``enum``. Начальное значение параметра"
-" задаётся с помощью ``default``."
+"указав список возможных значений в ``enum``, а параметр ``int`` или "
+"``float`` -- диапазоном, который он может принимать, в ``min`` и ``max``."
+" Оба соблюдаются одинаково (ниже). Начальное значение параметра задаётся "
+"с помощью ``default``."
 
 #: ../../source/config_parts.rst:1559
 msgid ""
@@ -2286,6 +2873,23 @@ msgid ""
 " of an interface, which state their ``type`` to be told apart from a "
 "freedom of movement (see :ref:`interface-parameters`)."
 msgstr ""
+"``min`` и ``max`` оба включаются: ``min: 1`` принимает 1 и отклоняет 0,9."
+" Они говорят, где то, что питает параметр, перестаёт иметь смысл -- "
+"наименьшая пластина, в которую помещается узор отверстий, последняя "
+"марка, для которой измерены числа материала, -- и значение вне них "
+"отклоняется, откуда бы оно ни пришло: из ссылки (``plate;holes=11``), из "
+"``params:`` ссылки ASSY, из переопределения в конфигурации пользователя "
+"или из объявленного ``default``. Значение, не входящее в перечисленное в "
+"``enum``, отклоняется так же (``bolt;finish=gold`` при ``enum: [plain, "
+"zinc]``). Сообщение называет параметр, значение, границу или допустимые "
+"значения и объект, а ссылка вне них стоит этого одного экземпляра, тогда "
+"как значение по умолчанию вне них -- объявление, которое не исправит "
+"никакое значение, и оно отклоняет объект. ``pc lint`` сообщает об этом "
+"последнем случае, а также о ``min`` выше ``max`` там, где они написаны. "
+"То же верно для каждого вида объектов, объявляющего параметры, -- эскиза,"
+" сборки, сцены, поставщика, цвета, материала, покрытия и параметров "
+"построения интерфейса, которые указывают свой ``type``, чтобы отличаться "
+"от степени свободы (см. :ref:`interface-parameters`)."
 
 #: ../../source/config_parts.rst:1576
 msgid ""
@@ -2311,7 +2915,6 @@ msgstr ""
 "способом он ни был записан."
 
 #: ../../source/config_parts.rst:1585
-#, fuzzy
 msgid ""
 "There are several parameter names that are reserved for values used in "
 "visualization, simulation calculations and, if applicable, manufacturing "
@@ -2319,12 +2922,11 @@ msgid ""
 msgstr ""
 "Есть несколько имён параметров, зарезервированных для значений, "
 "используемых в визуализации, расчётах симуляции и, если применимо, в "
-"производстве (их также называют **MCFTT parameters** по их первым "
-"буквам):"
+"производстве (их также называют **MCFT parameters** по их первым буквам):"
 
 #: ../../source/config_parts.rst:1589
 msgid "``material``, ``color`` and ``finish``"
-msgstr ""
+msgstr "``material``, ``color`` и ``finish``"
 
 #: ../../source/config_parts.rst:1591
 msgid ""
@@ -2338,6 +2940,15 @@ msgid ""
 "provider the declarations, to match by what other systems call them "
 "(``ids``), is planned."
 msgstr ""
+"Параметры CMF: каждый -- ссылка на объявление своего вида, как "
+"``<package>:<name>`` (см. :ref:`cmf`). Некоторые материалы объявлены в "
+"``//pub/std/manufacturing/material``. Они принимаются каждым типом детали"
+" и заполняют то, что источник детали оставляет незаданным (см. :ref:`cmf-"
+"parameters`). Деталь другого цвета -- это другая позиция. Запрос к "
+"производственному API объявления пока не несёт: каждая деталь в нём "
+"отправляется как её формат и её файл (см. :ref:`providers`). Передача "
+"поставщику объявлений, чтобы он сопоставлял по тому, как их называют "
+"другие системы (``ids``), запланирована."
 
 #: ../../source/config_parts.rst:1600
 msgid ""
@@ -2345,13 +2956,16 @@ msgid ""
 "names a colour whose ``display`` is an image (see :ref:`cmf-textures`). "
 "The texture is how that colour is drawn, not a parameter of its own."
 msgstr ""
+"Деталь, нарисованная с текстурой -- древесным рисунком, тканью, печатной "
+"этикеткой, -- называет цвет, чей ``display`` является изображением (см. "
+":ref:`cmf-textures`). Текстура -- это то, как рисуется этот цвет, а не "
+"отдельный параметр."
 
 #: ../../source/config_parts.rst:1604
 msgid "``tolerance``"
 msgstr "``tolerance``"
 
 #: ../../source/config_parts.rst:1606
-#, fuzzy
 msgid ""
 "An object-type parameter as well, and the one with a default: omitting it"
 " is the same as writing ``0.0``, which is a claim to perfect precision "
@@ -2359,8 +2973,8 @@ msgid ""
 "manufactured. Give it a real value on anything you intend to have made."
 msgstr ""
 "Тоже параметр типа объекта, и единственный со значением по умолчанию: "
-"опустить его — то же самое, что написать ``0.0``, а это утверждение об "
-"идеальной точности, которое ``pc test`` отвергает у детали, "
+"опустить его -- то же самое, что написать ``0.0``, а это утверждение об "
+"идеальной точности, которое ``pc qual test`` отвергает у детали, "
 "предназначенной к изготовлению. Задавайте ему настоящее значение для "
 "всего, что вы собираетесь изготавливать."
 
@@ -2382,20 +2996,23 @@ msgid ""
 " :ref:`cmf`). The CMF parameters then complete what the source leaves "
 "unset."
 msgstr ""
+"Деталь, чей цвет или покрытие различаются от грани к грани или чей "
+"материал различается от тела к телу, заявляет это через свой источник: "
+"файл STEP, скрипт или модель OpenSCAD, окрашивающие то, что строят (см. "
+":ref:`cmf`). Параметры CMF тогда дополняют то, что источник оставляет "
+"незаданным."
 
 #: ../../source/config_parts.rst:1620
-#, fuzzy
 msgid ""
 "The MCFT parameters are not required and have no impact on parts that "
 "have ``vendor`` and ``sku`` set and that are procured using providers of "
 "the type ``store``."
 msgstr ""
-"Параметры MCFTT не являются обязательными и не влияют на детали, у "
-"которых заданы ``vendor`` и ``sku`` и которые закупаются через "
-"поставщиков типа ``store``."
+"Параметры MCFT не являются обязательными и не влияют на детали, у которых"
+" заданы ``vendor`` и ``sku`` и которые закупаются через поставщиков типа "
+"``store``."
 
 #: ../../source/config_parts.rst:1624
-#, fuzzy
 msgid ""
 "The MCFT parameters are a request, and the request is a manufacturing "
 "one: they say what the part should be made of, and how well, for the "
@@ -2404,19 +3021,18 @@ msgid ""
 "does not answer them, and the answer is not what an exporter writes into "
 "a file. That is :ref:`properties`, below."
 msgstr ""
-"Параметры MCFTT — это запрос, и запрос производственный: они говорят, из "
-"чего и насколько точно должна быть изготовлена деталь, — для того "
+"Параметры MCFT -- это запрос, и запрос производственный: они говорят, из "
+"чего и насколько точно должна быть изготовлена деталь, -- для того "
 "поставщика, который будет её изготавливать. Это не утверждение о форме, "
 "которая уже существует. Деталь, прочитанная из файла STEP, в котором уже "
-"указан материал, на них не отвечает, и ответ — не то, что экспортёр "
-"записывает в файл. Этим занимается :ref:`properties` ниже."
+"указан материал, на них не отвечает, и ответом не является то, что "
+"экспортёр записывает в файл. Это :ref:`properties`, ниже."
 
 #: ../../source/config_parts.rst:1633
 msgid "Tolerance on the types that state it in the file"
 msgstr "Допуск у типов, которые указывают его в файле"
 
 #: ../../source/config_parts.rst:1635
-#, fuzzy
 msgid ""
 "``step`` and ``kicad`` reject the ``tolerance`` *parameter*, for the "
 "reason above, which would leave them with no way to say how precisely a "
@@ -2429,10 +3045,10 @@ msgstr ""
 "``step`` и ``kicad`` отвергают *параметр* ``tolerance`` по причине, "
 "изложенной выше, из-за чего у них не осталось бы способа сказать, "
 "насколько точно должна быть изготовлена деталь, и нечем было бы ответить "
-":doc:`pc test </cli>`. Такой способ у них есть, потому что у файла STEP "
-"есть собственное место, где это можно указать: AP242 несёт всю систему "
-"GD&T - допуск \"плюс-минус\" на размер, допуск плоскостности или "
-"позиционный допуск на элемент, - поэтому PartCAD читает файл."
+":doc:`pc qual test </cli>`. Такой способ у них есть, потому что у файла "
+"STEP есть собственное место, где это сказать: AP242 несёт весь GD&T -- "
+"допуск плюс/минус на размер, допуск плоскостности или положения на "
+"элемент, -- поэтому PartCAD читает файл."
 
 #: ../../source/config_parts.rst:1642
 msgid ""
@@ -2502,7 +3118,6 @@ msgstr ""
 "значением по умолчанию ``0.0``."
 
 #: ../../source/config_parts.rst:1674
-#, fuzzy
 msgid ""
 "A file that tolerances several features differently has no single "
 "tolerance, and PartCAD does not invent one: the tightest overstates what "
@@ -2517,13 +3132,12 @@ msgstr ""
 "допуска, и PartCAD его не выдумывает: самый жёсткий завышает требования к"
 " большей части детали, самый свободный занижает требования к одному её "
 "элементу, а среднее не верно ни для чего. Вместо этого считывается "
-"``NaN``, что означает *допуск задан поэлементно*, — и ``pc test`` это "
-"принимает. Такая деталь действительно говорит, насколько точно её нужно "
-"изготовить, причём подробнее, чем вмещает одно число, и к изготовителю "
-"отправляется именно файл."
+"``NaN``, что означает *допуски заданы по элементам* -- и ``pc qual test``"
+" его принимает. Такая деталь говорит, насколько точно её нужно "
+"изготовить, подробнее, чем вмещает одно число, а изготовителю уходит "
+"файл."
 
 #: ../../source/config_parts.rst:1682
-#, fuzzy
 msgid ""
 "What ``pc qual test`` rejects is still only a part that could have said "
 "and did not: ``0.0`` on a type that takes the field or the parameter. A "
@@ -2531,11 +3145,11 @@ msgid ""
 "differently again, naming the type - that is a fact about the part type "
 "rather than about the declaration."
 msgstr ""
-"``pc test`` по-прежнему бракует только ту деталь, которая могла сказать и"
-" не сказала: ``0.0`` на типе, который принимает поле или параметр. О "
-"детали, тип которой не принимает ни того ни другого и чей файл ничего не "
-"указывает, сообщается иначе, с указанием типа: это факт о типе детали, а "
-"не об объявлении."
+"``pc qual test`` по-прежнему бракует только ту деталь, которая могла "
+"сказать и не сказала: ``0.0`` на типе, который принимает поле или "
+"параметр. О детали, тип которой не принимает ни того ни другого и чей "
+"файл ничего не указывает, сообщается иначе, с указанием типа: это факт о "
+"типе детали, а не об объявлении."
 
 #: ../../source/config_parts.rst:1687
 msgid ""
@@ -2603,7 +3217,6 @@ msgstr ""
 "изменение того, что сборка действительно хеширует."
 
 #: ../../source/config_parts.rst:1729
-#, fuzzy
 msgid ""
 "``color`` is what a shape is drawn in: by ``pc render``'s ``svg``, "
 "``png`` and ``jpeg`` (see :doc:`/config_output`) and by the IDE's Digital"
@@ -2621,12 +3234,14 @@ msgstr ""
 "``jpeg`` команды ``pc render`` (см. :doc:`/config_output`) и панелью "
 "Digital Thread в IDE, в каждой области, которая рисует форму в 3D. "
 "Сборка, которая его указывает, окрашивает всё внутри себя, что его не "
-"указывает, а деталь внутри неё, которая указывает свой, его сохраняет. "
-"Форма, которая цвета не указывает -- а таких большинство, -- рисуется "
-"цветом goldenrod, ``#DAA520``, то есть тем цветом, которым OCCT рисует "
-"форму, никем не окрашенную. ``material`` ничего не говорит о том, как "
-"деталь выглядит, поэтому деталь, сделанная из материала и не указывающая "
-"цвета, тоже будет goldenrod."
+"указывает, а деталь внутри неё, указывающая собственный, его сохраняет. "
+"Форма, не указывающая цвета, -- таких большинство, -- рисуется "
+"золотарниковым, ``#DAA520``, цветом, в котором OCCT рисует форму, которую"
+" никто не раскрасил. ``material``, записанный здесь, ничего не говорит о "
+"том, как выглядит деталь, так что деталь из него, не указывающая цвета, "
+"тоже золотарниковая. Деталь, чей параметр ``material`` называет материал "
+"CMF, заявляющий цвет (см. :ref:`cmf-declarations`), и чей параметр "
+"``color`` его не называет, рисуется в этом цвете."
 
 #: ../../source/config_parts.rst:1740
 msgid ""
@@ -2639,6 +3254,14 @@ msgid ""
 "faces the camera would see from behind before it hides anything, so what "
 "is behind them shows; a face seen exactly edge-on is kept."
 msgstr ""
+"``oneSided`` -- это тоже то, как рисуется форма, теми же тремя типами и "
+"IDE: только с лицевой стороны её граней -- той, куда указывают их "
+"нормали, -- а сзади её нет вовсе. Это то, что :ref:`стена <walls>` "
+"сообщает о себе, и оно наследуется так же, как цвет, само по себе: "
+"сборка, которая его указывает, делает односторонним всё в ней, что не "
+"говорит иного, какого бы цвета ни было каждое. Чертёж до того, как "
+"что-либо скрыть, опускает грани, которые камера увидела бы сзади, так что"
+" то, что за ними, видно; грань, увиденная строго с ребра, сохраняется."
 
 #: ../../source/config_parts.rst:1749
 msgid ""

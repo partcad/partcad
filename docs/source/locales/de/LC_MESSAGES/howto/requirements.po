@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/howto/requirements.rst:3
 msgid "Requirements"
-msgstr ""
+msgstr "Anforderungen"
 
 #: ../../source/howto/requirements.rst:5
 msgid ""
@@ -31,10 +31,15 @@ msgid ""
 ":doc:`/digital_thread/lifecycle/requirements` for what a requirement can "
 "say."
 msgstr ""
+"Was von einem Objekt verlangt wurde, aufgeschrieben, bevor es ist, was es"
+" ist, damit sich das, was es ist, daran prüfen lässt. Das ist der "
+"**Requirements**-Tab des Digital Thread, vor Design, und der Skill heißt "
+"``req-``. Siehe :doc:`/digital_thread/lifecycle/requirements` dafür, was "
+"eine Anforderung sagen kann."
 
 #: ../../source/howto/requirements.rst:13
 msgid "Write down what it must be"
-msgstr ""
+msgstr "Aufschreiben, was es sein muss"
 
 #: ../../source/howto/requirements.rst:15
 msgid ""
@@ -44,10 +49,16 @@ msgid ""
 "object, or something it must or must not have (a material, a private "
 "dependency)."
 msgstr ""
+"Eine Anforderung ist ein Feature in Worten („nimmt eine M3-Schraube von "
+"beiden Seiten auf“), ein Port oder ein Interface, das das Objekt haben "
+"muss, eine physikalische Eigenschaft innerhalb von Grenzen (eine Masse, "
+"ein Massenschwerpunkt), eine Übereinstimmung mit einem anderen Objekt "
+"oder etwas, das es haben oder nicht haben muss (ein Material, eine "
+"private Abhängigkeit)."
 
 #: ../../source/howto/requirements.rst:19
 msgid "In the IDE"
-msgstr ""
+msgstr "In der IDE"
 
 #: ../../source/howto/requirements.rst:20
 msgid ""
@@ -60,10 +71,20 @@ msgid ""
 "agent reading the evidence with ``/pc:qual-test``. An object that "
 "declares no requirements yet is where the first one is added."
 msgstr ""
+"Zeigen Sie das Objekt an und öffnen Sie **Requirements**. Die Leiste über"
+" den Listen fügt eine Anforderung jeder Art hinzu, in einem Formular, das"
+" sie bei **Save** in die ``partcad.yaml`` des Objekts schreibt; die "
+"Schaltflächen einer Zeile bearbeiten oder entfernen sie. Jeder Port, "
+"jedes Interface und jede physikalische Eigenschaft bekommt eine grüne "
+"oder rote Markierung dafür, ob das Objekt sie erfüllt, und jedes Feature "
+"sagt, was es validiert: eine Simulation, ein Analyse-Szenario oder ein "
+"**LLM** -- ein Agent, der die Nachweise mit ``/pc:qual-test`` liest. Ein "
+"Objekt, das noch keine Anforderungen deklariert, ist der Ort, an dem die "
+"erste hinzugefügt wird."
 
 #: ../../source/howto/requirements.rst:26
 msgid "On the command line"
-msgstr ""
+msgstr "Auf der Befehlszeile"
 
 #: ../../source/howto/requirements.rst:37
 msgid ""
@@ -71,10 +92,13 @@ msgid ""
 "remove <kind>`` takes one out. See :ref:`pc-req` for every kind and its "
 "options."
 msgstr ""
+"``--replace`` schreibt eine Anforderung neu, die bereits da ist, und ``pc"
+" req remove <kind>`` nimmt eine heraus. Siehe :ref:`pc-req` für jede Art "
+"und ihre Optionen."
 
 #: ../../source/howto/requirements.rst:40
 msgid "With an agent"
-msgstr ""
+msgstr "Mit einem Agenten"
 
 #: ../../source/howto/requirements.rst:41
 msgid ""
@@ -83,4 +107,9 @@ msgid ""
 "them the object meets. ``/pc:des-part-gen`` writes a new part's "
 "requirements before its geometry, the same way."
 msgstr ""
+"``/pc:req-add`` schreibt die Anforderungen eines vorhandenen Objekts in "
+"Begriffen dessen, wofür es gedacht ist, und nicht dessen, wie es jetzt "
+"modelliert ist, und prüft, welche davon das Objekt erfüllt. ``/pc:des-"
+"part-gen`` schreibt die Anforderungen eines neuen Teils vor seiner "
+"Geometrie, auf dieselbe Weise."
 

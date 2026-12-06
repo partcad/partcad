@@ -99,9 +99,8 @@ msgstr ""
 "Eigenschaften"
 
 #: ../../source/digital_thread/introduction.rst:38
-#, fuzzy
 msgid "``pc qual test``, ``/pc:qual-test``"
-msgstr "``pc test``, ``/pc:validate``"
+msgstr "``pc qual test``, ``/pc:qual-test`` "
 
 #: ../../source/digital_thread/introduction.rst:39
 msgid "**Requirements**"
@@ -132,18 +131,16 @@ msgid ":doc:`Analysis </digital_thread/lifecycle/analysis>`"
 msgstr ":doc:`Analysis </digital_thread/lifecycle/analysis>`"
 
 #: ../../source/digital_thread/introduction.rst:46
-#, fuzzy
 msgid ""
 "``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
 "``qual: sim:``"
 msgstr ""
 "``physics:``, Materialien, ``fea:``, ``dynamic:``, ``thermal:``, "
-"``cfd:``, ``simulate:``"
+"``cfd:``, ``qual: sim:`` "
 
 #: ../../source/digital_thread/introduction.rst:48
-#, fuzzy
 msgid "``pc info``, ``pc cae``, ``pc qual test --simulation``"
-msgstr "``pc info``, ``pc cae``, ``pc sim``"
+msgstr "``pc info``, ``pc cae``, ``pc qual test --simulation`` "
 
 #: ../../source/digital_thread/introduction.rst:49
 msgid "**Analysis**"
@@ -170,23 +167,20 @@ msgid "**Manufacturing**"
 msgstr "**Manufacturing**"
 
 #: ../../source/digital_thread/introduction.rst:55
-#, fuzzy
 msgid ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
-msgstr ":doc:`Validation </digital_thread/lifecycle/validation>`"
+msgstr ":doc:`Qualifizierung </digital_thread/lifecycle/qualification>` "
 
 #: ../../source/digital_thread/introduction.rst:56
 msgid "the claims all of the above make, checked"
 msgstr "die Behauptungen, die alles oben aufstellt, geprüft"
 
 #: ../../source/digital_thread/introduction.rst:57
-#, fuzzy
 msgid "``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test``"
-msgstr "``pc test``, ``pc sim``, ``/pc:validate``"
+msgstr "``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test`` "
 
 #: ../../source/digital_thread/introduction.rst:58
-#, fuzzy
 msgid "**Qualification**"
-msgstr "**Validation**"
+msgstr "**Qualifizierung** "
 
 #: ../../source/digital_thread/introduction.rst:60
 msgid ""
@@ -256,7 +250,6 @@ msgid "Every claim can be checked"
 msgstr "Jede Behauptung lässt sich prüfen"
 
 #: ../../source/digital_thread/introduction.rst:88
-#, fuzzy
 msgid ""
 "A declaration states claims: this part is made by laser cutting, this "
 "assembly's parts do not overlap, this mass is under 50 grams, this robot "
@@ -266,13 +259,14 @@ msgid ""
 "rest from evidence it gathers and names. See "
 ":doc:`/digital_thread/lifecycle/qualification`."
 msgstr ""
-"Eine Deklaration stellt Behauptungen auf: dieses Teil wird durch "
+"Eine Deklaration stellt Behauptungen auf: Dieses Teil wird per "
 "Laserschneiden hergestellt, die Teile dieser Baugruppe überlappen sich "
 "nicht, diese Masse liegt unter 50 Gramm, dieser Roboter kippt nicht um. "
-"``pc test`` prüft jede Behauptung, die messbar ist, ``pc sim`` jede "
-"Behauptung über Verhalten, die eine Simulation zeigen kann, und der "
-"Agent-Skill ``/pc:validate`` beurteilt den Rest aus Nachweisen, die er "
-"sammelt und benennt. Siehe :doc:`/digital_thread/lifecycle/validation`."
+"``pc qual test`` prüft jede Behauptung, die gemessen werden kann, ``pc "
+"qual test --simulation`` jede Behauptung über Verhalten, die eine "
+"Simulation zeigen kann, und der Agent-Skill ``/pc:qual-test`` beurteilt "
+"den Rest anhand von Nachweisen, die er sammelt und benennt. Siehe "
+":doc:`/digital_thread/lifecycle/qualification`. "
 
 #: ../../source/digital_thread/introduction.rst:95
 msgid "Packages build on packages"

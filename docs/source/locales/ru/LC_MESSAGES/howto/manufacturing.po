@@ -22,7 +22,7 @@ msgstr ""
 
 #: ../../source/howto/manufacturing.rst:3
 msgid "Manufacturing"
-msgstr ""
+msgstr "Manufacturing"
 
 #: ../../source/howto/manufacturing.rst:5
 msgid ""
@@ -32,10 +32,15 @@ msgid ""
 "tabs; the skills are ``mfg-``. See "
 ":doc:`/digital_thread/lifecycle/manufacturing` and :doc:`/config_making`."
 msgstr ""
+"Что требуется для изготовления объекта: как изготавливается каждая "
+"деталь, что изготавливается, а что покупается, где это купить и как это "
+"собирается. Это вкладки **Manufacturing** Digital Thread и **CAM** среди "
+"вкладок Design; навыки называются ``mfg-``. См. "
+":doc:`/digital_thread/lifecycle/manufacturing` и :doc:`/config_making`."
 
 #: ../../source/howto/manufacturing.rst:13
 msgid "Say how it is made"
-msgstr ""
+msgstr "Скажите, как это изготавливается"
 
 #: ../../source/howto/manufacturing.rst:15
 msgid ""
@@ -46,6 +51,13 @@ msgid ""
 "makes: a print weighs what the printer deposits, with its walls, skins "
 "and infill."
 msgstr ""
+"Деталь, которая изготавливается, говорит об этом в разделе "
+"``manufacturing:``: способ (``additive``, ``subtractive`` или "
+"``forming``), из чего она делается -- конструкция для печати, заготовка "
+"для резки, полость для формы -- и настройки станка. Деталь, объявленная "
+"так, *и есть* то, что делает станок: напечатанная деталь весит столько, "
+"сколько наплавляет принтер, со всеми её стенками, оболочками и "
+"заполнением."
 
 #: ../../source/howto/manufacturing.rst:32
 #: ../../source/howto/manufacturing.rst:63
@@ -53,7 +65,7 @@ msgstr ""
 #: ../../source/howto/manufacturing.rst:120
 #: ../../source/howto/manufacturing.rst:141
 msgid "In the IDE"
-msgstr ""
+msgstr "В IDE"
 
 #: ../../source/howto/manufacturing.rst:33
 msgid ""
@@ -65,6 +77,14 @@ msgid ""
 "**Build** lists what is built in the order to build it, with the "
 "instructions for each step."
 msgstr ""
+"**Design** > **CAM** рисует деталь такой, какой она сходит со станка -- "
+"напечатанную в виде тех валиков, из которых она состоит, так что на "
+"разрезе видны стенки, оболочки и заполнение, -- с каждой настройкой "
+"станка рядом, чтобы менять её, смотреть на результат и сохранять через "
+"**Save** в ``partcad.yaml`` (см. "
+":doc:`/digital_thread/lifecycle/design_cam`). **Manufacturing** > "
+"**Build** перечисляет то, что изготавливается, в порядке изготовления, с "
+"инструкциями для каждого шага."
 
 #: ../../source/howto/manufacturing.rst:38
 #: ../../source/howto/manufacturing.rst:68
@@ -72,11 +92,11 @@ msgstr ""
 #: ../../source/howto/manufacturing.rst:123
 #: ../../source/howto/manufacturing.rst:145
 msgid "On the command line"
-msgstr ""
+msgstr "В командной строке"
 
 #: ../../source/howto/manufacturing.rst:47
 msgid "See :ref:`cam` for the machines and their settings."
-msgstr ""
+msgstr "О станках и их настройках см. :ref:`cam`."
 
 #: ../../source/howto/manufacturing.rst:49
 #: ../../source/howto/manufacturing.rst:78
@@ -84,7 +104,7 @@ msgstr ""
 #: ../../source/howto/manufacturing.rst:130
 #: ../../source/howto/manufacturing.rst:155
 msgid "With an agent"
-msgstr ""
+msgstr "С агентом"
 
 #: ../../source/howto/manufacturing.rst:50
 msgid ""
@@ -92,10 +112,13 @@ msgid ""
 "settings for what the part has to do, produces the route, and looks at "
 "the result in section."
 msgstr ""
+"``/pc:mfg-add`` объявляет, как изготавливается деталь, выбирает настройки"
+" станка под то, что деталь должна делать, строит маршрут и рассматривает "
+"результат в разрезе."
 
 #: ../../source/howto/manufacturing.rst:57
 msgid "Decide what to build and what to buy"
-msgstr ""
+msgstr "Решите, что изготовить, а что купить"
 
 #: ../../source/howto/manufacturing.rst:59
 msgid ""
@@ -105,6 +128,10 @@ msgid ""
 "machine of whoever made it (see "
 ":doc:`/digital_thread/lifecycle/manufacturing_bvb`)."
 msgstr ""
+"Единственное решение в Digital Thread, которого нет в пакете: какие из "
+"составляющих объекта *вы* будете изготавливать, а какие купите. Оно "
+"зависит от того, у кого какие станки, поэтому хранится на машине того, "
+"кто его принял (см. :doc:`/digital_thread/lifecycle/manufacturing_bvb`)."
 
 #: ../../source/howto/manufacturing.rst:64
 msgid ""
@@ -114,6 +141,12 @@ msgid ""
 "says why; one that can be neither is marked **Incomplete**, which is "
 "where a part nobody can obtain shows itself."
 msgstr ""
+"**Manufacturing** > **Build vs Buy** перечисляет каждую деталь, каждую "
+"заготовку и каждую подсборку, из которых состоит объект, каждую с "
+"переключателем **Build** / **Buy**. У строки, которая может быть только "
+"одним из двух, переключатель зафиксирован, и она говорит почему; строка, "
+"которая не может быть ни тем, ни другим, помечается как **Incomplete** --"
+" именно здесь обнаруживает себя деталь, которую никто не может получить."
 
 #: ../../source/howto/manufacturing.rst:75
 msgid ""
@@ -121,6 +154,9 @@ msgid ""
 "skill below on your word. ``pc instructions`` reads them, to write the "
 "steps for what you build."
 msgstr ""
+"Ни одна команда не задаёт выбор: он делается в IDE или записывается "
+"навыком ниже с вашего слова. ``pc instructions`` читает их, чтобы "
+"написать шаги для того, что вы изготавливаете."
 
 #: ../../source/howto/manufacturing.rst:79
 msgid ""
@@ -128,10 +164,13 @@ msgid ""
 " the two for each line, and records the choices where the IDE and ``pc "
 "instructions`` read them."
 msgstr ""
+"``/pc:mfg-bvb`` выясняет, что можно купить и что можно изготовить, "
+"взвешивает оба варианта для каждой строки и записывает выбор там, где его"
+" читают IDE и ``pc instructions``."
 
 #: ../../source/howto/manufacturing.rst:86
 msgid "List what to procure and get quotes"
-msgstr ""
+msgstr "Составьте список закупок и получите расценки"
 
 #: ../../source/howto/manufacturing.rst:89
 msgid ""
@@ -141,22 +180,33 @@ msgid ""
 "lists what is bought, what each line can be bought from, and a quote per "
 "supplier."
 msgstr ""
+"**Manufacturing** > **Bill of Materials** -- это то, что нужно закупить, "
+"чтобы получить объект, в том виде, как его перечисляет ``pc bom``, с "
+"цветом, материалом и отделкой каждой строки: изготавливаемая деталь -- "
+"это заготовка, из которой она делается. **Buy** перечисляет то, что "
+"покупается, у кого можно купить каждую строку и расценку каждого "
+"поставщика."
 
 #: ../../source/howto/manufacturing.rst:103
 msgid ""
 "A store that needs an account of yours is signed into once with ``pc "
 "login <plugin>`` (see :doc:`/config_bom`)."
 msgstr ""
+"В магазин, которому нужна ваша учётная запись, входят один раз командой "
+"``pc login <plugin>`` (см. :doc:`/config_bom`)."
 
 #: ../../source/howto/manufacturing.rst:107
 msgid ""
 "``/pc:mfg-buy`` lists what has to be procured, asks every supplier that "
 "can provide it, and lays the quotes side by side. It never orders."
 msgstr ""
+"``/pc:mfg-buy`` перечисляет то, что нужно закупить, опрашивает каждого "
+"поставщика, который может это поставить, и раскладывает расценки рядом. "
+"Он никогда ничего не заказывает."
 
 #: ../../source/howto/manufacturing.rst:114
 msgid "Order what was quoted"
-msgstr ""
+msgstr "Закажите то, что было оценено"
 
 #: ../../source/howto/manufacturing.rst:116
 msgid ""
@@ -166,16 +216,21 @@ msgid ""
 "supplier yourself, from the list a quote gives -- and it keeps no "
 "inventory of what was ordered."
 msgstr ""
+"Заказ тратит деньги, поэтому он никогда не делается за вас: он делается с"
+" вашего слова, для точных позиций, количеств, поставщика и цены, на "
+"которые вы согласились. PartCAD пока не может оформить заказ -- заказ "
+"оформляется у каждого поставщика вами самими по списку, который выдаёт "
+"расценка, -- и он не ведёт учёта того, что заказано."
 
 #: ../../source/howto/manufacturing.rst:121
 msgid ""
 "There is no ordering in the IDE: the **Buy** tab is where the quotes are "
 "compared."
-msgstr ""
+msgstr "В IDE заказа нет: вкладка **Buy** -- это место, где сравниваются расценки."
 
 #: ../../source/howto/manufacturing.rst:128
 msgid "``pc supply order`` is reserved for ordering and does nothing yet."
-msgstr ""
+msgstr "``pc supply order`` зарезервирована для заказа и пока ничего не делает."
 
 #: ../../source/howto/manufacturing.rst:131
 msgid ""
@@ -184,16 +239,23 @@ msgid ""
 "With your explicit yes to that list it hands it over for you to place, "
 "and it never fills in a checkout or a payment."
 msgstr ""
+"``/pc:mfg-buy-order`` снова запрашивает расценки, исключает то, что вы "
+"решили изготавливать, и выкладывает точно, что заказать у каждого "
+"поставщика и по какой цене. С вашего явного «да» этому списку он передаёт"
+" его вам для оформления и никогда не заполняет оформление заказа или "
+"платёж."
 
 #: ../../source/howto/manufacturing.rst:139
 msgid "Write the assembly instructions"
-msgstr ""
+msgstr "Напишите инструкции по сборке"
 
 #: ../../source/howto/manufacturing.rst:142
 msgid ""
 "**Manufacturing** > **Assembly** shows the assembly instructions of an "
 "assembly, as PDF or HTML, to read and save."
 msgstr ""
+"**Manufacturing** > **Assembly** показывает инструкции по сборке сборки, "
+"в виде PDF или HTML, чтобы читать и сохранять."
 
 #: ../../source/howto/manufacturing.rst:152
 msgid ""
@@ -201,6 +263,9 @@ msgid ""
 " was chosen in Build vs Buy (see "
 ":doc:`/digital_thread/lifecycle/manufacturing_assembly`)."
 msgstr ""
+"Шаги следуют за ссылками сборки по порядку, а изготавливается то, что "
+"выбрано в Build vs Buy (см. "
+":doc:`/digital_thread/lifecycle/manufacturing_assembly`)."
 
 #: ../../source/howto/manufacturing.rst:156
 msgid ""
@@ -208,4 +273,8 @@ msgid ""
 " the bill of materials and the Build vs Buy choices, looks at every "
 "step's picture, and fixes the assembly where a step cannot be followed."
 msgstr ""
+"``/pc:mfg-assy-instructions`` пишет инструкции, сверяет их со "
+"спецификацией материалов и выбором Build vs Buy, рассматривает "
+"изображение каждого шага и исправляет сборку там, где шагу невозможно "
+"следовать."
 

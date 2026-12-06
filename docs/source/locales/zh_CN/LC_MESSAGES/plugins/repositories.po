@@ -92,6 +92,8 @@ msgid ""
 "time. Such a package serves no enumeration at all -- it answers a search,"
 " and the names the search hands back."
 msgstr ""
+"**模型网站。** "
+"Thingiverse、GrabCAD、MakerWorld：没有人列出的目录，用该网站自己的搜索来查找，并一次获取一个模型。这样的包完全不提供枚举——它回答搜索，以及搜索交回的名称。"
 
 #: ../../source/plugins/repositories.rst:37
 msgid "Using one"
@@ -128,7 +130,7 @@ msgid ""
 "The repository an ``enrich`` points at may be another package's -- which "
 "is how a user sets a plugin's parameters in a package of their own, "
 "without touching the package that declares it:"
-msgstr ""
+msgstr "``enrich`` 所指向的仓库可以是另一个包的——用户就是这样在自己的包里设置某个插件的参数，而不必触碰声明该插件的那个包："
 
 #: ../../source/plugins/repositories.rst:98
 msgid ""
@@ -141,6 +143,10 @@ msgid ""
 "on those overrides, so a change to one is not answered from what was "
 "cached before it."
 msgstr ""
+"它作为那个包的插件运行——它的脚本、它的沙箱所准备的 ``pythonRequirements``、它的目录——带着 ``enrich`` "
+"给它的参数，并且在第一次被请求时、该包可以加载之后创建。设置这些参数的另一种方式是用户自己的 "
+"``~/.partcad/config.yaml``，在 ``parameters`` 之下按插件的名称设置；PartCAD "
+"用这些覆盖值作为键来缓存插件的答复，所以修改其中之一不会从之前缓存的内容中得到答复。"
 
 #: ../../source/plugins/repositories.rst:104
 msgid ""
@@ -158,7 +164,7 @@ msgstr "``request[\"api\"] == \"get\"`` ，而 ``request[\"key\"]`` 就是被问
 msgid ""
 "``request[\"query\"]`` is the same key taken apart, so a script need not "
 "parse it (see below)"
-msgstr ""
+msgstr "``request[\"query\"]`` 是把同一个键拆开后的结果，所以脚本无需解析它（见下文）"
 
 #: ../../source/plugins/repositories.rst:109
 msgid "``output[\"result\"]`` is the value, or ``null`` when the key is unknown"
@@ -175,17 +181,15 @@ msgid "``objects/<kind>``"
 msgstr "``objects/<kind>``"
 
 #: ../../source/plugins/repositories.rst:115
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid ""
 "Every object of a kind, as ``{name: config, ...}``. The kinds are those "
 "in ``Project.OBJECT_KINDS``: ``material``, ``color``, ``finish``, "
 "``interface``, ``sketch``, ``part``, ``assembly``, ``scene``, "
 "``provider``, ``repository``, ``software``, ``partType``, ``sketchType``."
 msgstr ""
-"某一种类的全部对象，形式为 ``{name: config, ...}`` 。这些种类就是 ``Project.OBJECT_KINDS`` "
-"中的那十种：``material`` 、 ``interface`` 、 ``sketch`` 、 ``part`` 、 ``assembly``"
-" 、 ``scene`` 、 ``provider`` 、 ``repository`` 、 ``software`` 、 "
-"``partType`` 。"
+"某一种类的全部对象，形式为 ``{name: config, ...}``。这些种类就是 ``Project.OBJECT_KINDS`` "
+"中的那些：``material``、``color``、``finish``、``interface``、``sketch``、``part``、``assembly``、``scene``、``provider``、``repository``、``software``、``partType``、``sketchType``。"
 
 #: ../../source/plugins/repositories.rst:120
 msgid "``objects/<kind>/<name>``"
@@ -234,7 +238,7 @@ msgstr ""
 
 #: ../../source/plugins/repositories.rst:137
 msgid "``search/<kind>?q=<text>&limit=<n>``"
-msgstr ""
+msgstr "``search/<kind>?q=<text>&limit=<n>``"
 
 #: ../../source/plugins/repositories.rst:138
 #, python-brace-format
@@ -245,6 +249,9 @@ msgid ""
 "matching what it lists, which is what makes a catalog nobody can list "
 "searchable at all."
 msgstr ""
+"仓库为某次搜索找到的对象，``{name: config, ...}``，最相关的在前，适用于其 ``meta`` 在 "
+"``searchKinds`` 下列出了该种类的包。此时 ``pc search parts`` "
+"会询问插件，而不是匹配它所列出的内容，这正是使一个没有人能列出的目录变得可搜索的办法。"
 
 #: ../../source/plugins/repositories.rst:143
 msgid ""
@@ -258,11 +265,15 @@ msgid ""
 "package that searches counts as having something in it, so ``pc list "
 "packages -r`` shows it even when it lists nothing."
 msgstr ""
+"搜索默认是递归的，所以插件树中的每个包都会依次被询问。如果某个插件在顶层的搜索就已经能找到它下面的一切——例如分销商的目录，其各个分类只是把这次搜索收窄而已——就在它的"
+" ``meta`` 中写 ``\"searchScope\": "
+"\"tree\"``，这样它只会在搜索所及的树的顶部被询问一次，而不是为它的每个分类各问一次。如果某个插件的各个包里有其父级所没有的东西（IKEA"
+" 的各个分类），则省略它，每个包都会被询问。会搜索的包算作其中有内容，所以 ``pc list packages -r`` "
+"即使在它什么都没列出时也会显示它。"
 
 #: ../../source/plugins/repositories.rst:153
-#, fuzzy
 msgid "``objects/<kind>/<name>;<param>=<value>,...``"
-msgstr "``objects/<kind>/<name>``"
+msgstr "``objects/<kind>/<name>;<param>=<value>,...``"
 
 #: ../../source/plugins/repositories.rst:154
 msgid ""
@@ -270,6 +281,8 @@ msgid ""
 "under ``instanceKinds``: the plugin resolves it itself, so a parameter "
 "can choose another file or another format rather than only another value."
 msgstr ""
+"一个参数化的实例，适用于其 ``meta`` 在 ``instanceKinds`` "
+"下列出了该种类的包：插件自己来解析它，所以参数可以选择另一个文件或另一种格式，而不只是另一个取值。"
 
 #: ../../source/plugins/repositories.rst:158
 msgid ""
@@ -277,6 +290,8 @@ msgid ""
 "asks, and every kind of plugin may answer -- to get the user's "
 "credentials for the service it is a client of. See :ref:`plugin-login`."
 msgstr ""
+"仓库脚本也可以回答 ``login``——即 ``pc login`` 所请求的 "
+"api，每一种插件都可以回答——以获得用户对它所对接的服务的凭据。参见 :ref:`plugin-login` 。"
 
 #: ../../source/plugins/repositories.rst:162
 msgid ""
@@ -295,6 +310,9 @@ msgid ""
 "split it, ``%3B`` for a ``;``) arrives decoded, and a script has no "
 "parser of its own to get that wrong:"
 msgstr ""
+"**PartCAD 会替脚本把键拆开**，放在 ``request[\"query\"]`` "
+"中，方式与它在其他任何地方读取名称一样——所以名称中以百分号编码携带的值（用 ``%2C`` 表示会把它拆开的 ``,``，用 ``%3B`` "
+"表示 ``;``）会以解码后的形式到达，脚本也就无需自带解析器而把它解析错："
 
 #: ../../source/plugins/repositories.rst:180
 msgid ""
@@ -305,10 +323,13 @@ msgid ""
 " ``=`` (``%2C``), and every ``%`` of a value holding something that reads"
 " as an escape (``%25``)."
 msgstr ""
+"``request[\"key\"]`` 仍然存在，在 ``query`` 出现之前写成的脚本可以继续读取它。脚本 *写出* "
+"的名称——搜索命中项的名称——必须按 PartCAD 书写名称的方式拼写，它只对会被误读的内容进行转义：同时含有 ``=`` 的值中的 ``,``"
+" （``%2C``），以及含有看似转义序列的内容的值中的每一个 ``%`` （``%25``）。"
 
 #: ../../source/plugins/repositories.rst:187
 msgid "Model sites"
-msgstr ""
+msgstr "模型网站"
 
 #: ../../source/plugins/repositories.rst:189
 msgid ""
@@ -318,6 +339,9 @@ msgid ""
 "gives such a script a toolkit, ``plugin_models``, which it imports like "
 "any module wherever PartCAD runs it:"
 msgstr ""
+"对应某个可下载模型网站（Thingiverse、Printables、Sketchfab "
+"等）的仓库，是对名称作答而不是列出目录，并从模型的文件中挑出一个来构建。PartCAD 给这样的脚本提供了一个工具包 "
+"``plugin_models``，在 PartCAD 运行它的任何地方，都可以像导入任何模块一样导入它："
 
 #: ../../source/plugins/repositories.rst:211
 msgid ""
@@ -334,6 +358,13 @@ msgid ""
 "`github.com/partcad <https://github.com/partcad>`_ are written this way; "
 "see the module's docstring for the rest."
 msgstr ""
+"脚本说明如何向它的网站发出请求；``plugin_models`` 说明 PartCAD 得到什么答复。它把一个模型命名为 "
+"``763622``，把它的文件命名为 ``763622;file=<id or name>``、``763622;format=stl`` 和 "
+"``763622;source=preview``；它按 PartCAD 能够据以构建的格式来挑选文件，精确的格式优先于网格，用户通过插件的 "
+"``formats`` 参数来排定顺序；它把几何形状作为 ``files/<path>`` 提供，因为用户的凭据就在插件那里；并且它回答 "
+"``login`` （:ref:`plugin-login` ）。它的格式就是 PartCAD 自己的零件类型，当 PartCAD "
+"读取了工具包没有提供的格式时，会有测试失败。`github.com/partcad <https://github.com/partcad>`_ "
+"下的 ``partcad-repo-*`` 插件就是这样写的；其余内容参见该模块的文档字符串。"
 
 #: ../../source/plugins/repositories.rst:224
 msgid "Examples"
@@ -348,7 +379,6 @@ msgid "``examples/plugin_repository_basic``"
 msgstr "``examples/plugin_repository_basic``"
 
 #: ../../source/plugins/repositories.rst:229
-#, fuzzy
 msgid ""
 "A flat package of parts read from a CSV file. The whole plugin is one "
 "short script, ``csv.py``, and the data is ``example.csv`` beside it. It "
@@ -357,9 +387,10 @@ msgid ""
 "the pattern to copy. It also answers ``search/part``, so ``pc search`` "
 "asks it."
 msgstr ""
-"一个从 CSV 文件读入的扁平零件包。整个插件就是一个简短的脚本 ``csv.py`` ，而数据是放在它旁边的 ``example.csv`` "
-"。它把这个仓库声明了两次 -- 一个接受 ``filename`` 参数的 ``basic`` 仓库，以及对它的一个把文件名固定下来的 "
-"``enrich`` -- 这就是值得照抄的那个模式。"
+"一个从 CSV 文件读入的扁平零件包。整个插件就是一个简短的脚本 ``csv.py``，而数据是放在它旁边的 "
+"``example.csv``。它把这个仓库声明了两次——一个接受 ``filename`` 参数的 ``basic`` "
+"仓库，以及对它的一个把文件名固定下来的 ``enrich``——这就是值得照抄的那个模式。它还回答 ``search/part``，所以 ``pc"
+" search`` 会向它询问。"
 
 #: ../../source/plugins/repositories.rst:242
 msgid ""

@@ -195,40 +195,43 @@ msgid ""
 "included: Draco, meshoptimizer (``EXT_meshopt_compression``, "
 "``KHR_meshopt_compression``), quantized and GPU-instanced meshes"
 msgstr ""
+"glTF（带缓冲区的 ``.gltf``，或 ``.glb``），包括压缩的 Web "
+"资源：Draco、meshoptimizer（``EXT_meshopt_compression``、``KHR_meshopt_compression``）、量化网格和"
+" GPU 实例化网格"
 
 #: ../../source/supported.rst:71
 msgid "FreeCAD (``.FCStd``)"
-msgstr ""
+msgstr "FreeCAD（``.FCStd``）"
 
 #: ../../source/supported.rst:72
 msgid "Autodesk Fusion (``.f3d``)"
-msgstr ""
+msgstr "Autodesk Fusion（``.f3d``）"
 
 #: ../../source/supported.rst:73
 msgid "SolidWorks parts (``.SLDPRT``)"
-msgstr ""
+msgstr "SolidWorks 零件（``.SLDPRT``）"
 
 #: ../../source/supported.rst:74
 msgid "Autodesk Inventor parts (``.ipt``)"
-msgstr ""
+msgstr "Autodesk Inventor 零件（``.ipt``）"
 
 #: ../../source/supported.rst:75
 msgid "CATIA V5 parts (``.CATPart``)"
-msgstr ""
+msgstr "CATIA V5 零件（``.CATPart``）"
 
 #: ../../source/supported.rst:76
 msgid "ACIS and ShapeManager (``.sat``, ``.sab``, ``.smt``, ``.smb``)"
-msgstr ""
+msgstr "ACIS 和 ShapeManager（``.sat``、``.sab``、``.smt``、``.smb``）"
 
 #: ../../source/supported.rst:77
 msgid "Creo View (``.pvz``)"
-msgstr ""
+msgstr "Creo View（``.pvz``）"
 
 #: ../../source/supported.rst:78
 msgid ""
 "OpenUSD (``.usd``, ``.usda``, ``.usdc``, ``.usdz``), as the meshes a "
 "stage shows"
-msgstr ""
+msgstr "OpenUSD（``.usd``、``.usda``、``.usdc``、``.usdz``），作为 stage 所显示的网格"
 
 #: ../../source/supported.rst:79
 msgid ""
@@ -238,6 +241,9 @@ msgid ""
 "and point clouds (LAS and LAZ, E57, PLY, ``.xyz`` and other text), as "
 "height-field solids"
 msgstr ""
+"高度图（ESRI ASCII 网格 ``.asc``、灰度、浮点以及 Terrarium / Terrain-RGB 图像、2D NumPy "
+"数组）、GDAL 能读取的任何栅格格式的高程模型（GeoTIFF、SRTM ``.hgt``、DTED、ERDAS "
+"Imagine），以及点云（LAS 和 LAZ、E57、PLY、``.xyz`` 及其他文本），作为高度场实体"
 
 #: ../../source/supported.rst:82
 msgid ""
@@ -245,11 +251,12 @@ msgid ""
 "NIfTI volumes), as exact solids in their palette's colours; and point "
 "clouds as voxels"
 msgstr ""
+"体素（MagicaVoxel ``.vox``、``.binvox``、3D NumPy 数组、NRRD 和 NIfTI "
+"体数据），作为带有调色板颜色的精确实体；以及作为体素的点云"
 
 #: ../../source/supported.rst:84
-#, fuzzy
 msgid "`KiCad EDA`_ PCBs"
-msgstr "`KiCad EDA`_ （PCB）"
+msgstr "`KiCad EDA`_ PCB"
 
 #: ../../source/supported.rst:86
 msgid ""
@@ -272,6 +279,8 @@ msgid ""
 "mucad`_), which downloads the build of µcad's command line tool it "
 "publishes on first use"
 msgstr ""
+"`µcad`_ 源文件（``.mu``），来自 µcad 插件包（`partcad-mucad`_），它会在首次使用时下载 µcad "
+"命令行工具所发布的构建版本"
 
 #: ../../source/supported.rst:96
 msgid "Part and interface blueprints (2D)"
@@ -290,12 +299,13 @@ msgid "SVG"
 msgstr "SVG"
 
 #: ../../source/supported.rst:108
-#, fuzzy
 msgid ""
 "Using a sketch type the package defines itself (``sketchTypes``), "
 "including one that reads a file format of its own (see "
 ":doc:`/plugins/sketch_types`)."
-msgstr "使用包自行定义的零件类型（ ``partTypes`` ），包括自行读取某种文件格式的零件类型："
+msgstr ""
+"使用包自行定义的草图类型（``sketchTypes``），包括自行读取某种文件格式的草图类型（参见 "
+":doc:`/plugins/sketch_types` ）。"
 
 #: ../../source/supported.rst:113
 msgid "Assembly models (3D)"
@@ -323,13 +333,13 @@ msgstr "使用 URDF，带有 link、关节和物理属性"
 msgid ""
 "Using a CAD file that stays the source: STEP, Autodesk Fusion (``.f3d``) "
 "or Creo View (``.pvz``)"
-msgstr ""
+msgstr "使用仍作为源的 CAD 文件：STEP、Autodesk Fusion（``.f3d``）或 Creo View（``.pvz``）"
 
 #: ../../source/supported.rst:122
 msgid ""
 "Using a glTF scene (``.gltf``, ``.glb``), a part per mesh, placed as its "
 "nodes place them"
-msgstr ""
+msgstr "使用 glTF 场景（``.gltf``、``.glb``），每个网格一个零件，按其节点所放置的方式放置"
 
 #: ../../source/supported.rst:123
 msgid ""
@@ -371,11 +381,10 @@ msgid ""
 msgstr "世界被打开之后对象应该做什么。参见 :doc:`/digital_thread/lifecycle/simulation` 。"
 
 #: ../../source/supported.rst:143
-#, fuzzy
 msgid ""
 "``qual: sim:`` on a part, an assembly or a scene: a scene, where in it "
 "the object goes, and the condition that says whether it went as it should"
-msgstr "零件、装配体或场景上的 ``simulate:`` ：一个场景、对象在其中的位置，以及判定它是否按应有方式运行的那个条件"
+msgstr "零件、装配体或场景上的 ``qual: sim:``：一个场景、对象在其中的位置，以及判定它是否按应有方式运行的那个条件"
 
 #: ../../source/supported.rst:145
 msgid ""
@@ -388,16 +397,14 @@ msgstr ""
 "``fixed: true`` ，而场景也可以放置场景"
 
 #: ../../source/supported.rst:148
-#, fuzzy
 msgid "``pc qual test --simulation``, which runs it and validates the result"
-msgstr "``pc sim`` ，它运行仿真并校验结果"
+msgstr "``pc qual test --simulation``，它运行仿真并校验结果"
 
 #: ../../source/supported.rst:149
-#, fuzzy
 msgid ""
 "``pc qual test`` holds every object to it, as its ``sim`` check: write "
 "the claim first, then make it pass"
-msgstr "``pc test`` 以此约束每一个对象，作为它的 ``sim`` 检查项：先写下断言，再让它通过"
+msgstr "``pc qual test`` 以此约束每一个对象，作为它的 ``sim`` 检查项：先写下断言，再让它通过"
 
 #: ../../source/supported.rst:150
 msgid ""
@@ -455,14 +462,13 @@ msgid ""
 msgstr "``pc cae cfd`` ，计算流体动力学：流动从哪里进、从哪里出，其余部分都是壁面"
 
 #: ../../source/supported.rst:167
-#, fuzzy
 msgid ""
 "Each a map of named scenarios, as ``qual: sim:`` is of simulations: ``pc "
 "cae fea`` runs them all, ``-f`` one, and ``pc qual test`` holds the part "
 "to every one"
 msgstr ""
-"每一项都是具名场景的映射，就像 ``simulate:`` 是各个仿真的映射那样：``pc cae fea`` 运行全部场景，``-f`` "
-"运行其中一个，而 ``pc test`` 以每一个场景来约束该零件"
+"每一项都是具名场景的映射，就像 ``qual: sim:`` 是各个仿真的映射那样：``pc cae fea`` 运行全部场景，``-f`` "
+"运行其中一个，而 ``pc qual test`` 以每一个场景来约束该零件"
 
 #: ../../source/supported.rst:169
 msgid ""
@@ -572,7 +578,6 @@ msgstr ""
 " init`` 安装，并作为 Claude Code 的 ``pc`` 插件分发（参见 :ref:`claude-plugin` ）"
 
 #: ../../source/supported.rst:212
-#, fuzzy
 msgid ""
 "Generate a part, an assembly or a 2D sketch (``/pc:des-gen``, ``/pc:des-"
 "part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``): the agent "
@@ -580,8 +585,9 @@ msgid ""
 " CAD script from those numbers, and validates it by rendering it and "
 "measuring its projections"
 msgstr ""
-"生成零件、装配体或 2D 草图（ ``/pc:gen``、``/pc:gen-part``、``/pc:gen-assembly``、``/pc"
-":gen-sketch`` ）：智能体编写 CAD 脚本，并通过渲染来校验它"
+"生成零件、装配体或 2D 草图（``/pc:des-gen``、``/pc:des-part-gen``、``/pc:des-assy-"
+"gen``、``/pc:des-sketch-gen``）：智能体在它所测量的草图上确定每一个尺寸并反复迭代，依据这些数字编写 CAD "
+"脚本，并通过渲染它并测量其投影来校验它"
 
 #: ../../source/supported.rst:215
 msgid ""
@@ -591,6 +597,8 @@ msgid ""
 " detail, placed by ``location:`` and fixed to the world unless it is "
 "mobile"
 msgstr ""
+"布置场景（``/pc:des-scene-gen``）：按平面图布置的房间、带有实心墙壁、门和窗的建筑、工作单元或用于仿真的世界，其中每个对象都是"
+" ``basic`` 基本体，除非需要更多细节，用 ``location:`` 放置，并且除非会移动否则固定在世界上"
 
 #: ../../source/supported.rst:218
 msgid ""
@@ -598,31 +606,30 @@ msgid ""
 " from a public elevation model, and the roads, buildings, fences, trees "
 "and signs from OpenStreetMap, as a scene to test objects in"
 msgstr ""
+"在真实地点生成地形景观（``/pc:des-landscape-gen``）：地形来自公共高程模型，道路、建筑、围栏、树木和标志来自 "
+"OpenStreetMap，作为一个用于测试对象的场景"
 
 #: ../../source/supported.rst:220
-#, fuzzy
 msgid ""
 "Describe an existing object (``/pc:des-describe``), search the catalog "
 "(``/pc:des-search``), add interfaces (``/pc:des-interfaces-add``)"
 msgstr ""
-"描述一个已有对象（ ``/pc:describe`` ）、搜索目录（ ``/pc:search`` ）、添加接口（ ``/pc:add-"
-"interfaces`` ）"
+"描述一个已有对象（``/pc:des-describe``）、搜索目录（``/pc:des-search``）、添加接口（``/pc:des-"
+"interfaces-add``）"
 
 #: ../../source/supported.rst:222
-#, fuzzy
 msgid ""
 "Validate an object against its ``requirements:`` (``/pc:qual-test``): "
 "``pc qual test`` for the ports, interfaces and physics it measures, and "
 "the agent's judgement of every feature from simulations, renders, the "
 "bill of materials and the assembly instructions"
 msgstr ""
-"对照对象的 ``requirements:`` 校验它（ ``/pc:validate`` ）：用 ``pc test`` "
+"对照对象的 ``requirements:`` 校验它（``/pc:qual-test``）：用 ``pc qual test`` "
 "检查它所测量的端口、接口和物理属性，再由智能体依据仿真、渲染图、物料清单和装配说明对每一项特性作出判断"
 
 #: ../../source/supported.rst:225
-#, fuzzy
 msgid "Set a project up (``/pc:sys-init``, ``/pc:sys-setup``)"
-msgstr "搭建一个项目（ ``/pc:init``、``/pc:setup`` ）"
+msgstr "搭建一个项目（``/pc:sys-init``、``/pc:sys-setup``）"
 
 #: ../../source/supported.rst:227
 msgid ""
@@ -659,7 +666,6 @@ msgid ""
 msgstr "以面向对象编程的方式来维护零件接口和配合信息"
 
 #: ../../source/supported.rst:239
-#, fuzzy
 msgid ""
 "Live preview of 3D models while working in Visual Studio Code, with the "
 "requirements an object declares and whether ``pc qual test`` finds them "
@@ -670,7 +676,7 @@ msgid ""
 "machine or a remote desktop (see :doc:`/tools_vscode`)"
 msgstr ""
 "在 Visual Studio Code 中工作时实时预览 3D 模型，并在 3D 视图旁边的各个标签页上显示对象所声明的需求以及 ``pc "
-"test`` 是否认为它们已被满足、2D "
+"qual test`` 是否认为它们已被满足、2D "
 "渲染图、带尺寸的图纸、工程分析、自制还是采购的决定、物料清单、装配说明和供应商报价；还有一套软件回退方案，即使在没有 WebGL "
 "的环境里（比如虚拟机或远程桌面）也仍然能在窗口中绘制模型（参见 :doc:`/tools_vscode` ）"
 

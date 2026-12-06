@@ -120,7 +120,6 @@ msgstr ""
 ":ref:`pinning-dependencies`):"
 
 #: ../../source/digital_thread/change_management.rst:46
-#, fuzzy
 msgid ""
 "``pc ops deps add`` and ``pc init`` write it that way, and loading a "
 "package never moves it. (``pc init`` pins only when it can ask the "
@@ -130,14 +129,14 @@ msgid ""
 " ask: it moves every ``revision:`` to the tip of its ``track:`` and "
 "leaves the change in ``partcad.yaml`` for you to review and commit. So:"
 msgstr ""
-"``pc add dep`` и ``pc init`` записывают её именно так, а загрузка пакета "
-"её никогда не сдвигает. (``pc init`` закрепляет её только тогда, когда "
-"может спросить у репозитория, где находится ветка: в офлайне или когда "
-"репозиторий недостижим, он оставляет ``revision:`` без значения и "
-"предупреждает, а ``pc update`` записывает его позже.) ``pc update`` "
-"сдвигает её, когда вы об этом просите: он переставляет каждый "
-"``revision:`` на вершину его ``track:`` и оставляет изменение в "
-"``partcad.yaml``, чтобы вы его просмотрели и закоммитили. Поэтому:"
+"``pc ops deps add`` и ``pc init`` записывают её именно так, а загрузка "
+"пакета её никогда не сдвигает. (``pc init`` закрепляет её только тогда, "
+"когда может спросить у репозитория, где находится ветка: офлайн или когда"
+" репозиторий недоступен, он опускает ``revision:`` и предупреждает, а "
+"``pc ops deps update --all`` запишет её позже.) ``pc ops deps update "
+"--all`` сдвигает её, когда вы просите: он переводит каждый ``revision:`` "
+"на вершину его ``track:`` и оставляет изменение в ``partcad.yaml``, чтобы"
+" вы его просмотрели и закоммитили. Итак:"
 
 #: ../../source/digital_thread/change_management.rst:52
 msgid ""
@@ -164,7 +163,6 @@ msgstr ""
 " отдельном коммите, и которое можно откатить."
 
 #: ../../source/digital_thread/change_management.rst:56
-#, fuzzy
 msgid ""
 "Run ``pc ops deps update --all`` as a change of its own and review what "
 "moved, the way a dependency bot's pull request is reviewed -- on a "
@@ -173,13 +171,13 @@ msgid ""
 "writing anything down, which is right for trying out what a dependency is"
 " about to release and wrong for anything you will need to reproduce."
 msgstr ""
-"Выполняйте ``pc update`` как отдельное изменение и просматривайте то, что"
-" сдвинулось, так же, как просматривают pull request бота зависимостей -- "
-"по расписанию, если вам так нужно. Не используйте ``forceUpdate`` "
-"(``--force-update``), чтобы быть в курсе обновлений: он следует за "
-"``track:`` за пределы закрепления, ничего не записывая, и это уместно, "
-"когда пробуешь то, что зависимость собирается выпустить, и неуместно для "
-"всего, что вам придётся воспроизводить."
+"Выполняйте ``pc ops deps update --all`` как отдельное изменение и "
+"просматривайте то, что сдвинулось, так же, как просматривают pull request"
+" бота зависимостей -- по расписанию, если вам так нужно. Не используйте "
+"``forceUpdate`` (``--force-update``), чтобы оставаться в актуальном "
+"состоянии: он следует за ``track:`` дальше закрепления, ничего не "
+"записывая, что правильно для пробы того, что зависимость собирается "
+"выпустить, и неверно для всего, что вам придётся воспроизводить."
 
 #: ../../source/digital_thread/change_management.rst:61
 msgid ""
@@ -293,7 +291,6 @@ msgstr ""
 "собственным слиянием и никогда коммитом, сделанным на ней:"
 
 #: ../../source/digital_thread/change_management.rst:109
-#, fuzzy
 msgid ""
 "So ``main`` is always a commit that ``devel`` has had, and a consumer's "
 "``pc ops deps update --all`` takes a release, never work in progress. "
@@ -301,9 +298,9 @@ msgid ""
 "merges to it."
 msgstr ""
 "Поэтому ``main`` -- это всегда коммит, который был у ``devel``, и ``pc "
-"update`` у потребителя берёт релиз, а не работу в процессе. Сделайте "
-"``devel`` веткой по умолчанию и защитите ``main``, чтобы в неё ничего не "
-"сливалось."
+"ops deps update --all`` у потребителя берёт релиз, а не работу в "
+"процессе. Сделайте ``devel`` веткой по умолчанию и защитите ``main``, "
+"чтобы в него ничего не сливалось."
 
 #: ../../source/digital_thread/change_management.rst:112
 msgid ""
@@ -322,7 +319,6 @@ msgid "A tracked branch is a promise"
 msgstr "Отслеживаемая ветка -- это обещание"
 
 #: ../../source/digital_thread/change_management.rst:120
-#, fuzzy
 msgid ""
 "Once another package tracks a branch of yours, every commit you push to "
 "it reaches that package at its next ``pc ops deps update --all``. The "
@@ -331,8 +327,8 @@ msgid ""
 msgstr ""
 "Как только другой пакет начинает отслеживать вашу ветку, каждый коммит, "
 "который вы в неё отправляете, доходит до этого пакета при его следующем "
-"``pc update``. Поэтому ветка обязана продолжать работать для всех, у кого"
-" она работала, когда они начали её отслеживать:"
+"``pc ops deps update --all``. Поэтому ветка обязана продолжать работать "
+"для всех, для кого она работала, когда они начали её отслеживать:"
 
 #: ../../source/digital_thread/change_management.rst:124
 msgid ""
@@ -421,15 +417,14 @@ msgstr ""
 "который их называет."
 
 #: ../../source/digital_thread/change_management.rst:149
-#, fuzzy
 msgid ""
 "**Move each consumer deliberately**, in a change of its own: switch its "
 "``track:`` to the new branch, run ``pc ops deps update --all``, and fix "
 "what the new branch broke, in the same commit."
 msgstr ""
 "**Переводите каждого потребителя намеренно**, отдельным изменением: "
-"переключите его ``track:`` на новую ветку, выполните ``pc update`` и "
-"исправьте то, что новая ветка сломала, в том же коммите."
+"переключите его ``track:`` на новую ветку, выполните ``pc ops deps update"
+" --all`` и исправьте то, что новая ветка сломала, в том же коммите."
 
 #: ../../source/digital_thread/change_management.rst:151
 msgid ""
@@ -516,17 +511,16 @@ msgstr ""
 "протестирован с теми продуктами, которые его используют."
 
 #: ../../source/digital_thread/change_management.rst:187
-#, fuzzy
 msgid ""
 "**Pins move in reviewed changes.** ``pc ops deps update --all`` in a "
 "checkout of the index moves every tracked dependency to the tip of its "
 "branch at once; the diff is the list of packages that changed, to review "
 "before it is merged."
 msgstr ""
-"**Закрепления сдвигаются в просмотренных изменениях.** ``pc update`` в "
-"рабочей копии индекса сразу переставляет каждую отслеживаемую зависимость"
-" на вершину её ветки; дифф -- это список изменившихся пакетов, который "
-"надо просмотреть до слияния."
+"**Закрепления сдвигаются в просмотренных изменениях.** ``pc ops deps "
+"update --all`` в рабочей копии индекса сразу переставляет каждую "
+"отслеживаемую зависимость на вершину её ветки; дифф -- это список "
+"изменившихся пакетов, который нужно просмотреть до слияния."
 
 #: ../../source/digital_thread/change_management.rst:189
 msgid ""
@@ -539,11 +533,10 @@ msgstr ""
 "библиотеки, использовавший то, что сломалось."
 
 #: ../../source/digital_thread/change_management.rst:192
-#, fuzzy
 msgid ""
 "Products ``pc ops deps update --all`` to take a release of the library, "
 "and every product can be on a different one."
 msgstr ""
-"Продукты выполняют ``pc update``, чтобы взять релиз библиотеки, и каждый "
-"продукт может быть на своём."
+"Продукты выполняют ``pc ops deps update --all``, чтобы взять релиз "
+"библиотеки, и каждый продукт может быть на своём."
 

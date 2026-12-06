@@ -50,7 +50,6 @@ msgid "``features``"
 msgstr "``features``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:38
-#, fuzzy
 msgid ""
 "What the object has to have or do, in the words of whoever asked. A "
 "feature is a sentence, not a number, and no program can measure it: it is"
@@ -58,15 +57,14 @@ msgid ""
 "can be seen, a line of the bill of materials -- by a person or by the "
 "``/pc:qual-test`` agent skill."
 msgstr ""
-"该对象必须具备或必须做到的东西，用提出要求那一方的话来说。特性是一句话，不是一个数字，任何程序都无法测量它：它是依据各种依据来判定的 -- "
-"一个指名了它的仿真、一张能看出它的视图、物料清单上的一行 -- 判定者可以是一个人，也可以是 ``/pc:validate`` 智能体技能。"
+"该对象必须具备或必须做到的东西，用提出要求的那一方的话来说。特性是一句话，不是一个数字，任何程序都无法测量它：它是依据各种证据来判定的——一个指名了它的仿真、一张能看出它的视图、物料清单上的一行——判定者可以是一个人，也可以是"
+" ``/pc:qual-test`` 智能体技能。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:43
 msgid "``ports``, ``interfaces`` and ``physics``"
 msgstr "``ports`` 、 ``interfaces`` 和 ``physics``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:44
-#, fuzzy
 msgid ""
 "What PartCAD can measure: a port that has to be there and face a given "
 "way, an interface that has to be implemented and where, a physical "
@@ -77,12 +75,12 @@ msgid ""
 msgstr ""
 "PartCAD "
 "能够测量的东西：某个必须存在并朝向特定方向的端口、某个必须被实现并且实现在何处的接口、某项必须具有特定取值的物理属性。其中每一项的任何部分都可以是"
-" ``null`` -- 表示没有要求 -- 而取值可以是一个常量、一个比较（ ``>0`` 、 ``<=1`` 、 ``!0`` "
-"），或者若干个这样的东西。``pc test`` 每一次都会把它们逐一检查过。"
+" ``null``——表示没有要求——而取值可以是一个常量、一个比较（``>0``、``<=1``、``!0``），或者若干个这样的东西。``pc"
+" qual test`` 每一次都会把它们逐一检查过。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:50
 msgid "``has_color``, ``has_material``, ``has_finish`` and ``has_weight``"
-msgstr ""
+msgstr "``has_color``、``has_material``、``has_finish`` 和 ``has_weight``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:51
 msgid ""
@@ -94,10 +92,13 @@ msgid ""
 "them as any other may, which is how the maintainer of a package of a "
 "vendor's parts can make sure each says what it is made of."
 msgstr ""
+"对象是否已被规定：每个面都有颜色和表面处理，每个实体都有材料——每一项都是声称可以获得的 CMF 声明——并且有 PartCAD "
+"已知的质量。每一项都是 ``true`` 或 "
+"``false``，对装配体而言，则针对其中的每个零件。它们是选择加入的：只有声明了它们的对象才会受到约束。购买的零件也可以像其他零件一样声明它们，供应商零件包的维护者可以借此确保每个零件都说明了自己由什么制成。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:59
 msgid "``has_dependencies`` and ``has_private_dependencies``"
-msgstr ""
+msgstr "``has_dependencies`` 和 ``has_private_dependencies``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:60
 msgid ""
@@ -107,15 +108,17 @@ msgid ""
 "false`` is how an object that is going to be published says that "
 "everything it needs is published too."
 msgstr ""
+"对象是否由其自身所在的包之外的任何东西构建而成——对于第二个而言，则是由 ``//pub`` "
+"（公共索引）之外的任何东西构建而成——会沿着它所由构成的一切逐层追查下去。``has_private_dependencies: false`` "
+"是即将发布的对象声明其所需的一切也都已发布的方式。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:66
-#, fuzzy
 msgid ""
 "A ``qual: sim:`` entry names the feature it demonstrates with "
 "``feature:``, which is how a simulation becomes evidence for a "
 "requirement rather than a test that happens to exist."
 msgstr ""
-"``simulate:`` 条目会用 ``feature:`` "
+"``qual: sim:`` 条目会用 ``feature:`` "
 "指名它所证明的那项特性，而正是这一点让一个仿真成为某项需求的依据，而不只是一个碰巧存在的测试。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:71
@@ -123,7 +126,6 @@ msgid "Writing requirements first"
 msgstr "先写需求"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:73
-#, fuzzy
 msgid ""
 "Requirements written after the design describe the design, and then "
 "everything meets them. They are worth having when they are written first,"
@@ -132,9 +134,9 @@ msgid ""
 "and ``/pc:des-assy-gen`` agent skills do exactly that before they model "
 "anything; written by hand, the same order holds."
 msgstr ""
-"在设计之后才写的需求描述的是设计本身，于是什么都能满足它们。需求值得拥有，前提是它们是先写下来的，依据那段描述，并用那段描述自己的说法 -- “在"
-" 40 mm 方形上的四个 M3 孔”，而不是“草图 3 里的那些孔”。``/pc:gen-part`` 和 ``/pc:gen-"
-"assembly`` 智能体技能在建任何模型之前做的正是这件事；手写时，同样的顺序照样成立。"
+"在设计之后才写的需求描述的是设计本身，于是什么都能满足它们。需求值得拥有，前提是它们是先写下来的，依据那段描述，并用那段描述自己的说法——“在 "
+"40 mm 方形上的四个 M3 孔”，而不是“草图 3 里的那些孔”。``/pc:des-part-gen`` 和 ``/pc:des-assy-"
+"gen`` 智能体技能在建任何模型之前做的正是这件事；手写时，同样的顺序照样成立。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:80
 msgid ""
@@ -147,7 +149,6 @@ msgid "In the UI"
 msgstr "在界面中"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:86
-#, fuzzy
 msgid ""
 "Every part, assembly, scene and sketch has a **Requirements** tab in "
 "front of all the others, always enabled -- an object that requires "
@@ -156,11 +157,11 @@ msgid ""
 " strip of its own -- there is nothing to divide it into, because a "
 "requirement is one thing either met or not."
 msgstr ""
-"声明了需求的对象会在所有其他标签页之前多出一个 **Requirements** 标签页。它是唯一一个没有自己那条标签条的标签页 -- "
-"因为没有什么可以把它分开，一项需求就是一件要么满足要么不满足的事。"
+"每个零件、装配体、场景和草图都有一个排在所有其他标签页之前的 **Requirements** "
+"标签页，它始终处于启用状态——尚未有任何要求的对象就是在这里添加它的第一项需求——不过显示一个对象时打开的仍然是 "
+"Design。它是唯一一个没有自己那条标签条的标签页——因为没有什么可以把它分开，一项需求就是一件要么满足要么不满足的事。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:92
-#, fuzzy
 msgid ""
 "It lists every port, interface and physical property required, each with "
 "a green or a red mark from the same check ``pc qual test`` runs, and then"
@@ -171,10 +172,10 @@ msgid ""
 "since a sentence is for an agent or a person to judge and for no program "
 "to measure."
 msgstr ""
-"它会列出每一项被要求的端口、接口和物理属性，每一项都带着一个来自 ``pc test`` "
+"它会列出每一项被要求的端口、接口和物理属性，每一项都带着一个来自 ``pc qual test`` "
 "所运行的那同一项检查的绿色或红色标记，然后是一张特性表。每一项特性都带着它的描述，以及每一样校验它的东西各一条横幅：每一个用 "
-"``feature:`` 指名了它的仿真各一条、每一个这样做的分析场景各一条（**FEA: loaded**），再加上一条 **LLM** 横幅 "
-"-- “Validate using /pc-validate” -- 因为一句话是要由智能体或人来判定的，任何程序都测量不了。"
+"``feature:`` 指名了它的仿真各一条、每一个这样做的分析场景各一条（**FEA: loaded**），再加上一条 **LLM** "
+"横幅——“Validate using /pc-qual-test”——因为一句话是要由智能体或人来判定的，任何程序都测量不了。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:100
 msgid ""
@@ -197,12 +198,18 @@ msgid ""
 "change -- an alias, whose requirements are its source's, or one in a "
 "templated ``partcad.yaml`` -- says why, and offers no buttons."
 msgstr ""
+"每一项需求都可以在那里修改。列表上方的那一条——**Feature**、**Port**、**Interface**、**Physics**、**Match**、**Specified**——会打开一个表单来添加该类的一项，每一行都有"
+" **Edit** 和 **Remove**。它们就是 ``pc req add`` 和 ``pc req "
+"remove``，通过同样的守护进程方法，所以标签页写入的正是命令行会写入的内容，拒绝的也正是命令行会拒绝的，措辞也相同。字段的输入方式与命令行中取值的输入方式一样：``5``"
+" 是数字，``>5`` 是比较，无需 YAML "
+"引号。移除一个被仿真或分析场景指名的特性时，会先询问，然后也把它从那些仿真和场景中去掉。需求不归自己修改的对象——别名，其需求就是其源对象的需求；或者位于模板化"
+" ``partcad.yaml`` 中的对象——会说明原因，并且不提供按钮。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:117
 msgid ""
 "``pc ide view`` has a flag per tab of the five groups and none for this "
 "one."
-msgstr ""
+msgstr "``pc ide view`` 为这五组中的每个标签页各有一个标志，唯独没有这个标签页的。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:120
 msgid "On the command line"
@@ -214,9 +221,10 @@ msgid ""
 "req remove`` change it one requirement at a time, from options alone or "
 "from YAML on standard input (see :ref:`pc-req`)::"
 msgstr ""
+"``pc req list`` 以 YAML 打印该小节，``pc req add`` 和 ``pc req remove`` "
+"一次修改一项需求，可以只用选项，也可以从标准输入读取 YAML（参见 :ref:`pc-req` ）::"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:130
-#, fuzzy
 msgid ""
 "``pc req test`` -- ``pc qual test --basic --filter requirements`` -- runs"
 " the ``requirements`` check alone, and ``pc qual test`` runs it with all "
@@ -225,27 +233,26 @@ msgid ""
 "find out -- a mass with no density to work it out from -- fails as \"not "
 "known\" rather than passing."
 msgstr ""
-"``pc test`` 会运行 ``requirements`` 检查（参见 :ref:`test-requirements` "
-"）：检查每一项可测量的需求，并对每一项未被满足的需求说明实际发现了什么。PartCAD 查不出来的取值 -- 比如没有密度可据以算出质量 -- "
-"会以“不知道”判为失败，而不是让它通过。"
+"``pc req test``——即 ``pc qual test --basic --filter requirements``——单独运行 "
+"``requirements`` 检查，而 ``pc qual test`` 则连同其他所有检查一起运行它（参见 :ref:`test-"
+"requirements` ）：检查每一项可测量的需求，并对每一项未被满足的需求说明实际发现了什么。PartCAD "
+"查不出来的取值——比如没有密度可据以算出质量——会以“不知道”判为失败，而不是让它通过。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:136
-#, fuzzy
 msgid ""
 "``pc qual test --simulation`` runs every simulation, including those that"
 " name a feature."
-msgstr "``pc sim`` 运行每一个仿真，包括那些指名了某项特性的仿真。"
+msgstr "``pc qual test --simulation`` 运行每一个仿真，包括那些指名了某项特性的仿真。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:137
-#, fuzzy
 msgid ""
 "``/pc:qual-test`` gathers the rest of the evidence -- renders from every "
 "angle that matters, the bill of materials and the assembly instructions "
 "-- and gives each requirement a verdict. See "
 ":doc:`/digital_thread/lifecycle/qualification`."
 msgstr ""
-"``/pc:validate`` 会把其余的依据都收集起来 -- 从每一个重要角度的渲染图、物料清单和装配说明 -- "
-"并给每一项需求下一个结论。参见 :doc:`/digital_thread/lifecycle/validation` 。"
+"``/pc:qual-test`` 会把其余的依据都收集起来——从每一个重要角度的渲染图、物料清单和装配说明——并给每一项需求下一个结论。参见 "
+":doc:`/digital_thread/lifecycle/qualification` 。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:141
 msgid ""
@@ -261,9 +268,8 @@ msgid "Agent skills"
 msgstr "智能体技能"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:148
-#, fuzzy
 msgid "``/pc:des-part-gen`` and ``/pc:des-assy-gen``"
-msgstr "``/pc:gen-part`` 和 ``/pc:gen-assembly``"
+msgstr "``/pc:des-part-gen`` 和 ``/pc:des-assy-gen``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:149
 msgid ""
@@ -276,21 +282,19 @@ msgstr ""
 "写下来，依据那段描述并用它自己的说法，然后才去建任何模型。正是这个顺序让需求变得值得拥有，这也是为什么要从一段描述出发去生成，而不是去描述已经生成出来的东西。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:154
-#, fuzzy
 msgid "``/pc:req-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:req-add``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:155
 msgid ""
 "Writes the requirements of an object that already exists, in terms of "
 "what it is for rather than how it is modelled now, and only those you "
 "agree to."
-msgstr ""
+msgstr "为一个已经存在的对象写下它的需求，依据的是它是做什么用的，而不是它现在是怎么建模的，并且只写你认可的那些。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:158
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:159
 msgid ""

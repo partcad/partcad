@@ -263,15 +263,14 @@ msgid "a side ``limits`` does not state is the parameter's own;"
 msgstr "un lado que ``limits`` no indica es el propio del parámetro;"
 
 #: ../../source/config_interfaces.rst:171
-#, fuzzy
 msgid ""
 "a side the parameter states as well has to say the same, or ``pc qual "
 "test`` fails the assembly's ``connect`` check (and the parameter's range "
 "is used);"
 msgstr ""
 "un lado que el parámetro indica también tiene que decir lo mismo, o ``pc "
-"test`` da por fallada la comprobación ``connect`` del ensamblaje (y se "
-"usa el rango del parámetro);"
+"qual test`` da por fallada la comprobación ``connect`` del ensamblaje (y "
+"se usa el rango del parámetro);"
 
 #: ../../source/config_interfaces.rst:173
 #, python-brace-format
@@ -310,7 +309,6 @@ msgstr ""
 "cada uno en su parámetro y los nombra en ``dof``."
 
 #: ../../source/config_interfaces.rst:186
-#, fuzzy
 msgid ""
 "An implied degree of freedom is the interface's parameter of the same "
 "kind along the same axis when there is one - which is what makes it "
@@ -332,10 +330,10 @@ msgstr ""
 "escribe ``pc convert assembly -t assy``). En cualquier caso, una conexión"
 " puede darle un valor. ``dof`` es la declaración y ``type`` su forma "
 "breve, así que un ``motion:`` que indica ambos está afirmando que dicen "
-"lo mismo: donde no lo hacen, ``pc test`` da por fallada la comprobación "
-"``connect`` (la articulación se construye a partir del ``dof``); donde "
-"sí, los ``limits`` del ``type`` acotan los parámetros que nombra ``dof``,"
-" como arriba."
+"lo mismo: donde no lo hacen, ``pc qual test`` da por fallada la "
+"comprobación ``connect`` (la articulación se construye a partir del "
+"``dof``); donde sí, los ``limits`` del ``type`` acotan los parámetros que"
+" nombra ``dof``, como arriba."
 
 #: ../../source/config_interfaces.rst:198
 msgid "Where it is declared"
@@ -498,7 +496,6 @@ msgid "What it costs"
 msgstr "Lo que cuesta"
 
 #: ../../source/config_interfaces.rst:268
-#, fuzzy
 msgid ""
 "``physics:`` on an interface, a mating or a connection, with the "
 "precedence of ``motion:``. Where both interfaces state physics they are "
@@ -510,8 +507,8 @@ msgstr ""
 "precedencia de ``motion:``. Donde las dos interfaces indican física, se "
 "toman en conjunto, y un valor que ambas indican tiene que coincidir, o el"
 " emparejamiento tiene que indicar el suyo: dos amortiguadores en serie no"
-" se suman, así que no hay suma que hacer. ``pc test`` informa de una "
-"discrepancia."
+" se suman, así que no hay suma que hacer. ``pc qual test`` informa de una"
+" discrepancia."
 
 #: ../../source/config_interfaces.rst:274
 msgid ""
@@ -1012,6 +1009,10 @@ msgid ""
 "``string``, ``bool`` or ``array``), which a freedom of movement never "
 "does."
 msgstr ""
+"indica ``min``, ``max`` o ``dir``, o ``type: move`` / ``type: turn`` -- "
+"salvo que indique el tipo de un valor (``type: float``, ``int``, "
+"``string``, ``bool`` o ``array``), lo que una libertad de movimiento "
+"nunca hace."
 
 #: ../../source/config_interfaces.rst:573
 msgid ""
@@ -1036,6 +1037,12 @@ msgid ""
 " freedom of movement -- and, with no ``dir``, as one that is missing its "
 "axis."
 msgstr ""
+"La excepción es para un parámetro de construcción que indica el rango que"
+" puede tomar, como puede hacerlo cualquier parámetro numérico (véase "
+":ref:`parameters`): ``size: {type: float, default: 3, min: 1.6, max: "
+"30}`` es un valor que establece una referencia, rechazado fuera de ese "
+"rango. Sin su ``type`` se leería como una libertad de movimiento -- y, "
+"sin ``dir``, como una a la que le falta su eje."
 
 #: ../../source/config_interfaces.rst:583
 msgid ""
@@ -1101,7 +1108,6 @@ msgstr ""
 "interfaz, entre signos de porcentaje:"
 
 #: ../../source/config_interfaces.rst:629
-#, fuzzy
 msgid ""
 "A value that is *nothing but* an expression evaluates to the value "
 "itself, which is what lets a coordinate be written as one; a value that "
@@ -1129,9 +1135,12 @@ msgstr ""
 "meramente contiene una expresión la recibe formateada dentro, que es lo "
 "que construye un nombre o una descripción. Dentro de los delimitadores "
 "hay una expresión aritmética ordinaria sobre los parámetros del objeto, "
-"con las funciones habituales disponibles (``sqrt``, ``sin``, ``cos``, "
-"``floor``, ``min``, ``max``, ``round`` ...) y las mismas constantes que "
-"tiene una plantilla (``PI``, ``SQRT_2``, ``INCH`` ...; consulte "
+"con las funciones habituales disponibles (``abs``, ``bool``, ``float``, "
+"``int``, ``len``, ``max``, ``min``, ``round``, ``str``, ``acos``, "
+"``asin``, ``atan``, ``atan2``, ``ceil``, ``cos``, ``degrees``, ``floor``,"
+" ``hypot``, ``log``, ``pow``, ``radians``, ``sin``, ``sqrt``, ``tan``), "
+"las funciones de tabla de más abajo, y las mismas constantes que tiene "
+"una plantilla (``PI``, ``SQRT_2``, ``INCH`` ...; consulte "
 ":ref:`templates`). Una constante es un número como cualquier otro, así "
 "que ``%PI * size / 4%`` es una expresión; un parámetro con ese mismo "
 "nombre ocupa su lugar. La aritmética, las comparaciones, un condicional, "
@@ -1152,28 +1161,35 @@ msgid ""
 "and a value between them is read off the line through them rather than "
 "off a formula nobody measured."
 msgstr ""
+"Seis funciones calculan un valor a partir de una tabla, que es con lo que"
+" se escribe sobre todo una declaración paramétrica de un material o un "
+"color (véase :ref:`cmf-parametric`): una tabla es una lista de los "
+"valores que alguien midió, y un valor entre ellos se lee de la recta que "
+"pasa por ellos y no de una fórmula que nadie midió."
 
 #: ../../source/config_interfaces.rst:655
 msgid "``clamp(x, lo, hi)``"
-msgstr ""
+msgstr "``clamp(x, lo, hi)``"
 
 #: ../../source/config_interfaces.rst:656
 msgid "``x``, bounded to ``[lo, hi]``."
-msgstr ""
+msgstr "``x``, acotado a ``[lo, hi]``."
 
 #: ../../source/config_interfaces.rst:658
 msgid "``lerp(a, b, t)``"
-msgstr ""
+msgstr "``lerp(a, b, t)``"
 
 #: ../../source/config_interfaces.rst:659
 msgid ""
 "``a + (b - a) * t``: ``a`` at ``t = 0``, ``b`` at ``t = 1``, and the same"
 " line beyond them (``t`` is not clamped)."
 msgstr ""
+"``a + (b - a) * t``: ``a`` en ``t = 0``, ``b`` en ``t = 1``, y la misma "
+"recta más allá de ellos (``t`` no se acota)."
 
 #: ../../source/config_interfaces.rst:662
 msgid "``interpolate(x, xs, ys)``"
-msgstr ""
+msgstr "``interpolate(x, xs, ys)``"
 
 #: ../../source/config_interfaces.rst:663
 msgid ""
@@ -1185,10 +1201,17 @@ msgid ""
 "and not extrapolated: a declaration that means to extrapolate writes the "
 "line itself, with ``lerp``, and says so."
 msgstr ""
+"La función lineal a trozos que pasa por los puntos ``(xs[i], ys[i])``, en"
+" ``x``: ``interpolate(izod, [15, 30, 45], [0.15, 0.2, 0.25])``. Los "
+"``xs`` crecen estrictamente, hay al menos dos, y otros tantos ``ys``. En "
+"un nodo es exactamente el valor escrito para él. Más allá de los extremos"
+" es el valor del extremo -- ``ys[0]`` por debajo de ``xs[0]``, ``ys[-1]``"
+" por encima de ``xs[-1]`` -- y no se extrapola: una declaración que "
+"quiere extrapolar escribe ella misma la recta, con ``lerp``, y lo dice."
 
 #: ../../source/config_interfaces.rst:671
 msgid "``pick(key, keys, values)``"
-msgstr ""
+msgstr "``pick(key, keys, values)``"
 
 #: ../../source/config_interfaces.rst:672
 msgid ""
@@ -1197,10 +1220,14 @@ msgid ""
 "276e6])``. A key that is not among ``keys`` is an error naming it and "
 "them."
 msgstr ""
+"``values[keys.index(key)]``, la búsqueda en una tabla que una expresión "
+"no tiene otra forma de escribir: ``pick(temper, ['O', 'T4', 'T6'], [55e6,"
+" 145e6, 276e6])``. Una clave que no está entre ``keys`` es un error que "
+"la nombra a ella y a ellas."
 
 #: ../../source/config_interfaces.rst:676
 msgid "``color_mix(c0, c1, t)``"
-msgstr ""
+msgstr "``color_mix(c0, c1, t)``"
 
 #: ../../source/config_interfaces.rst:677
 msgid ""
@@ -1211,16 +1238,24 @@ msgid ""
 "``#636363``, a grey that looks half way, and not the lighter mean of the "
 "sRGB numbers."
 msgstr ""
+"Dos colores CSS mezclados como los mezcla ``color-mix(in oklab, c0, c1 "
+"t)`` de CSS, siendo ``t`` la proporción de ``c1`` (acotada a ``[0, 1]``),"
+" como ``#RRGGBB`` -- ``#RRGGBBAA`` cuando no es opaco. En Oklab porque "
+"sus distancias son las que ve un ojo: a medio camino entre el blanco y el"
+" negro está ``#636363``, un gris que parece estar a medio camino, y no la"
+" media más clara de los números sRGB."
 
 #: ../../source/config_interfaces.rst:683
 msgid "``interpolate_color(x, xs, colors)``"
-msgstr ""
+msgstr "``interpolate_color(x, xs, colors)``"
 
 #: ../../source/config_interfaces.rst:684
 msgid ""
 "``interpolate`` for colours: the stops' colours mixed in Oklab, the first"
 " and the last colour past the ends."
 msgstr ""
+"``interpolate`` para colores: los colores de los nodos mezclados en "
+"Oklab, y el primer y el último color más allá de los extremos."
 
 #: ../../source/config_interfaces.rst:687
 msgid ""
@@ -1230,6 +1265,10 @@ msgid ""
 "written-out list of numbers, answer a number, and may be multiplied like "
 "one."
 msgstr ""
+"Cada una rechaza una tabla que no lo es -- nodos que no crecen, listas de"
+" longitudes distintas, un color que CSS no lee -- diciendo qué le pasa. "
+"``clamp``, ``lerp``, ``interpolate`` y ``pick`` sobre una lista escrita "
+"de números responden un número, y pueden multiplicarse como tal."
 
 #: ../../source/config_interfaces.rst:692
 #, python-format
@@ -1242,6 +1281,14 @@ msgid ""
 "colour's, a material's and a finish's fields are rendered with their "
 "parameters the same way (see :ref:`cmf-parametric`)."
 msgstr ""
+"Fuera de las interfaces, las mismas expresiones funcionan sobre los "
+"parámetros de una pieza en su ``offset``, y sobre los parámetros de un "
+"boceto básico o de una pieza básica en sus dimensiones (véase "
+":ref:`basic_parts`). Cada instancia de una pieza parametrizada se mueve "
+"según sus propios valores: ``offset: [[0, 0, \"%length / 2%\"], [0, 0, "
+"1], 0]`` apoya una pieza de cualquier longitud sobre el plano XY. Los "
+"campos de un color, un material y un acabado se renderizan con sus "
+"parámetros del mismo modo (véase :ref:`cmf-parametric`)."
 
 #: ../../source/config_interfaces.rst:702
 msgid ""
@@ -1453,6 +1500,10 @@ msgid ""
 "target's mating, found by a connection that reaches the target under "
 "either name, ``how`` and all."
 msgstr ""
+"Funciona también a la inversa: un emparejamiento que otra interfaz "
+"declara contra el alias -- ``mates: {m3-thru-3: {how: ...}}`` -- es el "
+"emparejamiento del destino, que encuentra una conexión que alcanza el "
+"destino con cualquiera de los dos nombres, ``how`` y todo."
 
 #: ../../source/config_interfaces.rst:866
 msgid ""

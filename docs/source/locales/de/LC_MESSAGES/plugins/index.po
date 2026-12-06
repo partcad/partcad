@@ -69,9 +69,8 @@ msgstr ""
 "erzeugt hat, so wie alles andere."
 
 #: ../../source/plugins/index.rst:36
-#, fuzzy
 msgid "The eight kinds"
-msgstr "Die sieben Arten"
+msgstr "Die acht Arten"
 
 #: ../../source/plugins/index.rst:38
 msgid ""
@@ -118,19 +117,16 @@ msgid ":doc:`/plugins/part_types`"
 msgstr ":doc:`/plugins/part_types`"
 
 #: ../../source/plugins/index.rst:54
-#, fuzzy
 msgid "``sketchTypes:``"
-msgstr "``partTypes:``"
+msgstr "``sketchTypes:``"
 
 #: ../../source/plugins/index.rst:55
-#, fuzzy
 msgid "how to build a sketch of a type the package defines"
-msgstr "wie ein Teil eines Typs gebaut wird, den das Paket definiert"
+msgstr "wie eine Skizze eines Typs gebaut wird, den das Paket definiert"
 
 #: ../../source/plugins/index.rst:56
-#, fuzzy
 msgid ":doc:`/plugins/sketch_types`"
-msgstr ":doc:`/plugins/part_types`"
+msgstr ":doc:`/plugins/sketch_types`"
 
 #: ../../source/plugins/index.rst:57
 msgid "``render:`` / ``export:``"
@@ -193,7 +189,6 @@ msgid ":doc:`/plugins/repositories`"
 msgstr ":doc:`/plugins/repositories`"
 
 #: ../../source/plugins/index.rst:73
-#, fuzzy
 msgid ""
 "They are not eight unrelated mechanisms. Five of them -- ``render:``, "
 "``export:``, ``cae:``, ``cam:`` and ``simulation:`` -- are **the same "
@@ -204,14 +199,15 @@ msgid ""
 "one is most of learning the rest, and the chapters say where each differs"
 " rather than repeating the shape."
 msgstr ""
-"Es sind nicht sieben unverbundene Mechanismen. Fünf davon -- ``render:``,"
-" ``export:``, ``cae:``, ``cam:`` und ``simulation:`` -- sind **dieselbe "
+"Es sind nicht acht unverbundene Mechanismen. Fünf davon -- ``render:``, "
+"``export:``, ``cae:``, ``cam:`` und ``simulation:`` -- sind **dieselbe "
 "Deklaration mit einem anderen Namen**: ein ``path`` zu einem Skript, die "
 "Sandbox, die dieses Skript braucht, und die Parameter, die es erhält. "
-"``partTypes:`` und ``import:`` sind dieselbe Deklaration erneut, "
-"gerichtet auf das Bauen einer Form und auf das Lesen einer Datei. Eine zu"
-" lernen ist also der größte Teil davon, die übrigen zu lernen, und die "
-"Kapitel sagen, wo sich jede unterscheidet, statt die Form zu wiederholen."
+"``partTypes:``, ``sketchTypes:`` und ``import:`` sind dieselbe "
+"Deklaration erneut, gerichtet auf das Bauen eines Teils, auf das Bauen "
+"einer Skizze und auf das Lesen einer Datei. Eine zu lernen ist also der "
+"größte Teil davon, die übrigen zu lernen, und die Kapitel sagen, wo sich "
+"jede unterscheidet, statt die Form zu wiederholen."
 
 #: ../../source/plugins/index.rst:80
 msgid "What they have in common"
@@ -245,7 +241,6 @@ msgstr ""
 "Deklaration gemeint hat, muss in der Deklaration stehen."
 
 #: ../../source/plugins/index.rst:102
-#, fuzzy
 msgid ""
 "**A relative name is resolved from where it is written.** "
 "``calculix:fea`` inside a package means the package *that* package "
@@ -260,11 +255,10 @@ msgstr ""
 "unter dem Namen ``calculix`` importiert hat, wie tief in einem Baum es "
 "auch sitzt. Ein Name, den Sie auf der Befehlszeile eintippen, wird "
 "stattdessen von dort aufgelöst, wo Sie stehen. Der Unterschied ist bei "
-"``pc test -P //...`` wichtig, das mit der Wurzel des Baums als aktuellem "
-"Paket läuft, während jedes Objekt darin Pakete tiefer sitzt."
+"``pc qual test -P //...`` wichtig, das mit der Wurzel des Baums als "
+"aktuellem Paket läuft, während jedes Objekt darin Pakete tiefer sitzt."
 
 #: ../../source/plugins/index.rst:107
-#, fuzzy
 msgid ""
 "**A plugin brings its own environment.** ``pythonVersion`` and "
 "``pythonRequirements`` on the declaration describe the sandbox its script"
@@ -289,7 +283,16 @@ msgstr ""
 "sind also das Problem des Plugins. Ein Plugin, das etwas braucht, das "
 "``pip`` nicht installieren kann, nennt stattdessen ein ``dockerImage`` "
 "oder ein ``container:`` und erhält ``request[\"cache_dir\"]``, um darin "
-"zu behalten, was es beim ersten Gebrauch herunterlädt."
+"zu behalten, was es beim ersten Gebrauch herunterlädt. Die beiden sind "
+"nicht dasselbe: ``dockerImage`` ist das Image, aus dem die "
+"``docker``-Sandbox *gebaut wird*, eine Präferenz, die eine Maschine mit "
+"einer anderen Sandbox ignoriert und stattdessen ``pythonRequirements`` "
+"installiert; ``container:`` führt das Skript in diesem Image *so, wie es "
+"ist*, aus, ohne dass etwas installiert wird, und schlägt dort fehl, wo es"
+" keine Container-Laufzeit gibt. Eine Ausgabe-Implementierung "
+"(``export:``, ``render:``, ``cae:``, ``cam:``) und ein Teiletyp "
+"(``partTypes:``) können jeweils eines von beiden deklarieren, und wo "
+"beide deklariert sind, gewinnt ``container:``."
 
 #: ../../source/plugins/index.rst:118
 msgid ""

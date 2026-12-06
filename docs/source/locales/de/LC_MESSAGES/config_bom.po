@@ -124,7 +124,6 @@ msgstr ""
 " der Stückliste austauschbar macht und nicht bloß bearbeitbar."
 
 #: ../../source/config_bom.rst:71
-#, fuzzy
 msgid ""
 "It is also what makes the refinement chain above safe. An ``enrich`` of a"
 " part keeps the source's interfaces, so a part narrowed three times still"
@@ -135,8 +134,8 @@ msgstr ""
 "Es ist auch das, was die Verfeinerungskette oben sicher macht. Ein "
 "``enrich`` eines Teils behält die Interfaces der Quelle, ein dreifach "
 "verfeinertes Teil paart sich also weiterhin so, wie das abstrakte es tat "
-"-- und ``pc test`` prüft, dass es das tut, denn der Verbindungstest wird "
-"gegen das ausgeführt, worauf die Baugruppe tatsächlich auflöst."
+"-- und ``pc qual test`` prüft, dass es das tut, denn der Verbindungstest "
+"wird gegen das ausgeführt, worauf die Baugruppe sich tatsächlich auflöst."
 
 #: ../../source/config_bom.rst:77
 msgid "Assemblies can be either, and so can you"

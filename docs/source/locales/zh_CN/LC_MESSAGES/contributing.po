@@ -83,7 +83,7 @@ msgstr ""
 
 #: ../../source/contributing.rst:40
 msgid "Answering Issues"
-msgstr ""
+msgstr "回应 Issue"
 
 #: ../../source/contributing.rst:42
 msgid ""
@@ -91,6 +91,9 @@ msgid ""
 "only (``src/partcad_client/issues/config.json``). Start a reply there "
 "with ``**Workaround:**`` or ``Fixed in <version>``."
 msgstr ""
+"AI 智能体只读取 ``partcad-admin`` 和 ``clairbee`` 对某个 issue 的评论（ "
+"``src/partcad_client/issues/config.json`` ）。回复以 ``**Workaround:**`` 或 "
+"``Fixed in <version>`` 开头。"
 
 #: ../../source/contributing.rst:47
 msgid "Spread The Word"
@@ -1817,7 +1820,6 @@ msgid "Running CI in your own fork"
 msgstr "在你自己的复刻仓库中运行 CI"
 
 #: ../../source/contributing.rst:984
-#, fuzzy
 msgid ""
 "A pull request **against this repository whose branch lives in your "
 "fork** runs with a read-only token and no repository secrets. That is "
@@ -1832,8 +1834,11 @@ msgid ""
 "fork's pull request, a collaborator's included.)"
 msgstr ""
 "一个 **针对本仓库、而分支位于你的复刻仓库中** 的拉取请求，会以只读令牌运行，并且拿不到仓库的任何密钥。这是 GitHub "
-"的规则，不是任何一方能改的设置，而且无论你在这里是否有写权限都一样——决定它的是源分支位于别处。CI "
-"的绝大部分并不在意这一点：测试、静态检查工具、扩展和各个打包件在复刻仓库上的运行方式，与在这里完全一致。"
+"的规则，不是任何一方能改的设置，而且无论你在这里是否有写权限都一样 -- 决定它的是源分支位于别处。CI "
+"的绝大部分并不在意这一点：测试、静态检查工具、扩展和各个打包件在复刻仓库上的运行方式，与在这里完全一致。（ *CI-Dev* 的 ``Build:"
+" Dev Container`` 会构建它的镜像但不推送，这不会有任何损失：它之后的作业运行在 "
+"``.devcontainer/devcontainer.json`` "
+"所固定的那个发布版的镜像中，分支的标签只是给它们的缓存提示。无论如何都要推送它，曾经导致每个复刻仓库的拉取请求都失败，协作者的也不例外。）"
 
 #: ../../source/contributing.rst:992
 msgid ""
@@ -1988,6 +1993,14 @@ msgid ""
 "``.devcontainer/`` and the test harness before queuing it, since the "
 "queued run executes them."
 msgstr ""
+"behave 套件有一个故意通过 SSH 克隆的场景， ``Install packages with ssh`` ，而 GitHub "
+"即使对公开仓库，也会拒绝没有密钥的 SSH 克隆。它带有 ``@requires-ssh-key`` 标签：在 ``Prerequisites``"
+" 找不到密钥的地方，behave 作业会设置 ``PARTCAD_TEST_NO_SSH_KEY`` ，而 "
+"``features/environment.py`` 会跳过它，同时 *CI-Dev* 让 git 的克隆保持使用 https，而不把它们改写成"
+" "
+"SSH。对于来自复刻仓库、拿不到任何密钥的拉取请求，它过去会让它所落入的那个分片失败，除此之外没有别的影响。在这样的改动合并之前，它仍然会运行：合并队列在本仓库中运行，带着本仓库的令牌和密钥，这是在维护者审阅了改动并把它加入队列之后"
+" -- 这也是为什么审阅者在加入队列之前，要先读复刻仓库对 ``.github/`` 、 ``.devcontainer/`` "
+"和测试框架的改动，因为加入队列后的运行会执行它们。"
 
 #: ../../source/contributing.rst:1056
 msgid ""
@@ -2300,7 +2313,6 @@ msgstr ""
 "*扩展名* 匹配的规则之前。"
 
 #: ../../source/contributing.rst:1159
-#, fuzzy
 msgid ""
 "So a Markdown file belongs to whatever directory claims it first. ``ai-"
 "agents/common/skills/des-render/SKILL.md`` is the plugin -- and, since "
@@ -2309,11 +2321,11 @@ msgid ""
 "what ``pc render -r`` wrote and what the ``Examples (PartCAD)`` job "
 "compares against a fresh render; neither is documentation."
 msgstr ""
-"因此，一个 Markdown 文件归属于最先认领它的那个目录。 ``ai-"
-"agents/common/skills/render/SKILL.md`` 属于插件——并且由于 "
-"``src/partcad/ai_agents`` 以符号链接的方式把它纳入 wheel 包，它同时也属于 wheel "
-"包——而不是关于这两者的说明文字；而 ``examples/feature_render/README.md`` 是 ``pc render "
-"-r`` 写出来的东西，也是 ``Examples (PartCAD)`` 作业拿去与一次全新渲染作比较的东西；两者都不是文档。"
+"因此，一个 Markdown 文件归属于最先认领它的那个目录。 ``ai-agents/common/skills/des-"
+"render/SKILL.md`` 属于插件 -- 并且由于 ``src/partcad/ai_agents`` 以符号链接的方式把它纳入 "
+"wheel 包，它同时也属于 wheel 包 -- 而不是关于这两者的说明文字；而 "
+"``examples/feature_render/README.md`` 是 ``pc render -r`` 写出来的东西，也是 "
+"``Examples (PartCAD)`` 作业拿去与一次全新渲染作比较的东西；两者都不是文档。"
 
 #: ../../source/contributing.rst:1164
 msgid ""
@@ -2655,7 +2667,6 @@ msgid ""
 msgstr "**每一个 pull request 都合并到** ``devel`` 。在两个仓库里，任何东西都不合并到 ``main`` 。"
 
 #: ../../source/contributing.rst:1299
-#, fuzzy
 msgid ""
 "``main`` **only moves by fast-forward from** ``devel``, and that fast-"
 "forward is the release. Every merge to PartCAD's ``devel`` is followed by"
@@ -2668,10 +2679,12 @@ msgid ""
 "index's ``main`` is what every package created by ``pc init`` tracks, so "
 "moving it is what ``pc ops deps update --all`` delivers to them."
 msgstr ""
-"``main`` **只通过从** ``devel`` 的快进来移动，而那次快进就是发布。PartCAD 的 ``devel`` "
-"上每一次合并之后都跟着一个 ``Version updated from X to Y`` 提交，它会被打标签并发布到 TestPyPI；而把 "
-"``main`` 移到其中某个提交上，就会把那个版本发布到 PyPI。索引的 ``main`` 是每一个由 ``pc init`` "
-"创建的包所跟踪的分支，所以移动它就是 ``pc update`` 交付给它们的内容。"
+"``main`` **只通过从** ``devel`` **的快进来移动** ，而那次快进就是发布。PartCAD 的 ``devel`` "
+"上每一次合并之后都跟着一个 ``Version updated from X to Y`` 提交，它的 wheel 一构建完就会被打标签并发布到 "
+"TestPyPI，无论它的独立打包件是否构建成功；而把 ``main`` 移到其中某个提交上，就会把那个版本发布到 PyPI。需要紧跟 "
+"``devel`` 的包会针对 TestPyPI 进行测试：从那里按确切版本取 ``partcad`` ，而它的依赖则从 PyPI 取，就像 "
+"``partcad-ldraw-examples`` 的 CI 那样。索引的 ``main`` 是每一个由 ``pc init`` "
+"创建的包所跟踪的分支，所以移动它就是 ``pc ops deps update --all`` 交付给它们的内容。"
 
 #: ../../source/contributing.rst:1306
 msgid ""
@@ -2682,6 +2695,9 @@ msgid ""
 "not finish it, and an index released ahead of it points installed "
 "PartCADs at packages they cannot use."
 msgstr ""
+"**两个** ``main`` **分支依次移动，索引的要等 PartCAD 的发布完成。** 先是 PartCAD 的 ``main`` "
+"；然后，等它的 ``Deployment`` 运行已经完成、版本已经上了 PyPI，再移动索引的。参见 :ref:`release-order` "
+"-- 快进只是启动那次运行，并不完成它，而早于它发布的索引，会让已安装的 PartCAD 指向它们无法使用的包。"
 
 #: ../../source/contributing.rst:1310
 msgid ""
@@ -2730,6 +2746,8 @@ msgid ""
 "request's title. It is the patch number unless that message *starts* with"
 " one of three markers:"
 msgstr ""
+"合并到 PartCAD 的 ``devel`` 时移动哪个数字，由落在那里的提交的信息决定 -- 对于压缩合并（squash "
+"merge），就是拉取请求的标题。除非该信息以三个标记之一 *开头* ，否则移动的是补丁号："
 
 #: ../../source/contributing.rst:1325
 msgid ""
@@ -2738,10 +2756,13 @@ msgid ""
 "that a release should be told apart from the ones before it, which is how"
 " :ref:`CMF <cmf>` (colour, material and finish) started 0.9."
 msgstr ""
+"``[FEATURE]`` 移动次版本号并把补丁号归零，因此 ``0.8.286`` 变成 ``0.9.0`` "
+"。它用于足够重要、以至于应当把某个发布版与之前的区分开来的功能， :ref:`CMF <cmf>` （颜色、材料和表面处理）开启 0.9 "
+"就是这样。"
 
 #: ../../source/contributing.rst:1328
 msgid "``[MAJOR]`` moves the major number."
-msgstr ""
+msgstr "``[MAJOR]`` 移动主版本号。"
 
 #: ../../source/contributing.rst:1329
 msgid ""
@@ -2749,6 +2770,8 @@ msgid ""
 "tag, and so none of the jobs that run on ``devel`` only for such a "
 "commit."
 msgstr ""
+"``[SKIP]`` 完全不产生发布：没有 ``Version updated`` 提交，没有标签，因而也没有任何只为这样的提交而在 "
+"``devel`` 上运行的作业。"
 
 #: ../../source/contributing.rst:1332
 msgid ""
@@ -2763,6 +2786,12 @@ msgid ""
 "since GitHub takes a single-commit pull request's squash message from "
 "that commit rather than from the title in some configurations."
 msgstr ""
+"这就是为什么拉取请求从不自己编辑版本，即使是想要请求一次次版本发布也不行。陈述版本的文件是 ``dev-"
+"tools/bumpversion.toml`` 所指名的那些，而 ``.github/workflows/version-bump.yml`` "
+"负责移动它们并写下构建发布版所依据的标签。手工写了 ``0.9.0`` 的拉取请求在合并时会再被提升一次 -- 变成 ``0.9.1`` ，或在 "
+"``[FEATURE]`` 下变成 ``0.10.0`` -- 而 ``0.9.0`` "
+"永远不会被打标签或发布。请改为把标记放进标题里；提交信息也最好以它开头，因为在某些配置下，GitHub "
+"会从那个提交而不是从标题取单提交拉取请求的压缩信息。"
 
 #: ../../source/contributing.rst:1340
 msgid ""
@@ -2793,7 +2822,7 @@ msgstr ""
 
 #: ../../source/contributing.rst:1353
 msgid "Releasing the two repositories, in order"
-msgstr ""
+msgstr "依次发布两个仓库"
 
 #: ../../source/contributing.rst:1355
 msgid ""
@@ -2812,6 +2841,14 @@ msgid ""
 "``plugin-dist`` branch are all published after it. The MCP Registry waits"
 " for the image as well, because its entry names the image's tag."
 msgstr ""
+"**把 PartCAD 的** ``main`` **快进是发布的开始，而不是它的完成。** 推送只会触发 ``Deployment`` 工作流（"
+" ``.github/workflows/deploy.yml`` "
+"），而那次运行在发布任何东西之前有很多事要做：每个受支持的操作系统版本的独立打包件、携带它们的 IDE、 ``.vsix`` 和 Claude "
+"Code 插件都要先构建，而 ``Publish to PyPI`` 被有意阻塞在它们每一个之后，这样发布版就不会出现带有 wheel 却没有 "
+"``install.sh`` 所下载的打包件的情形。在 ``main`` 上，该作业随后进入 ``pypi`` 环境，它有一位 "
+"**必需的审阅者** -- 所以它要等维护者批准，不管要等多久 -- 而 GitHub 发布、VS Code "
+"Marketplace、PartCAD 镜像（ ``ghcr.io/partcad/partcad`` ）、MCP Registry 和 "
+"``plugin-dist`` 分支都在它之后发布。MCP Registry 还要等镜像，因为它的条目指名了镜像的标签。"
 
 #: ../../source/contributing.rst:1367
 msgid ""
@@ -2821,6 +2858,9 @@ msgid ""
 "page, and the MCP Registry entry is held back with it. Make the package "
 "public there -- once -- and re-run the failed jobs."
 msgstr ""
+"第一个发布镜像的版本会在 GHCR 上创建它的包，而 GHCR 创建的包是私有的。于是 ``Publish the PartCAD image``"
+" 会在“Check that anybody can pull it”处失败，并指出该包的设置页面，MCP Registry "
+"条目也随之被扣住。请在那里把包设为公开 -- 只需一次 -- 然后重新运行失败的作业。"
 
 #: ../../source/contributing.rst:1372
 msgid ""
@@ -2828,6 +2868,8 @@ msgid ""
 "``main`` moved. Until then PyPI still has the previous one, and the run "
 "can also fail outright or sit unapproved indefinitely."
 msgstr ""
+"所以，版本是在那次运行 **结束** 时发布的，而不是在 ``main`` 移动时。在那之前，PyPI "
+"上仍是上一个版本，而且这次运行也可能彻底失败，或无限期地停在等待批准的状态。"
 
 #: ../../source/contributing.rst:1375
 msgid ""
@@ -2843,16 +2885,24 @@ msgid ""
 "the index moving the pins down again. The order costs a wait; getting it "
 "wrong breaks every consumer of the index at once."
 msgstr ""
+"**这就是为什么索引的** ``main`` **只在 PartCAD 的** ``Deployment`` **运行完成、版本已经上了 PyPI"
+" 之后才快进** ，而且绝不会作为理所当然的事与它在同一次操作中完成。索引的 ``main`` 是 *已安装的* PartCAD "
+"所读取的，也是每一个由 ``pc init`` 创建的包所跟踪的，所以先发布它，会在这些包下一次 ``pc ops deps update "
+"--all`` 时，交给它们 ``partcad:`` 下限高于 PyPI 上最新发布版的固定值。它们会以 ``Incompatible "
+"PartCAD version!`` 失败 -- "
+"直到上传完成，或者如果始终没有完成就永远如此，唯一的退路是索引的第二次发布，把固定值再移回去。这个顺序要付出一次等待；而弄错了，会同时破坏索引的每一个使用方。"
 
 #: ../../source/contributing.rst:1383
 msgid "In order, then:"
-msgstr ""
+msgstr "依次如下："
 
 #: ../../source/contributing.rst:1385
 msgid ""
 "**Fast-forward PartCAD's** ``main`` to the tested ``Version updated`` "
 "commit of its ``devel``."
 msgstr ""
+"**把 PartCAD 的** ``main`` **快进** 到它的 ``devel`` 上经过测试的 ``Version updated`` "
+"提交。"
 
 #: ../../source/contributing.rst:1386
 msgid ""
@@ -2860,6 +2910,8 @@ msgid ""
 "approving the ``pypi`` environment when it asks. It is red, or still "
 "waiting, until every publish job has passed."
 msgstr ""
+"**观察该提交的** ``Deployment`` **运行** 直到完成，在它请求时批准 ``pypi`` "
+"环境。在每个发布作业都通过之前，它是红色的，或仍在等待。"
 
 #: ../../source/contributing.rst:1388
 msgid ""
@@ -2867,6 +2919,8 @@ msgid ""
 " or the project page on PyPI. This is the check that matters, because it "
 "is what an installed PartCAD and the index's consumers see."
 msgstr ""
+"**确认该版本可以安装** -- ``pip index versions partcad`` ，或 PyPI "
+"上的项目页面。这是重要的检查，因为已安装的 PartCAD 和索引的使用方看到的就是它。"
 
 #: ../../source/contributing.rst:1390
 msgid ""
@@ -2874,13 +2928,16 @@ msgid ""
 "own `CONTRIBUTING.md <https://github.com/partcad/partcad-"
 "index/blob/devel/CONTRIBUTING.md>`_."
 msgstr ""
+"**只有那时才快进索引的** ``main`` ，按它自己的 `CONTRIBUTING.md "
+"<https://github.com/partcad/partcad-index/blob/devel/CONTRIBUTING.md>`_ "
+"中的流程进行。"
 
 #: ../../source/contributing.rst:1393
 msgid ""
 "Nothing enforces this ordering mechanically: both pushes are fast-"
 "forwards that git will accept at any time, and the index's CI cannot see "
 "PartCAD's release run. It is a rule the maintainers keep."
-msgstr ""
+msgstr "没有任何机制强制这个顺序：两次推送都是 git 随时都会接受的快进，而索引的 CI 看不到 PartCAD 的发布运行。这是维护者们自己遵守的规则。"
 
 #: ../../source/contributing.rst:1396
 msgid ""
@@ -2889,6 +2946,8 @@ msgid ""
 "instead: that is what makes the pins valid, and the window closes as soon"
 " as the upload lands."
 msgstr ""
+"如果索引的 ``main`` 已经过早地移动了，不要试图把它移回去 -- 使用方可能已经取走了它。请改为完成 PartCAD "
+"的发布：那才是让固定值变得有效的办法，而一旦上传完成，这个窗口期就结束了。"
 
 #: ../../source/contributing.rst:1403
 msgid "The index from a source checkout"
@@ -3072,9 +3131,12 @@ msgid ""
 "the ``pypi`` environment. N is released when that run has passed and N is"
 " on PyPI, not when ``main`` moved. See :ref:`release-order`."
 msgstr ""
+"**发布 PartCAD。** 维护者把 PartCAD 的 ``main`` 快进到指名了 N 的那次提升或更晚的一次，并看着它的 "
+"``Deployment`` 运行直到完成 -- 快进只是启动那次运行，而不是完成它，并且 ``Publish to PyPI`` 要等维护者批准"
+" ``pypi`` 环境。N 是在那次运行通过、且 N 已在 PyPI 上时发布的，而不是在 ``main`` 移动时。参见 :ref"
+":`release-order` 。"
 
 #: ../../source/contributing.rst:1475
-#, fuzzy
 msgid ""
 "**Release the index**, only then: an index maintainer fast-forwards its "
 "``main`` once N is **on PyPI** -- not merely once PartCAD's ``main`` "
@@ -3084,8 +3146,10 @@ msgid ""
 "nobody can install, and every package tracking the index's ``main`` fails"
 " on its next ``pc ops deps update --all``."
 msgstr ""
-"**然后才发布索引**：索引维护者在 N 已经上了 PyPI、并且它的 ``devel`` 能与 N 配合工作之后，才把它的 ``main`` "
-"快进 -- 而这一点可以用 N 版本的 PartCAD 源码检出、或者在装了 N 的情况下用 ``pc --devel-index`` 来验证。"
+"**然后才发布索引** ：索引维护者在 N **已经上了 PyPI** -- 而不只是 PartCAD 的 ``main`` 指向它 -- "
+"并且它的 ``devel`` 能与 N 配合工作之后，才把它的 ``main`` 快进，这一点可以用 N 版本的 PartCAD "
+"源码检出、或者在装了 N 的情况下用 ``pc --devel-index`` 来验证。发布得更早，索引就会固定一些要求 N 的包，而 N "
+"没有人能安装，每个跟踪索引 ``main`` 的包在下一次 ``pc ops deps update --all`` 时都会失败。"
 
 #: ../../source/contributing.rst:1480
 msgid ""

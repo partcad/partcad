@@ -274,7 +274,6 @@ msgid ""
 msgstr "`physics` 说的是让关节运动要付出什么代价（阻尼、摩擦、力与速度上限、一个弹簧），它优先于配合的和接口的。"
 
 #: ../../source/assy.rst:203
-#, fuzzy
 msgid ""
 "`joint` names the joint: what a simulation reports it under, and what "
 "another joint's `mimic` points at. It is not `name`, which is the link "
@@ -284,9 +283,9 @@ msgid ""
 "link order, and `pc qual test` asks for a `joint:` on each."
 msgstr ""
 "`joint` 给这个关节命名：仿真报告它时所用的名称，以及另一个关节的 `mimic` 所指向的名称。它不是 `name` "
-"，后者指的是这条链接所连接到的那条链接。不写它时，关节就叫 `<this link>-<that link>` - 上面的例子里是 "
+"，后者指的是这个关节所连接到的那条链接。不写它时，关节就叫 `<this link>-<that link>` - 上面的例子里是 "
 "`upper_arm-base` - 而由于链接名称不必唯一，同一名称的第二个关节叫 `<name>-2` ，第三个叫 `<name>-3` "
-"，按链接顺序排，而 `pc test` 会要求每一个都写上 `joint:` 。"
+"，按链接顺序排，而 `pc qual test` 会要求每一个都写上 `joint:` 。"
 
 #: ../../source/assy.rst:210
 msgid ""
@@ -323,7 +322,6 @@ msgstr ""
 "它的种类、轴线、取值范围、起始值，以及它来自哪个参数和哪一处声明 - 以及它的物理属性。"
 
 #: ../../source/assy.rst:226
-#, fuzzy
 msgid ""
 "A link is placed once, against a link already placed, so a closed chain -"
 " a four-bar linkage - cannot be *placed* by its connections: closing it "
@@ -333,7 +331,7 @@ msgid ""
 "\"Further joints\" below)."
 msgstr ""
 "链接只被放置一次，而且是相对一条已经放置好的链接，所以闭合链 - 比如四连杆机构 - 无法由它的各个连接 *放置* "
-"出来：要闭合它，就需要一个目标在它之后才被放置的连接，或者对一条已经放置好的链接再做一次放置。两者都会被拒绝，而 `pc test` "
+"出来：要闭合它，就需要一个目标在它之后才被放置的连接，或者对一条已经放置好的链接再做一次放置。两者都会被拒绝，而 `pc qual test` "
 "会如实说明。闭合这条链的东西要改用别的方式陈述，也就是作为一个额外的关节（见下文“Further joints”）。"
 
 #: ../../source/assy.rst:235
@@ -352,7 +350,6 @@ msgstr ""
 " 就是用来陈述它们的，写法与 `connectPorts` 相同："
 
 #: ../../source/assy.rst:254
-#, fuzzy
 msgid ""
 "It places nothing. Once every link of the list is placed, the two ports "
 "have to be in one place, facing each other - which is what makes a joint "
@@ -362,7 +359,7 @@ msgid ""
 "and the assembly instruction book says so at the step that places it."
 msgstr ""
 "它什么都不放置。一旦列表中的每一条链接都被放置好，那两个端口就必须处在同一个位置并彼此相对 - 正是这一点让它们构成一个关节 - 而 `pc "
-"test` "
+"qual test` "
 "会让它们并非如此的装配体失败：比如一个尺寸无法闭合回路的机架，或者一个指名在错误面上的端口。它陈述在两条链接中较晚的那一条上，也就是两者都已到位之后，而装配说明书会在放置它的那一步把这件事说明出来。"
 
 #: ../../source/assy.rst:261
@@ -381,7 +378,6 @@ msgid "Expected overlaps"
 msgstr "预期的重叠"
 
 #: ../../source/assy.rst:269
-#, fuzzy
 msgid ""
 "`pc qual test` checks that the parts of an assembly do not share space - "
 "except where a joint says they must. A pin snapped into its hole, a screw"
@@ -389,8 +385,8 @@ msgid ""
 " a model that holds no springs holds it overlapping. Two things say so, "
 "and both are read from the joint, never declared against a pair of parts:"
 msgstr ""
-"`pc test` "
-"会检查装配体中的各零件不占用同一空间——除非某个接合要求它们必须如此。卡入孔中的销钉、自行切出螺纹的螺钉：接合正是通过占据材料来实现的，而不含弹簧的模型只能以重叠的方式来保持它。有两样东西可以声明这一点，并且这两样都是从接合本身读取的，绝不是针对某一对零件来声明的："
+"`pc qual test` 会检查装配体中的各零件不占用同一空间 - "
+"除非某个关节要求它们必须如此。卡入孔中的销钉、自行切出螺纹的螺钉：接合正是通过占据材料来实现的，而不含弹簧的模型只能以重叠的方式来保持它。有两样东西可以声明这一点，并且这两样都是从关节本身读取的，绝不是针对某一对零件来声明的："
 
 #: ../../source/assy.rst:275
 msgid ""
@@ -818,7 +814,6 @@ msgstr ""
 "——即这些螺钉的真实螺距——而由它们派生出的每一个开口、螺钉和孔位阵列，都无需重复声明就能以正确的螺纹进行连接。"
 
 #: ../../source/assy.rst:566
-#, fuzzy
 msgid ""
 "A connection inherits `threadStep` from the two interfaces it mates. They"
 " have to agree on it: two different threads cannot be screwed together, "
@@ -829,8 +824,8 @@ msgid ""
 "that the one the self-tapping end brings with it."
 msgstr ""
 "连接会从它所配合的两个接口继承 `threadStep` 。两者必须在这一点上一致：两种不同的螺纹无法拧在一起，两端不一致的连接会被报告，并使 "
-"``pc test`` 失败。除非其中一端声明了 `selfScrew` "
-"——比如自攻螺钉，或者它所拧入的普通光孔。这时，确实必须与之匹配的那一端的螺纹，就是被切出来的那个螺纹；若没有这样的一端，则采用自攻的那一端自身带来的螺纹。"
+"``pc qual test`` 失败。除非其中一端声明了 `selfScrew` - "
+"比如自攻螺钉，或者它所拧入的普通光孔。这时，确实必须与之匹配的那一端的螺纹，就是被切出来的那个螺纹；若没有这样的一端，则采用自攻的那一端自身带来的螺纹。"
 
 #: ../../source/assy.rst:574
 msgid "A port may say `selfScrew` of itself:"
@@ -916,7 +911,6 @@ msgid "Testing the instructions"
 msgstr "测试装配说明"
 
 #: ../../source/assy.rst:643
-#, fuzzy
 msgid ""
 "Everything above is resolved leniently: a field that is missing takes its"
 " default, and one that contradicts itself is reported and replaced with a"
@@ -926,8 +920,8 @@ msgid ""
 "sound - **including one that says nothing at all** and takes every "
 "default."
 msgstr ""
-"上面的一切都是宽松解析的：缺失的字段取其默认值，自相矛盾的字段会被报告并替换为默认值，这样装配体总能构建出来。 ``pc test`` "
-"正是越过这种宽松去审视的那一环。它的 ``connect`` 测试会让那些必须经过修复才可用的装配说明不通过，而让本身就健全的装配说明通过—— "
+"上面的一切都是宽松解析的：缺失的字段取其默认值，自相矛盾的字段会被报告并替换为默认值，这样装配体总能构建出来。``pc qual test`` "
+"正是越过这种宽松去审视的那一环。它的 ``connect`` 测试会让那些必须经过修复才可用的装配说明不通过，而让本身就健全的装配说明通过 - "
 "**包括什么都没说、全部采用默认值的那种** 。"
 
 #: ../../source/assy.rst:650
@@ -1003,7 +997,6 @@ msgid ""
 msgstr "一个会闭合回路的连接，或者一个去放置已经放置过的链接的连接。"
 
 #: ../../source/assy.rst:675
-#, fuzzy
 msgid ""
 "It is `pc qual test` rather than `pc lint` because each of these is a "
 "finding about what a connection *resolved* to: which interfaces and which"
@@ -1014,17 +1007,16 @@ msgid ""
 " changed. `pc qual test` keys its verdict on the assembly, whose key "
 "covers the interfaces it connects."
 msgstr ""
-"之所以是 `pc test` 而不是 `pc lint` ，是因为上面每一条都是关于某个连接 *解析* "
+"之所以是 `pc qual test` 而不是 `pc lint` ，是因为上面每一条都是关于某个连接 *解析* "
 "成了什么的发现：它匹配上了哪些接口和哪一个配合、它们从其他包继承了哪些参数、某个 `motion:` 又带来了哪些参数。`pc lint` "
-"检查的是文件写下来的样子，并把它的结论按那个文件来缓存 - 而一个关于另一个包中所声明接口的结论，在那个包一变就会在那里过期。`pc test` "
-"则把它的结论按装配体来做键，而装配体的键涵盖了它所连接的那些接口。"
+"检查的是文件写下来的样子，并把它的结论按那个文件来缓存 - 而一个关于另一个包中所声明接口的结论，在那个包一变就会在那里过期。`pc qual "
+"test` 则把它的结论按装配体来做键，而装配体的键涵盖了它所连接的那些接口。"
 
 #: ../../source/assy.rst:688
 msgid "Steps that can be followed"
 msgstr "可以照着做的步骤"
 
 #: ../../source/assy.rst:690
-#, fuzzy
 msgid ""
 "Defaults are enough for an assembly to build, and they are not enough for"
 " a person to put it together. So an assembly that is meant to be made "
@@ -1033,9 +1025,10 @@ msgid ""
 "(``connect`` or ``connectPorts``), and something has to say **how** it "
 "goes into place - pushed, snapped or screwed in. That is said by any of:"
 msgstr ""
-"默认值足以让装配体构建出来，却不足以让人把它装配起来。因此，对于打算真正制造出来的装配体（ ``manufacturable: true`` ），"
-" ``pc test`` 的要求更高：每个链接列表中第一项之后的每一项都必须是连接起来的（ ``connect`` 或 "
-"``connectPorts`` ），并且必须有某处说明它 **以何种方式** 被安放到位——是推入、卡入还是拧入。下列任何一处都可以说明这一点："
+"默认值足以让装配体构建出来，却不足以让人把它装配起来。因此，对于打算真正制造出来的装配体（``manufacturable: true`` "
+"），``pc qual test`` 的要求更高：每个链接列表中第一项之后的每一项都必须是连接起来的（``connect`` 或 "
+"``connectPorts`` ），并且必须有某处说明它 **以何种方式** 被安放到位 - "
+"是推入、卡入还是拧入。下列任何一处都可以说明这一点："
 
 #: ../../source/assy.rst:697
 msgid ""
@@ -1475,7 +1468,6 @@ msgid "What is to be made"
 msgstr "什么是要被制造出来的"
 
 #: ../../source/assy.rst:1010
-#, fuzzy
 msgid ""
 "An assembly marked ``manufacturable: true`` -- on its declaration, or on "
 "its package or a package above it -- is held to more. Somebody has to "
@@ -1497,7 +1489,7 @@ msgstr ""
 "列表中的任何条目都不得带 ``location:`` ，而第一项之后的每一项都必须用 ``connect:`` 或 "
 "``connectPorts:`` 说明它与什么接合；列表的第一项就是其余各项所挂靠的那一个。文档自身与它的 ``links:`` 并列的顶层 "
 "``location:`` -- 也就是整个装配体所处的那个坐标系 -- 是允许的；而一个只有一个 ``part:`` 或 "
-"``assembly:`` 、没有 ``links:`` 的文件本身就是那一个条目，因此不得带它。这正是 ``pc test`` "
+"``assembly:`` 、没有 ``links:`` 的文件本身就是那一个条目，因此不得带它。这正是 ``pc qual test`` "
 "用来约束可制造装配体的那条规则（也就是 ``connectivity`` "
 "测试），它会在被写下的位置报告出来；而且与那项测试一样，如果某个装配体的声明在 ``connectivity:`` 中写了 "
 "``requireAnchored: false`` 或 ``skip: true`` ，它就不再生效。"

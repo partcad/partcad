@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-06 23:20+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -25,7 +25,6 @@ msgid "Simulation"
 msgstr "Simulation"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:5
-#, fuzzy
 msgid ""
 "A part, an assembly or a scene can say what it is supposed to *do* once "
 "it is placed in a world and the world is switched on -- stand, stay "
@@ -40,12 +39,12 @@ msgstr ""
 "Ein Teil, eine Baugruppe oder eine Szene kann angeben, was sie *tun* "
 "soll, sobald sie in eine Welt gestellt und die Welt eingeschaltet wird --"
 " stehen, gestapelt bleiben, sinken, schwimmen, die schwere Seite nach "
-"unten drehen -- und PartCAD kann diese Behauptung durch Simulation "
-"prüfen, so wie ``pc test`` prüft, dass sie hergestellt werden kann. Diese"
-" Seite beschreibt, wie man das benutzt: eine Simulation deklarieren, die "
-"Welt, in der sie läuft, die physikalischen Eigenschaften, die sie liest, "
-"das Ausführen, die Engines, die die Physik rechnen, das Schreiben der "
-"Bedingung, die über das Bestehen entscheidet, und die "
+"unten drehen --, und PartCAD kann diese Behauptung durch Simulation "
+"prüfen, so wie ``pc qual test`` prüft, dass sie hergestellt werden kann. "
+"Diese Seite beschreibt, wie man das benutzt: eine Simulation deklarieren,"
+" die Welt, in der sie läuft, die physikalischen Eigenschaften, die sie "
+"liest, das Ausführen, die Engines, die die Physik rechnen, das Schreiben "
+"der Bedingung, die über das Bestehen entscheidet, und die "
 "Roboterbeschreibungsformate -- URDF, SDFormat, MJCF --, die dieselbe "
 "Maschinerie liest und schreibt."
 
@@ -78,37 +77,33 @@ msgstr ""
 "sollten."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:37
-#, fuzzy
 msgid ""
 "So a part, an assembly or a scene states the claim, under ``qual: sim:`` "
 "-- the world it is placed in, where it goes, the engine that runs it, and"
 " a condition over what happened -- and PartCAD runs it and judges it:"
 msgstr ""
 "Also formuliert ein Teil, eine Baugruppe oder eine Szene die Behauptung "
-"in einem ``simulate:``-Abschnitt -- die Welt, in die sie gestellt wird, "
-"wohin sie darin kommt, die Engine, die sie ausführt, und eine Bedingung "
-"über das Geschehene --, und PartCAD führt sie aus und beurteilt sie:"
+"unter ``qual: sim:`` -- die Welt, in die sie gestellt wird, wohin sie "
+"darin kommt, die Engine, die sie ausführt, und eine Bedingung über das "
+"Geschehene --, und PartCAD führt sie aus und beurteilt sie:"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:41
-#, fuzzy
 msgid ""
 "``pc qual test --simulation`` runs the simulations an object declares and"
 " reports what each engine said;"
 msgstr ""
-"``pc sim`` führt die Simulationen aus, die ein Objekt deklariert, und "
-"berichtet, was jede Engine gesagt hat;"
+"``pc qual test --simulation`` führt die Simulationen aus, die ein Objekt "
+"deklariert, und berichtet, was jede Engine gesagt hat;"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:43
-#, fuzzy
 msgid ""
 "``pc qual test`` holds every object to them, as its ``sim`` check, every "
 "time it runs."
 msgstr ""
-"``pc test`` hält jedes Objekt daran fest, als seine ``sim``-Prüfung, bei "
-"jedem Lauf."
+"``pc qual test`` hält jedes Objekt daran fest, als seine ``sim``-Prüfung,"
+" bei jedem Lauf."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:46
-#, fuzzy
 msgid ""
 "The second is what makes it worth writing the claim *first*. Declare what"
 " the part has to do, watch ``pc qual test`` fail, and change the design "
@@ -118,12 +113,13 @@ msgid ""
 "test run rather than the first prototype."
 msgstr ""
 "Das Zweite ist, was es lohnend macht, die Behauptung *zuerst* zu "
-"schreiben. Deklarieren Sie, was das Teil tun muss, sehen Sie ``pc test`` "
-"fehlschlagen und ändern Sie das Design, bis es besteht: testgetriebene "
-"Entwicklung, für ein physisches Produkt. Sobald es besteht, bleibt es "
-"geprüft, und eine Änderung, die die Behauptung bricht -- ein schwereres "
-"Teil, ein glatteres Material, ein verschobener Massenschwerpunkt -- lässt"
-" den nächsten Testlauf scheitern und nicht erst den ersten Prototyp."
+"schreiben. Deklarieren Sie, was das Teil tun muss, sehen Sie ``pc qual "
+"test`` fehlschlagen und ändern Sie das Design, bis es besteht: "
+"testgetriebene Entwicklung, für ein physisches Produkt. Sobald es "
+"besteht, bleibt es geprüft, und eine Änderung, die die Behauptung bricht "
+"-- ein schwereres Teil, ein glatteres Material, ein verschobener "
+"Massenschwerpunkt -- lässt den nächsten Testlauf scheitern und nicht erst"
+" den ersten Prototyp."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:53
 msgid ""
@@ -171,16 +167,14 @@ msgstr ""
 "in der es das Plugin ausführt."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:84
-#, fuzzy
 msgid ""
 "A declaration is a dependency on an engine and one entry under ``qual: "
 "sim:``. This is ``stable``:"
 msgstr ""
 "Eine Deklaration besteht aus einer Abhängigkeit von einer Engine und "
-"einem Eintrag unter ``simulate:``. Dies ist ``stable``:"
+"einem Eintrag unter ``qual: sim:``. Dies ist ``stable``:"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:111
-#, fuzzy
 msgid ""
 "The validation says that no block moved 5 mm in any direction. ``pc qual "
 "test --simulation stable`` says whether it held; ``pc qual test "
@@ -188,9 +182,10 @@ msgid ""
 "well, which is where to look before writing a validation of your own."
 msgstr ""
 "Die Validierung besagt, dass sich kein Block um 5 mm in irgendeine "
-"Richtung bewegt hat. ``pc sim stable`` sagt, ob sie gehalten hat; ``pc "
-"sim --json stable`` gibt zusätzlich alles aus, was die Engine berichtet "
-"hat -- dort schaut man nach, bevor man eine eigene Validierung schreibt."
+"Richtung bewegt hat. ``pc qual test --simulation stable`` sagt, ob sie "
+"gehalten hat; ``pc qual test --simulation --json stable`` gibt zusätzlich"
+" alles aus, was die Engine berichtet hat -- dort schaut man nach, bevor "
+"man eine eigene Validierung schreibt."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:116
 msgid ""
@@ -245,16 +240,15 @@ msgid "In the UI"
 msgstr "In der Benutzeroberfläche"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:141
-#, fuzzy
 msgid ""
 "**Qualification → Simulation** is this page as a tab, for a part, an "
 "assembly or a scene that declares simulations under ``qual: sim:``."
 msgstr ""
-"**Validation → Simulation** ist diese Seite als Tab, für ein Teil, eine "
-"Baugruppe oder eine Szene, die ``simulate:`` deklariert."
+"**Qualification → Simulation** ist diese Seite als Tab, für ein Teil, "
+"eine Baugruppe oder eine Szene, die Simulationen unter ``qual: sim:`` "
+"deklariert."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:144
-#, fuzzy
 msgid ""
 "The simulations are listed down the left in the order they are declared, "
 "with the first selected and a mark before each name saying how its last "
@@ -269,9 +263,9 @@ msgstr ""
 "sagt, wie ihr letzter Lauf ausgegangen ist: ein grüner Haken bestanden, "
 "ein rotes Kreuz fehlgeschlagen, ein rotes Ausrufezeichen konnte nicht "
 "ausgeführt werden, und ein Punkt lief, ohne dass es etwas zu prüfen gab. "
-"Eine davon auszuwählen **führt sie aus**, genau so, wie ``pc sim -f "
-"<name>`` sie ausführt, und über denselben Cache, sodass der Tab und die "
-"Befehlszeile dasselbe Urteil liefern."
+"Eine davon auszuwählen **führt sie aus**, genau so, wie ``pc qual test "
+"--simulation -f <name>`` sie ausführt, und über denselben Cache, sodass "
+"der Tab und die Befehlszeile dasselbe Urteil liefern."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:151
 msgid ""
@@ -301,7 +295,6 @@ msgstr ""
 "(siehe :ref:`sim-snapshots` und :ref:`sim-video`)."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:162
-#, fuzzy
 msgid ""
 "Over the player, as on the Draft tab, **Simulated by** names the plugin "
 "-- filled in with the one the simulation names, offering the ones PartCAD"
@@ -316,22 +309,21 @@ msgstr ""
 "Über dem Player benennt **Simulated by**, wie auf dem Draft-Tab, das "
 "Plugin -- vorbelegt mit dem, das die Simulation nennt, mit den von "
 "PartCAD bekannten zur Auswahl und offen für jeden anderen eingetippten "
-"Namen, der dann so verwendet wird, wie es ``pc sim --plugin`` tut --, und"
-" **Simulate** führt sie erneut aus. Unter dem Player öffnen sich "
-"**Criteria**, **Before** und **After** auf einen Klick: der "
-"``validation:``-Ausdruck sowie das ``before`` und das ``after``, die das "
-"Plugin berichtet hat und über denen genau dieser Ausdruck ausgewertet "
-"wird. Eine Validierung, die aus dem falschen Grund bestanden hat, findet "
-"man hier."
+"Namen, der dann so verwendet wird, wie es ``pc qual test --simulation "
+"--plugin`` tut --, und **Simulate** führt sie erneut aus. Unter dem "
+"Player öffnen sich **Criteria**, **Before** und **After** auf einen "
+"Klick: der ``validation:``-Ausdruck sowie das ``before`` und das "
+"``after``, die das Plugin berichtet hat und über denen genau dieser "
+"Ausdruck ausgewertet wird. Eine Validierung, die aus dem falschen Grund "
+"bestanden hat, findet man hier."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:171
-#, fuzzy
 msgid ""
 "The Qualification group's Simulation tab: the simulation that was run, "
 "the scene before and after it, and the criteria"
 msgstr ""
-"Der Simulation-Tab der Gruppe Validation: die ausgeführte Simulation, die"
-" Szene davor und danach und die Kriterien"
+"Der Simulation-Tab der Gruppe Qualification: die ausgeführte Simulation, "
+"die Szene davor und danach und die Kriterien"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:176
 msgid ""
@@ -349,7 +341,6 @@ msgstr ""
 "unter der ein Lauf im Cache liegt."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:182
-#, fuzzy
 msgid ""
 "The tab is disabled for anything that declares no simulation; "
 "Qualification itself never is, for its :doc:`Basic tab "
@@ -358,17 +349,16 @@ msgid ""
 "<name>`` selects one simulation by name."
 msgstr ""
 "Der Tab ist für alles deaktiviert, was keine Simulation deklariert; "
-"Validation selbst ist es nie, wegen seines :doc:`Test-Tabs "
-"</digital_thread/lifecycle/testing>`. ``pc ide view --validation-"
-"simulation`` öffnet ihn von einem Terminal aus, und ``--scenario <name>``"
-" wählt eine Simulation über ihren Namen aus."
+"Qualification selbst ist es nie, wegen seines :doc:`Basic-Tabs "
+"</digital_thread/lifecycle/qualification_tests>`. ``pc ide view "
+"--qualification-simulation`` öffnet ihn von einem Terminal aus, und "
+"``--scenario <name>`` wählt eine Simulation über ihren Namen aus."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:191
 msgid "On the command line"
 msgstr "Auf der Befehlszeile"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:203
-#, fuzzy
 msgid ""
 "``pc qual test --simulation`` is this page in one command, and ``pc qual "
 "test``'s ``sim`` check is the same runs with a pass or a fail on the end."
@@ -377,19 +367,19 @@ msgid ""
 "-- and ``pc qual test --simulation`` in :doc:`/cli` is the command "
 "reference."
 msgstr ""
-"``pc sim`` ist diese Seite in einem Befehl, und die ``sim``-Prüfung von "
-"``pc test`` sind dieselben Läufe mit einem Bestanden oder einem "
-"Fehlgeschlagen am Ende. `Eine Simulation ausführen`_ weiter unten ist die"
-" vollständige Darstellung -- jede Option, was ein Lauf kostet, was "
-"zwischengespeichert wird und was passiert, wenn einer hängt oder abstürzt"
-" --, und ``pc sim`` in :doc:`/cli` ist die Befehlsreferenz."
+"``pc qual test --simulation`` ist diese Seite in einem Befehl, und die "
+"``sim``-Prüfung von ``pc qual test`` sind dieselben Läufe mit einem "
+"Bestanden oder einem Fehlgeschlagen am Ende. `Eine Simulation ausführen`_"
+" weiter unten ist die vollständige Darstellung -- jede Option, was ein "
+"Lauf kostet, was zwischengespeichert wird und was passiert, wenn einer "
+"hängt oder abstürzt --, und ``pc qual test --simulation`` in :doc:`/cli` "
+"ist die Befehlsreferenz."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:213
 msgid "Declaring a simulation"
 msgstr "Eine Simulation deklarieren"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:215
-#, fuzzy
 msgid ""
 "``qual: sim:`` is an optional section of a part, an assembly or a scene: "
 "simulations are the ``sim`` subtype of qualification test (see "
@@ -397,10 +387,12 @@ msgid ""
 "simulation under a name of its own -- the name is what ``-f`` selects and"
 " what a report prints beside the verdict -- and states:"
 msgstr ""
-"``simulate:`` ist ein optionaler Abschnitt eines Teils, einer Baugruppe "
-"oder einer Szene. Jeder Eintrag ist eine Simulation unter einem eigenen "
-"Namen -- der Name ist das, was ``-f`` auswählt und was ein Bericht neben "
-"dem Urteil ausgibt -- und gibt an:"
+"``qual: sim:`` ist ein optionaler Abschnitt eines Teils, einer Baugruppe "
+"oder einer Szene: Simulationen sind der Untertyp ``sim`` des "
+"Qualifizierungstests (siehe "
+":doc:`/digital_thread/lifecycle/qualification`). Jeder Eintrag ist eine "
+"Simulation unter einem eigenen Namen -- der Name ist das, was ``-f`` "
+"auswählt und was ein Bericht neben dem Urteil ausgibt -- und gibt an:"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:221
 msgid "``scene``"
@@ -446,9 +438,8 @@ msgstr ""
 "werden."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:237
-#, fuzzy
 msgid "``path``"
-msgstr "``prismatic``"
+msgstr "``path``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:238
 msgid ""
@@ -502,7 +493,6 @@ msgid "``feature``"
 msgstr "``feature``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:256
-#, fuzzy
 msgid ""
 "The feature of the object's :ref:`requirements` that this simulation "
 "demonstrates, by name, or a list of them. Nothing that runs the "
@@ -514,10 +504,10 @@ msgstr ""
 "Das Feature der :ref:`requirements` des Objekts, das diese Simulation "
 "belegt, mit Namen, oder eine Liste davon. Nichts, was die Simulation "
 "ausführt, liest es: es ist das, was einem Leser der Anforderungen -- dem "
-"Requirements-Tab der IDE, einem Agenten, der ``/pc:validate`` ausführt --"
-" zeigt, für welche Features eine Simulation einsteht. ``pc test`` lässt "
-"ein Objekt scheitern, von dessen Simulationen eine ein Feature nennt, das"
-" seine Anforderungen nicht deklarieren."
+"Requirements-Tab der IDE, einem Agenten, der ``/pc:qual-test`` ausführt "
+"-- zeigt, für welche Features eine Simulation einsteht. ``pc qual test`` "
+"lässt ein Objekt scheitern, von dessen Simulationen eine ein Feature "
+"nennt, das seine Anforderungen nicht deklarieren."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:263
 msgid ""
@@ -531,7 +521,6 @@ msgstr ""
 "Standardszene, die ein Vakuum ist."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:267
-#, fuzzy
 msgid ""
 "Relative names in a declaration -- ``sim-mujoco:mujoco``, ``:tilted`` -- "
 "resolve from the package the object is in, not from where the command was"
@@ -540,19 +529,18 @@ msgid ""
 msgstr ""
 "Relative Namen in einer Deklaration -- ``sim-mujoco:mujoco``, ``:tilted``"
 " -- werden aus dem Paket aufgelöst, in dem das Objekt liegt, und nicht "
-"von dort, wo der Befehl ausgeführt wurde; ``pc test -P //...`` an der "
-"Wurzel eines Baums ausgeführt löst daher jeden von ihnen so auf, wie ``pc"
-" sim`` in diesem Paket es täte."
+"von dort, wo der Befehl ausgeführt wurde; ``pc qual test -P //...`` an "
+"der Wurzel eines Baums ausgeführt löst daher jeden von ihnen so auf, wie "
+"``pc qual test --simulation`` in diesem Paket es täte."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:272
-#, fuzzy
 msgid ""
 "``qual: sim:`` is not part of what the object is built from: declaring or"
 " editing a simulation does not rebuild the object. The section's schema "
 "is under :ref:`simulate`."
 msgstr ""
-"``simulate:`` ist nicht Teil dessen, woraus das Objekt gebaut wird: eine "
-"Simulation zu deklarieren oder zu bearbeiten baut das Objekt nicht neu. "
+"``qual: sim:`` ist nicht Teil dessen, woraus das Objekt gebaut wird: eine"
+" Simulation zu deklarieren oder zu bearbeiten baut das Objekt nicht neu. "
 "Das Schema des Abschnitts steht unter :ref:`simulate`."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:276
@@ -562,6 +550,10 @@ msgid ""
 "sim:`` with ``path:`` instead, until the packages of the index have moved"
 " to that."
 msgstr ""
+"Ein ``simulate:``-Abschnitt, der jedes Plugin mit ``simulation:`` "
+"benennt, ist die frühere Schreibweise. Er wird weiterhin gelesen, mit "
+"einer Warnung, stattdessen ``qual: sim:`` mit ``path:`` zu schreiben, bis"
+" die Pakete des Index darauf umgestellt sind."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:284
 msgid "Scenes as worlds"
@@ -730,7 +722,6 @@ msgstr ""
 ":`sim-engines`."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:385
-#, fuzzy
 msgid ""
 "A simulation cannot ask the default scene for water. The fluid a part is "
 "simulated in is a fact about the world, like the fixture it stands on, so"
@@ -739,13 +730,13 @@ msgid ""
 "a second way of saying the same thing, resolved against "
 "``//builtin/scene`` rather than against the package that wrote it."
 msgstr ""
-"Ein ``simulate:`` kann die Standardszene nicht um Wasser bitten. Das "
-"Fluid, in dem ein Teil simuliert wird, ist eine Tatsache über die Welt, "
-"wie die Vorrichtung, auf der es steht; ein Paket, das sein Teil unter "
-"Wasser haben will, schreibt also eine Szene, die unter Wasser ist, so wie"
-" ``tank`` es ist. Ein Medium-Parameter an der eingebauten Szene wäre eine"
-" zweite Art, dasselbe zu sagen, aufgelöst gegen ``//builtin/scene`` statt"
-" gegen das Paket, das ihn geschrieben hat."
+"Eine Simulation kann die Standardszene nicht um Wasser bitten. Das Fluid,"
+" in dem ein Teil simuliert wird, ist eine Tatsache über die Welt, wie die"
+" Vorrichtung, auf der es steht; ein Paket, das sein Teil unter Wasser "
+"haben will, schreibt also eine Szene, die unter Wasser ist, so wie "
+"``tank`` es ist. Ein Medium-Parameter an der eingebauten Szene wäre eine "
+"zweite Art, dasselbe zu sagen, aufgelöst gegen ``//builtin/scene`` statt "
+"gegen das Paket, das ihn geschrieben hat."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:392
 #, python-brace-format
@@ -896,7 +887,6 @@ msgstr ""
 "eine Szene festzusetzen setzt jedes ihrer Elemente fest."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:459
-#, fuzzy
 msgid ""
 "A scene that is itself the claim -- a stack that stands, a pile that does"
 " not slide -- declares ``qual: sim:`` the way a part does, and the world "
@@ -906,11 +896,11 @@ msgid ""
 " :ref:`assy-scenes`."
 msgstr ""
 "Eine Szene, die selbst die Behauptung ist -- ein Stapel, der steht, ein "
-"Haufen, der nicht rutscht --, deklariert ``simulate:`` so wie ein Teil, "
+"Haufen, der nicht rutscht --, deklariert ``qual: sim:`` so wie ein Teil, "
 "und die Welt, in der sie simuliert wird, platziert sie mit einem "
-"``scene:``-Link, nach dem ``subject_kind`` fragt. ``pc sim`` und ``pc "
-"test`` finden eine über ihren Namen, so wie sie ein Teil finden. Die "
-"ASSY-Schlüssel stehen unter :ref:`assy-scenes`."
+"``scene:``-Link, nach dem ``subject_kind`` fragt. ``pc qual test "
+"--simulation`` und ``pc qual test`` finden eine über ihren Namen, so wie "
+"sie ein Teil finden. Die ASSY-Schlüssel stehen unter :ref:`assy-scenes`."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:465
 msgid ""
@@ -1261,12 +1251,10 @@ msgid "Running a simulation"
 msgstr "Eine Simulation ausführen"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:651
-#, fuzzy
 msgid "``pc qual test --simulation``"
-msgstr "``simulation``"
+msgstr "``pc qual test --simulation``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:662
-#, fuzzy
 msgid ""
 "It exits non-zero when a validation does not hold or a run cannot be "
 "made. A declaration with no ``validation:`` is run and reported as having"
@@ -1285,8 +1273,8 @@ msgstr ""
 "Zustandsverzeichnis, eines je Objekt und Simulation, vom nächsten Lauf "
 "geleert, in dem die Szenendatei liegt, die der Engine übergeben wurde, "
 "ihre Meshes, alles, was das Plugin geschrieben hat, und die Bilder, die "
-"es aufgenommen hat (siehe :ref:`sim-snapshots`). Siehe ``pc sim`` in "
-":doc:`/cli` für jede Option."
+"es aufgenommen hat (siehe :ref:`sim-snapshots`). Siehe ``pc qual test "
+"--simulation`` in :doc:`/cli` für jede Option."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:670
 msgid "Three of those options are about what is asked and what is kept:"
@@ -1321,12 +1309,10 @@ msgstr ""
 "auf welchem Rechner die Simulation auch ausgeführt wurde."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:694
-#, fuzzy
 msgid "``pc qual test``'s ``sim`` check"
-msgstr "Die ``sim``-Prüfung von ``pc test``"
+msgstr "Die ``sim``-Prüfung von ``pc qual test``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:696
-#, fuzzy
 msgid ""
 "``pc qual test`` holds an object to the same claims every time it runs, "
 "as its ``sim`` check -- ``pc qual test --simulation`` runs that check "
@@ -1334,22 +1320,21 @@ msgid ""
 " than whenever somebody remembers to ask. It runs a simulation through "
 "the same code ``pc qual test --simulation`` does, and shares its cache."
 msgstr ""
-"``pc test`` hält ein Objekt bei jedem Lauf an dieselben Behauptungen, als"
-" seine ``sim``-Prüfung -- ``pc test -f sim`` führt nur diese Prüfung aus "
-"--, sodass ein ``simulate:`` geprüft wird, sobald das Paket getestet "
-"wird, und nicht erst, wenn jemand daran denkt, danach zu fragen. Es führt"
-" eine Simulation über denselben Code aus wie ``pc sim`` und teilt dessen "
-"Cache."
+"``pc qual test`` hält ein Objekt bei jedem Lauf an dieselben "
+"Behauptungen, als seine ``sim``-Prüfung -- ``pc qual test --simulation`` "
+"führt nur diese Prüfung aus --, sodass eine Simulation geprüft wird, "
+"sobald das Paket getestet wird, und nicht erst, wenn jemand daran denkt, "
+"danach zu fragen. Es führt eine Simulation über denselben Code aus wie "
+"``pc qual test --simulation`` und teilt dessen Cache."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:702
-#, fuzzy
 msgid ""
 "It applies to a part, an assembly or a scene that declares ``qual: sim:``"
 " and to nothing else, so a package of bolts pays nothing for it. The "
 "verdicts:"
 msgstr ""
-"Sie gilt für ein Teil, eine Baugruppe oder eine Szene, die ``simulate:`` "
-"deklariert, und für nichts anderes, ein Paket von Schrauben zahlt also "
+"Sie gilt für ein Teil, eine Baugruppe oder eine Szene, die ``qual: sim:``"
+" deklariert, und für nichts anderes, ein Paket von Schrauben zahlt also "
 "nichts dafür. Die Urteile:"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:709
@@ -1457,24 +1442,23 @@ msgstr ""
 "kann."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:741
-#, fuzzy
 msgid ""
 "A declaration with no ``validation:`` has nothing to be judged by, so "
-"``pc test`` does not run it, and what that costs depends on what was "
-"asked. Testing a package, it is skipped with a ``WARNING`` saying why: "
+"``pc qual test`` does not run it, and what that costs depends on what was"
+" asked. Testing a package, it is skipped with a ``WARNING`` saying why: "
 "the claim may be one somebody is still writing, and the rest of the "
 "package deserves its verdict. Testing the object by name -- ``pc qual "
 "test stable`` -- it fails: somebody asked whether this object does what "
 "it says, and it says nothing."
 msgstr ""
 "Eine Deklaration ohne ``validation:`` hat nichts, woran sie beurteilt "
-"werden könnte, ``pc test`` führt sie also nicht aus, und was das kostet, "
-"hängt davon ab, was gefragt wurde. Beim Testen eines Pakets wird sie mit "
-"einem ``WARNING`` übersprungen, das sagt, warum: die Behauptung mag eine "
-"sein, die jemand noch schreibt, und der Rest des Pakets hat sein Urteil "
-"verdient. Beim Testen des Objekts über seinen Namen -- ``pc test stable``"
-" -- schlägt sie fehl: jemand hat gefragt, ob dieses Objekt tut, was es "
-"sagt, und es sagt nichts."
+"werden könnte, ``pc qual test`` führt sie also nicht aus, und was das "
+"kostet, hängt davon ab, was gefragt wurde. Beim Testen eines Pakets wird "
+"sie mit einem ``WARNING`` übersprungen, das sagt, warum: die Behauptung "
+"mag eine sein, die jemand noch schreibt, und der Rest des Pakets hat sein"
+" Urteil verdient. Beim Testen des Objekts über seinen Namen -- ``pc qual "
+"test stable`` -- schlägt sie fehl: jemand hat gefragt, ob dieses Objekt "
+"tut, was es sagt, und es sagt nichts."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:748
 msgid ""
@@ -1600,7 +1584,6 @@ msgstr ""
 "der Lauf würde so lange dauern wie er."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:822
-#, fuzzy
 msgid ""
 "Neither a timeout nor a crash is cached, and ``pc qual test`` remembers "
 "no verdict reached on one, so the next run tries again. The engine "
@@ -1611,10 +1594,10 @@ msgid ""
 " says what it checks."
 msgstr ""
 "Weder eine Zeitüberschreitung noch ein Absturz wird zwischengespeichert, "
-"und ``pc test`` erinnert sich an kein Urteil, das auf einem von beiden "
-"beruht, der nächste Lauf versucht es also erneut. Die Engine-Plugins "
-"ziehen eigene Netze auf und stoppen ein wenig vor dem Verbrauch des "
-"Budgets, um zu sagen, wie weit sie gekommen sind: das MuJoCo-Plugin "
+"und ``pc qual test`` erinnert sich an kein Urteil, das auf einem von "
+"beiden beruht, der nächste Lauf versucht es also erneut. Die Engine-"
+"Plugins ziehen eigene Netze auf und stoppen ein wenig vor dem Verbrauch "
+"des Budgets, um zu sagen, wie weit sie gekommen sind: das MuJoCo-Plugin "
 "stoppt einen Lauf, dessen Zustand divergiert ist, und nennt die Stelle, "
 "und das Gazebo-Plugin hört in dem Augenblick auf zu warten, in dem sein "
 "Server stirbt, und zitiert, was der Server gesagt hat. Die README jedes "
@@ -1625,7 +1608,6 @@ msgid "Pictures of a run"
 msgstr "Bilder eines Laufs"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:834
-#, fuzzy
 msgid ""
 "Every run is also asked for two pictures of the scene: one before "
 "anything moved and one when the run is over. They are what the IDE's "
@@ -1638,7 +1620,7 @@ msgid ""
 msgstr ""
 "Von jedem Lauf werden außerdem zwei Bilder der Szene verlangt: eines, "
 "bevor sich etwas bewegte, und eines, wenn der Lauf vorbei ist. Sie sind "
-"das, was der Tab **Validation → Simulation** der IDE zeigt, mit einem "
+"das, was der Tab **Qualification → Simulation** der IDE zeigt, mit einem "
 "Pfeil dazwischen -- als Standbild des Videos vom Lauf (siehe :ref:`sim-"
 "video`) oder nebeneinander, wo es keines gibt --, und das Einzige, woran "
 "ein Leser ein Urteil prüfen kann, ohne Zahlen zu lesen: eine Validierung,"
@@ -1676,7 +1658,6 @@ msgstr ""
 "Ergebnis, welche es gezeichnet hat:"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:877
-#, fuzzy
 msgid ""
 "Pictures are optional. A plugin that cannot draw on the machine it runs "
 "on, or that predates them, reports none and the run is exactly as good: "
@@ -1688,18 +1669,17 @@ msgid ""
 msgstr ""
 "Bilder sind optional. Ein Plugin, das auf dem Rechner, auf dem es läuft, "
 "nicht zeichnen kann oder das älter ist als sie, meldet keine, und der "
-"Lauf ist genauso gut: Kein Urteil hängt von einem Bild ab. ``pc sim`` "
-"sagt, wohin die Bilder jedes Laufs geschrieben wurden, und ``--json`` "
-"führt sie unter ``snapshots`` auf. Beide Plugins zeichnen sie aus der "
-"eigenen Geometrie ihrer Engine in deren eigenen Posen, auf der CPU, "
-"sodass ein Bild keine GPU in der Sandbox braucht."
+"Lauf ist genauso gut: Kein Urteil hängt von einem Bild ab. ``pc qual test"
+" --simulation`` sagt, wohin die Bilder jedes Laufs geschrieben wurden, "
+"und ``--json`` führt sie unter ``snapshots`` auf. Beide Plugins zeichnen "
+"sie aus der eigenen Geometrie ihrer Engine in deren eigenen Posen, auf "
+"der CPU, sodass ein Bild keine GPU in der Sandbox braucht."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:887
 msgid "A video of a run"
 msgstr "Ein Video eines Laufs"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:889
-#, fuzzy
 msgid ""
 "Every run is asked for a video of the whole of it as well: from the same "
 "viewpoint as the pictures, 25 frames for every second of *simulated* "
@@ -1715,10 +1695,10 @@ msgstr ""
 "selben Blickwinkel wie die Bilder, 25 Einzelbilder je Sekunde "
 "*simulierter* Zeit, vom Beginn des Laufs bis zu seinem Ende -- sodass es "
 "den Lauf in Echtzeit abspielt, 251 Einzelbilder für zehn Sekunden. Es ist"
-" das, was der Tab **Validation → Simulation** der IDE abspielt, in einem "
-"Player mit den üblichen Bedienelementen -- abspielen und anhalten, erneut"
-" abspielen, eine Position zum Ziehen, die Geschwindigkeit, Vollbild --, "
-"mit den Bildern von davor und danach und einem Pfeil dazwischen als "
+" das, was der Tab **Qualification → Simulation** der IDE abspielt, in "
+"einem Player mit den üblichen Bedienelementen -- abspielen und anhalten, "
+"erneut abspielen, eine Position zum Ziehen, die Geschwindigkeit, Vollbild"
+" --, mit den Bildern von davor und danach und einem Pfeil dazwischen als "
 "Standbild, das er zeigt, bis es abgespielt wird. Ein Lauf, dessen Plugin "
 "keines aufgezeichnet hat, wird als zwei Bilder nebeneinander gezeigt."
 
@@ -1737,16 +1717,15 @@ msgstr ""
 " 1280 mal 720 --, sofern nichts anderes angegeben ist:"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:910
-#, fuzzy
 msgid ""
 "``none`` records no video at all, which is the setting for a machine that"
 " only runs ``pc qual test`` and has no use for one: drawing the frames is"
 " most of what a short run of a small scene costs."
 msgstr ""
 "``none`` zeichnet überhaupt kein Video auf -- die Einstellung für einen "
-"Rechner, der nur ``pc test`` ausführt und keines braucht: das Zeichnen "
-"der Einzelbilder ist der größte Teil dessen, was ein kurzer Lauf einer "
-"kleinen Szene kostet."
+"Rechner, der nur ``pc qual test`` ausführt und keines braucht: das "
+"Zeichnen der Einzelbilder ist der größte Teil dessen, was ein kurzer Lauf"
+" einer kleinen Szene kostet."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:914
 msgid ""
@@ -1764,7 +1743,6 @@ msgstr ""
 "hat:"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:923
-#, fuzzy
 msgid ""
 "Like the pictures it is optional, and part of the question the run is "
 "cached under: a video wanted at another size is another run. ``pc qual "
@@ -1778,15 +1756,15 @@ msgid ""
 msgstr ""
 "Wie die Bilder ist es optional und Teil der Frage, unter der der Lauf "
 "zwischengespeichert wird: ein Video, das in einer anderen Größe gewünscht"
-" ist, ist ein anderer Lauf. ``pc sim`` sagt, wohin es geschrieben wurde, "
-"``--json`` benennt es unter ``video``, und ``--video <path>`` speichert "
-"eine Kopie, wo Sie es angeben. Beide Plugins zeichnen seine Einzelbilder "
-"so, wie sie die Bilder zeichnen, aus den Posen, die ihre Engine zum "
-"Augenblick jedes Einzelbildes berichtet hat, und kodieren sie mit dem "
-"FFmpeg, das das Wheel ``imageio-ffmpeg`` mitbringt. Sie zeichnen es "
-"zuletzt, innerhalb dessen, was vom Budget des Laufs übrig ist, und geben "
-"es mit einer Warnung auf, anstatt es den Lauf seine Antwort kosten zu "
-"lassen."
+" ist, ist ein anderer Lauf. ``pc qual test --simulation`` sagt, wohin es "
+"geschrieben wurde, ``--json`` benennt es unter ``video``, und ``--video "
+"<path>`` speichert eine Kopie, wo Sie es angeben. Beide Plugins zeichnen "
+"seine Einzelbilder so, wie sie die Bilder zeichnen, aus den Posen, die "
+"ihre Engine zum Augenblick jedes Einzelbildes berichtet hat, und kodieren"
+" sie mit dem FFmpeg, das das Wheel ``imageio-ffmpeg`` mitbringt. Sie "
+"zeichnen es zuletzt, innerhalb dessen, was vom Budget des Laufs übrig "
+"ist, und geben es mit einer Warnung auf, anstatt es den Lauf seine "
+"Antwort kosten zu lassen."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:935
 msgid "Caching runs"
@@ -1833,24 +1811,24 @@ msgstr ""
 "anderswo betrachtet wird, ist eine andere Frage, die erneut läuft."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:953
-#, fuzzy
 msgid ""
 "A ``validation:`` is not part of the question: editing one re-judges the "
 "cached run rather than repeating it, in ``pc qual test --simulation`` and"
-" in ``pc qual test`` alike. ``pc test``'s verdict is cached too, keyed on"
-" the declarations as written, ``validation:`` included, and on the key of"
-" every run it was judged on, so nothing else changes it. A skip, a run "
-"that did not deliver, a declaration that does not resolve and one with no"
-" ``validation:`` are worked out afresh every time."
+" in ``pc qual test`` alike. ``pc qual test``'s verdict is cached too, "
+"keyed on the declarations as written, ``validation:`` included, and on "
+"the key of every run it was judged on, so nothing else changes it. A "
+"skip, a run that did not deliver, a declaration that does not resolve and"
+" one with no ``validation:`` are worked out afresh every time."
 msgstr ""
 "Ein ``validation:`` ist nicht Teil der Frage: eines zu bearbeiten "
 "beurteilt den zwischengespeicherten Lauf neu, anstatt ihn zu wiederholen,"
-" in ``pc sim`` wie in ``pc test``. Auch das Urteil von ``pc test`` wird "
-"zwischengespeichert, mit den Deklarationen, wie sie geschrieben sind, "
-"``validation:`` eingeschlossen, und dem Schlüssel jedes Laufs, auf dem es"
-" beruht, als Schlüssel; nichts anderes ändert es also. Ein Überspringen, "
-"ein Lauf, der nichts geliefert hat, eine Deklaration, die sich nicht "
-"auflöst, und eine ohne ``validation:`` werden jedes Mal neu ermittelt."
+" in ``pc qual test --simulation`` wie in ``pc qual test``. Auch das "
+"Urteil von ``pc qual test`` wird zwischengespeichert, mit den "
+"Deklarationen, wie sie geschrieben sind, ``validation:`` eingeschlossen, "
+"und dem Schlüssel jedes Laufs, auf dem es beruht, als Schlüssel; nichts "
+"anderes ändert es also. Ein Überspringen, ein Lauf, der nichts geliefert "
+"hat, eine Deklaration, die sich nicht auflöst, und eine ohne "
+"``validation:`` werden jedes Mal neu ermittelt."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:965
 msgid "Engine plugins"
@@ -2325,9 +2303,8 @@ msgstr ""
 "Gewicht sich aufrichtet"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1144
-#, fuzzy
 msgid "modelled, in ``pc qual test --simulation``"
-msgstr "modelliert, in ``pc sim``"
+msgstr "modelliert, in ``pc qual test --simulation``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1146
 msgid "a free surface: floating at a waterline, partly submerged"
@@ -2784,7 +2761,6 @@ msgstr ""
 "Knie oben trägt das Gewicht des Arms und dessen Moment, bei ruhendem Arm:"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1344
-#, fuzzy
 msgid ""
 "**Which body a part is in.** A body is the parts welded together (see "
 ":ref:`sim-bodies`), so a load on a body is not yet a load on any one part"
@@ -2806,7 +2782,7 @@ msgstr ""
 " das Teil, das es ist, der Körper, und wo es im Frame dieses Körpers "
 "sitzt. Mit der Pose des Körpers in einem Messwert ist das der Ort des "
 "Teils, und das ist es, was die Lasten eines Körpers zu denen eines Teils "
-"macht -- der Skill ``/pc:sim-assembly-fea`` tut das und fügt dem Teil ein"
+"macht -- der Skill ``/pc:cae-fea-from-sim`` tut das und fügt dem Teil ein"
 " Szenario seiner Festigkeitsanalyse hinzu, das sie aufbringt, benannt "
 "nach der Simulation, neben allen, die es schon hat (:ref:`pc cae <cae>`)."
 " Was zwischen zwei in einen Körper verschweißten Teilen übertragen wird, "
@@ -2917,7 +2893,6 @@ msgid "Reading one"
 msgstr "Eine lesen"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1438
-#, fuzzy
 msgid ""
 "``add`` declares an assembly of type ``urdf``. Its links become parts "
 "named ``<assembly>/<link>`` -- ordinary parts, which ``pc ide view "
@@ -2943,8 +2918,8 @@ msgstr ""
 " Laufroboters, das sich nicht durchstrecken lässt, ein Greifer, der nicht"
 " bis auf null schließen kann. Ein solches Gelenk beginnt an der Grenze, "
 "die der Null am nächsten liegt, wo der Roboter stehen kann, und nicht an "
-"seinem eigenen Anschlag, was die ``connect``-Prüfung von ``pc test`` "
-"nicht bestehen würde; und die Links darunter werden mit ihm dort "
+"seinem eigenen Anschlag, was die ``connect``-Prüfung von ``pc qual test``"
+" nicht bestehen würde; und die Links darunter werden mit ihm dort "
 "platziert. Das ``<inertial>`` eines Links, die Reibungs- und "
 "Kontakteinstellungen seines ``<gazebo>``-Blocks und sein ``<material>`` "
 "werden zu benannten Eigenschaften seines Teils, in PartCADs Einheiten, "
@@ -3974,7 +3949,6 @@ msgstr ""
 "<https://github.com/partcad/partcad/tree/main/examples/feature_simulate_fea>`_"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1923
-#, fuzzy
 msgid ""
 "The whole way from a simulation to a stress analysis, on a real "
 "mechanism: one arm of `OpenVMP <https://github.com/openvmp/openvmp-"
@@ -3988,7 +3962,7 @@ msgstr ""
 "echten Mechanismus: ein Arm des Don1-Roboters von `OpenVMP "
 "<https://github.com/openvmp/openvmp-models>`_ und das Schneckengetriebe "
 "in seinem Knie. Die Simulation sagt, was am Ende des Laufs auf jeden "
-"Körper wirkt; der Skill ``/pc:sim-assembly-fea`` (siehe "
+"Körper wirkt; der Skill ``/pc:cae-fea-from-sim`` (siehe "
 ":doc:`/digital_thread/lifecycle/analysis_fea`) rechnet aus, welche dieser"
 " Lasten ein Teil erreichen und wo, und schreibt dem Teil ein "
 "``fea:``-Szenario, das sie aufbringt."
@@ -4022,7 +3996,7 @@ msgstr "Agent-Skills"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1952
 msgid "``/pc:cae-fea-from-sim``"
-msgstr ""
+msgstr "``/pc:cae-fea-from-sim``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1953
 msgid ""
@@ -4038,9 +4012,8 @@ msgstr ""
 "macht\" zu \"was dieses eine Teil überstehen muss\"."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1958
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1959
 msgid ""
@@ -4055,9 +4028,8 @@ msgstr ""
 "Behauptung über Verhalten entscheiden kann."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1964
-#, fuzzy
 msgid "``/pc:qual-sim-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-sim-add``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1965
 msgid ""
@@ -4069,6 +4041,14 @@ msgid ""
 "are claims somebody has to mean: the skill writes the one you state and "
 "shows you the condition before it is kept."
 msgstr ""
+"Macht aus einem Verhalten, das Sie angeben („es kippt auf einer 15-Grad-"
+"Schräge nicht um“), einen ``qual: sim:``-Eintrag, der an die Anforderung "
+"gebunden ist, die er belegt, führt ihn aus und schreibt das "
+"``validation:`` aus dem, was die Engine berichtet, mit einem Schwellwert,"
+" der weit von beiden Ergebnissen entfernt liegt. Was eine Sache tun soll "
+"und die Bedingung, die entscheidet, ob sie es getan hat, sind "
+"Behauptungen, die jemand meinen muss: der Skill schreibt die, die Sie "
+"angeben, und zeigt Ihnen die Bedingung, bevor sie behalten wird."
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1976
 msgid "Limitations"

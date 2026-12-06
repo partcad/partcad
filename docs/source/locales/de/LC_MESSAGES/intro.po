@@ -68,7 +68,6 @@ msgid "What PartCAD works with"
 msgstr "Womit PartCAD arbeitet"
 
 #: ../../source/intro.rst:23
-#, fuzzy
 msgid ""
 "**Parts** written as code (`CadQuery "
 "<https://github.com/CadQuery/cadquery>`_, `build123d "
@@ -86,33 +85,32 @@ msgstr ""
 "<https://openscad.org/>`_, `Chili3D "
 "<https://github.com/xiangechen/chili3d>`_, `SDF "
 "<https://github.com/fogleman/sdf>`_) oder aus einer Datei gelesen (STEP, "
-"BREP, STL, 3MF, OBJ, glTF, KiCad-Platinen, FreeCAD-Dokumente), plus jedes"
-" Format, das ein Plugin-Paket hinzufügt."
+"BREP, IGES, STL, 3MF, OBJ, glTF, FreeCAD-, Autodesk-Fusion-, SolidWorks-,"
+" Autodesk-Inventor-, CATIA-V5-, ACIS- und Creo-View-Dateien, OpenUSD-"
+"Stages, KiCad-Platinen), plus jedes Format, das ein Plugin-Paket "
+"hinzufügt."
 
 #: ../../source/intro.rst:28
-#, fuzzy
 msgid ""
 "**Assemblies and scenes** in Assembly YAML, URDF, or a STEP, Autodesk "
 "Fusion or Creo View file, with interfaces and mating as objects of their "
 "own rather than coordinates written out by hand."
 msgstr ""
-"**Baugruppen und Szenen** in Assembly YAML, URDF oder einer STEP-Datei, "
-"mit Interfaces und Paarung als eigene Objekte und nicht als von Hand "
-"ausgeschriebene Koordinaten."
+"**Baugruppen und Szenen** in Assembly YAML, URDF oder einer STEP-, "
+"Autodesk-Fusion- oder Creo-View-Datei, mit Interfaces und Paarung als "
+"eigene Objekte und nicht als von Hand ausgeschriebene Koordinaten."
 
 #: ../../source/intro.rst:30
-#, fuzzy
 msgid ""
 "**Outputs**: STEP, BREP, IGES, STL, 3MF, OBJ, glTF and URDF, Gazebo and "
 "MuJoCo worlds, 2D projections, dimensioned drawings, Markdown "
 "documentation, and PDF or HTML instruction books."
 msgstr ""
-"**Ausgaben**: die CAD-Formate oben, Gazebo- und MuJoCo-Welten, 2D-"
-"Projektionen, bemaßte Zeichnungen, Markdown-Dokumentation und PDF- oder "
-"HTML-Anleitungsbücher."
+"**Ausgaben**: STEP, BREP, IGES, STL, 3MF, OBJ, glTF und URDF, Gazebo- und"
+" MuJoCo-Welten, 2D-Projektionen, bemaßte Zeichnungen, Markdown-"
+"Dokumentation und PDF- oder HTML-Anleitungsbücher."
 
 #: ../../source/intro.rst:32
-#, fuzzy
 msgid ""
 "**Engineering**: finite element, modal, thermal and fluid analysis (``pc "
 "cae``), simulation in MuJoCo or Gazebo (``pc qual test --simulation``), "
@@ -120,9 +118,9 @@ msgid ""
 " carry through into the bill of materials."
 msgstr ""
 "**Technik**: Finite-Elemente-, Modal-, Thermal- und Strömungsanalyse "
-"(``pc cae``), Simulation in MuJoCo oder Gazebo (``pc sim``), 2,5D-"
-"Werkzeugbahnen (``pc cam``) und Materialien und Fertigungsmethoden, die "
-"bis in die Stückliste durchschlagen."
+"(``pc cae``), Simulation in MuJoCo oder Gazebo (``pc qual test "
+"--simulation``), 2,5D-Werkzeugbahnen (``pc cam``) und Materialien und "
+"Fertigungsmethoden, die bis in die Stückliste durchschlagen."
 
 #: ../../source/intro.rst:35
 msgid ""

@@ -122,7 +122,6 @@ msgstr ""
 "intercambiable y no solo editable."
 
 #: ../../source/config_bom.rst:71
-#, fuzzy
 msgid ""
 "It is also what makes the refinement chain above safe. An ``enrich`` of a"
 " part keeps the source's interfaces, so a part narrowed three times still"
@@ -133,8 +132,8 @@ msgstr ""
 "Es también lo que hace segura la cadena de refinamiento de arriba. Un "
 "``enrich`` de una pieza conserva las interfaces del origen, así que una "
 "pieza estrechada tres veces sigue emparejándose como lo hacía la "
-"abstracta -- y ``pc test`` comprueba que así es, ya que la prueba de "
-"conexión se ejecuta contra aquello a lo que el ensamblaje se resuelve "
+"abstracta -- y ``pc qual test`` comprueba que así es, ya que la prueba de"
+" conexión se ejecuta contra aquello a lo que el ensamblaje se resuelve "
 "realmente."
 
 #: ../../source/config_bom.rst:77

@@ -183,34 +183,35 @@ msgid ""
 "seconds -- for how long an object has to have taken to build for the tier"
 " to keep it:"
 msgstr ""
+"Jede Ebene nimmt außerdem ``...MaxEntrySize`` und ``...MinEntrySize`` an,"
+" um das Fenster der Objektgrößen festzulegen, das sie akzeptiert, und "
+"``...MinBuildTime`` -- in Sekunden --, wie lange ein Objekt zum Bauen "
+"gebraucht haben muss, damit die Ebene es behält:"
 
 #: ../../source/maintenance/caching.rst:73
 msgid "Setting"
-msgstr ""
+msgstr "Einstellung"
 
 #: ../../source/maintenance/caching.rst:75
-#, fuzzy
 msgid "``cacheFilesMinBuildTime``"
-msgstr "``cacheFiles``"
+msgstr "``cacheFilesMinBuildTime``"
 
 #: ../../source/maintenance/caching.rst:75
 msgid "0.01"
-msgstr ""
+msgstr "0.01"
 
 #: ../../source/maintenance/caching.rst:76
-#, fuzzy
 msgid "``cacheRemoteMinBuildTime``"
-msgstr "``cacheRemote``"
+msgstr "``cacheRemoteMinBuildTime``"
 
 #: ../../source/maintenance/caching.rst:76
 #: ../../source/maintenance/caching.rst:77
 msgid "0.05"
-msgstr ""
+msgstr "0.05"
 
 #: ../../source/maintenance/caching.rst:77
-#, fuzzy
 msgid "``cacheS3MinBuildTime``"
-msgstr "``cacheFiles``"
+msgstr "``cacheS3MinBuildTime``"
 
 #: ../../source/maintenance/caching.rst:80
 msgid ""
@@ -226,18 +227,28 @@ msgid ""
 "tiers at all; what is derived from it -- a render, an export, a test "
 "result -- is cached as usual."
 msgstr ""
+"Einen Eintrag zurückzulesen kostet eigene Zeit -- ein Dateilesen ist eine"
+" oder zwei Millisekunden, ein memcached- oder S3-Roundtrip Dutzende davon"
+" --, sodass ein Objekt, das schneller gebaut wurde, stattdessen im "
+"Speicher des Prozesses behalten wird und einer gemeinsamen Ebene ein "
+"Eintrag erspart bleibt, den abzurufen niemandem etwas brächte. Null "
+"behält alles, wie vor diesen Einstellungen. Ein Objekt, das auch der "
+"Speicher nicht hält (größer als ``cacheMemoryMaxEntrySize`` oder bei "
+"ausgeschaltetem ``cacheMem``), wird von jeder Ebene behalten, deren "
+"Größenfenster es aufnimmt, wie schnell es auch gebaut wurde. Eine "
+"``basic``-Skizze oder ein solches Teil wird in einem Bruchteil einer "
+"Millisekunde gebaut und in diesen Ebenen gar nie nachgeschlagen oder "
+"dorthin geschrieben; was davon abgeleitet wird -- ein Rendering, ein "
+"Export, ein Testergebnis -- wird wie üblich gecacht."
 
 #: ../../source/maintenance/caching.rst:91
-#, fuzzy
 msgid ""
 "The memcached tier takes ``cacheRemoteNamespace`` and "
 "``cacheRemoteExpiration``. ``cacheS3`` additionally accepts "
 "``cacheS3Prefix`` and ``cacheS3EndpointUrl``, the latter for an "
 "S3-compatible store that is not AWS."
 msgstr ""
-"Jede Ebene nimmt außerdem ``...MaxEntrySize`` und ``...MinEntrySize``, um"
-" das Fenster der Objektgrößen festzulegen, das sie annimmt, und die "
-"memcached-Ebene nimmt ``cacheRemoteNamespace`` und "
+"Die memcached-Ebene nimmt ``cacheRemoteNamespace`` und "
 "``cacheRemoteExpiration``. ``cacheS3`` nimmt zusätzlich ``cacheS3Prefix``"
 " und ``cacheS3EndpointUrl``, Letzteres für einen S3-kompatiblen Speicher,"
 " der nicht AWS ist."
@@ -313,9 +324,17 @@ msgid ""
 " built-in zstd and the ``backports.zstd`` earlier Pythons use) share "
 "those entries too."
 msgstr ""
+"Wo ein Eintrag nach Geometrie statt nach Deklaration geschlüsselt wird --"
+" die Tesselierung, die die IDE zeichnet, und die Messungen und "
+"Schnittansichten, die aus einer Form errechnet werden --, ist der "
+"Schlüssel ein Digest des BREP der Form selbst und der Farben und "
+"Materialien, die an ihren Flächen angegeben sind, nie der komprimierten "
+"Bytes, in denen es reist, sodass auch Maschinen, deren Kompressoren sich "
+"unterscheiden (das eingebaute zstd von Python 3.14 und das "
+"``backports.zstd``, das frühere Python-Versionen verwenden), diese "
+"Einträge teilen."
 
 #: ../../source/maintenance/caching.rst:129
-#, fuzzy
 msgid ""
 "An object made out of others is keyed on theirs as well: an ``extrude`` "
 "or ``sweep`` on its sketch, a ``boolean`` part on its two parts, a "
@@ -326,17 +345,17 @@ msgid ""
 msgstr ""
 "Ein Objekt, das aus anderen entsteht, wird auch auf deren Schlüssel "
 "geschlüsselt: ein ``extrude`` oder ``sweep`` auf seine Skizze, ein "
-"``compound``-Teil auf seine Baugruppe, eine ``assy``-Baugruppe auf alles,"
-" womit sie verknüpft ist. Ein Teil zu bearbeiten baut jede Baugruppe neu,"
-" die es verwendet, und ein Objekt mit ``cache: false`` macht alles, was "
-"daraus gebaut wird, ebenfalls ungecacht."
+"``boolean``-Teil auf seine zwei Teile, ein ``compound``-Teil auf seine "
+"Baugruppe, eine ``assy``-Baugruppe auf alles, womit sie verknüpft ist. "
+"Ein Teil zu bearbeiten baut jede Baugruppe neu, die es verwendet, und ein"
+" Objekt mit ``cache: false`` macht alles, was daraus gebaut wird, "
+"ebenfalls ungecacht."
 
 #: ../../source/maintenance/caching.rst:136
 msgid "Exports, renders, analyses, routes and simulations"
 msgstr "Exporte, Renderings, Analysen, Bahnen und Simulationen"
 
 #: ../../source/maintenance/caching.rst:138
-#, fuzzy
 msgid ""
 "What ``pc export``, ``pc render``, ``pc cae``, ``pc cam`` and ``pc qual "
 "test --simulation`` produce is cached in the same tiers: the result (the "
@@ -349,17 +368,18 @@ msgid ""
 "``cam`` and ``sim`` checks of ``pc qual test``, the IDE's analysis tabs, "
 "and ``pc convert`` go through the same cache."
 msgstr ""
-"Was ``pc export``, ``pc render``, ``pc cae``, ``pc cam`` und ``pc sim`` "
-"erzeugen, wird in denselben Stufen gecacht: das Ergebnis (die Warnungen, "
-"die Befunde, was die Bahn-Implementierung gezählt oder was der Simulator "
-"gemeldet hat) zusammen mit den Dateien, die der Lauf geschrieben hat -- "
-"die exportierte Datei oder das Bild, das Analysemodell, das Bahnprogramm "
-"oder das ganze Laufverzeichnis einer Simulation, mit der Szene, ihren "
-"Meshes und allem, was das Plugin dort hinterlassen hat. Wird dieselbe "
-"Frage noch einmal gestellt, werden die Dateien dorthin zurückgelegt, wo "
-"dieser Lauf sie haben will, und nichts wird ausgeführt. Die Analyse-, "
-"``cam``- und ``sim``-Prüfungen von ``pc test``, die Analyse-Tabs der IDE "
-"und ``pc convert`` gehen über denselben Cache."
+"Was ``pc export``, ``pc render``, ``pc cae``, ``pc cam`` und ``pc qual "
+"test --simulation`` erzeugen, wird in denselben Stufen gecacht: das "
+"Ergebnis (die Warnungen, die Befunde, was die Bahn-Implementierung "
+"gezählt oder was der Simulator gemeldet hat) zusammen mit den Dateien, "
+"die der Lauf geschrieben hat -- die exportierte Datei oder das Bild, das "
+"Analysemodell, das Bahnprogramm oder das ganze Laufverzeichnis einer "
+"Simulation, mit der Szene, ihren Meshes und allem, was das Plugin dort "
+"hinterlassen hat. Wird dieselbe Frage noch einmal gestellt, werden die "
+"Dateien dorthin zurückgelegt, wo dieser Lauf sie haben will, und nichts "
+"wird ausgeführt. Die Analyse-, ``cam``- und ``sim``-Prüfungen von ``pc "
+"qual test``, die Analyse-Tabs der IDE und ``pc convert`` gehen über "
+"denselben Cache."
 
 #: ../../source/maintenance/caching.rst:148
 msgid ""
@@ -437,7 +457,6 @@ msgstr ""
 "daher dieses Teil, und nichts weiter, zum erneuten Tessellieren."
 
 #: ../../source/maintenance/caching.rst:177
-#, fuzzy
 msgid ""
 "The question is the object's own cache key plus everything the run adds "
 "to it: the boundary conditions and where they landed, a route's job and "
@@ -473,7 +492,7 @@ msgstr ""
 "wurden. Das ``validation:`` einer Simulation ist nicht Teil der Frage: es"
 " wird bei jedem Lauf neu ausgewertet, es zu bearbeiten beurteilt den "
 "zwischengespeicherten Lauf also neu, statt ihn zu wiederholen. Woraus die"
-" Frage einer Simulation besteht und wie das Urteil von ``pc test`` "
+" Frage einer Simulation besteht und wie das Urteil von ``pc qual test`` "
 "darüber gehalten wird, steht in :ref:`sim-caching`."
 
 #: ../../source/maintenance/caching.rst:192
@@ -497,7 +516,6 @@ msgstr ""
 "aufzubewahren."
 
 #: ../../source/maintenance/caching.rst:199
-#, fuzzy
 msgid ""
 "``pc qual test`` also remembers each check's verdict on each object, and "
 "a failure it remembers keeps what the check said about it, as does a pass"
@@ -506,11 +524,13 @@ msgid ""
 " earlier run. ``pc --cache-bypass qual test`` works every verdict out "
 "again."
 msgstr ""
-"``pc test`` erinnert sich außerdem an das Urteil jeder Prüfung zu jedem "
-"Objekt, und ein Fehlschlag, an den es sich erinnert, behält, was die "
-"Prüfung darüber gesagt hat: zurückgelesen wiederholt es den Grund und "
-"sagt, dass es aus einem früheren Lauf erinnert wurde. ``pc --cache-bypass"
-" test`` rechnet jedes Urteil neu aus."
+"``pc qual test`` erinnert sich außerdem an das Urteil jeder Prüfung zu "
+"jedem Objekt, und ein Fehlschlag, an den es sich erinnert, behält, was "
+"die Prüfung darüber gesagt hat, ebenso ein Bestehen, das vor etwas "
+"gewarnt hat (die Flächen und Kanten von ``defects``): zurückgelesen "
+"wiederholt es den Grund oder die Warnung und sagt, dass es aus einem "
+"früheren Lauf erinnert wurde. ``pc --cache-bypass qual test`` rechnet "
+"jedes Urteil neu aus."
 
 #: ../../source/maintenance/caching.rst:205
 msgid ""
@@ -523,7 +543,6 @@ msgstr ""
 "aus einem Cache gelesen und nichts Gebautes in einen geschrieben."
 
 #: ../../source/maintenance/caching.rst:209
-#, fuzzy
 msgid ""
 "The daemon keeps packages loaded between commands. Before each command it"
 " compares the ``partcad.yaml`` of the packages the command is about, and "
@@ -538,6 +557,9 @@ msgstr ""
 "vergleicht er die ``partcad.yaml`` der Pakete, um die es in dem Befehl "
 "geht, und die jedes Pakets, das sie als Abhängigkeit deklarieren, mit "
 "dem, was er gelesen hat, und zwar über Änderungszeit und Größe, und lädt "
-"ein geändertes Paket zusammen mit den Paketen darunter neu. Jedes Paket "
-"wird höchstens alle 15 Sekunden einmal verglichen."
+"ein geändertes Paket zusammen mit den Paketen darunter neu. Die Pakete, "
+"um die es in dem Befehl geht, werden vor jedem Befehl verglichen, sodass "
+"eine Änderung, die Sie gerade gespeichert haben, das ist, was der nächste"
+" Befehl sieht; die Pakete, von denen sie abhängen, und bei einem "
+"rekursiven Befehl die Pakete darunter, höchstens einmal alle 15 Sekunden."
 

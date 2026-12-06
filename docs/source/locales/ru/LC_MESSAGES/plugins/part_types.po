@@ -90,16 +90,16 @@ msgstr ""
 "пакет, который импортируют другие пакеты."
 
 #: ../../source/plugins/part_types.rst:28
-#, fuzzy
 msgid ""
 "**A kernel or a helper PartCAD does not know about.** The script runs in "
 "its own sandbox and can import whatever it needs -- or, for a program "
 "``pip`` cannot install, in a container image that carries it (see "
 "`Running in a container`_)."
 msgstr ""
-"**Ядро или вспомогательное средство, о котором PartCAD не знает.** Скрипт"
-" работает в собственной песочнице и может импортировать всё, что ему "
-"нужно."
+"**Ядро или вспомогательная программа, о которых PartCAD не знает.** "
+"Скрипт выполняется в собственной песочнице и может импортировать всё, что"
+" ему нужно, -- или, для программы, которую ``pip`` установить не может, в"
+" образе контейнера, который её несёт (см. `Running in a container`_)."
 
 #: ../../source/plugins/part_types.rst:33
 msgid "Using one"
@@ -198,7 +198,7 @@ msgstr ""
 
 #: ../../source/plugins/part_types.rst:111
 msgid "Running in a container"
-msgstr ""
+msgstr "Запуск в контейнере"
 
 #: ../../source/plugins/part_types.rst:113
 msgid ""
@@ -209,6 +209,13 @@ msgid ""
 "download the program into ``request[\"cache_dir\"]`` on first use, or it "
 "can declare the image that carries it, and have its script run there:"
 msgstr ""
+"Тип детали -- или тип эскиза, который объявляется так же (см. "
+":doc:`/plugins/sketch_types`), -- чей скрипт управляет **нативной "
+"программой** -- ядром CSG на Rust, конвертером в виде бинарного файла, "
+"целым приложением CAD, -- требует больше, чем может установить ``pip``. "
+"Он может скачать программу в ``request[\"cache_dir\"]`` при первом "
+"использовании либо объявить образ, который её несёт, и выполнять скрипт "
+"там:"
 
 #: ../../source/plugins/part_types.rst:135
 msgid ""
@@ -221,10 +228,19 @@ msgid ""
 "PartCAD runs. A machine with no container runtime cannot build such a "
 "part, and says so, naming the image; there is no fallback to a sandbox."
 msgstr ""
+"Скрипт выполняется в этом образе **как есть**: окружение песочницы в нём "
+"не строится, ничего из ``pythonRequirements`` в него не устанавливается, "
+"а ``dockerImage`` для этого типа не читается -- оба описывают песочницу "
+"Python, в которой тип не выполняется. Контейнер запускается так, как "
+"PartCAD запускает любой контейнер (см. ``tools/containers/README.md``), "
+"общий для всех деталей, собираемых этим образом, и хранится, пока "
+"работает PartCAD. Машина без среды выполнения контейнеров не может "
+"собрать такую деталь и говорит об этом, называя образ; отката на "
+"песочницу нет."
 
 #: ../../source/plugins/part_types.rst:144
 msgid "What the image needs"
-msgstr ""
+msgstr "Что нужно образу"
 
 #: ../../source/plugins/part_types.rst:146
 msgid ""
@@ -232,6 +248,9 @@ msgid ""
 "allowlist entry the type runs with (``python`` unless ``command:`` names "
 "another) -- ``PC_CONTAINER_ALLOWED_COMMANDS``."
 msgstr ""
+"**``python3``**, на котором PartCAD запускает собственную службу, и "
+"запись белого списка, с которой работает тип (``python``, если "
+"``command:`` не называет другую), -- ``PC_CONTAINER_ALLOWED_COMMANDS``."
 
 #: ../../source/plugins/part_types.rst:149
 msgid ""
@@ -241,6 +260,12 @@ msgid ""
 "without it either, since a shape is what it builds. An image without it "
 "fails every part with a message saying so, before the script runs."
 msgstr ""
+"**OCP**, импортируемый этим интерпретатором. В контейнере выполняется "
+"собственная обёртка PartCAD, отправляемая с каждой командой, а не "
+"запечённая в образ, и она возвращает форму как форму OCP; скрипт тоже не "
+"может без него обойтись, поскольку то, что он строит, -- форма. Образ без"
+" него завершает каждую деталь сбоем с сообщением об этом, до выполнения "
+"скрипта."
 
 #: ../../source/plugins/part_types.rst:154
 msgid ""
@@ -248,6 +273,10 @@ msgid ""
 "an ordinary process in the container, and the allowlist only says what "
 "PartCAD may start, not what that may start in turn."
 msgstr ""
+"**Программа**, где угодно, откуда её может запустить скрипт: скрипт "
+"выполняется как обычный процесс в контейнере, а белый список говорит "
+"лишь, что может запускать PartCAD, а не что то, в свою очередь, может "
+"запускать."
 
 #: ../../source/plugins/part_types.rst:158
 msgid ""
@@ -256,10 +285,14 @@ msgid ""
 "(``sandbox_versions.BUILD123D``), which brings the OCP build PartCAD's "
 "wrappers use:"
 msgstr ""
+"Чтобы получить первые два, соберите образ ``FROM`` собственного базового "
+"образа PartCAD и установите build123d той версии, которую закрепляет "
+"PartCAD (``sandbox_versions.BUILD123D``), что приносит сборку OCP, "
+"которую используют обёртки PartCAD:"
 
 #: ../../source/plugins/part_types.rst:174
 msgid "and the script, which writes nothing PartCAD has to know about:"
-msgstr ""
+msgstr "и скрипт, который не записывает ничего, о чём PartCAD должен знать:"
 
 #: ../../source/plugins/part_types.rst:193
 msgid ""
@@ -267,16 +300,21 @@ msgid ""
 "solid it bounds before it is handed over, so the script need not do that "
 "itself."
 msgstr ""
+"Замкнутая оболочка, которой становится сетка, перед передачей объявляется"
+" телом, которое она ограничивает, так что скрипту не нужно делать это "
+"самому."
 
 #: ../../source/plugins/part_types.rst:197
 msgid "Files"
-msgstr ""
+msgstr "Файлы"
 
 #: ../../source/plugins/part_types.rst:199
 msgid ""
 "What the script reads reaches it whichever way files reach the container "
 "(``useDockerRemote``, ``PC_USE_DOCKER_REMOTE``):"
 msgstr ""
+"То, что читает скрипт, доходит до него любым способом, которым файлы "
+"доходят до контейнера (``useDockerRemote``, ``PC_USE_DOCKER_REMOTE``):"
 
 #: ../../source/plugins/part_types.rst:202
 msgid ""
@@ -285,6 +323,10 @@ msgid ""
 "have here, so ``request[\"path\"]`` and ``request[\"cache_dir\"]`` are "
 "the paths they would be in a sandbox;"
 msgstr ""
+"в режиме **mount**, по умолчанию, домашний и временный каталоги, корень "
+"контекста и установка PartCAD монтируются по тем путям, которые у них "
+"здесь, так что ``request[\"path\"]`` и ``request[\"cache_dir\"]`` -- это "
+"пути, какими они были бы в песочнице;"
 
 #: ../../source/plugins/part_types.rst:206
 msgid ""
@@ -296,10 +338,17 @@ msgid ""
 " its own, and keeps what it has to keep in the cache directory, the only "
 "one it writes into that comes back."
 msgstr ""
+"в режиме **upload** ничего не монтируется: пакет типа, файл детали и "
+"каталог кэша отправляются (по содержимому, так что раз на контейнер), "
+"пути в запросе -- те, куда они распакованы, а то, что скрипт записал в "
+"``request[\"cache_dir\"]``, возвращается по его окончании. Так что скрипт"
+" находит каждый файл по запросу и никогда по собственному пути и хранит "
+"то, что должен хранить, в каталоге кэша -- единственном, запись в который"
+" возвращается."
 
 #: ../../source/plugins/part_types.rst:214
 msgid "Caching"
-msgstr ""
+msgstr "Кэширование"
 
 #: ../../source/plugins/part_types.rst:216
 msgid ""
@@ -310,6 +359,12 @@ msgid ""
 "under the same tag is the same key, and the shapes the old one built are "
 "what is served. Pin it."
 msgstr ""
+"Деталь, собранная в контейнере, ключуется по образу в том виде, как он "
+"объявлен, и по имени, с которым он запускается, -- вместо интерпретатора "
+"и зависимостей, по которым ключуется деталь в песочнице, -- помимо "
+"собственной конфигурации и ``CACHE_VERSION`` скрипта. Так что новый образ"
+" -- это новый тег: пересобранный под тем же тегом -- тот же ключ, и "
+"отдаются формы, которые построил старый. Закрепляйте его."
 
 #: ../../source/plugins/part_types.rst:223
 msgid "An example"
@@ -332,21 +387,21 @@ msgid "The part built by the box partType, shown in the Digital Thread"
 msgstr "Деталь, построенная типом детали box, показанная в Digital Thread"
 
 #: ../../source/plugins/part_types.rst:259
-#, fuzzy
 msgid ""
 "``box`` is absent from ``pc list parts``, because it is a ``partType`` "
 "and not a part -- PartCAD counts the two as different kinds of object "
 "(``partType`` is one of those in ``Project.OBJECT_KINDS``), and only one "
 "of them is a shape."
 msgstr ""
-"``box`` отсутствует в выводе ``pc list parts``, потому что это "
-"``partType``, а не деталь: PartCAD считает их разными видами объектов "
-"(``partType`` -- один из десяти в ``Project.OBJECT_KINDS``), и только "
-"один из них является формой."
+"``box`` отсутствует в ``pc list parts``, потому что это ``partType``, а "
+"не деталь, -- PartCAD считает их разными видами объектов (``partType`` "
+"входит в ``Project.OBJECT_KINDS``), и формой является только один из них."
 
 #: ../../source/plugins/part_types.rst:263
 msgid ""
 "A sketch is built by a package-defined type the same way, through a "
 "``sketchTypes:`` section: see :doc:`/plugins/sketch_types`."
 msgstr ""
+"Эскиз строится определяемым пакетом типом так же, через раздел "
+"``sketchTypes:``: см. :doc:`/plugins/sketch_types`."
 

@@ -188,7 +188,6 @@ msgstr ""
 "cuyo contenido es otra cosa."
 
 #: ../../source/plugins/analyses.rst:92
-#, fuzzy
 msgid ""
 "**The implementation reports findings.** Beside ``success`` it returns "
 "``findings``, a JSON array of what it has to say about the part. An empty"
@@ -197,8 +196,8 @@ msgid ""
 msgstr ""
 "**La implementación informa de hallazgos.** Junto a ``success`` devuelve "
 "``findings``, un array JSON de lo que tiene que decir sobre la pieza. Uno"
-" vacío es un apto, y es lo que exigen las comprobaciones de análisis de "
-"``pc test``."
+" vacío es un acierto, y es lo que exigen las comprobaciones de análisis "
+"de ``pc qual test``."
 
 #: ../../source/plugins/analyses.rst:96
 msgid ""

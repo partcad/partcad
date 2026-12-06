@@ -153,7 +153,6 @@ msgstr ""
 "，再按刀具半径做偏置，这既是它对棱柱形对象正确的原因，也是对其他所有对象都值得了解的局限：当横截面在切削深度范围内发生变化时，没有任何单一轮廓是正确的，刀路会沿着底面走，并以一条警告说明两端相差多少。由一条谁也没料到的轮廓生成的刀路，是那种一路到了机床跟前都还看着像成功的失败。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:107
-#, fuzzy
 msgid ""
 "``pc qual test`` runs the same thing as its ``cam`` check -- it produces "
 "the route and passes the object only if one came back -- and applies it "
@@ -163,9 +162,9 @@ msgid ""
 "one ``pc cam`` writes, so it routes into a temporary directory and "
 "deletes it."
 msgstr ""
-"``pc test`` 的 ``cam`` "
-"检查运行的正是同一套流程——生成刀路，只有确实生成出来了才让该对象通过——并且只作用于声明了该小节的对象，别的一概不管，因此一个装满螺栓的包不会为此付出任何代价。与各项分析不同，它不会保留生成的结果：检查写出的刀路与"
-" ``pc cam`` 写出的无从分辨，所以它把刀路生成到一个临时目录里，然后删掉。"
+"``pc qual test`` 的 ``cam`` 检查运行的正是同一套流程 -- 生成刀路，只有确实生成出来了才让该对象通过 -- "
+"并且只作用于声明了该小节的对象，别的一概不管，因此一个装满螺栓的包不会为此付出任何代价。与各项分析不同，它不会保留生成的结果：检查写出的刀路与 "
+"``pc cam`` 写出的无从分辨，所以它把刀路生成到一个临时目录里，然后删掉。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:114
 msgid ""
@@ -201,29 +200,26 @@ msgid "Agent skills"
 msgstr "智能体技能"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:131
-#, fuzzy
 msgid "``/pc:mfg-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:mfg-add``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:132
 msgid ""
 "Declares how a part is made and produces its route, which is what this "
 "tab lists for each part that is built."
-msgstr ""
+msgstr "声明零件是如何制造的并生成它的加工路径，这个标签页为每个已构建的零件列出的就是它。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:135
-#, fuzzy
 msgid "``/pc:des-export`` and ``/pc:des-convert``"
-msgstr "``/pc:export`` 和 ``/pc:convert``"
+msgstr "``/pc:des-export`` 和 ``/pc:des-convert``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:136
 msgid "Write the file a machine or a shop is given, in the format it asks for."
 msgstr "按机床或车间所要求的格式，写出要交给它的那个文件。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:138
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:139
 msgid ""

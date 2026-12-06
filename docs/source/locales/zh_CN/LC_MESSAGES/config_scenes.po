@@ -159,21 +159,21 @@ msgstr ""
 
 #: ../../source/config_scenes.rst:143
 msgid "Rooms: the walls standing on a plan"
-msgstr ""
+msgstr "房间：立在平面图上的墙"
 
 #: ../../source/config_scenes.rst:144
 msgid ""
 "For laying out a space rather than making anything -- a floor plan, an "
 "apartment for sale, the room a machine is going to stand in -- a scene "
 "can be the walls standing on a sketch of its plan:"
-msgstr ""
+msgstr "为了布置一个空间而不是制造任何东西 -- 平面图、待售的公寓、机器将要放置其中的房间 -- 场景可以是立在它的平面草图上的墙："
 
 #: ../../source/config_scenes.rst:163
 msgid ""
 "The plan is made of **straight lines and arcs of circles**, on the XY "
 "plane, and draws three kinds of thing, told apart by their geometry "
 "alone:"
-msgstr ""
+msgstr "平面图由 **直线和圆弧** 构成，位于 XY 平面上，绘制三种东西，仅凭它们的几何形状来区分："
 
 #: ../../source/config_scenes.rst:166
 msgid ""
@@ -182,6 +182,8 @@ msgid ""
 "... in the order a walk around it meets them, numbered on from one room "
 "to the next."
 msgstr ""
+"**轮廓** -- 一个面，或不在任何其他闭合线框之内的闭合线框 -- 是一个 **房间** ：它的墙朝向里面，按沿它走一圈所遇到的顺序命名为 "
+"``wall-1`` 、 ``wall-2`` ……，从一个房间到下一个房间接续编号。"
 
 #: ../../source/config_scenes.rst:169
 msgid ""
@@ -190,6 +192,8 @@ msgid ""
 "than looked into. Its walls look out, into the room around it, and are "
 "named ``enclosure-<k>-<n>``."
 msgstr ""
+"**封闭空间** -- 面中的一个洞，或轮廓之内的一条闭合线框 -- "
+"是壁橱、电梯井、柱子：是被围起来的空间，而不是朝里看的空间。它的墙朝向外面，即它周围的房间，命名为 ``enclosure-<k>-<n>`` 。"
 
 #: ../../source/config_scenes.rst:172
 msgid ""
@@ -197,6 +201,8 @@ msgid ""
 "nothing -- is a wall standing in a room, ``partition-<k>-<n>``: between "
 "two parts of it, or the two rooms of one outline."
 msgstr ""
+"**独立墙** -- 一条线，或首尾相连却不围成任何东西的若干条线 -- 是立在房间里的一堵墙， ``partition-<k>-<n>`` "
+"：在房间的两部分之间，或在同一轮廓的两个房间之间。"
 
 #: ../../source/config_scenes.rst:176
 msgid ""
@@ -206,6 +212,8 @@ msgid ""
 "goes. A line is a straight wall and an arc an arc wall of the arc's "
 "radius and length."
 msgstr ""
+"松散的边，比如没有人把线连成多段线的 DXF 所绘制的那样，会先被首尾相连。场景是每条边一堵 :ref:`墙 <walls>` "
+"，每堵墙立在它的边的起点，并按边的走向转动。直线是直墙，而圆弧是具有该圆弧半径和长度的弧形墙。"
 
 #: ../../source/config_scenes.rst:181
 msgid ""
@@ -220,6 +228,9 @@ msgid ""
 "that: draw it the other way round to put its thickness on the other side "
 "of the line."
 msgstr ""
+"墙面在平面图上，而它的厚度从那里向后延伸，在行走方向的左侧。房间的每堵墙都朝向它里面，无论轮廓是怎么绘制的 -- 行走方向是顺时针 -- "
+"而它的厚度在外侧：轮廓就是房间的内侧，保持绘制时的尺寸。封闭空间的每堵墙朝向外面 -- 行走方向是逆时针 -- "
+"而它的厚度在内侧：轮廓就是封闭空间的外侧，而它周围的房间也保持它的尺寸。独立墙按绘制时的方向行走，它的厚度在那方向的左侧：反过来画，就把它的厚度放到线的另一侧。"
 
 #: ../../source/config_scenes.rst:191
 msgid ""
@@ -240,6 +251,14 @@ msgid ""
 "same plan, its simulation and its dimensioned drawing have every wall "
 "with its thickness."
 msgstr ""
+"房间的墙是 ``//builtin/building:wall`` ，除非场景另有指定（ ``wall`` ），而它是一个 **实体** -- "
+"一堵实际的墙， ``pc qual test`` 会检查它，仿真会与它碰撞，导出会写出它 -- 它的 :ref:`visual <part-"
+"visual>` 是它的面的单面曲面，从房间里看去。所以，在 3D 视图中或用 ``pc render`` 从外面拍摄的房间图片，是 *透过* "
+"离相机最近的墙拍摄的，并从内侧显示远处的墙，就像玩偶屋或销售手册展示一套公寓那样；从正上方看，每堵墙都被侧着看到，图纸就是平面图。立在房间里的东西"
+" -- 围着它的封闭空间的墙，以及它的独立墙 -- 从每一侧都能看到，除非场景另有指定（ ``interiorWall`` ），否则是 "
+"``//builtin/building:interior-wall`` "
+"：同样的实体墙，但没有可视外观，画成它本来的实体，这样壁橱、管井或两个房间之间的墙，无论从哪里看都像是墙。同一平面图的 STEP "
+"导出、它的仿真和它的尺寸标注图纸里，每堵墙都带着它的厚度。"
 
 #: ../../source/config_scenes.rst:206
 msgid ""
@@ -265,6 +284,14 @@ msgid ""
 "side, and at the corners of a standalone wall; its two ends are left as "
 "they were drawn."
 msgstr ""
+"两堵墙成 **直角** "
+"相接的地方，它们按建造的方式相接：既不缺什么，也没有什么同时在两堵墙里。它们的厚度在轮廓之外，所以在房间的外拐角，两堵墙会留下一个方块没有填，而在内拐角，两堵墙会都填一次。因此沿轮廓顺时针走时，"
+" *到达* 拐角的那堵墙在外拐角处越过拐角延伸一个厚度（ ``extendEnd`` ），在内拐角处则在拐角之前缩短一个厚度 -- "
+"或者，如果它太短而做不到，就由离开拐角的那堵墙在起点之前缩短。只有直墙会移动：到达的墙是圆弧时 -- "
+"例如凸出房间的飘窗的末端，或房间绕过的柱子的末端 -- 就改为由离开拐角的直墙越过它的起点延伸，或在它之前缩短（ ``extendStart`` "
+"）。圆弧的厚度随它的半径而变，因此在内拐角，它沿曲线与那个方块分开，在两堵墙之外留下一道没有填的细缝，那里没有任何东西重叠。面以及图片所绘制的曲面，保持在轮廓上：只有实体会移动。以其他任何角度相接的墙，以及两段圆弧相接，则保持相接时的样子"
+" -- "
+"钝角或锐角的外拐角处有缝隙，这样的内拐角处则在墙内重叠。封闭空间周围的情形相同，只是它的厚度在另一侧，独立墙的拐角处也是如此；它的两端则保持绘制时的样子。"
 
 #: ../../source/config_scenes.rst:225
 msgid ""
@@ -276,6 +303,9 @@ msgid ""
 "spline (``edge 3 of ... is a B-spline``), or anything not on the XY "
 "plane."
 msgstr ""
+"如果平面图中的墙会彼此嵌入或无法建造，则它会被拒绝并说明原因，而不是被近似处理：相接的两个轮廓（并排的两个房间共用一堵墙 -- "
+"请把它们画成一个轮廓，中间加一条线）、接触它的房间的封闭空间（那是房间轮廓上的一个缺口）、封闭空间之内的闭合线框、样条（ ``edge 3 of "
+"... is a B-spline`` ），或任何不在 XY 平面上的东西。"
 
 #: ../../source/config_scenes.rst:232
 msgid ""
@@ -287,6 +317,10 @@ msgid ""
 "through an ``enrich``. Name the sketch in full, because it belongs to "
 "your package and not to ``//builtin``:"
 msgstr ""
+"``sketch:`` 、 ``height:`` 和 ``thickness:`` 可以是基于场景参数的 ``%...%`` 表达式，而 "
+"PartCAD 自带一个这样的场景 ``//builtin/building:room`` ，带有参数 ``sketch`` 、 "
+"``height`` 和 ``thickness`` （114.3 mm，4.5 英寸，除非另有指定）。任何包都可以使用它而不必声明自己的场景 "
+"-- 按名称，或通过 ``enrich`` 。请完整地指名草图，因为它属于你的包，而不属于 ``//builtin`` ："
 
 #: ../../source/config_scenes.rst:249
 msgid ""
@@ -294,6 +328,8 @@ msgid ""
 "``finish`` parameters -- paints every wall of it, over whatever colour "
 "the wall states itself:"
 msgstr ""
+"房间自己的 :ref:`CMF <cmf>` -- 它的 ``color`` 、 ``material`` 和 ``finish`` 参数 -- "
+"会给它的每堵墙上色，压过墙自己所声明的任何颜色："
 
 #: ../../source/config_scenes.rst:268
 msgid ""
@@ -302,6 +338,8 @@ msgid ""
 "the wall PartCAD ships states a colour -- a display-only warm grey -- so "
 "that a room nobody painted is drawn in one."
 msgstr ""
+"这比装配体的 CMF 走得更远，后者只作用于自己没有声明的条目，而这是有意为之：房间 *就是* 它的墙，而 PartCAD 自带的墙声明了一种颜色"
+" -- 仅用于显示的暖灰色 -- 这样没有人给它上过色的房间也会以一种颜色绘制。"
 
 #: ../../source/config_scenes.rst:273
 msgid ""
@@ -318,27 +356,34 @@ msgid ""
 "``//builtin/building:wall-surface`` itself is :ref:`private <private-"
 "objects>`, and a room cannot be built of it."
 msgstr ""
+"``wall:`` 指名每堵墙是什么零件，除非另有指定，是 ``//builtin/building:wall`` "
+"。它指名的无论是什么，请求它时都带参数 ``length`` 、 ``height`` 和 ``radius`` （参见 :ref:`walls`"
+" ） -- 场景声明了厚度时带 ``thickness`` ，在拐角处且它声明了两者时带 "
+"``extendStart``/``extendEnd`` -- 并带着房间的 CMF，所以你自己的墙是对那一堵的 ``enrich`` "
+"，或声明了同样参数的 ``type: wall`` "
+"零件。你自己的没有厚度的墙只是单面曲面，由它构成的房间没有任何东西能与之碰撞的墙：请给它一个厚度，并把曲面设为它的 ``visual:`` ，就像"
+" ``//builtin/building:wall`` 那样。 ``//builtin/building:wall-surface`` 本身是 "
+":ref:`私有 <private-objects>` 的，房间不能用它来构建。"
 
 #: ../../source/config_scenes.rst:284
 msgid ""
 "A room is a scene, so it is not manufacturable, and its walls are not "
 "either: see :ref:`walls` for what that excuses them from in ``pc qual "
 "test``."
-msgstr ""
+msgstr "房间是场景，所以它不可制造，它的墙也是如此：关于这在 ``pc qual test`` 中使它们免于哪些检查，参见 :ref:`walls` 。"
 
 #: ../../source/config_scenes.rst:288
 msgid "Scene types a plugin adds"
 msgstr "插件添加的场景类型"
 
 #: ../../source/config_scenes.rst:289
-#, fuzzy
 msgid ""
 "Beside ``assy`` and ``walls``, a scene may be declared in a format an "
 ":doc:`import plugin </plugins/importers>` reads, and PartCAD itself ships"
 " none of them:"
 msgstr ""
-"除了 ``assy`` 之外，场景还可以用某个 :doc:`导入插件 </plugins/importers>` 所读取的格式来声明，而 "
-"PartCAD 自己一个都不附带："
+"除了 ``assy`` 和 ``walls`` 之外，场景还可以用某个 :doc:`导入插件 </plugins/importers>` "
+"所读取的格式来声明，而 PartCAD 自己一个都不附带："
 
 #: ../../source/config_scenes.rst:292
 msgid "``sim-gazebo:world``"
@@ -382,7 +427,6 @@ msgid "Simulating a scene"
 msgstr "对一个场景做仿真"
 
 #: ../../source/config_scenes.rst:309
-#, fuzzy
 msgid ""
 "A scene can be the thing a claim is about, not only the world another "
 "object is tested in: a stack of blocks that stands, a pile that does not "
@@ -391,17 +435,17 @@ msgid ""
 " :ref:`Simulating a scene <qualifying-a-scene>` in the Qualification "
 "phase."
 msgstr ""
-"场景可以是断言所针对的那样东西，而不只是另一个对象被测试所处的那个世界：一摞立得住的方块、一堆不滑动的东西。它声明 ``simulate:`` "
-"的方式与零件或装配体完全相同，而 ``pc sim`` 和 ``pc test`` 会以它来约束它。参见校验阶段中的 :ref:`对一个场景做仿真"
-" <validating-a-scene>` 。"
+"场景可以是断言所针对的那样东西，而不只是另一个对象被测试所处的那个世界：一摞立得住的方块、一堆不滑动的东西。它声明 ``qual: sim:`` "
+"的方式与零件或装配体完全相同，而 ``pc qual test --simulation`` 和 ``pc qual test`` "
+"会以它来约束它。参见 Qualification 阶段中的 :ref:`对一个场景做仿真 <qualifying-a-scene>` 。"
 
 #: ../../source/config_scenes.rst:316
 msgid "Agent skills"
-msgstr ""
+msgstr "智能体技能"
 
 #: ../../source/config_scenes.rst:318
 msgid "``/pc:des-scene-gen``"
-msgstr ""
+msgstr "``/pc:des-scene-gen``"
 
 #: ../../source/config_scenes.rst:319
 msgid ""
@@ -416,4 +460,9 @@ msgid ""
 "instead, extruded from elevation sketches with the doors and windows cut "
 "out of them. See :doc:`/ai_agents/skills`."
 msgstr ""
+"根据描述布置场景。除非需要更多细节，否则每个对象都是基本零件（参见 :ref:`basic_parts` ），用 ``location:`` "
+"放置，除非它是可动的，否则设为 ``fixed: true`` 。场景立在一个底面上，该底面的下侧位于 z = 0 "
+"或其上，太空除外，那里没有底面，也没有重力。只需要内部的建筑，立在平面图上：即上文“房间”中的 ``walls`` 场景，嵌套在一个 "
+"``assy`` 场景中，由它连同地板和陈设一起放置。外部也要建模的建筑，则改用实体墙，由立面草图拉伸而成，门窗从中切出。参见 "
+":doc:`/ai_agents/skills` 。"
 

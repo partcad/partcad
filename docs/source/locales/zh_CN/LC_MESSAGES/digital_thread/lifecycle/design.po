@@ -113,15 +113,14 @@ msgid "Properties"
 msgstr "属性"
 
 #: ../../source/digital_thread/lifecycle/design.rst:53
-#, fuzzy
 msgid ""
 "What an object is made of and in -- its colour, material and finish, see "
 ":doc:`design_cmf` -- what it is called by whoever sells it, and any other"
 " :ref:`properties <properties>` -- read by the phases after this one "
 "rather than by the geometry."
 msgstr ""
-"一个对象由什么做成（ :ref:`materials` ）、卖它的人把它叫做什么、它的颜色，以及任何其他 :ref:`属性 "
-"<properties>` -- 这些是由本阶段之后的各个阶段读取的，而不是由几何读取的。"
+"一个对象由什么做成、处在什么之中 -- 它的颜色、材料和表面处理，参见 :doc:`design_cmf` -- "
+"卖它的人把它叫做什么，以及任何其他 :ref:`属性 <properties>` -- 这些是由本阶段之后的各个阶段读取的，而不是由几何读取的。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:59
 msgid "Reuse"
@@ -144,14 +143,13 @@ msgid "In the UI"
 msgstr "在界面中"
 
 #: ../../source/digital_thread/lifecycle/design.rst:69
-#, fuzzy
 msgid ""
 "**Design** is what the Digital Thread opens on, and it is five tabs over "
 "one object -- the same geometry asked for three different ways, what it "
 "is in, and what its machine makes of it. Each has a chapter of its own:"
 msgstr ""
-"**Design** 是 Digital Thread 打开时所处的那一组，它是覆盖在同一个对象之上的三个标签页 -- "
-"用三种不同的方式去问同一份几何。每一个都有自己的一章："
+"**Design** 是 Digital Thread 打开时所处的那一组，它是覆盖在同一个对象之上的五个标签页 -- "
+"用三种不同的方式去问同一份几何，加上它处在什么之中，以及它的机器如何制造它。每一个都有自己的一章："
 
 #: ../../source/digital_thread/lifecycle/design.rst:73
 msgid ":doc:`3D </digital_thread/lifecycle/design_3d>`"
@@ -192,9 +190,8 @@ msgid ""
 msgstr "零件或装配体的带尺寸图纸，其版面由某个制图包而不是由 PartCAD 安排，而该标签页会指出那是哪一个包。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:89
-#, fuzzy
 msgid ":doc:`CMF </digital_thread/lifecycle/design_cmf>`"
-msgstr ":doc:`3D </digital_thread/lifecycle/design_3d>`"
+msgstr ":doc:`CMF </digital_thread/lifecycle/design_cmf>`"
 
 #: ../../source/digital_thread/lifecycle/design.rst:90
 msgid ""
@@ -202,11 +199,12 @@ msgid ""
 "made of, the ones that are not specified first. A colour, a material or a"
 " finish opened from the PartCAD Explorer is shown on this tab alone."
 msgstr ""
+"零件或装配体所由构成的每一个物品的颜色、材料和表面处理，未被指定的排在最前面。从 PartCAD Explorer "
+"中打开的颜色、材料或表面处理，只显示在这个标签页上。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:94
-#, fuzzy
 msgid ":doc:`CAM </digital_thread/lifecycle/design_cam>`"
-msgstr ":doc:`3D </digital_thread/lifecycle/design_3d>`"
+msgstr ":doc:`CAM </digital_thread/lifecycle/design_cam>`"
 
 #: ../../source/digital_thread/lifecycle/design.rst:95
 msgid ""
@@ -216,16 +214,17 @@ msgid ""
 "a part made by following a route: ``additive``, ``subtractive`` or "
 "``forming``."
 msgstr ""
+"零件的机器制造出它是什么样 -- 打印件、切割件、模塑件 -- 与该机器的每一项设置并排绘制，可以试用、用剖切查看内部，并保存到零件的 "
+"``partcad.yaml`` 中。仅适用于遵循某条工艺路线制造的零件： ``additive`` 、 ``subtractive`` 或 "
+"``forming`` 。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:100
-#, fuzzy
 msgid ""
 "The Digital Thread's Design group: its tabs, the object tree and the 3D "
 "view"
-msgstr "Digital Thread 的 Design 组：它的三个标签页、对象树和 3D 视图"
+msgstr "Digital Thread 的 Design 组：它的各个标签页、对象树和 3D 视图"
 
 #: ../../source/digital_thread/lifecycle/design.rst:105
-#, fuzzy
 msgid ""
 "The panel is driven by whatever is selected in the PartCAD Explorer, and "
 "the :ref:`view panel <dt-design-3d>` down its right -- the orientation "
@@ -234,7 +233,8 @@ msgid ""
 "tab is the section the 2D, Draft and CAM tabs draw."
 msgstr ""
 "这个面板由 PartCAD Explorer 中所选中的东西驱动，而它右侧的 :ref:`视图面板 <dt-design-3d>` -- "
-"方位小控件、各轴视图、各个剖切和视角 -- 是三者共用的：在 3D 标签页上设定的剖切，就是 2D 和 Draft 标签页所画的那个剖切。"
+"方位小控件、各轴视图、视角及其投影方式，以及各个剖切 -- 是绘制该对象的四个标签页共用的：在 3D 标签页上设定的剖切，就是 2D、Draft "
+"和 CAM 标签页所画的那个剖切。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:111
 msgid ""
@@ -300,25 +300,21 @@ msgid "Agent skills"
 msgstr "智能体技能"
 
 #: ../../source/digital_thread/lifecycle/design.rst:139
-#, fuzzy
 msgid "``/pc:des-gen``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-gen``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:140
-#, fuzzy
 msgid ""
 "Decides whether the request is a part, an assembly, a scene or a sketch "
 "and follows the matching skill below. The one to use when it does not "
 "matter which it is."
-msgstr "判断请求是零件、装配体还是草图，并遵循下面相应的那项技能。在到底是哪一类并不要紧时，就用这一个。"
+msgstr "判断请求是零件、装配体、场景还是草图，并遵循下面相应的那项技能。在到底是哪一类并不要紧时，就用这一个。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:144
-#, fuzzy
 msgid "``/pc:des-part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``"
-msgstr "``/pc:gen-part``、``/pc:gen-assembly``、``/pc:gen-sketch``"
+msgstr "``/pc:des-part-gen`` 、 ``/pc:des-assy-gen`` 、 ``/pc:des-sketch-gen``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:145
-#, fuzzy
 msgid ""
 "Model from a description. Each settles the dimensions first, on sketches "
 "``/pc:des-sketch-gen`` measures and iterates until they match what was "
@@ -327,13 +323,13 @@ msgid ""
 "-- comparing each view against the description it started from, and "
 "measuring the same dimensions on its projections."
 msgstr ""
-"根据一段描述建模。每一项都会通过渲染来校验它所写出的东西 -- 从多个角度渲染，因为单独一张投影会把它背后的东西全都藏起来 -- "
-"并把每一个视图与它当初所依据的那段描述作对比。"
+"根据一段描述建模。每一项都先确定尺寸，在草图上进行，由 ``/pc:des-sketch-gen`` "
+"测量并反复迭代，直到与所陈述或所展示的一致，并通过渲染来验证它所写出的东西 -- 从多个角度渲染，因为单独一张投影会把它背后的东西全都藏起来 --"
+" 把每个视图与它当初所依据的那段描述作对比，并在它的投影上测量同样的尺寸。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:152
-#, fuzzy
 msgid "``/pc:des-scene-gen``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-scene-gen``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:153
 msgid ""
@@ -344,23 +340,24 @@ msgid ""
 "mobile, and standing on a bottom surface at or above z = 0 unless it is "
 "in space."
 msgstr ""
+"根据描述布置场景 -- 立在平面图上的房间、带墙、门和窗的建筑、工作单元、用于仿真的世界 -- 除非需要更多细节，否则每个对象都是 "
+"``basic`` 基元，用 ``location:`` 放置，除非它是可动的，否则固定在世界上，并立在位于 z = 0 "
+"或其上的底面上，太空除外。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:159
-#, fuzzy
 msgid "``/pc:des-landscape-gen``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-landscape-gen``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:160
 msgid ""
 "Makes a landscape at an address or between two corners -- the terrain, "
 "the roads, the buildings and the trees there, from public data -- as a "
 "scene to place objects in and test them."
-msgstr ""
+msgstr "为某个地址处或两个角点之间生成地貌 -- 根据公开数据生成那里的地形、道路、建筑物和树木 -- 作为放置对象并测试它们的场景。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:164
-#, fuzzy
 msgid "``/pc:des-interfaces-add``"
-msgstr "``/pc:add-interfaces``"
+msgstr "``/pc:des-interfaces-add``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:165
 msgid ""
@@ -374,9 +371,8 @@ msgstr ""
 "，这样它就能用连接而不是手写坐标来配合。它从几何中算出那些位置，并两次验证它们：一次是把它们画在零件上，另一次是在一个用完即弃的装配体里把两个实例配合起来。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:170
-#, fuzzy
 msgid "``/pc:des-search``, ``/pc:des-describe``"
-msgstr "``/pc:search``、``/pc:describe``"
+msgstr "``/pc:des-search`` 、 ``/pc:des-describe``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:171
 msgid ""
@@ -385,42 +381,39 @@ msgid ""
 msgstr "找出一个已有对象，并根据它的实测尺寸和渲染图为它写出一段描述，写进该对象的 ``summary:`` 中。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:174
-#, fuzzy
 msgid "``/pc:des-import``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-import``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:175
 msgid ""
 "Brings an existing CAD file into the package -- declared where it lies, "
 "or copied in and split into parts -- and checks that it builds."
-msgstr ""
+msgstr "把已有的 CAD 文件带入包中 -- 在它所在的位置声明，或复制进来并拆分成零件 -- 并检查它能否构建。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:178
 msgid "``/pc:des-params-add``"
-msgstr ""
+msgstr "``/pc:des-params-add``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:179
 msgid ""
 "Exposes an object's dimensions as ``parameters:`` with their limits, "
 "wires them to what builds it, and checks it at the defaults and at both "
 "ends of each range."
-msgstr ""
+msgstr "把对象的尺寸作为带限值的 ``parameters:`` 暴露出来，把它们接到构建它的东西上，并在默认值以及每个范围的两端检查它。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:182
-#, fuzzy
 msgid "``/pc:des-cmf``"
-msgstr "``/pc:gen``"
+msgstr "``/pc:des-cmf``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:183
 msgid ""
 "Finds or declares a colour, a material and a finish, and assigns them to "
 "a part or to the items of an assembly or a scene."
-msgstr ""
+msgstr "查找或声明颜色、材料和表面处理，并把它们分配给零件，或装配体或场景中的各个条目。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:186
-#, fuzzy
 msgid "``/pc:des-render``, ``/pc:des-export``, ``/pc:des-convert``"
-msgstr "``/pc:render``、``/pc:export``、``/pc:convert``"
+msgstr "``/pc:des-render`` 、 ``/pc:des-export`` 、 ``/pc:des-convert``"
 
 #: ../../source/digital_thread/lifecycle/design.rst:187
 msgid "Produce pictures and files from what is declared."

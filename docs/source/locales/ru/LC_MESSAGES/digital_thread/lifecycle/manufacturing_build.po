@@ -193,7 +193,6 @@ msgstr ""
 "самого станка."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:107
-#, fuzzy
 msgid ""
 "``pc qual test`` runs the same thing as its ``cam`` check -- it produces "
 "the route and passes the object only if one came back -- and applies it "
@@ -203,13 +202,13 @@ msgid ""
 "one ``pc cam`` writes, so it routes into a temporary directory and "
 "deletes it."
 msgstr ""
-"``pc test`` запускает то же самое в качестве своей проверки ``cam`` — он "
-"строит траекторию и признаёт объект годным только в том случае, если "
-"траектория получена, — и применяет её к объекту, который объявляет этот "
-"раздел, и ни к чему больше, так что пакет с болтами ничего за неё не "
-"платит. В отличие от расчётов, он не сохраняет построенное: траектория, "
-"записанная проверкой, была бы неотличима от той, которую пишет ``pc "
-"cam``, поэтому он строит её во временном каталоге и удаляет его."
+"``pc qual test`` запускает то же самое как свою проверку ``cam`` -- "
+"получает маршрут и пропускает объект, только если он получен, -- и "
+"применяет её к объекту, объявляющему раздел, и ни к чему больше, так что "
+"пакет болтов за неё ничего не платит. В отличие от расчётов, она не "
+"сохраняет полученное: маршрут, записанный проверкой, нельзя было бы "
+"отличить от записанного ``pc cam``, поэтому она прокладывает его во "
+"временный каталог и удаляет его."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:114
 msgid ""
@@ -252,20 +251,20 @@ msgid "Agent skills"
 msgstr "Навыки агентов"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:131
-#, fuzzy
 msgid "``/pc:mfg-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:mfg-add``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:132
 msgid ""
 "Declares how a part is made and produces its route, which is what this "
 "tab lists for each part that is built."
 msgstr ""
+"Объявляет, как изготавливается деталь, и получает её маршрут, который эта"
+" вкладка перечисляет для каждой строящейся детали."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:135
-#, fuzzy
 msgid "``/pc:des-export`` and ``/pc:des-convert``"
-msgstr "``/pc:export`` и ``/pc:convert``"
+msgstr "``/pc:des-export`` и ``/pc:des-convert``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:136
 msgid "Write the file a machine or a shop is given, in the format it asks for."
@@ -274,9 +273,8 @@ msgstr ""
 "который он запрашивает."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:138
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:139
 msgid ""

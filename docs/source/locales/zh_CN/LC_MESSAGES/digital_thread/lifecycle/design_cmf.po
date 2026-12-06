@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:2
 msgid "CMF"
-msgstr ""
+msgstr "CMF"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:4
 msgid ""
@@ -32,10 +32,13 @@ msgid ""
 "carried with its geometry, checked before it is made, and shown the same "
 "way wherever the item is."
 msgstr ""
+"颜色、材料和表面处理 -- CMF -- 是一个物品 *是什么* "
+"的一部分。红色的外壳和黑色的外壳是两个物品，分别订购、存放和检验；乐高出售的是一个 *元件* ，即某种颜色的某个设计。所以在 PartCAD "
+"中，物品的 CMF 由物品自己的定义来陈述，随它的几何形状一起携带，在制造之前检查，并且无论物品出现在哪里，都以同样的方式显示。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:10
 msgid "Declarations, and claims"
-msgstr ""
+msgstr "声明与断言"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:12
 msgid ""
@@ -43,12 +46,14 @@ msgid ""
 "that uses it (see :ref:`cmf`): a name, what other systems call it, and "
 "how to draw it. Two things are kept apart:"
 msgstr ""
+"颜色、材料或表面处理，是使用它的包的一个 **CMF 声明** （参见 :ref:`cmf` "
+"）：一个名称、其他系统如何称呼它，以及如何绘制它。有两样东西是分开的："
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:15
 msgid ""
 "**the claim** -- a declaration with ``manufacturable: true``, the "
 "default, says that what it declares can be sourced or made as declared;"
-msgstr ""
+msgstr "**断言** -- 带有 ``manufacturable: true`` （默认）的声明，表示它所声明的东西可以按声明来采购或制造；"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:17
 msgid ""
@@ -58,6 +63,9 @@ msgid ""
 "picture, such as ``//builtin/color:rgba;color=C91A09FF``, declares "
 "``manufacturable: false``."
 msgstr ""
+"**显示** -- 绘制它所用的颜色，或绘制它的表面所用的图像（纹理：木纹、织物；参见 :ref:`cmf-textures` "
+"），它对能得到什么什么也没说。仅仅是一幅图的颜色，比如 ``//builtin/color:rgba;color=C91A09FF`` ，声明 "
+"``manufacturable: false`` 。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:21
 msgid ""
@@ -66,14 +74,16 @@ msgid ""
 "as produced. A material may claim the colour of its natural surface, so "
 "an unpainted aluminium part is specified by its material."
 msgstr ""
+"表面处理指名一种工艺和一种表面规范（VDI 3400 参考、SPI "
+"等级、阳极氧化类型）；没有声明任何表面处理的零件保持加工后的状态。材料可以声称它自然表面的颜色，所以未涂装的铝零件由它的材料来指定。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:26
 msgid "Where an item's CMF comes from"
-msgstr ""
+msgstr "物品的 CMF 来自哪里"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:28
 msgid "From its definition, and nothing else:"
-msgstr ""
+msgstr "来自它的定义，别无他处："
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:30
 msgid ""
@@ -81,16 +91,20 @@ msgid ""
 "script's, an OpenSCAD model's -- read through the converter for the tool "
 "it came from (``cmfConvention``; see :ref:`cmf-sources`);"
 msgstr ""
+"它的 **来源** 所陈述的内容 -- STEP 文件的颜色和材料、脚本的、OpenSCAD 模型的 -- 通过对应它所来自的工具的转换器读取（ "
+"``cmfConvention`` ；参见 :ref:`cmf-sources` ）；"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:32
 msgid ""
 "its **CMF parameters** -- ``color``, ``material`` and ``finish`` -- which"
 " fill what the source leaves unset, or, with ``sourceCmf``, replace it;"
 msgstr ""
+"它的 **CMF 参数** -- ``color`` 、 ``material`` 和 ``finish`` -- "
+"它们填补来源未设置的内容，或在有 ``sourceCmf`` 时替换它；"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:34
 msgid "for its colour, its **material's** claim."
-msgstr ""
+msgstr "对于它的颜色，是它的 **材料** 的断言。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:36
 msgid ""
@@ -98,6 +112,8 @@ msgid ""
 "solid's, a solid's over the part's. A face nothing colours is drawn in "
 "goldenrod, the colour OCCT draws what nobody coloured."
 msgstr ""
+"在零件内部，更具体的优先：面自己的颜色优先于它所在实体的，实体的优先于零件的。没有任何东西给它上色的面会被画成金菊色，即 OCCT "
+"绘制无人上色之物所用的颜色。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:39
 msgid ""
@@ -105,17 +121,19 @@ msgid ""
 "red``, or an ``enrich`` that fixes ``color``, has its own line in the "
 "bill of materials and its own question to a supplier."
 msgstr ""
+"颜色不同的零件是 **另一个物品** ： ``bracket;color=:signal-red`` ，或固定了 ``color`` 的 "
+"``enrich`` ，在物料清单中有它自己的一行，也要向供应商单独询价。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:45
 msgid "What manufacturing asks of it"
-msgstr ""
+msgstr "制造对它的要求"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:47
 msgid ""
 "A part that is to be made has to have every solid in a material and every"
 " face in a colour, each a declaration that claims it can be had. A "
 "display-only colour does not; neither does a face nothing coloured."
-msgstr ""
+msgstr "要制造的零件，其每个实体都必须有材料，每个面都必须有颜色，且每一个都是声称可以获得的声明。仅用于显示的颜色不算，没有任何东西上色的面也不算。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:50
 msgid ""
@@ -129,6 +147,10 @@ msgid ""
 "CMF: how its vendor put it together, and what the parts inside it are "
 "made of, are its vendor's to say."
 msgstr ""
+"装配体可以为它所含的东西设置 CMF -- 它自己的 CMF 参数会传给没有声明任何 CMF 的条目的链接，而链接的 ``params:`` "
+"则选择某个变体 -- 但那只是绘制装配体；它并不指定其中的条目。设置了 CMF 的装配体，只有在整件采购时才是可制造的，并要声明它自己的 "
+"``vendor`` 和 ``sku`` 。要按此制造或采购的变体，则声明为零件，由装配体按名称链接它。整件采购的装配体按它自己的 CMF "
+"来判断：它的供应商如何把它组装起来，以及其中的零件由什么制成，都由它的供应商来说明。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:57
 msgid ""
@@ -137,10 +159,13 @@ msgid ""
 "object that says ``qual: basic: cmf: require: true``, or whose package "
 "says ``cmf: require: true``."
 msgstr ""
+"``pc qual test`` 在它的 ``cmf`` 检查中对每一个要制造的东西提出上述全部要求（参见 :ref:`cmf-check` "
+"）。目前它只是给出警告，而对声明了 ``qual: basic: cmf: require: true`` 的对象，或其包声明了 ``cmf: "
+"require: true`` 的对象，则会让它失败。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:62
 msgid "Seeing it"
-msgstr ""
+msgstr "查看它"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:64
 msgid ""
@@ -149,6 +174,8 @@ msgid ""
 "picture, and what it is. ``pc info`` of a part says what its CMF comes "
 "to."
 msgstr ""
+"``pc list colors`` 、 ``pc list materials`` 和 ``pc list finishes`` "
+"同样列出包的声明：名称、显示、是否仅是一幅图，以及它是什么。对零件执行 ``pc info`` 会说明它的 CMF 汇总为什么。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:67
 msgid ""
@@ -161,6 +188,10 @@ msgid ""
 " face it colours, and a drawing of lines draws those faces' edges in the "
 "colour the image stands for."
 msgstr ""
+"零件的 CMF 随它的几何形状一起，携带在它的 BREP 里，所以无论什么来绘制该零件，都会用它的颜色来绘制：SVG、PNG 和 JPEG 图纸按"
+" CMF 所说的给每个面上色，而用来显示零件的 glTF 每种颜色带有一种材质，Digital Thread 的 3D "
+"视图就用它来绘制每个面。用图像绘制的颜色以同样的方式携带，连图像一起：着色图片、视频和 3D "
+"视图把图像绘制在它上色的每个面上，而线条图则用该图像所代表的颜色绘制那些面的边。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:73
 msgid ""
@@ -170,10 +201,13 @@ msgid ""
 "material per set, a URDF a visual per set. A format with no room for CMF,"
 " such as STL, says that it dropped it. See :ref:`cmf-exports`."
 msgstr ""
+"导出的内容也是如此：STEP 文件在每个面和每个实体上带有它的颜色、材料和 PartCAD 的引用，读回来仍是原来的零件；glTF "
+"每组一种材质，3MF 每组一种基础材料，URDF 每组一个可视外观。没有 CMF 位置的格式，比如 STL，会说明它丢弃了这些信息。参见 :ref"
+":`cmf-exports` 。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:78
 msgid "In the UI"
-msgstr ""
+msgstr "在界面中"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:80
 msgid ""
@@ -187,6 +221,11 @@ msgid ""
 "the reference an item names it by, what other systems call it (``ids``), "
 "and its aliases."
 msgstr ""
+"**PartCAD Explorer** "
+"在包的对象之后列出包的颜色、材料和表面处理，每一项都带着它绘制所用的颜色，仅用于显示的则带一个标记。打开其中一项，会在 Digital "
+"Thread 中单独显示它 -- 它没有什么可以转动或渲染的 -- "
+"显示为一个说明它是什么的页面：它的名称和它的显示色样（材料的颜色断言；表面处理的粗糙度和金属度）、它的描述、它是声称可以获得、还是仅仅是一幅图、物品指名它所用的引用、其他系统如何称呼它（"
+" ``ids`` ），以及它的别名。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:86
 msgid ""
@@ -200,6 +239,11 @@ msgid ""
 " test``'s ``cmf`` check. The items the check finds incomplete come first."
 " ``pc ide view --design-cmf`` opens on it."
 msgstr ""
+"**CMF 标签页** 位于 Design 之下，与 3D、2D 和 Draft "
+"并列，说明对象处在什么之中。零件是一个物品；装配体或场景是它所含的每个零件，以及其中每个整件采购的子装配体，各算一次，并带有数量。每个物品列出它的各组"
+" -- 颜色、材料和表面处理，各按名称并带色样，仅用于显示时有标记，还有其中有多少个面和实体，以及它来自哪里 -- "
+"还有哪些未指定，以及是什么使它无法被制造，用的是 ``pc qual test`` 的 ``cmf`` "
+"检查的措辞。检查发现不完整的物品排在最前面。 ``pc ide view --design-cmf`` 会直接打开它。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:93
 msgid ""
@@ -212,6 +256,11 @@ msgid ""
 "shown; its **×** shows all of it again, and so does showing another "
 "object."
 msgstr ""
+"物品旁边和它的每一组旁边的 **Show in 3D** ，会在同一个对象上打开 3D "
+"标签页，并把那一项单独挑出来：物品是它在对象中的每一处出现，而一组是它在物品的每一处出现中、属于该组的那些面 -- 同一种颜色的两组，红色 ABS"
+" 的面和红色 PLA "
+"的面，是被区分开来的。所选的东西照常绘制，其余的一切都画得很淡，这样那些面就能在原位被辨认出来。视图顶部的一个小标签说明显示的是什么；它的 "
+"**×** 会再次显示全部，显示另一个对象也一样。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:99
 #, python-format
@@ -223,6 +272,9 @@ msgid ""
 "**Opacity** slider every face is drawn plain, finish or no finish: a see-"
 "through model is for seeing what is inside it."
 msgstr ""
+"**3D 标签页** 把每个面画成它的颜色，并且在它的表面处理说明了有多粗糙或有多金属的地方，按着色的 ``pc render`` "
+"绘制它的方式来画：光滑的表面处理有锐利的高光，金属的则从它所反射的东西取得颜色，两者都会反射房间。 **Opacity** 滑块低于 100% "
+"时，每个面都画成素面，无论有没有表面处理：半透明的模型是为了看清里面的东西。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:104
 msgid ""
@@ -231,4 +283,7 @@ msgid ""
 "what its geometry carries once the item has been built -- showing it in "
 "3D builds it -- and what it declares until then, which its tooltip says."
 msgstr ""
+"**Bill of Materials 和 Build vs Buy** 表格有 Color、Material 和 Finish "
+"列，因此一行是按它所处在的东西来订购的。一行在物品被构建之后，说明它的几何形状所携带的内容 -- 在 3D 中显示它就会构建它 -- "
+"在此之前，说明它所声明的内容，它的工具提示会说明这一点。"
 

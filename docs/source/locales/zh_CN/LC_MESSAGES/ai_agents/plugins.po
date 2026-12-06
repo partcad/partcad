@@ -24,7 +24,6 @@ msgid "Plugins"
 msgstr "插件"
 
 #: ../../source/ai_agents/plugins.rst:5
-#, fuzzy
 msgid ""
 "A plugin (or an extension) is the other way to get the "
 ":doc:`/ai_agents/skills` into an agent: installed into the agent itself, "
@@ -33,7 +32,7 @@ msgid ""
 "for every package you open; the copies ``pc init`` writes belong to the "
 "repository, so everybody who clones it gets them."
 msgstr ""
-"插件是把 :doc:`/ai_agents/skills` "
+"插件（或扩展）是把 :doc:`/ai_agents/skills` "
 "装进智能体的另一种办法：装进智能体本身，而不是装进你正在工作的那个仓库。你想要哪一种，取决于这些技能是给谁用的 -- "
 "插件是你的，装在本机上，对你打开的每一个包都有效；而 ``pc init`` 写下的那些副本属于那个仓库，所以每一个克隆它的人都会拿到它们。"
 
@@ -46,7 +45,6 @@ msgid "Claude Code"
 msgstr "Claude Code"
 
 #: ../../source/ai_agents/plugins.rst:21
-#, fuzzy
 msgid ""
 "Then ``/pc:sys-setup`` puts ``pc`` on this machine -- and, when it is run"
 " from a Visual Studio Code or VSCodium terminal, :ref:`the extension "
@@ -55,10 +53,10 @@ msgid ""
 " the CAD script, renders several views of what came out and checks them "
 "against what was asked."
 msgstr ""
-"随后，``/pc:setup`` 会把 ``pc`` 装到本机上 -- 如果它是在 Visual Studio Code 或 VSCodium "
-"的终端中运行的，还会把 :ref:`扩展 <vscode-extension>` 装进该编辑器 -- ``/pc:init`` 会新建一个包，而 "
-"``/pc:gen a mounting bracket with four M4 holes`` 则会编写 CAD "
-"脚本、渲染出结果的若干个视图，并对照所要求的内容逐一检查。"
+"随后，``/pc:sys-setup`` 会把 ``pc`` 装到本机上 -- 如果它是在 Visual Studio Code 或 "
+"VSCodium 的终端中运行的，还会把 :ref:`扩展 <vscode-extension>` 装进该编辑器 -- ``/pc:sys-"
+"init`` 会新建一个包，而 ``/pc:des-gen a mounting bracket with four M4 holes`` "
+"则会编写 CAD 脚本、渲染出结果的若干个视图，并对照所要求的内容逐一检查。"
 
 #: ../../source/ai_agents/plugins.rst:28
 msgid ""
@@ -104,14 +102,14 @@ msgstr "插件与发布它的那个版本中的其他所有内容共用同一个
 
 #: ../../source/ai_agents/plugins.rst:46
 msgid "Gemini CLI"
-msgstr ""
+msgstr "Gemini CLI"
 
 #: ../../source/ai_agents/plugins.rst:48
 msgid ""
 "PartCAD is a Gemini CLI extension too. Every release carries it, so "
 "installing it from the repository installs it from the latest release, "
 "and updating it follows the releases:"
-msgstr ""
+msgstr "PartCAD 同样是一个 Gemini CLI 扩展。每个发行版都带有它，所以从仓库安装就是从最新发行版安装，更新则跟随各个发行版："
 
 #: ../../source/ai_agents/plugins.rst:56
 msgid ""
@@ -121,6 +119,9 @@ msgid ""
 "is versioned with the release, like the Claude plugin. It needs ``pc`` on"
 " ``PATH`` for its server -- the ``pc-sys-setup`` skill installs it."
 msgstr ""
+"它带有每一项技能，名为 ``pc-<name>`` ；带有 MCP 服务器 ``pc mcp`` ，服务于 Gemini CLI "
+"正在工作的工作区；还带有一个简短的 ``GEMINI.md`` ，告诉模型 PartCAD 是什么以及这些技能的存在。该扩展与发行版同版本，和 "
+"Claude 插件一样。它的服务器需要 ``PATH`` 上有 ``pc`` -- ``pc-sys-setup`` 技能会安装它。"
 
 #: ../../source/ai_agents/plugins.rst:61
 msgid ""
@@ -129,6 +130,8 @@ msgid ""
 "there instead. Gemini CLI looks for a *release* of that name first, and "
 "asks whether to clone the branch when it finds none; answer yes."
 msgstr ""
+"``plugin-dist`` 分支在其根目录中存放着同一个扩展，与 Claude Code 市场并列，``--ref plugin-dist``"
+" 则从那里安装它。Gemini CLI 会先寻找同名的 *发行版* ，找不到时会询问是否克隆该分支；回答是即可。"
 
 #: ../../source/ai_agents/plugins.rst:65
 msgid ""
@@ -136,6 +139,8 @@ msgid ""
 " in ``.agents/skills``, the server in ``.gemini/settings.json``, and "
 "``AGENTS.md`` added to the files Gemini CLI reads."
 msgstr ""
+"``pc init --agents gemini`` 是按仓库的替代办法：技能放在 ``.agents/skills`` ，服务器放在 "
+"``.gemini/settings.json`` ，并把 ``AGENTS.md`` 加入 Gemini CLI 读取的文件。"
 
 #: ../../source/ai_agents/plugins.rst:70
 msgid "Cursor"
@@ -168,9 +173,11 @@ msgid ""
 "for which by default, and ``--agents`` for the rest). None of them has a "
 "plugin to install."
 msgstr ""
+"GitHub Copilot、Codex、Zed、OpenCode 和 Devin Desktop (Windsurf) 从仓库中的 "
+"``.agents/skills`` 读取技能，Kiro 则从 ``.kiro/skills`` 读取；``pc init`` "
+"两处都会写（默认写哪些见 :doc:`/ai_agents/skills` ，其余见 ``--agents`` ）。它们都没有可安装的插件。"
 
 #: ../../source/ai_agents/plugins.rst:89
-#, fuzzy
 msgid ""
 "Beyond those, the skills are plain ``SKILL.md`` directories, so any agent"
 " that reads them can use the library directly from ``ai-"
@@ -179,8 +186,9 @@ msgid ""
 " them from ``pc mcp``, as a prompt and through its ``skill`` tool -- see "
 ":doc:`/ai_agents/mcp`."
 msgstr ""
-"这些技能就是普通的 ``SKILL.md`` 目录，所以任何能读取它们的智能体都可以直接使用 PartCAD 仓库中 ``ai-"
-"agents/common/skills`` 下的那个库，或者使用 ``pc init`` 所安装的那些副本。"
+"除此之外，这些技能就是普通的 ``SKILL.md`` 目录，所以任何能读取它们的智能体都可以直接使用 PartCAD 仓库中 ``ai-"
+"agents/common/skills`` 下的那个库。而完全不读取技能但会说 Model Context Protocol 的智能体，可以从 "
+"``pc mcp`` 获得每一项技能，作为提示词，也通过它的 ``skill`` 工具 -- 参见 :doc:`/ai_agents/mcp` 。"
 
 #~ msgid ""
 #~ "For an agent that speaks the Model"

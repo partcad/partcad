@@ -68,9 +68,8 @@ msgstr ""
 " lo demás."
 
 #: ../../source/plugins/index.rst:36
-#, fuzzy
 msgid "The eight kinds"
-msgstr "Los siete tipos"
+msgstr "Los ocho tipos"
 
 #: ../../source/plugins/index.rst:38
 msgid ""
@@ -118,19 +117,16 @@ msgid ":doc:`/plugins/part_types`"
 msgstr ":doc:`/plugins/part_types`"
 
 #: ../../source/plugins/index.rst:54
-#, fuzzy
 msgid "``sketchTypes:``"
-msgstr "``partTypes:``"
+msgstr "``sketchTypes:``"
 
 #: ../../source/plugins/index.rst:55
-#, fuzzy
 msgid "how to build a sketch of a type the package defines"
-msgstr "cómo construir una pieza de un tipo que define el paquete"
+msgstr "cómo construir un boceto de un tipo que define el paquete"
 
 #: ../../source/plugins/index.rst:56
-#, fuzzy
 msgid ":doc:`/plugins/sketch_types`"
-msgstr ":doc:`/plugins/part_types`"
+msgstr ":doc:`/plugins/sketch_types`"
 
 #: ../../source/plugins/index.rst:57
 msgid "``render:`` / ``export:``"
@@ -193,7 +189,6 @@ msgid ":doc:`/plugins/repositories`"
 msgstr ":doc:`/plugins/repositories`"
 
 #: ../../source/plugins/index.rst:73
-#, fuzzy
 msgid ""
 "They are not eight unrelated mechanisms. Five of them -- ``render:``, "
 "``export:``, ``cae:``, ``cam:`` and ``simulation:`` -- are **the same "
@@ -204,15 +199,14 @@ msgid ""
 "one is most of learning the rest, and the chapters say where each differs"
 " rather than repeating the shape."
 msgstr ""
-"No son siete mecanismos sin relación entre sí. Cinco de ellos -- "
+"No son ocho mecanismos sin relación entre sí. Cinco de ellos -- "
 "``render:``, ``export:``, ``cae:``, ``cam:`` y ``simulation:`` -- son "
-"**la misma declaración con un nombre distinto**: una ``path`` a un "
-"script, el sandbox que ese script necesita y los parámetros que se le "
-"entregan. ``partTypes:`` e ``import:`` son esa misma declaración otra "
-"vez, apuntada a construir una forma y a leer un archivo. Así que aprender"
-" uno es casi todo lo que hace falta para aprender los demás, y los "
-"capítulos dicen en qué se diferencia cada uno en lugar de repetir la "
-"forma común."
+"**la misma declaración con otro nombre**: una ``path`` a un script, el "
+"sandbox que ese script necesita y los parámetros que se le entregan. "
+"``partTypes:``, ``sketchTypes:`` e ``import:`` son esa misma declaración "
+"otra vez, orientada a construir una pieza, a construir un boceto y a leer"
+" un archivo. Así que aprender una es casi aprender las demás, y los "
+"capítulos dicen dónde difiere cada una en lugar de repetir la forma."
 
 #: ../../source/plugins/index.rst:80
 msgid "What they have in common"
@@ -245,7 +239,6 @@ msgstr ""
 " tiene que estar en la declaración."
 
 #: ../../source/plugins/index.rst:102
-#, fuzzy
 msgid ""
 "**A relative name is resolved from where it is written.** "
 "``calculix:fea`` inside a package means the package *that* package "
@@ -257,15 +250,13 @@ msgid ""
 msgstr ""
 "**Un nombre relativo se resuelve desde donde está escrito.** "
 "``calculix:fea`` dentro de un paquete significa el paquete que *ese* "
-"paquete importó con el nombre ``calculix``, por muy profundo que se "
-"encuentre en un árbol. Un nombre que usted escribe en la línea de "
-"comandos se resuelve, en cambio, desde donde usted está situado. La "
-"diferencia importa con ``pc test -P //...``, que se ejecuta con la raíz "
-"del árbol como paquete actual mientras cada objeto en él se encuentra "
-"varios paquetes más abajo."
+"paquete importó con el nombre ``calculix``, por muy profundo que esté en "
+"un árbol. Un nombre que usted escribe en la línea de comandos se resuelve"
+" en cambio desde donde se encuentra. La diferencia importa bajo ``pc qual"
+" test -P //...``, que se ejecuta con la raíz del árbol como actual "
+"mientras cada objeto de él está varios paquetes por debajo."
 
 #: ../../source/plugins/index.rst:107
-#, fuzzy
 msgid ""
 "**A plugin brings its own environment.** ``pythonVersion`` and "
 "``pythonRequirements`` on the declaration describe the sandbox its script"
@@ -285,12 +276,20 @@ msgid ""
 msgstr ""
 "**Un plugin trae su propio entorno.** ``pythonVersion`` y "
 "``pythonRequirements`` en la declaración describen el sandbox en el que "
-"se ejecuta su script, y se leen del paquete que trae el script y de "
-"ningún otro sitio -- así que las dependencias de un plugin son el "
+"se ejecuta su script, y se leen del paquete que incluye el script y de "
+"ningún otro sitio -- de modo que las dependencias de un plugin son "
 "problema del plugin. Un plugin que necesita algo que ``pip`` no puede "
-"instalar nombra en su lugar un ``dockerImage`` o un ``container:``, y "
-"recibe ``request[\"cache_dir\"]`` para guardar en él lo que descargue en "
-"el primer uso."
+"instalar nombra un ``dockerImage`` o un ``container:`` en su lugar, y se "
+"le entrega ``request[\"cache_dir\"]`` para conservar lo que descarga la "
+"primera vez que se usa. Las dos no son lo mismo: ``dockerImage`` es la "
+"imagen a partir de la cual se *construye* el sandbox ``docker``, una "
+"preferencia que una máquina con otro sandbox ignora, instalando "
+"``pythonRequirements`` en su lugar; ``container:`` ejecuta el script en "
+"esa imagen *tal cual*, sin instalar nada, y falla donde no hay entorno de"
+" ejecución de contenedores. Una implementación de salida (``export:``, "
+"``render:``, ``cae:``, ``cam:``) y un tipo de pieza (``partTypes:``) "
+"pueden declarar cualquiera de las dos, y donde se declaran ambas gana "
+"``container:``."
 
 #: ../../source/plugins/index.rst:118
 msgid ""

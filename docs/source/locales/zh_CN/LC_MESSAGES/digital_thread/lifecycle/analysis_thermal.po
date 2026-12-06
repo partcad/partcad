@@ -159,9 +159,8 @@ msgid "Agent skills"
 msgstr "智能体技能"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:97
-#, fuzzy
 msgid "``/pc:qual-test``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:98
 msgid ""
@@ -170,9 +169,8 @@ msgid ""
 msgstr "在给每一项需求下结论的过程中运行每一个场景，并把指名了某个 ``feature:`` 的场景作为该特性的证据来报告。"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:101
-#, fuzzy
 msgid "``/pc:cae-add``"
-msgstr "``/pc:validate``"
+msgstr "``/pc:cae-add``"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:102
 msgid ""
@@ -181,4 +179,6 @@ msgid ""
 "reads the result against its limits. It asks for each condition it is not"
 " given rather than guessing one."
 msgstr ""
+"根据你所陈述的条件 -- 热量从哪里进、从哪里出，以及允许的温度 -- 写出 ``thermal:`` "
+"场景，运行它，并对照它的限值解读结果。对于没有给出的每个条件，它都会询问，而不是猜测一个。"
 

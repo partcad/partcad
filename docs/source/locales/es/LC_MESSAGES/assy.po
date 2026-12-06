@@ -336,7 +336,6 @@ msgstr ""
 "sobre el del emparejamiento y el de las interfaces."
 
 #: ../../source/assy.rst:203
-#, fuzzy
 msgid ""
 "`joint` names the joint: what a simulation reports it under, and what "
 "another joint's `mimic` points at. It is not `name`, which is the link "
@@ -351,7 +350,7 @@ msgstr ""
 "link>-<that link>` - `upper_arm-base` más arriba - y, como los nombres de"
 " los enlaces no tienen que ser únicos, una segunda articulación con un "
 "mismo nombre es `<name>-2`, una tercera `<name>-3`, en orden de enlace, y"
-" `pc test` exige un `joint:` en cada una."
+" `pc qual test` exige un `joint:` en cada una."
 
 #: ../../source/assy.rst:210
 msgid ""
@@ -396,7 +395,6 @@ msgstr ""
 "- y su física."
 
 #: ../../source/assy.rst:226
-#, fuzzy
 msgid ""
 "A link is placed once, against a link already placed, so a closed chain -"
 " a four-bar linkage - cannot be *placed* by its connections: closing it "
@@ -409,8 +407,8 @@ msgstr ""
 "una cadena cerrada - un cuadrilátero articulado - no se puede *colocar* "
 "mediante sus conexiones: cerrarla requiere una conexión cuyo destino se "
 "coloque después de ella, o una segunda colocación de un enlace ya "
-"colocado. Ambas se rechazan, y `pc test` lo dice. Lo que cierra la cadena"
-" se declara aparte, como una articulación adicional (véase "
+"colocado. Ambas se rechazan, y `pc qual test` lo dice. Lo que cierra la "
+"cadena se declara aparte, como una articulación adicional (véase "
 "\"Articulaciones adicionales\" más abajo)."
 
 #: ../../source/assy.rst:235
@@ -434,7 +432,6 @@ msgstr ""
 " de `connectPorts`:"
 
 #: ../../source/assy.rst:254
-#, fuzzy
 msgid ""
 "It places nothing. Once every link of the list is placed, the two ports "
 "have to be in one place, facing each other - which is what makes a joint "
@@ -445,8 +442,8 @@ msgid ""
 msgstr ""
 "No coloca nada. Una vez colocados todos los enlaces de la lista, los dos "
 "puertos tienen que estar en un mismo lugar, mirándose de frente - que es "
-"lo que hace de ellos una articulación - y `pc test` da por fallado el "
-"ensamblaje donde no lo están: un bastidor cuyas medidas no cierran el "
+"lo que hace de ellos una articulación - y `pc qual test` da por fallado "
+"el ensamblaje donde no lo están: un bastidor cuyas medidas no cierran el "
 "bucle, o un puerto nombrado en la cara equivocada. Se declara en el "
 "último de los dos enlaces, una vez que ambos están ahí, y el manual de "
 "instrucciones de ensamblaje lo indica en el paso que lo coloca."
@@ -469,7 +466,6 @@ msgid "Expected overlaps"
 msgstr "Solapamientos esperados"
 
 #: ../../source/assy.rst:269
-#, fuzzy
 msgid ""
 "`pc qual test` checks that the parts of an assembly do not share space - "
 "except where a joint says they must. A pin snapped into its hole, a screw"
@@ -477,12 +473,12 @@ msgid ""
 " a model that holds no springs holds it overlapping. Two things say so, "
 "and both are read from the joint, never declared against a pair of parts:"
 msgstr ""
-"`pc test` comprueba que las piezas de un ensamblaje no comparten espacio,"
-" salvo donde una unión diga que deben hacerlo. Un pasador encajado a "
-"presión en su agujero, un tornillo que corta su propia rosca: la unión se"
-" hace ocupando el material, y un modelo que no contiene muelles lo "
-"contiene solapado. Dos cosas lo indican, y ambas se leen de la unión, "
-"nunca se declaran contra un par de piezas:"
+"`pc qual test` comprueba que las piezas de un ensamblaje no comparten "
+"espacio, salvo donde una unión diga que deben hacerlo. Un pasador "
+"encajado a presión en su agujero, un tornillo que corta su propia rosca: "
+"la unión se hace ocupando el material, y un modelo que no contiene "
+"muelles lo contiene solapado. Dos cosas lo indican, y ambas se leen de la"
+" unión, nunca se declaran contra un par de piezas:"
 
 #: ../../source/assy.rst:275
 msgid ""
@@ -998,7 +994,6 @@ msgstr ""
 "conectan con la rosca correcta sin repetirla."
 
 #: ../../source/assy.rst:566
-#, fuzzy
 msgid ""
 "A connection inherits `threadStep` from the two interfaces it mates. They"
 " have to agree on it: two different threads cannot be screwed together, "
@@ -1011,11 +1006,11 @@ msgstr ""
 "Una conexión hereda `threadStep` de las dos interfaces que empareja. "
 "Tienen que coincidir en él: dos roscas distintas no se pueden atornillar "
 "entre sí, y de una conexión cuyos extremos discrepan se informa y hace "
-"fallar ``pc test``. Salvo, eso sí, que una de ellas declare `selfScrew` "
-"-- un tornillo autorroscante, o el agujero liso en el que entra uno. "
-"Entonces la rosca del extremo que sí tiene que coincidir con una es la "
-"rosca que se corta y, en su defecto, la que trae consigo el extremo "
-"autorroscante."
+"fallar ``pc qual test``. Salvo, eso sí, que una de ellas declare "
+"`selfScrew` -- un tornillo autorroscante, o el agujero liso en el que "
+"entra uno. Entonces la rosca del extremo que sí tiene que coincidir con "
+"una es la rosca que se corta y, en su defecto, la que trae consigo el "
+"extremo autorroscante."
 
 #: ../../source/assy.rst:574
 msgid "A port may say `selfScrew` of itself:"
@@ -1114,7 +1109,6 @@ msgid "Testing the instructions"
 msgstr "Probar las instrucciones"
 
 #: ../../source/assy.rst:643
-#, fuzzy
 msgid ""
 "Everything above is resolved leniently: a field that is missing takes its"
 " default, and one that contradicts itself is reported and replaced with a"
@@ -1127,11 +1121,11 @@ msgstr ""
 "Todo lo anterior se resuelve con indulgencia: un campo que falta toma su "
 "valor predeterminado, y uno que se contradice a sí mismo se informa y se "
 "reemplaza por un valor predeterminado, de modo que un ensamblaje siempre "
-"se construye. ``pc test`` es lo que mira más allá de esa indulgencia. Su "
-"prueba ``connect`` hace fallar un ensamblaje cuyas instrucciones hubo que"
-" reparar para que fueran utilizables, y aprueba uno que es sólido -- "
-"**incluido uno que no dice nada en absoluto** y toma todos los valores "
-"predeterminados."
+"se construye. ``pc qual test`` es lo que mira más allá de esa "
+"indulgencia. Su prueba ``connect`` hace fallar un ensamblaje cuyas "
+"instrucciones hubo que reparar para que fueran utilizables, y aprueba uno"
+" que es sólido -- **incluido uno que no dice nada en absoluto** y toma "
+"todos los valores predeterminados."
 
 #: ../../source/assy.rst:650
 msgid "What it rejects today:"
@@ -1219,7 +1213,6 @@ msgid ""
 msgstr "una conexión que cerraría un bucle, o que coloca un enlace ya colocado."
 
 #: ../../source/assy.rst:675
-#, fuzzy
 msgid ""
 "It is `pc qual test` rather than `pc lint` because each of these is a "
 "finding about what a connection *resolved* to: which interfaces and which"
@@ -1230,13 +1223,13 @@ msgid ""
 " changed. `pc qual test` keys its verdict on the assembly, whose key "
 "covers the interfaces it connects."
 msgstr ""
-"Es `pc test` y no `pc lint` porque cada uno de estos es un hallazgo sobre"
-" aquello a lo que una conexión *resolvió*: con qué interfaces y con qué "
-"emparejamiento coincidió, qué parámetros heredan de otros paquetes, "
+"Es `pc qual test` y no `pc lint` porque cada uno de estos es un hallazgo "
+"sobre aquello a lo que una conexión *resolvió*: con qué interfaces y con "
+"qué emparejamiento coincidió, qué parámetros heredan de otros paquetes, "
 "cuáles trajo consigo un `motion:`. `pc lint` comprueba un archivo tal "
 "como está escrito, y guarda en caché su veredicto sobre ese archivo - un "
 "veredicto sobre interfaces declaradas en otro paquete caducaría ahí en el"
-" momento en que ese paquete cambiara. `pc test` da como clave a su "
+" momento en que ese paquete cambiara. `pc qual test` da como clave a su "
 "veredicto el ensamblaje, cuya clave cubre las interfaces que conecta."
 
 #: ../../source/assy.rst:688
@@ -1244,7 +1237,6 @@ msgid "Steps that can be followed"
 msgstr "Pasos que se pueden seguir"
 
 #: ../../source/assy.rst:690
-#, fuzzy
 msgid ""
 "Defaults are enough for an assembly to build, and they are not enough for"
 " a person to put it together. So an assembly that is meant to be made "
@@ -1255,9 +1247,9 @@ msgid ""
 msgstr ""
 "Los valores predeterminados bastan para que un ensamblaje se construya, y"
 " no bastan para que una persona lo monte. Por eso a un ensamblaje que "
-"está pensado para fabricarse (``manufacturable: true``) ``pc test`` le "
-"exige más: todos los elementos posteriores al primero de cada lista de "
-"enlaces tienen que estar conectados (``connect`` o ``connectPorts``), y "
+"está pensado para fabricarse (``manufacturable: true``) ``pc qual test`` "
+"le exige más: todos los elementos posteriores al primero de cada lista de"
+" enlaces tienen que estar conectados (``connect`` o ``connectPorts``), y "
 "algo tiene que decir **cómo** entra en su sitio -- empujado, encajado a "
 "presión o atornillado. Eso lo dice cualquiera de estas cosas:"
 
@@ -1802,7 +1794,6 @@ msgid "What is to be made"
 msgstr "Lo que se va a fabricar"
 
 #: ../../source/assy.rst:1010
-#, fuzzy
 msgid ""
 "An assembly marked ``manufacturable: true`` -- on its declaration, or on "
 "its package or a package above it -- is held to more. Somebody has to "
@@ -1830,7 +1821,7 @@ msgstr ""
 "documento, al lado de sus ``links:`` -- el sistema de referencia en el "
 "que se sitúa el ensamblaje entero -- sí está permitido; un archivo que es"
 " un único ``part:`` o ``assembly:`` sin ``links:`` es ese único elemento,"
-" y no puede tenerlo. Esta es la regla que ``pc test`` exige a un "
+" y no puede tenerlo. Esta es la regla que ``pc qual test`` exige a un "
 "ensamblaje fabricable (la prueba ``connectivity``), informada allí donde "
 "está escrita, y como esa prueba se retira para un ensamblaje cuya "
 "declaración dice ``connectivity:`` con ``requireAnchored: false`` o "

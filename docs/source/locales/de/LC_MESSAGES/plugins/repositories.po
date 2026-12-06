@@ -109,6 +109,10 @@ msgid ""
 "time. Such a package serves no enumeration at all -- it answers a search,"
 " and the names the search hands back."
 msgstr ""
+"**Eine Modellseite.** Thingiverse, GrabCAD, MakerWorld: ein Katalog, den "
+"niemand auflistet, durchsucht mit der eigenen Suche der Seite und Modell "
+"für Modell abgeholt. Ein solches Paket liefert gar keine Aufzählung -- es"
+" beantwortet eine Suche und die Namen, die die Suche zurückgibt."
 
 #: ../../source/plugins/repositories.rst:37
 msgid "Using one"
@@ -154,6 +158,9 @@ msgid ""
 "is how a user sets a plugin's parameters in a package of their own, "
 "without touching the package that declares it:"
 msgstr ""
+"Das Repository, auf das ein ``enrich`` zeigt, darf das eines anderen "
+"Pakets sein -- womit ein Benutzer die Parameter eines Plugins in einem "
+"eigenen Paket setzt, ohne das Paket anzufassen, das es deklariert:"
 
 #: ../../source/plugins/repositories.rst:98
 msgid ""
@@ -166,6 +173,15 @@ msgid ""
 "on those overrides, so a change to one is not answered from what was "
 "cached before it."
 msgstr ""
+"Es läuft als Plugin dieses Pakets -- sein Skript, die "
+"``pythonRequirements``, mit denen seine Sandbox vorbereitet wird, sein "
+"Verzeichnis -- mit den Parametern, die das ``enrich`` ihm gibt, und wird "
+"gemacht, wenn es zum ersten Mal verlangt wird, sobald dieses Paket "
+"geladen werden kann. Der andere Weg, sie zu setzen, ist die eigene "
+"``~/.partcad/config.yaml`` des Benutzers, unter ``parameters``, über den "
+"Namen des Plugins; PartCAD schlüsselt, was es von den Antworten eines "
+"Plugins cacht, auf diese Überschreibungen, sodass eine Änderung an einer "
+"nicht aus dem beantwortet wird, was vorher gecacht war."
 
 #: ../../source/plugins/repositories.rst:104
 msgid ""
@@ -188,6 +204,8 @@ msgid ""
 "``request[\"query\"]`` is the same key taken apart, so a script need not "
 "parse it (see below)"
 msgstr ""
+"``request[\"query\"]`` ist derselbe Schlüssel, auseinandergenommen, "
+"sodass ein Skript ihn nicht parsen muss (siehe unten)"
 
 #: ../../source/plugins/repositories.rst:109
 msgid "``output[\"result\"]`` is the value, or ``null`` when the key is unknown"
@@ -209,7 +227,7 @@ msgid "``objects/<kind>``"
 msgstr "``objects/<kind>``"
 
 #: ../../source/plugins/repositories.rst:115
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid ""
 "Every object of a kind, as ``{name: config, ...}``. The kinds are those "
 "in ``Project.OBJECT_KINDS``: ``material``, ``color``, ``finish``, "
@@ -217,9 +235,9 @@ msgid ""
 "``provider``, ``repository``, ``software``, ``partType``, ``sketchType``."
 msgstr ""
 "Jedes Objekt einer Art, als ``{name: config, ...}``. Die Arten sind die "
-"zehn in ``Project.OBJECT_KINDS``: ``material``, ``interface``, "
-"``sketch``, ``part``, ``assembly``, ``scene``, ``provider``, "
-"``repository``, ``software``, ``partType``."
+"in ``Project.OBJECT_KINDS``: ``material``, ``color``, ``finish``, "
+"``interface``, ``sketch``, ``part``, ``assembly``, ``scene``, "
+"``provider``, ``repository``, ``software``, ``partType``, ``sketchType``."
 
 #: ../../source/plugins/repositories.rst:120
 msgid "``objects/<kind>/<name>``"
@@ -274,7 +292,7 @@ msgstr ""
 
 #: ../../source/plugins/repositories.rst:137
 msgid "``search/<kind>?q=<text>&limit=<n>``"
-msgstr ""
+msgstr "``search/<kind>?q=<text>&limit=<n>``"
 
 #: ../../source/plugins/repositories.rst:138
 #, python-brace-format
@@ -285,6 +303,11 @@ msgid ""
 "matching what it lists, which is what makes a catalog nobody can list "
 "searchable at all."
 msgstr ""
+"Die Objekte, die das Repository für eine Suche findet, ``{name: config, "
+"...}``, die besten zuerst, für ein Paket, dessen ``meta`` die Art unter "
+"``searchKinds`` auflistet. ``pc search parts`` fragt dann das Plugin, "
+"statt das zu vergleichen, was es auflistet, wodurch ein Katalog, den "
+"niemand auflisten kann, überhaupt durchsuchbar wird."
 
 #: ../../source/plugins/repositories.rst:143
 msgid ""
@@ -298,11 +321,20 @@ msgid ""
 "package that searches counts as having something in it, so ``pc list "
 "packages -r`` shows it even when it lists nothing."
 msgstr ""
+"Eine Suche ist standardmäßig rekursiv, sodass jedes Paket im Baum des "
+"Plugins der Reihe nach gefragt wird. Ein Plugin, dessen Suche an der "
+"Spitze schon alles darunter findet -- der Katalog eines Distributors, "
+"dessen Kategorien nur diese Suche eingeengt sind --, sagt "
+"``\"searchScope\": \"tree\"`` in seinem ``meta`` und wird dann einmal "
+"gefragt, an der Spitze des Baums, den die Suche erreicht, statt einmal "
+"für jede seiner Kategorien. Eines, dessen Pakete enthalten, was ihre "
+"Eltern nicht enthalten (IKEAs Kategorien), lässt es weg, und jedes wird "
+"gefragt. Ein Paket, das sucht, zählt als etwas enthaltend, sodass ``pc "
+"list packages -r`` es auch zeigt, wenn es nichts auflistet."
 
 #: ../../source/plugins/repositories.rst:153
-#, fuzzy
 msgid "``objects/<kind>/<name>;<param>=<value>,...``"
-msgstr "``objects/<kind>/<name>``"
+msgstr "``objects/<kind>/<name>;<param>=<value>,...``"
 
 #: ../../source/plugins/repositories.rst:154
 msgid ""
@@ -310,6 +342,10 @@ msgid ""
 "under ``instanceKinds``: the plugin resolves it itself, so a parameter "
 "can choose another file or another format rather than only another value."
 msgstr ""
+"Eine parametrisierte Instanz, für ein Paket, dessen ``meta`` die Art "
+"unter ``instanceKinds`` auflistet: das Plugin löst sie selbst auf, sodass"
+" ein Parameter eine andere Datei oder ein anderes Format wählen kann und "
+"nicht nur einen anderen Wert."
 
 #: ../../source/plugins/repositories.rst:158
 msgid ""
@@ -317,6 +353,10 @@ msgid ""
 "asks, and every kind of plugin may answer -- to get the user's "
 "credentials for the service it is a client of. See :ref:`plugin-login`."
 msgstr ""
+"Ein Repository-Skript kann auch ``login`` beantworten -- die API, die "
+"``pc login`` abfragt und die jede Art von Plugin beantworten darf --, um "
+"die Zugangsdaten des Benutzers für den Dienst zu erhalten, dessen Client "
+"es ist. Siehe :ref:`plugin-login`."
 
 #: ../../source/plugins/repositories.rst:162
 msgid ""
@@ -337,6 +377,11 @@ msgid ""
 "split it, ``%3B`` for a ``;``) arrives decoded, and a script has no "
 "parser of its own to get that wrong:"
 msgstr ""
+"**PartCAD nimmt den Schlüssel für das Skript auseinander**, in "
+"``request[\"query\"]``, so wie es einen Namen überall sonst liest -- ein "
+"Wert, den ein Name prozentkodiert trägt (``%2C`` für ein ``,``, das ihn "
+"teilen würde, ``%3B`` für ein ``;``), kommt also dekodiert an, und ein "
+"Skript hat keinen eigenen Parser, der das falsch machen könnte:"
 
 #: ../../source/plugins/repositories.rst:180
 msgid ""
@@ -347,10 +392,17 @@ msgid ""
 " ``=`` (``%2C``), and every ``%`` of a value holding something that reads"
 " as an escape (``%25``)."
 msgstr ""
+"``request[\"key\"]`` ist weiterhin da, und ein Skript, das geschrieben "
+"wurde, bevor es ``query`` gab, liest es weiter. Ein Name, den ein Skript "
+"*schreibt* -- der eines Suchtreffers --, muss so geschrieben werden, wie "
+"PartCAD einen schreibt, was nur das maskiert, was falsch gelesen würde: "
+"ein ``,`` in einem Wert, der auch ein ``=`` enthält (``%2C``), und jedes "
+"``%`` eines Werts, der etwas enthält, das sich wie ein Escape liest "
+"(``%25``)."
 
 #: ../../source/plugins/repositories.rst:187
 msgid "Model sites"
-msgstr ""
+msgstr "Modellseiten"
 
 #: ../../source/plugins/repositories.rst:189
 msgid ""
@@ -360,6 +412,12 @@ msgid ""
 "gives such a script a toolkit, ``plugin_models``, which it imports like "
 "any module wherever PartCAD runs it:"
 msgstr ""
+"Ein Repository für eine Website mit herunterladbaren Modellen -- "
+"Thingiverse, Printables, Sketchfab und dergleichen -- antwortet für einen"
+" Namen, statt einen Katalog aufzulisten, und wählt eine der Dateien eines"
+" Modells zum Bauen. PartCAD gibt einem solchen Skript ein Toolkit, "
+"``plugin_models``, das es wie jedes Modul importiert, wo auch immer "
+"PartCAD es ausführt:"
 
 #: ../../source/plugins/repositories.rst:211
 msgid ""
@@ -376,6 +434,19 @@ msgid ""
 "`github.com/partcad <https://github.com/partcad>`_ are written this way; "
 "see the module's docstring for the rest."
 msgstr ""
+"Das Skript sagt, wie seine Seite gefragt wird; ``plugin_models`` sagt, "
+"was PartCAD geantwortet wird. Es nennt ein Modell ``763622``, seine "
+"Dateien ``763622;file=<id or name>``, ``763622;format=stl`` und "
+"``763622;source=preview``; es wählt eine Datei nach den Formaten, aus "
+"denen PartCAD baut, ein exaktes Format vor einem Mesh, was der Benutzer "
+"mit dem Parameter ``formats`` des Plugins ordnet; es liefert die "
+"Geometrie als ``files/<path>``, weil das Plugin der Ort ist, wo die "
+"Zugangsdaten des Benutzers sind; und es beantwortet ``login`` (:ref"
+":`plugin-login`). Seine Formate sind PartCADs eigene Teiletypen, und ein "
+"Test schlägt fehl, wenn PartCAD ein Format liest, das das Toolkit nicht "
+"anbietet. Die ``partcad-repo-*``-Plugins unter `github.com/partcad "
+"<https://github.com/partcad>`_ sind so geschrieben; den Rest siehe im "
+"Docstring des Moduls."
 
 #: ../../source/plugins/repositories.rst:224
 msgid "Examples"
@@ -390,7 +461,6 @@ msgid "``examples/plugin_repository_basic``"
 msgstr "``examples/plugin_repository_basic``"
 
 #: ../../source/plugins/repositories.rst:229
-#, fuzzy
 msgid ""
 "A flat package of parts read from a CSV file. The whole plugin is one "
 "short script, ``csv.py``, and the data is ``example.csv`` beside it. It "
@@ -404,7 +474,8 @@ msgstr ""
 "``example.csv`` daneben. Es deklariert das Repository zweimal -- ein "
 "``basic``-Repository, das einen ``filename``-Parameter nimmt, und ein "
 "``enrich`` davon mit festgelegtem Dateinamen --, und das ist das Muster "
-"zum Übernehmen."
+"zum Übernehmen. Es beantwortet auch ``search/part``, sodass ``pc search``"
+" es fragt."
 
 #: ../../source/plugins/repositories.rst:242
 msgid ""
