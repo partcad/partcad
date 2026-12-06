@@ -26,6 +26,7 @@ import pytest
 import partcad as pc
 
 CUBE = os.path.join("examples", "produce_part_stl", "cube.stl")
+BOLT = os.path.join("examples", "feature_convert_part", "step", "bolt.step")
 
 # Ports follow the unit tests' convention: +Z into the part that declares them.
 PACKAGE = """
@@ -65,6 +66,9 @@ parts:
   block:
     type: stl
     path: cube.stl
+  bolt:
+    type: step
+    path: bolt.step
   tube:
     type: routed
     diameter: 4
@@ -121,6 +125,7 @@ def _build(tmp_path, links, bore="", folder="pkg"):
     root = tmp_path / folder
     root.mkdir(parents=True, exist_ok=True)
     shutil.copy(CUBE, root / "cube.stl")
+    shutil.copy(BOLT, root / "bolt.step")
     (root / "cable.py").write_text("raise SystemExit('not built in these tests')\n")
     (root / "partcad.yaml").write_text(PACKAGE.format(bore=textwrap.indent(bore, "    ")))
     (root / "rig.assy").write_text("links:\n" + links)
@@ -473,10 +478,14 @@ def test_a_script_part_that_declares_route_is_connected_by_the_end_frame_origin(
     assert re.fullmatch(r"cable-script;route=[0-9a-f]{16}", cable.item.name)
 
 
-def test_a_part_of_fixed_shape_is_not_routed(tmp_path, caplog):
-    _, assembly = _build(tmp_path, SOCKET + TANK + _route("{connectPorts: {name: socket, to: out}}", part="block"))
+@pytest.mark.parametrize("part, kind", [("block", "stl"), ("bolt", "step")])
+def test_a_part_of_fixed_shape_is_not_routed(tmp_path, caplog, part, kind):
+    _, assembly = _build(tmp_path, SOCKET + TANK + _route("{connectPorts: {name: socket, to: out}}", part=part))
     assert _child(assembly, "cable") is None
     assert "whose shape a route cannot set" in caplog.text
+    ((name, problem),) = asyncio.run(assembly.get_connect_problems())
+    assert name == "cable"
+    assert problem.startswith(f"'{part}' is a part of type '{kind}', whose shape a route cannot set")
 
 
 # ---- connectors (D11) -------------------------------------------------------

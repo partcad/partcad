@@ -9,10 +9,13 @@
 
 import os
 
-from . import sandbox_versions, telemetry
+from . import route_path, sandbox_versions, telemetry
 from .part_factory_file import PartFactoryFile
 from .part_factory_homogen import PartFactoryHomogen
 from .runtime_python import PythonRuntime, environment_requirements, shape_docker_image
+
+# The parameter a route reaches a script part in (issue #975, D5).
+ROUTE_PARAMETER = "route"
 
 
 @telemetry.instrument()
@@ -92,6 +95,43 @@ class PartFactoryPython(PartFactoryHomogen, PartFactoryFile):
             }
         )
         return info
+
+    def build_parameters(self, part):
+        """The values the script is run with, or None after saying why it cannot run.
+
+        A script part that declares 'route' and is placed by an assembly's
+        'route:' is given the route's digest; the script gets the JSON it was
+        registered with in its place (issue #975, D5). The checks of D9 that need
+        no profile run on it first - the script's profile is not known before it
+        runs, so a tight bend or a crossing is not refused here.
+        """
+        values = {name: param["default"] for name, param in (self.config.get("parameters") or {}).items()}
+        route = values.get(ROUTE_PARAMETER)
+        if not isinstance(route, str) or not route.strip():
+            return values
+        document = route if route.lstrip().startswith("{") else self.ctx.routes.get(route)
+        if document is None:
+            part.error(
+                f"{part.project_name}: {part.name}: route {route} is known only to the build of the assembly that "
+                "places this part; build that assembly instead"
+            )
+            return None
+        try:
+            _, refusals = route_path.check_route(route_path.stops_from_json(document), 0.0)
+        except (ValueError, KeyError, TypeError) as error:
+            part.error(f"{part.project_name}: {part.name}: the route cannot be read: {error}")
+            return None
+        if refusals:
+            for refusal in refusals:
+                part.error(f"{part.project_name}: {part.name}: {refusal.message}")
+            return None
+        values[ROUTE_PARAMETER] = document
+        return values
+
+    def is_routed(self) -> bool:
+        """Whether this part was given a route, and the script's result is held to one solid (D9)."""
+        route = ((self.config.get("parameters") or {}).get(ROUTE_PARAMETER) or {}).get("default")
+        return isinstance(route, str) and bool(route.strip())
 
     async def instantiate(self, part):
         await super().instantiate(part)
