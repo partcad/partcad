@@ -50,7 +50,8 @@ The PartCAD extension for Visual Studio Code is the primary graphical interface 
 workbench with an Explorer view for browsing packages and an Inspector view for viewing objects and editing
 their parameters. Install it from the
 `VS Code marketplace <https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-official>`_. See
-the :doc:`tutorial </tutorial>` for a step-by-step walkthrough.
+the :doc:`how-to guides </howto/index>` for each job done in it, and the :doc:`tutorials </tutorials/index>`
+for a whole product built in it.
 
 Opening a package runs the code its parts are written in, so in a folder Visual Studio Code has not been told
 to trust (Restricted Mode) the extension starts nothing: it asks for trust, the Explorer says why it is empty,
@@ -110,10 +111,15 @@ Digital Thread
 ==============
 
 Displaying an object opens the ``Digital Thread``, which is a strip of tabs over that one object rather than
-a bare canvas: groups of tabs, each with tabs of its own -- **Design**, **Analysis**, **Manufacturing** and
-**Qualification**, followed by **Operations**, which has nothing in it yet and is always disabled. Design
-is always the first (see :doc:`/digital_thread/introduction` for what each group is for):
+a bare canvas: groups of tabs, each with tabs of its own -- **Requirements**, **Design**, **Analysis**,
+**Manufacturing**, **Qualification** and **Operations** (see :doc:`/digital_thread/introduction` for what each
+group is for). The Digital Thread opens on Design:
 
+- **Requirements** — what the object was asked to be, which is read before what it is, so it is in front of
+  Design: each port, interface and physical property required with a mark for whether the object meets it, and
+  the features, each with what validates it -- a simulation, an analysis scenario, or an agent reading it
+  (``/pc:qual-test``). For any object that can declare requirements, so that one declaring none yet is where
+  the first is added (see :doc:`/digital_thread/lifecycle/requirements`).
 - **Design** — the object itself, three ways, and what it is in, in tabs of its own:
 
   - **3D** — the shape, tessellated by PartCAD and drawn here, to turn and zoom. Always present.
@@ -191,6 +197,15 @@ is always the first (see :doc:`/digital_thread/introduction` for what each group
 
   Qualification is always enabled, for its Basic tab; Simulation is disabled for anything that declares no
   simulation.
+- **Operations** — what has become of the object since, as the ``pc ops`` commands answer it, for every object
+  whose package is known and for a package itself:
+
+  - **Revisions** — its revisions, newest first, and what is on disk and staged; a row compared side by side
+    with another state, **Stage all**, and **New revision…** (``pc ops rev``).
+  - **Dependencies** — for a package, what it declares, with **Add dependency…**, **Update** and **Remove**, and
+    what it uses without declaring; for an object, the objects it names (``pc ops deps``).
+  - **Used By** — what refers to it, how and how many times (``pc ops used-by``).
+  - **Impact** — what a change, not yet committed or since a revision, reaches (``pc ops impact``).
 
 Every group always shows all of its tabs and disables the ones that do not apply, and a group none of whose
 tabs apply is disabled itself, and says why when the mouse is over it. Design and its 3D tab are always enabled,
@@ -399,7 +414,7 @@ Two things help while you type, and neither waits for a build:
   build123d script, the matching completion inserts the ``pc.get_part_cadquery``
   or ``pc.get_part_build123d`` call that fetches it, with the same package, name
   and parameters. Find the object in the tree, and let the completion spell it.
-  See the :doc:`tutorial </tutorial>`.
+  See :ref:`howto-assembly`.
 
 For a change that is easier made by drawing than by typing, the next section is
 the way out of the editor and back.

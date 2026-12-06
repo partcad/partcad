@@ -20,7 +20,7 @@ class Loader(click.RichGroup):
         # Click 8.2 turned "a group invoked with no subcommand" into a usage
         # error, so it prints the help and then exits 2 instead of 0. Bare
         # commands like `pc list` are documented as the way to see what is
-        # available (docs/source/tutorial.rst) and features/docs.feature
+        # available (docs/source/howto/packages.rst) and features/docs.feature
         # asserts they exit 0, so keep the older, successful behaviour.
         if not args and self.no_args_is_help and not ctx.resilient_parsing:
             click.echo(ctx.get_help(), color=ctx.color)

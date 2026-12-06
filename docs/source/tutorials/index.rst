@@ -5,7 +5,7 @@ Tutorials
 A tutorial builds one product from an empty directory to a verdict, a step at a time, and every step is shown three
 ways: in the :ref:`PartCAD IDE <partcad-ide>`, on the command line, and through an AI agent's skills. Each one is
 written to be followed from beginning to end; to look up how one particular thing is done, see the
-:doc:`/tutorial` instead.
+the :doc:`how-to guides </howto/index>` instead.
 
 .. toctree::
    :maxdepth: 1

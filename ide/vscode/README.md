@@ -294,5 +294,5 @@ not know about.
 
 ## More documentation
 
-To learn more about PartCAD and for a more detailed tutorial,
+To learn more about PartCAD, for how-to guides and for tutorials,
 see [the PartCAD documentation website](https://partcad.readthedocs.io/).

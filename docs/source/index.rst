@@ -25,8 +25,8 @@ product development process.**
 
    intro.rst
    installation.rst
-   tutorial.rst
    tutorials/index.rst
+   howto/index.rst
    public_repository.rst
 
 .. toctree::

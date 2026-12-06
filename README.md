@@ -48,7 +48,9 @@ pc instructions my_assembly  # the assembly instruction book, PDF or HTML, with 
 Or, in Claude Code, `/pc:des-gen a mounting bracket with four M4 holes`: the agent writes the CAD script, renders
 it and checks the result against what was asked.
 
-The [tutorial](https://partcad.readthedocs.io/en/latest/tutorial.html) walks through a first package, and
+The [how-to guides](https://partcad.readthedocs.io/en/latest/howto/index.html) show each job done in the IDE, on the
+command line and with an agent, the [tutorials](https://partcad.readthedocs.io/en/latest/tutorials/index.html) build a
+whole product, and
 [`examples/`](https://github.com/partcad/partcad/tree/main/examples) has one directory per feature.
 
 ## What it does

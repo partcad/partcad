@@ -656,7 +656,7 @@ const SHOTS = {
     },
 
     // Adding the part selected in the Explorer to an ASSY file by completion:
-    // docs/source/tutorial.rst, "Add a part to the assembly".
+    // docs/source/howto/design.rst, "Put parts together in an assembly".
     async 'assy-autocompletion'() {
         const assy = path.join(WORK, 'tutorial.assy');
         fs.writeFileSync(assy, 'links:\n');

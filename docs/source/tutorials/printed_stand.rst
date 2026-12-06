@@ -243,7 +243,7 @@ origin is its centre, 50 mm above its bottom:
       name: block
       location: [[0, 0, 114.8], [0, 0, 1], 0]
 
-Typing ``- pa`` in an ASSY file offers the part selected in the side bar (see :doc:`/tutorial`). Then declare the
+Typing ``- pa`` in an ASSY file offers the part selected in the side bar (see :ref:`howto-assembly`). Then declare the
 assembly under ``assemblies:`` in ``partcad.yaml``:
 
 .. code-block:: yaml

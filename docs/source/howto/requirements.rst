@@ -1,0 +1,43 @@
+############
+Requirements
+############
+
+What an object was asked to be, written down before what it is, so that what it is can be checked against it.
+This is the **Requirements** tab of the Digital Thread, in front of Design, and the skill is ``req-``. See
+:doc:`/digital_thread/lifecycle/requirements` for what a requirement can say.
+
+.. _howto-requirements:
+
+==========================
+Write down what it must be
+==========================
+
+A requirement is a feature in words ("takes an M3 screw from either side"), a port or an interface the object must
+have, a physical property within limits (a mass, a centre of mass), a match against another object, or something
+it must or must not have (a material, a private dependency).
+
+In the IDE
+  Display the object and open **Requirements**. The strip over the lists adds a requirement of each kind, in a
+  form that writes it into the object's ``partcad.yaml`` on **Save**; the buttons on a row edit or remove it. Each
+  port, interface and physical property gets a green or a red mark for whether the object meets it, and each
+  feature says what validates it: a simulation, an analysis scenario, or an **LLM** -- an agent reading the
+  evidence with ``/pc:qual-test``. An object that declares no requirements yet is where the first one is added.
+
+On the command line
+  .. code-block:: shell
+
+    pc req add feature bracket mount "Takes an M3 screw from either side"
+    pc req add port bracket top --direction 0 0 -1              # faces down
+    pc req add interface bracket m3-hole --instance left --instance right
+    pc req add physics bracket mass --value '>0,<=0.05'         # kg
+    pc req add has bracket material                             # it must say what it is made of
+    pc req list --verify bracket                                # every requirement, and whether it holds
+    pc req test bracket                                         # the same, as a check that fails
+
+  ``--replace`` rewrites a requirement that is there already, and ``pc req remove <kind>`` takes one out. See
+  :ref:`pc-req` for every kind and its options.
+
+With an agent
+  ``/pc:req-add`` writes the requirements of an existing object in terms of what it is for rather than how it is
+  modelled now, and checks which of them the object meets. ``/pc:des-part-gen`` writes a new part's requirements
+  before its geometry, the same way.

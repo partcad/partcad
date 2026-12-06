@@ -16,8 +16,8 @@ up to date.
 | `interface-m3.png` | The interface `m3`: a port drawn as its axes and its boundary sketch | `docs/source/config_interfaces.rst` | `shoot.mjs interface-m3` |
 | `interface-orientation.png` | `example-motor` seen from above, its four NEMA-17 mounting ports each pointing its X axis at the next one | `docs/source/config_interfaces.rst` | `shoot.mjs interface-orientation` |
 | `interface-orientation-2.png` | The same view with the motor faded out, so only the ports are left | `docs/source/config_interfaces.rst` | taken with the one above |
-| `assy-autocompletion.png` | `- pa` typed in an ASSY file, and the completion offering the part selected in the Explorer | `docs/source/tutorial.rst` | `shoot.mjs assy-autocompletion` |
-| `assy-autocompletion-done.png` | The link that completion inserts | `docs/source/tutorial.rst` | taken with the one above |
+| `assy-autocompletion.png` | `- pa` typed in an ASSY file, and the completion offering the part selected in the Explorer | `docs/source/howto/design.rst` | `shoot.mjs assy-autocompletion` |
+| `assy-autocompletion-done.png` | The link that completion inserts | `docs/source/howto/design.rst` | taken with the one above |
 | `vs-code-behave.png` | VS Code's terminal running `behave` in the dev container | `docs/source/contributing.rst` | `shoot.mjs vs-code-behave` |
 | `dt-requirements.png` | The **Requirements** tab: the measured requirements with their marks, and the features with what validates each. Of a package this script writes, not of one in the repository - see below | `docs/source/digital_thread/lifecycle/requirements.rst` | `shoot.mjs dt-requirements` |
 | `dt-design.png` | The Digital Thread's **Design** group for `feature_interface:connect-mates`: the object and the tree of what it is made of | `docs/source/digital_thread/lifecycle/design.rst` | `shoot.mjs dt-design` |
