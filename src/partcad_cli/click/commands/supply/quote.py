@@ -141,6 +141,10 @@ def cli(cli_ctx: CliContext, api, qos, provider, recursive, ignore_missing, chea
                         # every quote says (see 'plugin_provider.with_currency').
                         currency = quote.result.get("currency")
                         pc.logging.info(f"\t\t{supplier}: {cart_id}: {price_label(price, currency)}")
+                        # What the price is of, where the supplier says: the
+                        # parts alone, before shipping and tax, say.
+                        if quote.result.get("message"):
+                            pc.logging.info(f"\t\t\t{quote.result['message']}")
                     else:
                         pc.logging.info("No provider found:")
 

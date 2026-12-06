@@ -2021,7 +2021,7 @@ Workflow commands
   - ``pc supply quote`` — Get a quote from suppliers. Each supplier is quoted the part the way it sells it --
     its own SKU, or an alias's (see :ref:`bought-through-alias`). ``--cheapest`` prices every way each
     supplier has each part, packs included, and orders the cheapest.
-  - ``pc supply order`` — Place an order with suppliers.
+  - ``pc supply order`` — Order a quote, once you have seen what it comes to and agreed (see :ref:`supply-order`).
 
   ``find`` and ``quote`` take parts and assemblies alike. A requested assembly that is sold assembled (one with
   ``vendor`` and ``sku`` set, see :ref:`procurement`) is ordered as one item. Any other assembly is procured as
@@ -2039,6 +2039,33 @@ Workflow commands
   Every price is printed in the currency it is in. A provider that does not say which is taken to quote in its
   ``currency`` parameter, and one that does not declare that either in US dollars, with a warning (see
   :ref:`providers`).
+
+.. _supply-order:
+
+********
+Ordering
+********
+
+``pc supply order -p <provider> <cart id>`` orders a quote ``pc supply quote`` made, from the provider that made it:
+
+.. code-block:: shell
+
+  pc supply quote -p sendcutsend:sendcutsend bracket,10
+  pc supply order -p sendcutsend:sendcutsend scs1.eJyrVs...
+
+Nothing is paid for without you. The provider is asked first what ordering the quote comes to *now* -- delivered
+and taxed, all that would be charged -- and orders nothing; that total is printed, with what the provider says of
+it (the address, the card), and you are asked whether to order. Only a yes orders it, and then for at most that
+total: a provider whose total has gone up in between orders nothing (see the ``order`` api in :ref:`providers`).
+
+- ``--dry-run`` only prints the total.
+- ``--yes`` (``-y``) orders without asking, for the total it prints. With no terminal to ask in -- a script, an
+  agent -- nothing is ordered without it.
+- ``--json`` prints the provider's answer.
+
+It exits non-zero when nothing was ordered because something failed, and zero when you said no. It runs in the
+process you started, never on a daemon: there is no JSON-RPC method that orders, so neither the editor nor an
+agent's ``execute`` can spend anybody's money.
 
 **************
 Other commands

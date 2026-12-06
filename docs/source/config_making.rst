@@ -852,7 +852,7 @@ made instead. The bills of materials and the cart list it as bought.
 .. _made-to-order:
 
 Made to order
-~~~~~~~~~~~~~
+^^^^^^^^^^^^^
 
 A made part with nothing to order it by can still be bought: **made to order**,
 by a ``manufacturer`` provider that takes its CAD model (see :ref:`providers`).
@@ -1549,14 +1549,29 @@ Store
     - `output["price"]`: the total price of the cart
     - `output["currency"]`: what the price is in, an ISO 4217 code (see "What a quote is in" above)
     - `output["cartId"]`: the id of the cart (to be used for the order later)
+    - `output["message"]`: (optional) what the price is of, printed beside it -- "the parts alone: shipping and
+      tax are added when it is ordered", say
 
   - `request["api"] == "order"`
 
-    Order the specific quote.
-    Order API does not need to be implemented as there is no infrastructure
-    for payments yet.
+    Order a quote: what ``pc supply order`` asks (see :ref:`supply-order`). It is always asked twice, and the
+    first time orders nothing:
 
-    - `request["cartId"]`: the id of the cart to be purchased
+    - `request["cartId"]`: the id of the cart its `"quote"` answered
+    - `request["dryRun"]`: `true` the first time: work out what ordering the quote would come to *now* --
+      delivered and taxed, everything that would be charged -- order nothing, and answer `output["total"]`.
+      ``pc supply order`` prints it and asks the person whether to order.
+    - `request["maxTotal"]`: set the second time, once they have agreed: the total they agreed to. Order the
+      quote for no more than that; if it would now come to more, order nothing and fail.
+    - `output["total"]`: what the order comes to (the dry run) or what it was ordered for
+    - `output["currency"]`: what the total is in, an ISO 4217 code
+    - `output["orderId"]`: (once ordered) the provider's own id of the order
+    - `output["url"]`, `output["message"]`: (optional) where to follow the order, and a line saying what it is
+      -- to where, paid with what -- printed beside the total
+
+    A provider must order nothing when it is handed neither `dryRun` nor `maxTotal`, and fail rather than answer
+    something it cannot stand by: an order that fails is reported, and nothing ordered. ``examples/provider_store``
+    and the `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_ provider implement it.
 
 Manufacturer
 ------------
@@ -1633,11 +1648,8 @@ Manufacturer
     - `output["price"]`: the total price of the cart
     - `output["currency"]`: what the price is in, an ISO 4217 code (see "What a quote is in" above)
     - `output["cartId"]`: the id of the cart (to be used for the order later)
+    - `output["message"]`: (optional) as a store's
 
   - `request["api"] == "order"`
 
-    Order the specific quote.
-    Order API does not need to be implemented as there is no infrastructure
-    for payments yet.
-
-    - `request["cartId"]`: the id of the cart to be purchased
+    Order a quote, as a store's `"order"` does (above): a dry run first, then for at most the total agreed to.

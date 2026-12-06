@@ -110,16 +110,26 @@ elif __name__ == "quote":
     }
 
 elif __name__ == "order":
-    # Place an order for the given cart (saved parts, quantities, and parameters)
+    # Order the quote 'cartId' names. 'pc supply order' asks twice: first with
+    # 'dryRun', for what it comes to now, ordering nothing; then, once the
+    # person has agreed to that, with 'maxTotal', to order it for no more.
     if not "cartId" in request or request["cartId"] != "cartId":
         raise Exception("Invalid cartId")
+    total = 100.0
+    currency = request["parameters"].get("currency") or "USD"
 
-    raise Exception("Not implemented yet")
-
-    output = {
-        "etas": {},
-    }
-    output["etas"][CYLINDER] = (NOW + timedelta(hours=1)).timestamp()
+    if request.get("dryRun"):
+        output = {"dryRun": True, "total": total, "currency": currency, "message": "1 cylinder, printed in red PLA"}
+    elif request.get("maxTotal") is None or total > float(request["maxTotal"]):
+        raise Exception("Nothing is ordered for more than was agreed to ('maxTotal')")
+    else:
+        output = {
+            "orderId": "print-%s" % NOW.strftime("%Y%m%d%H%M%S"),
+            "total": total,
+            "currency": currency,
+            "message": "1 cylinder, in the printer's queue",
+            "etas": {CYLINDER: (NOW + timedelta(hours=1)).timestamp()},
+        }
 
 else:
     raise Exception("Unknown API: {}".format(__name__))
