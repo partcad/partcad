@@ -2067,9 +2067,10 @@ Workflow commands
   the way down to the parts regardless, and order those.
 
   Neither looks for or quotes what the user chose to build, in the IDE's **Build vs Buy** tab for the object asked
-  about (kept on this machine, as ``pc bom`` and ``pc instructions`` read it): a part chosen to be built is
-  procured as the stock it is made from, and an assembly chosen to be built as what it is made of, even when it
-  is sold assembled.
+  about (kept on this machine and sent with the request, as ``pc bom`` and ``pc instructions`` send it): a part
+  chosen to be built is procured as the stock it is made from, and an assembly chosen to be built as what it is
+  made of, even when it is sold assembled. Both run on the daemon, like ``pc bom``: a provider is a plugin, and
+  asking one runs its code in a sandbox or a container the daemon owns.
 
   A scene is never ordered as one item -- nobody sells an arrangement -- and what nobody supplies in it, its
   walls and its floor among them, is left out of the quote and listed under "Left out, as nobody supplies them"
