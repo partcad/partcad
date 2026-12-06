@@ -70,8 +70,10 @@ On the command line
 
     pc bom robot                     # what is in it, as a list
     pc supply find robot             # what of it can be bought, and from whom
+    pc cam --json :bracket-printed   # what making a part takes
 
-  The choices themselves are made in the IDE; ``pc bom`` and ``pc instructions`` read them.
+  No command sets the choices: they are made in the IDE, or written by the skill below on your word. ``pc
+  instructions`` reads them, to write the steps for what you build.
 
 With an agent
   ``/pc:mfg-bvb`` works out what can be bought and what can be made, weighs the two for each line, and records the
@@ -91,7 +93,7 @@ In the IDE
 On the command line
   .. code-block:: shell
 
-    pc bom robot                                 # what has to be procured, given the Build vs Buy choices
+    pc bom robot                                 # what has to be procured
     pc bom -p size=M4 robot                      # of a parametrized variant
     pc supply find robot                         # who supplies each line
     pc supply quote robot                        # what it costs, per supplier
@@ -112,7 +114,8 @@ Order what was quoted
 =====================
 
 Ordering spends money, so it is never done for you: it is done on your word, for the exact items, quantities,
-supplier and price you agreed to.
+supplier and price you agreed to. PartCAD cannot place an order yet -- the order is placed with each supplier
+yourself, from the list a quote gives -- and it keeps no inventory of what was ordered.
 
 In the IDE
   There is no ordering in the IDE: the **Buy** tab is where the quotes are compared.
@@ -120,12 +123,14 @@ In the IDE
 On the command line
   .. code-block:: shell
 
-    pc supply order
+    pc supply quote --json robot     # what to order, from whom, at what price
+
+  ``pc supply order`` is reserved for ordering and does nothing yet.
 
 With an agent
-  ``/pc:mfg-buy-order`` shows exactly what would be ordered, from whom and at what price, and goes no further
-  without your explicit yes. Where a supplier cannot take an order from PartCAD, it gives you the list to order
-  yourself.
+  ``/pc:mfg-buy-order`` quotes again, leaves out what you chose to build, and lays out exactly what to order from
+  each supplier and at what price. With your explicit yes to that list it hands it over for you to place, and it
+  never fills in a checkout or a payment.
 
 .. _howto-instructions:
 

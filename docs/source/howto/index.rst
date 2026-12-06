@@ -146,7 +146,7 @@ All of it
      - ``/pc:mfg-buy``
    * - :ref:`Order what was quoted <howto-order>`
      - --
-     - ``pc supply order``
+     - ``pc supply quote`` (ordering: not yet)
      - ``/pc:mfg-buy-order``
    * - :ref:`Write the assembly instructions <howto-instructions>`
      - Manufacturing > **Assembly**
