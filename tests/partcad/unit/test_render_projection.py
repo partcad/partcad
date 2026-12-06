@@ -518,3 +518,24 @@ def test_a_configured_viewport_is_a_direction_too(context, tmp_path, reproducibl
     min_x, min_y, max_x, max_y = _extent(segments)
     assert (max_x - min_x, max_y - min_y) == pytest.approx((WIDTH, LENGTH), abs=1e-3)
     assert len(segments) == 4
+
+
+@pytest.mark.parametrize("reproducible", [True, False])
+@pytest.mark.parametrize("front, behind_drawn", [("#A8A8A8", False), ("#A8A8A840", True)], ids=["solid", "see-through"])
+def test_a_see_through_colour_hides_nothing_behind_it(real_svg, reproducible, front, behind_drawn):
+    """A wall in front of a cable hides it, unless the wall is drawn see-through (issue #975, D15).
+
+    Seen from above: a wide plate over a small block. The plate's own edges are
+    drawn either way.
+    """
+    import build123d as bd
+
+    plate = bd.Pos(0, 0, 20) * bd.Box(40, 40, 2)
+    block = bd.Box(10, 10, 10)
+    groups = [(front, plate.wrapped), ("#1565C0", block.wrapped)]
+    whole = bd.Compound(children=[plate, block]).wrapped
+
+    layers = dict(real_svg.project_by_color(whole, groups, (0, 0, 100), (0, 1, 0), (0, 0, 0), reproducible))
+
+    assert layers[front]
+    assert bool(layers["#1565C0"]) is behind_drawn
