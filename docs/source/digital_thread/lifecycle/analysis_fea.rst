@@ -131,6 +131,9 @@ Agent skills
   Runs every scenario as part of giving each requirement a verdict, and reports
   one that names a ``feature:`` as evidence for that feature.
 
-There is deliberately no skill that writes an ``fea:`` section from prose. How
-a part is really held and loaded is an engineering judgement, and a
-plausible-looking guess at it produces a plausible-looking number that is wrong.
+``/pc:cae-add``
+  Writes an ``fea:`` scenario from the conditions you state, and asks for each
+  one you do not: how a part is really held and loaded is an engineering
+  judgement, and a plausible-looking guess at it produces a plausible-looking
+  number that is wrong. It never invents a support or a load from a description
+  of what the part is for.

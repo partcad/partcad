@@ -171,5 +171,17 @@ Agent skills
   Find an existing object, and write a description of one from its measured size
   and its renders into the object's ``summary:``.
 
+``/pc:des-import``
+  Brings an existing CAD file into the package -- declared where it lies, or
+  copied in and split into parts -- and checks that it builds.
+
+``/pc:des-params-add``
+  Exposes an object's dimensions as ``parameters:`` with their limits, wires them
+  to what builds it, and checks it at the defaults and at both ends of each range.
+
+``/pc:des-cmf``
+  Finds or declares a colour, a material and a finish, and assigns them to a
+  part or to the items of an assembly or a scene.
+
 ``/pc:des-render``, ``/pc:des-export``, ``/pc:des-convert``
   Produce pictures and files from what is declared.

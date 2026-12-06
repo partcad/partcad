@@ -97,5 +97,11 @@ Agent skills
   Runs every scenario as part of giving each requirement a verdict, and reports
   one that names a ``feature:`` as evidence for that feature.
 
-As with FEA, nothing writes a ``dynamic:`` section from a description: what
-holds the part is a judgement about the real assembly.
+``/pc:cae-add``
+  Writes a ``dynamic:`` scenario from the conditions you state -- what holds the
+  part, and the frequencies it must stay clear of -- runs it, and reads the
+  result against its limits. It asks for each condition it is not given rather
+  than guessing one.
+
+What holds the part is a judgement about the real assembly, which is why it is
+yours to state.

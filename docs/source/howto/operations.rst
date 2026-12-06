@@ -3,7 +3,7 @@ Operations
 ##########
 
 What becomes of an object once it exists: what people say about it, and what changing it reaches. These are the
-**Operations** tabs of the Digital Thread and the comments shown on every tab; the skills are ``ops-``. See
+**Operations** tabs of the Digital Thread and the comments drawn on the 3D view; the skills are ``ops-``. See
 :doc:`/digital_thread/lifecycle/operations`. Adding a dependency, which is the **Dependencies** tab, is on
 :doc:`packages`.
 
@@ -64,8 +64,8 @@ On the command line
 
     pc ops used-by --load bracket          # what in this workspace uses the bracket
     pc ops impact --staged --load          # what the staged change reaches, and what it risks
-    pc ops impact --since v1.2 --measure   # since a revision, and how far each changed part moved
-    pc ops impact --test --exit-code       # run the tests of everything reached; fail if anything breaks
+    pc ops impact --since v1.2 --measure --json   # since a revision, and how far each changed part moved
+    pc ops impact --test --exit-code       # test what the change reached; fail if anything breaks
     pc ops rev diff --since v1.2 bracket   # what changed in it, as a unified diff
     pc ops rev status                      # what is staged and what is not, by object
     pc ops rev stage bracket               # stage the bracket's files and its declaration

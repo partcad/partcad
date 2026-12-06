@@ -26,7 +26,7 @@ Do this before running anything. It is the same first step in `/pc:des-convert` 
 `/pc:des-render`.
 
 1. **Is there a package?** PartCAD searches upward for `partcad.yaml`, so look in
-   the current directory and above. `pc --no-ansi list` lists what the package
+   the current directory and above. `pc --no-ansi list all` lists what the package
    holds; if there is no package it says so.
 2. **Does the reference name an object?** Check it against
    `pc --no-ansi list parts` / `list sketches` / `list assemblies`.

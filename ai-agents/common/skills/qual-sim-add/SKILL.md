@@ -1,0 +1,177 @@
+---
+name: qual-sim-add
+description: Turn an expected behaviour of a PartCAD part, assembly or scene ("it does not tip over", "the stack does not slide on a 15 degree slope", "the float rises", "the arm reaches the shelf") into a simulation check - declare it as a `qual.sim` entry with `pc qual add --simulation`, tied to the requirement it demonstrates, write the `validation:` expression from what a first run reports, run it with `pc qual test --simulation` (with its before and after states, snapshots and video), and show it on the IDE's Qualification > Simulation tab. Use for /pc:qual-sim-add or when the user asks to add a simulation, a physics check, a stability or tip-over test, or to prove a behaviour by simulating it. For whether a part breaks or bends under a load use /pc:cae-add; to turn what a simulation measured into a stress analysis use /pc:cae-fea-from-sim; to judge every requirement use /pc:qual-test.
+---
+
+# pc:qual-sim-add
+Make a behaviour something PartCAD checks every time: a simulation the object
+declares, and a validation that says whether it happened. `$ARGUMENTS` names the
+object and the behaviour.
+
+A simulation is a claim: put the object in a world, let physics run, and look at
+where everything ended up. The claim is only worth having if its validation
+would fail when the behaviour does not happen. So write the validation from the
+numbers a real run reports, with a threshold well clear of both outcomes, never
+from what you expect the engine to say.
+
+## 1. Work out the case
+
+1. **Which object, and what kind?** `pc --no-ansi info <object> 2>&1`. A part,
+   an assembly or a scene can declare simulations; a sketch cannot. In an
+   **assembly** everything attached is one rigid body (a joint is a joint); in a
+   **scene** every element is a body of its own, which is what a stack of loose
+   blocks is. If the parts should move against each other and the object is an
+   assembly that welds them, say so before going on.
+2. **Is a simulation the right check?** Motion, contact, gravity and time are.
+   "Holds 2 kg without bending" is a stress question: `/pc:cae-add`. "Weighs under
+   50 g" is a measured requirement: `/pc:req-add`.
+3. **Which requirement does it stand for?** `pc --no-ansi req list <object>
+   --kind feature 2>&1`. A simulation names the feature it demonstrates with
+   `feature:`, and `pc qual test` fails an object whose simulation names a
+   feature its requirements do not declare. If the behaviour is not a feature
+   yet, agree its wording with the user and add it first
+   (`pc --no-ansi req add feature <object> <name> "<sentence>" 2>&1`, see
+   `/pc:req-add`).
+
+## 2. Make sure PartCAD is available
+
+Resolve a command as `/pc:sys-init` does (`pc`, then `partcad`, then
+`python -m partcad_cli.click.command`). If none is found, stop and run
+`/pc:sys-setup executable` first. Pass `--no-ansi` and read both streams
+(`2>&1`). Ask once whether an IDE is watching: `TERM_PROGRAM` is `vscode`, or
+`pc --no-ansi ide state > /dev/null` answers rather than saying that no PartCAD
+IDE is running.
+
+## 3. Choose the engine and the world
+
+**The engine** is a plugin, named by `path:`; there is no default. A package
+that imports the public index as `pub` (which `pc init` does) has MuJoCo as
+`//pub/feature/simulate/mujoco:mujoco`. One that does not needs it as a
+dependency (`sim-mujoco`, `https://github.com/partcad/partcad-sim-mujoco.git`,
+whose simulation is then `sim-mujoco:mujoco`): adding one is `/pc:ops-deps-add`.
+MuJoCo is installed into the plugin's sandbox on the first run, which is slow.
+
+**The world** is `scene:`. Left out, it is `//builtin/scene:subject`: the object,
+a floor, and the engine's own Earth gravity, which is what "stands up on its
+own" means. A tilted floor, a tank of water, a shelf to reach are a scene of the
+package's own that takes the object as a parameter; writing one is described in
+PartCAD's documentation (Digital Thread > Simulation > Writing a simulation
+scene). Write one only for a behaviour that needs it.
+
+**Where it starts** is `offset:`, the object's origin in that world:
+`[[x, y, z], [axis x, axis y, axis z], angle]`, in mm and degrees. An object
+drawn about its own centre is lifted by half its height to stand on the floor;
+read the bounding box from `pc --no-ansi info <object> 2>&1`.
+
+**How long** is `params:` (`duration`, seconds of simulated time, 10 by
+default; `samples`, readings at evenly spaced instants; `gravity`, m/s²;
+`timestep`; `timeout`, wall-clock seconds).
+
+## 4. Declare it, without a validation, and run it
+
+Declare first with no `validation:`: such a simulation is run and reported, and
+its report is what the validation will be written against.
+
+```sh
+pc --no-ansi qual add <object> stands --simulation \
+  --path //pub/feature/simulate/mujoco:mujoco \
+  --desc "Stands upright with the block on it" \
+  --set feature=holds-block \
+  --set 'offset=[[0, 0, 10], [0, 0, 1], 0]' \
+  --set 'params={duration: 2.0, samples: 10}' 2>&1
+pc --no-ansi qual test --simulation -f stands <object> --json 2>/dev/null
+```
+
+`pc qual add` options: `--simulation` (or `--sim`), `--path PACKAGE:NAME`,
+`--set KEY=VALUE` (repeated; each value read as YAML: `scene`, `offset`,
+`params`, `feature`, `validation`), `--desc`, `--replace`, `-P` the package,
+`-a`/`-S` for an assembly or a scene. A name already declared is refused.
+`--path` is not looked up when the entry is written, so a wrong one shows only
+when it runs.
+
+The `--json` report has, per simulation, `passed`, `error`, `snapshots`
+(`before` and `after` PNGs), `video`, and `result`: `before` and `after` (each
+`time`, `bodies`, `joints`), `samples` (when `params` asked for some),
+`simulator`, `duration`, `gravity`, and `warnings` naming what the engine could
+not report. Each
+body, named after the link that places it (a part simulated on its own is one
+body, `subject`), has `pos` (mm, world frame), `quat` (`[w, x, y, z]`), `mass`,
+`com`, `acc`, `angvel`, `angacc` and `loads`. Look at
+the two snapshots too: a run whose numbers look right can still have started
+with the object inside the floor.
+
+## 5. Write the validation
+
+One Python expression over `before`, `after` and `result`, true when the
+behaviour happened. Only the builtins over numbers and collections (`abs`,
+`all`, `any`, `min`, `max`, `sum`, `len`, `zip`, `sorted`, `round`, `range`, `map`,
+`filter`...), no imports; `x ** 0.5` is a square root. Walk every body, so that
+it still holds when a link is renamed. From `examples/feature_simulate`, nothing
+moved 5 mm:
+
+```yaml
+validation: |
+  max(
+      sum((a - b) ** 2 for a, b in zip(after["bodies"][name]["pos"], before["bodies"][name]["pos"])) ** 0.5
+      for name in before["bodies"]
+  ) < 5.0
+```
+
+Nothing tipped more than about 25 degrees (the body's Z axis still points up):
+
+```
+all(1 - 2 * (after["bodies"][n]["quat"][1] ** 2 + after["bodies"][n]["quat"][2] ** 2) > 0.9 for n in before["bodies"])
+```
+
+Pick the threshold from the run in §4 and from what failure would look like: a
+block that tips over ends up 90 degrees off, so 0.9 is far from both. Then write
+it with `--replace`, which replaces the **whole** entry, so pass every key again:
+
+```sh
+pc --no-ansi qual add <object> stands --simulation --replace \
+  --path //pub/feature/simulate/mujoco:mujoco --desc "Stands upright with the block on it" \
+  --set feature=holds-block --set 'offset=[[0, 0, 10], [0, 0, 1], 0]' \
+  --set 'params={duration: 2.0, samples: 10}' \
+  --set 'validation=all(1 - 2 * (after["bodies"][n]["quat"][1] ** 2 + after["bodies"][n]["quat"][2] ** 2) > 0.9 for n in before["bodies"])' 2>&1
+```
+
+Then read the entry in `partcad.yaml`: `--set` parses the value as YAML, so an
+expression with `: ` in it, or one starting with `[` or `{`, can be written as
+something other than text. If it was, write that one key by hand as a `|`
+block, as above. There is no `pc qual remove`: removing a simulation is an edit
+of `partcad.yaml`, made only on the user's word.
+
+## 6. Run it and check it
+
+```sh
+mkdir -p ./sim-out
+pc --no-ansi qual test --simulation -f stands <object> \
+  --before ./sim-out/before.yaml --after ./sim-out/after.yaml --video ./sim-out/stands.webm 2>&1
+pc --no-ansi qual test -f sim <object> 2>&1          # the same runs, as the check 'pc qual test' makes
+```
+
+`--before`/`--after` save the two states (YAML, or JSON with `--json`), and
+`--video` the run as WebM. `--plugin //pub/feature/simulate/gazebo:gazebo` runs
+it in another engine for comparison. Results are cached;
+`pc --no-ansi --cache-bypass qual test ...` runs again. A run that could not be made (no engine, no container
+runtime) is not evidence either way: say so.
+
+Before calling it done, say how far the result is from the threshold, and why
+the opposite behaviour would fail it. A validation that passes whatever happens
+proves nothing.
+
+## 7. Show it in the IDE
+
+```sh
+pc --no-ansi ide view --qualification-simulation --scenario stands <object> 2>&1
+```
+
+The tab plays the run, with the before and after snapshots and the criteria.
+The feature's row on the Requirements tab now carries a banner for it.
+
+## 8. Report
+
+The declaration as written; the feature it stands for; what the run measured
+against the threshold; the verdict; the paths of the snapshots, the states and
+the video; and anything that makes the run weaker evidence (a default friction
+nobody chose, a scene simplified for the purpose).

@@ -151,6 +151,10 @@ Agent skills
   worth having, and it is the reason to generate from a description rather than
   to describe what was generated.
 
+``/pc:req-add``
+  Writes the requirements of an object that already exists, in terms of what it
+  is for rather than how it is modelled now, and only those you agree to.
+
 ``/pc:qual-test``
   Gives every requirement a verdict -- met, not met, or "cannot tell" -- and
   names the evidence for each. It is the only one of the skills that judges the

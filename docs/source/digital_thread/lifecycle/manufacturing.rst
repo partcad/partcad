@@ -128,7 +128,21 @@ Agent skills
 ``/pc:des-export`` and ``/pc:des-convert``
   Write the file a supplier or a machine is given, in the format it asks for.
 
-Choosing what to build and what to buy is deliberately not something a skill
-does: it is a decision about who has which machines, it is kept on the machine of
-whoever made it rather than in the package, and it is the one input to this phase
-that is nobody else's to guess.
+``/pc:mfg-add``
+  Declares how a part is made -- the method, what it is made from, the
+  machine's settings -- produces the route, and looks at the result in section.
+
+``/pc:mfg-bvb``
+  Works out, line by line, what can be bought and what can be made, and records
+  the choices you agree to. Choosing what to build and what to buy is a decision
+  about who has which machines, kept on the machine of whoever made it rather
+  than in the package, and it is the one input to this phase that is nobody
+  else's to guess: the skill recommends, and you decide.
+
+``/pc:mfg-buy`` and ``/pc:mfg-buy-order``
+  List what has to be procured and get it quoted; then lay out exactly what to
+  order from each supplier, for you to place on your word.
+
+``/pc:mfg-assy-instructions``
+  Writes the assembly instructions and checks them against the bill of
+  materials and the Build vs Buy choices.

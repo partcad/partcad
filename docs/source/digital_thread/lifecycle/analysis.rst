@@ -345,7 +345,11 @@ Agent skills
   Runs every analysis scenario as part of giving each requirement a verdict, and
   reports a scenario that names a ``feature:`` as evidence for that feature.
 
-There is no skill that writes an ``fea:`` section from a description. The
-conditions are an engineering judgement about how the part is really held and
-loaded, and a plausible-looking guess at them produces a plausible-looking
-number that is wrong.
+``/pc:cae-add``
+  Writes a scenario of any of the four analyses from the conditions *you* state
+  -- where the part is held, what loads it and where, and the limits -- runs it,
+  and reads the result against them. It never guesses a condition: how the part
+  is really held and loaded is an engineering judgement, and a plausible-looking
+  guess at it produces a plausible-looking number that is wrong. So it asks for
+  each condition it is not given, and for loads that a simulation measured it
+  hands over to ``/pc:cae-fea-from-sim``.

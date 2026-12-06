@@ -1961,9 +1961,13 @@ Agent skills
   simulation is the only kind of evidence that can settle a claim about
   behaviour.
 
-No skill writes a ``qual: sim:`` section from a description. What a thing is
-supposed to do, and the condition that decides whether it did, are claims
-somebody has to mean.
+``/pc:qual-sim-add``
+  Turns a behaviour you state ("it does not tip over on a 15 degree slope") into
+  a ``qual: sim:`` entry tied to the requirement it demonstrates, runs it, and
+  writes the ``validation:`` from what the engine reports, with a threshold well
+  clear of both outcomes. What a thing is supposed to do, and the condition that
+  decides whether it did, are claims somebody has to mean: the skill writes the
+  one you state and shows you the condition before it is kept.
 
 .. _sim-limitations:
 

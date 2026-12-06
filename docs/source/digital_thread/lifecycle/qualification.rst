@@ -269,6 +269,10 @@ Agent skills
   Turns the forces a simulation measured into an FEA scenario on one part, which
   is then checked like any other (see :doc:`/digital_thread/lifecycle/analysis`).
 
+``/pc:qual-sim-add``
+  Turns a behaviour you state into a simulation check with a validation, and
+  runs it.
+
 ``/pc:des-render``
   Produces the views that are the evidence for a feature nothing can measure.
 

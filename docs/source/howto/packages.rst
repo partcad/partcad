@@ -31,7 +31,7 @@ On the command line
   A ``git`` dependency is pinned to the commit its branch is at when it is added, and stays there -- loading a
   package never moves it -- until ``pc ops deps update`` does. See :ref:`pinning-dependencies` for why, and
   :doc:`/config_package` for every kind of dependency. To see what the package sees without one, comment it out
-  (prepend ``#``) and run ``pc list`` again.
+  (prepend ``#``) and run ``pc list packages`` again.
 
 With an agent
   ``/pc:ops-deps-add`` adds the dependency, pins it, fetches it, and checks that the objects you meant to use
@@ -54,7 +54,8 @@ In the IDE
 On the command line
   .. code-block:: shell
 
-    pc list                                   # every package, recursively
+    pc list all                               # everything this package declares
+    pc list packages                          # the packages it can use
     pc list parts //pub/std/metric/cqwarehouse
     pc search parts -k "hex bolt" -n 10       # by keyword, ranked
     pc search parts -i //<package>:<interface>  # by an interface it connects by

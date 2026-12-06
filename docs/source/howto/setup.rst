@@ -85,7 +85,8 @@ On the command line
   .. code-block:: shell
 
     pc ops deps update --all
-    pc list                      # what the package and everything it depends on declares
+    pc list packages             # the packages it can now use
+    pc list all                  # everything it declares
 
 With an agent
   ``/pc:sys-init`` runs ``pc init`` in the current directory, and falls back to ``/pc:sys-setup`` when there is

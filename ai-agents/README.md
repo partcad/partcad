@@ -246,6 +246,17 @@ The plugin folder is named `claude`, but the command namespace comes from
   Not named `install`: `pc install` is PartCAD's `npm install`, which fetches a
   package's imports and needs PartCAD to already be here. This skill is what
   puts it here.
+- **`/pc:sys-healthcheck`** — when PartCAD is slow, stuck or failing on this
+  machine rather than in the package: runs `pc healthcheck`, reads what failed,
+  repairs what `--fix` can, checks that the daemon serving the workspace runs the
+  PartCAD installed (`pc version`, `pc daemon status`) and restarts it when it
+  does not, and says what `pc daemon reset`, `pc system reset` and
+  `pc system prune` would delete before it runs any of them, or `pc upgrade`.
+- **`/pc:ops-deps-add <source>`** — adds a dependency to the package: a folder
+  beside it, a git repository or a tarball, with `pc ops deps add`, pinned to a
+  commit and tracking a branch. It fetches it, checks that it loads and that the
+  objects the user wants from it resolve, and later moves the pin, lists or
+  removes it (`pc ops deps update`, `list`, `remove`).
 - **`/pc:des-gen <description>`** — decides whether the request is a part, an
   assembly, a scene, or a 2D sketch and follows the matching flow below.
 - **`/pc:des-part-gen <description>`** — generates a single part: the agent picks a
@@ -414,6 +425,73 @@ The plugin folder is named `claude`, but the command namespace comes from
   one. Searches the local package by default; a `...` suffix on the package
   (`-P //...`) widens to every imported package (the public registry and
   dependencies).
+- **`/pc:des-import <file>`** — brings an existing CAD file in as an object:
+  declares a file already in the package where it lies (`pc add part`,
+  `assembly`, `sketch`, `scene`), or copies one in from elsewhere
+  (`pc import part`, `assembly`, `scene`), splitting a STEP, glTF or URDF
+  assembly into parts and an ASSY file or keeping it whole with `--compound`,
+  and then checks that it builds and looks like the file it came from.
+- **`/pc:des-params-add <object>`** — exposes an object's dimensions and options
+  as `parameters:`, each with its type, default, description and the `min`/`max`
+  or `enum` it is valid within, wires them to the script, OpenSCAD model or ASSY
+  file that uses them, and builds the object at its defaults and at its
+  extremes.
+- **`/pc:des-cmf <object>`** — gives an object its colour, material and finish:
+  finds a declaration to reuse with `pc list materials`, `colors` and
+  `finishes` (the index's catalogue included) or declares one, assigns it to a
+  part, an item of an assembly or scene, or a variant, and checks what PartCAD
+  now weighs (`pc info`) and draws.
+- **`/pc:req-add <object>`** — writes down what an existing object is required to
+  be: its features in words, and the ports, interfaces, physical properties and
+  matches PartCAD measures, in terms of what the object is for rather than how
+  it happens to be modelled (`pc req add`, `pc req list --verify`,
+  `pc req test`).
+- **`/pc:cae-add <part>`** — adds an engineering-analysis scenario to a part
+  (static stress, natural frequencies, heat or flow) from the conditions the user
+  states — what holds it, what loads it, the material and the limit — as a named
+  entry beside any already there, runs it with `pc cae`, reads the result
+  against the limit, and opens it on the Digital Thread's Analysis tab.
+- **`/pc:qual-sim-add <object>`** — turns an expected behaviour ("it does not tip
+  over", "the arm reaches the shelf") into a simulation check: a `qual: sim:`
+  entry added with `pc qual add --simulation`, tied to the requirement it
+  demonstrates, whose `validation:` is written from what a first run reports,
+  then run with `pc qual test` until it says what it is meant to.
+- **`/pc:mfg-add <part>`** — declares how a part or sketch is made: its
+  `manufacturing:` method, what it is made from and the machine with its
+  settings (a printer's layers, walls and infill; a router's cutter and feeds;
+  a laser, a drill, a saw, a mold), chosen for what the part has to do. It
+  produces the route with `pc cam`, looks at what the machine makes in section,
+  and compares its weight with the design's.
+- **`/pc:mfg-bvb <object>`** — helps decide, line by line, what of an object the
+  user will build and what they will buy, from what each line can be (a vendor,
+  a `manufacturing:` section, both or neither), who supplies it and at what
+  price; it records the user's choices where the IDE's Build vs Buy tab and
+  `pc instructions` read them, and only once the user has said yes to them.
+- **`/pc:mfg-buy <object>`** — works out what has to be procured and what it
+  costs: the bill of materials (`pc bom`), who can supply each line
+  (`pc supply find`), the quotes (`pc supply quote`, `--cheapest`), and signing
+  in to a store that needs the user's own account (`pc login`). It never orders.
+- **`/pc:mfg-buy-order <object>`** — turns a quote into an order: quotes again,
+  leaves out what the user chose to build, lays out exactly what would be bought
+  from each supplier and at what price, and with the user's explicit yes hands
+  them that list to place. PartCAD cannot place an order yet (`pc supply order`
+  orders nothing), so it never fills in a checkout or a payment, and it keeps no
+  inventory.
+- **`/pc:mfg-assy-instructions <assembly>`** — writes the assembly instruction
+  book with `pc instructions`, reads it page by page and looks at every step's
+  picture, checks it against the bill of materials, the Build vs Buy choices and
+  the ASSY file, and fixes what reads wrong where it comes from.
+- **`/pc:ops-comments <object>`** — works through the review comments on an
+  object or a package (`pc comment list --json`): what each thread is about, a
+  face, an edge, a selection or a link of an assembly, and its attachments. It
+  makes the change each clear request asks for, checks it, and answers the
+  thread with what was changed (`pc comment add --reply`), saying an agent made
+  it.
+- **`/pc:ops-impact <object>`** — finds what a change reaches: before it, what
+  uses the object (`pc ops used-by`); after it, what changed and what everything
+  that uses it now risks (`pc ops impact`, measured with `--measure` and tested
+  with `--test`). It re-tests what the change reached, says which of it the
+  change breaks, and makes a revision (`pc ops rev new`) only when asked.
 
 ## Gemini CLI
 

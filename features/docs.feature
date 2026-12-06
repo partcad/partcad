@@ -22,7 +22,7 @@ Feature: `pc render` command
       """
     # The how-to's 'pc ops deps update' is left to 'update.feature': here it would load
     # the whole public index, every plugin of it included, before the first part.
-    And I run "pc --no-ansi list"
+    And I run "pc --no-ansi list packages"
     Then the command should exit with a status code of "0"
     When a file named "test.scad" is written with content:
       """

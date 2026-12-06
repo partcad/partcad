@@ -1,0 +1,185 @@
+---
+name: req-add
+description: Write down what an existing PartCAD part, assembly, scene or sketch is required to be - its features in words, and the ports, interfaces, physical properties, matches and "is it specified" checks PartCAD measures - in terms of what the object is for rather than how it happens to be modelled now, using `pc req add`, `pc req list --verify`, `pc req remove` and `pc req test`. Use for /pc:req-add or when the user asks to add, write, capture, change or remove requirements of an object that already exists ("it has to weigh under 50 g", "the mounting face must point down", "require it to hold 2 kg"). For a new part, /pc:des-part-gen writes the requirements first; to judge whether the requirements are met, use /pc:qual-test.
+---
+
+# pc:req-add
+Write requirements for an object that already exists, or add to the ones it has.
+`$ARGUMENTS` names the object and, usually, what it has to do.
+
+Requirements written after the design tend to describe the design, and then
+everything meets them. So the rule of this skill is that a requirement says what
+the object is **for**, in the words of whoever needs it, and never what the
+model currently measures. "Takes a 1 kg load at the free end" is a requirement;
+"is 6 mm thick" is a fact about today's model, and writing it down only makes
+the next good change fail a test.
+
+## 1. Work out the case
+
+1. **Which object?** `pc --no-ansi info <object> 2>&1` resolves it whatever kind
+   it is. It is the package's to change only if it is declared in this package's
+   own `partcad.yaml`:
+   - an **alias** (`type: alias`) is refused ("it is an alias of ...; change them
+     there"): its requirements are its source's. Offer to write them on the
+     source instead, if that is in this package.
+   - an object in a `partcad.yaml` that is a Jinja2 template is refused too: edit
+     the template by hand, or leave it.
+2. **What is there already?** `pc --no-ansi req list <object> 2>&1` prints the
+   section as PartCAD reads it. Everything already there stays unless the user
+   asks for a change (§5).
+3. **What is it for?** Read its `desc:`, the comments on it
+   (`pc --no-ansi comment list <object> 2>&1`), and what uses it
+   (`pc --no-ansi ops used-by --load <object> 2>&1`). Then ask the user anything
+   those do not say. Do not make up a purpose from the geometry.
+
+## 2. Make sure PartCAD is available
+
+Resolve a command as `/pc:sys-init` does (`pc`, then `partcad`, then
+`python -m partcad_cli.click.command`). If none is found, stop and run
+`/pc:sys-setup executable` first. Pass `--no-ansi` on every run and read both
+streams (`2>&1`): logs go to stderr.
+
+Ask once whether an IDE is watching: `TERM_PROGRAM` is `vscode`, or
+`pc --no-ansi ide state > /dev/null` answers rather than saying that no PartCAD
+IDE is running.
+
+## 3. Agree on the requirements before writing any
+
+Make a list, one line per requirement, and show it to the user. For each, say
+which kind it is and where it came from (what they said, a comment, an assembly
+that mates with a port). Anything you inferred rather than were told is marked
+as a proposal, and is written only once the user agrees: a requirement is a
+statement about what someone needs, and only they can make it.
+
+| Kind | What it says | Checked by |
+| --- | --- | --- |
+| `feature` | a name and a sentence: "holds a 2 kg shelf at its free end" | a person or `/pc:qual-test` |
+| `port` | a port that has to be there, and where and which way it faces | `pc req test` |
+| `interface` | an interface it has to implement, and where | `pc req test` |
+| `physics` | a physical property with a value: mass, centre of mass, inertia... | `pc req test` |
+| `match` | volume, displacement or mass within a percentage of another object's | `pc req test` |
+| `has` | that it is specified: colour, material, finish, weight; or depends on nothing outside its package (`dependencies`) or outside `//pub` (`private_dependencies`) | `pc req test` |
+
+Keep to what was asked for. A stock size or a tool belongs to manufacturing, not
+here. A number goes in only when somebody needs that number: "under 50 g" because
+a drone carries it, not because the model weighs 47 g today.
+
+## 4. Write them
+
+One requirement per command. Each refuses one that is already there (§5).
+Values are typed as they would be on the command line: `5` is the number, `>5`
+or `!0` a comparison. Comparisons joined with commas all have to hold
+(`'>0,<=1'`); constants joined with commas are alternatives (`1,2,4`). Quote
+them for the shell (a bare `>` is a redirection), not for YAML.
+
+```sh
+pc --no-ansi req add feature <object> holds-shelf "Holds a 2 kg shelf at its free end without visible bending" 2>&1
+pc --no-ansi req add port <object> top --direction 0 0 1 2>&1                  # faces up, anywhere
+pc --no-ansi req add port <object> top --position null null '>=20' --angle 0 --boundary <sketch> 2>&1
+pc --no-ansi req add interface <object> m3-thru 2>&1                            # implemented, anywhere
+pc --no-ansi req add interface <object> foot --direction 0 0 -1 --instance left --instance right 2>&1
+pc --no-ansi req add physics <object> mass --value '<0.05' 2>&1                 # kg
+pc --no-ansi req add physics <object> centerOfMass --vector null null '<10' 2>&1  # mm
+pc --no-ansi req add physics <object> inertia.ixx --value '>0' 2>&1             # kg*m^2
+pc --no-ansi req add match <object> <other> --mass 5 --volume 10% 2>&1
+pc --no-ansi req add has <object> material 2>&1
+pc --no-ansi req add has <object> private_dependencies --not 2>&1
+```
+
+- `--direction X Y Z` is the way the port's or the instance's **Z axis points**
+  (`0 0 -1` faces down). It is *not* the axis in an `implements:` location,
+  which is what the location is rotated about: `[[0,0,0],[0,0,-1],0]` faces up.
+  Read where a port really faces from `pc --no-ansi info <object>` before
+  requiring one.
+- Every coordinate is a number, a comparison, or `null` for "no requirement";
+  leave out whatever does not matter. Positions are millimetres in the object's
+  own frame.
+- `--instance ''` is the unnamed instance of an interface, and `--instance`
+  repeats for several. The interface name is looked up first, so a typo is
+  refused rather than written.
+- `physics` fields: `mass` (kg), `density` (kg/m³), `centerOfMass` (mm, a
+  vector), `inertia` (kg·m², one member as `inertia.ixx` ... `inertia.izz`),
+  `inertiaOrientation`, and the contact and friction fields a simulation reads
+  (`friction`, `restitution`, `contactStiffness`...). A mass PartCAD cannot work
+  out (no material, no density) fails as "not known" rather than passing.
+- `match` adds each amount beside the ones already required against that object.
+- `has` names `color`, `material`, `finish`, `weight` (or `mass`),
+  `dependencies` or `private_dependencies`; `--not` requires the opposite.
+  Of an assembly, each applies to every part in it.
+
+A whole requirement can come from standard input instead of the options, as the
+YAML its place in `requirements:` holds, written as by hand (so `'>0'` is
+quoted), or as JSON with `--json`. `--stdin` and the value options are refused
+together:
+
+```sh
+printf '%s\n' "ixx: '>0'" "iyy: '>0'" | pc --no-ansi req add physics <object> inertia --stdin 2>&1
+echo '[null, [0, 0, 1], null]' | pc --no-ansi req add port <object> top --stdin --json 2>&1
+```
+
+Every command takes `-P <package>`, and `-a`, `-S`, `-s` to say the object is an
+assembly, a scene or a sketch without looking it up.
+
+## 5. Changing and removing
+
+A requirement that is already there is refused. `--replace` overwrites it, and
+is used only when the user asked for that change: show the old value beside the
+new one first, because somebody else may have written the old one for a reason.
+
+Remove one only on the user's word, the same way, naming the kind:
+
+```sh
+pc --no-ansi req remove physics <object> mass 2>&1          # or inertia.ixx
+pc --no-ansi req remove interface <object> foot --instance left 2>&1
+pc --no-ansi req remove match <object> <other> --mass 2>&1  # no amount option: all of them
+pc --no-ansi req remove feature <object> holds-shelf 2>&1
+```
+
+(`pc req rm` is the same command.) Removing a **feature** that a simulation or an
+analysis scenario names (its `feature:`) is refused; `--with-references` also
+takes it out of each of those. Say which ones before passing it: the simulation
+then stops being evidence for anything.
+
+## 6. Check them
+
+```sh
+pc --no-ansi req list --verify <object> 2>&1          # the section, and a verdict per measured requirement
+pc --no-ansi req test <object> 2>&1                   # 'pc qual test --basic --filter requirements'; exit 1 on a failure
+```
+
+`--verify` adds `checks:`, each with `section`, `name`, `requirement`, `passed`
+and `detail` (what was found instead). `pc req test` logs each one not met as
+`Qualification failed: ...: requirements: <section>: <name>: <required>: <found>`.
+`--kind <kind>` narrows the list; `--json` prints it as JSON.
+
+A requirement that fails is a **finding**, not a mistake in the requirement:
+report it, and do not loosen the requirement or change the model to make it
+pass unless the user asks. A failure because something is "not known" (no
+material) is reported as that.
+
+Features are not measured. Link the evidence for one with `feature:`: a
+simulation that demonstrates it is `/pc:qual-sim-add`, an analysis scenario
+that does is `/pc:cae-add`. Whether a feature is met is judged by
+`/pc:qual-test`.
+
+## 7. Show it in the IDE
+
+Where an IDE is watching (§2), bring the object up:
+
+```sh
+pc --no-ansi ide view <object> 2>&1
+```
+
+`pc ide view` has no flag for the **Requirements** tab, and the daemon refuses
+that tab by name, so ask the user to click Requirements, the first tab of the
+Digital Thread. It lists each measured requirement with a green or a red mark,
+then the features, each with a banner per simulation or scenario that names it.
+`pc --no-ansi ide state 2>&1` says which tab is open and where its screenshot is,
+if you need to see it.
+
+## 8. Report
+
+List what was written, by kind, with the words the user agreed to, and what
+`pc req list --verify` said of each measured one. Name every failure with what
+was found instead, every feature with no evidence yet (and the skill that would
+add it), and anything proposed that the user did not accept.
