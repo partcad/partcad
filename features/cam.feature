@@ -64,7 +64,9 @@ Feature: `pc cam` command
       sketches:
         logo:
           type: basic
-          rectangle: [30, 20]
+          rectangle:
+            side-x: 30
+            side-y: 20
       """
     And a file named "panel.py" with content:
       """
