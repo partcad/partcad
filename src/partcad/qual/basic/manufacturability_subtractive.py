@@ -115,14 +115,17 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
         if missing:
             return self.failed(
                 shape,
-                "The subtractive declaration states no %s" % " and no ".join("'%s'" % field for field in missing),
+                "The %s declaration states no %s"
+                % (manufacturing_data.method_name, " and no ".join("'%s'" % field for field in missing)),
             )
 
         if manufacturing_data.machine_error:
             # Reported here rather than raised while the package loads: a part
             # whose machine subsection is wrong is still a part, and everything
             # that is not about making it goes on working.
-            return self.failed(shape, "The subtractive declaration says %s", manufacturing_data.machine_error)
+            return self.failed(
+                shape, "The %s declaration says %s", manufacturing_data.method_name, manufacturing_data.machine_error
+            )
 
         # The manufacturability analysis runs in a sandbox (see
         # manufacturability_analysis), so this module needs no CAD library.

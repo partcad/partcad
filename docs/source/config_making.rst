@@ -20,6 +20,12 @@ The ``manufacturing.method`` field says how a part is made:
 +------------------+-----------------------------------------------------------+
 | ``sheet_metal``  | A flat piece bent to shape -- see :ref:`sheet-metal`      |
 +------------------+-----------------------------------------------------------+
+| ``engraving``    | Lines cut into stock to a depth: ``subtractive`` on a     |
+|                  | router, said in the words of the process -- see           |
+|                  | :ref:`engraving`                                          |
++------------------+-----------------------------------------------------------+
+| ``etching``      | An engraving 0.001 in deep -- see :ref:`engraving`        |
++------------------+-----------------------------------------------------------+
 | ``pcbBasic``     | A printed circuit board (**not implemented yet**)         |
 +------------------+-----------------------------------------------------------+
 
@@ -571,6 +577,75 @@ that the part does not is a notch, a hole or a cut in the wrong place; and a cut
 that takes nothing off the stock is one that misses it -- usually a length
 longer than the board, or an axis pointing the wrong way. Each of the three is a
 failure that says which plane it was about.
+
+.. _engraving:
+
+Engraving and etching
+^^^^^^^^^^^^^^^^^^^^^
+
+``engraving`` and ``etching`` are ``subtractive``, said in the words of the
+process. A nameplate is engraved and a serial number is etched, and a part may
+say so rather than spelling out the machine and the operation that do it:
+
+.. code-block:: yaml
+
+  parts:
+    nameplate:
+      manufacturing:
+        method: engraving
+        source: blank             # the stock the lines are engraved into
+        instructions: logo        # a sketch: the lines
+        depth: 0.4 mm             # how deep
+        cnc: {diameter: 0.5 mm}   # the cutter, which is the width of a line
+
+    serial:
+      manufacturing:
+        method: etching           # 0.001 in deep
+        source: blank
+        instructions: serial-number
+        diameter: 0.2 mm
+
+Neither is a method of its own. Each is read as exactly the ``subtractive``
+section it stands for, and everything that reads a subtractive part --
+``pc qual test``, ``pc cam``, ``pc cam --materialize``, the bill of materials,
+the CAM tab -- reads it as that section:
+
++----------------+---------------------------------------------------------------+
+| Written        | Read as                                                       |
++================+===============================================================+
+| ``engraving``  | ``method: subtractive``, with ``cnc: {operation: engrave}``   |
++----------------+---------------------------------------------------------------+
+| ``etching``    | ``method: subtractive``, with                                 |
+|                | ``cnc: {operation: engrave, depth: 0.001 in}``                |
++----------------+---------------------------------------------------------------+
+
+So the router is named by the word: it is routed, checked and described like a
+``cnc:`` the part wrote, and what the part does write under ``cnc:`` -- its
+cutter, its feed -- goes beside what the word says. ``operation: engrave``
+follows the drawing's lines themselves, offset by nothing (see :ref:`cam`), so
+the cutter's ``diameter:`` is the width of each line rather than an offset. Like
+any cut part that names its stock and its ``instructions:``, such a part needs
+no ``type:`` of its own: it is the stock with its lines engraved into it (see
+:ref:`manufactured-parts`). The instruction book says it in the part's own
+words: "Engraved into ``blank``, along the lines drawn in ``logo``."
+
+What the word says, the part cannot say otherwise. A section that does is
+refused -- by ``pc qual test``, ``pc cam`` and ``pc lint`` alike -- rather than
+read one way or the other:
+
+- **An engraving says how deep it goes**, with ``depth:`` under
+  ``manufacturing:`` or under ``cnc:``. Without one it would be cut through its
+  stock, which is a cut and not an engraving.
+- **An etching does not**: its depth is what the word means. One of another
+  depth is an ``engraving``.
+- **A router, and nothing else.** A laser cuts through in one pass and never
+  moves in Z, so it has no depth to engrave to, and a drill and a saw follow no
+  line. ``laser:``, ``drill:`` and ``cut:`` are refused, and so are the keys
+  only they read: ``kerf:``, ``power:`` and ``peck:``.
+- **Along the line.** An ``operation:`` other than ``engrave`` is a pocket or a
+  profile, not an engraving.
+
+A part cut any other way says ``method: subtractive`` and names its machine.
 
 .. _forming:
 

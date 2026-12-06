@@ -213,12 +213,13 @@ the part's `tolerance`.
     ),
     "manufacturability-subtractive": Entry(
         "Subtractive: cut from its stock",
-        "a part with `manufacturing: method: subtractive`",
+        "a part with `manufacturing: method: subtractive`, or `engraving` or `etching`, which are subtractive",
         """
 Whether a part to be cut out of stock can be: the stock is named, the machine
 sections can be read, the part is a closed solid, and it lies inside its stock
 with material to take away. Cutting removes material and never adds it, so a
-part that sticks out of its stock cannot be cut from it.
+part that sticks out of its stock cannot be cut from it. An engraved or etched
+part is cut from its stock like any other, and is checked the same way.
 
 ### When it does not apply
 
@@ -231,6 +232,10 @@ Anything but a part, and a part made by any other method.
 - `The subtractive declaration says ...`: a `cnc:`, `laser:`, `drill:` or `cut:`
   section has a key it does not take, or a value it cannot read; the sentence
   names it.
+- `The engraving declaration says ...`, `The etching declaration says ...`: the
+  part says something its method is not -- an engraving with no `depth:`, an
+  etching with one, a machine other than `cnc:`, an `operation:` other than
+  `engrave`. Correct it as the sentence says, or say `method: subtractive`.
 - `It does not fit the stock '...': ... mm3 of it is outside`: make the stock
   larger, or place it so that it encloses the part.
 - `The stock '...' is the same solid as the part, so nothing is cut from it`:

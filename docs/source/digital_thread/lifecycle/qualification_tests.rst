@@ -179,9 +179,9 @@ Settings
 ``manufacturability-subtractive``: Subtractive: cut from its stock
 ------------------------------------------------------------------
 
-**Applies to** a part with ``manufacturing: method: subtractive``. ``pc qual test -f manufacturability-subtractive <object>`` runs it alone.
+**Applies to** a part with ``manufacturing: method: subtractive``, or ``engraving`` or ``etching``, which are subtractive. ``pc qual test -f manufacturability-subtractive <object>`` runs it alone.
 
-Whether a part to be cut out of stock can be: the stock is named, the machine sections can be read, the part is a closed solid, and it lies inside its stock with material to take away. Cutting removes material and never adds it, so a part that sticks out of its stock cannot be cut from it.
+Whether a part to be cut out of stock can be: the stock is named, the machine sections can be read, the part is a closed solid, and it lies inside its stock with material to take away. Cutting removes material and never adds it, so a part that sticks out of its stock cannot be cut from it. An engraved or etched part is cut from its stock like any other, and is checked the same way.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -193,6 +193,7 @@ When it fails
 
 * ``The subtractive declaration states no 'source'``: name the stock the part is cut from under ``manufacturing: source:``.
 * ``The subtractive declaration says ...``: a ``cnc:``, ``laser:``, ``drill:`` or ``cut:`` section has a key it does not take, or a value it cannot read; the sentence names it.
+* ``The engraving declaration says ...``, ``The etching declaration says ...``: the part says something its method is not -- an engraving with no ``depth:``, an etching with one, a machine other than ``cnc:``, an ``operation:`` other than ``engrave``. Correct it as the sentence says, or say ``method: subtractive``.
 * ``It does not fit the stock '...': ... mm3 of it is outside``: make the stock larger, or place it so that it encloses the part.
 * ``The stock '...' is the same solid as the part, so nothing is cut from it``: ``source:`` names the part itself, or a copy of it; name the blank instead.
 * ``The shape is not solid``: close the model, as for ``manufacturability-additive``.

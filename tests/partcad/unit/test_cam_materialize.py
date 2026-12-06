@@ -270,6 +270,55 @@ def test_a_drawing_is_cut_through_the_stock_it_is_on(gcode, tmp_path):
     assert _volume(result["product"]) == pytest.approx(30 * 20 * 6, rel=0.002)
 
 
+class _Declared:
+    """A part as 'cam.declared_config' reads it: its 'manufacturing:' section and nothing else."""
+
+    def __init__(self, section):
+        self.section = section
+
+    def get_final_config(self):
+        return {"manufacturing": self.section}
+
+
+def _declared_job(section):
+    """The job a part's declaration hands '//builtin/cam', under what the shop says for every part."""
+    job = {"feed": 1000.0, "safe_z": 5.0, "depth_per_pass": 3.0}
+    job.update(pc.cam.declared_config(_Declared(section)))
+    return pc.cam.normalize_job(job)
+
+
+@pytest.mark.parametrize(
+    "section, depth",
+    [
+        ({"method": "engraving", "depth": "0.5 mm"}, 0.5),
+        # A thousandth of an inch.
+        ({"method": "etching"}, 0.0254),
+    ],
+)
+def test_an_engraving_is_a_groove_along_the_drawing_as_deep_as_it_says(gcode, tmp_path, section, depth):
+    """What 'engraving' and 'etching' are made by: a router following the lines, offset by nothing.
+
+    The drawing is followed on its stock from the stock's top down, so what is
+    taken away is the cutter's own sweep along the lines, as deep as the word
+    says -- and nothing is separated: the whole stock is the part.
+    """
+    section = dict(section, source="blank", instructions="logo", diameter=0.3)
+    job = _declared_job(section)
+    spelled = dict(section, method="subtractive", cnc={"operation": "engrave", "depth": "%s mm" % depth})
+    spelled.pop("depth", None)
+    assert job == _declared_job(spelled), "it is routed as the subtractive section it stands for"
+
+    result = _make(gcode, tmp_path, "cnc", b3d.Rectangle(30, 20), stock=STOCK.wrapped, **job)
+    stats = result["stats"]
+    assert stats["operation"] == "engrave"
+    assert stats["depth"] == pytest.approx(depth)
+    assert stats["passes"] == 1
+    radius = 0.15
+    # A 0.3 mm cutter swept around a 30 x 20 mm rectangle: rounded outside, square inside.
+    sweep = 2 * 100 * radius + (math.pi - 4) * radius**2
+    assert STOCK.volume - _volume(result["product"]) == pytest.approx(sweep * depth, rel=0.01)
+
+
 def test_a_cut_part_needs_its_stock(gcode, tmp_path):
     result = gcode.process(
         str(tmp_path / "cnc.nc"), {"wrapped": _plate().wrapped, "machine": "cnc", "materialize": True, **ROUTER}
