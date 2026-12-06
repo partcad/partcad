@@ -27,8 +27,13 @@ _TRUE = {"1", "true", "t", "yes", "y", "on"}
 
 
 def strip(text: str) -> str:
-    """``text`` without its ANSI escape sequences."""
-    return ESCAPE.sub("", text) if "\x1b" in text else text
+    """``text`` without its ANSI escape sequences, and without any ESC at all.
+
+    What 'ESCAPE' does not recognise as a sequence -- an ESC at the end of a
+    message cut short, an ESC before a newline -- loses its ESC all the same:
+    the promise is plain text, not well-formed sequences taken out.
+    """
+    return ESCAPE.sub("", text).replace("\x1b", "") if "\x1b" in text else text
 
 
 def no_color_requested(environ: Optional[Mapping[str, str]] = None) -> bool:

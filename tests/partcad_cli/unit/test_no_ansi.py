@@ -118,6 +118,7 @@ def test_strip() -> None:
     assert ansi.strip("\x1b(B\x1b[mtext") == "text"
     assert ansi.strip("\x1b7saved\x1b8\x1bMup") == "savedup"
     assert ansi.strip("a\x1bP1;2qABC\x1b\\b\x1bXsos\x1b\\c\x1b^pm\x1b\\d\x1b_apc\x07e") == "abcde"
+    assert [ansi.strip(text) for text in ("tail\x1b", "a\x1b\nb")] == ["tail", "a\nb"]
     assert ansi.strip("plain") == "plain"
 
 
