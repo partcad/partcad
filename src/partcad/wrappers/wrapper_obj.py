@@ -12,12 +12,15 @@ import sys
 import pyexpat  # noqa: F401
 
 sys.path.append(os.path.dirname(__file__))
+import mesh_brep
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
-# before is produced again.
-CACHE_VERSION = 2
+# before is produced again -- and with any change to what 'mesh_brep' builds,
+# whose output this is. 3: a solid per closed piece, a shell per open one, a
+# face per triangle, rather than a compound of loose faces.
+CACHE_VERSION = 3
 
 
 class ObjError(ValueError):
@@ -90,32 +93,6 @@ def parse(lines):
                     % (line_number, index + 1, len(vertices))
                 )
     return vertices, [face for _, face in faces]
-
-
-def _face(points):
-    """The OCCT face bounded by the closed polygon through 'points', or None where OCCT makes none.
-
-    That is the case for a polygon that is not planar, and for one whose
-    points are all the same point. The face is asked for a plane and nothing
-    else, and the answer is checked: OCCT reports a wire it cannot face as a
-    null face, and adding a null shape to a compound is a segmentation fault
-    rather than an error.
-    """
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
-    from OCP.gp import gp_Pnt
-
-    polygon = BRepBuilderAPI_MakePolygon()
-    for x, y, z in points:
-        polygon.Add(gp_Pnt(x, y, z))
-    # Not done when it has fewer than two distinct points: no edge, and so no wire to close.
-    if not polygon.IsDone():
-        return None
-    polygon.Close()
-    maker = BRepBuilderAPI_MakeFace(polygon.Wire(), True)
-    if not maker.IsDone():
-        return None
-    face = maker.Face()
-    return None if face.IsNull() else face
 
 
 def _projected(points):
@@ -202,63 +179,118 @@ def triangles(points):
     return result
 
 
-def build(vertices, faces):
-    """'(compound, skipped)': the faces of an OBJ mesh as OCCT faces, and how many OCCT could not make.
+def _corners(face, vertices):
+    """The corners of the polygon 'face', with a corner at the same place as the one before it left out.
 
-    A planar polygon is one face, as it is in the file. One that is not planar
-    (3ds Max and others write such quads) has no face OCCT can bound with it,
-    and becomes triangles ('triangles'), each of which is planar: the fan
-    from its first corner where it is convex, and triangles that stay inside it
-    where it is not. A polygon that cannot be cut so - it crosses itself - and
-    a triangle OCCT makes no face of - all three of its points the same - are
-    left out and counted.
+    Exporters write a triangle as a quad with a corner repeated; the polygon
+    is the triangle. Fewer than three corners left means it bounds nothing.
     """
+    kept = []
+    for index in face:
+        if not kept or vertices[kept[-1]] != vertices[index]:
+            kept.append(index)
+    while len(kept) > 1 and vertices[kept[0]] == vertices[kept[-1]]:
+        kept.pop()
+    return kept
+
+
+def mesh(vertices, faces):
+    """'(points, triangles, skipped)': the polygons of an OBJ file as a triangle mesh.
+
+    A triangle is itself. A polygon with more corners is cut into triangles
+    that stay inside it ('triangles'), planar or not, convex or not: the fan
+    from its first corner where it is convex. One that bounds nothing - fewer
+    than three corners at distinct places - or crosses itself, and so has no
+    such cover, is left out and counted in 'skipped'.
+    """
+    import numpy as np
+
+    found = []
+    skipped = 0
+    for face in faces:
+        corners = _corners(face, vertices)
+        if len(corners) < 3:
+            skipped += 1
+            continue
+        if len(corners) == 3:
+            found.append(corners)
+            continue
+        cut = triangles([vertices[index] for index in corners])
+        if cut is None:
+            skipped += 1
+            continue
+        found.extend([corners[a], corners[b], corners[c]] for a, b, c in cut)
+    points = np.asarray(vertices, dtype=np.float64).reshape(-1, 3)
+    return points, np.asarray(found, dtype=np.int64).reshape(-1, 3), skipped
+
+
+def build(vertices, faces):
+    """'(bodies, skipped, dropped)': an OBJ mesh as the bodies it is ('mesh_brep.bodies').
+
+    A solid per piece that closes - every edge shared by exactly two
+    triangles - and a shell per piece that does not, with a planar face per
+    triangle; so a closed OBJ mesh is a solid, as an STL or a glTF one is,
+    whatever polygons it was written with. 'skipped' counts the polygons left
+    out ('mesh'), and 'dropped' the triangles they were cut into that bound
+    nothing (all three corners on one line).
+    """
+    points, found, skipped = mesh(vertices, faces)
+    if not len(found):
+        return [], skipped, 0
+    bodies, dropped = mesh_brep.bodies(points, found)
+    return bodies, skipped, dropped
+
+
+def shape_of(bodies):
+    """The part 'bodies' make: the body itself where there is one, a compound of them otherwise."""
+    if len(bodies) == 1:
+        return bodies[0].shape
     from OCP.TopoDS import TopoDS_Builder, TopoDS_Compound
 
     compound = TopoDS_Compound()
     builder = TopoDS_Builder()
     builder.MakeCompound(compound)
-    skipped = 0
-    for face in faces:
-        points = [vertices[index] for index in face]
-        made = _face(points)
-        if made is not None:
-            builder.Add(compound, made)
-            continue
-        cut = triangles(points) if len(points) > 3 else None
-        if cut is None:
-            skipped += 1
-            continue
-        for corners in cut:
-            triangle = _face([points[i] for i in corners])
-            if triangle is None:
-                skipped += 1
-            else:
-                builder.Add(compound, triangle)
-    return compound, skipped
+    for body in bodies:
+        builder.Add(compound, body.shape)
+    return compound
 
 
 def process(path):
-    """The OBJ file at 'path' as a compound of OCCT faces, saying on standard error what was left out."""
+    """'(shape, warnings)': the OBJ file at 'path' as a part, and what of it the part does not hold."""
     # The geometry is numbers; a byte UTF-8 cannot decode, in a comment or a
     # group name, is no reason to refuse the file.
     with open(path, "r", encoding="utf-8", errors="replace") as file:
         vertices, faces = parse(file)
-    compound, skipped = build(vertices, faces)
+    bodies, skipped, dropped = build(vertices, faces)
+    if not bodies:
+        raise ObjError("%s has no face that bounds anything" % os.path.basename(path))
+    warnings = []
     if skipped:
-        sys.stderr.write("%d of the faces in %s could not be made into faces, and are left out\n" % (skipped, path))
-    return compound
+        warnings.append(
+            "%d polygon(s) bound nothing or cross themselves, and are left out" % skipped,
+        )
+    if dropped:
+        warnings.append(
+            "%d triangle(s) bound nothing - corners on one line - and are left out" % dropped,
+        )
+    open_pieces = sum(not body.closed for body in bodies)
+    if open_pieces:
+        warnings.append(
+            "%d piece(s) of the mesh are open - an edge with no face on its other side - and are read as"
+            " surfaces, not solids" % open_pieces
+        )
+    return shape_of(bodies), warnings
 
 
 if __name__ == "__main__":
     # Called for what it sets up as well: 'finished' reads the request it was handed.
     path, _request = wrapper_common.handle_input()
     try:
-        shape = process(path)
+        shape, warnings = process(path)
     except Exception as e:
         wrapper_common.handle_exception(e)
         model = {"success": False, "exception": str(e), "shape": None}
     else:
         # Validated and moved here, while it is live (see wrapper_common.finished).
-        model = {"success": True, "exception": None, "shape": wrapper_common.finished(shape)}
+        model = {"success": True, "exception": None, "shape": wrapper_common.finished(shape), "warnings": warnings}
     wrapper_common.handle_output(model)

@@ -10,6 +10,33 @@ from partcad.utils import resolve_resource_path
 FILE_BASED_SKETCHES = ["dxf", "svg"]
 SHALLOW_COPY_SKETCH_TYPES = ["alias", "enrich"]
 
+# What a sketch's declaration says of the sketch rather than of how its type
+# reads it: kept when the sketch is converted. The rest -- the file and where
+# it is fetched from, a DXF's layers and units, an SVG's reading options, the
+# shapes of a 'basic' sketch, what an alias points at -- is the old type's.
+DESCRIBING_KEYS = (
+    "desc",
+    "comments",
+    "url",
+    "qual",
+    "images",
+    "private",
+    "unless",
+    "tolerance",
+    "render",
+    "export",
+    "manufacturing",
+    "requirements",
+)
+
+
+def converted_declaration(own: dict, sketch_type: str, path: str, manufacturable: bool) -> dict:
+    """The declaration of a sketch converted into a 'sketch_type' file at 'path', from its 'own' declaration."""
+    declaration = {"type": sketch_type, "path": path}
+    declaration.update({key: own[key] for key in DESCRIBING_KEYS if key in own})
+    declaration["manufacturable"] = manufacturable
+    return declaration
+
 
 def parse_parameters_from_source(source_value: str) -> tuple[str, dict]:
     """Extract parameters from the source name string."""
@@ -98,6 +125,9 @@ def convert_sketch_action(
 
     sketch_config = sketch.config
     sketch_type = sketch_config.get("type")
+    own = dict(sketch_config)
+    # Whether it is a product stays what it is, its own declaration's or its package's.
+    manufacturable = bool(own.get("manufacturable", project.declared_default("sketch", "manufacturable")))
 
     if "source" not in sketch_config and not target_format:
         raise ValueError(f"Sketch '{sketch_name}' requires '-t' (target format) to be specified.")
@@ -120,77 +150,71 @@ def convert_sketch_action(
     if source_type in FILE_BASED_SKETCHES and not source_path.exists():
         raise FileNotFoundError(f"Source sketch file '{source_path}' does not exist.")
 
-    intermediate_type = source_type
-    output_ext = SKETCH_EXTENSION_MAPPING.get(target_format or intermediate_type, intermediate_type)
-    if output_dir:
-        output_path = Path(output_dir) / f"{sketch_name}.{output_ext}"
-    else:
-        output_path = Path(project.path) / f"{sketch_name}.{output_ext}"
-
-    converted_path = source_path
-    new_config = None
-
-    if sketch_type != source_type:
-        if output_path.exists() and source_path.samefile(output_path):
-            pc_logging.warning(f"Skipping conversion: source and target paths are identical ({source_path}).")
+    # A conversion that fails leaves the declaration as it was, not half rewritten.
+    with project.restored_on_failure():
+        intermediate_type = source_type
+        output_ext = SKETCH_EXTENSION_MAPPING.get(target_format or intermediate_type, intermediate_type)
+        if output_dir:
+            output_path = Path(output_dir) / f"{sketch_name}.{output_ext}"
         else:
-            pc_logging.info(f"Converting sketch '{sketch_name}': {sketch_type} -> {source_type} ({output_path})")
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source_path, output_path)
-        converted_path = output_path
+            output_path = Path(project.path) / f"{sketch_name}.{output_ext}"
 
-        try:
-            config_path = output_path.relative_to(project.path)
-        except ValueError:
-            if output_dir:
-                config_path = Path("/") / output_path.relative_to(output_dir)
+        converted_path = source_path
+        new_config = None
+
+        if sketch_type != source_type:
+            if output_path.exists() and source_path.samefile(output_path):
+                pc_logging.warning(f"Skipping conversion: source and target paths are identical ({source_path}).")
             else:
-                config_path = output_path.name
+                pc_logging.info(f"Converting sketch '{sketch_name}': {sketch_type} -> {source_type} ({output_path})")
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source_path, output_path)
+            converted_path = output_path
 
-        new_config = {
-            "type": source_type,
-            "path": str(config_path),
-            "manufacturable": True,
-        }
-        project.set_sketch_config(sketch_name, new_config)
-        pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")
+            try:
+                config_path = output_path.relative_to(project.path)
+            except ValueError:
+                if output_dir:
+                    config_path = Path("/") / output_path.relative_to(output_dir)
+                else:
+                    config_path = output_path.name
 
-    if target_format and target_format != source_type:
-        final_output_path = (
-            Path(output_dir or project.path)
-            / f"{sketch_name}.{SKETCH_EXTENSION_MAPPING.get(target_format, target_format)}"
-        )
-        pc_logging.info(
-            f"Converting sketch '{sketch_name}': '{source_type}' -> '{target_format}' ({final_output_path})"
-        )
-        with pc_logging.Process("Convert", sketch_name):
-            project.render(
-                sketches=[sketch_name],
-                interfaces=[],
-                parts=[],
-                assemblies=[],
-                format=target_format,
-                output_dir=str(final_output_path.parent),
+            new_config = converted_declaration(own, source_type, str(config_path), manufacturable)
+            project.set_sketch_config(sketch_name, new_config)
+            pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")
+
+        if target_format and target_format != source_type:
+            final_output_path = (
+                Path(output_dir or project.path)
+                / f"{sketch_name}.{SKETCH_EXTENSION_MAPPING.get(target_format, target_format)}"
             )
-        if not final_output_path.exists():
-            raise RuntimeError(f"Conversion failed: output file '{final_output_path}' was not created.")
+            pc_logging.info(
+                f"Converting sketch '{sketch_name}': '{source_type}' -> '{target_format}' ({final_output_path})"
+            )
+            with pc_logging.Process("Convert", sketch_name):
+                project.render(
+                    sketches=[sketch_name],
+                    interfaces=[],
+                    parts=[],
+                    assemblies=[],
+                    format=target_format,
+                    output_dir=str(final_output_path.parent),
+                )
+            if not final_output_path.exists():
+                raise RuntimeError(f"Conversion failed: output file '{final_output_path}' was not created.")
 
-        try:
-            config_path = final_output_path.relative_to(project.path)
-        except ValueError:
-            if output_dir:
-                config_path = Path("/") / final_output_path.relative_to(output_dir)
-            else:
-                config_path = final_output_path.name
+            try:
+                config_path = final_output_path.relative_to(project.path)
+            except ValueError:
+                if output_dir:
+                    config_path = Path("/") / final_output_path.relative_to(output_dir)
+                else:
+                    config_path = final_output_path.name
 
-        new_config = {
-            "type": target_format,
-            "path": str(config_path),
-            "manufacturable": True,
-        }
-        project.set_sketch_config(sketch_name, new_config)
-        pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")
+            new_config = converted_declaration(own, target_format, str(config_path), manufacturable)
+            project.set_sketch_config(sketch_name, new_config)
+            pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")
 
-        return final_output_path, new_config
+            return final_output_path, new_config
 
-    return converted_path, new_config
+        return converted_path, new_config

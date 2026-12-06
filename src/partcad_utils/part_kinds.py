@@ -46,4 +46,5 @@ FILE_PART_FACTORIES: Tuple[str, ...] = (
     "3mf",
     "obj",
     "gltf",
+    "threejs",
 )

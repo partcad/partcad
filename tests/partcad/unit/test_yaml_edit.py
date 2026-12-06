@@ -1,0 +1,245 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""Writing a declaration anew without losing how the rest of it was written ('partcad.yaml_edit').
+
+First the edit itself, on documents read the way PartCAD reads one to write it
+back; then 'Project.replace_object_declaration', which a conversion writes with,
+and the conversions themselves: a part, a sketch, an alias that points at a part
+of another kind of product.
+"""
+
+import io
+
+import pytest
+import ruamel.yaml
+
+import partcad as pc
+from partcad import yaml_edit
+
+DOCUMENT = """# The package.
+parts:
+  # Before cube.
+  cube:
+    # A box.
+    type: cadquery   # the script
+    # The size.
+    parameters:
+      width:   # how wide
+        type: int
+        default: 10
+      # Trailing in params.
+    # Before source.
+    source: x
+    desc: 'A box'   # what it is
+    # Before ball.
+
+  # Before ball 2.
+  ball:
+    type: cadquery
+"""
+
+
+def _yaml():
+    yaml = ruamel.yaml.YAML()
+    yaml.preserve_quotes = True
+    yaml.width = 4096
+    return yaml
+
+
+def _updated(new, document=DOCUMENT):
+    yaml = _yaml()
+    config = yaml.load(document)
+    yaml_edit.update(config["parts"]["cube"], new)
+    written = io.StringIO()
+    yaml.dump(config, written)
+    return written.getvalue()
+
+
+# --- The edit ----------------------------------------------------------------
+
+
+def test_what_says_the_same_stays_as_written():
+    new = {
+        "type": "cadquery",
+        "parameters": {"width": {"type": "int", "default": 10}},
+        "source": "x",
+        "desc": "A box",
+    }
+    assert _updated(new) == DOCUMENT
+
+
+def test_a_changed_value_keeps_the_comment_on_its_line_and_the_ones_before_it():
+    written = _updated({"type": "step", "parameters": {"width": {"type": "int", "default": 10}}, "source": "x"})
+    assert "    # A box.\n    type: step       # the script\n    # The size.\n" in written
+
+
+def test_a_new_key_goes_after_the_others_and_the_comments_before_the_next_declaration_stay_before_it():
+    written = _updated(
+        {
+            "type": "cadquery",
+            "parameters": {"width": {"type": "int", "default": 10}},
+            "source": "x",
+            "desc": "A box",
+            "path": "cube.step",
+        }
+    )
+    assert (
+        "    desc: 'A box'   # what it is\n    path: cube.step\n    # Before ball.\n\n  # Before ball 2.\n" in written
+    )
+
+
+def test_a_deleted_key_takes_its_own_comments_with_it_and_leaves_the_others():
+    written = _updated({"type": "step", "desc": "A box"})
+    # The comment before 'parameters', the one inside it, and the one before
+    # 'source' were theirs; the ones before 'ball' are ball's.
+    for gone in ("# The size.", "# how wide", "# Trailing in params.", "# Before source."):
+        assert gone not in written, gone
+    for kept in ("# The package.", "# Before cube.", "# A box.", "# the script", "# what it is", "# Before ball."):
+        assert kept in written, kept
+    assert written.endswith(
+        "    desc: 'A box'   # what it is\n    # Before ball.\n\n  # Before ball 2.\n  ball:\n    type: cadquery\n"
+    )
+
+
+def test_the_last_key_deleted_hands_on_what_follows_it():
+    written = _updated({"type": "cadquery", "parameters": {"width": {"type": "int", "default": 10}}})
+    assert "      # Trailing in params.\n    # Before ball.\n\n  # Before ball 2.\n  ball:" in written
+
+
+def test_a_nested_mapping_is_changed_key_by_key():
+    written = _updated(
+        {
+            "type": "cadquery",
+            "parameters": {"width": {"type": "int", "default": 40}},
+            "source": "x",
+            "desc": "A box",
+        }
+    )
+    assert "      width:   # how wide\n        type: int\n        default: 40\n      # Trailing in params.\n" in written
+
+
+def test_a_mapping_replaced_by_a_value_loses_what_was_inside_it_only():
+    written = _updated({"type": "cadquery", "parameters": {"width": 40}, "source": "x", "desc": "A box"})
+    assert "      width: 40 # how wide\n      # Trailing in params.\n    # Before source.\n    source: x\n" in written
+
+
+def test_a_boolean_is_not_the_number_it_compares_equal_to():
+    assert not yaml_edit.equal(True, 1)
+    assert not yaml_edit.equal({"a": [1, False]}, {"a": [1, 0]})
+    assert yaml_edit.equal({"a": [1, False]}, {"a": [1.0, False]})
+
+
+def test_a_short_form_declaration_is_replaced_and_a_new_one_added():
+    yaml = _yaml()
+    config = yaml.load("parts:\n  # Short.\n  a: //other:a\n  b:\n    type: step\n")
+    yaml_edit.replace_entry(config["parts"], "a", {"type": "step"})
+    yaml_edit.replace_entry(config["parts"], "c", {"type": "stl"})
+    written = io.StringIO()
+    yaml.dump(config, written)
+    assert written.getvalue() == "parts:\n  # Short.\n  a:\n    type: step\n  b:\n    type: step\n  c:\n    type: stl\n"
+
+
+# --- Through a package ---------------------------------------------------------
+
+
+def _package(tmp_path, text):
+    (tmp_path / "partcad.yaml").write_text(text)
+    return pc.Context(str(tmp_path)).get_project("//")
+
+
+def test_a_declaration_written_from_a_normalized_one_says_only_what_it_said(tmp_path):
+    text = "parts:\n  cube:\n    type: cadquery  # the script\n    parameters:\n      width: 10  # mm\n"
+    project = _package(tmp_path, text)
+    normalized = project.get_part_config("cube")
+    assert normalized["manufacturable"] is True and normalized["parameters"]["width"]["type"] == "int"
+
+    project.replace_object_declaration("part", "cube", {**normalized, "type": "step", "path": "cube.step"})
+
+    assert (tmp_path / "partcad.yaml").read_text() == (
+        "parts:\n  cube:\n    type: step      # the script\n    parameters:\n      width: 10  # mm\n"
+        "    path: cube.step\n"
+    )
+
+
+def test_what_the_package_does_not_default_to_is_written(tmp_path):
+    project = _package(tmp_path, "manufacturable: false\nparts:\n  cube:\n    type: cadquery\n")
+    project.replace_object_declaration("part", "cube", {"type": "step", "manufacturable": True})
+    assert "    manufacturable: true\n" in (tmp_path / "partcad.yaml").read_text()
+
+
+def test_what_the_declaration_stated_stays_stated(tmp_path):
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n    manufacturable: true\n")
+    project.replace_object_declaration("part", "cube", {"type": "step", "manufacturable": True})
+    assert (tmp_path / "partcad.yaml").read_text() == "parts:\n  cube:\n    type: step\n    manufacturable: true\n"
+
+
+def test_a_template_is_not_written_into(tmp_path):
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n    desc: '{{ 1 }}'\n")
+    with pytest.raises(ValueError, match="Jinja2 template"):
+        project.replace_object_declaration("part", "cube", {"type": "step"})
+
+
+def test_a_declaration_shared_through_an_anchor_is_not_written(tmp_path):
+    text = "parts:\n  cube: &shared\n    type: cadquery\n  copy: *shared\n"
+    project = _package(tmp_path, text)
+    with pytest.raises(ValueError, match="anchor"):
+        project.replace_object_declaration("part", "cube", {"type": "step"})
+    assert (tmp_path / "partcad.yaml").read_text() == text
+
+
+def test_a_failure_puts_the_file_back(tmp_path):
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    with pytest.raises(RuntimeError):
+        with project.restored_on_failure():
+            project.replace_object_declaration("part", "cube", {"type": "step"})
+            raise RuntimeError("the render failed")
+    assert (tmp_path / "partcad.yaml").read_text() == "parts:\n  cube:\n    type: cadquery\n"
+
+
+# --- Conversions keep whether the object is a product -----------------------------
+
+
+STL = """solid cube
+facet normal 0 0 -1
+outer loop
+vertex 0 0 0
+vertex 0 1 0
+vertex 1 0 0
+endloop
+endfacet
+endsolid cube
+"""
+
+
+def test_an_alias_converted_stays_as_manufacturable_as_it_was(tmp_path):
+    """It used to become what the part it points at is: 'manufacturable: true' from the base's package."""
+    from partcad.actions.part.convert import convert_part_action
+
+    (tmp_path / "cube.stl").write_text(STL)
+    text = (
+        "parts:\n"
+        "  cube:\n    type: stl\n"
+        "  # Not a product.\n"
+        "  copy:\n    type: alias  # for now\n    source: :cube\n    manufacturable: false\n"
+    )
+    project = _package(tmp_path, text)
+    convert_part_action(project, "copy")
+    written = (tmp_path / "partcad.yaml").read_text()
+    assert "  # Not a product.\n  copy:\n    type: stl    # for now\n    manufacturable: false\n" in written
+    assert "source" not in written
+
+
+def test_a_sketch_converted_keeps_what_it_says_of_itself(tmp_path):
+    """It used to be written as 'type', 'path' and 'manufacturable: true', whatever it was."""
+    from partcad.actions.sketch.convert import converted_declaration
+
+    own = {"type": "dxf", "units": "mm", "desc": "An outline", "manufacturable": False, "name": "outline"}
+    assert converted_declaration(own, "svg", "outline.svg", False) == {
+        "type": "svg",
+        "path": "outline.svg",
+        "desc": "An outline",
+        "manufacturable": False,
+    }

@@ -135,6 +135,7 @@ _EXTENSIONS = {
     "obj": (".obj",),
     "brep": (".brep",),
     "gltf": (".gltf", ".glb"),
+    "threejs": (".json",),
     "scad": (".scad",),
     "svg": (".svg",),
     "dxf": (".dxf",),

@@ -250,6 +250,10 @@ def convert_part_action(
 
     part_config = part.config
     part_type = part_config.get("type")
+    # Whether the part is a product is a fact about the part, not about the
+    # format it is read from: what it is now, its own declaration's or its
+    # package's, it stays -- an alias is not made what the part it points at is.
+    manufacturable = bool(part_config.get("manufacturable", project.declared_default("part", "manufacturable")))
 
     if "source" not in part_config and "package" not in part_config and not target_format:
         raise ValueError(f"Part '{part_name}' requires '-t' (target format) to be specified.")
@@ -262,58 +266,68 @@ def convert_part_action(
         pc_logging.info(f"[Dry Run] No changes made for '{part_name}'.")
         return
 
-    copied_dependencies = []
-    converted_path = source_path
-    if part_type != conversion_target:
-        converted_path = perform_conversion(
-            project, part_name, part_type, part_config, source_path, conversion_target, output_dir, copied_dependencies
-        )
+    # A conversion that fails leaves the declaration as it was, not half rewritten.
+    with project.restored_on_failure():
+        copied_dependencies = []
+        converted_path = source_path
+        if part_type != conversion_target:
+            converted_path = perform_conversion(
+                project,
+                part_name,
+                part_type,
+                part_config,
+                source_path,
+                conversion_target,
+                output_dir,
+                copied_dependencies,
+            )
 
-    try:
-        config_path = converted_path.relative_to(project.path)
-    except ValueError:
-        config_path = Path("/") / converted_path.relative_to(output_dir)
+        try:
+            config_path = converted_path.relative_to(project.path)
+        except ValueError:
+            config_path = Path("/") / converted_path.relative_to(output_dir)
 
-    updated_config = deep_merge(part_config, {"type": conversion_target, "path": str(config_path)})
-    updated_config = update_parameters_with_defaults(updated_config)
+        updated_config = deep_merge(part_config, {"type": conversion_target, "path": str(config_path)})
+        updated_config = update_parameters_with_defaults(updated_config)
 
-    updated_config.pop("package", None)
-    updated_config.pop("source", None)
-    updated_config.pop("with", None)
+        updated_config.pop("package", None)
+        updated_config.pop("source", None)
+        updated_config.pop("with", None)
+        updated_config["manufacturable"] = manufacturable
 
-    if copied_dependencies:
-        updated_config["dependencies"] = [str(dep) for dep in copied_dependencies]
+        if copied_dependencies:
+            updated_config["dependencies"] = [str(dep) for dep in copied_dependencies]
 
-    project.set_part_config(part_name, updated_config)
-    pc_logging.debug(f"Updated configuration for '{part_name}': {config_path}")
+        project.set_part_config(part_name, updated_config)
+        pc_logging.debug(f"Updated configuration for '{part_name}': {config_path}")
 
-    if target_format and target_format != conversion_target:
-        final_path = perform_conversion(
-            project,
-            part_name,
-            conversion_target,
-            updated_config,
-            converted_path,
-            target_format,
-            output_dir,
-        )
+        if target_format and target_format != conversion_target:
+            final_path = perform_conversion(
+                project,
+                part_name,
+                conversion_target,
+                updated_config,
+                converted_path,
+                target_format,
+                output_dir,
+            )
 
-        if final_path is None or not final_path.exists():
-            raise ValueError(f"Conversion failed: no output file generated for '{part_name}'.")
+            if final_path is None or not final_path.exists():
+                raise ValueError(f"Conversion failed: no output file generated for '{part_name}'.")
 
-        if output_dir:
-            try:
-                final_config_path = final_path.relative_to(Path(output_dir))
-            except ValueError:
-                final_config_path = final_path.name
-        else:
-            try:
-                final_config_path = final_path.relative_to(project.path)
-            except ValueError:
-                final_config_path = final_path.name
+            if output_dir:
+                try:
+                    final_config_path = final_path.relative_to(Path(output_dir))
+                except ValueError:
+                    final_config_path = final_path.name
+            else:
+                try:
+                    final_config_path = final_path.relative_to(project.path)
+                except ValueError:
+                    final_config_path = final_path.name
 
-        project.update_part_config(part_name, {"type": target_format, "path": str(final_config_path)})
-        pc_logging.debug(f"Final updated configuration for '{part_name}': {final_config_path}")
+            project.update_part_config(part_name, {"type": target_format, "path": str(final_config_path)})
+            pc_logging.debug(f"Final updated configuration for '{part_name}': {final_config_path}")
 
     pc_logging.info(f"Conversion of '{part_name}' is completed.")
     return converted_path, updated_config

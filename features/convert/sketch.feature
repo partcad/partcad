@@ -39,6 +39,9 @@ Feature: `pc convert sketch` command
     When I run "pc convert sketch nonexisting -t svg"
     Then the command should exit with a status code of "2"
 
+  # What a converted declaration says of whether the sketch is a product is
+  # what was true of it before: the package's say here, which is not written
+  # out as if the sketch had said it.
   Scenario: Resolve enrich sketch without specifying target format
     When I run "pc convert sketch enriched"
     Then the command should exit with a status code of "0"
@@ -54,7 +57,6 @@ Feature: `pc convert sketch` command
         enriched:
           type: svg
           path: enriched.svg
-          manufacturable: True
 
         aliased:
           type: alias
@@ -80,7 +82,6 @@ Feature: `pc convert sketch` command
         aliased:
           type: svg
           path: aliased.svg
-          manufacturable: True
       """
 
   Scenario: Enrich sketch conversion to another format
