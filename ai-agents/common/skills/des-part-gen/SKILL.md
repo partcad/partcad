@@ -18,6 +18,28 @@ Treat it as a strong default, not a script: skip, reorder, or replace steps as
 the part warrants, but always finish by validating, and never let a stated or
 shown dimension reach the model without having been measured.
 
+## The requirements are not yours to change
+
+An object's `requirements:` are the requirements for its design -- what whoever
+asked for it needs -- and not a description of the design. Never change a
+requirement you did not introduce yourself in the task at hand, whatever its
+kind (a feature, a parameter, a port, an interface, a physical property, a
+match, a `has_` requirement): do not edit, relax, tighten, rename or remove it
+-- in `partcad.yaml`, with `pc req`, or with any tool that writes it -- and
+never to make a check pass. A requirement the design does not meet is a finding:
+change the design, or report it with what was found instead. One that looks
+wrong, contradictory or impossible is for whoever wrote it to change: say why,
+and ask.
+
+What §5 writes is yours: the requirements this task introduces from the
+description, which you may correct while the task lasts. A part that already
+declares `requirements:` -- written by the user, or in an earlier task -- comes
+with them: they are an input, read with the description in §1, and the design is
+what has to meet them. Add beside them only what the description asks for and
+they do not already say. A parameter, a range or a feature they require that the
+design cannot meet is a change to the design, or a question for the user --
+never a requirement rewritten to match what was built.
+
 ## 1. Understand the request
 
 - `$ARGUMENTS` is the description. Read it and any `requirements`, and view
@@ -153,6 +175,11 @@ hand as shown below and skips the script and `pc add part` altogether):
 pc --no-ansi add part --desc "<the description>" <kind> <name>.<ext>   # e.g. build123d bracket.py
 ```
 
+Register a new part only. For one `partcad.yaml` declares already, skip `pc add
+part`: it writes a whole new declaration over the old one, and the part's
+`requirements:` go with it. Rewrite its script, and change its declaration in
+place.
+
 Language conventions for the script:
 
 - **build123d / cadquery / sdf (Python):** import everything you use (including
@@ -190,7 +217,9 @@ parts:
 ### Write down what it is required to be
 
 Then add `requirements:` to the same declaration — what the description asked
-for, in the description's own terms, *not* the design you chose. `pc qual test`
+for, in the description's own terms, *not* the design you chose. Where the part
+declares some already, add yours beside them and leave theirs as they are
+written (see "The requirements are not yours to change" above). `pc qual test`
 checks the model against what it can measure — the `ports:`, `interfaces:`,
 `physics:` and `match:` — and `/pc:qual-test` judges the `features:`, which are
 prose; the IDE shows both as the part's Requirements tab:
@@ -214,6 +243,22 @@ prose; the IDE shows both as the part's Requirements tab:
   measured volume and the part's material (`properties: material:`), so require
   one only where the part names a material with a density, or states its mass;
   a requirement PartCAD cannot evaluate fails as "not known".
+- **`parameters:`** is for what the user asked to be able to *set* — "any
+  width from 300 to 900 mm", "in plain or oak". Name each one, and as much of
+  its declaration as the description fixes; `pc qual test` then holds the
+  part's own `parameters:` to it, and fails a parameter the script declares but
+  never reads:
+
+  ```yaml
+      parameters:
+        width:
+          desc: How wide the shelf is, in mm   # in the user's words; not checked
+          type: float
+          min: 300                             # exactly; '<=300' would be "down to 300, or further"
+          max: 900
+        finish: {enum: [plain, oak]}
+  ```
+
 - **`ports:`** and **`interfaces:`** are for a part that connects to something
   (a bolt pattern, a plug, a rail), naming what it has to have and as much of
   where as matters — anything may be `null`, and most of it should be:
@@ -333,8 +378,8 @@ PartCAD (fixed in partcad/partcad#470).
 
 `pc qual test` is the build gate: with `manufacturable: false`, its CAD check passes
 only if the geometry instantiates cleanly, and the manufacturability checks are
-skipped. Its `requirements` check holds the model to the `ports:`, `interfaces:`
-and `physics:` you wrote down in §5, and says which one is not met and what it
+skipped. Its `requirements` check holds the model to the `parameters:`,
+`ports:`, `interfaces:` and `physics:` you wrote down in §5, and says which one is not met and what it
 found instead; `pc --no-ansi -v qual test -f requirements <name>` lists every one.
 
 ```sh

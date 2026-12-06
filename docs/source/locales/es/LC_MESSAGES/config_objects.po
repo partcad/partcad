@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-06 23:27+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -718,11 +718,11 @@ msgstr ""
 "propios adicionales -- sobre la fabricación, por ejemplo -- pero esos no "
 "forman parte de esta sección."
 
-#: ../../source/config_objects.rst:354
+#: ../../source/config_objects.rst:363
 msgid "``features``"
 msgstr "``features``"
 
-#: ../../source/config_objects.rst:355
+#: ../../source/config_objects.rst:364
 msgid ""
 "What the object has to have or do: a name for each, and a sentence saying"
 " what. Most of what anybody asks of a product is said this way, and "
@@ -743,11 +743,76 @@ msgstr ""
 "instrucciones de montaje. Eso es lo que hace la skill de agente ``/pc"
 ":qual-test``."
 
-#: ../../source/config_objects.rst:363
+#: ../../source/config_objects.rst:372
+#, fuzzy
+msgid "``parameters``"
+msgstr "Parámetros"
+
+#: ../../source/config_objects.rst:373
+msgid ""
+"The parameters the object has to take: each one declared in its own "
+"``parameters:`` (see :ref:`parameters`), and *used* by its design. A "
+"parameter the design never reads is a promise nobody keeps -- the width a"
+" customer was told they could set, handed to a script that ignores it -- "
+"and fails as \"not used\". Whether it is used is found out without "
+"building anything:"
+msgstr ""
+
+#: ../../source/config_objects.rst:379
+msgid ""
+"a CadQuery, build123d or SDF script, of a part or a sketch, uses it where"
+" it reads the name -- anywhere but where it assigns it, which is how the "
+"value is handed over -- or an attribute or a string by that name "
+"(``params.width``, ``params[\"width\"]``). An OpenSCAD model the same "
+"way, other than where it is assigned or defaulted; a JavaScript one where"
+" it names it at all;"
+msgstr ""
+
+#: ../../source/config_objects.rst:385
+msgid ""
+"an ASSY file, and any other declaration rendered as a template, uses it "
+"where it names ``param_<name>``;"
+msgstr ""
+
+#: ../../source/config_objects.rst:387
+msgid ""
+"any object uses one that a ``%...%`` expression in its declaration is "
+"worked out from;"
+msgstr ""
+
+#: ../../source/config_objects.rst:389
+msgid ""
+"a parameter every object of its type has -- the CMF ones (``color``, "
+"``material``, ``finish``), a homogeneous part's ``tolerance``, an "
+"assembly's ``exploded`` -- is one PartCAD acts on itself, and is used."
+msgstr ""
+
+#: ../../source/config_objects.rst:393
+msgid ""
+"An alias and an enrich are asked about what they are of. An object made "
+"by nothing PartCAD reads -- a STEP file, a mesh, a type a plugin supplies"
+" -- cannot be asked, and fails as \"not known\". An instance "
+"(``bracket;width=40``) is held to what its object declares."
+msgstr ""
+
+#: ../../source/config_objects.rst:398
+msgid ""
+"Each entry may also say what the declaration has to be, by the keys a "
+"declaration has: ``type`` (``float``, ``int``, ``string``, ``bool`` or "
+"``array``), ``min`` and ``max``, ``default``, and ``enum`` -- each a "
+"required value as below, so ``min: \"<=30\"`` requires that its range "
+"reaches down to 30 or further, ``min: 30`` that its ``min`` is 30, and an"
+" absent ``min`` takes any value below; an ``enum`` is the list of values "
+"it has to take, in any order. ``desc`` says what the parameter is for, "
+"and is shown beside it rather than checked. ``null`` is \"declared and "
+"used\", and so is a list of names, or one name."
+msgstr ""
+
+#: ../../source/config_objects.rst:407
 msgid "``ports``"
 msgstr "``ports``"
 
-#: ../../source/config_objects.rst:364
+#: ../../source/config_objects.rst:408
 msgid ""
 "The ports the object has to have, by name, and as much of where each one "
 "is as matters. ``null`` only requires that the port is there."
@@ -756,11 +821,11 @@ msgstr ""
 "dónde está cada uno como importe. ``null`` solo exige que el puerto esté "
 "ahí."
 
-#: ../../source/config_objects.rst:367
+#: ../../source/config_objects.rst:411
 msgid "``interfaces``"
 msgstr "``interfaces``"
 
-#: ../../source/config_objects.rst:368
+#: ../../source/config_objects.rst:412
 msgid ""
 "The interfaces the object has to implement, named the way ``implements:``"
 " names them. Implementing an interface that inherits a required one "
@@ -778,11 +843,11 @@ msgstr ""
 " ellos, o una correspondencia de nombres de instancia a ubicaciones exige"
 " esas instancias (``\"\"`` es la que no tiene nombre)."
 
-#: ../../source/config_objects.rst:375
+#: ../../source/config_objects.rst:419
 msgid "``physics``"
 msgstr "``physics``"
 
-#: ../../source/config_objects.rst:376
+#: ../../source/config_objects.rst:420
 msgid ""
 "The physical properties the object has to have: any field of a "
 "``physics`` section a shape may state (see "
@@ -811,11 +876,11 @@ msgstr ""
 "cuyas piezas no pesa nada que PartCAD conozca, ya que lo que suman las "
 "demás no es lo que pesa."
 
-#: ../../source/config_objects.rst:388
+#: ../../source/config_objects.rst:432
 msgid "``match``"
 msgstr "``match``"
 
-#: ../../source/config_objects.rst:389
+#: ../../source/config_objects.rst:433
 #, python-format
 msgid ""
 "How closely the object's volume, displacement and mass have to match "
@@ -850,11 +915,11 @@ msgstr ""
 " cualquiera de los dos objetos. El desplazamiento se mide en un sandbox, "
 "y solo de los objetos que nombra un ``displacement``."
 
-#: ../../source/config_objects.rst:403
+#: ../../source/config_objects.rst:447
 msgid "``has_color``, ``has_material``, ``has_finish`` and ``has_weight``"
 msgstr "``has_color``, ``has_material``, ``has_finish`` y ``has_weight``"
 
-#: ../../source/config_objects.rst:404
+#: ../../source/config_objects.rst:448
 msgid ""
 "Yes-or-no requirements on what the object is specified with, each "
 "``true`` (it has to be) or ``false`` (it must not be):"
@@ -862,7 +927,7 @@ msgstr ""
 "Requisitos de sí o no sobre con qué se especifica el objeto, cada uno "
 "``true`` (tiene que ser así) o ``false`` (no debe serlo):"
 
-#: ../../source/config_objects.rst:407
+#: ../../source/config_objects.rst:451
 msgid ""
 "``has_color``: every face is in a colour, ``has_material``: every solid "
 "is in a material, ``has_finish``: every face is in a finish -- each one a"
@@ -885,7 +950,7 @@ msgstr ""
 "pieza cuyo color es obligatorio y cuyos colores del archivo se descartan "
 "(``sourceCmf``) declara el color que tiene."
 
-#: ../../source/config_objects.rst:415
+#: ../../source/config_objects.rst:459
 msgid ""
 "``has_weight`` (``has_mass`` is the same): PartCAD knows what the object "
 "weighs -- stated in ``properties: physics:``, or its solid at its "
@@ -895,7 +960,7 @@ msgstr ""
 "objeto -- indicado en ``properties: physics:``, o su sólido a la densidad"
 " de su material -- tal como lo resuelve ``physics`` más arriba."
 
-#: ../../source/config_objects.rst:419
+#: ../../source/config_objects.rst:463
 msgid ""
 "Of an assembly, each is required of every part in it, inside the sub-"
 "assemblies it holds too, bought whole or not; ``has_weight`` of what the "
@@ -905,7 +970,7 @@ msgstr ""
 "dentro de los subensamblajes que incluye, comprada entera o no; "
 "``has_weight``, de lo que pesa el conjunto."
 
-#: ../../source/config_objects.rst:423
+#: ../../source/config_objects.rst:467
 msgid ""
 "None of them is required unless the object says so: they are for a "
 "package's maintainer to opt into, object by object, and a package that "
@@ -922,11 +987,11 @@ msgstr ""
 " su proveedor decide de qué color y acabado es, y un responsable que "
 "quiera que cada una diga cuál es lo exige aquí."
 
-#: ../../source/config_objects.rst:430
+#: ../../source/config_objects.rst:474
 msgid "``has_dependencies`` and ``has_private_dependencies``"
 msgstr "``has_dependencies`` y ``has_private_dependencies``"
 
-#: ../../source/config_objects.rst:431
+#: ../../source/config_objects.rst:475
 msgid ""
 "Yes-or-no requirements on what the object is *built from*, in the same "
 "way:"
@@ -934,7 +999,7 @@ msgstr ""
 "Requisitos de sí o no sobre de qué está *construido* el objeto, del mismo"
 " modo:"
 
-#: ../../source/config_objects.rst:433
+#: ../../source/config_objects.rst:477
 msgid ""
 "``has_dependencies``: the object draws on a package other than its own --"
 " what an alias or an enrich is of, every part, assembly and scene an "
@@ -951,7 +1016,7 @@ msgstr ""
 "-- siguiéndolo hasta el fondo, de modo que una pieza de un subensamblaje "
 "de otro paquete cuenta."
 
-#: ../../source/config_objects.rst:439
+#: ../../source/config_objects.rst:483
 msgid ""
 "``has_private_dependencies``: the same, of the packages outside "
 "``//pub``, the public index. ``has_private_dependencies: false`` says "
@@ -965,7 +1030,7 @@ msgstr ""
 "que es lo que un paquete a punto de publicarse quiere que sea verdad y no"
 " puede ver desde su propio ``partcad.yaml``."
 
-#: ../../source/config_objects.rst:445
+#: ../../source/config_objects.rst:489
 msgid ""
 "PartCAD's own ``//builtin`` packages are part of PartCAD, and are no "
 "dependency. A part is built to be asked, since what it is in is recorded "
@@ -978,7 +1043,7 @@ msgstr ""
 "incumple cualquiera de los dos requisitos como \"no conocido\", igual que"
 " los anteriores."
 
-#: ../../source/config_objects.rst:450
+#: ../../source/config_objects.rst:494
 msgid ""
 "``pc qual test`` checks every one of these but ``features`` against the "
 "model -- its ``requirements`` check, ``pc req test`` to run it alone -- "
@@ -992,11 +1057,11 @@ msgstr ""
 "encontró en su lugar. ``pc req add`` y ``pc req remove`` cambian la "
 "sección de un requisito en un requisito (véase :ref:`pc-req`)."
 
-#: ../../source/config_objects.rst:456
+#: ../../source/config_objects.rst:500
 msgid "Required values"
 msgstr "Valores exigidos"
 
-#: ../../source/config_objects.rst:458
+#: ../../source/config_objects.rst:502
 msgid ""
 "Almost anything in a port, an interface or a physical property can be "
 "``null``, and most of it should be: ``null`` is no requirement. \"A port "
@@ -1009,7 +1074,7 @@ msgstr ""
 "requisito; \"un puerto en estas coordenadas exactas\" suele ser una "
 "decisión de diseño escrita demasiado pronto."
 
-#: ../../source/config_objects.rst:463
+#: ../../source/config_objects.rst:507
 msgid ""
 "What is not ``null`` is a constant -- a number, a string or a boolean -- "
 "or a comparison: ``>0``, ``>=1``, ``<10``, ``<=1``, ``!0`` (not 0, also "
@@ -1026,7 +1091,7 @@ msgstr ""
 "dan ambas cosas tiene que ser una de las constantes *y* cumplir todas las"
 " comparaciones."
 
-#: ../../source/config_objects.rst:479
+#: ../../source/config_objects.rst:523
 msgid ""
 "**Quote a comparison.** YAML reads a few characters at the start of a "
 "value as syntax of its own, and the comparisons start with two of them:"
@@ -1035,7 +1100,7 @@ msgstr ""
 "principio de un valor como sintaxis propia, y las comparaciones empiezan "
 "con dos de ellos:"
 
-#: ../../source/config_objects.rst:482
+#: ../../source/config_objects.rst:526
 msgid ""
 "``>`` (and ``|``) opens a block of text. ``mass: >0`` and ``mass: >=1`` "
 "are refused -- the file does not load -- and ``mass: >5`` is worse: YAML "
@@ -1047,13 +1112,13 @@ msgstr ""
 " como un bloque *vacío*, de modo que el valor es la cadena vacía y no "
 "``>5``."
 
-#: ../../source/config_objects.rst:485
+#: ../../source/config_objects.rst:529
 msgid "``!`` is a tag. ``mass: !0`` is refused: no tag ``!0`` is defined."
 msgstr ""
 "``!`` es una etiqueta. ``mass: !0`` se rechaza: no hay definida ninguna "
 "etiqueta ``!0``."
 
-#: ../../source/config_objects.rst:487
+#: ../../source/config_objects.rst:531
 msgid ""
 "Write each of them in quotes, single or double: ``mass: '>5'``, ``mass: "
 "\"!0\"``. ``<`` and ``=`` mean nothing to YAML at the start of a value, "
@@ -1076,7 +1141,7 @@ msgstr ""
 "paquete dice que hay que entrecomillarlo, y ``pc lint`` señala el valor, "
 "incluido el ``>5`` mal leído."
 
-#: ../../source/config_objects.rst:496
+#: ../../source/config_objects.rst:540
 msgid ""
 "On the command line no quoting for YAML is needed (see :ref:`pc-req`): "
 "``pc req add`` reads each word as one value, so ``--value '>5'`` is "
@@ -1093,31 +1158,31 @@ msgstr ""
 "``pc req add --stdin`` *es* YAML (o JSON con ``--json``), y se "
 "entrecomilla como se ha indicado."
 
-#: ../../source/config_objects.rst:503
+#: ../../source/config_objects.rst:547
 msgid "Where a port or an interface instance is"
 msgstr "Dónde está un puerto o una instancia de interfaz"
 
-#: ../../source/config_objects.rst:505
+#: ../../source/config_objects.rst:549
 msgid "A location requirement is three things, each of which may be ``null``:"
 msgstr ""
 "Un requisito de ubicación son tres cosas, cada una de las cuales puede "
 "ser ``null``:"
 
-#: ../../source/config_objects.rst:507
+#: ../../source/config_objects.rst:551
 msgid "``position``"
 msgstr "``position``"
 
-#: ../../source/config_objects.rst:508
+#: ../../source/config_objects.rst:552
 msgid "Where the frame's origin is, in millimetres, in the object's own frame."
 msgstr ""
 "Dónde está el origen del marco, en milímetros, en el marco propio del "
 "objeto."
 
-#: ../../source/config_objects.rst:509
+#: ../../source/config_objects.rst:553
 msgid "``direction``"
 msgstr "``direction``"
 
-#: ../../source/config_objects.rst:510
+#: ../../source/config_objects.rst:554
 msgid ""
 "The way the frame's Z axis points -- the way a port *faces*. Three plain "
 "numbers are compared as the unit vector they point along."
@@ -1126,11 +1191,11 @@ msgstr ""
 " *mira* un puerto. Tres números a secas se comparan como el vector "
 "unitario a lo largo del cual apuntan."
 
-#: ../../source/config_objects.rst:512
+#: ../../source/config_objects.rst:556
 msgid "``angle``"
 msgstr "``angle``"
 
-#: ../../source/config_objects.rst:513
+#: ../../source/config_objects.rst:557
 msgid ""
 "How far, in degrees, the frame is turned about that direction: how far "
 "its X axis is from where the shortest turn from +Z to the direction "
@@ -1142,7 +1207,7 @@ msgstr ""
 "dirección. Para un puerto escrito como un giro alrededor de Z, ese es el "
 "ángulo con el que se escribió."
 
-#: ../../source/config_objects.rst:517
+#: ../../source/config_objects.rst:561
 msgid ""
 "They are written as a mapping by those names, or as a list of three in "
 "that order -- the order a port's own location is written in:"
@@ -1151,7 +1216,7 @@ msgstr ""
 "de tres en ese orden -- el orden en el que se escribe la ubicación propia"
 " de un puerto:"
 
-#: ../../source/config_objects.rst:533
+#: ../../source/config_objects.rst:577
 msgid ""
 "The middle element of a *port's* location is the axis it is rotated "
 "about, and of a requirement it is the direction the port faces. They are "
@@ -1165,32 +1230,37 @@ msgstr ""
 " se escribe ``[[0, 0, 0], [1, 0, 0], 180]`` -- media vuelta alrededor de "
 "X -- y cumple el requisito ``[null, [0, 0, -1], null]``."
 
-#: ../../source/config_objects.rst:540
+#: ../../source/config_objects.rst:584
 msgid "Earlier spellings"
 msgstr "Escrituras anteriores"
 
-#: ../../source/config_objects.rst:542
+#: ../../source/config_objects.rst:586
+#, fuzzy
 msgid ""
 "The section used to be free-form text, and that is still read -- as "
 "features: a paragraph is the feature ``general``, a list is one feature "
-"per item, and a key of the mapping that is not one of the five above is a"
-" feature named after it."
+"per item, and a key of the mapping that is not one of the sections above "
+"is a feature named after it. That includes ``parameters`` when what is "
+"under it is a sentence rather than names: a paragraph headed "
+"``parameters:`` is the feature ``parameters``, as it was before the key "
+"had a meaning."
 msgstr ""
 "La sección era antes texto libre, y eso se sigue leyendo -- como "
 "características: un párrafo es la característica ``general``, una lista "
 "es una característica por elemento, y una clave de la correspondencia que"
 " no sea una de las cinco anteriores es una característica con ese nombre."
 
-#: ../../source/config_objects.rst:556
+#: ../../source/config_objects.rst:603
+#, fuzzy
 msgid ""
 "**A package may state requirements of its own**, at the top of its "
 "``partcad.yaml``, and they are a subset of an object's: the ``features`` "
 "it has to provide, in words, and the yes-or-no ``has_color``, "
 "``has_material``, ``has_finish`` and ``has_weight`` (``has_mass``), which"
 " of a package are said of **every part it declares** -- as of an assembly"
-" they are said of every part in it. Ports, interfaces, physical "
-"properties and ``match`` are properties of one object's geometry, and are"
-" required of the objects themselves; written on a package, each is "
+" they are said of every part in it. Parameters, ports, interfaces, "
+"physical properties and ``match`` are properties of one object, and are "
+"required of the objects themselves; written on a package, each is "
 "reported as a requirement that cannot be read. The Digital Thread shows a"
 " package's requirements on its Requirements tab when the package is "
 "selected in the Package Explorer, and checks the yes-or-no ones there."
@@ -1208,11 +1278,11 @@ msgstr ""
 "paquete en su pestaña Requirements cuando el paquete está seleccionado en"
 " el Package Explorer, y comprueba allí los de sí o no."
 
-#: ../../source/config_objects.rst:580
+#: ../../source/config_objects.rst:627
 msgid "Files"
 msgstr "Archivos"
 
-#: ../../source/config_objects.rst:582
+#: ../../source/config_objects.rst:629
 msgid ""
 "For objects that are defined using a source file, the default file path "
 "is the name of the object plus the extension of that file type."
@@ -1221,7 +1291,7 @@ msgstr ""
 "archivo predeterminada es el nombre del objeto más la extensión de ese "
 "tipo de archivo."
 
-#: ../../source/config_objects.rst:585
+#: ../../source/config_objects.rst:632
 msgid ""
 "An alternative file path (absolute or relative to the package path) can "
 "be defined explicitly using the `path` parameter:"
@@ -1229,7 +1299,7 @@ msgstr ""
 "Se puede definir explícitamente una ruta de archivo alternativa (absoluta"
 " o relativa a la ruta del paquete) usando el parámetro `path`:"
 
-#: ../../source/config_objects.rst:595
+#: ../../source/config_objects.rst:642
 msgid ""
 "When the source file is not kept in the package source repository but has"
 " to be pulled from a remote location (a STEP file published by the part "
@@ -1241,7 +1311,7 @@ msgstr ""
 "STEP publicado por el fabricante de la pieza, por ejemplo), declare de "
 "dónde obtenerlo usando ``fileFrom`` y ``fileUrl``:"
 
-#: ../../source/config_objects.rst:608
+#: ../../source/config_objects.rst:655
 msgid ""
 "The file is fetched lazily: nothing is downloaded until the object is "
 "used for the first time, and the downloaded file is reused afterwards. "
@@ -1253,7 +1323,7 @@ msgstr ""
 "después. Dado que no se espera que el archivo forme parte del paquete, "
 "PartCAD no se queja de que falte mientras se carga el paquete."
 
-#: ../../source/config_objects.rst:613
+#: ../../source/config_objects.rst:660
 msgid ""
 "``fileFrom`` and ``fileUrl`` must be declared together. They are "
 "recognized in :ref:`parts`, :ref:`sketches`, :ref:`assemblies` (an "
@@ -1265,11 +1335,11 @@ msgstr ""
 " un ensamblaje se obtiene de la misma manera, sea un archivo ``.assy`` o "
 "un archivo CAD), :ref:`scenes` y :ref:`software`."
 
-#: ../../source/config_objects.rst:621
+#: ../../source/config_objects.rst:668
 msgid "Pinning what is downloaded"
 msgstr "Fijar lo que se descarga"
 
-#: ../../source/config_objects.rst:623
+#: ../../source/config_objects.rst:670
 msgid ""
 "A URL serves whatever it serves at the moment it is fetched. The same "
 "declaration can produce a different file tomorrow -- the vendor revises "
@@ -1281,7 +1351,7 @@ msgstr ""
 "revisa el modelo, la rama se mueve, el host no es el que usted creía. "
 "``fileHash``, junto a ``fileUrl``, fija los bytes:"
 
-#: ../../source/config_objects.rst:637
+#: ../../source/config_objects.rst:684
 msgid ""
 "The download is refused unless the file hashes to this, and the bytes "
 "that were refused are deleted rather than left behind -- the next run "
@@ -1293,7 +1363,7 @@ msgstr ""
 "ejecución omite la descarga cuando el archivo ya está presente, y de lo "
 "contrario reutilizaría el archivo que el hash acababa de rechazar."
 
-#: ../../source/config_objects.rst:642
+#: ../../source/config_objects.rst:689
 msgid ""
 "Write it as ``<algorithm>:<digest>`` over ``md5``, ``sha1``, ``sha256`` "
 "or ``sha512``. A bare digest works too, and the algorithm is read from "
@@ -1304,7 +1374,7 @@ msgstr ""
 "algoritmo se deduce de su longitud, que es la forma en que lo publican la"
 " mayoría de los fabricantes."
 
-#: ../../source/config_objects.rst:646
+#: ../../source/config_objects.rst:693
 msgid ""
 "``fileHash`` is recognized wherever ``fileFrom`` is, and it is **optional"
 " but required for reproducibility**. The schema never demands one, of any"
@@ -1324,7 +1394,7 @@ msgstr ""
 "(consulte :ref:`reproducibility`). Descargue el modelo de un fabricante y"
 " no afirme nunca que se puede fabricar, y nada de esto le afecta."
 
-#: ../../source/config_objects.rst:654
+#: ../../source/config_objects.rst:701
 msgid ""
 "``pc add`` writes one for you. Given a URL instead of a path it fetches "
 "the file once and records the hash of what came back, so an object added "
@@ -1334,7 +1404,7 @@ msgstr ""
 "descarga el archivo una vez y registra el hash de lo que llegó, de modo "
 "que un objeto añadido así queda fijado desde el momento en que existe."
 
-#: ../../source/config_objects.rst:658
+#: ../../source/config_objects.rst:705
 msgid ""
 "A file served by a repository plugin -- what PartCAD uses for a package "
 "with no source tree of its own -- may carry a ``fileHash`` too, and it is"
@@ -1347,7 +1417,7 @@ msgstr ""
 "obligatorio, porque no se ha dispuesto nada para que un paquete así fije "
 "lo que sirve su plugin."
 
-#: ../../source/config_objects.rst:663
+#: ../../source/config_objects.rst:710
 msgid ""
 "This has nothing to do with the hashes PartCAD computes for itself -- a "
 "shape's cache key, or the commit a package was read at. Those identify "
@@ -1359,11 +1429,11 @@ msgstr ""
 "un paquete. Esos identifican algo que PartCAD construyó u obtuvo; "
 "``fileHash`` indica, por adelantado, qué bytes está pidiendo un paquete."
 
-#: ../../source/config_objects.rst:671
+#: ../../source/config_objects.rst:718
 msgid "Reproducibility and manufacturability"
 msgstr "Reproducibilidad y fabricabilidad"
 
-#: ../../source/config_objects.rst:673
+#: ../../source/config_objects.rst:720
 msgid ""
 "Manufacturing is repetition: the run after this one has to produce the "
 "same thing, so everything that goes into a product has to be gettable a "
@@ -1377,7 +1447,7 @@ msgstr ""
 " eso, y la comprobación ``manufacturability`` de ``pc qual test`` hace "
 "fallar al que no ofrece ninguna de ellas:"
 
-#: ../../source/config_objects.rst:678
+#: ../../source/config_objects.rst:725
 msgid ""
 "**It is bought.** A ``vendor`` and an ``sku`` name a thing to order, and "
 "ordering it again is what \"the same again\" means for it -- whatever "
@@ -1391,7 +1461,7 @@ msgstr ""
 "su identidad. Solo :ref:`parts` y :ref:`assemblies` pueden decir esto; el"
 " esquema da ``vendor``/``sku`` únicamente a esos dos."
 
-#: ../../source/config_objects.rst:683
+#: ../../source/config_objects.rst:730
 msgid ""
 "**The package carries the file.** Its revision identifies the file "
 "exactly."
@@ -1399,11 +1469,11 @@ msgstr ""
 "**El paquete lleva el archivo.** Su revisión identifica el archivo "
 "exactamente."
 
-#: ../../source/config_objects.rst:684
+#: ../../source/config_objects.rst:731
 msgid "**The file is pinned** with a ``fileHash``."
 msgstr "**El archivo está fijado** con un ``fileHash``."
 
-#: ../../source/config_objects.rst:686
+#: ../../source/config_objects.rst:733
 msgid ""
 "A :ref:`sketch <sketches>` cannot be bought, so for it the second and "
 "third are the whole of it -- nothing manufactures a drawing, but a part "
@@ -1419,7 +1489,7 @@ msgstr ""
 " imagen de firmware que nadie puede identificar hace que la lista de "
 "materiales que la nombra no valga nada."
 
-#: ../../source/config_objects.rst:698
+#: ../../source/config_objects.rst:745
 msgid ""
 "The rule is about being *identified*, not about being available -- the "
 "file may download perfectly well and still be a different file than it "
@@ -1429,7 +1499,7 @@ msgstr ""
 "archivo puede descargarse perfectamente y aun así ser un archivo distinto"
 " del que era el mes pasado."
 
-#: ../../source/config_objects.rst:701
+#: ../../source/config_objects.rst:748
 msgid ""
 "Software is the one kind of object where a missing ``fileHash`` is "
 "reported by ``pc lint`` as well, before anything is built or fetched at "
@@ -1438,7 +1508,7 @@ msgstr ""
 "El software es el único tipo de objeto en el que un ``fileHash`` ausente "
 "lo informa también ``pc lint``, antes de que se construya u obtenga nada."
 
-#: ../../source/config_objects.rst:704
+#: ../../source/config_objects.rst:751
 msgid ""
 "A file served by a repository plugin is exempt from all of this for now. "
 "A ``fileHash`` given for one is verified like any other; it is simply not"
@@ -1451,11 +1521,11 @@ msgstr ""
 "dispuesto nada para que un paquete respaldado por un plugin fije lo que "
 "sirve su plugin."
 
-#: ../../source/config_objects.rst:710
+#: ../../source/config_objects.rst:757
 msgid "Parameters"
 msgstr "Parámetros"
 
-#: ../../source/config_objects.rst:712
+#: ../../source/config_objects.rst:759
 msgid ""
 "Objects may declare parameters. Once parameters are declared, each use of"
 " such objects may be accompanied by a set of parameter values. The "
@@ -1474,7 +1544,7 @@ msgstr ""
 "el objeto original. Esto permite que el mismo objeto parametrizado se use"
 " varias veces."
 
-#: ../../source/config_objects.rst:729
+#: ../../source/config_objects.rst:776
 msgid ""
 "The short form ``<param name>: <default value>`` may be used whenever the"
 " type can be inferred from the value."
@@ -1482,7 +1552,7 @@ msgstr ""
 "La forma corta ``<param name>: <default value>`` se puede usar siempre "
 "que el tipo se pueda inferir del valor."
 
-#: ../../source/config_objects.rst:732
+#: ../../source/config_objects.rst:779
 msgid ""
 "An ``int`` or a ``float`` parameter may state the range it may take, both"
 " ends included, in ``min`` and ``max``, and any parameter the values it "
@@ -1498,7 +1568,7 @@ msgstr ""
 "-- se rechaza indicando el parámetro, el valor, el límite o los valores "
 "permitidos, y el objeto; véase :ref:`parameters`."
 
-#: ../../source/config_objects.rst:738
+#: ../../source/config_objects.rst:785
 msgid ""
 "Assemblies declare parameters the same way. Their values are passed to "
 "the ``.assy`` file as ``param_<param name>`` when its Jinja templates are"
@@ -1508,7 +1578,7 @@ msgstr ""
 "pasan al archivo ``.assy`` como ``param_<param name>`` cuando se "
 "resuelven sus plantillas Jinja:"
 
-#: ../../source/config_objects.rst:755
+#: ../../source/config_objects.rst:802
 msgid ""
 "One parameter of an ``assy`` assembly is PartCAD's own rather than the "
 "file's: ``exploded``, ``false`` unless something sets it. Set, the "
@@ -1529,7 +1599,7 @@ msgstr ""
 "separación con la que un libro de instrucciones de montaje muestra cada "
 "paso."
 
-#: ../../source/config_objects.rst:763
+#: ../../source/config_objects.rst:810
 msgid ""
 "Only the assembly's own items move. An item that is an assembly itself --"
 " a sub-assembly, or a nested ``links:`` list -- moves as one piece, with "
@@ -1544,7 +1614,7 @@ msgstr ""
 "sobre él donde se dibuja (``--with-ports``, ``--with-internals``), y "
 "también un puerto que el ``map:`` del ensamblaje toma de él."
 
-#: ../../source/config_objects.rst:769
+#: ../../source/config_objects.rst:816
 msgid ""
 "``logo;exploded=true`` is a parametrized variant like any other: an "
 "object of its own, with a cache key of its own, so it is built, rendered "
@@ -1559,7 +1629,7 @@ msgstr ""
 "comandos (véase :ref:`parameter-values`), y un alias le da un nombre "
 "propio:"
 
-#: ../../source/config_objects.rst:786
+#: ../../source/config_objects.rst:833
 msgid ""
 "An exploded assembly is never manufacturable, whatever it or its package "
 "says: it is a picture of the assembly, with every item where nothing "
@@ -1576,7 +1646,7 @@ msgstr ""
 "cosa marcada con ``manufacturable: false``. ``logo`` en sí conserva el "
 "suyo."
 
-#: ../../source/config_objects.rst:792
+#: ../../source/config_objects.rst:839
 msgid ""
 "Only the ``assy`` type accepts it, because only an ASSY file says what "
 "each item is connected to; declaring ``exploded`` on an assembly read "
@@ -1586,11 +1656,11 @@ msgstr ""
 "está conectado cada elemento; declarar ``exploded`` en un ensamblaje "
 "leído de un archivo STEP es un error."
 
-#: ../../source/config_objects.rst:799
+#: ../../source/config_objects.rst:846
 msgid "Package-level parameters"
 msgstr "Parámetros a nivel de paquete"
 
-#: ../../source/config_objects.rst:801
+#: ../../source/config_objects.rst:848
 msgid ""
 "A parameter is its object's own: two objects declaring ``size`` have a "
 "``size`` each. A declaration that says ``shared: true`` is the package's "
@@ -1604,7 +1674,7 @@ msgstr ""
 "parámetro con ese nombre y ``shared: true`` tiene un único valor, y "
 "establecerlo a través de cualquiera de ellos lo establece para todos."
 
-#: ../../source/config_objects.rst:806
+#: ../../source/config_objects.rst:853
 msgid ""
 "The case it is made for is plugins. A package of plugins for one website "
 "-- a repository serving its models and a provider ordering from it -- "
@@ -1615,7 +1685,7 @@ msgstr ""
 "hace pedidos en él -- necesita un único token de API para ambos, y "
 "iniciar sesión una vez tiene que servir para los dos:"
 
-#: ../../source/config_objects.rst:829
+#: ../../source/config_objects.rst:876
 msgid ""
 "Any kind of object may share a parameter -- a part, an assembly, a "
 "sketch, an interface (a construction parameter, never its freedom of "
@@ -1627,7 +1697,7 @@ msgstr ""
 "su libertad de movimiento), una escena, software, un proveedor o un "
 "repositorio -- y un nombre puede compartirse entre tipos."
 
-#: ../../source/config_objects.rst:833
+#: ../../source/config_objects.rst:880
 msgid ""
 "**Every declaration of a name agrees.** Within one package, every "
 "declaration of a parameter name says ``shared: true``, or none of them "
@@ -1652,7 +1722,7 @@ msgstr ""
 "qué; ``pc lint`` y el editor informan de cada una de esas declaraciones "
 "donde está escrita."
 
-#: ../../source/config_objects.rst:843
+#: ../../source/config_objects.rst:890
 msgid ""
 "**Where the value comes from.** The declared default, unless the user's "
 "configuration sets it. It does so in ``~/.partcad/config.yaml``, with "
@@ -1663,7 +1733,7 @@ msgstr ""
 "``~/.partcad/config.yaml``, con ``--extra-param`` por encima, de una de "
 "dos maneras:"
 
-#: ../../source/config_objects.rst:858
+#: ../../source/config_objects.rst:905
 msgid ""
 "An object's entry is the more specific and wins over the package's, so "
 "``--extra-param //pub/sites/example:site_repo.token=...`` overrides what "
@@ -1686,7 +1756,7 @@ msgstr ""
 "que un parámetro se compartiera siguen funcionando: la entrada de un "
 "objeto lo establece para todo objeto que lo comparte."
 
-#: ../../source/config_objects.rst:867
+#: ../../source/config_objects.rst:914
 msgid ""
 "``pc login`` saves a value the plugin shares under the package, and "
 "removes the parameter from the entries of the package's objects -- an "
@@ -1700,7 +1770,7 @@ msgstr ""
 "si no, prevaleciendo sobre él. Los valores que el plugin no comparte se "
 "guardan bajo el plugin, como siempre."
 
-#: ../../source/config_objects.rst:872
+#: ../../source/config_objects.rst:919
 msgid ""
 "**A value for one instance is refused.** A shared parameter is package "
 "state, not a property of one instance. ``site_repo;token=...`` in a name,"
@@ -1725,7 +1795,7 @@ msgstr ""
 "parámetros de un objeto no sea rechazado por ello. Establezca en su lugar"
 " el valor del paquete en la configuración."
 
-#: ../../source/config_objects.rst:882
+#: ../../source/config_objects.rst:929
 msgid ""
 "An object an ``enrich`` makes belongs to the package the enrich is "
 "declared in, and shares with that package's objects."
@@ -1733,7 +1803,7 @@ msgstr ""
 "Un objeto que crea un ``enrich`` pertenece al paquete en el que se "
 "declara el enrich, y comparte con los objetos de ese paquete."
 
-#: ../../source/config_objects.rst:885
+#: ../../source/config_objects.rst:932
 msgid ""
 "Every cache keyed on an object's parameters keys on the package's value: "
 "a changed shared value is a new key for every object sharing it, "
@@ -1746,37 +1816,37 @@ msgstr ""
 "respaldado por un plugin guarda de lo que sirvió su plugin de "
 "repositorio."
 
-#: ../../source/config_objects.rst:890
+#: ../../source/config_objects.rst:937
 msgid "Other"
 msgstr "Otros"
 
-#: ../../source/config_objects.rst:892
+#: ../../source/config_objects.rst:939
 msgid "There are other optional fields that are common to all objects:"
 msgstr "Hay otros campos opcionales que son comunes a todos los objetos:"
 
-#: ../../source/config_objects.rst:894
+#: ../../source/config_objects.rst:941
 msgid "``desc``: <text>"
 msgstr "``desc``: <text>"
 
-#: ../../source/config_objects.rst:896
+#: ../../source/config_objects.rst:943
 msgid "Description of the object."
 msgstr "Descripción del objeto."
 
-#: ../../source/config_objects.rst:898
+#: ../../source/config_objects.rst:945
 msgid "``offset``: <OCCT Location object>"
 msgstr "``offset``: <OCCT Location object>"
 
-#: ../../source/config_objects.rst:900
+#: ../../source/config_objects.rst:947
 msgid "Defines the offset to apply to the CAD model when this object is used."
 msgstr ""
 "Define el desplazamiento a aplicar al modelo CAD cuando se usa este "
 "objeto."
 
-#: ../../source/config_objects.rst:902
+#: ../../source/config_objects.rst:949
 msgid "``cache``: <bool> (default: `True`)"
 msgstr "``cache``: <bool> (predeterminado: `True`)"
 
-#: ../../source/config_objects.rst:904
+#: ../../source/config_objects.rst:951
 msgid ""
 "The value `false` indicates the intent to exclude this object from any "
 "caching behavior. It may be due to storage size or time considerations, "

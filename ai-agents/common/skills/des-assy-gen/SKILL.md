@@ -10,6 +10,26 @@ the assembly description. *You* author both the ASSY and its component parts and
 prove the whole thing **passes `pc qual test`**. There is no legacy `ai` assembly
 pipeline — this capability is new.
 
+## The requirements are not yours to change
+
+An object's `requirements:` are the requirements for its design -- what whoever
+asked for it needs -- and not a description of the design. Never change a
+requirement you did not introduce yourself in the task at hand, whatever its
+kind (a feature, a parameter, a port, an interface, a physical property, a
+match, a `has_` requirement): do not edit, relax, tighten, rename or remove it
+-- in `partcad.yaml`, with `pc req`, or with any tool that writes it -- and
+never to make a check pass. A requirement the design does not meet is a finding:
+change the design, or report it with what was found instead. One that looks
+wrong, contradictory or impossible is for whoever wrote it to change: say why,
+and ask.
+
+What §3 writes is yours: the requirements this task introduces for the assembly,
+from the description. An assembly that already declares `requirements:` comes
+with them, and every part it reuses (§2) comes with its own: a part that does
+not fit the assembly is replaced or regenerated, never required to be something
+else. Add beside an assembly's own only what the description asks for and they
+do not already say.
+
 ## 1. Decompose
 
 `$ARGUMENTS` is the description. Break it into components and the
@@ -100,6 +120,11 @@ Scaffold (this creates the empty file and the `assemblies:` entry), then write
 ```sh
 pc --no-ansi add assembly assy <name>.assy
 ```
+
+Scaffold a new assembly only. For one `partcad.yaml` declares already, skip `pc
+add assembly`: it writes a whole new declaration over the old one, and the
+assembly's `requirements:` go with it. Rewrite its `.assy`, and change its
+declaration in place.
 
 An ASSY file is a tree of nodes under `links:` (reference: PartCAD "Assembly YAML"
 docs, `docs/source/assy.rst`).
@@ -235,7 +260,9 @@ assemblies:
     manufacturable: false
 ```
 
-Then write down what the product is required to be, on the same declaration:
+Then write down what the product is required to be, on the same declaration —
+beside whatever it requires already, which stays as it is written (see "The
+requirements are not yours to change" above):
 
 ```yaml
 assemblies:

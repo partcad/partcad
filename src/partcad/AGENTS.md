@@ -387,8 +387,8 @@ at all).
   edges, and the slivers thinner than `degenerate`'s threshold, reported and never failed.
 
 - **What an object is required to be is one module** (`requirements.py`): the `requirements:` section of a
-  part, an assembly, a scene or a sketch -- `features` in words, `ports`, `interfaces` and `physics` where
-  any part of each may be null and the rest is a constant or a comparison (`>0`, `!0`, joined with commas). Its
+  part, an assembly, a scene or a sketch -- `features` in words, `parameters`, `ports`, `interfaces` and
+  `physics` where any part of each may be null and the rest is a constant or a comparison (`>0`, `!0`, joined with commas). Its
   `check_async()` is what `pc qual test`'s `requirements` check runs *and* what the daemon's `requirements.check`
   answers the IDE's Requirements tab with, so the two cannot disagree; nothing else reads the section. Two rules
   in it are deliberate. A location requirement's middle element is the direction a frame *faces* (its Z axis),
@@ -407,7 +407,12 @@ at all).
   rather than what it is in: `has_dependencies` and `has_private_dependencies` (a package outside `//pub`), worked
   out by `object_dependencies.py` -- an alias's source, every part of an assembly, the colours, materials and
   finishes recorded with a part's geometry, the interfaces implemented, all the way down; `//builtin` is PartCAD
-  and counts as nothing.
+  and counts as nothing. A required parameter is held to the object's own `parameters:` declaration (of the
+  object, not of an instance: `declared_object()`) and to being *used*, which `parameter_use.py` finds out
+  statically -- a script's AST, an OpenSCAD or JavaScript model's identifiers, a template's `param_<name>`, a
+  `%...%` expression of the declaration, or a parameter the object's type takes and PartCAD acts on itself
+  (`factory.accepted_object_type_parameters`). Which reader applies is decided by the factory class a type is
+  built by, so a new type built like a CadQuery script is read like one; anything else is "not known".
 
 - **Changing the section is one module too** (`requirements_edit.py`), behind `pc req add`/`pc req remove` and the
   Requirements tab's forms (`requirements.add`, `requirements.remove`): one requirement written or taken out by

@@ -65,10 +65,24 @@ FORMER_NAMES = {
 
 ISSUES_TEXT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent_issues.md")
 
+# What every agent is told about an object's 'requirements:': that they are the
+# requirements *for* its design, which no agent changes unless it introduced
+# them itself. One text, said wherever an agent is told how to work here -- the
+# 'AGENTS.md' section 'pc init' writes, the instructions of 'pc mcp' -- and
+# carried word for word by every skill that changes a declaration, which a test
+# holds them to (tests/partcad_cli/unit/test_ai_agent_skills.py).
+REQUIREMENTS_TEXT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent_requirements.md")
+
 
 def issues_instruction() -> str:
     """What every agent is told about PartCAD's own defects, as one line."""
     with open(ISSUES_TEXT, "r", encoding="utf-8") as f:
+        return " ".join(f.read().split())
+
+
+def requirements_instruction() -> str:
+    """What every agent is told about an object's requirements, as one line."""
+    with open(REQUIREMENTS_TEXT, "r", encoding="utf-8") as f:
         return " ".join(f.read().split())
 
 

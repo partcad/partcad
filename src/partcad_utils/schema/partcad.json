@@ -974,7 +974,7 @@
       "description": "The fluid that fills this scene, as a reference to a material ('//pub/std/manufacturing/material/fluid:water', or ':brine' for one this package catalogues). Its 'density' and 'viscosity' are what a simulation of the scene drags and buoys what moves through it with. Absent is vacuum, which is what every engine assumes"
     },
     "requirements": {
-      "description": "What this object is required to be, written before the design is: the features it has to have, in words, and the ports, interfaces and physical properties it has to have, and how closely its volume and mass have to match another object's, which 'pc qual test' checks against the model (the 'requirements' test). Any part of a port, an interface or a physical property may be null, and most of it should be: null is no requirement. A required value is a constant (a number, a string or a boolean) or a comparison ('>0', '>=1', '<10', '<=1', '!0'), and several are joined with commas: constants are alternatives ('1,2,4'), comparisons all have to hold ('>0,<=1'). A paragraph, a list of paragraphs, or a mapping of headings to paragraphs is also accepted and read as features, which is the shape this section had before it had structure.",
+      "description": "What this object is required to be, written before the design is: the features it has to have, in words, and the parameters it has to take, the ports, interfaces and physical properties it has to have, and how closely its volume and mass have to match another object's, which 'pc qual test' checks against the model (the 'requirements' test). Any part of a port, an interface or a physical property may be null, and most of it should be: null is no requirement. A required value is a constant (a number, a string or a boolean) or a comparison ('>0', '>=1', '<10', '<=1', '!0'), and several are joined with commas: constants are alternatives ('1,2,4'), comparisons all have to hold ('>0,<=1'). A paragraph, a list of paragraphs, or a mapping of headings to paragraphs is also accepted and read as features, which is the shape this section had before it had structure.",
       "oneOf": [
         { "type": "string", "minLength": 1 },
         { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
@@ -982,6 +982,7 @@
           "type": "object",
           "properties": {
             "features": { "$ref": "#/definitions/requirement-features" },
+            "parameters": { "$ref": "#/definitions/requirement-parameters" },
             "ports": { "$ref": "#/definitions/requirement-ports" },
             "interfaces": { "$ref": "#/definitions/requirement-interfaces" },
             "physics": { "$ref": "#/definitions/requirement-physics" },
@@ -1015,8 +1016,56 @@
             "has_dependencies": { "type": "boolean", "description": "true: some part the package declares draws on another package. false: none may - everything its parts are made of is the package's own (or PartCAD's built-in)." },
             "has_private_dependencies": { "type": "boolean", "description": "true: some part the package declares draws on a package outside //pub. false: none may - whoever gets the package can get everything its parts need from the public index." }
           },
-          "not": { "anyOf": [{ "required": ["ports"] }, { "required": ["interfaces"] }, { "required": ["physics"] }, { "required": ["match"] }] },
+          "not": { "anyOf": [{ "required": ["parameters"], "properties": { "parameters": { "not": { "type": ["string", "null"] } } } }, { "required": ["ports"] }, { "required": ["interfaces"] }, { "required": ["physics"] }, { "required": ["match"] }] },
           "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      ]
+    },
+    "requirement-parameters": {
+      "description": "The parameters this object has to take, by name: each one has to be declared under the object's 'parameters:' and used by its design -- read by its script or its template ('param_<name>'), worked out into an expression of its declaration, or acted on by PartCAD itself (an object-type parameter such as 'material' or 'tolerance'). Null requires only that; otherwise what its declaration has to say. A name, or a list of names, requires each of them. A sentence here (anything that is not a name) is read as the feature 'parameters', which is what it was before the section had structure",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "string", "pattern": "^[a-zA-Z0-9_/./-]+$" }, "minItems": 1, "uniqueItems": true },
+        {
+          "type": "object",
+          "patternProperties": {
+            "^[a-zA-Z0-9_/./-]+$": { "$ref": "#/definitions/requirement-parameter" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "requirement-parameter": {
+      "description": "What one required parameter's declaration has to say. Each field is a required value held to the field of the same name in the declaration: 'min: 10' is a range starting at 10 exactly, and 'min: \"<=10\"' one that reaches down to 10, or further (an absent 'min' or 'max' takes any value below or above). 'enum' is the values its 'enum' has to be, in any order. 'desc' says what the parameter is for, in the words of whoever asked, and is not checked",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "properties": {
+            "desc": { "type": ["string", "null"], "maxLength": 1000 },
+            "type": {
+              "description": "The type it has to be declared as: string, int, bool, float or array; several with commas are alternatives ('int,float'), and '!' one is any other",
+              "type": ["string", "null"]
+            },
+            "min": { "$ref": "#/definitions/requirement-value", "description": "What its 'min' has to be: a number, or comparisons ('<=10': it reaches down to 10, or further)" },
+            "max": { "$ref": "#/definitions/requirement-value", "description": "What its 'max' has to be: a number, or comparisons ('>=100': it reaches up to 100, or further)" },
+            "default": {
+              "description": "What it has to default to: a required value, or a list of them for an 'array' parameter",
+              "oneOf": [
+                { "$ref": "#/definitions/requirement-value" },
+                { "type": "array", "items": { "type": ["number", "string", "boolean"] } }
+              ]
+            },
+            "enum": {
+              "description": "The values its 'enum' has to be, in any order",
+              "type": ["array", "null"],
+              "items": { "type": ["number", "string", "boolean"] },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },

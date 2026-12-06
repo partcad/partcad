@@ -9,6 +9,23 @@ single **part**, an **assembly**, a **scene**, or a 2D **sketch**. The text afte
 the command (`$ARGUMENTS`) is the description of what to build. Decide which it is, tell the
 user your choice, then follow that flow — passing the same description through.
 
+## The requirements are not yours to change
+
+An object's `requirements:` are the requirements for its design -- what whoever
+asked for it needs -- and not a description of the design. Never change a
+requirement you did not introduce yourself in the task at hand, whatever its
+kind (a feature, a parameter, a port, an interface, a physical property, a
+match, a `has_` requirement): do not edit, relax, tighten, rename or remove it
+-- in `partcad.yaml`, with `pc req`, or with any tool that writes it -- and
+never to make a check pass. A requirement the design does not meet is a finding:
+change the design, or report it with what was found instead. One that looks
+wrong, contradictory or impossible is for whoever wrote it to change: say why,
+and ask.
+
+Whichever flow you pick holds to this. What it writes as the object's
+`requirements:` is what this task introduces from the description, beside
+whatever the object already requires, which stays as it is written.
+
 ## Decide: part, assembly, scene, or sketch?
 
 - **Part** → `/pc:des-part-gen`. One continuous piece of 3D geometry — a bracket, a

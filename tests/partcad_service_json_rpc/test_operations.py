@@ -3824,6 +3824,8 @@ def _requirements_session(monkeypatch, kind="part", name="plate", physics=(), ma
                 "check_async": check_async,
                 "of_shape": of_shape,
                 "matched_object_async": matched_object_async,
+                # The parameters a form for a parameter requirement offers.
+                "declared_parameters": lambda obj: dict((getattr(obj, "config", None) or {}).get("parameters") or {}),
             },
             # What the answer says besides the report: the section as written,
             # and whether 'requirements.add' could change it.

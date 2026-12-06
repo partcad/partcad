@@ -249,7 +249,10 @@ asked about on every show (`requirements.check`, a declaration read) and verifie
 `pc req test`. Its forms and row buttons are `pc req add` and `pc req remove`: the webview posts `editRequirement`,
 the host runs `partcad.requirementsEdit` (`requirements.add` / `requirements.remove`) and answers
 `requirementEdited`, and the tab then checks the model again. A form's fields are sent as typed (`text: true`) and
-read by the daemon as `partcad.yaml` is read, so no value is parsed in TypeScript; a row is addressed by the
+read by the daemon as `partcad.yaml` is read, so no value is parsed in TypeScript -- prose apart: a feature's sentence
+is sent with `text: false`, and a parameter's `desc` is left as typed by the daemon (`_typed_requirement`) -- and a
+parameter's **Enum** is only split at its commas into the values it lists, each still read by the daemon; a row is
+addressed by the
 `address` its check carries, never by parsing its label. The Basic, Topology and Other tabs are `qual.report`, each asking for its own `subtypes` (the
 host's `QUAL_TEST_TABS`), listed and then run by the same tests and cache as `pc qual test`, beside the text of
 `partcad/qual/catalog.py`, which is also what the documentation lists the tests with -- edit a test's text there,

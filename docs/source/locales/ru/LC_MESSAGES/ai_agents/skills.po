@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-06 23:27+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -167,18 +167,20 @@ msgstr ""
 "(``--no-mcp`` это пропускает; см. :doc:`/ai_agents/mcp`);"
 
 #: ../../source/ai_agents/skills.rst:57
+#, fuzzy
 msgid ""
 "**a PartCAD section of** ``AGENTS.md``, the project instructions nearly "
 "every agent reads before anything else (``--no-instructions`` skips it). "
 "It says what the package is and where, how to run ``pc`` so its output "
-"can be read, how to check a change, and which skills there are and where."
-" Only the text between its ``<!-- BEGIN partcad ... -->`` and ``<!-- END "
-"partcad -->`` markers is PartCAD's: a re-run replaces that and keeps "
-"everything around it. Claude Code reads ``AGENTS.md`` itself only where "
-"there is no ``CLAUDE.md``, so an existing ``CLAUDE.md`` gets one line, "
-"``@AGENTS.md``, which imports it; and Gemini CLI, which reads "
-"``GEMINI.md`` unless told otherwise, is told to read ``AGENTS.md`` too, "
-"in ``.gemini/settings.json``."
+"can be read, how to check a change, that an object's requirements are not"
+" the agent's to change (see :ref:`skills-requirements`), and which skills"
+" there are and where. Only the text between its ``<!-- BEGIN partcad ... "
+"-->`` and ``<!-- END partcad -->`` markers is PartCAD's: a re-run "
+"replaces that and keeps everything around it. Claude Code reads "
+"``AGENTS.md`` itself only where there is no ``CLAUDE.md``, so an existing"
+" ``CLAUDE.md`` gets one line, ``@AGENTS.md``, which imports it; and "
+"Gemini CLI, which reads ``GEMINI.md`` unless told otherwise, is told to "
+"read ``AGENTS.md`` too, in ``.gemini/settings.json``."
 msgstr ""
 "**раздел PartCAD в** ``AGENTS.md``, проектных инструкциях, которые почти "
 "каждый агент читает прежде всего остального (``--no-instructions`` это "
@@ -192,7 +194,7 @@ msgstr ""
 "которая его импортирует; а Gemini CLI, который без указаний читает "
 "``GEMINI.md``, в ``.gemini/settings.json`` велено читать и ``AGENTS.md``."
 
-#: ../../source/ai_agents/skills.rst:65
+#: ../../source/ai_agents/skills.rst:66
 msgid ""
 ":doc:`/ai_agents/plugins` covers the other ways in -- installing the "
 "published plugin into Claude Code, or the extension into Gemini CLI, "
@@ -209,7 +211,7 @@ msgstr ""
 "через свой инструмент ``skill`` (см. :ref:`mcp-skills`), читая из "
 "запущенного PartCAD, так что они никогда не старше него."
 
-#: ../../source/ai_agents/skills.rst:70
+#: ../../source/ai_agents/skills.rst:71
 msgid ""
 "Re-running ``pc init`` updates the installed copies and **removes the "
 "skills PartCAD has stopped shipping**. A retired skill left behind goes "
@@ -224,7 +226,7 @@ msgstr ""
 "только те копии, которые PartCAD пометил, поскольку префикс ``pc-`` не "
 "является доказательством авторства."
 
-#: ../../source/ai_agents/skills.rst:75
+#: ../../source/ai_agents/skills.rst:76
 msgid ""
 "``pc healthcheck`` reports installed skills, and an ``AGENTS.md`` "
 "section, that came from an older PartCAD than the one now installed: ``pc"
@@ -236,11 +238,32 @@ msgstr ""
 "сейчас: ``pc upgrade`` заменяет PartCAD и оставляет их там, где они есть,"
 " поэтому что-то должно это замечать."
 
-#: ../../source/ai_agents/skills.rst:82
+#: ../../source/ai_agents/skills.rst:84
+msgid "The requirements are not theirs to change"
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:86
+msgid ""
+"An object's ``requirements:`` are the requirements *for* its design -- "
+"what whoever asked for it needs -- and not a description of what was "
+"designed (see :doc:`/digital_thread/lifecycle/requirements`). So no skill"
+" changes a requirement it did not introduce itself, of any kind: the "
+"generating skills write down what a description asks for, beside whatever"
+" the object requires already, and never edit, relax, tighten, rename or "
+"remove a requirement that was there before -- least of all to make ``pc "
+"qual test`` pass. A requirement the design does not meet is reported, "
+"with what was found instead, and the design is what changes; one that "
+"looks wrong is for whoever wrote it to change. Every skill that changes a"
+" declaration says so in a section of its own, in the same words as the "
+"``AGENTS.md`` section and the instructions of ``pc mcp``, so an agent "
+"working without a skill is told it too."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:98
 msgid "The skills PartCAD ships"
 msgstr "Навыки, которые поставляет PartCAD"
 
-#: ../../source/ai_agents/skills.rst:84
+#: ../../source/ai_agents/skills.rst:100
 msgid ""
 "Thirty-two of them. The name in each heading is what you type in Claude "
 "Code; under every other agent, and as a prompt of ``pc mcp``, the same "
@@ -252,11 +275,11 @@ msgstr ""
 " называется ``pc-<name>``, а агент, который выбирает навыки по их "
 "описанию, потянется за нужным и без подсказки."
 
-#: ../../source/ai_agents/skills.rst:92
+#: ../../source/ai_agents/skills.rst:108
 msgid "How they are named"
 msgstr "Как они называются"
 
-#: ../../source/ai_agents/skills.rst:94
+#: ../../source/ai_agents/skills.rst:110
 msgid ""
 "A skill is named after the place in the Digital Thread where you would do"
 " the same job by hand, as ``<phase>-<tab>-<verb>``:"
@@ -264,7 +287,7 @@ msgstr ""
 "Навык назван по тому месту в Digital Thread, где вы выполнили бы ту же "
 "работу вручную, как ``<phase>-<tab>-<verb>``:"
 
-#: ../../source/ai_agents/skills.rst:97
+#: ../../source/ai_agents/skills.rst:113
 msgid ""
 "**phase** is the Digital Thread's top-level tab, abbreviated the way "
 "``pc`` abbreviates it: ``req`` (Requirements), ``des`` (Design), ``cae`` "
@@ -278,7 +301,7 @@ msgstr ""
 "(Operations) -- и ``sys`` для машины и рабочего пространства, которых ни "
 "одна вкладка не показывает."
 
-#: ../../source/ai_agents/skills.rst:100
+#: ../../source/ai_agents/skills.rst:116
 msgid ""
 "**tab** is the tab under it, spelled the way ``partcad.yaml`` and ``pc`` "
 "spell it (``fea``, ``bvb``, ``assy``), and left out when the skill works "
@@ -288,7 +311,7 @@ msgstr ""
 " и ``pc`` (``fea``, ``bvb``, ``assy``); опускается, когда навык работает "
 "со всей фазой."
 
-#: ../../source/ai_agents/skills.rst:102
+#: ../../source/ai_agents/skills.rst:118
 msgid ""
 "**verb** is what the skill does there (``gen``, ``add``, ``test``), and "
 "is left out when the skill is the whole of the tab's work."
@@ -296,7 +319,7 @@ msgstr ""
 "**verb** -- то, что навык там делает (``gen``, ``add``, ``test``); "
 "опускается, когда навык составляет всю работу вкладки."
 
-#: ../../source/ai_agents/skills.rst:105
+#: ../../source/ai_agents/skills.rst:121
 msgid ""
 "So the skills sort by phase in any listing, ``/pc:des-`` completes to "
 "everything that makes geometry, and the name says where in the IDE to "
@@ -310,15 +333,15 @@ msgstr ""
 "(``gen-part``, ``render``, ``validate``); ``pc mcp`` по-прежнему находит "
 "навык, запрошенный по прежнему имени."
 
-#: ../../source/ai_agents/skills.rst:111
+#: ../../source/ai_agents/skills.rst:127
 msgid "Setting up"
 msgstr "Настройка"
 
-#: ../../source/ai_agents/skills.rst:113
+#: ../../source/ai_agents/skills.rst:129
 msgid "``/pc:sys-setup``"
 msgstr "``/pc:sys-setup``"
 
-#: ../../source/ai_agents/skills.rst:114
+#: ../../source/ai_agents/skills.rst:130
 msgid ""
 "Puts ``pc`` on this machine so the other skills have something to run, "
 "and does nothing if a working one is already there -- the first thing it "
@@ -330,7 +353,7 @@ msgstr ""
 "проверяет это, потому что обычный случай состоит в том, что PartCAD "
 "установлен и агенту следует заняться самой работой."
 
-#: ../../source/ai_agents/skills.rst:119
+#: ../../source/ai_agents/skills.rst:135
 msgid ""
 "It installs one of two ways and asks which if it matters: the "
 "**standalone build** from the GitHub releases, which carries its own "
@@ -351,11 +374,11 @@ msgstr ""
 "находится, а не угадывает, и останавливается заранее, когда делать "
 "нечего."
 
-#: ../../source/ai_agents/skills.rst:127
+#: ../../source/ai_agents/skills.rst:143
 msgid "``/pc:sys-init``"
 msgstr "``/pc:sys-init``"
 
-#: ../../source/ai_agents/skills.rst:128
+#: ../../source/ai_agents/skills.rst:144
 msgid ""
 "Creates a package in the current directory by running ``pc init``, which "
 "writes a ``partcad.yaml`` and installs the skills into the repository. It"
@@ -367,11 +390,11 @@ msgstr ""
 " он находит команду и переходит к ``/pc:sys-setup``, когда ничего не "
 "установлено."
 
-#: ../../source/ai_agents/skills.rst:132
+#: ../../source/ai_agents/skills.rst:148
 msgid "``/pc:sys-healthcheck``"
 msgstr "``/pc:sys-healthcheck``"
 
-#: ../../source/ai_agents/skills.rst:133
+#: ../../source/ai_agents/skills.rst:149
 msgid ""
 "Finds out what is wrong with the machine or the workspace PartCAD runs "
 "on, and repairs it with the least destructive step that does: ``pc "
@@ -391,11 +414,11 @@ msgstr ""
 "устанавливающее программы, или ``pc upgrade`` только после вашего «да» "
 "именно этой команде."
 
-#: ../../source/ai_agents/skills.rst:141
+#: ../../source/ai_agents/skills.rst:157
 msgid "``/pc:ops-deps-add``"
 msgstr "``/pc:ops-deps-add``"
 
-#: ../../source/ai_agents/skills.rst:142
+#: ../../source/ai_agents/skills.rst:158
 msgid ""
 "Adds a dependency -- a folder beside the package, a git repository, a "
 "tarball -- with ``pc ops deps add``, pinned to a commit and tracking a "
@@ -412,15 +435,15 @@ msgstr ""
 "добавляется только с вашего слова, поскольку его скрипты выполняются в "
 "песочнице."
 
-#: ../../source/ai_agents/skills.rst:150
+#: ../../source/ai_agents/skills.rst:166
 msgid "Generating geometry"
 msgstr "Создание геометрии"
 
-#: ../../source/ai_agents/skills.rst:152
+#: ../../source/ai_agents/skills.rst:168
 msgid "``/pc:des-gen``"
 msgstr "``/pc:des-gen``"
 
-#: ../../source/ai_agents/skills.rst:153
+#: ../../source/ai_agents/skills.rst:169
 msgid ""
 "The one to use when it does not matter which kind of object the request "
 "is. It decides whether what was asked for is a single part, a multi-part "
@@ -436,11 +459,11 @@ msgstr ""
 "деталь; «смоделируй мне редуктор» -- это сборка; «разметь мне гостиную» "
 "-- это сцена; «нарисуй мне профиль» -- это эскиз."
 
-#: ../../source/ai_agents/skills.rst:159
+#: ../../source/ai_agents/skills.rst:175
 msgid "``/pc:des-part-gen``"
 msgstr "``/pc:des-part-gen``"
 
-#: ../../source/ai_agents/skills.rst:160
+#: ../../source/ai_agents/skills.rst:176
 msgid ""
 "Models one part from a description, and the order it works in is the "
 "point:"
@@ -448,7 +471,7 @@ msgstr ""
 "Моделирует одну деталь по описанию, и порядок, в котором он работает, -- "
 "это самое главное:"
 
-#: ../../source/ai_agents/skills.rst:162
+#: ../../source/ai_agents/skills.rst:178
 msgid ""
 "It reads the request, and chooses a representation -- build123d, "
 "CadQuery, OpenSCAD, or a primitive -- rather than defaulting to one."
@@ -456,7 +479,7 @@ msgstr ""
 "Он читает запрос и выбирает представление -- build123d, CadQuery, "
 "OpenSCAD или примитив -- вместо того чтобы брать какое-то по умолчанию."
 
-#: ../../source/ai_agents/skills.rst:164
+#: ../../source/ai_agents/skills.rst:180
 msgid ""
 "**It writes down what the part is required to be before it writes any "
 "geometry**, as the ``requirements:`` section, in the terms of the request"
@@ -470,7 +493,7 @@ msgstr ""
 "которую он собирается построить. Требования, написанные после, описывают "
 "саму конструкцию, и тогда им удовлетворяет всё."
 
-#: ../../source/ai_agents/skills.rst:169
+#: ../../source/ai_agents/skills.rst:185
 msgid ""
 "**It settles the dimensions in 2D before any geometry**: it runs ``/pc"
 ":des-sketch-gen`` on a temporary sketch of each view that carries "
@@ -485,7 +508,7 @@ msgstr ""
 "выведенными или измеренными по образцу. Деталь, являющаяся одним "
 "постоянным профилем, тогда просто выдавливание проверенного эскиза."
 
-#: ../../source/ai_agents/skills.rst:174
+#: ../../source/ai_agents/skills.rst:190
 msgid ""
 "It authors and registers the script from those numbers, then validates it"
 " with ``pc qual test``."
@@ -493,7 +516,7 @@ msgstr ""
 "Он пишет и регистрирует скрипт по этим числам, а затем проверяет его "
 "командой ``pc qual test``."
 
-#: ../../source/ai_agents/skills.rst:176
+#: ../../source/ai_agents/skills.rst:192
 msgid ""
 "It renders the part **from several angles and compares each view against "
 "the description**, because a single projection hides whatever is behind "
@@ -513,7 +536,7 @@ msgstr ""
 "их объёмы и массы и как далеко поверхность детали от поверхности образца "
 "вдоль нормалей образца, точка за точкой."
 
-#: ../../source/ai_agents/skills.rst:185
+#: ../../source/ai_agents/skills.rst:201
 msgid ""
 "When the PartCAD IDE (or VS Code with the PartCAD extension) is running "
 "beside the agent, every version of the part that builds and renders is "
@@ -533,11 +556,11 @@ msgstr ""
 " а не серию перезапусков. Версия, которая не собралась, не показывается "
 "никогда: вид сохраняет последнюю удавшуюся."
 
-#: ../../source/ai_agents/skills.rst:193
+#: ../../source/ai_agents/skills.rst:209
 msgid "``/pc:des-assy-gen``"
 msgstr "``/pc:des-assy-gen``"
 
-#: ../../source/ai_agents/skills.rst:194
+#: ../../source/ai_agents/skills.rst:210
 msgid ""
 "Models an assembly, and is the longest of the skills because putting "
 "things together is where the hard-won rules live. It decomposes the "
@@ -556,7 +579,7 @@ msgstr ""
 "эскиз), пишет по ним ``.assy`` и группирует всё повторяющееся в "
 "подсборки. Проекции готовой сборки измеряются по той же компоновке."
 
-#: ../../source/ai_agents/skills.rst:202
+#: ../../source/ai_agents/skills.rst:218
 msgid ""
 "Its last step is the valuable one: it **replaces the coordinates it "
 "started with by connections**, so the assembly ends up saying what holds "
@@ -581,7 +604,7 @@ msgstr ""
 "соединяться друг с другом; и, самое главное, **не предсказывать "
 "сопряжение, а попробовать его** и посмотреть на результат."
 
-#: ../../source/ai_agents/skills.rst:213
+#: ../../source/ai_agents/skills.rst:229
 msgid ""
 "Beside an IDE it shows its progress the way ``/pc:des-part-gen`` does: "
 "each part it generates as it takes shape, then every version of the "
@@ -593,11 +616,11 @@ msgstr ""
 "каждую версию сборки, которая собирается и отрисовывается, -- всё на "
 "одном непрерывном повороте 3D-вида."
 
-#: ../../source/ai_agents/skills.rst:217
+#: ../../source/ai_agents/skills.rst:233
 msgid "``/pc:des-scene-gen``"
 msgstr "``/pc:des-scene-gen``"
 
-#: ../../source/ai_agents/skills.rst:218
+#: ../../source/ai_agents/skills.rst:234
 msgid ""
 "Lays out a :ref:`scene <scenes>`: an arrangement of objects rather than a"
 " product -- a room, a building inside or out, a workcell, a world to "
@@ -615,7 +638,7 @@ msgstr ""
 "внутренность объёма, с которым ничто не взаимодействует. Поэтому правила,"
 " которым он следует, не те же, что у сборки:"
 
-#: ../../source/ai_agents/skills.rst:226
+#: ../../source/ai_agents/skills.rst:242
 msgid ""
 "Every object is a ``basic`` cuboid or cylinder at its real size, unless "
 "more detail can reasonably be expected: you asked for it, the catalog "
@@ -627,7 +650,7 @@ msgstr ""
 "запросили, объект уже есть в каталоге, сцена именно о нём или что-то в "
 "сцене взаимодействует с его формой."
 
-#: ../../source/ai_agents/skills.rst:230
+#: ../../source/ai_agents/skills.rst:246
 msgid ""
 "Everything is placed with ``location:``, and is ``fixed: true`` -- welded"
 " to the world -- unless it is said to move or obviously does."
@@ -635,7 +658,7 @@ msgstr ""
 "Всё размещается через ``location:`` и имеет ``fixed: true`` -- приварено "
 "к миру, -- если не сказано, что оно движется, или это очевидно."
 
-#: ../../source/ai_agents/skills.rst:232
+#: ../../source/ai_agents/skills.rst:248
 msgid ""
 "The scene stands on a bottom surface whose underside is at z = 0 or "
 "above, where every simulator writes its ground plane, unless it is in "
@@ -646,7 +669,7 @@ msgstr ""
 "если только сцена не в космосе, где её нет, а гравитация равна ``[0, 0, "
 "0]``."
 
-#: ../../source/ai_agents/skills.rst:235
+#: ../../source/ai_agents/skills.rst:251
 msgid ""
 "A building whose inside only is wanted stands on floor plans: :ref:`walls"
 " scenes <scenes-walls>`, whose walls are see-through from outside, nested"
@@ -661,7 +684,7 @@ msgstr ""
 "окнами -- это те же стены, расставленные вручную, по собственному правилу"
 " сцены ``walls``."
 
-#: ../../source/ai_agents/skills.rst:240
+#: ../../source/ai_agents/skills.rst:256
 msgid ""
 "A building whose outside is modelled too gets solid walls instead, "
 "modelled first: each one an extrusion of its elevation sketch with the "
@@ -673,7 +696,7 @@ msgstr ""
 " фасада с дверями и окнами как отверстиями, расставленные рядом друг с "
 "другом вдоль контура здания."
 
-#: ../../source/ai_agents/skills.rst:244
+#: ../../source/ai_agents/skills.rst:260
 msgid ""
 "It settles the placements on a layout sketch the way ``/pc:des-assy-gen``"
 " does, renders four views and measures the distances again on the scene's"
@@ -690,11 +713,11 @@ msgstr ""
 " с общим углом оставляются как есть, подвижный объект внутри другого -- "
 "никогда."
 
-#: ../../source/ai_agents/skills.rst:251
+#: ../../source/ai_agents/skills.rst:267
 msgid "``/pc:des-landscape-gen``"
 msgstr "``/pc:des-landscape-gen``"
 
-#: ../../source/ai_agents/skills.rst:252
+#: ../../source/ai_agents/skills.rst:268
 msgid ""
 "Makes a landscape: a piece of the real world at an address, a point or "
 "between two corners, as a package of its own, to drop objects into and "
@@ -725,11 +748,11 @@ msgstr ""
 "Ничего не берётся у Google, чьи условия запрещают хранить или выводить "
 "модели из его данных."
 
-#: ../../source/ai_agents/skills.rst:265
+#: ../../source/ai_agents/skills.rst:281
 msgid "``/pc:des-sketch-gen``"
 msgstr "``/pc:des-sketch-gen``"
 
-#: ../../source/ai_agents/skills.rst:266
+#: ../../source/ai_agents/skills.rst:282
 msgid ""
 "Authors a 2D sketch -- build123d, CadQuery, DXF, SVG or a basic outline "
 "-- whose dimensions are **measured rather than estimated**. Whatever it "
@@ -751,7 +774,7 @@ msgstr ""
 "ортогональной в первом или третьем угле, изометрической, косоугольной, "
 "перспективной."
 
-#: ../../source/ai_agents/skills.rst:275
+#: ../../source/ai_agents/skills.rst:291
 msgid ""
 "Then it draws a candidate, renders it, and measures the same dimensions "
 "on the rendering with the helper it ships beside itself, ``measure.py``, "
@@ -768,7 +791,7 @@ msgstr ""
 "своей целью и допуском, и эскиз исправляется по ошибке, пока ни один "
 "размер не выходит за допуск."
 
-#: ../../source/ai_agents/skills.rst:282
+#: ../../source/ai_agents/skills.rst:298
 msgid ""
 "Every size is read off **both** of PartCAD's projections -- "
 "``reproducible:`` true and false -- because they draw the same geometry "
@@ -788,7 +811,7 @@ msgstr ""
 " 3D-аналог, для двух деталей или сборок, а не двух чертежей, -- ``pc "
 "compare``."
 
-#: ../../source/ai_agents/skills.rst:290
+#: ../../source/ai_agents/skills.rst:306
 msgid ""
 "``/pc:des-part-gen`` and ``/pc:des-assy-gen`` run the same loop first, on"
 " temporary sketches, to settle a part's dimensions and an assembly's "
@@ -801,11 +824,11 @@ msgstr ""
 "чего детали выдавливаются и заметаются, и тем, чем рисуется граница "
 "порта."
 
-#: ../../source/ai_agents/skills.rst:295
+#: ../../source/ai_agents/skills.rst:311
 msgid "``/pc:des-interfaces-add``"
 msgstr "``/pc:des-interfaces-add``"
 
-#: ../../source/ai_agents/skills.rst:296
+#: ../../source/ai_agents/skills.rst:312
 msgid ""
 "Adds ``interfaces``, ports and ``implements:`` to a part that has none, "
 "so that PartCAD can mate it by connection instead of by hand-written "
@@ -815,7 +838,7 @@ msgstr ""
 "нет, чтобы PartCAD мог сопрягать её по соединению, а не по написанным "
 "вручную координатам."
 
-#: ../../source/ai_agents/skills.rst:299
+#: ../../source/ai_agents/skills.rst:315
 msgid ""
 "It works the port positions out of the geometry -- by rendering the part "
 "and by reading its source -- and then **proves them twice**: by drawing "
@@ -830,15 +853,15 @@ msgstr ""
 "сборке и глядя на неё. Порт, который находится не в том месте или обращён"
 " не туда, в объявлении незаметен и очевиден на любой из картинок."
 
-#: ../../source/ai_agents/skills.rst:308
+#: ../../source/ai_agents/skills.rst:324
 msgid "Importing and adjusting"
 msgstr "Импорт и доработка"
 
-#: ../../source/ai_agents/skills.rst:310
+#: ../../source/ai_agents/skills.rst:326
 msgid "``/pc:des-import``"
 msgstr "``/pc:des-import``"
 
-#: ../../source/ai_agents/skills.rst:311
+#: ../../source/ai_agents/skills.rst:327
 msgid ""
 "Brings an existing CAD file into a package: declared where it lies with "
 "``pc add``, or copied in with ``pc import`` -- an assembly split into a "
@@ -854,11 +877,11 @@ msgstr ""
 "или собственные объекты PartCAD, сделанные из него, и это первое, что он "
 "решает. Затем он собирает, отрисовывает и тестирует то, что пришло."
 
-#: ../../source/ai_agents/skills.rst:318
+#: ../../source/ai_agents/skills.rst:334
 msgid "``/pc:des-params-add``"
 msgstr "``/pc:des-params-add``"
 
-#: ../../source/ai_agents/skills.rst:319
+#: ../../source/ai_agents/skills.rst:335
 msgid ""
 "Exposes an object's dimensions and options as ``parameters:`` -- each "
 "with its type, default, description, and the range or the values it is "
@@ -874,11 +897,11 @@ msgstr ""
 "умолчанию, с минимумами и с максимумами и пробует значение, которое "
 "должно быть отвергнуто."
 
-#: ../../source/ai_agents/skills.rst:325
+#: ../../source/ai_agents/skills.rst:341
 msgid "``/pc:des-cmf``"
 msgstr "``/pc:des-cmf``"
 
-#: ../../source/ai_agents/skills.rst:326
+#: ../../source/ai_agents/skills.rst:342
 msgid ""
 "Gives an object its colour, material and finish: finds one to reuse (the "
 "index's catalogue of materials included) or declares one, and assigns it "
@@ -894,15 +917,15 @@ msgstr ""
 "её жёсткость и прочность в расчёте и то, из чего она сделана, -- поэтому "
 "навык проверяет, сколько теперь весит PartCAD."
 
-#: ../../source/ai_agents/skills.rst:334
+#: ../../source/ai_agents/skills.rst:350
 msgid "Finding and describing"
 msgstr "Поиск и описание"
 
-#: ../../source/ai_agents/skills.rst:336
+#: ../../source/ai_agents/skills.rst:352
 msgid "``/pc:des-search``"
 msgstr "``/pc:des-search``"
 
-#: ../../source/ai_agents/skills.rst:337
+#: ../../source/ai_agents/skills.rst:353
 msgid ""
 "Finds parts and assemblies in the catalog whose name, description or "
 "source matches a natural-language query, by running ``pc search``; then "
@@ -919,11 +942,11 @@ msgstr ""
 "деталь, которую повторно используют, -- это деталь, которую никому не "
 "надо проверять."
 
-#: ../../source/ai_agents/skills.rst:343
+#: ../../source/ai_agents/skills.rst:359
 msgid "``/pc:des-describe``"
 msgstr "``/pc:des-describe``"
 
-#: ../../source/ai_agents/skills.rst:344
+#: ../../source/ai_agents/skills.rst:360
 msgid ""
 "Writes a narratable, accessibility-oriented description of an existing "
 "object and stores it in the object's ``summary:``, where ``pc ide view`` "
@@ -938,15 +961,15 @@ msgstr ""
 "он измеряет габаритный ящик и объём, отрисовывает три вида, отрисовывает "
 "чертёж с размерами там, где он доступен, и пишет описание по ним."
 
-#: ../../source/ai_agents/skills.rst:352
+#: ../../source/ai_agents/skills.rst:368
 msgid "Producing files"
 msgstr "Создание файлов"
 
-#: ../../source/ai_agents/skills.rst:354
+#: ../../source/ai_agents/skills.rst:370
 msgid "``/pc:des-render``"
 msgstr "``/pc:des-render``"
 
-#: ../../source/ai_agents/skills.rst:355
+#: ../../source/ai_agents/skills.rst:371
 msgid ""
 "Draws an object as a PNG, JPEG, SVG or DXF. It handles both cases -- ``pc"
 " render`` for an object a package declares, ``pc adhoc render`` for a "
@@ -958,7 +981,7 @@ msgstr ""
 " для файла, который не принадлежит никакому пакету, -- и это различие он "
 "выясняет первым делом."
 
-#: ../../source/ai_agents/skills.rst:359
+#: ../../source/ai_agents/skills.rst:375
 msgid ""
 "What it adds over the bare command is the judgement: which angle answers "
 "the question (front, top, iso, or an arbitrary direction), rendering "
@@ -972,11 +995,11 @@ msgstr ""
 "портов и интерфейсов поверх, когда вопрос о том, как что-то соединяется, "
 "и отрисовка части сборки, когда вся она была бы нечитаемой."
 
-#: ../../source/ai_agents/skills.rst:365
+#: ../../source/ai_agents/skills.rst:381
 msgid "``/pc:des-export``"
 msgstr "``/pc:des-export``"
 
-#: ../../source/ai_agents/skills.rst:366
+#: ../../source/ai_agents/skills.rst:382
 msgid ""
 "Writes a CAD file out of an object a package declares -- STEP, BREP, STL,"
 " 3MF, OBJ, IGES, glTF, three.js, URDF, or a file type the package "
@@ -990,11 +1013,11 @@ msgstr ""
 "экспортировать часть сборки, а не всю её. Используйте его, чтобы передать"
 " что-то другому человеку."
 
-#: ../../source/ai_agents/skills.rst:371
+#: ../../source/ai_agents/skills.rst:387
 msgid "``/pc:des-convert``"
 msgstr "``/pc:des-convert``"
 
-#: ../../source/ai_agents/skills.rst:372
+#: ../../source/ai_agents/skills.rst:388
 msgid ""
 "Changes what something *is*, which is the difference from exporting. For "
 "an object in a package it rewrites the declaration to point at the new "
@@ -1008,15 +1031,15 @@ msgstr ""
 "где раньше говорил, что это скрипт. Для отдельного файла он преобразует "
 "файл и не трогает никакого пакета."
 
-#: ../../source/ai_agents/skills.rst:379
+#: ../../source/ai_agents/skills.rst:395
 msgid "Checking and analysing"
 msgstr "Проверка и расчёты"
 
-#: ../../source/ai_agents/skills.rst:381
+#: ../../source/ai_agents/skills.rst:397
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/ai_agents/skills.rst:382
+#: ../../source/ai_agents/skills.rst:398
 msgid ""
 "The skill for the :doc:`Qualification phase "
 "</digital_thread/lifecycle/qualification>`, and the only one that judges "
@@ -1026,17 +1049,18 @@ msgstr ""
 "</digital_thread/lifecycle/qualification>` и единственный, который судит "
 "о требовании, которое не может измерить никакая программа."
 
-#: ../../source/ai_agents/skills.rst:385
+#: ../../source/ai_agents/skills.rst:401
+#, fuzzy
 msgid ""
 "It reads what the object's ``requirements:`` section asks for, runs ``pc "
-"qual test`` for the ports, interfaces and physical properties PartCAD "
-"measures, runs every simulation and every engineering analysis scenario, "
-"renders the object from every angle that matters with its ports and "
-"interfaces drawn, and -- for an assembly -- reads the bill of materials "
-"and the assembly instructions. Then it gives every requirement a verdict:"
-" **met, not met, or \"cannot tell\"**, with the evidence named for each. "
-"The third verdict is what keeps it honest; a feature it has no evidence "
-"for is reported as unjudged rather than passed."
+"qual test`` for the parameters, ports, interfaces and physical properties"
+" PartCAD measures, runs every simulation and every engineering analysis "
+"scenario, renders the object from every angle that matters with its ports"
+" and interfaces drawn, and -- for an assembly -- reads the bill of "
+"materials and the assembly instructions. Then it gives every requirement "
+"a verdict: **met, not met, or \"cannot tell\"**, with the evidence named "
+"for each. The third verdict is what keeps it honest; a feature it has no "
+"evidence for is reported as unjudged rather than passed."
 msgstr ""
 "Он читает то, что требует раздел ``requirements:`` объекта, выполняет "
 "``pc qual test`` для портов, интерфейсов и физических свойств, которые "
@@ -1049,11 +1073,11 @@ msgstr ""
 "что сохраняет его честность: функция, доказательств для которой у него "
 "нет, отмечается как не получившая оценки, а не как пройденная."
 
-#: ../../source/ai_agents/skills.rst:394
+#: ../../source/ai_agents/skills.rst:410
 msgid "``/pc:cae-fea-from-sim``"
 msgstr "``/pc:cae-fea-from-sim``"
 
-#: ../../source/ai_agents/skills.rst:395
+#: ../../source/ai_agents/skills.rst:411
 msgid ""
 "Turns what a simulation measured into a stress analysis of one part, "
 "which is a thing neither tool does on its own."
@@ -1061,7 +1085,7 @@ msgstr ""
 "Превращает то, что измерила симуляция, в расчёт напряжений одной детали, "
 "а этого ни один из инструментов сам по себе не делает."
 
-#: ../../source/ai_agents/skills.rst:398
+#: ../../source/ai_agents/skills.rst:414
 msgid ""
 "It runs the assembly's ``qual: sim:`` entry, reads the forces and moments"
 " acting at the end of the run on the body the part is welded into, works "
@@ -1082,11 +1106,11 @@ msgstr ""
 "действующей на деталь, пока кто-нибудь не решит, какую её часть несёт "
 "деталь."
 
-#: ../../source/ai_agents/skills.rst:406
+#: ../../source/ai_agents/skills.rst:422
 msgid "``/pc:req-add``"
 msgstr "``/pc:req-add``"
 
-#: ../../source/ai_agents/skills.rst:407
+#: ../../source/ai_agents/skills.rst:423
 msgid ""
 "Writes the requirements of an object that already exists, in terms of "
 "what it is for rather than how it happens to be modelled now: features in"
@@ -1102,11 +1126,11 @@ msgstr ""
 " которыми вы согласились, а требование, которого объект не выполняет, -- "
 "это находка, но никогда не повод его ослабить."
 
-#: ../../source/ai_agents/skills.rst:413
+#: ../../source/ai_agents/skills.rst:429
 msgid "``/pc:cae-add``"
 msgstr "``/pc:cae-add``"
 
-#: ../../source/ai_agents/skills.rst:414
+#: ../../source/ai_agents/skills.rst:430
 msgid ""
 "Adds an analysis scenario -- FEA, dynamic, thermal or CFD -- from the "
 "conditions *you* state: where the part is held, what loads it and where, "
@@ -1122,11 +1146,11 @@ msgstr ""
 "спрашивает про каждое, которое ему не дали. Затем он запускает сценарий и"
 " читает результат относительно его пределов."
 
-#: ../../source/ai_agents/skills.rst:420
+#: ../../source/ai_agents/skills.rst:436
 msgid "``/pc:qual-sim-add``"
 msgstr "``/pc:qual-sim-add``"
 
-#: ../../source/ai_agents/skills.rst:421
+#: ../../source/ai_agents/skills.rst:437
 msgid ""
 "Turns a behaviour you state -- \"it does not tip over\", \"the float "
 "rights itself\" -- into a simulation check tied to the requirement it "
@@ -1142,11 +1166,11 @@ msgstr ""
 " порогом, далеко отстоящим от обоих исходов, и запускает её, пока она не "
 "скажет, что означает это поведение."
 
-#: ../../source/ai_agents/skills.rst:427
+#: ../../source/ai_agents/skills.rst:443
 msgid "``/pc:sys-issue-report``"
 msgstr "``/pc:sys-issue-report``"
 
-#: ../../source/ai_agents/skills.rst:428
+#: ../../source/ai_agents/skills.rst:444
 msgid ""
 "When PartCAD itself fails, finds the defect's issue on GitHub, upvotes it"
 " or files it, and applies the workaround PartCAD's maintainers give "
@@ -1159,15 +1183,15 @@ msgstr ""
 "конфигурации (``PC_AGENT_ISSUES``) принимает значения ``auto`` (по "
 "умолчанию: без вопросов), ``ask`` или ``off``."
 
-#: ../../source/ai_agents/skills.rst:434
+#: ../../source/ai_agents/skills.rst:450
 msgid "Making and buying"
 msgstr "Изготовление и закупка"
 
-#: ../../source/ai_agents/skills.rst:436
+#: ../../source/ai_agents/skills.rst:452
 msgid "``/pc:mfg-add``"
 msgstr "``/pc:mfg-add``"
 
-#: ../../source/ai_agents/skills.rst:437
+#: ../../source/ai_agents/skills.rst:453
 msgid ""
 "Declares how a part is made, in its ``manufacturing:`` section -- "
 "printed, cut, molded; from its design, its stock or its cavity; with the "
@@ -1181,11 +1205,11 @@ msgstr ""
 "Он выбирает настройки под то, что деталь должна делать, и смотрит на то, "
 "что станок делает, в разрезе, где видны стенки, оболочки и заполнение."
 
-#: ../../source/ai_agents/skills.rst:443
+#: ../../source/ai_agents/skills.rst:459
 msgid "``/pc:mfg-bvb``"
 msgstr "``/pc:mfg-bvb``"
 
-#: ../../source/ai_agents/skills.rst:444
+#: ../../source/ai_agents/skills.rst:460
 msgid ""
 "Works out, for every line an object is made of, what can be bought and "
 "what can be made, recommends one or the other with the reasons, and "
@@ -1197,11 +1221,11 @@ msgstr ""
 " согласованные вами решения туда, где их читают вкладка **Build vs Buy** "
 "в IDE и ``pc instructions``. Он рекомендует; решаете вы."
 
-#: ../../source/ai_agents/skills.rst:449
+#: ../../source/ai_agents/skills.rst:465
 msgid "``/pc:mfg-buy``"
 msgstr "``/pc:mfg-buy``"
 
-#: ../../source/ai_agents/skills.rst:450
+#: ../../source/ai_agents/skills.rst:466
 msgid ""
 "Lists what has to be procured (``pc bom``), asks every supplier that can "
 "provide it (``pc supply find`` and ``quote``), and lays the quotes side "
@@ -1212,11 +1236,11 @@ msgstr ""
 " и выкладывает котировки рядом друг с другом. Он никогда ничего не "
 "заказывает."
 
-#: ../../source/ai_agents/skills.rst:454
+#: ../../source/ai_agents/skills.rst:470
 msgid "``/pc:mfg-buy-order``"
 msgstr "``/pc:mfg-buy-order``"
 
-#: ../../source/ai_agents/skills.rst:455
+#: ../../source/ai_agents/skills.rst:471
 msgid ""
 "Turns a quote into an order you place: quotes again, leaves out what you "
 "chose to build, and lays out exactly what to order from each supplier, at"
@@ -1231,11 +1255,11 @@ msgstr ""
 "не заполняет оформление заказа или платёж. PartCAD пока не может сам "
 "разместить заказ и не ведёт складских запасов."
 
-#: ../../source/ai_agents/skills.rst:461
+#: ../../source/ai_agents/skills.rst:477
 msgid "``/pc:mfg-assy-instructions``"
 msgstr "``/pc:mfg-assy-instructions``"
 
-#: ../../source/ai_agents/skills.rst:462
+#: ../../source/ai_agents/skills.rst:478
 msgid ""
 "Writes the assembly instructions with ``pc instructions``, reads every "
 "page -- its pictures included -- against the bill of materials and the "
@@ -1247,15 +1271,15 @@ msgstr ""
 "материалов и решениями Build vs Buy и исправляет сборку там, где шаг "
 "невозможно выполнить."
 
-#: ../../source/ai_agents/skills.rst:468
+#: ../../source/ai_agents/skills.rst:484
 msgid "Reviewing and changing"
 msgstr "Рецензирование и изменение"
 
-#: ../../source/ai_agents/skills.rst:470
+#: ../../source/ai_agents/skills.rst:486
 msgid "``/pc:ops-comments``"
 msgstr "``/pc:ops-comments``"
 
-#: ../../source/ai_agents/skills.rst:471
+#: ../../source/ai_agents/skills.rst:487
 msgid ""
 "Reads the review comments on an object, sorts what each thread asks for, "
 "makes the changes you agree to, and answers each thread saying what was "
@@ -1269,11 +1293,11 @@ msgstr ""
 "config user.name``, и с пометкой, что изменение сделал агент. Вопросы и "
 "разногласия оставляются вам."
 
-#: ../../source/ai_agents/skills.rst:476
+#: ../../source/ai_agents/skills.rst:492
 msgid "``/pc:ops-impact``"
 msgstr "``/pc:ops-impact``"
 
-#: ../../source/ai_agents/skills.rst:477
+#: ../../source/ai_agents/skills.rst:493
 msgid ""
 "Before a change, finds what uses an object; after it, what the change "
 "reaches and what each of those risks (``pc ops used-by``, ``pc ops "

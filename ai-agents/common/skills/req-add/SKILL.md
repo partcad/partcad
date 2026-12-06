@@ -14,6 +14,19 @@ model currently measures. "Takes a 1 kg load at the free end" is a requirement;
 "is 6 mm thick" is a fact about today's model, and writing it down only makes
 the next good change fail a test.
 
+## The requirements are not yours to change
+
+An object's `requirements:` are the requirements for its design -- what whoever
+asked for it needs -- and not a description of the design. Never change a
+requirement you did not introduce yourself in the task at hand, whatever its
+kind (a feature, a parameter, a port, an interface, a physical property, a
+match, a `has_` requirement): do not edit, relax, tighten, rename or remove it
+-- in `partcad.yaml`, with `pc req`, or with any tool that writes it -- and
+never to make a check pass. A requirement the design does not meet is a finding:
+change the design, or report it with what was found instead. One that looks
+wrong, contradictory or impossible is for whoever wrote it to change: say why,
+and ask.
+
 ## 1. Work out the case
 
 1. **Which object?** `pc --no-ansi info <object> 2>&1` resolves it whatever kind
@@ -126,7 +139,12 @@ A requirement that is already there is refused. `--replace` overwrites it, and
 is used only when the user asked for that change: show the old value beside the
 new one first, because somebody else may have written the old one for a reason.
 
-Remove one only on the user's word, the same way, naming the kind:
+Remove one only on the user's word, the same way, naming the kind. These two are
+the one exception to "The requirements are not yours to change", and it is the
+user's: the user named the requirement and asked for the change in this task.
+Never replace or remove one on your own judgement, and never to make a check pass.
+
+The commands, naming the kind:
 
 ```sh
 pc --no-ansi req remove physics <object> mass 2>&1          # or inertia.ixx

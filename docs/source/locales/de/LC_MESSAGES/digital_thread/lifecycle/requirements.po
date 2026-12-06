@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-06 23:27+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -53,11 +53,11 @@ msgstr ""
 "ihn vollständig; kurz gesagt hat er zwei Hälften, die auf zwei Arten "
 "geprüft werden:"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:37
+#: ../../source/digital_thread/lifecycle/requirements.rst:45
 msgid "``features``"
 msgstr "``features``"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:38
+#: ../../source/digital_thread/lifecycle/requirements.rst:46
 msgid ""
 "What the object has to have or do, in the words of whoever asked. A "
 "feature is a sentence, not a number, and no program can measure it: it is"
@@ -71,11 +71,43 @@ msgstr ""
 "nennt, einer Ansicht, in der es zu sehen ist, einer Zeile der Stückliste "
 "-- von einem Menschen oder vom Agent-Skill ``/pc:qual-test``."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:43
+#: ../../source/digital_thread/lifecycle/requirements.rst:51
+#, fuzzy
+msgid "``parameters``"
+msgstr "``features``"
+
+#: ../../source/digital_thread/lifecycle/requirements.rst:52
+msgid ""
+"What the person who asked will set: a parameter the object has to declare"
+" in its ``parameters:``, and that its design has to *use*. A parameter "
+"nothing reads is a knob that turns nothing -- a width a customer was "
+"promised they could set, handed to a script that never looks at it -- so "
+"it fails as \"not used\", naming the script that never reads it. PartCAD "
+"finds out without building anything: the script of a CadQuery, build123d "
+"or SDF part or sketch reads it where it names it other than to assign it,"
+" an OpenSCAD model the same way, an ASSY file or another template where "
+"it names ``param_<name>``, and any object where a ``%...%`` expression in"
+" its declaration is worked out from it. A parameter the object's type "
+"gives it (``color``, ``material``, ``tolerance``, an assembly's "
+"``exploded``) is one PartCAD acts on itself, and is used. An object made "
+"by nothing PartCAD reads -- a STEP file, a mesh -- cannot be asked, and "
+"the requirement fails as \"not known\"."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/requirements.rst:66
+msgid ""
+"An entry may also say what the declaration has to be: its ``type``, its "
+"``min`` and ``max``, its ``default``, its ``enum``, each a value as above"
+" (``min: \"<=30\"`` -- its range has to reach down to 30) or a constant "
+"it has to equal. A ``desc`` says what the parameter is for, and is shown "
+"beside it. ``null`` is \"declared and used\", and nothing more."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/requirements.rst:72
 msgid "``ports``, ``interfaces`` and ``physics``"
 msgstr "``ports``, ``interfaces`` und ``physics``"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:44
+#: ../../source/digital_thread/lifecycle/requirements.rst:73
 msgid ""
 "What PartCAD can measure: a port that has to be there and face a given "
 "way, an interface that has to be implemented and where, a physical "
@@ -91,11 +123,11 @@ msgstr ""
 "Konstante, ein Vergleich (``>0``, ``<=1``, ``!0``) oder mehrere davon "
 "sein. ``pc qual test`` prüft jede einzelne davon, jedes Mal."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:50
+#: ../../source/digital_thread/lifecycle/requirements.rst:79
 msgid "``has_color``, ``has_material``, ``has_finish`` and ``has_weight``"
 msgstr "``has_color``, ``has_material``, ``has_finish`` und ``has_weight``"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:51
+#: ../../source/digital_thread/lifecycle/requirements.rst:80
 msgid ""
 "Whether the object is specified: every face in a colour and in a finish, "
 "every solid in a material -- each a CMF declaration that claims it can be"
@@ -115,11 +147,11 @@ msgstr ""
 "Pakets mit Teilen eines Lieferanten sicherstellen kann, dass jedes sagt, "
 "woraus es besteht."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:59
+#: ../../source/digital_thread/lifecycle/requirements.rst:88
 msgid "``has_dependencies`` and ``has_private_dependencies``"
 msgstr "``has_dependencies`` und ``has_private_dependencies``"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:60
+#: ../../source/digital_thread/lifecycle/requirements.rst:89
 msgid ""
 "Whether the object is built from anything outside its own package -- and,"
 " for the second, from anything outside ``//pub``, the public index -- "
@@ -134,7 +166,7 @@ msgstr ""
 "veröffentlicht werden soll, sagt, dass alles, was es braucht, ebenfalls "
 "veröffentlicht ist."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:66
+#: ../../source/digital_thread/lifecycle/requirements.rst:95
 msgid ""
 "A ``qual: sim:`` entry names the feature it demonstrates with "
 "``feature:``, which is how a simulation becomes evidence for a "
@@ -144,11 +176,11 @@ msgstr ""
 "belegt, und so wird eine Simulation zum Nachweis für eine Anforderung und"
 " nicht zu einem Test, der zufällig existiert."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:71
+#: ../../source/digital_thread/lifecycle/requirements.rst:100
 msgid "Writing requirements first"
 msgstr "Anforderungen zuerst schreiben"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:73
+#: ../../source/digital_thread/lifecycle/requirements.rst:102
 msgid ""
 "Requirements written after the design describe the design, and then "
 "everything meets them. They are worth having when they are written first,"
@@ -165,7 +197,7 @@ msgstr ""
 "das, bevor sie irgendetwas modellieren; von Hand geschrieben gilt "
 "dieselbe Reihenfolge."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:80
+#: ../../source/digital_thread/lifecycle/requirements.rst:109
 msgid ""
 "Keep to what was asked for. A requirement the design imposes on itself --"
 " a stock size, a tool -- belongs to manufacturing, not here."
@@ -174,11 +206,11 @@ msgstr ""
 "Design sich selbst stellt -- eine Rohmaterialgröße, ein Werkzeug --, "
 "gehört zur Fertigung und nicht hierher."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:84
+#: ../../source/digital_thread/lifecycle/requirements.rst:113
 msgid "In the UI"
 msgstr "In der Benutzeroberfläche"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:86
+#: ../../source/digital_thread/lifecycle/requirements.rst:115
 msgid ""
 "Every part, assembly, scene and sketch has a **Requirements** tab in "
 "front of all the others, always enabled -- an object that requires "
@@ -195,16 +227,17 @@ msgstr ""
 " es gibt nichts, worin er zu unterteilen wäre, denn eine Anforderung ist "
 "eine Sache, die entweder erfüllt ist oder nicht."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:92
+#: ../../source/digital_thread/lifecycle/requirements.rst:121
+#, fuzzy
 msgid ""
-"It lists every port, interface and physical property required, each with "
-"a green or a red mark from the same check ``pc qual test`` runs, and then"
-" a table of the features. Each feature carries its description and a "
-"banner per thing that validates it: one for every simulation that names "
-"it with ``feature:``, one for every analysis scenario that does (**FEA: "
-"loaded**), and an **LLM** banner -- \"Validate using /pc-qual-test\" -- "
-"since a sentence is for an agent or a person to judge and for no program "
-"to measure."
+"It lists every parameter, port, interface and physical property required,"
+" each with a green or a red mark from the same check ``pc qual test`` "
+"runs, and then a table of the features. Each feature carries its "
+"description and a banner per thing that validates it: one for every "
+"simulation that names it with ``feature:``, one for every analysis "
+"scenario that does (**FEA: loaded**), and an **LLM** banner -- \"Validate"
+" using /pc-qual-test\" -- since a sentence is for an agent or a person to"
+" judge and for no program to measure."
 msgstr ""
 "Er listet jeden geforderten Port, jedes geforderte Interface und jede "
 "geforderte physikalische Eigenschaft auf, jedes mit einer grünen oder "
@@ -216,7 +249,7 @@ msgstr ""
 "„Validate using /pc-qual-test“ --, denn ein Satz ist von einem Agenten "
 "oder einem Menschen zu beurteilen und von keinem Programm zu messen."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:100
+#: ../../source/digital_thread/lifecycle/requirements.rst:129
 msgid ""
 "The Requirements tab: the measured requirements with their marks, and the"
 " features with what validates each"
@@ -224,20 +257,21 @@ msgstr ""
 "Der Requirements-Tab: die gemessenen Anforderungen mit ihren Markierungen"
 " und die Features mit dem, was jedes validiert"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:105
+#: ../../source/digital_thread/lifecycle/requirements.rst:134
+#, fuzzy
 msgid ""
 "Every requirement can be changed there. The strip over the lists -- "
-"**Feature**, **Port**, **Interface**, **Physics**, **Match**, "
-"**Specified** -- opens a form to add one of that kind, and each row has "
-"**Edit** and **Remove**. They are ``pc req add`` and ``pc req remove``, "
-"by the same daemon methods, so the tab writes exactly what the command "
-"line would and refuses what it would refuse, in the same words. A field "
-"is typed as a value on the command line is: ``5`` is the number, ``>5`` "
-"the comparison, with no YAML quoting. Removing a feature that a "
-"simulation or an analysis scenario names asks first, and then takes it "
-"out of those as well. An object whose requirements are not its own to "
-"change -- an alias, whose requirements are its source's, or one in a "
-"templated ``partcad.yaml`` -- says why, and offers no buttons."
+"**Feature**, **Parameter**, **Port**, **Interface**, **Physics**, "
+"**Match**, **Specified** -- opens a form to add one of that kind, and "
+"each row has **Edit** and **Remove**. They are ``pc req add`` and ``pc "
+"req remove``, by the same daemon methods, so the tab writes exactly what "
+"the command line would and refuses what it would refuse, in the same "
+"words. A field is typed as a value on the command line is: ``5`` is the "
+"number, ``>5`` the comparison, with no YAML quoting. Removing a feature "
+"that a simulation or an analysis scenario names asks first, and then "
+"takes it out of those as well. An object whose requirements are not its "
+"own to change -- an alias, whose requirements are its source's, or one in"
+" a templated ``partcad.yaml`` -- says why, and offers no buttons."
 msgstr ""
 "Jede Anforderung lässt sich dort ändern. Die Leiste über den Listen -- "
 "**Feature**, **Port**, **Interface**, **Physics**, **Match**, "
@@ -255,7 +289,7 @@ msgstr ""
 "erzeugten ``partcad.yaml`` --, sagt, warum, und bietet keine "
 "Schaltflächen an."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:117
+#: ../../source/digital_thread/lifecycle/requirements.rst:146
 msgid ""
 "``pc ide view`` has a flag per tab of the five groups and none for this "
 "one."
@@ -263,11 +297,11 @@ msgstr ""
 "``pc ide view`` hat ein Flag je Tab der fünf Gruppen und keines für "
 "diesen."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:120
+#: ../../source/digital_thread/lifecycle/requirements.rst:149
 msgid "On the command line"
 msgstr "Auf der Befehlszeile"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:122
+#: ../../source/digital_thread/lifecycle/requirements.rst:151
 msgid ""
 "``pc req list`` prints the section as YAML, and ``pc req add`` and ``pc "
 "req remove`` change it one requirement at a time, from options alone or "
@@ -277,14 +311,16 @@ msgstr ""
 "``pc req remove`` ändern ihn Anforderung für Anforderung, allein aus "
 "Optionen oder aus YAML auf der Standardeingabe (siehe :ref:`pc-req`)::"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:130
+#: ../../source/digital_thread/lifecycle/requirements.rst:160
+#, fuzzy
 msgid ""
 "``pc req test`` -- ``pc qual test --basic --filter requirements`` -- runs"
 " the ``requirements`` check alone, and ``pc qual test`` runs it with all "
 "the others (see :ref:`test-requirements`): every measured requirement, "
-"with what was found instead of each one not met. A value PartCAD cannot "
-"find out -- a mass with no density to work it out from -- fails as \"not "
-"known\" rather than passing."
+"with what was found instead of each one not met -- a parameter not "
+"declared, declared otherwise, or never read by the script. A value "
+"PartCAD cannot find out -- a mass with no density to work it out from -- "
+"fails as \"not known\" rather than passing."
 msgstr ""
 "``pc req test`` -- ``pc qual test --basic --filter requirements`` -- "
 "führt die ``requirements``-Prüfung allein aus, und ``pc qual test`` führt"
@@ -294,7 +330,7 @@ msgstr ""
 "ohne Dichte, aus der sie sich errechnen ließe --, schlägt als „nicht "
 "bekannt“ fehl, statt zu bestehen."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:136
+#: ../../source/digital_thread/lifecycle/requirements.rst:167
 msgid ""
 "``pc qual test --simulation`` runs every simulation, including those that"
 " name a feature."
@@ -302,7 +338,7 @@ msgstr ""
 "``pc qual test --simulation`` führt jede Simulation aus, auch die, die "
 "ein Feature nennen."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:137
+#: ../../source/digital_thread/lifecycle/requirements.rst:168
 msgid ""
 "``/pc:qual-test`` gathers the rest of the evidence -- renders from every "
 "angle that matters, the bill of materials and the assembly instructions "
@@ -314,7 +350,7 @@ msgstr ""
 "und gibt jeder Anforderung ein Urteil. Siehe "
 ":doc:`/digital_thread/lifecycle/qualification`."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:141
+#: ../../source/digital_thread/lifecycle/requirements.rst:172
 msgid ""
 "``pc info`` prints the section as it is read, which is how to see what a "
 "template or an :ref:`enrich <part-types>` left behind. ``pc lint`` "
@@ -325,15 +361,26 @@ msgstr ""
 "hat. ``pc lint`` berichtet ein fehlerhaftes ``requirements:``, bevor "
 "irgendetwas gebaut wird."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:146
+#: ../../source/digital_thread/lifecycle/requirements.rst:177
 msgid "Agent skills"
 msgstr "Agent-Skills"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:148
+#: ../../source/digital_thread/lifecycle/requirements.rst:179
+msgid ""
+"The requirements are the requirements *for* the design, not a record of "
+"it, and no skill changes one it did not introduce itself (see :ref"
+":`skills-requirements`). The generating skills add what a description "
+"asks for beside whatever an object already requires; every other "
+"requirement -- a person's, or one written in an earlier task -- is left "
+"as it is written, and a design that does not meet it is reported, never "
+"re-required."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/requirements.rst:184
 msgid "``/pc:des-part-gen`` and ``/pc:des-assy-gen``"
 msgstr "``/pc:des-part-gen`` und ``/pc:des-assy-gen``"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:149
+#: ../../source/digital_thread/lifecycle/requirements.rst:185
 msgid ""
 "Write the ``requirements:`` down first, from the description and in its "
 "own terms, and only then model anything. This is the order that makes "
@@ -346,11 +393,11 @@ msgstr ""
 "aus einer Beschreibung zu erzeugen statt zu beschreiben, was erzeugt "
 "wurde."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:154
+#: ../../source/digital_thread/lifecycle/requirements.rst:190
 msgid "``/pc:req-add``"
 msgstr "``/pc:req-add``"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:155
+#: ../../source/digital_thread/lifecycle/requirements.rst:191
 msgid ""
 "Writes the requirements of an object that already exists, in terms of "
 "what it is for rather than how it is modelled now, and only those you "
@@ -360,11 +407,11 @@ msgstr ""
 "Begriffen dessen, wofür es gedacht ist, und nicht dessen, wie es jetzt "
 "modelliert ist, und nur diejenigen, denen Sie zustimmen."
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:158
+#: ../../source/digital_thread/lifecycle/requirements.rst:194
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/requirements.rst:159
+#: ../../source/digital_thread/lifecycle/requirements.rst:195
 msgid ""
 "Gives every requirement a verdict -- met, not met, or \"cannot tell\" -- "
 "and names the evidence for each. It is the only one of the skills that "

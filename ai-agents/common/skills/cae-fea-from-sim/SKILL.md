@@ -31,6 +31,24 @@ the second as if it were the first.
 Pass `--no-ansi` on every run (it is global and goes before the subcommand). Make
 sure PartCAD is available as `/pc:sys-init` describes.
 
+## The requirements are not yours to change
+
+An object's `requirements:` are the requirements for its design -- what whoever
+asked for it needs -- and not a description of the design. Never change a
+requirement you did not introduce yourself in the task at hand, whatever its
+kind (a feature, a parameter, a port, an interface, a physical property, a
+match, a `has_` requirement): do not edit, relax, tighten, rename or remove it
+-- in `partcad.yaml`, with `pc req`, or with any tool that writes it -- and
+never to make a check pass. A requirement the design does not meet is a finding:
+change the design, or report it with what was found instead. One that looks
+wrong, contradictory or impossible is for whoever wrote it to change: say why,
+and ask.
+
+A `feature:` on a scenario (§4) names a requirement the analysis is evidence
+for, and changes none. Never add, change or remove a feature so that a scenario
+has something to name, and never relax a requirement because the analysis says
+the part does not meet it: that is the finding to report (§7).
+
 ## 1. Run the simulation
 
 ```sh
