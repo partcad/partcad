@@ -32,7 +32,7 @@ from partcad import shape_envelope
 from partcad.route_path import EndFrame, canonical_json
 
 sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
-import ocp_serialize
+import ocp_serialize  # noqa: E402
 
 CUBE = os.path.join("examples", "produce_part_stl", "cube.stl")
 

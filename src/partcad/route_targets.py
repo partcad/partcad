@@ -24,8 +24,6 @@ A single segment is a sibling link, an assembly's 'map:' ports included, since
 those are its ports. Nothing here builds anything, so none of it needs a sandbox.
 """
 
-from typing import Optional
-
 from .assembly_ports import NODE_SEPARATOR, is_reference
 from .geom import Location
 from .interface import port_location
