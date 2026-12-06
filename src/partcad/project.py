@@ -3494,7 +3494,10 @@ class Project(project_config.Configuration):
             "type": location_type,
         }
         if rel_path:
-            entry["relPath"] = rel_path.replace("\\", "/")
+            # Quoted where a plain value would not read back as itself, as
+            # 'track' and 'revision' are below: a directory named 'on', say.
+            rel_path = dependency_location.normal_rel_path(rel_path)
+            entry["relPath"] = rel_path if plain_reads_back(rel_path) else SingleQuotedScalarString(rel_path)
         if location_type == "git":
             # Not at the top: 'project_factory_git' imports this module.
             from . import project_factory_git as rfg

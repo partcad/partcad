@@ -505,9 +505,10 @@ def deps_add(session, params):
     location = params.get("location")
     if not isinstance(location, str) or not location:
         raise JsonRpcError(USAGE_ERROR, "No location is given for %s" % name)
-    rel_path = params.get("relPath") or None
+    rel_path = params.get("relPath")
     if rel_path is not None and not isinstance(rel_path, str):
         raise JsonRpcError(USAGE_ERROR, "relPath is a directory, given as a string")
+    rel_path = rel_path or None
     with pc.logging.Process("AddDep", project.name, name):
         added = project.add_import(name, location, track=params.get("track") or None, rel_path=rel_path)
     if not added:

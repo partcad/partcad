@@ -112,9 +112,19 @@ def test_a_relative_rel_path_is_accepted(rel_path):
     assert dl.rel_path_problem(rel_path) is None
 
 
-@pytest.mark.parametrize("rel_path", ["/abs", "\\abs", "C:\\x", "C:/x", "../up", "a/../../up", "a\\..\\..", ".", "/"])
+@pytest.mark.parametrize(
+    "rel_path", ["/abs", "\\abs", "C:\\x", "C:/x", "C:outside", "d:", "../up", "a/../../up", "a\\..\\..", ".", "/"]
+)
 def test_a_rel_path_outside_the_archive_is_refused(rel_path):
     assert dl.rel_path_problem(rel_path) is not None
+
+
+@pytest.mark.parametrize(
+    "rel_path, written",
+    [("examples", "examples"), ("./examples", "examples"), ("a\\b", "a/b"), ("a//b/", "a/b"), ("./a/./b", "a/b")],
+)
+def test_a_rel_path_is_written_as_the_archive_spells_its_members(rel_path, written):
+    assert dl.normal_rel_path(rel_path) == written
 
 
 def test_a_local_package_is_a_directory_with_a_config_or_the_config(tmp_path):
@@ -122,7 +132,13 @@ def test_a_local_package_is_a_directory_with_a_config_or_the_config(tmp_path):
     (tmp_path / "std" / "partcad.yaml").write_text("")
     (tmp_path / "empty").mkdir()
     (tmp_path / "notes.txt").write_text("")
+    (tmp_path / "package.json").write_text("{}")
+    (tmp_path / "package.yml").write_text("")
     here = str(tmp_path / "ws")
+
+    # What 'ProjectLocal' parses: '.yaml' and '.json', and not '.yml', which it would load as an empty package.
+    assert dl.local_package_problem(here, "../package.json") is None
+    assert "not a PartCAD package" in dl.local_package_problem(here, "../package.yml")
 
     assert dl.local_package_problem(here, "../std") is None
     assert dl.local_package_problem(here, "../std/partcad.yaml") is None
@@ -182,6 +198,15 @@ def test_add_import_declares_a_tarball(workspace, suffix):
     ok, dependencies = add(workspace, url, rel_path="examples")
     assert ok
     assert dependencies == {"dep": {"url": url, "type": "tar", "relPath": "examples"}}
+
+
+@pytest.mark.parametrize("rel_path, written", [("./examples/", "examples"), ("on", "on"), ("a\\yes", "a/yes")])
+def test_add_import_writes_a_rel_path_that_reads_back_as_itself(workspace, rel_path, written):
+    url = "https://example.com/pkg.tgz"
+    ok, dependencies = add(workspace, url, rel_path=rel_path)
+    assert ok
+    # Read back as YAML 1.1, as PartCAD reads 'partcad.yaml': a bare 'on' would be True.
+    assert dependencies["dep"]["relPath"] == written
 
 
 def test_add_import_refuses_an_archive_it_cannot_unpack(workspace, caplog):

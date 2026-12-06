@@ -347,6 +347,14 @@ def test_what_cannot_be_measured_or_tested_says_why_rather_than_failing():
         (ops.deps_add, {"location": "lib"}, "No dependency is named"),
         (ops.deps_add, {"name": "std"}, "No location is given for std"),
         (ops.deps_add, {"name": "std", "location": "lib", "relPath": 3}, "relPath is a directory, given as a string"),
+        (ops.deps_add, {"name": "std", "location": "lib", "relPath": 0}, "relPath is a directory, given as a string"),
+        (
+            ops.deps_add,
+            {"name": "std", "location": "lib", "relPath": False},
+            "relPath is a directory, given as a string",
+        ),
+        (ops.deps_add, {"name": "std", "location": "lib", "relPath": []}, "relPath is a directory, given as a string"),
+        (ops.deps_add, {"name": "std", "location": "lib", "relPath": {}}, "relPath is a directory, given as a string"),
         (ops.deps_update, {"names": "std"}, "'names' is a list of dependency names"),
     ],
 )

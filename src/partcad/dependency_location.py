@@ -109,6 +109,11 @@ def is_tarball_url(url: str) -> bool:
 #: repeated so that this module stays free of PartCAD's heavier imports.
 PACKAGE_CONFIG_FILENAME = "partcad.yaml"
 
+#: The configuration files `ProjectLocal` parses when a `path:` names the file
+#: rather than its directory: it tests these suffixes as written, so `.yml` or
+#: `.YAML` would load as an empty package.
+LOCAL_CONFIG_SUFFIXES = (".yaml", ".json")
+
 
 def local_package_problem(config_dir: str, path: str) -> str | None:
     """Why the local `path:` a package at `config_dir` would declare is not a package, or None when it is one.
@@ -125,9 +130,9 @@ def local_package_problem(config_dir: str, path: str) -> str | None:
             return None
         return "'%s' is not a PartCAD package: '%s' has no '%s'" % (path, resolved, PACKAGE_CONFIG_FILENAME)
     if os.path.isfile(resolved):
-        if resolved.lower().endswith((".yaml", ".yml")):
+        if resolved.endswith(LOCAL_CONFIG_SUFFIXES):
             return None
-        return "'%s' is not a PartCAD package: '%s' is neither a directory nor a '.yaml' configuration" % (
+        return "'%s' is not a PartCAD package: '%s' is neither a directory nor a '.yaml' or '.json' configuration" % (
             path,
             resolved,
         )
@@ -137,10 +142,22 @@ def local_package_problem(config_dir: str, path: str) -> str | None:
 def rel_path_problem(rel_path: str) -> str | None:
     """Why `rel_path` cannot be a `relPath:` -- a directory within the repository or archive -- or None."""
     parts = [part for part in re.split(r"[\\/]", rel_path) if part not in ("", ".")]
-    if rel_path.startswith(("/", "\\")) or _DRIVE.match(rel_path):
+    # Any drive prefix, not only 'C:\\': on Windows 'C:outside' is relative to
+    # the current directory of drive C, and 'os.path.join' lets it replace the
+    # cache directory it is joined to.
+    if rel_path.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", rel_path):
         return "'%s' is not relative: a relPath is a directory within the repository or archive" % rel_path
     if ".." in parts:
         return "'%s' leaves the repository or archive: a relPath may not contain '..'" % rel_path
     if not parts:
         return "'%s' names no directory: leave the relPath out for the top of the repository or archive" % rel_path
     return None
+
+
+def normal_rel_path(rel_path: str) -> str:
+    """`rel_path` as a `relPath:` is written: `/`-separated, without `./` or a trailing `/`.
+
+    The tar import compares it with the names of the archive's members, which
+    are spelled that way, so `./examples` would select nothing at all.
+    """
+    return "/".join(part for part in re.split(r"[\\/]", rel_path) if part not in ("", "."))
