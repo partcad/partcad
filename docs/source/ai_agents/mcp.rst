@@ -476,7 +476,11 @@ by logging -- ``pc list`` prints a table -- so for ``list_objects``, ``info``, `
 A failure is a result with ``ok`` false and the error in it, never a protocol error: an object that does not
 build, a qualification test that fails, a daemon that cannot be reached, a path outside the workspace. Only a malformed tool
 call is refused by the protocol. An exception PartCAD did not expect also carries ``partcad_defect``: its signature,
-for ``known_issues`` (see ``/pc:report-issue`` in :doc:`/ai_agents/skills`). When the connection to the daemon is lost in the middle of a call, the result
+for ``known_issues`` (see ``/pc:report-issue`` in :doc:`/ai_agents/skills`). A write a read-only file system refused
+is not one, though it arrives the same way: it carries ``read_only`` instead, which says the folder is mounted so and,
+in PartCAD's image, that Docker's MCP gateway does that to a folder ``MCP_GATEWAY_DOCKER_BIND_ALLOW_WRITABLE_PATHS``
+does not name. A workspace that is read-only from the start is in the server's instructions too, with the tools that
+will fail there. When the connection to the daemon is lost in the middle of a call, the result
 says the call may or may not have finished -- the server never sends it again on its own -- and the next call
 reconnects.
 

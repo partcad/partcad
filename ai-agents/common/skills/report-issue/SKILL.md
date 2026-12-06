@@ -12,7 +12,8 @@ code; the daemon dying; a command doing other than its `--help` or a skill says.
 
 No: an error raised by the package's own script, something missing from a
 package (that package's repository), a network or registry outage, the user's
-configuration. Fix those; do not report them.
+configuration -- a folder mounted read-only among it (a result carrying
+`read_only`). Fix those, or tell the user; do not report them.
 
 ## 2. Find it
 

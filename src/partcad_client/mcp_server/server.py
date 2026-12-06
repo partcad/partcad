@@ -30,7 +30,7 @@ from mcp_types import TextContent, ToolAnnotations
 from pydantic import Field
 
 from partcad_client import __version__, issues
-from partcad_utils import agent_skills, comments, framing, garage, git_identity, parameters
+from partcad_utils import agent_skills, app_image, comments, framing, garage, git_identity, parameters
 
 from .bridge import Bridge, CallFailed, Outcome
 from .sandbox import OutsideScope, PathScope
@@ -245,8 +245,54 @@ def instructions(bridge: Bridge, scope: PathScope) -> str:
         "validating, rendering, exporting and converting one -- are this server's prompts, named 'pc-<skill>': "
         "before doing that kind of work, read the skill for it with the skill tool, and follow it. "
         "%s"
-        "Workspace: %s. Files reachable: %s." % (_issues_instruction(), bridge.root, scope.describe())
+        "Workspace: %s. Files reachable: %s.%s"
+        % (_issues_instruction(), bridge.root, scope.describe(), _read_only_instruction(bridge.root))
     )
+
+
+# How an OSError for errno.EROFS reads by the time it reaches the agent -- "[Errno 30] Read-only file system:
+# '<path>'" from the daemon, or the same words in an error line a wrapper wrote. It is the C library's text for
+# EROFS on Linux, on macOS and in the Windows CRT alike.
+READ_ONLY_FILE_SYSTEM = "Read-only file system"
+
+
+def read_only(path: str) -> bool:
+    """Whether ``path`` is on a file system mounted read-only; False where that cannot be asked (Windows)."""
+    try:
+        return bool(os.statvfs(path).f_flag & os.ST_RDONLY)
+    except (AttributeError, OSError):
+        return False
+
+
+def read_only_advice() -> str:
+    """What a write refused by a read-only file system means, and where the agent's user can change it."""
+    advice = (
+        "PartCAD was refused a write by a read-only file system. That is how the folder is mounted, not a defect "
+        "in PartCAD or in the package, so do not report it as one: tell the user, and go on with what only reads."
+    )
+    if app_image.running_in_image():
+        advice += (
+            " PartCAD runs in its container image, where the workspace is a mount. Docker's MCP gateway (Docker "
+            "Desktop's MCP Toolkit) mounts a folder read-only unless MCP_GATEWAY_DOCKER_BIND_ALLOW_WRITABLE_PATHS "
+            "names it in the gateway's environment -- the env of the MCP client's entry that runs "
+            "'docker mcp gateway run' -- and docker run mounts it read-only when it is marked ro or readonly."
+        )
+    return advice
+
+
+def _read_only_instruction(root: str) -> str:
+    if not read_only(root):
+        return ""
+    return (
+        " The workspace is on a read-only file system: read, render, qualify and compare, but export, qual_add, "
+        "comment_add, ops_rev_stage, ops_rev_new, ops_deps_add, ops_deps_remove and ops_deps_update will fail, as "
+        "will an execute of a method that writes into it. %s" % read_only_advice()
+    )
+
+
+def _refused_by_a_read_only_file_system(outcome: Outcome, failure: Optional[CallFailed]) -> bool:
+    said = [str(failure)] if failure is not None else []
+    return any(READ_ONLY_FILE_SYSTEM in str(line) for line in said + list(outcome.errors))
 
 
 def _issues_instruction() -> str:
@@ -1653,15 +1699,19 @@ def report(outcome: Outcome, failure: Optional[CallFailed] = None, content=()) -
     """
     images = list(content)
     body = {"ok": failure is None and not outcome.errors}
+    read_only_refusal = not body["ok"] and _refused_by_a_read_only_file_system(outcome, failure)
     if failure is not None:
         body["error"] = str(failure)
         if failure.code is not None:
             body["code"] = failure.code
         if failure.data is not None:
             body["data"] = _shrink(_without_long_traceback(failure.data), images)
-        defect = _defect(outcome.method, failure)
+        # An OSError the daemon did not expect, and so the shape of a defect; but the defect is in the mount.
+        defect = None if read_only_refusal else _defect(outcome.method, failure)
         if defect:
             body["partcad_defect"] = defect
+    if read_only_refusal:
+        body["read_only"] = read_only_advice()
     if outcome.result is not None:
         body["result"] = _shrink(outcome.result, images)
     if outcome.errors:
