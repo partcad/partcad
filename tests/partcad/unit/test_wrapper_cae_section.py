@@ -13,6 +13,7 @@ divergence theorem over its triangles, which is wrong if a face is missing or
 turned the wrong way), and the value at every point of it is the field there.
 """
 
+import asyncio
 import itertools
 import os
 import sys
@@ -20,10 +21,64 @@ import sys
 import pytest
 
 import partcad as pc
+from partcad import runtime
 
 sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
 import cae_section  # noqa: E402
 import cae_support  # noqa: E402
+import ocp_serialize  # noqa: E402
+import wrapper_cae_section  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _no_cuts_kept():
+    """Every test starts with no cut remembered, and leaves none for the next one in its worker."""
+    pc.cae.forget_cuts()
+    yield
+    pc.cae.forget_cuts()
+
+
+class InProcessSandbox:
+    """A Python runtime that runs the cut wrapper here, in this process.
+
+    On the request as it would travel - framed, the result attached raw, read
+    back as the wrapper reads it - and answering as the wrapper answers, so what
+    is under test is everything on the core's side of the pipe. 'answer', when
+    given, is what the sandbox says instead: an exit code, what it wrote and
+    what it complained of.
+    """
+
+    def __init__(self, answer=None):
+        self.answer = answer
+        self.ensured = []
+        self.requests = []
+
+    async def ensure_async(self, requirement):
+        self.ensured.append(requirement)
+
+    async def run_async(self, argv, stdin):
+        request = ocp_serialize.deserialize_raw(runtime.stdin_bytes(stdin))
+        self.requests.append((os.path.basename(argv[0]), request))
+        if self.answer is not None:
+            return self.answer
+        return 0, ocp_serialize.serialize(wrapper_cae_section.answer(request)), ""
+
+
+class SandboxContext:
+    """The little of a context a cut asks for: a runtime."""
+
+    def __init__(self, sandbox=None):
+        self.sandbox = sandbox if sandbox is not None else InProcessSandbox()
+
+    def get_python_runtime(self, version=None):
+        return self.sandbox
+
+
+def _client_model(content, extension, section=None, part="//:cube", ctx=None):
+    """'client_model_async', run: the model a client is sent, cut in a sandbox here."""
+    ctx = ctx if ctx is not None else SandboxContext()
+    return asyncio.run(pc.cae.client_model_async(ctx, content, extension, section, part=part))
+
 
 # The cube: 10 mm wide, centred on the origin, in metres as a solver writes it.
 SIZE = 0.01
@@ -257,7 +312,7 @@ def test_a_cut_that_breaks_sends_the_whole_result_and_says_why(monkeypatch):
         raise IndexError("list index out of range")
 
     monkeypatch.setattr(cae_section, "cut", broken)
-    answer = pc.cae.client_model(data, "glb", {"x": [-1.0, 1.0]})
+    answer = _client_model(data, "glb", {"x": [-1.0, 1.0]})
     assert answer["sectionable"]
     assert answer["content"] == cae_section.strip(data)
     assert answer["section_error"] == "The result could not be cut: list index out of range"
@@ -424,7 +479,7 @@ def test_a_gltf_that_writes_its_data_in_is_sent_as_a_glb_of_it(parts):
     view = document["bufferViews"][document["images"][0]["bufferView"]]
     assert buffers[0][view["byteOffset"] : view["byteOffset"] + view["byteLength"]] == _IMAGE
 
-    answer = pc.cae.client_model(data, "gltf")
+    answer = _client_model(data, "gltf")
     assert answer["content"] == glb
     assert answer["sectionable"] and not answer["solid"]
 
@@ -476,7 +531,7 @@ def test_an_image_written_in_as_a_data_uri_is_moved_into_the_binary_chunk(uri, m
 
     whole = cae_section.as_glb(glb, "glb")
     assert _image_of(whole) == ({"name": "texture", "bufferView": 3, "mimeType": mime}, _IMAGE)
-    assert pc.cae.client_model(glb, "glb")["content"] == whole
+    assert _client_model(glb, "glb")["content"] == whole
 
     cut, _ = cae_section.cut(glb, {"x": [-2.0, 4.0]}, "glb")
     image, blob = _image_of(cut)
@@ -486,7 +541,7 @@ def test_an_image_written_in_as_a_data_uri_is_moved_into_the_binary_chunk(uri, m
 def test_a_glb_that_holds_all_it_draws_is_sent_as_it_is():
     glb = _other_glb()
     assert cae_section.as_glb(glb, "glb") == glb
-    assert pc.cae.client_model(glb, "glb")["content"] == glb
+    assert _client_model(glb, "glb")["content"] == glb
 
 
 def test_a_gltf_that_cannot_be_read_whole_says_why():
@@ -545,10 +600,10 @@ def test_an_stl_is_cut_hollow_in_millimetres(binary):
 
 def test_client_model_sends_a_hollow_cut_of_a_surface_and_says_so():
     data = _stl(True)
-    whole = pc.cae.client_model(data, "stl")
+    whole = _client_model(data, "stl")
     assert whole == {"content": data, "sectionable": True, "solid": False}
 
-    answer = pc.cae.client_model(data, "STL", {"x": [-2.0, 4.0]})
+    answer = _client_model(data, "STL", {"x": [-2.0, 4.0]})
 
     assert answer["sectionable"] and not answer["solid"]
     assert answer["section"] == {"x": [-2.0, 4.0]}
@@ -557,6 +612,128 @@ def test_client_model_sends_a_hollow_cut_of_a_surface_and_says_so():
 
 
 def test_client_model_says_why_a_picture_is_not_cut():
-    answer = pc.cae.client_model(b"\x89PNG", "png")
+    answer = _client_model(b"\x89PNG", "png")
     assert answer["sectionable"] is False
     assert answer["section_error"] == "A '.png' result is drawn as it is: PartCAD cuts a glTF or an STL result"
+
+
+# The cut is made in the sandbox ('wrapper_cae_section.py') and kept in the
+# daemon's memory: the last 'CUTS_PER_PART' of each part, and nothing on disk.
+
+
+def test_a_cut_is_made_in_the_sandbox_on_the_result_as_it_was_read():
+    data = _result()
+    ctx = SandboxContext()
+
+    answer = _client_model(data, "glb", {"x": [-1.0, 1.0]}, ctx=ctx)
+
+    assert answer["solid"] and answer["section"] == {"x": [-1.0, 1.0]}
+    assert answer["content"] == cae_section.cut(data, {"x": [-1.0, 1.0]}, "glb")[0]
+    [(name, request)] = ctx.sandbox.requests
+    assert name == "wrapper_cae_section.py"
+    assert request == {"content": data, "extension": "glb", "section": {"x": [-1.0, 1.0]}}
+    assert ctx.sandbox.ensured == [pc.sandbox_versions.NUMPY]
+
+
+def test_the_whole_result_starts_no_sandbox():
+    ctx = SandboxContext()
+    _client_model(_result(), "glb", ctx=ctx)
+    _client_model(b"\x89PNG", "png", {"x": [-1.0, 1.0]}, ctx=ctx)
+    assert ctx.sandbox.requests == []
+
+
+def test_a_cut_asked_for_again_is_remembered_for_its_part():
+    data = _result()
+    ctx = SandboxContext()
+    first = _client_model(data, "glb", {"x": [-1.0, 1.0]}, ctx=ctx)
+    again = _client_model(data, "glb", {"x": [-1.0, 1.0]}, ctx=ctx)
+    assert again == first
+    assert len(ctx.sandbox.requests) == 1
+
+    # The same section of another part's result, or of this part's solved
+    # again, is another cut.
+    _client_model(data, "glb", {"x": [-1.0, 1.0]}, part="//:other", ctx=ctx)
+    _client_model(_result(n=4), "glb", {"x": [-1.0, 1.0]}, ctx=ctx)
+    assert len(ctx.sandbox.requests) == 3
+
+
+def test_a_part_keeps_its_last_three_cuts():
+    data = _result()
+    ctx = SandboxContext()
+    sections = [{"x": [-1.0, float(k)]} for k in range(4)]
+
+    def cut(section):
+        before = len(ctx.sandbox.requests)
+        _client_model(data, "glb", section, ctx=ctx)
+        return len(ctx.sandbox.requests) > before
+
+    assert all(cut(section) for section in sections)
+    # The first was let go for the fourth; the second is kept, and asking for
+    # it makes it the last to go.
+    assert pc.cae.CUTS_PER_PART == 3
+    assert not cut(sections[1])
+    assert cut(sections[0])
+    assert not cut(sections[1]) and not cut(sections[0])
+    assert cut(sections[2])
+
+
+def test_why_there_is_no_cut_is_remembered_too():
+    data = _result()
+    ctx = SandboxContext()
+    for _ in range(2):
+        answer = _client_model(data, "glb", {"x": [20.0, 30.0]}, ctx=ctx)
+        assert answer["section_error"] == "Nothing of the result lies inside this section"
+        assert answer["content"] == cae_section.strip(data)
+        assert "section" not in answer
+    assert len(ctx.sandbox.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "answer, message",
+    [
+        ((1, b"", ""), "The cut did not finish"),
+        (
+            (0, b"", "Traceback (most recent call last):\n  ...\nMemoryError: out of memory\n"),
+            "MemoryError: out of memory",
+        ),
+        ((0, ocp_serialize.serialize({"success": False, "exception": "no numpy"}), ""), "no numpy"),
+        ((0, ocp_serialize.serialize({"success": True, "content": None}), ""), "produced nothing"),
+    ],
+)
+def test_a_sandbox_that_did_not_cut_sends_the_whole_result_and_is_asked_again(answer, message):
+    data = _result()
+    ctx = SandboxContext(InProcessSandbox(answer))
+    for _ in range(2):
+        model = _client_model(data, "glb", {"x": [-1.0, 1.0]}, ctx=ctx)
+        assert model["content"] == cae_section.strip(data)
+        assert model["section_error"].startswith("The result could not be cut: ")
+        assert message in model["section_error"]
+        assert "\n" not in model["section_error"]
+    # Not remembered: the next ask may find the sandbox working.
+    assert len(ctx.sandbox.requests) == 2
+
+
+def test_the_wrapper_answers_over_its_pipe(tmp_path):
+    # The wrapper as a sandbox runs it: a process of its own, handed the
+    # request framed on its standard input, answering the same way.
+    import subprocess
+
+    from partcad import shape_envelope
+
+    data = _result()
+    request = {"content": data, "extension": "glb", "section": {"z": [-5.0, 0.0]}}
+    done = subprocess.run(
+        [
+            sys.executable,
+            os.path.join(os.path.dirname(pc.__file__), "wrappers", "wrapper_cae_section.py"),
+            "cae_section",
+        ],
+        input=shape_envelope.serialize(request),
+        capture_output=True,
+        cwd=tmp_path,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr.decode(errors="replace")
+    answer = shape_envelope.deserialize(done.stdout)
+    assert answer["success"] and answer["solid"] and answer["error"] is None
+    assert answer["content"] == cae_section.cut(data, {"z": [-5.0, 0.0]}, "glb")[0]

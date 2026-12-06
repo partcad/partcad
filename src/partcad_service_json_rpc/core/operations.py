@@ -4738,7 +4738,7 @@ def cae_analyze(session, params):
     is, hollow, when it keeps none. ``sectionable`` says whether the model can be
     cut at all, ``solid`` whether a cut shows the inside of the part, and
     ``section_error`` why the model sent is whole (see
-    ``partcad.cae.client_model``). A glTF, whole or cut, is sent as a ``.glb``
+    ``partcad.cae.client_model_async``). A glTF, whole or cut, is sent as a ``.glb``
     holding everything it draws, since a webview may fetch nothing -- not even
     a ``data:`` URI. The file beside the package is the whole result either
     way, so a section is refused without ``inline``.
@@ -4825,8 +4825,10 @@ def cae_analyze(session, params):
             else:
                 # Whole, or cut to the section asked for, and whether it can be
                 # cut at all: what the analysis tab's section sliders are
-                # enabled by (see 'partcad.cae.client_model').
-                entry.update(pc.cae.client_model(content, entry.get("extension"), section))
+                # enabled by (see 'partcad.cae.client_model_async').
+                entry.update(
+                    asyncio.run(pc.cae.client_model_async(ctx, content, entry.get("extension"), section, part=path))
+                )
         if not params.get("json"):
             named = None if entry.get("legacy") else entry["scenario"]
             pc.logging.info(pc.cae.findings_report(path, analysis, entry["findings"], scenario=named))

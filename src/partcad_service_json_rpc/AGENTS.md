@@ -410,10 +410,13 @@ what enables and fills each analysis tab. Two things about `cae.analyze` are for
 with no file system cannot open a path -- and the daemon may not even be on the viewer's machine. With `inline`
 an entry also says whether its model can be cut (`sectionable`) and whether a cut shows the inside of the part
 (`solid`), and a `section` (refused without `inline`) sends the model cut to it rather than whole, or says in
-`section_error` why it is whole (`pc.cae.client_model`). The section is not part of what is run. The analysis runs
-as it would without one, from the cache when it has run before, and the cut is made afterwards in the daemon's own
-process (`wrappers/cae_section.py`, plain Python): solid from the cells `cae_support` keeps inside the GLB, or
-hollow from the surface of any other glTF or STL. Those cells are several times the size of the surface, so a
+`section_error` why it is whole (`pc.cae.client_model_async`). The section is not part of what is run. The analysis runs
+as it would without one, from the cache when it has run before, and the cut is made afterwards in the sandbox
+(`wrappers/wrapper_cae_section.py`, handed the result's bytes): solid from the cells `cae_support` keeps inside the
+GLB, or hollow from the surface of any other glTF or STL. In the sandbox because it is geometry: half a million cells
+is a second of work every other request of the daemon would wait on. The daemon keeps the last three cuts of each
+part in memory and nowhere else (`pc.cae.CUTS_PER_PART`), keyed on the digest of the result and the section, so a
+slider dragged back is a read and a result solved again is cut afresh. Those cells are several times the size of the surface, so a
 model sent whole is sent without them: the file keeps them. A glTF, whole or cut, is sent as a `.glb` holding
 everything it draws (`cae_section.as_glb`), because the webview's CSP lets it fetch nothing, not even a `data:` URI
 -- which is how another writer's `.gltf` carries its buffers and its textures. And `cae.defaults` exists at all because the field over the model has to be *pre-filled*: which implementation runs

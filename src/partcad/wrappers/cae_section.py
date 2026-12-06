@@ -43,10 +43,13 @@ hollow, its inside the inside of its own walls ('_Shell'). That reads any glTF -
 however many meshes, nodes and primitives, whatever the arrays are written as -
 and an STL.
 
-Plain Python, as 'cae_support' is: it runs in the daemon, beside the cache the
-result came from ('partcad.cae.client_model'), and the daemon has no NumPy. It
-visits every cell once per plane that cuts, and does real work only on the
-cells a plane crosses - a thin layer of them.
+Two readers, two sides. The daemon reads a result with this, for every answer
+that carries one - whether it can be cut ('inspect'), the whole of it without
+its volume ('strip'), a glTF made a '.glb' ('as_glb') - which reads the
+document and none of the arrays it describes, in plain Python. A cut is made in
+the sandbox ('wrapper_cae_section.py'), where NumPy is: which cells each plane
+crosses is one scan of every cell, done over arrays ('_Cutter.crossed'), and
+real work is done only on the cells a plane crosses - a thin layer of them.
 """
 
 import base64
@@ -438,6 +441,39 @@ class _Cutter:
         self.side = [[(point[axis] - bound) * sign for point in self.points] for axis, bound, sign in planes]
         self.made = {}
         self.triangles = []
+        self.crossing = None
+
+    def crossed(self, plane):
+        """The first point of every cell 'plane' may cut a face out of, in order: a scan of every cell, at once.
+
+        A cell is passed over when the plane does not run through it, when it
+        lies wholly on the side cut away, or when it lies wholly outside another
+        plane; one with only a face on the plane is kept, for '_section' to
+        decide. That is one pass over every cell for each plane, which is most
+        of a cut of a large volume when done a cell at a time, so it is done
+        over arrays, for every plane together, the first time it is asked: the
+        cells name only the points the result has, whose distances are all
+        known before any cut point is made.
+        """
+        if self.crossing is None:
+            import numpy
+
+            corners = self.result.corners
+            cells = numpy.asarray(self.result.cells, dtype=numpy.int64).reshape(-1, corners)
+            count = len(self.result.points)
+            highest, lowest = [], []
+            for side in self.side:
+                distances = numpy.asarray(side[:count], dtype=numpy.float64)[cells]
+                highest.append(distances.max(axis=1))
+                lowest.append(distances.min(axis=1))
+            self.crossing = []
+            for p in range(len(self.planes)):
+                kept = (highest[p] > 0) & (lowest[p] <= 0)
+                for other in range(len(self.planes)):
+                    if other != p:
+                        kept &= highest[other] >= 0
+                self.crossing.append((numpy.flatnonzero(kept) * corners).tolist())
+        return self.crossing[plane]
 
     def point(self, i, j, plane):
         """Where the edge from 'i' to 'j' crosses 'plane', as a point index: made once per edge and plane."""
@@ -493,21 +529,15 @@ class _Cutter:
     def cap(self, plane):
         """The face of the cut on one plane: the section of every cell it crosses, clipped to the rest of the box."""
         result = self.result
-        side = self.side[plane]
         others = [p for p in range(len(self.planes)) if p != plane]
         corners = result.corners
         tetrahedra = cae_support.CELL_TETRAHEDRA[corners]
         cells = result.cells
-        for start in range(0, len(cells), corners):
+        # A cell the plane does not run through, or one that lies wholly on the
+        # side cut away, has nothing on it; one with only a face on it does if
+        # what is kept lies behind that face, which is found below.
+        for start in self.crossed(plane):
             cell = cells[start : start + corners]
-            distances = [side[i] for i in cell]
-            # A cell the plane does not run through, or one that lies wholly on
-            # the side cut away, has nothing on it; one with only a face on it
-            # does if what is kept lies behind that face, which is found below.
-            if max(distances) <= 0 or min(distances) > 0:
-                continue
-            if any(max(self.side[p][i] for i in cell) < 0 for p in others):
-                continue
             for tetrahedron in tetrahedra:
                 polygon = self._section(plane, [cell[k] for k in tetrahedron])
                 for other in others:

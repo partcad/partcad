@@ -383,7 +383,8 @@ WebGPU by the group the model sits in, which says it is a `ClippingGroup` (three
 cannot clip, and the panel says so. Let go, the daemon is asked as before, and the preview ends when its show is on
 the stage (or the ask fails). **An analysis tab is the one place a section is not a show again**: its result is the
 solver's mesh, which PartCAD cuts from the cells `cae_support` keeps inside the GLB (`cae.analyze` with `section`
-and `inline`, `partcad/wrappers/cae_section.py`), without solving again. So `AnalysisView` keeps a section per tab
+and `inline`, in the sandbox by `partcad/wrappers/wrapper_cae_section.py`), without solving again, and the daemon
+remembers each part's last three cuts in memory. So `AnalysisView` keeps a section per tab
 and a cut per run and section, `MeshView` in `cae.ts` holds the whole result and the cut side by side and clips the
 whole one (its own `ClippingGroup`, from `surface.ts`) while a slider moves and until the cut comes back, one cut
 of a run out at a time. A result without the cells - an implementation writing its own surface - is cut hollow,
