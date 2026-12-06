@@ -1,0 +1,90 @@
+desc: Objects that require parameters of themselves -- declared, in range and used by the design -- and do not
+
+parts:
+  # Everything required of its parameters, it is: each declared as it has to
+  # be, and each read by its script, worked out from by an expression, or acted
+  # on by PartCAD itself.
+  shelf:
+    type: cadquery
+    desc: A shelf, as wide and as deep as it is asked to be
+    parameters: &shelf-parameters
+      width: {type: float, min: 300, max: 900, default: 600}
+      depth: {type: float, min: 100, max: 400, default: 200}
+      lip: {type: float, min: 0, max: 20, default: 5}
+      style: {type: string, enum: [plain, oak], default: plain}
+      holes: {type: array, default: [10, 20]}
+      spare: {type: int, default: 3}
+    offset: [[0, 0, "%lip / 2%"], [0, 0, 1], 0]
+    requirements:
+      parameters:
+        width:
+          desc: How wide it is, in mm
+          type: float
+          min: "<=300"
+          max: ">=900"
+        depth: {min: 100, max: "<=400"}
+        lip:
+        style: {enum: [oak, plain], default: plain}
+        holes: {default: [10, ">0"]}
+        color:
+
+  # The same script, required to be what it is not.
+  shelf-wrong:
+    type: cadquery
+    path: shelf.py
+    parameters: *shelf-parameters
+    requirements:
+      parameters:
+        width: {type: int, min: 0, max: "<500"}
+        depth: {default: 300}
+        style: {enum: [plain, oak, walnut]}
+        holes: {default: [10, 30]}
+        spare:
+        height:
+        tolerance: {min: 0}
+
+  # Of what it is made of, an expression reads one and nothing reads the other.
+  spacer:
+    type: basic
+    parameters:
+      length: {type: float, default: 10}
+      spare: {type: float, default: 1}
+    cylinder:
+      radius: 4
+      height: "%length%"
+    requirements:
+      parameters: [length, spare]
+
+  # An OpenSCAD model reads one, and only assigns the other.
+  knob:
+    type: scad
+    parameters:
+      radius: {type: float, default: 5}
+      height: {type: float, default: 10}
+    requirements:
+      parameters:
+        radius:
+        height:
+
+  # What it is of decides.
+  shelf-alias:
+    type: alias
+    source: :shelf
+
+  # Requires nothing of its parameters.
+  plain:
+    type: basic
+    cylinder: {radius: 1, height: 1}
+
+assemblies:
+  # An ASSY file is a template: what it names is what it reads.
+  rack:
+    type: assy
+    parameters:
+      count: {type: int, default: 2}
+      gap: {type: float, default: 50}
+    requirements:
+      parameters:
+        count:
+        gap:
+        exploded:

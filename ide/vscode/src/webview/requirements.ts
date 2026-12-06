@@ -8,11 +8,12 @@
 // What an object was required to be, and how far the model is it. Two halves,
 // because a requirement is one of two kinds of thing:
 //
-//   - what PartCAD can measure - the ports, the interfaces, the physical
-//     properties, how closely the volume, the displacement and the mass
-//     match another object's, and the yes-or-no 'has_' requirements - listed
-//     with a mark beside each: green where 'pc req test' finds the model meets
-//     it, red where it does not;
+//   - what PartCAD can measure - the parameters the design has to declare and
+//     use, the ports, the interfaces, the physical properties, how closely
+//     the volume, the displacement and the mass match another object's, and
+//     the yes-or-no 'has_' requirements - listed with a mark beside each:
+//     green where 'pc req test' finds the model meets it, red where it does
+//     not;
 //   - the features, which are prose, in a table: what each is, and what it is
 //     validated by - the 'qual: sim:' entries that name it, the analysis
 //     scenarios that name it (an entry of a part's 'fea:', 'dynamic:',
@@ -57,6 +58,8 @@ export const LLM_HINT = 'Validate using /pc-validate';
 
 /** The sections PartCAD measures, in the order they are listed, and their headings. */
 export const SECTIONS: [string, string][] = [
+    // What the object has to take: declared, as required, and used by the design.
+    ['parameters', 'Parameters'],
     ['ports', 'Ports'],
     ['interfaces', 'Interfaces'],
     ['physics', 'Physics'],
@@ -71,6 +74,7 @@ export const PROBLEMS = 'Problems';
 /** The kinds of requirement, in the order the strip offers them, and what each is called there. */
 export const KINDS: [RequirementKind, string][] = [
     ['feature', 'Feature'],
+    ['parameter', 'Parameter'],
     ['port', 'Port'],
     ['interface', 'Interface'],
     ['physics', 'Physics'],
@@ -231,6 +235,12 @@ export function isVector(data: RequirementsData, field: string): boolean {
     return (data.physics_fields ?? {})[field] === 'vector';
 }
 
+/** What the name of a parameter requirement suggests: the parameters the object declares, if it declares any. */
+export function parameterPlaceholder(data: RequirementsData): string {
+    const declared = data.parameter_names ?? [];
+    return declared.length > 0 ? `e.g. ${declared.slice(0, 4).join(', ')}` : 'e.g. width';
+}
+
 /** The fields of the form for one kind of requirement; 'editing' fixes the ones that name it. */
 export function formFields(kind: RequirementKind, data: RequirementsData, editing: boolean): FieldSpec[] {
     const named = (label: string, placeholderText?: string): FieldSpec => ({
@@ -245,6 +255,16 @@ export function formFields(kind: RequirementKind, data: RequirementsData, editin
             return [
                 named('Name', 'e.g. mount'),
                 { key: 'desc', label: 'Description', kind: 'textarea', placeholder: 'What it has to have or do' },
+            ];
+        case 'parameter':
+            return [
+                named('Parameter', parameterPlaceholder(data)),
+                { key: 'desc', label: 'Description', kind: 'text', placeholder: 'What it is for (not checked)' },
+                { key: 'type', label: 'Type', kind: 'text', placeholder: 'e.g. float, or int,float' },
+                { key: 'min', label: 'Min', kind: 'text', placeholder: 'e.g. 10 exactly, or <=10' },
+                { key: 'max', label: 'Max', kind: 'text', placeholder: 'e.g. 100 exactly, or >=100' },
+                { key: 'default', label: 'Default', kind: 'text', placeholder: 'e.g. 50, or [10, 20] for an array' },
+                { key: 'enum', label: 'Enum', kind: 'text', placeholder: 'the values it takes, e.g. plain, oak' },
             ];
         case 'port':
             return [named('Port'), ...locationFields(), { key: 'sketch', label: 'Boundary sketch', kind: 'text' }];
@@ -309,6 +329,25 @@ function record(value: unknown): Record<string, unknown> {
         : {};
 }
 
+/** A part of the section that may be written as one name or a list of names, as the mapping it means. */
+function namesAsRecord(value: unknown): Record<string, unknown> {
+    if (typeof value === 'string') {
+        return { [value]: null };
+    }
+    if (Array.isArray(value)) {
+        return Object.fromEntries(value.filter((item) => typeof item === 'string').map((item) => [item, null]));
+    }
+    return record(value);
+}
+
+/** A value of a form as YAML writes it on one line: '[10, 20]' for a list, the text of anything else. */
+function flow(value: unknown): string {
+    if (Array.isArray(value)) {
+        return `[${value.map((item) => text(item)).join(', ')}]`;
+    }
+    return text(value);
+}
+
 /** A location requirement as the section holds it - a mapping, or '[position, direction, angle]' - as fields. */
 function locationValues(raw: unknown): Record<string, string> {
     const location = Array.isArray(raw)
@@ -328,6 +367,8 @@ export function writtenAt(data: RequirementsData, address: RequirementAddress): 
     switch (address.requirement) {
         case 'feature':
             return record(section.features)[address.name];
+        case 'parameter':
+            return namesAsRecord(section.parameters)[address.name];
         case 'port':
             return record(section.ports)[address.name];
         case 'interface': {
@@ -361,6 +402,18 @@ export function prefill(data: RequirementsData, address: RequirementAddress): Re
     switch (address.requirement) {
         case 'feature':
             return { name: address.name, desc: text(raw) };
+        case 'parameter': {
+            const parameter = record(raw);
+            return {
+                name: address.name,
+                desc: text(parameter.desc),
+                type: text(parameter.type),
+                min: text(parameter.min),
+                max: text(parameter.max),
+                default: flow(parameter.default),
+                enum: Array.isArray(parameter.enum) ? parameter.enum.map((item) => text(item)).join(', ') : '',
+            };
+        }
         case 'port': {
             const port = record(raw);
             return { name: address.name, ...locationValues(raw), sketch: text(port.sketch) };
@@ -438,6 +491,35 @@ export function editFrom(
             }
             // Prose, not a value: sent as it is.
             return { ...edit, value: desc, text: false };
+        }
+        case 'parameter': {
+            // Only what was said: an empty field is no requirement on it, and a
+            // form with nothing in it requires that the parameter is declared
+            // and used.
+            const parameter: Record<string, unknown> = {};
+            for (const key of ['type', 'min', 'max', 'default']) {
+                const given = (values[key] ?? '').trim();
+                if (given !== '') {
+                    parameter[key] = given;
+                }
+            }
+            const enumText = (values.enum ?? '').trim();
+            if (enumText !== '') {
+                // A list typed as YAML writes one is read as one; otherwise
+                // each value between commas is one of it.
+                parameter.enum = enumText.startsWith('[')
+                    ? enumText
+                    : enumText
+                          .split(',')
+                          .map((item) => item.trim())
+                          .filter((item) => item !== '');
+            }
+            const desc = (values.desc ?? '').trim();
+            if (desc !== '') {
+                // Prose, which the daemon keeps as it was typed.
+                parameter.desc = desc;
+            }
+            return { ...edit, value: Object.keys(parameter).length > 0 ? parameter : null };
         }
         case 'port': {
             const location = locationOf(values);
@@ -827,7 +909,13 @@ export class RequirementsView {
             cell.title = MARK_TITLE[mark];
             cell.setAttribute('aria-label', MARK_TITLE[mark]);
             row.appendChild(cell);
-            row.appendChild(el('td', 'name', check.name));
+            const name = el('td', 'name', check.name);
+            if (check.desc) {
+                // What it is for, in the words of whoever asked: under its name.
+                name.title = check.desc;
+                name.appendChild(el('div', 'requirement-desc', check.desc));
+            }
+            row.appendChild(name);
             row.appendChild(el('td', undefined, check.requirement));
             row.appendChild(el('td', 'detail', check.detail ?? ''));
             if (editable) {

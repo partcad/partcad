@@ -11,8 +11,9 @@ so, or when the package declares it as one).
 
 An object's `requirements:` has two halves, and they are validated two ways:
 
-- **What PartCAD measures** — `ports:`, `interfaces:`, `physics:` and
-  `match:` (the volume, the displacement and the mass within a percentage of
+- **What PartCAD measures** — `parameters:` (each one declared, as the
+  requirement says, and read by the design), `ports:`, `interfaces:`, `physics:`
+  and `match:` (the volume, the displacement and the mass within a percentage of
   another object's). These are checked by `pc qual test` (its `requirements` check), and its
   verdict is the verdict. You report it; you do not second-guess it.
 - **`features:`** — a name and a sentence each: "takes an M3 screw from either
@@ -43,6 +44,9 @@ at.
 requirements:
   features:
     <name>: <what it has to have or do>
+  parameters:
+    <parameter>:                                 # declared, and used by the design
+      min: "<=30"                                # and as much of its declaration as matters
   ports:
     <port>: [<position>, <direction>, <angle>]   # any part null: no requirement
   interfaces:

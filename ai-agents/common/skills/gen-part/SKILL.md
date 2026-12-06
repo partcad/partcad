@@ -215,6 +215,22 @@ prose; the IDE shows both as the part's Requirements tab:
   measured volume and the part's material (`properties: material:`), so require
   one only where the part names a material with a density, or states its mass;
   a requirement PartCAD cannot evaluate fails as "not known".
+- **`parameters:`** is for what the user asked to be able to *set* — "any
+  width from 300 to 900 mm", "in plain or oak". Name each one, and as much of
+  its declaration as the description fixes; `pc qual test` then holds the
+  part's own `parameters:` to it, and fails a parameter the script declares but
+  never reads:
+
+  ```yaml
+      parameters:
+        width:
+          desc: How wide the shelf is, in mm   # in the user's words; not checked
+          type: float
+          min: 300                             # exactly; '<=300' would be "down to 300, or further"
+          max: 900
+        finish: {enum: [plain, oak]}
+  ```
+
 - **`ports:`** and **`interfaces:`** are for a part that connects to something
   (a bolt pattern, a plug, a rail), naming what it has to have and as much of
   where as matters — anything may be `null`, and most of it should be:
@@ -334,8 +350,8 @@ PartCAD (fixed in partcad/partcad#470).
 
 `pc qual test` is the build gate: with `manufacturable: false`, its CAD check passes
 only if the geometry instantiates cleanly, and the manufacturability checks are
-skipped. Its `requirements` check holds the model to the `ports:`, `interfaces:`
-and `physics:` you wrote down in §5, and says which one is not met and what it
+skipped. Its `requirements` check holds the model to the `parameters:`,
+`ports:`, `interfaces:` and `physics:` you wrote down in §5, and says which one is not met and what it
 found instead; `pc --no-ansi -v qual test -f requirements <name>` lists every one.
 
 ```sh

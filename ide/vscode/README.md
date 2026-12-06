@@ -37,7 +37,7 @@ and on the first that does otherwise.
 
 | tab | what it shows |
 | --- | --- |
-| **Requirements** | For an object that declares `requirements:`: each port, interface and physical property it requires, with a green or a red mark from what `pc qual test` finds, then its features - what each one is, and what validates it: a banner for every simulation that names it, one for every analysis scenario that names it (**FEA: loaded**), and an **LLM** banner whose tooltip says to validate it with `/pc-validate`. |
+| **Requirements** | For an object that declares `requirements:`: each parameter (declared as required and used by the design), port, interface and physical property it requires, with a green or a red mark from what `pc qual test` finds, then its features - what each one is, and what validates it: a banner for every simulation that names it, one for every analysis scenario that names it (**FEA: loaded**), and an **LLM** banner whose tooltip says to validate it with `/pc-validate`. |
 | **Design → 3D** | The shape, drawn here from what arrived over the socket above. |
 | **Design → 2D** | The object rendered to a PNG, JPEG or SVG picture, as `pc render` renders it, with **Save…**. |
 | **Design → Draft** | For a part or an assembly: a technical drawing, in the formats the drawing package offers, with **Save…**. **Drawn by** names the package (`pc render -e`) - `//pub/feature/render/draftwright` (a dimensioned drawing as PDF, SVG or DXF) unless you choose `//pub/feature/cad/solidcraft` (SolidCraft's standard views on an ISO sheet, as SVG, PDF, DXF or PNG), `//pub/feature/cad/cadcraft` (a sheet CADCraft dimensions and lays out, as SVG, PDF or PNG; its DWG and DXF are one projection) or type another. |

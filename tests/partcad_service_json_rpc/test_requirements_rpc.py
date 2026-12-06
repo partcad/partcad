@@ -402,3 +402,54 @@ def test_a_hand_written_yaml_1_1_value_does_not_stop_an_edit_beside_it(tmp_path)
     from partcad_utils import config_yaml
 
     assert config_yaml.load(written)["parts"]["b"]["requirements"] == {"has_material": True, "physics": {"mass": ">0"}}
+
+
+def test_a_parameter_is_written_where_partcad_reads_it_and_from_a_form_its_description_is_prose(session, package):
+    _add(session, requirement="parameter", name="length")
+    # What the IDE sends: every field as typed. '10' as a description is the
+    # sentence '10', not the number.
+    _add(
+        session,
+        requirement="parameter",
+        name="width",
+        value={"desc": " 10 ", "type": "float", "min": "<=5", "max": "90", "enum": ["5", "90"]},
+        text=True,
+    )
+    assert _requirements(package)["parameters"] == {
+        "length": None,
+        "width": {"desc": "10", "type": "float", "min": "<=5", "max": 90, "enum": [5, 90]},
+    }
+    _remove(session, requirement="parameter", name="length")
+    assert list(_requirements(package)["parameters"]) == ["width"]
+
+
+def test_a_parameter_requirement_partcad_could_not_read_is_not_written(session, package):
+    before = (package / "partcad.yaml").read_text()
+    with pytest.raises(JsonRpcError, match="no value is both"):
+        _add(session, requirement="parameter", name="width", value={"min": 5, "max": 1})
+    assert (package / "partcad.yaml").read_text() == before
+
+
+def test_requirements_check_names_the_parameters_an_object_declares(tmp_path):
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //reqdemo\n"
+        "parts:\n"
+        "  spacer:\n"
+        "    type: basic\n"
+        "    parameters:\n"
+        "      length: {type: float, default: 10}\n"
+        "      radius: {type: float, default: 4}\n"
+        "    cylinder: {radius: '%radius%', height: '%length%'}\n"
+        "    requirements:\n"
+        "      parameters:\n"
+        "        length: {desc: How long it is, min: 5}\n"
+    )
+    session = Session(EventEmitter(lambda event, payload: None))
+    session.partcad = pc
+    session.partcad_ctx = pc.Context(str(tmp_path))
+    answer = operations.requirements_check(session, {"package": "//reqdemo", "object": "spacer", "verify": True})
+    assert answer["parameter_names"] == ["length", "radius"]
+    (check,) = [check for check in answer["requirements"] if check["section"] == "parameters"]
+    assert check["desc"] == "How long it is"
+    assert check["passed"] is False
+    assert check["detail"] == "it states no min (it takes any value below), and its min has to be 5"

@@ -435,10 +435,15 @@ items placed by coordinates.
     ),
     "requirements": Entry(
         "Meets its requirements",
-        "objects whose `requirements:` require ports, interfaces, physical properties or a match with another object",
+        "objects whose `requirements:` require parameters, ports, interfaces, physical properties or a match with"
+        " another object",
         """
 Whether the model is what its `requirements:` say it has to be, as far as that
-can be measured: each required port is there, facing where it has to; each
+can be measured: each required parameter is declared, with the type, the range
+(`min` and `max`), the default and the `enum` required of it, and is used by the
+design - read by its script or its template, worked out into an expression of
+its declaration, or acted on by PartCAD itself; each required port is there,
+facing where it has to; each
 required interface is implemented, its instances where they have to be; and each
 required physical property - its mass, its centre of mass, its inertia, its
 friction - has a value that meets the requirement; and its volume, its
@@ -453,8 +458,8 @@ is declared.
 
 ### When it does not apply
 
-An object that requires no port, interface, physical property, match with
-another object or `has_` fact (`has_color`, `has_material`, `has_finish`,
+An object that requires no parameter, port, interface, physical property, match
+with another object or `has_` fact (`has_color`, `has_material`, `has_finish`,
 `has_weight`, `has_dependencies`, `has_private_dependencies`), and whose
 simulations and analysis scenarios name no feature.
 
@@ -463,6 +468,18 @@ simulations and analysis scenarios name no feature.
 Each failure is `<section>: <name>: <required>: <found>` - what was asked for and
 what is there instead.
 
+- `parameters: <name>: ...: it declares no parameter '<name>'`: declare it under
+  the object's `parameters:`, with the type and the range required.
+- `parameters: <name>: ...: its min is 0, and has to be 10` (or its `max`, its
+  type, its default, its `enum`): change the declaration, or the requirement if
+  the requirement is what is wrong. A required `min: 10` is a range that starts
+  at 10 exactly; `min: '<=10'` is one that reaches down to 10, or further.
+- `parameters: <name>: ...: it is not used: its script, x.py, never reads it`:
+  the design declares the parameter and ignores its value. Make the script (or
+  the template, as `param_<name>`) use it.
+- `parameters: <name>: ...: not known whether it is used: ...`: the object is
+  made by something PartCAD does not read - a file read as it is, a type a
+  plugin supplies - and nothing in its declaration names the parameter.
 - A port or an interface instance that is missing, or faces the wrong way: move
   it in the model, or correct the requirement if the requirement is what is
   wrong.

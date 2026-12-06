@@ -321,7 +321,7 @@ Checking and analysing
   and the only one that judges a requirement no program can measure.
 
   It reads what the object's ``requirements:`` section asks for, runs ``pc qual test``
-  for the ports, interfaces and physical properties PartCAD measures, runs every
+  for the parameters, ports, interfaces and physical properties PartCAD measures, runs every
   simulation and every engineering analysis scenario, renders the object from
   every angle that matters with its ports and interfaces drawn, and -- for an
   assembly -- reads the bill of materials and the assembly instructions. Then it

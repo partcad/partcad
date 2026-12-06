@@ -10,6 +10,7 @@ one is changed without changing anything else it means. Each requirement is
 addressed the way 'pc qual test' reports it, by kind and name:
 
     feature     'features: <name>: <sentence>'
+    parameter   'parameters: <name>: <desc, type, min, max, default, enum>'
     port        'ports: <name>: <location, sketch>'
     interface   'interfaces: <interface>: ...', or one instance of it
     physics     'physics: <field>', or 'physics: inertia: ixx' as 'inertia.ixx'
@@ -54,6 +55,7 @@ from .simulation import declared_features
 # 'requirements:' each lives in ('has' is a key of the section itself).
 KINDS = {
     "feature": req.FEATURES,
+    "parameter": req.PARAMETERS,
     "port": req.PORTS,
     "interface": req.INTERFACES,
     "physics": req.PHYSICS,
@@ -301,7 +303,8 @@ def add(declaration: dict, kind: str, name: str, value=None, instances=None, rep
     """Write one requirement into 'declaration' (the object's own), and say what was written.
 
     'value' is what the requirement's place in the section holds, as YAML holds
-    it: a feature's sentence, a port's location (or None), an interface's
+    it: a feature's sentence, a parameter's declaration as far as it is required
+    (or None), a port's location (or None), an interface's
     requirement -- or, with 'instances', where each of those instances has to be
     -- a physical property's value (three of them for a vector), the percentages
     of a match by amount, a yes-or-no requirement's boolean.
@@ -334,12 +337,26 @@ def _all_or_nothing(declaration: dict, edit) -> str:
     return edit(declaration)
 
 
+def _is_heading(section, name: str) -> bool:
+    """Whether 'name' is a heading of the free-form shape in 'section': a feature by that name.
+
+    Any key that is not a kind's section or a yes-or-no requirement -- and
+    'parameters:' too, where it holds a sentence rather than names, as it could
+    before it was a kind of its own (see 'requirements.parse').
+    """
+    if name not in section or name in req.HAS_KEYS:
+        return False
+    if name == req.PARAMETERS:
+        return req._legacy_paragraph(section.get(name))
+    return name not in KINDS.values()
+
+
 def _add_feature(section, like, name, value, _instances, replace) -> str:
     if not isinstance(value, str) or not value.strip():
         raise EditError("The feature '%s' needs a sentence saying what it is" % name)
     features = _sub(section, req.FEATURES, like)
     # A heading of the free-form shape is a feature by that name too.
-    heading = name in section and name not in KINDS.values() and name not in req.HAS_KEYS
+    heading = _is_heading(section, name)
     if (name in features or heading) and not replace:
         raise _exists("The feature '%s'" % name)
     if heading:
@@ -372,6 +389,55 @@ def _add_port(section, like, name, value, _instances, replace) -> str:
         raise _exists("The port '%s'" % name)
     ports[_text(name)] = _location(value, PORT_KEYS, "a port requirement")
     return "the port '%s'" % name
+
+
+def _names_of(section, key: str, what: str, like=None):
+    """'section[key]' as a mapping of names, made from the name or the list of names it may be written as.
+
+    Written back into 'section' when it was one of those, so that an edit
+    leaves the mapping it reads as. None when 'section' holds nothing there.
+    """
+    value = section.get(key)
+    if isinstance(value, str):
+        value = {value: None}
+        section[key] = value
+    elif isinstance(value, list):
+        value = _names(value, what)
+        section[key] = value
+    return value
+
+
+def _add_parameter(section, like, name, value, _instances, replace) -> str:
+    if value is not None and not isinstance(value, dict):
+        raise EditError(
+            "'%s' is not a parameter requirement: it is a mapping of %s, or nothing to require only that the design "
+            "declares and uses it" % (value, ", ".join(req.PARAMETER_KEYS))
+        )
+    unknown = [str(key) for key in (value or {}) if key not in req.PARAMETER_KEYS]
+    if unknown:
+        raise EditError(
+            "%s is not a part of a parameter requirement, which is %s"
+            % (", ".join("'%s'" % key for key in unknown), ", ".join(req.PARAMETER_KEYS))
+        )
+    current = section.get(req.PARAMETERS)
+    if isinstance(current, str) and req._legacy_paragraph(current):
+        raise EditError(
+            "'%s: %s' is a sentence, which is read as the feature '%s': move it under '%s:' by hand first"
+            % (req.SECTION, req.PARAMETERS, req.PARAMETERS, req.FEATURES)
+        )
+    parameters = _names_of(section, req.PARAMETERS, "%s: %s" % (req.SECTION, req.PARAMETERS), like)
+    if parameters is None:
+        parameters = _sub(section, req.PARAMETERS, like)
+    if not isinstance(parameters, dict):
+        raise EditError("'%s: %s' is not a mapping: rewrite it by hand first" % (req.SECTION, req.PARAMETERS))
+    if name in parameters and not replace:
+        raise _exists("The parameter '%s'" % name)
+    # In the order a declaration writes them, the ones left null left out.
+    kept = {key: value[key] for key in req.PARAMETER_KEYS if value and value.get(key) is not None}
+    if isinstance(kept.get("desc"), str):
+        kept["desc"] = kept["desc"].strip()
+    parameters[_text(name)] = _written(kept) if kept else None
+    return "the parameter '%s'" % name
 
 
 def _instance_map(current, like):
@@ -582,7 +648,7 @@ def _missing(what: str) -> EditError:
 
 def _remove_feature(section, declaration, name, _instances, _amounts, with_references) -> str:
     features = section.get(req.FEATURES)
-    heading = name in section and name not in KINDS.values() and name not in req.HAS_KEYS
+    heading = _is_heading(section, name)
     if not heading and not (isinstance(features, dict) and name in features):
         raise _missing("The feature '%s'" % name)
     named_by = references(declaration, name)
@@ -615,6 +681,17 @@ def _names(listed, what: str) -> dict:
     if not all(isinstance(item, str) for item in listed):
         raise EditError("'%s' is not a list of names: rewrite it by hand first" % what)
     return {item: None for item in listed}
+
+
+def _remove_parameter(section, _declaration, name, *_rest) -> str:
+    current = section.get(req.PARAMETERS)
+    if isinstance(current, str) and req._legacy_paragraph(current):
+        raise _missing("The parameter '%s'" % name)
+    parameters = _names_of(section, req.PARAMETERS, "%s: %s" % (req.SECTION, req.PARAMETERS))
+    if not isinstance(parameters, dict) or name not in parameters:
+        raise _missing("The parameter '%s'" % name)
+    del parameters[name]
+    return "the parameter '%s'" % name
 
 
 def _remove_port(section, _declaration, name, *_rest) -> str:

@@ -1700,7 +1700,7 @@ export interface PlanData {
 /**
  * One requirement of 'requirements.check', and what the model made of it.
  *
- * 'section' is 'ports', 'interfaces', 'physics' or 'match' for what 'pc qual test' measures;
+ * 'section' is 'parameters', 'ports', 'interfaces', 'physics', 'match' or 'has' for what 'pc qual test' measures;
  * 'simulate' for a 'qual: sim:' entry naming a feature nobody declared; and the
  * analysis ('fea', 'dynamic', 'thermal', 'cfd') for one of its scenarios that
  * does the same, with the scenario as 'name'. 'passed' is null until the model
@@ -1719,10 +1719,15 @@ export interface RequirementCheck {
      * from a daemon from before the tab could edit.
      */
     address?: RequirementAddress | null;
+    /**
+     * What the requirement is for, in words, where it says: a parameter's
+     * 'desc'. Prose, never part of the verdict; absent where there is none.
+     */
+    desc?: string | null;
 }
 
 /** The kinds of requirement, as 'pc req add <kind>' and 'requirements.add' name them. */
-export type RequirementKind = 'feature' | 'port' | 'interface' | 'physics' | 'match' | 'has';
+export type RequirementKind = 'feature' | 'parameter' | 'port' | 'interface' | 'physics' | 'match' | 'has';
 
 /** One requirement: its kind and name, and for an interface or a match the one instance or amount of it. */
 export interface RequirementAddress {
@@ -1795,6 +1800,13 @@ export interface RequirementsData {
     /** The yes-or-no requirements, as 'has_<name>' names them: 'material', 'private_dependencies', ... */
     // eslint-disable-next-line @typescript-eslint/naming-convention
     has_names?: string[];
+    /**
+     * The parameters the object declares, which a parameter requirement is
+     * usually about. Absent from a daemon from before parameters could be
+     * required.
+     */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    parameter_names?: string[];
     /**
      * The kinds of requirement this object may hold, as 'pc req add' names
      * them, where it is not all of them: a package's own section is features

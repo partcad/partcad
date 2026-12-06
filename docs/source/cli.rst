@@ -555,7 +555,7 @@ Object commands
 
   ``pc req list <object>`` prints the section as PartCAD reads it, as YAML -- or JSON with ``--json``;
   ``--yaml`` asks for the default by name. ``--kind`` keeps only the requirements of a kind (``feature``,
-  ``port``, ``interface``, ``physics``, ``match``, ``has``; repeat it for several), and ``--verify`` adds
+  ``parameter``, ``port``, ``interface``, ``physics``, ``match``, ``has``; repeat it for several), and ``--verify`` adds
   ``checks:``, each requirement with whether the model meets it -- of the instance ``-p <name>=<value>`` says, for
   an object with parameters; what is required is the declaration's, which every instance shares. An alias's
   requirements are its source's, which ``from:`` names. What it prints reads back: any part of it is what
@@ -565,6 +565,9 @@ Object commands
   since each is written differently::
 
     pc req add feature bracket mount "Takes an M3 screw from either side"
+    pc req add parameter bracket width                             # declared, and used by the design
+    pc req add parameter bracket width --type float --min '<=30' --max '>=90' --desc "Sold 30 to 90 mm wide"
+    pc req add parameter bracket finish --enum plain --enum oak --default plain
     pc req add port bracket top --direction 0 0 -1                 # faces down
     pc req add port bracket side --position null null '>=5' --angle 90 --boundary m3-hole
     pc req add interface bracket m3-hole --instance left --instance right
@@ -590,6 +593,12 @@ Object commands
   object of a ``match`` found, before anything is written, and one that is not there is refused; so is a value
   PartCAD could not read, and the file is left as it was. The options of a kind may come anywhere after the
   kind: ``pc req add port --replace bracket top --direction 0 0 -1``.
+
+  A parameter's ``--type``, ``--min``, ``--max`` and ``--default`` are each a value its declaration's field of
+  that name has to be -- ``--min 30`` a range starting at 30 exactly, ``--min '<=30'`` one that reaches down to 30
+  or further -- ``--enum``, repeated, the values its ``enum`` has to list and no others, and ``--default`` repeated
+  the list an ``array`` defaults to. ``--desc`` is what it is for, and is not checked. Whatever is said, ``pc
+  qual test`` also checks that the design uses the parameter.
 
   ``pc req remove <kind> <object> <name>`` (or ``pc req rm``) takes one out: ``--instance`` only that instance
   of an interface, ``--volume``, ``--displacement`` or ``--mass`` only that amount of a match. A feature that a
@@ -630,8 +639,8 @@ Object commands
   analyses a part asks for comes back clean (``fea``, ``dynamic``, ``thermal`` and ``cfd``; see
   :ref:`pc cae <cae>`), whether a
   part or an assembly does what its simulations say it does (``qual: sim:``; ``sim``; see ``pc qual test --simulation`` below), and
-  whether the object has the ports, interfaces and physical properties its ``requirements:`` say it has to
-  (``requirements``; see :ref:`requirements`). Those last seven apply only to an object that declares the
+  whether the object has the parameters (declared, in range and used by the design), ports, interfaces and
+  physical properties its ``requirements:`` say it has to (``requirements``; see :ref:`requirements`). Those last seven apply only to an object that declares the
   matching section, so a package that declares none pays nothing for them. Every check is listed, with when it
   applies and what to do when it fails, in :doc:`/digital_thread/lifecycle/qualification_tests`. ``requirements`` fails a
   requirement on something it cannot find out -- a mass with no material to work it out from -- rather than
