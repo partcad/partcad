@@ -102,6 +102,11 @@ def process(path, request):
     # components are sent as references into the compound, which holds them
     # (see wrapper_common.encode_combined).
     compound, components = wrapper_common.combine(shapes, request.get("kind", "part"))
+    # Given a route, a part has to be one valid solid (issue #975, D9).
+    if request.get("route_check") and build_result.success:
+        defect = wrapper_common.solid_defect(compound, *wrapper_common.SCRIPT_ROUTE_DEFECT)
+        if defect is not None:
+            return {"success": False, "exception": defect, "shape": None, "components": []}
     # A part is validated and moved here, while it is live (see
     # wrapper_common.finished), and its components refer into what that made of
     # it; a sketch asks for none of it. Not one the core is about to drop: a

@@ -157,26 +157,9 @@ def _sweep(spine, aux, wire):
 
 def _defects(shape):
     """What is wrong with the swept shape, or None (D9, after the sweep)."""
-    from OCP.BRepCheck import BRepCheck_Analyzer
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
-
-    solids = 0
-    explorer = TopExp_Explorer(shape, TopAbs_SOLID)
-    while explorer.More():
-        solids += 1
-        explorer.Next()
-    if solids != 1:
-        return "the sweep made %d solids, not one" % solids
-    props = GProp_GProps()
-    BRepGProp.VolumeProperties_s(shape, props)
-    if not props.Mass() > 0:
-        return "the swept solid has no volume (%g mm^3)" % props.Mass()
-    if not BRepCheck_Analyzer(shape).IsValid():
-        return "the swept solid is not valid: the profile intersects itself along the path"
-    return None
+    return wrapper_common.solid_defect(
+        shape, "the sweep made", "the swept solid", "the profile intersects itself along the path"
+    )
 
 
 def process(request):
