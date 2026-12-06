@@ -1,0 +1,44 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""Whether output may carry ANSI escape codes, and taking them out where it may not.
+
+``pc --no-ansi`` promises plain text: scripts, CI jobs and AI agents parse what
+it prints. ``NO_COLOR`` (https://no-color.org) asks the same of every program
+that honours it, and PartCAD treats it as ``--no-ansi``: the renderer that draws
+progress bars is a renderer of colour and cursor movement, and has no plain
+mode of its own short of the one ``--no-ansi`` selects.
+"""
+
+import os
+import re
+from typing import Mapping, Optional
+
+# CSI sequences (colours, cursor movement, '\x1b[?7l'), OSC sequences (titles,
+# hyperlinks) ended by BEL or ST, and the two-byte escapes.
+ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+
+_TRUE = {"1", "true", "t", "yes", "y", "on"}
+
+
+def strip(text: str) -> str:
+    """``text`` without its ANSI escape sequences."""
+    return ESCAPE.sub("", text) if "\x1b" in text else text
+
+
+def no_color_requested(environ: Optional[Mapping[str, str]] = None) -> bool:
+    """Whether ``NO_COLOR`` is set to a non-empty value, which is all the convention asks."""
+    environ = os.environ if environ is None else environ
+    return bool(environ.get("NO_COLOR", ""))
+
+
+def plain_requested(environ: Optional[Mapping[str, str]] = None) -> bool:
+    """Whether the environment alone asks for plain output: ``NO_COLOR``, or ``PC_NO_ANSI`` set true.
+
+    ``PC_NO_ANSI`` is the variable click reads for ``--no-ansi`` (the CLI's
+    ``auto_envvar_prefix`` is ``PC``), read here with click's own spelling of true.
+    """
+    environ = os.environ if environ is None else environ
+    return no_color_requested(environ) or environ.get("PC_NO_ANSI", "").strip().lower() in _TRUE
