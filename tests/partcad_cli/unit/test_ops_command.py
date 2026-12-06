@@ -347,6 +347,9 @@ def test_deps_add_remove_and_update_ask_the_daemon(monkeypatch):
         "ops.deps.add",
         {"package": ".", "name": "std", "location": "https://x/std.git", "track": "main"},
     )
+    recorder = _record(monkeypatch, "ops.deps.add", {"package": "//", "added": True})
+    _invoke("ops", "deps", "add", "std", "https://x/std.tgz", "--rel-path", "pkg")
+    assert recorder.calls[0][1] == {"package": ".", "name": "std", "location": "https://x/std.tgz", "relPath": "pkg"}
 
     recorder = _record(monkeypatch, "ops.deps.remove", {"package": "//", "removed": True, "users": ["//:frame"]})
     result = _invoke("ops", "deps", "remove", "std")

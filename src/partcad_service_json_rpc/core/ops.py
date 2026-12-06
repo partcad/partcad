@@ -488,10 +488,12 @@ def _dependency_name(params) -> str:
 
 
 def deps_add(session, params):
-    """Declare a dependency of a package: 'name', 'location' (a path, a git URL, a tarball URL) and, for git, 'track'.
+    """Declare a dependency of a package: 'name', 'location', for git 'track', and for git or a tarball 'relPath'.
 
-    What 'pc add dep' did (see 'Project.add_import'): a git dependency is
-    pinned to the commit its branch is at now.
+    What 'pc add dep' did (see 'Project.add_import'): 'location' is a path to a
+    package that exists, a git URL, or a URL of a '.tar.gz' or '.tgz' tarball
+    ('partcad.dependency_location'); a git dependency is pinned to the commit
+    its branch is at now.
     """
     ctx = _ctx(session, params)
     if ctx is None:
@@ -503,8 +505,11 @@ def deps_add(session, params):
     location = params.get("location")
     if not isinstance(location, str) or not location:
         raise JsonRpcError(USAGE_ERROR, "No location is given for %s" % name)
+    rel_path = params.get("relPath") or None
+    if rel_path is not None and not isinstance(rel_path, str):
+        raise JsonRpcError(USAGE_ERROR, "relPath is a directory, given as a string")
     with pc.logging.Process("AddDep", project.name, name):
-        added = project.add_import(name, location, track=params.get("track") or None)
+        added = project.add_import(name, location, track=params.get("track") or None, rel_path=rel_path)
     if not added:
         raise JsonRpcError(USAGE_ERROR, "%s was not added to %s" % (name, project.name))
     _invalidate_context(session, params)
