@@ -122,6 +122,11 @@ Scaffold (this creates the empty file and the `assemblies:` entry), then write
 pc --no-ansi add assembly assy <name>.assy
 ```
 
+Scaffold a new assembly only. For one `partcad.yaml` declares already, skip `pc
+add assembly`: it writes a whole new declaration over the old one, and the
+assembly's `requirements:` go with it. Rewrite its `.assy`, and change its
+declaration in place.
+
 An ASSY file is a tree of nodes under `links:` (reference: PartCAD "Assembly YAML"
 docs, `docs/source/assy.rst`).
 

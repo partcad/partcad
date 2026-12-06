@@ -340,12 +340,55 @@ function namesAsRecord(value: unknown): Record<string, unknown> {
     return record(value);
 }
 
-/** A value of a form as YAML writes it on one line: '[10, 20]' for a list, the text of anything else. */
+// Text the daemon would read back as something else -- a number, a boolean,
+// no value, a date -- typed into a field on its own (PyYAML's YAML 1.1, see
+// 'config_yaml.scalar'). Broader than YAML is, on purpose: a string quoted
+// that did not need it reads back as the same string.
+const READS_AS_OTHER = /^(?:~|null|true|false|yes|no|on|off|[-+]?\.?\d.*|[-+]?\.inf|\.nan)$/i;
+
+/** A string value as a field holds it so that it is read back as that string: quoted where it would not be. */
+function typedText(value: unknown): string {
+    if (typeof value !== 'string') {
+        return text(value);
+    }
+    const quoted =
+        value === '' ||
+        value.trim() !== value ||
+        READS_AS_OTHER.test(value) ||
+        /^['"[{&*!|%@`#]/.test(value) ||
+        /: | #/.test(value);
+    return quoted ? JSON.stringify(value) : value;
+}
+
+/** An item of a list written on one line, quoted unless it is a word YAML reads as that word there too. */
+function flowItem(value: unknown): string {
+    if (value === null || value === undefined) {
+        return 'null';
+    }
+    if (typeof value !== 'string') {
+        return text(value);
+    }
+    return /^[A-Za-z_][\w./-]*(?: [\w./-]+)*$/.test(value) && !READS_AS_OTHER.test(value)
+        ? value
+        : JSON.stringify(value);
+}
+
+/**
+ * A value of a form as YAML writes it on one line, to be read back as the same value: '[10, ">0"]' for a list
+ * (a comparison in one is quoted, or the list is not one), and a string that reads as something else quoted.
+ */
 function flow(value: unknown): string {
     if (Array.isArray(value)) {
-        return `[${value.map((item) => text(item)).join(', ')}]`;
+        return `[${value.map(flowItem).join(', ')}]`;
     }
-    return text(value);
+    return typedText(value);
+}
+
+/** An 'enum' as its field holds it: 'plain, oak', or a list as YAML writes one where an item has a comma in it. */
+function enumText(values: unknown[]): string {
+    return values.some((item) => typeof item === 'string' && item.includes(','))
+        ? flow(values)
+        : values.map(typedText).join(', ');
 }
 
 /** A location requirement as the section holds it - a mapping, or '[position, direction, angle]' - as fields. */
@@ -411,7 +454,7 @@ export function prefill(data: RequirementsData, address: RequirementAddress): Re
                 min: text(parameter.min),
                 max: text(parameter.max),
                 default: flow(parameter.default),
-                enum: Array.isArray(parameter.enum) ? parameter.enum.map((item) => text(item)).join(', ') : '',
+                enum: Array.isArray(parameter.enum) ? enumText(parameter.enum) : '',
             };
         }
         case 'port': {

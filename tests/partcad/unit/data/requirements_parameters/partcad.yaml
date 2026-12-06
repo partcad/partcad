@@ -71,6 +71,19 @@ parts:
     type: alias
     source: :shelf
 
+  # An instance under a name of its own, which is held to what 'shelf'
+  # declares, as the instance is: its own default is 400, and 600 is required.
+  shelf-400:
+    type: alias
+    source: :shelf;width=400
+
+  # And an enrich is an alias to the instance its 'with' asks for.
+  shelf-narrow:
+    type: enrich
+    source: :shelf
+    with:
+      width: 400
+
   # Requires nothing of its parameters.
   plain:
     type: basic

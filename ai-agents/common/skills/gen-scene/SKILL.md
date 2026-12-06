@@ -565,10 +565,15 @@ does not exist yet:
 pc --no-ansi add scene assy <scene>.assy
 ```
 
+Declare a new scene only. For one `partcad.yaml` declares already, skip `pc add
+scene`: it writes a whole new declaration over the old one, and the scene's
+`requirements:` go with it. Rewrite its `.assy`, and change its declaration in
+place.
+
 Then complete the declaration in `partcad.yaml`: the `desc`, the world, and what
-the scene is required to be — beside whatever it requires already, which stays as
-it is written (see "The requirements are not yours to change" above). A `walls` floor plan has no file, and is declared
-by hand, as in §4.
+the scene is required to be — beside whatever it requires already, which stays
+as it is written (see "The requirements are not yours to change" above). A
+`walls` floor plan has no file, and is declared by hand, as in §4.
 
 ```yaml
 scenes:

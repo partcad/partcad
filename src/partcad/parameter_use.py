@@ -165,14 +165,27 @@ def javascript_reads(text: str, name: str) -> bool:
     return re.search(r"(?<![A-Za-z0-9_$])%s(?![A-Za-z0-9_$])" % re.escape(name), code) is not None
 
 
-# A Jinja2 comment, which renders as nothing.
-_JINJA_COMMENT = re.compile(r"\{#.*?#\}", re.DOTALL)
+def template_reads(text: str, name: str) -> typing.Optional[bool]:
+    """Whether a template reads 'param_<name>', the variable a parameter is rendered as.
 
+    Parsed as Jinja2 parses it, so only what Jinja2 evaluates counts: '{{ param_gap }}', or
+    '{% for i in range(param_count) %}'. The spelling anywhere else is text the template copies out
+    -- a YAML comment, a value -- and a Jinja2 comment is nothing at all; neither reads it. None
+    where it is not read here and the template brings in another ('include', 'import',
+    'extends'), which may read it and is not looked at.
+    """
+    from jinja2 import TemplateSyntaxError, meta
+    from jinja2.sandbox import SandboxedEnvironment
 
-def template_reads(text: str, name: str) -> bool:
-    """Whether a template names 'param_<name>', the name a parameter is rendered with."""
-    code = _JINJA_COMMENT.sub(" ", text)
-    return re.search(r"(?<![A-Za-z0-9_])param_%s(?![A-Za-z0-9_])" % re.escape(name), code) is not None
+    try:
+        tree = SandboxedEnvironment().parse(text)
+    except TemplateSyntaxError as e:
+        raise SyntaxError(e.message or str(e)) from e
+    if "param_%s" % name in meta.find_undeclared_variables(tree):
+        return True
+    if any(True for _ in meta.find_referenced_templates(tree)):
+        return None
+    return False
 
 
 def _factory_class(kind: str, object_type):
@@ -259,6 +272,8 @@ def _use(name, config, made_by, shape, made_config, why, reader, noun, text, unr
         return Use(None, "its %s, %s, does not parse: %s" % (noun, where, e.msg))
     if read:
         return Use(True, "read by its %s, %s" % (noun, where))
+    if read is None:
+        return Use(None, "its %s, %s, does not read it, and brings in another, which is not looked at" % (noun, where))
     if reader is template_reads:
         return Use(False, "its %s, %s, never names 'param_%s'" % (noun, where, name))
     return Use(False, "its %s, %s, never reads it" % (noun, where))

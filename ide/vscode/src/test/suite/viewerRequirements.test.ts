@@ -244,6 +244,27 @@ suite('The Requirements tab', () => {
         });
         assert.strictEqual(prefill(part, { requirement: 'param', name: 'finish' }).enum, 'plain, oak');
         assert.strictEqual(prefill(part, { requirement: 'param', name: 'holes' }).default, '[10, 20]');
+        // Filled so that saving the form unchanged writes back what was there: a
+        // comparison in a list quoted (`[10, >0]` is not a list), and a string
+        // that would read back as a number, a boolean or no value quoted too.
+        const typed = editable({
+            section: {
+                parameters: {
+                    holes: { default: [10, '>0', 'M3'] },
+                    size: { default: '8', enum: ['8', '10', 'yes'] },
+                    note: { default: 'null' },
+                    thread: { enum: ['M3, coarse', 'M4'] },
+                    plain: { default: 'oak', enum: ['plain', 'oak'], min: '>=1' },
+                },
+            },
+        });
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'holes' }).default, '[10, ">0", M3]');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'size' }).default, '"8"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'size' }).enum, '"8", "10", "yes"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'note' }).default, '"null"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'thread' }).enum, '["M3, coarse", M4]');
+        const plain = prefill(typed, { requirement: 'param', name: 'plain' });
+        assert.deepStrictEqual([plain.default, plain.enum, plain.min], ['oak', 'plain, oak', '>=1']);
         // Required with nothing more said: there, and an Edit offered.
         assert.strictEqual(writtenAt(part, { requirement: 'param', name: 'angle' }), null);
         assert.strictEqual(writtenAt(part, { requirement: 'param', name: 'depth' }), undefined);

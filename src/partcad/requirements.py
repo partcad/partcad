@@ -1457,26 +1457,59 @@ def _declared_checks(declaration: Declaration) -> dict:
     return checks
 
 
+# How deep a chain of aliases and enriches is followed to the instance it is of.
+_MAX_REFERENCES = 16
+
+
 def declared_object(ctx, shape):
     """The object 'shape' is an instance of -- itself, unless it is one with other parameter values.
 
     Requirements are of the declaration, which every instance shares: what an
     instance ('bracket;width=20') is required to declare is what 'bracket'
-    declares, whose default is not the 20 the instance was asked for.
+    declares, whose default is not the 20 the instance was asked for. An alias
+    of an instance ('source: ":bracket;width=20"') is that instance under a name
+    of its own, and so is every enrich (an alias to the instance its 'with'
+    asks for): each is held to what 'bracket' declares too, as the instance is.
+    An alias of 'bracket' itself is itself, which answers for 'bracket' anyway.
     """
     from partcad_utils.utils import parse_parameterized_name
 
-    base, values = parse_parameterized_name(getattr(shape, "name", "") or "")
+    from .reference import REFERENCE_TYPES
+
     getters = {"part": "_get_part", "assembly": "_get_assembly", "sketch": "_get_sketch", "scene": "_get_scene"}
     getter = getattr(ctx, getters.get(getattr(shape, "kind", "part"), ""), None)
-    if not values or getter is None:
+    if getter is None:
         return shape
-    try:
-        found = getter("%s:%s" % (shape.project_name, base))
-    except Exception as e:  # pylint: disable=broad-except
-        pc_logging.debug("%s:%s: its declaration could not be looked up: %s" % (shape.project_name, base, e))
-        found = None
-    return found if found is not None else shape
+
+    def look_up(name):
+        try:
+            return getter(name)
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("%s: it could not be looked up: %s" % (name, e))
+            return None
+
+    base, values = parse_parameterized_name(getattr(shape, "name", "") or "")
+    if values:
+        found = look_up("%s:%s" % (shape.project_name, base))
+        return found if found is not None else shape
+
+    current, seen = shape, set()
+    for _ in range(_MAX_REFERENCES):
+        config = current.config if isinstance(getattr(current, "config", None), dict) else {}
+        source = config.get("source_resolved")
+        if config.get("type") not in REFERENCE_TYPES or config.get("type") == "compound" or not source:
+            return shape
+        if source in seen:
+            return shape
+        seen.add(source)
+        base, values = parse_parameterized_name(source)
+        if values:
+            found = look_up(base)
+            return found if found is not None else shape
+        current = look_up(source)
+        if current is None:
+            return shape
+    return shape
 
 
 def declared_parameters(shape) -> dict:

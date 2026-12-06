@@ -176,6 +176,11 @@ hand as shown below and skips the script and `pc add part` altogether):
 pc --no-ansi add part --desc "<the description>" <kind> <name>.<ext>   # e.g. build123d bracket.py
 ```
 
+Register a new part only. For one `partcad.yaml` declares already, skip `pc add
+part`: it writes a whole new declaration over the old one, and the part's
+`requirements:` go with it. Rewrite its script, and change its declaration in
+place.
+
 Language conventions for the script:
 
 - **build123d / cadquery / sdf (Python):** import everything you use (including

@@ -296,6 +296,14 @@ def test_an_instance_is_held_to_what_its_object_declares(ctx):
     assert _details(report)["width"].startswith("float, min 300, max 900, default 600;")
 
 
+@pytest.mark.parametrize("name", ["shelf-400", "shelf-narrow"])
+def test_an_alias_or_an_enrich_of_an_instance_is_held_to_what_its_object_declares(ctx, name):
+    """The instance's requirements, through it, and the declaration they are of rather than its default of 400."""
+    report = _check(ctx, name)
+    assert _verdicts(report) == _verdicts(_check(ctx, "shelf"))
+    assert _details(report)["width"].startswith("float, min 300, max 900, default 600;")
+
+
 def test_an_object_whose_parameters_nothing_requires_has_no_parameter_checks(ctx):
     report = _check(ctx, "plain")
     assert not report.defined
@@ -374,6 +382,24 @@ def test_a_template_reads_a_parameter_by_the_name_it_is_rendered_with():
     assert not parameter_use.template_reads("{# param_width #}count: 1", "width")
     assert not parameter_use.template_reads("count: {{ param_widths }}", "width")
     assert not parameter_use.template_reads("count: {{ width }}", "width")
+    assert parameter_use.template_reads("{% for i in range(param_width) %}{{ i }}{% endfor %}", "width")
+
+
+def test_text_a_template_only_copies_out_does_not_read_a_parameter():
+    """A YAML comment, or a value, that spells 'param_width' is text to Jinja2, not the variable."""
+    assert not parameter_use.template_reads("# param_width\ncount: 1", "width")
+    assert not parameter_use.template_reads("name: param_width", "width")
+    assert not parameter_use.template_reads("{% set param_width = 3 %}count: {{ param_width }}", "width")
+
+
+def test_a_template_that_brings_in_another_may_read_a_parameter_there():
+    assert parameter_use.template_reads("{% include 'more.assy' %}", "width") is None
+    assert parameter_use.template_reads("{% include 'more.assy' %}{{ param_width }}", "width") is True
+
+
+def test_a_template_that_does_not_parse_says_so():
+    with pytest.raises(SyntaxError):
+        parameter_use.template_reads("count: {{ param_width", "width")
 
 
 def test_an_expression_of_the_declaration_uses_what_it_names():
