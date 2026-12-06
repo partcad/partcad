@@ -97,6 +97,16 @@ Objects
   saying so and with every PartCAD command paused, until the application is closed; what was saved in it is
   brought back into the object's own file, converted back when it had been converted.
 
+A part's **Type** in the Inspector is a list of the types it can be converted into: STEP, BREP, IGES, STL, 3MF,
+OBJ, glTF and three.js JSON, besides its own. Choosing one asks first, listing what can go wrong for that pair
+of types -- a script stops being run and its parameters stop changing anything, a solid turned into a mesh
+loses its curved surfaces and its faces, a three.js file is one PartCAD cannot read back, and so on -- and on
+**Convert** does what ``pc convert part <name> -t <type>`` does (see :doc:`/cli`): the part is written out as
+a file of the new type, beside its current one, and its declaration in ``partcad.yaml`` is rewritten to name
+it. Nothing is deleted. The list is offered for a part with a file of its own in the workspace, and for an
+alias or an enrich in the workspace's own package; a part of a package the workspace imports, or one with no
+file to convert (``basic``, ``extrude``), shows its type as text, saying why when you point at it.
+
 The Explorer also lists the ``software`` a package ships. Selecting one shows its path and its ``fileHash``
 in the Inspector and leaves the ``Digital Thread`` as it is: software is a file, not geometry, so there is
 nothing to render.

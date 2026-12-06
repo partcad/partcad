@@ -37,6 +37,7 @@ import { PartcadViewerServer } from './viewer/PartcadViewerServer';
 import { ExplorerItemLike, collectIdeState } from './ideState';
 import * as PartcadItem from './PartcadItem';
 import { examples } from './examples';
+import { convertPart } from './convertPart';
 import { PART_TYPE_CHOICES, partTypeChoice, partTypeDescription, partTypeFilters } from './partTypes';
 import { PartcadTerminals, setTerminalWriter, TERMINAL_PROFILE_ID, writeTerminal } from './terminal';
 import * as utils from './utils';
@@ -1063,6 +1064,15 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             await partcadInspector?.inspectPart(part, params);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
+        // The Inspector's part type, changed: the user is asked, the part is
+        // converted, and what it is afterwards is returned for the Inspector to
+        // show (see 'convertPart.ts').
+        registerCommand(`partcad.convertPart`, async (part, to) =>
+            convertPart(part, to, {
+                editing: () => partcadExplorer?.editing,
+                find: (pkg, name) => partcadExplorer?.findPart(pkg, name),
+            }),
+        ),
         registerCommand(`partcad.inspectAssembly`, async (assy, params, doNotMemorize) => {
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_ASSEMBLY;

@@ -7234,8 +7234,21 @@ def convert_object(session, params):
     pc.logging.info(starting_msg)
     try:
         action(package_obj, object_name, target_format, output_dir=output_dir, dry_run=dry_run)
-    except ValueError as e:
+    except (ValueError, FileNotFoundError) as e:
+        # A missing source file is the object's, not the daemon's: a part with
+        # no file of its own ('basic', 'extrude') or an alias of one has nothing
+        # to convert, and the message says which file was looked for.
         raise JsonRpcError(USAGE_ERROR, str(e))
+    finally:
+        if not dry_run:
+            # Written behind the context's back, as 'filter.object' and
+            # 'copy.object' write: what it holds of the package is what it read
+            # before, and a stat may not tell (see 'reload_packages'). Whatever
+            # the outcome, because a conversion that fails part-way may already
+            # have rewritten the declaration. The editor extension re-reads the
+            # package's contents right after this answers, to show the part as
+            # it now is.
+            ctx.reload_packages([package_obj.name])
     pc.logging.info(done_msg)
     return None
 

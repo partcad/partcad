@@ -4966,6 +4966,82 @@ def test_a_named_slow_assembly_is_still_staged_without_it(monkeypatch):
     assert _retry_error(caught) == [{"package": "//sub", "name": "unit", "kind": "assembly"}]
 
 
+# ---- converting an object --------------------------------------------------
+#
+# `pc convert`, and the editor extension's Inspector, whose part type is a list
+# of the formats a part can be converted into. What is pinned is that the
+# package written is read again before anything asks about it -- the Inspector
+# shows the part as it now is straight after the answer -- and that an object
+# with nothing to convert is refused rather than reported as an internal error.
+
+
+def _convert_session(monkeypatch, error=None):
+    """A session whose part conversion is recorded rather than run, and whose reloads are counted."""
+    calls = []
+
+    def convert_part_action(project, object_name, target_format=None, output_dir=None, dry_run=False):
+        calls.append((project.name, object_name, target_format, dry_run))
+        if error is not None:
+            raise error
+
+    install_fake_partcad_modules(
+        monkeypatch,
+        {
+            "partcad.actions.part": {"convert_part_action": convert_part_action},
+            "partcad.actions.sketch": {"convert_sketch_action": lambda *args, **kwargs: None},
+        },
+    )
+    session, _ = make_session()
+    reloaded = []
+    session.partcad_ctx.reload_packages = lambda packages: reloaded.append(list(packages))
+    return session, calls, reloaded
+
+
+def test_convert_object_reloads_the_package_it_wrote(monkeypatch):
+    session, calls, reloaded = _convert_session(monkeypatch)
+
+    operations.convert_object(
+        session, {"kind": "part", "object_name": "cube", "target_format": "step", "package": "//"}
+    )
+
+    assert calls == [("//", "cube", "step", False)]
+    assert reloaded == [["//"]]
+
+
+def test_convert_object_reloads_nothing_on_a_dry_run(monkeypatch):
+    session, calls, reloaded = _convert_session(monkeypatch)
+
+    operations.convert_object(
+        session, {"kind": "part", "object_name": "cube", "target_format": "step", "package": "//", "dry_run": True}
+    )
+
+    assert calls == [("//", "cube", "step", True)]
+    assert reloaded == []
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ValueError("Part 'nosuch' not found in project '//'"),
+        # What a 'basic' part, or an alias of one, ends in: it has no file.
+        FileNotFoundError("Source file '/w/box.basic' does not exist for conversion."),
+    ],
+)
+def test_convert_object_refuses_what_has_nothing_to_convert_and_still_reloads(monkeypatch, error):
+    # Reloaded all the same: the declaration may already have been rewritten
+    # by the time the conversion failed.
+    session, _, reloaded = _convert_session(monkeypatch, error=error)
+
+    with pytest.raises(JsonRpcError) as caught:
+        operations.convert_object(
+            session, {"kind": "part", "object_name": "box", "target_format": "step", "package": "//"}
+        )
+
+    assert caught.value.code == operations.USAGE_ERROR
+    assert str(error) in caught.value.message
+    assert reloaded == [["//"]]
+
+
 # ---- the link filter -------------------------------------------------------
 #
 # `pc filter`, and the `--filter` that `pc render`/`pc export` and the IDE's 2D

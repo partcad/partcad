@@ -27,6 +27,15 @@
     return div.innerHTML;
   }
 
+  /** The value as text inside an attribute's double quotes, which 'escapeHtml' leaves as they are. */
+  function escapeAttribute(value) {
+    return escapeHtml(value).replace(/"/g, '&quot;');
+  }
+
+  // The object the view is showing, for an answer that arrives after the user
+  // may have moved on to another one (see 'typeUnchanged').
+  let shownObject = undefined;
+
 
   // Handle messages sent from the extension to the webview
   window.addEventListener('message', event => {
@@ -63,7 +72,22 @@
           vscode.postMessage({ action: 'state', token: message.token, properties, values });
           return;
         }
+      // A part's type picked from the list and nothing converted -- declined,
+      // refused or failed: the list goes back to the type the part has. Only
+      // if that part is still the one shown; another one has a list of its own.
+      case 'typeUnchanged':
+        {
+          const select = document.getElementById('pc-part-type');
+          if (select && shownObject && shownObject['pkg'] === message.pkg && shownObject['name'] === message.name) {
+            // @ts-expect-error
+            select.value = message.value;
+            // @ts-expect-error
+            select.disabled = false;
+          }
+          return;
+        }
       case 'clear':
+        shownObject = undefined;
         let contents = document.querySelector('.contents');
         if (contents) {
           contents.innerHTML = 'Select the item in the Explorer view above to see details here.';
@@ -166,8 +190,22 @@
             // if ('desc' in config) {
             //   html += `<tr><td>Description:</td><td>${config['desc']}</td></tr>`;
             // }
-            if (message.type !== 'interface') {
-              html += `<tr><td>Type:</td><td>${config['type']}</td></tr>`;
+            if (message.type === 'part' && message.typeChange && message.typeChange.options) {
+              // A list of the types the part can be converted into, its own
+              // selected. Picking another one asks, and converts, in the
+              // extension: the options and the reason one is not offered are
+              // decided there (see 'partConversions.ts').
+              html += `<tr><td>Type:</td><td>`;
+              html += `<select id="pc-part-type" class="type-select" name="type" title="Convert the part into another type">`;
+              for (const option of message.typeChange.options) {
+                const selected = option === config['type'] ? ' selected' : '';
+                html += `<option value="${escapeAttribute(option)}"${selected}>${escapeHtml(option)}</option>`;
+              }
+              html += `</select></td></tr>`;
+            } else if (message.type !== 'interface') {
+              const reason = message.typeChange && message.typeChange.reason;
+              const title = reason ? ` title="${escapeAttribute(reason)}"` : '';
+              html += `<tr><td>Type:</td><td${title}>${escapeHtml(config['type'])}</td></tr>`;
             }
 
             if (config["type"] && config["type"] === "alias") {
@@ -263,6 +301,23 @@
             }
             html += `</table>`;
             contents.innerHTML = html;
+            shownObject = message.obj;
+
+            const typeSelect = document.getElementById('pc-part-type');
+            if (typeSelect) {
+              typeSelect.addEventListener('change', () => {
+                // @ts-expect-error
+                const to = typeSelect.value;
+                if (to === config['type']) {
+                  return;
+                }
+                // Until the extension says how it ended: converted, the view is
+                // drawn again; not, it is put back ('typeUnchanged').
+                // @ts-expect-error
+                typeSelect.disabled = true;
+                vscode.postMessage({ action: 'changeType', obj: message.obj, from: config['type'], to: to });
+              });
+            }
 
             const allInputs = contents.getElementsByClassName("param-input");
             for (let i = 0; i < allInputs.length; i++) {

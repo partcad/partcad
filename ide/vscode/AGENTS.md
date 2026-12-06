@@ -1061,6 +1061,43 @@ npm run pretest && PARTCAD_TEST_WITH_CSPELL=streetsidesoftware.code-spell-checke
 `npm test` runs that test too rather than skipping it. Take it out again with the downloaded editor's
 `bin/code --extensions-dir .vscode-test/extensions --uninstall-extension streetsidesoftware.code-spell-checker`.
 
+## Changing a part's type in the Inspector
+
+A part's **Type** row in the Inspector is a `<select>` of its own type and every type `convert.object` converts a part
+into -- the CLI's `SUPPORTED_CONVERT_FORMATS` (`pc convert part -t`), copied into `PART_CONVERT_TARGETS` in
+`src/partConversions.ts` with the extension each one is written in. `tests/partcad_client/test_vscode_part_conversions.py`
+reads that file and fails when the copy disagrees with the CLI, with `object_types.PART_TYPE_EXTENSION`, or when its
+`MESH_TYPES` are not `PART_TYPE_IS_MESH`'s. A new conversion target is a line there and nothing else here.
+
+Picking another type asks before anything is done, in a modal dialog whose detail is the **potential issues of that
+pair of types**: `CONVERSION_ISSUES`, a hardcoded table in the same file. A row names the source types and the
+destination types it is about -- a list, `'any'`, `{ except: [...] }`, or a predicate (`isPackageDefined`) -- with an
+optional `when` (the parameters one only applies to a part that declares any), and every row a pair matches is
+shown, worst first. They are written per *kind* of type (`SCRIPT_TYPES`, `MESH_TYPES`, `REFERENCE_TYPES`, ...)
+rather than per pair, because a matrix of forty source types by eight targets is one nobody keeps up to date. Keep
+every row something a conversion was seen to do or a property of the format; the ones about three.js (a converted
+part fails to load: there is no `threejs` part factory), OBJ (read back as loose faces, not a solid), an alias (a
+copy of its source is left beside the result), the rewritten declaration (comments inside it lost,
+`manufacturable: true` written out) and the parameters (still declared, no longer used) were each run with
+`pc convert part` on a scratch package when the table was written. `partConversions.test.ts` checks that every row
+is reachable and that every placeholder is filled in for every pair.
+
+Which parts get the list is `whyNotConvertible`, and the reason is the row's tooltip for the ones that do not:
+a part with no file (`basic`, `extrude`, ...) is refused by the conversion ("Source file ... does not exist"); a part
+whose file is outside the workspace belongs to a package the workspace imports, which the daemon would rewrite in
+place (it refuses only a revision); and an alias or an enrich, which has no file but is converted from what it
+points at, is offered only in `//`, the one package known to be the workspace's without a file to go by.
+
+The sequence is `src/convertPart.ts`, behind the internal command `partcad.convertPart`: refused while something is
+open in another application (`PartcadExplorer.editing`), asked, then `partcad.convertObject` under a progress
+notification, then `partcad.loadPackageContents` for the package -- **whether or not the conversion worked**, since
+one that fails part-way may already have rewritten the declaration -- and the part handed back as the Explorer now
+lists it (`PartcadExplorer.findPart`, built by `expandItems` like the row). The Inspector forgets what it is showing
+and inspects that, so the view is drawn again with the new type and the Digital Thread renders the converted
+file; when nothing was converted it posts `typeUnchanged`, naming the part, and the webview puts the list back only
+if that part is still the one shown. `convert.object` reloads the package it wrote itself, as `filter.object` and
+`copy.object` do, so the reload does not depend on a stat noticing a write inside one tick.
+
 ## Opening a file in a third-party application
 
 The Explorer's per-item **"Open in > ..."** menu hands the item's file to `partcad.openExternal`, which runs

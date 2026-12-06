@@ -9,6 +9,8 @@
 
 import * as vscode from 'vscode';
 import { isCancellation } from './common/cancellation';
+import { traceError } from './common/log/logging';
+import { partTypeOptions, whyNotConvertible } from './partConversions';
 import * as utils from './utils';
 
 type ItemData = {
@@ -17,6 +19,8 @@ type ItemData = {
     itemPath: string | undefined;
     config?: {
         type?: string;
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        item_path?: string;
         parameters?: Record<string, Record<string, unknown>>;
         desc?: string;
         display?: string;
@@ -183,7 +187,12 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
         this.shown = { kind, item, params: { ...(params as Record<string, unknown>) } };
 
         if (this.shownPackage !== packageName || this.shownItem !== itemName) {
-            await this._view?.webview.postMessage({ type: kind, obj: item, params });
+            await this._view?.webview.postMessage({
+                type: kind,
+                obj: item,
+                params,
+                typeChange: kind === 'part' ? partTypeChange(item) : undefined,
+            });
         }
         this.shownPackage = packageName;
         this.shownItem = itemName;
@@ -284,7 +293,50 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
             if (message.action === 'command') {
                 vscode.commands.executeCommand(message.command, ...message.params);
             }
+            if (message.action === 'changeType') {
+                void this.changeType(message.obj, message.from, message.to);
+            }
         });
+    }
+
+    /**
+     * The part's type picked from the Inspector's list: convert the part, and
+     * show it again as it is afterwards.
+     *
+     * The list is put back to the type the part has when nothing was converted
+     * -- declined, refused, or failed -- which is the webview's to do, since it
+     * moved and disabled it. It is told which part that is about, because by
+     * then it may be showing another one.
+     */
+    private async changeType(item: ItemData, from: string, to: string): Promise<void> {
+        let converted: ItemData | undefined;
+        try {
+            converted = await vscode.commands.executeCommand<ItemData | undefined>('partcad.convertPart', item, to);
+        } catch (e) {
+            // 'convertPart' reports what it can; this is anything else, and
+            // nobody awaits this to see it.
+            traceError(`PartCAD: changing the type of ${item.pkg}:${item.name} to ${to} failed: ${e}`);
+        }
+        if (converted === undefined) {
+            await this._view?.webview.postMessage({
+                type: 'typeUnchanged',
+                pkg: item.pkg,
+                name: item.name,
+                value: from,
+            });
+            return;
+        }
+        // Only if it is still the part on screen: the user may have moved on
+        // while it was being converted, and taking the view back would be
+        // showing them something they did not ask for.
+        if (this.shown?.item.pkg !== item.pkg || this.shown?.item.name !== item.name) {
+            return;
+        }
+        // Forgotten, so that the details are drawn again with the new type
+        // rather than skipped as the part already on screen.
+        this.shownPackage = '';
+        this.shownItem = '';
+        await vscode.commands.executeCommand('partcad.inspectPart', converted, {});
     }
 
     /**
@@ -375,6 +427,25 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
 			</body>
 			</html>`;
     }
+}
+
+/**
+ * What the Inspector's type row offers a part: the types to choose from, or
+ * why it cannot be changed here. Undefined for a part shown by name, with no
+ * declaration to go by (the Digital Thread asking for one it shows).
+ */
+function partTypeChange(item: ItemData): { options: string[] } | { reason: string } | undefined {
+    const type = item.config?.type;
+    if (item.config === undefined) {
+        return undefined;
+    }
+    // 'item_path' rather than 'itemPath': the tree sets the latter only for the
+    // scripts this editor edits, and a STEP part has a file to convert too.
+    const reason = whyNotConvertible(
+        { pkg: item.pkg, type, file: item.config.item_path ?? item.itemPath },
+        (file) => vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file)) !== undefined,
+    );
+    return reason === undefined && type ? { options: partTypeOptions(type) } : { reason: reason ?? '' };
 }
 
 function getNonce() {
