@@ -4325,8 +4325,8 @@ def test_inline_hands_the_model_back_as_bytes(tmp_path):
     assert legacy["content"] == legacy["analyses"][0]["content"] == base64.b64encode(b"glTF-ish").decode()
 
 
-def _cube_result():
-    """A result of a 10 mm cube as 'cae_support' writes one, with its volume: a model that can be cut."""
+def _cube_result(volume=True):
+    """A result of a 10 mm cube as 'cae_support' writes one: with its volume, cut solid, or without, cut hollow."""
     import itertools
 
     import partcad as pc
@@ -4344,7 +4344,8 @@ def _cube_result():
         for i, j, k in itertools.product(range(2), repeat=3)
     ]
     values = [1000.0 * (x + y + z) for x, y, z in points]
-    return cae_support.glb_bytes(points, cae_support.outer_triangles(cells, 8), values)
+    surface = cae_support.outer_triangles(cells, 8)
+    return cae_support.glb_bytes(points, surface if volume else list(surface), values)
 
 
 def _cut_session(tmp_path, data):
@@ -4365,6 +4366,7 @@ def test_inline_sends_a_whole_result_without_the_volume_it_keeps(tmp_path):
 
     entry = result["analyses"][0]
     assert entry["sectionable"] is True
+    assert entry["solid"] is True
     assert len(entry["content"]) < len(data)
     assert b'"volume"' not in entry["content"]
     assert "section" not in entry
@@ -4384,22 +4386,47 @@ def test_a_section_sends_the_result_cut_to_it(tmp_path):
     # Normalized, as every other section is: floats, and only the axes that cut.
     assert entry["section"] == {"x": [-2.0, 3.0]}
     assert entry["sectionable"] is True
+    assert entry["solid"] is True
     assert b'"section":{"x":[-2.0,3.0]}' in entry["content"]
     assert result["section"] == entry["section"]
     assert "section_error" not in entry
 
 
-def test_a_section_of_a_result_with_no_volume_says_why_and_sends_the_whole(tmp_path):
-    session, _ = _cut_session(tmp_path, b"glTF-ish")
+def test_a_section_of_a_result_with_no_volume_is_its_surface_cut_hollow(tmp_path):
+    data = _cube_result(volume=False)
+    session, _ = _cut_session(tmp_path, data)
+
+    whole = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True})
+    assert whole["sectionable"] is True
+    assert whole["solid"] is False
+    assert whole["content"] == data
 
     result = operations.cae_analyze(
         session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"z": [0, 1]}}
     )
 
     entry = result["analyses"][0]
+    assert entry["section"] == {"z": [0.0, 1.0]}
+    assert entry["solid"] is False
+    assert entry["content"] != data
+    assert b'"section":{"z":[0.0,1.0]}' in entry["content"]
+    assert "section_error" not in entry
+
+
+@pytest.mark.parametrize("section", [None, {"z": [0, 1]}])
+def test_a_model_that_cannot_be_cut_says_why_and_is_sent_whole(tmp_path, section):
+    session, _ = _cut_session(tmp_path, b"glTF-ish")
+    params = {"package": "//", "object": "bracket", "analysis": "fea", "inline": True}
+    if section is not None:
+        params["section"] = section
+
+    entry = operations.cae_analyze(session, params)["analyses"][0]
+
     assert entry["sectionable"] is False
+    assert entry["solid"] is False
     assert entry["content"] == b"glTF-ish"
-    assert "keeps no volume" in entry["section_error"]
+    assert "not a binary glTF" in entry["section_error"]
+    assert "section" not in entry
 
 
 def test_a_section_that_keeps_nothing_says_so(tmp_path):

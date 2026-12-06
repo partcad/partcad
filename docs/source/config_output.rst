@@ -903,8 +903,10 @@ primitive:
   buffer views, so that PartCAD can send a result without them, the cut being
   made where the file is.
 
-A result without them is drawn whole, and its sliders say why. A cut result says
-what it was cut to, under ``section``.
+A result without them -- any other glTF, or an STL -- is cut as the surface it
+is: clipped to the box with everything a point of it carries, colours and
+texture included, and drawn hollow, the inside of its own walls showing where
+the cut face would be. A cut result says what it was cut to, under ``section``.
 
 .. _cam-section:
 

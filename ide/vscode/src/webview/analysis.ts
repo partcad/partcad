@@ -44,10 +44,12 @@
 // section is the tab's, kept from scenario to scenario of the object on screen,
 // and each scenario's result is cut to it by PartCAD - 'pc cae <analysis> -f
 // <name>' asked again with the section, which reads the result rather than
-// solving it again, and cuts the volume the result keeps ('CaeData.sectionable').
-// Until the cut arrives the whole result is drawn clipped to the section, as it
-// is while a slider is moved; under the sliders is what is happening, or why the
-// cut could not be made.
+// solving it again, and cuts the volume the result keeps, or its surface, hollow,
+// when it keeps none ('CaeData.solid'). Until the cut arrives the whole result is
+// drawn clipped to the section, as it is while a slider is moved; under the
+// sliders is what is happening, how it was cut, or why it could not be. One cut
+// of a run is asked at a time: sliders let go of again while one is out ask for
+// theirs when it is back, so a solver is never run twice at once for a cut.
 //
 // This file draws none of a result itself and knows nothing of three.js: what an
 // answer looks like is the 'CaeResultView' it is handed, which 'cae.ts'
@@ -89,8 +91,12 @@ export interface CaeResultView {
      * 'render' drew - or, null, the whole one again - from where it is looked at.
      */
     renderCut?(data: CaeData | null): void;
-    /** Clip the whole result to a box - PartCAD's frame, millimetres - or stop (null); whether it could. */
-    clip?(box: Bounds | null): boolean;
+    /**
+     * Clip the whole result to a box - PartCAD's frame, millimetres - or stop
+     * (null); whether it could. 'solid' is how it will be cut: with its inside,
+     * or hollow (false).
+     */
+    clip?(box: Bounds | null, solid?: boolean): boolean;
 }
 
 export interface AnalysisCallbacks {
@@ -260,6 +266,8 @@ export class AnalysisView {
     private section: Section | null = null;
     /** What is known of each cut of the section above, by run (see 'cutKey'); forgotten when the section changes. */
     private readonly cuts = new Map<string, RunState>();
+    /** The cut each run has out, by run (see 'key'), whatever section it is of: one at a time. */
+    private readonly cutting = new Map<string, string>();
     /** The answer whose model the band holds, and the cut drawn over it: what 'present' leaves be when it is asked again. */
     private drawn: CaeData | undefined;
     private drawnCut: CaeData | null = null;
@@ -401,6 +409,9 @@ export class AnalysisView {
         this.runs.clear();
         this.chosen.clear();
         this.cuts.clear();
+        // Nothing asked before this is answered: the host drops what is out when
+        // another show arrives, which is what this is the start of.
+        this.cutting.clear();
         this.list.draw([], undefined);
         this.list.element.hidden = true;
         this.hideToolbar();
@@ -417,6 +428,8 @@ export class AnalysisView {
             return;
         }
         this.section = section;
+        // Kept are the cuts still out, which are waited for before another is
+        // asked of the same run.
         this.cuts.clear();
         this.showSelected();
     }
@@ -427,17 +440,17 @@ export class AnalysisView {
     }
 
     /**
-     * Whether the result on screen can be cut: true, false for one drawn as its
-     * outside alone, undefined for one from a PartCAD that cannot cut one - or
+     * Whether the result on screen can be cut: true, false for one PartCAD
+     * cannot read, undefined for one from a PartCAD that cannot cut one - or
      * when no result is on screen.
      */
     public get sectionable(): boolean | undefined {
         return this.drawn?.sectionable;
     }
 
-    /** Who drew the result on screen, as '<package>:<file type>'. */
-    public get drawnBy(): string | undefined {
-        return this.drawn?.implementation ?? undefined;
+    /** Why the result on screen cannot be cut, as 'uncutReason' says it; undefined when it can, or none is on screen. */
+    public get uncut(): string | undefined {
+        return this.drawn === undefined || this.drawn.sectionable === true ? undefined : uncutReason(this.drawn);
     }
 
     /**
@@ -581,12 +594,16 @@ export class AnalysisView {
 
     private cutAnswered(scenario: string, implementation: string | undefined, section: Section, state: RunState): void {
         const key = this.cutKey(scenario, implementation, section);
-        if (!this.cuts.has(key)) {
-            // Asked for a section the sliders have since moved off, or of a run
-            // since run afresh: nothing on screen is waiting for it.
-            return;
+        const run = this.key(scenario, implementation);
+        if (this.cutting.get(run) === key) {
+            this.cutting.delete(run);
         }
-        this.cuts.set(key, state);
+        // Asked for a section the sliders have since moved off, or of a run
+        // since run afresh, nothing on screen is waiting for it - but another
+        // cut of the run may be, which can be asked now that this one is back.
+        if (this.cuts.has(key)) {
+            this.cuts.set(key, state);
+        }
         if (scenario === this.selected) {
             this.showSelected();
         }
@@ -699,22 +716,33 @@ export class AnalysisView {
             return;
         }
         const implementation = this.override(scenario);
+        const run = this.key(scenario, implementation);
         const key = this.cutKey(scenario, implementation, section);
         let cut = this.cuts.get(key);
         if (cut === undefined) {
             cut = { state: 'running' };
             this.cuts.set(key, cut);
+        }
+        if (cut.state === 'running' && !this.cutting.has(run)) {
+            // Asked once its run has no other cut out: one that is out is waited
+            // for, and this one asked when it is back ('cutAnswered').
+            this.cutting.set(run, key);
             this.callbacks.onCut?.(scenario, implementation, section);
         }
         const answer = cut.state === 'done' ? cut.entry : undefined;
         if (answer?.content && answer.section && !answer.error) {
             this.drawCut(answer);
             this.result.clip?.(null);
-            this.callbacks.onSectionNote?.(undefined, false);
+            this.callbacks.onSectionNote?.(
+                answer.solid === false
+                    ? `Cut hollow: ${hollowReason(answer.implementation ?? entry.implementation)}.`
+                    : undefined,
+                false,
+            );
             return;
         }
         // Not cut, or not yet: the whole result, clipped to what was asked.
-        this.result.clip?.(clipBox(section));
+        this.result.clip?.(clipBox(section), entry.solid !== false);
         if (cut.state === 'running') {
             this.callbacks.onSectionNote?.(
                 `Cutting (${describeSection(section)})… PartCAD cuts the result and draws it again.`,
@@ -744,8 +772,18 @@ export function uncutReason(entry: CaeData | undefined): string {
     if (entry?.sectionable === undefined) {
         return 'this PartCAD cannot cut an analysis result: update PartCAD to cut one';
     }
-    const by = entry.implementation ? `${entry.implementation} draws` : 'this result is';
-    return `${by} the outside of the part alone, with no inside to cut`;
+    return entry.section_error ? clause(entry.section_error) : 'PartCAD cannot cut this result';
+}
+
+/** Why a cut shows a shell: the result is its outside alone. */
+export function hollowReason(implementation: string | null | undefined): string {
+    const by = implementation ? `${implementation} draws` : 'this result is';
+    return `${by} the outside of the part alone, so the cut shows its shell, coloured as its surface is`;
+}
+
+/** A sentence PartCAD said, made a clause to follow a colon: its first word in lower case, unless it is a name. */
+function clause(text: string): string {
+    return /^[A-Z][a-z' ]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
 }
 
 /** How a run is marked in the list: the symbol, and what it means. */

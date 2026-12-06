@@ -42,7 +42,9 @@
 // slider is moved the whole result is clipped to it on the GPU, its far side
 // drawn in a flat grey where the cut face will be rather than in the colours of
 // the surface behind it, which would read as values they are not; let go, the
-// cut PartCAD draws is put in its place, in the same view.
+// cut PartCAD draws is put in its place, in the same view. A result that keeps
+// its outside alone is cut hollow, and is clipped as it will be cut: its inside
+// drawn as the inside of its own walls, in their colours, and nothing grey.
 //
 
 import * as THREE from 'three';
@@ -144,8 +146,14 @@ class MeshView {
     private cutShown = 0;
     /** What the model and the cut are put on the stage in: what a GPU clips. */
     private readonly stage = new ClippingGroup();
-    /** The whole result clipped while a slider is moved: the flat faces behind the cut, and the materials turned to make room for them. */
-    private preview: { caps: THREE.Mesh[]; cap: THREE.Material; turned: Set<THREE.Material> } | undefined;
+    /**
+     * The whole result clipped while a slider is moved: whether it is cut solid,
+     * the flat faces behind the cut when it is, and the materials turned - each
+     * with the side it is turned back to.
+     */
+    private preview:
+        | { solid: boolean; caps: THREE.Mesh[]; cap: THREE.Material; turned: Map<THREE.Material, THREE.Side> }
+        | undefined;
     /** The boxes a big model is drawn as by the painter while it is turned. */
     private boxes: THREE.Group | undefined;
     private frameRequest: number | undefined;
@@ -294,6 +302,19 @@ class MeshView {
         }
         if (object !== undefined && this.software) {
             paintable(object);
+        } else if (object !== undefined) {
+            // A hollow cut is looked into: its walls are drawn from inside too.
+            // A solid one is closed, and loses nothing by it.
+            object.traverse((node) => {
+                const mesh = node as THREE.Mesh;
+                for (const material of !mesh.isMesh
+                    ? []
+                    : Array.isArray(mesh.material)
+                      ? mesh.material
+                      : [mesh.material]) {
+                    material.side = THREE.DoubleSide;
+                }
+            });
         }
         if (this.cut !== undefined) {
             this.stage.remove(this.cut);
@@ -312,7 +333,7 @@ class MeshView {
      * cut, if there is one, is what is drawn. Answers whether it could: the
      * painter cannot clip, and goes on drawing what it has.
      */
-    public clip(box: Bounds | null): boolean {
+    public clip(box: Bounds | null, solid = true): boolean {
         if (this.software || this.surface === undefined) {
             return box === null;
         }
@@ -322,28 +343,35 @@ class MeshView {
             return true;
         }
         const planes = clippingPlanes(box, this.frameOf);
+        if (this.preview !== undefined && this.preview.solid !== solid) {
+            this.endPreview();
+        }
         if (this.preview === undefined) {
-            // A flat grey where the cut face will be: the far side of the inside,
-            // drawn unlit, with the result's own faces drawn from the front only
-            // so that the two do not fight over a pixel.
+            // Solid: a flat grey where the cut face will be - the far side of the
+            // inside, drawn unlit - with the result's own faces drawn from the
+            // front only so that the two do not fight over a pixel. Hollow: the
+            // inside as it is, its faces drawn from both sides.
             const cap = new THREE.MeshBasicMaterial({ color: PREVIEW_CAP, side: THREE.BackSide });
-            const made = { caps: [] as THREE.Mesh[], cap, turned: new Set<THREE.Material>() };
+            const made = { solid, caps: [] as THREE.Mesh[], cap, turned: new Map<THREE.Material, THREE.Side>() };
             this.model.traverse((node) => {
                 const mesh = node as THREE.Mesh;
                 if (!mesh.isMesh || node.userData.preview === true) {
                     return;
                 }
+                const side = solid ? THREE.FrontSide : THREE.DoubleSide;
                 for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-                    if (material.side === THREE.DoubleSide && !made.turned.has(material)) {
-                        material.side = THREE.FrontSide;
+                    if (material.side !== side && !made.turned.has(material)) {
+                        made.turned.set(material, material.side);
+                        material.side = side;
                         material.needsUpdate = true;
-                        made.turned.add(material);
                     }
                 }
-                const face = new THREE.Mesh(mesh.geometry, cap);
-                face.userData.preview = true;
-                mesh.add(face);
-                made.caps.push(face);
+                if (solid) {
+                    const face = new THREE.Mesh(mesh.geometry, cap);
+                    face.userData.preview = true;
+                    mesh.add(face);
+                    made.caps.push(face);
+                }
             });
             this.preview = made;
         }
@@ -364,8 +392,8 @@ class MeshView {
             face.removeFromParent();
         }
         preview.cap.dispose();
-        preview.turned.forEach((material) => {
-            material.side = THREE.DoubleSide;
+        preview.turned.forEach((side, material) => {
+            material.side = side;
             material.needsUpdate = true;
         });
         this.preview = undefined;
@@ -650,8 +678,11 @@ async function loadGltf(bytes: Uint8Array, extension: string): Promise<THREE.Obj
     return await new Promise<THREE.Object3D>((resolve, reject) => {
         try {
             // A '.gltf' may be JSON pointing at files beside it, which a webview
-            // has no way to fetch - and must not try to: the CSP forbids it. The
-            // empty resource path makes any such reference fail as the error it
+            // has no way to fetch - and must not try to: the CSP forbids it, a
+            // 'data:' URI included. So the daemon sends any glTF it can read as
+            // a '.glb' holding all it draws ('cae_section.as_glb'), which this
+            // tells apart by its first bytes, whatever the extension says. The
+            // empty resource path makes any reference left fail as the error it
             // is, rather than as a silent half-loaded model.
             loader.parse(
                 buffer,
@@ -815,9 +846,13 @@ export class CaeResult implements CaeResultView {
         });
     }
 
-    /** Clip the whole mesh to a box - PartCAD's frame, millimetres - or stop; whether this view could. */
-    public clip(box: Bounds | null): boolean {
-        return this.meshView?.clip(box) ?? box === null;
+    /**
+     * Clip the whole mesh to a box - PartCAD's frame, millimetres - or stop;
+     * whether this view could. 'solid' says how it will be cut: solid, with a
+     * grey where the cut face will be, or hollow, its inside as it is.
+     */
+    public clip(box: Bounds | null, solid = true): boolean {
+        return this.meshView?.clip(box, solid) ?? box === null;
     }
 
     /** How big the whole mesh is, in PartCAD's frame; undefined when there is none. */

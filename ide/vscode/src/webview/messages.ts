@@ -1330,16 +1330,22 @@ export interface CaeData {
     /** Why this scenario produced nothing, or null when it ran. */
     error?: string | null;
     /**
-     * Whether the model keeps the inside of the part - the volume the solver
-     * worked on, and its field - so that a section can be cut of it: what the
-     * view panel's section sliders are enabled by. Absent from a PartCAD that
-     * cannot cut a result; false for one drawn as its outside alone, which
-     * would be a hollow shell cut.
+     * Whether PartCAD can cut the model to a section: what the view panel's
+     * section sliders are enabled by. Absent from a PartCAD that cannot cut a
+     * result; false for a model it cannot read, with 'section_error' saying why.
      */
     sectionable?: boolean;
+    /**
+     * Whether a cut of the model is solid - the inside of the part, coloured by
+     * the field there, from the volume the result keeps - rather than hollow,
+     * the shell of its surface alone, which is all a result kept as its outside
+     * has to show. Of the cut, on an answer that carries one.
+     */
+    solid?: boolean;
     /** What 'content' is cut to, when a section was asked for and cut; absent for the whole result. */
     section?: ViewSection | null;
-    /** Why a section that was asked for could not be cut: 'content' is the whole result then. */
+    /** Why 'content' is the whole result: a section that could not be cut, or a model that cannot be. */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
     section_error?: string | null;
 }
 

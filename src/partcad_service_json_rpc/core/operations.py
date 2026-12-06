@@ -4734,11 +4734,14 @@ def cae_analyze(session, params):
     cannot be handed is a model it cannot draw. What comes back is the model to
     draw: the whole result, or -- with ``section``, a box as ``inspect.object``
     takes one -- the result cut to it, from the volume a result drawn through
-    ``cae_support`` keeps, without running the solver again; ``sectionable`` says
-    whether the model can be cut at all, and ``section_error`` why a cut asked
-    for could not be made (see ``partcad.cae.client_model``). The file beside
-    the package is the whole result either way, so a section is refused without
-    ``inline``.
+    ``cae_support`` keeps, without running the solver again, or as the surface it
+    is, hollow, when it keeps none. ``sectionable`` says whether the model can be
+    cut at all, ``solid`` whether a cut shows the inside of the part, and
+    ``section_error`` why the model sent is whole (see
+    ``partcad.cae.client_model``). A glTF, whole or cut, is sent as a ``.glb``
+    holding everything it draws, since a webview may fetch nothing -- not even
+    a ``data:`` URI. The file beside the package is the whole result either
+    way, so a section is refused without ``inline``.
 
     The answer is the one ``qual.simulate`` gives for a part's simulations: an
     entry per scenario under ``analyses``, each carrying ``error`` -- the
@@ -4855,6 +4858,7 @@ def cae_analyze(session, params):
             "content",
             "scenario",
             "sectionable",
+            "solid",
             "section",
             "section_error",
         ):

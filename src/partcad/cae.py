@@ -1352,41 +1352,46 @@ def client_model(content: bytes, extension: Optional[str], section: Optional[dic
     """The model a client that draws it is sent, cut to 'section' or whole, and whether it can be cut at all.
 
     A result 'cae_support' drew from a volume mesh keeps the volume beside its
-    surface, so that a section can be cut of it ('wrappers/cae_section.py'):
+    surface, so that a section can be cut of it solid ('wrappers/cae_section.py'):
     the inside of the part, coloured by the field there, which the surface
     alone does not hold. That volume is the bulk of the file and no use to a
     client drawing the whole result, so the whole result is sent without it;
-    the file on disk, which 'pc cae' names, keeps it.
+    the file on disk, which 'pc cae' names, keeps it. Any other glTF or STL is
+    cut as the surface it is, hollow. A glTF, whole or cut, is sent as a '.glb'
+    holding all it draws ('cae_section.as_glb'): the Digital Thread's webview
+    may fetch nothing, not even a 'data:' URI.
 
     'section' is a normalized section ('partcad.shape_section.normalize'), in
     millimetres in the part's frame, which is the result's: what the Digital
     Thread's section sliders ask for. The cut is drawn from the result as the
     solver left it, so moving a slider never runs the solver again.
 
-    Returns 'content', 'sectionable' (whether the model keeps a volume) and,
-    when a section was asked for, 'section' - what 'content' was cut to - or
-    'section_error', the sentence that says why the whole result was sent
-    instead.
+    Returns 'content'; 'sectionable', whether it can be cut at all; 'solid',
+    whether a cut of it shows the inside of the part; when a section was asked
+    for, 'section' - what 'content' was cut to; and 'section_error', the
+    sentence that says why the whole result was sent instead, whether or not a
+    section was asked for.
     """
-    answer = {"content": content, "sectionable": False}
-    if (extension or "").lower() != "glb":
-        if section is not None:
-            answer["section_error"] = "A '.%s' result is drawn as it is: only a glTF result can be cut" % (
-                extension or "unknown"
-            )
-        return answer
     cae_section = _cae_section()
-    sectionable = cae_section.can_cut(content)
-    answer["sectionable"] = sectionable
-    if sectionable:
+    sectionable, solid, reason = cae_section.inspect(content, extension)
+    answer = {"content": content, "sectionable": sectionable, "solid": solid}
+    if not sectionable:
+        answer["section_error"] = reason
+        return answer
+    if solid:
         answer["content"] = cae_section.strip(content)
+    elif (extension or "").lower() in ("glb", "gltf"):
+        # Drawn by a viewer that may not fetch a 'data:' URI: sent as a '.glb'
+        # holding all it draws, which a glTF loader tells apart by its first
+        # bytes. The file on disk is as it was.
+        try:
+            answer["content"] = cae_section.as_glb(content, extension)
+        except cae_section.CutError:
+            pass  # Sent as it is: the viewer says what it could not read.
     if section is None:
         return answer
-    if not sectionable:
-        answer["section_error"] = cae_section.NO_VOLUME
-        return answer
     try:
-        answer["content"] = cae_section.cut(content, section)
+        answer["content"], answer["solid"] = cae_section.cut(content, section, extension)
         answer["section"] = section
     except cae_section.CutError as e:
         answer["section_error"] = str(e)

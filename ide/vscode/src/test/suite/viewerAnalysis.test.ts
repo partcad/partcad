@@ -26,6 +26,7 @@ import {
     CaeResultView,
     analysisGroupHint,
     analysisTabSpecs,
+    hollowReason,
     implementationChoices,
     uncutReason,
 } from '../../webview/analysis';
@@ -139,13 +140,16 @@ class FakeResult implements CaeResultView {
     public readonly cuts: (CaeData | null)[] = [];
     /** Every box the whole result was clipped to, and null for "not clipped", in order. */
     public readonly clips: (Bounds | null)[] = [];
+    /** How each clip said the result will be cut: solid, or hollow (false). */
+    public readonly solids: (boolean | undefined)[] = [];
 
     public renderCut(data: CaeData | null): void {
         this.cuts.push(data);
     }
 
-    public clip(box: Bounds | null): boolean {
+    public clip(box: Bounds | null, solid?: boolean): boolean {
         this.clips.push(box);
+        this.solids.push(solid);
         return true;
     }
 }
@@ -690,8 +694,11 @@ suite('Digital Thread Analysis tabs', () => {
         return { root, view, result, runs, asked, notes };
     }
 
-    /** A scenario's 3D answer: a glTF that keeps its volume, or not, or - undefined - from a PartCAD that does not say. */
-    function meshed(scenario: string, sectionable: boolean | undefined, section?: Section): CaeRunData {
+    /**
+     * A scenario's 3D answer: a glTF PartCAD can cut, or not, or - undefined -
+     * from a PartCAD that does not say; cut solid unless 'solid' says otherwise.
+     */
+    function meshed(scenario: string, sectionable: boolean | undefined, section?: Section, solid = true): CaeRunData {
         const run = ran(scenario);
         const entry = run.analyses[0];
         entry.extension = 'glb';
@@ -699,6 +706,7 @@ suite('Digital Thread Analysis tabs', () => {
         entry.content = new TextEncoder().encode(section ? `cut ${JSON.stringify(section)}` : 'glTF');
         if (sectionable !== undefined) {
             entry.sectionable = sectionable;
+            entry.solid = sectionable && solid;
         }
         if (section !== undefined) {
             entry.section = section;
@@ -715,7 +723,7 @@ suite('Digital Thread Analysis tabs', () => {
         view.showRun('loaded', meshed('loaded', true));
         assert.strictEqual(result.renders, 1);
         assert.strictEqual(view.sectionable, true);
-        assert.strictEqual(view.drawnBy, CALCULIX);
+        assert.strictEqual(view.uncut, undefined);
 
         view.setSection(HALF);
         assert.deepStrictEqual(asked, [['loaded', undefined, HALF]]);
@@ -725,6 +733,8 @@ suite('Digital Thread Analysis tabs', () => {
             max: [5, Infinity, Infinity],
         });
         assert.match(notes[notes.length - 1][0] ?? '', /^Cutting \(x 0 to 5 mm\)…/);
+        // Solid: the preview draws a grey where the cut face will be.
+        assert.strictEqual(result.solids[result.solids.length - 1], true);
         // Not drawn afresh: the view stays where it was looked at from.
         assert.strictEqual(result.renders, 1);
 
@@ -760,19 +770,57 @@ suite('Digital Thread Analysis tabs', () => {
         assert.deepStrictEqual(asked[1], ['dropped', undefined, HALF]);
     });
 
-    test('a cut answered for a section the sliders have since left is not drawn', () => {
-        const { view, result, asked } = cutPane();
+    test('one cut of a run is asked at a time, and one the sliders have since left is not drawn', () => {
+        const { view, result, asked, notes } = cutPane();
         view.setScenarios(listed());
         view.start();
         view.showRun('loaded', meshed('loaded', true));
         view.setSection(HALF);
         view.setSection({ x: [1, 5] });
-        assert.strictEqual(asked.length, 2);
+        view.setSection({ x: [2, 5] });
+        // The first is out: the others wait for it rather than run beside it.
+        assert.strictEqual(asked.length, 1);
+        assert.match(notes[notes.length - 1][0] ?? '', /^Cutting \(x 2 to 5 mm\)…/);
 
         view.showCut('loaded', undefined, HALF, meshed('loaded', true, HALF));
         assert.strictEqual(result.cuts.length, 0);
-        view.showCut('loaded', undefined, { x: [1, 5] }, meshed('loaded', true, { x: [1, 5] }));
-        assert.deepStrictEqual(result.cuts[0]?.section, { x: [1, 5] });
+        // Back, it makes room for the one the sliders are at now, and only it.
+        assert.deepStrictEqual(asked[1], ['loaded', undefined, { x: [2, 5] }]);
+        assert.strictEqual(asked.length, 2);
+        view.showCut('loaded', undefined, { x: [2, 5] }, meshed('loaded', true, { x: [2, 5] }));
+        assert.deepStrictEqual(result.cuts[0]?.section, { x: [2, 5] });
+    });
+
+    test('a cut that failed outright makes room for the next one too', () => {
+        const { view, asked } = cutPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('loaded', meshed('loaded', true));
+        view.setSection(HALF);
+        view.setSection({ x: [1, 5] });
+        view.showCutError('loaded', undefined, HALF, 'PartCAD is not connected.');
+        assert.deepStrictEqual(asked[1], ['loaded', undefined, { x: [1, 5] }]);
+    });
+
+    test('a result kept as its outside alone is cut hollow, and clipped as it will be cut', () => {
+        const { view, result, asked, notes } = cutPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('loaded', meshed('loaded', true, undefined, false));
+        assert.strictEqual(view.sectionable, true);
+
+        view.setSection(HALF);
+        assert.strictEqual(asked.length, 1);
+        // No grey where a cut face would be: there will not be one.
+        assert.strictEqual(result.solids[result.solids.length - 1], false);
+
+        view.showCut('loaded', undefined, HALF, meshed('loaded', true, HALF, false));
+        assert.deepStrictEqual(result.cuts[0]?.section, HALF);
+        assert.deepStrictEqual(notes[notes.length - 1], [
+            `Cut hollow: ${CALCULIX} draws the outside of the part alone, so the cut shows its shell, ` +
+                'coloured as its surface is.',
+            false,
+        ]);
     });
 
     test('a cut that could not be made says why, and the result stays clipped to what was asked', () => {
@@ -794,18 +842,21 @@ suite('Digital Thread Analysis tabs', () => {
         assert.deepStrictEqual(notes[notes.length - 1], ['PartCAD is not connected.', true]);
     });
 
-    test('a result drawn as its outside alone is drawn whole whatever the section says, and says why', () => {
+    test('a model PartCAD cannot cut is drawn whole whatever the section says, and says why', () => {
         const { view, result, asked, notes } = cutPane();
         view.setScenarios(listed());
         view.start();
-        view.showRun('loaded', meshed('loaded', false));
+        const unreadable = meshed('loaded', false);
+        unreadable.analyses[0].section_error = "This result's glTF keeps its data in a file beside it";
+        view.showRun('loaded', unreadable);
         assert.strictEqual(view.sectionable, false);
+        assert.strictEqual(view.uncut, "this result's glTF keeps its data in a file beside it");
 
         view.setSection(HALF);
         assert.deepStrictEqual(asked, []);
         assert.strictEqual(result.clips[result.clips.length - 1], null);
         assert.deepStrictEqual(notes[notes.length - 1], [
-            `Drawn whole: ${CALCULIX} draws the outside of the part alone, with no inside to cut.`,
+            "Drawn whole: this result's glTF keeps its data in a file beside it.",
             false,
         ]);
     });
@@ -826,16 +877,32 @@ suite('Digital Thread Analysis tabs', () => {
         assert.strictEqual(asked.length, 2);
     });
 
-    test('why a result is drawn whole reads as a sentence about who drew it', () => {
+    test('why a result is drawn whole, or cut hollow, reads as a clause to follow a colon', () => {
         const entry: CaeData = { object: BRACKET, analysis: 'fea', findings: [], implementation: ELMER };
         assert.strictEqual(uncutReason(entry), 'this PartCAD cannot cut an analysis result: update PartCAD to cut one');
+        assert.strictEqual(uncutReason({ ...entry, sectionable: false }), 'PartCAD cannot cut this result');
         assert.strictEqual(
-            uncutReason({ ...entry, sectionable: false }),
-            `${ELMER} draws the outside of the part alone, with no inside to cut`,
+            uncutReason({
+                ...entry,
+                sectionable: false,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                section_error: "A '.png' result is drawn as it is: PartCAD cuts a glTF or an STL result",
+            }),
+            "a '.png' result is drawn as it is: PartCAD cuts a glTF or an STL result",
+        );
+        // A name stays as it is spelled.
+        assert.strictEqual(
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            uncutReason({ ...entry, sectionable: false, section_error: 'STL files with colours are not read' }),
+            'STL files with colours are not read',
         );
         assert.strictEqual(
-            uncutReason({ ...entry, implementation: null, sectionable: false }),
-            'this result is the outside of the part alone, with no inside to cut',
+            hollowReason(ELMER),
+            `${ELMER} draws the outside of the part alone, so the cut shows its shell, coloured as its surface is`,
+        );
+        assert.strictEqual(
+            hollowReason(null),
+            'this result is the outside of the part alone, so the cut shows its shell, coloured as its surface is',
         );
     });
 });

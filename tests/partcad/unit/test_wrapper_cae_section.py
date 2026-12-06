@@ -82,6 +82,17 @@ def _surface(data):
     return points, triangles, primitive.get("extras", {}).get(cae_support.EXTRAS_KEY, {})
 
 
+def _area(points, triangles):
+    """The area of a surface, in square millimetres."""
+    total = 0.0
+    for a, b, c in triangles:
+        u = [points[b][k] - points[a][k] for k in range(3)]
+        v = [points[c][k] - points[a][k] for k in range(3)]
+        cross = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        total += 0.5 * sum(c * c for c in cross) ** 0.5
+    return total * 1e6
+
+
 def _enclosed(points, triangles):
     """The volume a closed surface encloses, in cubic millimetres; negative when it is turned inside out."""
     total = 0.0
@@ -105,27 +116,34 @@ def test_outer_triangles_carries_the_volume_it_is_the_outside_of():
 
 def test_a_result_drawn_from_outer_triangles_keeps_its_volume_and_can_be_cut():
     data = _result()
-    assert cae_section.can_cut(data)
+    assert cae_section.has_volume(data)
     _, _, extras = _surface(data)
     assert extras[cae_support.FIELD_KEY] == {"low": -30.0, "high": 30.0}
     assert extras[cae_support.VOLUME_KEY]["corners"] == 4
 
 
-def test_a_result_drawn_from_a_plain_list_is_its_surface_alone():
+def test_a_result_drawn_from_a_plain_list_is_its_surface_alone_and_is_cut_hollow():
     points, cells = _grid(2, 4)
     surface = list(cae_support.outer_triangles(cells, 4))
     data = cae_support.glb_bytes(points, surface, [_field(p) for p in points])
-    assert not cae_section.can_cut(data)
+    assert not cae_section.has_volume(data)
+    assert cae_section.inspect(data, "glb") == (True, False, None)
     assert cae_section.strip(data) == data
+    cut, solid = cae_section.cut(data, {"x": [-1.0, 1.0]})
+    assert not solid
+    points, triangles, extras = _surface(cut)
+    # The four walls the slab runs through, 2 mm of each: nothing on the planes.
+    assert _area(points, triangles) == pytest.approx(4 * 2.0 * 10.0, rel=1e-6)
+    assert extras[cae_support.SECTION_KEY] == {"x": [-1.0, 1.0]}
     with pytest.raises(cae_section.CutError, match="keeps no volume"):
-        cae_section.cut(data, {"x": [-1.0, 1.0]})
+        cae_section.cut_solid(data, {"x": [-1.0, 1.0]})
 
 
 def test_the_volume_is_handed_over_explicitly_as_well():
     points, cells = _grid(2, 8)
     surface = list(cae_support.outer_triangles(cells, 8))
     data = cae_support.glb_bytes(points, surface, [_field(p) for p in points], cells=cells, corners=8)
-    assert cae_section.can_cut(data)
+    assert cae_section.has_volume(data)
 
 
 def test_a_volume_naming_points_the_result_does_not_have_is_not_kept():
@@ -133,14 +151,14 @@ def test_a_volume_naming_points_the_result_does_not_have_is_not_kept():
     data = cae_support.glb_bytes(
         points, cae_support.outer_triangles(cells, 4), [_field(p) for p in points], cells=[[0, 1, 2, 99]], corners=4
     )
-    assert not cae_section.can_cut(data)
+    assert not cae_section.has_volume(data)
 
 
 def test_strip_takes_the_volume_off_and_leaves_the_surface_as_it_was():
     data = _result()
     stripped = cae_section.strip(data)
     assert len(stripped) < len(data)
-    assert not cae_section.can_cut(stripped)
+    assert not cae_section.has_volume(stripped)
     points, triangles, extras = _surface(data)
     assert _surface(stripped)[:2] == (points, triangles)
     assert cae_support.VOLUME_KEY not in _surface(stripped)[2]
@@ -169,7 +187,8 @@ def test_the_whole_result_encloses_the_cube():
     ],
 )
 def test_a_cut_encloses_what_the_box_keeps_of_the_part(corners, section, kept):
-    cut = cae_section.cut(_result(corners), section)
+    cut, solid = cae_section.cut(_result(corners), section)
+    assert solid
     points, triangles, extras = _surface(cut)
     assert _enclosed(points, triangles) == pytest.approx(kept, rel=1e-4)
     for point in points:
@@ -199,18 +218,28 @@ def test_the_cut_face_carries_the_field_inside_the_part(corners):
 def test_a_cut_that_keeps_nothing_says_so():
     with pytest.raises(cae_section.CutError, match="Nothing of the result"):
         cae_section.cut(_result(), {"x": [20.0, 30.0]})
+    points, cells = _grid(2, 4)
+    hollow = cae_support.glb_bytes(points, list(cae_support.outer_triangles(cells, 4)), [_field(p) for p in points])
+    with pytest.raises(cae_section.CutError, match="Nothing of the result"):
+        cae_section.cut(hollow, {"x": [20.0, 30.0]})
 
 
 def test_a_section_naming_no_axis_is_the_whole_result():
     data = _result()
-    assert cae_section.cut(data, {}) == cae_section.strip(data)
+    assert cae_section.cut(data, {}) == (cae_section.strip(data), True)
 
 
 def test_what_is_not_a_result_cannot_be_cut():
-    assert not cae_section.can_cut(b"solid nothing\nendsolid nothing\n")
+    assert not cae_section.has_volume(b"solid nothing\nendsolid nothing\n")
     assert cae_section.strip(b"not a glb") == b"not a glb"
     with pytest.raises(cae_section.CutError, match="not a binary glTF"):
         cae_section.cut(b"not a glb", {"x": [0.0, 1.0]})
+    sectionable, solid, reason = cae_section.inspect(b"not a glb", "glb")
+    assert (sectionable, solid) == (False, False)
+    assert "not a binary glTF" in reason
+    sectionable, _, reason = cae_section.inspect(b"\x89PNG", "png")
+    assert not sectionable
+    assert reason == "A '.png' result is drawn as it is: PartCAD cuts a glTF or an STL result"
 
 
 def test_write_glb_writes_what_glb_bytes_makes(tmp_path):
@@ -233,3 +262,301 @@ def test_a_cut_that_breaks_sends_the_whole_result_and_says_why(monkeypatch):
     assert answer["content"] == cae_section.strip(data)
     assert answer["section_error"] == "The result could not be cut: list index out of range"
     assert "section" not in answer
+
+
+# A result some other writer drew: a cube's surface, in millimetres and Z up,
+# placed in metres and Y up by its nodes - a turn on one, a scale on the other -
+# rather than written there, with its arrays interleaved, its colours bytes and
+# its indices shorts, a line beside it, and a texture written into the file.
+
+# The corners of the cube: index 4 * ix + 2 * iy + iz, each -5 or 5 mm.
+_CORNERS = [(x, y, z) for x in (-5.0, 5.0) for y in (-5.0, 5.0) for z in (-5.0, 5.0)]
+# Its faces, each turned outwards.
+_FACES = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+_TRIANGLES = [t for a, b, c, d in _FACES for t in ((a, b, c), (a, c, d))]
+_IMAGE = b"\x89PNG not really, but carried across whole"
+# A turn of -90 degrees about X: Z up to Y up, (x, y, z) -> (x, z, -y).
+_Z_TO_Y = [-(0.5**0.5), 0.0, 0.0, 0.5**0.5]
+
+
+def _other_writer(scale=(0.001, 0.001, 0.001)):
+    """The cube as a glTF document and its binary data, as another writer might have drawn it."""
+    import struct
+
+    interleaved = b"".join(struct.pack("<3f4B", *corner, 255 if corner[0] > 0 else 0, 0, 0, 255) for corner in _CORNERS)
+    indices = struct.pack("<%dH" % (3 * len(_TRIANGLES)), *[k for t in _TRIANGLES for k in t])
+    indices += b"\0" * (-len(indices) % 4)
+    line = struct.pack("<6f", *_CORNERS[0], *_CORNERS[4])
+    blobs = [(interleaved, 16), (indices, None), (line, None), (_IMAGE + b"\0" * (-len(_IMAGE) % 4), None)]
+    binary, views = b"", []
+    for blob, stride in blobs:
+        view = {"buffer": 0, "byteOffset": len(binary), "byteLength": len(blob)}
+        if stride:
+            view["byteStride"] = stride
+        views.append(view)
+        binary += blob
+    views[3]["byteLength"] = len(_IMAGE)
+    document = {
+        "asset": {"version": "2.0", "generator": "somebody else"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"rotation": _Z_TO_Y, "children": [1]}, {"scale": list(scale), "mesh": 0}],
+        "meshes": [
+            {
+                "primitives": [
+                    {"attributes": {"POSITION": 0, "COLOR_0": 1}, "indices": 2, "material": 0},
+                    {"attributes": {"POSITION": 3}, "mode": 1},
+                ]
+            }
+        ],
+        "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+        "textures": [{"source": 0}],
+        "images": [{"bufferView": 3, "mimeType": "image/png"}],
+        "bufferViews": views,
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 8, "type": "VEC3"},
+            {"bufferView": 0, "byteOffset": 12, "componentType": 5121, "normalized": True, "count": 8, "type": "VEC4"},
+            {"bufferView": 1, "componentType": 5123, "count": 3 * len(_TRIANGLES), "type": "SCALAR"},
+            {"bufferView": 2, "componentType": 5126, "count": 2, "type": "VEC3"},
+        ],
+        "buffers": [{"byteLength": len(binary)}],
+    }
+    return document, binary
+
+
+def _other_glb(**kwargs):
+    document, binary = _other_writer(**kwargs)
+    return cae_support.pack_glb(document, binary)
+
+
+def _read(data, extension="glb"):
+    """A cut glTF, read back: its document, and each primitive as (mode, Z-up mm points, elements, attributes)."""
+    document, buffers = cae_section.load(data, extension)
+    assert cae_section._instances(document) == [(0, cae_section._IDENTITY)]
+    primitives = []
+    for primitive in document["meshes"][0]["primitives"]:
+        columns = {}
+        for name, index in primitive["attributes"].items():
+            flat, width = cae_section.read_accessor(document, buffers, index)
+            columns[name] = [flat[k : k + width] for k in range(0, len(flat), width)]
+        points = [(p[0] * 1000.0, -p[2] * 1000.0, p[1] * 1000.0) for p in columns["POSITION"]]
+        order = cae_section.read_accessor(document, buffers, primitive["indices"])[0]
+        size = {4: 3, 1: 2, 0: 1}[primitive["mode"]]
+        elements = [tuple(order[k : k + size]) for k in range(0, len(order), size)]
+        primitives.append((primitive["mode"], points, elements, columns))
+    return document, buffers, primitives
+
+
+def _area_mm(points, triangles):
+    return _area([tuple(c / 1000.0 for c in p) for p in points], triangles)
+
+
+def test_a_surface_another_writer_drew_is_cut_hollow_where_its_nodes_put_it():
+    data = _other_glb()
+    assert cae_section.inspect(data, "glb") == (True, False, None)
+
+    cut, solid = cae_section.cut(data, {"x": [-2.0, 4.0]}, "glb")
+
+    assert not solid
+    document, buffers, ((mode, points, triangles, columns), (line_mode, ends, lines, _)) = _read(cut)
+    assert (mode, line_mode) == (4, 1)
+    # The four walls the slab runs through, 6 mm of each, and nothing on the planes.
+    assert _area_mm(points, triangles) == pytest.approx(4 * 6.0 * 10.0, rel=1e-6)
+    for point in points:
+        assert -2.0 - 1e-6 <= point[0] <= 4.0 + 1e-6
+    # The colour along a cut edge is where the edge was cut: red runs from 0 at
+    # x = -5 to 1 at x = 5, so it is 0.3 at x = -2.
+    for point, colour in zip(points, columns["COLOR_0"]):
+        assert colour[0] == pytest.approx((point[0] + 5.0) / 10.0, abs=1e-6)
+    # The edge of the cube along X, from -5 to 5 mm, is the slab's 6 mm of it.
+    ((a, b),) = lines
+    assert abs(ends[b][0] - ends[a][0]) == pytest.approx(6.0)
+    # What the surface was drawn with goes with it.
+    assert document["materials"] == [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}]
+    assert document["meshes"][0]["primitives"][0]["material"] == 0
+    view = document["bufferViews"][document["images"][0]["bufferView"]]
+    assert buffers[0][view["byteOffset"] : view["byteOffset"] + view["byteLength"]] == _IMAGE
+    for primitive in document["meshes"][0]["primitives"]:
+        assert primitive["extras"][cae_support.EXTRAS_KEY][cae_support.SECTION_KEY] == {"x": [-2.0, 4.0]}
+
+
+def test_a_node_that_mirrors_is_turned_back_outwards():
+    # A cube is its own mirror image: placed by a node that mirrors it, the
+    # triangles face inwards until they are turned back.
+    data = _other_glb(scale=(-0.001, 0.001, 0.001))
+    cut, _ = cae_section.cut(data, {"z": [-50.0, 50.0]}, "glb")
+    _, _, ((_, points, triangles, _), _) = _read(cut)
+    assert _enclosed([tuple(c / 1000.0 for c in p) for p in points], triangles) == pytest.approx(1000.0, rel=1e-6)
+
+
+def _embedded_gltf(parts=1):
+    """The cube as a '.gltf' that writes its data in, over 'parts' buffers."""
+    import base64
+    import json
+
+    document, binary = _other_writer()
+    views = document["bufferViews"]
+    if parts == 2:
+        # The texture in a buffer of its own.
+        image = views[3]
+        blob = binary[image["byteOffset"] : image["byteOffset"] + image["byteLength"]]
+        views[3] = {"buffer": 1, "byteOffset": 0, "byteLength": len(blob)}
+        buffers = [binary[: image["byteOffset"]], blob]
+    else:
+        buffers = [binary]
+    document["buffers"] = [
+        {"byteLength": len(b), "uri": "data:application/octet-stream;base64," + base64.b64encode(b).decode()}
+        for b in buffers
+    ]
+    return json.dumps(document).encode()
+
+
+@pytest.mark.parametrize("parts", [1, 2])
+def test_a_gltf_that_writes_its_data_in_is_sent_as_a_glb_of_it(parts):
+    data = _embedded_gltf(parts)
+    glb = cae_section.as_glb(data)
+    assert glb[:4] == b"glTF"
+    # The same surface, and the texture where its view says.
+    cut, _ = cae_section.cut(glb, {"z": [-50.0, 50.0]}, "glb")
+    _, _, ((_, points, triangles, _), _) = _read(cut)
+    assert _area_mm(points, triangles) == pytest.approx(600.0, rel=1e-6)
+    document, buffers = cae_section.load(glb, "glb")
+    view = document["bufferViews"][document["images"][0]["bufferView"]]
+    assert buffers[0][view["byteOffset"] : view["byteOffset"] + view["byteLength"]] == _IMAGE
+
+    answer = pc.cae.client_model(data, "gltf")
+    assert answer["content"] == glb
+    assert answer["sectionable"] and not answer["solid"]
+
+
+def test_a_gltf_that_writes_its_data_in_is_cut_and_sent_as_a_glb():
+    data = _embedded_gltf()
+    assert cae_section.inspect(data, "gltf") == (True, False, None)
+
+    cut, solid = cae_section.cut(data, {"y": [-1.0, 1.0]}, "gltf")
+
+    assert not solid
+    assert cut[:4] == b"glTF"
+    # The line runs along y = -5 mm, outside the slab: only the surface is left.
+    _, _, ((_, points, triangles, _),) = _read(cut)
+    assert _area_mm(points, triangles) == pytest.approx(4 * 2.0 * 10.0, rel=1e-6)
+
+    # A section that names no axis keeps it whole: as a '.glb' all the same.
+    whole, solid = cae_section.cut(data, {}, "gltf")
+    assert (whole, solid) == (cae_section.as_glb(data, "gltf"), False)
+
+
+def _image_as_uri(document, binary, uri):
+    """The cube with its texture written in as 'uri' rather than kept in a buffer view."""
+    del document["bufferViews"][3]
+    document["images"] = [{"uri": uri, "name": "texture"}]
+    return document, binary
+
+
+def _image_of(glb):
+    document, buffers = cae_section.load(glb, "glb")
+    (image,) = document["images"]
+    assert "uri" not in image
+    view = document["bufferViews"][image["bufferView"]]
+    return image, buffers[0][view["byteOffset"] : view["byteOffset"] + view["byteLength"]]
+
+
+@pytest.mark.parametrize(
+    "uri, mime",
+    [
+        ("data:image/png;base64," + __import__("base64").b64encode(_IMAGE).decode(), "image/png"),
+        # Percent-encoded, saying no media type: what it is, is read off its first bytes.
+        ("data:," + __import__("urllib.parse").parse.quote_from_bytes(_IMAGE), "image/png"),
+    ],
+)
+def test_an_image_written_in_as_a_data_uri_is_moved_into_the_binary_chunk(uri, mime):
+    # A glTF loader fetches a 'data:' URI as it would a file, which the
+    # Digital Thread's webview may not: whole or cut, it is sent in the chunk.
+    glb = cae_support.pack_glb(*_image_as_uri(*_other_writer(), uri))
+
+    whole = cae_section.as_glb(glb, "glb")
+    assert _image_of(whole) == ({"name": "texture", "bufferView": 3, "mimeType": mime}, _IMAGE)
+    assert pc.cae.client_model(glb, "glb")["content"] == whole
+
+    cut, _ = cae_section.cut(glb, {"x": [-2.0, 4.0]}, "glb")
+    image, blob = _image_of(cut)
+    assert (image["name"], image["mimeType"], blob) == ("texture", mime, _IMAGE)
+
+
+def test_a_glb_that_holds_all_it_draws_is_sent_as_it_is():
+    glb = _other_glb()
+    assert cae_section.as_glb(glb, "glb") == glb
+    assert pc.cae.client_model(glb, "glb")["content"] == glb
+
+
+def test_a_gltf_that_cannot_be_read_whole_says_why():
+    import json
+
+    document, _ = _other_writer()
+    beside = dict(document, buffers=[{"byteLength": 4, "uri": "cube.bin"}])
+    sectionable, _, reason = cae_section.inspect(json.dumps(beside).encode(), "gltf")
+    assert not sectionable
+    assert "a file beside it" in reason
+
+    document, binary = _other_writer()
+    document["extensionsRequired"] = ["KHR_draco_mesh_compression"]
+    sectionable, _, reason = cae_section.inspect(cae_support.pack_glb(document, binary), "glb")
+    assert not sectionable
+    assert "KHR_draco_mesh_compression" in reason
+
+    document, binary = _other_writer()
+    document["accessors"][0]["sparse"] = {"count": 1}
+    with pytest.raises(cae_section.CutError, match="sparse"):
+        cae_section.cut(cae_support.pack_glb(document, binary), {"x": [0.0, 1.0]}, "glb")
+
+
+def _stl(binary):
+    import struct
+
+    triangles = [tuple(c for k in t for c in _CORNERS[k]) for t in _TRIANGLES]
+    if binary:
+        return b"".join(
+            [b"cube".ljust(80), struct.pack("<I", len(triangles))]
+            + [struct.pack("<12fH", 0.0, 0.0, 0.0, *t, 0) for t in triangles]
+        )
+    facets = "".join(
+        "facet normal 0 0 0\nouter loop\n%sendloop\nendfacet\n"
+        % "".join("vertex %g %g %g\n" % tuple(t[k : k + 3]) for k in (0, 3, 6))
+        for t in triangles
+    )
+    return ("solid cube\n%sendsolid cube\n" % facets).encode()
+
+
+@pytest.mark.parametrize("binary", [True, False])
+def test_an_stl_is_cut_hollow_in_millimetres(binary):
+    data = _stl(binary)
+    assert cae_section.inspect(data, "stl") == (True, False, None)
+
+    cut, solid = cae_section.cut(data, {"x": [-2.0, 4.0], "z": [-5.0, 1.0]}, "stl")
+
+    assert not solid
+    triangles = cae_section._stl_triangles(cut)
+    points = [tuple(t[k : k + 3]) for t in triangles for k in (0, 3, 6)]
+    order = [(k, k + 1, k + 2) for k in range(0, len(points), 3)]
+    # The walls at y = -5 and 5 mm, 6 by 6 of each, and the bottom - on a plane
+    # of its own - 6 by 10; the walls at x = -5 and 5 mm lie outside the slab.
+    assert _area_mm(points, order) == pytest.approx(2 * 6.0 * 6.0 + 6.0 * 10.0, rel=1e-6)
+
+
+def test_client_model_sends_a_hollow_cut_of_a_surface_and_says_so():
+    data = _stl(True)
+    whole = pc.cae.client_model(data, "stl")
+    assert whole == {"content": data, "sectionable": True, "solid": False}
+
+    answer = pc.cae.client_model(data, "STL", {"x": [-2.0, 4.0]})
+
+    assert answer["sectionable"] and not answer["solid"]
+    assert answer["section"] == {"x": [-2.0, 4.0]}
+    assert answer["content"] != data
+    assert "section_error" not in answer
+
+
+def test_client_model_says_why_a_picture_is_not_cut():
+    answer = pc.cae.client_model(b"\x89PNG", "png")
+    assert answer["sectionable"] is False
+    assert answer["section_error"] == "A '.png' result is drawn as it is: PartCAD cuts a glTF or an STL result"

@@ -408,12 +408,15 @@ its scenario. What leaves nothing to run at all (no such part, no such section, 
 what enables and fills each analysis tab. Two things about `cae.analyze` are for the webview specifically.
 `inline` asks for the model's bytes beside the path it was written to, because a panel
 with no file system cannot open a path -- and the daemon may not even be on the viewer's machine. With `inline`
-an entry also says whether its model can be cut (`sectionable`), and a `section` (refused without `inline`) sends
-the model cut to it rather than whole, or says in `section_error` why it is whole (`pc.cae.client_model`). The
-section is not part of what is run. The analysis runs as it would without one, from the cache when it has run
-before, and the cut is made afterwards in the daemon's own process (`wrappers/cae_section.py`, plain Python), from
-the cells `cae_support` keeps inside the GLB. Those cells are several times the size of the surface, so a model
-sent whole is sent without them: the file keeps them. And `cae.defaults` exists at all because the field over the model has to be *pre-filled*: which implementation runs
+an entry also says whether its model can be cut (`sectionable`) and whether a cut shows the inside of the part
+(`solid`), and a `section` (refused without `inline`) sends the model cut to it rather than whole, or says in
+`section_error` why it is whole (`pc.cae.client_model`). The section is not part of what is run. The analysis runs
+as it would without one, from the cache when it has run before, and the cut is made afterwards in the daemon's own
+process (`wrappers/cae_section.py`, plain Python): solid from the cells `cae_support` keeps inside the GLB, or
+hollow from the surface of any other glTF or STL. Those cells are several times the size of the surface, so a
+model sent whole is sent without them: the file keeps them. A glTF, whole or cut, is sent as a `.glb` holding
+everything it draws (`cae_section.as_glb`), because the webview's CSP lets it fetch nothing, not even a `data:` URI
+-- which is how another writer's `.gltf` carries its buffers and its textures. And `cae.defaults` exists at all because the field over the model has to be *pre-filled*: which implementation runs
 an analysis is user configuration, not a property of the object on screen, so there is nothing in the object's
 answer to fill it from -- least of all when the answer is the failure of a solver that is not installed, which
 is exactly when the user needs to see what was tried.

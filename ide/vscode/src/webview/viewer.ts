@@ -1717,7 +1717,7 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
                   ? viewing
                   : cuttable === true
                     ? true
-                    : sentence(uncutReason(drawnEntry(tab)));
+                    : sentence(caeViews[tab]?.uncut ?? uncutReason(undefined));
         return {
             viewpoint: viewing,
             projection: viewing,
@@ -1740,18 +1740,6 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
 /** A clause made a sentence: its first letter a capital. */
 function sentence(text: string): string {
     return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/** What an analysis tab's pane says of the result it drew, as much as 'uncutReason' reads. */
-function drawnEntry(tab: AnalysisTabId): CaeData {
-    const view = caeViews[tab];
-    return {
-        object: '',
-        analysis: tab,
-        findings: [],
-        sectionable: view?.sectionable,
-        implementation: view?.drawnBy ?? null,
-    };
 }
 
 /** Every view panel, told what it can do now: the object, or what is known about it, changed. */
