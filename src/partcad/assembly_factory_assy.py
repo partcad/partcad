@@ -16,8 +16,8 @@ import yaml
 
 from partcad_utils import assy_filter
 
-from . import cmf
 from . import assembly_route as route_placement
+from . import cmf
 from . import joint as pc_joint
 from . import logging as pc_logging
 from . import telemetry
