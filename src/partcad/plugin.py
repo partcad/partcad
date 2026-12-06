@@ -10,10 +10,21 @@
 
 import itertools
 import typing
+import warnings
 
-from async_lru import alru_cache
+from async_lru import AlruCacheLoopResetWarning, alru_cache
 
 from . import logging as pc_logging
+
+# 'get_caps' below is an 'alru_cache', which belongs to the event loop it was
+# first awaited on, and PartCAD drives its work through many 'asyncio.run()' --
+# so a plugin asked for its capabilities while a cart is routed and again while
+# it is quoted is asked on two loops, and the cache empties itself and says so
+# on stderr each time. Nothing is asked twice for it: the answer itself is kept
+# on the plugin ('Provider.get_caps', 'PluginRepository.get_caps'), and what
+# the cache adds is that callers awaiting it at once on one loop share one
+# question. So the warning describes the design, not a fault.
+warnings.filterwarnings("ignore", category=AlruCacheLoopResetWarning)
 
 # Which command is running. A plugin that blows its deadline is not asked again
 # (see Plugin.deadline_is_current), and this is what bounds that: the latch is

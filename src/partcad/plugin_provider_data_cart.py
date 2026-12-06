@@ -39,14 +39,26 @@ def _declared_parameter(object, name: str):
 
 
 def _print_data(object) -> dict | None:
-    """What a print service is told about printing 'object', or None (see 'PartConfigManufacturing.print_data')."""
+    """What a manufacturer is told about making 'object' ('manufacturing' in a cart), or None for what is not made.
+
+    For a printed part, how it is printed (see 'PartConfigManufacturing.print_data').
+    For one made another way, the method it is made by, by name - '{"method":
+    "sheet_metal"}' - which is what a manufacturer that makes it to order goes
+    by: a sheet-metal shop bends what is to be bent, and only cuts what is to be
+    cut (see 'procurement.makes_by').
+    """
     from .part import Part
     from .part_config import PartConfiguration
+    from .part_config_manufacturing import METHOD_ADDITIVE, method_name
 
     if not isinstance(object, Part):
         return None
     try:
-        return PartConfiguration.get_manufacturing_data(object).print_data()
+        data = PartConfiguration.get_manufacturing_data(object)
+        if data.method == METHOD_ADDITIVE:
+            return data.print_data()
+        name = method_name(data.method)
+        return {"method": name} if name else None
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("No print data for %s: %s" % (getattr(object, "name", object), e))
         return None
@@ -251,7 +263,7 @@ class ProviderCartItem:
         self.count = count
         self._set_store_data(shape, ctx)
 
-    async def set_spec(self, ctx, spec: str):
+    async def set_spec(self, ctx, spec: str, warn: bool = True):
         self.name, self.count = resolve_cart_item(spec)
 
         object = resolve_cart_object(ctx, self.name)
@@ -271,9 +283,9 @@ class ProviderCartItem:
             self.color = _declared_parameter(object, "color")
             self.finish = _declared_parameter(object, "finish")
             return
-        self.material = await object.get_mcft("material")
-        self.color = await object.get_mcft("color")
-        self.finish = await object.get_mcft("finish")
+        self.material = await object.get_mcft("material", warn=warn)
+        self.color = await object.get_mcft("color", warn=warn)
+        self.finish = await object.get_mcft("finish", warn=warn)
         self.manufacturing = _print_data(object)
 
     def compose(self):

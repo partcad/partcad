@@ -1985,8 +1985,15 @@ def qual_run(session, params):
 
     ``subtypes`` limits the run to the checks of those subtypes of qualification
     (``basic``, ``topology``, ``sim``, ``other``), all of them when absent.
+
+    ``bvb`` is the user's Build vs Buy choices, every object's (see
+    'partcad_utils.garage'): which of the parts a manufacturer makes to order
+    are bought from it, and so tested by it (see 'ManufacturabilityTest'). A
+    client that sends none has every such part bought, the default.
     """
     import asyncio
+
+    from partcad import build_plan
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -2021,19 +2028,24 @@ def qual_run(session, params):
                 return None
             packages = [target for target, _, _ in targets]
 
-        asyncio.run(
-            _test_async(
-                ctx,
-                pc,
-                packages,
-                params.get("filter"),
-                _object_kind(params),
-                object_name,
-                bool(params.get("fast_only")),
-                named=bool(object_name) and not recursive,
-                subtypes=subtypes,
+        # For this request alone, and every task it starts (see 'build_plan.use_choices').
+        token = build_plan.use_choices(params.get("bvb"))
+        try:
+            asyncio.run(
+                _test_async(
+                    ctx,
+                    pc,
+                    packages,
+                    params.get("filter"),
+                    _object_kind(params),
+                    object_name,
+                    bool(params.get("fast_only")),
+                    named=bool(object_name) and not recursive,
+                    subtypes=subtypes,
+                )
             )
-        )
+        finally:
+            build_plan.reset_choices(token)
     return None
 
 

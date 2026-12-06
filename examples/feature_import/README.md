@@ -83,7 +83,10 @@ leaves the other pair 0.751923 mm clear - where a fitter puts a shim.
 supplied below, and the method is read off each solid. Seven are
 `subtractive`, each cut from a bought billet `stock.py` derives from the
 solid it holds; `AeroFrame_Cap` is `forming`, because milling a bent 3 mm
-strip throws away 97.2% of its block. The figures are in the YAML.
+strip throws away 97.2% of its block. The figures are in the YAML. All eight
+are bought from the example's machine shop, made to order from their STEP
+models, until one is marked "build" in Build vs Buy: then it is made here,
+as it says it is.
 
 ### What makes the third one manufacturable
 
@@ -181,10 +184,12 @@ pc export -t urdf -a ArmMechanism
 pc ide view AeroAssembly_assy_example/AeroFrame_Plate_stock
 pc ide view AeroAssembly_assy_example/AeroFrame_Plate
 
-# that this part is what is left of the stock it names
+# that this part can be had: the shop makes it to order, which is how it
+# is bought unless it is marked "build" in Build vs Buy - and then, that
+# it is what is left of the stock it names
 pc qual test -f manufacturability AeroAssembly_assy_example/AeroFrame_Plate
 
-# what a part is cut from, and what that costs: the cart holds the billet
+# what that costs: the cart holds the part, made to order by the shop
 pc supply quote AeroAssembly_assy_example/AeroFrame_Plate#1
 ```
 

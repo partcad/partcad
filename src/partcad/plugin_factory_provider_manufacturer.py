@@ -8,18 +8,86 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import hashlib
+import json
 import os
 import tempfile
+from collections import OrderedDict
 
 from . import logging as pc_logging
 from . import telemetry
 from .plugin_factory_provider import PluginFactoryProvider
-from .plugin_provider import with_currency
+from .plugin_provider import ProviderTestError, with_currency
 from .plugin_provider_data_cart import *
 from .plugin_provider_data_cart import resolve_cart_object
 from .plugin_request_provider_caps import ProviderRequestCaps
 from .plugin_request_provider_order import ProviderRequestOrder
 from .plugin_request_provider_quote import ProviderRequestQuote
+from .plugin_request_provider_test import ProviderRequestTest
+from .procurement import accepts_cad, caps_formats, caps_methods, makes_by, manufacturing_method
+
+# The api a manufacturer answers to say whether it would make a part (see
+# 'query_test'), and the key of its capabilities that says it has one.
+TEST_API = "test"
+APIS_CAPABILITY = "apis"
+
+# How many answers to 'test' one provider remembers: one per part and
+# configuration of it, for as long as the provider is loaded.
+TEST_CACHE_SIZE = 1024
+
+# What a finding says about the part, as a manufacturer's 'test' may grade it.
+SEVERITY_ERROR = "error"
+SEVERITIES = (SEVERITY_ERROR, "warning", "info")
+
+
+def caps_apis(caps) -> list:
+    """The optional apis a manufacturer's capabilities say it answers: 'test', so far."""
+    apis = caps.get(APIS_CAPABILITY) if isinstance(caps, dict) else None
+    if isinstance(apis, str):
+        apis = [apis]
+    return [str(api) for api in apis] if isinstance(apis, (list, tuple)) else []
+
+
+def test_answer(result: dict) -> dict:
+    """What a manufacturer's 'test' said, as '{"passed": bool, "findings": [...]}'.
+
+    'findings' are '{"severity": "error"|"warning"|"info", "message": ...}',
+    and a bare string is an error. 'passed' is what the provider said, or,
+    where it did not say, whether it found no error: an answer that says
+    nothing is a test that did not fail.
+    """
+    findings = []
+    for finding in result.get("findings") or []:
+        if isinstance(finding, str):
+            finding = {"message": finding}
+        if not isinstance(finding, dict) or not finding.get("message"):
+            continue
+        severity = str(finding.get("severity") or SEVERITY_ERROR).lower()
+        findings.append(
+            {
+                "severity": severity if severity in SEVERITIES else SEVERITY_ERROR,
+                "message": str(finding["message"]),
+            }
+        )
+    passed = result.get("passed")
+    if not isinstance(passed, bool):
+        passed = not any(finding["severity"] == SEVERITY_ERROR for finding in findings)
+    return {"passed": passed, "findings": findings}
+
+
+def request_key(composed: dict) -> str:
+    """What a 'test' request is remembered by: everything in it, its CAD model by digest."""
+
+    def plain(value):
+        if isinstance(value, (bytes, bytearray)):
+            return "sha256:" + hashlib.sha256(bytes(value)).hexdigest()
+        if isinstance(value, dict):
+            return {str(key): plain(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [plain(item) for item in value]
+        return value
+
+    return hashlib.sha256(json.dumps(plain(composed), sort_keys=True, default=str).encode()).hexdigest()
 
 
 async def _sent_geometry(ctx, object):
@@ -76,12 +144,42 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
         self.plugin.query_caps = self.query_caps
         self.plugin.query_quote = self.query_quote
         self.plugin.query_order = self.query_order
+        self.plugin.query_test = self.query_test
+        # Remembered like its capabilities are (see 'Provider.get_caps'): on
+        # the provider, so for as long as it is loaded - across the many
+        # 'asyncio.run()' a process drives its work through, which a cache
+        # bound to an event loop would forget at each - and never a failure
+        # to answer. The oldest answers go first past TEST_CACHE_SIZE.
+        self._tests = OrderedDict()
 
     async def is_part_available(self, cart_item: ProviderCartItem):
+        """Whether this manufacturer makes 'cart_item': takes its CAD model, makes it by its method, and works its material.
+
+        A manufacturer is sent what it makes as a file (see 'load'), so one
+        whose capabilities name no format PartCAD writes has nothing it could
+        be sent. A part that declares how it is made goes only to one whose
+        capabilities name that method (see 'procurement.makes_by'). One whose
+        'caps' failed has said nothing it can do.
+        """
         # TODO(clairbee): add vendor/SKU-based availability check
         caps = await self.plugin.get_caps()
+        if not isinstance(caps, dict):
+            pc_logging.debug("Provider %s did not say what it can do" % self.name)
+            return False
+        if not accepts_cad(caps):
+            pc_logging.debug(
+                "Provider %s takes none of the formats PartCAD writes: %s" % (self.name, caps_formats(caps))
+            )
+            return False
+        method = manufacturing_method(resolve_cart_object(self.ctx, cart_item.name)) if cart_item.name else None
+        if not makes_by(caps, method):
+            pc_logging.debug(
+                "Provider %s does not make parts by %s: it makes them by %s" % (self.name, method, caps_methods(caps))
+            )
+            return False
+        materials = caps.get("materials") or {}
         if cart_item.material:
-            if cart_item.material not in caps["materials"]:
+            if cart_item.material not in materials:
                 return False
             if cart_item.color:
                 # TODO(clairbee): implement color mapping as a function in
@@ -90,7 +188,7 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
                 if cart_item.color not in list(
                     map(
                         lambda c: c["name"],
-                        caps["materials"][cart_item.material]["colors"],
+                        materials[cart_item.material].get("colors") or [],
                     )
                 ):
                     return False
@@ -101,11 +199,11 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
                 if cart_item.finish not in list(
                     map(
                         lambda f: f["name"],
-                        caps["materials"][cart_item.material]["finishes"],
+                        materials[cart_item.material].get("finishes") or [],
                     )
                 ):
                     pc_logging.debug("Provider %s does not support finish %s" % (self.name, cart_item.finish))
-                    pc_logging.debug("Supported finishes: %s" % caps["materials"][cart_item.material]["finishes"])
+                    pc_logging.debug("Supported finishes: %s" % materials[cart_item.material].get("finishes"))
                     return False
         return True
 
@@ -113,7 +211,7 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
         """Load the CAD binary into the cart item based on the provider capabilities."""
         caps = await self.plugin.get_caps()
         # TODO(clairbee): Make the below more generic
-        if "formats" in caps and "step" in caps["formats"]:
+        if "step" in caps_formats(caps):
             # A cart item is a part most of the time, but it is an assembly
             # whenever one is ordered assembled
             object = resolve_cart_object(self.ctx, cart_item.name)
@@ -153,3 +251,60 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
         #   self.query_script, self.plugin, "order", request.compose(),
         # )
         return await self.query_script(self.plugin, "order", request.compose())
+
+    async def query_test(self, request: ProviderRequestTest) -> dict:
+        """Whether this manufacturer would make what 'request' asks for: its 'test' api.
+
+        Handed exactly what a 'quote' is (see 'ProviderRequestTest'), and
+        answers '{"passed": bool, "findings": [...]}' (see 'test_answer').
+
+        A manufacturer that has no 'test' - one whose capabilities do not list
+        it under 'apis' - has nothing to say against the part, so that is a
+        pass, marked '"missing": true'. Asking a script for an api it does not
+        have fails like any script that fails, which is why it is not asked:
+        the scripts that predate 'test' end in 'raise Exception("Unknown API")'.
+
+        Raises ProviderTestError when the manufacturer cannot be asked: its
+        'caps' or its 'test' did not answer - it is unreachable, timed out or
+        failed, as the errors it reported say - or it answered
+        '{"login": "<what to do>"}', saying it needs a login first. Either way
+        there is no test, and a manufacturability test cannot pass without one.
+
+        An answer is remembered as any other from this provider is, for as long
+        as it is loaded (see 'Plugin.get_caps'), by everything in the request:
+        the same part, configured and modelled the same, is asked once. A
+        failure to answer is not remembered.
+        """
+        caps = await self.plugin.get_caps()
+        if not isinstance(caps, dict):
+            raise ProviderTestError(
+                "%s did not say what it can do: its 'caps' failed, as reported above" % self.plugin.name
+            )
+        if TEST_API not in caps_apis(caps):
+            return {"passed": True, "missing": True, "findings": []}
+        composed = request.compose()
+        key = request_key(composed)
+        answer = self._tests.get(key)
+        if answer is None:
+            answer = await self._ask_test(composed)
+            self._tests[key] = answer
+            while len(self._tests) > TEST_CACHE_SIZE:
+                self._tests.popitem(last=False)
+        else:
+            self._tests.move_to_end(key)
+        return {"passed": answer["passed"], "findings": [dict(finding) for finding in answer["findings"]]}
+
+    async def _ask_test(self, composed: dict) -> dict:
+        result = await self.query_script(self.plugin, TEST_API, composed)
+        if not isinstance(result, dict):
+            raise ProviderTestError(
+                "%s did not answer its 'test': it is unreachable, did not answer in time or failed, as reported "
+                "above" % self.plugin.name
+            )
+        login = result.get("login")
+        if login:
+            raise ProviderTestError(
+                "%s needs a login before it can test anything (%s): 'pc login %s'"
+                % (self.plugin.name, login if isinstance(login, str) else "it said so", self.plugin.name)
+            )
+        return test_answer(result)

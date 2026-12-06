@@ -1475,6 +1475,18 @@ class Project(project_config.Configuration):
                 configs[name] = config
         return list(configs.items())
 
+    def known_declarations(self, kind: str) -> list:
+        """The '(name, declaration)' of every object of a kind this package is known to declare, as written.
+
+        'known_object_configs' without the objects made so far: a made object
+        reports the configuration it was made from, and for an 'enrich' that is
+        the configuration of what it enriches - its type, and whatever else
+        that says about itself, an 'abstract: true' included. What the package
+        wrote is what is asked here (see 'procurement.loaded_manufacturer_names').
+        Nothing is enumerated or fetched to answer.
+        """
+        return list((self._object_configs.get(kind) or {}).items())
+
     def known_object_count(self, kind: str) -> int:
         """A number that changes whenever 'known_object_configs(kind)' gains an entry, and is cheap to ask."""
         try:

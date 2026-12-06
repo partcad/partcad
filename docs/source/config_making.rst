@@ -2,6 +2,8 @@
 Making and buying
 #################
 
+.. _manufacturing-methods:
+
 =====================
 Manufacturing methods
 =====================
@@ -815,7 +817,8 @@ Parts that are made
 A part with manufacturing instructions -- a ``manufacturing:`` section naming a
 method -- is **made**, and whoever builds the assembly is taken at their word
 that they can make it: PartCAD has the instructions, and for now assumes the
-capabilities to follow them. So nobody is asked to supply such a part. What has
+capabilities to follow them. So nobody is asked to supply such a part, unless a
+manufacturer makes it to order (see :ref:`made-to-order`). What has
 to be procured is what it is made *from*: the ``source:`` of its
 ``manufacturing:`` section, which is procured by the same rule in turn -- a
 bracket bent from a blank that is cut from a sheet is procured as the sheet. A
@@ -845,6 +848,54 @@ A part that has manufacturing instructions **and** a ``vendor`` and an ``sku``
 can be had either way. It is tried as bought first: ``pc qual test`` asks for a
 supplier, and only if no supplier confirms it does it check that the part can be
 made instead. The bills of materials and the cart list it as bought.
+
+.. _made-to-order:
+
+Made to order
+~~~~~~~~~~~~~
+
+A made part with nothing to order it by can still be bought: **made to order**,
+by a ``manufacturer`` provider that takes its CAD model (see :ref:`providers`).
+It is routed to every manufacturer that makes parts by its manufacturing
+method, works its material, colour and finish, and takes a format PartCAD writes
+(STEP): first those its package names under
+``suppliers:``, in their order, and then every other manufacturer a package the
+context has loaded declares. ``suppliers:`` loads a provider and gives it a
+priority; it does not keep the others out. A provider declared
+``abstract: true`` is one others enrich, and is never routed to itself.
+
+Such a part can be built or bought, and is **bought** until somebody marks it
+"build" in Build vs Buy (see :ref:`dt-manufacturing-bvb`):
+
+- **The bills of materials** and **pc supply** list it as itself, bought from
+  the manufacturer, rather than the stock it is made from; it is not among the
+  parts to manufacture.
+- **pc qual test** (``-f manufacturability``) asks the manufacturers whether
+  they would make it, by their ``test`` (see :ref:`providers`), in the order a
+  cart asks them. The first that would is the verdict, and the rest are not
+  asked. One that has no ``test`` has nothing against the part, which passes.
+  One that cannot be asked -- unreachable, failing or waiting for a login --
+  fails it: a manufacturability test cannot succeed without the manufacturer's.
+  The part still has to say how precisely it is made (a tolerance); its stock is
+  not asked for, since the manufacturer supplies the material. ``pc qual test``
+  reads the Build vs Buy choices saved on the machine it runs on, as
+  ``pc instructions`` does, and a part marked "build" for the object being
+  tested is tested as made here instead.
+- A part that says ``private: true`` (see :ref:`private-objects`) **fails** when
+  it is routed to any manufacturer that does not say ``private: true`` too,
+  before any of them is sent its CAD model. Mark the provider ``private: true``
+  if it may have it -- a shop of one's own, or one trusted as much -- or mark
+  the part "build".
+
+The `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_ package is
+such a manufacturer, with a ``test`` of its own: it measures each part's STEP
+model as a sheet -- its thickness, outline, holes and bends -- and holds it to
+the catalogue and specifications SendCutSend publishes.
+
+Which manufacturers are loaded, what the user chose and what a manufacturer
+answers are none of them part of the shape, so a verdict on a part bought made
+to order is not kept in the test cache. A manufacturer's answers are kept for as
+long as it is loaded, as its capabilities are.
 
 Note that ``count_per_sku`` is a property of how the part is packaged for sale,
 not of the CAD model. If the same part is sold by several vendors in different
@@ -1334,6 +1385,8 @@ Providers are declared in ``partcad.yaml`` using the following syntax:
     <provider name>:
       type: <store|manufacturer|enrich>
       desc: <(optional) textual description>
+      private: <(optional) true for a manufacturer a private part may be sent to>
+      abstract: <(optional) true for a provider only meant to be enriched>
       # ... type-specific options ...
       parameters:  # (optional)
         <param name>:
@@ -1348,6 +1401,12 @@ Providers are declared in ``partcad.yaml`` using the following syntax:
       source: <provider name, or /path/to:provider-name>
       with:
         <param name>: <value>
+
+``private: true`` says that a ``manufacturer`` may be sent the CAD model of a
+part that is ``private: true`` itself: a part like that, bought made to order,
+fails ``pc qual test`` while it is routed to any manufacturer that does not say
+so (see :ref:`made-to-order`). ``abstract: true`` says that a provider is only
+there to be enriched, and is never routed to itself.
 
 ``enrich`` providers are just references to other providers with some parameters
 modified to specific values. ``with:`` sets any of the parameters the source
@@ -1518,7 +1577,40 @@ Manufacturer
                 "finishes": [{"name": "none"}]
             }
         }
-    - `output["format"]`: the list of supported formats (e.g. `["step"]`)
+    - `output["formats"]`: the list of supported formats (e.g. `["step"]`). A
+      manufacturer is sent the part's CAD model in STEP, so one that does not
+      list `"step"` is not routed anything. (`output["format"]`, which this page
+      used to say, is read too.)
+    - `output["methods"]`: the manufacturing methods it makes parts by (e.g.
+      `["additive"]`, or `["subtractive", "sheet_metal"]`; see
+      :ref:`manufacturing-methods`). A part that declares a method is made to
+      order (see :ref:`made-to-order`) only by a manufacturer that lists it.
+    - `output["apis"]`: (optional) the optional APIs it answers, of which there
+      is one: `"test"`. A manufacturer that does not list it is never asked it.
+
+  - `request["api"] == "test"`
+
+    Whether it would make the parts in the cart: what ``pc qual test -f
+    manufacturability`` asks of every part bought from it (see
+    :ref:`made-to-order`). Optional: only asked of a provider whose capabilities
+    list it under `output["apis"]`, and a provider that does not has nothing
+    against any part.
+
+    - `request`: exactly what `"quote"` is handed, below, the CAD model of the
+      part included -- so that what it checks is what it would be sent to make
+    - `output["passed"]`: whether it would make them. When absent, whether it
+      found no `"error"` below.
+    - `output["findings"]`: (optional) what it found, each
+      `{"severity": "error"|"warning"|"info", "message": "..."}`. Errors are
+      reported as why it would not make the part. Of a part it would make, a
+      warning makes the test's verdict a warning, and notes alone are reported
+      at the `INFO` level beside a pass.
+    - `output["login"]`: (optional) set instead, to what to do, when it needs a
+      login before it can test anything. The test then fails, as it does when
+      the script fails or cannot reach the manufacturer: a manufacturability
+      test cannot succeed without the manufacturer's.
+
+    Its answers are kept for as long as the provider is loaded, one per request.
 
   - `request["api"] == "quote"`
 
@@ -1529,6 +1621,10 @@ Manufacturer
     - `request["cart"]["parts"]`: the dictionary of parts
     - `request["cart"]["parts"][<id>]["format"]`: the format of the binary (e.g. `"step"`)
     - `request["cart"]["parts"][<id>]["binary"]`: the geometry data
+    - `request["cart"]["parts"][<id>]["material"]`, `["color"]`, `["finish"]`: what it is made of, as the part
+      declares them (references, e.g. `"//pub/std/manufacturing/material/metal:al-6061-t6"`)
+    - `request["cart"]["parts"][<id>]["manufacturing"]`: how it is made, for a part that says (see
+      :ref:`manufacturing-methods`): `{"method": "sheet_metal"}`, and for a printed part how it is printed as well
     - `request["user"]`: the ``user`` section of the user's configuration, with the addresses to ship and bill to
     - `output["price"]`: the total price of the cart
     - `output["currency"]`: what the price is in, an ISO 4217 code (see "What a quote is in" above)

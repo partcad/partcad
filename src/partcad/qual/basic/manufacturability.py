@@ -12,7 +12,10 @@ It asks the question a bill of materials depends on. For a part that is bought,
 whether a supplier carries it; for one that is made, whether its geometry suits
 the method it declares, whether a tolerance was stated, whether the files it is
 built from are pinned well enough that the next run gets the same thing, and
-whether the software it ships can be flashed. An assembly is asked it over
+whether the software it ships can be flashed. For one that is made and bought
+made to order - marked "buy" in Build vs Buy, or not marked at all, and routed
+to a manufacturer that takes its CAD model - whether the manufacturer would
+make it: its 'test' (see 'test_made_to_order'). An assembly is asked it over
 everything it is procured from, which is why this check runs the whole suite
 from inside itself -- see `partcad.concurrency`.
 
@@ -46,9 +49,19 @@ from ...assembly_config import AssemblyConfiguration
 from ...file_factory import declared_hash, unreproducible_reason
 from ...part import Part
 from ...part_config import PartConfiguration
-from ...plugin_provider_data_cart import ProviderCartItem, resolve_cart_object
+from ...plugin_provider import ProviderTestError
+from ...plugin_provider_data_cart import ProviderCart, ProviderCartItem, resolve_cart_object
+from ...plugin_request_provider_test import ProviderRequestTest
 from ...shape_config import final_config as _final_config
 from ..qualification import BasicQualification, Qualification
+
+# What manufacturers are being asked about parts right now, by (event loop,
+# provider, part): one task for each, whoever is waiting on it. A package's
+# 'pc qual test' tests a part and every assembly holding it at once, and the
+# assemblies' walks test the part again; each asking for itself rendered the
+# part's model and sent it to the manufacturer twice, side by side. Only what
+# is under way is here: an answer is kept by the provider (see 'query_test').
+_asking: dict = {}
 
 
 async def tolerance_failure(part) -> str | None:
@@ -222,6 +235,18 @@ class ManufacturabilityTest(BasicQualification):
             # any verdict kept before that was so, which would otherwise be
             # read back without the test running.
             declared.append("bought-through-an-alias?")
+        if (isinstance(shape, Part) and pc_procurement.can_be_made_to_order(shape, ctx)) or (
+            isinstance(shape, Assembly) and not shape.get_store_data().is_purchasable
+        ):
+            # Whether a manufacturer makes it - or one of the parts it is made
+            # of - to order turns on which of them the context has loaded (see
+            # 'procurement.manufacturers_async'), and a verdict that found one
+            # is never kept (see 'test_made_to_order'). This moves the key off
+            # any verdict kept while none was loaded, which would otherwise be
+            # read back without the manufacturer ever being asked.
+            manufacturers = pc_procurement.loaded_manufacturer_names(ctx)
+            if manufacturers:
+                declared.append("manufacturers:%s" % ",".join(manufacturers))
         if isinstance(shape, Part):
             # What a made part is made from, whose own verdict this one now
             # depends on (see 'stock_failure') -- 'manufacturing:' is one of the
@@ -274,6 +299,11 @@ class ManufacturabilityTest(BasicQualification):
     # of the package of the object that is to be made, as 'Project.get_suppliers'
     # gives them, and as a cart carries them ('ProviderCartItem.suppliers').
     SUPPLIERS = "suppliers"
+    # And the object whose Build vs Buy choices decide what is bought: the one
+    # the run started from, the assembly being tested, which is whose tree the
+    # user chose in (see 'build_plan.choice_for'). A part asked about on its
+    # own is its own.
+    BVB_ROOT = "bvb_root"
 
     async def supply_failure(self, ctx, shape, suppliers=None) -> str | None:
         """Why this object cannot be supplied, or None if it can.
@@ -302,6 +332,99 @@ class ManufacturabilityTest(BasicQualification):
                 return None
 
         return f"No suppliers provide the {shape.kind}"
+
+    async def test_made_to_order(self, ctx, part: Part, manufacturers: list) -> bool:
+        """The verdict on a part bought made to order from 'manufacturers', in the order a cart asks them.
+
+        It is made, so it has to say how precisely (see 'tolerance_failure').
+        It is not made here, so its stock is not asked for: the manufacturer
+        supplies the material.
+
+        A part that says 'private: true' is its package's own (see
+        'partcad.privacy'), and its CAD model goes only to a manufacturer that
+        says 'private: true' too - a shop of one's own, or one trusted as much.
+        So it fails when it is routed to any that does not, which is any a cart
+        could choose, and before any of them is sent anything.
+
+        Then each manufacturer is asked, by its 'test', whether it would make
+        it, handed what its 'quote' would be (see 'ProviderRequestTest'). The
+        first that would is the answer, and the rest are not asked: a cart takes
+        the first that has it, and the part's model goes no further than it has
+        to. One that has no 'test' has nothing against it, which is a test that
+        did not fail. One that cannot be asked - unreachable, or waiting for a
+        login - fails it: a manufacturability test cannot succeed without the
+        manufacturer's. And when every one of them would not, it fails with
+        what each of them found.
+        """
+        from ...privacy import is_private
+
+        names = ", ".join(provider.name for provider in manufacturers)
+        self.debug(part, "Bought made to order from: %s" % names)
+        failure = await self.tolerance_failure(part)
+        if failure:
+            return self.failed(part, failure)
+
+        if is_private(part):
+            public = [provider.name for provider in manufacturers if (provider.config or {}).get("private") is not True]
+            if public:
+                return self.failed(
+                    part,
+                    "It is private ('private: true') and is routed to %s, which %s not say 'private: true': its CAD "
+                    "model is not to leave for a supplier that is not private too. Mark the supplier 'private: true' "
+                    'if it may have it, or mark the part "build" in Build vs Buy'
+                    % (", ".join(public), "does" if len(public) == 1 else "do"),
+                )
+
+        rejections = []
+        for provider in manufacturers:
+            try:
+                answer = await self.made_to_order_answer(ctx, part, provider)
+            except ProviderTestError as e:
+                return self.failed(part, "It is bought from %s, and could not be tested by it: %s" % (provider.name, e))
+            if answer.get("missing"):
+                self.debug(part, "%s has no 'test': nothing against it" % provider.name)
+                return self.passed(part, "bought from %s, which has no 'test' of its own" % provider.name)
+            said = [
+                "%s: %s" % (finding["severity"], finding["message"])
+                for finding in answer["findings"]
+                if finding["severity"] != "error" or answer["passed"]
+            ]
+            if answer["passed"]:
+                if any(finding["severity"] != "info" for finding in answer["findings"]):
+                    return self.warned(part, "%s would make it, and says: %s" % (provider.name, "; ".join(said)))
+                # Notes only - which sheet it is cut from, say - are no warning.
+                if said:
+                    self.info(part, "%s says: %s" % (provider.name, "; ".join(said)))
+                return self.passed(part, "%s would make it" % provider.name)
+            errors = [finding["message"] for finding in answer["findings"] if finding["severity"] == "error"]
+            rejections.append("%s: %s" % (provider.name, "; ".join(errors) or "it would not make it"))
+        return self.failed(
+            part, "None of the manufacturers it is bought from would make it. %s" % " | ".join(rejections)
+        )
+
+    async def made_to_order_answer(self, ctx, part: Part, provider) -> dict:
+        """What 'provider' answers when asked whether it would make one of 'part': its 'test'.
+
+        Handed what its 'quote' is handed, one of the part in a cart of its own,
+        the way a single item is priced (see 'Context._price_at'). Asked once
+        however many are waiting on it at the same time (see '_asking').
+        """
+        key = (asyncio.get_running_loop(), provider, part.project_name, part.name)
+        task = _asking.get(key)
+        if task is None:
+            task = asyncio.ensure_future(self._ask_made_to_order(ctx, part, provider))
+            _asking[key] = task
+            task.add_done_callback(lambda _: _asking.pop(key, None))
+        # Shielded, so that one waiter given up on does not cancel the others'.
+        return copy.deepcopy(await asyncio.shield(task))
+
+    async def _ask_made_to_order(self, ctx, part: Part, provider) -> dict:
+        cart = ProviderCart()
+        item = ProviderCartItem()
+        await item.set_spec(ctx, f"{part.project_name}:{part.name}#1")
+        item = cart.add_item(item)
+        await provider.load(item)
+        return await provider.query_test(ProviderRequestTest(cart))
 
     async def tolerance_failure(self, part: Part) -> str | None:
         """Why this part's manufacturing tolerance is unusable, or None if it is fine.
@@ -385,10 +508,17 @@ class ManufacturabilityTest(BasicQualification):
         supplier confirms it is it asked whether it can be made instead. The
         order is the one a person would take: buying the thing is cheaper than
         making it, so making it is the fallback and not the default.
+
+        A part that is made and has nothing to order it by may still be bought,
+        made to order by a manufacturer that takes its CAD model. Where one is
+        routed to it, it is bought from it unless the user marked it "build" in
+        Build vs Buy - "buy" is what an unmarked line is - and then whether it
+        can be had is that manufacturer's answer, not a fallback to making it
+        (see 'test_made_to_order').
         """
         self.debug(part, "Testing for manufacturability")
 
-        from ... import procurement
+        from ... import build_plan, procurement
 
         # Asked for the part and for its stock alike.
         suppliers = await self.load_suppliers(ctx, part, test_ctx)
@@ -420,6 +550,16 @@ class ManufacturabilityTest(BasicQualification):
             if not can_be_manufactured:
                 return self.failed(part, failure)
             self.debug(part, "Not available to buy (%s): checking that it can be made instead" % failure)
+        else:
+            manufacturers = await procurement.manufacturers_async(ctx, part, suppliers)
+            if manufacturers:
+                # Which manufacturers are loaded, what the user chose and what
+                # a manufacturer answers are none of them in the key.
+                test_ctx[self.NOT_CACHEABLE] = True
+                root = test_ctx.get(self.BVB_ROOT) or f"{part.project_name}:{part.name}"
+                if build_plan.choice_for(root, f"{part.project_name}:{part.name}") != build_plan.BUILD:
+                    return await self.test_made_to_order(ctx, part, manufacturers)
+                self.debug(part, "Marked to be built in Build vs Buy for %s, not bought made to order" % root)
 
         self.debug(part, "Can be manufactured")
         # Only what is actually made needs a manufacturing tolerance. A part
@@ -519,7 +659,11 @@ class ManufacturabilityTest(BasicQualification):
 
             # When testing the contents of a manufacturable assembly, ignore their
             # manufacturability preference
+            own_ctx = test_ctx
             test_ctx = copy.deepcopy(test_ctx)
+            # Whose Build vs Buy choices decide what of it is bought: those of
+            # the assembly the run started from.
+            test_ctx.setdefault(self.BVB_ROOT, f"{assembly.project_name}:{assembly.name}")
             test_ctx["force_manufacturing"] = True
             test_ctx["action_prefix"] = f"{assembly.project_name}:{assembly.name}"
             # And buy them where this assembly's package says, as a cart would.
@@ -538,6 +682,13 @@ class ManufacturabilityTest(BasicQualification):
                     self.failed(assembly, f"Missing part or assembly '{object_name}' is referenced")
                     failed = True
                     continue
+
+                if not own_ctx.get(self.NOT_CACHEABLE) and await pc_procurement.is_made_to_order_async(
+                    ctx, object, suppliers
+                ):
+                    # Bought from a manufacturer, whose answer is not kept for
+                    # the part (see 'test_part'), and so not for this either.
+                    own_ctx[self.NOT_CACHEABLE] = True
 
                 # Test the object for everything that we need to test the assembly for
                 if "log_wrapper" in test_ctx:

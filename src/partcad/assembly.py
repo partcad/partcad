@@ -914,7 +914,11 @@ class Assembly(Shape):
 
         Given 'ctx', a part is listed as what it is *procured* as (see
         'partcad.procurement'): a part that is made is replaced by the stock it
-        is made from, one piece per part, so this is what has to be bought.
+        is made from, one piece per part, so this is what has to be bought --
+        unless a manufacturer makes it to order, and then it is bought as
+        itself, from them (see 'procurement.manufacturers_async'). Which
+        manufacturers are loaded is the one thing in this answer that is not
+        read off the declarations: each is asked for its 'caps', once.
         Without one, every part is listed as itself -- which is the list of
         what has to be *had*, bought or made, and is what the manufacturability
         test walks, because a made part is something it has to test too.
@@ -1107,6 +1111,9 @@ async def _bom_grouped_add_manufactured(grouped: dict, ctx, item):
     from . import procurement
 
     if ctx is None or procurement.is_bought(item, ctx) or not procurement.is_made(item):
+        return
+    if await procurement.is_made_to_order_async(ctx, item):
+        # Bought, from the manufacturer that makes it: nothing to make here.
         return
     stock = procurement.stock_name(item)
     entries = grouped["manufactured"].setdefault(item.project_name, {})

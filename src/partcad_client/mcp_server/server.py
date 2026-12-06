@@ -570,6 +570,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             request["subtypes"] = list(subtypes)
         if filter:
             request["filter"] = filter
+        # As 'pc qual test' sends them: which parts a manufacturer makes to
+        # order are bought from it, and tested by it.
+        request["bvb"] = garage.load_all_bvb()
         return await run(ctx, "qual.run", request)
 
     @server.tool(title="Declare a qualification test", annotations=_WRITES)

@@ -13,6 +13,12 @@ INFO:  			//pub/examples/partcad/provider_manufacturer:cylinder#1
 ...
 ```
 
+Check that it would print the part, as `pc qual test` asks of every part
+bought from it -- here, that the part fits the printer's build volume:
+```shell
+$ pc qual test -f manufacturability cylinder
+```
+
 Make an order (assuming the cart id is "12345"):
 ```shell
 $ pc supply order 12345

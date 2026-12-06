@@ -26,6 +26,10 @@ switch.
   says why -- a part with a ``vendor:`` and no ``manufacturing:`` cannot be
   made here, and one with a ``manufacturing:`` and no supplier cannot be
   bought.
+- A part with a ``manufacturing:`` can be bought too, **made to order**, when a
+  manufacturer takes its CAD model and works its material (see
+  :ref:`made-to-order`): it is then bought from that manufacturer until you
+  switch it to **Build**.
 - A line that can be neither is marked **Incomplete**. That is the useful
   failure of this tab: it is where a part nobody can obtain shows itself,
   before anybody orders anything.
@@ -55,6 +59,7 @@ them is:
   pc ide view --manufacturing-bvb :robot    # the tab itself
   pc instructions robot                     # the steps for what you chose to build
   pc bom robot                              # what has to be procured, given those choices
+  pc qual test -f manufacturability robot   # whoever makes what you buy made to order, asked whether they would
 
 Agent skills
 ============

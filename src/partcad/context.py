@@ -1802,6 +1802,15 @@ class Context:
                     part_suppliers.setdefault(supplier, extra)
         for supplier, extra in own_suppliers.items():
             part_suppliers.setdefault(supplier, extra)
+        if not getattr(part_item, "offers", None):
+            # Nothing to order it by: a part that is made can be made to order,
+            # by any manufacturer a loaded package declares, after the ones
+            # named above. 'suppliers:' gives a provider its priority; it does
+            # not keep the others out (see 'procurement.manufacturer_candidates').
+            obj = resolve_cart_object(self, part_item.name)
+            if procurement.can_be_made_to_order(obj, self):
+                for supplier in procurement.loaded_manufacturer_names(self):
+                    part_suppliers.setdefault(supplier, {})
         if len(part_suppliers) == 0:
             if getattr(part_item, "optional", False):
                 pc_logging.debug("No suppliers found for %s in %s" % (part_name, project_name))

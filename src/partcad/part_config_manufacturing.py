@@ -32,6 +32,12 @@ _METHOD_MAP: dict[str, int] = {
 
 _METHOD_NAMES: dict[int, str] = {value: name for name, value in _METHOD_MAP.items()}
 
+
+def method_name(method) -> str | None:
+    """The name 'method' is declared by ('additive', 'subtractive', ...), or None for no method or one unknown."""
+    return _METHOD_NAMES.get(method)
+
+
 # What a sheet metal part has to say beyond naming the method, and what each of
 # them is.
 #
