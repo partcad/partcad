@@ -90,10 +90,33 @@ On the command line
   pc cae fea -i //pub/feature/cae/elmer:fea :bracket    # with another solver
   pc ide view --analysis-fea --scenario loaded :bracket # the same, shown in the panel
   pc qual test -f fea :bracket                               # as the check pc qual test runs
+  pc cae params fea                                     # what the solver can be tuned with
+  pc cae fea -I mesh_size=0.02 :bracket                 # a finer mesh, for this run only
 
 What comes back is the model -- ``bracket.fea.loaded.glb``, in whichever format
 the implementation chose -- and the **findings**, which ``pc qual test`` reports as
 its ``fea`` check: a part any of whose scenarios found something fails.
+
+Tuning the solver
+=================
+
+The solver's own settings -- ``mesh_size``, ``safety_factor``,
+``max_displacement`` and the rest -- are parameters its package declares.
+``pc cae params fea`` lists them, with each one's type, default, and bounds,
+allowed values and description where the package gives them; ``pc info -P
+//pub/feature/cae/calculix`` does too.
+
+Each is set in three places, each over the one before: a ``cae: fea:`` section
+of the package (for every part of it), a scenario's ``params:`` (for that
+question), and ``-I``/``--impl-param <name>=<value>`` on ``pc cae fea`` or
+``pc qual test`` (for one run). ``-p`` sets the *part's* parameters instead. A
+name the solver does not declare is an error, and a value is checked against
+its type and bounds before anything runs::
+
+  pc cae fea -I mesh_size=0.02 :bracket          # is the answer the same on a finer mesh?
+  pc qual test -f fea -I fea.mesh_size=0.02 :bracket
+
+See :ref:`pc cae <cae-params>` for the details.
 
 Who runs it
 ===========

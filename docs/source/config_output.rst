@@ -794,6 +794,35 @@ parameter handed to the script:
       extension: glb          # required: PartCAD has no default to guess at
       mesh_size: 2.0          # a parameter of this implementation
 
+Each such field declares a parameter, with its value as the default and its
+type read off that value. To say more about one -- what it is, its bounds, the
+values it may take -- declare it under ``parameters:`` instead, in the long form
+a part's parameters take. PartCAD keeps ``parameters:`` for itself and hands the
+script each declaration's ``default`` under the parameter's name, so a script
+reads ``mesh_size`` either way:
+
+.. code-block:: yaml
+
+  cae:
+    fea:
+      path: solve_fea.py
+      extension: glb
+      parameters:
+        mesh_size:
+          type: float
+          default: 2.0
+          min: 0.1
+          desc: The element size, in millimetres
+        element:
+          type: string
+          default: tet10
+          enum: [tet4, tet10]
+
+Both forms are read from the implementing package alone: what a package using
+it writes in its own ``cae:`` section is a value for a parameter, not a
+declaration of one. ``pc cae params`` lists the declarations, and
+``-I``/``--impl-param`` is checked against them (see :ref:`pc cae <cae-params>`).
+
 Three things are different from ``export:`` and ``render:``, and all three
 follow from an analysis not being a file type of the object:
 

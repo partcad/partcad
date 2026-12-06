@@ -424,7 +424,8 @@ class FakeProject:
         self.parts_requested.append(name)
         return self.parts.get(name)
 
-    async def test_log_wrapper_async(self, ctx, tests=None, fast_only=False, subtypes=None, prefix=None):
+    async def test_log_wrapper_async(self, ctx, tests=None, fast_only=False, subtypes=None, prefix=None, **kwargs):
+        self.tested_kwargs = kwargs
         self.tested_whole_package = True
         self.tested_fast_only = fast_only
         self.tested_subtypes = subtypes
@@ -2053,6 +2054,7 @@ class FakeTestBase:
     """'partcad.qual.qualification.Qualification' as '_test_async' reads it: the context keys."""
 
     NAMED = "named"
+    IMPL_PARAMS = "impl_params"
 
 
 def install_fake_tests(monkeypatch, checks=()):
@@ -4081,13 +4083,14 @@ class FakeAnalysablePart(FakeObject):
         self.errors = errors or {}
         self.calls = []
 
-    async def analyze_async(self, ctx, analysis, implementation=None, output_dir=None, scenario=None):
+    async def analyze_async(self, ctx, analysis, implementation=None, output_dir=None, scenario=None, **kwargs):
         self.calls.append(
             {
                 "analysis": analysis,
                 "implementation": implementation,
                 "output_dir": output_dir,
                 "scenario": scenario,
+                **kwargs,
             }
         )
         error = self.errors.get(scenario, self.error)
@@ -6085,3 +6088,150 @@ def test_an_assembly_refused_as_a_part_is_a_usage_error_and_no_failure(monkeypat
     assert caught.value.code == operations.USAGE_ERROR
     assert caught.value.message == str(refusal)
     assert session.partcad.logging.messages("exception") == []
+
+
+def test_cae_analyze_hands_the_runs_implementation_parameters_for_its_analysis():
+    """'-I': what is for this analysis, as written; checking it against the declaration is the shape's."""
+    session, part = make_cae_session()
+
+    operations.cae_analyze(
+        session,
+        {
+            "package": "//",
+            "object": "bracket",
+            "analysis": "fea",
+            "impl_params": ["mesh_size=0.1", "fea.mesh_size=0.02", "self_weight=false"],
+        },
+    )
+
+    assert part.calls[0]["impl_params"] == {"mesh_size": "0.02", "self_weight": "false"}
+
+
+def test_cae_analyze_without_implementation_parameters_asks_as_it_always_did():
+    session, part = make_cae_session()
+    operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "impl_params": []})
+    assert "impl_params" not in part.calls[0]
+
+
+def test_cae_analyze_refuses_a_parameter_for_another_analysis():
+    session, part = make_cae_session()
+    with pytest.raises(JsonRpcError) as caught:
+        operations.cae_analyze(
+            session, {"package": "//", "object": "bracket", "analysis": "fea", "impl_params": ["cfd.viscosity=1"]}
+        )
+    assert caught.value.code == operations.USAGE_ERROR
+    assert "is for the 'cfd' analysis" in str(caught.value)
+    assert part.calls == []
+
+
+def test_a_whole_package_test_run_hands_the_implementation_parameters_on(monkeypatch):
+    install_fake_tests(monkeypatch)
+    session, _ = make_session()
+    root = session.partcad_ctx.projects["//"]
+    root.add("parts", FakeObject("widget"))
+
+    operations.qual_run(session, {"impl_params": ["fea.mesh_size=0.02"]})
+
+    assert root.tested_kwargs["test_ctx"]["impl_params"] == {"fea.mesh_size": "0.02"}
+
+
+def test_a_qual_run_without_implementation_parameters_hands_on_no_context(monkeypatch):
+    install_fake_tests(monkeypatch)
+    session, _ = make_session()
+    root = session.partcad_ctx.projects["//"]
+    root.add("parts", FakeObject("widget"))
+
+    operations.qual_run(session, {})
+
+    assert root.tested_kwargs == {}
+
+
+def test_a_qual_run_refuses_an_implementation_parameter_that_is_not_an_assignment(monkeypatch):
+    install_fake_tests(monkeypatch)
+    session, _ = make_session()
+    with pytest.raises(JsonRpcError) as caught:
+        operations.qual_run(session, {"impl_params": ["mesh_size"]})
+    assert caught.value.code == operations.USAGE_ERROR
+
+
+# ---- cae.parameters / the implementations 'pc info' lists -------------------
+
+SOLVER = {
+    "cae": {
+        "fea": {
+            "path": "solve.py",
+            "extension": "glb",
+            "mesh_size": 0.05,
+            "parameters": {"order": {"type": "int", "default": 2, "min": 1, "max": 2, "desc": "Element order"}},
+        }
+    }
+}
+
+
+def _solver_session():
+    session, _ = make_cae_session()
+    session.partcad_ctx.projects["//solver"] = FakeProject(name="//solver", config_obj=SOLVER)
+    return session
+
+
+def test_cae_parameters_lists_what_the_implementation_named_declares():
+    session = _solver_session()
+
+    result = operations.cae_parameters(session, {"analysis": "fea", "implementation": "//solver:fea", "json": True})
+
+    assert result["implementation"] == "//solver:fea"
+    assert [row["name"] for row in result["parameters"]] == ["order", "mesh_size", "timeout"]
+    assert result["parameters"][0] == {
+        "name": "order",
+        "type": "int",
+        "default": 2,
+        "min": 1,
+        "max": 2,
+        "desc": "Element order",
+    }
+    # '--json' prints nothing through the log; the table is what the plain run prints.
+    assert session.partcad.logging.messages("info") == []
+
+
+def test_cae_parameters_of_a_package_alone_reads_the_file_type_named_after_the_analysis_and_prints_the_table():
+    session = _solver_session()
+
+    operations.cae_parameters(session, {"analysis": "fea", "implementation": "//solver"})
+
+    (table,) = session.partcad.logging.messages("info")
+    assert table.startswith("//solver:fea: 3 parameter(s):")
+    assert "\torder\tint\t2\tmin 1; max 2\tElement order" in table.splitlines()
+
+
+def test_cae_parameters_without_an_implementation_reads_the_configured_default():
+    session = _solver_session()
+    session.partcad_ctx.user_config.cae_implementation = lambda analysis: "//solver:" + analysis
+    assert operations.cae_parameters(session, {"analysis": "fea", "json": True})["implementation"] == "//solver:fea"
+
+
+@pytest.mark.parametrize(
+    "request_, words",
+    [
+        ({"analysis": "acoustic"}, "Unknown analysis 'acoustic'"),
+        ({"analysis": "fea", "implementation": "//nowhere:fea"}, "is not found: //nowhere"),
+        ({"analysis": "cfd", "implementation": "//solver:cfd"}, "declares no 'cfd' analysis"),
+    ],
+)
+def test_cae_parameters_refuses_what_leaves_nothing_to_list(request_, words):
+    session = _solver_session()
+    with pytest.raises(JsonRpcError) as caught:
+        operations.cae_parameters(session, request_)
+    assert caught.value.code == operations.USAGE_ERROR
+    assert words in str(caught.value)
+
+
+def test_info_of_a_package_that_implements_an_analysis_lists_its_parameters():
+    """'pc info -P //pub/feature/cae/calculix' says what can be tuned, not only what the package is."""
+    session = _solver_session()
+
+    operations.info_object(session, {"package": "//solver"})
+
+    tables = [m for m in session.partcad.logging.messages("info") if m.startswith("INFO: cae: ")]
+    assert len(tables) == 1
+    assert tables[0].startswith("INFO: cae: //solver:fea: 3 parameter(s):")
+    assert "\tmesh_size\tfloat\t0.05" in tables[0].splitlines()

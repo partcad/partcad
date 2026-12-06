@@ -466,7 +466,12 @@ IMPORT_BINARY_KEY = "binary"
 # reads of an analysis section beyond where each condition lands and how big it
 # is -- a load's direction, a gravity (see 'partcad.cae.READS') -- which PartCAD
 # checks an analysis against before asking, rather than a parameter of the run.
-ANALYSIS_KEYS = frozenset({"reads"})
+# 'parameters' is the long form of the implementation's own parameter
+# declarations -- a type, bounds, a description -- whose defaults are handed on
+# under each parameter's name rather than as the declaration (see
+# 'partcad.cae_parameters').
+ANALYSIS_PARAMETERS_KEY = "parameters"
+ANALYSIS_KEYS = frozenset({"reads", ANALYSIS_PARAMETERS_KEY})
 
 # The request key an import reader's script travels under: the two positional
 # arguments of a wrapper are already spent on the output path and the working
@@ -813,8 +818,24 @@ class Implementation:
 
     @property
     def parameters(self) -> dict:
-        """The fields handed to the implementation as its 'request'."""
-        return {key: value for key, value in self.config.items() if key not in self.reserved}
+        """The fields handed to the implementation as its 'request'.
+
+        For an analysis, a parameter declared in the long form under
+        'parameters:' is handed its 'default', under any value a layer writes
+        for it by name (see 'partcad.cae_parameters').
+        """
+        result = {}
+        if self.section in ANALYSIS_SECTIONS:
+            long_forms = self.config.get(ANALYSIS_PARAMETERS_KEY)
+            if isinstance(long_forms, dict):
+                for name, declaration in long_forms.items():
+                    if isinstance(declaration, dict):
+                        if "default" in declaration:
+                            result[str(name)] = declaration["default"]
+                    elif declaration is not None:
+                        result[str(name)] = declaration
+        result.update({key: value for key, value in self.config.items() if key not in self.reserved})
+        return result
 
     def extension(self, default: str) -> str:
         return self.config.get("extension") or default

@@ -26,7 +26,9 @@ import yaml
 from packaging.specifiers import SpecifierSet
 
 from partcad_utils import conda as pc_conda
-from partcad_utils import config_report, parameters, staging
+from partcad_utils import config_report
+from partcad_utils import impl_params as impl_params_mod
+from partcad_utils import parameters, staging
 from partcad_utils.utils import (
     directory_size_mb,
     parse_parameterized_name,
@@ -1380,6 +1382,7 @@ def info_object(session, params):
                 pc.logging.info("PACKAGE: %s" % name)
             for k, v in project.info().items():
                 pc.logging.info("INFO: %s: %s" % (k, pformat(v)))
+            _report_implementations(pc, project)
         return None
 
     # 'pc info' has no '-r' of its own; '...' is how it is asked for one, which
@@ -1446,6 +1449,24 @@ def info_object(session, params):
             for k, v in obj.info().items():
                 pc.logging.info("INFO: %s: %s" % (k, pformat(v)))
     return None
+
+
+def _report_implementations(pc, project):
+    """The analyses a package implements, each with the parameters it declares, as 'pc cae params' prints them.
+
+    What 'pc info -P //pub/feature/cae/calculix' is asked for: the package is
+    a solver, and what a user of it needs to know is what can be tuned.
+    """
+    from partcad import cae_parameters as pc_cae_parameters
+
+    section = (getattr(project, "config_obj", None) or {}).get("cae")
+    if not isinstance(section, dict):
+        return
+    for format_name, declaration in section.items():
+        if not isinstance(declaration, dict):
+            continue
+        rows = pc_cae_parameters.rows(pc_cae_parameters.declarations(project, format_name))
+        pc.logging.info("INFO: cae: %s" % pc_cae_parameters.table("%s:%s" % (project.name, format_name), rows))
 
 
 def _report_declaration(ctx, pc, package, name, kind, heading):
@@ -1862,7 +1883,9 @@ async def _test_package_async(pc, package, coroutine):
         return await coroutine
 
 
-async def _test_async(ctx, pc, packages, filter_prefix, said, object_name, fast_only=False, named=False, subtypes=None):
+async def _test_async(
+    ctx, pc, packages, filter_prefix, said, object_name, fast_only=False, named=False, subtypes=None, impl_params=None
+):
     """Run the checks over what was selected: those of 'subtypes', all of them for none.
 
     ``said`` is the kind a flag named the object as, or None to have each
@@ -1872,6 +1895,9 @@ async def _test_async(ctx, pc, packages, filter_prefix, said, object_name, fast_
     name and no walk below the package -- and reaches the checks as
     ``Qualification.NAMED``. ``...:bolt`` names an object too, but every one of that name
     in a tree, which is a walk and is tested as one.
+
+    ``impl_params`` is ``--impl-param``, by name as written, which reaches the
+    analysis checks as ``Qualification.IMPL_PARAMS``.
     """
     import asyncio
 
@@ -1879,6 +1905,8 @@ async def _test_async(ctx, pc, packages, filter_prefix, said, object_name, fast_
     from partcad.qual.qualification import Qualification
 
     test_ctx = {Qualification.NAMED: True} if named else {}
+    if impl_params:
+        test_ctx[Qualification.IMPL_PARAMS] = dict(impl_params)
     tasks = []
     # The context's configuration -- the caller's -- rather than the daemon's
     # own, which says nothing about how this command was invoked.
@@ -1917,7 +1945,12 @@ async def _test_async(ctx, pc, packages, filter_prefix, said, object_name, fast_
             continue
         if not obj:
             task = prj.test_log_wrapper_async(
-                ctx, tests=tests_to_run, fast_only=fast_only, subtypes=subtypes, prefix=filter_prefix
+                ctx,
+                tests=tests_to_run,
+                fast_only=fast_only,
+                subtypes=subtypes,
+                prefix=filter_prefix,
+                **({"test_ctx": test_ctx} if impl_params else {}),
             )
             tasks.append(_test_package_async(pc, target, task) if len(packages) > 1 else task)
             continue
@@ -2032,9 +2065,26 @@ def qual_run(session, params):
                 bool(params.get("fast_only")),
                 named=bool(object_name) and not recursive,
                 subtypes=subtypes,
+                impl_params=_impl_params(params),
             )
         )
     return None
+
+
+def _impl_params(params):
+    """'--impl-param' of a 'qual.run', as written: a usage error for one that is not '[<analysis>.]<name>=<value>'.
+
+    Not split by analysis here: each analysis check takes its own share (see
+    'partcad.qual.basic.cae'), because 'pc qual test' runs all four.
+    """
+    value = params.get(impl_params_mod.REQUEST_KEY)
+    if not value:
+        return None
+    try:
+        impl_params_mod.check(value if isinstance(value, (list, tuple)) else [value])
+        return parameters.assignments(value)
+    except ValueError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
 
 async def _lint_async(ctx, pc, packages, filter_prefix):
@@ -4136,6 +4186,84 @@ def cae_defaults(session, params):
     return {analysis: config.cae_implementation(analysis) for analysis in pc.cae.ANALYSES}
 
 
+def cae_parameters(session, params):
+    """The parameters an analysis implementation declares: ``pc cae params``.
+
+    Which implementation is the one ``pc cae`` would run: ``implementation``
+    (``-i``) if it is given, else -- with ``object`` -- the scenario's own
+    ``implementation:`` (the one ``scenario`` names, or the first), else the
+    caller's user configuration. ``implementation`` may name a package alone,
+    and the file type is then the analysis's own name.
+
+    The answer names the implementation and lists every parameter it declares,
+    in order: ``name``, ``type``, ``default``, ``min``/``max``/``enum`` and
+    ``desc`` where declared, and ``partcad`` on the ones PartCAD reads itself
+    (see ``partcad.cae_parameters``). The same table is logged unless ``json``.
+    A ``USAGE_ERROR`` is an analysis PartCAD does not run, an implementation
+    that cannot be resolved, and a part or scenario that is not there.
+    """
+    from partcad import cae_parameters as pc_cae_parameters
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+
+    analysis = params.get("analysis")
+    if analysis not in pc.cae.ANALYSES:
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "Unknown analysis '%s'. PartCAD runs: %s" % (analysis, ", ".join(pc.cae.ANALYSES)),
+        )
+
+    implementation = params.get("implementation") or None
+    try:
+        if params.get("object"):
+            resolved = _resolve_object(ctx, pc, params)
+            if resolved is None:
+                return None
+            path = _qualified(*resolved)
+            shape = ctx.get_part(path)
+            if shape is None:
+                raise JsonRpcError(USAGE_ERROR, "Part %s is not found" % path)
+            declared = None
+            scenarios = pc.cae.of_shape(shape, analysis)
+            if scenarios:
+                chosen = scenarios[0]
+                if params.get("scenario"):
+                    chosen = pc.cae.choose(scenarios, params["scenario"], path, analysis)
+                declared = chosen.conditions().implementation
+            project, format_name = shape._analysis_implementation(ctx, analysis, implementation, declared=declared)
+        else:
+            if not implementation:
+                implementation = ctx.user_config.cae_implementation(analysis)
+            package, separator, format_name = str(implementation).strip().rpartition(":")
+            if not separator:
+                package, format_name = format_name, analysis
+            format_name = format_name or analysis
+            project = ctx.get_project(ctx.resolve_package_path(package or "."))
+            if project is None or getattr(project, "broken", False):
+                raise JsonRpcError(USAGE_ERROR, "The package implementing '%s' is not found: %s" % (analysis, package))
+    except pc.cae.CaeConfigError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    except JsonRpcError:
+        raise
+    except Exception as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+
+    name = "%s:%s" % (project.name, format_name)
+    section = (project.config_obj or {}).get("cae")
+    if not isinstance(section, dict) or format_name not in section:
+        raise JsonRpcError(
+            USAGE_ERROR, "%s declares no '%s' analysis in its 'cae:' section" % (project.name, format_name)
+        )
+
+    rows = pc_cae_parameters.rows(pc_cae_parameters.declarations(project, format_name))
+    if not params.get("json"):
+        pc.logging.info(pc_cae_parameters.table(name, rows))
+    return {"analysis": analysis, "implementation": name, "parameters": rows}
+
+
 def requirements_check(session, params):
     """What an object is required to be and, with ``verify``, whether the model is it.
 
@@ -4787,12 +4915,22 @@ def cae_analyze(session, params):
         # the command prints.
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
+    # '--impl-param': which of them are for this analysis, as written. Whether
+    # each is one the implementation declares is asked of each scenario's, since
+    # a scenario may name its own (see 'Shape.analyze_async').
+    try:
+        impl_params = impl_params_mod.for_analysis(params.get(impl_params_mod.REQUEST_KEY), analysis, strict=True)
+    except ValueError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+
     entries = []
     with pc.logging.Process(analysis.upper(), package, object_name):
         for scenario in scenarios:
             # A safe point (see 'cancellation'): between one solver run and the next.
             cancellation.check()
-            entries.append(asyncio.run(_cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params)))
+            entries.append(
+                asyncio.run(_cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params))
+            )
 
     for entry in entries:
         if entry["error"] is not None:
@@ -4836,7 +4974,7 @@ def cae_analyze(session, params):
     return result
 
 
-async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params) -> dict:
+async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params=None) -> dict:
     """One scenario's run, as its entry of 'cae.analyze': what it produced, or why it produced nothing.
 
     Every failure is said in the log as it is caught, by the report the command,
@@ -4866,6 +5004,8 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params) 
             implementation=params.get("implementation") or None,
             output_dir=params.get("output_dir") or None,
             scenario=scenario.name,
+            # Only when there are any, so that a shape that predates them is asked as it always was.
+            **({"impl_params": impl_params} if impl_params else {}),
         )
     except pc.cae.CaeConfigError as e:
         # The scenario is wrong: the sentence names it, and is what the tab

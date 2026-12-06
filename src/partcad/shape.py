@@ -26,6 +26,7 @@ from partcad_utils import timeouts
 from . import cache_artifacts
 from . import cae as pc_cae
 from . import cae_material as pc_cae_material
+from . import cae_parameters as pc_cae_parameters
 from . import cam as pc_cam
 from . import code_version
 from . import logging as pc_logging
@@ -3840,6 +3841,7 @@ class Shape(ShapeConfiguration):
         filepath=None,
         output_dir=None,
         scenario: Optional[str] = None,
+        impl_params: Optional[dict] = None,
         **kwargs,
     ) -> dict:
         """Run one scenario of one CAE analysis on this shape and report what it found.
@@ -3860,6 +3862,12 @@ class Shape(ShapeConfiguration):
                 fea -f'. None is the only one it declares, and is refused for a
                 section that declares several -- which one is meant is the
                 caller's to say (see 'partcad.cae.choose').
+            impl_params: The implementation's parameters as this run gives
+                them -- '--impl-param', by name, each value as written -- checked
+                against what the implementation declares (an unknown name, a
+                value of the wrong type or out of bounds is a 'CaeConfigError')
+                and then over everything else, 'kwargs' included. See
+                'partcad.cae_parameters'.
             kwargs: Analysis parameters, overriding what the configuration and
                 the scenario's own 'params:' say.
 
@@ -3898,6 +3906,17 @@ class Shape(ShapeConfiguration):
         options_project, format_name = self._analysis_implementation(
             ctx, analysis, implementation, declared=config.implementation
         )
+        if impl_params:
+            # Checked against the implementation that will run, which is only
+            # known now: a scenario may name its own. Refused before anything
+            # is asked, as the part's own section is when it is wrong.
+            kwargs.update(
+                pc_cae_parameters.check(
+                    pc_cae_parameters.declarations(options_project, format_name),
+                    impl_params,
+                    "%s:%s" % (options_project.name, format_name),
+                )
+            )
 
         try:
             result = await self._analysis_run_async(

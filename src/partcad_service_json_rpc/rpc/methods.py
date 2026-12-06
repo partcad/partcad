@@ -101,6 +101,8 @@ _OPERATIONS = {
     "qual.add": operations.qual_add,
     "cae.analyze": operations.cae_analyze,
     "cae.defaults": operations.cae_defaults,
+    # 'pc cae params': what the implementation an analysis runs under declares.
+    "cae.parameters": operations.cae_parameters,
     # Not a CLI command: the scenarios a part declares for each analysis, read
     # rather than run -- what the IDE's Analysis tabs are enabled by and list.
     "cae.list": operations.cae_list,

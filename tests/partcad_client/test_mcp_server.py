@@ -118,6 +118,8 @@ def test_the_tools_are_the_curated_set_and_the_escape_hatch(tmp_path):
             "export",
             "qual_test",
             "qual_add",
+            "cae",
+            "cae_params",
             "comment_list",
             "comment_add",
             "lint",
@@ -162,6 +164,7 @@ def test_the_annotations_do_not_claim_less_than_the_truth(tmp_path):
         "info",
         "render",
         "qual_test",
+        "cae_params",
         "lint",
         "bom",
         "search",
@@ -1498,3 +1501,52 @@ def test_the_issue_tools_refuse_as_results(tmp_path, monkeypatch):
     monkeypatch.setattr(user_config, "agent_issues", "off")
     result = call(server, "draft_issue", {"error": "x"})
     assert result.is_error and "'agentIssues' is 'off'" in body(result)["error"]
+
+
+def test_qual_test_sends_the_implementation_parameters_as_pc_qual_test_does(tmp_path):
+    """'impl_params' is '-I': the same '<name>=<value>' list, beside the object's own 'params'."""
+    daemon, server = serve(tmp_path, {"qual.run": lambda params, emit: None})
+    call(server, "qual_test", {"object": "box", "params": {"width": 10}, "impl_params": {"fea.mesh_size": 0.02}})
+    (request,) = requests(daemon, "qual.run")
+    assert request["params"] == ["width=10"]
+    assert request["impl_params"] == ["fea.mesh_size=0.02"]
+
+
+def test_qual_test_without_implementation_parameters_sends_none(tmp_path):
+    daemon, server = serve(tmp_path, {"qual.run": lambda params, emit: None})
+    call(server, "qual_test", {"object": "box"})
+    (request,) = requests(daemon, "qual.run")
+    assert "impl_params" not in request
+
+
+def test_cae_sends_what_pc_cae_json_sends(tmp_path):
+    daemon, server = serve(tmp_path, {"cae.analyze": lambda params, emit: {"findings": [], "ok": True}})
+    result = call(
+        server,
+        "cae",
+        {
+            "analysis": "fea",
+            "object": "bracket",
+            "scenario": "loaded",
+            "params": {"length": 30},
+            "impl_params": {"mesh_size": 0.02, "self_weight": False},
+        },
+    )
+    assert not result.is_error
+    (request,) = requests(daemon, "cae.analyze")
+    assert request["analysis"] == "fea"
+    assert (request["object"], request["scenario"]) == ("bracket", "loaded")
+    assert request["params"] == ["length=30"]
+    assert request["impl_params"] == ["mesh_size=0.02", "self_weight=false"]
+    assert request["implementation"] is None
+    assert request["json"] is True
+
+
+def test_cae_params_sends_what_pc_cae_params_json_sends(tmp_path):
+    answer = {"analysis": "cfd", "implementation": "//pkg:cfd", "parameters": [{"name": "viscosity"}]}
+    daemon, server = serve(tmp_path, {"cae.parameters": lambda params, emit: answer})
+    result = call(server, "cae_params", {"analysis": "cfd", "implementation": "//pkg:cfd"})
+    assert not result.is_error
+    (request,) = requests(daemon, "cae.parameters")
+    assert (request["analysis"], request["implementation"], request["json"]) == ("cfd", "//pkg:cfd", True)
+    assert request["object"] is None

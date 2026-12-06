@@ -628,7 +628,8 @@ Object commands
   followed (``connect``; see "Testing the instructions" in :doc:`/assy`), whether the route a machine would cut
   it with can be produced (``cam``; see :ref:`pc cam <cam>`), whether every scenario of the engineering
   analyses a part asks for comes back clean (``fea``, ``dynamic``, ``thermal`` and ``cfd``; see
-  :ref:`pc cae <cae>`), whether a
+  :ref:`pc cae <cae>`, and :ref:`-I/--impl-param <cae-params>` for tuning their implementations for one run),
+  whether a
   part or an assembly does what its simulations say it does (``qual: sim:``; ``sim``; see ``pc qual test --simulation`` below), and
   whether the object has the ports, interfaces and physical properties its ``requirements:`` say it has to
   (``requirements``; see :ref:`requirements`). Those last seven apply only to an object that declares the
@@ -915,6 +916,8 @@ Object commands
       pc cae dynamic :bracket
       pc cae thermal :heatsink
       pc cae cfd -i //pub/feature/cae/openfoam:cfd :duct
+      pc cae params fea                   # what the FEA implementation can be tuned with
+      pc cae fea -I mesh_size=0.02 :bracket   # a finer mesh, for this run only
 
   The part declares its boundary conditions in a section named after the analysis, as a map of named
   **scenarios** -- every question of that kind it is asked, each under a name of its own, the way ``qual: sim:``
@@ -963,7 +966,8 @@ Object commands
   beside the simulations that name it, and which ``pc qual test`` fails when the requirements declare no such
   feature); ``implementation:`` (see below); and ``params:``, the implementation's parameters for this scenario
   alone -- a finer ``mesh_size`` where the load is concentrated, say -- over what its configuration says, and
-  under what ``-p`` says for one run. A scenario cannot be named after any of those keys or after a condition,
+  under what ``-I``/``--impl-param`` says for one run (see below). ``-p`` is not that: it sets the *part's*
+  own parameters, as it does for every command. A scenario cannot be named after any of those keys or after a condition,
   which is what tells a map of scenarios from the one unnamed set of conditions a section used to be. That form
   -- ``fea: {fix: [...], load: {...}}`` -- is still read, as one scenario named ``default`` whose model keeps the
   name it always had, and PartCAD warns once that it is deprecated.
@@ -1063,6 +1067,36 @@ Object commands
   ships no solver: an implementation is a package like any other, declared in a ``cae:`` section exactly as an
   export or a render implementation is declared in its own (see :ref:`output-files`), and installed as a
   dependency.
+
+  .. _cae-params:
+
+  **The implementation's parameters** -- how fine the mesh is, the solver's settings, what counts as a finding
+  -- are the ones its package declares on its file type (see :ref:`cae-section`). ``pc cae params <analysis>``
+  lists them, for the implementation ``pc cae <analysis>`` would run: ``-i`` names another, and an object
+  (with ``-f <scenario>``) reads the scenario's own ``implementation:``. Each line is a parameter's name, its
+  type, its default, its bounds (``min``/``max``) or allowed values (``enum``) and its description, the last
+  three where the package declares them. ``--json`` prints the same as a JSON object. ``pc info -P <package>``
+  lists them as well, for every analysis a package implements::
+
+      pc cae params fea
+      pc cae params cfd -i //pub/feature/cae/calculix:cfd
+      pc cae params fea -f loaded :bracket    # the solver that scenario names
+      pc info -P //pub/feature/cae/calculix
+
+  The default listed is the implementation's own; a ``cae:`` section of the package being analysed may re-tune
+  it, and a scenario's ``params:`` again.
+
+  ``-I``/``--impl-param <name>=<value>`` sets one of them for one run, over all of those, and is repeated for
+  several. It is checked against the declaration before anything is run: a name the implementation does not
+  declare is an error that lists the ones it does, a value is read as the declared type (a short-form
+  parameter whose default is a whole number takes a fraction all the same), and a value outside its
+  ``min``/``max`` or not in its ``enum`` is refused. ``timeout``, the seconds a run may take, is PartCAD's
+  own and always accepted. ``<analysis>.<name>=<value>`` says which analysis a value is for; ``pc cae`` refuses
+  one for another analysis, and ``pc qual test``, which runs all four, gives each of its ``fea``, ``dynamic``,
+  ``thermal`` and ``cfd`` checks only the values for it and the unscoped ones::
+
+      pc cae fea -I mesh_size=0.02 -I safety_factor=2 :bracket
+      pc qual test -f fea -I fea.mesh_size=0.02 :bracket
 
   An analysis that produces no answer is reported the same way by ``pc cae`` and by ``pc qual test``: which
   implementation was asked, what it said, and which platform it did not work on. The remedies differ — install a

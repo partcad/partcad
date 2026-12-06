@@ -73,6 +73,7 @@ Feature: `pc cae` command
         fea:
           path: solve.py
           extension: txt
+          mesh_size: 0.05
       """
     And a file named "bracket.py" with content:
       """
@@ -104,6 +105,7 @@ Feature: `pc cae` command
               model.write("fix=%s\n" % json.dumps(request.get("fix"), sort_keys=True))
               model.write("load=%s\n" % json.dumps(request.get("load"), sort_keys=True))
               model.write("ports=%d\n" % len(boundary))
+              model.write("mesh_size=%s\n" % request.get("mesh_size"))
               for record in boundary:
                   model.write("port=%s/%s\n" % (record.get("interface"), record.get("instance") or ""))
           return {"success": True, "exception": None, "findings": []}
@@ -138,6 +140,12 @@ Feature: `pc cae` command
     When I run "pc --no-ansi cae fea -f doubled --json :bracket"
     Then the command should exit with a status code of "0"
     And STDOUT should contain "[]"
+    # The implementation's own parameter is handed over at its declared default,
+    # and '-I' sets it for one run -- read as the number it is declared as.
+    And a file named "bracket.fea.loaded.txt" should contain "mesh_size=0.05"
+    When I run "pc --no-ansi cae fea -f loaded -I mesh_size=0.02 :bracket"
+    Then the command should exit with a status code of "0"
+    And a file named "bracket.fea.loaded.txt" should contain "mesh_size=0.02"
     # The same part, asked the other question. It declares no `cfd:` section, so
     # there is nothing to analyse and saying so is the answer.
     When I run "pc --no-ansi cae cfd :bracket"
@@ -351,3 +359,47 @@ Feature: `pc cae` command
       """
     When I run "pc --no-ansi qual test -f fea"
     Then the command should exit with a status code of "0"
+
+  @success @pc-cae @pc-cae-params
+  Scenario: `pc cae params` lists what the implementation declares, and `-I` refuses a name it does not
+    Given a file named "partcad.yaml" with content:
+      """
+      parts:
+        bracket:
+          type: build123d
+          path: bracket.py
+          fea:
+            loaded:
+              implementation: ":fea"
+              fix:
+                - anchor
+      cae:
+        fea:
+          path: solve.py
+          extension: txt
+          mesh_size: 0.05
+          parameters:
+            order:
+              type: int
+              default: 2
+              min: 1
+              max: 2
+              desc: The element order
+      """
+    When I run "pc --no-ansi cae params fea -i :fea"
+    Then the command should exit with a status code of "0"
+    And STDERR should contain "//:fea: 3 parameter(s):"
+    And STDERR should contain "mesh_size"
+    And STDERR should contain "min 1; max 2"
+    And STDERR should contain "The element order"
+    # Through the scenario's own `implementation:`, as `pc cae fea` would run it.
+    When I run "pc --no-ansi cae params fea :bracket"
+    Then the command should exit with a status code of "0"
+    And STDERR should contain "The element order"
+    # Refused before the part is built or a solver asked: the run did not happen.
+    When I run "pc --no-ansi cae fea -I mesh_sise=0.02 :bracket"
+    Then the command should exit with a status code of "1"
+    And STDERR should contain "declares no parameter 'mesh_sise'"
+    When I run "pc --no-ansi cae fea -I order=3 :bracket"
+    Then the command should exit with a status code of "1"
+    And STDERR should contain "its 'max' is 2"

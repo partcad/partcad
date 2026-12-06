@@ -4328,14 +4328,23 @@ class Project(project_config.Configuration):
                     fp.close()
 
     async def _run_test_async(
-        self, ctx, tests: list, use_wrapper: bool = False, fast_only: bool = False, subtypes=None, prefix=None
+        self,
+        ctx,
+        tests: list,
+        use_wrapper: bool = False,
+        fast_only: bool = False,
+        subtypes=None,
+        prefix=None,
+        test_ctx=None,
     ) -> bool:
         """Qualify every object of this package: the built-in checks 'tests', and what each object declares.
 
         'subtypes' are the subtypes of qualification asked for (all of them for
         none), which is also which of the checks plugins supply that an object
         declares are asked of it ('partcad.qual.registry.for_shape'), and
-        'prefix' the start of the name of the ones asked for ('-f').
+        'prefix' the start of the name of the ones asked for ('-f'), and
+        'test_ctx' what every check of a shape is handed beside it (see
+        'Qualification.IMPL_PARAMS').
         """
         from .qual import registry as qual_registry
 
@@ -4375,7 +4384,7 @@ class Project(project_config.Configuration):
             # Each check is handed the built-in list as what "the suite" is,
             # and is asked of the object beside the checks it declares itself.
             tasks.extend(
-                asyncio.create_task(getattr(t, test_method)(tests, ctx, obj))
+                asyncio.create_task(getattr(t, test_method)(tests, ctx, obj, *([test_ctx] if test_ctx else [])))
                 for obj in get_objects(config_dict, getter)
                 for t in qual_registry.for_shape(tests, obj, subtypes, prefix)
             )
@@ -4391,10 +4400,10 @@ class Project(project_config.Configuration):
         return asyncio.run(self.test_async(ctx, tests, fast_only=fast_only, subtypes=subtypes, prefix=prefix))
 
     async def test_log_wrapper_async(
-        self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None
+        self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None, test_ctx=None
     ) -> bool:
         return await self._run_test_async(
-            ctx, tests, use_wrapper=True, fast_only=fast_only, subtypes=subtypes, prefix=prefix
+            ctx, tests, use_wrapper=True, fast_only=fast_only, subtypes=subtypes, prefix=prefix, test_ctx=test_ctx
         )
 
     def test_log_wrapper(self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:

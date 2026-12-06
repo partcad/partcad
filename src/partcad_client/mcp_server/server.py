@@ -30,7 +30,9 @@ from mcp_types import TextContent, ToolAnnotations
 from pydantic import Field
 
 from partcad_client import __version__, issues
-from partcad_utils import agent_skills, app_image, comments, framing, garage, git_identity, parameters
+from partcad_utils import agent_skills, app_image, comments, framing, garage, git_identity
+from partcad_utils import impl_params as impl_params_mod
+from partcad_utils import parameters
 
 from .bridge import Bridge, CallFailed, Outcome
 from .sandbox import OutsideScope, PathScope
@@ -167,6 +169,16 @@ Parameters = Annotated[
     Optional[dict[str, Any]],
     Field(description="Values for the object's declared parameters, by name ('-p name=value' on the command line)."),
 ]
+
+ImplParameters = Annotated[
+    Optional[dict[str, Any]],
+    Field(
+        description="Values for the parameters of the analysis implementation, for this run, by name "
+        "('-I name=value' on the command line); 'fea.mesh_size' scopes one to one analysis. cae_params lists "
+        "the names; an unknown one is an error."
+    ),
+]
+Analysis = Literal["fea", "dynamic", "thermal", "cfd"]
 
 # What a picture draws besides the geometry: the overlays and callouts of
 # `pc render`, under the parameter names `pc render` sends. Ports and interfaces
@@ -558,19 +570,87 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         filter: Annotated[
             Optional[str], Field(description="Only the tests whose names start with this ('requirements', 'cad').")
         ] = None,
+        impl_params: ImplParameters = None,
     ) -> CallToolResult:
         """Qualify objects: run the qualification tests they are held to and the ones they declare.
 
-        `pc qual test`. ok is false when any test failed, and the errors say which.
+        `pc qual test`. ok is false when any test failed, and the errors say which. `impl_params` is
+        `--impl-param`, for the fea, dynamic, thermal and cfd tests.
         """
         request = {"package": package, "object": object, "recursive": recursive, **_kind_flag(kind)}
         if params:
             request["params"] = _assignments(params)
+        if impl_params:
+            request[impl_params_mod.REQUEST_KEY] = _assignments(impl_params)
         if subtypes:
             request["subtypes"] = list(subtypes)
         if filter:
             request["filter"] = filter
         return await run(ctx, "qual.run", request)
+
+    @server.tool(title="Run an engineering analysis", annotations=_WRITES)
+    async def cae(
+        ctx: Context,
+        analysis: Annotated[Analysis, Field(description="Which analysis: the section of the part it reads.")],
+        object: Annotated[str, Field(description="The part to analyse.")],
+        package: PackageName = None,
+        scenario: Annotated[
+            Optional[str], Field(description="Only the scenario of this name; every one when left out ('-f').")
+        ] = None,
+        implementation: Annotated[
+            Optional[str],
+            Field(description="Who runs it, as '<package>:<file type>', over the scenario's own and the default."),
+        ] = None,
+        params: Parameters = None,
+        impl_params: ImplParameters = None,
+    ) -> CallToolResult:
+        """Run the scenarios of one analysis of a part, and return each one's model path and findings.
+
+        `pc cae <analysis> --json`. The model is written beside the package; ok is false when a scenario did not
+        run, and each entry's error says why.
+        """
+        request = {
+            "analysis": analysis,
+            "package": package,
+            "object": object,
+            "scenario": scenario,
+            "params": _assignments(params),
+            impl_params_mod.REQUEST_KEY: _assignments(impl_params),
+            "implementation": implementation,
+            "output_dir": None,
+            "json": True,
+        }
+        return await run(ctx, "cae.analyze", request)
+
+    @server.tool(title="List an analysis implementation's parameters", annotations=_READS)
+    async def cae_params(
+        ctx: Context,
+        analysis: Annotated[Analysis, Field(description="Which analysis.")],
+        object: Annotated[
+            Optional[str],
+            Field(description="A part whose scenario's own 'implementation:' to read; the default when left out."),
+        ] = None,
+        package: PackageName = None,
+        scenario: Annotated[
+            Optional[str], Field(description="With object, the scenario to read it from; the first when left out.")
+        ] = None,
+        implementation: Annotated[
+            Optional[str], Field(description="The implementation, as '<package>:<file type>', over everything else.")
+        ] = None,
+    ) -> CallToolResult:
+        """The parameters an analysis implementation declares: the names cae and qual_test take as impl_params.
+
+        `pc cae params --json`: each with its type, default, min/max/enum and description where declared.
+        """
+        request = {
+            "analysis": analysis,
+            "package": package,
+            "object": object,
+            "scenario": scenario,
+            "implementation": implementation,
+            "json": True,
+        }
+        return await run(ctx, "cae.parameters", request)
 
     @server.tool(title="Declare a qualification test", annotations=_WRITES)
     async def qual_add(

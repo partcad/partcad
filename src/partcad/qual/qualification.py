@@ -113,6 +113,12 @@ class Qualification(ABC):
     # not carry it.
     NAMED = "named"
 
+    # A key the caller sets on 'test_ctx' to carry '--impl-param': the
+    # parameters of the analysis implementations for this run, by name as
+    # written ('[<analysis>.]<name>' -> value). Read by the analysis checks
+    # ('partcad.qual.basic.cae'), which fold it into their cache key.
+    IMPL_PARAMS = "impl_params"
+
     # A key 'ManufacturabilityTest' sets on 'test_ctx' as it tests what another
     # object is made of - an assembly's parts and the sub-assemblies it orders
     # assembled, a part's stock - to hold that object to being made whatever
