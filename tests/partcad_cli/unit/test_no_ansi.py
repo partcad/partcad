@@ -117,6 +117,7 @@ def test_strip() -> None:
     assert ansi.strip("\x1b[91mERROR:\x1b[0m x \x1b[?7l\x1b]8;;http://a\x1b\\link\x1b]8;;\x1b\\") == "ERROR: x link"
     assert ansi.strip("\x1b(B\x1b[mtext") == "text"
     assert ansi.strip("\x1b7saved\x1b8\x1bMup") == "savedup"
+    assert ansi.strip("a\x1bP1;2qABC\x1b\\b\x1bXsos\x1b\\c\x1b^pm\x1b\\d\x1b_apc\x07e") == "abcde"
     assert ansi.strip("plain") == "plain"
 
 
