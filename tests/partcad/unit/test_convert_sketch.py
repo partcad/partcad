@@ -148,3 +148,18 @@ def test_sketch_dry_run(tmp_path: Path):
 
     convert_sketch_action(project, "cylinder", "dxf", output_dir=str(out), dry_run=True)
     assert not any(out.iterdir()), "Dry-run should not produce output files"
+
+
+@pytest.mark.parametrize("target_format", ["svg", "dxf"])
+def test_a_converted_sketch_keeps_its_size(target_format, tmp_path: Path):
+    """An SVG used to be written as a picture fitted into 512 millimetres, which is what reading it back measured."""
+    import asyncio
+
+    (tmp_path / "partcad.yaml").write_text("sketches:\n  ring:\n    type: basic\n    circle: 5\n")
+    convert_sketch_action(Context(str(tmp_path)).get_project("//"), "ring", target_format)
+
+    ctx = Context(str(tmp_path))
+    sketch = ctx.get_sketch(":ring")
+    assert sketch.config["type"] == target_format
+    size = asyncio.run(sketch.get_build123d(ctx)).bounding_box().size
+    assert size.X == pytest.approx(10, abs=0.01) and size.Y == pytest.approx(10, abs=0.01)

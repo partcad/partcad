@@ -192,13 +192,15 @@ def convert_sketch_action(
                 f"Converting sketch '{sketch_name}': '{source_type}' -> '{target_format}' ({final_output_path})"
             )
             with pc_logging.Process("Convert", sketch_name):
-                project.render(
-                    sketches=[sketch_name],
-                    interfaces=[],
-                    parts=[],
-                    assemblies=[],
-                    format=target_format,
-                    output_dir=str(final_output_path.parent),
+                # Drawn as a drawing rather than as a picture of one: at its own
+                # size -- an SVG is otherwise fitted into 512 millimetres, which
+                # is what its reader then takes it to measure -- and with the
+                # exact projection, which is the same on every machine.
+                options = {"reproducible": True}
+                if target_format == "svg":
+                    options["scale"] = 1.0
+                project.get_sketch(sketch_name).render(
+                    project.ctx, target_format, project=project, filepath=str(final_output_path), **options
                 )
             if not final_output_path.exists():
                 raise RuntimeError(f"Conversion failed: output file '{final_output_path}' was not created.")

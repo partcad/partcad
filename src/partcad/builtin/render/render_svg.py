@@ -15,6 +15,7 @@ still projected in one go and split by colour only afterwards, so that one part
 hides another whatever colour either is: see 'project_by_color'.
 """
 
+import math
 import os
 import re
 import sys
@@ -192,6 +193,29 @@ def precision(request):
     value = int(value)
     if value < 0:
         raise ValueError("'precision' must not be negative: %s" % value)
+    return value
+
+
+# How large a drawing is when the request does not say: fitted into 512
+# millimetres, whatever the size of what it shows, because a picture is made to
+# be looked at.
+FITTED_SIZE = 512.0
+
+
+def scale_of(request, max_dimension):
+    """How many millimetres of the drawing one millimetre of the shape is.
+
+    'scale' in the request, when it has one: a sketch converted into an SVG is
+    drawn at its own size ('scale: 1'), because a reader of the file -- PartCAD's
+    own included -- takes its width in millimetres to be what the drawing
+    measures. Fitted into 'FITTED_SIZE' otherwise.
+    """
+    value = request.get("scale")
+    if value is None:
+        return FITTED_SIZE / max_dimension
+    value = float(value)
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError("'scale' must be a positive number: %s" % request.get("scale"))
     return value
 
 
@@ -1152,9 +1176,8 @@ def process(path, request):
         max_dimension = max(*b3d.Compound(children=visible).bounding_box().size)
         if max_dimension == 0:
             max_dimension = 4
-        scale = 512.0 / max_dimension
         exporter = b3d.ExportSVG(
-            scale=scale,
+            scale=scale_of(request, max_dimension),
             precision=precision(request),
         )
         line_weight = request.get("line_weight", 1.0)

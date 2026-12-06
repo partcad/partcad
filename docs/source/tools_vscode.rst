@@ -97,15 +97,22 @@ Objects
   saying so and with every PartCAD command paused, until the application is closed; what was saved in it is
   brought back into the object's own file, converted back when it had been converted.
 
-A part's **Type** in the Inspector is a list of the types it can be converted into: STEP, BREP, IGES, STL, 3MF,
-OBJ, glTF and three.js JSON, besides its own. Choosing one asks first, listing what can go wrong for that pair
-of types -- a script stops being run and its parameters stop changing anything, a solid turned into a mesh
-loses its curved surfaces and its faces, a three.js file is one PartCAD cannot read back, and so on -- and on
-**Convert** does what ``pc convert part <name> -t <type>`` does (see :doc:`/cli`): the part is written out as
-a file of the new type, beside its current one, and its declaration in ``partcad.yaml`` is rewritten to name
-it. Nothing is deleted. The list is offered for a part with a file of its own in the workspace, and for an
-alias or an enrich in the workspace's own package; a part of a package the workspace imports, or one with no
-file to convert (``basic``, ``extrude``), shows its type as text, saying why when you point at it.
+A part's, a sketch's or an assembly's **Type** in the Inspector is a list of the types it can be converted into,
+besides its own: STEP, BREP, IGES, STL, 3MF, OBJ, glTF and three.js JSON for a part, SVG and DXF for a sketch,
+and ASSY for an assembly read from a URDF file. The Explorer's per-item **Convert to** menu lists the same types.
+Choosing one asks first, listing what can go wrong for that pair of types -- a script stops being run, a solid
+turned into a mesh loses its curved surfaces and its faces, a sketch written as SVG loses its origin, the links of
+a URDF become STL parts, and so on -- and on **Convert** does what ``pc convert part|sketch|assembly <name> -t
+<type>`` does (see :doc:`/cli`): the object is written out as a file of the new type, beside its current one, and
+its declaration in ``partcad.yaml`` is rewritten to name it, keeping the comments around it and whether it is
+manufacturable. Nothing is deleted.
+
+The list is offered for an object with a file of its own in the workspace, and for one without (an alias, an
+enrich, a sketch drawn from its declaration) in the workspace's own package. It is not offered -- the type is
+shown as text, saying why when you point at it -- for an object of a package the workspace imports, a part with
+no file to convert (``basic``, ``extrude``), a script or anything else whose parameters make it what it is while
+it declares any, since converting it would fix them at their default values, and an ASSY assembly, which is
+PartCAD's own way of stating one: ``pc convert`` still converts the last two.
 
 The Explorer also lists the ``software`` a package ships. Selecting one shows its path and its ``fileHash``
 in the Inspector and leaves the ``Digital Thread`` as it is: software is a file, not geometry, so there is

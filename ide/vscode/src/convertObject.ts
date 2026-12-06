@@ -3,11 +3,12 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// Changing a part's type from the Inspector: asked, converted, and the part
-// read again as it now is.
+// Changing a part's, a sketch's or an assembly's type -- from the Inspector's
+// Type list or the Explorer's "Convert to" menu: asked, converted, and the
+// object read again as it now is.
 //
-// What can go wrong for each pair of types is `partConversions.ts`'s; this is
-// the sequence around it. The conversion is the daemon's `convert.object`, which
+// What can go wrong for each pair of types is `conversions.ts`'s; this is the
+// sequence around it. The conversion is the daemon's `convert.object`, which
 // rewrites the package's `partcad.yaml` and reloads it, so the package's
 // contents are asked for again afterwards -- the Explorer's row and the
 // Inspector's view are both made from them, and both are out of date the moment
@@ -17,10 +18,11 @@
 import * as vscode from 'vscode';
 
 import { traceError } from './common/log/logging';
-import { conversionQuestion, partTypeLabel } from './partConversions';
+import { ConvertKind, conversionQuestion, convertTargets, typeLabel } from './conversions';
 
-/** A part as the Explorer hands it to the Inspector. */
-export interface PartToConvert {
+/** An object as the Explorer hands it to the Inspector, with its kind. */
+export interface ObjectToConvert {
+    kind: ConvertKind;
     name: string;
     pkg: string;
     itemPath?: string;
@@ -33,17 +35,17 @@ export interface PartToConvert {
 }
 
 /** What a conversion needs to know from the rest of the extension. */
-export interface ConvertPartContext {
+export interface ConvertObjectContext {
     /** The object open in another application right now, if one is (`PartcadExplorer.editing`). */
     editing(): string | undefined;
-    /** The part as the Explorer lists it once its package has been read again. */
-    find(pkg: string, name: string): PartToConvert | undefined;
+    /** The object as the Explorer lists it once its package has been read again. */
+    find(kind: ConvertKind, pkg: string, name: string): ObjectToConvert | undefined;
     /** How it talks to the user and to the backend: the editor's own unless a test says otherwise. */
-    ui?: ConvertPartUi;
+    ui?: ConvertObjectUi;
 }
 
 /** The editor, as far as a conversion uses it. */
-export interface ConvertPartUi {
+export interface ConvertObjectUi {
     /** Ask, modally, whether to go ahead; true for yes. */
     confirm(message: string, detail: string): Thenable<boolean>;
     warn(message: string): Thenable<unknown>;
@@ -57,7 +59,7 @@ export interface ConvertPartUi {
 /** The button that goes ahead: the dialog adds its own Cancel. */
 export const CONVERT = 'Convert';
 
-const EDITOR_UI: ConvertPartUi = {
+const EDITOR_UI: ConvertObjectUi = {
     confirm: async (message, detail) =>
         (await vscode.window.showWarningMessage(message, { modal: true, detail }, CONVERT)) === CONVERT,
     warn: (message) => vscode.window.showWarningMessage(message),
@@ -68,38 +70,42 @@ const EDITOR_UI: ConvertPartUi = {
 };
 
 /**
- * Convert ``part`` into the type ``to``, once the user has said yes to what can go wrong.
+ * Convert ``object`` into the type ``to``, once the user has said yes to what can go wrong.
  *
- * Returns the part as it is afterwards, to be inspected again, or undefined
+ * Returns the object as it is afterwards, to be inspected again, or undefined
  * when nothing was converted -- declined, refused, or failed -- and the
  * Inspector should go back to showing the type it had.
+ *
+ * A type its kind does not convert into from the one it has is no conversion
+ * at all, whoever asks: the menu and the list only offer the ones that are, and
+ * this is what holds an ASSY assembly to never being converted from here.
  */
-export async function convertPart(
-    part: PartToConvert,
+export async function convertObject(
+    object: ObjectToConvert,
     to: string,
-    context: ConvertPartContext,
-): Promise<PartToConvert | undefined> {
+    context: ConvertObjectContext,
+): Promise<ObjectToConvert | undefined> {
     const ui = context.ui ?? EDITOR_UI;
-    const from = part.config?.type;
-    if (!from || from === to) {
+    const from = object.config?.type;
+    if (!from || !convertTargets(object.kind, from).includes(to)) {
         return undefined;
     }
-    // The part may be the very object open there, and what is saved in that
+    // The object may be the very one open there, and what is saved in that
     // application is written back over its source when it closes.
     const editing = context.editing();
     if (editing !== undefined) {
         await ui.warn(
-            `'${editing}' is still open in another application. Close it there before converting '${part.name}'.`,
+            `'${editing}' is still open in another application. Close it there before converting '${object.name}'.`,
         );
         return undefined;
     }
 
     const { message, detail } = conversionQuestion({
-        name: part.name,
+        kind: object.kind,
+        name: object.name,
         from,
         to,
-        file: part.config?.item_path ?? part.itemPath,
-        parameters: Object.keys(part.config?.parameters ?? {}),
+        file: object.config?.item_path ?? object.itemPath,
     });
     if (!(await ui.confirm(message, detail))) {
         return undefined;
@@ -107,22 +113,22 @@ export async function convertPart(
 
     let failure: string | undefined;
     try {
-        await ui.progress(`Converting ${part.name} to ${partTypeLabel(to)}`, () =>
-            ui.run('partcad.convertObject', { kind: 'part', pkg: part.pkg, name: part.name, target: to }),
+        await ui.progress(`Converting ${object.name} to ${typeLabel(to)}`, () =>
+            ui.run('partcad.convertObject', { kind: object.kind, pkg: object.pkg, name: object.name, target: to }),
         );
     } catch (e) {
         failure = e instanceof Error ? e.message : `${e}`;
-        traceError(`PartCAD: converting ${part.pkg}:${part.name} to ${to} failed: ${failure}`);
+        traceError(`PartCAD: converting ${object.pkg}:${object.name} to ${to} failed: ${failure}`);
     }
     // Read again whether or not it worked: a conversion that fails part-way may
-    // already have rewritten the declaration.
-    await ui.run('partcad.loadPackageContents', part.pkg);
+    // already have written files, and the package is the daemon's to say.
+    await ui.run('partcad.loadPackageContents', object.pkg);
     if (failure !== undefined) {
         // In the message itself: a notification shows no 'detail'.
-        await ui.error(`Could not convert '${part.name}' to ${partTypeLabel(to)}: ${failure}`);
+        await ui.error(`Could not convert '${object.name}' to ${typeLabel(to)}: ${failure}`);
         return undefined;
     }
-    // Not found only if the package lost the part in the meantime; the type is
-    // then the one thing known to have changed.
-    return context.find(part.pkg, part.name) ?? { ...part, config: { ...part.config, type: to } };
+    // Not found only if the package lost the object in the meantime; the type
+    // is then the one thing known to have changed.
+    return context.find(object.kind, object.pkg, object.name) ?? { ...object, config: { ...object.config, type: to } };
 }

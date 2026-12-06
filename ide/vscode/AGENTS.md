@@ -1061,42 +1061,66 @@ npm run pretest && PARTCAD_TEST_WITH_CSPELL=streetsidesoftware.code-spell-checke
 `npm test` runs that test too rather than skipping it. Take it out again with the downloaded editor's
 `bin/code --extensions-dir .vscode-test/extensions --uninstall-extension streetsidesoftware.code-spell-checker`.
 
-## Changing a part's type in the Inspector
+## Changing an object's type: the Inspector's Type list and "Convert to"
 
-A part's **Type** row in the Inspector is a `<select>` of its own type and every type `convert.object` converts a part
-into -- the CLI's `SUPPORTED_CONVERT_FORMATS` (`pc convert part -t`), copied into `PART_CONVERT_TARGETS` in
-`src/partConversions.ts` with the extension each one is written in. `tests/partcad_client/test_vscode_part_conversions.py`
-reads that file and fails when the copy disagrees with the CLI, with `object_types.PART_TYPE_EXTENSION`, or when its
-`MESH_TYPES` are not `PART_TYPE_IS_MESH`'s. A new conversion target is a line there and nothing else here.
+A part's, a sketch's or an assembly's **Type** row in the Inspector is a `<select>` of its own type and every type
+`convert.object` converts that kind of object into, and the Explorer's per-item **"Convert to"** menu lists the
+same types. Both end in one sequence. The targets are the CLI's lists (`pc convert part|sketch|assembly -t`),
+copied into `PART_CONVERT_TARGETS`, `SKETCH_CONVERT_TARGETS` and `ASSEMBLY_CONVERT_TARGETS` in
+`src/conversions.ts` with the extension each one is written in. `tests/partcad_client/test_vscode_conversions.py`
+reads that file and fails when a copy disagrees with the CLI, with `object_types.PART_TYPE_EXTENSION`,
+`SKETCH_TYPE_EXTENSION` or `ASSY_EXTENSION`, or when its `MESH_TYPES` are not `PART_TYPE_IS_MESH`'s. A new
+conversion target is a line there, and an entry in `package.json` (below), and nothing else here.
+
+Two conversions the daemon makes are **not offered, by choice**, and `pc convert` still makes both. An ASSY
+assembly is converted into nothing: it is PartCAD's own way of stating an assembly, and every other form holds
+less of it -- so of an assembly's conversions only URDF into ASSY is offered (`ASSEMBLY_SOURCE_TYPES`), and
+`convertObject` refuses any other whoever asks. And an object whose parameters make it what it is -- a script, a
+type a package implements, a `basic` sketch -- is not offered while it declares any (`PARAMETRIC_TYPES`), since
+the conversion would make one fixed shape of their default values. An alias or an enrich declares no parameters
+of its own (it is one instance of what it points at), so it is offered, and warned that it stops following it.
 
 Picking another type asks before anything is done, in a modal dialog whose detail is the **potential issues of that
-pair of types**: `CONVERSION_ISSUES`, a hardcoded table in the same file. A row names the source types and the
-destination types it is about -- a list, `'any'`, `{ except: [...] }`, or a predicate (`isPackageDefined`) -- with an
-optional `when` (the parameters one only applies to a part that declares any), and every row a pair matches is
-shown, worst first. They are written per *kind* of type (`SCRIPT_TYPES`, `MESH_TYPES`, `REFERENCE_TYPES`, ...)
-rather than per pair, because a matrix of forty source types by eight targets is one nobody keeps up to date. Keep
-every row something a conversion was seen to do or a property of the format; the ones about three.js (a converted
-part fails to load: there is no `threejs` part factory), OBJ (read back as loose faces, not a solid), an alias (a
-copy of its source is left beside the result), the rewritten declaration (comments inside it lost,
-`manufacturable: true` written out) and the parameters (still declared, no longer used) were each run with
-`pc convert part` on a scratch package when the table was written. `partConversions.test.ts` checks that every row
-is reachable and that every placeholder is filled in for every pair.
+pair of types**: `PART_CONVERSION_ISSUES`, `SKETCH_CONVERSION_ISSUES` and `ASSEMBLY_CONVERSION_ISSUES`, hardcoded
+tables in the same file. A row names the source types and the destination types it is about -- a list, `'any'`,
+`{ except: [...] }`, or a predicate (`isPackageDefined`) -- with an optional `when` (the file-left-behind one only
+applies to an object that has one), and every row a pair matches is shown, worst first. They are written per *kind*
+of type (`SCRIPT_TYPES`, `MESH_TYPES`, `REFERENCE_TYPES`, ...) rather than per pair, because a matrix of forty
+source types by eight targets is one nobody keeps up to date. Keep every row something a conversion was seen to do
+or a property of the format: each was run with `pc convert` on a scratch package when the table was written. The
+ones that used to be there and are not any more are worth knowing about, because each went with a fix rather than
+a rewording: an OBJ part is read as a solid (as an STL is), a three.js part loads, the declaration keeps its
+comments (`partcad.yaml_edit`), and no `manufacturable:` the declaration did not state is written into it
+(`Project._as_declared`), so an object the package does not call manufacturable stays that way.
+`conversions.test.ts` checks that every row is reachable and that every placeholder is filled in for every pair.
 
-Which parts get the list is `whyNotConvertible`, and the reason is the row's tooltip for the ones that do not:
-a part with no file (`basic`, `extrude`, ...) is refused by the conversion ("Source file ... does not exist"); a part
-whose file is outside the workspace belongs to a package the workspace imports, which the daemon would rewrite in
-place (it refuses only a revision); and an alias or an enrich, which has no file but is converted from what it
-points at, is offered only in `//`, the one package known to be the workspace's without a file to go by.
+Which objects get the list is `whyNotConvertible`, and the reason is the row's tooltip for the ones that do not:
+a part with no file (`basic`, `extrude`, ...) is refused by the conversion ("Source file ... does not exist"),
+while a sketch without one is drawn by PartCAD and converted from that drawing; an object whose file is outside
+the workspace belongs to a package the workspace imports, which the daemon would rewrite in place (it refuses only
+a revision); and one with no file at all -- an alias, an enrich, a `basic` sketch -- is offered only in `//`, the
+one package known to be the workspace's without a file to go by.
 
-The sequence is `src/convertPart.ts`, behind the internal command `partcad.convertPart`: refused while something is
-open in another application (`PartcadExplorer.editing`), asked, then `partcad.convertObject` under a progress
-notification, then `partcad.loadPackageContents` for the package -- **whether or not the conversion worked**, since
-one that fails part-way may already have rewritten the declaration -- and the part handed back as the Explorer now
-lists it (`PartcadExplorer.findPart`, built by `expandItems` like the row). The Inspector forgets what it is showing
-and inspects that, so the view is drawn again with the new type and the Digital Thread renders the converted
-file; when nothing was converted it posts `typeUnchanged`, naming the part, and the webview puts the list back only
-if that part is still the one shown. `convert.object` reloads the package it wrote itself, as `filter.object` and
-`copy.object` do, so the reload does not depend on a stat noticing a write inside one tick.
+The menu is one submenu, `partcad.submenu.convert`, with an entry per type something can become
+(`OFFERED_TARGETS`, one `partcad.convertTo.<type>` command each, hidden from the Command Palette, where there is no
+row to convert). A menu is declared once for every row, so what a row can become travels on the row:
+`PartcadItem` appends `;convertTo:<type>` for each of them to its context value (`convertToTokens`), the submenu
+is attached where `viewItem =~ /;convertTo:/`, and each entry shows where its own type is named. Every other clause
+compares the value **before** those tokens -- `viewItem =~ /^part(;|$)/`, never `viewItem == part`, which would
+stop matching a part the moment it could become something. `src/test/suite/convertMenu.test.ts` holds every clause
+in `package.json` to that, and the entries to the commands and the labels.
+
+The sequence is `src/convertObject.ts`: refused while something is open in another application
+(`PartcadExplorer.editing`), asked, then `partcad.convertObject` under a progress notification, then
+`partcad.loadPackageContents` for the package -- **whether or not the conversion worked**, since one that fails
+part-way may already have rewritten the declaration -- and the object handed back as the Explorer now lists it
+(`PartcadExplorer.findObject`, built by `expandItems` like the row). The Inspector forgets what it is showing and
+inspects that, so the view is drawn again with the new type and the Digital Thread renders the converted file; when
+nothing was converted it posts `typeUnchanged`, naming the object, and the webview puts the list back only if that
+object is still the one shown. The menu reaches the same sequence through `PartcadInspector.changeType`, which
+draws the Inspector again only when the converted object is the one it shows -- the user may have moved on while it
+was converted. `convert.object` reloads the package it wrote itself, as `filter.object` and `copy.object` do, so the
+reload does not depend on a stat noticing a write inside one tick.
 
 ## Opening a file in a third-party application
 
@@ -1108,11 +1132,11 @@ applications, each offered for the objects it can actually open:
 | --- | --- | --- |
 | FreeCAD | `partcad.openInFreeCAD` | parts and assemblies |
 | Blender | `partcad.openInBlender` | parts and assemblies |
-| Gazebo | `partcad.openInGazebo` | scenes of type `world` (`viewItem == sceneWorld`) |
-| MuJoCo | `partcad.openInMuJoCo` | scenes of type `mjcf` (`viewItem == sceneMjcf`) |
-| KiCad | `partcad.openInKiCad` | parts of type `kicad` (`viewItem == partKicad`) |
+| Gazebo | `partcad.openInGazebo` | scenes of type `world` (`sceneWorld`) |
+| MuJoCo | `partcad.openInMuJoCo` | scenes of type `mjcf` (`sceneMjcf`) |
+| KiCad | `partcad.openInKiCad` | parts of type `kicad` (`partKicad`) |
 | SolidCraft | `partcad.openInSolidCraft` | parts and assemblies |
-| CADCraft | `partcad.openInCADCraft` | every sketch with a file -- DXF as it is, SVG and CadQuery/build123d scripts drawn as DXF -- and parts and assemblies of a DWG or DXF type (`viewItem == sketchDrawing`, `sketchWithCode`, `sketchScript`, `partDrawing`, `assemblyDrawing`) |
+| CADCraft | `partcad.openInCADCraft` | every sketch with a file -- DXF as it is, SVG and CadQuery/build123d scripts drawn as DXF -- and parts and assemblies of a DWG or DXF type (`sketchDrawing`, `sketchWithCode`, `sketchScript`, `partDrawing`, `assemblyDrawing`) |
 
 SolidCraft and CADCraft, like Gazebo and MuJoCo, are not PartCAD's own: each one's `open:` entry is declared by
 the plugin package for it ([`partcad-solidcraft`](https://github.com/partcad/partcad-solidcraft),
@@ -1130,12 +1154,12 @@ for every sketch, because a `cadquery` type is a part or a sketch depending on w
 an SVG sketch's DXF goes back into the SVG; an edit to a script's is kept beside it. A script sketch has a file
 this tree does not open for editing, so it gets a value of its own (`sketchScript`) rather than `sketchWithCode`.
 A solid would have to be drawn first, and an edit to that drawing would have nowhere to go back to, so solid parts
-are not offered; and the applications that open solids are kept off every sketch (`viewItem != sketchDrawing`,
-`sketchWithCode`, `sketchScript`).
+are not offered; and the applications that open solids are kept off every sketch (none of `sketchDrawing`,
+`sketchWithCode` and `sketchScript`).
 
-The narrow ones are why `PartcadItem` gives those objects a context value of their own: `viewItem` is one
-string compared exactly, so "a scene Gazebo can open" and "a part KiCad can open" have to *be* separate
-values. Each is then added back to every other clause that names their kind, because a world scene is a scene
+The narrow ones are why `PartcadItem` gives those objects a context value of their own: a clause compares the
+value a row starts with as a whole (`viewItem =~ /^partKicad(;|$)/`, see the tokens the "Convert to" menu reads
+after it), so "a scene Gazebo can open" and "a part KiCad can open" have to *be* separate values. Each is then added back to every other clause that names their kind, because a world scene is a scene
 everywhere else and a KiCad part is a part. `src/test/suite/openIn.test.ts` holds every clause to that, which is
 how an MJCF scene was found to have no "Open in" menu at all, and so no way to reach MuJoCo.
 

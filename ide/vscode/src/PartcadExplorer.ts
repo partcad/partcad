@@ -354,28 +354,28 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
     }
 
     /**
-     * The part 'name' of the package 'pkg' as the tree lists it, in the shape
-     * its row hands 'partcad.inspectPart'; undefined if the tree does not have
+     * The object 'name' of the kind 'kind' ('part', 'sketch', 'assembly', ...)
+     * of the package 'pkg' as the tree lists it, in the shape its row hands
+     * 'partcad.inspectPart' and the others; undefined if the tree does not have
      * it.
      *
      * Built by 'expandItems', as the row is, so that the file the Inspector is
      * told about is decided in one place: the Inspector asks for it after a
-     * conversion, when the part's type and file have just changed.
+     * conversion, when the object's type and file have just changed.
      */
-    findPart(
+    findObject<Kind extends string>(
+        kind: Kind,
         pkg: string,
         name: string,
-    ): { name: string; pkg: string; config: PartConfig; itemPath?: string } | undefined {
+    ): { kind: Kind; name: string; pkg: string; config: PartConfig; itemPath?: string } | undefined {
         const items = this.packages[pkg];
         if (items === undefined) {
             return undefined;
         }
-        const row = this.expandItems(items.dir, items).find(
-            (item) => item.itemType === ITEM_TYPE_PART && item.name === name,
-        );
+        const row = this.expandItems(items.dir, items).find((item) => item.itemType === kind && item.name === name);
         return row === undefined
             ? undefined
-            : { name: row.name, pkg: row.pkg, config: row.config, itemPath: row.itemPath };
+            : { kind, name: row.name, pkg: row.pkg, config: row.config, itemPath: row.itemPath };
     }
 
     /**

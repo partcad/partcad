@@ -80,6 +80,12 @@ render:
     # picks them from the kind of shape it was handed (a sketch is looked at
     # head-on, a part from a corner). Set either to override that.
     #
+    # Nor has 'scale': unset, the drawing is fitted into 512 millimetres across
+    # the shape's largest dimension, which is a picture's size and not the
+    # shape's. A number draws so many millimetres per millimetre of the shape
+    # instead; 1 is what a sketch converted into SVG is drawn at, so that it
+    # reads back as large as it was ('partcad.actions.sketch.convert').
+    #
     # How big the overlays `pc render --with-ports`/`--with-interfaces` draw
     # are, as a fraction of the projection's largest dimension: the length of a
     # port's +Z arrow, and the cap height of the names written beside it. A
