@@ -1083,3 +1083,223 @@ def test_a_kind_of_joint_that_is_none_is_named_with_every_kind_there_is():
     assert diagnostic.severity == SEVERITY_ERROR
     assert diagnostic.message.startswith("'hinge' is not one of ['fixed', 'revolute', 'prismatic'")
     assert "'continuous'" in diagnostic.message
+
+
+# ---- routes (issue #975, task 4.1) ------------------------------------------
+#
+# What 'pc lint' says about a 'route:' section. The schema's own cases are in
+# 'tests/partcad/unit/test_assy_route_schema.py'; these pin the wording and
+# where each finding is put, since each refusal says what to write instead.
+
+ROUTED = "links:\n  - part: pump\n  - part: tank\n  - part: tube\n"
+BOTH_ENDS = "      ends: [{connectPorts: {name: pump}}, {connectPorts: {name: tank}}]\n"
+
+
+def route_findings(route):
+    return check(ROUTED + "    route:\n" + route)
+
+
+@pytest.mark.parametrize(
+    "route",
+    [
+        # Plain, with a lead and a route-level waypoint.
+        (
+            "      ends:\n"
+            "        - connectPorts: {name: pump, to: outlet}\n"
+            "          lead: 10\n"
+            "        - connectPorts: {name: tank, to: inlet}\n"
+            "      via: [[75, 20, 90]]\n"
+            "      comment: behind the bracket\n"
+        ),
+        # 'how' on an end and on a 'through' entry; no 'with' anywhere.
+        (
+            "      ends:\n"
+            "        - connectPorts: {name: pump, to: outlet, how: {snapIn: true}}\n"
+            "        - connect: {name: tank, to: barb}\n"
+            "          via: [[160, 0, 60]]\n"
+            "      through:\n"
+            "        - connectPorts: {name: panel, to: grommet, how: {pushForceMax: 2}}\n"
+            "          via: [[30, 0, -40]]\n"
+        ),
+        # A free end, first or second.
+        (
+            "      ends:\n"
+            "        - location: [[300, 0, 40], [0, 0, 1], 0]\n"
+            "        - connectPorts: {name: tank, to: inlet}\n"
+        ),
+        (
+            "      ends:\n"
+            "        - connectPorts: {name: pump, to: drain}\n"
+            "          lead: 20\n"
+            "        - location: [[300, 0, 40], [0, 0, 1], 0]\n"
+            "      via: [[200, 0, 120]]\n"
+        ),
+    ],
+    ids=["plain", "through-how", "free-first", "free-second"],
+)
+def test_a_valid_route_reports_nothing(route):
+    assert route_findings(route) == []
+
+
+def test_a_route_is_one_more_way_of_placing_a_link():
+    diagnostic = only(ROUTED + "    connectPorts: {name: pump}\n    route:\n" + BOTH_ENDS)
+    assert diagnostic.message == "'connectPorts', 'route' are mutually exclusive; use only one of them"
+
+
+def test_a_third_end_is_pointed_at_through():
+    diagnostic = only_of(
+        route_findings(
+            "      ends:\n"
+            "        - connectPorts: {name: pump}\n"
+            "        - connectPorts: {name: panel, to: grommet}\n"
+            "        - connectPorts: {name: tank}\n"
+        )
+    )
+    assert "exactly two ends" in diagnostic.message and "'through'" in diagnostic.message
+    assert diagnostic.line == 8  # the third end
+
+
+def test_one_end_is_too_few():
+    diagnostic = only_of(route_findings("      ends:\n        - connectPorts: {name: pump}\n"))
+    assert diagnostic.severity == SEVERITY_ERROR and "too short" in diagnostic.message
+
+
+@pytest.mark.parametrize(
+    "section, key",
+    [
+        ("connect: {name: pump, joint: j}", "joint"),
+        ("connect: {name: pump, motion: fixed}", "motion"),
+        ("connectPorts: {name: pump, exploded: 5}", "exploded"),
+    ],
+)
+def test_a_route_end_makes_no_joint(section, key):
+    diagnostic = only_of(route_findings(f"      ends:\n        - {section}\n        - connectPorts: {{name: tank}}\n"))
+    assert diagnostic.message.startswith(f"'{key}' does not apply to a route")
+    assert diagnostic.line == 6
+
+
+def test_a_through_entry_makes_no_joint():
+    diagnostic = only_of(
+        route_findings(BOTH_ENDS + "      through:\n        - connect: {name: panel, motion: fixed}\n")
+    )
+    assert diagnostic.message.startswith("'motion' does not apply to a route")
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "connectPorts: {with: x, name: panel, to: grommet}",
+        "connect: {withPort: x, name: panel}",
+    ],
+)
+def test_a_through_entry_gives_no_with(entry):
+    diagnostic = only_of(route_findings(BOTH_ENDS + f"      through:\n        - {entry}\n"))
+    assert diagnostic.message.startswith("A 'through' entry gives no 'with'")
+
+
+def test_an_end_names_one_connection():
+    diagnostic = only_of(
+        route_findings(
+            "      ends:\n"
+            "        - connectPorts: {name: pump}\n"
+            "          connect: {name: pump}\n"
+            "        - connectPorts: {name: tank}\n"
+        )
+    )
+    assert "mutually exclusive" in diagnostic.message
+
+
+def test_the_first_end_gives_no_via():
+    diagnostic = only_of(
+        route_findings(
+            "      ends:\n"
+            "        - connectPorts: {name: pump}\n"
+            "          via: [[0, 0, 10]]\n"
+            "        - connectPorts: {name: tank}\n"
+        )
+    )
+    assert diagnostic.message.startswith("The first end gives no 'via'")
+    assert (diagnostic.line, diagnostic.column) == (7, 10)  # the key
+
+
+def test_a_route_with_through_gives_via_on_its_entries():
+    diagnostic = only_of(
+        route_findings(
+            BOTH_ENDS + "      through: [{connectPorts: {name: panel, to: grommet}}]\n      via: [[0, 0, 10]]\n"
+        )
+    )
+    assert diagnostic.message.startswith("With 'through', give 'via' on the entries")
+    assert diagnostic.line == 7
+
+
+def test_via_on_the_route_and_on_the_second_end():
+    diagnostic = only_of(
+        route_findings(
+            "      ends:\n"
+            "        - connectPorts: {name: pump}\n"
+            "        - connectPorts: {name: tank}\n"
+            "          via: [[0, 0, 10]]\n"
+            "      via: [[0, 0, 20]]\n"
+        )
+    )
+    assert "not both" in diagnostic.message
+    assert diagnostic.line == 8  # the second end's 'via'
+
+
+def test_a_through_entry_cannot_be_free():
+    diagnostics = route_findings(BOTH_ENDS + "      through:\n        - location: [[0, 0, 0], [0, 0, 1], 0]\n")
+    assert any(d.message.startswith("A 'through' entry cannot be free") for d in diagnostics)
+
+
+def test_every_end_free_is_a_sweep():
+    diagnostic = only_of(
+        route_findings(
+            "      ends:\n"
+            "        - location: [[0, 0, 0], [0, 0, 1], 0]\n"
+            "        - location: [[300, 0, 0], [0, 0, 1], 0]\n"
+        )
+    )
+    assert diagnostic.message.startswith("At least one end of a route has to be a connection")
+
+
+@pytest.mark.parametrize("section", ["connectPorts: {name: pump}", "connect: {name: pump}"])
+def test_a_free_end_is_not_also_connected(section):
+    diagnostic = only_of(
+        route_findings(
+            "      ends:\n"
+            "        - location: [[0, 0, 0], [0, 0, 1], 0]\n"
+            f"          {section}\n"
+            "        - connectPorts: {name: tank}\n"
+        )
+    )
+    assert "mutually exclusive" in diagnostic.message and "'location'" in diagnostic.message
+
+
+def test_with_on_a_free_end():
+    diagnostic = only_of(
+        route_findings(
+            "      ends:\n"
+            "        - location: [[0, 0, 0], [0, 0, 1], 0]\n"
+            "          with: start\n"
+            "        - connectPorts: {name: tank}\n"
+        )
+    )
+    assert diagnostic.message.startswith("'with' goes inside the end's 'connectPorts' or 'connect'")
+
+
+def test_a_routed_link_is_connected_in_a_manufacturable_assembly():
+    text = (
+        "links:\n  - part: pump\n  - part: tank\n    connectPorts: {name: pump}\n  - part: tube\n    route:\n"
+        + BOTH_ENDS
+    )
+    assert made(text) == []
+
+
+def test_a_scene_route_gives_no_how():
+    text = (
+        ROUTED + "    route:\n      ends:\n"
+        "        - connectPorts: {name: pump, how: {snapIn: true}}\n"
+        "        - connectPorts: {name: tank}\n"
+    )
+    (diagnostic,) = validate_source(text, schema_for_file("bench.assy", FLAVOR_SCENE))
+    assert diagnostic.message.startswith("'how' is not allowed in a scene")

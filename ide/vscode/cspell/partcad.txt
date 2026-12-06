@@ -25,6 +25,7 @@ axis
 background
 ball
 basic
+bend
 binaries
 binary
 bool
@@ -116,6 +117,7 @@ endfor
 endif
 endmacro
 endraw
+ends
 endset
 endwith
 engrave
@@ -355,6 +357,8 @@ revision
 revolute
 root
 roughness
+route
+routed
 safe
 sat
 scad
@@ -417,6 +421,7 @@ thermal
 thickness
 thread
 threejs
+through
 timeout
 to
 tojson

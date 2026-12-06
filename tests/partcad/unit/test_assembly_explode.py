@@ -374,3 +374,36 @@ def test_the_book_of_an_assembly_that_is_not_cached_is_drawn_every_time(ctx, mon
 
     for step in section.steps:
         assert _run(assembly_guide.exploded_assembly(section, step).get_artifact_key_async()) is None
+
+
+# --------------------------------------------------------------------------- #
+# Routed items (issue #975, D15)                                              #
+# --------------------------------------------------------------------------- #
+
+
+class _Unbuilt(_Item):
+    """A routed item whose sweep must not be built to explode it."""
+
+    async def get_bounding_box_async(self, _ctx):
+        raise AssertionError("a routed item was measured")
+
+    async def get_max_dimension_async(self, _ctx):
+        raise AssertionError("a routed item was measured")
+
+
+def test_a_routed_item_stays_where_it_was_built_and_its_ends_still_back_out():
+    frame = _child("frame")
+    socket = _child("socket", target="frame", direction=[0, 0, 1], exploded=5)
+    tank = _child("tank", target="frame", direction=[1, 0, 0], exploded=7)
+    cable = types.SimpleNamespace(
+        name="cable",
+        item=_Unbuilt(),
+        location=Location(),
+        connection=None,
+        route={"ends": [{"name": "socket", "to": "out"}, {"name": "tank", "to": "in"}], "through": []},
+    )
+    assembly = types.SimpleNamespace(children=[frame, socket, tank, cable], name="rig")
+
+    offsets = _run(assembly_explode.offsets_async(None, assembly))
+
+    assert offsets == [(0.0, 0.0, 0.0), (0.0, 0.0, 5.0), (7.0, 0.0, 0.0), (0.0, 0.0, 0.0)]

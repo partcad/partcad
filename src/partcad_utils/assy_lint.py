@@ -1177,7 +1177,8 @@ def _check_connect(node, path, names, index, everywhere, report, templated) -> N
 # underlining work in progress. Saying 'manufacturable: true' -- which is what
 # 'pc init' asks about -- is what turns these on.
 
-_MANUFACTURED_CONNECTIONS = ("connect", "connectPorts")
+# A 'route:' is held by its ends, at least one of which is a connection.
+_MANUFACTURED_CONNECTIONS = ("connect", "connectPorts", "route")
 _NOT_MADE_OF_ITS_OWN = ("alias", "enrich")
 
 

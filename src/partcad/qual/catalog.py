@@ -390,6 +390,37 @@ joint. The list of what is reported is in "Testing the instructions" of the
 assembly documentation.
 """,
     ),
+    "route": Entry(
+        "Routes the cable can follow",
+        "assemblies and scenes",
+        """
+Whether each route an assembly places - a cable, hose or tube shaped by where its
+ends are (`route:`) - is one the real cable can follow: no longer than the
+`length` its part declares, and bending no tighter than its `minBendRadius`.
+Both are read off the route the assembly worked out, not the shape: the length
+runs from the first end face to the last, leads included and port offsets not.
+A route that could not be built at all was left out of the assembly, and fails
+this check too.
+
+### When it does not apply
+
+Anything but an assembly or a scene. An assembly with no routes, or whose routed
+parts declare neither limit, passes.
+
+### When it fails
+
+- `<link>: the route is ... mm long, longer than the ... mm ... declares as its
+  'length'`: the cable is too short. Move the parts closer, or route it a
+  shorter way with `via` points.
+- `<link>: the route bends at a radius of ... mm, tighter than the ... mm ...
+  declares as its 'minBendRadius'`: give the bend more room by moving or adding
+  a `via` point.
+- `<link>: ...; the route is left out`: the route could not be built; the
+  sentence says why and what to change.
+
+The route is never reshaped to meet a limit.
+""",
+    ),
     "connectivity": Entry(
         "Everything is held in place",
         "assemblies and scenes",

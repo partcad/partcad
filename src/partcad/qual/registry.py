@@ -42,6 +42,7 @@ from .basic.manufacturability_sheet_metal import ManufacturabilitySheetMetalTest
 from .basic.manufacturability_subtractive import ManufacturabilitySubtractiveTest
 from .basic.materialize import MaterializeTest
 from .basic.requirements import RequirementsTest
+from .basic.route import RouteTest
 from .basic.shell import ShellTest
 from .basic.solidity import SolidityTest
 from .basic.thermal import ThermalTest
@@ -82,6 +83,9 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
                 MaterializeTest(),
                 ConnectTest(),
                 ConnectivityTest(),
+                # What each route of an assembly breaks of its cable's own
+                # limits, read off the record its placement kept (issue #975).
+                RouteTest(),
                 # What the object was required to be: its ports, its interfaces
                 # and its physical properties, against what 'requirements:'
                 # says. A read of the declarations, plus what the solid

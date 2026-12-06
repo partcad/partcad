@@ -810,6 +810,38 @@ def carry_dependencies(output, answer):
             answer["dependencies"] = [str(entry) for entry in dependencies if isinstance(entry, str)]
 
 
+def solid_defect(shape, made: str, solid: str, invalid: str):
+    """What makes 'shape' something other than exactly one valid solid of
+    positive volume, or None: the check a routed shape is held to after it is
+    built (issue #975, D9). 'made' and 'solid' say what made it and what it is
+    called ("the sweep made", "the swept solid"), 'invalid' why it fails
+    'BRepCheck_Analyzer'."""
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    from OCP.TopAbs import TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+
+    solids = 0
+    explorer = TopExp_Explorer(shape, TopAbs_SOLID)
+    while explorer.More():
+        solids += 1
+        explorer.Next()
+    if solids != 1:
+        return f"{made} {solids} solids, not one"
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape, props)
+    if not props.Mass() > 0:
+        return f"{solid} has no volume ({props.Mass():g} mm^3)"
+    if not BRepCheck_Analyzer(shape).IsValid():
+        return f"{solid} is not valid: {invalid}"
+    return None
+
+
+# What a script part given a route is checked against after it runs.
+SCRIPT_ROUTE_DEFECT = ("the script made", "the routed solid", "it intersects itself")
+
+
 def combine(shapes, kind):
     """Compound the script's result shapes and collect its components.
 

@@ -55,10 +55,10 @@ class PartFactoryCadquery(PartFactoryPython):
             wrapper_path = wrapper.get("cadquery.py")
 
             # Build the request
-            request = {"build_parameters": {}}
-            if "parameters" in self.config:
-                for param_name, param in self.config["parameters"].items():
-                    request["build_parameters"][param_name] = param["default"]
+            build_parameters = self.build_parameters(part)
+            if build_parameters is None:
+                return None
+            request = {"build_parameters": build_parameters, "route_check": self.is_routed()}
             # Which of the above the part's *type* contributed. The wrapper needs
             # it to tell a parameter the script forgot to declare (an error) from
             # one the script was never asked to want (not an error).
