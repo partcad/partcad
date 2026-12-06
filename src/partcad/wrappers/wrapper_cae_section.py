@@ -34,6 +34,12 @@ sys.path.append(os.path.dirname(__file__))
 import cae_section
 import wrapper_common
 
+# What this wrapper reports for what it produces (see 'partcad.code_version'):
+# raise it with any change that changes that. Nothing it produces is kept on
+# disk - the daemon keeps a part's last few cuts in memory ('partcad.cae') -
+# but every wrapper PartCAD runs states one.
+CACHE_VERSION = 1
+
 
 def process(request):
     content = request.get("content")
