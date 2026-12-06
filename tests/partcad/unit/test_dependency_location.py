@@ -113,7 +113,22 @@ def test_a_relative_rel_path_is_accepted(rel_path):
 
 
 @pytest.mark.parametrize(
-    "rel_path", ["/abs", "\\abs", "C:\\x", "C:/x", "C:outside", "d:", "../up", "a/../../up", "a\\..\\..", ".", "/"]
+    "rel_path",
+    [
+        "/abs",
+        "\\abs",
+        "C:\\x",
+        "C:/x",
+        "C:outside",
+        "d:",
+        "./C:/outside",
+        ".\\d:x",
+        "../up",
+        "a/../../up",
+        "a\\..\\..",
+        ".",
+        "/",
+    ],
 )
 def test_a_rel_path_outside_the_archive_is_refused(rel_path):
     assert dl.rel_path_problem(rel_path) is not None

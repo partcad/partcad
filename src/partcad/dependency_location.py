@@ -145,7 +145,9 @@ def rel_path_problem(rel_path: str) -> str | None:
     # Any drive prefix, not only 'C:\\': on Windows 'C:outside' is relative to
     # the current directory of drive C, and 'os.path.join' lets it replace the
     # cache directory it is joined to.
-    if rel_path.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", rel_path):
+    # The normal form too: it is what is written, and './C:/outside' is 'C:/outside' there.
+    drive = re.compile(r"^[A-Za-z]:")
+    if rel_path.startswith(("/", "\\")) or drive.match(rel_path) or drive.match(normal_rel_path(rel_path)):
         return "'%s' is not relative: a relPath is a directory within the repository or archive" % rel_path
     if ".." in parts:
         return "'%s' leaves the repository or archive: a relPath may not contain '..'" % rel_path
