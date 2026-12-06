@@ -738,7 +738,7 @@ with the same one excuse: a run that hangs is a defect -- of the plugin, of the
 model, or of how long the package says the run takes -- and skipping it would
 pass a claim nobody can ever check.
 
-A declaration with no ``validation:`` has nothing to be judged by, so ``pc
+A declaration with no ``validation:`` has nothing to be judged by, so ``pc qual
 test`` does not run it, and what that costs depends on what was asked. Testing a
 package, it is skipped with a ``WARNING`` saying why: the claim may be one
 somebody is still writing, and the rest of the package deserves its verdict.
@@ -951,7 +951,7 @@ pictures come back with a cached run like any other file it wrote, and a scene
 looked at from somewhere else is a different question, which runs again.
 
 A ``validation:`` is not part of the question: editing one re-judges the cached
-run rather than repeating it, in ``pc qual test --simulation`` and in ``pc qual test`` alike. ``pc
+run rather than repeating it, in ``pc qual test --simulation`` and in ``pc qual test`` alike. ``pc qual
 test``'s verdict is cached too, keyed on the declarations as written,
 ``validation:`` included, and on the key of every run it was judged on, so
 nothing else changes it. A skip, a run that did not deliver, a declaration that
