@@ -68,6 +68,7 @@ from . import (
     privacy,
     project_config,
     reference,
+    round_trip_yaml,
     scene,
     scene_config,
 )
@@ -2131,8 +2132,7 @@ class Project(project_config.Configuration):
             sketch_config["offset"] = ruamel.yaml.comments.CommentedSeq(sketch_config["offset"])
             sketch_config["offset"].fa.set_flow_style()
 
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
+        yaml = round_trip_yaml.editor()
 
         with self.lock:
             try:
@@ -3497,8 +3497,7 @@ class Project(project_config.Configuration):
         # Only now, with the remote asked: the lock is for the read, the change
         # and the write, and a remote can take minutes to answer.
         with self._editing():
-            yaml = ruamel.yaml.YAML()
-            yaml.preserve_quotes = True
+            yaml = round_trip_yaml.editor()
             with open(self.config_path, encoding="utf-8") as fp:
                 config = yaml.load(fp)
                 fp.close()
@@ -3699,13 +3698,11 @@ class Project(project_config.Configuration):
         if why is not None:
             pc_logging.error("Not adding '%s' to '%s': %s" % (name, self.name, why))
             return False
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
         # Wide enough that nothing here is ever folded onto a second line. The
         # default wraps at about 80 columns, which is narrower than a URL and
         # narrower than a sha256 'fileHash' - and a URL split across two lines is
         # both hard to read and easy to break while editing it by hand.
-        yaml.width = 4096
+        yaml = round_trip_yaml.editor(width=4096)
         with open(self.config_path, encoding="utf-8") as fp:
             config = yaml.load(fp)
             fp.close()
@@ -3767,10 +3764,8 @@ class Project(project_config.Configuration):
         was going to be written, for that message.
         """
         self._refuse_if_not_written_to(what)
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
         # Wide enough that nothing is folded onto a second line: see 'add_object_config'.
-        yaml.width = 4096
+        yaml = round_trip_yaml.editor(width=4096)
         with open(self.config_path, encoding="utf-8") as fp:
             text = fp.read()
         if any(opening in text for opening in ("{{", "{%", "{#")):
@@ -4286,8 +4281,7 @@ class Project(project_config.Configuration):
             part_config["offset"] = ruamel.yaml.comments.CommentedSeq(part_config["offset"])
             part_config["offset"].fa.set_flow_style()
 
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
+        yaml = round_trip_yaml.editor()
         with open(self.config_path, encoding="utf-8") as fp:
             package_config = yaml.load(fp)
             fp.close()
@@ -4306,8 +4300,7 @@ class Project(project_config.Configuration):
     def update_part_config(self, part_name, part_config_update: dict[str, typing.Any]):
         self._refuse_if_not_written_to("the part '%s'" % part_name)
         pc_logging.debug("Updating part config: %s: %s" % (part_name, part_config_update))
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
+        yaml = round_trip_yaml.editor()
         with open(self.config_path, encoding="utf-8") as fp:
             config = yaml.load(fp)
             fp.close()
