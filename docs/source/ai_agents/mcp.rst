@@ -378,7 +378,8 @@ its compound, rather than as the tree of what it places (see :ref:`part-compound
      - ``pc ops deps add``, ``remove``, ``update``
      - Declare a dependency of a package (a git one pinned to the tip of the branch it tracks), take one out
        (naming what still uses it), or move tracked ones to the tip of their branches (``all`` for the whole
-       workspace). Ask the user first.
+       workspace). A dependency of that name declared already is refused unless ``replace``, which is
+       ``--replace``. Ask the user first.
    * - ``ops_used_by``
      - ``pc ops used-by --json``
      - What uses an object, or a package: the packages declaring it a dependency (with the revision each pins and
@@ -416,7 +417,10 @@ its compound, rather than as the tree of what it places (see :ref:`part-compound
 ``execute`` takes a method name and its parameters as ``pc`` sends them; the workspace's context is added for
 it. It refuses the few methods that act on something that is not the agent's: resetting, stopping or
 reconfiguring the daemon every client of the workspace shares, and changing the user's own settings
-(``list_methods`` marks them). A healthcheck that fixes the host is refused too.
+(``list_methods`` marks them). A healthcheck that fixes the host is refused too. ``add.object`` and
+``import.object`` -- ``pc add`` and ``pc import`` -- refuse a name the package declares already, saying what has
+it, with ``code: exists`` in the error's data; ``replace: true`` in the parameters replaces it, as ``--replace``
+does, and is for when the user has agreed to.
 
 ``login`` is the one tool that does more than ask the daemon, because what it does has to happen on this
 machine: what works is saved in the user's ``~/.partcad/config.yaml``, as ``pc login`` saves it, and its result

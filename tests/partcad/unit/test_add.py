@@ -223,7 +223,7 @@ def test_a_name_another_kind_has_is_refused_before_anything_is_fetched(package, 
     (package / "partcad.yaml").write_text("interfaces:\n  bolt:\n    desc: An interface\n")
     with serve(served) as url:
         ctx = pc.Context(str(package))
-        with pytest.raises(ValueError, match="already the name of an interface"):
+        with pytest.raises(ValueError, match="already declares an interface named .bolt."):
             asyncio.run(
                 add_object_from_url_async(ctx, ctx.get_project("//"), "parts", "%s/bolt.step" % url, kind="step")
             )

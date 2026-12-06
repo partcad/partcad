@@ -35,7 +35,9 @@ from ...project import Project
 READER_OPTIONS = ("desc", "ignoreCollision", "modelPaths", "packagePaths")
 
 
-def import_scene_file_action(project: Project, file_type: str, scene_file: str, config: dict) -> str:
+def import_scene_file_action(
+    project: Project, file_type: str, scene_file: str, config: dict, replace: bool = False
+) -> str:
     """Import an arrangement file as the parts and .assy scene that say the same.
 
     This is the same conversion ``pc convert scene -t assy`` performs on a scene
@@ -44,13 +46,20 @@ def import_scene_file_action(project: Project, file_type: str, scene_file: str, 
     dropped again, leaving only what the conversion produced. Registering it in
     memory rather than writing it to 'partcad.yaml' first is what lets the source
     file live anywhere.
+
+    The scene, and each part it is made of, is refused where the package
+    declares its name already, unless 'replace' (see 'guard_replacing').
     """
-    from ..assembly.convert import apply_config
+    from ..assembly.convert import apply_config, guard_replacing, on_disk
     from .convert import file_to_assy
 
     name = Path(scene_file).stem
-    if project.get_scene_config(name) is not None:
-        raise ValueError("The package already has a scene named '%s'; rename the file or remove it first" % name)
+    what = "'%s'" % Path(scene_file).name
+    if not replace:
+        # Before the file is read: what reading it writes goes into the package.
+        conflict = project.declared_conflict("scene", name, on_disk(project))
+        if conflict is not None:
+            raise ValueError("Not importing %s: %s" % (what, conflict))
 
     scene_config = {"type": file_type, "path": str(Path(scene_file).resolve())}
     for key in READER_OPTIONS:
@@ -58,6 +67,7 @@ def import_scene_file_action(project: Project, file_type: str, scene_file: str, 
             scene_config[key] = config[key]
 
     known = project.object_configs("scene")
+    replaced = known.get(name)
     known[name] = scene_config
     try:
         sections = file_to_assy(project, name, scene_config, Path(project.config_dir).resolve())
@@ -66,8 +76,10 @@ def import_scene_file_action(project: Project, file_type: str, scene_file: str, 
         # 'partcad.yaml' knows nothing about.
         known.pop(name, None)
         project.scenes.pop(name, None)
+        if replaced is not None:
+            known[name] = replaced
 
-    apply_config(project, sections)
+    apply_config(project, guard_replacing(project, sections, replace, what))
     pc_logging.info("Imported '%s' as %d parts" % (name, len(sections["parts"])))
     return name
 
@@ -76,7 +88,7 @@ def import_scene_file_action(project: Project, file_type: str, scene_file: str, 
 import_world_action = import_scene_file_action
 
 
-def import_scene_action(project: Project, file_type: str, scene_file: str, config: dict) -> str:
+def import_scene_action(project: Project, file_type: str, scene_file: str, config: dict, replace: bool = False) -> str:
     """Import a scene from a file of any format the graph reads as a scene."""
     from .convert import ASSY, scene_format
 
@@ -96,4 +108,4 @@ def import_scene_action(project: Project, file_type: str, scene_file: str, confi
     scene_format(project, file_type, "source")
 
     pc_logging.info("Starting import of scene: %s (Type: %s)" % (project.rel_path(scene_file), file_type))
-    return import_scene_file_action(project, file_type, scene_file, config)
+    return import_scene_file_action(project, file_type, scene_file, config, replace=replace)

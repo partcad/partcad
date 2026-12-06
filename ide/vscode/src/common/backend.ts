@@ -1005,14 +1005,27 @@ class JsonRpcBackend implements PartcadBackend {
         reg('partcad.exportScene', (type, path, pkg, name, params) =>
             this.send('export.scene', { type, path, package: pkg, name, params }),
         );
+        // Refused where the package declares the name already, unless
+        // `replace` (see `common/declare.ts`, which asks the user).
         reg('partcad.addPartReal', (a) =>
-            this.send('add.part', { kind: a.kind, path: a.path, package: a.packageName, config: a.config }),
+            this.send('add.part', {
+                kind: a.kind,
+                path: a.path,
+                package: a.packageName,
+                config: a.config,
+                replace: a.replace === true,
+            }),
         );
         reg('partcad.addAssemblyReal', (a) =>
-            this.send('add.assembly', { kind: a.kind, path: a.path, package: a.packageName }),
+            this.send('add.assembly', {
+                kind: a.kind,
+                path: a.path,
+                package: a.packageName,
+                replace: a.replace === true,
+            }),
         );
         reg('partcad.addSceneReal', (a) =>
-            this.send('add.scene', { kind: a.kind, path: a.path, package: a.packageName }),
+            this.send('add.scene', { kind: a.kind, path: a.path, package: a.packageName, replace: a.replace === true }),
         );
         reg('partcad.packagePath', (a) => this.send('package.path', { package: a.packageName, callback: a.callback }));
         reg('partcad.inspectFile', (path) => this.send('inspect.file', { path: typeof path === 'string' ? path : '' }));

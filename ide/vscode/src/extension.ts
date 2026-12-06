@@ -9,6 +9,7 @@
 
 import * as vscode from 'vscode';
 import { PartcadBackend, restartBackend, terminalText } from './common/backend';
+import { declare } from './common/declare';
 import { registerLogger, traceError, traceInfo, traceLog, traceVerbose } from './common/log/logging';
 import {
     checkIfConfigurationChanged,
@@ -57,6 +58,29 @@ let currentItemName: string = '//';
 let currentItemPackage: string = '//';
 let currentItemParams: { [id: string]: string } = {};
 let itemToSelectOnRestart: string | undefined = undefined;
+
+/**
+ * Run one of the `partcad.add*Real` commands, asking before it replaces a declaration of the same name.
+ *
+ * The service refuses a name the package declares already, and says what has
+ * it (see `common/declare.ts`); this turns that into a modal "Replace?" and
+ * reports any other failure. False when nothing was declared, so the caller
+ * neither opens the file as the new object nor reloads the package.
+ */
+async function declareObject(command: string, args: { [key: string]: unknown }): Promise<boolean> {
+    return declare((replace) => Promise.resolve(vscode.commands.executeCommand(command, { ...args, replace })), {
+        confirmReplace: async (message) =>
+            (await vscode.window.showWarningMessage(
+                message.replace(/: say '--replace' to replace it$/, '.'),
+                {
+                    modal: true,
+                    detail: 'Replacing it changes what its name means for everything that uses it.',
+                },
+                'Replace',
+            )) === 'Replace',
+        reportFailure: (message) => vscode.window.showErrorMessage(`PartCAD: ${message}`),
+    });
+}
 
 // Which packages this workspace has already had installed, keyed by the config
 // file the install ran against, so that opening the same directory again is not
@@ -832,11 +856,14 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 }
             }
 
-            await vscode.commands.executeCommand('partcad.addPartReal', {
+            const declared = await declareObject('partcad.addPartReal', {
                 kind: choice.kind,
                 path: uri.fsPath,
                 packageName: packageName,
             });
+            if (!declared) {
+                return;
+            }
             itemToSelectOnRestart = uri.fsPath;
 
             await vscode.commands.executeCommand('vscode.open', uri);
@@ -911,11 +938,14 @@ connect:
 
             await vscode.workspace.applyEdit(wsedit);
 
-            await vscode.commands.executeCommand('partcad.addAssemblyReal', {
+            const declared = await declareObject('partcad.addAssemblyReal', {
                 kind: 'assy',
                 path: uri.fsPath,
                 packageName: packageName,
             });
+            if (!declared) {
+                return;
+            }
             itemToSelectOnRestart = uri.fsPath;
 
             await vscode.commands.executeCommand('vscode.open', uri);
@@ -983,11 +1013,14 @@ location: [[100, 0, 0], [0, 0, 1], 0]
 
             await vscode.workspace.applyEdit(wsedit);
 
-            await vscode.commands.executeCommand('partcad.addSceneReal', {
+            const declared = await declareObject('partcad.addSceneReal', {
                 kind: 'assy',
                 path: uri.fsPath,
                 packageName: packageName,
             });
+            if (!declared) {
+                return;
+            }
             itemToSelectOnRestart = uri.fsPath;
 
             await vscode.commands.executeCommand('vscode.open', uri);

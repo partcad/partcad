@@ -493,7 +493,9 @@ def deps_add(session, params):
     What 'pc add dep' did (see 'Project.add_import'): 'location' is a path to a
     package that exists, a git URL, or a URL of a '.tar.gz' or '.tgz' tarball
     ('partcad.dependency_location'); a git dependency is pinned to the commit
-    its branch is at now.
+    its branch is at now. A dependency of that name declared already is
+    refused, with the data 'add.object' refuses with ('code': 'exists'),
+    unless 'replace' is true.
     """
     ctx = _ctx(session, params)
     if ctx is None:
@@ -509,8 +511,16 @@ def deps_add(session, params):
     if rel_path is not None and not isinstance(rel_path, str):
         raise JsonRpcError(USAGE_ERROR, "relPath is a directory, given as a string")
     rel_path = rel_path or None
+    replace = params.get("replace") is True
+    conflict = None if replace else project.dependency_conflict(name)
+    if conflict is not None:
+        raise JsonRpcError(
+            USAGE_ERROR, conflict, data={"code": "exists", "kind": "dependency", "name": name, "package": project.name}
+        )
     with pc.logging.Process("AddDep", project.name, name):
-        added = project.add_import(name, location, track=params.get("track") or None, rel_path=rel_path)
+        added = project.add_import(
+            name, location, track=params.get("track") or None, rel_path=rel_path, replace=replace
+        )
     if not added:
         raise JsonRpcError(USAGE_ERROR, "%s was not added to %s" % (name, project.name))
     _invalidate_context(session, params)

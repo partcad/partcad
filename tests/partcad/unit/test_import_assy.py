@@ -74,8 +74,10 @@ def test_import_assembly(setup_test_project, tmp_path):
 
     assy_name = import_assy_action(project, "step", str(ASSEMBLY_FILE), {})
 
-    generated_assy_file = project_dir / Path(assy_name) / f"{assy_name}.assy"
-    reference_assy_file = REFERENCE_DIR / f"{assy_name}.assy"
+    # The name it is declared under: the '.assy' in the package, without the extension.
+    assert assy_name == "AeroAssembly/AeroAssembly"
+    generated_assy_file = project_dir / f"{assy_name}.assy"
+    reference_assy_file = REFERENCE_DIR / f"{Path(assy_name).name}.assy"
 
     assert generated_assy_file.exists(), f"File {generated_assy_file} is missing."
     assert reference_assy_file.exists(), f"Reference file {reference_assy_file} is missing."
@@ -130,7 +132,7 @@ def test_a_compound_import_refuses_a_part_name_in_use(setup_test_project):
     project, _project_dir = setup_test_project
     import_assy_action(project, "step", str(ASSEMBLY_FILE), {}, compound=True)
 
-    with pytest.raises(ValueError, match="already has a part named 'AeroAssembly'"):
+    with pytest.raises(ValueError, match="already declares the part 'AeroAssembly'"):
         import_assy_action(project, "step", str(ASSEMBLY_FILE), {}, compound=True)
 
 
@@ -321,3 +323,36 @@ def test_products_of_one_shape_are_each_described_as_the_file_describes_them(set
     assert children["left"].item.desc == "The left one, painted"
     assert children["left"].description is None
     assert children["right"].description == "The right one, bare"
+
+
+def test_importing_again_is_refused_unless_told_to_replace(setup_test_project):
+    """The assembly and its parts are declared already: refused, naming them, and nothing is written."""
+    project, project_dir = setup_test_project
+    name = import_assy_action(project, "step", str(ASSEMBLY_FILE), {})
+    before = (project_dir / "partcad.yaml").read_text()
+    assy = project_dir / f"{name}.assy"
+    assy.write_text("links: []\n")
+
+    with pytest.raises(ValueError) as refused:
+        import_assy_action(project, "step", str(ASSEMBLY_FILE), {})
+
+    assert "already declares the assembly 'AeroAssembly/AeroAssembly'" in str(refused.value)
+    assert "say '--replace' to replace it" in str(refused.value)
+    assert (project_dir / "partcad.yaml").read_text() == before
+    assert assy.read_text() == "links: []\n"
+
+    assert import_assy_action(project, "step", str(ASSEMBLY_FILE), {}, replace=True) == name
+    assert assy.read_text() != "links: []\n"
+
+
+def test_an_assembly_is_not_imported_under_a_name_a_part_has(setup_test_project):
+    project, project_dir = setup_test_project
+    (project_dir / "partcad.yaml").write_text(
+        "parts:\n  AeroAssembly/AeroAssembly:\n    type: basic\n    cuboid: [1, 1, 1]\n"
+    )
+    project = Context(str(project_dir)).get_project("")
+
+    with pytest.raises(ValueError, match="already declares a part named 'AeroAssembly/AeroAssembly'"):
+        import_assy_action(project, "step", str(ASSEMBLY_FILE), {})
+
+    assert not (project_dir / "AeroAssembly").exists()

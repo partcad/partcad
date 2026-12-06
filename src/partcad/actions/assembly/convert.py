@@ -37,6 +37,8 @@ from pathlib import Path
 import ruamel.yaml
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
+from partcad_utils import object_names
+
 from ... import logging as pc_logging
 from ... import requirements as pc_requirements
 from ...assembly import Assembly, AssemblyChild
@@ -447,6 +449,58 @@ SECTION_KINDS = {
     "parts": "part",
     "interfaces": "interface",
 }
+
+
+def on_disk(project: Project) -> dict:
+    """This package's 'partcad.yaml' as it is now, which a declaration since the package was loaded is in."""
+    from ruamel.yaml import YAML
+
+    try:
+        with open(project.config_path, encoding="utf-8") as f:
+            return YAML(typ="safe").load(f) or {}
+    except (OSError, ValueError):
+        return project.config_obj
+
+
+def guard_replacing(project: Project, sections: dict, replace: bool, what: str) -> dict:
+    """'sections' as 'apply_config' is to write them, refused where they would replace a declaration.
+
+    An import writes what it read as declarations of the package, and every one
+    of those used to replace whatever had its name without a word. Without
+    'replace', ValueError names each declaration in the way (see
+    'Project.declared_conflict'); with it, the declarations of another kind that
+    have one of the names are taken out too, since a name is one object of a
+    package whatever its kind. 'what' is what is imported, for the message.
+    """
+    config = on_disk(project)
+    refusals = []
+    removals: dict = {}
+    for section, entries in sections.items():
+        kind = SECTION_KINDS.get(section)
+        for name, entry in (entries or {}).items():
+            if entry is None or kind is None:
+                continue
+            if not replace:
+                conflict = project.declared_conflict(kind, name, config)
+                if conflict is not None:
+                    refusals.append(conflict)
+                continue
+            claimed = project.claimed_by_another_kind(kind, name, config)
+            if claimed is None:
+                continue
+            other, alias_of = claimed
+            if alias_of is not None:
+                refusals.append(project.name_taken(kind, name, config))
+            else:
+                removals.setdefault(object_names.SECTIONS[other], {})[name] = None
+    if refusals:
+        raise ValueError("Not importing %s: %s" % (what, "; ".join(refusals)))
+    if not removals:
+        return sections
+    merged = {section: dict(entries or {}) for section, entries in sections.items()}
+    for section, entries in removals.items():
+        merged.setdefault(section, {}).update(entries)
+    return merged
 
 
 def apply_config(project: Project, sections: dict) -> None:

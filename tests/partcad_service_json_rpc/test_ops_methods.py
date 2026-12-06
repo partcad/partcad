@@ -391,7 +391,9 @@ def test_a_dependency_the_package_did_not_take_or_give_up_is_refused(session, mo
     config["dependencies"] = {"near": {"type": "local", "path": "lib"}}
     _write(session.root / "partcad.yaml", config)
     session.partcad_ctx.reload_packages(["//"])
-    monkeypatch.setattr(Project, "add_import", lambda self, name, location, track=None, rel_path=None: False)
+    monkeypatch.setattr(
+        Project, "add_import", lambda self, name, location, track=None, rel_path=None, replace=False: False
+    )
     monkeypatch.setattr(Project, "remove_import", lambda self, name: False)
 
     with pytest.raises(JsonRpcError) as added:

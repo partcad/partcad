@@ -231,6 +231,8 @@ def instructions(bridge: Bridge, scope: PathScope) -> str:
         "A native CAD file -- FreeCAD, Fusion, SolidWorks, Inventor, CATIA V5, ACIS, Creo View, IGES -- is read as "
         "it is: add it as a part by running add.object with execute ({kind: <its type>, path: <the file>}) rather than "
         "converting it to STEP first. A type add.object does not take is refused with the list of those it does. "
+        "add.object and import.object refuse a name the package declares already, of any kind, saying what has it; "
+        "add replace: true to the request to replace it, and only once the user has agreed to. "
         "Objects are named '//package/path:name'; a bare name is in the workspace's own package. An object that "
         "declares parameters is asked for with particular values through a tool's params ({name: value}), which "
         "is the same as naming it 'name;param=value,...'. "
@@ -1374,17 +1376,27 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             Optional[str],
             Field(description="The directory within the git repository or tarball that holds the package."),
         ] = None,
+        replace: Annotated[
+            bool,
+            Field(
+                description="Replace the dependency the package declares under this name already (`--replace`); "
+                "without it, one that is there is refused. Ask the user before replacing one."
+            ),
+        ] = False,
     ) -> CallToolResult:
         """Declare a dependency of a package: `pc ops deps add`. Ask the user first.
 
         A git dependency is added tracking a branch, its 'revision:' pinned to the commit that branch is at now;
-        ops_deps_update moves the pin from then on.
+        ops_deps_update moves the pin from then on. A name the package declares a dependency under already is
+        refused, saying where that one is, unless `replace`.
         """
         request = {"package": package or ".", "name": name, "location": location}
         if track:
             request["track"] = track
         if rel_path:
             request["relPath"] = rel_path
+        if replace:
+            request["replace"] = True
         return await run(ctx, "ops.deps.add", request)
 
     @server.tool(title="Remove a dependency", annotations=_WRITES)

@@ -505,6 +505,24 @@ Object commands
   it when it is first needed. A fetch that fails adds nothing, because a declaration written without the hash
   is the unpinned one this exists to avoid.
 
+  .. _pc-add-replace:
+
+  A name the package declares already is **refused**, whatever kind of object has it -- a name is one object of
+  a package (see :ref:`object-names`) -- and the message says what has it; nothing is written. ``--replace``
+  replaces it: a declaration of the same kind is written over, and one of another kind is taken out. A name
+  another declaration's ``aliases:`` asks for is refused even then, since replacing it would change that other
+  object. The same holds for ``pc import`` and ``pc ops deps add``, and the daemon refuses as well (a usage
+  error whose data's ``code`` is ``exists``, and ``replace: true`` in the request), so the editor extension --
+  which asks before it replaces -- and an MCP agent's ``execute`` are held to it too.
+
+  What the command says it added is the name it declared: the path in the package without the type's
+  extension, so ``pc add part stl cad/Bracket_v2.STL`` says ``Part 'cad/Bracket_v2' added``.
+
+  .. code-block:: shell
+
+    pc add part stl bracket.stl              # refused: '//' already declares the part 'bracket'
+    pc add part stl bracket.stl --replace    # parts: {bracket: {type: stl}}
+
   ``pc add part <type> <file>`` takes the part's type first: a script (``cadquery``, ``build123d``,
   ``sdf``, ``scad``, ``chili3d``), a file PartCAD reads itself (``step``, ``brep``, ``stl``, ``3mf``,
   ``obj``, ``gltf`` -- compressed web assets included, see :ref:`gltf-files`), or one of the CAD file formats
@@ -538,6 +556,12 @@ Object commands
   ``pc import`` is a one-shot conversion; to keep reading the source file itself,
   declare it as an assembly of the ``step`` or ``gltf`` type or a scene of that reader's type instead (see
   :ref:`assembly_step`, :ref:`assembly-gltf` and :ref:`scenes`).
+
+  Like ``pc add``, an import refuses a name the package declares already -- the assembly or the scene, or any
+  part it would write -- and a different file at a path it would copy to, before it writes anything;
+  ``--replace`` replaces both (see :ref:`pc-add-replace`). It says the name it declared: ``pc import assembly
+  Arm.step`` writes the assembly ``Arm/arm`` (the file's root product, ``arm``, in a folder named after the
+  file) and says so.
 
   ``pc import assembly --compound`` imports the assembly as **one part** instead: its compound, every item
   in one shape, in the colours and materials each states (see :ref:`part-compound`). A STEP or glTF file is
@@ -1530,7 +1554,7 @@ Object commands
 ``pc ops deps add``
   Declare a dependency of a package::
 
-    pc ops deps add NAME LOCATION [--track BRANCH] [--rel-path DIR] [-P PACKAGE]
+    pc ops deps add NAME LOCATION [--track BRANCH] [--rel-path DIR] [-P PACKAGE] [--replace]
 
   ``LOCATION`` is read as one of three things, and written as that ``type:``:
 
@@ -1549,8 +1573,11 @@ Object commands
 
   A ``git`` dependency is added pinned: tracking the branch the repository calls its default (``--track`` names
   another), at the commit that branch is at now. Finding that
-  commit needs the repository, and a dependency it cannot be found for is not added. ``pc add dep`` is its old
-  name and still works.
+  commit needs the repository, and a dependency it cannot be found for is not added.
+
+  A dependency the package declares under ``NAME`` already is refused, saying where it is, unless ``--replace``
+  -- before the repository is asked anything (see :ref:`pc-add-replace`). ``pc add dep`` is its old name and
+  still works.
 
 ``pc ops deps remove``
   Take a dependency out of a package's declaration, naming the objects of it that still use it::

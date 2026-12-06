@@ -90,7 +90,7 @@ class FakePackage:
         self.add_result = True
         self.add_error = None
 
-    def add_assembly(self, kind, path, config=None):
+    def add_assembly(self, kind, path, config=None, replace=False):
         if self.add_error is not None:
             raise self.add_error
         self.added.append((kind, path))
@@ -98,6 +98,12 @@ class FakePackage:
 
     def rel_path(self, path):
         return os.path.basename(path)
+
+    def object_name_for(self, section, kind, path):
+        return os.path.splitext(os.path.basename(path))[0]
+
+    def declared_conflict(self, kind, name):
+        return None
 
 
 class FakeContext:

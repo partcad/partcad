@@ -82,7 +82,10 @@ Objects
   ``.ipt``, CATIA V5 ``.CATPart``, ACIS/ShapeManager ``.sat``/``.sab``/``.smt``/``.smb`` and Creo View
   ``.pvz``; see :ref:`cad-files`), or an OpenUSD stage (``.usd``, ``.usda``, ``.usdc``, ``.usdz``). The file dialog offers every extension of the type, in either case. It
   adds the part the way ``pc add part`` does (see :doc:`/cli`): nothing is read until the part is built, and
-  one of the native formats that does not read into a whole solid fails then.
+  one of the native formats that does not read into a whole solid fails then. A name the package declares
+  already -- a part, or an object of another kind -- is not replaced without asking: the extension says what
+  has the name and replaces it only if you choose **Replace**, as ``pc add --replace`` would (see
+  :ref:`pc-add-replace`).
 - **Import** a part, assembly, scene, or sketch from an existing file.
 - **Display** (inspect) a part, assembly, scene, sketch, or interface in the ``Digital Thread``; parts can
   also be opened for display and editing together, or their source edited directly.

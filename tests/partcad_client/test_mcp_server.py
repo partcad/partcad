@@ -1239,6 +1239,8 @@ def test_ops_deps_tools_send_what_pc_ops_deps_sends(tmp_path):
 
     call(server, "ops_deps_add", {"name": "std", "location": "https://x/std.git", "track": "main"})
     call(server, "ops_deps_add", {"name": "std", "location": "https://x/std.tgz", "rel_path": "pkg"})
+    # '--replace', which a dependency of that name declared already needs.
+    call(server, "ops_deps_add", {"name": "std", "location": "../std", "replace": True})
     call(server, "ops_deps_remove", {"name": "std", "package": "//lib"})
     call(server, "ops_deps_update", {"names": ["std"]})
     call(server, "ops_deps_update", {"all": True})
@@ -1246,6 +1248,7 @@ def test_ops_deps_tools_send_what_pc_ops_deps_sends(tmp_path):
     assert requests(daemon, "ops.deps.add") == [
         {"package": ".", "name": "std", "location": "https://x/std.git", "track": "main", "context": "ctx-1"},
         {"package": ".", "name": "std", "location": "https://x/std.tgz", "relPath": "pkg", "context": "ctx-1"},
+        {"package": ".", "name": "std", "location": "../std", "replace": True, "context": "ctx-1"},
     ]
     assert requests(daemon, "ops.deps.remove") == [{"package": "//lib", "name": "std", "context": "ctx-1"}]
     assert requests(daemon, "ops.deps.update") == [

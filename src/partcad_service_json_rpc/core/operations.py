@@ -951,45 +951,71 @@ def export_scene(session, params):
 
 # ---- authoring -------------------------------------------------------------
 
+# The 'code' of the data of a refusal to replace what a package declares
+# already: what a client asks the user about -- "replace it?" -- and sends again
+# with 'replace' (the editor extension does; see 'ide/vscode/src/extension.ts').
+EXISTS = "exists"
 
-def add_part(session, params):
-    """Add a part to a package from an existing file."""
+
+def _replace(params) -> bool:
+    """Whether the request says to replace what is there already: 'replace', false unless given."""
+    return params.get("replace") is True
+
+
+def _refuse_existing(conflict, **subject):
+    """Raise the refusal of a declaration that would replace 'conflict', with the data a client asks about."""
+    if conflict is not None:
+        raise JsonRpcError(USAGE_ERROR, "ERROR: %s" % conflict, data={"code": EXISTS, **subject})
+
+
+def _refuse_replacing(project, kind: str, name, params) -> None:
+    """Refuse adding the 'kind' called 'name' to 'project' where it declares that name already, unless 'replace'."""
+    if name is None or _replace(params):
+        return
+    _refuse_existing(project.declared_conflict(kind, name), kind=kind, name=name, package=project.name)
+
+
+def _add_declared(session, params, kind: str, section: str, process: str, add):
+    """The editor's 'add.<kind>': declare the file 'path' of 'package' as a '<kind>', refused where it would replace.
+
+    'add' is the 'Project' method, called as 'add(kind, path, config,
+    replace=...)'. Answers '{"name": ...}', the name the object is declared
+    under, or a usage error saying why it was not added; it used to answer
+    nothing either way, and to replace a declaration of the same name.
+    """
     ctx = _ctx(session, params)
     if ctx is None:
         return None
-    kind, path, package = params["kind"], params["path"], params["package"]
-    config = params.get("config", {})
-    session.emitter.info("Adding %s using the file %s" % (kind, path))
-    with session.partcad.logging.Process("AddPart", path):
-        project = ctx.get_project(package)
-        project.add_part(kind, path, config)
-    return None
+    path, package = params["path"], params["package"]
+    project = ctx.get_project(package)
+    if not project:
+        raise JsonRpcError(USAGE_ERROR, "ERROR: Package %s is not found" % package)
+    name = project.object_name_for(section, params["kind"], path)
+    _refuse_replacing(project, kind, name, params)
+    session.emitter.info("Adding the %s %s" % (kind, project.rel_path(path)))
+    try:
+        with session.partcad.logging.Process(process, path):
+            added = add(project)(params["kind"], path, params.get("config") or {}, replace=_replace(params))
+    finally:
+        _invalidate_context(session, params)
+    if not added:
+        raise JsonRpcError(USAGE_ERROR, "ERROR: '%s' was not added to %s; the log says why" % (path, project.name))
+    return {"name": name}
+
+
+def add_part(session, params):
+    """Add a part to a package from an existing file."""
+    return _add_declared(session, params, "part", "parts", "AddPart", lambda project: project.add_part)
 
 
 def add_assembly(session, params):
     """Add an assembly to a package from an existing file."""
-    ctx = _ctx(session, params)
-    if ctx is None:
-        return None
-    kind, path, package = params["kind"], params["path"], params["package"]
-    session.emitter.info("Adding assembly %s" % path)
-    with session.partcad.logging.Process("AddAssy", path):
-        project = ctx.get_project(package)
-        project.add_assembly(kind, path)
-    return None
+    return _add_declared(session, params, "assembly", "assemblies", "AddAssy", lambda project: project.add_assembly)
 
 
 def add_scene(session, params):
     """Add a scene to a package from an existing file."""
-    ctx = _ctx(session, params)
-    if ctx is None:
-        return None
-    kind, path, package = params["kind"], params["path"], params["package"]
-    session.emitter.info("Adding scene %s" % path)
-    with session.partcad.logging.Process("AddScene", path):
-        project = ctx.get_project(package)
-        project.add_scene(kind, path)
-    return None
+    return _add_declared(session, params, "scene", "scenes", "AddScene", lambda project: project.add_scene)
 
 
 def _invalidate_context(session, params):
@@ -1025,7 +1051,13 @@ _ADD_SECTIONS = {
 
 
 def add_object(session, params):
-    """Add a part, assembly, scene or piece of software to a package.
+    """Add a part, assembly, scene, sketch or piece of software to a package.
+
+    A name the package declares already, of any kind, is refused -- as a usage
+    error whose data's 'code' is 'exists' -- unless the request says
+    ``replace``: true (``pc add ... --replace``). The answer is the name the
+    object is declared under, which is its path in the package without the
+    type's extension ('cad/Bracket_v2'), not the file's stem.
 
     Two forms. Given ``path``, the package is pointed at a file it already has:
     the CLI resolves it to an absolute path (it and the daemon do not share a
@@ -1079,8 +1111,19 @@ def add_object(session, params):
             raise JsonRpcError(USAGE_ERROR, "ERROR: '%s' cannot be added from a URL." % obj_kind)
         try:
             name = asyncio.run(
-                add_object_from_url_async(ctx, package_obj, section, url, kind=params.get("kind"), config=config)
+                add_object_from_url_async(
+                    ctx,
+                    package_obj,
+                    section,
+                    url,
+                    kind=params.get("kind"),
+                    config=config,
+                    replace=_replace(params),
+                )
             )
+        except ValueError as e:
+            # Refused before anything was fetched: the name is taken.
+            raise JsonRpcError(USAGE_ERROR, "ERROR: %s" % e, data={"code": EXISTS, "kind": obj_kind}) from e
         except Exception as e:  # pylint: disable=broad-except
             # Without the bytes there is no hash, and an unpinned declaration is
             # what fetching it here exists to avoid - so this fails rather than
@@ -1094,29 +1137,38 @@ def add_object(session, params):
     if not Path(path).exists():
         raise JsonRpcError(USAGE_ERROR, "ERROR: The part file '%s' does not exist." % package_obj.rel_path(path))
 
+    section = _ADD_SECTIONS.get(obj_kind)
+    if section is None:
+        raise JsonRpcError(USAGE_ERROR, "ERROR: '%s' is not a kind of object 'add.object' adds." % obj_kind)
+    # The name it will be declared under, asked before anything is written:
+    # what the answer names, and what a declaration already there is.
+    name = package_obj.object_name_for(section, params.get("kind"), path)
+    _refuse_replacing(package_obj, obj_kind, name, params)
+    replace = _replace(params)
+
     try:
         if obj_kind == "part":
             from partcad.actions.part import add_part_action
 
-            added = add_part_action(package_obj, params["kind"], path, config)
+            added = add_part_action(package_obj, params["kind"], path, config, replace=replace)
         elif obj_kind == "software":
             with pc.logging.Process("AddSoftware", package_obj.name):
-                added = package_obj.add_software(path, config)
-        elif obj_kind == "scene":
-            with pc.logging.Process("AddScene", package_obj.name):
-                added = package_obj.add_scene(params["kind"], path, config)
-                if added:
-                    Path(path).touch()
+                added = package_obj.add_software(path, config, replace=replace)
         else:
-            with pc.logging.Process("AddAssy", package_obj.name):
-                added = package_obj.add_assembly(params["kind"], path)
+            method, process = {
+                "scene": ("add_scene", "AddScene"),
+                "sketch": ("add_sketch", "AddSketch"),
+                "assembly": ("add_assembly", "AddAssy"),
+            }[obj_kind]
+            with pc.logging.Process(process, package_obj.name):
+                added = getattr(package_obj, method)(params["kind"], path, config, replace=replace)
                 if added:
                     Path(path).touch()
     finally:
         _invalidate_context(session, params)
     # Only report a name when the object was actually added, so the CLI does not
     # announce success for a rejected path (e.g. one outside the package).
-    return {"name": Path(path).stem} if added else None
+    return {"name": name} if added else None
 
 
 def import_object(session, params):
@@ -1156,6 +1208,14 @@ def import_object(session, params):
 
     name = Path(source).stem
     config = {"desc": params["desc"]} if params.get("desc") else {}
+    # 'replace' (`pc import ... --replace`): what the import declares replaces a
+    # declaration of the same name, and what it copies a different file of the
+    # same name. Refused otherwise, with the data 'add.object' answers with.
+    replace = _replace(params)
+
+    def refused(e: Exception):
+        exists = not replace and ("already declares" in str(e) or "say '--replace'" in str(e))
+        return JsonRpcError(USAGE_ERROR, str(e), data={"code": EXISTS, "kind": obj_kind} if exists else None)
 
     try:
         if obj_kind == "part":
@@ -1166,12 +1226,22 @@ def import_object(session, params):
             compound = _compound(pc, params)
             try:
                 import_part_action(
-                    package_obj, part_type, name, source, config, params.get("target_format"), compound=compound
+                    package_obj,
+                    part_type,
+                    name,
+                    source,
+                    config,
+                    params.get("target_format"),
+                    compound=compound,
+                    replace=replace,
                 )
                 pc.logging.info("Successfully imported part: %s" % name)
             except AssemblyNotPart as e:
                 # Nothing was imported, and what to do instead is the message.
                 raise JsonRpcError(USAGE_ERROR, str(e)) from e
+            except ValueError as e:
+                # A refusal, said in full; nothing went wrong to trace.
+                raise refused(e) from e
             except Exception as e:  # pylint: disable=broad-except
                 pc.logging.exception("Error importing part '%s' (%s)" % (name, part_type))
                 raise JsonRpcError(USAGE_ERROR, "Error importing part '%s' (%s): %s" % (name, part_type, e)) from e
@@ -1197,7 +1267,9 @@ def import_object(session, params):
                     "(for example 'sim-gazebo:world').",
                 )
             try:
-                name = import_scene_action(package_obj, scene_type, source, config)
+                name = import_scene_action(package_obj, scene_type, source, config, replace=replace)
+            except ValueError as e:
+                raise refused(e) from e
             except Exception as e:  # pylint: disable=broad-except
                 pc.logging.exception("Error importing scene")
                 raise JsonRpcError(USAGE_ERROR, "Error importing scene: %s" % e) from e
@@ -1207,7 +1279,11 @@ def import_object(session, params):
 
         compound = _compound(pc, params)
         try:
-            name = import_assy_action(package_obj, params["assembly_type"], source, config, compound=compound)
+            name = import_assy_action(
+                package_obj, params["assembly_type"], source, config, compound=compound, replace=replace
+            )
+        except ValueError as e:
+            raise refused(e) from e
         except Exception as e:  # pylint: disable=broad-except
             pc.logging.exception("Error importing assembly")
             raise JsonRpcError(USAGE_ERROR, "Error importing assembly: %s" % e) from e

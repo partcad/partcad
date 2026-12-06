@@ -269,6 +269,13 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   asks for the workspace. `ops.rev.new` commits with the author the client sends (a daemon may be somebody
   else's), runs lint and the qualification tests of what is staged first, and refuses with `data.code` saying
   what the client can ask the user to agree to.
+* Every method that declares something -- `add.object`, `add.part|assembly|scene` (the editor extension's),
+  `import.object` and `ops.deps.add` -- refuses a name the package declares already, of any kind
+  (`Project.declared_conflict`, `Project.dependency_conflict`), as a usage error with `data.code: "exists"`, and
+  replaces it only when the request says `replace: true` (`pc ... --replace`). The refusal is the daemon's, not
+  the CLI's, because the extension and an MCP agent's `execute` never pass through the CLI; the extension asks the
+  user and sends the request again (`ide/vscode/src/common/declare.ts`). Each answers with the name it declared
+  (`Project.object_name_for`): the path in the package without the type's extension, not the file's stem.
 * `copy.object` is `pc copy`, a daemon method for the reason `filter.object` is one: it writes a declaration.
   It reloads the package it wrote into before answering, because a stat may not show the write.
 * `requirements.check` with `kind: package` is a package's own `requirements:`, the subset an object's has that a

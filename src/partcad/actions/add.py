@@ -99,11 +99,14 @@ async def fetched_file_config_async(ctx, project, url: str, filename: str) -> di
     }
 
 
-async def add_object_from_url_async(ctx, project, section: str, url: str, kind=None, config=None) -> str:
+async def add_object_from_url_async(
+    ctx, project, section: str, url: str, kind=None, config=None, replace: bool = False
+) -> str:
     """Declare an object of 'section' whose file is fetched from 'url'.
 
     Returns the name it was added under. 'kind' is the object's ``type`` and is
-    None for software, which has only one.
+    None for software, which has only one. A name the package declares
+    already, of any kind, is refused unless 'replace'.
     """
     config = dict(config or {})
     extension = None if kind is None else project.extension_for(section, kind)
@@ -112,7 +115,14 @@ async def add_object_from_url_async(ctx, project, section: str, url: str, kind=N
     name = object_name_from_filename(filename, extension, other_extensions)
     # Before the download rather than after it: a name another kind of object
     # of the package has is refused whatever the file turns out to hold.
-    taken = project.name_taken(KINDS_BY_SECTION.get(section), name)
+    kind_of_object = KINDS_BY_SECTION.get(section)
+    if not replace:
+        taken = project.declared_conflict(kind_of_object or section, name)
+    else:
+        # What 'replace' replaces is 'add_object_config''s to take out; a name
+        # another declaration's 'aliases:' asks for is not replaced by anything.
+        claimed = project.claimed_by_another_kind(kind_of_object, name)
+        taken = project.name_taken(kind_of_object, name) if claimed and claimed[1] is not None else None
     if taken is not None:
         raise ValueError(taken)
 
@@ -126,7 +136,7 @@ async def add_object_from_url_async(ctx, project, section: str, url: str, kind=N
 
     with pc_logging.Process("AddUrl", project.name):
         pc_logging.info("Adding '%s' to '%s' from %s" % (name, section, redacted_url(url)))
-        if not project.add_object_config(section, name, obj):
+        if not project.add_object_config(section, name, obj, replace=replace):
             # Refused, and said why: the check before the download found the
             # name free, and the file it is written into has taken it since.
             raise ValueError("'%s' was not added to '%s'" % (name, project.name))

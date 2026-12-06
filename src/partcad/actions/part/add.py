@@ -28,16 +28,25 @@ def addable_part_kinds(ctx) -> Tuple[str, ...]:
     return FILE_PART_FACTORIES + tuple(name for name in declared if name not in FILE_PART_FACTORIES)
 
 
-def add_part_action(project: Project, kind: str, path: str, config: Optional[dict] = None) -> bool:
-    """Add an existing part to the project without copying. True if it was added."""
+def add_part_action(
+    project: Project, kind: str, path: str, config: Optional[dict] = None, replace: bool = False
+) -> bool:
+    """Add an existing part to the project without copying. True if it was added.
+
+    A part, or an object of another kind, the package declares under the same
+    name is refused unless 'replace' (see 'Project.declared_conflict').
+    """
     config = config or {}
     path = Path(path)
-    name = path.stem
+    # The name it is declared under -- the path in the package without the
+    # type's extension -- and not the file's stem: 'cad/Bracket_v2.STL' is the
+    # part 'cad/Bracket_v2'.
+    name = project.object_name_for("parts", kind, str(path)) or path.stem
 
     pc_logging.info(f"Adding part '{name}' ({kind}) from '{project.rel_path(path)}'")
 
     with pc_logging.Process("AddPart", project.name):
-        result = project.add_part(kind, str(path), config)
+        result = project.add_part(kind, str(path), config, replace=replace)
         if result:
             pc_logging.info(f"Part '{name}' added successfully.")
     return bool(result)

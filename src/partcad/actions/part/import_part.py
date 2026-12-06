@@ -64,6 +64,7 @@ def import_part_action(
     config: Optional[dict] = None,
     target_format: Optional[str] = None,
     compound: bool = False,
+    replace: bool = False,
 ):
     """Import an existing part into the project, optionally converting it first using ad-hoc conversion.
 
@@ -75,6 +76,10 @@ def import_part_action(
     file into one shape; a URDF, which no part type reads, is written into the
     package as the STEP of its compound - or converted to 'target_format', if one
     is given.
+
+    Refused, with ValueError and before anything is copied, where the package
+    declares the name already, of any kind, or where a different file is at the
+    path the part would be copied to -- unless 'replace', which replaces both.
     """
     config = config or {}
     source_path = Path(source_path).resolve()
@@ -84,6 +89,11 @@ def import_part_action(
 
     if not source_path.exists():
         raise ValueError(f"Source file '{source_path}' not found.")
+
+    if not replace:
+        conflict = project.declared_conflict("part", name)
+        if conflict is not None:
+            raise ValueError(f"Not importing '{source_path.name}' as the part '{name}': {conflict}")
 
     holds = assembly_file.assembly_in(source_path, kind)
     if holds is not None and not compound:
@@ -97,7 +107,7 @@ def import_part_action(
         # Here and not at the top: the assembly import imports this module.
         from ..assembly.import_assy import import_compound_action
 
-        return import_compound_action(project, kind, str(source_path), config, name=name)
+        return import_compound_action(project, kind, str(source_path), config, name=name, replace=replace)
 
     # If a target format is specified, perform ad-hoc conversion before adding to project
     if target_format and target_format != kind:
@@ -118,6 +128,16 @@ def import_part_action(
         pc_logging.info(f"Ad-hoc conversion successful: {converted_path}")
 
     target_path = part_file_path(project, kind, name, source_path)
+    if (
+        not replace
+        and target_path.exists()
+        and not source_path.samefile(target_path)
+        and source_path.read_bytes() != target_path.read_bytes()
+    ):
+        raise ValueError(
+            f"Not importing '{original_source.name}' as the part '{name}': '{project.rel_path(target_path)}' is "
+            "in the package already and is a different file; say '--replace' to replace it"
+        )
     if not target_path.exists() or not source_path.samefile(target_path):
         # Checked before anything is copied, so a refusal leaves nothing behind.
         companions = _companions_to_copy(source_path, target_path) if kind == "gltf" else []
@@ -129,7 +149,9 @@ def import_part_action(
             companion_target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(companion_source, companion_target)
 
-    add_part_action(project, kind, str(target_path), config)
+    if not add_part_action(project, kind, str(target_path), config, replace=replace):
+        # Said why already; the copy stays, being the file it would declare.
+        raise ValueError(f"The part '{name}' was not declared in '{project.name}'")
     pc_logging.info(f"Part '{name}' imported successfully.")
 
     # Cleanup temporary files if ad-hoc conversion was performed

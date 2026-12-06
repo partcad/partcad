@@ -103,6 +103,7 @@ from .utils import (
     format_parameterized_name,
     normalize_resource_path,
     parse_parameterized_name,
+    redacted_url,
     resolve_resource_path,
 )
 
@@ -274,6 +275,11 @@ def _has_running_loop() -> bool:
 # names is the object rather than a path. Lifted out of the 'add_*' methods
 # because the URL form of 'pc add' has to derive the same name from the last
 # segment of a URL, and two copies of these would name one file two ways.
+# What every refusal to replace a declaration ends with: the one spelling of the
+# option, '--replace', across 'pc add', 'pc import', 'pc ops deps add' and
+# 'pc qual add' (and 'replace' in the daemon's requests, and in the MCP tools').
+REPLACE_HINT = "say '--replace' to replace it"
+
 SECTION_EXTENSIONS = {
     "sketches": {"cadquery": "py", "build123d": "py", "basic": None},
     "parts": {"cadquery": "py", "build123d": "py", "chili3d": "chili", "sdf": "py", "basic": None},
@@ -1348,6 +1354,14 @@ class Project(project_config.Configuration):
         the configuration to look in, which is the file about to be written when
         the caller has it open; the package's own otherwise.
         """
+        claimed = self.claimed_by_another_kind(kind, name, config_obj)
+        if claimed is None:
+            return None
+        other, alias_of = claimed
+        return object_names.message(object_names.Duplicate(kind, name, None, other, alias_of))
+
+    def claimed_by_another_kind(self, kind: str, name: str, config_obj=None) -> typing.Optional[tuple]:
+        """'(kind, alias_of)' of the object of another kind than 'kind' that has 'name' here, or None."""
         if kind not in NAMED_OBJECT_KINDS:
             return None
         if config_obj is None:
@@ -1357,8 +1371,39 @@ class Project(project_config.Configuration):
                 continue
             for claimed, alias_of in object_names.claimed_names(config_obj.get(object_names.SECTIONS[other])):
                 if claimed == name:
-                    return object_names.message(object_names.Duplicate(kind, name, None, other, alias_of))
+                    return other, alias_of
         return None
+
+    def declared_conflict(self, kind: str, name: str, config_obj=None) -> typing.Optional[str]:
+        """What declaring a new 'kind' called 'name' would replace here, said as a refusal; None if nothing.
+
+        The question every command that adds an object asks before it writes:
+        'pc add', 'pc import', the daemon's 'add.object' and 'import.object'.
+        Each used to replace what was there without a word -- a part declared by
+        hand, an assembly of the same name -- and now refuses unless it is told
+        to replace it ('--replace', 'replace' in a request), which is what the
+        message says. A name another declaration's 'aliases:' asks for cannot be
+        replaced by replacing anything, and the message says that instead (see
+        'name_taken'). 'config_obj' is as for 'name_taken'.
+        """
+        if config_obj is None:
+            config_obj = self.config_obj
+        section = object_names.SECTIONS.get(kind) or OBJECT_KIND_SECTIONS.get(kind)
+        declared = config_obj.get(section) if section else None
+        if isinstance(declared, dict) and name in declared:
+            return "'%s' already declares the %s '%s': %s" % (self.name, kind, name, REPLACE_HINT)
+        claimed = self.claimed_by_another_kind(kind, name, config_obj)
+        if claimed is None:
+            return None
+        other, alias_of = claimed
+        if alias_of is not None:
+            return self.name_taken(kind, name, config_obj)
+        return "'%s' already declares %s named '%s', and a name means one object of a package whatever its kind: %s" % (
+            self.name,
+            object_names.describe(other),
+            name,
+            REPLACE_HINT,
+        )
 
     # Hooks for plugin-backed packages. Never reached for a local package,
     # whose '_object_configs' are all populated at construction.
@@ -3440,7 +3485,7 @@ class Project(project_config.Configuration):
 
         self.suppliers = cfg
 
-    def add_import(self, alias, location, track=None, rel_path=None) -> bool:
+    def add_import(self, alias, location, track=None, rel_path=None, replace: bool = False) -> bool:
         """Declare a dependency in this package's 'partcad.yaml'.
 
         What 'location' is -- a path, a git URL, a tarball URL -- is
@@ -3458,10 +3503,18 @@ class Project(project_config.Configuration):
         fails nothing is added, because a declaration without the pin is the
         unpinned one this exists to avoid (the same rule 'pc add part <url>'
         follows for a file's 'fileHash').
+
+        A dependency of that name already declared is refused, unless 'replace'
+        (see 'dependency_conflict'): asked first, before the remote is, and
+        again under the edit lock, before anything is written.
         """
         why = self.not_written_to()
         if why is not None:
             pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, why))
+            return False
+        conflict = None if replace else self.dependency_conflict(alias)
+        if conflict is not None:
+            pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, conflict))
             return False
         try:
             location_type, location_param = dependency_location.classify(location)
@@ -3541,11 +3594,34 @@ class Project(project_config.Configuration):
             # a legacy one instead of migrating it).
             if config.get("dependencies") is None:
                 config["dependencies"] = {}
+            conflict = None if replace else self.dependency_conflict(alias, config)
+            if conflict is not None:
+                pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, conflict))
+                return False
             config["dependencies"][alias] = entry
             with open(self.config_path, "w", encoding="utf-8") as fp:
                 yaml.dump(config, fp)
                 fp.close()
         return True
+
+    def dependency_conflict(self, alias, config_obj=None) -> typing.Optional[str]:
+        """Why declaring the dependency 'alias' would replace one, said as a refusal; None if it would not.
+
+        'config_obj' is the file about to be written, when the caller has it
+        open; the package's own configuration otherwise.
+        """
+        if config_obj is None:
+            config_obj = self.config_obj
+        declared = config_obj.get("dependencies")
+        if not isinstance(declared, dict) or alias not in declared:
+            return None
+        existing = declared[alias]
+        where = ""
+        if isinstance(existing, dict):
+            location = existing.get("url") or existing.get("path")
+            if location:
+                where = " (%s)" % redacted_url(str(location))
+        return "'%s' already declares the dependency '%s'%s: %s" % (self.name, alias, where, REPLACE_HINT)
 
     def remove_import(self, alias) -> bool:
         """Take the dependency 'alias' out of this package's 'partcad.yaml'; False, said why, where it cannot be."""
@@ -3589,7 +3665,7 @@ class Project(project_config.Configuration):
             return os.path.relpath(abs_path, root).replace("\\", "/")
         return abs_path
 
-    def _validate_path(self, path, extension) -> tuple[bool, str, str]:
+    def _validate_path(self, path, extension, quiet: bool = False) -> tuple[bool, str, str]:
         if not os.path.isabs(path):
             path = os.path.abspath(path)
         root = self.config_dir
@@ -3601,7 +3677,8 @@ class Project(project_config.Configuration):
         # '../pkg-other/fw.bin' to be written down as the object's path. This is
         # the test 'rel_path()' above already makes.
         if not (path == root or path.startswith(root + os.sep)):
-            pc_logging.error("Can't add files outside of the package")
+            if not quiet:
+                pc_logging.error("Can't add files outside of the package")
             return False, None, None
 
         path = os.path.relpath(path, root).replace("\\", "/")
@@ -3613,14 +3690,26 @@ class Project(project_config.Configuration):
 
         return True, path, name
 
-    def _add_component(
-        self,
-        kind: str,
-        path: str,
-        section: str,
-        ext_by_kind: dict[str, str],
-        component_config,
-    ) -> bool:
+    # The extensions '_add_component' is handed per section: a scene's is never
+    # one of 'SECTION_EXTENSIONS'.
+    def _ext_by_kind(self, section: str) -> dict:
+        return {} if section == "scenes" else SECTION_EXTENSIONS.get(section, {})
+
+    def object_name_for(self, section: str, kind: str, path: str) -> typing.Optional[str]:
+        """The name adding 'path' as an object of 'section' of type 'kind' declares it under; None for no such file.
+
+        What 'pc add' says it added: the path relative to the package without
+        the type's extension ('cad/Bracket_v2' for 'cad/Bracket_v2.STL'), not the
+        file's stem. Software has no extension to strip and is named by its stem.
+        """
+        if section == "software":
+            valid, rel_path, _ = self._validate_path(path, None, quiet=True)
+            return os.path.splitext(os.path.basename(rel_path))[0] if valid else None
+        component = self._component_name(kind, path, section, self._ext_by_kind(section), quiet=True)
+        return component[1] if component is not None else None
+
+    def _component_name(self, kind: str, path: str, section: str, ext_by_kind: dict, quiet: bool = False):
+        """'(path, name, ext)' an object of 'section' of type 'kind' at 'path' is declared with; None outside the package."""
         if kind in ext_by_kind:
             ext = ext_by_kind[kind]
         else:
@@ -3629,9 +3718,9 @@ class Project(project_config.Configuration):
         if ext:
             # This is a file type.
             # Remove the extension from the name.
-            valid, path, name = self._validate_path(path, ext)
+            valid, path, name = self._validate_path(path, ext, quiet=quiet)
             if not valid:
-                return False
+                return None
             if name == path:
                 # Not in the extension the type is named by, but perhaps in
                 # another spelling of it ('plate.igs' for 'iges', 'body.sab' for
@@ -3646,6 +3735,21 @@ class Project(project_config.Configuration):
             # The user provided value is not a path. It's just the name itself.
             name = path
             path = None
+        return path, name, ext
+
+    def _add_component(
+        self,
+        kind: str,
+        path: str,
+        section: str,
+        ext_by_kind: dict[str, str],
+        component_config,
+        replace: bool = False,
+    ) -> bool:
+        component = self._component_name(kind, path, section, ext_by_kind)
+        if component is None:
+            return False
+        path, name, ext = component
 
         obj = {"type": kind, **component_config}
         # The path is left out only where it is the one the object would be
@@ -3655,7 +3759,7 @@ class Project(project_config.Configuration):
         if name == path or (path is not None and path != "%s.%s" % (name, ext)):
             obj["path"] = path
 
-        return self.add_object_config(section, name, obj)
+        return self.add_object_config(section, name, obj, replace=replace)
 
     def _part_type_extension(self, section: str, kind: str):
         """The extension a built-in 'partType' declares, for a part of one; None for anything else.
@@ -3712,18 +3816,22 @@ class Project(project_config.Configuration):
         )
 
     @_one_edit_at_a_time
-    def add_object_config(self, section: str, name: str, obj: dict, replace: bool = True) -> bool:
+    def add_object_config(self, section: str, name: str, obj: dict, replace: bool = False) -> bool:
         """Write one object declaration into this package's 'partcad.yaml'.
 
         The one place a declaration is added, so that a locally added file and
         one fetched from a URL land in the file the same way, and so that
         'ruamel' keeps the rest of the document as the author wrote it.
 
-        Refused, with the reason logged and False returned, for a name another
-        kind of object of the package already has (see 'name_taken'), and -- with
-        'replace' off -- for one this section declares already, in the file as it
-        is read here, under the edit lock: a declaration written since the
-        package was loaded is not replaced by one that never saw it.
+        Refused, with the reason logged and False returned, for a name the
+        package already declares, of this kind or another (see
+        'declared_conflict'), in the file as it is read here, under the edit
+        lock: a declaration written since the package was loaded is not replaced
+        by one that never saw it. With 'replace', what has the name is replaced:
+        a declaration of this section is written over, and one of another kind
+        is taken out, since a name is one object of a package whatever its kind.
+        A name another declaration's 'aliases:' asks for is refused all the same:
+        replacing it would change that other object.
         """
         why = self.not_written_to()
         if why is not None:
@@ -3743,20 +3851,32 @@ class Project(project_config.Configuration):
             config = {}
 
         kind = next((kind for kind, named in OBJECT_KIND_SECTIONS.items() if named == section), None)
-        taken = self.name_taken(kind, name, config) if kind is not None else None
-        if taken is not None:
-            pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind, name, self.name, taken))
-            return False
+        if not replace:
+            conflict = self.declared_conflict(kind or section, name, config)
+            if conflict is not None:
+                pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind or section, name, self.name, conflict))
+                return False
+        elif kind is not None:
+            claimed = self.claimed_by_another_kind(kind, name, config)
+            if claimed is not None:
+                other, alias_of = claimed
+                if alias_of is not None:
+                    pc_logging.error(
+                        "Not adding the %s '%s' to '%s': %s"
+                        % (kind, name, self.name, self.name_taken(kind, name, config))
+                    )
+                    return False
+                other_section = object_names.SECTIONS[other]
+                del config[other_section][name]
+                if not config[other_section]:
+                    del config[other_section]
+                pc_logging.info("Replacing %s '%s' of '%s'" % (object_names.describe(other), name, self.name))
 
         config_section = config.get(section)
         if config_section is None:
             config_section = {}
-        if not replace and name in config_section:
-            pc_logging.error(
-                "Not adding the %s '%s' to '%s': it declares one of that name already"
-                % (kind or section, name, self.name)
-            )
-            return False
+        if name in config_section:
+            pc_logging.info("Replacing the %s '%s' of '%s'" % (kind or section, name, self.name))
         config_section[name] = obj
         config[section] = config_section
 
@@ -4235,7 +4355,7 @@ class Project(project_config.Configuration):
         expanded.update(expand(declaration))
         return expanded
 
-    def add_sketch(self, kind: str, path: str, config={}) -> bool:
+    def add_sketch(self, kind: str, path: str, config={}, replace: bool = False) -> bool:
         pc_logging.info("Adding the sketch %s of type %s" % (self.rel_path(path), kind))
         return self._add_component(
             kind,
@@ -4243,9 +4363,10 @@ class Project(project_config.Configuration):
             "sketches",
             SECTION_EXTENSIONS["sketches"],
             config,
+            replace=replace,
         )
 
-    def add_part(self, kind: str, path: str, config={}) -> bool:
+    def add_part(self, kind: str, path: str, config={}, replace: bool = False) -> bool:
         pc_logging.info("Adding the part %s of type %s" % (self.rel_path(path), kind))
         return self._add_component(
             kind,
@@ -4253,9 +4374,10 @@ class Project(project_config.Configuration):
             "parts",
             SECTION_EXTENSIONS["parts"],
             config,
+            replace=replace,
         )
 
-    def add_software(self, path: str, config={}) -> bool:
+    def add_software(self, path: str, config={}, replace: bool = False) -> bool:
         """Declare a file of this package as software of it.
 
         No 'kind' argument: 'raw' is the only type there is, and the types that
@@ -4277,9 +4399,9 @@ class Project(project_config.Configuration):
             pc_logging.error("Software must be a file: %s" % self.rel_path(path))
             return False
         name = os.path.splitext(os.path.basename(rel_path))[0]
-        return self.add_object_config("software", name, {**config, "path": rel_path})
+        return self.add_object_config("software", name, {**config, "path": rel_path}, replace=replace)
 
-    def add_assembly(self, kind: str, path: str, config={}) -> bool:
+    def add_assembly(self, kind: str, path: str, config={}, replace: bool = False) -> bool:
         pc_logging.info("Adding the assembly %s of type %s" % (self.rel_path(path), kind))
         return self._add_component(
             kind,
@@ -4287,9 +4409,10 @@ class Project(project_config.Configuration):
             "assemblies",
             SECTION_EXTENSIONS["assemblies"],
             config,
+            replace=replace,
         )
 
-    def add_scene(self, kind: str, path: str, config={}) -> bool:
+    def add_scene(self, kind: str, path: str, config={}, replace: bool = False) -> bool:
         pc_logging.info("Adding the scene %s of type %s" % (self.rel_path(path), kind))
         ext_by_kind = {}
         return self._add_component(
@@ -4298,6 +4421,7 @@ class Project(project_config.Configuration):
             "scenes",
             ext_by_kind,
             config,
+            replace=replace,
         )
 
     @_one_edit_at_a_time

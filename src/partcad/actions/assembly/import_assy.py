@@ -89,7 +89,7 @@ def _instance_params(project, cmf_override):
     return {"color": reference, "sourceCmf": "color"}
 
 
-def import_urdf_action(project: Project, assembly_file: str, config: dict) -> str:
+def import_urdf_action(project: Project, assembly_file: str, config: dict, replace: bool = False) -> str:
     """Import a URDF as the parts, interfaces and .assy that say the same thing.
 
     This is the same conversion ``pc convert assembly -t assy`` performs on a
@@ -98,15 +98,17 @@ def import_urdf_action(project: Project, assembly_file: str, config: dict) -> st
     conversion and dropped again, leaving only what the conversion produced.
     Registering it in memory rather than writing it to 'partcad.yaml' first is
     what lets the source file live anywhere - the STEP import reads its file
-    where it lies too.
+    where it lies too. What it declares is refused where the package declares
+    the name already, unless 'replace' (see 'guard_replacing').
     """
-    from .convert import apply_config, urdf_to_assy
+    from .convert import apply_config, guard_replacing, on_disk, urdf_to_assy
 
     name = Path(assembly_file).stem
-    if project.get_assembly_config(name) is not None:
-        raise ValueError(
-            "The package already has an assembly named '%s'; rename the URDF file or remove it first" % name
-        )
+    what = "'%s'" % Path(assembly_file).name
+    if not replace:
+        conflict = project.declared_conflict("assembly", name, on_disk(project))
+        if conflict is not None:
+            raise ValueError("Not importing %s: %s" % (what, conflict))
 
     urdf_config = {"type": "urdf", "path": str(Path(assembly_file).resolve())}
     # What the URDF reader takes from an assembly's declaration. An import has
@@ -117,6 +119,7 @@ def import_urdf_action(project: Project, assembly_file: str, config: dict) -> st
             urdf_config[key] = config[key]
 
     known = project.object_configs("assembly")
+    replaced = known.get(name)
     known[name] = urdf_config
     try:
         sections = urdf_to_assy(project, name, urdf_config, Path(project.config_dir).resolve())
@@ -125,8 +128,10 @@ def import_urdf_action(project: Project, assembly_file: str, config: dict) -> st
         # assembly that 'partcad.yaml' knows nothing about.
         known.pop(name, None)
         project.assemblies.pop(name, None)
+        if replaced is not None:
+            known[name] = replaced
 
-    apply_config(project, sections)
+    apply_config(project, guard_replacing(project, sections, replace, what))
     pc_logging.info(
         "Imported the URDF '%s' as %d parts and %d interfaces"
         % (name, len(sections["parts"]), len(sections["interfaces"]))
@@ -168,25 +173,28 @@ def _read_gltf_tree(project: Project, assembly_file: str, name: str) -> dict:
 COMPOUND_AS_PART = ("step", "gltf")
 
 
-def _part_name_refusal(project: Project, name: str):
+def _part_name_refusal(project: Project, name: str, replace: bool = False):
     """Why a new part cannot be called 'name' in 'project', or None.
 
     Read from 'partcad.yaml' as it is on disk as well as from the package as it
     was loaded: what this process added since is in the file and not in the
-    package, and adding a part writes over a part of the same name silently.
+    package. With 'replace', only a name another declaration's 'aliases:' asks
+    for is in the way.
     """
-    try:
-        with open(project.config_path, encoding="utf-8") as f:
-            config = YAML(typ="safe").load(f) or {}
-    except OSError:
-        config = {}
-    if project.get_part_config(name) is not None or name in (config.get("parts") or {}):
-        return "The package already has a part named '%s'; rename the file or remove it first" % name
-    return project.name_taken("part", name, config)
+    config = _declared(project)
+    if replace:
+        claimed = project.claimed_by_another_kind("part", name, config)
+        return project.name_taken("part", name, config) if claimed and claimed[1] is not None else None
+    return project.declared_conflict("part", name, config) or project.declared_conflict("part", name)
 
 
 def import_compound_action(
-    project: Project, file_type: str, assembly_file: str, config: dict, name: Optional[str] = None
+    project: Project,
+    file_type: str,
+    assembly_file: str,
+    config: dict,
+    name: Optional[str] = None,
+    replace: bool = False,
 ) -> str:
     """Import an assembly file as one part: the compound of the assembly it holds.
 
@@ -195,11 +203,11 @@ def import_compound_action(
     the file's own name by default. Returns the part's name.
     """
     name = name or Path(assembly_file).stem
-    refusal = _part_name_refusal(project, name)
+    refusal = _part_name_refusal(project, name, replace)
     if refusal is not None:
-        raise ValueError(refusal)
+        raise ValueError("Not importing '%s' as the part '%s': %s" % (Path(assembly_file).name, name, refusal))
     if file_type in COMPOUND_AS_PART:
-        import_part_action(project, file_type, name, assembly_file, config, compound=True)
+        import_part_action(project, file_type, name, assembly_file, config, compound=True, replace=replace)
         return name
 
     from ... import assembly_compound
@@ -210,8 +218,11 @@ def import_compound_action(
             % (name, file_type.upper())
         )
     target = Path(project.config_dir).resolve() / ("%s.step" % name)
-    if target.exists():
-        raise ValueError("'%s' is in the way; rename the %s file or remove it first" % (target, file_type.upper()))
+    if target.exists() and not replace:
+        raise ValueError(
+            "'%s' is in the way; rename the %s file or remove it first, or say '--replace' to replace it"
+            % (target, file_type.upper())
+        )
 
     declaration = {"type": file_type, "path": str(Path(assembly_file).resolve())}
     for key in ("ignoreCollision", "packagePaths", "strict"):
@@ -233,7 +244,8 @@ def import_compound_action(
     if not target.exists():
         raise RuntimeError("The compound of '%s' could not be written; the log says why" % assembly_file)
 
-    add_part_action(project, "step", str(target), config)
+    if not add_part_action(project, "step", str(target), config, replace=replace):
+        raise ValueError("The part '%s' was not declared in '%s'" % (name, project.name))
     pc_logging.info("Imported the %s '%s' as one part" % (file_type.upper(), name))
     return name
 
@@ -717,6 +729,7 @@ def import_assy_action(
     assembly_file: str,
     config: dict,
     compound: bool = False,
+    replace: bool = False,
 ) -> str:
     """
     Imports an assembly into the project, supporting multiple file formats.
@@ -734,7 +747,12 @@ def import_assy_action(
       - URDF (.urdf), which takes the path through 'import_urdf_action'
 
     'compound' imports the file as one part instead, its compound
-    ('import_compound_action'). Returns the name of what was imported.
+    ('import_compound_action'). Returns the name of what was imported: the one
+    it is declared under ('Arm/arm' for 'Arm.step', whose root is 'arm').
+
+    Every declaration it would write -- the assembly, each part -- is refused
+    where the package declares that name already, and every file it would write
+    where a different one is there, unless 'replace'.
     """
     config = config or {}
 
@@ -751,10 +769,10 @@ def import_assy_action(
     pc_logging.info(f"Starting import of assembly: {project.rel_path(assembly_file)} (Type: {file_type})")
 
     if compound:
-        return import_compound_action(project, file_type, assembly_file, config)
+        return import_compound_action(project, file_type, assembly_file, config, replace=replace)
 
     if file_type == "urdf":
-        return import_urdf_action(project, assembly_file, config)
+        return import_urdf_action(project, assembly_file, config, replace=replace)
 
     # The parts are read into a folder of PartCAD's own, and copied into the
     # package as each is registered: an import refused once the file has been
@@ -762,10 +780,38 @@ def import_assy_action(
     staging_root = Path(project.ctx.user_config.internal_state_dir) / "import"
     staging_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="read-", dir=staging_root) as staging:
-        return _import_tree(project, file_type, file_path, config, Path(staging))
+        return _import_tree(project, file_type, file_path, config, Path(staging), replace)
 
 
-def _import_tree(project: Project, file_type: str, file_path: Path, config: dict, staging: Path) -> str:
+def _tree_refusals(project: Project, assembly_name: str, part_kind: str, part_files, part_name) -> list:
+    """What importing a tree would replace: declarations of its names, and different files at its paths."""
+    config = _declared(project)
+    refusals = []
+    conflict = project.declared_conflict("assembly", assembly_name, config)
+    if conflict is not None:
+        refusals.append(conflict)
+    seen = set()
+    for part_file in part_files:
+        name = part_name(part_file)
+        if name in seen:
+            continue
+        seen.add(name)
+        conflict = project.declared_conflict("part", name, config)
+        if conflict is not None:
+            refusals.append(conflict)
+            continue
+        target = part_file_path(project, part_kind, name, part_file)
+        if target.exists() and Path(part_file).read_bytes() != target.read_bytes():
+            refusals.append(
+                "'%s' is in the package already and is a different file: say '--replace' to replace it"
+                % project.rel_path(target)
+            )
+    return refusals
+
+
+def _import_tree(
+    project: Project, file_type: str, file_path: Path, config: dict, staging: Path, replace: bool = False
+) -> str:
     """The import of an assembly file that is read as a tree, its parts read into 'staging' first."""
     assembly_file = str(file_path)
     assembly_name = file_path.stem
@@ -854,6 +900,10 @@ def _import_tree(project: Project, file_type: str, file_path: Path, config: dict
             name,
             part_file,
             dict(part_config, desc=literal(description)) if description else part_config,
+            # Asked for every part before the first was copied (see
+            # '_tree_refusals'); one this import has copied is its own to
+            # declare.
+            replace=True,
         )
         registered[part_file] = name, description
         return registered[part_file]
@@ -891,10 +941,25 @@ def _import_tree(project: Project, file_type: str, file_path: Path, config: dict
 
     assy_name = Path(root["name"]).name
     assy_file_path = output_folder / f"{assy_name}.assy"
+    # The name the assembly is declared under: its '.assy' in the package,
+    # without the extension -- 'Arm/arm' -- and not the root's own name.
+    declared_name = project.object_name_for("assemblies", "assy", str(assy_file_path)) or assy_name
 
     # Under one lock from the question to the last write: what is asked of
     # 'partcad.yaml' is what it still says when the answer is acted on.
     with project._editing():
+        if not replace:
+            # Before anything is copied into the package, so that an import
+            # refused writes nothing into it.
+            refusals = _tree_refusals(
+                project,
+                declared_name,
+                part_kind,
+                [node["part_file"] for node in _part_nodes(root)],
+                part_name,
+            )
+            if refusals:
+                raise ValueError("Not importing '%s': %s" % (file_path.name, "; ".join(refusals)))
         if plan is not None:
             # Before a part is registered -- each is copied into the package
             # then -- so that an import refused writes nothing into it.
@@ -921,16 +986,17 @@ def _import_tree(project: Project, file_type: str, file_path: Path, config: dict
             return data
 
         if plan is None:
-            assembly_data = write_root(links_of(root))
+            write_root(links_of(root))
         else:
-            assembly_data = _write_mechanism(project, plan, links_of, assy_file_path, write_root, written)
+            _write_mechanism(project, plan, links_of, assy_file_path, write_root, written)
 
         # Add assembly to the project. Pass the absolute path: Project._validate_path
         # resolves a relative one against the *process* working directory, which is
         # not the package directory when the work runs in the detached daemon (cwd=/).
         # It relativizes the path to the package itself before storing it.
-        project.add_assembly("assy", str(assy_file_path), config)
+        if not project.add_assembly("assy", str(assy_file_path), config, replace=True):
+            raise ValueError("The assembly '%s' was not declared in '%s'" % (declared_name, project.name))
 
     pc_logging.info(f"Successfully created assembly file: {project.rel_path(assy_file_path)}")
 
-    return assembly_data["name"]
+    return declared_name

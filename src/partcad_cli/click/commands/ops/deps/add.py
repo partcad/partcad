@@ -14,11 +14,14 @@ that branch is at now.
 
 import rich_click as click
 
+from ....replacing import replace_option
 from ....service import run
 
 
-def add(cli_ctx, package: str, name: str, location: str, track, rel_path=None) -> dict:
+def add(cli_ctx, package: str, name: str, location: str, track, rel_path=None, replace: bool = False) -> dict:
     request = {"package": package or ".", "name": name, "location": location}
+    if replace:
+        request["replace"] = True
     if track:
         request["track"] = track
     if rel_path:
@@ -49,8 +52,12 @@ def add(cli_ctx, package: str, name: str, location: str, track, rel_path=None) -
     default=None,
     help="The directory within the git repository or tarball that holds the package ('relPath:')",
 )
+@replace_option(
+    "NAME",
+    help_text="Replace the dependency the package declares as NAME already; without this, one that is there is refused",
+)
 @click.argument("name", type=str)
 @click.argument("location", type=str)
 @click.pass_obj
-def cli(cli_ctx, package, track, rel_path, name, location):
-    add(cli_ctx, package, name, location, track, rel_path)
+def cli(cli_ctx, package, track, rel_path, replace, name, location):
+    add(cli_ctx, package, name, location, track, rel_path, replace=replace)

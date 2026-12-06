@@ -11,6 +11,7 @@ import rich_click as click
 
 from partcad_utils.utils import looks_like_url
 
+from ...replacing import replace_option
 from ...service import run
 
 
@@ -23,9 +24,10 @@ from ...service import run
     required=False,
     show_envvar=True,
 )
+@replace_option("the software")
 @click.argument("path", type=str)  # help="Path to the file, or a URL to fetch it from"
 @click.pass_context
-def cli(click_ctx: click.Context, desc: str | None, path: str):
+def cli(click_ctx: click.Context, desc: str | None, replace: bool, path: str):
     """
     CLI command to add software to the package.
 
@@ -55,6 +57,8 @@ def cli(click_ctx: click.Context, desc: str | None, path: str):
         params["package"] = package
     if desc:
         params["desc"] = desc
+    if replace:
+        params["replace"] = True
 
     result = run(cli_ctx, "add.object", params, span_name="add software", needs_context=True)
     # No result means the daemon rejected the file (e.g. outside the package)
