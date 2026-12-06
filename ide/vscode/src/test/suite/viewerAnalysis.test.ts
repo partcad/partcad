@@ -27,6 +27,7 @@ import {
     analysisGroupHint,
     analysisTabSpecs,
     implementationChoices,
+    uncutReason,
 } from '../../webview/analysis';
 import {
     ANALYSIS_TABS,
@@ -37,6 +38,7 @@ import {
     SCENARIO_TABS,
     groupOf,
 } from '../../webview/messages';
+import { Bounds, Section } from '../../webview/section';
 
 class FakeElement {
     public readonly children: FakeElement[] = [];
@@ -132,6 +134,20 @@ class FakeResult implements CaeResultView {
     }
 
     public resize(): void {}
+
+    /** Every cut drawn over the whole result, and null for "the whole one again", in order. */
+    public readonly cuts: (CaeData | null)[] = [];
+    /** Every box the whole result was clipped to, and null for "not clipped", in order. */
+    public readonly clips: (Bounds | null)[] = [];
+
+    public renderCut(data: CaeData | null): void {
+        this.cuts.push(data);
+    }
+
+    public clip(box: Bounds | null): boolean {
+        this.clips.push(box);
+        return true;
+    }
 }
 
 const BRACKET = '//examples/feature_cae:bracket';
@@ -639,5 +655,187 @@ suite('Digital Thread Analysis tabs', () => {
         for (const tab of ANALYSIS_TABS) {
             assert.strictEqual(groupOf(tab), 'analysis');
         }
+    });
+    // ---- Sections ---------------------------------------------------------
+    //
+    // The view panel's section sliders, on an analysis tab. The cut is
+    // PartCAD's - the scenario asked again with the section, which reads the
+    // result rather than solving it - and until it is drawn the whole result is
+    // clipped to the section; what is happening is said under the sliders.
+
+    /** A pane that records what it asks to cut and what it says under the sliders. */
+    function cutPane(): {
+        root: FakeElement;
+        view: AnalysisView;
+        result: FakeResult;
+        runs: [string, string | undefined][];
+        asked: [string, string | undefined, Section][];
+        notes: [string | undefined, boolean][];
+    } {
+        const root = new FakeElement('div');
+        const result = new FakeResult();
+        const runs: [string, string | undefined][] = [];
+        const asked: [string, string | undefined, Section][] = [];
+        const notes: [string | undefined, boolean][] = [];
+        const view = new AnalysisView(
+            root as unknown as HTMLElement,
+            'fea',
+            {
+                onRun: (scenario, implementation) => runs.push([scenario, implementation]),
+                onCut: (scenario, implementation, section) => asked.push([scenario, implementation, section]),
+                onSectionNote: (note, error) => notes.push([note, error]),
+            },
+            () => result,
+        );
+        return { root, view, result, runs, asked, notes };
+    }
+
+    /** A scenario's 3D answer: a glTF that keeps its volume, or not, or - undefined - from a PartCAD that does not say. */
+    function meshed(scenario: string, sectionable: boolean | undefined, section?: Section): CaeRunData {
+        const run = ran(scenario);
+        const entry = run.analyses[0];
+        entry.extension = 'glb';
+        entry.filepath = `/tmp/bracket.fea.${scenario}.glb`;
+        entry.content = new TextEncoder().encode(section ? `cut ${JSON.stringify(section)}` : 'glTF');
+        if (sectionable !== undefined) {
+            entry.sectionable = sectionable;
+        }
+        if (section !== undefined) {
+            entry.section = section;
+        }
+        return run;
+    }
+
+    const HALF: Section = { x: [0, 5] };
+
+    test('a result that keeps its volume is cut to the section, once, and drawn in place of the whole', () => {
+        const { view, result, asked, notes } = cutPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('loaded', meshed('loaded', true));
+        assert.strictEqual(result.renders, 1);
+        assert.strictEqual(view.sectionable, true);
+        assert.strictEqual(view.drawnBy, CALCULIX);
+
+        view.setSection(HALF);
+        assert.deepStrictEqual(asked, [['loaded', undefined, HALF]]);
+        // Clipped to the section while PartCAD cuts it, and said so.
+        assert.deepStrictEqual(result.clips[result.clips.length - 1], {
+            min: [0, -Infinity, -Infinity],
+            max: [5, Infinity, Infinity],
+        });
+        assert.match(notes[notes.length - 1][0] ?? '', /^Cutting \(x 0 to 5 mm\)…/);
+        // Not drawn afresh: the view stays where it was looked at from.
+        assert.strictEqual(result.renders, 1);
+
+        view.showCut('loaded', undefined, HALF, meshed('loaded', true, HALF));
+        const cut = result.cuts[result.cuts.length - 1];
+        assert.deepStrictEqual(cut?.section, HALF);
+        assert.strictEqual(result.clips[result.clips.length - 1], null);
+        assert.deepStrictEqual(notes[notes.length - 1], [undefined, false]);
+
+        // The same section again asks nothing; the whole result again draws it.
+        view.setSection({ x: [0, 5] });
+        assert.strictEqual(asked.length, 1);
+        view.setSection(null);
+        assert.strictEqual(result.cuts[result.cuts.length - 1], null);
+        assert.strictEqual(result.clips[result.clips.length - 1], null);
+        assert.strictEqual(result.renders, 1);
+    });
+
+    test('another scenario selected with a section set is cut to it as well', () => {
+        const { root, view, asked } = cutPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('loaded', meshed('loaded', true));
+        view.setSection(HALF);
+        // Run with the solver it names itself, which is asked for by naming none.
+        view.showRun('dropped', meshed('dropped', true));
+        // Not on screen yet: nothing is cut of it until it is.
+        assert.deepStrictEqual(
+            asked.map(([scenario]) => scenario),
+            ['loaded'],
+        );
+        rows(root)[1].fire('click');
+        assert.deepStrictEqual(asked[1], ['dropped', undefined, HALF]);
+    });
+
+    test('a cut answered for a section the sliders have since left is not drawn', () => {
+        const { view, result, asked } = cutPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('loaded', meshed('loaded', true));
+        view.setSection(HALF);
+        view.setSection({ x: [1, 5] });
+        assert.strictEqual(asked.length, 2);
+
+        view.showCut('loaded', undefined, HALF, meshed('loaded', true, HALF));
+        assert.strictEqual(result.cuts.length, 0);
+        view.showCut('loaded', undefined, { x: [1, 5] }, meshed('loaded', true, { x: [1, 5] }));
+        assert.deepStrictEqual(result.cuts[0]?.section, { x: [1, 5] });
+    });
+
+    test('a cut that could not be made says why, and the result stays clipped to what was asked', () => {
+        const { view, result, notes } = cutPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('loaded', meshed('loaded', true));
+        view.setSection(HALF);
+
+        const refused = meshed('loaded', true);
+        refused.analyses[0].section_error = 'Nothing of the result lies inside this section';
+        view.showCut('loaded', undefined, HALF, refused);
+        assert.deepStrictEqual(notes[notes.length - 1], ['Nothing of the result lies inside this section', true]);
+        assert.notStrictEqual(result.clips[result.clips.length - 1], null);
+        assert.strictEqual(result.cuts.length, 0);
+
+        view.setSection({ x: [1, 5] });
+        view.showCutError('loaded', undefined, { x: [1, 5] }, 'PartCAD is not connected.');
+        assert.deepStrictEqual(notes[notes.length - 1], ['PartCAD is not connected.', true]);
+    });
+
+    test('a result drawn as its outside alone is drawn whole whatever the section says, and says why', () => {
+        const { view, result, asked, notes } = cutPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('loaded', meshed('loaded', false));
+        assert.strictEqual(view.sectionable, false);
+
+        view.setSection(HALF);
+        assert.deepStrictEqual(asked, []);
+        assert.strictEqual(result.clips[result.clips.length - 1], null);
+        assert.deepStrictEqual(notes[notes.length - 1], [
+            `Drawn whole: ${CALCULIX} draws the outside of the part alone, with no inside to cut.`,
+            false,
+        ]);
+    });
+
+    test('a run afresh is cut afresh', () => {
+        const { root, view, asked, runs } = cutPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('loaded', meshed('loaded', true));
+        view.setSection(HALF);
+        view.showCut('loaded', undefined, HALF, meshed('loaded', true, HALF));
+        assert.strictEqual(asked.length, 1);
+
+        // "Analyse": the scenario runs again, and what was cut of the last run is not of this one.
+        analyseButton(root).fire('click');
+        assert.strictEqual(runs.length, 2);
+        view.showRun('loaded', meshed('loaded', true));
+        assert.strictEqual(asked.length, 2);
+    });
+
+    test('why a result is drawn whole reads as a sentence about who drew it', () => {
+        const entry: CaeData = { object: BRACKET, analysis: 'fea', findings: [], implementation: ELMER };
+        assert.strictEqual(uncutReason(entry), 'this PartCAD cannot cut an analysis result: update PartCAD to cut one');
+        assert.strictEqual(
+            uncutReason({ ...entry, sectionable: false }),
+            `${ELMER} draws the outside of the part alone, with no inside to cut`,
+        );
+        assert.strictEqual(
+            uncutReason({ ...entry, implementation: null, sectionable: false }),
+            'this result is the outside of the part alone, with no inside to cut',
+        );
     });
 });

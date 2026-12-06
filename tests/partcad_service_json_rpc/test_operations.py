@@ -4058,6 +4058,7 @@ class FakeCae:
     choose = staticmethod(_real.choose)
     titled = staticmethod(_real.titled)
     dysfunction_report = staticmethod(_real.dysfunction_report)
+    client_model = staticmethod(_real.client_model)
 
     @staticmethod
     def findings_report(path, analysis, findings, scenario=None):
@@ -4322,6 +4323,117 @@ def test_inline_hands_the_model_back_as_bytes(tmp_path):
     assert segments == [b"glTF-ish"]
     legacy = json.loads(framing.encode_message(result)[1])
     assert legacy["content"] == legacy["analyses"][0]["content"] == base64.b64encode(b"glTF-ish").decode()
+
+
+def _cube_result():
+    """A result of a 10 mm cube as 'cae_support' writes one, with its volume: a model that can be cut."""
+    import itertools
+
+    import partcad as pc
+
+    wrappers = os.path.join(os.path.dirname(pc.__file__), "wrappers")
+    if wrappers not in sys.path:
+        sys.path.append(wrappers)
+    import cae_support
+
+    points = [((i - 1) * 0.005, (j - 1) * 0.005, (k - 1) * 0.005) for i, j, k in itertools.product(range(3), repeat=3)]
+    at = {p: n for n, p in enumerate(itertools.product(range(3), repeat=3))}
+    cells = [
+        [at[i, j, k], at[i + 1, j, k], at[i + 1, j + 1, k], at[i, j + 1, k]]
+        + [at[i, j, k + 1], at[i + 1, j, k + 1], at[i + 1, j + 1, k + 1], at[i, j + 1, k + 1]]
+        for i, j, k in itertools.product(range(2), repeat=3)
+    ]
+    values = [1000.0 * (x + y + z) for x, y, z in points]
+    return cae_support.glb_bytes(points, cae_support.outer_triangles(cells, 8), values)
+
+
+def _cut_session(tmp_path, data):
+    model = tmp_path / "bracket.fea.glb"
+    model.write_bytes(data)
+    part = FakeAnalysablePart("bracket", result={"findings": [], "filepath": str(model), "extension": "glb"})
+    session, _ = make_cae_session(part)
+    return session, model
+
+
+def test_inline_sends_a_whole_result_without_the_volume_it_keeps(tmp_path):
+    # The volume is what a section is cut from, on the daemon; a client drawing
+    # the whole result has no use for it, and it is most of the file.
+    data = _cube_result()
+    session, model = _cut_session(tmp_path, data)
+
+    result = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True})
+
+    entry = result["analyses"][0]
+    assert entry["sectionable"] is True
+    assert len(entry["content"]) < len(data)
+    assert b'"volume"' not in entry["content"]
+    assert "section" not in entry
+    # The file 'pc cae' names keeps it.
+    assert model.read_bytes() == data
+
+
+def test_a_section_sends_the_result_cut_to_it(tmp_path):
+    session, model = _cut_session(tmp_path, _cube_result())
+
+    result = operations.cae_analyze(
+        session,
+        {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"x": [-2, 3], "y": None}},
+    )
+
+    entry = result["analyses"][0]
+    # Normalized, as every other section is: floats, and only the axes that cut.
+    assert entry["section"] == {"x": [-2.0, 3.0]}
+    assert entry["sectionable"] is True
+    assert b'"section":{"x":[-2.0,3.0]}' in entry["content"]
+    assert result["section"] == entry["section"]
+    assert "section_error" not in entry
+
+
+def test_a_section_of_a_result_with_no_volume_says_why_and_sends_the_whole(tmp_path):
+    session, _ = _cut_session(tmp_path, b"glTF-ish")
+
+    result = operations.cae_analyze(
+        session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"z": [0, 1]}}
+    )
+
+    entry = result["analyses"][0]
+    assert entry["sectionable"] is False
+    assert entry["content"] == b"glTF-ish"
+    assert "keeps no volume" in entry["section_error"]
+
+
+def test_a_section_that_keeps_nothing_says_so(tmp_path):
+    session, _ = _cut_session(tmp_path, _cube_result())
+
+    result = operations.cae_analyze(
+        session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"z": [40, 50]}}
+    )
+
+    assert "Nothing of the result" in result["analyses"][0]["section_error"]
+
+
+def test_a_section_is_refused_without_inline():
+    # The file beside the package is the whole result: a cut is only ever sent back.
+    session, part = make_cae_session()
+
+    with pytest.raises(JsonRpcError) as raised:
+        operations.cae_analyze(
+            session, {"package": "//", "object": "bracket", "analysis": "fea", "section": {"x": [0, 1]}}
+        )
+    assert "inline" in str(raised.value)
+    assert part.calls == []
+
+
+def test_a_section_that_is_not_one_is_refused_before_anything_runs():
+    session, part = make_cae_session()
+
+    with pytest.raises(JsonRpcError) as raised:
+        operations.cae_analyze(
+            session,
+            {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"w": [0, 1]}},
+        )
+    assert "not an axis" in str(raised.value)
+    assert part.calls == []
 
 
 def test_a_model_that_is_not_where_it_said_still_returns_the_findings(tmp_path):

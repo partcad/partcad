@@ -273,6 +273,24 @@ export function sectionFrom(value: unknown): Section | null {
     return Object.keys(section).length > 0 ? section : null;
 }
 
+/**
+ * What a section - or the ranges of sliders being moved - keeps, as a box: an
+ * axis that does not cut is kept from end to end, which is the infinities. What
+ * a view clips what it has to, while it waits for PartCAD's cut.
+ */
+export function clipBox(ranges: Partial<Record<SectionAxis, Range>> | null | undefined): Bounds {
+    const min: Vec3 = [-Infinity, -Infinity, -Infinity];
+    const max: Vec3 = [Infinity, Infinity, Infinity];
+    SECTION_AXES.forEach((axis, index) => {
+        const range = ranges?.[axis];
+        if (range !== undefined) {
+            min[index] = Math.min(range[0], range[1]);
+            max[index] = Math.max(range[0], range[1]);
+        }
+    });
+    return { min, max };
+}
+
 /** A section as one line: 'x 0 to 25 mm, z 0 to 12.5 mm', or 'nothing cut'. */
 export function describeSection(section: Section | null | undefined): string {
     if (!section) {

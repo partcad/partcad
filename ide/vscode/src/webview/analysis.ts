@@ -40,6 +40,15 @@
 // simulation and plugin: going back to one already run shows it rather than
 // starting a solver again.
 //
+// A result can be cut, with the section sliders of the view panel beside it: the
+// section is the tab's, kept from scenario to scenario of the object on screen,
+// and each scenario's result is cut to it by PartCAD - 'pc cae <analysis> -f
+// <name>' asked again with the section, which reads the result rather than
+// solving it again, and cuts the volume the result keeps ('CaeData.sectionable').
+// Until the cut arrives the whole result is drawn clipped to the section, as it
+// is while a slider is moved; under the sliders is what is happening, or why the
+// cut could not be made.
+//
 // This file draws none of a result itself and knows nothing of three.js: what an
 // answer looks like is the 'CaeResultView' it is handed, which 'cae.ts'
 // implements. That split is what lets the extension host's test suite, which has
@@ -59,6 +68,7 @@ import {
 } from './messages';
 import { PackageChoice, PackagePicker, quickChoices, unaskedChoice } from './packagePicker';
 import { ScenarioList, Verdict, firstSelected } from './scenarioList';
+import { Bounds, Section, clipBox, describeSection, sameSection, sectionRequest } from './section';
 import { TabSpec } from './tabs';
 
 /**
@@ -74,6 +84,13 @@ export interface CaeResultView {
     render(data: CaeData): void;
     /** The pane came on screen: a canvas that had no size while hidden has one again. */
     resize(): void;
+    /**
+     * Draw the scenario's result cut to a section in place of the whole one
+     * 'render' drew - or, null, the whole one again - from where it is looked at.
+     */
+    renderCut?(data: CaeData | null): void;
+    /** Clip the whole result to a box - PartCAD's frame, millimetres - or stop (null); whether it could. */
+    clip?(box: Bounds | null): boolean;
 }
 
 export interface AnalysisCallbacks {
@@ -83,11 +100,18 @@ export interface AnalysisCallbacks {
      * comes back through 'showRun' or 'showRunError', quoting both back.
      */
     onRun: (scenario: string, implementation: string | undefined) => void;
+    /**
+     * Cut this scenario's result to 'section': the same run asked again with the
+     * section, answered through 'showCut' or 'showCutError', quoting all three back.
+     */
+    onCut?: (scenario: string, implementation: string | undefined, section: Section) => void;
+    /** What is said under the section sliders: "Cutting…", why a cut failed, or nothing. */
+    onSectionNote?: (note: string | undefined, error: boolean) => void;
     /** An answer arrived and could not be drawn: the pane says so, and this is for the log. */
     onFailure?: (message: string) => void;
 }
 
-/** What is known about one scenario's run, with one implementation. */
+/** What is known about one scenario's run, with one implementation - or one cut of it. */
 type RunState =
     { state: 'running' } | { state: 'done'; entry: CaeData | undefined } | { state: 'failed'; error: string };
 
@@ -232,6 +256,13 @@ export class AnalysisView {
     private readonly runs = new Map<string, RunState>();
     /** The implementation each scenario is to be run with, by name, as chosen or typed; absent, the one it runs with unasked. */
     private readonly chosen = new Map<string, string>();
+    /** What the tab's result is cut to, as its view panel says; null for the whole of it. */
+    private section: Section | null = null;
+    /** What is known of each cut of the section above, by run (see 'cutKey'); forgotten when the section changes. */
+    private readonly cuts = new Map<string, RunState>();
+    /** The answer whose model the band holds, and the cut drawn over it: what 'present' leaves be when it is asked again. */
+    private drawn: CaeData | undefined;
+    private drawnCut: CaeData | null = null;
 
     constructor(
         root: HTMLElement,
@@ -369,17 +400,77 @@ export class AnalysisView {
         this.selected = undefined;
         this.runs.clear();
         this.chosen.clear();
+        this.cuts.clear();
         this.list.draw([], undefined);
         this.list.element.hidden = true;
         this.hideToolbar();
-        this.result.setBusy(text);
+        this.busy(text);
+    }
+
+    /**
+     * What the result is cut to, as the view panel's section sliders say -
+     * null for the whole of it: the selected scenario's result is cut to it, and
+     * every other's as it is selected.
+     */
+    public setSection(section: Section | null): void {
+        if (sameSection(section, this.section)) {
+            return;
+        }
+        this.section = section;
+        this.cuts.clear();
+        this.showSelected();
+    }
+
+    /** What the tab's result is cut to; null for the whole of it. */
+    public get currentSection(): Section | null {
+        return this.section;
+    }
+
+    /**
+     * Whether the result on screen can be cut: true, false for one drawn as its
+     * outside alone, undefined for one from a PartCAD that cannot cut one - or
+     * when no result is on screen.
+     */
+    public get sectionable(): boolean | undefined {
+        return this.drawn?.sectionable;
+    }
+
+    /** Who drew the result on screen, as '<package>:<file type>'. */
+    public get drawnBy(): string | undefined {
+        return this.drawn?.implementation ?? undefined;
+    }
+
+    /**
+     * A cut's answer: 'pc cae <analysis> -f <name>' asked again with
+     * 'section', for the scenario run with 'implementation'. Kept only while
+     * the tab's section is still that one.
+     */
+    public showCut(
+        scenario: string,
+        implementation: string | undefined,
+        section: Section,
+        data: CaeRunData | CaeData | undefined,
+    ): void {
+        const entries =
+            data === undefined || data === null
+                ? []
+                : Array.isArray((data as CaeRunData).analyses)
+                  ? (data as CaeRunData).analyses
+                  : [data as CaeData];
+        const entry = entries.find((candidate) => candidate.scenario === scenario) ?? entries[0];
+        this.cutAnswered(scenario, implementation, section, { state: 'done', entry });
+    }
+
+    /** A cut PartCAD could not even start. */
+    public showCutError(scenario: string, implementation: string | undefined, section: Section, error: string): void {
+        this.cutAnswered(scenario, implementation, section, { state: 'failed', error });
     }
 
     /** What the part declares could not be had: the tab says why, in the model's place. */
     public showError(message: string): void {
         this.setBusy('');
         this.requested = undefined;
-        this.result.showError(message);
+        this.failure(message);
     }
 
     /**
@@ -405,14 +496,12 @@ export class AnalysisView {
             // Enabled all the same, so that this can be read: the section is
             // there, and what is wrong with it is the answer.
             this.hideToolbar();
-            this.result.showError(error);
+            this.failure(error);
             return;
         }
         if (this.selected === undefined) {
             this.hideToolbar();
-            this.result.setBusy(
-                `This part declares no ${this.label} scenarios: it has no '${this.analysis}:' section.`,
-            );
+            this.busy(`This part declares no ${this.label} scenarios: it has no '${this.analysis}:' section.`);
             return;
         }
         this.showSelected();
@@ -458,6 +547,11 @@ export class AnalysisView {
         return `${scenario}\u0000${implementation ?? ''}`;
     }
 
+    /** Which cut of which run: the run's key and the section, as the request carries it. */
+    private cutKey(scenario: string, implementation: string | undefined, section: Section): string {
+        return `${this.key(scenario, implementation)}\u0000${JSON.stringify(sectionRequest(section))}`;
+    }
+
     /** What is known of the run a scenario is set to, with the implementation it is set to. */
     private runState(scenario: string): RunState | undefined {
         return this.runs.get(this.key(scenario, this.override(scenario)));
@@ -466,6 +560,10 @@ export class AnalysisView {
     private run(scenario: string): void {
         const implementation = this.override(scenario);
         this.runs.set(this.key(scenario, implementation), { state: 'running' });
+        // A run afresh is a result afresh, and what was cut of the last one is not of it.
+        if (this.section !== null) {
+            this.cuts.delete(this.cutKey(scenario, implementation, this.section));
+        }
         this.drawList();
         if (scenario === this.selected) {
             this.showSelected();
@@ -476,6 +574,19 @@ export class AnalysisView {
     private answered(scenario: string, implementation: string | undefined, state: RunState): void {
         this.runs.set(this.key(scenario, implementation), state);
         this.drawList();
+        if (scenario === this.selected) {
+            this.showSelected();
+        }
+    }
+
+    private cutAnswered(scenario: string, implementation: string | undefined, section: Section, state: RunState): void {
+        const key = this.cutKey(scenario, implementation, section);
+        if (!this.cuts.has(key)) {
+            // Asked for a section the sliders have since moved off, or of a run
+            // since run afresh: nothing on screen is waiting for it.
+            return;
+        }
+        this.cuts.set(key, state);
         if (scenario === this.selected) {
             this.showSelected();
         }
@@ -527,27 +638,114 @@ export class AnalysisView {
         this.drawToolbar(scenario);
         const state = this.runState(scenario.name);
         if (state === undefined) {
-            this.result.setBusy('Select this tab to run the analysis.');
+            this.busy('Select this tab to run the analysis.');
         } else if (state.state === 'running') {
-            this.result.setBusy('Running the analysis…');
+            this.busy('Running the analysis…');
         } else if (state.state === 'failed') {
-            this.result.showError(state.error);
+            this.failure(state.error);
         } else if (state.entry === undefined) {
-            this.result.showError('PartCAD ran nothing for this scenario.');
+            this.failure('PartCAD ran nothing for this scenario.');
         } else if (state.entry.error) {
             // The scenario's own answer, and the one the tab is for: which
             // implementation was asked, what it said, and which machine it did
             // not work on.
-            this.result.showError(state.entry.error);
+            this.failure(state.entry.error);
         } else {
-            try {
-                this.result.render(state.entry);
-            } catch (e: unknown) {
-                this.result.showError(`Failed to display this: ${e}`);
-                this.callbacks.onFailure?.(`failed to render the '${this.analysis}' tab: ${e}`);
-            }
+            this.present(scenario.name, state.entry);
         }
     }
+
+    /** A sentence in the model's place, and nothing to cut. */
+    private busy(text: string): void {
+        this.drawn = undefined;
+        this.drawnCut = null;
+        this.result.setBusy(text);
+        this.callbacks.onSectionNote?.(undefined, false);
+    }
+
+    /** Why there is no model, in its place, and nothing to cut. */
+    private failure(message: string): void {
+        this.drawn = undefined;
+        this.drawnCut = null;
+        this.result.showError(message);
+        this.callbacks.onSectionNote?.(undefined, false);
+    }
+
+    /**
+     * A scenario's result, whole or cut to the tab's section: drawn once, and
+     * left be when nothing about it changed, so that the view is not framed
+     * afresh every time the list is redrawn.
+     *
+     * With a section, the cut is asked for the first time it is wanted, and
+     * until it is drawn the whole result is clipped to the section instead.
+     */
+    private present(scenario: string, entry: CaeData): void {
+        if (this.drawn !== entry) {
+            try {
+                this.result.render(entry);
+            } catch (e: unknown) {
+                this.failure(`Failed to display this: ${e}`);
+                this.callbacks.onFailure?.(`failed to render the '${this.analysis}' tab: ${e}`);
+                return;
+            }
+            this.drawn = entry;
+            this.drawnCut = null;
+        }
+        const section = this.section;
+        if (section === null || entry.sectionable !== true) {
+            this.drawCut(null);
+            this.result.clip?.(null);
+            this.callbacks.onSectionNote?.(section === null ? undefined : `Drawn whole: ${uncutReason(entry)}.`, false);
+            return;
+        }
+        const implementation = this.override(scenario);
+        const key = this.cutKey(scenario, implementation, section);
+        let cut = this.cuts.get(key);
+        if (cut === undefined) {
+            cut = { state: 'running' };
+            this.cuts.set(key, cut);
+            this.callbacks.onCut?.(scenario, implementation, section);
+        }
+        const answer = cut.state === 'done' ? cut.entry : undefined;
+        if (answer?.content && answer.section && !answer.error) {
+            this.drawCut(answer);
+            this.result.clip?.(null);
+            this.callbacks.onSectionNote?.(undefined, false);
+            return;
+        }
+        // Not cut, or not yet: the whole result, clipped to what was asked.
+        this.result.clip?.(clipBox(section));
+        if (cut.state === 'running') {
+            this.callbacks.onSectionNote?.(
+                `Cutting (${describeSection(section)})… PartCAD cuts the result and draws it again.`,
+                false,
+            );
+        } else if (cut.state === 'failed') {
+            this.callbacks.onSectionNote?.(cut.error, true);
+        } else {
+            this.callbacks.onSectionNote?.(
+                answer?.section_error || answer?.error || 'PartCAD sent no cut of this result.',
+                true,
+            );
+        }
+    }
+
+    /** The cut drawn over the whole result, or none: drawn only when it is another one. */
+    private drawCut(entry: CaeData | null): void {
+        if (this.drawnCut !== entry) {
+            this.result.renderCut?.(entry);
+            this.drawnCut = entry;
+        }
+    }
+}
+
+/** Why a result is drawn whole whatever the section sliders say: the sentence their tooltip says too. */
+export function uncutReason(entry: CaeData | undefined): string {
+    if (entry?.sectionable === undefined) {
+        return 'this PartCAD cannot cut an analysis result: update PartCAD to cut one';
+    }
+    const by = entry.implementation ? `${entry.implementation} draws` : 'this result is';
+    return `${by} the outside of the part alone, with no inside to cut`;
 }
 
 /** How a run is marked in the list: the symbol, and what it means. */

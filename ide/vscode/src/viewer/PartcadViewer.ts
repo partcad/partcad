@@ -714,6 +714,9 @@ export class PartcadViewer implements vscode.Disposable {
                 // model has to arrive as bytes rather than as the path the
                 // daemon wrote it to -- which may not even be this machine.
                 args.inline = true;
+                // What the view panel's section sliders cut the result to: the
+                // daemon draws the cut from the result it already has.
+                args.section = message.section;
             }
             post({ data: await vscode.commands.executeCommand(command, args) });
         } catch (error: any) {

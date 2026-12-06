@@ -381,7 +381,13 @@ the geometry on the stage clipped to the box - WebGL by the renderer's own plane
 WebGPU by the group the model sits in, which says it is a `ClippingGroup` (three's own is in its WebGPU build only)
 - with what the clip opens drawn as an unlit back face of each mesh's colour, so a part reads as solid; the painter
 cannot clip, and the panel says so. Let go, the daemon is asked as before, and the preview ends when its show is on
-the stage (or the ask fails). A view drawn without perspective is drawn by an orthographic copy of the orbit camera (`matchOrthographic`), never
+the stage (or the ask fails). **An analysis tab is the one place a section is not a show again**: its result is the
+solver's mesh, which PartCAD cuts from the cells `cae_support` keeps inside the GLB (`cae.analyze` with `section`
+and `inline`, `partcad/wrappers/cae_section.py`), without solving again. So `AnalysisView` keeps a section per tab
+and a cut per run and section, `MeshView` in `cae.ts` holds the whole result and the cut side by side and clips the
+whole one (its own `ClippingGroup`, from `surface.ts`) while a slider moves and until the cut comes back. A result
+without the cells - a picture, or an implementation writing its own surface - offers no sliders and says why
+(`uncutReason`). A view drawn without perspective is drawn by an orthographic copy of the orbit camera (`matchOrthographic`), never
 by moving the controls onto another camera: navigation, Fit and the SpaceMouse go on moving and reading the
 perspective one, so nothing about them has two versions. The panel starts folded, and the screenshot script drives
 Animate, Opacity and Reset by the ids the 3D tab's panel keeps (`animate-checkbox`, `opacity-slider`,

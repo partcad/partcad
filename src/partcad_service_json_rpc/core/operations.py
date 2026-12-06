@@ -4731,7 +4731,14 @@ def cae_analyze(session, params):
     asks for its bytes to come back as well (an attachment, or base64 for a
     client that reads none: see ``partcad_utils.framing``), which is what the
     IDE's tabs need -- a webview has no file system in reach, so a model it
-    cannot be handed is a model it cannot draw.
+    cannot be handed is a model it cannot draw. What comes back is the model to
+    draw: the whole result, or -- with ``section``, a box as ``inspect.object``
+    takes one -- the result cut to it, from the volume a result drawn through
+    ``cae_support`` keeps, without running the solver again; ``sectionable`` says
+    whether the model can be cut at all, and ``section_error`` why a cut asked
+    for could not be made (see ``partcad.cae.client_model``). The file beside
+    the package is the whole result either way, so a section is refused without
+    ``inline``.
 
     The answer is the one ``qual.simulate`` gives for a part's simulations: an
     entry per scenario under ``analyses``, each carrying ``error`` -- the
@@ -4759,6 +4766,11 @@ def cae_analyze(session, params):
             USAGE_ERROR,
             "Unknown analysis '%s'. PartCAD runs: %s" % (analysis, ", ".join(pc.cae.ANALYSES)),
         )
+    section = _section(params)
+    if section is not None and not params.get("inline"):
+        # The file on disk is the whole result, which is what 'pc cae' names;
+        # a cut is only ever what is sent back.
+        raise JsonRpcError(USAGE_ERROR, "A section cuts the model sent back with the answer: ask with 'inline'")
 
     resolved = _resolve_object(ctx, pc, params)
     if resolved is None:
@@ -4800,13 +4812,18 @@ def cae_analyze(session, params):
         if params.get("inline"):
             try:
                 with open(entry["filepath"], "rb") as f:
-                    entry["content"] = f.read()
+                    content = f.read()
             except OSError as e:
                 # The findings are still worth having: an implementation that
                 # reported them and then failed to leave the model where it said
                 # it would has answered the more important half of the question.
                 pc.logging.warning("Failed to read the %s model back: %s" % (analysis.upper(), e))
                 entry["content"] = None
+            else:
+                # Whole, or cut to the section asked for, and whether it can be
+                # cut at all: what the analysis tab's section sliders are
+                # enabled by (see 'partcad.cae.client_model').
+                entry.update(pc.cae.client_model(content, entry.get("extension"), section))
         if not params.get("json"):
             named = None if entry.get("legacy") else entry["scenario"]
             pc.logging.info(pc.cae.findings_report(path, analysis, entry["findings"], scenario=named))
@@ -4830,7 +4847,17 @@ def cae_analyze(session, params):
         # The one scenario's model where a client written before there were
         # scenarios reads it, which is the whole of what it asked for.
         (entry,) = entries
-        for key in ("implementation", "filepath", "extension", "boundary", "content", "scenario"):
+        for key in (
+            "implementation",
+            "filepath",
+            "extension",
+            "boundary",
+            "content",
+            "scenario",
+            "sectionable",
+            "section",
+            "section_error",
+        ):
             if key in entry:
                 result[key] = entry[key]
     return result

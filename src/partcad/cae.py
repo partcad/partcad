@@ -130,15 +130,20 @@ it is imprinted on the part and turned into the faces the condition is applied
 to (see `wrappers/cae_support.py`). A port with no sketch is applied to the face
 it lies on, when it lies on one.
 
-Nothing here imports a CAD library or touches geometry. It reads the
+Nothing here imports a CAD library or touches a shape. It reads the
 configuration, converts the units, and hands the result to an implementation that
-runs in a sandbox like every other one.
+runs in a sandbox like every other one. The one piece of geometry is the
+answer's: a result drawn from a volume mesh keeps the volume, and is cut to a
+section from it for the IDE's section sliders ('client_model') - arithmetic on a
+mesh, in plain Python, without the solver.
 """
 
 from __future__ import annotations
 
+import os
 import platform
 import re
+import sys
 from typing import Callable, Optional
 
 # The analyses. Each is a file type of the `cae:` section (so an implementation
@@ -1331,6 +1336,68 @@ def normalize_findings(findings) -> list[dict]:
         else:
             normalized.append({"message": str(finding)})
     return normalized
+
+
+def _cae_section():
+    """'wrappers/cae_section.py', which reads and cuts a result: put on the path here, as 'partcad.cmf' does."""
+    wrappers = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wrappers")
+    if wrappers not in sys.path:
+        sys.path.append(wrappers)
+    import cae_section
+
+    return cae_section
+
+
+def client_model(content: bytes, extension: Optional[str], section: Optional[dict] = None) -> dict:
+    """The model a client that draws it is sent, cut to 'section' or whole, and whether it can be cut at all.
+
+    A result 'cae_support' drew from a volume mesh keeps the volume beside its
+    surface, so that a section can be cut of it ('wrappers/cae_section.py'):
+    the inside of the part, coloured by the field there, which the surface
+    alone does not hold. That volume is the bulk of the file and no use to a
+    client drawing the whole result, so the whole result is sent without it;
+    the file on disk, which 'pc cae' names, keeps it.
+
+    'section' is a normalized section ('partcad.shape_section.normalize'), in
+    millimetres in the part's frame, which is the result's: what the Digital
+    Thread's section sliders ask for. The cut is drawn from the result as the
+    solver left it, so moving a slider never runs the solver again.
+
+    Returns 'content', 'sectionable' (whether the model keeps a volume) and,
+    when a section was asked for, 'section' - what 'content' was cut to - or
+    'section_error', the sentence that says why the whole result was sent
+    instead.
+    """
+    answer = {"content": content, "sectionable": False}
+    if (extension or "").lower() != "glb":
+        if section is not None:
+            answer["section_error"] = "A '.%s' result is drawn as it is: only a glTF result can be cut" % (
+                extension or "unknown"
+            )
+        return answer
+    cae_section = _cae_section()
+    sectionable = cae_section.can_cut(content)
+    answer["sectionable"] = sectionable
+    if sectionable:
+        answer["content"] = cae_section.strip(content)
+    if section is None:
+        return answer
+    if not sectionable:
+        answer["section_error"] = cae_section.NO_VOLUME
+        return answer
+    try:
+        answer["content"] = cae_section.cut(content, section)
+        answer["section"] = section
+    except cae_section.CutError as e:
+        answer["section_error"] = str(e)
+    except Exception as e:
+        # A cut is a view of a result that is there either way: the whole one is
+        # still sent, with what went wrong, rather than the run failing over it.
+        from . import logging as pc_logging
+
+        pc_logging.exception(e)
+        answer["section_error"] = "The result could not be cut: %s" % e
+    return answer
 
 
 # What to do about an analysis that could not run because this machine has no

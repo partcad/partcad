@@ -364,11 +364,22 @@ cut to (`KEY_SECTION`); the glTF wrapper cuts and tessellates in one sandbox. Th
   is asked once it is let go, and the preview lasts until that show is on the stage. A cut is asked with the
   rest of what the stage is to draw - the 3D tab's Extra details, or the CAM tab's settings tried - as one
   request (`redraw` in `viewer.ts`), and while it is out the cursor and a notification say so.
+* **An analysis tab has a section of its own, and PartCAD cuts the result rather than the part**
+  (`AnalysisView.setSection` in `analysis.ts`). An analysis result is not geometry PartCAD can cut again: it is
+  the solver's mesh, with a value at every point. So a result drawn by `cae_support` keeps the mesh's cells
+  inside the GLB it writes, and with `section`, `cae.analyze` answers with that result cut
+  (`partcad/wrappers/cae_section.py`). The cut faces are coloured by the values interpolated across each cell,
+  so the inside of the part shows where the stress is. The solver is not run again: the run is the cached one.
+  While a slider is dragged the result on the stage is clipped, as in the 3D view (`MeshView.clip` in `cae.ts`).
+  Once it is let go, the cut is asked once per scenario, solver and section (`cuts`). The whole result stays
+  clipped until the cut arrives, and stays clipped if the cut fails, with the reason under the sliders. A
+  result whose implementation keeps only its outside (`sectionable` false in the answer) offers no sliders, and
+  `uncutReason` says why: it has no inside to cut. The camera does not move when a cut arrives.
 
 **What a tab cannot do is disabled and says why** (`capabilitiesOf` in `viewer.ts`) rather than taken away, so the
 panel keeps its shape from tab to tab: a drawing package lays its views out itself (Draft: no viewpoint), an
-analysis's result is the solver's mesh (no section) and holds still because its colours are the answer (no Animate
-or Opacity), a rendered picture neither turns nor fades. On the 2D tab the viewpoint is sent only once the panel
+analysis result holds still because its colours are the answer (no Animate or Opacity) and is cut only where it
+kept its inside (no section for a picture or a bare surface), a rendered picture neither turns nor fades. On the 2D tab the viewpoint is sent only once the panel
 has moved it, so a package's own `render:` viewpoint is what a picture starts out with, and the panel shows the
 one the renderer reports it drew from (`viewport` in its result). On Simulation it is where the plugin takes its
 pictures (`snapshot_request`'s override), part of what a run is keyed by, so choosing one runs the simulation
@@ -489,7 +500,8 @@ the protocol has no authentication.
 | `src/common/garage.ts` | Where the Build vs Buy choices are kept, on this machine |
 | `src/webview/analysis.ts` | The Analysis tabs (FEA, Dynamic FEA, Heat Transfer, CFD): which apply, the scenarios declared, the Simulation tab's toolbar ("Analysed by", "Analyse"), and what each run answered |
 | `src/webview/packagePicker.ts` | The package field "Drawn by", "Simulated by" and "Analysed by" are: an editable combo box, and the quick choices it offers |
-| `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: the result model, and the findings |
+| `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: the result model, whole, cut or clipped, and the findings |
+| `src/partcad/wrappers/cae_section.py` | An analysis result cut by a section, from the volume `cae_support` keeps inside it |
 | `src/webview/scenarioList.ts` | The list of declared entries the Simulation and Analysis tabs share: rows, verdict marks, the keyboard |
 | `src/webview/simulation.ts` | The Simulation tab: the simulations declared, and the video of each run with the scene before and after it as its still |
 | `src/webview/operations.ts` | What the four Operations tabs share: how each asks the daemon (`OpsCallbacks`), chips, folding sections, the "only what is loaded" note |
