@@ -600,9 +600,8 @@ msgstr ""
 "test`` 智能体技能做的就是这件事。"
 
 #: ../../source/config_objects.rst:372
-#, fuzzy
 msgid "``parameters``"
-msgstr "参数"
+msgstr "``parameters``"
 
 #: ../../source/config_objects.rst:373
 msgid ""
@@ -613,6 +612,9 @@ msgid ""
 "and fails as \"not used\". Whether it is used is found out without "
 "building anything:"
 msgstr ""
+"对象必须接受的参数：每一个都在它自己的 ``parameters:`` 中声明（参见 :ref:`parameters`），并且被它的设计 "
+"*使用* 。设计从不读取的参数是一个没人兑现的承诺 -- 客户被告知可以设置的宽度，却交给了一个忽略它的脚本 -- "
+"会以“未使用”判为失败。是否被使用，无需构建任何东西就能查明："
 
 #: ../../source/config_objects.rst:379
 msgid ""
@@ -623,18 +625,22 @@ msgid ""
 "way, other than where it is assigned or defaulted; a JavaScript one where"
 " it names it at all;"
 msgstr ""
+"CadQuery、build123d 或 SDF 脚本（零件或草图的）在读取该名称的地方使用了它 -- "
+"除了赋值的地方（那是传递取值的方式）之外的任何地方 -- "
+"或者使用了同名的属性或字符串（``params.width``、``params[\"width\"]``）。OpenSCAD "
+"模型同样如此，除了被赋值或取默认值的地方；JavaScript 模型则只要提到该名称就算；"
 
 #: ../../source/config_objects.rst:385
 msgid ""
 "an ASSY file, and any other declaration rendered as a template, uses it "
 "where it names ``param_<name>``;"
-msgstr ""
+msgstr "ASSY 文件以及任何其他作为模板渲染的声明，在提到 ``param_<name>`` 的地方使用了它；"
 
 #: ../../source/config_objects.rst:387
 msgid ""
 "any object uses one that a ``%...%`` expression in its declaration is "
 "worked out from;"
-msgstr ""
+msgstr "任何对象，只要其声明中的 ``%...%`` 表达式由它算出，就使用了它；"
 
 #: ../../source/config_objects.rst:389
 msgid ""
@@ -642,6 +648,8 @@ msgid ""
 "``material``, ``finish``), a homogeneous part's ``tolerance``, an "
 "assembly's ``exploded`` -- is one PartCAD acts on itself, and is used."
 msgstr ""
+"每个同类型对象都有的参数 -- CMF 类参数（``color``、``material``、``finish``）、同质零件的 "
+"``tolerance``、装配体的 ``exploded`` -- 是 PartCAD 自己会处理的参数，视为已使用。"
 
 #: ../../source/config_objects.rst:393
 msgid ""
@@ -650,6 +658,8 @@ msgid ""
 " -- cannot be asked, and fails as \"not known\". An instance "
 "(``bracket;width=40``) is held to what its object declares."
 msgstr ""
+"别名和 enrich 会按它们所指向的对象来查询。由 PartCAD 不读取的东西生成的对象 -- STEP 文件、网格、插件提供的类型 -- "
+"无法查询，会以“未知”判为失败。实例（``bracket;width=40``）以其对象的声明为准。"
 
 #: ../../source/config_objects.rst:398
 msgid ""
@@ -663,6 +673,12 @@ msgid ""
 "and is shown beside it rather than checked. ``null`` is \"declared and "
 "used\", and so is a list of names, or one name."
 msgstr ""
+"每个条目还可以通过声明所具有的键来说明声明必须是什么样：``type`` "
+"（``float``、``int``、``string``、``bool`` 或 ``array``）、``min`` 和 "
+"``max``、``default`` 以及 ``enum`` -- 每一项都是如下所述的必需取值，所以 ``min: \"<=30\"`` "
+"要求其范围下探到 30 或更低，``min: 30`` 要求其 ``min`` 为 30，而没有 ``min`` "
+"则接受任何更低的值；``enum`` 是它必须取的值的列表，顺序不限。``desc`` "
+"说明该参数的用途，会显示在它旁边而不做检查。``null`` 表示“已声明且已使用”，名称列表或单个名称也是如此。"
 
 #: ../../source/config_objects.rst:407
 msgid "``ports``"
@@ -1012,7 +1028,6 @@ msgid "Earlier spellings"
 msgstr "早先的写法"
 
 #: ../../source/config_objects.rst:586
-#, fuzzy
 msgid ""
 "The section used to be free-form text, and that is still read -- as "
 "features: a paragraph is the feature ``general``, a list is one feature "
@@ -1023,10 +1038,11 @@ msgid ""
 "had a meaning."
 msgstr ""
 "这个小节过去是自由格式的文本，而那种写法仍然会被读取 -- 按特性来读：一个段落就是名为 ``general`` "
-"的特性，一个列表就是每一项一个特性，而映射中不属于上面那五个的键，则是一个以它命名的特性。"
+"的特性，一个列表就是每一项一个特性，而映射中不属于上面那些小节的键，则是一个以它命名的特性。当 ``parameters`` "
+"之下是一个句子而不是名称时也是如此：以 ``parameters:`` 为标题的段落就是特性 ``parameters`` "
+"，和这个键有含义之前一样。"
 
 #: ../../source/config_objects.rst:603
-#, fuzzy
 msgid ""
 "**A package may state requirements of its own**, at the top of its "
 "``partcad.yaml``, and they are a subset of an object's: the ``features`` "
@@ -1043,9 +1059,9 @@ msgstr ""
 "**包也可以声明它自己的需求** ，写在它的 ``partcad.yaml`` 顶部，它们是对象需求的一个子集：它必须提供的 "
 "``features`` （用文字表述），以及“是或否”的 ``has_color`` 、 ``has_material`` 、 "
 "``has_finish`` 和 ``has_weight`` （ ``has_mass`` ），它们针对包而言，是对 **它所声明的每个零件**"
-" 提出的 -- 如同对装配体而言，是对其中的每个零件提出的。端口、接口、物理属性和 ``match`` "
-"是单个对象几何形状的属性，要对对象本身提出；写在包上时，每一项都会被报告为无法读取的需求。在 Package Explorer "
-"中选中包时，Digital Thread 会在它的 Requirements 标签页上显示该包的需求，并在那里检查其中“是或否”的那几项。"
+" 提出的 -- 如同对装配体而言，是对其中的每个零件提出的。参数、端口、接口、物理属性和 ``match`` "
+"是单个对象的属性，要对对象本身提出；写在包上时，每一项都会被报告为无法读取的需求。在 Package Explorer 中选中包时，Digital"
+" Thread 会在它的 Requirements 标签页上显示该包的需求，并在那里检查其中“是或否”的那几项。"
 
 #: ../../source/config_objects.rst:627
 msgid "Files"

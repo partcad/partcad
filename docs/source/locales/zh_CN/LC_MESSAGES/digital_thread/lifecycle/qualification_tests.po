@@ -1070,17 +1070,15 @@ msgid "``requirements``: Meets its requirements"
 msgstr "``requirements``：满足它的需求"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:404
-#, fuzzy
 msgid ""
 "**Applies to** objects whose ``requirements:`` require parameters, ports,"
 " interfaces, physical properties or a match with another object. ``pc "
 "qual test -f requirements <object>`` runs it alone."
 msgstr ""
-"**适用于** 其 ``requirements:`` 要求了端口、接口、物理属性或与另一个对象相匹配的对象。``pc qual test -f "
-"requirements <object>`` 单独运行它。"
+"**适用于** 其 ``requirements:`` 要求了参数、端口、接口、物理属性或与另一个对象相匹配的对象。``pc qual test "
+"-f requirements <object>`` 单独运行它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:406
-#, fuzzy
 msgid ""
 "Whether the model is what its ``requirements:`` say it has to be, as far "
 "as that can be measured: each required parameter is declared, with the "
@@ -1097,9 +1095,11 @@ msgid ""
 "from the cache."
 msgstr ""
 "在可以测量的范围内，模型是否就是它的 ``requirements:`` "
-"所说的样子：每一个被要求的端口都在，并朝着它该朝的方向；每一个被要求的接口都已实现，它的各个实例都在它们该在的位置；每一项被要求的物理属性——质量、质心、惯量、摩擦——都有一个满足该要求的取值；并且它的体积、排水量和质量都在"
-" ``match:`` 所指名的每一个对象所允许的百分比之内——即 ``pc compare <that object> <this one>``"
-" 所报告的数字。每次都重新询问，从不从缓存读取。"
+"所说的样子：每一个被要求的参数都已声明，并具有对它所要求的类型、范围（``min`` 和 ``max``）、默认值和 ``enum`` "
+"，而且被设计使用 -- 由它的脚本或模板读取、被算成其声明的表达式，或由 PartCAD "
+"自己处理；每一个被要求的端口都在，并朝着它该朝的方向；每一个被要求的接口都已实现，它的各个实例都在它们该在的位置；每一项被要求的物理属性 -- "
+"质量、质心、惯量、摩擦 -- 都有一个满足该要求的取值；并且它的体积、排水量和质量都在 ``match:`` 所指名的每一个对象所允许的百分比之内"
+" -- 即 ``pc compare <that object> <this one>`` 所报告的数字。每次都重新询问，从不从缓存读取。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:408
 msgid ""
@@ -1113,7 +1113,6 @@ msgstr ""
 "条目或分析场景（``feature:``），所指名的特性必须是已声明的。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:413
-#, fuzzy
 msgid ""
 "An object that requires no parameter, port, interface, physical property,"
 " match with another object or ``has_`` fact (``has_color``, "
@@ -1121,7 +1120,7 @@ msgid ""
 "``has_private_dependencies``), and whose simulations and analysis "
 "scenarios name no feature."
 msgstr ""
-"不要求任何端口、接口、物理属性、与其他对象的匹配或 ``has_`` "
+"不要求任何参数、端口、接口、物理属性、与其他对象的匹配或 ``has_`` "
 "事实（``has_color``、``has_material``、``has_finish``、``has_weight``、``has_dependencies``、``has_private_dependencies``），并且其仿真和分析场景没有指名任何特性的对象。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:418
@@ -1132,6 +1131,9 @@ msgid ""
 "changes. A requirement that is itself wrong is for whoever wrote it to "
 "change - never to make this check pass."
 msgstr ""
+"每个失败都是 ``<section>: <name>: <required>: <found>`` 的形式 -- "
+"即所要求的是什么，以及实际有什么。需求是设计被要求成为的样子，所以失败的是设计，被修改的也是设计。本身有错的需求，应由写下它的人去修改 -- "
+"绝不是为了让这项检查通过。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:420
 msgid ""
@@ -1139,6 +1141,8 @@ msgid ""
 "it under the object's ``parameters:``, with the type and the range "
 "required."
 msgstr ""
+"``parameters: <name>: ...: it declares no parameter '<name>'``：在对象的 "
+"``parameters:`` 下声明它，并带上所要求的类型和范围。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:421
 msgid ""
@@ -1148,6 +1152,9 @@ msgid ""
 "is a range that starts at 10 exactly; ``min: '<=10'`` is one that reaches"
 " down to 10, or further."
 msgstr ""
+"``parameters: <name>: ...: its min is 0, and has to be 10`` （或它的 "
+"``max``、类型、默认值、``enum`` ）：修改声明使其符合要求，并让设计接受它。所要求的 ``min: 10`` 是恰好从 10 "
+"开始的范围；``min: '<=10'`` 是下探到 10 或更低的范围。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:422
 msgid ""
@@ -1155,6 +1162,8 @@ msgid ""
 "it``: the design declares the parameter and ignores its value. Make the "
 "script (or the template, as ``param_<name>``) use it."
 msgstr ""
+"``parameters: <name>: ...: it is not used: its script, x.py, never reads "
+"it``：设计声明了该参数却忽略它的取值。让脚本（或模板，以 ``param_<name>`` 的形式）使用它。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:423
 msgid ""
@@ -1164,13 +1173,15 @@ msgid ""
 "parameter. Make the design use it where PartCAD can see it: a ``%...%`` "
 "expression of the declaration, or a script or a template it reads."
 msgstr ""
+"``parameters: <name>: ...: not known whether it is used: ...``：对象由 "
+"PartCAD 不读取的东西生成 - 按原样读取的文件、插件提供的类型 - 并且其声明中没有任何地方提到该参数。让设计在 PartCAD "
+"能看到的地方使用它：声明中的 ``%...%`` 表达式，或它读取的脚本或模板。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:424
-#, fuzzy
 msgid ""
 "A port or an interface instance that is missing, or faces the wrong way: "
 "move it in the model."
-msgstr "缺失的、或者朝向不对的端口或接口实例：在模型里把它挪对，或者，如果错的是需求本身，就修正需求。"
+msgstr "缺失的、或者朝向不对的端口或接口实例：在模型里把它挪对。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:425
 msgid ""
@@ -1183,7 +1194,6 @@ msgstr ""
 "小节中写明该值，或者给这个零件一个带密度的 ``material:``。“不知道”不等于“已满足”。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:426
-#, fuzzy
 msgid ""
 "``match: <amount> of <object>: within N%: ... more than N%``: the volume,"
 " the displacement or the mass is further from the other object's than the"
@@ -1192,7 +1202,7 @@ msgid ""
 msgstr ""
 "``match: <amount> of <object>: within N%: ... more than "
 "N%``：体积、排水量或质量与另一个对象的相差超出了该要求所允许的范围。运行 ``pc compare --displacement "
-"<object> <this one>`` 查看完整的比较，然后修改模型或限值，哪一个有错就改哪一个。"
+"<object> <this one>`` 查看完整的比较，然后修改模型。"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:427
 msgid ""

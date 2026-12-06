@@ -149,7 +149,6 @@ msgstr ""
 " -- 并合并到已有的任何服务器旁边（``--no-mcp`` 会跳过它；参见 :doc:`/ai_agents/mcp` ）；"
 
 #: ../../source/ai_agents/skills.rst:57
-#, fuzzy
 msgid ""
 "**a PartCAD section of** ``AGENTS.md``, the project instructions nearly "
 "every agent reads before anything else (``--no-instructions`` skips it). "
@@ -166,10 +165,11 @@ msgid ""
 msgstr ""
 "**一个 PartCAD 小节，位于** ``AGENTS.md`` **中**，也就是几乎每个智能体首先读取的项目指示（``--no-"
 "instructions`` 会跳过它）。它说明这个包是什么、在哪里，如何运行 ``pc`` "
-"以便读取它的输出，如何检查一项改动，以及有哪些技能、在哪里。只有位于 ``<!-- BEGIN partcad ... -->`` 与 "
-"``<!-- END partcad -->`` 标记之间的文本属于 PartCAD：重新运行时会替换这一部分，并保留它周围的一切。Claude "
-"Code 只有在没有 ``CLAUDE.md`` 的地方才会自己读取 ``AGENTS.md`` ，所以已有的 ``CLAUDE.md`` "
-"会得到一行 ``@AGENTS.md`` ，把它导入进来；而 Gemini CLI 除非另有指示否则读取 ``GEMINI.md`` ，它会在 "
+"以便读取它的输出，如何检查一项改动，对象的需求不归智能体修改（参见 :ref:`skills-"
+"requirements`），以及有哪些技能、在哪里。只有位于 ``<!-- BEGIN partcad ... -->`` 与 ``<!-- "
+"END partcad -->`` 标记之间的文本属于 PartCAD：重新运行时会替换这一部分，并保留它周围的一切。Claude Code "
+"只有在没有 ``CLAUDE.md`` 的地方才会自己读取 ``AGENTS.md`` ，所以已有的 ``CLAUDE.md`` 会得到一行 "
+"``@AGENTS.md`` ，把它导入进来；而 Gemini CLI 除非另有指示否则读取 ``GEMINI.md`` ，它会在 "
 "``.gemini/settings.json`` 中被告知也读取 ``AGENTS.md`` 。"
 
 #: ../../source/ai_agents/skills.rst:66
@@ -211,7 +211,7 @@ msgstr ""
 
 #: ../../source/ai_agents/skills.rst:84
 msgid "The requirements are not theirs to change"
-msgstr ""
+msgstr "需求不归它们修改"
 
 #: ../../source/ai_agents/skills.rst:86
 msgid ""
@@ -229,6 +229,11 @@ msgid ""
 "``AGENTS.md`` section and the instructions of ``pc mcp``, so an agent "
 "working without a skill is told it too."
 msgstr ""
+"对象的 ``requirements:`` 是针对其设计的需求 -- 即提出它的人所需要的 -- 而不是对已设计出的东西的描述（参见 "
+":doc:`/digital_thread/lifecycle/requirements`）。因此，任何技能都不会修改并非它自己引入的需求，无论是哪一种：生成类技能会把描述所要求的内容写在对象已有的需求旁边，并且绝不会编辑、放宽、收紧、重命名或移除之前就存在的需求"
+" -- 尤其不会为了让 ``pc qual test`` "
+"通过而这样做。设计未满足的需求会被报告出来，并附上实际发现的情况，而被修改的是设计；看起来有错的需求，则应由写下它的人去修改。每个会修改声明的技能都在自己的一个小节中这样说明，措辞与"
+" ``AGENTS.md`` 小节以及 ``pc mcp`` 的指示相同，所以不使用技能的智能体也会被告知这一点。"
 
 #: ../../source/ai_agents/skills.rst:98
 msgid "The skills PartCAD ships"
@@ -872,7 +877,6 @@ msgstr ""
 "所用的技能，也是唯一一项会去判定任何程序都无法测量的那类需求的技能。"
 
 #: ../../source/ai_agents/skills.rst:401
-#, fuzzy
 msgid ""
 "It reads what the object's ``requirements:`` section asks for, runs ``pc "
 "qual test`` for the parameters, ports, interfaces and physical properties"
@@ -884,8 +888,8 @@ msgid ""
 "for each. The third verdict is what keeps it honest; a feature it has no "
 "evidence for is reported as unjudged rather than passed."
 msgstr ""
-"它读取对象的 ``requirements:`` 小节所要求的内容，对 PartCAD 所测量的端口、接口和物理属性运行 ``pc qual "
-"test`` ，运行每一个仿真和每一个工程分析场景，从每个重要的角度渲染该对象并画出它的端口和接口，并且 -- 对装配体而言 -- "
+"它读取对象的 ``requirements:`` 小节所要求的内容，对 PartCAD 所测量的参数、端口、接口和物理属性运行 ``pc qual"
+" test`` ，运行每一个仿真和每一个工程分析场景，从每个重要的角度渲染该对象并画出它的端口和接口，并且 -- 对装配体而言 -- "
 "读取物料清单和装配说明。然后它给每条需求一个结论： **满足、不满足，或“无法判断”** "
 "，并为每一条指明证据。第三种结论使它保持诚实；没有证据的特性会被报告为未判定，而不是通过。"
 

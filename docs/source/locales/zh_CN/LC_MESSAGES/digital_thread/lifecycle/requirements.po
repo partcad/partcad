@@ -61,9 +61,8 @@ msgstr ""
 " ``/pc:qual-test`` 智能体技能。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:51
-#, fuzzy
 msgid "``parameters``"
-msgstr "``features``"
+msgstr "``parameters``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:52
 msgid ""
@@ -82,6 +81,14 @@ msgid ""
 "by nothing PartCAD reads -- a STEP file, a mesh -- cannot be asked, and "
 "the requirement fails as \"not known\"."
 msgstr ""
+"提出需求的人会设置什么：对象必须在其 ``parameters:`` 中声明的参数，并且它的设计必须 *使用* "
+"。没人读取的参数是一个什么也转不动的旋钮 -- 客户被承诺可以设置的宽度，却交给了一个从不看它的脚本 -- "
+"所以它会以“未使用”判为失败，并指出从不读取它的脚本。PartCAD 无需构建任何东西就能查明：CadQuery、build123d 或 SDF "
+"零件或草图的脚本在提到它而不是给它赋值的地方读取了它，OpenSCAD 模型同样如此，ASSY 文件或其他模板在提到 "
+"``param_<name>`` 的地方，以及任何对象在其声明中的 ``%...%`` "
+"表达式由它算出的地方。对象的类型赋予它的参数（``color``、``material``、``tolerance``、装配体的 "
+"``exploded``）是 PartCAD 自己会处理的，视为已使用。由 PartCAD 不读取的东西生成的对象 -- STEP 文件、网格 "
+"-- 无法查询，该需求会以“未知”判为失败。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:66
 msgid ""
@@ -91,6 +98,9 @@ msgid ""
 "it has to equal. A ``desc`` says what the parameter is for, and is shown "
 "beside it. ``null`` is \"declared and used\", and nothing more."
 msgstr ""
+"条目还可以说明声明必须是什么样：它的 ``type``、``min`` 和 ``max``、``default``、``enum`` "
+"，每一项都是如上所述的取值（``min: \"<=30\"`` -- 其范围必须下探到 30），或者是它必须等于的常量。``desc`` "
+"说明该参数的用途，并显示在它旁边。``null`` 表示“已声明且已使用”，仅此而已。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:72
 msgid "``ports``, ``interfaces`` and ``physics``"
@@ -194,7 +204,6 @@ msgstr ""
 "Design。它是唯一一个没有自己那条标签条的标签页——因为没有什么可以把它分开，一项需求就是一件要么满足要么不满足的事。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:121
-#, fuzzy
 msgid ""
 "It lists every parameter, port, interface and physical property required,"
 " each with a green or a red mark from the same check ``pc qual test`` "
@@ -205,10 +214,10 @@ msgid ""
 " using /pc-qual-test\" -- since a sentence is for an agent or a person to"
 " judge and for no program to measure."
 msgstr ""
-"它会列出每一项被要求的端口、接口和物理属性，每一项都带着一个来自 ``pc qual test`` "
+"它会列出每一项被要求的参数、端口、接口和物理属性，每一项都带着一个来自 ``pc qual test`` "
 "所运行的那同一项检查的绿色或红色标记，然后是一张特性表。每一项特性都带着它的描述，以及每一样校验它的东西各一条横幅：每一个用 "
-"``feature:`` 指名了它的仿真各一条、每一个这样做的分析场景各一条（**FEA: loaded**），再加上一条 **LLM** "
-"横幅——“Validate using /pc-qual-test”——因为一句话是要由智能体或人来判定的，任何程序都测量不了。"
+"``feature:`` 指名了它的仿真各一条、每一个这样做的分析场景各一条（**FEA: loaded**），再加上一条 **LLM** 横幅 "
+"-- “Validate using /pc-qual-test” -- 因为一句话是要由智能体或人来判定的，任何程序都测量不了。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:129
 msgid ""
@@ -217,7 +226,6 @@ msgid ""
 msgstr "Requirements 标签页：带标记的那些可测量需求，以及各项特性及其校验依据"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:134
-#, fuzzy
 msgid ""
 "Every requirement can be changed there. The strip over the lists -- "
 "**Feature**, **Parameter**, **Port**, **Interface**, **Physics**, "
@@ -232,12 +240,14 @@ msgid ""
 "own to change -- an alias, whose requirements are its source's, or one in"
 " a templated ``partcad.yaml`` -- says why, and offers no buttons."
 msgstr ""
-"每一项需求都可以在那里修改。列表上方的那一条——**Feature**、**Port**、**Interface**、**Physics**、**Match**、**Specified**——会打开一个表单来添加该类的一项，每一行都有"
-" **Edit** 和 **Remove**。它们就是 ``pc req add`` 和 ``pc req "
-"remove``，通过同样的守护进程方法，所以标签页写入的正是命令行会写入的内容，拒绝的也正是命令行会拒绝的，措辞也相同。字段的输入方式与命令行中取值的输入方式一样：``5``"
+"每一项需求都可以在那里修改。列表上方的那一条 -- "
+"**Feature**、**Parameter**、**Port**、**Interface**、**Physics**、**Match**、**Specified**"
+" -- 会打开一个表单来添加该类的一项，每一行都有 **Edit** 和 **Remove**。它们就是 ``pc req add`` 和 "
+"``pc req remove`` "
+"，通过同样的守护进程方法，所以标签页写入的正是命令行会写入的内容，拒绝的也正是命令行会拒绝的，措辞也相同。字段的输入方式与命令行中取值的输入方式一样：``5``"
 " 是数字，``>5`` 是比较，无需 YAML "
-"引号。移除一个被仿真或分析场景指名的特性时，会先询问，然后也把它从那些仿真和场景中去掉。需求不归自己修改的对象——别名，其需求就是其源对象的需求；或者位于模板化"
-" ``partcad.yaml`` 中的对象——会说明原因，并且不提供按钮。"
+"引号。移除一个被仿真或分析场景指名的特性时，会先询问，然后也把它从那些仿真和场景中去掉。需求不归自己修改的对象 -- "
+"别名，其需求就是其源对象的需求；或者位于模板化 ``partcad.yaml`` 中的对象 -- 会说明原因，并且不提供按钮。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:146
 msgid ""
@@ -259,7 +269,6 @@ msgstr ""
 "一次修改一项需求，可以只用选项，也可以从标准输入读取 YAML（参见 :ref:`pc-req` ）::"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:160
-#, fuzzy
 msgid ""
 "``pc req test`` -- ``pc qual test --basic --filter requirements`` -- runs"
 " the ``requirements`` check alone, and ``pc qual test`` runs it with all "
@@ -269,10 +278,11 @@ msgid ""
 "PartCAD cannot find out -- a mass with no density to work it out from -- "
 "fails as \"not known\" rather than passing."
 msgstr ""
-"``pc req test``——即 ``pc qual test --basic --filter requirements``——单独运行 "
-"``requirements`` 检查，而 ``pc qual test`` 则连同其他所有检查一起运行它（参见 :ref:`test-"
-"requirements` ）：检查每一项可测量的需求，并对每一项未被满足的需求说明实际发现了什么。PartCAD "
-"查不出来的取值——比如没有密度可据以算出质量——会以“不知道”判为失败，而不是让它通过。"
+"``pc req test`` -- 即 ``pc qual test --basic --filter requirements`` -- "
+"单独运行 ``requirements`` 检查，而 ``pc qual test`` 则连同其他所有检查一起运行它（参见 :ref:`test-"
+"requirements` ）：检查每一项可测量的需求，并对每一项未被满足的需求说明实际发现了什么 -- "
+"参数未声明、声明得不同，或脚本从未读取它。PartCAD 查不出来的取值 -- 比如没有密度可据以算出质量 -- "
+"会以“未知”判为失败，而不是让它通过。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:167
 msgid ""
@@ -313,6 +323,9 @@ msgid ""
 "as it is written, and a design that does not meet it is reported, never "
 "re-required."
 msgstr ""
+"需求是针对设计的需求，而不是对设计的记录，任何技能都不会修改并非它自己引入的需求（参见 :ref:`skills-"
+"requirements`）。生成类技能会把描述所要求的内容添加在对象已有需求的旁边；其他每一条需求 -- "
+"无论是某个人写的，还是之前某个任务写下的 -- 都保持原样，而不满足它的设计会被报告出来，绝不会被重新要求。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:184
 msgid "``/pc:des-part-gen`` and ``/pc:des-assy-gen``"

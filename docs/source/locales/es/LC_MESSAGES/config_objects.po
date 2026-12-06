@@ -744,9 +744,8 @@ msgstr ""
 ":qual-test``."
 
 #: ../../source/config_objects.rst:372
-#, fuzzy
 msgid "``parameters``"
-msgstr "Parámetros"
+msgstr "``parameters``"
 
 #: ../../source/config_objects.rst:373
 msgid ""
@@ -757,6 +756,12 @@ msgid ""
 "and fails as \"not used\". Whether it is used is found out without "
 "building anything:"
 msgstr ""
+"Los parámetros que el objeto tiene que admitir: cada uno declarado en su "
+"propio ``parameters:`` (véase :ref:`parameters`), y *usado* por su "
+"diseño. Un parámetro que el diseño nunca lee es una promesa que nadie "
+"cumple -- el ancho que se dijo a un cliente que podía fijar, entregado a "
+"un script que lo ignora -- y falla como \"no usado\". Si se usa se "
+"averigua sin construir nada:"
 
 #: ../../source/config_objects.rst:379
 msgid ""
@@ -767,18 +772,28 @@ msgid ""
 "way, other than where it is assigned or defaulted; a JavaScript one where"
 " it names it at all;"
 msgstr ""
+"un script de CadQuery, build123d o SDF, de una pieza o de un boceto, lo "
+"usa donde lee el nombre -- en cualquier sitio salvo donde lo asigna, que "
+"es como se entrega el valor -- o un atributo o una cadena con ese nombre "
+"(``params.width``, ``params[\"width\"]``). Un modelo de OpenSCAD, igual, "
+"salvo donde se asigna o se le da un valor por defecto; uno de JavaScript "
+"donde lo nombra en cualquier parte;"
 
 #: ../../source/config_objects.rst:385
 msgid ""
 "an ASSY file, and any other declaration rendered as a template, uses it "
 "where it names ``param_<name>``;"
 msgstr ""
+"un archivo ASSY, y cualquier otra declaración renderizada como plantilla,"
+" lo usa donde nombra ``param_<name>``;"
 
 #: ../../source/config_objects.rst:387
 msgid ""
 "any object uses one that a ``%...%`` expression in its declaration is "
 "worked out from;"
 msgstr ""
+"cualquier objeto lo usa si una expresión ``%...%`` de su declaración se "
+"calcula a partir de él;"
 
 #: ../../source/config_objects.rst:389
 msgid ""
@@ -786,6 +801,10 @@ msgid ""
 "``material``, ``finish``), a homogeneous part's ``tolerance``, an "
 "assembly's ``exploded`` -- is one PartCAD acts on itself, and is used."
 msgstr ""
+"un parámetro que tiene todo objeto de su tipo -- los de CMF (``color``, "
+"``material``, ``finish``), la ``tolerance`` de una pieza homogénea, el "
+"``exploded`` de un ensamblaje -- es uno sobre el que actúa el propio "
+"PartCAD, y está usado."
 
 #: ../../source/config_objects.rst:393
 msgid ""
@@ -794,6 +813,11 @@ msgid ""
 " -- cannot be asked, and fails as \"not known\". An instance "
 "(``bracket;width=40``) is held to what its object declares."
 msgstr ""
+"A un alias y a un enrich se les pregunta por aquello de lo que son. Un "
+"objeto hecho por algo que PartCAD no lee -- un archivo STEP, una malla, "
+"un tipo que aporta un plugin -- no se puede consultar, y falla como \"no "
+"conocido\". Una instancia (``bracket;width=40``) se ajusta a lo que "
+"declara su objeto."
 
 #: ../../source/config_objects.rst:398
 msgid ""
@@ -807,6 +831,17 @@ msgid ""
 "and is shown beside it rather than checked. ``null`` is \"declared and "
 "used\", and so is a list of names, or one name."
 msgstr ""
+"Cada entrada puede decir también cómo tiene que ser la declaración, con "
+"las claves que tiene una declaración: ``type`` (``float``, ``int``, "
+"``string``, ``bool`` o ``array``), ``min`` y ``max``, ``default`` y "
+"``enum`` -- cada una un valor exigido como se indica más abajo, de modo "
+"que ``min: \"<=30\"`` exige que su rango llegue hasta 30 o más abajo, "
+"``min: 30`` que su ``min`` sea 30, y un ``min`` ausente admite cualquier "
+"valor por debajo; un ``enum`` es la lista de valores que tiene que "
+"admitir, en cualquier orden. ``desc`` dice para qué sirve el parámetro, y"
+" se muestra a su lado en lugar de comprobarse. ``null`` significa "
+"\"declarado y usado\", y también lo es una lista de nombres, o un solo "
+"nombre."
 
 #: ../../source/config_objects.rst:407
 msgid "``ports``"
@@ -1235,7 +1270,6 @@ msgid "Earlier spellings"
 msgstr "Escrituras anteriores"
 
 #: ../../source/config_objects.rst:586
-#, fuzzy
 msgid ""
 "The section used to be free-form text, and that is still read -- as "
 "features: a paragraph is the feature ``general``, a list is one feature "
@@ -1248,10 +1282,13 @@ msgstr ""
 "La sección era antes texto libre, y eso se sigue leyendo -- como "
 "características: un párrafo es la característica ``general``, una lista "
 "es una característica por elemento, y una clave de la correspondencia que"
-" no sea una de las cinco anteriores es una característica con ese nombre."
+" no sea una de las secciones anteriores es una característica con ese "
+"nombre. Eso incluye ``parameters`` cuando lo que hay debajo es una frase "
+"en lugar de nombres: un párrafo encabezado por ``parameters:`` es la "
+"característica ``parameters``, como era antes de que la clave tuviera un "
+"significado."
 
 #: ../../source/config_objects.rst:603
-#, fuzzy
 msgid ""
 "**A package may state requirements of its own**, at the top of its "
 "``partcad.yaml``, and they are a subset of an object's: the ``features`` "
@@ -1271,8 +1308,8 @@ msgstr ""
 "``has_color``, ``has_material``, ``has_finish`` y ``has_weight`` "
 "(``has_mass``), que de un paquete se dicen de **cada pieza que declara** "
 "-- como de un ensamblaje se dicen de cada pieza que contiene. Los "
-"puertos, las interfaces, las propiedades físicas y ``match`` son "
-"propiedades de la geometría de un objeto y se exigen a los propios "
+"parámetros, los puertos, las interfaces, las propiedades físicas y "
+"``match`` son propiedades de un solo objeto y se exigen a los propios "
 "objetos; escritos en un paquete, cada uno se informa como un requisito "
 "que no se puede leer. El Digital Thread muestra los requisitos de un "
 "paquete en su pestaña Requirements cuando el paquete está seleccionado en"
