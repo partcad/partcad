@@ -184,6 +184,14 @@ def test_an_end_without_with_is_a_port_at_the_origin_and_detects_nothing(tmp_pat
     assert "auto-detection" not in caplog.text
 
 
+def test_to_naming_a_port_the_target_lacks_lists_its_ports(tmp_path):
+    _, assembly = _build(tmp_path, SOCKET + TANK + _route("{connectPorts: {name: socket, to: in}}"))
+    assert _child(assembly, "cable") is None
+    ((name, problem),) = asyncio.run(assembly.get_connect_problems())
+    assert name == "cable"
+    assert problem.startswith("end 1: 'socket' has no port 'in' (it has: out, reversed, side-x, top-hole)")
+
+
 def test_a_target_port_declared_the_other_way_round_sends_the_end_into_the_part(tmp_path):
     links = SOCKET + TANK + _route("{connectPorts: {name: socket, to: reversed}}")
     links += "  - part: stand-in\n    connectPorts: {with: e, name: socket, to: reversed}\n"
@@ -503,3 +511,81 @@ def test_a_route_straight_to_a_port_builds_without_a_warning(tmp_path, caplog):
         _, assembly = _build(tmp_path, SOCKET + TANK + _route("{connectPorts: {name: socket, to: out}}"))
     assert _child(assembly, "cable") is not None
     assert [record for record in caplog.records if record.levelno >= logging.WARNING] == []
+
+
+# ---- refusals reach the connect check (task 4.4, D9) --------------------------
+
+S_OUT = "{connectPorts: {name: socket, to: out}}"
+THROUGH_GROMMET = "      through:\n        - connectPorts: {name: panel, to: grommet}\n"
+
+# Each pre-sweep refusal of D9 (the cases of task 2.3), made by an ASSY route:
+# (second end, route extra, what the problem says). The socket's 'out' port is
+# at (0, 0, 10), facing +Z; the panel's grommet at (65, 5, 45), along X.
+REFUSED = {
+    "via-on-an-end": (
+        "{connectPorts: {name: tank, to: in}, via: [[0, 0, 10]]}",
+        "",
+        "end 1 and via point 1 of end 2 are at the same point at (0.000, 0.000, 10.000)",
+    ),
+    "ends-at-one-point": (
+        "{location: [[0, 0, 10], [1, 0, 0], 90]}",
+        "",
+        "end 1 and end 2 are at the same point at (0.000, 0.000, 10.000)",
+    ),
+    "bend-tighter-than-the-tube": (
+        "{connectPorts: {name: tank, to: in}, via: [[0.3, 0, 10.4]]}",
+        "",
+        "tighter than the profile's radius of 2.000 mm",
+    ),
+    "path-crosses-itself": (
+        "{location: [[-150, 2, 80], [0, 1, 0], 90], via: [[0, 0, 160], [80, 0, 160], [80, 2, 80]]}",
+        "",
+        "less than the profile's diameter of 4.000 mm",
+    ),
+    "through-direction-undecided": (
+        "{location: [[0, 100, 10], [0, 0, 1], 0]}",
+        THROUGH_GROMMET,
+        "the knots before and after through 1 lie level along its axis",
+    ),
+}
+
+
+@pytest.mark.parametrize("second, extra, says", REFUSED.values(), ids=REFUSED.keys())
+def test_a_refused_route_is_left_out_and_is_a_connect_problem(tmp_path, caplog, second, extra, says):
+    _, assembly = _build(tmp_path, SOCKET + TANK + PANEL + _route(S_OUT, second, extra=extra))
+    assert _child(assembly, "cable") is None
+    assert says in caplog.text and "the route is left out" in caplog.text
+    problems = asyncio.run(assembly.get_connect_problems())
+    assert [name for name, _ in problems] == ["cable"]
+    assert says in problems[0][1]
+
+
+def test_each_refusal_of_one_route_is_a_problem_of_its_own(tmp_path):
+    hairpin = _route(
+        "{connectPorts: {name: socket, to: out}, lead: 100}", "{location: [[3, 0, 10], [0, 0, 1], 0], lead: 100}"
+    )
+    _, assembly = _build(tmp_path, SOCKET + hairpin)
+    problems = [problem for _, problem in asyncio.run(assembly.get_connect_problems())]
+    assert len(problems) == 2
+    assert "tighter than the profile's radius" in problems[0]
+    assert "less than the profile's diameter" in problems[1]
+
+
+def test_a_route_refused_in_an_embedded_list_is_reported_by_the_assembly(tmp_path, caplog):
+    inner = textwrap.indent(SOCKET + TANK + _route(S_OUT, REFUSED["via-on-an-end"][0]), "    ")
+    _, assembly = _build(tmp_path, "  - name: harness\n    links:\n" + inner)
+    harness = _child(assembly, "harness").item
+    assert _child(harness, "cable") is None
+    problems = asyncio.run(assembly.get_connect_problems())
+    assert [name for name, _ in problems] == ["cable"]
+    assert "are at the same point" in problems[0][1]
+
+
+def test_the_connect_check_fails_an_assembly_with_a_refused_route(tmp_path):
+    from partcad.qual.basic.connect import ConnectTest
+
+    good_ctx, good = _build(tmp_path, SOCKET + TANK + _route(S_OUT), folder="good")
+    bad_ctx, bad = _build(tmp_path, SOCKET + TANK + _route(S_OUT, REFUSED["via-on-an-end"][0]), folder="bad")
+    test = ConnectTest()
+    assert asyncio.run(test.test([], good_ctx, good)) == test.TEST_PASSED
+    assert asyncio.run(test.test([], bad_ctx, bad)) == test.TEST_FAILED

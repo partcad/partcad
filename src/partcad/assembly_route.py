@@ -34,7 +34,7 @@ from .assembly_ports import NODE_SEPARATOR
 from .geom import Location
 from .interface import InterfacePort
 from .route_path import EndFrame, canonical_json, check_route
-from .route_targets import RouteTargetError, resolve_target_async
+from .route_targets import RouteTargetError, port_frame_async, resolve_target_async
 
 # The parameter a route reaches its part in (D5).
 ROUTE_PARAMETER = "route"
@@ -44,7 +44,11 @@ END_FACE_PORT = "end face"
 
 
 class RouteRefused(Exception):
-    """A route that cannot be placed; the message says why."""
+    """A route that cannot be placed; 'problems' say why, one each."""
+
+    def __init__(self, *problems: str):
+        super().__init__("; ".join(problems))
+        self.problems = list(problems)
 
 
 def connected_to_route(name: str) -> str:
@@ -122,13 +126,15 @@ async def place_async(factory, assembly, node, link_name, routed_names) -> Assem
     try:
         return await _place_async(factory, assembly, node, name, routed_names)
     except RouteRefused as refused:
-        refuse(factory, name, str(refused))
+        refuse(factory, assembly, name, refused.problems)
         return None
 
 
-def refuse(factory, name, problem: str) -> None:
-    """Report a route that is left out."""
-    pc_logging.error(f"{factory.name}: {name}: {problem}; the route is left out")
+def refuse(factory, assembly, name, problems) -> None:
+    """Report a route that is left out: in the log, and on the assembly for 'get_connect_problems'."""
+    for problem in problems:
+        pc_logging.error(f"{factory.name}: {name}: {problem}; the route is left out")
+        assembly.left_out.append((name, f"{problem}; the route is left out"))
 
 
 async def _place_async(factory, assembly, node, name, routed_names) -> AssemblyChild:
@@ -186,7 +192,7 @@ async def _place_async(factory, assembly, node, name, routed_names) -> AssemblyC
     except ValueError as error:
         raise RouteRefused(str(error)) from None
     if refusals or path is None:
-        raise RouteRefused("; ".join(refusal.message for refusal in refusals) or "its path cannot be built")
+        raise RouteRefused(*[refusal.message for refusal in refusals] or ["its path cannot be built"])
 
     digest = factory.ctx.register_route(canonical_json(stops, path=path))
     item = await factory.linked_item_async("part", object_name, {**params, ROUTE_PARAMETER: digest})
@@ -281,6 +287,11 @@ class _EndResolver:
             raise RouteRefused(f"{label}: {error}") from None
         if target.child is not None and getattr(target.child, "route", None) is not None:
             raise RouteRefused(f"{label}: {connected_to_route(target_name)}")
+        if spec.to_port is not None:
+            try:
+                await port_frame_async(self.factory.ctx, target, spec.to_port)
+            except RouteTargetError as error:
+                raise RouteRefused(f"{label}: {error}") from None
 
         source_port = None
         if not _gives_with(spec):
