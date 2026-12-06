@@ -17,8 +17,10 @@ import re
 from typing import Mapping, Optional
 
 # CSI sequences (colours, cursor movement, '\x1b[?7l'), OSC sequences (titles,
-# hyperlinks) ended by BEL or ST, and the two-byte escapes.
-ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+# hyperlinks) ended by BEL or ST, and every other escape: any intermediate bytes
+# and one final byte -- 'ESC ( B' (what 'tput sgr0' writes), 'ESC 7'/'ESC 8'
+# (save and restore the cursor), 'ESC M'.
+ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]*[0-~])")
 
 _TRUE = {"1", "true", "t", "yes", "y", "on"}
 
