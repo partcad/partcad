@@ -57,6 +57,10 @@ FASTENER_PULL = 1.25
 # against it and against the red the gap is drawn in.
 CONTEXT_COLOR = "#A8A8A8"
 NEW_COLOR = "#1565C0"
+# What a route's step draws the parts it does not connect to in: the context
+# colour, a quarter opaque, so that the cable can be followed behind them
+# (issue #975, D15).
+SEE_THROUGH_COLOR = CONTEXT_COLOR + "40"
 
 # An item is shown on its own, in the box of parts of its step, when it is
 # smaller than this fraction of the finished assembly: something that size is
@@ -776,7 +780,7 @@ async def _build_section(ctx, assembly, content=None, top=False, budget=None):
     budget = budget if budget is not None else _sandbox_budget()
     await _gather_bounded(budget, [_resolve_step_geometry(ctx, step) for step in section.steps])
     section.view = view_facing(
-        [step.direction for step in section.steps]
+        [step.direction for step in section.steps if step.route is None]
         + [fastener.direction for step in section.steps for fastener in step.fasteners]
     )
     if ctx is not None:
@@ -839,6 +843,12 @@ async def _resolve_step_geometry(ctx, step: GuideStep):
     way its head is - by a little more than its own length, so that its point
     clears whatever it goes through.
     """
+    if step.route is not None:
+        # Drawn where it was built, not pulled off anything (D15): nothing to
+        # measure, and no sweep built to measure it.
+        step.distance = 0.0
+        step.gap = None
+        return
     separation = await assembly_explode.separation_async(
         ctx, step.item, step.location, step.counterpart, step.counterpart_location, step.connection
     )
@@ -927,6 +937,8 @@ def exploded_assembly(section: GuideSection, step: GuideStep) -> Assembly:
     """
     project_name = getattr(step.counterpart, "project_name", None) or getattr(step.item, "project_name", "")
     prefix = "%s-step-%d" % (section.assembly.name or "assembly", step.number)
+    if step.route is not None:
+        return _route_picture(section, step, project_name, prefix)
     if step.context:
         context = [(child.item, child.name, child.location or Location()) for child in step.context]
     else:
@@ -949,6 +961,46 @@ def exploded_assembly(section: GuideSection, step: GuideStep) -> Assembly:
         section,
         "guide-step-%d-exploded;%s;%s" % (step.number, _pulled(step.direction, step.distance), _COLORS),
     )
+
+
+def route_links(route) -> set:
+    """The links of a list a route connects to: what each end and 'through' entry names, to its first segment.
+
+    An end deeper in the tree ('reactor/core') is on the link of this list that
+    holds it ('reactor'), which is what a step's picture draws.
+    """
+    entries = list(route.get("ends") or []) + list(route.get("through") or [])
+    return {entry["name"].split("/")[0] for entry in entries if not entry.get("free") and entry.get("name")}
+
+
+def _route_picture(section: GuideSection, step: GuideStep, project_name: str, prefix: str) -> Assembly:
+    """A route's step: the cable in place, what it connects to solid, everything else see-through (D15).
+
+    A cable is not pulled off anything - it is joined to two parts or more - so
+    the picture is of where it runs: the parts it connects in CONTEXT_COLOR, the
+    rest in SEE_THROUGH_COLOR, so that a cable behind a wall can be followed,
+    and the cable in NEW_COLOR.
+    """
+    connected = route_links(step.route)
+    placed = [(child.item, child.name, child.location or Location()) for child in step.context]
+    picture = _picture(
+        project_name,
+        prefix + "-routed",
+        [
+            (
+                "connected",
+                _group(project_name, prefix + "-connected", CONTEXT_COLOR, [c for c in placed if c[1] in connected]),
+            ),
+            (
+                "around",
+                _group(
+                    project_name, prefix + "-around", SEE_THROUGH_COLOR, [c for c in placed if c[1] not in connected]
+                ),
+            ),
+            ("new", _group(project_name, prefix + "-new", NEW_COLOR, [(step.item, step.item_name, step.location)])),
+        ],
+    )
+    return _keyed(picture, section, "guide-step-%d-routed;%s;%s" % (step.number, _COLORS, SEE_THROUGH_COLOR))
 
 
 def fastened_assembly(section: GuideSection, step: GuideStep) -> Assembly:

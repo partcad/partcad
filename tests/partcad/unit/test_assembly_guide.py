@@ -1587,3 +1587,41 @@ def test_a_route_free_at_its_first_end_is_told_from_its_other_end(monkeypatch):
         "Route cable from reactor/core:thermistor-well through frame/clip:hold and panel:grommet. "
         "Leave the other end at (0, 0, 50)."
     )
+
+
+def _layers(picture):
+    """Each layer of a step's picture as (name, colour, the names of what it draws)."""
+    return [
+        (child.name, child.item.config["properties"]["color"], [grand.name for grand in child.item.children])
+        for child in picture.children
+    ]
+
+
+def test_a_route_step_draws_the_cable_in_place_and_what_it_does_not_connect_see_through(monkeypatch):
+    content = make_assembly("harness:None", child=True)
+    for name in ("base", "usb-plug", "panel", "shelf", "frame", "reactor"):
+        content.children.append(AssemblyChild(make_assembly(name), name, Location()))
+    cable_location = Location([[1, 2, 3], [0, 0, 1], 0])
+    route = _route_record(
+        _route_end("usb-plug", "cable-exit"),
+        _route_end("reactor/core", "thermistor-well"),
+        [_route_end("panel", "grommet"), _route_end("frame/clip", "hold")],
+    )
+    content.children.append(
+        AssemblyChild(make_assembly("tube;route=0123456789abcdef"), "cable", cable_location, route=route)
+    )
+    resolve = assembly_guide._resolve_step_geometry
+    section = _sections(monkeypatch, content)
+    step = section.steps[-1]
+
+    # Not pulled off anything, and nothing measured to find out how far.
+    asyncio.run(resolve(None, step))
+    assert (step.distance, step.gap) == (0.0, None)
+    assert step.exploded_location().translation == cable_location.translation
+
+    picture = assembly_guide.exploded_assembly(section, step)
+    assert _layers(picture) == [
+        ("connected", assembly_guide.CONTEXT_COLOR, ["usb-plug", "panel", "frame", "reactor"]),
+        ("around", "#A8A8A840", ["base", "shelf"]),
+        ("new", assembly_guide.NEW_COLOR, ["cable"]),
+    ]

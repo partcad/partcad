@@ -865,11 +865,31 @@ def project_by_color(whole, groups, origin, up, look_at, reproducible=False):
         carrier.wrapped = whole
         return [(groups[0][0], drawable(project(carrier, origin, up, look_at, reproducible)))]
     shapes = [shape for _color, shape in groups]
-    if reproducible:
-        projected = _project_exact_each(shapes, origin, up, look_at)
-    else:
-        projected = _project_polygonal_each(whole, shapes, origin, up, look_at)
+    projected = _project_each(whole, shapes, origin, up, look_at, reproducible)
+    # A colour that is not opaque is see-through: it is hidden by what is in
+    # front of it, and hides nothing itself. So what is solid is projected again
+    # without it - an instruction book draws what a step does not connect that
+    # way, so that a cable can be followed behind a wall.
+    solid = [index for index, (color, _shape) in enumerate(groups) if not see_through(color)]
+    if solid and len(solid) < len(groups):
+        solid_shapes = [shapes[index] for index in solid]
+        solid_whole = solid_shapes[0] if len(solid_shapes) == 1 else ocp_serialize.compound_of(solid_shapes)
+        for index, edges in zip(solid, _project_each(solid_whole, solid_shapes, origin, up, look_at, reproducible)):
+            projected[index] = edges
     return [(color, drawable(edges)) for (color, _shape), edges in zip(groups, projected)]
+
+
+def _project_each(whole, shapes, origin, up, look_at, reproducible):
+    """The visible edges of each of 'shapes', through one hidden-line removal over all of them."""
+    if reproducible:
+        return _project_exact_each(shapes, origin, up, look_at)
+    return _project_polygonal_each(whole, shapes, origin, up, look_at)
+
+
+def see_through(color) -> bool:
+    """Whether a colour lets what is behind it show: one whose alpha is below opaque."""
+    parsed = appearance.parse(color) if isinstance(color, str) else None
+    return parsed is not None and parsed[3] < 1.0
 
 
 # The kinds of edge build123d's SVG exporter writes from their own parameters,

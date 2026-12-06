@@ -229,6 +229,10 @@ async def offsets_async(ctx, assembly, children=None) -> list:
     connections and nothing is pushed into something that has already moved
     away. One joined to the group placed so far backs out of where the group was
     assembled, which is where the group's first item still is.
+
+    A routed child stays where it was built (issue #975, D15): it is joined to
+    two parts or more, which back out different ways, so no one move takes it off
+    all of them. Nothing is measured for it, so its sweep is not built for this.
     """
     children = list(assembly.children if children is None else children)
     if len(children) < 2:
@@ -236,6 +240,8 @@ async def offsets_async(ctx, assembly, children=None) -> list:
 
     async def separation(index):
         child = children[index]
+        if is_routed(child):
+            return None
         other, _, other_location = counterpart(assembly, children[:index], child)
         return await separation_async(ctx, child.item, child.location, other, other_location, child.connection)
 
@@ -250,9 +256,17 @@ async def offsets_async(ctx, assembly, children=None) -> list:
         # By identity: four legs of one table are four children equal in every
         # field but the one that says where each is.
         base = next((offsets[at] for at in range(index) if children[at] is one), (0.0, 0.0, 0.0))
+        if found is None:
+            offsets.append((0.0, 0.0, 0.0))
+            continue
         own = found.offset()
         offsets.append(tuple(base[i] + own[i] for i in range(3)))
     return offsets
+
+
+def is_routed(child) -> bool:
+    """Whether a child was placed by a 'route:' (issue #975): it stays where it was built in an exploded view."""
+    return getattr(child, "route", None) is not None
 
 
 async def placed_center(ctx, shape, location):
