@@ -386,6 +386,13 @@ Feature: `pc cae` command
               max: 2
               desc: The element order
       """
+    # Never built: the scenario's declaration is all that is read.
+    And a file named "bracket.py" with content:
+      """
+      import build123d as bd
+
+      show_object(bd.Box(40, 10, 10).wrapped, name="bracket")
+      """
     When I run "pc --no-ansi cae params fea -i :fea"
     Then the command should exit with a status code of "0"
     And STDERR should contain "//:fea: 3 parameter(s):"
