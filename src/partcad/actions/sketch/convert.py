@@ -30,9 +30,35 @@ DESCRIBING_KEYS = (
 )
 
 
-def converted_declaration(own: dict, sketch_type: str, path: str, manufacturable: bool) -> dict:
-    """The declaration of a sketch converted into a 'sketch_type' file at 'path', from its 'own' declaration."""
+# How each type of file is read, by the keys of its declaration that say so.
+# Carried with the file when a file is copied as it is -- an alias of an SVG
+# sketch is made an SVG sketch of its own by copying its source's file, and
+# that file is only the same sketch read the way its source read it.
+READING_KEYS = {
+    "svg": ("use-wires", "use-faces", "ignore-visibility", "flip-y", "origin"),
+    "dxf": ("include", "exclude", "units"),
+}
+
+# How a file PartCAD drew is read, of the types that would otherwise be read
+# another way. An SVG it draws has its page placed around the sketch where the
+# sketch is, so the file's own coordinates are the sketch's: read from the
+# page's corner instead, as an SVG is by default, it would move (see
+# 'sketch_factory_svg.ORIGINS').
+DRAWN_READING = {
+    "svg": {"origin": "drawing"},
+}
+
+
+def converted_declaration(
+    own: dict, sketch_type: str, path: str, manufacturable: bool, reading: Optional[dict] = None
+) -> dict:
+    """The declaration of a sketch converted into a 'sketch_type' file at 'path', from its 'own' declaration.
+
+    'reading' is how the new file is read, where it is not read the way a file
+    of its type is by default.
+    """
     declaration = {"type": sketch_type, "path": path}
+    declaration.update(reading or {})
     declaration.update({key: own[key] for key in DESCRIBING_KEYS if key in own})
     declaration["manufacturable"] = manufacturable
     return declaration
@@ -179,7 +205,8 @@ def convert_sketch_action(
                 else:
                     config_path = output_path.name
 
-            new_config = converted_declaration(own, source_type, str(config_path), manufacturable)
+            reading = {key: sketch_config[key] for key in READING_KEYS.get(source_type, ()) if key in sketch_config}
+            new_config = converted_declaration(own, source_type, str(config_path), manufacturable, reading)
             project.set_sketch_config(sketch_name, new_config)
             pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")
 
@@ -213,7 +240,9 @@ def convert_sketch_action(
                 else:
                     config_path = final_output_path.name
 
-            new_config = converted_declaration(own, target_format, str(config_path), manufacturable)
+            new_config = converted_declaration(
+                own, target_format, str(config_path), manufacturable, DRAWN_READING.get(target_format)
+            )
             project.set_sketch_config(sketch_name, new_config)
             pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")
 

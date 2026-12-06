@@ -14,6 +14,20 @@ from . import request_paths, sandbox_versions, shape_envelope, telemetry, wrappe
 from .process_crash import command_failure
 from .sketch_factory_python import SketchFactoryPython
 
+# What 'origin' says of where the drawing's (0, 0) is.
+#
+# 'page': the lower left corner of the page the file draws on, wherever the
+# file says the page is. The default, and the only reading there used to be: a
+# drawing made in an editor is usually laid out on its page, and where the page
+# sits in the file's coordinates is an accident of the editor.
+#
+# 'drawing': the file's own coordinates, as its 'viewBox' places them, so that
+# what is drawn at (20, 30) is read at (20, 30). What a drawing PartCAD wrote
+# says of itself -- 'render_svg' sets the page around the shape where the shape
+# is -- and so what a sketch converted into SVG is declared with: read the
+# other way, it would move by where its page starts.
+ORIGINS = ("page", "drawing")
+
 
 @telemetry.instrument()
 class SketchFactorySvg(SketchFactoryPython):
@@ -21,6 +35,8 @@ class SketchFactorySvg(SketchFactoryPython):
 
     flip_y = True
     ignore_visibility = False
+    # Where the drawing's (0, 0) is: see 'ORIGINS'.
+    origin = "page"
     use_wires = False
     use_faces = False
 
@@ -52,6 +68,14 @@ class SketchFactorySvg(SketchFactoryPython):
             if "use-faces" in config:
                 self.use_faces = bool(config["use-faces"])
 
+            if config.get("origin") is not None:
+                if config["origin"] not in ORIGINS:
+                    raise ValueError(
+                        "Sketch '%s': 'origin' is one of %s, not %r"
+                        % (config["name"], ", ".join(repr(origin) for origin in ORIGINS), config["origin"])
+                    )
+                self.origin = config["origin"]
+
             self._create(config)
 
     async def instantiate(self, sketch):
@@ -67,6 +91,7 @@ class SketchFactorySvg(SketchFactoryPython):
                     "ignore_visibility": self.ignore_visibility,
                     "use_wires": self.use_wires,
                     "use_faces": self.use_faces,
+                    "origin": self.origin,
                 }
                 request["name"] = "%s:%s" % (sketch.project_name, sketch.name)
                 request["label"] = sketch.name

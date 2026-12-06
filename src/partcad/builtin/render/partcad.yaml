@@ -43,9 +43,10 @@ desc: |
 
 # What every script in this package imports. Declared for the package rather
 # than repeated on each of the file types below, because it is the same
-# projection underneath all four: `render_png.py`, `render_jpeg.py` and
-# `render_dxf.py` all call `render_svg.process()` and then convert what it
-# wrote. Each file type below adds only what its own conversion step needs. A
+# projection underneath all four: `render_png.py` and `render_jpeg.py` call
+# `render_svg.process()` and then convert what it wrote, and `render_dxf.py`
+# has `render_svg.draw()` write the same drawing as DXF. Each file type below
+# adds only what its own conversion step needs. A
 # shaded picture and a video's frames need little more: they are drawn with
 # numpy, which build123d brings, from a mesh OCP makes (`raster_scene.py`) -
 # and with Pillow, which decodes the image a colour is drawn with. A PNG and a
@@ -193,11 +194,10 @@ render:
     reproducible: false
 
   dxf:
-    desc: The SVG projection, converted to DXF.
+    desc: A 2D projection of the shape, as DXF - the SVG's drawing, with its curves written as curves.
     path: render_dxf.py
     extension: dxf
     pythonRequirements:
-      - svgpathtools==1.7.2
       - ezdxf==1.4.4
     line_weight: 1.0
     viewport_origin: [0, 0, 100]

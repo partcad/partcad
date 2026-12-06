@@ -99,6 +99,7 @@ dm
 docker
 docs
 dof
+drawing
 drill
 dropped
 duplicates
@@ -286,12 +287,14 @@ optimize
 options
 or
 orientation
+origin
 other
 outlet
 output
 own
 package
 packages
+page
 param
 parameters
 params

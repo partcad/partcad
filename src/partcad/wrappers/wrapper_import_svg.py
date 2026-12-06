@@ -48,6 +48,11 @@ def process(path, request):
             request["path"],
             flip_y=request["flip_y"],
             ignore_visibility=request["ignore_visibility"],
+            # 'page' is build123d's own default, the page's lower left corner
+            # at (0, 0); no alignment at all keeps the file's coordinates (see
+            # 'sketch_factory_svg.ORIGINS'). Absent from a request made before
+            # there was a choice, which meant the page.
+            align=None if request.get("origin") == "drawing" else b3d.Align.MIN,
         )
 
         use_wires = request["use_wires"]

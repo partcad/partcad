@@ -146,7 +146,8 @@ suite('Changing a type: converting', () => {
         const { recorded, context } = harness({ found: converted });
 
         assert.deepStrictEqual(await convertObject(outline, 'svg', context), converted);
-        assert.ok(recorded.asked[0].detail.includes('An SVG file has no origin'));
+        // The sketch's own issues, not a part's.
+        assert.ok(recorded.asked[0].detail.includes('is drawn again rather than copied'));
         assert.deepStrictEqual(recorded.ran[0], {
             command: 'partcad.convertObject',
             args: [{ kind: 'sketch', pkg: '//', name: 'outline', target: 'svg' }],

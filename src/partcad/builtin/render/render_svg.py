@@ -5,8 +5,9 @@
 #
 """The built-in SVG renderer (see '//builtin/render' in partcad.yaml).
 
-'render_png.py' and 'render_dxf.py' both start from what this produces, so they
-import 'process()' from here rather than duplicating the projection.
+'render_png.py' starts from the SVG this produces, and 'render_dxf.py' from the
+drawing it is made of ('draw()', handed a DXF writer instead), so both import
+it from here rather than duplicating the projection.
 
 Every part is drawn in the colour it states, and in goldenrod when it states
 none (see 'appearance'). The colours are read off 'shape_tree', which every
@@ -1143,7 +1144,32 @@ def by_look_and_side(request, warnings):
     return appearance.split_by_look(tree, whole, warnings, finishes=True)
 
 
+class SvgWriter:
+    """How 'draw' writes an SVG: build123d's exporter, fitted to a size or at the one asked for.
+
+    'draw' declares layers and adds edges to what 'exporter' returns through
+    build123d's 'Export2D' interface, and calls 'finish' on the file once it is
+    written. A writer of another format is the same two methods ('render_dxf').
+    """
+
+    def exporter(self, request, max_dimension):
+        return b3d.ExportSVG(scale=scale_of(request, max_dimension), precision=precision(request))
+
+    def finish(self, path, request):
+        if bool(request.get("reproducible", False)):
+            _normalize(path, precision(request))
+
+
+SVG = SvgWriter()
+
+
 def process(path, request):
+    """Draw the shape in 'request' as an SVG at 'path'."""
+    return draw(path, request, SVG)
+
+
+def draw(path, request, writer):
+    """Draw the shape in 'request' into 'path', in the format 'writer' writes (see 'SvgWriter')."""
     try:
         warnings = []
         # The camera, from here on, for everything projected: the shape, the
@@ -1176,10 +1202,7 @@ def process(path, request):
         max_dimension = max(*b3d.Compound(children=visible).bounding_box().size)
         if max_dimension == 0:
             max_dimension = 4
-        exporter = b3d.ExportSVG(
-            scale=scale_of(request, max_dimension),
-            precision=precision(request),
-        )
+        exporter = writer.exporter(request, max_dimension)
         line_weight = request.get("line_weight", 1.0)
         for color, edges in layers:
             # A part hidden behind the others altogether has nothing to draw,
@@ -1257,8 +1280,7 @@ def process(path, request):
                 wrapper_common.handle_exception(e)
 
         exporter.write(path)
-        if reproducible:
-            _normalize(path, precision(request))
+        writer.finish(path, request)
 
         result = {"success": True, "exception": None, "files": []}
         # A colour a part states that is not one: drawn in the colour it would

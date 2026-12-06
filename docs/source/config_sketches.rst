@@ -333,7 +333,19 @@ Such sketches are declared using the following syntax:
       use-wires: <(optional) boolean>
       use-faces: <(optional) boolean>
       ignore-visibility: <(optional) boolean>
-      flip-y: <(optional) boolean>
+      flip-y: <(optional) boolean, true by default>
+      origin: <(optional) "page" (the default) or "drawing">
+
+``origin`` says where the drawing's (0, 0) is. ``page``, the default, puts the
+lower left corner of the page there, wherever the file places its page: a
+drawing made in an editor is usually laid out on its page, and where that page
+sits among the file's coordinates is the editor's business rather than the
+drawing's. ``drawing`` keeps the file's own coordinates, as its ``viewBox``
+states them, so that a circle drawn at (20, 30) is read at (20, 30).
+
+A sketch converted into SVG (``pc convert sketch <name> -t svg``) is declared
+with ``origin: drawing``: PartCAD writes the page around the sketch where the
+sketch is, and read from the page's corner it would move by as much.
 
 CAD Scripts
 ===========

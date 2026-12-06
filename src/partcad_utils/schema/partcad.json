@@ -3090,7 +3090,13 @@
               "use-wires": { "type": "boolean", "default": false },
               "use-faces": { "type": "boolean", "default": false },
               "ignore-visibility": { "type": "boolean", "default": false },
-              "flip-y": { "type": "boolean", "default": false },
+              "flip-y": { "type": "boolean", "default": true },
+              "origin": {
+                "description": "Where an SVG drawing's (0, 0) is ('svg' only): 'page', the default, puts the lower left corner of its page there, wherever the file says the page is; 'drawing' keeps the file's own coordinates, so that what was drawn at (20, 30) is read at (20, 30). A sketch converted into SVG says 'drawing', since its file records where the sketch was.",
+                "type": "string",
+                "enum": ["page", "drawing"],
+                "default": "page"
+              },
               "requirements": { "$ref": "#/definitions/requirements" },
               "source": { "type": "string", "minLength": 1 },
               "package": { "type": "string", "minLength": 1 },

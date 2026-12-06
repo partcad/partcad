@@ -5,17 +5,23 @@
 #
 """The built-in DXF renderer (see '//builtin/render' in partcad.yaml).
 
-DXF is the SVG projection, converted: 'render_svg.py' does the projection and
-this turns its paths into DXF entities.
+The drawing is the SVG renderer's -- the same projection, layers, colours and
+overlays, drawn by 'render_svg.draw()' -- written as DXF entities from the
+projected edges themselves: a line as a LINE, a circle and an arc as a CIRCLE
+and an ARC, an ellipse as an ELLIPSE, anything else as a SPLINE. build123d's
+own DXF exporter does that, as its SVG exporter does for an SVG.
+
+It used to be the SVG file, converted: its paths read back with svgpathtools
+and every curve of them flattened into twenty straight lines, so a circle came
+out of a DXF as a polygon -- and a sketch converted into one came back as one.
 """
 
+import contextlib
 import os
 import sys
-import tempfile
 
-import svgpathtools
 import ezdxf
-from ezdxf.math import Vec2
+import build123d as b3d
 
 sys.path.append(os.path.dirname(__file__))
 import wrapper_common
@@ -23,116 +29,173 @@ import render_svg
 
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
-# before is produced again.
-CACHE_VERSION = 2
+# before is produced again. 3: curves are written as curves, and the layers of
+# the drawing as layers.
+CACHE_VERSION = 3
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
-# by 'render_svg.process()'. A literal, because it is read without running this.
+# by 'render_svg.draw()'. A literal, because it is read without running this.
 TESSELLATION = ("projection", "reproducible", "normalize_mesh", "with_ports", "with_interfaces", "ports", "annotations")
 
-# How many straight segments a curve is approximated with. DXF R2010 has no
-# general Bezier entity, so curves are flattened.
-CURVE_SEGMENTS = 20
+# The DXF version written: AutoCAD 2010, which every reader of DXF made in the
+# last decade opens, and the one this renderer has always written.
+DXF_VERSION = ezdxf.DXF2010
+
+# The group codes whose values are floating point numbers (the DXF reference's
+# "Group code value types"): coordinates, distances, angles, scales. Only these
+# are rounded when the drawing has to come out the same every time, because
+# only these are measurements -- and because a handle, also written as a value,
+# can look like a number in exponent notation ('1E5') and must never be read
+# as one.
+FLOAT_CODES = (range(10, 60), range(110, 150), range(210, 240), range(460, 470), range(1010, 1060))
 
 
-def convert_svg_to_dxf(svg_file, dxf_file, reproducible=False):
-    paths, _attributes, _svg_attributes = svgpathtools.svg2paths2(svg_file)
+class DrawingDXF(b3d.ExportDXF):
+    """build123d's DXF exporter, as 'render_svg.draw' drives an exporter.
 
-    # A DXF is stamped, on every save, with the time it was written
-    # ($TDCREATE/$TDUPDATE and their UTC twins), a freshly generated
-    # $VERSIONGUID/$FINGERPRINTGUID pair, and an ezdxf marker string carrying
-    # another timestamp. Two saves of the same drawing a second apart therefore
-    # differ, which makes a DXF useless as something to check in and diff - and
-    # checked-in output is how PartCAD notices that a render has changed.
-    #
-    # ezdxf writes fixed values for all of them behind this one option (a fixed
-    # date, the all-zero GUID that 'ezdxf.new()' itself starts with, and a
-    # constant marker). It is a global on the ezdxf module rather than an
-    # argument to 'saveas', so it is set here, per call, in a process that
-    # renders one file and exits.
-    ezdxf.options.write_fixed_meta_data_for_testing = bool(reproducible)
+    'draw' declares a layer the way 'ExportSVG' takes one: in a colour, a line
+    weight and a line type. The colour is written as the layer's true colour,
+    which is the colour the SVG's lines are drawn in. The line weight is not
+    written: it is how wide a line is on a sheet of a given size, which an SVG
+    is drawn to (fitted into 512 millimetres) and a DXF is not -- it is the
+    object at its own size, and how heavy its lines are printed is for whoever
+    plots it. The old DXF wrote none either.
 
-    # Millimetres, which is what the numbers are, said in the file: ezdxf
-    # declares metres unless told otherwise, and a reader that honours
-    # '$INSUNITS' -- PartCAD's own included -- would read such a file a thousand
-    # times too large.
-    doc = ezdxf.new(dxfversion="R2010", units=ezdxf.units.MM)
-    msp = doc.modelspace()
+    'reproducible' settles the two things ezdxf would otherwise write
+    differently on every save (see 'write').
+    """
 
-    for path in paths:
-        for segment in path:
-            if segment.__class__.__name__ == "Line":
-                msp.add_line(
-                    Vec2(segment.start.real, segment.start.imag),
-                    Vec2(segment.end.real, segment.end.imag),
-                )
-            elif segment.__class__.__name__ in ["CubicBezier", "QuadraticBezier", "Arc"]:
-                for i in range(CURVE_SEGMENTS):
-                    p0 = segment.point(i / float(CURVE_SEGMENTS))
-                    p1 = segment.point((i + 1) / float(CURVE_SEGMENTS))
-                    msp.add_line(Vec2(p0.real, p0.imag), Vec2(p1.real, p1.imag))
-
-    if reproducible:
-        # The other half of writing the same bytes twice. ezdxf registers a
-        # CLASS entry for every DXF type the document uses, and it discovers
-        # them by iterating 'EntityDB.dxf_types_in_use()' - a 'set' of type
-        # names. Set iteration over strings follows the interpreter's hash seed,
-        # so without a pinned seed two saves of one drawing emit the CLASSES
-        # section in a different order about half the time. PartCAD does pin it
-        # (PYTHONHASHSEED=0, see partcad.python_env), but that only makes the
-        # order stable, not meaningful: it still changes for reasons no reader
-        # of the diff can follow, and it holds only for a process PartCAD
-        # started.
+    def __init__(self, reproducible=False):
+        # Set before anything is written, and for this process alone: it is a
+        # global on the ezdxf module rather than an argument to 'saveas', and
+        # the renderer runs once per process.
         #
-        # Registering the same names ourselves first, sorted, settles it for
-        # good:
-        # 'ClassesSection.register()' keeps the first entry for a key and
-        # ignores later ones, so ezdxf's own pass during 'saveas' adds only what
-        # is left and cannot reorder what is already there.
-        for dxftype in sorted(doc.entitydb.dxf_types_in_use()):
-            doc.classes.add_class(dxftype)
+        # A DXF is stamped, on every save, with the time it was written
+        # ($TDCREATE/$TDUPDATE and their UTC twins), a freshly generated
+        # $VERSIONGUID/$FINGERPRINTGUID pair, and an ezdxf marker string
+        # carrying another timestamp. Two saves of the same drawing a second
+        # apart therefore differ, which makes a DXF useless as something to
+        # check in and diff - and checked-in output is how PartCAD notices that
+        # a render has changed. ezdxf writes fixed values for all of them behind
+        # this one option (a fixed date, the all-zero GUID that 'ezdxf.new()'
+        # itself starts with, and a constant marker).
+        ezdxf.options.write_fixed_meta_data_for_testing = bool(reproducible)
+        # Millimetres, which is what the numbers are, said in the file
+        # ('$INSUNITS'): a reader that honours it -- PartCAD's own included --
+        # would read the drawing a thousand times too large if it said metres.
+        super().__init__(version=DXF_VERSION, unit=b3d.Unit.MM)
+        self.reproducible = bool(reproducible)
 
-    doc.saveas(dxf_file)
+    def add_layer(self, name, *, line_color=None, line_weight=None, line_type=None, fill_color=None):
+        super().add_layer(name, line_type=line_type)
+        if line_color is not None:
+            # 'render_svg.line_color' hands each channel over half a step above
+            # what it means, for 'ExportSVG' to truncate back to it; so does
+            # this.
+            red, green, blue = (min(255, int(channel * 255)) for channel in tuple(line_color)[:3])
+            self._document.layers.get(name).rgb = (red, green, blue)
+        return self
+
+    def add_shape(self, shape, layer=""):
+        # build123d reports a shape that is not flat by printing to standard
+        # output, which is where a wrapper's answer goes.
+        with contextlib.redirect_stdout(sys.stderr):
+            return super().add_shape(shape, layer=layer)
+
+    def write(self, path):
+        if self.reproducible:
+            # The other half of writing the same bytes twice. ezdxf registers a
+            # CLASS entry for every DXF type the document uses, and it discovers
+            # them by iterating 'EntityDB.dxf_types_in_use()' - a 'set' of type
+            # names. Set iteration over strings follows the interpreter's hash
+            # seed, so without a pinned seed two saves of one drawing emit the
+            # CLASSES section in a different order about half the time. PartCAD
+            # does pin it (PYTHONHASHSEED=0, see partcad.python_env), but that
+            # only makes the order stable, not meaningful: it still changes for
+            # reasons no reader of the diff can follow, and it holds only for a
+            # process PartCAD started.
+            #
+            # Registering the same names first, sorted, settles it for good:
+            # 'ClassesSection.register()' keeps the first entry for a key and
+            # ignores later ones, so ezdxf's own pass during 'saveas' adds only
+            # what is left and cannot reorder what is already there.
+            for dxftype in sorted(self._document.entitydb.dxf_types_in_use()):
+                self._document.classes.add_class(dxftype)
+        return super().write(path)
 
 
-def process(path, request):
-    svg_path = None
-    try:
-        with tempfile.NamedTemporaryFile(suffix=".svg", delete=False) as f:
-            svg_path = f.name
-        result_svg = render_svg.process(svg_path, request)
+def _is_float_code(code):
+    return any(code in codes for codes in FLOAT_CODES)
 
-        if not result_svg.get("success", False):
-            return {
-                "success": False,
-                "exception": f"SVG render failed: {result_svg.get('exception')}",
-            }
 
-        if not os.path.exists(svg_path):
-            return {
-                "success": False,
-                "exception": f"SVG file was not created: {svg_path}",
-            }
+def normalize(path, precision):
+    """Round every measurement in the drawing to 'precision' decimal places.
 
-        # The same flag the projection above was drawn with - PartCAD puts it in
-        # every request - so a DXF asked for reproducibly gets the reproducible
+    What 'render_svg._normalize' does to an SVG, and for the same reason: below
+    the tenth decimal place a number is the last bit of an arithmetic two
+    machines are not obliged to agree on, and a negative zero is a zero. A DXF
+    is a list of (group code, value) pairs, one line each, so it is done pair by
+    pair, and only to the values the group code says are numbers.
+
+    Not in the HEADER section, whose values are ezdxf's settings rather than
+    anything measured off the drawing ('$DIMALTF', '$EXTMIN' as 1e+20), and not
+    to a number already written to no more places than that: those are the
+    same on every machine as they are, and rewriting them would only change how
+    they look.
+    """
+    with open(path, "r", encoding="utf-8", newline="") as handle:
+        lines = handle.read().split("\n")
+    section = None
+    for index in range(0, len(lines) - 1, 2):
+        try:
+            code = int(lines[index].strip())
+        except ValueError:
+            continue
+        value = lines[index + 1]
+        text = value.strip()
+        if code == 0:
+            section = None if text == "ENDSEC" else section
+            continue
+        if code == 2 and index >= 2 and lines[index - 1].strip() == "SECTION":
+            section = text
+            continue
+        if section == "HEADER" or not _is_float_code(code):
+            continue
+        try:
+            number = float(text)
+        except ValueError:
+            continue
+        if number != 0 and round(number, precision) == number:
+            continue
+        ending = "\r" if value.endswith("\r") else ""
+        lines[index + 1] = render_svg._canonical_number(text, precision) + ending
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write("\n".join(lines))
+
+
+class DxfWriter:
+    """How 'render_svg.draw' writes a DXF (see 'render_svg.SvgWriter')."""
+
+    def exporter(self, request, max_dimension):
+        # The same flag the projection is drawn with - PartCAD puts it in every
+        # request - so a DXF asked for reproducibly gets the reproducible
         # projection *and* the fixed header, and one that was not gets neither.
         # It used to default on here alone, which made 'dxf' the one file type
         # where this word meant something different from what it means
         # everywhere else; see 'output.REPRODUCIBLE_KEY'.
-        reproducible = bool(request.get("reproducible", False))
-        convert_svg_to_dxf(svg_path, path, reproducible=reproducible)
+        return DrawingDXF(reproducible=bool(request.get("reproducible", False)))
 
-        return {"success": True, "exception": None, "files": []}
+    def finish(self, path, request):
+        if bool(request.get("reproducible", False)):
+            normalize(path, render_svg.precision(request))
 
+
+DXF = DxfWriter()
+
+
+def process(path, request):
+    try:
+        return render_svg.draw(path, request, DXF)
     except Exception as e:
         wrapper_common.handle_exception(e)
         return {"success": False, "exception": wrapper_common.exception_to_str(e)}
-    finally:
-        # Every path above leaves through here, so the intermediate SVG never
-        # accumulates in the temporary directory of a long render job.
-        if svg_path and os.path.exists(svg_path):
-            try:
-                os.remove(svg_path)
-            except OSError:
-                pass

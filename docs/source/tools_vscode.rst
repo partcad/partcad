@@ -101,9 +101,9 @@ A part's, a sketch's or an assembly's **Type** in the Inspector is a list of the
 besides its own: STEP, BREP, IGES, STL, 3MF, OBJ, glTF and three.js JSON for a part, SVG and DXF for a sketch,
 and ASSY for an assembly read from a URDF file. The Explorer's per-item **Convert to** menu lists the same types.
 Choosing one asks first, listing what can go wrong for that pair of types -- a script stops being run, a solid
-turned into a mesh loses its curved surfaces and its faces, a sketch written as SVG loses its origin, the links of
-a URDF become STL parts, and so on -- and on **Convert** does what ``pc convert part|sketch|assembly <name> -t
-<type>`` does (see :doc:`/cli`): the object is written out as a file of the new type, beside its current one, and
+turned into a mesh loses its curved surfaces and its faces, a sketch read from a file keeps only its outline, the
+links of a URDF become STL parts, and so on -- and on **Convert** does what ``pc convert part|sketch|assembly
+<name> -t <type>`` does (see :doc:`/cli`): the object is written out as a file of the new type, beside its current one, and
 its declaration in ``partcad.yaml`` is rewritten to name it, keeping the comments around it and whether it is
 manufacturable. Nothing is deleted.
 

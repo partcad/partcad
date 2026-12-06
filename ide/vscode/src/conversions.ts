@@ -449,9 +449,10 @@ export const PART_CONVERSION_ISSUES: ConversionIssue[] = [
  * What can go wrong converting a sketch, the worst first.
  *
  * A sketch is converted by drawing it -- what PartCAD reads of it, at its own
- * size, through the exact projection -- into the new file, and its declaration
- * keeps only what it says of the sketch itself (`DESCRIBING_KEYS` in
- * `partcad.actions.sketch.convert`). Each row was seen on a scratch package.
+ * size and in its own place, through the exact projection -- into the new
+ * file, and its declaration keeps only what it says of the sketch itself
+ * (`DESCRIBING_KEYS` in `partcad.actions.sketch.convert`). Each row was seen on
+ * a scratch package.
  */
 export const SKETCH_CONVERSION_ISSUES: ConversionIssue[] = [
     // What stops being followed.
@@ -483,21 +484,10 @@ export const SKETCH_CONVERSION_ISSUES: ConversionIssue[] = [
         issue: "The package that implements '{from}' no longer makes '{name}'.",
     },
 
-    // What the new format cannot hold.
-    {
-        from: 'any',
-        to: ['svg'],
-        issue:
-            'An SVG file has no origin: PartCAD reads one with the lower left corner of its page at the origin, ' +
-            "so '{name}' moves off the place it was drawn at, and so does whatever is placed by it.",
-    },
-    {
-        from: 'any',
-        to: ['dxf'],
-        issue:
-            'PartCAD writes a DXF file in straight lines: every arc, circle and curve becomes a chain of short ' +
-            'segments.',
-    },
+    // What the new format cannot hold. Not where it is, nor its curves: the
+    // file is drawn where the sketch is, an SVG one is declared to be read
+    // from its own coordinates ('origin: drawing'), and a DXF one is written
+    // in arcs, circles, ellipses and splines rather than in segments.
     {
         from: SKETCH_FILE_TYPES,
         to: 'any',

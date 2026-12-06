@@ -319,14 +319,15 @@ suite('Changing a type: the issues of a pair of part types', () => {
 });
 
 suite('Changing a type: the issues of a pair of sketch types', () => {
-    // 'disc: {type: basic, circle: 5}' into SVG: read back 10 across, as it
-    // was, but with its lower left corner near the origin rather than its centre
-    // on it. Into DXF: where it was, the circle as forty lines.
-    test('into SVG it moves, and into DXF its curves become segments', () => {
-        assert.ok(has(sketchIssues('basic', 'svg'), 'An SVG file has no origin'));
-        assert.ok(!has(sketchIssues('basic', 'svg'), 'straight lines'));
-        assert.ok(has(sketchIssues('basic', 'dxf'), 'every arc, circle and curve becomes a chain of short segments'));
-        assert.ok(!has(sketchIssues('basic', 'dxf'), 'no origin'));
+    // A circle of radius 5 at (20, 30) into SVG and into DXF: read back where
+    // it was, and as a circle. They used to come back moved to the page's
+    // corner (SVG) and as forty lines (DXF), and the dialog said so; the
+    // conversion was fixed instead, so it says neither.
+    test('into SVG it stays where it is, and into DXF its curves stay curves', () => {
+        for (const to of ['svg', 'dxf']) {
+            const found = sketchIssues('basic', to).join('\n');
+            assert.ok(!/origin|moves off|segments|straight lines/.test(found), found);
+        }
     });
 
     test("a basic sketch's outline goes from its declaration into the file", () => {

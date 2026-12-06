@@ -765,7 +765,13 @@ own, ``Visible`` for goldenrod and ``Visible-RRGGBB`` for any other, and a
 ``color`` that is not ``#RRGGBB`` or ``#RRGGBBAA`` is drawn in goldenrod with a
 warning saying so. That holds as much for a file type of a package's own that
 names ``render_svg.py`` as its implementation, as ``examples/feature_interface``
-does. ``dxf`` carries no colour at all.
+does. ``dxf`` is the same drawing, with the same layers in the same colours (each
+layer's true colour), written from the projected edges themselves: a line as a
+``LINE``, a circle or an arc as a ``CIRCLE`` or an ``ARC``, an ellipse as an
+``ELLIPSE`` and any other curve as a ``SPLINE``. How round a curve comes out is
+the projection's to decide: the exact one (``reproducible: true``) draws a hole
+as a circle, and the polygonal one, which works from a triangulation, as the
+straight edges of the triangles around it.
 
 The export file types write a part's colours, materials and finishes face by face where the format has room for them
 -- ``step`` with its product structure, its names and PartCAD's own references, ``gltf`` as a material per set,
