@@ -405,12 +405,12 @@ def test_a_hand_written_yaml_1_1_value_does_not_stop_an_edit_beside_it(tmp_path)
 
 
 def test_a_parameter_is_written_where_partcad_reads_it_and_from_a_form_its_description_is_prose(session, package):
-    _add(session, requirement="parameter", name="length")
+    _add(session, requirement="param", name="length")
     # What the IDE sends: every field as typed. '10' as a description is the
     # sentence '10', not the number.
     _add(
         session,
-        requirement="parameter",
+        requirement="param",
         name="width",
         value={"desc": " 10 ", "type": "float", "min": "<=5", "max": "90", "enum": ["5", "90"]},
         text=True,
@@ -419,14 +419,14 @@ def test_a_parameter_is_written_where_partcad_reads_it_and_from_a_form_its_descr
         "length": None,
         "width": {"desc": "10", "type": "float", "min": "<=5", "max": 90, "enum": [5, 90]},
     }
-    _remove(session, requirement="parameter", name="length")
+    _remove(session, requirement="param", name="length")
     assert list(_requirements(package)["parameters"]) == ["width"]
 
 
 def test_a_parameter_requirement_partcad_could_not_read_is_not_written(session, package):
     before = (package / "partcad.yaml").read_text()
     with pytest.raises(JsonRpcError, match="no value is both"):
-        _add(session, requirement="parameter", name="width", value={"min": 5, "max": 1})
+        _add(session, requirement="param", name="width", value={"min": 5, "max": 1})
     assert (package / "partcad.yaml").read_text() == before
 
 

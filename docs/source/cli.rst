@@ -555,7 +555,7 @@ Object commands
 
   ``pc req list <object>`` prints the section as PartCAD reads it, as YAML -- or JSON with ``--json``;
   ``--yaml`` asks for the default by name. ``--kind`` keeps only the requirements of a kind (``feature``,
-  ``parameter``, ``port``, ``interface``, ``physics``, ``match``, ``has``; repeat it for several), and ``--verify`` adds
+  ``param``, ``port``, ``interface``, ``physics``, ``match``, ``has``; repeat it for several), and ``--verify`` adds
   ``checks:``, each requirement with whether the model meets it -- of the instance ``-p <name>=<value>`` says, for
   an object with parameters; what is required is the declaration's, which every instance shares. An alias's
   requirements are its source's, which ``from:`` names. What it prints reads back: any part of it is what
@@ -565,9 +565,9 @@ Object commands
   since each is written differently::
 
     pc req add feature bracket mount "Takes an M3 screw from either side"
-    pc req add parameter bracket width                             # declared, and used by the design
-    pc req add parameter bracket width --type float --min '<=30' --max '>=90' --desc "Sold 30 to 90 mm wide"
-    pc req add parameter bracket finish --enum plain --enum oak --default plain
+    pc req add param bracket width                             # declared, and used by the design
+    pc req add param bracket width --type float --min '<=30' --max '>=90' --desc "Sold 30 to 90 mm wide"
+    pc req add param bracket finish --enum plain --enum oak --default plain
     pc req add port bracket top --direction 0 0 -1                 # faces down
     pc req add port bracket side --position null null '>=5' --angle 90 --boundary m3-hole
     pc req add interface bracket m3-hole --instance left --instance right

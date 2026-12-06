@@ -10,7 +10,7 @@ one is changed without changing anything else it means. Each requirement is
 addressed the way 'pc qual test' reports it, by kind and name:
 
     feature     'features: <name>: <sentence>'
-    parameter   'parameters: <name>: <desc, type, min, max, default, enum>'
+    param       'parameters: <name>: <desc, type, min, max, default, enum>'
     port        'ports: <name>: <location, sketch>'
     interface   'interfaces: <interface>: ...', or one instance of it
     physics     'physics: <field>', or 'physics: inertia: ixx' as 'inertia.ixx'
@@ -55,7 +55,7 @@ from .simulation import declared_features
 # 'requirements:' each lives in ('has' is a key of the section itself).
 KINDS = {
     "feature": req.FEATURES,
-    "parameter": req.PARAMETERS,
+    "param": req.PARAMETERS,
     "port": req.PORTS,
     "interface": req.INTERFACES,
     "physics": req.PHYSICS,
@@ -407,7 +407,7 @@ def _names_of(section, key: str, what: str, like=None):
     return value
 
 
-def _add_parameter(section, like, name, value, _instances, replace) -> str:
+def _add_param(section, like, name, value, _instances, replace) -> str:
     if value is not None and not isinstance(value, dict):
         raise EditError(
             "'%s' is not a parameter requirement: it is a mapping of %s, or nothing to require only that the design "
@@ -683,7 +683,7 @@ def _names(listed, what: str) -> dict:
     return {item: None for item in listed}
 
 
-def _remove_parameter(section, _declaration, name, *_rest) -> str:
+def _remove_param(section, _declaration, name, *_rest) -> str:
     current = section.get(req.PARAMETERS)
     if isinstance(current, str) and req._legacy_paragraph(current):
         raise _missing("The parameter '%s'" % name)

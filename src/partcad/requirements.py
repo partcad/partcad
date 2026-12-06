@@ -645,7 +645,7 @@ def address(kind: str, name: str, instance=None, amount=None) -> dict:
     """Which requirement something is about, as 'pc req add' and 'pc req remove' address it (see 'requirements_edit').
 
     'kind' is a kind of requirement as those commands name it -- 'feature',
-    'parameter', 'port', 'interface', 'physics', 'match' or 'has' -- and 'name'
+    'param', 'port', 'interface', 'physics', 'match' or 'has' -- and 'name'
     its name within that kind; 'instance' is one instance of an interface, 'amount' one
     amount of a match. What the IDE's Requirements tab edits and removes a row by.
     """
@@ -956,7 +956,7 @@ def _parse_parameters(raw, declaration: Declaration) -> None:
         name = str(name)
         requirement, error = _parameter_requirement(name, value)
         if error is not None:
-            declaration.problems.append(Problem(PARAMETERS, name, error, address("parameter", name)))
+            declaration.problems.append(Problem(PARAMETERS, name, error, address("param", name)))
         else:
             declaration.parameters.append(requirement)
 
@@ -1420,7 +1420,7 @@ def _declared_checks(declaration: Declaration) -> dict:
             PARAMETERS,
             parameter.name,
             parameter.describe(),
-            address=address("parameter", parameter.name),
+            address=address("param", parameter.name),
             desc=parameter.desc,
         )
         checks[PARAMETERS].append((parameter, check))

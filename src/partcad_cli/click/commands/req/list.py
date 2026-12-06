@@ -29,7 +29,7 @@ from ...service import run
 # The kinds of requirement, as '--kind' names them, and the key of the section each is under.
 KINDS = {
     "feature": "features",
-    "parameter": "parameters",
+    "param": "parameters",
     "port": "ports",
     "interface": "interfaces",
     "physics": "physics",

@@ -4427,7 +4427,7 @@ def _typed_requirement(requirement, value):
     A parameter's 'desc' says what it is for in words, as a feature's sentence
     does, and a sentence typed as '10' or 'yes' is still that sentence.
     """
-    if requirement == "parameter" and isinstance(value, dict):
+    if requirement == "param" and isinstance(value, dict):
         return {key: item if key == "desc" else _typed(item) for key, item in value.items()}
     return _typed(value)
 
@@ -4435,7 +4435,7 @@ def _typed_requirement(requirement, value):
 def requirements_add(session, params):
     """Write one requirement into an object's declaration: ``pc req add``.
 
-    ``requirement`` is its kind -- feature, parameter, port, interface, physics,
+    ``requirement`` is its kind -- feature, param, port, interface, physics,
     match or has -- and ``name`` what it is called within it (a physical property as
     ``inertia.ixx``, a match by the object matched, a yes-or-no requirement as
     ``material``). ``value`` is what its place in the section holds, as YAML

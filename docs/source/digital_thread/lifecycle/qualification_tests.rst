@@ -415,15 +415,15 @@ An object that requires no parameter, port, interface, physical property, match 
 When it fails
 ^^^^^^^^^^^^^
 
-Each failure is ``<section>: <name>: <required>: <found>`` - what was asked for and what is there instead.
+Each failure is ``<section>: <name>: <required>: <found>`` - what was asked for and what is there instead. The requirements are what the design was asked to be, so what fails is the design, and the design is what changes. A requirement that is itself wrong is for whoever wrote it to change - never to make this check pass.
 
 * ``parameters: <name>: ...: it declares no parameter '<name>'``: declare it under the object's ``parameters:``, with the type and the range required.
-* ``parameters: <name>: ...: its min is 0, and has to be 10`` (or its ``max``, its type, its default, its ``enum``): change the declaration, or the requirement if the requirement is what is wrong. A required ``min: 10`` is a range that starts at 10 exactly; ``min: '<=10'`` is one that reaches down to 10, or further.
+* ``parameters: <name>: ...: its min is 0, and has to be 10`` (or its ``max``, its type, its default, its ``enum``): change the declaration to say what is required, and the design to take it. A required ``min: 10`` is a range that starts at 10 exactly; ``min: '<=10'`` is one that reaches down to 10, or further.
 * ``parameters: <name>: ...: it is not used: its script, x.py, never reads it``: the design declares the parameter and ignores its value. Make the script (or the template, as ``param_<name>``) use it.
-* ``parameters: <name>: ...: not known whether it is used: ...``: the object is made by something PartCAD does not read - a file read as it is, a type a plugin supplies - and nothing in its declaration names the parameter.
-* A port or an interface instance that is missing, or faces the wrong way: move it in the model, or correct the requirement if the requirement is what is wrong.
+* ``parameters: <name>: ...: not known whether it is used: ...``: the object is made by something PartCAD does not read - a file read as it is, a type a plugin supplies - and nothing in its declaration names the parameter. Make the design use it where PartCAD can see it: a ``%...%`` expression of the declaration, or a script or a template it reads.
+* A port or an interface instance that is missing, or faces the wrong way: move it in the model.
 * ``not known: ...``: PartCAD could not find out the value - a mass with no density to work it out from. State the value in a ``physics:`` section, or give the part a ``material:`` with a density. "Not known" is not "met".
-* ``match: <amount> of <object>: within N%: ... more than N%``: the volume, the displacement or the mass is further from the other object's than the requirement allows. Run ``pc compare --displacement <object> <this one>`` for the whole comparison, and change the model or the limit, whichever is wrong.
+* ``match: <amount> of <object>: within N%: ... more than N%``: the volume, the displacement or the mass is further from the other object's than the requirement allows. Run ``pc compare --displacement <object> <this one>`` for the whole comparison, and change the model.
 * ``unreadable``: the requirement itself cannot be read; the detail says why.
 
 .. _test-cmf:

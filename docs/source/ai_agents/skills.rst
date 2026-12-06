@@ -56,7 +56,8 @@ Beside the skills it writes, unless told not to:
   already (``--no-mcp`` skips it; see :doc:`/ai_agents/mcp`);
 * **a PartCAD section of** ``AGENTS.md``, the project instructions nearly every agent reads before anything
   else (``--no-instructions`` skips it). It says what the package is and where, how to run ``pc`` so its output
-  can be read, how to check a change, and which skills there are and where. Only the text between its
+  can be read, how to check a change, that an object's requirements are not the agent's to change (see
+  :ref:`skills-requirements`), and which skills there are and where. Only the text between its
   ``<!-- BEGIN partcad ... -->`` and ``<!-- END partcad -->`` markers is PartCAD's: a re-run replaces that and
   keeps everything around it. Claude Code reads ``AGENTS.md`` itself only where there is no ``CLAUDE.md``, so
   an existing ``CLAUDE.md`` gets one line, ``@AGENTS.md``, which imports it; and Gemini CLI, which reads
@@ -76,6 +77,21 @@ authorship.
 the one now installed: ``pc upgrade`` replaces PartCAD and leaves them where they are, so something has to
 notice.
 
+.. _skills-requirements:
+
+=========================================
+The requirements are not theirs to change
+=========================================
+
+An object's ``requirements:`` are the requirements *for* its design -- what whoever asked for it needs -- and
+not a description of what was designed (see :doc:`/digital_thread/lifecycle/requirements`). So no skill
+changes a requirement it did not introduce itself, of any kind: the generating skills write down what a
+description asks for, beside whatever the object requires already, and never edit, relax, tighten, rename or
+remove a requirement that was there before -- least of all to make ``pc qual test`` pass. A requirement the
+design does not meet is reported, with what was found instead, and the design is what changes; one that looks
+wrong is for whoever wrote it to change. Every skill that changes a declaration says so in a section of its
+own, in the same words as the ``AGENTS.md`` section and the instructions of ``pc mcp``, so an agent working
+without a skill is told it too.
 
 ========================
 The skills PartCAD ships

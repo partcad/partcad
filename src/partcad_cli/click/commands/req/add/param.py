@@ -3,12 +3,12 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""`pc req add parameter OBJECT NAME` -- a parameter the object has to take, and as much of its declaration as matters.
+"""`pc req add param OBJECT NAME` -- a parameter the object has to take, and as much of its declaration as matters.
 
-    pc req add parameter shelf width                                   # declared and used, that is all
-    pc req add parameter shelf width --type float --min 300 --max 900 --desc "How wide it is, in mm"
-    pc req add parameter shelf depth --min '<=150' --max '>=400'       # reaches from 150 to 400, or further
-    pc req add parameter shelf finish --enum plain --enum oak --default plain
+    pc req add param shelf width                                   # declared and used, that is all
+    pc req add param shelf width --type float --min 300 --max 900 --desc "How wide it is, in mm"
+    pc req add param shelf depth --min '<=150' --max '>=400'       # reaches from 150 to 400, or further
+    pc req add param shelf finish --enum plain --enum oak --default plain
 
 Written as `requirements: parameters: <NAME>:`, a mapping of what was said and
 nothing else. Each of `--type`, `--min`, `--max` and `--default` is a required
@@ -120,4 +120,4 @@ def cli(
             required["default"] = [value(item) for item in defaults]
         if allowed:
             required["enum"] = [value(item) for item in allowed]
-    add(cli_ctx, object_params(package, assembly, scene, sketch, object), "parameter", name, required or None, replace)
+    add(cli_ctx, object_params(package, assembly, scene, sketch, object), "param", name, required or None, replace)

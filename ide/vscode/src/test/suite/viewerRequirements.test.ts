@@ -233,7 +233,7 @@ suite('The Requirements tab', () => {
 
     test('a parameter requirement is filled from the declaration and sent as typed, its description as prose', () => {
         const part = editable({ parameter_names: ['width', 'depth'] });
-        assert.deepStrictEqual(prefill(part, { requirement: 'parameter', name: 'width' }), {
+        assert.deepStrictEqual(prefill(part, { requirement: 'param', name: 'width' }), {
             name: 'width',
             desc: 'How wide it is, in mm',
             type: 'float',
@@ -242,18 +242,18 @@ suite('The Requirements tab', () => {
             default: '',
             enum: '',
         });
-        assert.strictEqual(prefill(part, { requirement: 'parameter', name: 'finish' }).enum, 'plain, oak');
-        assert.strictEqual(prefill(part, { requirement: 'parameter', name: 'holes' }).default, '[10, 20]');
+        assert.strictEqual(prefill(part, { requirement: 'param', name: 'finish' }).enum, 'plain, oak');
+        assert.strictEqual(prefill(part, { requirement: 'param', name: 'holes' }).default, '[10, 20]');
         // Required with nothing more said: there, and an Edit offered.
-        assert.strictEqual(writtenAt(part, { requirement: 'parameter', name: 'angle' }), null);
-        assert.strictEqual(writtenAt(part, { requirement: 'parameter', name: 'depth' }), undefined);
-        assert.match(formFields('parameter', part, false)[0].placeholder ?? '', /width, depth/);
+        assert.strictEqual(writtenAt(part, { requirement: 'param', name: 'angle' }), null);
+        assert.strictEqual(writtenAt(part, { requirement: 'param', name: 'depth' }), undefined);
+        assert.match(formFields('param', part, false)[0].placeholder ?? '', /width, depth/);
 
         assert.deepStrictEqual(
-            editFrom('parameter', { name: 'depth', min: ' <=150 ', max: '', enum: 'a, b,', desc: ' Deep ' }, part),
+            editFrom('param', { name: 'depth', min: ' <=150 ', max: '', enum: 'a, b,', desc: ' Deep ' }, part),
             {
                 op: 'add',
-                requirement: 'parameter',
+                requirement: 'param',
                 name: 'depth',
                 text: true,
                 replace: false,
@@ -261,14 +261,11 @@ suite('The Requirements tab', () => {
             },
         );
         // A list typed as YAML writes one is sent for the daemon to read as one.
-        assert.deepStrictEqual(
-            (editFrom('parameter', { name: 'holes', enum: '[1, 2]' }, part) as RequirementEdit).value,
-            {
-                enum: '[1, 2]',
-            },
-        );
+        assert.deepStrictEqual((editFrom('param', { name: 'holes', enum: '[1, 2]' }, part) as RequirementEdit).value, {
+            enum: '[1, 2]',
+        });
         // Nothing said: declared and used, that is all.
-        assert.strictEqual((editFrom('parameter', { name: 'angle' }, part) as RequirementEdit).value, null);
+        assert.strictEqual((editFrom('param', { name: 'angle' }, part) as RequirementEdit).value, null);
     });
 
     test('a match with another object is a measured section of its own, after the physics', () => {

@@ -49,10 +49,10 @@ def _words(output: str) -> str:
     "args, requirement, name, value",
     [
         (["feature", "bracket", "mount", "Takes an M3 screw"], "feature", "mount", "Takes an M3 screw"),
-        (["parameter", "bracket", "width"], "parameter", "width", None),
+        (["param", "bracket", "width"], "param", "width", None),
         (
             [
-                "parameter",
+                "param",
                 "bracket",
                 "width",
                 "--type",
@@ -64,21 +64,21 @@ def _words(output: str) -> str:
                 "--desc",
                 "10",
             ],
-            "parameter",
+            "param",
             "width",
             # A description is prose, sent as it was typed, however it reads as YAML.
             {"desc": "10", "type": "float", "min": "<=30", "max": 90},
         ),
         (
-            ["parameter", "bracket", "style", "--enum", "plain", "--enum", "oak", "--default", "plain"],
-            "parameter",
+            ["param", "bracket", "style", "--enum", "plain", "--enum", "oak", "--default", "plain"],
+            "param",
             "style",
             {"default": "plain", "enum": ["plain", "oak"]},
         ),
         # '--default' repeated is the list an array defaults to.
         (
-            ["parameter", "bracket", "holes", "--default", "10", "--default", ">0"],
-            "parameter",
+            ["param", "bracket", "holes", "--default", "10", "--default", ">0"],
+            "param",
             "holes",
             {"default": [10, ">0"]},
         ),
@@ -192,7 +192,7 @@ def test_stdin_and_options_that_say_the_same_are_refused(monkeypatch):
         (["interface", "bracket", "mount", "--instance", "left"], "interface", {"instances": ["left"]}),
         (["match", "bracket", ":old", "--weight"], "match", {"amounts": ["mass"]}),
         (["has", "bracket", "material"], "has", {}),
-        (["parameter", "bracket", "width"], "parameter", {"name": "width"}),
+        (["param", "bracket", "width"], "param", {"name": "width"}),
     ],
 )
 def test_remove_and_rm_ask_the_same(monkeypatch, args, requirement, extra):
@@ -282,7 +282,7 @@ def test_qual_add_refuses_nothing_itself_and_says_replace(monkeypatch):
 
 def test_a_parameter_from_stdin_and_options_both_is_refused(monkeypatch):
     calls = _calls(monkeypatch)
-    result = _invoke("add", "parameter", "bracket", "width", "--min", "1", "--stdin", stdin="{max: 2}")
+    result = _invoke("add", "param", "bracket", "width", "--min", "1", "--stdin", stdin="{max: 2}")
     assert result.exit_code == 2
     assert "use one" in _words(result.output)
     assert calls == []
@@ -290,7 +290,7 @@ def test_a_parameter_from_stdin_and_options_both_is_refused(monkeypatch):
 
 def test_a_parameter_from_stdin_is_read_as_yaml(monkeypatch):
     calls = _calls(monkeypatch)
-    result = _invoke("add", "parameter", "bracket", "width", "--stdin", stdin="{min: '<=30', enum: [1, 2]}\n")
+    result = _invoke("add", "param", "bracket", "width", "--stdin", stdin="{min: '<=30', enum: [1, 2]}\n")
     assert result.exit_code == 0, result.output
     ((_, params),) = calls
     assert params["value"] == {"min": "<=30", "enum": [1, 2]}
@@ -300,6 +300,6 @@ def test_list_of_the_parameters_alone(monkeypatch):
     answer = copy.deepcopy(ANSWER)
     answer["declared"]["parameters"] = {"width": {"min": "<=30"}}
     _calls(monkeypatch, req_list, answer)
-    result = _invoke("list", "bracket", "--kind", "parameter")
+    result = _invoke("list", "bracket", "--kind", "param")
     assert result.exit_code == 0, result.output
     assert yaml.safe_load(result.output)["requirements"] == {"parameters": {"width": {"min": "<=30"}}}

@@ -19,6 +19,28 @@ Treat it as a strong default, not a script: skip, reorder, or replace steps as
 the part warrants, but always finish by validating, and never let a stated or
 shown dimension reach the model without having been measured.
 
+## The requirements are not yours to change
+
+An object's `requirements:` are the requirements for its design -- what whoever
+asked for it needs -- and not a description of the design. Never change a
+requirement you did not introduce yourself in the task at hand, whatever its
+kind (a feature, a parameter, a port, an interface, a physical property, a
+match, a `has_` requirement): do not edit, relax, tighten, rename or remove it
+-- in `partcad.yaml`, with `pc req`, or with any tool that writes it -- and
+never to make a check pass. A requirement the design does not meet is a finding:
+change the design, or report it with what was found instead. One that looks
+wrong, contradictory or impossible is for whoever wrote it to change: say why,
+and ask.
+
+What §5 writes is yours: the requirements this task introduces from the
+description, which you may correct while the task lasts. A part that already
+declares `requirements:` -- written by the user, or in an earlier task -- comes
+with them: they are an input, read with the description in §1, and the design is
+what has to meet them. Add beside them only what the description asks for and
+they do not already say. A parameter, a range or a feature they require that the
+design cannot meet is a change to the design, or a question for the user --
+never a requirement rewritten to match what was built.
+
 ## 1. Understand the request
 
 - `$ARGUMENTS` is the description. Read it and any `requirements`, and view
@@ -191,7 +213,9 @@ parts:
 ### Write down what it is required to be
 
 Then add `requirements:` to the same declaration — what the description asked
-for, in the description's own terms, *not* the design you chose. `pc qual test`
+for, in the description's own terms, *not* the design you chose. Where the part
+declares some already, add yours beside them and leave theirs as they are
+written (see "The requirements are not yours to change" above). `pc qual test`
 checks the model against what it can measure — the `ports:`, `interfaces:`,
 `physics:` and `match:` — and `/pc:validate` judges the `features:`, which are
 prose; the IDE shows both as the part's Requirements tab:

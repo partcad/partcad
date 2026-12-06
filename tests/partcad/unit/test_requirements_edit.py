@@ -199,7 +199,7 @@ def test_removing_what_is_not_there_says_so():
 
 
 def test_an_unknown_kind_is_refused():
-    with pytest.raises(edit.EditError, match="feature, parameter, port, interface, physics, match, has"):
+    with pytest.raises(edit.EditError, match="feature, param, port, interface, physics, match, has"):
         edit.add(_declaration(), "colour", "x", 1)
 
 
@@ -319,8 +319,8 @@ def test_only_what_the_edit_changed_in_its_entry_has_to_read_back_as_written():
 
 def test_a_parameter_is_written_with_what_was_said_in_the_order_a_declaration_writes_it():
     declaration = _declaration()
-    edit.add(declaration, "parameter", "width", {"max": ">=900", "desc": "  How wide  ", "type": "float", "min": None})
-    edit.add(declaration, "parameter", "depth", None)
+    edit.add(declaration, "param", "width", {"max": ">=900", "desc": "  How wide  ", "type": "float", "min": None})
+    edit.add(declaration, "param", "depth", None)
     parameters = declaration["requirements"]["parameters"]
     assert parameters == {"width": {"desc": "How wide", "type": "float", "max": ">=900"}, "depth": None}
     assert list(parameters["width"]) == ["desc", "type", "max"]
@@ -330,18 +330,18 @@ def test_a_parameter_is_written_with_what_was_said_in_the_order_a_declaration_wr
 def test_a_parameter_required_already_is_replaced_only_when_asked():
     declaration = _declaration({"parameters": {"width": {"min": 1}}})
     with pytest.raises(edit.EditError, match="required already"):
-        edit.add(declaration, "parameter", "width", {"min": 2})
-    edit.add(declaration, "parameter", "width", {"min": 2}, replace=True)
+        edit.add(declaration, "param", "width", {"min": 2})
+    edit.add(declaration, "param", "width", {"min": 2}, replace=True)
     assert declaration["requirements"]["parameters"] == {"width": {"min": 2}}
 
 
 @pytest.mark.parametrize("written", ["width", ["width"]])
 def test_a_parameter_is_added_beside_those_named_already_in_whichever_shape(written):
     declaration = _declaration({"parameters": written})
-    edit.add(declaration, "parameter", "depth", {"type": "int"})
+    edit.add(declaration, "param", "depth", {"type": "int"})
     assert declaration["requirements"]["parameters"] == {"width": None, "depth": {"type": "int"}}
-    edit.remove(declaration, "parameter", "width")
-    edit.remove(declaration, "parameter", "depth")
+    edit.remove(declaration, "param", "width")
+    edit.remove(declaration, "param", "depth")
     assert "requirements" not in declaration
 
 
@@ -358,7 +358,7 @@ def test_a_parameter_requirement_partcad_would_not_read_leaves_the_declaration_a
     declaration = _declaration({"parameters": {"depth": None}})
     before = copy.deepcopy(declaration)
     with pytest.raises(edit.EditError, match=match):
-        edit.add(declaration, "parameter", "width", value)
+        edit.add(declaration, "param", "width", value)
     assert declaration == before
 
 
@@ -366,9 +366,9 @@ def test_a_paragraph_under_parameters_is_a_feature_and_is_left_for_a_person_to_m
     declaration = _declaration({"parameters": "The width is adjustable."})
     before = copy.deepcopy(declaration)
     with pytest.raises(edit.EditError, match="move it under 'features:' by hand first"):
-        edit.add(declaration, "parameter", "width", None)
+        edit.add(declaration, "param", "width", None)
     with pytest.raises(edit.EditError, match="parameter 'width' is not required"):
-        edit.remove(declaration, "parameter", "width")
+        edit.remove(declaration, "param", "width")
     assert declaration == before
     # It is the feature it is read as, and is removed as one.
     edit.remove(declaration, "feature", "parameters")

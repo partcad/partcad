@@ -74,7 +74,7 @@ export const PROBLEMS = 'Problems';
 /** The kinds of requirement, in the order the strip offers them, and what each is called there. */
 export const KINDS: [RequirementKind, string][] = [
     ['feature', 'Feature'],
-    ['parameter', 'Parameter'],
+    ['param', 'Parameter'],
     ['port', 'Port'],
     ['interface', 'Interface'],
     ['physics', 'Physics'],
@@ -256,7 +256,7 @@ export function formFields(kind: RequirementKind, data: RequirementsData, editin
                 named('Name', 'e.g. mount'),
                 { key: 'desc', label: 'Description', kind: 'textarea', placeholder: 'What it has to have or do' },
             ];
-        case 'parameter':
+        case 'param':
             return [
                 named('Parameter', parameterPlaceholder(data)),
                 { key: 'desc', label: 'Description', kind: 'text', placeholder: 'What it is for (not checked)' },
@@ -367,7 +367,7 @@ export function writtenAt(data: RequirementsData, address: RequirementAddress): 
     switch (address.requirement) {
         case 'feature':
             return record(section.features)[address.name];
-        case 'parameter':
+        case 'param':
             return namesAsRecord(section.parameters)[address.name];
         case 'port':
             return record(section.ports)[address.name];
@@ -402,7 +402,7 @@ export function prefill(data: RequirementsData, address: RequirementAddress): Re
     switch (address.requirement) {
         case 'feature':
             return { name: address.name, desc: text(raw) };
-        case 'parameter': {
+        case 'param': {
             const parameter = record(raw);
             return {
                 name: address.name,
@@ -492,7 +492,7 @@ export function editFrom(
             // Prose, not a value: sent as it is.
             return { ...edit, value: desc, text: false };
         }
-        case 'parameter': {
+        case 'param': {
             // Only what was said: an empty field is no requirement on it, and a
             // form with nothing in it requires that the parameter is declared
             // and used.

@@ -104,7 +104,7 @@ def test_a_parameter_requirement_that_cannot_be_read_says_why_and_is_kept_so_tha
     assert declaration.parameters == []
     assert [(p.section, p.name) for p in declaration.problems] == [("parameters", "width")]
     assert problem in declaration.problems[0].detail
-    assert declaration.problems[0].address == requirements.address("parameter", "width")
+    assert declaration.problems[0].address == requirements.address("param", "width")
 
 
 def test_a_paragraph_under_parameters_is_the_feature_it_always_was():

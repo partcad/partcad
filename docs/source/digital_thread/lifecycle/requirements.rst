@@ -153,7 +153,7 @@ On the command line
   on standard input (see :ref:`pc-req`)::
 
     pc req add physics bracket mass --value '<0.05'
-    pc req add parameter bracket width --type float --min '<=30' --max '>=90'
+    pc req add param bracket width --type float --min '<=30' --max '>=90'
     pc req add has bracket private_dependencies --not
     pc req list bracket
 
@@ -175,6 +175,11 @@ that is malformed before anything is built.
 
 Agent skills
 ============
+
+The requirements are the requirements *for* the design, not a record of it, and no skill changes one it did
+not introduce itself (see :ref:`skills-requirements`). The generating skills add what a description asks for
+beside whatever an object already requires; every other requirement -- a person's, or one written in an
+earlier task -- is left as it is written, and a design that does not meet it is reported, never re-required.
 
 ``/pc:gen-part`` and ``/pc:gen-assembly``
   Write the ``requirements:`` down first, from the description and in its own
