@@ -876,8 +876,11 @@ Such a part can be built or bought, and is **bought** until somebody marks it
   asked. One that has no ``test`` has nothing against the part, which passes.
   One that cannot be asked -- unreachable, failing or waiting for a login --
   fails it: a manufacturability test cannot succeed without the manufacturer's.
+  When none would make it, it fails with what each found, and what they warned
+  of besides -- how it could be made instead -- is said beside it.
   The part still has to say how precisely it is made (a tolerance); its stock is
-  not asked for, since the manufacturer supplies the material. ``pc qual test``
+  not procured, since the manufacturer supplies the material, though the checks
+  of its method still read it (a ``subtractive`` part names its ``source``). ``pc qual test``
   reads the Build vs Buy choices saved on the machine it runs on, as
   ``pc instructions`` does, and a part marked "build" for the object being
   tested is tested as made here instead.
@@ -1602,9 +1605,10 @@ Manufacturer
       found no `"error"` below.
     - `output["findings"]`: (optional) what it found, each
       `{"severity": "error"|"warning"|"info", "message": "..."}`. Errors are
-      reported as why it would not make the part. Of a part it would make, a
-      warning makes the test's verdict a warning, and notes alone are reported
-      at the `INFO` level beside a pass.
+      reported as why it would not make the part, and its warnings beside the
+      failure when no manufacturer would. Of a part it would make, a warning
+      makes the test's verdict a warning, and notes alone are reported at the
+      `INFO` level beside a pass.
     - `output["login"]`: (optional) set instead, to what to do, when it needs a
       login before it can test anything. The test then fails, as it does when
       the script fails or cannot reach the manufacturer: a manufacturability

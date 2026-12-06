@@ -354,7 +354,7 @@ class ManufacturabilityTest(BasicQualification):
         did not fail. One that cannot be asked - unreachable, or waiting for a
         login - fails it: a manufacturability test cannot succeed without the
         manufacturer's. And when every one of them would not, it fails with
-        what each of them found.
+        what each of them found, and their warnings are said beside it.
         """
         from ...privacy import is_private
 
@@ -376,6 +376,10 @@ class ManufacturabilityTest(BasicQualification):
                 )
 
         rejections = []
+        # What those that would not make it said besides why: how it could be
+        # made instead, say. Only said when none would: of a part another
+        # makes, it is advice nobody needs.
+        cautions = []
         for provider in manufacturers:
             try:
                 answer = await self.made_to_order_answer(ctx, part, provider)
@@ -398,6 +402,13 @@ class ManufacturabilityTest(BasicQualification):
                 return self.passed(part, "%s would make it" % provider.name)
             errors = [finding["message"] for finding in answer["findings"] if finding["severity"] == "error"]
             rejections.append("%s: %s" % (provider.name, "; ".join(errors) or "it would not make it"))
+            warnings = [
+                "warning: " + finding["message"] for finding in answer["findings"] if finding["severity"] == "warning"
+            ]
+            if warnings:
+                cautions.append("%s says: %s" % (provider.name, "; ".join(warnings)))
+        for caution in cautions:
+            self.warned(part, caution)
         return self.failed(
             part, "None of the manufacturers it is bought from would make it. %s" % " | ".join(rejections)
         )

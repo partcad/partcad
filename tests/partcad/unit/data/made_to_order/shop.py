@@ -31,9 +31,21 @@ elif __name__ == "test":
     elif "unreachable" in names:
         raise Exception("the shop does not answer")
     elif "rejected" in names:
-        output = {"findings": [{"severity": "error", "message": "its walls are too thin"}]}
+        output = {
+            "findings": [
+                {"severity": "error", "message": "its walls are too thin"},
+                {"severity": "warning", "message": "made twice as thick, it could be"},
+                {"severity": "info", "message": "looked at in PLA"},
+            ]
+        }
     elif "odd" in names and parameters.get("picky") == "yes":
-        output = {"passed": False, "findings": [{"severity": "error", "message": "odd parts are not made here"}]}
+        output = {
+            "passed": False,
+            "findings": [
+                {"severity": "error", "message": "odd parts are not made here"},
+                {"severity": "warning", "message": "the farm makes odd parts"},
+            ],
+        }
     elif "warned" in names:
         output = {"passed": True, "findings": [{"severity": "warning", "message": "its walls are thin"}]}
     elif "noted" in names:

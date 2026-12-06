@@ -208,6 +208,8 @@ def test_one_that_would_not_is_passed_over_for_the_next(ctx, asked):
     assert verdict is True
     assert said[-1] == ("passed", "%s would make it" % FARM)
     assert [provider for provider, _ in asked] == [PRINTER, FARM]
+    # What the one passed over said besides why is no business of a part another makes.
+    assert not [kind for kind, _ in said if kind == "warned"]
 
 
 def test_when_none_would_it_fails_with_what_each_one_said(ctx):
@@ -218,6 +220,11 @@ def test_when_none_would_it_fails_with_what_each_one_said(ctx):
     assert "None of the manufacturers it is bought from would make it" in message
     for provider in (PRINTER, FARM, VAULT):
         assert "%s: its walls are too thin" % provider in message
+    # And what else they said, as warnings beside it: how it could be made instead.
+    assert [entry for entry in said if entry[0] == "warned"] == [
+        ("warned", "%s says: warning: made twice as thick, it could be" % provider)
+        for provider in (PRINTER, FARM, VAULT)
+    ]
 
 
 def test_what_a_manufacturer_says_of_a_part_it_would_make_is_a_warning(ctx):
