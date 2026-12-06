@@ -58,6 +58,10 @@ def method_name(method) -> str | None:
 #
 # Both are references, resolved against the package the part is declared in like
 # every other reference a part makes.
+#
+# Required of a part made here. One bought made to order may leave both out: the
+# manufacturer cuts and bends it from its own sheet, which is what
+# 'qual/basic/manufacturability_made_to_order.py' lets the check accept.
 SHEET_METAL_REQUIRED = ("source", "instructions")
 
 # What a subtractive part has to say beyond naming the method.
@@ -70,7 +74,9 @@ SHEET_METAL_REQUIRED = ("source", "instructions")
 # has something to check because the declaration has something to claim.
 #
 # A part that is genuinely made from no stock is a part made some other way: it
-# is bought (`vendor`/`sku`), or it is `additive`, or `forming`.
+# is bought (`vendor`/`sku`), or it is `additive`, or `forming`. Or it is bought
+# made to order, from a manufacturer that cuts it from its own stock: then the
+# check accepts it naming none (see 'qual/basic/manufacturability_made_to_order.py').
 SUBTRACTIVE_REQUIRED = ("source",)
 
 # What an `additive` part may say beyond naming the method, and what each is.

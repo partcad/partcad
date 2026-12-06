@@ -24,6 +24,13 @@ Two questions, and each of them is about one of those:
   says which; so each of them carries an angle, an inner radius and a direction,
   and a line that carries none of that is a bend nobody can make.
 
+A part bought made to order, from a manufacturer that would make it, may name
+neither: the manufacturer cuts its blank from its own sheet and bends it on its
+own brake, from the part's CAD model. That it would is the `manufacturability`
+check's verdict, which this one asks for then (see
+`manufacturability_made_to_order`), and what such a part does name is still
+held to the questions above.
+
 What this does not check is the geometry of the part itself against those
 instructions. Whether the bends produce the shape the part declares is a
 question for the day PartCAD bends the blank itself; until then the part is what
@@ -38,6 +45,7 @@ from ...part import Part
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import METHOD_SHEET_METAL
 from ..qualification import BasicQualification, Qualification
+from .manufacturability_made_to_order import left_to_the_manufacturer
 from .manufacturability_reference import resolve_reference
 
 # The annotation keys a bend line has to carry, and what each has to be.
@@ -200,7 +208,10 @@ class ManufacturabilitySheetMetalTest(BasicQualification):
             # has stay valid.
             return ""
 
-        declared = []
+        # The rule for a part that names neither: it may be bought made to
+        # order (see 'manufacturability_made_to_order'). A verdict reached under
+        # the rule before, that it may not, is not read back.
+        declared = ["blank-rule:2"]
         for kind, reference in (
             ("part", manufacturing_data.source),
             ("sketch", manufacturing_data.instructions),
@@ -234,18 +245,27 @@ class ManufacturabilitySheetMetalTest(BasicQualification):
 
         missing = manufacturing_data.missing_fields()
         if missing:
-            return self.failed(
-                shape,
-                "The sheet metal declaration states no %s" % " and no ".join("'%s'" % field for field in missing),
-            )
+            verdict = await left_to_the_manufacturer(self, tests_to_run, ctx, shape, test_ctx, "sheet metal", missing)
+            if verdict is None:
+                return self.failed(
+                    shape,
+                    "The sheet metal declaration states no %s: name the blank it is bent from and the bends, or have "
+                    "it bought made to order from a manufacturer that makes it from its own"
+                    % " and no ".join("'%s'" % field for field in missing),
+                )
+            if verdict == self.TEST_FAILED:
+                return verdict
 
         failed = False
         # Both questions are asked, even when the first of them fails: a package
         # that got the blank and the bend lines wrong should learn both in one
         # run, which is the rule the rest of the manufacturability checks follow.
-        if not await self.blank_is_flat(ctx, shape, manufacturing_data.source):
+        # Of a part bought made to order, only what it names.
+        if manufacturing_data.source and not await self.blank_is_flat(ctx, shape, manufacturing_data.source):
             failed = True
-        if not await self.bends_are_stated(ctx, shape, manufacturing_data.instructions):
+        if manufacturing_data.instructions and not await self.bends_are_stated(
+            ctx, shape, manufacturing_data.instructions
+        ):
             failed = True
 
         if failed:

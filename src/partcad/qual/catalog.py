@@ -227,7 +227,11 @@ Anything but a part, and a part made by any other method.
 ### When it fails
 
 - `The subtractive declaration states no 'source'`: name the stock the part is
-  cut from under `manufacturing: source:`.
+  cut from under `manufacturing: source:` - or have it bought made to order
+  from a manufacturer that cuts it from its own stock. A part bought so may name
+  none, and then this check depends on `manufacturability`: it runs that check
+  for the part, even where `-f` did not ask for it, and fails with what it found
+  if no manufacturer would make it (`... finds it is not made: ...`).
 - `The subtractive declaration says ...`: a `cnc:`, `laser:`, `drill:` or `cut:`
   section has a key it does not take, or a value it cannot read; the sentence
   names it.
@@ -270,7 +274,10 @@ Anything but a part, and a part made by any other method.
 ### When it fails
 
 - `The sheet metal declaration states no 'source'` (or `'instructions'`): name
-  the flat blank and the sketch of the bend lines.
+  the flat blank and the sketch of the bend lines - or have it bought made to
+  order from a manufacturer that cuts and bends it from its own sheet. A part
+  bought so may name neither, and then this check depends on
+  `manufacturability`, as `manufacturability-subtractive` does.
 - `... is not flat on the bottom` (or `top`): `source:` has to be the flat blank,
   not the bent part.
 - `... draws no bend lines`: the sketch has to draw each bend as a line; a layer

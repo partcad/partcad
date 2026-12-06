@@ -1,0 +1,79 @@
+desc: >
+  Parts cut and bent to order that name nothing to cut or bend them from: the
+  manufacturer makes them from its own sheet, so they may leave their 'source'
+  and their 'instructions' out - when it would make them.
+
+providers:
+  # The script of 'made_to_order', told by its parameters what it makes and how
+  # it answers (see '../made_to_order/shop.py'): it turns down a part named
+  # 'rejected', and makes anything else.
+  shop:
+    type: manufacturer
+    abstract: true
+    path: ../made_to_order/shop.py
+    parameters:
+      methods:
+        type: string
+        default: subtractive,sheet_metal
+      formats:
+        type: string
+        default: step
+      apis:
+        type: string
+        default: test
+      picky:
+        type: string
+        default: "no"
+  cutter:
+    desc: Cuts sheet and bends it, from its own
+    type: enrich
+    source: shop
+
+sketches:
+  circle:
+    type: basic
+    circle: 20.0
+
+parts:
+  plate:
+    desc: Cut to order, from the cutter's own sheet
+    type: extrude
+    sketch: circle
+    depth: 3
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: subtractive
+  rejected:
+    desc: Cut to order, if the cutter would - and it would not
+    type: extrude
+    sketch: circle
+    depth: 3
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: subtractive
+  bracket:
+    desc: Cut and bent to order, from the cutter's own sheet and on its own brake
+    type: extrude
+    sketch: circle
+    depth: 3
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: sheet_metal
+  sold:
+    desc: Sold by an SKU, so bought by it and not made to order
+    type: extrude
+    sketch: circle
+    depth: 3
+    vendor: acme
+    sku: DISC-3
+    manufacturing:
+      method: subtractive

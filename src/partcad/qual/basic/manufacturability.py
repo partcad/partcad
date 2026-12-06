@@ -333,6 +333,36 @@ class ManufacturabilityTest(BasicQualification):
 
         return f"No suppliers provide the {shape.kind}"
 
+    async def made_to_order_from(self, ctx, part: Part, test_ctx: dict, suppliers=None) -> list:
+        """The manufacturers 'part' is bought made to order from, in the order a cart asks them; [] if it is not.
+
+        It is when it is made and has nothing to order it by, a manufacturer
+        is routed to it (see 'procurement.manufacturers_async'), and the user
+        did not mark it "build" in Build vs Buy for the object this run started
+        from - "buy" is what an unmarked line is. The one rule for it: this
+        test's part path asks it, and so do the checks of a manufacturing method
+        that let such a part leave its stock to the manufacturer (see
+        'manufacturability_made_to_order').
+
+        Which manufacturers are loaded and what the user chose are neither of
+        them in a cache key, so a verdict that asked is not kept.
+        """
+        from ... import build_plan, procurement
+
+        if not procurement.can_be_made_to_order(part, ctx):
+            return []
+        if suppliers is None:
+            suppliers = await self.load_suppliers(ctx, part, test_ctx)
+        manufacturers = await procurement.manufacturers_async(ctx, part, suppliers)
+        if not manufacturers:
+            return []
+        test_ctx[self.NOT_CACHEABLE] = True
+        root = test_ctx.get(self.BVB_ROOT) or f"{part.project_name}:{part.name}"
+        if build_plan.choice_for(root, f"{part.project_name}:{part.name}") == build_plan.BUILD:
+            self.debug(part, "Marked to be built in Build vs Buy for %s, not bought made to order" % root)
+            return []
+        return manufacturers
+
     async def test_made_to_order(self, ctx, part: Part, manufacturers: list) -> bool:
         """The verdict on a part bought made to order from 'manufacturers', in the order a cart asks them.
 
@@ -529,7 +559,7 @@ class ManufacturabilityTest(BasicQualification):
         """
         self.debug(part, "Testing for manufacturability")
 
-        from ... import build_plan, procurement
+        from ... import procurement
 
         # Asked for the part and for its stock alike.
         suppliers = await self.load_suppliers(ctx, part, test_ctx)
@@ -562,15 +592,9 @@ class ManufacturabilityTest(BasicQualification):
                 return self.failed(part, failure)
             self.debug(part, "Not available to buy (%s): checking that it can be made instead" % failure)
         else:
-            manufacturers = await procurement.manufacturers_async(ctx, part, suppliers)
+            manufacturers = await self.made_to_order_from(ctx, part, test_ctx, suppliers)
             if manufacturers:
-                # Which manufacturers are loaded, what the user chose and what
-                # a manufacturer answers are none of them in the key.
-                test_ctx[self.NOT_CACHEABLE] = True
-                root = test_ctx.get(self.BVB_ROOT) or f"{part.project_name}:{part.name}"
-                if build_plan.choice_for(root, f"{part.project_name}:{part.name}") != build_plan.BUILD:
-                    return await self.test_made_to_order(ctx, part, manufacturers)
-                self.debug(part, "Marked to be built in Build vs Buy for %s, not bought made to order" % root)
+                return await self.test_made_to_order(ctx, part, manufacturers)
 
         self.debug(part, "Can be manufactured")
         # Only what is actually made needs a manufacturing tolerance. A part

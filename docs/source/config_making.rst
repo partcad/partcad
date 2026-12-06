@@ -348,7 +348,9 @@ left of a piece that existed first -- so a declaration naming no stock has not
 said what the method means.
 
 A part genuinely made from no stock is a part made some other way: bought
-(``vendor``/``sku``), ``additive``, or ``forming``.
+(``vendor``/``sku``), ``additive``, or ``forming`` -- or bought made to order
+from a manufacturer that cuts it from its own stock, which is the one part that
+may leave ``source`` out (see :ref:`made-to-order`).
 
 .. _subtractive-machines:
 
@@ -631,7 +633,9 @@ flat piece was put through a brake, so it names two things instead:
         instructions: bends;include=BEND_UP,BEND_DOWN   # the sketch that says how
       tolerance: 0.1
 
-- ``source`` -- **required.** The part that goes into the brake: the flat blank.
+- ``source`` -- **required** of a part made here (one bought made to order may
+  leave it and ``instructions`` to the manufacturer, see :ref:`made-to-order`).
+  The part that goes into the brake: the flat blank.
   It is a reference, resolved against this package like every other reference a
   part makes, and it points at a **part** rather than at a drawing because it is
   one. It has a thickness, a material, a tolerance, and a manufacturing method of
@@ -879,11 +883,21 @@ Such a part can be built or bought, and is **bought** until somebody marks it
   When none would make it, it fails with what each found, and what they warned
   of besides -- how it could be made instead -- is said beside it.
   The part still has to say how precisely it is made (a tolerance); its stock is
-  not procured, since the manufacturer supplies the material, though the checks
-  of its method still read it (a ``subtractive`` part names its ``source``). ``pc qual test``
+  not procured, since the manufacturer supplies the material. ``pc qual test``
   reads the Build vs Buy choices saved on the machine it runs on, as
   ``pc instructions`` does, and a part marked "build" for the object being
   tested is tested as made here instead.
+- **It may name no stock.** A ``subtractive`` part may leave out its ``source``,
+  and a ``sheet_metal`` part its ``source`` and ``instructions``: the
+  manufacturer cuts and bends it from its own sheet, from the CAD model. The
+  check of its method (``manufacturability-subtractive``,
+  ``manufacturability-sheet-metal``) then *depends on* the ``manufacturability``
+  check: it passes only if that one does -- the manufacturer would make it --
+  and runs it for the part even when ``-f`` did not ask for it, reporting what it
+  found in its own name. What such a part does name is checked as before, and a
+  subtractive part is still held to being a solid. A part made here -- marked
+  "build", or with no manufacturer routed to it -- still fails for naming none:
+  there is nothing to make it from.
 - A part that says ``private: true`` (see :ref:`private-objects`) **fails** when
   it is routed to any manufacturer that does not say ``private: true`` too,
   before any of them is sent its CAD model. Mark the provider ``private: true``
