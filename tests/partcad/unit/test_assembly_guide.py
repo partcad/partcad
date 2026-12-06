@@ -1520,3 +1520,70 @@ def test_a_section_page_says_what_goes_into_it_and_at_what_size():
         ["//pkg:leg", 2, "Leg, a 4x4 (length 29.5)"],
         ["//pkg:apron", 1, "length 25"],
     ]
+
+
+# ---- routes (issue #975, task 5.2) ------------------------------------------
+
+
+def _route_end(name, port, origin=(0.0, 0.0, 0.0)):
+    return {"name": name, "with": None, "to": port, "origin": list(origin), "z": [0, 0, 1], "x": [1, 0, 0], "lead": 0}
+
+
+def _free_end(origin):
+    return {"free": True, "origin": list(origin), "z": [0, 0, 1], "x": [1, 0, 0], "lead": 0}
+
+
+def _route_record(first, second, through=()):
+    return {"ends": [first, second], "through": list(through), "length": 246.18, "minRadius": 69.0}
+
+
+def _routed_section(monkeypatch, route):
+    content = make_assembly("harness:None", child=True)
+    content.children.append(AssemblyChild(make_assembly("usb-plug"), "usb-plug", Location()))
+    content.children.append(AssemblyChild(make_assembly("reactor"), "reactor", Location()))
+    content.children.append(
+        AssemblyChild(make_assembly("tube;route=0123456789abcdef"), "cable", Location(), route=route)
+    )
+    return _sections(monkeypatch, content)
+
+
+def test_a_route_step_runs_from_one_end_to_the_other_by_tree_paths(monkeypatch):
+    route = _route_record(
+        _route_end("usb-plug", "cable-exit"),
+        _route_end("reactor/core", "thermistor-well"),
+        [_route_end("panel", "grommet"), _route_end("frame/clip", "hold")],
+    )
+    section = _routed_section(monkeypatch, route)
+    step = section.steps[-1]
+    assert step.route is route
+    assert step.description() == (
+        "Route cable from usb-plug:cable-exit through panel:grommet and frame/clip:hold to "
+        "reactor/core:thermistor-well."
+    )
+    assert step.joint_detail() == (
+        "Route: cable, 246.2 mm, from usb-plug:cable-exit through panel:grommet through frame/clip:hold to "
+        "reactor/core:thermistor-well."
+    )
+
+    page = asyncio.run(assembly_guide._step_page(section, step, assembly_guide.ImageSource()))
+    texts = [block.text for block in page.blocks if isinstance(block, pc_document.Paragraph)]
+    assert texts[0] == step.description()
+
+
+def test_a_route_with_a_free_end_says_where_to_leave_it(monkeypatch):
+    route = _route_record(_route_end("usb-plug", "cable-exit"), _free_end((300.04, -0.0001, 40.25)))
+    step = _routed_section(monkeypatch, route).steps[-1]
+    assert step.description() == "Route cable from usb-plug:cable-exit. Leave the other end at (300, 0, 40.2)."
+
+
+def test_a_route_free_at_its_first_end_is_told_from_its_other_end(monkeypatch):
+    route = _route_record(
+        _free_end((0, 0, 50)),
+        _route_end("reactor/core", "thermistor-well"),
+        [_route_end("panel", "grommet"), _route_end("frame/clip", "hold")],
+    )
+    step = _routed_section(monkeypatch, route).steps[-1]
+    assert step.description() == (
+        "Route cable from reactor/core:thermistor-well through frame/clip:hold and panel:grommet. "
+        "Leave the other end at (0, 0, 50)."
+    )

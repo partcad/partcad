@@ -456,6 +456,9 @@ class GuideStep:
     also: list = field(default_factory=list)
     # How it is put in place, as the 'how' of the connection ('ConnectHow').
     how: object = None
+    # For a routed item, what its 'route:' resolved to ('AssemblyChild.route'):
+    # the step is running it from one end to the other (issue #975).
+    route: Optional[dict] = None
 
     def exploded_location(self) -> Location:
         """Where the item sits in the exploded view of this step."""
@@ -464,6 +467,8 @@ class GuideStep:
 
     def description(self) -> str:
         """What this step does, in words."""
+        if self.route is not None:
+            return _route_sentence(self.item_name, self.route)
         connection = self.connection or {}
         if connection.get("with_port") and connection.get("to_port"):
             return "Connect the %s port of %s to the %s port of %s." % (
@@ -489,6 +494,16 @@ class GuideStep:
         against the model, and set apart from the instructions so that the two
         are never mistaken for each other.
         """
+        if self.route is not None:
+            ends = [_route_entry(end) for end in self.route["ends"]]
+            through = "".join(" through %s" % _route_entry(entry) for entry in self.route.get("through") or [])
+            return "Route: %s, %s mm, from %s%s to %s." % (
+                self.item_name,
+                _coordinate(self.route["length"]),
+                ends[0],
+                through,
+                ends[1],
+            )
         connection = self.connection or {}
         if not connection.get("with_port") or not connection.get("to_port"):
             return None
@@ -511,6 +526,48 @@ class GuideStep:
             for record in self.also
             if record.get("name")
         ]
+
+
+def _coordinate(value) -> str:
+    """A length or a coordinate as the book prints it: to a tenth of a millimetre, no trailing zeros."""
+    rounded = round(float(value), 1)
+    return "%g" % (0.0 if rounded == 0 else rounded)
+
+
+def _route_entry(entry) -> str:
+    """One end or 'through' entry of a route: '<link path>:<port>', the path as the file wrote it."""
+    if entry.get("free"):
+        return "(%s)" % ", ".join(_coordinate(value) for value in entry["origin"])
+    port = entry.get("to")
+    return "%s:%s" % (entry["name"], port) if port else entry["name"]
+
+
+def _route_sentence(item_name, route) -> str:
+    """The instruction for a route: from one end to the other, through what it passes.
+
+    A free end is not run to anything; the reader is told where to leave it, and
+    the route is told from its other end, through what it passes in that order.
+    """
+    ends = route["ends"]
+    through = [_route_entry(entry) for entry in route.get("through") or []]
+    if ends[0].get("free"):
+        through.reverse()
+    passing = " through %s" % _and_list(through) if through else ""
+    free = [end for end in ends if end.get("free")]
+    if free:
+        connected = next(end for end in ends if not end.get("free"))
+        return "Route %s from %s%s. Leave the other end at %s." % (
+            item_name,
+            _route_entry(connected),
+            passing,
+            _route_entry(free[0]),
+        )
+    return "Route %s from %s%s to %s." % (item_name, _route_entry(ends[0]), passing, _route_entry(ends[1]))
+
+
+def _and_list(words) -> str:
+    """'a', 'a and b', 'a, b and c'."""
+    return words[0] if len(words) == 1 else "%s and %s" % (", ".join(words[:-1]), words[-1])
 
 
 def _how_words(how) -> Optional[str]:
@@ -710,6 +767,7 @@ async def _build_section(ctx, assembly, content=None, top=False, budget=None):
             context=list(placed),
             also=list(getattr(child, "also", None) or []),
             how=child.how,
+            route=getattr(child, "route", None),
         )
         section.steps.append(step)
         section.step_of_link[position] = step.number
