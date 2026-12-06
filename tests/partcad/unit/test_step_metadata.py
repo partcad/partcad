@@ -25,6 +25,8 @@ report each of them as a property set stating nothing.
 import os
 import sys
 
+import pytest
+
 import partcad as pc
 
 sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
@@ -415,3 +417,70 @@ def test_a_real_file_exported_by_a_cad_application(tmp_path):
     # ...and that nothing is invented for a file which states neither.
     assert "Layers" not in read
     assert "Properties" not in read
+
+
+# -- what each product is -------------------------------------------------------
+
+# A root, 'robot', placing 'base' once and 'arm' twice.
+PRODUCTS = (
+    "#1=PRODUCT('robot','robot','A two-link robot',(#90));\n"
+    "#2=PRODUCT_DEFINITION_FORMATION('','',#1);\n"
+    "#3=PRODUCT_DEFINITION('design','',#2,#91);\n"
+    "#4=PRODUCT('arm','arm','The arm, anodised \\X2\\00E4\\X0\\',(#90));\n"
+    "#5=PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE('','',#4,.NOT_KNOWN.);\n"
+    "#6=PRODUCT_DEFINITION('design','',#5,#91);\n"
+    "#7=PRODUCT('base','BASE-01','base',(#90));\n"
+    "#8=PRODUCT_DEFINITION_FORMATION('','',#7);\n"
+    "#9=PRODUCT_DEFINITION('design','',#8,#91);\n"
+    "#10=NEXT_ASSEMBLY_USAGE_OCCURRENCE('1','base','',#3,#9,$);\n"
+    "#11=NEXT_ASSEMBLY_USAGE_OCCURRENCE('2','arm','',#3,#6,$);\n"
+    "#12=NEXT_ASSEMBLY_USAGE_OCCURRENCE('3','arm','',#3,#6,$);\n"
+)
+
+
+def test_each_occurrence_is_described_by_the_product_it_places():
+    described = step_metadata.descriptions("DATA;\n" + PRODUCTS + "ENDSEC;\n")
+    # Decoded, and once per occurrence: the arm is placed twice.
+    assert described["occurrences"] == {11: "The arm, anodised ä", 12: "The arm, anodised ä"}
+    # The product nothing places is the root.
+    assert described["root"] == "A two-link robot"
+
+
+def test_a_description_that_says_nothing_is_none():
+    """Blank, or the product's own name or id again - what many exporters write there."""
+    text = PRODUCTS.replace("'The arm, anodised \\X2\\00E4\\X0\\'", "'  '").replace("'A two-link robot'", "'ROBOT'")
+    assert step_metadata.descriptions("DATA;\n" + text + "ENDSEC;\n") == {"occurrences": {}, "root": None}
+
+
+def test_an_escape_that_names_no_character_is_kept_as_written():
+    """A code point past the last one Unicode has is no reason to stop reading the file, or to lose the rest."""
+    assert step_metadata.decoded("'a\\X4\\00110000\\X0\\b \\X2\\00E9\\X0\\'") == "a\\X4\\00110000\\X0\\b \u00e9"
+
+
+@pytest.mark.parametrize("escape", ["\\X2\\D800\\X0\\", "\\X2\\DC00\\X0\\", "\\X4\\0000D800\\X0\\"])
+def test_a_surrogate_on_its_own_is_kept_as_written(escape):
+    """Half of a pair is no character: kept as written, so that the answer can still be written as UTF-8."""
+    value = step_metadata.decoded("'a%sb \\X2\\00E9\\X0\\'" % escape)
+    assert value == "a%sb é" % escape
+    value.encode("utf-8")
+
+
+def test_a_pair_of_surrogates_is_the_character_it_stands_for():
+    """A writer that says a character past sixteen bits in '\\X2\\' says it as UTF-16 does."""
+    assert step_metadata.decoded("'\\X2\\D83DDE00\\X0\\'") == "\U0001f600"
+
+
+@pytest.mark.parametrize(
+    "written, text",
+    [
+        # A wide escape standing for the text '\X\41' is that text, not 'A'.
+        ("'\\X2\\005C0058005C00340031\\X0\\'", "\\X\\41"),
+        # A doubled backslash is one, and starts no escape of its own.
+        ("'\\\\X\\41'", "\\X\\41"),
+        ("'\\\\X2\\00E9\\X0\\'", "\\X2\\00E9\\X0\\"),
+        ("'a\\X\\E9 \\X2\\00E9\\X0\\ \\\\'", "aé é \\"),
+    ],
+)
+def test_each_escape_is_decoded_once(written, text):
+    """What an escape stands for is text: a backslash it holds is not read as the start of another."""
+    assert step_metadata.decoded(written) == text

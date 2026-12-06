@@ -47,6 +47,12 @@ class _WrapperCommonStub:
     def handle_exception(exc, script=None):
         pass
 
+    @staticmethod
+    def quiet_occt():
+        # OCCT's messenger is the process's: quietening it here would change
+        # what every later test in this worker sees.
+        pass
+
 
 @pytest.fixture(scope="module")
 def gcode():

@@ -126,3 +126,19 @@ def test_a_package_takes_the_branch_its_partcad_can_read(monkeypatch):
     project = pc.Context(PACKAGE).get_project("//")
     assert project.get_interface("chosen").desc == "what a newer PartCAD reads"
     assert sorted(project.interface_configs) == ["chosen", "only-for-the-new"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Braces {{ kept }}, {% if %} and {# this #}",
+        "{% raw %}{% endraw %} {{",
+        "Nothing to keep {but braces}",
+    ],
+)
+def test_a_literal_renders_as_itself(text):
+    """What a package is told rather than written -- a STEP file's description -- comes back from rendering as told."""
+    from partcad_utils.config_template import literal
+
+    assert _render(literal(text)) == text
+    assert literal("No delimiter, {nothing} to do") == "No delimiter, {nothing} to do"

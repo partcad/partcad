@@ -15,8 +15,9 @@ not something a unit test can rely on having, so most of these stub the one
 method that runs it and hand back the tree the reader really returns for
 'examples/feature_import/AeroAssembly.step' - the same tree
 'examples/feature_import/AeroAssembly_assy_example/AeroAssembly.assy' records.
-The one test that reads a real STEP file end to end is marked 'slow' and skips
-itself when there is no sandbox to read it with.
+The tests that read a real STEP file end to end are marked 'slow' and skip
+themselves when there is no sandbox to read it with -- asked before reading,
+so that nothing the reader does wrong is taken for a missing sandbox.
 """
 
 import asyncio
@@ -26,11 +27,13 @@ import http.server
 import os
 import shutil
 import threading
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
 
 import partcad as pc
+from partcad import sandbox_versions
 from partcad.assembly_factory_step import AssemblyFactoryStep
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
@@ -103,7 +106,7 @@ def stub_reader(monkeypatch):
         assert os.path.exists(self.path), "the reader was called before the source file was there"
         folder = self._generated_dir()
         os.makedirs(folder, exist_ok=True)
-        return _materialize(AERO_TREE, folder)
+        return _materialize(AERO_TREE, folder), None
 
     monkeypatch.setattr(AssemblyFactoryStep, "_read_async", _read_async)
 
@@ -303,6 +306,23 @@ def test_step_assembly_from_url(tmp_path, monkeypatch, stub_reader):
     assert ctx.get_project("").get_part("AeroAssembly/AeroFrame_Plate") is not None
 
 
+def _sandbox_or_skip(ctx):
+    """Skip unless the sandbox the STEP reader runs in can be had and reads STEP: that is the machine's to lack.
+
+    Asked before the file is read, rather than by catching whatever reading it
+    raises, so that a failure of the reader, of the layout or of anything built
+    from them fails the test instead of skipping it.
+    """
+    try:
+        runtime = ctx.get_python_runtime(version=sandbox_versions.DEFAULT_PYTHON_VERSION)
+        asyncio.run(runtime.ensure_async(sandbox_versions.OCP))
+        exitcode, _, errors = asyncio.run(runtime.run_async(["-c", "import OCP"]))
+    except Exception as e:
+        pytest.skip("Sandbox unavailable for the STEP assembly reader: %s" % e)
+    if exitcode != 0:
+        pytest.skip("The sandbox for the STEP assembly reader has no OCCT: %s" % (errors or exitcode))
+
+
 @pytest.mark.slow
 def test_step_assembly_end_to_end(tmp_path):
     """A real STEP file, read by the real reader (needs the sandbox).
@@ -318,10 +338,8 @@ def test_step_assembly_end_to_end(tmp_path):
     ctx = pc.Context(str(pkg))
     aero = ctx._get_assembly(":AeroAssembly")
     assert aero is not None
-    try:
-        asyncio.run(aero.do_instantiate())
-    except Exception as e:
-        pytest.skip("Sandbox unavailable for the STEP assembly reader: %s" % e)
+    _sandbox_or_skip(ctx)
+    asyncio.run(aero.do_instantiate())
 
     assert names(aero) == [
         "AeroFrameAssembly",
@@ -337,3 +355,193 @@ def test_step_assembly_end_to_end(tmp_path):
 
     # Nothing of it landed in the package.
     assert sorted(p.name for p in pkg.iterdir()) == ["AeroAssembly.step", "partcad.yaml"]
+
+
+# -- a file that states how it moves ------------------------------------------
+
+
+def _materialize_mechanism(root, folder):
+    """The reader's tree for a mechanism, with a file written for each shape (see '_materialize')."""
+    if root["type"] == "part":
+        part_file = os.path.join(folder, "%s.step" % root["name"])
+        Path(part_file).write_text("ISO-10303-21;\n")
+        return dict(root, part_file=part_file)
+    return dict(root, links=[_materialize_mechanism(link, folder) for link in root["links"]])
+
+
+@pytest.fixture
+def stub_mechanism(monkeypatch):
+    """The sandboxed read replaced by an arm on a base carrying a bracket whose bolt slides, as the reader states it.
+
+    The tree and the mechanism are what 'step_kinematics' and the reader return
+    for such a file (see 'test_step_mechanism.bracket_on_an_arm'): the arm turns
+    on the base by a revolute pair, and the bracket, a sub-assembly with a
+    mechanism of its own, is in the arm's link.
+    """
+    from .test_step_mechanism import bracket_on_an_arm
+
+    async def _read_async(self):
+        folder = self._generated_dir()
+        os.makedirs(folder, exist_ok=True)
+        root, stated = bracket_on_an_arm()
+        return _materialize_mechanism(root, folder), stated
+
+    monkeypatch.setattr(AssemblyFactoryStep, "_read_async", _read_async)
+
+
+def test_a_mechanism_is_links_joined_by_its_pairs(tmp_path, monkeypatch, stub_mechanism):
+    """Each link is a sub-assembly at the origin, joined to the one nearer the ground as the file's pairs say.
+
+    This is the layout 'pc import assembly' writes as links and connections (see
+    'test_step_mechanism'), built in memory: the same joints, so the same URDF.
+    """
+    _, ctx = package(tmp_path, monkeypatch)
+    robot = ctx._get_assembly(":AeroAssembly")
+    asyncio.run(robot.do_instantiate())
+
+    assert names(robot) == ["base", "arm", "holder", "bolt"]
+    by_name = {child.name: child for child in robot.children}
+    for child in robot.children:
+        # A link holds its parts where the file draws them.
+        assert placement(child.location) == ((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 0.0)
+        assert child.item.desc == "The link '%s' of the mechanism 'robot'" % child.name
+    assert names(by_name["arm"].item) == ["arm"]
+    assert names(by_name["holder"].item) == ["bracket"]
+    # What of the bracket a link holds is named after the link: two links can
+    # hold one group of the file, and two objects of one name in one place
+    # are one object placed twice ('pc qual test' says so).
+    assert by_name["holder"].item.children[0].item.name == "AeroAssembly:holder:bracket"
+    assert by_name["bolt"].item.children[0].item.name == "AeroAssembly:bolt:bracket"
+
+    # The ground is held by the assembly; the bracket is welded to the arm it
+    # is in; the arm and the bolt move.
+    assert by_name["base"].joint is None and by_name["base"].attached is None
+    assert by_name["holder"].joint is None and by_name["holder"].attached == "arm"
+    joints = {joint.name: joint.info(prefix) for prefix, joint in robot.joints()}
+    assert set(joints) == {"hinge", "slide"}
+    assert (joints["hinge"]["parent"], joints["hinge"]["child"], joints["hinge"]["type"]) == (
+        "base",
+        "arm",
+        "revolute",
+    )
+    assert (joints["slide"]["parent"], joints["slide"]["child"], joints["slide"]["type"]) == (
+        "holder",
+        "bolt",
+        "prismatic",
+    )
+
+    # Every joint starts where the file draws it, and keeps the file's range.
+    hinge = next(joint for _, joint in robot.joints() if joint.name == "hinge")
+    (turn,) = hinge.free_steps()
+    assert turn.value == pytest.approx(0.0)
+    assert (turn.lower, turn.upper) == pytest.approx((-90.0, 90.0))
+    slide = next(joint for _, joint in robot.joints() if joint.name == "slide")
+    (shift,) = slide.free_steps()
+    assert (shift.lower, shift.upper) == pytest.approx((0.0, 5.0))
+
+
+def test_a_link_that_cannot_be_read_takes_no_joint_with_it(tmp_path, monkeypatch, stub_mechanism):
+    """The arm's one part fails: the arm is left out, and the bracket it held is held where drawn, not welded to it."""
+    original = AssemblyFactoryStep.part_for
+    monkeypatch.setattr(
+        AssemblyFactoryStep, "part_for", lambda self, node: None if node["name"] == "arm" else original(self, node)
+    )
+    _, ctx = package(tmp_path, monkeypatch)
+    robot = ctx._get_assembly(":AeroAssembly")
+    asyncio.run(robot.do_instantiate())
+
+    assert names(robot) == ["base", "holder", "bolt"]
+    by_name = {child.name: child for child in robot.children}
+    assert by_name["holder"].joint is None and by_name["holder"].attached is None
+    # What is still there is still joined.
+    assert [(joint.name, joint.parent) for _, joint in robot.joints()] == [("slide", "holder")]
+
+
+def test_a_mechanism_says_its_joints_in_info(tmp_path, monkeypatch, stub_mechanism):
+    """'pc info' of a 'type: step' assembly names its joints, as it does an ASSY assembly's."""
+    _, ctx = package(tmp_path, monkeypatch)
+    robot = ctx._get_assembly(":AeroAssembly")
+    # The geometric half of 'info' builds the shapes, which the stub's files are not.
+    monkeypatch.setattr(robot, "shape_info", lambda ctx: {})
+    info = robot.info()
+    assert set(info["Joints"]) == {"hinge", "slide"}
+    assert info["Joints"]["slide"]["parent"] == "holder"
+
+
+ARM_PACKAGE = "//feature_import"
+
+
+def _urdf(ctx, name, directory):
+    """The URDF an assembly of the example exports as, parsed: what a simulator is handed."""
+    assembly = ctx._get_assembly("%s:%s" % (ARM_PACKAGE, name))
+    assert assembly is not None
+    path = os.path.join(directory, "robot.urdf")
+    os.makedirs(directory, exist_ok=True)
+    # A coarse mesh: this is about the joints, not the triangles.
+    asyncio.run(assembly.render_async(ctx, "urdf", filepath=path, tolerance=1.0, angularTolerance=0.5))
+    return ET.parse(path).getroot()
+
+
+def _numbers(text):
+    return [float(v) for v in text.split()]
+
+
+def _joints(robot):
+    joints = {}
+    for joint in robot.findall("joint"):
+        origin, axis, limit = joint.find("origin"), joint.find("axis"), joint.find("limit")
+        joints[joint.get("name")] = {
+            "type": joint.get("type"),
+            "parent": joint.find("parent").get("link"),
+            "child": joint.find("child").get("link"),
+            "xyz": _numbers(origin.get("xyz")),
+            "rpy": _numbers(origin.get("rpy")),
+            "axis": _numbers(axis.get("xyz")) if axis is not None else None,
+            "limits": (float(limit.get("lower")), float(limit.get("upper"))) if limit is not None else None,
+        }
+    return joints
+
+
+def _masses(robot):
+    return {link.get("name"): float(link.find("inertial/mass").get("value")) for link in robot.findall("link")}
+
+
+@pytest.mark.slow
+def test_the_example_mechanism_is_the_same_urdf_used_or_imported(tmp_path):
+    """'examples/feature_import/Arm.step' as a 'type: step' assembly and as 'pc import assembly' wrote it.
+
+    The two are one mechanism - the one the file states - so they export as one
+    URDF: the same links, each as heavy, and the same joints, at the same
+    frames, about the same axes, within the same limits. That is the whole of
+    what URDF keeps of a joint, and what MJCF and SDFormat keep as well (their
+    exporters read a joint the same way, through 'wrappers/kinematics.py').
+    """
+    ctx = pc.init(str(ROOT_DIR / "examples"))
+    _sandbox_or_skip(ctx)
+    asyncio.run(ctx._get_assembly("%s:ArmMechanism" % ARM_PACKAGE).do_instantiate())
+    used = _urdf(ctx, "ArmMechanism", str(tmp_path / "used"))
+    imported = _urdf(ctx, "Arm/arm", str(tmp_path / "imported"))
+
+    # What the file states: the arm turns on the ground by 'shoulder', -1.5 to
+    # 1.5 rad, 10 mm up; the bolts slide along the arm by 'screw'; the bracket
+    # is welded to the arm, so it is part of the arm's link.
+    joints = _joints(used)
+    assert set(joints) == {"shoulder", "screw"}
+    shoulder = joints["shoulder"]
+    assert (shoulder["type"], shoulder["parent"], shoulder["child"]) == ("revolute", "ground", "upper_arm")
+    assert shoulder["limits"] == pytest.approx((-1.5, 1.5), abs=1e-9)
+    assert shoulder["xyz"] == pytest.approx([0.0, 0.0, 0.01], abs=1e-9)
+    assert shoulder["axis"] == pytest.approx([0.0, 0.0, 1.0], abs=1e-9)
+    screw = joints["screw"]
+    assert (screw["type"], screw["parent"], screw["child"]) == ("prismatic", "upper_arm", "bolts")
+
+    assert sorted(_masses(used)) == sorted(_masses(imported)) == ["bolts", "ground", "upper_arm"]
+    for name, mass in _masses(used).items():
+        assert _masses(imported)[name] == pytest.approx(mass, rel=1e-6)
+    other = _joints(imported)
+    assert set(other) == set(joints)
+    for name, joint in joints.items():
+        for key in ("type", "parent", "child"):
+            assert other[name][key] == joint[key], (name, key)
+        for key in ("xyz", "rpy", "axis", "limits"):
+            assert other[name][key] == pytest.approx(joint[key], abs=1e-9), (name, key)

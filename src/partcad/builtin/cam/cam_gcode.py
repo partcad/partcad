@@ -1092,6 +1092,7 @@ def _step_text(shape):
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
 
+    wrapper_common.quiet_occt()
     writer = STEPControl_Writer()
     writer.Transfer(shape, STEPControl_AsIs)
     with tempfile.TemporaryDirectory() as directory:

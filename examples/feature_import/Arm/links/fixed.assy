@@ -1,0 +1,12 @@
+# Written by 'pc import assembly', which writes over it when the same file is imported again.
+# The interfaces the import declared it implementing: ["Arm/pair-plug", "Arm/pair-socket"]
+name: fixed
+description: The link 'fixed' of the mechanism 'arm'
+links:
+  - type: assembly
+    name: upper
+    links:
+      - type: part
+        name: plate
+        part: Arm/base
+        location: [[0.0, 0.0, 10.0], [1.0, 0.0, 0.0], 0.0]

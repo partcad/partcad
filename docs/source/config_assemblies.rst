@@ -575,6 +575,84 @@ The same holds for a glTF file (see :ref:`assembly-gltf`): ``pc import assembly
 scene.glb`` writes a ``.glb`` per mesh, each an ordinary ``gltf`` part, and an
 ``.assy`` that places them.
 
+.. _assembly_step_kinematics:
+
+A STEP file that says how it moves
+----------------------------------
+
+AP242 (ISO 10303-242) can carry an assembly's **mechanism** besides its
+placements: the kinematics of ISO 10303-105, *Kinematics*, which group the
+components into *links*, each one rigid body, and join two links in each
+*pair*, which is a frame on either link and the motion between the two frames.
+Both ways of using a STEP file read it, and lay it out the same way
+(``partcad.step_mechanism``):
+
+* every link is an assembly of its own, holding its parts where the file draws
+  them; the base link of the product's mechanism is placed at the origin, and
+  every other link is joined (see :ref:`joints`) to the link nearer the base by
+  the pair between them, its kind, its axis and its range as the joint's own;
+* where the file draws a pair is where its joint starts, so every link still
+  comes in where the file draws it; a pair whose two frames disagree with that,
+  or that is drawn outside its own range, is reported;
+* a pair whose freedoms are bounded one by one -- a spherical pair's yaw, pitch
+  and roll, a planar pair's two moves and turn -- keeps each freedom's range,
+  in the order the file bounds them;
+* the mechanism of a sub-assembly, which no pair joins to the base, moves with
+  the link that holds the sub-assembly: it is welded to it. The parts no link
+  holds are placed where the file draws them;
+* a named pose (a ``MECHANISM_STATE_REPRESENTATION``) is reported and not kept.
+
+``pc import assembly`` writes that into the package: an assembly per link,
+``<file>/links/<link>.assy``, and a top-level ``.assy`` that *connects* them.
+The link nearer the base implements the interface ``<file>/pair-socket`` at the
+pair's frame on it, the moving one ``<file>/pair-plug``, and the connection's
+``motion:`` says the rest -- or, for a pair bounded freedom by freedom, the
+moving link implements a plug of the pair's own, ``<file>/pairs/<pair>``,
+declaring each freedom as a parameter with its range, and the connection names
+them in ``dof:`` where their order is not the one the kind implies. A weld is a
+connection that keeps nothing free.
+
+Importing the same file again writes over the link files the last import
+wrote, and no others: a link's ``.assy`` starts with a comment saying the import
+wrote it, and one that does not, or that another declaration of the package also
+names, stops the import before it writes anything into the package -- the parts
+are read outside it, and copied in only once nothing is in the way. So does an
+interface of a name the import gives one, unless a link the last import wrote
+says the import declared it: each link's file records the interfaces the import
+had it implement, and one added to its declaration by hand is somebody else's.
+An interface the last import declared and this one does not -- the plug of a
+pair the file no longer bounds freedom by freedom -- is removed, unless another
+declaration of the package names it. The parts and the assembly's own ``.assy``
+are written over as every ``pc import assembly`` writes them; an import of a
+mechanism that fails before ``partcad.yaml`` declares its links puts back every
+file it wrote, the parts included, and ``partcad.yaml`` as it was.
+
+A ``type: step`` assembly builds the same layout every time it is used, with
+nothing written: its children are the links, each a sub-assembly at the origin,
+and each carries the joint that moves it. ``pc info`` lists the joints of
+either, and ``pc export -t urdf`` (or the MJCF and SDFormat exports of the
+``sim-mujoco`` and ``sim-gazebo`` packages, which read a joint the same way)
+writes the same links and joints for both -- the frames, the axes and the
+ranges a simulator moves a mechanism by. Where a component's or the assembly's
+product describes it, that is its ``desc``; ``pc import assembly --desc``
+describes the assembly only.
+
+Revolute, prismatic, cylindrical, screw, spherical, planar, universal,
+unconstrained and rigid pairs are read, whether a pair is a simple record or a
+complex one, and lengths and angles in whatever units the file's contexts
+declare. The pair's six freedom flags decide which freedoms it keeps; a file
+that leaves them unset gets the ones Part 105's text gives its kind. What has no
+counterpart is left out, and the import says so of each: a pair that closes a
+loop (PartCAD places each link once, against one already placed) and a higher
+pair -- a cam, a gear, a rolling contact.
+
+The reading is in ``wrappers/step_kinematics.py``, the layout in
+``step_mechanism.py``, and what the import writes in
+``actions/assembly/import_mechanism.py``. ``examples/feature_import`` uses one
+both ways: an arm that turns on its base within 1.5 rad either side, carrying a
+bracket whose bolts slide, from the `cadaclysm SDK
+<https://github.com/rdeioris/cadaclysm-sdk>`_'s samples.
+
 .. _assembly-gltf:
 
 glTF
@@ -647,11 +725,13 @@ hid, the sketches and points beside the bodies -- and every part of the assembly
 whole fails to build, by name, rather than leaving the assembly quietly a body
 short.
 
-The design's history does not survive, and neither do its joints, which STEP
-has no place for: the assembly is the mechanism at rest, as the file last placed
-it. cadmpeg 0.6.7 does not yet place a Fusion component nested inside another
-component reliably, so a design with a deep component tree can come out
-misplaced -- declare it as an ``f3d`` *part* to keep its geometry as one shape.
+The design's history does not survive, and neither do its joints, which the
+conversion does not write into the STEP file it makes, though STEP has a place
+for them (see :ref:`assembly_step_kinematics`): the assembly is the mechanism at
+rest, as the file last placed it. cadmpeg 0.6.7 does not yet place a Fusion
+component nested inside another component reliably, so a design with a deep
+component tree can come out misplaced -- declare it as an ``f3d`` *part* to keep
+its geometry as one shape.
 Inventor (``.iam``) and SolidWorks (``.sldasm``) assemblies are not read: an
 Inventor assembly names the files its parts are in, which cadmpeg deliberately
 does not open, and cadmpeg 0.6.7 does not read a SolidWorks assembly's component

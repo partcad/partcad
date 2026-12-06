@@ -60,6 +60,9 @@ def _open(source):
     from OCP.TDocStd import TDocStd_Document
     from OCP.XCAFApp import XCAFApp_Application
 
+    import wrapper_common
+
+    wrapper_common.quiet_occt()
     document = TDocStd_Document(TCollection_ExtendedString("XmlOcaf"))
     XCAFApp_Application.GetApplication_s().NewDocument(TCollection_ExtendedString("MDTV-XCAF"), document)
     reader = IGESCAFControl_Reader()
