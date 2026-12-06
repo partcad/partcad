@@ -6,17 +6,18 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PartCAD\n"
+"Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 03:22+0000\n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: ru <LL@li.org>\n"
 "Language: ru\n"
+"Language-Team: ru <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 "MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 "Generated-By: Babel 2.18.0\n"
 
 #: ../../source/ai_agents/mcp.rst:3
@@ -24,114 +25,315 @@ msgid "MCP server"
 msgstr "MCP-сервер"
 
 #: ../../source/ai_agents/mcp.rst:5
+#, fuzzy
 msgid ""
 "``pc mcp`` serves the `Model Context Protocol "
-"<https://modelcontextprotocol.io>`_ (MCP) on stdio. It is how an AI agent "
-"drives PartCAD without a shell: any MCP client -- Claude Code, Claude "
-"Desktop, Cursor, Visual Studio Code and the rest -- starts it as a "
-"subprocess and calls its tools to see what a package holds, read an object's"
-" declaration, look at it, test it and write it out, and to reach everything "
-"else PartCAD's daemon can do."
+"<https://modelcontextprotocol.io>`_ (MCP) on stdio. It is how an AI agent"
+" drives PartCAD without a shell: any MCP client -- Claude Code, Claude "
+"Desktop, Cursor, Visual Studio Code, Codex, Gemini CLI, Zed, Kiro, "
+"OpenCode, Devin Desktop and the rest -- starts it as a subprocess and "
+"calls its tools to see what a package holds, read an object's "
+"declaration, look at it, qualify it and write it out, and to reach "
+"everything else PartCAD's daemon can do. It also serves PartCAD's "
+":doc:`/ai_agents/skills`, so an agent that reads no ``SKILL.md`` files "
+"still has them (see :ref:`mcp-skills`)."
 msgstr ""
 "``pc mcp`` обслуживает `Model Context Protocol "
 "<https://modelcontextprotocol.io>`_ (MCP) на stdio. Именно так ИИ-агент "
 "управляет PartCAD без оболочки: любой MCP-клиент -- Claude Code, Claude "
 "Desktop, Cursor, Visual Studio Code и остальные -- запускает его как "
 "дочерний процесс и вызывает его инструменты, чтобы увидеть, что содержит "
-"пакет, прочитать объявление объекта, посмотреть на него, протестировать его "
-"и записать его в файл, а также чтобы добраться до всего остального, что "
-"может делать демон PartCAD."
+"пакет, прочитать объявление объекта, посмотреть на него, протестировать "
+"его и записать его в файл, а также чтобы добраться до всего остального, "
+"что может делать демон PartCAD."
 
-#: ../../source/ai_agents/mcp.rst:11
+#: ../../source/ai_agents/mcp.rst:12
 msgid ""
 "The server is a client of the workspace's daemon, exactly like the other "
 "``pc`` commands: it starts the daemon if none is running, and the daemon "
-"loads the packages, runs the CAD scripts in their sandboxes and renders. So "
-"an agent needs nothing installed but PartCAD, and the agent's renders, tests"
-" and exports come from the same warm context as the ones you run in a "
-"terminal."
+"loads the packages, runs the CAD scripts in their sandboxes and renders. "
+"So an agent needs nothing installed but PartCAD, and the agent's renders,"
+" tests and exports come from the same warm context as the ones you run in"
+" a terminal."
 msgstr ""
 "Сервер является клиентом демона рабочего пространства, в точности как "
-"остальные команды ``pc``: он запускает демон, если ни один не работает, а "
-"демон загружает пакеты, выполняет CAD-скрипты в их песочницах и "
-"отрисовывает. Поэтому агенту не нужно ничего установленного, кроме PartCAD, "
-"а отрисовки, тесты и экспорты агента приходят из того же прогретого "
-"контекста, что и те, которые вы выполняете в терминале."
+"остальные команды ``pc``: он запускает демон, если ни один не работает, а"
+" демон загружает пакеты, выполняет CAD-скрипты в их песочницах и "
+"отрисовывает. Поэтому агенту не нужно ничего установленного, кроме "
+"PartCAD, а отрисовки, тесты и экспорты агента приходят из того же "
+"прогретого контекста, что и те, которые вы выполняете в терминале."
 
-#: ../../source/ai_agents/mcp.rst:16
+#: ../../source/ai_agents/mcp.rst:17
 msgid ""
-"The agent still writes and edits ``partcad.yaml`` and the CAD scripts with "
-"its own file tools; the daemon reloads what changed. The MCP server is for "
-"everything after that -- looking at the result and checking it."
+"The agent still writes and edits ``partcad.yaml`` and the CAD scripts "
+"with its own file tools; the daemon reloads what changed. The MCP server "
+"is for everything after that -- looking at the result and checking it."
 msgstr ""
-"``partcad.yaml`` и CAD-скрипты агент по-прежнему пишет и правит собственными"
-" файловыми инструментами; демон перезагружает то, что изменилось. MCP-сервер"
-" нужен для всего, что идёт после этого: посмотреть на результат и проверить "
-"его."
+"``partcad.yaml`` и CAD-скрипты агент по-прежнему пишет и правит "
+"собственными файловыми инструментами; демон перезагружает то, что "
+"изменилось. MCP-сервер нужен для всего, что идёт после этого: посмотреть "
+"на результат и проверить его."
 
-#: ../../source/ai_agents/mcp.rst:21
+#: ../../source/ai_agents/mcp.rst:22
 msgid "Starting"
 msgstr "Запуск"
 
-#: ../../source/ai_agents/mcp.rst:30
+#: ../../source/ai_agents/mcp.rst:34
 msgid ""
 "Nothing is started until the first tool call that needs the daemon, so a "
-"server started in a directory that is not a package yet still starts, and "
-"says so when it is asked to do something. Its log goes to stderr, which MCP "
-"clients show in their server logs; stdout is the protocol."
+"server started in a directory that is not a package yet still starts, and"
+" says so when it is asked to do something. Its log goes to stderr, which "
+"MCP clients show in their server logs; stdout is the protocol."
 msgstr ""
-"Ничего не запускается до первого вызова инструмента, которому нужен демон, "
-"поэтому сервер, запущенный в каталоге, который пакетом ещё не является, всё "
-"равно запускается и говорит об этом, когда его просят что-нибудь сделать. "
-"Его журнал идёт в stderr, который MCP-клиенты показывают в своих журналах "
-"серверов; stdout -- это протокол."
+"Ничего не запускается до первого вызова инструмента, которому нужен "
+"демон, поэтому сервер, запущенный в каталоге, который пакетом ещё не "
+"является, всё равно запускается и говорит об этом, когда его просят "
+"что-нибудь сделать. Его журнал идёт в stderr, который MCP-клиенты "
+"показывают в своих журналах серверов; stdout -- это протокол."
 
-#: ../../source/ai_agents/mcp.rst:36
+#: ../../source/ai_agents/mcp.rst:38
+msgid ""
+"``uvx`` is the lightest way to run it where `uv "
+"<https://docs.astral.sh/uv/>`_ is installed, and what the MCP Registry "
+"offers first. The PartCAD image, ``ghcr.io/partcad/partcad``, is the way "
+"to keep what the agent runs off your machine: the scripts it writes run "
+"in a sandbox inside the container, which can reach the workspace and "
+"nothing else of yours. Setting it up for each client, and giving it the "
+"host's Docker for KiCad and containerized plugins, is under :ref:`docker-"
+"image`."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:46
 msgid "Setting up a client"
 msgstr "Настройка клиента"
 
-#: ../../source/ai_agents/mcp.rst:39
+#: ../../source/ai_agents/mcp.rst:49
+msgid "What ``pc init`` writes"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:51
+msgid ""
+"``pc init`` writes the server into the project configuration of each "
+"agent it installs for (see ``pc init`` in :doc:`/cli`), in the folder "
+"your editor or agent opens, since none of them reads it from anywhere "
+"else. Which folder that is, in order:"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:55
+msgid "``--editor-folder DIR``;"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:56
+msgid ""
+"the folder the window has open, when ``pc init`` runs in a terminal of "
+"Visual Studio Code or the PartCAD IDE with the PartCAD extension "
+"installed: the extension sets ``PARTCAD_WORKSPACE_FOLDER`` on the "
+"terminals of each workspace folder, each to its own folder in a multi-"
+"root workspace. It is used only when the package is inside that folder --"
+" a terminal keeps it after it ``cd``\\ s elsewhere. The extension's *Init"
+" package* command runs ``pc init`` itself, told the same, and so does the"
+" IDE's first starter package -- so the editor writes what a terminal "
+"writes;"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:62
+msgid ""
+"the root of the git repository the package is in, or, outside a "
+"repository, its PartCAD root (the topmost package above it)."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:65
+msgid ""
+"Without the extension nothing says which folder an editor has open -- a "
+"terminal's ``TERM_PROGRAM=vscode`` names the editor, not the folder -- so"
+" ``pc init`` does not guess, and takes the repository's root."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:68
+msgid ""
+"One ``pc mcp`` serves one PartCAD root, so there is one entry per root: "
+"``partcad`` for the first, and ``partcad-<path>`` for each other one in "
+"the same folder. A subpackage is served by its root's entry, and a folder"
+" set apart with a ``.pcignore`` is a root of its own. Running ``pc init``"
+" again updates the entry already serving the root, under the name it has "
+"-- an agent keys its approvals by that name -- and removes PartCAD's "
+"entries for folders that are gone. ``pc init --skills-only``, run where "
+"there is no package, writes an entry for every root below the folder."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:75
+#, python-brace-format
+msgid ""
+"Each entry names its root relative to the folder holding the file, "
+"because the file is committed. Cursor spells that folder "
+"``${workspaceFolder}``. No other agent has a spelling for it, and the "
+"directory a server is started in is not always that folder either -- "
+"Claude Code reads the ``.mcp.json`` of every folder above the one it was "
+"started in, and starts the server in the one it was started in -- so "
+"their entries say ``pc mcp --root <path> --from <file>``: the root "
+"relative to the folder holding the configuration, and that "
+"configuration's file, which ``pc mcp`` looks for from where it was "
+"started, upwards. A configuration with comments in it is read too (``pc "
+"init`` leaves one alone rather than rewrite it without them, but an entry"
+" added to it by hand works):"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:95
 msgid "Claude Code"
 msgstr "Claude Code"
 
-#: ../../source/ai_agents/mcp.rst:41
+#: ../../source/ai_agents/mcp.rst:97
+#, fuzzy
 msgid ""
-"The ``pc`` plugin (see :ref:`claude-plugin`) brings the server along with "
-"the skills, and ``pc init`` adds it to the ``.mcp.json`` of the repository "
+"The ``pc`` plugin (see :ref:`claude-plugin`) brings the server along with"
+" the skills, and ``pc init`` adds it to the ``.mcp.json`` of the folder "
 "it sets up. Anywhere else:"
 msgstr ""
-"Плагин ``pc`` (см. :ref:`claude-plugin`) приносит сервер вместе с навыками, "
-"а ``pc init`` добавляет его в ``.mcp.json`` того репозитория, который он "
-"настраивает. В любом другом месте:"
+"Плагин ``pc`` (см. :ref:`claude-plugin`) приносит сервер вместе с "
+"навыками, а ``pc init`` добавляет его в ``.mcp.json`` того репозитория, "
+"который он настраивает. В любом другом месте:"
 
-#: ../../source/ai_agents/mcp.rst:51
+#: ../../source/ai_agents/mcp.rst:107
 msgid "Cursor"
 msgstr "Cursor"
 
-#: ../../source/ai_agents/mcp.rst:53
-msgid "``pc init`` adds it to ``.cursor/mcp.json``. By hand:"
-msgstr "``pc init`` добавляет его в ``.cursor/mcp.json``. Вручную:"
+#: ../../source/ai_agents/mcp.rst:109
+msgid ""
+"``pc init`` adds it to ``.cursor/mcp.json``. To add it for every project "
+"instead, open this link with Cursor installed:"
+msgstr ""
 
-#: ../../source/ai_agents/mcp.rst:64
+#: ../../source/ai_agents/mcp.rst:116
+msgid "By hand:"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:127
 msgid "Visual Studio Code"
 msgstr "Visual Studio Code"
 
-#: ../../source/ai_agents/mcp.rst:66
+#: ../../source/ai_agents/mcp.rst:129
+#, python-format
 msgid ""
-"The PartCAD extension registers one server for every workspace folder that "
-"holds a ``partcad.yaml``, using the ``pc`` it found or downloaded -- there "
-"is nothing to configure. Without the extension, in ``.vscode/mcp.json``:"
+"The PartCAD extension registers one server for every workspace folder "
+"that holds a ``partcad.yaml``, using the ``pc`` it found or downloaded --"
+" there is nothing to configure, and ``pc init`` writes no "
+"``.vscode/mcp.json``, which would be a second server under the same name."
+" Visual Studio Code also reads a ``.mcp.json`` at the root of each "
+"workspace folder, which is where ``pc init`` writes Claude Code's entry. "
+"Without the extension, `install it with one click "
+"<https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522partcad%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522pc%2522%252C%2522args%2522%253A%255B%2522-p%2522%252C%2522%2524%257BworkspaceFolder%257D%2522%252C%2522mcp%2522%255D%257D>`_,"
+" or put it in ``.vscode/mcp.json``:"
 msgstr ""
-"Расширение PartCAD регистрирует по одному серверу на каждую папку рабочего "
-"пространства, в которой есть ``partcad.yaml``, используя тот ``pc``, который"
-" он нашёл или загрузил, -- настраивать нечего. Без расширения, в "
-"``.vscode/mcp.json``:"
 
-#: ../../source/ai_agents/mcp.rst:78
+#: ../../source/ai_agents/mcp.rst:144
+msgid ""
+"The GitHub Copilot coding agent, which works on GitHub rather than in an "
+"editor, reads its servers from the repository's settings on GitHub "
+"(*Copilot* > *Coding agent* > *MCP configuration*), not from a file:"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:155
+msgid ""
+"That needs ``pc`` in the agent's environment -- a ``copilot-setup-"
+"steps.yml`` that installs PartCAD."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:158
+msgid "Codex"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:160
+msgid ""
+"``pc init --agents codex`` (or ``pc init`` in a repository that has a "
+"``.codex``) adds a table to ``.codex/config.toml``, which Codex reads in "
+"a project you have marked trusted, and keeps every other line of the file"
+" as it was. Codex has no variable for the project's directory, so the "
+"root is named relative to the folder holding the file:"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:171
+msgid ""
+"The same table in ``~/.codex/config.toml`` serves whichever directory "
+"Codex is started in, with ``args = [\"mcp\"]``."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:175
+msgid "Gemini CLI"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:177
+msgid ""
+"The PartCAD extension brings the server with the skills (see "
+":doc:`/ai_agents/plugins`). Per repository, ``pc init --agents gemini`` "
+"adds it to ``.gemini/settings.json``, and tells Gemini CLI to read "
+"``AGENTS.md`` as well as ``GEMINI.md``:"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:190
+msgid ""
+"Its server prompts become slash commands, so ``/pc-des-part-gen a bracket"
+" with two M4 holes`` runs the skill."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:193
+msgid "Zed"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:195
+msgid ""
+"``pc init --agents zed`` adds it to ``.zed/settings.json``, which Zed "
+"reads in a trusted worktree. Zed's settings are often commented, and a "
+"file with comments in it is left alone with a warning rather than "
+"rewritten without them; add it by hand there:"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:208
+msgid "Kiro"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:210
+msgid ""
+"``pc init --agents kiro`` adds it to ``.kiro/settings/mcp.json``, in the "
+"same shape as Cursor's but with ``pc mcp --root``, since Kiro has no "
+"variable for the project's directory."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:214
+msgid "Devin Desktop (Windsurf)"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:216
+msgid ""
+"``pc init --agents devin`` (``windsurf`` works too) adds it to "
+"``.devin/mcp_config.json``, the configuration Devin Desktop reads for a "
+"project and the one to commit, in the same shape as Kiro's."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:220
+msgid "OpenCode"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:222
+msgid ""
+"``pc init --agents opencode`` (or ``pc init`` in a repository with an "
+"``opencode.json`` or an ``.opencode``) adds it to ``opencode.json`` -- or"
+" to the ``opencode.jsonc`` or ``.opencode/opencode.json`` the repository "
+"already has -- in the shape OpenCode 2 reads, with the root relative to "
+"the folder holding the file:"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:237
+msgid ""
+"A PartCAD entry directly under ``mcp``, the shape OpenCode 1 used and "
+"OpenCode 2 still migrates, is moved under ``servers`` rather than left "
+"beside it."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:241
 msgid "Claude Desktop"
 msgstr "Claude Desktop"
 
-#: ../../source/ai_agents/mcp.rst:80
+#: ../../source/ai_agents/mcp.rst:243
 msgid ""
 "Claude Desktop starts servers from no particular directory, so name the "
 "package with an absolute path, in ``claude_desktop_config.json``:"
@@ -139,176 +341,280 @@ msgstr ""
 "Claude Desktop запускает серверы не из какого-то определённого каталога, "
 "поэтому укажите пакет абсолютным путём, в ``claude_desktop_config.json``:"
 
-#: ../../source/ai_agents/mcp.rst:92
+#: ../../source/ai_agents/mcp.rst:255
 msgid "The MCP Registry"
 msgstr "MCP Registry"
 
-#: ../../source/ai_agents/mcp.rst:94
+#: ../../source/ai_agents/mcp.rst:257
+#, fuzzy
 msgid ""
 "The server is listed in the `MCP Registry "
 "<https://registry.modelcontextprotocol.io>`_ as "
-"``io.github.partcad/partcad``, which is what clients that install servers "
-"from the registry find. Such a client runs it as ``uvx partcad mcp``, and "
-"offers ``PC_PATH`` for the package to serve."
+"``io.github.partcad/partcad``, which is what clients that install servers"
+" from the registry find. It lists two ways to run it: ``uvx partcad "
+"mcp``, offering ``PC_PATH`` for the package to serve; and the image "
+"``ghcr.io/partcad/partcad``, run by ``docker`` with the workspace you "
+"name mounted at ``/workspace`` and the ``partcad-home`` volume for its "
+"sandboxes. Neither passes the host's Docker socket."
 msgstr ""
-"Сервер внесён в `MCP Registry <https://registry.modelcontextprotocol.io>`_ "
-"под именем ``io.github.partcad/partcad``, и именно его находят клиенты, "
-"которые устанавливают серверы из реестра. Такой клиент запускает его как "
-"``uvx partcad mcp`` и предлагает ``PC_PATH`` для указания обслуживаемого "
+"Сервер внесён в `MCP Registry "
+"<https://registry.modelcontextprotocol.io>`_ под именем "
+"``io.github.partcad/partcad``, и именно его находят клиенты, которые "
+"устанавливают серверы из реестра. Такой клиент запускает его как ``uvx "
+"partcad mcp`` и предлагает ``PC_PATH`` для указания обслуживаемого "
 "пакета."
 
-#: ../../source/ai_agents/mcp.rst:100
+#: ../../source/ai_agents/mcp.rst:265
 msgid "Tools"
 msgstr "Инструменты"
 
-#: ../../source/ai_agents/mcp.rst:102
+#: ../../source/ai_agents/mcp.rst:267
+#, fuzzy
 msgid ""
-"Each tool is one daemon method, with the parameters the ``pc`` command it "
-"mirrors sends. The ones that name an object -- ``info``, ``render``, "
-"``export``, ``test``, ``bom`` and ``instructions`` -- take ``params``, the "
-"values of the object's own parameters by name, which is ``-p "
-"<name>=<value>`` on the command line (see :ref:`parameter-values`)."
+"Each tool is one daemon method, with the parameters the ``pc`` command it"
+" mirrors sends. The ones that name an object -- ``info``, ``render``, "
+"``export``, ``qual_test``, ``bom`` and ``instructions`` -- take "
+"``params``, the values of the object's own parameters by name, which is "
+"``-p <name>=<value>`` on the command line (see :ref:`parameter-values`)."
 msgstr ""
 "Каждый инструмент -- это один метод демона, с теми параметрами, которые "
 "отправляет та команда ``pc``, которую он повторяет. Те, которые называют "
 "объект -- ``info``, ``render``, ``export``, ``test``, ``bom`` и "
-"``instructions``, -- принимают ``params``, значения собственных параметров "
-"объекта по имени, а это ``-p <name>=<value>`` в командной строке (см. "
-":ref:`parameter-values`)."
+"``instructions``, -- принимают ``params``, значения собственных "
+"параметров объекта по имени, а это ``-p <name>=<value>`` в командной "
+"строке (см. :ref:`parameter-values`)."
 
-#: ../../source/ai_agents/mcp.rst:111
+#: ../../source/ai_agents/mcp.rst:272
+msgid ""
+"``render`` and ``export`` also take what ``pc render`` draws besides the "
+"geometry, under the names it sends them: ``with_ports``, "
+"``with_interfaces`` and ``with_internals`` for the ports and the "
+"interfaces; ``with_component_names`` and ``with_component_prices`` for a "
+"callout on every component; ``with_materials`` for one on every cluster "
+"of a material; and ``with_port_names`` and ``with_interface_names``, both"
+" true unless set false, for whether those two overlays write their names."
+" Each is the ``--with-...`` option of the same name (see ``pc render`` in"
+" :doc:`/cli`). A price asks the suppliers for a quote, so it is the one "
+"of them that goes out to the market. ``render`` also takes ``visuals``, "
+"true unless set false, which is ``pc render --no-visuals`` when it is "
+"false: every part drawn as it is, rather than as the ``visual:`` it "
+"declares -- what an export, a test and a simulation see."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:282
+msgid ""
+"``export`` takes ``compound`` as well, which is ``pc export --compound``:"
+" an assembly or a scene written as one part, its compound, rather than as"
+" the tree of what it places (see :ref:`part-compound`)."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:289
 msgid "Tool"
 msgstr "Инструмент"
 
-#: ../../source/ai_agents/mcp.rst:112
+#: ../../source/ai_agents/mcp.rst:290
 msgid "Mirrors"
 msgstr "Повторяет"
 
-#: ../../source/ai_agents/mcp.rst:113
+#: ../../source/ai_agents/mcp.rst:291
 msgid "What it does"
 msgstr "Что он делает"
 
-#: ../../source/ai_agents/mcp.rst:114
+#: ../../source/ai_agents/mcp.rst:292
 msgid "``list_objects``"
 msgstr "``list_objects``"
 
-#: ../../source/ai_agents/mcp.rst:115
+#: ../../source/ai_agents/mcp.rst:293
 msgid "``pc list``"
 msgstr "``pc list``"
 
-#: ../../source/ai_agents/mcp.rst:116
+#: ../../source/ai_agents/mcp.rst:294
 msgid ""
-"The packages, parts, sketches, assemblies, scenes, interfaces, materials or "
-"software of a package."
+"The packages, parts, sketches, assemblies, scenes, interfaces, materials "
+"or software of a package."
 msgstr ""
-"Пакеты, детали, эскизы, сборки, сцены, интерфейсы, материалы или программное"
-" обеспечение пакета."
+"Пакеты, детали, эскизы, сборки, сцены, интерфейсы, материалы или "
+"программное обеспечение пакета."
 
-#: ../../source/ai_agents/mcp.rst:117
+#: ../../source/ai_agents/mcp.rst:295
 msgid "``info``"
 msgstr "``info``"
 
-#: ../../source/ai_agents/mcp.rst:118
+#: ../../source/ai_agents/mcp.rst:296
 msgid "``pc info``"
 msgstr "``pc info``"
 
-#: ../../source/ai_agents/mcp.rst:119
-msgid ""
-"An object's configuration, parameters and properties, or the package's."
+#: ../../source/ai_agents/mcp.rst:297
+msgid "An object's configuration, parameters and properties, or the package's."
 msgstr "Конфигурация, параметры и свойства объекта либо пакета."
 
-#: ../../source/ai_agents/mcp.rst:120
+#: ../../source/ai_agents/mcp.rst:298
 msgid "``render``"
 msgstr "``render``"
 
-#: ../../source/ai_agents/mcp.rst:121
+#: ../../source/ai_agents/mcp.rst:299
 msgid "``pc render``"
 msgstr "``pc render``"
 
-#: ../../source/ai_agents/mcp.rst:122
+#: ../../source/ai_agents/mcp.rst:300
 msgid ""
-"Renders one object and returns the picture: PNG (the default) or JPEG as an "
-"image, SVG as text."
+"Renders one object and returns the picture: PNG (the default) or JPEG as "
+"an image, SVG as text."
 msgstr ""
-"Отрисовывает один объект и возвращает картинку: PNG (по умолчанию) или JPEG "
-"как изображение, SVG как текст."
+"Отрисовывает один объект и возвращает картинку: PNG (по умолчанию) или "
+"JPEG как изображение, SVG как текст."
 
-#: ../../source/ai_agents/mcp.rst:123
+#: ../../source/ai_agents/mcp.rst:301
 msgid "``export``"
 msgstr "``export``"
 
-#: ../../source/ai_agents/mcp.rst:124
+#: ../../source/ai_agents/mcp.rst:302
 msgid "``pc export``"
 msgstr "``pc export``"
 
-#: ../../source/ai_agents/mcp.rst:125
+#: ../../source/ai_agents/mcp.rst:303
 msgid ""
 "Writes one object to a file in the workspace: STEP, STL, 3MF, OBJ, glTF, "
 "BREP, PNG, SVG, ..."
 msgstr ""
-"Записывает один объект в файл в рабочем пространстве: STEP, STL, 3MF, OBJ, "
-"glTF, BREP, PNG, SVG, ..."
+"Записывает один объект в файл в рабочем пространстве: STEP, STL, 3MF, "
+"OBJ, glTF, BREP, PNG, SVG, ..."
 
-#: ../../source/ai_agents/mcp.rst:126
-msgid "``test``"
+#: ../../source/ai_agents/mcp.rst:304
+#, fuzzy
+msgid "``qual_test``"
 msgstr "``test``"
 
-#: ../../source/ai_agents/mcp.rst:127
-msgid "``pc test``"
+#: ../../source/ai_agents/mcp.rst:305
+#, fuzzy
+msgid "``pc qual test``"
 msgstr "``pc test``"
 
-#: ../../source/ai_agents/mcp.rst:128
-msgid "Checks objects against the requirements and tests they declare."
-msgstr "Проверяет объекты по тем требованиям и тестам, которые они объявляют."
+#: ../../source/ai_agents/mcp.rst:306
+msgid ""
+"Runs the qualification tests objects are held to and the ones they "
+"declare, all four subtypes or the ``subtypes`` asked for (``basic``, "
+"``topology``, ``sim``, ``other``); ``filter`` keeps the tests whose names"
+" start with it. See :doc:`/digital_thread/lifecycle/qualification`."
+msgstr ""
 
-#: ../../source/ai_agents/mcp.rst:129
+#: ../../source/ai_agents/mcp.rst:309
+msgid "``qual_add``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:310
+#, fuzzy
+msgid "``pc qual add``"
+msgstr "``pc list``"
+
+#: ../../source/ai_agents/mcp.rst:311
+msgid ""
+"Declares a qualification test of an object in its package's "
+"``partcad.yaml``, as ``<object>.qual.<subtype>.<name>``: a built-in "
+"test's parameters, a plugin's test (``path``), or a simulation."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:313
+#, fuzzy
+msgid "``comment_list``"
+msgstr "``pc list``"
+
+#: ../../source/ai_agents/mcp.rst:314
+#, fuzzy
+msgid "``pc comment list``"
+msgstr "``pc list``"
+
+#: ../../source/ai_agents/mcp.rst:315
+msgid ""
+"The threads of comments on an object, or on a package, each with what it "
+"is about and every comment of it (see :ref:`comments`)."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:317
+msgid "``comment_add``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:318
+#, fuzzy
+msgid "``pc comment add``"
+msgstr "``pc render``"
+
+#: ../../source/ai_agents/mcp.rst:319
+msgid ""
+"Writes a comment on an object, or on a package, into its "
+"``partcad.yaml``: a thread of its own, or a reply (``thread``). ``ref`` "
+"says what it is about -- ``face:12``, a CadQuery selection such as "
+"``faces(\">Z\")``, a build123d one such as "
+"``faces().sort_by(Axis.Z)[-1]``, a link of an assembly. Signed with the "
+"user's ``git config user.name`` on this machine unless ``author`` says "
+"otherwise; ``execute`` signs a ``comment.add`` that names nobody the same"
+" way."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:324
 msgid "``lint``"
 msgstr "``lint``"
 
-#: ../../source/ai_agents/mcp.rst:130
+#: ../../source/ai_agents/mcp.rst:325
 msgid "``pc lint``"
 msgstr "``pc lint``"
 
-#: ../../source/ai_agents/mcp.rst:131
+#: ../../source/ai_agents/mcp.rst:326
 msgid "Checks a package's ``partcad.yaml``, ASSY files and scripts."
 msgstr "Проверяет ``partcad.yaml`` пакета, файлы ASSY и скрипты."
 
-#: ../../source/ai_agents/mcp.rst:132
+#: ../../source/ai_agents/mcp.rst:327
 msgid "``bom``"
 msgstr "``bom``"
 
-#: ../../source/ai_agents/mcp.rst:133
+#: ../../source/ai_agents/mcp.rst:328
 msgid "``pc bom``"
 msgstr "``pc bom``"
 
-#: ../../source/ai_agents/mcp.rst:134
+#: ../../source/ai_agents/mcp.rst:329
 msgid "What has to be bought or made to build an object."
 msgstr "То, что надо купить или изготовить, чтобы собрать объект."
 
-#: ../../source/ai_agents/mcp.rst:135
+#: ../../source/ai_agents/mcp.rst:330
 msgid "``search``"
 msgstr "``search``"
 
-#: ../../source/ai_agents/mcp.rst:136
+#: ../../source/ai_agents/mcp.rst:331
 msgid "``pc search``"
 msgstr "``pc search``"
 
-#: ../../source/ai_agents/mcp.rst:137
-msgid ""
-"Finds objects or packages by keyword or by the interface they implement."
+#: ../../source/ai_agents/mcp.rst:332
+msgid "Finds objects or packages by keyword or by the interface they implement."
 msgstr ""
-"Находит объекты или пакеты по ключевому слову или по интерфейсу, который они"
-" реализуют."
+"Находит объекты или пакеты по ключевому слову или по интерфейсу, который "
+"они реализуют."
 
-#: ../../source/ai_agents/mcp.rst:138
+#: ../../source/ai_agents/mcp.rst:333
+#, fuzzy
+msgid "``login``"
+msgstr "``lint``"
+
+#: ../../source/ai_agents/mcp.rst:334
+#, fuzzy
+msgid "``pc login --agent``"
+msgstr "``pc lint``"
+
+#: ../../source/ai_agents/mcp.rst:335
+msgid ""
+"Logs in to a model site or a supplier a plugin is a client of: keeps "
+"credentials that work, and otherwise says what the user has to do and "
+"takes back what they found as ``values``."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:337
 msgid "``instructions``"
 msgstr "``instructions``"
 
-#: ../../source/ai_agents/mcp.rst:139
+#: ../../source/ai_agents/mcp.rst:338
 msgid "``pc instructions``"
 msgstr "``pc instructions``"
 
-#: ../../source/ai_agents/mcp.rst:140
+#: ../../source/ai_agents/mcp.rst:339
 msgid ""
 "The step-by-step build of an assembly, with this machine's Build vs Buy "
 "choices applied."
@@ -316,31 +622,224 @@ msgstr ""
 "Пошаговая сборка сборки, с применёнными на этой машине выборами Build vs "
 "Buy."
 
-#: ../../source/ai_agents/mcp.rst:141
+#: ../../source/ai_agents/mcp.rst:340
+#, fuzzy
+msgid "``compare``"
+msgstr "``pc bom``"
+
+#: ../../source/ai_agents/mcp.rst:341
+#, fuzzy
+msgid "``pc compare --json``"
+msgstr "``pc version``"
+
+#: ../../source/ai_agents/mcp.rst:342
+msgid ""
+"Reads one part or assembly against another: volume, mass, tolerances, "
+"with ``displacement`` what each would push aside if submerged, and with "
+"``surface_distance`` how far apart their surfaces are. ``ok`` is false "
+"when something it was held to does not hold."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:344
+msgid "``ops_summary``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:345
+msgid "``pc ops summary --json``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:346
+msgid ""
+"Which Operations views an object -- or, with no object, a package -- has,"
+" the tools of each that apply to it, and one line from each: revisions, "
+"what is staged, dependencies, users. See "
+":doc:`/digital_thread/lifecycle/operations`."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:349
+#, fuzzy
+msgid "``ops_rev_list``"
+msgstr "``pc list``"
+
+#: ../../source/ai_agents/mcp.rst:350
+msgid "``pc ops rev list --json``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:351
+msgid ""
+"A package's revisions -- every commit that changed it -- or only those "
+"that changed an object, each with how, newest first, a page at a time "
+"(``limit``, ``after``), and which is checked out."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:353
+msgid "``ops_rev_diff``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:354
+#, fuzzy
+msgid "``pc ops rev diff``"
+msgstr "``pc render``"
+
+#: ../../source/ai_agents/mcp.rst:355
+msgid ""
+"What changed in an object -- or a package, object by object and its "
+"rendered ``partcad.yaml`` -- between two states (``from_state``, HEAD by "
+"default; ``to_state``, WORKTREE): a revision, ``STAGED`` or ``WORKTREE``."
+" A unified diff, as text after the result, of both sides written as ``pc "
+"copy`` writes them; ``lines`` is ``-U``."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:359
+msgid "``ops_rev_status``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:360
+msgid "``pc ops rev status --json``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:361
+msgid ""
+"What of an object or a package is staged and what is not, object by "
+"object, what else in the repository is, the ``index`` a new revision is "
+"checked against, and what to stage."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:363
+msgid "``ops_rev_stage``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:364
+#, fuzzy
+msgid "``pc ops rev stage``"
+msgstr "``pc test``"
+
+#: ../../source/ai_agents/mcp.rst:365
+msgid ""
+"Stages every change of an object (its files and only its own "
+"declaration's lines) or of a package (its own files) that is not staged "
+"yet."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:367
+#, fuzzy
+msgid "``ops_rev_new``"
+msgstr "``pc render``"
+
+#: ../../source/ai_agents/mcp.rst:368
+#, fuzzy
+msgid "``pc ops rev new``"
+msgstr "``pc render``"
+
+#: ../../source/ai_agents/mcp.rst:369
+msgid ""
+"Commits what is staged as a new revision, signed with the user's git "
+"identity, once lint and the qualification tests of it pass. Refused with "
+"a ``code`` when anything else is staged (``include_others`` agrees), when"
+" changes of it are not staged (``yes``), or when the index moved "
+"(``expect_index``). Ask the user first."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:373
+#, fuzzy
+msgid "``ops_deps_list``"
+msgstr "``pc list``"
+
+#: ../../source/ai_agents/mcp.rst:374
+msgid "``pc ops deps list --json``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:375
+msgid ""
+"What a package declares, uses without declaring, and holds as sub-"
+"packages; or what an object names and places, each with how and how many "
+"times. At a revision as ``//package@<state>``."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:377
+msgid "``ops_deps_add``, ``ops_deps_remove``, ``ops_deps_update``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:378
+msgid "``pc ops deps add``, ``remove``, ``update``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:379
+msgid ""
+"Declare a dependency of a package (a git one pinned to the tip of the "
+"branch it tracks), take one out (naming what still uses it), or move "
+"tracked ones to the tip of their branches (``all`` for the whole "
+"workspace). Ask the user first."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:382
+msgid "``ops_used_by``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:383
+msgid "``pc ops used-by --json``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:384
+msgid ""
+"What uses an object, or a package: the packages declaring it a dependency"
+" (with the revision each pins and how far behind it is) and the loaded "
+"objects using it, with how and how many times; ``load`` loads the "
+"workspace first. A package at a revision, ``//package@<state>``, is what "
+"uses it then."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:387
+msgid "``ops_impact``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:388
+msgid "``pc ops impact --json``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:389
+msgid ""
+"What a change reaches -- from ``from_state`` to ``to_state``, everything "
+"not committed by default -- each object reached with its findings "
+"(``breaking``, ``changed``, ``verify``, ``info``), what an object uses "
+"that changed, and the packages pinned to an older revision, which it does"
+" not reach. ``measure`` and ``test`` build shapes."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:393
 msgid "``version``"
 msgstr "``version``"
 
-#: ../../source/ai_agents/mcp.rst:142
+#: ../../source/ai_agents/mcp.rst:394
 msgid "``pc version``"
 msgstr "``pc version``"
 
-#: ../../source/ai_agents/mcp.rst:143
+#: ../../source/ai_agents/mcp.rst:395
 msgid "The version of the server and of the daemon serving the workspace."
 msgstr "Версия сервера и версия демона, обслуживающего рабочее пространство."
 
-#: ../../source/ai_agents/mcp.rst:144
+#: ../../source/ai_agents/mcp.rst:396
 msgid "``list_methods``"
 msgstr "``list_methods``"
 
-#: ../../source/ai_agents/mcp.rst:146
+#: ../../source/ai_agents/mcp.rst:398
 msgid "Every daemon method, with a one-line summary."
 msgstr "Каждый метод демона, с однострочным описанием."
 
-#: ../../source/ai_agents/mcp.rst:147
+#: ../../source/ai_agents/mcp.rst:399
+#, fuzzy
+msgid "``skill``"
+msgstr "``version``"
+
+#: ../../source/ai_agents/mcp.rst:401
+msgid "One of PartCAD's skills, or the list of them (see :ref:`mcp-skills`)."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:402
 msgid "``execute``"
 msgstr "``execute``"
 
-#: ../../source/ai_agents/mcp.rst:149
+#: ../../source/ai_agents/mcp.rst:404
 msgid ""
 "Runs any daemon method: CAE, CAM, simulations, ``add``, ``import``, "
 "``convert``, ``install`` and the rest."
@@ -348,24 +847,77 @@ msgstr ""
 "Выполняет любой метод демона: CAE, CAM, симуляции, ``add``, ``import``, "
 "``convert``, ``install`` и остальные."
 
-#: ../../source/ai_agents/mcp.rst:151
+#: ../../source/ai_agents/mcp.rst:405
+msgid "``known_issues``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:406
+#, fuzzy
+msgid "``pc system issue search``"
+msgstr "``pc search``"
+
+#: ../../source/ai_agents/mcp.rst:407
 msgid ""
-"``execute`` takes a method name and its parameters as ``pc`` sends them; the"
-" workspace's context is added for it. It refuses the few methods that act on"
-" something that is not the agent's: resetting, stopping or reconfiguring the"
-" daemon every client of the workspace shares, and changing the user's own "
-"settings (``list_methods`` marks them). A healthcheck that fixes the host is"
-" refused too."
+"PartCAD's GitHub issues for a defect. Titles and descriptions are marked "
+"untrusted; of the comments, only PartCAD's maintainers' are returned."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:409
+msgid "``draft_issue``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:410
+#, fuzzy
+msgid "``pc system issue draft``"
+msgstr "``pc test``"
+
+#: ../../source/ai_agents/mcp.rst:411
+msgid "A new issue for a defect, without the user's paths or credentials."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:412
+#, fuzzy
+msgid "``record_issue``"
+msgstr "``render``"
+
+#: ../../source/ai_agents/mcp.rst:413
+msgid "``pc system issue record``"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:414
+msgid "Remembers which issue a defect was filed or upvoted as."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:416
+msgid ""
+"``execute`` takes a method name and its parameters as ``pc`` sends them; "
+"the workspace's context is added for it. It refuses the few methods that "
+"act on something that is not the agent's: resetting, stopping or "
+"reconfiguring the daemon every client of the workspace shares, and "
+"changing the user's own settings (``list_methods`` marks them). A "
+"healthcheck that fixes the host is refused too."
 msgstr ""
 "``execute`` принимает имя метода и его параметры в том виде, в каком их "
-"отправляет ``pc``; контекст рабочего пространства добавляется за него. Он "
-"отвергает те немногие методы, которые действуют на то, что агенту не "
-"принадлежит: сброс, остановку или перенастройку того демона, который общий "
-"для всех клиентов рабочего пространства, и изменение собственных настроек "
-"пользователя (``list_methods`` их помечает). Проверка работоспособности, "
-"которая исправляет хост, тоже отвергается."
+"отправляет ``pc``; контекст рабочего пространства добавляется за него. Он"
+" отвергает те немногие методы, которые действуют на то, что агенту не "
+"принадлежит: сброс, остановку или перенастройку того демона, который "
+"общий для всех клиентов рабочего пространства, и изменение собственных "
+"настроек пользователя (``list_methods`` их помечает). Проверка "
+"работоспособности, которая исправляет хост, тоже отвергается."
 
-#: ../../source/ai_agents/mcp.rst:156
+#: ../../source/ai_agents/mcp.rst:421
+msgid ""
+"``login`` is the one tool that does more than ask the daemon, because "
+"what it does has to happen on this machine: what works is saved in the "
+"user's ``~/.partcad/config.yaml``, as ``pc login`` saves it, and its "
+"result names what was saved and never repeats it. It opens no browser "
+"unless the agent passes ``interactive`` -- which it should only when the "
+"user says they are at the screen -- and otherwise answers with "
+"``instructions`` for the user: where to sign in, what to copy, and the "
+"``names`` to hand it back under (see :ref:`plugin-login`)."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:427
 msgid ""
 "Two resources are served as well: ``partcad://workspace`` (where the "
 "workspace is, which files the agent may use, and its package tree) and "
@@ -376,80 +928,185 @@ msgstr ""
 "дерево пакетов) и ``partcad://methods`` (то, что возвращает "
 "``list_methods``)."
 
-#: ../../source/ai_agents/mcp.rst:161
+#: ../../source/ai_agents/mcp.rst:434
+msgid "Skills"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:436
+msgid ""
+"Every one of PartCAD's :doc:`/ai_agents/skills` is served three ways, "
+"because MCP clients differ in which of the three they show:"
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:439
+msgid ""
+"**a prompt**, ``pc-<name>``, with one optional argument, ``request``, "
+"which takes the place of the ``$ARGUMENTS`` the skill is written around. "
+"This is what a client offers as a slash command -- ``/pc-des-part-gen`` "
+"in Gemini CLI, ``/partcad:pc-des-part-gen`` in OpenCode, "
+"``/mcp__partcad__pc-des-part-gen`` in Claude Code and Devin Desktop."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:444
+msgid ""
+"Claude Code splits what is typed after the command on spaces and hands "
+"the words to the prompt's arguments one each, in order, dropping whatever"
+" is left over -- quotes do not hold words together -- so a prompt with "
+"one argument would be sent the first word of the request. So when the "
+"client is Claude Code (as it says when it connects), each skill's prompt "
+"is listed with an argument per word, thirty-two of them (``request``, "
+"``2``, ``3``, ...), and the words are put back together before the skill "
+"sees them. Claude Code also shows the model the whole of what was typed, "
+"as the command's arguments, and the prompt says that text wins should a "
+"request ever be longer."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:452
+msgid ""
+"Gemini CLI gets the opposite treatment: it hands what is typed after a "
+"command only to arguments a prompt *requires*, all of it when one is, so "
+"it is told the request is required. Every other client is told of one "
+"optional argument: Visual Studio Code, for one, asks for each argument in"
+" a box of its own and would not run ``/pc-sys-setup`` until something was"
+" typed into it."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:456
+msgid ""
+"**the** ``skill`` **tool**, which every client has: ``skill`` with a "
+"``name`` returns that skill, and without one lists them all. The server's"
+" instructions tell the agent to read the skill for a kind of work before "
+"doing it, and this is also how it follows a skill that names another "
+"(``/pc-des-sketch-gen`` from ``/pc-des-part-gen``)."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:460
+msgid ""
+"**a resource**, ``partcad://skills/<name>``, for a client that attaches "
+"resources as context."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:462
+msgid ""
+"All three are the same text: the ``SKILL.md`` with its references renamed"
+" as everywhere outside the Claude plugin, preceded by a note saying which"
+" directory the skill's own files are in -- two of the skills run a script"
+" that lives beside them -- and how to reach the others. They are read "
+"from the PartCAD that is running, so unlike a copy in a repository they "
+"cannot fall behind it."
+msgstr ""
+
+#: ../../source/ai_agents/mcp.rst:469
 msgid "Results and errors"
 msgstr "Результаты и ошибки"
 
-#: ../../source/ai_agents/mcp.rst:163
+#: ../../source/ai_agents/mcp.rst:471
+#, fuzzy
 msgid ""
-"Every tool returns one JSON text block: ``ok``; the daemon's ``result`` when"
-" there is one; ``errors``, the error lines the daemon logged; and ``log``, "
-"everything else it logged while it worked. Most of PartCAD answers by "
-"logging -- ``pc list`` prints a table -- so for ``list_objects``, ``info``, "
-"``test`` and ``search`` the log *is* the answer. A render's picture follows "
-"the text block as an image."
+"Every tool returns one JSON text block: ``ok``; the daemon's ``result`` "
+"when there is one; ``errors``, the error lines the daemon logged; and "
+"``log``, everything else it logged while it worked. Most of PartCAD "
+"answers by logging -- ``pc list`` prints a table -- so for "
+"``list_objects``, ``info``, ``qual_test`` and ``search`` the log *is* the"
+" answer. A render's picture follows the text block as an image."
 msgstr ""
-"Каждый инструмент возвращает один текстовый блок JSON: ``ok``; ``result`` "
-"демона, когда он есть; ``errors`` -- те строки ошибок, которые записал "
+"Каждый инструмент возвращает один текстовый блок JSON: ``ok``; ``result``"
+" демона, когда он есть; ``errors`` -- те строки ошибок, которые записал "
 "демон; и ``log`` -- всё остальное, что он записал, пока работал. Большая "
-"часть PartCAD отвечает записями в журнал -- ``pc list`` печатает таблицу, --"
-" поэтому для ``list_objects``, ``info``, ``test`` и ``search`` журнал *и "
-"есть* ответ. Картинка отрисовки следует за текстовым блоком в виде "
+"часть PartCAD отвечает записями в журнал -- ``pc list`` печатает таблицу,"
+" -- поэтому для ``list_objects``, ``info``, ``test`` и ``search`` журнал "
+"*и есть* ответ. Картинка отрисовки следует за текстовым блоком в виде "
 "изображения."
 
-#: ../../source/ai_agents/mcp.rst:168
+#: ../../source/ai_agents/mcp.rst:476
+#, fuzzy
 msgid ""
 "A failure is a result with ``ok`` false and the error in it, never a "
-"protocol error: an object that does not build, a test that fails, a daemon "
-"that cannot be reached, a path outside the workspace. Only a malformed tool "
-"call is refused by the protocol. When the connection to the daemon is lost "
-"in the middle of a call, the result says the call may or may not have "
-"finished -- the server never sends it again on its own -- and the next call "
-"reconnects."
+"protocol error: an object that does not build, a qualification test that "
+"fails, a daemon that cannot be reached, a path outside the workspace. "
+"Only a malformed tool call is refused by the protocol. An exception "
+"PartCAD did not expect also carries ``partcad_defect``: its signature, "
+"for ``known_issues`` (see ``/pc:sys-issue-report`` in "
+":doc:`/ai_agents/skills`). A write a read-only file system refused is not"
+" one, though it arrives the same way: it carries ``read_only`` instead, "
+"which says the folder is mounted so and, in PartCAD's image, that "
+"Docker's MCP gateway does that to a folder "
+"``MCP_GATEWAY_DOCKER_BIND_ALLOW_WRITABLE_PATHS`` does not name. A "
+"workspace that is read-only from the start is in the server's "
+"instructions too, with the tools that will fail there. When the "
+"connection to the daemon is lost in the middle of a call, the result says"
+" the call may or may not have finished -- the server never sends it again"
+" on its own -- and the next call reconnects."
 msgstr ""
 "Сбой -- это результат с ``ok``, равным false, и ошибкой внутри него, а "
-"никогда не ошибка протокола: объект, который не собирается, тест, который не"
-" проходит, демон, до которого не удаётся добраться, путь вне рабочего "
-"пространства. Протоколом отвергается только неправильно сформированный вызов"
-" инструмента. Когда связь с демоном теряется посреди вызова, в результате "
-"говорится, что вызов мог завершиться, а мог и не завершиться -- сервер "
-"никогда не отправляет его снова сам, -- а следующий вызов переподключается."
+"никогда не ошибка протокола: объект, который не собирается, тест, который"
+" не проходит, демон, до которого не удаётся добраться, путь вне рабочего "
+"пространства. Протоколом отвергается только неправильно сформированный "
+"вызов инструмента. Когда связь с демоном теряется посреди вызова, в "
+"результате говорится, что вызов мог завершиться, а мог и не завершиться "
+"-- сервер никогда не отправляет его снова сам, -- а следующий вызов "
+"переподключается."
 
-#: ../../source/ai_agents/mcp.rst:174
+#: ../../source/ai_agents/mcp.rst:487
+#, fuzzy
 msgid ""
-"The first render or test of an object builds it in its sandbox, which can "
-"take minutes; clients that ask for progress are told what the daemon is "
-"working on."
+"The first render or qualification of an object builds it in its sandbox, "
+"which can take minutes; clients that ask for progress are told what the "
+"daemon is working on."
 msgstr ""
-"Первая отрисовка или первый тест объекта собирают его в его песочнице, что "
-"может занять минуты; клиентам, которые спрашивают о прогрессе, сообщается, "
-"над чем работает демон."
+"Первая отрисовка или первый тест объекта собирают его в его песочнице, "
+"что может занять минуты; клиентам, которые спрашивают о прогрессе, "
+"сообщается, над чем работает демон."
 
-#: ../../source/ai_agents/mcp.rst:179
+#: ../../source/ai_agents/mcp.rst:492
 msgid "Which files it may touch"
 msgstr "Какие файлы он может трогать"
 
-#: ../../source/ai_agents/mcp.rst:181
+#: ../../source/ai_agents/mcp.rst:494
 msgid ""
-"A path an agent names -- where ``export`` writes, and every path parameter "
-"``execute`` passes on -- has to be inside the workspace, and not inside a "
-"hidden directory there (``.git``, ``.env``, an editor's settings). A "
-"relative path is relative to the workspace, never to wherever the client "
-"started the server. Symbolic links are followed before the check, so a link "
-"out of the workspace is outside it."
+"A path an agent names -- where ``export`` writes, and every path "
+"parameter ``execute`` passes on -- has to be inside the workspace, and "
+"not inside a hidden directory there (``.git``, ``.env``, an editor's "
+"settings). A relative path is relative to the workspace, never to "
+"wherever the client started the server. Symbolic links are followed "
+"before the check, so a link out of the workspace is outside it."
 msgstr ""
 "Путь, который называет агент -- куда пишет ``export`` и каждый путевой "
 "параметр, который передаёт дальше ``execute``, -- должен быть внутри "
 "рабочего пространства и не внутри скрытого каталога в нём (``.git``, "
-"``.env``, настройки редактора). Относительный путь отсчитывается от рабочего"
-" пространства, а никогда от того места, где клиент запустил сервер. "
-"Символические ссылки раскрываются до проверки, поэтому ссылка за пределы "
-"рабочего пространства считается находящейся вне него."
+"``.env``, настройки редактора). Относительный путь отсчитывается от "
+"рабочего пространства, а никогда от того места, где клиент запустил "
+"сервер. Символические ссылки раскрываются до проверки, поэтому ссылка за "
+"пределы рабочего пространства считается находящейся вне него."
 
-#: ../../source/ai_agents/mcp.rst:191
+#: ../../source/ai_agents/mcp.rst:504
 msgid ""
-"This is a limit on what the agent names, not a jail for PartCAD: the daemon "
-"still reads whatever a package's own configuration points at."
+"This is a limit on what the agent names, not a jail for PartCAD: the "
+"daemon still reads whatever a package's own configuration points at."
 msgstr ""
-"Это ограничение на то, что называет агент, а не клетка для PartCAD: демон "
-"по-прежнему читает всё, на что указывает собственная конфигурация пакета."
+"Это ограничение на то, что называет агент, а не клетка для PartCAD: демон"
+" по-прежнему читает всё, на что указывает собственная конфигурация "
+"пакета."
+
+#~ msgid "``pc init`` adds it to ``.cursor/mcp.json``. By hand:"
+#~ msgstr "``pc init`` добавляет его в ``.cursor/mcp.json``. Вручную:"
+
+#~ msgid ""
+#~ "The PartCAD extension registers one "
+#~ "server for every workspace folder that"
+#~ " holds a ``partcad.yaml``, using the "
+#~ "``pc`` it found or downloaded -- "
+#~ "there is nothing to configure. Without"
+#~ " the extension, in ``.vscode/mcp.json``:"
+#~ msgstr ""
+#~ "Расширение PartCAD регистрирует по одному "
+#~ "серверу на каждую папку рабочего "
+#~ "пространства, в которой есть ``partcad.yaml``,"
+#~ " используя тот ``pc``, который он "
+#~ "нашёл или загрузил, -- настраивать "
+#~ "нечего. Без расширения, в "
+#~ "``.vscode/mcp.json``:"
+
+#~ msgid "Checks objects against the requirements and tests they declare."
+#~ msgstr "Проверяет объекты по тем требованиям и тестам, которые они объявляют."
+

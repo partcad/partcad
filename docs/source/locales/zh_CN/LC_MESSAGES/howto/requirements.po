@@ -1,0 +1,86 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh_CN\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/requirements.rst:3
+msgid "Requirements"
+msgstr ""
+
+#: ../../source/howto/requirements.rst:5
+msgid ""
+"What an object was asked to be, written down before what it is, so that "
+"what it is can be checked against it. This is the **Requirements** tab of"
+" the Digital Thread, in front of Design, and the skill is ``req-``. See "
+":doc:`/digital_thread/lifecycle/requirements` for what a requirement can "
+"say."
+msgstr ""
+
+#: ../../source/howto/requirements.rst:13
+msgid "Write down what it must be"
+msgstr ""
+
+#: ../../source/howto/requirements.rst:15
+msgid ""
+"A requirement is a feature in words (\"takes an M3 screw from either "
+"side\"), a port or an interface the object must have, a physical property"
+" within limits (a mass, a centre of mass), a match against another "
+"object, or something it must or must not have (a material, a private "
+"dependency)."
+msgstr ""
+
+#: ../../source/howto/requirements.rst:19
+msgid "In the IDE"
+msgstr ""
+
+#: ../../source/howto/requirements.rst:20
+msgid ""
+"Display the object and open **Requirements**. The strip over the lists "
+"adds a requirement of each kind, in a form that writes it into the "
+"object's ``partcad.yaml`` on **Save**; the buttons on a row edit or "
+"remove it. Each port, interface and physical property gets a green or a "
+"red mark for whether the object meets it, and each feature says what "
+"validates it: a simulation, an analysis scenario, or an **LLM** -- an "
+"agent reading the evidence with ``/pc:qual-test``. An object that "
+"declares no requirements yet is where the first one is added."
+msgstr ""
+
+#: ../../source/howto/requirements.rst:26
+msgid "On the command line"
+msgstr ""
+
+#: ../../source/howto/requirements.rst:37
+msgid ""
+"``--replace`` rewrites a requirement that is there already, and ``pc req "
+"remove <kind>`` takes one out. See :ref:`pc-req` for every kind and its "
+"options."
+msgstr ""
+
+#: ../../source/howto/requirements.rst:40
+msgid "With an agent"
+msgstr ""
+
+#: ../../source/howto/requirements.rst:41
+msgid ""
+"``/pc:req-add`` writes the requirements of an existing object in terms of"
+" what it is for rather than how it is modelled now, and checks which of "
+"them the object meets. ``/pc:des-part-gen`` writes a new part's "
+"requirements before its geometry, the same way."
+msgstr ""
+

@@ -1,0 +1,108 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: es\n"
+"Language-Team: es <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/analysis.rst:3
+msgid "Analysis"
+msgstr ""
+
+#: ../../source/howto/analysis.rst:5
+msgid ""
+"What engineering analysis says about a part: how it bends and where it is"
+" stressed (FEA), how it moves and rings (Dynamic FEA), how it heats (Heat"
+" Transfer) and how something flows through or around it (CFD). These are "
+"the **Analysis** tabs of the Digital Thread, and the skills are ``cae-``."
+" See :doc:`/digital_thread/lifecycle/analysis`."
+msgstr ""
+
+#: ../../source/howto/analysis.rst:9
+msgid ""
+"An analysis is declared on the part as a set of **scenarios** -- the "
+"loads, where they act and where the part is held, given at its ports -- "
+"each with the limits it must stay within. The material says how stiff and"
+" how strong the part is, so a part without one cannot be analysed (see "
+":ref:`howto-cmf`)."
+msgstr ""
+
+#: ../../source/howto/analysis.rst:17
+msgid "Analyse it"
+msgstr ""
+
+#: ../../source/howto/analysis.rst:19 ../../source/howto/analysis.rst:52
+msgid "In the IDE"
+msgstr ""
+
+#: ../../source/howto/analysis.rst:20
+msgid ""
+"Display the part and open **Analysis** > **FEA** (or **Dynamic FEA**, "
+"**Heat Transfer**, **CFD**): the scenarios the part declares are listed "
+"on the left, and selecting one runs it, as ``pc cae fea -f <scenario>`` "
+"does, and shows the model coloured by the result with the findings under "
+"it. **Analysed by** chooses the solver, and **Analyse** runs the scenario"
+" again. A tab is enabled only for a part that declares scenarios of its "
+"analysis."
+msgstr ""
+
+#: ../../source/howto/analysis.rst:25 ../../source/howto/analysis.rst:56
+msgid "On the command line"
+msgstr ""
+
+#: ../../source/howto/analysis.rst:36
+msgid "See :ref:`cae` for the scenarios' keys and what each analysis reports."
+msgstr ""
+
+#: ../../source/howto/analysis.rst:38 ../../source/howto/analysis.rst:63
+msgid "With an agent"
+msgstr ""
+
+#: ../../source/howto/analysis.rst:39
+msgid ""
+"``/pc:cae-add`` turns a load case in words (\"a 20 kg shelf on the top "
+"flange, screwed to the wall\") into a scenario on the right ports, with "
+"limits from the requirements or the material, runs it, and reads the "
+"result against them."
+msgstr ""
+
+#: ../../source/howto/analysis.rst:47
+msgid "Analyse it under the loads a simulation measured"
+msgstr ""
+
+#: ../../source/howto/analysis.rst:49
+msgid ""
+"A simulation of the whole assembly knows what each part carries -- the "
+"weight on a shelf, the pull of a joint -- and a stress analysis of one "
+"part needs exactly that."
+msgstr ""
+
+#: ../../source/howto/analysis.rst:53
+msgid ""
+"**Qualification** > **Simulation** runs the simulation and shows, under "
+"**After**, the loads it measured; the scenario made from them is then on "
+"the part's **Analysis** > **FEA** tab, like any other."
+msgstr ""
+
+#: ../../source/howto/analysis.rst:64
+msgid ""
+"``/pc:cae-fea-from-sim`` runs the simulation, reads every load on the "
+"part's body, turns each into a condition at one of its ports, writes the "
+"scenario, and runs it. The :doc:`/tutorials/printed_stand` tutorial does "
+"this step by step."
+msgstr ""
+

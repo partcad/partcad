@@ -6,17 +6,17 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PartCAD\n"
+"Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 03:22+0000\n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: es <LL@li.org>\n"
 "Language: es\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
+"Language-Team: es <LL@li.org>\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
 #: ../../source/config_objects.rst:3
@@ -29,38 +29,37 @@ msgstr "Objetos"
 
 #: ../../source/config_objects.rst:11
 msgid "PartCAD :ref:`packages` may contain the following objects:"
-msgstr ""
-"Los :ref:`packages` de PartCAD pueden contener los siguientes objetos:"
+msgstr "Los :ref:`packages` de PartCAD pueden contener los siguientes objetos:"
 
 #: ../../source/config_objects.rst:13
 msgid ""
-":ref:`sketches` are 2D objects that can be used to create 3D objects (e.g. "
-"using :ref:`extrude` or :ref:`sweep`), but can also be used to aid "
-"visualization of :ref:`interfaces` or to provide detailed instructions for "
-"AI actors."
+":ref:`sketches` are 2D objects that can be used to create 3D objects "
+"(e.g. using :ref:`extrude` or :ref:`sweep`), but can also be used to aid "
+"visualization of :ref:`interfaces` or to provide detailed instructions "
+"for AI actors."
 msgstr ""
-"Los :ref:`sketches` son objetos 2D que se pueden usar para crear objetos 3D "
-"(por ejemplo, mediante :ref:`extrude` o :ref:`sweep`), pero también se "
-"pueden usar para ayudar a visualizar :ref:`interfaces` o para proporcionar "
-"instrucciones detalladas a agentes de IA."
+"Los :ref:`sketches` son objetos 2D que se pueden usar para crear objetos "
+"3D (por ejemplo, mediante :ref:`extrude` o :ref:`sweep`), pero también se"
+" pueden usar para ayudar a visualizar :ref:`interfaces` o para "
+"proporcionar instrucciones detalladas a agentes de IA."
 
 #: ../../source/config_objects.rst:16
 msgid ""
 ":ref:`interfaces` are abstract objects that describe the endpoint of a "
-"connection between parts and provide sufficient information to automatically"
-" determine the mating of parts."
+"connection between parts and provide sufficient information to "
+"automatically determine the mating of parts."
 msgstr ""
-"Las :ref:`interfaces` son objetos abstractos que describen el punto final de"
-" una conexión entre piezas y proporcionan información suficiente para "
+"Las :ref:`interfaces` son objetos abstractos que describen el punto final"
+" de una conexión entre piezas y proporcionan información suficiente para "
 "determinar automáticamente el acoplamiento de las piezas."
 
 #: ../../source/config_objects.rst:19
 msgid ""
-":ref:`parts` are 3D objects that are meant to be available for purchase or "
-"manufacturing."
+":ref:`parts` are 3D objects that are meant to be available for purchase "
+"or manufacturing."
 msgstr ""
-"Las :ref:`parts` son objetos 3D destinados a estar disponibles para compra o"
-" fabricación."
+"Las :ref:`parts` son objetos 3D destinados a estar disponibles para "
+"compra o fabricación."
 
 #: ../../source/config_objects.rst:21
 msgid ""
@@ -72,12 +71,12 @@ msgstr ""
 
 #: ../../source/config_objects.rst:23
 msgid ""
-":ref:`scenes` are placed arrangements of objects - a workcell, a table, a "
-"simulation world - stating where things are and not how they got there."
+":ref:`scenes` are placed arrangements of objects - a workcell, a table, a"
+" simulation world - stating where things are and not how they got there."
 msgstr ""
-"Las :ref:`scenes` son disposiciones de objetos ya colocados -- una celda de "
-"trabajo, una mesa, un mundo de simulación -- que indican dónde están las "
-"cosas y no cómo llegaron ahí."
+"Las :ref:`scenes` son disposiciones de objetos ya colocados -- una celda "
+"de trabajo, una mesa, un mundo de simulación -- que indican dónde están "
+"las cosas y no cómo llegaron ahí."
 
 #: ../../source/config_objects.rst:26
 msgid ""
@@ -85,906 +84,1419 @@ msgid ""
 "firmware image, a binary, a disk image. It is always a file."
 msgstr ""
 "El :ref:`software` es lo que el producto incluye y no es geometría: una "
-"imagen de firmware, un binario, una imagen de disco. Siempre es un archivo."
+"imagen de firmware, un binario, una imagen de disco. Siempre es un "
+"archivo."
 
 #: ../../source/config_objects.rst:29
 msgid ""
-":ref:`providers` are implementations of a way to get parts and assemblies "
-"(to purchase them or to manufacture them)."
+":ref:`providers` are implementations of a way to get parts and assemblies"
+" (to purchase them or to manufacture them)."
 msgstr ""
-"Los :ref:`providers` son implementaciones de una forma de obtener piezas y "
-"ensamblajes (para comprarlos o fabricarlos)."
+"Los :ref:`providers` son implementaciones de una forma de obtener piezas "
+"y ensamblajes (para comprarlos o fabricarlos)."
 
 #: ../../source/config_objects.rst:35
-msgid "One name, one object"
-msgstr "Un nombre, un objeto"
+msgid "Where to read about it"
+msgstr ""
 
 #: ../../source/config_objects.rst:37
 msgid ""
-"Within a package a name means **one** object, whatever kind it is. A package"
-" may not declare a part and an assembly both called ``bracket``, and it may "
-"not give one object an ``aliases:`` entry that takes another object's name. "
-"PartCAD keeps the name for one of them and refuses the other as the package "
-"loads, naming both; ``pc lint`` and the editor report it where the second "
-"one is written."
+"Every object may say where to read about it with ``url:`` -- a vendor's "
+"product page, a datasheet, the standard an interface is part of -- and so"
+" may every declaration a package makes besides its objects: a part type, "
+"a provider, a repository, a reader of a file format (``import:``), a file"
+" type (``render:``, ``export:``, ``cae:``, ``cam:``), a simulator "
+"(``simulation:``), a qualification test (``qual:``), an application "
+"(``open:``), and a colour, a material or a finish (see :ref:`cmf`)."
+msgstr ""
+
+#: ../../source/config_objects.rst:51
+msgid ""
+"``pc info`` says it as ``Url``, and the package's own ``url:`` for an "
+"object that states none. It is for a reader: a plugin's script is never "
+"handed it as a parameter, as it is never handed ``desc``."
+msgstr ""
+
+#: ../../source/config_objects.rst:58
+msgid "Comments"
+msgstr ""
+
+#: ../../source/config_objects.rst:60
+msgid ""
+"Every object -- a part, an assembly, a scene, a sketch, an interface, "
+"software, a provider, a repository, a part or sketch type, a colour, a "
+"material, a finish -- and the package itself may carry ``comments:``: the"
+" discussion of it, as a list of **threads**, each an ordered list of "
+"comments, oldest first."
+msgstr ""
+
+#: ../../source/config_objects.rst:84
+msgid ""
+"Each comment says who wrote it (``name``, what ``git config user.name`` "
+"says on the writer's machine), when (``date``, in UTC and to the second),"
+" what (``text``, in Markdown) and, where anything goes with it, which "
+"files (``attachments``, relative to the package). ``ref`` says what "
+"*inside* the object it is about, in the terms of the object's kind; a "
+"comment without one is about the object as a whole, and a thread is about"
+" what its first comment is about:"
+msgstr ""
+
+#: ../../source/config_objects.rst:90
+msgid ""
+"a part or a sketch: one of its faces or edges, ``face:<n>`` or "
+"``edge:<n>``, numbered from one in the order OCCT numbers them -- the "
+"numbering a topology finding's \"face 3\" uses. A number belongs to the "
+"shape it was written against: a model edited so that its faces are "
+"numbered differently leaves a thread on a face it was not about, and one "
+"numbered past its last face is shown on the part as a whole. Or a "
+"**selection**, written the way a script selects, which outlives an edit "
+"that renumbers the faces:"
+msgstr ""
+
+#: ../../source/config_objects.rst:96
+msgid ""
+"a CadQuery one -- a chain of ``Workplane`` selections, each with a string"
+" selector, and ``first()``, ``last()`` or ``item(<n>)``: "
+"``faces(\">Z\")``, ``edges(\"|Z and >X\")``, "
+"``faces(\"%PLANE\").faces(\">Z[-2]\")``;"
+msgstr ""
+
+#: ../../source/config_objects.rst:98
+msgid ""
+"a build123d one -- ``faces()``, ``edges()``, ``vertices()``... and the "
+"``ShapeList`` methods after it, with numbers, ``Axis``, ``GeomType``, "
+"``SortBy``, ``Plane`` and ``Vector`` for arguments: "
+"``faces().sort_by(Axis.Z)[-1]``, "
+"``edges().filter_by(GeomType.CIRCLE).group_by(Axis.Z)[0]``."
+msgstr ""
+
+#: ../../source/config_objects.rst:102
+msgid ""
+"The first call tells the two apart: a CadQuery selection hands it a "
+"selector, a build123d one hands it nothing. A selection is evaluated "
+"against the shape, in a sandbox, with Python's ``eval()`` -- held to that"
+" grammar first, so that it can call the library's selectors and nothing "
+"else -- and a thread about one is pinned to what it selects. Clicking a "
+"part made by CadQuery or by build123d in the 3D view writes a selection "
+"in that library's terms, the shortest one that selects the clicked face "
+"or edge alone, with its number beside it in the dialog; a part made any "
+"other way, or a face no short selection singles out, gets its number;"
+msgstr ""
+
+#: ../../source/config_objects.rst:108
+msgid ""
+"an assembly or a scene: a link, by the name the ASSY file addresses it by"
+" (its ``name:``, the object it places, or ``link#2``), or something "
+"deeper by the link names down to it joined with ``:``, the way a port of "
+"something inside is named;"
+msgstr ""
+
+#: ../../source/config_objects.rst:111
+msgid ""
+"a provider, a repository, a part type or a sketch type -- a plugin -- its"
+" entry point: the request it answers (``quote``, ``search``) or a "
+"function of its script;"
+msgstr ""
+
+#: ../../source/config_objects.rst:113
+msgid "an interface: a port; the package itself: an object or a dependency of it."
+msgstr ""
+
+#: ../../source/config_objects.rst:115
+msgid ""
+"Comments say nothing about what an object is. Nothing PartCAD builds, "
+"caches or qualifies reads them, so writing one rebuilds nothing."
+msgstr ""
+
+#: ../../source/config_objects.rst:118
+msgid ""
+"``pc comment add`` writes one and ``pc comment list`` reads them (see "
+":doc:`cli`). In the IDE, the Digital Thread's 3D view shows every thread "
+"of the objects it draws in a callout when **Comments** is ticked under "
+"its tree; while it is ticked, clicking a face or an edge of a part, or a "
+"part of an assembly, starts a thread about it, and clicking a thread "
+"answers it (see :doc:`tools_vscode`). Either way the comment is written "
+"into the ``partcad.yaml`` that declares the object, the rest of the file "
+"kept as it was; an object a plugin supplies, or one declared in a Jinja2 "
+"template, can be read but not commented on."
+msgstr ""
+
+#: ../../source/config_objects.rst:129
+msgid "One name, one object"
+msgstr "Un nombre, un objeto"
+
+#: ../../source/config_objects.rst:131
+msgid ""
+"Within a package a name means **one** object, whatever kind it is. A "
+"package may not declare a part and an assembly both called ``bracket``, "
+"and it may not give one object an ``aliases:`` entry that takes another "
+"object's name. PartCAD keeps the name for one of them and refuses the "
+"other as the package loads, naming both; ``pc lint`` and the editor "
+"report it where the second one is written."
 msgstr ""
 "Dentro de un paquete un nombre significa **un** objeto, sea del tipo que "
-"sea. Un paquete no puede declarar una pieza y un ensamblaje llamados ambos "
-"``bracket``, y no puede dar a un objeto una entrada ``aliases:`` que tome el"
-" nombre de otro objeto. PartCAD conserva el nombre para uno de ellos y "
-"rechaza el otro mientras carga el paquete, nombrando ambos; ``pc lint`` y el"
-" editor lo informan allí donde está escrito el segundo."
+"sea. Un paquete no puede declarar una pieza y un ensamblaje llamados "
+"ambos ``bracket``, y no puede dar a un objeto una entrada ``aliases:`` "
+"que tome el nombre de otro objeto. PartCAD conserva el nombre para uno de"
+" ellos y rechaza el otro mientras carga el paquete, nombrando ambos; ``pc"
+" lint`` y el editor lo informan allí donde está escrito el segundo."
 
-#: ../../source/config_objects.rst:42
+#: ../../source/config_objects.rst:136
 msgid ""
-"The kinds that share this namespace are the ones a command can name: parts, "
-"interfaces, assemblies, sketches, scenes and software. :ref:`Materials "
-"<materials>`, :ref:`providers <providers>`, :ref:`repositories "
-"<repositories>` and :ref:`part types <part-types>` have namespaces of their "
-"own, because nothing names one of them without also saying what it is -- a "
-"part's ``material:``, ``pc supply --provider``, a part's ``type:``."
+"The kinds that share this namespace are the ones a command can name: "
+"parts, interfaces, assemblies, sketches, scenes and software. "
+":ref:`Materials <materials>`, :ref:`providers <providers>`, "
+":ref:`repositories <repositories>` and :ref:`part types <part-types>` "
+"have namespaces of their own, because nothing names one of them without "
+"also saying what it is -- a part's ``material:``, ``pc supply "
+"--provider``, a part's ``type:``."
 msgstr ""
-"Los tipos que comparten este espacio de nombres son los que puede nombrar un"
-" comando: piezas, interfaces, ensamblajes, bocetos, escenas y software. Los "
-":ref:`materiales <materials>`, los :ref:`proveedores <providers>`, los "
-":ref:`repositorios <repositories>` y los :ref:`tipos de pieza <part-types>` "
-"tienen espacios de nombres propios, porque nada nombra a uno de ellos sin "
-"decir además qué es -- el ``material:`` de una pieza, ``pc supply "
-"--provider``, el ``type:`` de una pieza."
+"Los tipos que comparten este espacio de nombres son los que puede nombrar"
+" un comando: piezas, interfaces, ensamblajes, bocetos, escenas y "
+"software. Los :ref:`materiales <materials>`, los :ref:`proveedores "
+"<providers>`, los :ref:`repositorios <repositories>` y los :ref:`tipos de"
+" pieza <part-types>` tienen espacios de nombres propios, porque nada "
+"nombra a uno de ellos sin decir además qué es -- el ``material:`` de una "
+"pieza, ``pc supply --provider``, el ``type:`` de una pieza."
 
-#: ../../source/config_objects.rst:48
+#: ../../source/config_objects.rst:142
 msgid ""
-"What that buys on the command line -- naming an object without saying its "
-"kind -- is in :ref:`object-names`."
+"What that buys on the command line -- naming an object without saying its"
+" kind -- is in :ref:`object-names`."
 msgstr ""
-"Lo que eso aporta en la línea de comandos -- nombrar un objeto sin decir su "
-"tipo -- está en :ref:`object-names`."
+"Lo que eso aporta en la línea de comandos -- nombrar un objeto sin decir "
+"su tipo -- está en :ref:`object-names`."
 
-#: ../../source/config_objects.rst:53
+#: ../../source/config_objects.rst:149
+#, fuzzy
+msgid "Private objects"
+msgstr "Objetos"
+
+#: ../../source/config_objects.rst:151
+msgid ""
+"Any of those objects -- a part, an interface, an assembly, a sketch, a "
+"scene, software -- may be kept to its package:"
+msgstr ""
+
+#: ../../source/config_objects.rst:161
+msgid ""
+"Every object *of the same package* can still build on it: name it in an "
+"ASSY link, alias or enrich it, extrude it, place it as the wall of a "
+"``walls`` scene, draw a part as it with :ref:`visual <part-visual>`, ship"
+" it as ``software:``. A reference written in **another** package cannot, "
+"and is refused where it is written, naming the object, the package it is "
+"private to and the package the reference is in:"
+msgstr ""
+
+#: ../../source/config_objects.rst:172
+msgid ""
+"It is how a package keeps an object it needs for its own work -- the "
+"surface a wall is drawn as, a helper sketch, a fixture -- from becoming "
+"something other packages depend on, and so from becoming something it can"
+" no longer change. ``//builtin/building`` keeps the one-sided surface of "
+"a wall private for exactly that reason: it is a picture, not a wall, and "
+"a room built out of it would have no walls."
+msgstr ""
+
+#: ../../source/config_objects.rst:177
+msgid ""
+"What is checked is a **reference**: a name a package writes, which "
+"PartCAD resolves on behalf of one of its objects. A **command** is not "
+"one: ``pc render``, ``pc qual test``, ``pc info``, the IDE's Explorer and"
+" an agent's MCP tools reach a private object by name like any other, "
+"because that is how its own package is developed, and ``pc qual test -r``"
+" and ``pc render -r`` go on covering everything a package declares. (This"
+" is where Bazel, whose ``//package:target`` names PartCAD's follow, draws"
+" the same line.)"
+msgstr ""
+
+#: ../../source/config_objects.rst:183
+msgid ""
+"A public object built on a private one is usable everywhere: another "
+"package places ``//builtin/building:wall`` and gets the private ``wall-"
+"surface`` drawn as its visual, because that reference was written in "
+"``//builtin/building``."
+msgstr ""
+
+#: ../../source/config_objects.rst:187
+msgid ""
+"The same rule decides the other way round. A value a package hands to "
+"another package's parametrized object -- the ``openings:`` of an "
+"``enrich`` of ``//builtin/building:wall``, the ``sketch:`` of "
+"``//builtin/building:room`` -- is resolved by that object, in its own "
+"package: ``//builtin/building:wall;openings=//my/house:door`` is an "
+"instance of ``//builtin/building``, which any package can ask for by "
+"name. So a sketch handed over that way has to be public; a private one is"
+" refused, naming ``//builtin/building`` as the package the reference is "
+"in. A ``type: wall`` part or a ``walls`` scene declared in the sketch's "
+"own package builds on a private one."
+msgstr ""
+
+#: ../../source/config_objects.rst:194
+msgid ""
+"A private object's parametrized instances (``wall-surface;length=4200``) "
+"are as private as it is, and so is every name its ``aliases:`` give it. "
+"An alias the package declares under a name of its own, without "
+"``private:``, is public: that is the package choosing to publish the "
+"object under that name, which only it can do."
+msgstr ""
+
+#: ../../source/config_objects.rst:198
+msgid ""
+"``private:`` on an object is not the package's own top-level ``private:``"
+" (see :ref:`packages`), which says that the package does not track the "
+"public index and makes none of its objects private."
+msgstr ""
+
+#: ../../source/config_objects.rst:203
 msgid "Common Metadata"
 msgstr "Metadatos comunes"
 
-#: ../../source/config_objects.rst:55
+#: ../../source/config_objects.rst:205
 msgid "All :ref:`objects` in PartCAD may carry the following metadata:"
 msgstr ""
-"Todos los :ref:`objects` en PartCAD pueden llevar los siguientes metadatos:"
+"Todos los :ref:`objects` en PartCAD pueden llevar los siguientes "
+"metadatos:"
 
-#: ../../source/config_objects.rst:60
+#: ../../source/config_objects.rst:210
 msgid "Tags"
 msgstr "Etiquetas"
 
-#: ../../source/config_objects.rst:62
+#: ../../source/config_objects.rst:212
 msgid ""
-"Not everything a package can be built out of exists everywhere. The KiCad "
-"example is the case this was introduced for: KiCad publishes its official "
-"container images for ``linux/amd64`` only, so the sandbox PartCAD runs "
-"``kicad-cli`` in cannot be pulled on an Arm host at all. That is a property "
-"of the design, not a fault in it, and the package saying so is better than "
-"every consumer of it finding out at use."
+"Not everything a package can be built out of exists everywhere. The KiCad"
+" example is the case this was introduced for: KiCad publishes its "
+"official container images for ``linux/amd64`` only, so the sandbox "
+"PartCAD runs ``kicad-cli`` in cannot be pulled on an Arm host at all. "
+"That is a property of the design, not a fault in it, and the package "
+"saying so is better than every consumer of it finding out at use."
 msgstr ""
 "No todo aquello con lo que se puede construir un paquete existe en todas "
-"partes. El ejemplo de KiCad es el caso para el que se introdujo esto: KiCad "
-"publica sus imágenes de contenedor oficiales solo para ``linux/amd64``, de "
-"modo que el sandbox en el que PartCAD ejecuta ``kicad-cli`` no se puede "
-"descargar en un host Arm. Eso es una propiedad del diseño, no un defecto "
-"suyo, y que el paquete lo diga es mejor que que lo descubra cada consumidor "
-"al usarlo."
+"partes. El ejemplo de KiCad es el caso para el que se introdujo esto: "
+"KiCad publica sus imágenes de contenedor oficiales solo para "
+"``linux/amd64``, de modo que el sandbox en el que PartCAD ejecuta "
+"``kicad-cli`` no se puede descargar en un host Arm. Eso es una propiedad "
+"del diseño, no un defecto suyo, y que el paquete lo diga es mejor que que"
+" lo descubra cada consumidor al usarlo."
 
-#: ../../source/config_objects.rst:69
+#: ../../source/config_objects.rst:219
 msgid ""
-"A **tag** is a short string naming something that is true of *here*. Every "
-"context carries the tags true of itself."
+"A **tag** is a short string naming something that is true of *here*. "
+"Every context carries the tags true of itself."
 msgstr ""
-"Una **etiqueta** es una cadena corta que nombra algo que es cierto *aquí*. "
-"Cada contexto lleva las etiquetas que son ciertas de sí mismo."
+"Una **etiqueta** es una cadena corta que nombra algo que es cierto "
+"*aquí*. Cada contexto lleva las etiquetas que son ciertas de sí mismo."
 
-#: ../../source/config_objects.rst:72
+#: ../../source/config_objects.rst:222
 msgid "What the machine is:"
 msgstr "Qué es la máquina:"
 
-#: ../../source/config_objects.rst:74
+#: ../../source/config_objects.rst:224
 msgid ""
 "the CPU architecture -- ``x86_64`` and ``amd64`` on 64-bit Intel/AMD, "
 "``arm64``, ``aarch64`` and ``arm`` on 64-bit Arm (all of them, so that a "
 "package need not know which spelling the host happens to report);"
 msgstr ""
-"la arquitectura de la CPU -- ``x86_64`` y ``amd64`` en Intel/AMD de 64 bits,"
-" ``arm64``, ``aarch64`` y ``arm`` en Arm de 64 bits (todas ellas, para que "
-"un paquete no tenga que saber qué grafía informa el host);"
+"la arquitectura de la CPU -- ``x86_64`` y ``amd64`` en Intel/AMD de 64 "
+"bits, ``arm64``, ``aarch64`` y ``arm`` en Arm de 64 bits (todas ellas, "
+"para que un paquete no tenga que saber qué grafía informa el host);"
 
-#: ../../source/config_objects.rst:77
+#: ../../source/config_objects.rst:227
 msgid ""
-"the operating system -- ``linux``, ``macos`` (also ``darwin``), ``windows``;"
+"the operating system -- ``linux``, ``macos`` (also ``darwin``), "
+"``windows``;"
 msgstr ""
 "el sistema operativo -- ``linux``, ``macos`` (también ``darwin``), "
 "``windows``;"
 
-#: ../../source/config_objects.rst:78
+#: ../../source/config_objects.rst:228
 msgid ""
-"the operating system and its version, as ``<os>-<version>``. On Linux that "
-"is the distribution rather than the kernel, read from ``/etc/os-release``: "
-"``ubuntu`` and ``ubuntu-24.04``, plus whatever ``ID_LIKE`` names "
-"(``debian``). On macOS, ``macos-26`` and ``macos-26.1``. On Windows, "
+"the operating system and its version, as ``<os>-<version>``. On Linux "
+"that is the distribution rather than the kernel, read from ``/etc/os-"
+"release``: ``ubuntu`` and ``ubuntu-24.04``, plus whatever ``ID_LIKE`` "
+"names (``debian``). On macOS, ``macos-26`` and ``macos-26.1``. On "
+"Windows, ``windows-11``."
+msgstr ""
+"el sistema operativo y su versión, como ``<os>-<version>``. En Linux eso "
+"es la distribución y no el kernel, leída de ``/etc/os-release``: "
+"``ubuntu`` y ``ubuntu-24.04``, más lo que nombre ``ID_LIKE`` "
+"(``debian``). En macOS, ``macos-26`` y ``macos-26.1``. En Windows, "
 "``windows-11``."
-msgstr ""
-"el sistema operativo y su versión, como ``<os>-<version>``. En Linux eso es "
-"la distribución y no el kernel, leída de ``/etc/os-release``: ``ubuntu`` y "
-"``ubuntu-24.04``, más lo que nombre ``ID_LIKE`` (``debian``). En macOS, "
-"``macos-26`` y ``macos-26.1``. En Windows, ``windows-11``."
 
-#: ../../source/config_objects.rst:83
+#: ../../source/config_objects.rst:233
 msgid ""
-"How PartCAD is configured to work -- one tag per boolean option, carried in "
-"one of two spellings, the option's name when it is on and that name prefixed"
-" with ``!`` when it is off:"
+"How PartCAD is configured to work -- one tag per boolean option, carried "
+"in one of two spellings, the option's name when it is on and that name "
+"prefixed with ``!`` when it is off:"
 msgstr ""
-"Cómo está configurado PartCAD para funcionar -- una etiqueta por cada opción"
-" booleana, presente en una de dos grafías: el nombre de la opción cuando "
-"está activada, y ese mismo nombre con el prefijo ``!`` cuando está "
-"desactivada:"
+"Cómo está configurado PartCAD para funcionar -- una etiqueta por cada "
+"opción booleana, presente en una de dos grafías: el nombre de la opción "
+"cuando está activada, y ese mismo nombre con el prefijo ``!`` cuando está"
+" desactivada:"
 
-#: ../../source/config_objects.rst:87
-msgid ""
-"``useDocker`` / ``!useDocker`` -- whether PartCAD may use Docker at all;"
+#: ../../source/config_objects.rst:237
+msgid "``useDocker`` / ``!useDocker`` -- whether PartCAD may use Docker at all;"
 msgstr ""
-"``useDocker`` / ``!useDocker`` -- si PartCAD puede usar Docker en absoluto;"
+"``useDocker`` / ``!useDocker`` -- si PartCAD puede usar Docker en "
+"absoluto;"
 
-#: ../../source/config_objects.rst:88
+#: ../../source/config_objects.rst:238
 msgid "``useDockerPython`` / ``!useDockerPython``;"
 msgstr "``useDockerPython`` / ``!useDockerPython``;"
 
-#: ../../source/config_objects.rst:89
+#: ../../source/config_objects.rst:239
 msgid "``useDockerKicad`` / ``!useDockerKicad``."
 msgstr "``useDockerKicad`` / ``!useDockerKicad``."
 
-#: ../../source/config_objects.rst:91
+#: ../../source/config_objects.rst:241
 msgid ""
 "These report each option **as configured**, not as it ends up applying: "
-"``useDocker`` is a master switch over the other two, so ``useDockerKicad`` "
-"and ``!useDocker`` can hold at once. Both spellings exist so that either "
-"answer can be named -- a package that cares which way an option is set "
-"should not have to guess what an absent tag meant. Note that ``!`` is part "
-"of a tag's name, not an operator: a tag is matched, never evaluated, and "
-"``!`` means nothing anywhere else."
+"``useDocker`` is a master switch over the other two, so "
+"``useDockerKicad`` and ``!useDocker`` can hold at once. Both spellings "
+"exist so that either answer can be named -- a package that cares which "
+"way an option is set should not have to guess what an absent tag meant. "
+"Note that ``!`` is part of a tag's name, not an operator: a tag is "
+"matched, never evaluated, and ``!`` means nothing anywhere else."
 msgstr ""
 "Estas informan de cada opción **tal como está configurada**, no de cómo "
-"acaba aplicándose: ``useDocker`` es un interruptor maestro sobre las otras "
-"dos, así que ``useDockerKicad`` y ``!useDocker`` pueden cumplirse a la vez. "
-"Existen ambas grafías para que se pueda nombrar cualquiera de las dos "
-"respuestas -- un paquete al que le importa cómo está puesta una opción no "
-"debería tener que adivinar qué significaba una etiqueta ausente. Tenga en "
-"cuenta que ``!`` forma parte del nombre de una etiqueta, no es un operador: "
-"una etiqueta se compara, nunca se evalúa, y ``!`` no significa nada en "
-"ningún otro sitio."
+"acaba aplicándose: ``useDocker`` es un interruptor maestro sobre las "
+"otras dos, así que ``useDockerKicad`` y ``!useDocker`` pueden cumplirse a"
+" la vez. Existen ambas grafías para que se pueda nombrar cualquiera de "
+"las dos respuestas -- un paquete al que le importa cómo está puesta una "
+"opción no debería tener que adivinar qué significaba una etiqueta "
+"ausente. Tenga en cuenta que ``!`` forma parte del nombre de una "
+"etiqueta, no es un operador: una etiqueta se compara, nunca se evalúa, y "
+"``!`` no significa nada en ningún otro sitio."
 
-#: ../../source/config_objects.rst:99
+#: ../../source/config_objects.rst:249
 msgid ""
 "Anything PartCAD cannot work out for itself -- that this is the build "
-"machine, that this host is behind a proxy -- is added by the user, through "
-"the ``tags`` user configuration option (``pc config`` shows it) or the "
-"``PC_TAGS`` environment variable. ``pc system status`` prints the whole "
-"resolved set:"
+"machine, that this host is behind a proxy -- is added by the user, "
+"through the ``tags`` user configuration option (``pc config`` shows it) "
+"or the ``PC_TAGS`` environment variable. ``pc system status`` prints the "
+"whole resolved set:"
 msgstr ""
-"Todo lo que PartCAD no puede deducir por sí mismo -- que esta es la máquina "
-"de compilación, que este host está detrás de un proxy -- lo añade el "
-"usuario, mediante la opción de configuración de usuario ``tags`` (``pc "
-"config`` la muestra) o la variable de entorno ``PC_TAGS``. ``pc system "
-"status`` imprime el conjunto resuelto completo:"
+"Todo lo que PartCAD no puede deducir por sí mismo -- que esta es la "
+"máquina de compilación, que este host está detrás de un proxy -- lo añade"
+" el usuario, mediante la opción de configuración de usuario ``tags`` "
+"(``pc config`` la muestra) o la variable de entorno ``PC_TAGS``. ``pc "
+"system status`` imprime el conjunto resuelto completo:"
 
-#: ../../source/config_objects.rst:109
+#: ../../source/config_objects.rst:259
 msgid ""
-"Tags are matched case-insensitively, and are shown in the spelling PartCAD "
-"names them by -- which is why ``useDocker`` is camelCase (it is an option "
-"name) and ``arm64`` is not."
+"Tags are matched case-insensitively, and are shown in the spelling "
+"PartCAD names them by -- which is why ``useDocker`` is camelCase (it is "
+"an option name) and ``arm64`` is not."
 msgstr ""
 "Las etiquetas se comparan sin distinguir mayúsculas de minúsculas, y se "
-"muestran con la grafía con la que PartCAD las nombra -- que es la razón por "
-"la que ``useDocker`` va en camelCase (es el nombre de una opción) y "
+"muestran con la grafía con la que PartCAD las nombra -- que es la razón "
+"por la que ``useDocker`` va en camelCase (es el nombre de una opción) y "
 "``arm64`` no."
 
-#: ../../source/config_objects.rst:113
+#: ../../source/config_objects.rst:263
 msgid ""
-"A package, or any object of a package, may then declare the conditions it "
-"does **not** work under, using ``unless``:"
+"A package, or any object of a package, may then declare the conditions it"
+" does **not** work under, using ``unless``:"
 msgstr ""
-"Un paquete, o cualquier objeto de un paquete, puede entonces declarar las "
-"condiciones bajo las cuales **no** funciona, usando ``unless``:"
+"Un paquete, o cualquier objeto de un paquete, puede entonces declarar las"
+" condiciones bajo las cuales **no** funciona, usando ``unless``:"
 
-#: ../../source/config_objects.rst:128
+#: ../../source/config_objects.rst:278
 msgid ""
 "``unless`` is a list of **clauses**, and *any one* of them excluding is "
-"enough (OR). A clause is either a single tag, or a list of tags that must "
-"*all* hold together (AND). Either level may be written as a bare tag when "
-"there is only one, so all of these are valid:"
+"enough (OR). A clause is either a single tag, or a list of tags that must"
+" *all* hold together (AND). Either level may be written as a bare tag "
+"when there is only one, so all of these are valid:"
 msgstr ""
 "``unless`` es una lista de **cláusulas**, y basta con que *una sola* de "
-"ellas excluya (OR). Una cláusula es o bien una única etiqueta, o bien una "
-"lista de etiquetas que deben cumplirse *todas* a la vez (AND). Cualquiera de"
-" los dos niveles se puede escribir como una etiqueta a secas cuando solo hay"
-" una, de modo que todas estas formas son válidas:"
+"ellas excluya (OR). Una cláusula es o bien una única etiqueta, o bien una"
+" lista de etiquetas que deben cumplirse *todas* a la vez (AND). "
+"Cualquiera de los dos niveles se puede escribir como una etiqueta a secas"
+" cuando solo hay una, de modo que todas estas formas son válidas:"
 
-#: ../../source/config_objects.rst:139
-msgid ""
-"An empty clause is refused rather than ignored: it would hold everywhere."
+#: ../../source/config_objects.rst:289
+msgid "An empty clause is refused rather than ignored: it would hold everywhere."
 msgstr ""
-"Una cláusula vacía se rechaza en lugar de ignorarse: se cumpliría en todas "
-"partes."
+"Una cláusula vacía se rechaza en lugar de ignorarse: se cumpliría en "
+"todas partes."
 
-#: ../../source/config_objects.rst:141
+#: ../../source/config_objects.rst:291
 msgid ""
-"Wherever a clause holds, the declaration is skipped -- it is not enumerated,"
-" not listed, and not instantiated -- and PartCAD says so once, at ``INFO``, "
-"naming the clause that did it:"
+"Wherever a clause holds, the declaration is skipped -- it is not "
+"enumerated, not listed, and not instantiated -- and PartCAD says so once,"
+" at ``INFO``, naming the clause that did it:"
 msgstr ""
 "Dondequiera que se cumpla una cláusula, la declaración se omite -- no se "
-"enumera, no se lista y no se instancia -- y PartCAD lo indica una vez, en "
-"``INFO``, nombrando la cláusula que lo causó:"
+"enumera, no se lista y no se instancia -- y PartCAD lo indica una vez, en"
+" ``INFO``, nombrando la cláusula que lo causó:"
 
-#: ../../source/config_objects.rst:149
+#: ../../source/config_objects.rst:299
 msgid ""
-"Skipping a package skips what it brings in: its subfolders and its declared "
-"dependencies are not imported either."
+"Skipping a package skips what it brings in: its subfolders and its "
+"declared dependencies are not imported either."
 msgstr ""
 "Omitir un paquete omite lo que ese paquete trae: sus subcarpetas y sus "
 "dependencias declaradas tampoco se importan."
 
-#: ../../source/config_objects.rst:152
+#: ../../source/config_objects.rst:302
 msgid ""
 "Note that there is deliberately no inverse condition (\"only on\"). A "
-"declaration is expected to work everywhere; naming the exceptions keeps the "
-"common case unwritten, and keeps a platform that does not exist yet from "
-"silently excluding everything written before it."
+"declaration is expected to work everywhere; naming the exceptions keeps "
+"the common case unwritten, and keeps a platform that does not exist yet "
+"from silently excluding everything written before it."
 msgstr ""
-"Tenga en cuenta que deliberadamente no existe la condición inversa (\"solo "
-"en\"). Se espera que una declaración funcione en todas partes; nombrar las "
-"excepciones deja sin escribir el caso común, y evita que una plataforma que "
-"todavía no existe excluya en silencio todo lo escrito antes que ella."
+"Tenga en cuenta que deliberadamente no existe la condición inversa "
+"(\"solo en\"). Se espera que una declaración funcione en todas partes; "
+"nombrar las excepciones deja sin escribir el caso común, y evita que una "
+"plataforma que todavía no existe excluya en silencio todo lo escrito "
+"antes que ella."
 
-#: ../../source/config_objects.rst:157
+#: ../../source/config_objects.rst:307
 msgid ""
-"A reference to an object that was skipped does not resolve. An alias or an "
-"``enrich`` built on an object excluded here has to carry the same "
+"A reference to an object that was skipped does not resolve. An alias or "
+"an ``enrich`` built on an object excluded here has to carry the same "
 "``unless``, or it will be left pointing at nothing."
 msgstr ""
 "Una referencia a un objeto que se omitió no se resuelve. Un alias o un "
 "``enrich`` construido sobre un objeto excluido aquí tiene que llevar el "
 "mismo ``unless``, o se quedará apuntando a nada."
 
-#: ../../source/config_objects.rst:164
+#: ../../source/config_objects.rst:314
 msgid "Requirements"
 msgstr "Requisitos"
 
-#: ../../source/config_objects.rst:166
+#: ../../source/config_objects.rst:316
+#, fuzzy
 msgid ""
-"A part, an assembly, a scene or a sketch may say what it is required to be. "
-"Requirements are written before the design is, from the point of view of "
-"whoever asked for it, and they are what the design is judged against: by "
-"``pc test``, by the simulations that name them, and by whoever reads the "
-"evidence -- a person, or an AI agent running ``/pc:validate``. The PartCAD "
-"extension for Visual Studio Code shows them on a tab of their own, in front "
-"of the others, with a mark beside each that ``pc test`` checks."
+"A part, an assembly, a scene or a sketch may say what it is required to "
+"be, and so may a package (see below). Requirements are written before the"
+" design is, from the point of view of whoever asked for it, and they are "
+"what the design is judged against: by ``pc qual test``, by the "
+"simulations that name them, and by whoever reads the evidence -- a "
+"person, or an AI agent running ``/pc:qual-test``. The PartCAD extension "
+"for Visual Studio Code shows them on a tab of their own, in front of the "
+"others, with a mark beside each that ``pc qual test`` checks."
 msgstr ""
-"Una pieza, un ensamblaje, una escena o un boceto puede declarar lo que se le"
-" exige ser. Los requisitos se escriben antes que el diseño, desde el punto "
-"de vista de quien lo pidió, y son aquello contra lo que se juzga el diseño: "
-"por ``pc test``, por las simulaciones que los nombran, y por quien lea la "
-"evidencia -- una persona, o un agente de IA que ejecute ``/pc:validate``. La"
-" extensión de PartCAD para Visual Studio Code los muestra en una pestaña "
-"propia, delante de las demás, con una marca junto a cada uno que ``pc test``"
-" comprueba."
+"Una pieza, un ensamblaje, una escena o un boceto puede declarar lo que se"
+" le exige ser. Los requisitos se escriben antes que el diseño, desde el "
+"punto de vista de quien lo pidió, y son aquello contra lo que se juzga el"
+" diseño: por ``pc test``, por las simulaciones que los nombran, y por "
+"quien lea la evidencia -- una persona, o un agente de IA que ejecute "
+"``/pc:validate``. La extensión de PartCAD para Visual Studio Code los "
+"muestra en una pestaña propia, delante de las demás, con una marca junto "
+"a cada uno que ``pc test`` comprueba."
 
-#: ../../source/config_objects.rst:174
+#: ../../source/config_objects.rst:325
 msgid ""
-"They are from the user's perspective and serve to guide the design. Once the"
-" design is complete it may impose further requirements of its own -- on "
-"manufacturing, say -- but those are not part of this section."
+"They are from the user's perspective and serve to guide the design. Once "
+"the design is complete it may impose further requirements of its own -- "
+"on manufacturing, say -- but those are not part of this section."
 msgstr ""
 "Están escritos desde la perspectiva del usuario y sirven para guiar el "
-"diseño. Una vez terminado el diseño, este puede imponer requisitos propios "
-"adicionales -- sobre la fabricación, por ejemplo -- pero esos no forman "
-"parte de esta sección."
+"diseño. Una vez terminado el diseño, este puede imponer requisitos "
+"propios adicionales -- sobre la fabricación, por ejemplo -- pero esos no "
+"forman parte de esta sección."
 
-#: ../../source/config_objects.rst:194
+#: ../../source/config_objects.rst:354
 msgid "``features``"
 msgstr "``features``"
 
-#: ../../source/config_objects.rst:195
+#: ../../source/config_objects.rst:355
+#, fuzzy
 msgid ""
-"What the object has to have or do: a name for each, and a sentence saying "
-"what. Most of what anybody asks of a product is said this way, and PartCAD "
-"does not judge it. A ``simulate:`` entry may name the feature it "
-"demonstrates (``feature:``, see "
-":doc:`/digital_thread/lifecycle/simulation`); every feature, demonstrated or"
-" not, is for whoever reads the evidence to judge -- the renders, the "
-"simulations, the bill of materials and the assembly instructions. That is "
-"what the ``/pc:validate`` agent skill does."
+"What the object has to have or do: a name for each, and a sentence saying"
+" what. Most of what anybody asks of a product is said this way, and "
+"PartCAD does not judge it. A ``qual: sim:`` entry may name the feature it"
+" demonstrates (``feature:``, see "
+":doc:`/digital_thread/lifecycle/simulation`); every feature, demonstrated"
+" or not, is for whoever reads the evidence to judge -- the renders, the "
+"simulations, the bill of materials and the assembly instructions. That is"
+" what the ``/pc:qual-test`` agent skill does."
 msgstr ""
-"Lo que el objeto tiene que tener o hacer: un nombre para cada cosa, y una "
-"frase que diga qué. Casi todo lo que alguien pide de un producto se expresa "
-"así, y PartCAD no lo juzga. Una entrada ``simulate:`` puede nombrar la "
-"característica que demuestra (``feature:``, véase "
+"Lo que el objeto tiene que tener o hacer: un nombre para cada cosa, y una"
+" frase que diga qué. Casi todo lo que alguien pide de un producto se "
+"expresa así, y PartCAD no lo juzga. Una entrada ``simulate:`` puede "
+"nombrar la característica que demuestra (``feature:``, véase "
 ":doc:`/digital_thread/lifecycle/simulation`); toda característica, "
 "demostrada o no, le corresponde juzgarla a quien lea la evidencia -- los "
-"renderizados, las simulaciones, la lista de materiales y las instrucciones "
-"de montaje. Eso es lo que hace la skill de agente ``/pc:validate``."
+"renderizados, las simulaciones, la lista de materiales y las "
+"instrucciones de montaje. Eso es lo que hace la skill de agente "
+"``/pc:validate``."
 
-#: ../../source/config_objects.rst:203
+#: ../../source/config_objects.rst:363
 msgid "``ports``"
 msgstr "``ports``"
 
-#: ../../source/config_objects.rst:204
+#: ../../source/config_objects.rst:364
 msgid ""
-"The ports the object has to have, by name, and as much of where each one is "
-"as matters. ``null`` only requires that the port is there."
+"The ports the object has to have, by name, and as much of where each one "
+"is as matters. ``null`` only requires that the port is there."
 msgstr ""
-"Los puertos que el objeto tiene que tener, por su nombre, y tanto de dónde "
-"está cada uno como importe. ``null`` solo exige que el puerto esté ahí."
+"Los puertos que el objeto tiene que tener, por su nombre, y tanto de "
+"dónde está cada uno como importe. ``null`` solo exige que el puerto esté "
+"ahí."
 
-#: ../../source/config_objects.rst:207
+#: ../../source/config_objects.rst:367
 msgid "``interfaces``"
 msgstr "``interfaces``"
 
-#: ../../source/config_objects.rst:208
+#: ../../source/config_objects.rst:368
 msgid ""
-"The interfaces the object has to implement, named the way ``implements:`` "
-"names them. Implementing an interface that inherits a required one counts: "
-"something that implements ``m3-thru`` implements ``m3``. ``null`` requires "
-"any instance, anywhere; a location requires that some instance is there; an "
-"instance name, a list of them, or a mapping of instance names to locations "
-"requires those instances (``\"\"`` is the unnamed one)."
+"The interfaces the object has to implement, named the way ``implements:``"
+" names them. Implementing an interface that inherits a required one "
+"counts: something that implements ``m3-thru`` implements ``m3``. ``null``"
+" requires any instance, anywhere; a location requires that some instance "
+"is there; an instance name, a list of them, or a mapping of instance "
+"names to locations requires those instances (``\"\"`` is the unnamed "
+"one)."
 msgstr ""
 "Las interfaces que el objeto tiene que implementar, nombradas como las "
-"nombra ``implements:``. Implementar una interfaz que hereda de una exigida "
-"cuenta: algo que implementa ``m3-thru`` implementa ``m3``. ``null`` exige "
-"cualquier instancia, en cualquier sitio; una ubicación exige que alguna "
-"instancia esté ahí; un nombre de instancia, una lista de ellos, o una "
-"correspondencia de nombres de instancia a ubicaciones exige esas instancias "
-"(``\"\"`` es la que no tiene nombre)."
+"nombra ``implements:``. Implementar una interfaz que hereda de una "
+"exigida cuenta: algo que implementa ``m3-thru`` implementa ``m3``. "
+"``null`` exige cualquier instancia, en cualquier sitio; una ubicación "
+"exige que alguna instancia esté ahí; un nombre de instancia, una lista de"
+" ellos, o una correspondencia de nombres de instancia a ubicaciones exige"
+" esas instancias (``\"\"`` es la que no tiene nombre)."
 
-#: ../../source/config_objects.rst:215
+#: ../../source/config_objects.rst:375
 msgid "``physics``"
 msgstr "``physics``"
 
-#: ../../source/config_objects.rst:216
+#: ../../source/config_objects.rst:376
 msgid ""
-"The physical properties the object has to have: any field of a ``physics`` "
-"section a shape may state (see :doc:`/digital_thread/lifecycle/simulation`) "
-"-- ``mass``, ``centerOfMass``, ``inertia``, ``density``, ``friction`` and "
-"the rest. The value checked is the one ``pc info`` reports: what the object "
-"states in ``properties: physics:``; failing that, what its material lends "
-"(its ``density``, and its ``mu`` as the ``friction``); failing that, what "
-"its solid works out to -- the mass at that density, the centre of mass, the "
-"inertia -- or for an assembly what its parts add up to. A property PartCAD "
-"cannot find out fails the requirement: not known is not met, and that "
-"includes the mass of an assembly one of whose parts weighs nothing PartCAD "
-"knows, since what the others add up to is not what it weighs."
+"The physical properties the object has to have: any field of a "
+"``physics`` section a shape may state (see "
+":doc:`/digital_thread/lifecycle/simulation`) -- ``mass``, "
+"``centerOfMass``, ``inertia``, ``density``, ``friction`` and the rest. "
+"The value checked is the one ``pc info`` reports: what the object states "
+"in ``properties: physics:``; failing that, what its material lends (its "
+"``density``, and its ``mu`` as the ``friction``); failing that, what its "
+"solid works out to -- the mass at that density, the centre of mass, the "
+"inertia -- or for an assembly what its parts add up to. A property "
+"PartCAD cannot find out fails the requirement: not known is not met, and "
+"that includes the mass of an assembly one of whose parts weighs nothing "
+"PartCAD knows, since what the others add up to is not what it weighs."
 msgstr ""
-"Las propiedades físicas que el objeto tiene que tener: cualquier campo de "
-"una sección ``physics`` que una forma pueda declarar (véase "
-":doc:`/digital_thread/lifecycle/simulation`) -- ``mass``, ``centerOfMass``, "
-"``inertia``, ``density``, ``friction`` y el resto. El valor que se comprueba"
-" es el que informa ``pc info``: lo que el objeto declara en ``properties: "
-"physics:``; a falta de eso, lo que le presta su material (su ``density``, y "
-"su ``mu`` como la ``friction``); a falta de eso, lo que resulta de su sólido"
-" -- la masa a esa densidad, el centro de masas, la inercia -- o, para un "
-"ensamblaje, lo que suman sus piezas. Una propiedad que PartCAD no puede "
-"averiguar hace fallar el requisito: lo no conocido no está cumplido, y eso "
-"incluye la masa de un ensamblaje una de cuyas piezas no pesa nada que "
-"PartCAD conozca, ya que lo que suman las demás no es lo que pesa."
+"Las propiedades físicas que el objeto tiene que tener: cualquier campo de"
+" una sección ``physics`` que una forma pueda declarar (véase "
+":doc:`/digital_thread/lifecycle/simulation`) -- ``mass``, "
+"``centerOfMass``, ``inertia``, ``density``, ``friction`` y el resto. El "
+"valor que se comprueba es el que informa ``pc info``: lo que el objeto "
+"declara en ``properties: physics:``; a falta de eso, lo que le presta su "
+"material (su ``density``, y su ``mu`` como la ``friction``); a falta de "
+"eso, lo que resulta de su sólido -- la masa a esa densidad, el centro de "
+"masas, la inercia -- o, para un ensamblaje, lo que suman sus piezas. Una "
+"propiedad que PartCAD no puede averiguar hace fallar el requisito: lo no "
+"conocido no está cumplido, y eso incluye la masa de un ensamblaje una de "
+"cuyas piezas no pesa nada que PartCAD conozca, ya que lo que suman las "
+"demás no es lo que pesa."
 
-#: ../../source/config_objects.rst:228
+#: ../../source/config_objects.rst:388
+msgid "``match``"
+msgstr ""
+
+#: ../../source/config_objects.rst:389
+#, python-format
 msgid ""
-"``pc test`` checks the last three against the model -- its ``requirements`` "
-"check, ``pc test -f requirements`` to run it alone -- and says, for each one"
-" that is not met, what it found instead."
+"How closely the object's volume, displacement and mass have to match "
+"another object's, in percent of that object's, either way: \"no more than"
+" 5% heavier or lighter than the bracket it replaces\". Keyed by the other"
+" object's name, resolved from this object's package the way any reference"
+" is (``:bracket-v1`` is a sibling); each is a mapping of ``volume``, "
+"``displacement`` and ``mass`` -- ``weight`` is accepted for ``mass`` -- "
+"to a percentage, written ``5`` or ``\"5%\"``. The numbers are the ones "
+"``pc compare <that object> <this one>`` reports (see :ref:`compare`): the"
+" volume in mm³, an assembly's its parts' added up; the displacement in "
+"mm³, the volume and every void sealed inside it; and the mass as "
+"``physics`` resolves it. Only a part or an assembly has them, so naming a"
+" sketch fails the requirement, and so does an amount PartCAD cannot find "
+"out -- of either object. The displacement is measured in a sandbox, and "
+"only of the objects a ``displacement`` names."
 msgstr ""
-"``pc test`` comprueba las tres últimas contra el modelo -- su comprobación "
-"``requirements``, ``pc test -f requirements`` para ejecutarla por sí sola --"
-" y dice, para cada una que no se cumple, qué encontró en su lugar."
 
-#: ../../source/config_objects.rst:233
+#: ../../source/config_objects.rst:403
+msgid "``has_color``, ``has_material``, ``has_finish`` and ``has_weight``"
+msgstr ""
+
+#: ../../source/config_objects.rst:404
+msgid ""
+"Yes-or-no requirements on what the object is specified with, each "
+"``true`` (it has to be) or ``false`` (it must not be):"
+msgstr ""
+
+#: ../../source/config_objects.rst:407
+msgid ""
+"``has_color``: every face is in a colour, ``has_material``: every solid "
+"is in a material, ``has_finish``: every face is in a finish -- each one a"
+" CMF declaration that claims it can be had (see :ref:`cmf`). A material's"
+" colour claim counts as the colour of the faces of a part made of it; a "
+"colour that is only a picture does not -- an ``rgba``, or a colour the "
+"part's source file states that no declaration claims -- and neither does "
+"no finish, which is as produced. So a part whose colour is required and "
+"whose file's colours are dropped (``sourceCmf``) declares the colour it "
+"is in."
+msgstr ""
+
+#: ../../source/config_objects.rst:415
+msgid ""
+"``has_weight`` (``has_mass`` is the same): PartCAD knows what the object "
+"weighs -- stated in ``properties: physics:``, or its solid at its "
+"material's density -- as ``physics`` above resolves it."
+msgstr ""
+
+#: ../../source/config_objects.rst:419
+msgid ""
+"Of an assembly, each is required of every part in it, inside the sub-"
+"assemblies it holds too, bought whole or not; ``has_weight`` of what the "
+"whole of it weighs."
+msgstr ""
+
+#: ../../source/config_objects.rst:423
+msgid ""
+"None of them is required unless the object says so: they are for a "
+"package's maintainer to opt into, object by object, and a package that "
+"declares none is tested exactly as it was. What they are for is a package"
+" of parts that are bought: the ``cmf`` check (see :ref:`cmf-check`) "
+"leaves a bought part alone, since its vendor decides what it is in, and a"
+" maintainer who wants each of them to say what that is requires it here."
+msgstr ""
+
+#: ../../source/config_objects.rst:430
+msgid "``has_dependencies`` and ``has_private_dependencies``"
+msgstr ""
+
+#: ../../source/config_objects.rst:431
+msgid ""
+"Yes-or-no requirements on what the object is *built from*, in the same "
+"way:"
+msgstr ""
+
+#: ../../source/config_objects.rst:433
+msgid ""
+"``has_dependencies``: the object draws on a package other than its own --"
+" what an alias or an enrich is of, every part, assembly and scene an "
+"assembly or a scene holds, the colours, materials and finishes a part's "
+"faces and solids are in, the interfaces it implements and every one they "
+"inherit, and a scene's medium -- followed all the way down, so a part of "
+"a sub-assembly from another package counts."
+msgstr ""
+
+#: ../../source/config_objects.rst:439
+msgid ""
+"``has_private_dependencies``: the same, of the packages outside "
+"``//pub``, the public index. ``has_private_dependencies: false`` says "
+"that whoever can get this object can get everything it needs, which is "
+"what a package about to be published wants to be true and cannot see from"
+" its own ``partcad.yaml``."
+msgstr ""
+
+#: ../../source/config_objects.rst:445
+msgid ""
+"PartCAD's own ``//builtin`` packages are part of PartCAD, and are no "
+"dependency. A part is built to be asked, since what it is in is recorded "
+"with its geometry; one that does not build fails either requirement as "
+"\"not known\", as for the ones above."
+msgstr ""
+
+#: ../../source/config_objects.rst:450
+#, fuzzy
+msgid ""
+"``pc qual test`` checks every one of these but ``features`` against the "
+"model -- its ``requirements`` check, ``pc req test`` to run it alone -- "
+"and says, for each one that is not met, what it found instead. ``pc req "
+"add`` and ``pc req remove`` change the section one requirement at a time "
+"(see :ref:`pc-req`)."
+msgstr ""
+"``pc test`` comprueba las tres últimas contra el modelo -- su "
+"comprobación ``requirements``, ``pc test -f requirements`` para "
+"ejecutarla por sí sola -- y dice, para cada una que no se cumple, qué "
+"encontró en su lugar."
+
+#: ../../source/config_objects.rst:456
 msgid "Required values"
 msgstr "Valores exigidos"
 
-#: ../../source/config_objects.rst:235
+#: ../../source/config_objects.rst:458
 msgid ""
 "Almost anything in a port, an interface or a physical property can be "
 "``null``, and most of it should be: ``null`` is no requirement. \"A port "
-"called ``top`` that faces down\" is a requirement; \"a port at these exact "
-"coordinates\" is usually a design decision written down too early."
+"called ``top`` that faces down\" is a requirement; \"a port at these "
+"exact coordinates\" is usually a design decision written down too early."
 msgstr ""
-"Casi cualquier cosa en un puerto, una interfaz o una propiedad física puede "
-"ser ``null``, y la mayor parte debería serlo: ``null`` es ningún requisito. "
-"\"Un puerto llamado ``top`` que mira hacia abajo\" es un requisito; \"un "
-"puerto en estas coordenadas exactas\" suele ser una decisión de diseño "
-"escrita demasiado pronto."
+"Casi cualquier cosa en un puerto, una interfaz o una propiedad física "
+"puede ser ``null``, y la mayor parte debería serlo: ``null`` es ningún "
+"requisito. \"Un puerto llamado ``top`` que mira hacia abajo\" es un "
+"requisito; \"un puerto en estas coordenadas exactas\" suele ser una "
+"decisión de diseño escrita demasiado pronto."
 
-#: ../../source/config_objects.rst:240
+#: ../../source/config_objects.rst:463
 msgid ""
-"What is not ``null`` is a constant -- a number, a string or a boolean -- or "
-"a comparison: ``>0``, ``>=1``, ``<10``, ``<=1``, ``!0`` (not 0, also "
-"``!=0``) or ``=5``. Several are joined with commas, and the two kinds join "
-"differently: constants are alternatives, comparisons all have to hold, and a"
-" value given both has to be one of the constants *and* meet every "
-"comparison."
+"What is not ``null`` is a constant -- a number, a string or a boolean -- "
+"or a comparison: ``>0``, ``>=1``, ``<10``, ``<=1``, ``!0`` (not 0, also "
+"``!=0``) or ``=5``. Several are joined with commas, and the two kinds "
+"join differently: constants are alternatives, comparisons all have to "
+"hold, and a value given both has to be one of the constants *and* meet "
+"every comparison."
 msgstr ""
 "Lo que no es ``null`` es una constante -- un número, una cadena o un "
 "booleano -- o una comparación: ``>0``, ``>=1``, ``<10``, ``<=1``, ``!0`` "
-"(distinto de 0, también ``!=0``) o ``=5``. Varias se unen con comas, y los "
-"dos tipos se unen de forma distinta: las constantes son alternativas, las "
-"comparaciones tienen que cumplirse todas, y un valor al que se le dan ambas "
-"cosas tiene que ser una de las constantes *y* cumplir todas las "
-"comparaciones."
+"(distinto de 0, también ``!=0``) o ``=5``. Varias se unen con comas, y "
+"los dos tipos se unen de forma distinta: las constantes son alternativas,"
+" las comparaciones tienen que cumplirse todas, y un valor al que se le "
+"dan ambas cosas tiene que ser una de las constantes *y* cumplir todas las"
+" comparaciones."
 
-#: ../../source/config_objects.rst:254
+#: ../../source/config_objects.rst:479
+#, fuzzy
 msgid ""
-"Quote a comparison: YAML reads ``>`` and ``!`` at the start of a value as "
-"syntax of its own."
+"**Quote a comparison.** YAML reads a few characters at the start of a "
+"value as syntax of its own, and the comparisons start with two of them:"
 msgstr ""
 "Entrecomille una comparación: YAML lee ``>`` y ``!`` al principio de un "
 "valor como sintaxis propia."
 
-#: ../../source/config_objects.rst:258
+#: ../../source/config_objects.rst:482
+msgid ""
+"``>`` (and ``|``) opens a block of text. ``mass: >0`` and ``mass: >=1`` "
+"are refused -- the file does not load -- and ``mass: >5`` is worse: YAML "
+"reads it as an *empty* block, so the value is the empty string rather "
+"than ``>5``."
+msgstr ""
+
+#: ../../source/config_objects.rst:485
+msgid "``!`` is a tag. ``mass: !0`` is refused: no tag ``!0`` is defined."
+msgstr ""
+
+#: ../../source/config_objects.rst:487
+msgid ""
+"Write each of them in quotes, single or double: ``mass: '>5'``, ``mass: "
+"\"!0\"``. ``<`` and ``=`` mean nothing to YAML at the start of a value, "
+"so ``mass: <0.5`` reads as it is written -- quoting it does no harm, and "
+"is the habit that keeps the rest right. The same holds for the other "
+"characters YAML reserves at the start of a value (``&``, ``*``, ``%``, "
+"``@``, a backtick, ``[`` and ``{``), though no comparison starts with "
+"one. PartCAD names the fix when it meets an unquoted one: loading the "
+"package says to quote it, and ``pc lint`` points at the value, the "
+"misread ``>5`` included."
+msgstr ""
+
+#: ../../source/config_objects.rst:496
+msgid ""
+"On the command line no quoting for YAML is needed (see :ref:`pc-req`): "
+"``pc req add`` reads each word as one value, so ``--value '>5'`` is "
+"quoted only for the shell, which would otherwise read ``>`` as a "
+"redirection (in Windows' ``cmd.exe``, where a single quote quotes "
+"nothing, that is ``--value \">5\"``). What ``pc req add --stdin`` reads "
+"*is* YAML (or JSON with ``--json``), and is quoted as above."
+msgstr ""
+
+#: ../../source/config_objects.rst:503
 msgid "Where a port or an interface instance is"
 msgstr "Dónde está un puerto o una instancia de interfaz"
 
-#: ../../source/config_objects.rst:260
+#: ../../source/config_objects.rst:505
 msgid "A location requirement is three things, each of which may be ``null``:"
 msgstr ""
-"Un requisito de ubicación son tres cosas, cada una de las cuales puede ser "
-"``null``:"
+"Un requisito de ubicación son tres cosas, cada una de las cuales puede "
+"ser ``null``:"
 
-#: ../../source/config_objects.rst:262
+#: ../../source/config_objects.rst:507
 msgid "``position``"
 msgstr "``position``"
 
-#: ../../source/config_objects.rst:263
-msgid ""
-"Where the frame's origin is, in millimetres, in the object's own frame."
+#: ../../source/config_objects.rst:508
+msgid "Where the frame's origin is, in millimetres, in the object's own frame."
 msgstr ""
 "Dónde está el origen del marco, en milímetros, en el marco propio del "
 "objeto."
 
-#: ../../source/config_objects.rst:264
+#: ../../source/config_objects.rst:509
 msgid "``direction``"
 msgstr "``direction``"
 
-#: ../../source/config_objects.rst:265
+#: ../../source/config_objects.rst:510
 msgid ""
 "The way the frame's Z axis points -- the way a port *faces*. Three plain "
 "numbers are compared as the unit vector they point along."
 msgstr ""
-"La dirección en la que apunta el eje Z del marco -- la dirección a la que "
-"*mira* un puerto. Tres números a secas se comparan como el vector unitario a"
-" lo largo del cual apuntan."
+"La dirección en la que apunta el eje Z del marco -- la dirección a la que"
+" *mira* un puerto. Tres números a secas se comparan como el vector "
+"unitario a lo largo del cual apuntan."
 
-#: ../../source/config_objects.rst:267
+#: ../../source/config_objects.rst:512
 msgid "``angle``"
 msgstr "``angle``"
 
-#: ../../source/config_objects.rst:268
+#: ../../source/config_objects.rst:513
 msgid ""
-"How far, in degrees, the frame is turned about that direction: how far its X"
-" axis is from where the shortest turn from +Z to the direction leaves it. "
-"For a port written as a turn about Z, that is the angle it was written with."
+"How far, in degrees, the frame is turned about that direction: how far "
+"its X axis is from where the shortest turn from +Z to the direction "
+"leaves it. For a port written as a turn about Z, that is the angle it was"
+" written with."
 msgstr ""
-"Cuánto, en grados, está girado el marco alrededor de esa dirección: a qué "
-"distancia está su eje X de donde lo deja el giro más corto de +Z a la "
+"Cuánto, en grados, está girado el marco alrededor de esa dirección: a qué"
+" distancia está su eje X de donde lo deja el giro más corto de +Z a la "
 "dirección. Para un puerto escrito como un giro alrededor de Z, ese es el "
 "ángulo con el que se escribió."
 
-#: ../../source/config_objects.rst:272
+#: ../../source/config_objects.rst:517
 msgid ""
-"They are written as a mapping by those names, or as a list of three in that "
-"order -- the order a port's own location is written in:"
+"They are written as a mapping by those names, or as a list of three in "
+"that order -- the order a port's own location is written in:"
 msgstr ""
-"Se escriben como una correspondencia con esos nombres, o como una lista de "
-"tres en ese orden -- el orden en el que se escribe la ubicación propia de un"
-" puerto:"
+"Se escriben como una correspondencia con esos nombres, o como una lista "
+"de tres en ese orden -- el orden en el que se escribe la ubicación propia"
+" de un puerto:"
 
-#: ../../source/config_objects.rst:288
+#: ../../source/config_objects.rst:533
 msgid ""
-"The middle element of a *port's* location is the axis it is rotated about, "
-"and of a requirement it is the direction the port faces. They are not the "
-"same thing, deliberately: a port facing down is written ``[[0, 0, 0], [1, 0,"
-" 0], 180]`` -- half a turn about X -- and it meets the requirement ``[null, "
-"[0, 0, -1], null]``."
+"The middle element of a *port's* location is the axis it is rotated "
+"about, and of a requirement it is the direction the port faces. They are "
+"not the same thing, deliberately: a port facing down is written ``[[0, 0,"
+" 0], [1, 0, 0], 180]`` -- half a turn about X -- and it meets the "
+"requirement ``[null, [0, 0, -1], null]``."
 msgstr ""
-"El elemento del medio de la ubicación de un *puerto* es el eje alrededor del"
-" cual este se gira, y en un requisito es la dirección a la que mira el "
-"puerto. No son lo mismo, deliberadamente: un puerto que mira hacia abajo se "
-"escribe ``[[0, 0, 0], [1, 0, 0], 180]`` -- media vuelta alrededor de X -- y "
-"cumple el requisito ``[null, [0, 0, -1], null]``."
+"El elemento del medio de la ubicación de un *puerto* es el eje alrededor "
+"del cual este se gira, y en un requisito es la dirección a la que mira el"
+" puerto. No son lo mismo, deliberadamente: un puerto que mira hacia abajo"
+" se escribe ``[[0, 0, 0], [1, 0, 0], 180]`` -- media vuelta alrededor de "
+"X -- y cumple el requisito ``[null, [0, 0, -1], null]``."
 
-#: ../../source/config_objects.rst:295
+#: ../../source/config_objects.rst:540
 msgid "Earlier spellings"
 msgstr "Escrituras anteriores"
 
-#: ../../source/config_objects.rst:297
+#: ../../source/config_objects.rst:542
+#, fuzzy
 msgid ""
 "The section used to be free-form text, and that is still read -- as "
-"features: a paragraph is the feature ``general``, a list is one feature per "
-"item, and a key of the mapping that is not one of the four above is a "
-"feature named after it."
+"features: a paragraph is the feature ``general``, a list is one feature "
+"per item, and a key of the mapping that is not one of the five above is a"
+" feature named after it."
 msgstr ""
 "La sección era antes texto libre, y eso se sigue leyendo -- como "
-"características: un párrafo es la característica ``general``, una lista es "
-"una característica por elemento, y una clave de la correspondencia que no "
-"sea una de las cuatro anteriores es una característica con ese nombre."
+"características: un párrafo es la característica ``general``, una lista "
+"es una característica por elemento, y una clave de la correspondencia que"
+" no sea una de las cuatro anteriores es una característica con ese "
+"nombre."
 
-#: ../../source/config_objects.rst:314
+#: ../../source/config_objects.rst:556
+msgid ""
+"**A package may state requirements of its own**, at the top of its "
+"``partcad.yaml``, and they are a subset of an object's: the ``features`` "
+"it has to provide, in words, and the yes-or-no ``has_color``, "
+"``has_material``, ``has_finish`` and ``has_weight`` (``has_mass``), which"
+" of a package are said of **every part it declares** -- as of an assembly"
+" they are said of every part in it. Ports, interfaces, physical "
+"properties and ``match`` are properties of one object's geometry, and are"
+" required of the objects themselves; written on a package, each is "
+"reported as a requirement that cannot be read. The Digital Thread shows a"
+" package's requirements on its Requirements tab when the package is "
+"selected in the Package Explorer, and checks the yes-or-no ones there."
+msgstr ""
+
+#: ../../source/config_objects.rst:580
 msgid "Files"
 msgstr "Archivos"
 
-#: ../../source/config_objects.rst:316
+#: ../../source/config_objects.rst:582
 msgid ""
-"For objects that are defined using a source file, the default file path is "
-"the name of the object plus the extension of that file type."
+"For objects that are defined using a source file, the default file path "
+"is the name of the object plus the extension of that file type."
 msgstr ""
-"Para los objetos que se definen usando un archivo fuente, la ruta de archivo"
-" predeterminada es el nombre del objeto más la extensión de ese tipo de "
-"archivo."
+"Para los objetos que se definen usando un archivo fuente, la ruta de "
+"archivo predeterminada es el nombre del objeto más la extensión de ese "
+"tipo de archivo."
 
-#: ../../source/config_objects.rst:319
+#: ../../source/config_objects.rst:585
 msgid ""
-"An alternative file path (absolute or relative to the package path) can be "
-"defined explicitly using the `path` parameter:"
+"An alternative file path (absolute or relative to the package path) can "
+"be defined explicitly using the `path` parameter:"
 msgstr ""
-"Se puede definir explícitamente una ruta de archivo alternativa (absoluta o "
-"relativa a la ruta del paquete) usando el parámetro `path`:"
+"Se puede definir explícitamente una ruta de archivo alternativa (absoluta"
+" o relativa a la ruta del paquete) usando el parámetro `path`:"
 
-#: ../../source/config_objects.rst:329
+#: ../../source/config_objects.rst:595
 msgid ""
-"When the source file is not kept in the package source repository but has to"
-" be pulled from a remote location (a STEP file published by the part vendor,"
-" for example), declare where to get it from using ``fileFrom`` and "
-"``fileUrl``:"
+"When the source file is not kept in the package source repository but has"
+" to be pulled from a remote location (a STEP file published by the part "
+"vendor, for example), declare where to get it from using ``fileFrom`` and"
+" ``fileUrl``:"
 msgstr ""
-"Cuando el archivo de origen no se guarda en el repositorio de fuentes del "
-"paquete, sino que hay que obtenerlo de una ubicación remota (un archivo STEP"
-" publicado por el fabricante de la pieza, por ejemplo), declare de dónde "
-"obtenerlo usando ``fileFrom`` y ``fileUrl``:"
+"Cuando el archivo de origen no se guarda en el repositorio de fuentes del"
+" paquete, sino que hay que obtenerlo de una ubicación remota (un archivo "
+"STEP publicado por el fabricante de la pieza, por ejemplo), declare de "
+"dónde obtenerlo usando ``fileFrom`` y ``fileUrl``:"
 
-#: ../../source/config_objects.rst:342
+#: ../../source/config_objects.rst:608
 msgid ""
-"The file is fetched lazily: nothing is downloaded until the object is used "
-"for the first time, and the downloaded file is reused afterwards. Since the "
-"file is not expected to be a part of the package, PartCAD does not complain "
-"about it being missing while the package is loaded."
+"The file is fetched lazily: nothing is downloaded until the object is "
+"used for the first time, and the downloaded file is reused afterwards. "
+"Since the file is not expected to be a part of the package, PartCAD does "
+"not complain about it being missing while the package is loaded."
 msgstr ""
-"El archivo se obtiene de forma perezosa: no se descarga nada hasta que el "
-"objeto se usa por primera vez, y el archivo descargado se reutiliza después."
-" Dado que no se espera que el archivo forme parte del paquete, PartCAD no se"
-" queja de que falte mientras se carga el paquete."
+"El archivo se obtiene de forma perezosa: no se descarga nada hasta que el"
+" objeto se usa por primera vez, y el archivo descargado se reutiliza "
+"después. Dado que no se espera que el archivo forme parte del paquete, "
+"PartCAD no se queja de que falte mientras se carga el paquete."
 
-#: ../../source/config_objects.rst:347
+#: ../../source/config_objects.rst:613
 msgid ""
-"``fileFrom`` and ``fileUrl`` must be declared together. They are recognized "
-"in :ref:`parts`, :ref:`sketches`, :ref:`assemblies` (an assembly's source "
-"file is pulled the same way, whether it is an ``.assy`` file or a CAD file),"
-" :ref:`scenes` and :ref:`software`."
+"``fileFrom`` and ``fileUrl`` must be declared together. They are "
+"recognized in :ref:`parts`, :ref:`sketches`, :ref:`assemblies` (an "
+"assembly's source file is pulled the same way, whether it is an ``.assy``"
+" file or a CAD file), :ref:`scenes` and :ref:`software`."
 msgstr ""
 "``fileFrom`` y ``fileUrl`` deben declararse juntos. Se reconocen en "
-":ref:`parts`, :ref:`sketches`, :ref:`assemblies` (el archivo de origen de un"
-" ensamblaje se obtiene de la misma manera, sea un archivo ``.assy`` o un "
-"archivo CAD), :ref:`scenes` y :ref:`software`."
+":ref:`parts`, :ref:`sketches`, :ref:`assemblies` (el archivo de origen de"
+" un ensamblaje se obtiene de la misma manera, sea un archivo ``.assy`` o "
+"un archivo CAD), :ref:`scenes` y :ref:`software`."
 
-#: ../../source/config_objects.rst:355
+#: ../../source/config_objects.rst:621
 msgid "Pinning what is downloaded"
 msgstr "Fijar lo que se descarga"
 
-#: ../../source/config_objects.rst:357
+#: ../../source/config_objects.rst:623
 msgid ""
 "A URL serves whatever it serves at the moment it is fetched. The same "
-"declaration can produce a different file tomorrow -- the vendor revises the "
-"model, the branch moves, the host is not the one you thought. ``fileHash``, "
-"beside ``fileUrl``, pins the bytes:"
+"declaration can produce a different file tomorrow -- the vendor revises "
+"the model, the branch moves, the host is not the one you thought. "
+"``fileHash``, beside ``fileUrl``, pins the bytes:"
 msgstr ""
 "Una URL sirve lo que sirva en el momento en que se descarga. La misma "
 "declaración puede producir mañana un archivo distinto -- el fabricante "
 "revisa el modelo, la rama se mueve, el host no es el que usted creía. "
 "``fileHash``, junto a ``fileUrl``, fija los bytes:"
 
-#: ../../source/config_objects.rst:371
+#: ../../source/config_objects.rst:637
 msgid ""
-"The download is refused unless the file hashes to this, and the bytes that "
-"were refused are deleted rather than left behind -- the next run skips the "
-"download when the file is already there, and would otherwise reuse the file "
-"the hash had just rejected."
+"The download is refused unless the file hashes to this, and the bytes "
+"that were refused are deleted rather than left behind -- the next run "
+"skips the download when the file is already there, and would otherwise "
+"reuse the file the hash had just rejected."
 msgstr ""
-"La descarga se rechaza a menos que el archivo tenga este hash, y los bytes "
-"rechazados se eliminan en lugar de dejarse ahí -- la siguiente ejecución "
-"omite la descarga cuando el archivo ya está presente, y de lo contrario "
-"reutilizaría el archivo que el hash acababa de rechazar."
+"La descarga se rechaza a menos que el archivo tenga este hash, y los "
+"bytes rechazados se eliminan en lugar de dejarse ahí -- la siguiente "
+"ejecución omite la descarga cuando el archivo ya está presente, y de lo "
+"contrario reutilizaría el archivo que el hash acababa de rechazar."
 
-#: ../../source/config_objects.rst:376
+#: ../../source/config_objects.rst:642
 msgid ""
-"Write it as ``<algorithm>:<digest>`` over ``md5``, ``sha1``, ``sha256`` or "
-"``sha512``. A bare digest works too, and the algorithm is read from its "
-"length, which is the form most vendors publish."
+"Write it as ``<algorithm>:<digest>`` over ``md5``, ``sha1``, ``sha256`` "
+"or ``sha512``. A bare digest works too, and the algorithm is read from "
+"its length, which is the form most vendors publish."
 msgstr ""
-"Escríbalo como ``<algorithm>:<digest>`` sobre ``md5``, ``sha1``, ``sha256`` "
-"o ``sha512``. Un digest a secas también funciona, y el algoritmo se deduce "
-"de su longitud, que es la forma en que lo publican la mayoría de los "
-"fabricantes."
+"Escríbalo como ``<algorithm>:<digest>`` sobre ``md5``, ``sha1``, "
+"``sha256`` o ``sha512``. Un digest a secas también funciona, y el "
+"algoritmo se deduce de su longitud, que es la forma en que lo publican la"
+" mayoría de los fabricantes."
 
-#: ../../source/config_objects.rst:380
+#: ../../source/config_objects.rst:646
+#, fuzzy
 msgid ""
-"``fileHash`` is recognized wherever ``fileFrom`` is, and it is **optional "
-"but required for reproducibility**. The schema never demands one, of any "
-"kind of object, and nothing refuses to load, build or lint an object that "
-"omits it. What such an object cannot do is promise that the next run "
-"produces the same thing, and manufacturing is repetition -- so ``pc test`` "
-"refuses to call it manufacturable (see :ref:`reproducibility`). Pull a "
-"vendor's model down and never claim it can be made, and none of this touches"
-" you."
+"``fileHash`` is recognized wherever ``fileFrom`` is, and it is **optional"
+" but required for reproducibility**. The schema never demands one, of any"
+" kind of object, and nothing refuses to load, build or lint an object "
+"that omits it. What such an object cannot do is promise that the next run"
+" produces the same thing, and manufacturing is repetition -- so ``pc qual"
+" test`` refuses to call it manufacturable (see :ref:`reproducibility`). "
+"Pull a vendor's model down and never claim it can be made, and none of "
+"this touches you."
 msgstr ""
 "``fileHash`` se reconoce dondequiera que se reconozca ``fileFrom``, y es "
-"**opcional pero necesario para la reproducibilidad**. El esquema nunca exige"
-" uno, en ningún tipo de objeto, y nada se niega a cargar, construir o "
-"analizar un objeto que lo omita. Lo que un objeto así no puede hacer es "
-"prometer que la siguiente ejecución produzca lo mismo, y fabricar es repetir"
-" -- así que ``pc test`` se niega a considerarlo fabricable (consulte "
-":ref:`reproducibility`). Descargue el modelo de un fabricante y no afirme "
-"nunca que se puede fabricar, y nada de esto le afecta."
+"**opcional pero necesario para la reproducibilidad**. El esquema nunca "
+"exige uno, en ningún tipo de objeto, y nada se niega a cargar, construir "
+"o analizar un objeto que lo omita. Lo que un objeto así no puede hacer es"
+" prometer que la siguiente ejecución produzca lo mismo, y fabricar es "
+"repetir -- así que ``pc test`` se niega a considerarlo fabricable "
+"(consulte :ref:`reproducibility`). Descargue el modelo de un fabricante y"
+" no afirme nunca que se puede fabricar, y nada de esto le afecta."
 
-#: ../../source/config_objects.rst:388
+#: ../../source/config_objects.rst:654
 msgid ""
-"``pc add`` writes one for you. Given a URL instead of a path it fetches the "
-"file once and records the hash of what came back, so an object added that "
-"way is pinned from the moment it exists."
+"``pc add`` writes one for you. Given a URL instead of a path it fetches "
+"the file once and records the hash of what came back, so an object added "
+"that way is pinned from the moment it exists."
 msgstr ""
 "``pc add`` escribe uno por usted. Dada una URL en lugar de una ruta, "
-"descarga el archivo una vez y registra el hash de lo que llegó, de modo que "
-"un objeto añadido así queda fijado desde el momento en que existe."
+"descarga el archivo una vez y registra el hash de lo que llegó, de modo "
+"que un objeto añadido así queda fijado desde el momento en que existe."
 
-#: ../../source/config_objects.rst:392
+#: ../../source/config_objects.rst:658
 msgid ""
-"A file served by a repository plugin -- what PartCAD uses for a package with"
-" no source tree of its own -- may carry a ``fileHash`` too, and it is "
-"verified the same way. It is not yet required, because nothing has been put "
-"in place for such a package to pin what its plugin serves."
+"A file served by a repository plugin -- what PartCAD uses for a package "
+"with no source tree of its own -- may carry a ``fileHash`` too, and it is"
+" verified the same way. It is not yet required, because nothing has been "
+"put in place for such a package to pin what its plugin serves."
 msgstr ""
-"Un archivo servido por un plugin de repositorio -- lo que usa PartCAD para "
-"un paquete sin árbol de fuentes propio -- también puede llevar un "
-"``fileHash``, y se verifica de la misma manera. Todavía no es obligatorio, "
-"porque no se ha dispuesto nada para que un paquete así fije lo que sirve su "
-"plugin."
+"Un archivo servido por un plugin de repositorio -- lo que usa PartCAD "
+"para un paquete sin árbol de fuentes propio -- también puede llevar un "
+"``fileHash``, y se verifica de la misma manera. Todavía no es "
+"obligatorio, porque no se ha dispuesto nada para que un paquete así fije "
+"lo que sirve su plugin."
 
-#: ../../source/config_objects.rst:397
+#: ../../source/config_objects.rst:663
 msgid ""
 "This has nothing to do with the hashes PartCAD computes for itself -- a "
 "shape's cache key, or the commit a package was read at. Those identify "
-"something PartCAD built or fetched; ``fileHash`` states, in advance, which "
-"bytes a package is asking for."
+"something PartCAD built or fetched; ``fileHash`` states, in advance, "
+"which bytes a package is asking for."
 msgstr ""
-"Esto no tiene nada que ver con los hashes que PartCAD calcula por su cuenta "
-"-- la clave de caché de una forma, o el commit en el que se leyó un paquete."
-" Esos identifican algo que PartCAD construyó u obtuvo; ``fileHash`` indica, "
-"por adelantado, qué bytes está pidiendo un paquete."
+"Esto no tiene nada que ver con los hashes que PartCAD calcula por su "
+"cuenta -- la clave de caché de una forma, o el commit en el que se leyó "
+"un paquete. Esos identifican algo que PartCAD construyó u obtuvo; "
+"``fileHash`` indica, por adelantado, qué bytes está pidiendo un paquete."
 
-#: ../../source/config_objects.rst:405
+#: ../../source/config_objects.rst:671
 msgid "Reproducibility and manufacturability"
 msgstr "Reproducibilidad y fabricabilidad"
 
-#: ../../source/config_objects.rst:407
+#: ../../source/config_objects.rst:673
+#, fuzzy
 msgid ""
-"Manufacturing is repetition: the run after this one has to produce the same "
-"thing, so everything that goes into a product has to be gettable a second "
-"time and be the same thing. There are three ways an object can promise that,"
-" and the ``manufacturability`` check of ``pc test`` fails one that offers "
-"none of them:"
+"Manufacturing is repetition: the run after this one has to produce the "
+"same thing, so everything that goes into a product has to be gettable a "
+"second time and be the same thing. There are three ways an object can "
+"promise that, and the ``manufacturability`` check of ``pc qual test`` "
+"fails one that offers none of them:"
 msgstr ""
 "Fabricar es repetir: la ejecución posterior a esta tiene que producir lo "
-"mismo, así que todo lo que entra en un producto tiene que poder obtenerse "
-"una segunda vez y ser lo mismo. Hay tres formas de que un objeto prometa "
-"eso, y la comprobación ``manufacturability`` de ``pc test`` hace fallar al "
-"que no ofrece ninguna de ellas:"
+"mismo, así que todo lo que entra en un producto tiene que poder obtenerse"
+" una segunda vez y ser lo mismo. Hay tres formas de que un objeto prometa"
+" eso, y la comprobación ``manufacturability`` de ``pc test`` hace fallar "
+"al que no ofrece ninguna de ellas:"
 
-#: ../../source/config_objects.rst:412
+#: ../../source/config_objects.rst:678
 msgid ""
 "**It is bought.** A ``vendor`` and an ``sku`` name a thing to order, and "
-"ordering it again is what \"the same again\" means for it -- whatever file "
-"the declaration also carries is a drawing of what arrives rather than the "
-"identity of it. Only :ref:`parts` and :ref:`assemblies` can say this; the "
-"schema gives ``vendor``/``sku`` to those two alone."
+"ordering it again is what \"the same again\" means for it -- whatever "
+"file the declaration also carries is a drawing of what arrives rather "
+"than the identity of it. Only :ref:`parts` and :ref:`assemblies` can say "
+"this; the schema gives ``vendor``/``sku`` to those two alone."
 msgstr ""
-"**Se compra.** Un ``vendor`` y un ``sku`` nombran algo que pedir, y volver a"
-" pedirlo es lo que significa \"lo mismo otra vez\" para él -- el archivo que"
-" la declaración lleve además es un dibujo de lo que llega, no su identidad. "
-"Solo :ref:`parts` y :ref:`assemblies` pueden decir esto; el esquema da "
-"``vendor``/``sku`` únicamente a esos dos."
+"**Se compra.** Un ``vendor`` y un ``sku`` nombran algo que pedir, y "
+"volver a pedirlo es lo que significa \"lo mismo otra vez\" para él -- el "
+"archivo que la declaración lleve además es un dibujo de lo que llega, no "
+"su identidad. Solo :ref:`parts` y :ref:`assemblies` pueden decir esto; el"
+" esquema da ``vendor``/``sku`` únicamente a esos dos."
 
-#: ../../source/config_objects.rst:417
+#: ../../source/config_objects.rst:683
 msgid ""
-"**The package carries the file.** Its revision identifies the file exactly."
+"**The package carries the file.** Its revision identifies the file "
+"exactly."
 msgstr ""
 "**El paquete lleva el archivo.** Su revisión identifica el archivo "
 "exactamente."
 
-#: ../../source/config_objects.rst:418
+#: ../../source/config_objects.rst:684
 msgid "**The file is pinned** with a ``fileHash``."
 msgstr "**El archivo está fijado** con un ``fileHash``."
 
-#: ../../source/config_objects.rst:420
+#: ../../source/config_objects.rst:686
 msgid ""
-"A :ref:`sketch <sketches>` cannot be bought, so for it the second and third "
-"are the whole of it -- nothing manufactures a drawing, but a part extruded "
-"from one is no more repeatable than the drawing was. :ref:`software` is the "
-"same case, and for the same reason: a firmware image nobody can identify "
-"makes the bill of materials that names it worthless."
+"A :ref:`sketch <sketches>` cannot be bought, so for it the second and "
+"third are the whole of it -- nothing manufactures a drawing, but a part "
+"extruded from one is no more repeatable than the drawing was. "
+":ref:`software` is the same case, and for the same reason: a firmware "
+"image nobody can identify makes the bill of materials that names it "
+"worthless."
 msgstr ""
-"Un :ref:`boceto <sketches>` no se puede comprar, así que para él la segunda "
-"y la tercera son todo lo que hay -- nadie fabrica un dibujo, pero una pieza "
-"extruida a partir de uno no es más repetible de lo que lo era el dibujo. El "
-":ref:`software` es el mismo caso, y por la misma razón: una imagen de "
-"firmware que nadie puede identificar hace que la lista de materiales que la "
-"nombra no valga nada."
+"Un :ref:`boceto <sketches>` no se puede comprar, así que para él la "
+"segunda y la tercera son todo lo que hay -- nadie fabrica un dibujo, pero"
+" una pieza extruida a partir de uno no es más repetible de lo que lo era "
+"el dibujo. El :ref:`software` es el mismo caso, y por la misma razón: una"
+" imagen de firmware que nadie puede identificar hace que la lista de "
+"materiales que la nombra no valga nada."
 
-#: ../../source/config_objects.rst:432
+#: ../../source/config_objects.rst:698
 msgid ""
-"The rule is about being *identified*, not about being available -- the file "
-"may download perfectly well and still be a different file than it was last "
-"month."
+"The rule is about being *identified*, not about being available -- the "
+"file may download perfectly well and still be a different file than it "
+"was last month."
 msgstr ""
-"La regla trata de estar *identificado*, no de estar disponible -- el archivo"
-" puede descargarse perfectamente y aun así ser un archivo distinto del que "
-"era el mes pasado."
+"La regla trata de estar *identificado*, no de estar disponible -- el "
+"archivo puede descargarse perfectamente y aun así ser un archivo distinto"
+" del que era el mes pasado."
 
-#: ../../source/config_objects.rst:435
+#: ../../source/config_objects.rst:701
 msgid ""
-"Software is the one kind of object where a missing ``fileHash`` is reported "
-"by ``pc lint`` as well, before anything is built or fetched at all."
+"Software is the one kind of object where a missing ``fileHash`` is "
+"reported by ``pc lint`` as well, before anything is built or fetched at "
+"all."
 msgstr ""
-"El software es el único tipo de objeto en el que un ``fileHash`` ausente lo "
-"informa también ``pc lint``, antes de que se construya u obtenga nada."
+"El software es el único tipo de objeto en el que un ``fileHash`` ausente "
+"lo informa también ``pc lint``, antes de que se construya u obtenga nada."
 
-#: ../../source/config_objects.rst:438
+#: ../../source/config_objects.rst:704
 msgid ""
-"A file served by a repository plugin is exempt from all of this for now. A "
-"``fileHash`` given for one is verified like any other; it is simply not "
-"required yet, because nothing has been put in place for a plugin-backed "
+"A file served by a repository plugin is exempt from all of this for now. "
+"A ``fileHash`` given for one is verified like any other; it is simply not"
+" required yet, because nothing has been put in place for a plugin-backed "
 "package to pin what its plugin serves."
 msgstr ""
-"Un archivo servido por un plugin de repositorio está exento de todo esto por"
-" ahora. Un ``fileHash`` dado para uno de ellos se verifica como cualquier "
-"otro; simplemente todavía no es obligatorio, porque no se ha dispuesto nada "
-"para que un paquete respaldado por un plugin fije lo que sirve su plugin."
+"Un archivo servido por un plugin de repositorio está exento de todo esto "
+"por ahora. Un ``fileHash`` dado para uno de ellos se verifica como "
+"cualquier otro; simplemente todavía no es obligatorio, porque no se ha "
+"dispuesto nada para que un paquete respaldado por un plugin fije lo que "
+"sirve su plugin."
 
-#: ../../source/config_objects.rst:444
+#: ../../source/config_objects.rst:710
 msgid "Parameters"
 msgstr "Parámetros"
 
-#: ../../source/config_objects.rst:446
+#: ../../source/config_objects.rst:712
 msgid ""
-"Objects may declare parameters. Once parameters are declared, each use of "
-"such objects may be accompanied by a set of parameter values. The parameter "
-"values are resolved and applied to the object to create a parametrized "
-"variant of the object. The parametrized variant remains stored (e.g. at "
-"runtime) as a separate object in the same package where the original object "
-"is declared. This allows for the same parametrized object to be used "
-"multiple times."
+"Objects may declare parameters. Once parameters are declared, each use of"
+" such objects may be accompanied by a set of parameter values. The "
+"parameter values are resolved and applied to the object to create a "
+"parametrized variant of the object. The parametrized variant remains "
+"stored (e.g. at runtime) as a separate object in the same package where "
+"the original object is declared. This allows for the same parametrized "
+"object to be used multiple times."
 msgstr ""
-"Los objetos pueden declarar parámetros. Una vez declarados los parámetros, "
-"cada uso de dichos objetos puede acompañarse de un conjunto de valores de "
-"parámetro. Los valores de los parámetros se resuelven y aplican al objeto "
-"para crear una variante parametrizada del objeto. La variante parametrizada "
-"permanece almacenada (por ejemplo, en tiempo de ejecución) como un objeto "
-"separado en el mismo paquete donde se declara el objeto original. Esto "
-"permite que el mismo objeto parametrizado se use varias veces."
+"Los objetos pueden declarar parámetros. Una vez declarados los "
+"parámetros, cada uso de dichos objetos puede acompañarse de un conjunto "
+"de valores de parámetro. Los valores de los parámetros se resuelven y "
+"aplican al objeto para crear una variante parametrizada del objeto. La "
+"variante parametrizada permanece almacenada (por ejemplo, en tiempo de "
+"ejecución) como un objeto separado en el mismo paquete donde se declara "
+"el objeto original. Esto permite que el mismo objeto parametrizado se use"
+" varias veces."
 
-#: ../../source/config_objects.rst:461
+#: ../../source/config_objects.rst:729
 msgid ""
-"The short form ``<param name>: <default value>`` may be used whenever the "
-"type can be inferred from the value."
+"The short form ``<param name>: <default value>`` may be used whenever the"
+" type can be inferred from the value."
 msgstr ""
-"La forma corta ``<param name>: <default value>`` se puede usar siempre que "
-"el tipo se pueda inferir del valor."
+"La forma corta ``<param name>: <default value>`` se puede usar siempre "
+"que el tipo se pueda inferir del valor."
 
-#: ../../source/config_objects.rst:464
+#: ../../source/config_objects.rst:732
 msgid ""
-"Assemblies declare parameters the same way. Their values are passed to the "
-"``.assy`` file as ``param_<param name>`` when its Jinja templates are "
-"resolved:"
+"An ``int`` or a ``float`` parameter may state the range it may take, both"
+" ends included, in ``min`` and ``max``, and any parameter the values it "
+"may take, in ``enum``. A value outside them -- given by a reference, by "
+"an override, or as the default -- is refused with the parameter, the "
+"value, the bound or the allowed values, and the object named; see "
+":ref:`parameters`."
 msgstr ""
-"Los ensamblajes declaran parámetros de la misma manera. Sus valores se pasan"
-" al archivo ``.assy`` como ``param_<param name>`` cuando se resuelven sus "
-"plantillas Jinja:"
 
-#: ../../source/config_objects.rst:481
+#: ../../source/config_objects.rst:738
+msgid ""
+"Assemblies declare parameters the same way. Their values are passed to "
+"the ``.assy`` file as ``param_<param name>`` when its Jinja templates are"
+" resolved:"
+msgstr ""
+"Los ensamblajes declaran parámetros de la misma manera. Sus valores se "
+"pasan al archivo ``.assy`` como ``param_<param name>`` cuando se "
+"resuelven sus plantillas Jinja:"
+
+#: ../../source/config_objects.rst:755
 msgid ""
 "One parameter of an ``assy`` assembly is PartCAD's own rather than the "
-"file's: ``exploded``, ``false`` unless something sets it. Set, the assembly "
-"is drawn with its items pulled apart -- each one backed out of what it is "
-"connected to, along the connection, by the ``exploded:`` of its ``connect:``"
-" or ``connectPorts:`` section (see :doc:`assy`) or by half of the larger of "
-"the two, and carried along with whatever it is connected to that has moved "
-"itself. It is the same gap an assembly instruction book shows each step "
-"with."
+"file's: ``exploded``, ``false`` unless something sets it. Set, the "
+"assembly is drawn with its items pulled apart -- each one backed out of "
+"what it is connected to, along the connection, by the ``exploded:`` of "
+"its ``connect:`` or ``connectPorts:`` section (see :doc:`assy`) or by "
+"half of the larger of the two, and carried along with whatever it is "
+"connected to that has moved itself. It is the same gap an assembly "
+"instruction book shows each step with."
 msgstr ""
 "Un parámetro de un ensamblaje ``assy`` es de PartCAD y no del archivo: "
 "``exploded``, ``false`` mientras nada lo establezca. Establecido, el "
 "ensamblaje se dibuja con sus elementos separados -- cada uno retirado de "
 "aquello a lo que está conectado, a lo largo de la conexión, según el "
 "``exploded:`` de su sección ``connect:`` o ``connectPorts:`` (véase "
-":doc:`assy`) o la mitad del mayor de los dos, y arrastrado junto con aquello"
-" a lo que está conectado que se haya movido a su vez. Es la misma separación"
-" con la que un libro de instrucciones de montaje muestra cada paso."
+":doc:`assy`) o la mitad del mayor de los dos, y arrastrado junto con "
+"aquello a lo que está conectado que se haya movido a su vez. Es la misma "
+"separación con la que un libro de instrucciones de montaje muestra cada "
+"paso."
 
-#: ../../source/config_objects.rst:489
+#: ../../source/config_objects.rst:763
 msgid ""
-"Only the assembly's own items move. An item that is an assembly itself -- a "
-"sub-assembly, or a nested ``links:`` list -- moves as one piece, with "
-"everything in it where it was. Whatever belongs to an item moves with it: "
-"its ports are drawn on it where it is drawn (``--with-ports``, ``--with-"
+"Only the assembly's own items move. An item that is an assembly itself --"
+" a sub-assembly, or a nested ``links:`` list -- moves as one piece, with "
+"everything in it where it was. Whatever belongs to an item moves with it:"
+" its ports are drawn on it where it is drawn (``--with-ports``, ``--with-"
 "internals``), and so is a port the assembly's ``map:`` takes from it."
 msgstr ""
-"Solo se mueven los elementos propios del ensamblaje. Un elemento que es a su"
-" vez un ensamblaje -- un subensamblaje o una lista ``links:`` anidada -- se "
-"mueve como una sola pieza, con todo lo que contiene donde estaba. Lo que "
-"pertenece a un elemento se mueve con él: sus puertos se dibujan sobre él "
-"donde se dibuja (``--with-ports``, ``--with-internals``), y también un "
-"puerto que el ``map:`` del ensamblaje toma de él."
+"Solo se mueven los elementos propios del ensamblaje. Un elemento que es a"
+" su vez un ensamblaje -- un subensamblaje o una lista ``links:`` anidada "
+"-- se mueve como una sola pieza, con todo lo que contiene donde estaba. "
+"Lo que pertenece a un elemento se mueve con él: sus puertos se dibujan "
+"sobre él donde se dibuja (``--with-ports``, ``--with-internals``), y "
+"también un puerto que el ``map:`` del ensamblaje toma de él."
 
-#: ../../source/config_objects.rst:495
+#: ../../source/config_objects.rst:769
 msgid ""
-"``logo;exploded=true`` is a parametrized variant like any other: an object "
-"of its own, with a cache key of its own, so it is built, rendered and "
-"exported once and read back from the cache afterwards. ``pc render logo -p "
-"exploded=true`` asks for it from the command line (see :ref:`parameter-"
-"values`), and an alias gives it a name of its own:"
+"``logo;exploded=true`` is a parametrized variant like any other: an "
+"object of its own, with a cache key of its own, so it is built, rendered "
+"and exported once and read back from the cache afterwards. ``pc render "
+"logo -p exploded=true`` asks for it from the command line (see :ref"
+":`parameter-values`), and an alias gives it a name of its own:"
 msgstr ""
-"``logo;exploded=true`` es una variante parametrizada como cualquier otra: un"
-" objeto propio, con su propia clave de caché, de modo que se construye, se "
-"renderiza y se exporta una vez y después se lee de la caché. ``pc render "
-"logo -p exploded=true`` la pide desde la línea de comandos (véase "
-":ref:`parameter-values`), y un alias le da un nombre propio:"
+"``logo;exploded=true`` es una variante parametrizada como cualquier otra:"
+" un objeto propio, con su propia clave de caché, de modo que se "
+"construye, se renderiza y se exporta una vez y después se lee de la "
+"caché. ``pc render logo -p exploded=true`` la pide desde la línea de "
+"comandos (véase :ref:`parameter-values`), y un alias le da un nombre "
+"propio:"
 
-#: ../../source/config_objects.rst:512
+#: ../../source/config_objects.rst:786
 msgid ""
-"Only the ``assy`` type accepts it, because only an ASSY file says what each "
-"item is connected to; declaring ``exploded`` on an assembly read from a STEP"
-" file is an error."
+"An exploded assembly is never manufacturable, whatever it or its package "
+"says: it is a picture of the assembly, with every item where nothing "
+"holds it, not one more thing to make. So ``logo;exploded=true`` and "
+"``logo_exploded`` above drop ``manufacturable``, and ``pc qual test`` "
+"treats them as it treats anything marked ``manufacturable: false``. "
+"``logo`` itself keeps its own."
 msgstr ""
-"Solo el tipo ``assy`` lo acepta, porque solo un archivo ASSY dice a qué está"
-" conectado cada elemento; declarar ``exploded`` en un ensamblaje leído de un"
-" archivo STEP es un error."
 
-#: ../../source/config_objects.rst:517
+#: ../../source/config_objects.rst:792
+msgid ""
+"Only the ``assy`` type accepts it, because only an ASSY file says what "
+"each item is connected to; declaring ``exploded`` on an assembly read "
+"from a STEP file is an error."
+msgstr ""
+"Solo el tipo ``assy`` lo acepta, porque solo un archivo ASSY dice a qué "
+"está conectado cada elemento; declarar ``exploded`` en un ensamblaje "
+"leído de un archivo STEP es un error."
+
+#: ../../source/config_objects.rst:799
+msgid "Package-level parameters"
+msgstr ""
+
+#: ../../source/config_objects.rst:801
+msgid ""
+"A parameter is its object's own: two objects declaring ``size`` have a "
+"``size`` each. A declaration that says ``shared: true`` is the package's "
+"instead. Every object of the package that declares a parameter of that "
+"name with ``shared: true`` has the one value, and setting it through any "
+"of them sets it for all of them."
+msgstr ""
+
+#: ../../source/config_objects.rst:806
+msgid ""
+"The case it is made for is plugins. A package of plugins for one website "
+"-- a repository serving its models and a provider ordering from it -- "
+"needs one API token for both, and logging in once has to serve both:"
+msgstr ""
+
+#: ../../source/config_objects.rst:829
+msgid ""
+"Any kind of object may share a parameter -- a part, an assembly, a "
+"sketch, an interface (a construction parameter, never its freedom of "
+"movement), a scene, software, a provider or a repository -- and a name "
+"may be shared across kinds."
+msgstr ""
+
+#: ../../source/config_objects.rst:833
+msgid ""
+"**Every declaration of a name agrees.** Within one package, every "
+"declaration of a parameter name says ``shared: true``, or none of them "
+"does (absent is ``false``): a name that is one value for some objects and"
+" a value of its own for others would mean two things depending on which "
+"object it was set through. The shared declarations of a name are one "
+"parameter, so they also agree on everything else -- ``type``, "
+"``default``, ``enum`` and the rest -- and may differ only in ``desc``. "
+"PartCAD refuses every object declaring a name the package breaks this "
+"for, as it loads the package, and says why; ``pc lint`` and the editor "
+"report each of those declarations where it is written."
+msgstr ""
+
+#: ../../source/config_objects.rst:843
+msgid ""
+"**Where the value comes from.** The declared default, unless the user's "
+"configuration sets it. It does so in ``~/.partcad/config.yaml``, with "
+"``--extra-param`` on top, in either of two ways:"
+msgstr ""
+
+#: ../../source/config_objects.rst:858
+msgid ""
+"An object's entry is the more specific and wins over the package's, so "
+"``--extra-param //pub/sites/example:site_repo.token=...`` overrides what "
+"the file says for the package (``--extra-param "
+"//pub/sites/example.token=...`` sets the package's own). Two object "
+"entries that set the parameter to different values cannot both be the "
+"package's value: neither is used, PartCAD says so, and the package's "
+"entry or the declared default stands. Entries written before a parameter "
+"was shared keep working: an object's entry sets it for every object "
+"sharing it."
+msgstr ""
+
+#: ../../source/config_objects.rst:867
+msgid ""
+"``pc login`` saves a value the plugin shares under the package, and "
+"removes the parameter from the entries of the package's objects -- an "
+"older login through another plugin of the package would otherwise go on "
+"winning over it. Values the plugin does not share are saved under the "
+"plugin, as they always were."
+msgstr ""
+
+#: ../../source/config_objects.rst:872
+msgid ""
+"**A value for one instance is refused.** A shared parameter is package "
+"state, not a property of one instance. ``site_repo;token=...`` in a name,"
+" or a ``with:`` of an alias or an enrich, describes one object: letting "
+"it set the package's value would make every other object's value depend "
+"on which object was asked for first, and letting it apply to that one "
+"instance would be exactly what ``shared`` says cannot happen. So it is an"
+" error -- unless the value is the one the package already has, which "
+"changes nothing and is accepted, so that a client sending every parameter"
+" of an object back is not refused for it. Set the package's value in the "
+"configuration instead."
+msgstr ""
+
+#: ../../source/config_objects.rst:882
+msgid ""
+"An object an ``enrich`` makes belongs to the package the enrich is "
+"declared in, and shares with that package's objects."
+msgstr ""
+
+#: ../../source/config_objects.rst:885
+msgid ""
+"Every cache keyed on an object's parameters keys on the package's value: "
+"a changed shared value is a new key for every object sharing it, "
+"including the answers a plugin-backed package keeps of what its "
+"repository plugin served."
+msgstr ""
+
+#: ../../source/config_objects.rst:890
 msgid "Other"
 msgstr "Otros"
 
-#: ../../source/config_objects.rst:519
+#: ../../source/config_objects.rst:892
 msgid "There are other optional fields that are common to all objects:"
 msgstr "Hay otros campos opcionales que son comunes a todos los objetos:"
 
-#: ../../source/config_objects.rst:521
+#: ../../source/config_objects.rst:894
 msgid "``desc``: <text>"
 msgstr "``desc``: <text>"
 
-#: ../../source/config_objects.rst:523
+#: ../../source/config_objects.rst:896
 msgid "Description of the object."
 msgstr "Descripción del objeto."
 
-#: ../../source/config_objects.rst:525
+#: ../../source/config_objects.rst:898
 msgid "``offset``: <OCCT Location object>"
 msgstr "``offset``: <OCCT Location object>"
 
-#: ../../source/config_objects.rst:527
+#: ../../source/config_objects.rst:900
 msgid "Defines the offset to apply to the CAD model when this object is used."
 msgstr ""
-"Define el desplazamiento a aplicar al modelo CAD cuando se usa este objeto."
+"Define el desplazamiento a aplicar al modelo CAD cuando se usa este "
+"objeto."
 
-#: ../../source/config_objects.rst:529
+#: ../../source/config_objects.rst:902
 msgid "``cache``: <bool> (default: `True`)"
 msgstr "``cache``: <bool> (predeterminado: `True`)"
 
-#: ../../source/config_objects.rst:531
+#: ../../source/config_objects.rst:904
 msgid ""
 "The value `false` indicates the intent to exclude this object from any "
-"caching behavior. It may be due to storage size or time considerations, or "
-"due to known issues with dependency tracking. It does not override any "
-"global caching settings."
+"caching behavior. It may be due to storage size or time considerations, "
+"or due to known issues with dependency tracking. It does not override any"
+" global caching settings."
 msgstr ""
 "El valor `false` indica la intención de excluir este objeto de cualquier "
 "comportamiento de caché. Puede deberse a consideraciones de tamaño de "
@@ -992,12 +1504,22 @@ msgstr ""
 "dependencias. No anula ninguna configuración de caché global."
 
 #~ msgid ""
-#~ "Objects may contain a list of requirements in free form (any YAML syntax "
-#~ "works). These requirements help describe the object in more detail. They are"
-#~ " not used by PartCAD itself, but by AI or human actors to create, improve, "
-#~ "or better understand the object."
+#~ "Objects may contain a list of "
+#~ "requirements in free form (any YAML "
+#~ "syntax works). These requirements help "
+#~ "describe the object in more detail. "
+#~ "They are not used by PartCAD "
+#~ "itself, but by AI or human actors"
+#~ " to create, improve, or better "
+#~ "understand the object."
 #~ msgstr ""
-#~ "Los objetos pueden contener una lista de requisitos en formato libre "
-#~ "(cualquier sintaxis YAML funciona). Estos requisitos ayudan a describir el "
-#~ "objeto con más detalle. No son usados por PartCAD en sí, sino por agentes de"
-#~ " IA o humanos para crear, mejorar o comprender mejor el objeto."
+#~ "Los objetos pueden contener una lista"
+#~ " de requisitos en formato libre "
+#~ "(cualquier sintaxis YAML funciona). Estos "
+#~ "requisitos ayudan a describir el objeto"
+#~ " con más detalle. No son usados "
+#~ "por PartCAD en sí, sino por "
+#~ "agentes de IA o humanos para "
+#~ "crear, mejorar o comprender mejor el "
+#~ "objeto."
+

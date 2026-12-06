@@ -1,0 +1,116 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: de\n"
+"Language-Team: de <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/qualification.rst:3
+msgid "Qualification"
+msgstr ""
+
+#: ../../source/howto/qualification.rst:5
+msgid ""
+"Whether an object is what it claims to be and does what it is supposed "
+"to. These are the **Qualification** tabs of the Digital Thread, and the "
+"skills are ``qual-``. See :doc:`/digital_thread/lifecycle/qualification`."
+msgstr ""
+
+#: ../../source/howto/qualification.rst:12
+msgid "Test it"
+msgstr ""
+
+#: ../../source/howto/qualification.rst:14
+msgid ""
+"Every object is checked by the basic tests (does it build, is it closed, "
+"does it say what it is made of, does it meet its requirements), by "
+"topology tests (do the parts of an assembly overlap, is everything that "
+"is made toleranced), by the simulations and analysis scenarios it "
+"declares, and by tests that plugins supply."
+msgstr ""
+
+#: ../../source/howto/qualification.rst:18
+#: ../../source/howto/qualification.rst:63
+msgid "In the IDE"
+msgstr ""
+
+#: ../../source/howto/qualification.rst:19
+msgid ""
+"**Test** on an object in the Explorer runs them all. **Qualification** "
+"shows them a tab per subtype: **Basic**, **Topology**, **Simulation** and"
+" **Other**, each test with how it came out and why. A topology finding's "
+"**Show** draws it on the model."
+msgstr ""
+
+#: ../../source/howto/qualification.rst:23
+#: ../../source/howto/qualification.rst:69
+msgid "On the command line"
+msgstr ""
+
+#: ../../source/howto/qualification.rst:32
+msgid ""
+"See :doc:`/digital_thread/lifecycle/qualification_tests` for what each "
+"test checks and what to do when it fails."
+msgstr ""
+
+#: ../../source/howto/qualification.rst:35
+#: ../../source/howto/qualification.rst:79
+msgid "With an agent"
+msgstr ""
+
+#: ../../source/howto/qualification.rst:36
+msgid ""
+"``/pc:qual-test`` runs every check, and then judges what no check can -- "
+"whether each feature in the requirements is really there -- by looking at"
+" the object from every side, in section, and in its assembly "
+"instructions."
+msgstr ""
+
+#: ../../source/howto/qualification.rst:44
+msgid "Check a behaviour in simulation"
+msgstr ""
+
+#: ../../source/howto/qualification.rst:46
+msgid ""
+"\"It does not tip over\", \"the arm reaches the shelf\", \"the float "
+"rights itself\": a behaviour is checked by simulating it and saying, as "
+"an expression over what the simulation reported, what has to be true at "
+"the end (see :doc:`/digital_thread/lifecycle/simulation`)."
+msgstr ""
+
+#: ../../source/howto/qualification.rst:64
+msgid ""
+"**Qualification** > **Simulation** lists the simulations the object "
+"declares; selecting one runs it and shows whether its ``validation:`` "
+"held, with the video of the run, the pictures before and after, and under"
+" **Criteria**, **Before** and **After** what the validation was evaluated"
+" over. **Simulated by** runs it with another engine."
+msgstr ""
+
+#: ../../source/howto/qualification.rst:77
+msgid ""
+"Read ``--json`` before writing a validation: it is what ``before`` and "
+"``after`` hold."
+msgstr ""
+
+#: ../../source/howto/qualification.rst:80
+msgid ""
+"``/pc:qual-sim-add`` writes the simulation for a behaviour described in "
+"words, looks at what the engine reports to write the validation against "
+"it, and runs it until it says what the behaviour means."
+msgstr ""
+

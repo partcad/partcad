@@ -6,17 +6,17 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PartCAD\n"
+"Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 03:22+0000\n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: es <LL@li.org>\n"
 "Language: es\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
+"Language-Team: es <LL@li.org>\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
 #: ../../source/ai_agents/skills.rst:3
@@ -26,27 +26,27 @@ msgstr "Skills"
 #: ../../source/ai_agents/skills.rst:5
 msgid ""
 "PartCAD ships a library of `Agent Skills "
-"<https://code.claude.com/docs/en/skills>`_ -- a directory of ``SKILL.md`` "
-"files, each one a procedure an AI coding agent follows to do a job with "
-"PartCAD. They are vendor-neutral: anything that reads ``SKILL.md`` can use "
-"them."
+"<https://code.claude.com/docs/en/skills>`_ -- a directory of ``SKILL.md``"
+" files, each one a procedure an AI coding agent follows to do a job with "
+"PartCAD. They are vendor-neutral: anything that reads ``SKILL.md`` can "
+"use them."
 msgstr ""
 "PartCAD incluye una biblioteca de `Agent Skills "
 "<https://code.claude.com/docs/en/skills>`_ -- un directorio de archivos "
-"``SKILL.md``, cada uno un procedimiento que un agente de IA de programación "
-"sigue para hacer un trabajo con PartCAD. Son neutrales respecto al "
-"proveedor: cualquier cosa que lea ``SKILL.md`` puede usarlos."
+"``SKILL.md``, cada uno un procedimiento que un agente de IA de "
+"programación sigue para hacer un trabajo con PartCAD. Son neutrales "
+"respecto al proveedor: cualquier cosa que lea ``SKILL.md`` puede usarlos."
 
 #: ../../source/ai_agents/skills.rst:9
 msgid ""
 "They are not a different PartCAD. Each skill runs the same commands "
-"documented in :doc:`/cli`, so nothing a skill produces depends on the agent "
-"that produced it, and anything a skill does you can do by hand."
+"documented in :doc:`/cli`, so nothing a skill produces depends on the "
+"agent that produced it, and anything a skill does you can do by hand."
 msgstr ""
 "No son un PartCAD distinto. Cada skill ejecuta los mismos comandos "
 "documentados en :doc:`/cli`, así que nada de lo que produce una skill "
-"depende del agente que lo produjo, y cualquier cosa que haga una skill se "
-"puede hacer a mano."
+"depende del agente que lo produjo, y cualquier cosa que haga una skill se"
+" puede hacer a mano."
 
 #: ../../source/ai_agents/skills.rst:14
 msgid "Getting them"
@@ -62,452 +62,1080 @@ msgstr ""
 
 #: ../../source/ai_agents/skills.rst:24
 msgid ""
-"``pc init`` writes the Claude Code plugin into the repository and "
-"``pc-``-prefixed copies into ``.cursor/skills``, so an agent opening that "
-"repository finds them with nothing to install. :doc:`/ai_agents/plugins` "
-"covers the other way in -- installing the published plugin into the agent "
-"instead of into the repository."
+"``pc init`` installs them into the repository, where each agent looks for"
+" a project's skills, so an agent opening that repository finds them with "
+"nothing to install:"
 msgstr ""
-"``pc init`` escribe el plugin de Claude Code en el repositorio y copias con "
-"el prefijo ``pc-`` en ``.cursor/skills``, así que un agente que abra ese "
-"repositorio los encuentra sin tener que instalar nada. "
-":doc:`/ai_agents/plugins` cubre la otra vía de entrada -- instalar el plugin"
-" publicado en el agente en lugar de en el repositorio."
 
-#: ../../source/ai_agents/skills.rst:28
-msgid ""
-"Re-running ``pc init`` updates the installed copies and **removes the skills"
-" PartCAD has stopped shipping**. A retired skill left behind goes on "
-"describing a command line that has moved, and an agent follows it anyway. "
-"Under ``.cursor/skills`` only copies PartCAD stamped are removed, since the "
-"``pc-`` prefix is not proof of authorship."
+#: ../../source/ai_agents/skills.rst:31
+msgid "Directory"
 msgstr ""
-"Volver a ejecutar ``pc init`` actualiza las copias instaladas y **elimina "
-"las skills que PartCAD ha dejado de incluir**. Una skill retirada que se "
-"queda ahí sigue describiendo una línea de comandos que ha cambiado, y un "
-"agente la sigue de todos modos. Bajo ``.cursor/skills`` solo se eliminan las"
-" copias que PartCAD marcó, ya que el prefijo ``pc-`` no es prueba de "
-"autoría."
+
+#: ../../source/ai_agents/skills.rst:32
+msgid "Read by"
+msgstr ""
 
 #: ../../source/ai_agents/skills.rst:33
-msgid ""
-"``pc healthcheck`` reports installed skills that came from an older PartCAD "
-"than the one now installed: ``pc upgrade`` replaces PartCAD and leaves the "
-"skills where they are, so something has to notice."
+msgid "``.claude/skills/pc/``"
 msgstr ""
-"``pc healthcheck`` informa de las skills instaladas que provienen de un "
-"PartCAD más antiguo que el ahora instalado: ``pc upgrade`` sustituye PartCAD"
-" y deja las skills donde están, así que algo tiene que darse cuenta."
+
+#: ../../source/ai_agents/skills.rst:34
+msgid "Claude Code, as the ``pc`` plugin: ``/pc:<name>``"
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:35
+msgid "``.cursor/skills/pc-<name>/``"
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:36
+msgid "Cursor"
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:37
+msgid "``.agents/skills/pc-<name>/``"
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:38
+msgid ""
+"GitHub Copilot, Codex, Gemini CLI, Zed, OpenCode and Devin Desktop "
+"(Windsurf) -- one copy for all six"
+msgstr ""
 
 #: ../../source/ai_agents/skills.rst:39
+msgid "``.kiro/skills/pc-<name>/``"
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:40
+msgid "Kiro"
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:42
+msgid ""
+"Every agent but Claude Code has no plugin to put the skills in a "
+"namespace of their own, so there they are ``pc-``-prefixed, and the "
+"``/pc:<name>`` references between them are rewritten to match."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:45
+msgid ""
+"Which of them ``pc init`` writes is ``--agents``. By default it is Claude"
+" Code, Cursor and ``.agents/skills``, plus every other agent the "
+"repository already shows signs of -- a ``.kiro``, a ``.codex``, a "
+"``.gemini`` or a ``GEMINI.md``, a ``.zed``, a ``.devin`` or "
+"``.windsurf``, an ``opencode.json`` -- so a new repository is not given a"
+" directory for every agent there is. ``--agents all`` writes every one, "
+"and ``--agents kiro,codex`` just those (``windsurf`` is accepted for "
+"``devin``)."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:51
+msgid "Beside the skills it writes, unless told not to:"
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:53
+msgid ""
+"**the MCP server**, ``pc mcp``, into each agent's project configuration "
+"-- ``.mcp.json``, ``.cursor/mcp.json``, ``.codex/config.toml``, "
+"``.gemini/settings.json``, ``.zed/settings.json``, "
+"``.kiro/settings/mcp.json``, ``.devin/mcp_config.json``, "
+"``opencode.json`` -- merged in beside whatever servers are there already "
+"(``--no-mcp`` skips it; see :doc:`/ai_agents/mcp`);"
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:57
+msgid ""
+"**a PartCAD section of** ``AGENTS.md``, the project instructions nearly "
+"every agent reads before anything else (``--no-instructions`` skips it). "
+"It says what the package is and where, how to run ``pc`` so its output "
+"can be read, how to check a change, and which skills there are and where."
+" Only the text between its ``<!-- BEGIN partcad ... -->`` and ``<!-- END "
+"partcad -->`` markers is PartCAD's: a re-run replaces that and keeps "
+"everything around it. Claude Code reads ``AGENTS.md`` itself only where "
+"there is no ``CLAUDE.md``, so an existing ``CLAUDE.md`` gets one line, "
+"``@AGENTS.md``, which imports it; and Gemini CLI, which reads "
+"``GEMINI.md`` unless told otherwise, is told to read ``AGENTS.md`` too, "
+"in ``.gemini/settings.json``."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:65
+msgid ""
+":doc:`/ai_agents/plugins` covers the other ways in -- installing the "
+"published plugin into Claude Code, or the extension into Gemini CLI, "
+"instead of into the repository. And an agent with none of these gets the "
+"skills from the MCP server: ``pc mcp`` serves every one of them as a "
+"prompt, ``pc-<name>``, and through its ``skill`` tool (see :ref:`mcp-"
+"skills`), read from the PartCAD that is running, so they are never older "
+"than it."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:70
+#, fuzzy
+msgid ""
+"Re-running ``pc init`` updates the installed copies and **removes the "
+"skills PartCAD has stopped shipping**. A retired skill left behind goes "
+"on describing a command line that has moved, and an agent follows it "
+"anyway. Outside the Claude plugin only copies PartCAD stamped are "
+"removed, since the ``pc-`` prefix is not proof of authorship."
+msgstr ""
+"Volver a ejecutar ``pc init`` actualiza las copias instaladas y **elimina"
+" las skills que PartCAD ha dejado de incluir**. Una skill retirada que se"
+" queda ahí sigue describiendo una línea de comandos que ha cambiado, y un"
+" agente la sigue de todos modos. Bajo ``.cursor/skills`` solo se eliminan"
+" las copias que PartCAD marcó, ya que el prefijo ``pc-`` no es prueba de "
+"autoría."
+
+#: ../../source/ai_agents/skills.rst:75
+#, fuzzy
+msgid ""
+"``pc healthcheck`` reports installed skills, and an ``AGENTS.md`` "
+"section, that came from an older PartCAD than the one now installed: ``pc"
+" upgrade`` replaces PartCAD and leaves them where they are, so something "
+"has to notice."
+msgstr ""
+"``pc healthcheck`` informa de las skills instaladas que provienen de un "
+"PartCAD más antiguo que el ahora instalado: ``pc upgrade`` sustituye "
+"PartCAD y deja las skills donde están, así que algo tiene que darse "
+"cuenta."
+
+#: ../../source/ai_agents/skills.rst:82
 msgid "The skills PartCAD ships"
 msgstr "Las skills que incluye PartCAD"
 
-#: ../../source/ai_agents/skills.rst:41
+#: ../../source/ai_agents/skills.rst:84
+#, fuzzy
 msgid ""
-"Fourteen of them. The name in each heading is what you type in Claude Code; "
-"under Cursor the same skill is ``pc-<name>``, and an agent that chooses "
-"skills by their description will reach for the right one without being told."
+"Thirty-two of them. The name in each heading is what you type in Claude "
+"Code; under every other agent, and as a prompt of ``pc mcp``, the same "
+"skill is ``pc-<name>``, and an agent that chooses skills by their "
+"description will reach for the right one without being told."
 msgstr ""
 "Son catorce. El nombre de cada encabezado es lo que se escribe en Claude "
 "Code; en Cursor la misma skill es ``pc-<name>``, y un agente que elige "
 "skills por su descripción dará con el correcto sin que se lo digan."
 
-#: ../../source/ai_agents/skills.rst:47
+#: ../../source/ai_agents/skills.rst:92
+msgid "How they are named"
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:94
+msgid ""
+"A skill is named after the place in the Digital Thread where you would do"
+" the same job by hand, as ``<phase>-<tab>-<verb>``:"
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:97
+msgid ""
+"**phase** is the Digital Thread's top-level tab, abbreviated the way "
+"``pc`` abbreviates it: ``req`` (Requirements), ``des`` (Design), ``cae`` "
+"(Analysis), ``mfg`` (Manufacturing), ``qual`` (Qualification), ``ops`` "
+"(Operations) -- and ``sys`` for the machine and the workspace, which no "
+"tab shows."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:100
+msgid ""
+"**tab** is the tab under it, spelled the way ``partcad.yaml`` and ``pc`` "
+"spell it (``fea``, ``bvb``, ``assy``), and left out when the skill works "
+"the whole phase."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:102
+msgid ""
+"**verb** is what the skill does there (``gen``, ``add``, ``test``), and "
+"is left out when the skill is the whole of the tab's work."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:105
+msgid ""
+"So the skills sort by phase in any listing, ``/pc:des-`` completes to "
+"everything that makes geometry, and the name says where in the IDE to "
+"look at what the skill did. Until 0.10.50 the skills had shorter names "
+"(``gen-part``, ``render``, ``validate``); ``pc mcp`` still finds a skill "
+"asked for by its former name."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:111
 msgid "Setting up"
 msgstr "Puesta en marcha"
 
-#: ../../source/ai_agents/skills.rst:49
-msgid "``/pc:setup``"
+#: ../../source/ai_agents/skills.rst:113
+#, fuzzy
+msgid "``/pc:sys-setup``"
 msgstr "``/pc:setup``"
 
-#: ../../source/ai_agents/skills.rst:50
+#: ../../source/ai_agents/skills.rst:114
 msgid ""
-"Puts ``pc`` on this machine so the other skills have something to run, and "
-"does nothing if a working one is already there -- the first thing it does is"
-" check, because the common case is that PartCAD is installed and the agent "
-"should get on with the job."
+"Puts ``pc`` on this machine so the other skills have something to run, "
+"and does nothing if a working one is already there -- the first thing it "
+"does is check, because the common case is that PartCAD is installed and "
+"the agent should get on with the job."
 msgstr ""
 "Pone ``pc`` en esta máquina para que las demás skills tengan algo que "
-"ejecutar, y no hace nada si ya hay uno que funciona -- lo primero que hace "
-"es comprobarlo, porque el caso habitual es que PartCAD esté instalado y el "
-"agente deba ponerse con el trabajo."
+"ejecutar, y no hace nada si ya hay uno que funciona -- lo primero que "
+"hace es comprobarlo, porque el caso habitual es que PartCAD esté "
+"instalado y el agente deba ponerse con el trabajo."
 
-#: ../../source/ai_agents/skills.rst:55
+#: ../../source/ai_agents/skills.rst:119
 msgid ""
-"It installs one of two ways and asks which if it matters: the **standalone "
-"build** from the GitHub releases, which carries its own Python and needs "
-"none on the machine, or the **wheel** into the Python environment that is "
-"currently active, which is the one to pick if anything is going to ``import "
-"partcad``. When the agent is running inside Visual Studio Code or VSCodium "
-"it also installs the PartCAD extension into that editor -- and works out "
-"which editor it is in rather than guessing, stopping early when there is "
-"nothing to do."
+"It installs one of two ways and asks which if it matters: the "
+"**standalone build** from the GitHub releases, which carries its own "
+"Python and needs none on the machine, or the **wheel** into the Python "
+"environment that is currently active, which is the one to pick if "
+"anything is going to ``import partcad``. When the agent is running inside"
+" Visual Studio Code or VSCodium it also installs the PartCAD extension "
+"into that editor -- and works out which editor it is in rather than "
+"guessing, stopping early when there is nothing to do."
 msgstr ""
-"Instala de una de dos maneras y pregunta cuál si importa: la **compilación "
-"autónoma** de los releases de GitHub, que lleva su propio Python y no "
-"necesita ninguno en la máquina, o el **wheel** en el entorno de Python que "
-"esté activo, que es el que hay que elegir si algo va a hacer ``import "
-"partcad``. Cuando el agente se ejecuta dentro de Visual Studio Code o "
-"VSCodium, también instala la extensión de PartCAD en ese editor -- y "
-"averigua en qué editor está en lugar de adivinarlo, deteniéndose pronto "
-"cuando no hay nada que hacer."
+"Instala de una de dos maneras y pregunta cuál si importa: la "
+"**compilación autónoma** de los releases de GitHub, que lleva su propio "
+"Python y no necesita ninguno en la máquina, o el **wheel** en el entorno "
+"de Python que esté activo, que es el que hay que elegir si algo va a "
+"hacer ``import partcad``. Cuando el agente se ejecuta dentro de Visual "
+"Studio Code o VSCodium, también instala la extensión de PartCAD en ese "
+"editor -- y averigua en qué editor está en lugar de adivinarlo, "
+"deteniéndose pronto cuando no hay nada que hacer."
 
-#: ../../source/ai_agents/skills.rst:63
-msgid "``/pc:init``"
+#: ../../source/ai_agents/skills.rst:127
+#, fuzzy
+msgid "``/pc:sys-init``"
 msgstr "``/pc:init``"
 
-#: ../../source/ai_agents/skills.rst:64
+#: ../../source/ai_agents/skills.rst:128
+#, fuzzy
 msgid ""
 "Creates a package in the current directory by running ``pc init``, which "
-"writes a ``partcad.yaml`` and installs the skills into the repository. It "
-"locates the command first and falls back to ``/pc:setup`` when there is "
-"nothing installed."
+"writes a ``partcad.yaml`` and installs the skills into the repository. It"
+" locates the command first and falls back to ``/pc:sys-setup`` when there"
+" is nothing installed."
 msgstr ""
-"Crea un paquete en el directorio actual ejecutando ``pc init``, que escribe "
-"un ``partcad.yaml`` e instala las skills en el repositorio. Primero localiza"
-" el comando y recurre a ``/pc:setup`` cuando no hay nada instalado."
+"Crea un paquete en el directorio actual ejecutando ``pc init``, que "
+"escribe un ``partcad.yaml`` e instala las skills en el repositorio. "
+"Primero localiza el comando y recurre a ``/pc:setup`` cuando no hay nada "
+"instalado."
 
-#: ../../source/ai_agents/skills.rst:70
+#: ../../source/ai_agents/skills.rst:132
+#, fuzzy
+msgid "``/pc:sys-healthcheck``"
+msgstr "``/pc:search``"
+
+#: ../../source/ai_agents/skills.rst:133
+msgid ""
+"Finds out what is wrong with the machine or the workspace PartCAD runs "
+"on, and repairs it with the least destructive step that does: ``pc "
+"healthcheck`` and its fixes, the daemon (a warm one running older code is"
+" the commonest cause of \"it ignores my change\"), its configuration and "
+"its logs. It knows exactly what ``pc daemon reset``, ``pc system reset`` "
+"and ``pc system prune`` each delete, and runs those, a fix that installs "
+"software, or ``pc upgrade`` only once you have said yes to that exact "
+"command."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:141
+#, fuzzy
+msgid "``/pc:ops-deps-add``"
+msgstr "``/pc:setup``"
+
+#: ../../source/ai_agents/skills.rst:142
+msgid ""
+"Adds a dependency -- a folder beside the package, a git repository, a "
+"tarball -- with ``pc ops deps add``, pinned to a commit and tracking a "
+"branch; fetches it, and checks that it loads and that the objects you "
+"meant to use resolve through it. Later it moves the pin, lists or removes"
+" it. A repository you did not name is added only on your word, since its "
+"scripts run in the sandbox."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:150
 msgid "Generating geometry"
 msgstr "Generar geometría"
 
-#: ../../source/ai_agents/skills.rst:72
-msgid "``/pc:gen``"
+#: ../../source/ai_agents/skills.rst:152
+#, fuzzy
+msgid "``/pc:des-gen``"
 msgstr "``/pc:gen``"
 
-#: ../../source/ai_agents/skills.rst:73
+#: ../../source/ai_agents/skills.rst:153
+#, fuzzy
 msgid ""
-"The one to use when it does not matter which kind of object the request is. "
-"It decides whether what was asked for is a single part, a multi-part "
-"assembly or a 2D sketch, and then follows the matching skill below. \"Model "
-"me a shelf bracket\" is a part; \"model me a gearbox\" is an assembly; "
-"\"draw me the profile\" is a sketch."
+"The one to use when it does not matter which kind of object the request "
+"is. It decides whether what was asked for is a single part, a multi-part "
+"assembly, a scene or a 2D sketch, and then follows the matching skill "
+"below. \"Model me a shelf bracket\" is a part; \"model me a gearbox\" is "
+"an assembly; \"lay out my living room\" is a scene; \"draw me the "
+"profile\" is a sketch."
 msgstr ""
-"El que hay que usar cuando no importa de qué tipo de objeto es la petición. "
-"Decide si lo que se ha pedido es una pieza única, un ensamblaje de varias "
-"piezas o un boceto 2D, y después sigue la skill correspondiente de más "
-"abajo. \"Modélame una escuadra de estantería\" es una pieza; \"modélame una "
-"caja de cambios\" es un ensamblaje; \"dibújame el perfil\" es un boceto."
+"El que hay que usar cuando no importa de qué tipo de objeto es la "
+"petición. Decide si lo que se ha pedido es una pieza única, un ensamblaje"
+" de varias piezas o un boceto 2D, y después sigue la skill "
+"correspondiente de más abajo. \"Modélame una escuadra de estantería\" es "
+"una pieza; \"modélame una caja de cambios\" es un ensamblaje; \"dibújame "
+"el perfil\" es un boceto."
 
-#: ../../source/ai_agents/skills.rst:79
-msgid "``/pc:gen-part``"
+#: ../../source/ai_agents/skills.rst:159
+#, fuzzy
+msgid "``/pc:des-part-gen``"
 msgstr "``/pc:gen-part``"
 
-#: ../../source/ai_agents/skills.rst:80
+#: ../../source/ai_agents/skills.rst:160
 msgid ""
-"Models one part from a description, and the order it works in is the point:"
+"Models one part from a description, and the order it works in is the "
+"point:"
 msgstr ""
-"Modela una pieza a partir de una descripción, y el orden en que trabaja es "
-"lo importante:"
+"Modela una pieza a partir de una descripción, y el orden en que trabaja "
+"es lo importante:"
 
-#: ../../source/ai_agents/skills.rst:82
+#: ../../source/ai_agents/skills.rst:162
 msgid ""
-"It reads the request, and chooses a representation -- build123d, CadQuery, "
-"OpenSCAD, or a primitive -- rather than defaulting to one."
+"It reads the request, and chooses a representation -- build123d, "
+"CadQuery, OpenSCAD, or a primitive -- rather than defaulting to one."
 msgstr ""
-"Lee la petición y elige una representación -- build123d, CadQuery, OpenSCAD "
-"o una primitiva -- en lugar de recurrir a una por omisión."
+"Lee la petición y elige una representación -- build123d, CadQuery, "
+"OpenSCAD o una primitiva -- en lugar de recurrir a una por omisión."
 
-#: ../../source/ai_agents/skills.rst:84
+#: ../../source/ai_agents/skills.rst:164
 msgid ""
 "**It writes down what the part is required to be before it writes any "
-"geometry**, as the ``requirements:`` section, in the terms of the request "
-"(\"four M3 holes on a 40 mm square\") rather than in terms of the model it "
-"is about to build. Requirements written afterwards describe the design, and "
-"then everything meets them."
+"geometry**, as the ``requirements:`` section, in the terms of the request"
+" (\"four M3 holes on a 40 mm square\") rather than in terms of the model "
+"it is about to build. Requirements written afterwards describe the "
+"design, and then everything meets them."
 msgstr ""
 "**Escribe qué tiene que ser la pieza antes de escribir cualquier "
 "geometría**, como la sección ``requirements:``, en los términos de la "
 "petición (\"cuatro agujeros M3 en un cuadrado de 40 mm\") y no en los "
-"términos del modelo que está a punto de construir. Los requisitos escritos "
-"después describen el diseño, y entonces todo los cumple."
+"términos del modelo que está a punto de construir. Los requisitos "
+"escritos después describen el diseño, y entonces todo los cumple."
 
-#: ../../source/ai_agents/skills.rst:89
+#: ../../source/ai_agents/skills.rst:169
 msgid ""
-"It authors and registers the script, then validates it with ``pc test``."
+"**It settles the dimensions in 2D before any geometry**: it runs ``/pc"
+":des-sketch-gen`` on a temporary sketch of each view that carries "
+"dimensions, and iterates each until its measured dimensions match the "
+"ones stated, derived or measured from the reference. A part that is one "
+"constant profile is then simply an extrusion of the sketch that was "
+"validated."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:174
+#, fuzzy
+msgid ""
+"It authors and registers the script from those numbers, then validates it"
+" with ``pc qual test``."
 msgstr "Redacta y registra el script, y después lo valida con ``pc test``."
 
-#: ../../source/ai_agents/skills.rst:90
+#: ../../source/ai_agents/skills.rst:176
 msgid ""
-"It renders the part **from several angles and compares each view against the"
-" description**, because a single projection hides whatever is behind it -- "
-"then iterates on what the comparison found."
+"It renders the part **from several angles and compares each view against "
+"the description**, because a single projection hides whatever is behind "
+"it, and **measures the same dimensions again on the part's own "
+"projections** -- then iterates on what the comparison found. A part made "
+"to reproduce a 3D file is also read against that file itself with ``pc "
+"compare --surface-distance`` (see :ref:`compare`): how their volumes and "
+"masses differ, and how far the part's surface is from the reference's "
+"along the reference's normals, point by point."
 msgstr ""
-"Renderiza la pieza **desde varios ángulos y compara cada vista con la "
-"descripción**, porque una sola proyección oculta lo que haya detrás -- y "
-"después itera sobre lo que encontró la comparación."
 
-#: ../../source/ai_agents/skills.rst:94
-msgid "``/pc:gen-assembly``"
-msgstr "``/pc:gen-assembly``"
-
-#: ../../source/ai_agents/skills.rst:95
+#: ../../source/ai_agents/skills.rst:185
 msgid ""
-"Models an assembly, and is the longest of the skills because putting things "
-"together is where the hard-won rules live. It decomposes the request, takes "
-"an inventory of parts that already exist and generates only what is missing,"
-" authors the ``.assy``, and groups whatever repeats into sub-assemblies."
+"When the PartCAD IDE (or VS Code with the PartCAD extension) is running "
+"beside the agent, every version of the part that builds and renders is "
+"also shown in the Digital Thread's 3D view as soon as it does. Each one "
+"takes up the turn of the one before, and the view eases in or out until "
+"it fits (unless you have unticked **Auto-fit** to stay zoomed in on a "
+"detail), so you watch the part take shape rather than a series of "
+"restarts. A version that fails is never shown: the view holds the last "
+"one that worked."
 msgstr ""
-"Modela un ensamblaje, y es el más largo de las skills porque es al juntar "
-"las cosas donde viven las reglas aprendidas a base de golpes. Descompone la "
-"petición, hace inventario de las piezas que ya existen y genera solo lo que "
-"falta, redacta el ``.assy`` y agrupa en subensamblajes todo lo que se "
-"repite."
 
-#: ../../source/ai_agents/skills.rst:100
+#: ../../source/ai_agents/skills.rst:193
+#, fuzzy
+msgid "``/pc:des-assy-gen``"
+msgstr "``/pc:sim-assembly-fea``"
+
+#: ../../source/ai_agents/skills.rst:194
+#, fuzzy
 msgid ""
-"Its last step is the valuable one: it **replaces the coordinates it started "
-"with by connections**, so the assembly ends up saying what holds each item "
-"rather than where each item happens to sit. That is what makes the assembly "
-"survive a change to one of its parts. The rules it follows there are the "
-"ones that are easy to get wrong -- find the pairs by where the ports "
-"actually are; grow the order outwards from what is already placed rather "
-"than following the order the thing is built in; the first item needs no "
-"location at all; a turn is a *difference* between two ports, not an "
-"orientation; let sub-assemblies join each other; and, above all, **do not "
-"predict a mate -- try it**, and look at the result."
+"Models an assembly, and is the longest of the skills because putting "
+"things together is where the hard-won rules live. It decomposes the "
+"request, takes an inventory of parts that already exist and generates "
+"only what is missing, settles the placements on temporary layout sketches"
+" (a footprint and an elevation, measured like any other sketch), authors "
+"the ``.assy`` from them, and groups whatever repeats into sub-assemblies."
+" The finished assembly's projections are measured against the same "
+"layout."
 msgstr ""
-"Su último paso es el valioso: **sustituye por conexiones las coordenadas con"
-" las que empezó**, de modo que el ensamblaje acaba diciendo qué sujeta cada "
-"elemento en lugar de dónde resulta que está cada elemento. Eso es lo que "
-"hace que el ensamblaje sobreviva a un cambio en una de sus piezas. Las "
-"reglas que sigue ahí son las que es fácil equivocarse -- encuentre los pares"
-" por dónde están realmente los puertos; haga crecer el orden hacia fuera a "
-"partir de lo ya colocado en lugar de seguir el orden en que se construye la "
-"cosa; el primer elemento no necesita ninguna ubicación; un giro es una "
-"*diferencia* entre dos puertos, no una orientación; deje que los "
-"subensamblajes se unan entre sí; y, sobre todo, **no prediga un "
+"Modela un ensamblaje, y es el más largo de las skills porque es al juntar"
+" las cosas donde viven las reglas aprendidas a base de golpes. Descompone"
+" la petición, hace inventario de las piezas que ya existen y genera solo "
+"lo que falta, redacta el ``.assy`` y agrupa en subensamblajes todo lo que"
+" se repite."
+
+#: ../../source/ai_agents/skills.rst:202
+msgid ""
+"Its last step is the valuable one: it **replaces the coordinates it "
+"started with by connections**, so the assembly ends up saying what holds "
+"each item rather than where each item happens to sit. That is what makes "
+"the assembly survive a change to one of its parts. The rules it follows "
+"there are the ones that are easy to get wrong -- find the pairs by where "
+"the ports actually are; grow the order outwards from what is already "
+"placed rather than following the order the thing is built in; the first "
+"item needs no location at all; a turn is a *difference* between two "
+"ports, not an orientation; let sub-assemblies join each other; and, above"
+" all, **do not predict a mate -- try it**, and look at the result."
+msgstr ""
+"Su último paso es el valioso: **sustituye por conexiones las coordenadas "
+"con las que empezó**, de modo que el ensamblaje acaba diciendo qué sujeta"
+" cada elemento en lugar de dónde resulta que está cada elemento. Eso es "
+"lo que hace que el ensamblaje sobreviva a un cambio en una de sus piezas."
+" Las reglas que sigue ahí son las que es fácil equivocarse -- encuentre "
+"los pares por dónde están realmente los puertos; haga crecer el orden "
+"hacia fuera a partir de lo ya colocado en lugar de seguir el orden en que"
+" se construye la cosa; el primer elemento no necesita ninguna ubicación; "
+"un giro es una *diferencia* entre dos puertos, no una orientación; deje "
+"que los subensamblajes se unan entre sí; y, sobre todo, **no prediga un "
 "emparejamiento -- pruébelo**, y mire el resultado."
 
-#: ../../source/ai_agents/skills.rst:111
-msgid "``/pc:gen-sketch``"
+#: ../../source/ai_agents/skills.rst:213
+msgid ""
+"Beside an IDE it shows its progress the way ``/pc:des-part-gen`` does: "
+"each part it generates as it takes shape, then every version of the "
+"assembly that builds and renders, all on one continuous turn of the 3D "
+"view."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:217
+#, fuzzy
+msgid "``/pc:des-scene-gen``"
+msgstr "``/pc:describe``"
+
+#: ../../source/ai_agents/skills.rst:218
+msgid ""
+"Lays out a :ref:`scene <scenes>`: an arrangement of objects rather than a"
+" product -- a room, a building inside or out, a workcell, a world to "
+"simulate something in. It says where things are, and nothing about "
+"putting them together, and what it has to get right is the surfaces that "
+"are seen or that something in the scene touches, and its physical "
+"conditions -- not the inside of a volume nothing interacts with. So the "
+"rules it follows are not the assembly's:"
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:226
+msgid ""
+"Every object is a ``basic`` cuboid or cylinder at its real size, unless "
+"more detail can reasonably be expected: you asked for it, the catalog "
+"already has the object, it is what the scene is about, or something in "
+"the scene interacts with its shape."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:230
+msgid ""
+"Everything is placed with ``location:``, and is ``fixed: true`` -- welded"
+" to the world -- unless it is said to move or obviously does."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:232
+msgid ""
+"The scene stands on a bottom surface whose underside is at z = 0 or "
+"above, where every simulator writes its ground plane, unless it is in "
+"space, where there is none and the gravity is ``[0, 0, 0]``."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:235
+msgid ""
+"A building whose inside only is wanted stands on floor plans: :ref:`walls"
+" scenes <scenes-walls>`, whose walls are see-through from outside, nested"
+" in the scene -- a single one where one outline can hold the space. A "
+"``walls`` scene cuts no openings, so a room with doors or windows is the "
+"same walls placed by hand, by the ``walls`` scene's own rule."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:240
+msgid ""
+"A building whose outside is modelled too gets solid walls instead, "
+"modelled first: each one an extrusion of its elevation sketch with the "
+"doors and windows as holes, placed side by side along the building's "
+"outline."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:244
+msgid ""
+"It settles the placements on a layout sketch the way ``/pc:des-assy-gen``"
+" does, renders four views and measures the distances again on the scene's"
+" projections. Since a scene is not manufacturable, ``pc qual test`` only "
+"warns when two of its objects overlap, and the skill judges each warning "
+"by what the overlap touches: walls sharing a corner are left alone, a "
+"mobile object inside another never is."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:251
+#, fuzzy
+msgid "``/pc:des-landscape-gen``"
+msgstr "``/pc:describe``"
+
+#: ../../source/ai_agents/skills.rst:252
+msgid ""
+"Makes a landscape: a piece of the real world at an address, a point or "
+"between two corners, as a package of its own, to drop objects into and "
+"test them there. The ground comes from a public elevation model -- the "
+"AWS Terrain Tiles by default, or Open Topo Data -- and roads, paths, "
+"buildings, fences, walls, hedges, water, trees, signs, street lamps, "
+"benches and bollards from OpenStreetMap. The ground is one smooth solid "
+"on a flat base at z = 0; what lies on it follows it exactly; each prop is"
+" a ``basic`` solid, drawn through a model from the ``//pub`` collections "
+"scaled to its size. The helper it ships beside itself, ``landscape.py``, "
+"needs nothing but Python, and its ``place`` command gives the "
+"``location:`` that stands an object on the ground, at the height of the "
+"very surface PartCAD builds. Nothing is taken from Google, whose terms "
+"forbid keeping or deriving models from its data."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:265
+#, fuzzy
+msgid "``/pc:des-sketch-gen``"
 msgstr "``/pc:gen-sketch``"
 
-#: ../../source/ai_agents/skills.rst:112
+#: ../../source/ai_agents/skills.rst:266
 msgid ""
-"Authors a 2D sketch -- build123d, CadQuery, DXF, SVG or a basic outline -- "
-"and validates it by rendering it to SVG and comparing that against the "
-"description. Sketches are what parts are extruded and swept from, and what a"
-" port's boundary is drawn with."
+"Authors a 2D sketch -- build123d, CadQuery, DXF, SVG or a basic outline "
+"-- whose dimensions are **measured rather than estimated**. Whatever it "
+"is given becomes a 2D drawing it can measure: a description is written "
+"down as a table of target dimensions; a DXF or SVG file is re-rendered "
+"the way PartCAD reads it; a 3D description becomes a throwaway part that "
+"``pc adhoc render`` projects, and so does a 3D file; a drawing or a photo"
+" is measured in pixels, with the projection it was drawn in -- "
+"orthographic in first or third angle, isometric, oblique, perspective -- "
+"taken into account."
 msgstr ""
-"Redacta un boceto 2D -- build123d, CadQuery, DXF, SVG o un contorno básico "
-"-- y lo valida renderizándolo a SVG y comparando eso con la descripción. Los"
-" bocetos son aquello a partir de lo cual se extruyen y se barren las piezas,"
-" y con lo que se dibuja el límite de un puerto."
 
-#: ../../source/ai_agents/skills.rst:117
-msgid "``/pc:add-interfaces``"
+#: ../../source/ai_agents/skills.rst:275
+msgid ""
+"Then it draws a candidate, renders it, and measures the same dimensions "
+"on the rendering with the helper it ships beside itself, ``measure.py``, "
+"which reads a PartCAD SVG render as the millimetres it is made of (and "
+"fits the polygons the default projection draws curves as). Every "
+"dimension is compared, as a number, with its target and tolerance, and "
+"the sketch is corrected from the error until none is out."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:282
+msgid ""
+"Every size is read off **both** of PartCAD's projections -- "
+"``reproducible:`` true and false -- because they draw the same geometry "
+"as different shapes and different numbers of them: one arc where the "
+"other has several, an arc where the other has a run of short lines, an "
+"edge whole or broken. ``measure.py compare`` reads the two against each "
+"other, and a reading only one of them supports is resolved before it is "
+"trusted. Its 3D counterpart, for two parts or assemblies rather than two "
+"drawings, is ``pc compare``."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:290
+msgid ""
+"``/pc:des-part-gen`` and ``/pc:des-assy-gen`` run the same loop first, on"
+" temporary sketches, to settle a part's dimensions and an assembly's "
+"placements before they model anything. Sketches are also what parts are "
+"extruded and swept from, and what a port's boundary is drawn with."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:295
+#, fuzzy
+msgid "``/pc:des-interfaces-add``"
 msgstr "``/pc:add-interfaces``"
 
-#: ../../source/ai_agents/skills.rst:118
+#: ../../source/ai_agents/skills.rst:296
 msgid ""
-"Adds ``interfaces``, ports and ``implements:`` to a part that has none, so "
-"that PartCAD can mate it by connection instead of by hand-written "
+"Adds ``interfaces``, ports and ``implements:`` to a part that has none, "
+"so that PartCAD can mate it by connection instead of by hand-written "
 "coordinates."
 msgstr ""
 "Añade ``interfaces``, puertos e ``implements:`` a una pieza que no los "
 "tiene, para que PartCAD pueda emparejarla por conexión en lugar de por "
 "coordenadas escritas a mano."
 
-#: ../../source/ai_agents/skills.rst:121
+#: ../../source/ai_agents/skills.rst:299
 msgid ""
-"It works the port positions out of the geometry -- by rendering the part and"
-" by reading its source -- and then **proves them twice**: by drawing the "
-"ports on the part and looking at them, and by mating two instances of the "
-"part in a throwaway assembly and looking at that. A port that is in the "
-"wrong place or facing the wrong way is invisible in the declaration and "
-"obvious in either picture."
+"It works the port positions out of the geometry -- by rendering the part "
+"and by reading its source -- and then **proves them twice**: by drawing "
+"the ports on the part and looking at them, and by mating two instances of"
+" the part in a throwaway assembly and looking at that. A port that is in "
+"the wrong place or facing the wrong way is invisible in the declaration "
+"and obvious in either picture."
 msgstr ""
 "Deduce las posiciones de los puertos a partir de la geometría -- "
 "renderizando la pieza y leyendo su código fuente -- y después las "
-"**demuestra dos veces**: dibujando los puertos sobre la pieza y mirándolos, "
-"y emparejando dos instancias de la pieza en un ensamblaje desechable y "
-"mirando eso. Un puerto que está en el lugar equivocado o mirando en la "
-"dirección equivocada es invisible en la declaración y evidente en cualquiera"
-" de las dos imágenes."
+"**demuestra dos veces**: dibujando los puertos sobre la pieza y "
+"mirándolos, y emparejando dos instancias de la pieza en un ensamblaje "
+"desechable y mirando eso. Un puerto que está en el lugar equivocado o "
+"mirando en la dirección equivocada es invisible en la declaración y "
+"evidente en cualquiera de las dos imágenes."
 
-#: ../../source/ai_agents/skills.rst:130
+#: ../../source/ai_agents/skills.rst:308
+#, fuzzy
+msgid "Importing and adjusting"
+msgstr "Buscar y describir"
+
+#: ../../source/ai_agents/skills.rst:310
+#, fuzzy
+msgid "``/pc:des-import``"
+msgstr "``/pc:export``"
+
+#: ../../source/ai_agents/skills.rst:311
+msgid ""
+"Brings an existing CAD file into a package: declared where it lies with "
+"``pc add``, or copied in with ``pc import`` -- an assembly split into a "
+"part per solid and an ASSY that places them, or kept whole with "
+"``--compound``. The difference is whether the package keeps the file or "
+"PartCAD's own objects made from it, and that is the first thing it "
+"settles. Then it builds, renders and tests what arrived."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:318
+#, fuzzy
+msgid "``/pc:des-params-add``"
+msgstr "``/pc:gen-part``"
+
+#: ../../source/ai_agents/skills.rst:319
+msgid ""
+"Exposes an object's dimensions and options as ``parameters:`` -- each "
+"with its type, default, description, and the range or the values it is "
+"valid within -- and wires them to whatever builds the object: a script, "
+"an OpenSCAD model, an ASSY file. Then it builds the object at the "
+"defaults, at the minimums and at the maximums, and tries a value that has"
+" to be refused."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:325
+#, fuzzy
+msgid "``/pc:des-cmf``"
+msgstr "``/pc:describe``"
+
+#: ../../source/ai_agents/skills.rst:326
+msgid ""
+"Gives an object its colour, material and finish: finds one to reuse (the "
+"index's catalogue of materials included) or declares one, and assigns it "
+"to a part, to an item of an assembly or a scene, or to a variant. A "
+"material is more than how a part looks -- it is its mass, its stiffness "
+"and strength in an analysis, and what it is made from -- so it checks "
+"what PartCAD now weighs."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:334
 msgid "Finding and describing"
 msgstr "Buscar y describir"
 
-#: ../../source/ai_agents/skills.rst:132
-msgid "``/pc:search``"
+#: ../../source/ai_agents/skills.rst:336
+#, fuzzy
+msgid "``/pc:des-search``"
 msgstr "``/pc:search``"
 
-#: ../../source/ai_agents/skills.rst:133
+#: ../../source/ai_agents/skills.rst:337
 msgid ""
-"Finds parts and assemblies in the catalog whose name, description or source "
-"matches a natural-language query, by running ``pc search``; then presents "
-"the matches and, if you pick one, inspects or renders it. The reason to "
-"reach for it first is that the public repository already has the fastener, "
-"the bearing or the motor, and a part that is reused is a part nobody has to "
-"validate."
+"Finds parts and assemblies in the catalog whose name, description or "
+"source matches a natural-language query, by running ``pc search``; then "
+"presents the matches and, if you pick one, inspects or renders it. The "
+"reason to reach for it first is that the public repository already has "
+"the fastener, the bearing or the motor, and a part that is reused is a "
+"part nobody has to validate."
 msgstr ""
 "Encuentra en el catálogo piezas y ensamblajes cuyo nombre, descripción o "
-"código fuente coincide con una consulta en lenguaje natural, ejecutando ``pc"
-" search``; después presenta las coincidencias y, si elige una, la "
-"inspecciona o la renderiza. La razón para recurrir a él primero es que el "
-"repositorio público ya tiene el tornillo, el rodamiento o el motor, y una "
-"pieza que se reutiliza es una pieza que nadie tiene que validar."
+"código fuente coincide con una consulta en lenguaje natural, ejecutando "
+"``pc search``; después presenta las coincidencias y, si elige una, la "
+"inspecciona o la renderiza. La razón para recurrir a él primero es que el"
+" repositorio público ya tiene el tornillo, el rodamiento o el motor, y "
+"una pieza que se reutiliza es una pieza que nadie tiene que validar."
 
-#: ../../source/ai_agents/skills.rst:139
-msgid "``/pc:describe``"
+#: ../../source/ai_agents/skills.rst:343
+#, fuzzy
+msgid "``/pc:des-describe``"
 msgstr "``/pc:describe``"
 
-#: ../../source/ai_agents/skills.rst:140
+#: ../../source/ai_agents/skills.rst:344
 msgid ""
 "Writes a narratable, accessibility-oriented description of an existing "
-"object and stores it in the object's ``summary:``, where ``pc ide view`` and"
-" the Explorer show it. It does not guess from the name: it measures the "
-"bounding box and the volume, renders three views, renders a dimensioned "
-"drawing where one is available, and writes the description from those."
+"object and stores it in the object's ``summary:``, where ``pc ide view`` "
+"and the Explorer show it. It does not guess from the name: it measures "
+"the bounding box and the volume, renders three views, renders a "
+"dimensioned drawing where one is available, and writes the description "
+"from those."
 msgstr ""
-"Escribe una descripción narrable y orientada a la accesibilidad de un objeto"
-" existente y la guarda en el ``summary:`` del objeto, donde la muestran ``pc"
-" ide view`` y el Explorer. No adivina a partir del nombre: mide la caja "
-"envolvente y el volumen, renderiza tres vistas, renderiza un plano acotado "
-"cuando hay uno disponible, y escribe la descripción a partir de eso."
+"Escribe una descripción narrable y orientada a la accesibilidad de un "
+"objeto existente y la guarda en el ``summary:`` del objeto, donde la "
+"muestran ``pc ide view`` y el Explorer. No adivina a partir del nombre: "
+"mide la caja envolvente y el volumen, renderiza tres vistas, renderiza un"
+" plano acotado cuando hay uno disponible, y escribe la descripción a "
+"partir de eso."
 
-#: ../../source/ai_agents/skills.rst:148
+#: ../../source/ai_agents/skills.rst:352
 msgid "Producing files"
 msgstr "Producir archivos"
 
-#: ../../source/ai_agents/skills.rst:150
-msgid "``/pc:render``"
+#: ../../source/ai_agents/skills.rst:354
+#, fuzzy
+msgid "``/pc:des-render``"
 msgstr "``/pc:render``"
 
-#: ../../source/ai_agents/skills.rst:151
+#: ../../source/ai_agents/skills.rst:355
 msgid ""
-"Draws an object as a PNG, JPEG, SVG or DXF. It handles both cases -- ``pc "
-"render`` for an object a package declares, ``pc adhoc render`` for a file "
-"that belongs to no package -- and that distinction is the first thing it "
-"works out."
+"Draws an object as a PNG, JPEG, SVG or DXF. It handles both cases -- ``pc"
+" render`` for an object a package declares, ``pc adhoc render`` for a "
+"file that belongs to no package -- and that distinction is the first "
+"thing it works out."
 msgstr ""
 "Dibuja un objeto como PNG, JPEG, SVG o DXF. Cubre los dos casos -- ``pc "
-"render`` para un objeto que declara un paquete, ``pc adhoc render`` para un "
-"archivo que no pertenece a ningún paquete -- y esa distinción es lo primero "
-"que averigua."
+"render`` para un objeto que declara un paquete, ``pc adhoc render`` para "
+"un archivo que no pertenece a ningún paquete -- y esa distinción es lo "
+"primero que averigua."
 
-#: ../../source/ai_agents/skills.rst:155
+#: ../../source/ai_agents/skills.rst:359
 msgid ""
-"What it adds over the bare command is the judgement: which angle answers the"
-" question (front, top, iso, or an arbitrary direction), rendering several "
-"angles at once when one will not do, drawing the ports and interfaces on top"
-" when the question is about how something connects, and rendering part of an"
-" assembly when the whole of it would be unreadable."
+"What it adds over the bare command is the judgement: which angle answers "
+"the question (front, top, iso, or an arbitrary direction), rendering "
+"several angles at once when one will not do, drawing the ports and "
+"interfaces on top when the question is about how something connects, and "
+"rendering part of an assembly when the whole of it would be unreadable."
 msgstr ""
-"Lo que añade sobre el comando a secas es el criterio: qué ángulo responde a "
-"la pregunta (frontal, superior, isométrico o una dirección arbitraria), "
-"renderizar varios ángulos a la vez cuando uno no basta, dibujar encima los "
-"puertos y las interfaces cuando la pregunta es sobre cómo se conecta algo, y"
-" renderizar una parte de un ensamblaje cuando el conjunto resultaría "
-"ilegible."
+"Lo que añade sobre el comando a secas es el criterio: qué ángulo responde"
+" a la pregunta (frontal, superior, isométrico o una dirección "
+"arbitraria), renderizar varios ángulos a la vez cuando uno no basta, "
+"dibujar encima los puertos y las interfaces cuando la pregunta es sobre "
+"cómo se conecta algo, y renderizar una parte de un ensamblaje cuando el "
+"conjunto resultaría ilegible."
 
-#: ../../source/ai_agents/skills.rst:161
-msgid "``/pc:export``"
+#: ../../source/ai_agents/skills.rst:365
+#, fuzzy
+msgid "``/pc:des-export``"
 msgstr "``/pc:export``"
 
-#: ../../source/ai_agents/skills.rst:162
+#: ../../source/ai_agents/skills.rst:366
 msgid ""
-"Writes a CAD file out of an object a package declares -- STEP, BREP, STL, "
-"3MF, OBJ, IGES, glTF, three.js, URDF, or a file type the package implements "
-"itself -- and **changes nothing in** ``partcad.yaml``. It can export part of"
-" an assembly rather than all of it. Use it to hand something to somebody "
-"else."
+"Writes a CAD file out of an object a package declares -- STEP, BREP, STL,"
+" 3MF, OBJ, IGES, glTF, three.js, URDF, or a file type the package "
+"implements itself -- and **changes nothing in** ``partcad.yaml``. It can "
+"export part of an assembly rather than all of it. Use it to hand "
+"something to somebody else."
 msgstr ""
-"Escribe un archivo CAD a partir de un objeto que declara un paquete -- STEP,"
-" BREP, STL, 3MF, OBJ, IGES, glTF, three.js, URDF, o un tipo de archivo que "
-"el paquete implementa él mismo -- y **no cambia nada en** ``partcad.yaml``. "
-"Puede exportar una parte de un ensamblaje en lugar de todo. Úselo para "
-"entregar algo a otra persona."
+"Escribe un archivo CAD a partir de un objeto que declara un paquete -- "
+"STEP, BREP, STL, 3MF, OBJ, IGES, glTF, three.js, URDF, o un tipo de "
+"archivo que el paquete implementa él mismo -- y **no cambia nada en** "
+"``partcad.yaml``. Puede exportar una parte de un ensamblaje en lugar de "
+"todo. Úselo para entregar algo a otra persona."
 
-#: ../../source/ai_agents/skills.rst:167
-msgid "``/pc:convert``"
+#: ../../source/ai_agents/skills.rst:371
+#, fuzzy
+msgid "``/pc:des-convert``"
 msgstr "``/pc:convert``"
 
-#: ../../source/ai_agents/skills.rst:168
+#: ../../source/ai_agents/skills.rst:372
 msgid ""
-"Changes what something *is*, which is the difference from exporting. For an "
-"object in a package it rewrites the declaration to point at the new file, so"
-" the package now says the object is a STEP where it used to say it was a "
-"script. For a bare file it converts the file and touches no package."
+"Changes what something *is*, which is the difference from exporting. For "
+"an object in a package it rewrites the declaration to point at the new "
+"file, so the package now says the object is a STEP where it used to say "
+"it was a script. For a bare file it converts the file and touches no "
+"package."
 msgstr ""
-"Cambia lo que algo *es*, que es la diferencia con exportar. Para un objeto "
-"de un paquete reescribe la declaración para que apunte al archivo nuevo, de "
-"modo que el paquete dice ahora que el objeto es un STEP donde antes decía "
-"que era un script. Para un archivo suelto convierte el archivo y no toca "
-"ningún paquete."
+"Cambia lo que algo *es*, que es la diferencia con exportar. Para un "
+"objeto de un paquete reescribe la declaración para que apunte al archivo "
+"nuevo, de modo que el paquete dice ahora que el objeto es un STEP donde "
+"antes decía que era un script. Para un archivo suelto convierte el "
+"archivo y no toca ningún paquete."
 
-#: ../../source/ai_agents/skills.rst:175
+#: ../../source/ai_agents/skills.rst:379
 msgid "Checking and analysing"
 msgstr "Comprobar y analizar"
 
-#: ../../source/ai_agents/skills.rst:177
-msgid "``/pc:validate``"
+#: ../../source/ai_agents/skills.rst:381
+#, fuzzy
+msgid "``/pc:qual-test``"
 msgstr "``/pc:validate``"
 
-#: ../../source/ai_agents/skills.rst:178
+#: ../../source/ai_agents/skills.rst:382
+#, fuzzy
 msgid ""
-"The skill for the :doc:`Validation phase "
-"</digital_thread/lifecycle/validation>`, and the only one that judges a "
-"requirement no program can measure."
+"The skill for the :doc:`Qualification phase "
+"</digital_thread/lifecycle/qualification>`, and the only one that judges "
+"a requirement no program can measure."
 msgstr ""
 "La skill para la :doc:`fase Validation "
-"</digital_thread/lifecycle/validation>`, y el único que juzga un requisito "
-"que ningún programa puede medir."
+"</digital_thread/lifecycle/validation>`, y el único que juzga un "
+"requisito que ningún programa puede medir."
 
-#: ../../source/ai_agents/skills.rst:181
+#: ../../source/ai_agents/skills.rst:385
+#, fuzzy
 msgid ""
 "It reads what the object's ``requirements:`` section asks for, runs ``pc "
-"test`` for the ports, interfaces and physical properties PartCAD measures, "
-"runs every simulation and every engineering analysis scenario, renders the "
-"object from every angle that matters with its ports and interfaces drawn, "
-"and -- for an assembly -- reads the bill of materials and the assembly "
-"instructions. Then it gives every requirement a verdict: **met, not met, or "
-"\"cannot tell\"**, with the evidence named for each. The third verdict is "
-"what keeps it honest; a feature it has no evidence for is reported as "
-"unjudged rather than passed."
+"qual test`` for the ports, interfaces and physical properties PartCAD "
+"measures, runs every simulation and every engineering analysis scenario, "
+"renders the object from every angle that matters with its ports and "
+"interfaces drawn, and -- for an assembly -- reads the bill of materials "
+"and the assembly instructions. Then it gives every requirement a verdict:"
+" **met, not met, or \"cannot tell\"**, with the evidence named for each. "
+"The third verdict is what keeps it honest; a feature it has no evidence "
+"for is reported as unjudged rather than passed."
 msgstr ""
-"Lee lo que pide la sección ``requirements:`` del objeto, ejecuta ``pc test``"
-" para los puertos, las interfaces y las propiedades físicas que mide "
-"PartCAD, ejecuta todas las simulaciones y todos los escenarios de análisis "
-"de ingeniería, renderiza el objeto desde todos los ángulos que importan con "
-"sus puertos e interfaces dibujados y -- para un ensamblaje -- lee la lista "
-"de materiales y las instrucciones de ensamblaje. Después da a cada requisito"
-" un veredicto: **cumplido, no cumplido o \"no se puede determinar\"**, "
-"nombrando la evidencia de cada uno. El tercer veredicto es lo que lo "
-"mantiene honesto; una característica para la que no tiene evidencia se "
-"informa como no juzgada en lugar de como cumplida."
+"Lee lo que pide la sección ``requirements:`` del objeto, ejecuta ``pc "
+"test`` para los puertos, las interfaces y las propiedades físicas que "
+"mide PartCAD, ejecuta todas las simulaciones y todos los escenarios de "
+"análisis de ingeniería, renderiza el objeto desde todos los ángulos que "
+"importan con sus puertos e interfaces dibujados y -- para un ensamblaje "
+"-- lee la lista de materiales y las instrucciones de ensamblaje. Después "
+"da a cada requisito un veredicto: **cumplido, no cumplido o \"no se puede"
+" determinar\"**, nombrando la evidencia de cada uno. El tercer veredicto "
+"es lo que lo mantiene honesto; una característica para la que no tiene "
+"evidencia se informa como no juzgada en lugar de como cumplida."
 
-#: ../../source/ai_agents/skills.rst:190
-msgid "``/pc:sim-assembly-fea``"
-msgstr "``/pc:sim-assembly-fea``"
+#: ../../source/ai_agents/skills.rst:394
+#, fuzzy
+msgid "``/pc:cae-fea-from-sim``"
+msgstr "``/pc:gen-part``"
 
-#: ../../source/ai_agents/skills.rst:191
+#: ../../source/ai_agents/skills.rst:395
 msgid ""
-"Turns what a simulation measured into a stress analysis of one part, which "
-"is a thing neither tool does on its own."
+"Turns what a simulation measured into a stress analysis of one part, "
+"which is a thing neither tool does on its own."
 msgstr ""
 "Convierte lo que midió una simulación en un análisis de tensiones de una "
 "pieza, que es algo que ninguna de las dos herramientas hace por sí sola."
 
-#: ../../source/ai_agents/skills.rst:194
+#: ../../source/ai_agents/skills.rst:398
+#, fuzzy
 msgid ""
-"It runs the assembly's ``simulate:`` entry, reads the forces and moments "
-"acting at the end of the run on the body the part is welded into, works out "
-"which of them actually load that part and where they land, and writes a new "
-"named scenario into the part's ``fea:`` section beside any already there. "
-"Then it runs ``pc cae fea`` on it and shows the result where there is "
-"somewhere to show it. The step that matters is the third: a force on a "
-"welded body is not a force on the part until somebody decides which of it "
-"the part carries."
+"It runs the assembly's ``qual: sim:`` entry, reads the forces and moments"
+" acting at the end of the run on the body the part is welded into, works "
+"out which of them actually load that part and where they land, and writes"
+" a new named scenario into the part's ``fea:`` section beside any already"
+" there. Then it runs ``pc cae fea`` on it and shows the result where "
+"there is somewhere to show it. The step that matters is the third: a "
+"force on a welded body is not a force on the part until somebody decides "
+"which of it the part carries."
 msgstr ""
 "Ejecuta la entrada ``simulate:`` del ensamblaje, lee las fuerzas y los "
-"momentos que actúan al final de la ejecución sobre el cuerpo en el que está "
-"soldada la pieza, determina cuáles de ellos cargan realmente esa pieza y "
-"dónde caen, y escribe un nuevo escenario con nombre en la sección ``fea:`` "
-"de la pieza, al lado de los que ya haya. Después ejecuta ``pc cae fea`` "
-"sobre él y muestra el resultado donde haya dónde mostrarlo. El paso que "
-"importa es el tercero: una fuerza sobre un cuerpo soldado no es una fuerza "
-"sobre la pieza hasta que alguien decide qué parte de ella soporta la pieza."
+"momentos que actúan al final de la ejecución sobre el cuerpo en el que "
+"está soldada la pieza, determina cuáles de ellos cargan realmente esa "
+"pieza y dónde caen, y escribe un nuevo escenario con nombre en la sección"
+" ``fea:`` de la pieza, al lado de los que ya haya. Después ejecuta ``pc "
+"cae fea`` sobre él y muestra el resultado donde haya dónde mostrarlo. El "
+"paso que importa es el tercero: una fuerza sobre un cuerpo soldado no es "
+"una fuerza sobre la pieza hasta que alguien decide qué parte de ella "
+"soporta la pieza."
+
+#: ../../source/ai_agents/skills.rst:406
+#, fuzzy
+msgid "``/pc:req-add``"
+msgstr "``/pc:render``"
+
+#: ../../source/ai_agents/skills.rst:407
+msgid ""
+"Writes the requirements of an object that already exists, in terms of "
+"what it is for rather than how it happens to be modelled now: features in"
+" words, the ports and interfaces it must have, the physical properties it"
+" must stay within. It proposes them as a table and writes only those you "
+"agree to, and a requirement the object fails is a finding, never a reason"
+" to loosen it."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:413
+#, fuzzy
+msgid "``/pc:cae-add``"
+msgstr "``/pc:gen-part``"
+
+#: ../../source/ai_agents/skills.rst:414
+msgid ""
+"Adds an analysis scenario -- FEA, dynamic, thermal or CFD -- from the "
+"conditions *you* state: where the part is held, what loads it and where, "
+"and the limits. It never guesses a condition, because a plausible-looking"
+" guess produces a plausible-looking number that is wrong; it asks for "
+"each one it is not given. Then it runs the scenario and reads the result "
+"against its limits."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:420
+#, fuzzy
+msgid "``/pc:qual-sim-add``"
+msgstr "``/pc:validate``"
+
+#: ../../source/ai_agents/skills.rst:421
+msgid ""
+"Turns a behaviour you state -- \"it does not tip over\", \"the float "
+"rights itself\" -- into a simulation check tied to the requirement it "
+"demonstrates. It declares the simulation, runs it once to see what the "
+"engine reports, writes the ``validation:`` against that with a threshold "
+"well clear of both outcomes, and runs it until it says what the behaviour"
+" means."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:427
+#, fuzzy
+msgid "``/pc:sys-issue-report``"
+msgstr "``/pc:export``"
+
+#: ../../source/ai_agents/skills.rst:428
+msgid ""
+"When PartCAD itself fails, finds the defect's issue on GitHub, upvotes it"
+" or files it, and applies the workaround PartCAD's maintainers give "
+"there. ``agentIssues`` in the user configuration (``PC_AGENT_ISSUES``) is"
+" ``auto`` (the default: no asking), ``ask``, or ``off``."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:434
+#, fuzzy
+msgid "Making and buying"
+msgstr "Comprobar y analizar"
+
+#: ../../source/ai_agents/skills.rst:436
+#, fuzzy
+msgid "``/pc:mfg-add``"
+msgstr "``/pc:gen-part``"
+
+#: ../../source/ai_agents/skills.rst:437
+msgid ""
+"Declares how a part is made, in its ``manufacturing:`` section -- "
+"printed, cut, molded; from its design, its stock or its cavity; with the "
+"machine's settings -- and produces the route with ``pc cam``. It chooses "
+"the settings for what the part has to do, and looks at what the machine "
+"makes in section, where the walls, the skins and the infill show."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:443
+#, fuzzy
+msgid "``/pc:mfg-bvb``"
+msgstr "``/pc:gen``"
+
+#: ../../source/ai_agents/skills.rst:444
+msgid ""
+"Works out, for every line an object is made of, what can be bought and "
+"what can be made, recommends one or the other with the reasons, and "
+"records the choices you agree to where the IDE's Build vs Buy tab and "
+"``pc instructions`` read them. It recommends; you decide."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:449
+#, fuzzy
+msgid "``/pc:mfg-buy``"
+msgstr "``/pc:gen``"
+
+#: ../../source/ai_agents/skills.rst:450
+msgid ""
+"Lists what has to be procured (``pc bom``), asks every supplier that can "
+"provide it (``pc supply find`` and ``quote``), and lays the quotes side "
+"by side. It never orders."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:454
+#, fuzzy
+msgid "``/pc:mfg-buy-order``"
+msgstr "``/pc:render``"
+
+#: ../../source/ai_agents/skills.rst:455
+msgid ""
+"Turns a quote into an order you place: quotes again, leaves out what you "
+"chose to build, and lays out exactly what to order from each supplier, at"
+" what price and when it would arrive. It goes no further without your "
+"explicit yes to that list, and never fills in a checkout or a payment. "
+"PartCAD cannot place an order itself yet, and keeps no inventory."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:461
+#, fuzzy
+msgid "``/pc:mfg-assy-instructions``"
+msgstr "``/pc:add-interfaces``"
+
+#: ../../source/ai_agents/skills.rst:462
+msgid ""
+"Writes the assembly instructions with ``pc instructions``, reads every "
+"page -- its pictures included -- against the bill of materials and the "
+"Build vs Buy choices, and fixes the assembly where a step cannot be "
+"followed."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:468
+#, fuzzy
+msgid "Reviewing and changing"
+msgstr "Comprobar y analizar"
+
+#: ../../source/ai_agents/skills.rst:470
+#, fuzzy
+msgid "``/pc:ops-comments``"
+msgstr "``/pc:convert``"
+
+#: ../../source/ai_agents/skills.rst:471
+msgid ""
+"Reads the review comments on an object, sorts what each thread asks for, "
+"makes the changes you agree to, and answers each thread saying what was "
+"changed -- signed as the client signs, with ``git config user.name``, and"
+" saying an agent made the change. Questions and disagreements are left to"
+" you."
+msgstr ""
+
+#: ../../source/ai_agents/skills.rst:476
+#, fuzzy
+msgid "``/pc:ops-impact``"
+msgstr "``/pc:gen-part``"
+
+#: ../../source/ai_agents/skills.rst:477
+msgid ""
+"Before a change, finds what uses an object; after it, what the change "
+"reaches and what each of those risks (``pc ops used-by``, ``pc ops "
+"impact``, ``pc ops rev diff``), and runs the tests of what it reached. It"
+" stages and makes a revision only when you ask."
+msgstr ""
+
+#~ msgid ""
+#~ "``pc init`` writes the Claude Code "
+#~ "plugin into the repository and "
+#~ "``pc-``-prefixed copies into ``.cursor/skills``, "
+#~ "so an agent opening that repository "
+#~ "finds them with nothing to install. "
+#~ ":doc:`/ai_agents/plugins` covers the other way"
+#~ " in -- installing the published "
+#~ "plugin into the agent instead of "
+#~ "into the repository."
+#~ msgstr ""
+#~ "``pc init`` escribe el plugin de "
+#~ "Claude Code en el repositorio y "
+#~ "copias con el prefijo ``pc-`` en "
+#~ "``.cursor/skills``, así que un agente "
+#~ "que abra ese repositorio los encuentra"
+#~ " sin tener que instalar nada. "
+#~ ":doc:`/ai_agents/plugins` cubre la otra vía"
+#~ " de entrada -- instalar el plugin "
+#~ "publicado en el agente en lugar de"
+#~ " en el repositorio."
+
+#~ msgid ""
+#~ "It renders the part **from several "
+#~ "angles and compares each view against"
+#~ " the description**, because a single "
+#~ "projection hides whatever is behind it"
+#~ " -- then iterates on what the "
+#~ "comparison found."
+#~ msgstr ""
+#~ "Renderiza la pieza **desde varios "
+#~ "ángulos y compara cada vista con "
+#~ "la descripción**, porque una sola "
+#~ "proyección oculta lo que haya detrás "
+#~ "-- y después itera sobre lo que"
+#~ " encontró la comparación."
+
+#~ msgid "``/pc:gen-assembly``"
+#~ msgstr "``/pc:gen-assembly``"
+
+#~ msgid ""
+#~ "Authors a 2D sketch -- build123d, "
+#~ "CadQuery, DXF, SVG or a basic "
+#~ "outline -- and validates it by "
+#~ "rendering it to SVG and comparing "
+#~ "that against the description. Sketches "
+#~ "are what parts are extruded and "
+#~ "swept from, and what a port's "
+#~ "boundary is drawn with."
+#~ msgstr ""
+#~ "Redacta un boceto 2D -- build123d, "
+#~ "CadQuery, DXF, SVG o un contorno "
+#~ "básico -- y lo valida renderizándolo "
+#~ "a SVG y comparando eso con la "
+#~ "descripción. Los bocetos son aquello a"
+#~ " partir de lo cual se extruyen "
+#~ "y se barren las piezas, y con "
+#~ "lo que se dibuja el límite de "
+#~ "un puerto."
+

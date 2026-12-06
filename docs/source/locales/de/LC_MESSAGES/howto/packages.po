@@ -1,0 +1,100 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: de\n"
+"Language-Team: de <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/packages.rst:3
+msgid "Use what others have made"
+msgstr ""
+
+#: ../../source/howto/packages.rst:5
+msgid ""
+"A package can use the objects of any package it depends on, by name, as "
+"``//<dependency>/<path>:<object>``. PartCAD has no dependency built in, "
+"not even on the public repository: a package sees only what its "
+"``partcad.yaml`` declares."
+msgstr ""
+
+#: ../../source/howto/packages.rst:13
+msgid "Use another package"
+msgstr ""
+
+#: ../../source/howto/packages.rst:15 ../../source/howto/packages.rst:49
+msgid "In the IDE"
+msgstr ""
+
+#: ../../source/howto/packages.rst:16
+msgid ""
+"Display the package itself and open **Operations** > **Dependencies**: "
+"what the package declares, each with the branch it tracks and the commit "
+"it is pinned to, and the packages its objects use without declaring them,"
+" each with a **Declare…**. **Add dependency…** adds one; **Update** moves"
+" the pin of one that tracks a branch, and **Remove** takes one out. The "
+"Explorer lists a dependency's objects under it once it is declared."
+msgstr ""
+
+#: ../../source/howto/packages.rst:21 ../../source/howto/packages.rst:54
+msgid "On the command line"
+msgstr ""
+
+#: ../../source/howto/packages.rst:31
+msgid ""
+"A ``git`` dependency is pinned to the commit its branch is at when it is "
+"added, and stays there -- loading a package never moves it -- until ``pc "
+"ops deps update`` does. See :ref:`pinning-dependencies` for why, and "
+":doc:`/config_package` for every kind of dependency. To see what the "
+"package sees without one, comment it out (prepend ``#``) and run ``pc "
+"list packages`` again."
+msgstr ""
+
+#: ../../source/howto/packages.rst:36 ../../source/howto/packages.rst:64
+msgid "With an agent"
+msgstr ""
+
+#: ../../source/howto/packages.rst:37
+msgid ""
+"``/pc:ops-deps-add`` adds the dependency, pins it, fetches it, and checks"
+" that the objects you meant to use resolve through it."
+msgstr ""
+
+#: ../../source/howto/packages.rst:44
+msgid "Find an object to reuse"
+msgstr ""
+
+#: ../../source/howto/packages.rst:46
+msgid ""
+"Before modelling a fastener, a motor or a profile, look for one: the "
+"public repository holds thousands, and a part from it comes with its "
+"interfaces, its materials and its supplier."
+msgstr ""
+
+#: ../../source/howto/packages.rst:50
+msgid ""
+"Browse the packages in the Explorer and click a part to see it in the "
+"Digital Thread. For example, open ``//pub/std/metric/cqwarehouse`` and "
+"click ``fastener/hexhead-din931``: the Inspector shows its parameters, "
+"and **Update** redraws it with the values you type."
+msgstr ""
+
+#: ../../source/howto/packages.rst:65
+msgid ""
+"``/pc:des-search`` searches the packages you depend on, renders what it "
+"finds so that it can be looked at, and says which one fits and why."
+msgstr ""
+

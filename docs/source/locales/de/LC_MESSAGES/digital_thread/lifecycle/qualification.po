@@ -6,152 +6,321 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PartCAD\n"
+"Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 03:22+0000\n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: de <LL@li.org>\n"
 "Language: de\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
+"Language-Team: de <LL@li.org>\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: ../../source/digital_thread/lifecycle/validation.rst:2
-msgid "Validation"
+#: ../../source/digital_thread/lifecycle/qualification.rst:2
+#, fuzzy
+msgid "Qualification"
 msgstr "Validierung"
 
-#: ../../source/digital_thread/lifecycle/validation.rst:12
+#: ../../source/digital_thread/lifecycle/qualification.rst:12
+#, fuzzy
 msgid ""
-"Validation is the question whether the object is what it was asked to be, "
-"and whether every claim its declaration makes holds: that it builds, that it"
-" can be made, that its parts do not overlap, that it weighs what it has to, "
-"that it does what its simulations say. It is asked last and asked again "
-"whenever anything changes, which is what makes the rest of the thread "
-"trustworthy."
+"Qualification is the question whether the object is what it was asked to "
+"be, and whether every claim its declaration makes holds: that it builds, "
+"that it can be made, that its parts do not overlap, that every feature to"
+" be made has a tolerance, that it weighs what it has to, that it does "
+"what its simulations say. It is asked last and asked again whenever "
+"anything changes, which is what makes the rest of the thread trustworthy."
+" (This phase used to be called Validation.)"
 msgstr ""
-"Validierung ist die Frage, ob das Objekt das ist, was es sein sollte, und ob"
-" jede Behauptung gilt, die seine Deklaration aufstellt: dass es baut, dass "
-"es hergestellt werden kann, dass seine Teile sich nicht überlappen, dass es "
-"wiegt, was es wiegen muss, dass es tut, was seine Simulationen sagen. Sie "
-"wird zuletzt gestellt und erneut gestellt, sobald sich etwas ändert, und das"
-" ist es, was den Rest des Threads vertrauenswürdig macht."
+"Validierung ist die Frage, ob das Objekt das ist, was es sein sollte, und"
+" ob jede Behauptung gilt, die seine Deklaration aufstellt: dass es baut, "
+"dass es hergestellt werden kann, dass seine Teile sich nicht überlappen, "
+"dass es wiegt, was es wiegen muss, dass es tut, was seine Simulationen "
+"sagen. Sie wird zuletzt gestellt und erneut gestellt, sobald sich etwas "
+"ändert, und das ist es, was den Rest des Threads vertrauenswürdig macht."
 
-#: ../../source/digital_thread/lifecycle/validation.rst:19
-msgid "Three ways of asking"
-msgstr "Drei Arten zu fragen"
-
-#: ../../source/digital_thread/lifecycle/validation.rst:21
-msgid "``pc test``"
-msgstr "``pc test``"
-
-#: ../../source/digital_thread/lifecycle/validation.rst:22
+#: ../../source/digital_thread/lifecycle/qualification.rst:19
 msgid ""
-"Every claim that can be measured, by a list of checks that each ask one "
-"thing -- whether it builds, whether it can be made or bought, whether its "
-"parts overlap, whether its ports and physical properties are the ones "
-"required. Each check applies only to the objects it has something to ask of,"
-" and says what it found when it fails. "
-":doc:`/digital_thread/lifecycle/testing` lists them all."
+"Every question is a **qualification test**, and every test is of one of "
+"four **subtypes**. What tells them apart is what they produce, and so how"
+" they are shown:"
 msgstr ""
-"Jede Behauptung, die messbar ist, über eine Liste von Prüfungen, von denen "
-"jede eine Sache fragt -- ob es baut, ob es hergestellt oder gekauft werden "
-"kann, ob sich seine Teile überlappen, ob seine Ports und physikalischen "
-"Eigenschaften die geforderten sind. Jede Prüfung gilt nur für die Objekte, "
-"bei denen sie etwas zu fragen hat, und sagt bei einem Fehlschlag, was sie "
-"gefunden hat. :doc:`/digital_thread/lifecycle/testing` listet sie alle auf."
 
-#: ../../source/digital_thread/lifecycle/validation.rst:28
-msgid "``pc sim``"
+#: ../../source/digital_thread/lifecycle/qualification.rst:23
+#, fuzzy
+msgid "``basic``"
 msgstr "``pc sim``"
 
-#: ../../source/digital_thread/lifecycle/validation.rst:29
+#: ../../source/digital_thread/lifecycle/qualification.rst:24
 msgid ""
-"Every claim about behaviour: each simulation an object declares is run, and "
-"its ``validation:`` condition has to hold. ``pc test`` runs the same "
-"simulations as its ``sim`` check; ``pc sim --json`` also prints everything "
-"the simulator reported, which is how a validation that passed for the wrong "
-"reason is found."
+"A verdict and what was said about it, in words: it builds, it can be made"
+" or bought, its connections hold, its requirements are met. Most of the "
+"built-in tests."
 msgstr ""
-"Jede Behauptung über Verhalten: jede Simulation, die ein Objekt deklariert, "
-"wird ausgeführt, und ihre ``validation:``-Bedingung muss gelten. ``pc test``"
-" führt dieselben Simulationen als seine ``sim``-Prüfung aus; ``pc sim "
-"--json`` gibt außerdem alles aus, was der Simulator berichtet hat, und so "
-"findet man eine Validierung, die aus dem falschen Grund bestanden hat."
 
-#: ../../source/digital_thread/lifecycle/validation.rst:35
-#: ../../source/digital_thread/lifecycle/validation.rst:142
-msgid "``/pc:validate``"
-msgstr "``/pc:validate``"
+#: ../../source/digital_thread/lifecycle/qualification.rst:28
+msgid "``topology``"
+msgstr ""
 
-#: ../../source/digital_thread/lifecycle/validation.rst:36
+#: ../../source/digital_thread/lifecycle/qualification.rst:29
 msgid ""
-"Everything else. The agent skill runs ``pc test`` and ``pc sim``, renders "
-"the object from every angle that matters with its ports and interfaces "
-"drawn, reads the bill of materials and the assembly instructions of an "
-"assembly, and gives every requirement a verdict -- met, not met, or \"cannot"
-" tell\" -- with the evidence named. The features of the requirements, being "
-"prose, are judged here and only here."
+"A verdict and a *place on the object*: the volumes two parts share, the "
+"faces and edges of a part to be made that nothing tolerances, the faces "
+"and edges of a part that are badly made. What a finding is about is left "
+"behind as geometry, and shown on the object with everything else faded. "
+"Only ever *part* of the object: a finding that is the whole of it -- "
+"every face of a part that tolerances nothing -- points at nothing in "
+"particular, and is said in words instead, or left to the basic test whose"
+" finding it is."
 msgstr ""
-"Alles andere. Der Agent-Skill führt ``pc test`` und ``pc sim`` aus, rendert "
-"das Objekt aus jedem Winkel, auf den es ankommt, mit eingezeichneten Ports "
-"und Interfaces, liest die Stückliste und die Montageanweisungen einer "
-"Baugruppe und gibt jeder Anforderung ein Urteil -- erfüllt, nicht erfüllt "
-"oder \"nicht feststellbar\" -- mit dem genannten Nachweis. Die Features der "
-"Anforderungen, die Prosa sind, werden hier und nur hier beurteilt."
 
-#: ../../source/digital_thread/lifecycle/validation.rst:44
+#: ../../source/digital_thread/lifecycle/qualification.rst:37
+#, fuzzy
+msgid "``sim``"
+msgstr "``pc sim``"
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:38
+msgid ""
+"The simulations the object declares, run: the object placed in a world, "
+"the world switched on, and a condition over the state before and after. "
+"Shown as the run itself -- the video, the pictures, and ``before`` and "
+"``after``."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:42
+#, fuzzy
+msgid "``other``"
+msgstr "``pc test``"
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:43
+msgid ""
+"A check of another tool's own, which a plugin supplies, in that tool's "
+"vocabulary: a power budget, a bus's bandwidth. Shown as the report the "
+"tool wrote."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:47
+msgid ""
+"The **built-in** tests are always applied, each to the objects it has "
+"something to ask of -- a test that does not apply says why. A test a "
+"**plugin** supplies, and every simulation, runs only where an object "
+"declares it. :doc:`/digital_thread/lifecycle/qualification_tests` lists "
+"the built-in ones."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:53
+msgid "Declaring it"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:55
+msgid ""
+"Everything an object says about how it is qualified is in one section of "
+"its declaration, ``qual:``, one mapping per subtype:"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:83
+msgid ""
+"Under ``basic:``, ``topology:`` and ``other:``, an entry named after a "
+"built-in test is that test's **parameters** -- "
+"``<object>.qual.basic.<test>.<param>: <value>`` -- and an entry that says"
+" ``path:`` is a test a **plugin** supplies, which must be declared: "
+"``path:`` names the plugin, and every other key is handed to it. Under "
+"``sim:`` every entry is a simulation, whose ``path:`` names the "
+"simulation plugin."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:89
+msgid ""
+"The keys this section replaced -- ``simulate:`` (whose entries named "
+"their plugin ``simulation:``), and the ``interference:``, "
+"``connectivity:`` and ``cmf:`` a few built-in tests took their parameters"
+" from on the object -- are the old spellings. They are still read, as "
+"what ``qual:`` would say where it says nothing itself, and an object that"
+" has one is warned what to write instead. They go once the packages of "
+"the index have moved to ``qual:``, which is the order PartCAD retires "
+"anything a package says in (see :ref:`release-process`). (A package's own"
+" ``cmf: require: true``, which says it for every object of the package, "
+"is not one of them.)"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:98
+msgid ""
+"None of this is part of what the object *is*: editing ``qual:`` does not "
+"rebuild the object, and each test folds what it reads of it into its own "
+"verdict's key."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:102
+msgid "Qualification plugins"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:104
+msgid ""
+"A package supplies a test the way it supplies a simulator, in a ``qual:``"
+" section of its own ``partcad.yaml``:"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:119
+msgid ""
+"The script runs in a sandbox with what it declares it needs, is handed "
+"the object -- its name, its package's directory, and the object itself as"
+" a file when the plugin declares a ``format:`` -- and answers a verdict, "
+"findings, and, by subtype, the geometry a topology finding is about or "
+"the report an ``other`` tool wrote. "
+"``src/partcad/wrappers/wrapper_qual.py`` is the contract. `partcad-qual-"
+"lockwire <https://github.com/partcad/partcad-qual-lockwire>`_ is one, for"
+" `Lockwire <https://lockwirerobotics.com/>`_: a package of its own, "
+"imported by URL, whose ``lockwire`` test is the one the examples on this "
+"page declare."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:129
+msgid "On the command line"
+msgstr "Auf der Befehlszeile"
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:131
+#, fuzzy
+msgid ""
+"``pc qual test`` is the whole of this phase in one command. It takes an "
+"object, or ``-P <package>`` for every object of a package and everything "
+"below it, and runs every test that has something to ask of each one -- of"
+" every subtype, or of the ones named:"
+msgstr ""
+"``pc test`` ist diese ganze Phase in einem Befehl. Es nimmt ein Objekt "
+"an, oder ``-P <package>`` für jedes Objekt eines Pakets und alles "
+"darunter, und führt jede Prüfung aus, die an jedem einzelnen etwas zu "
+"fragen hat:"
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:145
+msgid ""
+"An interface has no geometry for a test to look at, so qualifying one "
+"(``pc qual test -i <interface>``, and every interface of a package a "
+"package's run reaches) is building it: its ports and everything it "
+"inherits, implements or mates with. One that cannot be built fails with "
+"the reason, like a test."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:150
+msgid ""
+"``pc qual add`` declares a test, writing "
+"``<object>.qual.<subtype>.<name>`` into the object's package:"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:158
+#, fuzzy
+msgid ""
+"``pc qual test --simulation`` on its own runs the simulations and reports"
+" each run as it went, with ``-f <name>`` for one of them, ``--json`` to "
+"print everything the simulator reported, ``--plugin`` to run them with "
+"another simulator, and ``--before``/``--after``/``--video`` to save what "
+"a run produced. ``pc cae fea`` and its siblings run the engineering "
+"analyses, whose findings are basic tests of their own (see "
+":doc:`/digital_thread/lifecycle/analysis`)."
+msgstr ""
+"``pc sim`` führt die Simulationen allein aus -- ``-f <name>`` für eine "
+"davon, und ``--json``, um alles auszugeben, was der Simulator berichtet "
+"hat, und nicht nur das Urteil. ``pc cae fea`` und seine Geschwister "
+"führen die technischen Analysen aus, deren Befunde ``pc test`` als eigene"
+" Prüfungen berichtet (siehe :doc:`/digital_thread/lifecycle/analysis`)."
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:166
+msgid ""
+"Every verdict is cached under everything it depends on, so the command "
+"line, the panel and CI give the same answer and an unchanged object costs"
+" a lookup."
+msgstr ""
+"Jedes Urteil liegt unter allem im Cache, wovon es abhängt, die "
+"Befehlszeile, das Panel und die CI geben daher dieselbe Antwort, und ein "
+"unverändertes Objekt kostet eine Nachfrage."
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:170
 msgid "In the UI"
 msgstr "In der Benutzeroberfläche"
 
-#: ../../source/digital_thread/lifecycle/validation.rst:46
+#: ../../source/digital_thread/lifecycle/qualification.rst:172
+#, fuzzy
 msgid ""
-"**Validation** is always there, since every object has checks. It holds "
-"three tabs, two of which have anything in them today, and each of those has "
-"a chapter of its own:"
+"**Qualification** is always there, since every object has tests. It holds"
+" a tab per subtype, and one more that is reserved:"
 msgstr ""
-"**Validation** ist immer da, denn jedes Objekt hat Prüfungen. Sie enthält "
-"drei Tabs, von denen zwei heute etwas enthalten, und jeder davon hat ein "
-"eigenes Kapitel:"
+"**Validation** ist immer da, denn jedes Objekt hat Prüfungen. Sie enthält"
+" drei Tabs, von denen zwei heute etwas enthalten, und jeder davon hat ein"
+" eigenes Kapitel:"
 
-#: ../../source/digital_thread/lifecycle/validation.rst:50
-msgid ":doc:`Test </digital_thread/lifecycle/testing>`"
-msgstr ":doc:`Test </digital_thread/lifecycle/testing>`"
+#: ../../source/digital_thread/lifecycle/qualification.rst:175
+msgid "**Basic**"
+msgstr ""
 
-#: ../../source/digital_thread/lifecycle/validation.rst:51
+#: ../../source/digital_thread/lifecycle/qualification.rst:176
+#, fuzzy
 msgid ""
-"Every check ``pc test`` runs, in the order it runs them, each with its "
-"verdict -- and, for the one selected, what it asks, what it found this time,"
-" and what to do about it. The first tab, and always enabled."
+"Every basic test, in the order they run, each with its verdict -- and, "
+"for the one selected, what it asks, what it found this time, and what to "
+"do about it. Always enabled."
 msgstr ""
-"Jede Prüfung, die ``pc test`` ausführt, in der Reihenfolge, in der es sie "
-"ausführt, jede mit ihrem Urteil -- und, für die ausgewählte, was sie fragt, "
-"was sie dieses Mal gefunden hat und was dagegen zu tun ist. Der erste Tab, "
-"und immer aktiviert."
+"Jede Prüfung, die ``pc test`` ausführt, in der Reihenfolge, in der es sie"
+" ausführt, jede mit ihrem Urteil -- und, für die ausgewählte, was sie "
+"fragt, was sie dieses Mal gefunden hat und was dagegen zu tun ist. Der "
+"erste Tab, und immer aktiviert."
 
-#: ../../source/digital_thread/lifecycle/validation.rst:55
+#: ../../source/digital_thread/lifecycle/qualification.rst:180
+msgid "**Topology**"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:181
+msgid ""
+"Every topology test, the same way, and for a finding, the place it is "
+"about: **Show** opens the object in the 3D view with the finding -- the "
+"overlap, the untoleranced faces, the defective edges as tubes -- in a "
+"colour of its own, everything else faded, and a callout on each piece of "
+"it (the first dozen) saying which it is: ``face 3: Plane, 200 mm^2``, "
+"``edge 7: free (a hole in the skin)``, ``volume 1: 5.000 mm^3``."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:188
+msgid ""
+"What the test said goes with it. A card in the corner of the view says "
+"which test it is and how it came out, every line it said, and what is "
+"drawn; it folds to its title line to keep out of the way, **×** shows all"
+" of the object again, and **Back to the Topology tab** returns to the "
+"object with that test open."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:193
 msgid ":ref:`Simulation <sim-in-the-ui>`"
 msgstr ":ref:`Simulation <sim-in-the-ui>`"
 
-#: ../../source/digital_thread/lifecycle/validation.rst:56
+#: ../../source/digital_thread/lifecycle/qualification.rst:194
+#, fuzzy
 msgid ""
 "Every simulation the object declares, run and played back: whether its "
-"``validation:`` held, the video of the run, and the ``before`` and ``after``"
-" the expression was evaluated over. For a part, an assembly or a scene that "
-"declares ``simulate:``."
+"``validation:`` held, the video of the run, and the ``before`` and "
+"``after`` the expression was evaluated over. For a part, an assembly or a"
+" scene that declares simulations."
 msgstr ""
-"Jede Simulation, die das Objekt deklariert, ausgeführt und abgespielt: ob "
-"ihr ``validation:`` gehalten hat, das Video des Laufs und das ``before`` und"
-" ``after``, über denen der Ausdruck ausgewertet wurde. Für ein Teil, eine "
-"Baugruppe oder eine Szene, die ``simulate:`` deklariert."
+"Jede Simulation, die das Objekt deklariert, ausgeführt und abgespielt: ob"
+" ihr ``validation:`` gehalten hat, das Video des Laufs und das ``before``"
+" und ``after``, über denen der Ausdruck ausgewertet wurde. Für ein Teil, "
+"eine Baugruppe oder eine Szene, die ``simulate:`` deklariert."
 
-#: ../../source/digital_thread/lifecycle/validation.rst:61
+#: ../../source/digital_thread/lifecycle/qualification.rst:199
+msgid "**Other**"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:200
+msgid ""
+"Every test a plugin supplies that the object declares, with the report "
+"its tool wrote, as a table. For an object that declares one."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:203
 msgid "**Process Emulation**"
 msgstr "**Process Emulation**"
 
-#: ../../source/digital_thread/lifecycle/validation.rst:62
+#: ../../source/digital_thread/lifecycle/qualification.rst:204
 msgid ""
 "The question of how *making* it would go. Reserved, always disabled, and "
 "holding nothing yet (see :doc:`/digital_thread/lifecycle/operations`)."
@@ -160,171 +329,246 @@ msgstr ""
 "deaktiviert und bisher ohne Inhalt (siehe "
 ":doc:`/digital_thread/lifecycle/operations`)."
 
-#: ../../source/digital_thread/lifecycle/validation.rst:65
-msgid ""
-"The Validation group: its three tabs, every check pc test runs, and the "
-"verdicts"
+#: ../../source/digital_thread/lifecycle/qualification.rst:207
+#, fuzzy
+msgid "The Qualification group: its tabs, every test and the verdicts"
 msgstr ""
-"Die Gruppe Validation: ihre drei Tabs, jede Prüfung, die pc test ausführt, "
-"und die Urteile"
+"Die Gruppe Validation: ihre drei Tabs, jede Prüfung, die pc test "
+"ausführt, und die Urteile"
 
-#: ../../source/digital_thread/lifecycle/validation.rst:70
+#: ../../source/digital_thread/lifecycle/qualification.rst:212
+#, fuzzy
 msgid ""
-"Both working tabs **run** what they show, the first time they are looked at "
-"-- the checks as ``pc test <object>`` runs them, a simulation as ``pc sim -f"
-" <name>`` runs it -- and through the same cache, so the panel and the "
-"command line give the same answer and **Run again** is how to ask afresh. An"
-" object that belongs to no package, such as a shape shown from a script, has"
-" nothing to ask PartCAD about, and the Test tab says so."
+"Every tab **runs** what it shows the first time it is looked at -- the "
+"tests as ``pc qual test --<subtype> <object>`` runs them, a simulation as"
+" ``pc qual test --simulation -f <name>`` runs it -- and through the same "
+"cache, so the panel and the command line give the same answer and **Run "
+"again** is how to ask afresh. An object that belongs to no package, such "
+"as a shape shown from a script, has nothing to ask PartCAD about, and the"
+" tabs say so."
 msgstr ""
 "Beide funktionierenden Tabs **führen aus**, was sie zeigen, beim ersten "
 "Ansehen -- die Prüfungen so, wie ``pc test <object>`` sie ausführt, eine "
-"Simulation so, wie ``pc sim -f <name>`` sie ausführt -- und über denselben "
-"Cache, sodass das Panel und die Befehlszeile dieselbe Antwort geben und "
-"**Run again** die Art ist, erneut zu fragen. Ein Objekt, das zu keinem Paket"
-" gehört, etwa eine aus einem Skript gezeigte Form, hat PartCAD nichts zu "
-"fragen, und der Test-Tab sagt das."
+"Simulation so, wie ``pc sim -f <name>`` sie ausführt -- und über "
+"denselben Cache, sodass das Panel und die Befehlszeile dieselbe Antwort "
+"geben und **Run again** die Art ist, erneut zu fragen. Ein Objekt, das zu"
+" keinem Paket gehört, etwa eine aus einem Skript gezeigte Form, hat "
+"PartCAD nichts zu fragen, und der Test-Tab sagt das."
 
-#: ../../source/digital_thread/lifecycle/validation.rst:79
-msgid "On the command line"
-msgstr "Auf der Befehlszeile"
-
-#: ../../source/digital_thread/lifecycle/validation.rst:81
-msgid ""
-"``pc test`` is the whole of this phase in one command. It takes an object, "
-"or ``-P <package>`` for every object of a package and everything below it, "
-"and runs every check that has something to ask of each one:"
-msgstr ""
-"``pc test`` ist diese ganze Phase in einem Befehl. Es nimmt ein Objekt an, "
-"oder ``-P <package>`` für jedes Objekt eines Pakets und alles darunter, und "
-"führt jede Prüfung aus, die an jedem einzelnen etwas zu fragen hat:"
-
-#: ../../source/digital_thread/lifecycle/validation.rst:92
-msgid ""
-"``pc sim`` runs the simulations alone -- ``-f <name>`` for one of them, and "
-"``--json`` to print everything the simulator reported rather than only the "
-"verdict. ``pc cae fea`` and its siblings run the engineering analyses, whose"
-" findings ``pc test`` reports as checks of their own (see "
-":doc:`/digital_thread/lifecycle/analysis`)."
-msgstr ""
-"``pc sim`` führt die Simulationen allein aus -- ``-f <name>`` für eine "
-"davon, und ``--json``, um alles auszugeben, was der Simulator berichtet hat,"
-" und nicht nur das Urteil. ``pc cae fea`` und seine Geschwister führen die "
-"technischen Analysen aus, deren Befunde ``pc test`` als eigene Prüfungen "
-"berichtet (siehe :doc:`/digital_thread/lifecycle/analysis`)."
-
-#: ../../source/digital_thread/lifecycle/validation.rst:98
-msgid ""
-"Every verdict is cached under everything it depends on, so the command line,"
-" the panel and CI give the same answer and an unchanged object costs a "
-"lookup."
-msgstr ""
-"Jedes Urteil liegt unter allem im Cache, wovon es abhängt, die Befehlszeile,"
-" das Panel und die CI geben daher dieselbe Antwort, und ein unverändertes "
-"Objekt kostet eine Nachfrage."
-
-#: ../../source/digital_thread/lifecycle/validation.rst:104
+#: ../../source/digital_thread/lifecycle/qualification.rst:222
 msgid "Simulating a scene"
 msgstr "Eine Szene simulieren"
 
-#: ../../source/digital_thread/lifecycle/validation.rst:106
+#: ../../source/digital_thread/lifecycle/qualification.rst:224
+#, fuzzy
 msgid ""
-"A scene can be the thing a claim is about, not only the world it is tested "
-"in: a stack of blocks that stands, a pile that does not slide. It declares "
-"``simulate:`` exactly as a part or an assembly does (see :ref:`sim-"
-"declaring`), and is simulated as the subject of a world -- the built-in one,"
-" or a scene of the package's own -- whose link places it with ``scene:``, "
-"since PartCAD hands that world ``subject_kind: scene``:"
+"A scene can be the thing a claim is about, not only the world it is "
+"tested in: a stack of blocks that stands, a pile that does not slide. It "
+"declares simulations exactly as a part or an assembly does (see :ref"
+":`sim-declaring`), and is simulated as the subject of a world -- the "
+"built-in one, or a scene of the package's own -- whose link places it "
+"with ``scene:``, since PartCAD hands that world ``subject_kind: scene``:"
 msgstr ""
-"Eine Szene kann das sein, worum es in einer Behauptung geht, und nicht nur "
-"die Welt, in der sie geprüft wird: ein Stapel von Blöcken, der steht, ein "
-"Haufen, der nicht rutscht. Sie deklariert ``simulate:`` genau so wie ein "
-"Teil oder eine Baugruppe (siehe :ref:`sim-declaring`) und wird als Subjekt "
-"einer Welt simuliert -- der eingebauten oder einer Szene des Pakets selbst "
-"--, deren Link sie mit ``scene:`` platziert, denn PartCAD übergibt dieser "
-"Welt ``subject_kind: scene``:"
+"Eine Szene kann das sein, worum es in einer Behauptung geht, und nicht "
+"nur die Welt, in der sie geprüft wird: ein Stapel von Blöcken, der steht,"
+" ein Haufen, der nicht rutscht. Sie deklariert ``simulate:`` genau so wie"
+" ein Teil oder eine Baugruppe (siehe :ref:`sim-declaring`) und wird als "
+"Subjekt einer Welt simuliert -- der eingebauten oder einer Szene des "
+"Pakets selbst --, deren Link sie mit ``scene:`` platziert, denn PartCAD "
+"übergibt dieser Welt ``subject_kind: scene``:"
 
-#: ../../source/digital_thread/lifecycle/validation.rst:125
+#: ../../source/digital_thread/lifecycle/qualification.rst:244
+#, fuzzy
 msgid ""
-"``pc sim stable`` runs it, and ``pc test`` holds the scene to it as its "
-"``sim`` check like any other object. ``examples/feature_simulate`` declares "
-"its three stacks this way."
+"``pc qual test --simulation stable`` runs it, as does ``pc qual test "
+"--simulation stable``. ``examples/feature_simulate`` declares its three "
+"stacks this way."
 msgstr ""
-"``pc sim stable`` führt sie aus, und ``pc test`` hält die Szene wie jedes "
-"andere Objekt als seine ``sim``-Prüfung daran fest. "
-"``examples/feature_simulate`` deklariert seine drei Stapel auf diese Weise."
+"``pc sim stable`` führt sie aus, und ``pc test`` hält die Szene wie jedes"
+" andere Objekt als seine ``sim``-Prüfung daran fest. "
+"``examples/feature_simulate`` deklariert seine drei Stapel auf diese "
+"Weise."
 
-#: ../../source/digital_thread/lifecycle/validation.rst:130
-msgid "Validating continuously"
+#: ../../source/digital_thread/lifecycle/qualification.rst:248
+#, fuzzy
+msgid "Qualifying continuously"
 msgstr "Fortlaufend validieren"
 
-#: ../../source/digital_thread/lifecycle/validation.rst:132
+#: ../../source/digital_thread/lifecycle/qualification.rst:250
+#, fuzzy
 msgid ""
 "A check that runs only when somebody remembers to run it is a check that "
-"stops being run. ``pc test -P <package>...`` in CI holds every change to "
-"every check of every object; ``--fast-only`` leaves out the objects that say"
-" they are slow (see :ref:`fast-only`). Verdicts are cached under everything "
-"they depend on, so an unchanged object costs a lookup, and ``pc --cache-"
-"bypass test`` asks again regardless."
+"stops being run. ``pc qual test -P <package>...`` in CI holds every "
+"change to every test of every object; ``--fast-only`` leaves out the "
+"objects that say they are slow (see :ref:`fast-only`). Verdicts are "
+"cached under everything they depend on, so an unchanged object costs a "
+"lookup, and ``pc --cache-bypass qual test`` asks again regardless."
 msgstr ""
-"Eine Prüfung, die nur läuft, wenn jemand daran denkt, sie auszuführen, ist "
-"eine Prüfung, die aufhört, ausgeführt zu werden. ``pc test -P <package>...``"
-" in der CI hält jede Änderung an jeder Prüfung jedes Objekts fest; ``--fast-"
-"only`` lässt die Objekte aus, die angeben, dass sie langsam sind (siehe "
-":ref:`fast-only`). Urteile liegen unter allem im Cache, wovon sie abhängen, "
-"ein unverändertes Objekt kostet also eine Nachfrage, und ``pc --cache-bypass"
-" test`` fragt ungeachtet dessen erneut."
+"Eine Prüfung, die nur läuft, wenn jemand daran denkt, sie auszuführen, "
+"ist eine Prüfung, die aufhört, ausgeführt zu werden. ``pc test -P "
+"<package>...`` in der CI hält jede Änderung an jeder Prüfung jedes "
+"Objekts fest; ``--fast-only`` lässt die Objekte aus, die angeben, dass "
+"sie langsam sind (siehe :ref:`fast-only`). Urteile liegen unter allem im "
+"Cache, wovon sie abhängen, ein unverändertes Objekt kostet also eine "
+"Nachfrage, und ``pc --cache-bypass test`` fragt ungeachtet dessen erneut."
 
-#: ../../source/digital_thread/lifecycle/validation.rst:140
+#: ../../source/digital_thread/lifecycle/qualification.rst:258
 msgid "Agent skills"
 msgstr "Agent-Skills"
 
-#: ../../source/digital_thread/lifecycle/validation.rst:143
+#: ../../source/digital_thread/lifecycle/qualification.rst:260
+#, fuzzy
+msgid "``/pc:qual-test``"
+msgstr "``/pc:validate``"
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:261
+#, fuzzy
 msgid ""
-"The skill for this phase. It runs ``pc test`` and ``pc sim``, renders the "
-"object from every angle that matters with its ports and interfaces drawn, "
-"reads the bill of materials and the assembly instructions of an assembly, "
-"and gives every requirement a verdict with the evidence named. The "
-"``features:`` half of the requirements -- prose, which no program can "
-"measure -- is judged here and nowhere else."
+"The skill for this phase. It runs ``pc qual test`` and ``pc qual test "
+"--simulation``, renders the object from every angle that matters with its"
+" ports and interfaces drawn, reads the bill of materials and the assembly"
+" instructions of an assembly, and gives every requirement a verdict with "
+"the evidence named. The ``features:`` half of the requirements -- prose, "
+"which no program can measure -- is judged there and nowhere else."
 msgstr ""
-"Der Skill für diese Phase. Er führt ``pc test`` und ``pc sim`` aus, rendert "
-"das Objekt aus jedem Winkel, auf den es ankommt, mit eingezeichneten Ports "
-"und Interfaces, liest die Stückliste und die Montageanweisungen einer "
-"Baugruppe und gibt jeder Anforderung ein Urteil mit dem genannten Nachweis. "
-"Die ``features:``-Hälfte der Anforderungen -- Prosa, die kein Programm "
-"messen kann -- wird hier und nirgends sonst beurteilt."
+"Der Skill für diese Phase. Er führt ``pc test`` und ``pc sim`` aus, "
+"rendert das Objekt aus jedem Winkel, auf den es ankommt, mit "
+"eingezeichneten Ports und Interfaces, liest die Stückliste und die "
+"Montageanweisungen einer Baugruppe und gibt jeder Anforderung ein Urteil "
+"mit dem genannten Nachweis. Die ``features:``-Hälfte der Anforderungen --"
+" Prosa, die kein Programm messen kann -- wird hier und nirgends sonst "
+"beurteilt."
 
-#: ../../source/digital_thread/lifecycle/validation.rst:150
-msgid "``/pc:sim-assembly-fea``"
-msgstr "``/pc:sim-assembly-fea``"
+#: ../../source/digital_thread/lifecycle/qualification.rst:268
+msgid "``/pc:cae-fea-from-sim``"
+msgstr ""
 
-#: ../../source/digital_thread/lifecycle/validation.rst:151
+#: ../../source/digital_thread/lifecycle/qualification.rst:269
 msgid ""
 "Turns the forces a simulation measured into an FEA scenario on one part, "
 "which is then checked like any other (see "
 ":doc:`/digital_thread/lifecycle/analysis`)."
 msgstr ""
-"Verwandelt die Kräfte, die eine Simulation gemessen hat, in ein FEA-Szenario"
-" an einem Teil, das dann wie jedes andere geprüft wird (siehe "
+"Verwandelt die Kräfte, die eine Simulation gemessen hat, in ein FEA-"
+"Szenario an einem Teil, das dann wie jedes andere geprüft wird (siehe "
 ":doc:`/digital_thread/lifecycle/analysis`)."
 
-#: ../../source/digital_thread/lifecycle/validation.rst:155
-msgid "``/pc:render``"
+#: ../../source/digital_thread/lifecycle/qualification.rst:272
+#, fuzzy
+msgid "``/pc:qual-sim-add``"
+msgstr "``/pc:validate``"
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:273
+msgid ""
+"Turns a behaviour you state into a simulation check with a validation, "
+"and runs it."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:276
+#, fuzzy
+msgid "``/pc:des-render``"
 msgstr "``/pc:render``"
 
-#: ../../source/digital_thread/lifecycle/validation.rst:156
+#: ../../source/digital_thread/lifecycle/qualification.rst:277
 msgid ""
-"Produces the views that are the evidence for a feature nothing can measure."
+"Produces the views that are the evidence for a feature nothing can "
+"measure."
 msgstr ""
 "Erzeugt die Ansichten, die der Nachweis für ein Feature sind, das nichts "
 "messen kann."
 
-#: ../../source/digital_thread/lifecycle/validation.rst:158
+#: ../../source/digital_thread/lifecycle/qualification.rst:279
 msgid ""
 "A skill runs the same commands, through the same cache, so a verdict an "
 "agent reports is a verdict you can reproduce by hand."
 msgstr ""
-"Ein Skill führt dieselben Befehle über denselben Cache aus; ein Urteil, das "
-"ein Agent berichtet, ist daher ein Urteil, das Sie von Hand reproduzieren "
-"können."
+"Ein Skill führt dieselben Befehle über denselben Cache aus; ein Urteil, "
+"das ein Agent berichtet, ist daher ein Urteil, das Sie von Hand "
+"reproduzieren können."
+
+#~ msgid "Three ways of asking"
+#~ msgstr "Drei Arten zu fragen"
+
+#~ msgid ""
+#~ "Every claim that can be measured, "
+#~ "by a list of checks that each "
+#~ "ask one thing -- whether it "
+#~ "builds, whether it can be made or"
+#~ " bought, whether its parts overlap, "
+#~ "whether its ports and physical "
+#~ "properties are the ones required. Each"
+#~ " check applies only to the objects"
+#~ " it has something to ask of, "
+#~ "and says what it found when it "
+#~ "fails. :doc:`/digital_thread/lifecycle/testing` lists "
+#~ "them all."
+#~ msgstr ""
+#~ "Jede Behauptung, die messbar ist, über"
+#~ " eine Liste von Prüfungen, von denen"
+#~ " jede eine Sache fragt -- ob es"
+#~ " baut, ob es hergestellt oder gekauft"
+#~ " werden kann, ob sich seine Teile "
+#~ "überlappen, ob seine Ports und "
+#~ "physikalischen Eigenschaften die geforderten "
+#~ "sind. Jede Prüfung gilt nur für "
+#~ "die Objekte, bei denen sie etwas "
+#~ "zu fragen hat, und sagt bei einem"
+#~ " Fehlschlag, was sie gefunden hat. "
+#~ ":doc:`/digital_thread/lifecycle/testing` listet sie "
+#~ "alle auf."
+
+#~ msgid ""
+#~ "Every claim about behaviour: each "
+#~ "simulation an object declares is run,"
+#~ " and its ``validation:`` condition has "
+#~ "to hold. ``pc test`` runs the same"
+#~ " simulations as its ``sim`` check; "
+#~ "``pc sim --json`` also prints everything"
+#~ " the simulator reported, which is how"
+#~ " a validation that passed for the "
+#~ "wrong reason is found."
+#~ msgstr ""
+#~ "Jede Behauptung über Verhalten: jede "
+#~ "Simulation, die ein Objekt deklariert, "
+#~ "wird ausgeführt, und ihre "
+#~ "``validation:``-Bedingung muss gelten. ``pc "
+#~ "test`` führt dieselben Simulationen als "
+#~ "seine ``sim``-Prüfung aus; ``pc sim "
+#~ "--json`` gibt außerdem alles aus, was"
+#~ " der Simulator berichtet hat, und so"
+#~ " findet man eine Validierung, die aus"
+#~ " dem falschen Grund bestanden hat."
+
+#~ msgid ""
+#~ "Everything else. The agent skill runs"
+#~ " ``pc test`` and ``pc sim``, renders"
+#~ " the object from every angle that "
+#~ "matters with its ports and interfaces"
+#~ " drawn, reads the bill of materials"
+#~ " and the assembly instructions of an"
+#~ " assembly, and gives every requirement "
+#~ "a verdict -- met, not met, or "
+#~ "\"cannot tell\" -- with the evidence "
+#~ "named. The features of the requirements,"
+#~ " being prose, are judged here and "
+#~ "only here."
+#~ msgstr ""
+#~ "Alles andere. Der Agent-Skill führt "
+#~ "``pc test`` und ``pc sim`` aus, "
+#~ "rendert das Objekt aus jedem Winkel, "
+#~ "auf den es ankommt, mit eingezeichneten"
+#~ " Ports und Interfaces, liest die "
+#~ "Stückliste und die Montageanweisungen einer"
+#~ " Baugruppe und gibt jeder Anforderung "
+#~ "ein Urteil -- erfüllt, nicht erfüllt "
+#~ "oder \"nicht feststellbar\" -- mit dem"
+#~ " genannten Nachweis. Die Features der "
+#~ "Anforderungen, die Prosa sind, werden "
+#~ "hier und nur hier beurteilt."
+
+#~ msgid ":doc:`Test </digital_thread/lifecycle/testing>`"
+#~ msgstr ":doc:`Test </digital_thread/lifecycle/testing>`"
+
+#~ msgid "``/pc:sim-assembly-fea``"
+#~ msgstr "``/pc:sim-assembly-fea``"
+

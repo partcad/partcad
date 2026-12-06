@@ -1,0 +1,424 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh_CN\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/design.rst:3
+msgid "Design"
+msgstr ""
+
+#: ../../source/howto/design.rst:5
+msgid ""
+"The object itself: its shape, how it connects, and what it is made of. "
+"These are the **Design** tabs of the Digital Thread, and the skills are "
+"``des-``. The kinds of object are described in :doc:`/config_objects`; "
+"this page is about getting one into a package and looking at it."
+msgstr ""
+
+#: ../../source/howto/design.rst:9
+msgid ""
+"When it does not matter which kind of object a request is -- \"model me a"
+" shelf bracket\", \"lay out my living room\" -- ``/pc:des-gen`` decides "
+"whether it is a part, an assembly, a scene or a sketch, and follows the "
+"skill for that."
+msgstr ""
+
+#: ../../source/howto/design.rst:16
+msgid "Model a part"
+msgstr ""
+
+#: ../../source/howto/design.rst:18
+msgid ""
+"A part is one piece: a script that builds it (CadQuery, build123d, "
+"OpenSCAD, ...), a file that holds it (STEP, STL, ...), or a ``basic`` "
+"shape declared in ``partcad.yaml`` (see :ref:`parts`)."
+msgstr ""
+
+#: ../../source/howto/design.rst:21 ../../source/howto/design.rst:54
+#: ../../source/howto/design.rst:94 ../../source/howto/design.rst:121
+#: ../../source/howto/design.rst:147 ../../source/howto/design.rst:171
+#: ../../source/howto/design.rst:210 ../../source/howto/design.rst:236
+#: ../../source/howto/design.rst:260 ../../source/howto/design.rst:282
+#: ../../source/howto/design.rst:307 ../../source/howto/design.rst:329
+msgid "In the IDE"
+msgstr ""
+
+#: ../../source/howto/design.rst:22
+msgid ""
+"In the Explorer's toolbar, **Add** > **Add a part** asks for the part's "
+"type and then its file. A script may be a new file started from a "
+"template -- **build123d**, then ``Example 3: Bead``, opens the new script"
+" in an editor. Saving a script used by the package displays the part in "
+"the Digital Thread on its own, so the shape follows each save."
+msgstr ""
+
+#: ../../source/howto/design.rst:27
+msgid ""
+"To use another part inside a script, select it in the Explorer, type "
+"``pc.get_`` in the script, and take the completion: it inserts the code "
+"that loads the selected part, which the script can then combine with its "
+"own shape -- for instance ``Compound([art, other_part])`` before "
+"``show_object``."
+msgstr ""
+
+#: ../../source/howto/design.rst:31 ../../source/howto/design.rst:59
+#: ../../source/howto/design.rst:98 ../../source/howto/design.rst:125
+#: ../../source/howto/design.rst:151 ../../source/howto/design.rst:189
+#: ../../source/howto/design.rst:214 ../../source/howto/design.rst:241
+#: ../../source/howto/design.rst:265 ../../source/howto/design.rst:287
+#: ../../source/howto/design.rst:310 ../../source/howto/design.rst:332
+msgid "On the command line"
+msgstr ""
+
+#: ../../source/howto/design.rst:38
+msgid ""
+"``pc add part`` declares the file where it is; nothing is read until the "
+"part is built."
+msgstr ""
+
+#: ../../source/howto/design.rst:40 ../../source/howto/design.rst:79
+#: ../../source/howto/design.rst:108 ../../source/howto/design.rst:132
+#: ../../source/howto/design.rst:158 ../../source/howto/design.rst:196
+#: ../../source/howto/design.rst:221 ../../source/howto/design.rst:250
+#: ../../source/howto/design.rst:272 ../../source/howto/design.rst:294
+#: ../../source/howto/design.rst:316 ../../source/howto/design.rst:344
+msgid "With an agent"
+msgstr ""
+
+#: ../../source/howto/design.rst:41
+msgid ""
+"``/pc:des-part-gen`` models a part from a description: it writes the "
+"requirements first, settles the dimensions on a sketch, writes the "
+"script, then renders the part from several angles and measures it against"
+" what was asked, until they agree. Beside an IDE every version that "
+"builds is shown as it takes shape."
+msgstr ""
+
+#: ../../source/howto/design.rst:49
+msgid "Import a CAD file"
+msgstr ""
+
+#: ../../source/howto/design.rst:51
+msgid ""
+"There are two ways to bring a file someone else made into a package, and "
+"the difference is whether the package keeps the file or PartCAD's own "
+"objects made from it."
+msgstr ""
+
+#: ../../source/howto/design.rst:55
+msgid ""
+"**Import** in the Explorer's toolbar (or on a package's context menu) "
+"takes a part, an assembly, a scene or a sketch from a file. **Add** > "
+"**Add a part** declares a file where it lies instead, and offers every "
+"format PartCAD reads, CAD applications' own files included (see :ref"
+":`cad-files`)."
+msgstr ""
+
+#: ../../source/howto/design.rst:70
+msgid ""
+"The format is taken from the file's extension. An import leaves the "
+"package holding PartCAD's own objects -- parts it can render on their "
+"own, and an assembly that places them -- rather than a declaration "
+"pointing back at the foreign file. From a STEP file each distinct solid "
+"becomes a STEP part in a folder of its own, a solid that recurs becomes "
+"one part placed several times, and the assembly records where each goes; "
+"a STEP file holding a single solid is refused as an assembly -- import it"
+" as a part -- and ``--compound`` takes a whole assembly as one part. A "
+"URDF becomes an ``stl`` part per link, carrying the mass, inertia, "
+"friction and colour the URDF stated, and the generated assembly connects "
+"them through interfaces rather than coordinates (see :ref:`assembly-urdf`"
+" and :ref:`sim-urdf-round-trip`)."
+msgstr ""
+
+#: ../../source/howto/design.rst:80
+msgid ""
+"``/pc:des-import`` chooses between declaring and importing, brings the "
+"file in, and checks that what arrived builds and looks like the file -- "
+"then suggests ``/pc:des-interfaces-add`` to give it ports, and ``/pc:des-"
+"describe`` to say what it is."
+msgstr ""
+
+#: ../../source/howto/design.rst:88
+msgid "Make dimensions adjustable"
+msgstr ""
+
+#: ../../source/howto/design.rst:90
+msgid ""
+"A part's ``parameters:`` are the values that may change from one use of "
+"it to the next -- a length, a hole size, a thread -- declared with their "
+"types, defaults and limits, and handed to the script that builds the part"
+" (see :ref:`parameters`)."
+msgstr ""
+
+#: ../../source/howto/design.rst:95
+msgid ""
+"Select the part: the Inspector lists its parameters, and **Update** "
+"redraws it with the values you type. The 3D tab and every other tab show "
+"the part with those values."
+msgstr ""
+
+#: ../../source/howto/design.rst:105
+msgid ""
+"``-p name=value`` is accepted by every command that builds the object; "
+"the second spelling puts the values in the object's name, which is how an"
+" assembly refers to a part with parameters (see :ref:`parameter-values`)."
+msgstr ""
+
+#: ../../source/howto/design.rst:109
+msgid ""
+"``/pc:des-params-add`` picks the dimensions worth exposing, declares them"
+" with sensible limits, wires them into the script, and checks that the "
+"part builds at the default and at both ends of every range."
+msgstr ""
+
+#: ../../source/howto/design.rst:116
+msgid "Draw a sketch"
+msgstr ""
+
+#: ../../source/howto/design.rst:118
+msgid ""
+"A sketch is a 2D shape: a profile to extrude, a hole pattern, the outline"
+" of a port, a floor plan (see :ref:`sketches`)."
+msgstr ""
+
+#: ../../source/howto/design.rst:122
+msgid ""
+"**Add** > **Add a sketch**, or **Import** > **Import a sketch** for an "
+"SVG or DXF that already exists. A sketch is displayed flat, and its 2D "
+"tab renders it as ``pc render`` does."
+msgstr ""
+
+#: ../../source/howto/design.rst:133
+msgid ""
+"``/pc:des-sketch-gen`` draws a sketch from a description and measures "
+"every dimension of the result against the one asked for, iterating until "
+"they match. The part and assembly skills use it to settle dimensions "
+"before any 3D geometry."
+msgstr ""
+
+#: ../../source/howto/design.rst:141
+msgid "Give a part ports and interfaces"
+msgstr ""
+
+#: ../../source/howto/design.rst:143
+msgid ""
+"A **port** is a place where a part connects -- a hole, a shaft, a face --"
+" and an **interface** is a kind of connection, such as an M3 screw hole, "
+"that ports can implement. They are what lets an assembly say what holds "
+"each part rather than where each part sits (see "
+":doc:`/config_interfaces`)."
+msgstr ""
+
+#: ../../source/howto/design.rst:148
+msgid ""
+"**Add** > **Add an interface** declares one. In the 3D view the list down"
+" the left shows every port and interface of what is on screen, each drawn"
+" as a coordinate frame; tick and untick them to see where they are."
+msgstr ""
+
+#: ../../source/howto/design.rst:159
+msgid ""
+"``/pc:des-interfaces-add`` finds where a part connects, declares the "
+"ports and the interfaces they implement, and renders the part with them "
+"drawn on it to check that each is where it should be."
+msgstr ""
+
+#: ../../source/howto/design.rst:166
+msgid "Put parts together in an assembly"
+msgstr ""
+
+#: ../../source/howto/design.rst:168
+msgid ""
+"An assembly is an ``.assy`` file listing its parts under ``links:``, each"
+" placed by where it sits or, better, by what it is connected to (see "
+":ref:`assemblies`)."
+msgstr ""
+
+#: ../../source/howto/design.rst:172
+msgid ""
+"**Add** > **Add an assembly**, and choose an existing ``.assy`` file or "
+"name a new one. An empty assembly is::"
+msgstr ""
+
+#: ../../source/howto/design.rst:176
+msgid ""
+"To add a part, select it in the Explorer, go to the next line under "
+"``links:``, type ``- pa`` (the start of a child item named ``part``) and "
+"take the completion PartCAD offers:"
+msgstr ""
+
+#: ../../source/howto/design.rst:182
+msgid "It inserts the part, or the assembly, selected in the Explorer:"
+msgstr ""
+
+#: ../../source/howto/design.rst:187
+msgid "Saving the file displays the assembly in the Digital Thread."
+msgstr ""
+
+#: ../../source/howto/design.rst:197
+msgid ""
+"``/pc:des-assy-gen`` models an assembly from a description: it takes an "
+"inventory of the parts that exist, generates only what is missing, places"
+" the parts on layout sketches, writes the ``.assy``, and then replaces "
+"the coordinates with connections, so that the assembly survives a change "
+"to one of its parts."
+msgstr ""
+
+#: ../../source/howto/design.rst:205
+msgid "Lay out a scene"
+msgstr ""
+
+#: ../../source/howto/design.rst:207
+msgid ""
+"A scene is an arrangement rather than a product -- a room, a workcell, a "
+"world to simulate something in. It says where things are and nothing "
+"about putting them together (see :ref:`scenes`)."
+msgstr ""
+
+#: ../../source/howto/design.rst:211
+msgid ""
+"**Add** > **Add a scene**, or **Import** > **Import a scene** from a "
+"file. A scene is displayed like an assembly."
+msgstr ""
+
+#: ../../source/howto/design.rst:222
+msgid ""
+"``/pc:des-scene-gen`` lays out a scene with objects at their real size, "
+"standing on a floor at the right height, welded down unless they move. "
+"``/pc:des-landscape-gen`` puts the ground of a real place around it, "
+"graded from elevation data, with what OpenStreetMap maps on it."
+msgstr ""
+
+#: ../../source/howto/design.rst:230
+msgid "Choose colour, material and finish"
+msgstr ""
+
+#: ../../source/howto/design.rst:232
+msgid ""
+"What an object is made of is more than how it looks: the material gives a"
+" part its mass, and its stiffness and strength in an analysis, and says "
+"what it is made from when it is built or bought (see "
+":doc:`/digital_thread/lifecycle/design_cmf`)."
+msgstr ""
+
+#: ../../source/howto/design.rst:237
+msgid ""
+"**Design** > **CMF** lists the colour, material and finish of each item "
+"the object is made of, with what is unspecified and what keeps it from "
+"being made; **Show in 3D** picks the items out on the model. The Explorer"
+" lists the colours, materials and finishes each package declares, after "
+"its objects."
+msgstr ""
+
+#: ../../source/howto/design.rst:251
+msgid ""
+"``/pc:des-cmf`` finds a colour, material or finish to reuse, or declares "
+"one, assigns it to the part, the assembly item or the scene item it is "
+"for, and checks what that changed."
+msgstr ""
+
+#: ../../source/howto/design.rst:258
+msgid "Look at an object and describe it"
+msgstr ""
+
+#: ../../source/howto/design.rst:261
+msgid ""
+"**Display** (on any object in the Explorer) opens it in the Digital "
+"Thread. Turn it with the mouse, cut it open with the **section** sliders "
+"in the view panel, and zoom in on a detail with **Auto-fit** unticked "
+"(see :ref:`view panel <vscode-view-panel>`). **Display and edit** opens "
+"its source beside it."
+msgstr ""
+
+#: ../../source/howto/design.rst:273
+msgid ""
+"``/pc:des-describe`` looks at an object from several sides and in "
+"section, says what it is in words, and writes that into the object's "
+"``summary:``, where the IDE shows it."
+msgstr ""
+
+#: ../../source/howto/design.rst:280
+msgid "Render a picture"
+msgstr ""
+
+#: ../../source/howto/design.rst:283
+msgid ""
+"**Design** > **2D** renders the object as ``pc render`` does, as PNG, "
+"JPEG or SVG, from the view panel's viewpoint; **Draft** makes a "
+"dimensioned technical drawing. Each has **Save…** (see "
+":doc:`/digital_thread/lifecycle/design_2d`)."
+msgstr ""
+
+#: ../../source/howto/design.rst:295
+msgid ""
+"``/pc:des-render`` renders an object, a package or a bare file, picks the"
+" views that show what was asked about, and looks at the pictures before "
+"handing them over."
+msgstr ""
+
+#: ../../source/howto/design.rst:302
+msgid "Export a file"
+msgstr ""
+
+#: ../../source/howto/design.rst:304
+msgid ""
+"Writing a file out of a package -- for a printer, a supplier or another "
+"CAD tool -- changes nothing in the package."
+msgstr ""
+
+#: ../../source/howto/design.rst:308
+msgid ""
+"**Export** on a part's context menu in the Explorer: SVG, PNG, JPEG, "
+"STEP, STL, 3MF, ThreeJS, OBJ, IGES or glTF."
+msgstr ""
+
+#: ../../source/howto/design.rst:317
+msgid ""
+"``/pc:des-export`` exports an object to the format asked for, or to the "
+"one the recipient needs when the request names a recipient instead."
+msgstr ""
+
+#: ../../source/howto/design.rst:324
+msgid "Convert an object to another format"
+msgstr ""
+
+#: ../../source/howto/design.rst:326
+msgid ""
+"Converting changes what the object *is*: the file is rewritten in the new"
+" format and the declaration's type is changed with it. To get a file out "
+"and leave the package as it was, export instead."
+msgstr ""
+
+#: ../../source/howto/design.rst:330
+msgid "**Convert** on a part's context menu in the Explorer."
+msgstr ""
+
+#: ../../source/howto/design.rst:341
+msgid ""
+"A part converts to STEP, BREP, STL, 3MF, ThreeJS, OBJ, glTF or IGES. A "
+"part or sketch of type ``enrich`` or ``alias`` needs no ``-t``: it is "
+"converted to the format of the object it is made from."
+msgstr ""
+
+#: ../../source/howto/design.rst:345
+msgid ""
+"``/pc:des-convert`` converts an object, or a bare file when there is no "
+"package, and says when an export is what was really wanted."
+msgstr ""
+

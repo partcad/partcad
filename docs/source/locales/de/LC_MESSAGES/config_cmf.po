@@ -1,0 +1,803 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: de\n"
+"Language-Team: de <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/config_cmf.rst:5
+msgid "CMF"
+msgstr ""
+
+#: ../../source/config_cmf.rst:7
+msgid ""
+"CMF is the colour, the material and the finish an item is made in. "
+"PartCAD keeps all three as **CMF declarations** of the packages that use "
+"them, and an item names the ones it is made in. What CMF means for a "
+"design, and where an item's comes from, is "
+":doc:`/digital_thread/lifecycle/design_cmf`; this page is the "
+"configuration reference."
+msgstr ""
+
+#: ../../source/config_cmf.rst:15
+msgid "CMF declarations"
+msgstr ""
+
+#: ../../source/config_cmf.rst:17
+msgid ""
+"A package declares colours under ``colors:``, materials under "
+"``materials:`` and finishes under ``finishes:``. Each is addressed as "
+"``<package>:<name>`` -- or ``:<name>``, or just ``<name>``, for one of "
+"the package that writes the reference -- and each kind has a namespace of"
+" its own, so a colour and a material may share a name. ``pc info "
+"<reference>`` shows a declaration -- every one of the three kinds that "
+"has the name, where no object of the package does -- and ``--color``, "
+"``-m``/``--material`` or ``--finish`` says which one is meant (see :ref"
+":`pc-info`)."
+msgstr ""
+
+#: ../../source/config_cmf.rst:23
+msgid "All three take the same fields:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:43
+msgid ""
+"**A display is a hint; a declaration is a claim.** ``display`` is only "
+"how to draw the thing. A declaration with ``manufacturable: true`` -- the"
+" default -- claims that what it declares can be sourced or made as "
+"declared, and that claim is what :ref:`manufacturability <cmf-"
+"manufacturability>` counts. A colour that is only a picture says "
+"``manufacturable: false``, and an item made in it is not manufacturable."
+msgstr ""
+
+#: ../../source/config_cmf.rst:48
+#, python-format
+msgid ""
+"**Colours.** ``display`` is any CSS colour -- ``\"#C91A09\"``, "
+"``\"#C91A0980\"``, ``\"rgb(201 26 9)\"``, ``\"hsl(4 91% 41%)\"``, "
+"``\"oklch(52% 0.19 33)\"``, ``\"color(display-p3 0.8 0.1 0.05)\"``, "
+"``\"firebrick\"`` -- or the reference of another colour, whose display it"
+" takes. Every one is read as the sRGB colour CSS Colour Level 4 defines "
+"for it; a colour outside sRGB is clipped. Quote a value that starts with "
+"``#``: unquoted, YAML reads it as a comment. The short form is the "
+"display:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:62
+msgid ""
+"**Materials** add the facts of a substance (see :ref:`materials`) and two"
+" of their own: ``display``, the look of the substance as it comes, and "
+"``color``, the colour declaration it claims for its natural surface. A "
+"part made of it that states no colour is that colour, and counts as "
+"specified:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:77
+#, python-brace-format
+msgid ""
+"**Finishes** name a process and a surface specification through ``ids`` "
+"-- ``{vdi3400: \"27\"}``, ``{spi: \"B-2\"}``, ``{moldtech: "
+"\"MT-11010\"}`` -- and may give a 3D view two hints, from 0 to 1:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:89
+msgid ""
+"A part that states no finish is **as produced**; nothing has to be "
+"declared for it."
+msgstr ""
+
+#: ../../source/config_cmf.rst:94
+msgid "Textures"
+msgstr ""
+
+#: ../../source/config_cmf.rst:96
+msgid ""
+"A colour may be drawn with an image instead of a plain colour: wood "
+"grain, a fabric, a brushed or printed surface. That is its ``display`` in"
+" the long form, a mapping that names a PNG or a JPEG in the package:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:110
+msgid ""
+"A texture is how the colour is drawn, and nothing more: like any display "
+"it is a hint, and whether the colour is a claim is still its "
+"``manufacturable``. A part is drawn with it by naming the colour, as for "
+"any other: ``color: :walnut``. Another colour whose ``display`` names "
+"this one is drawn with the same image."
+msgstr ""
+
+#: ../../source/config_cmf.rst:114
+msgid ""
+"``size`` is how much of a surface one copy of the image covers, in "
+"millimetres: a number is its width, its height following the image's "
+"proportions, and ``[width, height]`` sets both. Unset, an image covers "
+"100 mm across. A surface is covered with copies of the image side by "
+"side, laid on each face as on the side of a box around the part: seen "
+"from the axis the face looks along most, upright (its top towards +Z, or "
+"towards +Y on a face looking up or down), not mirrored, and starting from"
+" the part's origin. So a face keeps its texture wherever the part is "
+"placed, and two faces meeting at an edge carry one image across it. A "
+"curved face shows a seam where it turns from one side of that box to "
+"another."
+msgstr ""
+
+#: ../../source/config_cmf.rst:122
+msgid ""
+"``color`` is what the colour is drawn as wherever an image cannot be: the"
+" lines of a drawing, a swatch, ``pc list``. Unset, it is the mean colour "
+"of the image. The image is drawn opaque; ``color`` with an alpha "
+"(``\"#5C3A2180\"``) makes the textured surface see-through."
+msgstr ""
+
+#: ../../source/config_cmf.rst:126
+msgid "Where it is drawn:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:128
+msgid ""
+"``pc render`` of a PNG or a JPEG with ``style: shaded``, and every frame "
+"of a video, draw it."
+msgstr ""
+
+#: ../../source/config_cmf.rst:129
+msgid ""
+"The IDE's *Digital Thread*, in its *Design > 3D* view, draws it; the CMF "
+"tab shows the image beside the colour."
+msgstr ""
+
+#: ../../source/config_cmf.rst:130
+msgid ""
+"A drawing of lines -- SVG, DXF, and a PNG or a JPEG in the default "
+"``style: lines`` -- draws the faces' edges in ``color``."
+msgstr ""
+
+#: ../../source/config_cmf.rst:132
+msgid ""
+"``pc export`` writes ``color`` where a file holds a colour (see :ref"
+":`cmf-exports`); no export carries the image yet."
+msgstr ""
+
+#: ../../source/config_cmf.rst:134
+msgid ""
+"A one-sided shape -- a wall (see :ref:`walls`) -- in such a colour is "
+"laid with the image on its front, and is still not there from behind."
+msgstr ""
+
+#: ../../source/config_cmf.rst:137
+msgid ""
+"The image is part of every part drawn with it: it travels inside the "
+"part's geometry, to the sandbox that renders it and into the glTF the IDE"
+" is sent, so keep it to what a surface needs -- a few hundred kilobytes, "
+"a thousand or two pixels a side. An image larger than 16 MB, outside the "
+"package, or neither a PNG nor a JPEG is reported against the colour, "
+"which is then drawn in no colour at all."
+msgstr ""
+
+#: ../../source/config_cmf.rst:142
+msgid ""
+"Colour standards are not shipped with PartCAD. A package that works to "
+"one declares the colours it uses, the way a vendor declares its own. The "
+"one colour PartCAD ships is ``//builtin/color:rgba``, below."
+msgstr ""
+
+#: ../../source/config_cmf.rst:146
+msgid "Aliases"
+msgstr ""
+
+#: ../../source/config_cmf.rst:148
+msgid ""
+"A declaration may be another name for one elsewhere -- in its own package"
+" or another -- which is how a package of models gives a vendor's colours "
+"short names of its own:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:158
+msgid ""
+"``aliases:`` gives a declaration other names in its own package instead. "
+"Either way a reference through an alias is the declaration it names: an "
+"item made in ``:stone`` is the same item as one made in "
+"``//pub/universe/lego:Medium Stone Grey``."
+msgstr ""
+
+#: ../../source/config_cmf.rst:163
+msgid "Enriches"
+msgstr ""
+
+#: ../../source/config_cmf.rst:165
+msgid ""
+"An alias *is* the declaration it names. An **enrich** is a declaration of"
+" its own, made from another one: it takes every field of the declaration "
+"it names, and says what is different about it. It is how a catalogue "
+"names one grade of a parametric material, and how a package reuses "
+"another package's values under names and ids of its own:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:178
+msgid ""
+"What it takes is the source *instance* -- ``:al-6061;temper=T6`` here, "
+"its fields rendered with those values -- with everything but the six keys"
+" that are not about the substance: ``type``, ``source``, ``with`` and "
+"``parameters``, which make the source a reference or a template, and "
+"``aliases`` and ``ids``, which are names of the source. An id says what "
+"another system calls *one* declaration, so a converter reading a STEP "
+"file's or LDraw's names finds one declaration under it and not two; an "
+"enrich states the ids it answers to itself. A reference among what it "
+"takes -- a material's ``color``, a ``display`` that names a colour -- is "
+"made absolute against the source's package, so it goes on naming what it "
+"named there, and an image a colour is drawn with is read from the "
+"source's package too."
+msgstr ""
+
+#: ../../source/config_cmf.rst:186
+msgid ""
+"**Its name is its own.** An item made of ``:al-6061-t6`` is made of "
+"``//<its package>:al-6061-t6``, not of ``:al-6061;temper=T6``, so a "
+"catalogue can rework how a grade is computed without renaming what its "
+"users already name. That is the difference to choose by: write an alias "
+"for another *name* of the same declaration, and an enrich for a "
+"declaration that is to stay one under its own name. ``pc info`` and the "
+"IDE's CMF tab say what an enrich is made from (``Enriches: "
+"//pub/...:al-6061;temper=T6``)."
+msgstr ""
+
+#: ../../source/config_cmf.rst:192
+msgid ""
+"An enrich is made when it is first named rather than as its package "
+"loads, since its source may be in a package nothing else loads. An enrich"
+" of an enrich works, and a chain of them that leads back to itself is "
+"reported, naming every link of it, rather than resolved."
+msgstr ""
+
+#: ../../source/config_cmf.rst:199
+msgid "Parametric declarations"
+msgstr ""
+
+#: ../../source/config_cmf.rst:201
+msgid ""
+"A declaration may take parameters, which its fields name as "
+"``%<parameter>%`` -- PartCAD's own expression syntax (see "
+":ref:`expressions`), since ``partcad.yaml`` is rendered as a Jinja2 "
+"template before any reference gives a value:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:213
+msgid ""
+"``//builtin/color:rgba;color=C91A09FF`` is that declaration, shipped with"
+" PartCAD: the quick way to draw something in a colour without claiming "
+"anything, and what PartCAD reads a hex or CSS colour as. A parametric "
+"declaration named without values is its defaults, under its plain name: "
+"``//builtin/color:rgba`` is goldenrod."
+msgstr ""
+
+#: ../../source/config_cmf.rst:217
+msgid ""
+"**A field may be computed.** A field that is nothing but an expression is"
+" the value it comes to, a number staying a number -- which is what lets a"
+" material state its grades by what they are made of rather than one by "
+"one. The functions an expression has for that work a value out of a table"
+" of the values somebody measured (``interpolate``, ``pick``, "
+"``interpolate_color``; see :ref:`expressions` for all of them), which is "
+"what a catalogue should prefer to a formula nobody measured:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:240
+msgid ""
+"A material's numbers -- ``density``, ``viscosity``, ``youngsModulus``, "
+"``poissonsRatio``, ``yieldStrength``, ``thermalConductivity`` and ``mu`` "
+"-- may be expressions, and what each comes to is held to the range a "
+"number written out has to lie in (a density above 0, a Poisson's ratio "
+"from 0 to below 0.5). An instance whose number falls outside it, or is "
+"not a number at all -- an expression that cannot be evaluated is left as "
+"the text it was written as -- is refused, naming the field, the value and"
+" the instance, rather than weighing anything at it. So give every numeric"
+" parameter the ``min`` and ``max`` its model holds between (see "
+":ref:`parameters`): a reference outside them is refused before anything "
+"is computed, with the bound it broke, and ``pc lint`` reports a default "
+"outside them. A parameter that names a condition rather than numbering it"
+" -- a temper, a heat treatment -- lists the conditions in ``enum``, and a"
+" reference naming any other is refused the same way: "
+"``al-6061;temper=T7`` is an error, not a material whose ``pick`` fails."
+msgstr ""
+
+#: ../../source/config_cmf.rst:251
+msgid ""
+"Write a number with an exponent the way YAML reads it as one, with a "
+"point and a sign: ``69.0e+9``. YAML reads ``69e9`` as text: PartCAD still"
+" reads such a material at the number the text spells, as it always has, "
+"but ``pc lint`` reports it, since the schema asks for a number. Inside an"
+" expression either spelling is a number."
+msgstr ""
+
+#: ../../source/config_cmf.rst:255
+msgid ""
+"**Declarations stack.** An enrich may declare parameters of its own: its "
+"fields are rendered with them -- its ``source`` and its ``with:`` values "
+"included -- so it can offer the parameters a user thinks in and map them "
+"onto the ones its source is written in:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:270
+msgid ""
+"``:abs-high-impact`` is the default grade and ``:abs-high-"
+"impact;izod=45`` another; each is a declaration of its own, made from "
+"``:abs;butadiene=0.2`` and ``:abs;butadiene=0.25``. A parameter value is "
+"written into the name of the instance it asks for, so give the values a "
+"computed ``with:`` produces a fixed precision (``round``), and the same "
+"composition is one instance however it was reached."
+msgstr ""
+
+#: ../../source/config_cmf.rst:275
+#, python-brace-format
+msgid ""
+"An expression may not reach outside the declaration it is in, so a "
+"relation used by many entries of one file -- a mixture's density from its"
+" fractions -- can be written once as a Jinja2 ``{% macro %}`` at the top "
+"of the file that writes the expression text for each of them (see "
+":ref:`templates`)."
+msgstr ""
+
+#: ../../source/config_cmf.rst:282
+msgid "Names"
+msgstr ""
+
+#: ../../source/config_cmf.rst:284
+msgid ""
+"A CMF declaration is named as the specification it comes from names it --"
+" ``Medium Stone Grey``, ``PA12, glass filled``, ``6061-T6 (SS)`` -- with "
+"no leading or trailing space. Inside a *reference*, the characters a "
+"reference gives a meaning to are written percent-encoded:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:289
+msgid "Character"
+msgstr ""
+
+#: ../../source/config_cmf.rst:289
+msgid "Written"
+msgstr ""
+
+#: ../../source/config_cmf.rst:291
+msgid "``:``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:291
+msgid "``%3A``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:291
+msgid "``%``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:291
+msgid "``%25``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:292
+msgid "``;``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:292
+msgid "``%3B``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:292
+msgid "``*``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:292
+msgid "``%2A``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:293
+msgid "``,``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:293
+msgid "``%2C``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:293
+msgid "``?``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:293
+#, python-format
+msgid "``%3F``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:294
+msgid "``=``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:294
+msgid "``%3D``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:294
+msgid "``[``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:294
+msgid "``%5B``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:295
+msgid "``#``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:295
+msgid "``%23``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:295
+msgid "``]``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:295
+msgid "``%5D``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:298
+msgid ""
+"So the colour declared as ``PA12, glass filled`` is referred to as "
+"``:PA12%2C glass filled``. A name with a space is quoted on a command "
+"line."
+msgstr ""
+
+#: ../../source/config_cmf.rst:305
+msgid "CMF parameters"
+msgstr ""
+
+#: ../../source/config_cmf.rst:307
+msgid ""
+"Every part type and every assembly type accepts five parameters, whether "
+"or not its declaration mentions them:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:309
+msgid "``color``, ``material``, ``finish``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:310
+msgid ""
+"A reference to a declaration of that kind. A colour that is no "
+"declaration but a colour (``\"#C91A09\"``, ``red``) is read as the "
+"display-only ``//builtin/color:rgba`` of it, with a warning."
+msgstr ""
+
+#: ../../source/config_cmf.rst:313
+msgid "``sourceCmf``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:314
+msgid ""
+"What of the CMF the part's source -- its file, script or OpenSCAD model "
+"-- states is kept: ``keep`` (the default) keeps it all, and the "
+"parameters fill what it leaves unset; ``drop`` keeps none of it, and the "
+"parameters are all of the part's CMF; a list (``[color]``) keeps all but "
+"the components it names."
+msgstr ""
+
+#: ../../source/config_cmf.rst:318
+msgid "``cmfConvention``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:319
+msgid ""
+"The converter that reads the source's CMF, when the source came from a "
+"tool other than the type's default."
+msgstr ""
+
+#: ../../source/config_cmf.rst:337
+msgid ""
+"A reference names a variant with them too -- ``:bracket;color=:signal-"
+"red`` -- and so does an ASSY link's ``params:``. A variant is an item of "
+"its own, with its own line in the bill of materials."
+msgstr ""
+
+#: ../../source/config_cmf.rst:340
+msgid ""
+"An assembly's colour, material and finish are passed on to its links, "
+"each to a link whose ``params:`` do not set it and whose item does not "
+"state it already: ``bracket-red`` linked into a black assembly stays red."
+" A sub-assembly passes them on in turn. CMF an assembly sets -- its own "
+"parameters, a link's ``params:`` -- draws the assembly; it does not "
+"specify the items in it, and the assembly is then manufacturable only if "
+"it declares a ``vendor`` and an ``sku`` of its own. A variant that is to "
+"be made or bought as such is declared as a part, as ``bracket-red`` is "
+"above, and linked by name."
+msgstr ""
+
+#: ../../source/config_cmf.rst:350
+msgid "What a part's source says"
+msgstr ""
+
+#: ../../source/config_cmf.rst:352
+msgid ""
+"A part's source states CMF of its own, and the CMF parameters fill in "
+"what it leaves out (``sourceCmf`` says whether they replace it instead):"
+msgstr ""
+
+#: ../../source/config_cmf.rst:355
+msgid "``step`` and ``kicad``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:356
+msgid ""
+"The colours a STEP file puts on its faces, solids and products, and the "
+"materials on its products, read through OpenCASCADE's XCAF reader. The "
+"geometry is what it was before."
+msgstr ""
+
+#: ../../source/config_cmf.rst:359
+msgid "``iges``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:360
+msgid ""
+"The colours an IGES file puts on its entities, read through the IGES side"
+" of the same XCAF reader and in STEP's terms, which the package's "
+"``cmfConvention`` converts as it does a STEP part's. A face sewn into a "
+"solid (see :ref:`cad-files`) keeps its colour; a solid the file states as"
+" one keeps the colour stated of it, and one sewn out of faces is in the "
+"colours of its faces."
+msgstr ""
+
+#: ../../source/config_cmf.rst:365
+msgid ""
+"The CAD applications' files (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, "
+"``catpart``, ``sat``, ``pvz``)"
+msgstr ""
+
+#: ../../source/config_cmf.rst:366
+msgid ""
+"What the STEP file cadmpeg converts each one to states, read the same "
+"way: for these part types and for the ``f3d`` and ``pvz`` assemblies "
+"alike, in STEP's own terms, which the package's ``cmfConvention`` "
+"converts as it does a STEP part's. A FreeCAD document is read from the "
+"shapes in its archive where it can be, and those carry no colours -- "
+"FreeCAD keeps them apart, in the document's view data, which is not read "
+"-- so only one read through its STEP file has any (see :ref:`cad-files`)."
+msgstr ""
+
+#: ../../source/config_cmf.rst:372
+msgid "``build123d`` and ``cadquery``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:373
+msgid ""
+"build123d's ``.color`` and ``.material`` on what a script shows and on "
+"the children of a compound; CadQuery's ``cq.Assembly`` colours and the "
+"``color`` (and ``alpha``) option of ``show_object``. Every part script is"
+" also handed ``set_cmf`` beside ``show_object``, which states CMF in "
+"PartCAD's own terms, by reference, of the part, of one of its solids, or "
+"of one of its faces:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:389
+msgid ""
+"What is said of a face wins over what is said of its solid, and what is "
+"said of a child over what is said of the compound holding it."
+msgstr ""
+
+#: ../../source/config_cmf.rst:392
+msgid "``scad``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:393
+msgid ""
+"An OpenSCAD model's ``color()``, where the OpenSCAD in use writes colours"
+" into the 3MF it exports (the development snapshots since 2024 do; the "
+"2021.01 release does not, and its parts are read as before). Each colour "
+"is an object of the 3MF, and the part is all of them."
+msgstr ""
+
+#: ../../source/config_cmf.rst:397
+msgid "``3mf`` and other meshes"
+msgstr ""
+
+#: ../../source/config_cmf.rst:398
+msgid ""
+"Each object of a 3MF in the display colour of its base material, and each"
+" triangle that names a base material of its own in that one's."
+msgstr ""
+
+#: ../../source/config_cmf.rst:401 ../../source/config_cmf.rst:507
+msgid "``gltf``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:402
+#, python-brace-format
+msgid ""
+"Each face in the material of its triangle's primitive, as glTF states it,"
+" under the ``gltf`` convention: the material's name is the colour's, "
+"which a package claims with ``ids: {gltf: <name>}`` (one with no name is "
+"the colour it draws, as ``#RRGGBB``); its base colour -- glTF's linear "
+"factor, restated as sRGB -- is what the face is drawn in; and its "
+"roughness and metallic factors are the finish's display. Only what a "
+"material states is read: one drawn with a texture and no colour factor "
+"states no colour, and one that leaves out roughness or metallic does not "
+"have glTF's defaults stated for it. The material that covers most of a "
+"solid is the solid's, and the faces in another say theirs. A material "
+"PartCAD's own export wrote is read as the references it keeps under "
+"``extras.partcad`` -- the colour, material and finish the part had, "
+"whatever ``cmfConvention`` says. Textures and vertex colours are not "
+"read. The parts of a ``gltf`` assembly, and of one ``pc import assembly``"
+" makes of a glTF file, are read the same way."
+msgstr ""
+
+#: ../../source/config_cmf.rst:420
+msgid "A package's own part type (``partTypes:`` of kind ``wrapper``)"
+msgstr ""
+
+#: ../../source/config_cmf.rst:421
+msgid ""
+"Its script may hand back, beside the shape, what each face (and solid) of"
+" it is in, as plain data in its own terms, for the convention it names to"
+" convert:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:435
+msgid ""
+"One entry per face, in the order OpenCASCADE's ``TopExp::MapShapes`` "
+"visits them; ``None`` for a face it says nothing of. ``solids`` is the "
+"same for the solids, and is where a material is said: a solid is what is "
+"made of one, and a material said only of its faces leaves the solid's "
+"unspecified. A list that does not match the shape's faces (or solids) is "
+"dropped, and said to be."
+msgstr ""
+
+#: ../../source/config_cmf.rst:440
+#, python-brace-format
+msgid ""
+"``pc import`` of a STEP assembly keeps each part's colours and material "
+"in the part file it writes, and an instance's own colour - an overriding "
+"style on one occurrence - becomes its link's ``params: {color: ..., "
+"sourceCmf: color}``."
+msgstr ""
+
+#: ../../source/config_cmf.rst:446
+msgid "Conventions"
+msgstr ""
+
+#: ../../source/config_cmf.rst:448
+msgid ""
+"A source names colours, materials and finishes in its own terms, and they"
+" are converted into declarations as the part is built. A name is looked "
+"up in the ``ids`` of the declarations of the part's own package, under "
+"the key of the source's convention:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:465
+msgid ""
+"The builtin conventions are ``partcad`` (references, as ``set_cmf`` "
+"writes them), ``step``, ``build123d``, ``cadquery``, ``openscad``, "
+"``3mf``, ``gltf``, ``ldraw``, ``usd`` (a USD material's name, see "
+":ref:`the usd part type <usd-files>`) and ``vox`` (a MagicaVoxel palette "
+"index, ``\"1\"`` to ``\"255\"``, see :ref:`the voxels part type "
+"<measured-data>`); each type uses its own, and a part's ``cmfConvention``"
+" parameter names another. A colour nothing claims is drawn as the source "
+"drew it, as the display-only ``//builtin/color:rgba`` of its value; a "
+"material or a finish nothing claims is left for the parameters. Either is"
+" reported once per part."
+msgstr ""
+
+#: ../../source/config_cmf.rst:472
+msgid ""
+"A package declares conventions of its own, each a variation on a builtin "
+"one:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:493
+msgid "What the exports write"
+msgstr ""
+
+#: ../../source/config_cmf.rst:495
+msgid ""
+"``pc export`` writes a part's CMF into every file type that has somewhere"
+" to put it, face by face:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:497
+msgid "``step``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:498
+msgid ""
+"The product structure and names of what is exported -- a product per part"
+" and per assembly, a part placed twice one product placed twice -- "
+"through OpenCASCADE's XCAF writer. Each face's display colour, as sRGB, "
+"on the product, a solid or the face, whichever says it once; the material"
+" on the product where every solid of it is made of one, named by its "
+"reference, with what its declaration says it is and its density; and "
+"PartCAD's own references for every face and solid, as a user-defined "
+"attribute of the product (``partcad.cmf``). Read back as a ``step`` part,"
+" that attribute is what the part's CMF is read from -- the same colours, "
+"materials and finishes on every face and solid, by reference, whatever "
+"``cmfConvention`` says -- for as long as the file still draws each face "
+"in the colour the attribute says. A file another tool has edited since is"
+" read by value, saying so."
+msgstr ""
+
+#: ../../source/config_cmf.rst:508
+msgid ""
+"A material per set: named after its colour, material and finish, its "
+"display as glTF's (linear) base colour, its finish's roughness and "
+"metallic, and the references under the material's ``extras.partcad`` -- "
+"which is what a ``gltf`` part reads back (see :ref:`cmf-sources`)."
+msgstr ""
+
+#: ../../source/config_cmf.rst:512
+msgid "``3mf``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:513
+msgid ""
+"A base material per set, with its name and its display colour, named by "
+"the mesh object and by every triangle in another one. PartCAD's own mesh "
+"reader reads it back, triangle by triangle."
+msgstr ""
+
+#: ../../source/config_cmf.rst:516
+msgid "``urdf``"
+msgstr ""
+
+#: ../../source/config_cmf.rst:517
+msgid ""
+"A ``<visual>`` per set of a part whose faces are in several, each in its "
+"display colour; a part in one is one visual, as before."
+msgstr ""
+
+#: ../../source/config_cmf.rst:520
+msgid ""
+"``stl``, ``obj``, ``threejs``, ``iges`` and ``brep`` carry no CMF, and "
+"exporting a part that states any says, once per file, that it is not in "
+"the file. ``mjcf`` is written by ``partcad/partcad-sim-mujoco``, which "
+"writes what it writes."
+msgstr ""
+
+#: ../../source/config_cmf.rst:523
+msgid ""
+"A face nobody coloured is written uncoloured, so that the reading tool "
+"draws it in its own default, rather than in the goldenrod PartCAD draws "
+"it in. A face in a colour drawn with an image (see :ref:`cmf-textures`) "
+"is written in the colour it is drawn as where an image cannot be: no "
+"export carries the image yet."
+msgstr ""
+
+#: ../../source/config_cmf.rst:530
+msgid "Checking it"
+msgstr ""
+
+#: ../../source/config_cmf.rst:532
+msgid ""
+"``pc qual test`` runs the ``cmf`` check on what a package says is to be "
+"made (``manufacturable: true``): every solid of a part in a material and "
+"every face in a colour -- a material's colour claim counts -- each a "
+"declaration that claims it can be had, and a finish that is one too where"
+" one is stated. It also reports an assembly that sets CMF and is not "
+"bought whole. It warns, for now; an object or a package that says so "
+"fails instead:"
+msgstr ""
+
+#: ../../source/config_cmf.rst:542
+msgid ""
+"``pc info`` of a part says what its CMF comes to: each set of colour, "
+"material and finish, how many faces and solids are in it, which of its "
+"components are display-only, and what is left unspecified."
+msgstr ""
+
