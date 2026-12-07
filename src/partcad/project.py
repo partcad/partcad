@@ -1473,7 +1473,7 @@ class Project(project_config.Configuration):
             ) from error
         return self.config_obj
 
-    def declared_conflict(self, kind: str, name: str, config_obj=None) -> typing.Optional[str]:
+    def declared_conflict(self, kind: str, name: str, config_obj=None, written=None) -> typing.Optional[str]:
         """What declaring a new 'kind' called 'name' would replace here, said as a refusal; None if nothing.
 
         The question every command that adds an object asks before it writes:
@@ -1483,10 +1483,45 @@ class Project(project_config.Configuration):
         to replace it ('--replace', 'replace' in a request), which is what the
         message says. A name another declaration's 'aliases:' asks for cannot be
         replaced by replacing anything, and the message says that instead (see
-        'name_taken'). 'config_obj' is as for 'name_taken'.
+        'name_taken'); neither can one whose key only a template spells, given
+        'written', the document an edit would be made to (see 'replacing').
+
+        'config_obj' is 'partcad.yaml' as loading renders it; by default the
+        file as it is now ('config_on_disk'), with 'written' read beside it, so
+        that what a client is first told -- replaceable or not -- is what
+        replacing would find.
         """
         if config_obj is None:
-            config_obj = self.config_obj
+            config_obj = self.config_on_disk()
+            if written is None:
+                written = self.written_on_disk()
+        conflict = self._declared_conflict(kind, name, config_obj)
+        if conflict is not None and written is not None and conflict.endswith(REPLACE_HINT):
+            _, why = self.replacing(kind, name, config_obj, written)
+            if why is not None:
+                return why
+        return conflict
+
+    def conflict_on_disk(self, kind: str, name: str) -> typing.Optional[str]:
+        """'declared_conflict' of 'partcad.yaml' as it is now, read strictly: refused where it cannot be read."""
+        return self.declared_conflict(kind, name, self.config_on_disk(strict=True), self.written_on_disk())
+
+    def written_on_disk(self):
+        """'partcad.yaml' as an edit reads it: its keys as written, templates unrendered.
+
+        A file that is not there declares nothing. One that does not parse
+        without rendering cannot be edited by key at all, so nothing in it is
+        anything an edit could replace: it reads as declaring no key.
+        """
+        try:
+            with open(self.config_path, encoding="utf-8") as fp:
+                return round_trip_yaml.editor(width=4096).load(fp) or {}
+        except FileNotFoundError:
+            return {}
+        except (OSError, ruamel.yaml.YAMLError):
+            return {}
+
+    def _declared_conflict(self, kind: str, name: str, config_obj) -> typing.Optional[str]:
         section = object_names.SECTIONS.get(kind) or OBJECT_KIND_SECTIONS.get(kind)
         declared = config_obj.get(section) if section else None
         if isinstance(declared, dict) and name in declared:
@@ -3619,8 +3654,8 @@ class Project(project_config.Configuration):
             return False
         # Of the file as it is now: a dependency taken out since the package was
         # loaded is not in the way of declaring it again.
-        conflict = None if replace else self.dependency_conflict(alias, self.config_on_disk())
-        if conflict is not None:
+        conflict = self.dependency_conflict(alias)
+        if conflict is not None and (not replace or not conflict.endswith(REPLACE_HINT)):
             pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, conflict))
             return False
         try:
@@ -3701,8 +3736,15 @@ class Project(project_config.Configuration):
             # a legacy one instead of migrating it).
             if config.get("dependencies") is None:
                 config["dependencies"] = {}
-            conflict = None if replace else self.dependency_conflict(alias, config)
-            if conflict is not None:
+            # Asked of the file as loading renders it, where a key a template
+            # spells is the name it renders to, and of the document written back.
+            try:
+                rendered = self.config_on_disk(strict=True)
+            except ValueError as e:
+                pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, e))
+                return False
+            conflict = self.dependency_conflict(alias, rendered, config)
+            if conflict is not None and (not replace or not conflict.endswith(REPLACE_HINT)):
                 pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, conflict))
                 return False
             config["dependencies"][alias] = entry
@@ -3711,17 +3753,27 @@ class Project(project_config.Configuration):
                 fp.close()
         return True
 
-    def dependency_conflict(self, alias, config_obj=None) -> typing.Optional[str]:
+    def dependency_conflict(self, alias, config_obj=None, written=None) -> typing.Optional[str]:
         """Why declaring the dependency 'alias' would replace one, said as a refusal; None if it would not.
 
-        'config_obj' is the file about to be written, when the caller has it
-        open; the package's own configuration otherwise.
+        'config_obj' is 'partcad.yaml' as loading renders it -- the file as it
+        is now by default -- and 'written' the document an edit is made to. A
+        dependency whose key only a template spells is not one an edit by name
+        replaces, and the refusal says so rather than offering '--replace'.
         """
         if config_obj is None:
-            config_obj = self.config_obj
+            config_obj = self.config_on_disk()
+            if written is None:
+                written = self.written_on_disk()
         declared = config_obj.get("dependencies")
         if not isinstance(declared, dict) or alias not in declared:
             return None
+        keys = written.get("dependencies") if isinstance(written, dict) else None
+        if written is not None and (not isinstance(keys, dict) or alias not in keys):
+            return (
+                "'%s' declares the dependency '%s' through a template, which only an edit of 'partcad.yaml' can "
+                "replace" % (self.name, alias)
+            )
         existing = declared[alias]
         where = ""
         if isinstance(existing, dict):

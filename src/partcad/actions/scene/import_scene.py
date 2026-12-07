@@ -51,15 +51,13 @@ def import_scene_file_action(
     where the package has them already, unless 'replace' (see
     'import_converted'): a refused import changes nothing in the package.
     """
-    from ..assembly.convert import import_converted, on_disk, standing_in
+    from ..assembly.convert import import_converted, standing_in
     from .convert import file_to_assy
 
     name = Path(scene_file).stem
     what = "'%s'" % Path(scene_file).name
     # Before the file is read: what reading it writes goes into the package.
-    refused = already_declared(
-        [project.declared_conflict("scene", name, on_disk(project, strict=True))], "Not importing " + what
-    )
+    refused = already_declared([project.conflict_on_disk("scene", name)], "Not importing " + what)
     if refused is not None and (not replace or not refused.replaceable):
         raise refused
 

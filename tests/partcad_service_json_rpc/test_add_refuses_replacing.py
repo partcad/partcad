@@ -197,3 +197,31 @@ def test_an_editor_add_with_no_package_loaded_says_so(package):
 
     assert refused.value.code == operations.USAGE_ERROR
     assert "No package is loaded" in refused.value.message
+
+
+def test_a_name_only_a_template_spells_is_refused_with_nothing_to_ask(package):
+    """The first refusal says what replacing would find: no 'exists' to ask about, and 'replace' does not help."""
+    (package / "partcad.yaml").write_text("name: //\nparts:\n  \"{{ 'bracket' }}\":\n    type: step\n")
+    before = (package / "partcad.yaml").read_text()
+
+    for replace in (False, True):
+        with pytest.raises(JsonRpcError) as refused:
+            add(package, "bracket.stl", replace=replace)
+        assert "through a template" in refused.value.message
+        assert refused.value.data is None
+    assert (package / "partcad.yaml").read_text() == before
+
+
+def test_a_dependency_only_a_template_names_is_refused_with_nothing_to_ask(package):
+    (package / "partcad.yaml").write_text(
+        "name: //\ndependencies:\n  \"{{ 'std' }}\":\n    type: local\n    path: ../std\n"
+    )
+    before = (package / "partcad.yaml").read_text()
+    params = {"package": "//", "name": "std", "location": "../other"}
+
+    for replace in (False, True):
+        with pytest.raises(JsonRpcError) as refused:
+            ops.deps_add(session_on(package), {**params, "replace": replace})
+        assert "through a template" in refused.value.message
+        assert refused.value.data is None
+    assert (package / "partcad.yaml").read_text() == before

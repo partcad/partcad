@@ -101,13 +101,11 @@ def import_urdf_action(project: Project, assembly_file: str, config: dict, repla
     where the package has it already, unless 'replace' -- before anything is
     written into the package (see 'import_converted').
     """
-    from .convert import import_converted, on_disk, standing_in, urdf_to_assy
+    from .convert import import_converted, standing_in, urdf_to_assy
 
     name = Path(assembly_file).stem
     what = "'%s'" % Path(assembly_file).name
-    refused = already_declared(
-        [project.declared_conflict("assembly", name, on_disk(project, strict=True))], "Not importing " + what
-    )
+    refused = already_declared([project.conflict_on_disk("assembly", name)], "Not importing " + what)
     if refused is not None and (not replace or not refused.replaceable):
         raise refused
 
@@ -176,8 +174,7 @@ def _part_name_refusal(project: Project, name: str, replace: bool = False, what:
     name another declaration's 'aliases:' asks for is in the way. 'what' is what
     was being done, for the message.
     """
-    config = _declared(project, strict=True)
-    refused = already_declared([project.declared_conflict("part", name, config)], what)
+    refused = already_declared([project.conflict_on_disk("part", name)], what)
     if refused is not None and (not replace or not refused.replaceable):
         return refused
     return None
@@ -790,8 +787,10 @@ def _tree_refusals(
     a part's file is in the way only where it is not the same file.
     """
     config = _declared(project, strict=True)
+    # What an edit by name could replace: a key only a template spells is not.
+    written = project.written_on_disk()
     refusals = []
-    conflict = project.declared_conflict("assembly", assembly_name, config)
+    conflict = project.declared_conflict("assembly", assembly_name, config, written)
     if conflict is not None:
         refusals.append(conflict)
     if assy_file.is_dir():
@@ -812,7 +811,7 @@ def _tree_refusals(
                 "whatever its kind; import the file with 'pc import part' if it is the one part" % name
             )
             continue
-        conflict = project.declared_conflict("part", name, config)
+        conflict = project.declared_conflict("part", name, config, written)
         if conflict is not None:
             refusals.append(conflict)
         # Asked whatever the declaration says: a folder is in the way of a

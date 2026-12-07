@@ -480,7 +480,7 @@ def guard_replacing(project: Project, sections: dict, replace: bool, what: str, 
     # Strict: a file that cannot be read is no file to say "nothing is in the
     # way" of, and the write reads it anew rather than what was loaded.
     config = on_disk(project, strict=True)
-    written = _written(project)
+    written = project.written_on_disk()
     refusals = list(refusals)
     removals: dict = {}
     planned: dict = {}
@@ -496,7 +496,7 @@ def guard_replacing(project: Project, sections: dict, replace: bool, what: str, 
                 )
                 continue
             planned[name] = kind
-            conflict = project.declared_conflict(kind, name, config)
+            conflict = project.declared_conflict(kind, name, config, written)
             if conflict is None:
                 continue
             if not replace or not conflict.endswith(REPLACE_HINT):
@@ -517,15 +517,6 @@ def guard_replacing(project: Project, sections: dict, replace: bool, what: str, 
     for section, entries in removals.items():
         merged.setdefault(section, {}).update(entries)
     return merged
-
-
-def _written(project: Project):
-    """'partcad.yaml' as '_write_config' reads it to edit: its keys as written, templates and all."""
-    try:
-        with open(project.config_path, encoding="utf-8") as f:
-            return _yaml().load(f) or {}
-    except FileNotFoundError:
-        return {}
 
 
 @contextlib.contextmanager

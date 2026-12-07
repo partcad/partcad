@@ -512,11 +512,15 @@ def deps_add(session, params):
         raise JsonRpcError(USAGE_ERROR, "relPath is a directory, given as a string")
     rel_path = rel_path or None
     replace = params.get("replace") is True
-    conflict = None if replace else project.dependency_conflict(name)
-    if conflict is not None:
-        raise JsonRpcError(
-            USAGE_ERROR, conflict, data={"code": "exists", "kind": "dependency", "name": name, "package": project.name}
-        )
+    from partcad.project import REPLACE_HINT
+
+    conflict = project.dependency_conflict(name)
+    # 'exists' only where 'replace' gets past it: a dependency a template
+    # names is refused with nothing to ask (see 'Project.dependency_conflict').
+    replaceable = conflict is not None and conflict.endswith(REPLACE_HINT)
+    if conflict is not None and (not replace or not replaceable):
+        data = {"code": "exists", "kind": "dependency", "name": name, "package": project.name} if replaceable else None
+        raise JsonRpcError(USAGE_ERROR, conflict, data=data)
     with pc.logging.Process("AddDep", project.name, name):
         added = project.add_import(
             name, location, track=params.get("track") or None, rel_path=rel_path, replace=replace

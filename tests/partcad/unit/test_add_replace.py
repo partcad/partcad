@@ -23,6 +23,7 @@ import partcad as pc
 from partcad.actions.assembly.convert import guard_replacing, import_converted, standing_in
 from partcad.actions.part import add_part_action, import_part_action
 from partcad.exception import AlreadyDeclared
+from partcad.project import already_declared
 
 # A file of the type, as far as declaring one goes: nothing here builds it.
 STL = b"solid cube\nendsolid cube\n"
@@ -659,3 +660,36 @@ def test_a_name_taken_out_since_loading_is_not_in_the_way_of_a_compound(tmp_path
     (package / "partcad.yaml").write_text("name: //\n")
 
     assert _part_name_refusal(project, "robot") is None
+
+
+def test_a_name_only_a_template_spells_is_not_replaceable_when_first_asked(tmp_path):
+    """What a client is told first is what replacing would find: no '--replace' to offer."""
+    project = _project(_package(tmp_path, TEMPLATED_BOLT))
+
+    refused = already_declared([project.declared_conflict("part", "bolt")])
+
+    assert "through a template" in str(refused)
+    assert refused.replaceable is False
+
+
+def test_an_import_does_not_write_over_the_file_of_a_name_a_template_spells(tmp_path):
+    """Refused before the copy, with '--replace' too: the declaration could not be replaced afterwards."""
+    (tmp_path / "pkg").mkdir()
+    package = _package(tmp_path / "pkg", TEMPLATED_BOLT)
+    (package / "bolt.stl").write_text("solid mine\nendsolid mine\n")
+    source = _stl(tmp_path / "source" / "bolt.stl")
+
+    with pytest.raises(AlreadyDeclared, match="through a template"):
+        import_part_action(_project(package), "stl", "bolt", str(source), replace=True)
+
+    assert (package / "bolt.stl").read_text() == "solid mine\nendsolid mine\n"
+
+
+def test_a_dependency_only_a_template_names_is_not_replaced(tmp_path, caplog):
+    package = _beside_packages(tmp_path, "dependencies:\n  \"{{ 'std' }}\":\n    type: local\n    path: ../std\n")
+    before = (package / "partcad.yaml").read_text()
+
+    assert _project(package).add_import("std", "../other", replace=True) is False
+
+    assert "through a template" in caplog.text
+    assert (package / "partcad.yaml").read_text() == before
