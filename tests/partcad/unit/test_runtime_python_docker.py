@@ -1416,6 +1416,33 @@ def test_a_run_that_fails_on_its_own_stops_nothing(tmp_path, monkeypatch):
     assert stopped == []
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a 'docker' of the test's own, as a shell script on PATH")
+@pytest.mark.parametrize(
+    "docker, stopped",
+    [
+        ("exit 0", True),
+        ("echo 'still running ten seconds after SIGKILL: 42' >&2; exit 1", False),
+        ("echo 'Cannot connect to the Docker daemon' >&2; exit 1", False),
+    ],
+)
+def test_a_run_that_could_not_be_stopped_over_there_is_said_as_a_warning(tmp_path, monkeypatch, docker, stopped):
+    """The next cut of the part is let run once the stop is over, whatever it found: so a stop that failed is said."""
+    import asyncio
+
+    fake = tmp_path / "docker"
+    fake.write_text("#!/bin/sh\n%s\n" % docker)
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", "%s%s%s" % (tmp_path, os.pathsep, os.environ.get("PATH", "")))
+    warned = []
+    monkeypatch.setattr(runtime_python_docker.pc_logging, "warning", lambda message, *args: warned.append(message))
+    assert asyncio.run(runtime_python_docker._stop_runs_async([("partcad-sandbox-x", "mark")])) is stopped
+    if stopped:
+        assert warned == []
+    else:
+        assert len(warned) == 1 and "'partcad-sandbox-x'" in warned[0]
+        assert docker.split("'")[1] in warned[0]
+
+
 @pytest.mark.skipif(not os.path.isdir("/proc/self"), reason="the script reads Linux's /proc, as a container has")
 def test_the_stop_script_kills_every_process_carrying_the_mark_and_only_those(tmp_path):
     """Run here rather than in a container: it is the same '/proc' either way."""

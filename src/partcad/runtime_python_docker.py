@@ -80,8 +80,9 @@ RUN_MARK = "PC_SANDBOX_RUN"
 STOP_TIMEOUT = 30
 
 # Run in the container with a mark: every process carrying it is killed, and
-# waited for until none of them runs, for up to ten seconds. Linux's '/proc',
-# which is what every container this sandbox runs is.
+# waited for until none of them runs, for up to ten seconds; one still running
+# then is named on stderr, and the script fails. Linux's '/proc', which is what
+# every container this sandbox runs is.
 _STOP_SCRIPT = r"""
 import os, signal, sys, time
 mark = ("%s=" + sys.argv[1]).encode()
@@ -109,6 +110,10 @@ for pid in marked:
 deadline = time.monotonic() + 10
 while any(running(pid) for pid in marked) and time.monotonic() < deadline:
     time.sleep(0.05)
+left = [str(pid) for pid in marked if running(pid)]
+if left:
+    sys.stderr.write("still running ten seconds after SIGKILL: %%s\n" %% " ".join(left))
+    sys.exit(1)
 """ % RUN_MARK
 
 # The interpreters this task's run has started, as (container, mark): what a
@@ -359,12 +364,17 @@ def sandbox_spec(image: str, mounts) -> containers.ContainerSpec:
     )
 
 
-async def _stop_runs_async(runs) -> None:
+async def _stop_runs_async(runs) -> bool:
     """Kill what each run - (container, mark) - started in its container, and wait until it has gone.
 
-    Never raises: a run that cannot be stopped is still bounded by its wrapper,
-    and is said in the debug log.
+    Whether every one of them is known to have gone. Never raises, and never
+    waits longer than 'STOP_TIMEOUT' a run: what cannot be stopped in that time
+    - a daemon that does not answer, a process that SIGKILL has not ended yet -
+    is said as a warning, since whatever waited for it (the next cut of a part)
+    may then run beside it; and is still bounded by its wrapper. Waiting for
+    longer would hold up the next cut for as long as the daemon is unreachable.
     """
+    stopped = True
     for container, mark in runs:
         try:
             p = await asyncio.create_subprocess_exec(
@@ -381,12 +391,18 @@ async def _stop_runs_async(runs) -> None:
             )
             _, stderr = await runtime.communicate(p, b"", STOP_TIMEOUT)
             if p.returncode != 0:
-                pc_logging.debug(
-                    "Could not stop a run in the '%s' sandbox container: %s"
-                    % (container, (stderr or b"").decode("utf-8", "replace").strip())
-                )
+                stopped = False
+                _not_stopped(container, (stderr or b"").decode("utf-8", "replace").strip() or p.returncode)
         except Exception as e:  # pylint: disable=broad-except
-            pc_logging.debug("Could not stop a run in the '%s' sandbox container: %s" % (container, e))
+            stopped = False
+            _not_stopped(container, e)
+    return stopped
+
+
+def _not_stopped(container, why) -> None:
+    pc_logging.warning(
+        "A run stopped here may go on in the '%s' sandbox container, beside what runs next: %s" % (container, why)
+    )
 
 
 async def _stopped_to_the_end(runs):
