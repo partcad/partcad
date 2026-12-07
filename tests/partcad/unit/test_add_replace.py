@@ -775,3 +775,15 @@ def test_an_alias_of_a_part_does_not_take_a_name_from_another_namespace(tmp_path
     config = {"parts": {"bracket": {"type": "stl", "aliases": ["steel"]}}}
 
     assert project.declared_conflict("material", "steel", config, config) is None
+
+
+def test_replacing_a_material_leaves_a_part_of_the_name_alone(tmp_path):
+    """A material keeps its own namespace: replacing one takes nothing else out."""
+    package = _package(tmp_path, "parts:\n  steel:\n    type: stl\nmaterials:\n  steel:\n    density: 7.8\n")
+    project = _project(package)
+
+    assert project.add_object_config("materials", "steel", {"density": 7.85}, replace=True) is True
+
+    declared = _declared(package)
+    assert declared["parts"] == {"steel": {"type": "stl"}}
+    assert declared["materials"] == {"steel": {"density": 7.85}}

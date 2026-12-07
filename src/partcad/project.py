@@ -1428,9 +1428,12 @@ class Project(project_config.Configuration):
         template spells is not in 'written' under the name, and editing by the
         name would leave it there, so it is refused rather than left behind.
         """
-        own = object_names.SECTIONS.get(kind)
+        own = object_names.SECTIONS.get(kind) or OBJECT_KIND_SECTIONS.get(kind)
         taken_out = []
-        for other, section in object_names.SECTIONS.items():
+        # Across the kinds that share one namespace; a material, a provider and
+        # the like keep their own, and replacing one touches nothing else.
+        sections = object_names.SECTIONS.items() if kind in NAMED_OBJECT_KINDS else ([(kind, own)] if own else [])
+        for other, section in sections:
             declared = rendered.get(section) if isinstance(rendered, dict) else None
             if not any(
                 claimed == name and alias_of is None for claimed, alias_of in object_names.claimed_names(declared)
