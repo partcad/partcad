@@ -1,0 +1,291 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: es\n"
+"Language-Team: es <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/setup.rst:3
+msgid "Set up and keep going"
+msgstr "Configurar y seguir adelante"
+
+#: ../../source/howto/setup.rst:5
+msgid ""
+"Getting PartCAD onto a machine, starting a package, and keeping both "
+"working. The skills for these are ``sys-``: they are about the machine "
+"and the workspace, which no tab of the Digital Thread shows."
+msgstr ""
+"Poner PartCAD en una máquina, iniciar un paquete y mantener ambos "
+"funcionando. Las skills para esto son ``sys-``: tratan de la máquina y "
+"del espacio de trabajo, que ninguna pestaña del Digital Thread muestra."
+
+#: ../../source/howto/setup.rst:12
+msgid "Install PartCAD"
+msgstr "Instalar PartCAD"
+
+#: ../../source/howto/setup.rst:14
+msgid ""
+"PartCAD comes as the PartCAD IDE (a desktop application with everything "
+"in it), as standalone command line tools that need no Python, as a Python"
+" package, as a container image, and as an extension for an editor you "
+"already use. :doc:`/installation` describes each; pick the IDE if you are"
+" not sure."
+msgstr ""
+"PartCAD viene como el IDE de PartCAD (una aplicación de escritorio con "
+"todo dentro), como herramientas de línea de comandos independientes que "
+"no necesitan Python, como un paquete de Python, como una imagen de "
+"contenedor y como una extensión para un editor que ya usa. "
+":doc:`/installation` describe cada una; elija el IDE si no está seguro."
+
+#: ../../source/howto/setup.rst:18 ../../source/howto/setup.rst:47
+#: ../../source/howto/setup.rst:104 ../../source/howto/setup.rst:138
+msgid "In the IDE"
+msgstr "En el IDE"
+
+#: ../../source/howto/setup.rst:19
+msgid ""
+"Download the :ref:`PartCAD IDE <partcad-ide>` and run it: PartCAD is "
+"already inside. In Visual Studio Code, install the `PartCAD extension "
+"<https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-"
+"official>`_; when it finds no PartCAD it says so in its Explorer and "
+"offers **Install or find PartCAD**, which downloads one for it or points "
+"it at a Python environment that has one (see :ref:`vscode-extension`)."
+msgstr ""
+"Descargue el :ref:`IDE de PartCAD <partcad-ide>` y ejecútelo: PartCAD ya "
+"está dentro. En Visual Studio Code, instale la `extensión de PartCAD "
+"<https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-"
+"official>`_; cuando no encuentra PartCAD lo dice en su Explorer y ofrece "
+"**Install or find PartCAD**, que descarga uno o la apunta a un entorno de"
+" Python que tenga uno (véase :ref:`vscode-extension`)."
+
+#: ../../source/howto/setup.rst:24 ../../source/howto/setup.rst:51
+#: ../../source/howto/setup.rst:110 ../../source/howto/setup.rst:142
+msgid "On the command line"
+msgstr "En la línea de comandos"
+
+#: ../../source/howto/setup.rst:30
+msgid ""
+"Or the standalone tools, which carry their own Python (see :ref"
+":`standalone-cli`). Either way ``pc`` and ``partcad`` are the same "
+"command."
+msgstr ""
+"O las herramientas independientes, que llevan su propio Python (véase "
+":ref:`standalone-cli`). En cualquier caso ``pc`` y ``partcad`` son el "
+"mismo comando."
+
+#: ../../source/howto/setup.rst:33 ../../source/howto/setup.rst:91
+#: ../../source/howto/setup.rst:125 ../../source/howto/setup.rst:148
+msgid "With an agent"
+msgstr "Con un agente"
+
+#: ../../source/howto/setup.rst:34
+msgid ""
+"``/pc:sys-setup`` checks for a working ``pc`` first and does nothing if "
+"there is one. Otherwise it installs the standalone build or the wheel, "
+"asking which when it matters, and installs the editor extension when the "
+"agent runs inside Visual Studio Code or VSCodium."
+msgstr ""
+"``/pc:sys-setup`` comprueba primero si hay un ``pc`` que funcione y no "
+"hace nada si lo hay. De lo contrario, instala la versión independiente o "
+"el wheel, preguntando cuál cuando importa, e instala la extensión del "
+"editor cuando el agente se ejecuta dentro de Visual Studio Code o "
+"VSCodium."
+
+#: ../../source/howto/setup.rst:42
+msgid "Create a package"
+msgstr "Crear un paquete"
+
+#: ../../source/howto/setup.rst:44
+msgid ""
+"A package is a directory with a ``partcad.yaml`` in it. Everything about "
+"a product -- its parts, how they are assembled, analysed, made and tested"
+" -- is declared there (see :doc:`/config_package`)."
+msgstr ""
+"Un paquete es un directorio con un ``partcad.yaml`` dentro. Todo lo de un"
+" producto -- sus piezas, cómo se ensamblan, se analizan, se fabrican y se"
+" prueban -- se declara ahí (véase :doc:`/config_package`)."
+
+#: ../../source/howto/setup.rst:48
+msgid ""
+"Open an empty folder. The Explorer says no PartCAD package is detected; "
+"**Initialize new package** (or **Initialize new package at a custom "
+"path**, for one below the folder) writes a ``partcad.yaml`` and loads it."
+msgstr ""
+"Abra una carpeta vacía. El Explorer dice que no se detecta ningún paquete"
+" de PartCAD; **Initialize new package** (o **Initialize new package at a "
+"custom path**, para uno por debajo de la carpeta) escribe un "
+"``partcad.yaml`` y lo carga."
+
+#: ../../source/howto/setup.rst:56
+msgid ""
+"Without ``-p`` the package depends on the public PartCAD repository, "
+"``pub``. It tracks the repository's released branch, ``main``, and is "
+"pinned to the commit ``main`` is at as the package is created: ``pc "
+"init`` writes that commit into a ``revision:`` line under ``track: "
+"main``, and the package is built against it wherever ``main`` goes until "
+"you move the pin (see :ref:`howto-dependency`). Offline, the package is "
+"created all the same, with no ``revision:`` yet, and a warning says how "
+"to pin it later."
+msgstr ""
+"Sin ``-p`` el paquete depende del repositorio público de PartCAD, "
+"``pub``. Sigue la rama publicada del repositorio, ``main``, y queda "
+"fijado al commit en que está ``main`` cuando se crea el paquete: ``pc "
+"init`` escribe ese commit en una línea ``revision:`` bajo ``track: "
+"main``, y el paquete se construye contra él adonde quiera que vaya "
+"``main`` hasta que usted mueva el fijado (véase :ref:`howto-dependency`)."
+" Sin conexión, el paquete se crea igualmente, aún sin ``revision:``, y un"
+" aviso dice cómo fijarlo más tarde."
+
+#: ../../source/howto/setup.rst:62
+msgid "``pc init`` also:"
+msgstr "``pc init`` también:"
+
+#: ../../source/howto/setup.rst:64
+msgid ""
+"adds a **Render** command to ``.vscode/launch.json`` at the root of the "
+"git repository, which renders the package from the editor's \"Run and "
+"Debug\" view as ``pc render`` does from a terminal -- added to an "
+"existing ``launch.json`` rather than replacing it;"
+msgstr ""
+"añade un comando **Render** a ``.vscode/launch.json`` en la raíz del "
+"repositorio git, que renderiza el paquete desde la vista \"Run and "
+"Debug\" del editor como lo hace ``pc render`` desde un terminal -- "
+"añadido a un ``launch.json`` existente en lugar de reemplazarlo;"
+
+#: ../../source/howto/setup.rst:67
+msgid ""
+"installs the :doc:`agent skills </ai_agents/skills>` into the repository,"
+" for Claude Code as the ``pc`` plugin (``/pc:des-part-gen``) and for the "
+"other agents ``pc-`` prefixed (``pc-des-part-gen``), and registers "
+"PartCAD's :doc:`MCP server </ai_agents/mcp>` with each of them. ``--no-"
+"skills`` and ``--no-mcp`` leave them out; ``pc init --skills-only`` "
+"installs them into a package that already exists, and touches nothing "
+"else."
+msgstr ""
+"instala las :doc:`skills de agente </ai_agents/skills>` en el "
+"repositorio, para Claude Code como el plugin ``pc`` (``/pc:des-part-"
+"gen``) y para los demás agentes con el prefijo ``pc-`` (``pc-des-part-"
+"gen``), y registra el :doc:`servidor MCP </ai_agents/mcp>` de PartCAD con"
+" cada uno de ellos. ``--no-skills`` y ``--no-mcp`` los omiten; ``pc init "
+"--skills-only`` las instala en un paquete que ya existe, y no toca nada "
+"más."
+
+#: ../../source/howto/setup.rst:72
+msgid "The same package can be written by hand:"
+msgstr "El mismo paquete se puede escribir a mano:"
+
+#: ../../source/howto/setup.rst:83
+msgid "and then pinned the way ``pc init`` would have pinned it:"
+msgstr "y luego fijarlo como lo habría fijado ``pc init``:"
+
+#: ../../source/howto/setup.rst:92
+msgid ""
+"``/pc:sys-init`` runs ``pc init`` in the current directory, and falls "
+"back to ``/pc:sys-setup`` when there is no PartCAD to run it with."
+msgstr ""
+"``/pc:sys-init`` ejecuta ``pc init`` en el directorio actual, y recurre a"
+" ``/pc:sys-setup`` cuando no hay PartCAD con el que ejecutarlo."
+
+#: ../../source/howto/setup.rst:99
+msgid "Check and repair PartCAD"
+msgstr "Comprobar y reparar PartCAD"
+
+#: ../../source/howto/setup.rst:101
+msgid ""
+"When something PartCAD did not do before fails for no reason in the "
+"package -- a sandbox that will not start, a daemon that does not answer, "
+"a command reporting the wrong version -- check the machine before the "
+"package."
+msgstr ""
+"Cuando algo que PartCAD hacía antes falla sin motivo en el paquete -- un "
+"sandbox que no arranca, un daemon que no responde, un comando que informa"
+" de la versión equivocada -- compruebe la máquina antes que el paquete."
+
+#: ../../source/howto/setup.rst:105
+msgid ""
+"The **PartCAD** terminal says what PartCAD is doing and why it stopped "
+"(see :ref:`partcad-terminal`). **Restart PartCAD** (the Context view's "
+"toolbar) starts its daemon again; **Update PartCAD** runs ``pc upgrade``."
+" The PartCAD IDE is updated by installing a newer one, and refuses ``pc "
+"upgrade`` for the tools inside it."
+msgstr ""
+"El terminal **PartCAD** dice qué está haciendo PartCAD y por qué se "
+"detuvo (véase :ref:`partcad-terminal`). **Restart PartCAD** (la barra de "
+"herramientas de la vista Context) vuelve a iniciar su daemon; **Update "
+"PartCAD** ejecuta ``pc upgrade``. El IDE de PartCAD se actualiza "
+"instalando uno más reciente, y rechaza ``pc upgrade`` para las "
+"herramientas que lleva dentro."
+
+#: ../../source/howto/setup.rst:120
+msgid ""
+"A daemon outlives a checkout and an upgrade: one still running old code "
+"answers with old behaviour, and ``pc version`` is the quick way to see "
+"that. ``pc system reset`` and ``pc system prune`` delete what PartCAD "
+"keeps on the machine -- caches, sandboxes, fetched packages, containers "
+"-- to be fetched or built again; see :doc:`/cli` for what each removes."
+msgstr ""
+"Un daemon sobrevive a un checkout y a una actualización: uno que sigue "
+"ejecutando código antiguo responde con el comportamiento antiguo, y ``pc "
+"version`` es la forma rápida de verlo. ``pc system reset`` y ``pc system "
+"prune`` eliminan lo que PartCAD guarda en la máquina -- cachés, "
+"sandboxes, paquetes descargados, contenedores -- para que se vuelva a "
+"descargar o a construir; véase :doc:`/cli` para saber qué elimina cada "
+"uno."
+
+#: ../../source/howto/setup.rst:126
+msgid ""
+"``/pc:sys-healthcheck`` runs the checks, reads what failed, repairs what "
+"it can, and asks before anything that deletes or upgrades."
+msgstr ""
+"``/pc:sys-healthcheck`` ejecuta las comprobaciones, lee lo que falló, "
+"repara lo que puede y pregunta antes de cualquier cosa que elimine o "
+"actualice."
+
+#: ../../source/howto/setup.rst:133
+msgid "Report a problem with PartCAD"
+msgstr "Informar de un problema de PartCAD"
+
+#: ../../source/howto/setup.rst:135
+msgid ""
+"A failure that is PartCAD's rather than the package's -- an exception "
+"from inside PartCAD, a command doing something other than what its "
+"documentation says -- belongs in PartCAD's issue tracker, once."
+msgstr ""
+"Un fallo que es de PartCAD y no del paquete -- una excepción desde dentro"
+" de PartCAD, un comando que hace algo distinto de lo que dice su "
+"documentación -- pertenece al rastreador de incidencias de PartCAD, una "
+"sola vez."
+
+#: ../../source/howto/setup.rst:139
+msgid ""
+"There is no button for it: copy the error from the **PartCAD** terminal "
+"into an issue at `github.com/partcad/partcad "
+"<https://github.com/partcad/partcad/issues>`_."
+msgstr ""
+"No hay un botón para ello: copie el error del terminal **PartCAD** en una"
+" incidencia en `github.com/partcad/partcad "
+"<https://github.com/partcad/partcad/issues>`_."
+
+#: ../../source/howto/setup.rst:149
+msgid ""
+"``/pc:sys-issue-report`` searches for the issue first, adds to it when it"
+" exists, and drafts a new one for you to file when it does not. Every "
+"skill hands a PartCAD defect to it rather than working around it."
+msgstr ""
+"``/pc:sys-issue-report`` busca primero la incidencia, añade a ella cuando"
+" existe, y redacta una nueva para que usted la envíe cuando no existe. "
+"Cada skill le pasa un defecto de PartCAD en lugar de esquivarlo."

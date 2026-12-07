@@ -75,7 +75,8 @@ states no colour is that colour, and counts as specified:
       color: :natural-aluminium
 
 **Finishes** name a process and a surface specification through ``ids`` -- ``{vdi3400: "27"}``, ``{spi: "B-2"}``,
-``{moldtech: "MT-11010"}`` -- and may give a 3D view two hints, from 0 to 1:
+``{moldtech: "MT-11010"}`` -- and may give a 3D view three hints, from 0 to 1 -- how rough and how metallic the surface
+looks, and how strong its specular reflection is (see :ref:`cmf-light`):
 
 .. code-block:: yaml
 
@@ -84,6 +85,8 @@ states no colour is that colour, and counts as specified:
       desc: Satin, VDI 3400 Ref 27
       ids: {vdi3400: "27"}
       display: {roughness: 0.6, metallic: 0}
+    velvet:
+      display: {roughness: 1, specular: 0}     # reflects nothing: no highlight, no room
     anodised-black: Black anodised, MIL-A-8625 Type II, Class 2    # the short form: a description
 
 A part that states no finish is **as produced**; nothing has to be declared for it.
@@ -141,6 +144,78 @@ colour, which is then drawn in no colour at all.
 
 Colour standards are not shipped with PartCAD. A package that works to one declares the colours it uses, the way a
 vendor declares its own. The one colour PartCAD ships is ``//builtin/color:rgba``, below.
+
+.. _cmf-light:
+
+Light
+=====
+
+A surface is lit by more than its colour, its roughness and its metalness. Four more values say the rest, each in the
+declaration it belongs to, and each optional: a package that says none of them is drawn exactly as before.
+
+.. code-block:: yaml
+
+  colors:
+    led-green:
+      display: {color: "#30FF40", emission: 2}          # glows in its own colour, at a strength of 2
+    trans-red:
+      display: {color: "#C91A09", transmission: 0.8}    # a clear, tinted colour
+  materials:
+    pc:
+      full: Polycarbonate
+      ior: 1.586            # its refractive index, from 1
+      transmission: 0.89    # how much light it lets through as it comes, from 0 to 1
+  finishes:
+    gloss:
+      display: {roughness: 0.05, specular: 1}
+
+``specular`` (a finish's ``display``)
+  How strong the specular reflection is of what is no metal of the surface, from 0 to 1: 0 reflects nothing, 1 -- the
+  default -- is what the index makes it. A coat or a polish changes it and the substance does not, so it is a finish's.
+
+``ior`` (a material)
+  The substance's refractive index, from 1 -- 1.5 when unset, which is glass and most plastics; 1.33 is water, 2.4
+  diamond. With the specular strength it makes how much light the surface reflects head on, ``((n - 1) / (n + 1))²``
+  times the specular strength: 4% at the defaults, which is what every surface was drawn with before. A metal has
+  none, since its reflection is its colour; leave it out.
+
+``transmission`` (a material, and a colour's long-form ``display``)
+  How much of the light the surface does not reflect goes through it rather than into it, from 0 to 1: what is behind
+  it shows through, tinted by its colour. A metal lets nothing through, whatever is said.
+
+``emission`` (a colour's long-form ``display``)
+  The light the surface gives off, added to what it reflects: a strength from 0 (0 is none), in the colour itself, or
+  a CSS colour, which it glows in at a strength of 1.
+
+Which of them a face is drawn with follows from what its part says:
+
+* **The index is always the material's.** A colour cannot change what a substance refracts.
+* **A colour a part states is a pigment.** It hides what the material lets through: a part of ``material: :pc`` with
+  ``color: :red`` is opaque red, unless the colour says a ``transmission`` itself, as ``:trans-red`` does.
+* **A part that states no colour is drawn as its material comes**: in the colour the material claims and with what
+  that colour says, letting through what the material does where the colour says nothing of it. A part of
+  ``material: :pc`` alone is clear.
+* **The specular strength is the finish's**, and the **emission is the colour's** -- a material glows only as the
+  colour it claims does.
+
+A material's ``ior`` and ``transmission`` are numbers like its density (see :ref:`cmf-parametric`): they may be
+expressions of its parameters, and an ``ior`` below 1 or a ``transmission`` outside 0 to 1 refuses the material.
+
+Where it is drawn and written:
+
+* ``pc render`` of a PNG or a JPEG with ``style: shaded``, and every frame of a video, light a face by all four, and
+  show what is behind a face that lets light through, tinted by it.
+* The IDE's *Digital Thread*, in its *Design > 3D* view, does the same on every renderer -- WebGL, WebGPU and the
+  canvas painter. Below 100% on the *Opacity* slider a face is drawn plain, without its glow and without what it lets
+  through. The CMF tab says what each set and each declaration says of it.
+* ``pc list`` and ``pc info`` say it: ``pc list materials`` shows ``pc`` as ``- (ior 1.586, transmission 0.89)``, its
+  display (none) and then how it is lit.
+* ``pc export`` to glTF writes glTF's own forms -- ``emissiveFactor``, ``KHR_materials_emissive_strength``,
+  ``KHR_materials_ior``, ``KHR_materials_specular``, ``KHR_materials_transmission`` -- and a ``gltf`` part reads them
+  back (see :ref:`cmf-exports`). No other export carries them yet.
+
+A face that lets light through is drawn as a blend, not a refraction: what is behind it is seen tinted and dimmed, not
+bent.
 
 Aliases
 =======
@@ -238,8 +313,9 @@ should prefer to a formula nobody measured:
       yieldStrength: "%pick(temper, ['O', 'T4', 'T6'], [55e6, 145e6, 276e6])%"   # typical, per temper
 
 A material's numbers -- ``density``, ``viscosity``, ``youngsModulus``, ``poissonsRatio``, ``yieldStrength``,
-``thermalConductivity`` and ``mu`` -- may be expressions, and what each comes to is held to the range a number
-written out has to lie in (a density above 0, a Poisson's ratio from 0 to below 0.5). An instance whose number falls
+``thermalConductivity``, ``mu``, ``ior`` and ``transmission`` -- may be expressions, and what each comes to is held to
+the range a number written out has to lie in (a density above 0, a Poisson's ratio from 0 to below 0.5, an index from
+1, a transmission from 0 to 1). An instance whose number falls
 outside it, or is not a number at all -- an expression that cannot be evaluated is left as the text it was written
 as -- is refused, naming the field, the value and the instance, rather than weighing anything at it. So give every
 numeric parameter the ``min`` and ``max`` its model holds between (see :ref:`parameters`): a reference outside them is
@@ -402,9 +478,11 @@ The CAD applications' files (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, ``catpart`
   Each face in the material of its triangle's primitive, as glTF states it, under the ``gltf`` convention: the
   material's name is the colour's, which a package claims with ``ids: {gltf: <name>}`` (one with no name is the colour
   it draws, as ``#RRGGBB``); its base colour -- glTF's linear factor, restated as sRGB -- is what the face is drawn in;
-  and its roughness and metallic factors are the finish's display. Only what a material states is read: one drawn with
-  a texture and no colour factor states no colour, and one that leaves out roughness or metallic does not have glTF's
-  defaults stated for it. The material that covers most of a solid is the solid's, and the faces in another say
+  and its roughness and metallic factors are the finish's display; its ``emissiveFactor`` and the
+  ``KHR_materials_emissive_strength``, ``KHR_materials_ior``, ``KHR_materials_specular`` and
+  ``KHR_materials_transmission`` it uses are how it is lit (see :ref:`cmf-light`). Only what a material states is read:
+  one drawn with a texture and no colour factor states no colour, and one that leaves out roughness or metallic does
+  not have glTF's defaults stated for it. The material that covers most of a solid is the solid's, and the faces in another say
   theirs. A material PartCAD's own export wrote is read as the references it keeps under ``extras.partcad`` -- the
   colour, material and finish the part had, whatever ``cmfConvention`` says. Textures and vertex colours are not read.
   The parts of a ``gltf`` assembly, and of one ``pc import assembly`` makes of a glTF file, are read the same way.
@@ -506,7 +584,9 @@ What the exports write
 
 ``gltf``
   A material per set: named after its colour, material and finish, its display as glTF's (linear) base colour, its
-  finish's roughness and metallic, and the references under the material's ``extras.partcad`` -- which is what a
+  finish's roughness and metallic, how it is lit where that is said (see :ref:`cmf-light`) -- its emission as
+  ``emissiveFactor`` and ``KHR_materials_emissive_strength``, and ``KHR_materials_ior``, ``KHR_materials_specular`` and
+  ``KHR_materials_transmission`` -- and the references under the material's ``extras.partcad``, which is what a
   ``gltf`` part reads back (see :ref:`cmf-sources`).
 
 ``3mf``

@@ -9,11 +9,19 @@ import sys
 
 import rich_click as click
 
+from partcad_utils import garage
+
 from ..parameters import param_option, param_params
 from ..service import run
 
 
-@click.command(help="Print the bill of materials of a part, an assembly or a scene")
+@click.command(
+    help=(
+        "Print the bill of materials of a part, an assembly or a scene: what has to be procured to have it. "
+        "What is built is listed as what it is made of, and what is bought as itself, as chosen in the IDE's "
+        "Build vs Buy tab and saved on this machine; a line nobody chose for is bought where it can be"
+    )
+)
 @click.option(
     "-P",
     "--package",
@@ -53,6 +61,11 @@ def cli(cli_ctx, package: str, api: bool, stop_at_purchasable: bool, params: tup
             **param_params(params),
             "stop_at_purchasable": stop_at_purchasable,
             "json": api,
+            # The Build vs Buy choices, as 'pc instructions' sends them: saved
+            # by the client on this machine (see 'partcad_utils.garage'), and
+            # keyed by the fully qualified name only the daemon resolves
+            # 'object' to - so all of them go, and the daemon picks.
+            "bvb": garage.load_all_bvb(),
         },
         needs_context=True,
     )

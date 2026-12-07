@@ -134,10 +134,29 @@ Where the tab draws a comparison side by side, ``pc ops rev diff`` prints it as 
 comparison of the same two texts, written by the daemon (see ``pc ops`` in :doc:`/cli`). ``pc add dep`` and
 ``pc update`` are the old names of ``pc ops deps add`` and ``pc ops deps update --all``.
 
+``pc ops deps add NAME LOCATION`` reads ``LOCATION`` as a path to a package that exists (relative to the package's
+directory; a Windows drive path is a path too), a git URL (``https://``, ``ssh://``, ``file://`` or
+``git@host:org/repo.git``), or the URL of a ``.tar.gz`` or ``.tgz`` tarball; ``--rel-path`` names the directory
+within a repository or tarball that holds the package. A path that is not a package, and an archive PartCAD
+cannot unpack, are refused rather than declared. ``pc ops deps add`` in :doc:`/cli` has the details.
+
 Agent skills
 ============
 
-None of its own. An agent reaches the same answers through the MCP server (``pc mcp``), whose ``ops_summary``,
+``/pc:ops-impact``
+  Finds what a change to an object reaches -- what uses it, what changed since a
+  revision, what the change risks -- runs the tests of what it reached, and makes
+  a revision of it only when you ask.
+
+``/pc:ops-deps-add``
+  Adds a dependency, pins it, fetches it, and checks that the objects you meant
+  to use resolve through it.
+
+``/pc:ops-comments``
+  Reads the review comments on an object, makes the changes you agree to, and
+  answers each thread saying what was changed.
+
+Besides those, an agent reaches the same answers through the MCP server (``pc mcp``), whose ``ops_summary``,
 ``ops_rev_list``, ``ops_rev_diff``, ``ops_rev_status``, ``ops_rev_stage``, ``ops_rev_new``, ``ops_deps_list``,
 ``ops_deps_add``, ``ops_deps_remove``, ``ops_deps_update``, ``ops_used_by`` and ``ops_impact`` tools are these
 commands -- the diff unified as the command prints it -- and through ``execute``, which reaches the daemon methods

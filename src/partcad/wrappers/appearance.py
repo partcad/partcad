@@ -233,16 +233,30 @@ def _textured(node) -> bool:
     return any(entry.get("texture") for entry in _summary_sets(node))
 
 
+# What a finish is, in the order 'finish_of' answers it: how a surface is lit
+# beyond its colour (see 'cmf_section.OPTICS').
+FINISH = ("roughness", "metallic", "specular", "ior", "transmission", "emission")
+
+
 def _finished(node) -> bool:
-    """Whether the CMF summary recorded with a node's geometry says how rough or how metallic any of it looks."""
-    return any("roughness" in entry or "metallic" in entry for entry in _summary_sets(node))
+    """Whether the CMF summary recorded with a node's geometry says how any of it is lit beyond its colour."""
+    return any(any(name in entry for name in FINISH) for entry in _summary_sets(node))
 
 
 def finish_of(cmf_set):
-    """'(roughness, metallic)' a set says its surface looks, each None where it does not say; None where it says neither."""
-    if cmf_set is None or (cmf_set.roughness is None and cmf_set.metallic is None):
+    """How a set says its surface is lit beyond its colour, or None where it says none of it.
+
+    '(roughness, metallic, specular, ior, transmission, emission)', each None
+    where the set does not say it: the first four from 0 to 1 but the index
+    (from 1), and the emission '(red, green, blue, strength)', the channels
+    0-255 in sRGB. What a finish, the colour and the material say together
+    (docs/design/cmf.md, section 9); called a finish here because it is what
+    draws a surface apart from the plain one of its colour.
+    """
+    if cmf_set is None:
         return None
-    return cmf_set.roughness, cmf_set.metallic
+    finish = tuple(getattr(cmf_set, name, None) for name in FINISH)
+    return finish if any(value is not None for value in finish) else None
 
 
 def colors_of(tree, warnings=None, memo=None):
@@ -311,8 +325,8 @@ def _placed_leaves(tree, memo, looks=False, finishes=False):
     is drawn with, if any - where the node's section draws any face with an
     image ('payload_looks'), and 'texture' says which image; without, every
     texture is None and the pieces are by colour alone, as a drawing of lines
-    draws them. With 'finishes' as well, a look is also how rough and how
-    metallic the faces look, and each leaf is
+    draws them. With 'finishes' as well, a look is also how the faces are lit
+    beyond their colour ('finish_of'), and each leaf is
     '(colour, one_sided, shape, texture, finish)' (see 'split_by_look').
     """
     leaves = []
@@ -668,8 +682,8 @@ def payload_looks(section, color=None, piece=False, finishes=False):
     and otherwise as if no image were there.
 
     With 'finishes', a look is '(colour, texture, finish)', 'finish' being
-    '(roughness, metallic)' or None ('finish_of'), and a payload is drawn as
-    looks wherever its section says either an image or a finish.
+    what 'finish_of' answers, and a payload is drawn as looks wherever its
+    section says either an image or a finish.
     """
     if section is None:
         return None
@@ -694,7 +708,7 @@ def payload_looks(section, color=None, piece=False, finishes=False):
 def _node_looks(node, color, memo, finishes=False):
     """'payload_looks' of a shape node, read off its section only where its summary says it draws an image.
 
-    Or, with 'finishes', where it says how rough or how metallic any of it looks.
+    Or, with 'finishes', where it says how any of it is lit beyond its colour.
     """
     if not ocp_serialize.is_shape_object(node) or not (_textured(node) or (finishes and _finished(node))):
         return None
@@ -761,9 +775,9 @@ def split_by_look(tree, whole, warnings=None, finishes=False):
     are sub-assemblies as often as parts.
 
     With 'finishes', each group is '(colour, one_sided, shape, texture,
-    finish)', 'finish' being '(roughness, metallic)' or None ('finish_of'): the
-    faces a CMF section says the finish of are drawn apart, and where nothing
-    says one this is 'split_by_sides' exactly, with None for each.
+    finish)', 'finish' being what 'finish_of' answers: the faces a CMF section
+    says the finish of are drawn apart, and where nothing says one this is
+    'split_by_sides' exactly, with None for each.
     """
     memo = {}
     looks = looks_of(tree, warnings, memo, finishes)

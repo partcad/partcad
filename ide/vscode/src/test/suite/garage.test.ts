@@ -16,7 +16,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { bvbPath, escapeName, readChoices, writeChoices } from '../../common/garage';
+import { bvbPath, escapeName, readAllChoices, readChoices, writeChoices } from '../../common/garage';
 
 suite('The garage', () => {
     let home: string;
@@ -65,5 +65,18 @@ suite('The garage', () => {
             JSON.stringify({ object: '//pkg:odd', choices: { '//pkg:a': 'steal', '//pkg:b': 'build' } }),
         );
         assert.deepStrictEqual(readChoices('//pkg:odd', home), { '//pkg:b': 'build' });
+    });
+
+    test("every object's choices are read by the name its file says, as 'pc bom' reads them", () => {
+        assert.deepStrictEqual(readAllChoices(home), {});
+
+        writeChoices('//pkg:arm', { '//pkg:bracket': 'build' }, home);
+        writeChoices('//pkg:leg', { '//pkg:motor': 'buy' }, home);
+        fs.writeFileSync(path.join(path.dirname(bvbPath('//pkg:arm', home)), 'broken.json'), '{ not json');
+
+        assert.deepStrictEqual(readAllChoices(home), {
+            '//pkg:arm': { '//pkg:bracket': 'build' },
+            '//pkg:leg': { '//pkg:motor': 'buy' },
+        });
     });
 });

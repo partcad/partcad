@@ -229,7 +229,7 @@ view on the last one says nothing about it. The box sits right after Animate, wo
 on the 3D tab's panel (`onAutoFit`). A fit runs over `FIT_MILLISECONDS` (one
 second), eased in and out (`fitProgress`), the distance and the target move to the fit, worked out again on every
 frame because the camera goes on turning and the canvas can change shape (`stepFit`). So an agent showing each step
-of its work (`/pc:gen-part`, `/pc:gen-assembly`) reads as one model changing while it turns, never cut off and never
+of its work (`/pc:des-part-gen`, `/pc:des-assy-gen`) reads as one model changing while it turns, never cut off and never
 jumping. A cut, and the show that takes one away, keep the camera still instead, for the reason the model is kept
 where it was: the slider is moving through the object. Taking hold of the view — a drag, the wheel, a SpaceMouse, a
 viewpoint chosen in the view panel — stops a fit where it is. The clipping planes follow the distance, so a fit that
@@ -364,11 +364,46 @@ cut to (`KEY_SECTION`); the glTF wrapper cuts and tessellates in one sandbox. Th
   is asked once it is let go, and the preview lasts until that show is on the stage. A cut is asked with the
   rest of what the stage is to draw - the 3D tab's Extra details, or the CAM tab's settings tried - as one
   request (`redraw` in `viewer.ts`), and while it is out the cursor and a notification say so.
+* **Let go again before it is drawn, and the daemon drops the older ask.** A request for a cut is in a *lane* -
+  the same request but for its section - and a newer one of the same client in it makes the older stale: still
+  queued, it is answered `-32800` at once; running, its cut is killed (`core/lanes.py`,
+  `partcad/section_cuts.py`). The host answers such a show to the panel as done, not as a failure. Two cuts of
+  one part never run at once, whoever asks: PartCAD takes them in turn, and the same one asked meanwhile is cut
+  once. The last three cuts of each part are kept in the daemon's memory, never on disk.
+* **What PartCAD could not cut is drawn whole, and the panel says which** - a part the box passes through that
+  the cut could not be made in, or the whole object when the cut itself failed or the box misses all of it (as
+  an analysis tab does). The show carries a sentence for
+  each (`uncut`, `KEY_UNCUT` in `partcad_ide_client/protocol.py`) and the panel says them under the sliders
+  (`uncutNote` in `section.ts`). The sliders stay where they were: the section on screen is the one asked for.
+* **An analysis tab has a section of its own, and PartCAD cuts the result rather than the part**
+  (`AnalysisView.setSection` in `analysis.ts`). An analysis result is not geometry PartCAD can cut again: it is
+  the solver's mesh, with a value at every point. So a result drawn by `cae_support` keeps the mesh's cells
+  inside the GLB it writes, and with `section`, `cae.analyze` answers with that result cut - in the sandbox
+  (`partcad/wrappers/wrapper_cae_section.py`), by the box and the runner an object's own cut is made by
+  (`partcad/wrappers/section_box.py`, `partcad/section_cuts.py`), and remembered in the daemon's memory, the
+  last three of each part (`section_cuts.CUTS_PER_PART`). The cut faces are coloured by the values interpolated across each cell,
+  so the inside of the part shows where the stress is. The solver is not run again: the daemon cuts the whole model
+  the run sent back, which it keeps for the last few runs (`operations.CAE_RESULTS_KEPT`).
+  While a slider is dragged the result on the stage is clipped, as in the 3D view (`MeshView.clip` in `cae.ts`), with
+  its inside or hollow as it will be cut; let go where the section already was, the tab draws again what it holds for
+  that section (`AnalysisView.preview`): the cut, or the result clipped while the cut is made.
+  Once it is let go, the cut is asked once per scenario, solver and section (`cuts`), and one at a time per run
+  (`cutting`): sliders let go of again while a cut is out ask for theirs when it is back, so a release never
+  starts a second `analyze_async` beside the first - with the cache off, two solves writing one file. The whole
+  result stays clipped until the cut arrives - on the painter, which cannot clip, it is drawn whole meanwhile, not as
+  the last section's cut - and the clipping ends as the cut is drawn, not before, so nothing flashes whole in
+  between. A cut that fails, a box that misses the result, and a cut that cannot be drawn leave the whole result
+  drawn, with the reason under the sliders, as the 3D view draws an object it could not cut. A cut asked for while
+  the whole result is still being parsed - a scenario selected again, its cut remembered - is drawn over it once it
+  is there (`MeshView.show`). A result kept as its outside alone (`solid` false in the answer) is cut hollow, its surface clipped
+  with every attribute along, and is previewed so - its faces drawn from both sides, no grey - with a note
+  saying why (`hollowReason`). A model PartCAD cannot read (`sectionable` false) offers no sliders, and
+  `uncutReason` gives the daemon's reason. The camera does not move when a cut arrives.
 
 **What a tab cannot do is disabled and says why** (`capabilitiesOf` in `viewer.ts`) rather than taken away, so the
 panel keeps its shape from tab to tab: a drawing package lays its views out itself (Draft: no viewpoint), an
-analysis's result is the solver's mesh (no section) and holds still because its colours are the answer (no Animate
-or Opacity), a rendered picture neither turns nor fades. On the 2D tab the viewpoint is sent only once the panel
+analysis result holds still because its colours are the answer (no Animate or Opacity) and is cut only where it
+is a mesh (no section for a picture), a rendered picture neither turns nor fades. On the 2D tab the viewpoint is sent only once the panel
 has moved it, so a package's own `render:` viewpoint is what a picture starts out with, and the panel shows the
 one the renderer reports it drew from (`viewport` in its result). On Simulation it is where the plugin takes its
 pictures (`snapshot_request`'s override), part of what a run is keyed by, so choosing one runs the simulation
@@ -468,6 +503,9 @@ the protocol has no authentication.
 | `src/webview/section.ts` | A cross-section as the panel holds it, and the object's bounds it spans |
 | `src/partcad/shape_section.py` | A cross-section: what a request may ask for, and the cut of a BREP tree in a sandbox |
 | `src/partcad/wrappers/wrapper_section.py` | Sandbox: a tree's geometry cut by a box, node by node |
+| `src/partcad/wrappers/section_box.py` | Sandbox: the box every cut is made by - what it leaves whole, takes or passes through - and how a cut wrapper answers |
+| `src/partcad/section_cuts.py` | Running any cut: one of a part at a time, the last few kept in memory, killed when its request is cancelled |
+| `src/partcad_service_json_rpc/core/lanes.py` | Which of a client's requests a newer one makes stale: the same thing, cut by another section |
 | `src/partcad/shape_visible.py` | What of a print can be seen: its tree cut, and the faces nothing can see left out, in a sandbox |
 | `src/partcad/wrappers/wrapper_visible.py` | Sandbox: a print's prisms cut one by one, and kept face by face where open space is in front of them |
 | `src/partcad/cam_view.py` | How the 3D view draws an object (Extra details, the level of detail), and the CAM tab: a machine's settings, tried and saved |
@@ -489,7 +527,9 @@ the protocol has no authentication.
 | `src/common/garage.ts` | Where the Build vs Buy choices are kept, on this machine |
 | `src/webview/analysis.ts` | The Analysis tabs (FEA, Dynamic FEA, Heat Transfer, CFD): which apply, the scenarios declared, the Simulation tab's toolbar ("Analysed by", "Analyse"), and what each run answered |
 | `src/webview/packagePicker.ts` | The package field "Drawn by", "Simulated by" and "Analysed by" are: an editable combo box, and the quick choices it offers |
-| `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: the result model, and the findings |
+| `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: the result model, whole, cut or clipped, and the findings |
+| `src/partcad/wrappers/cae_section.py` | An analysis result cut by a section: solid from the volume `cae_support` keeps inside it, or hollow from any glTF or STL |
+| `src/partcad/wrappers/wrapper_cae_section.py` | Where that cut is made: in the sandbox, handed the result's bytes; the daemon remembers a part's last three |
 | `src/webview/scenarioList.ts` | The list of declared entries the Simulation and Analysis tabs share: rows, verdict marks, the keyboard |
 | `src/webview/simulation.ts` | The Simulation tab: the simulations declared, and the video of each run with the scene before and after it as its still |
 | `src/webview/operations.ts` | What the four Operations tabs share: how each asks the daemon (`OpsCallbacks`), chips, folding sections, the "only what is loaded" note |
@@ -716,7 +756,7 @@ The features follow, as a table: the name, what the feature is, and what validat
 part's `fea:`, `dynamic:`, `thermal:` or `cfd:` with a `feature:`), labelled with its analysis as its tab is --
 **FEA: loaded** -- because scenarios are named within an analysis, in a colour of its own and with the command
 that runs it as its tooltip (`pc cae fea -f loaded`), then an **LLM** banner on every feature, whose tooltip
-names the skill that does it: "Validate using /pc-validate". The LLM is on the features a simulation or an
+names the skill that does it: "Validate using /pc-qual-test". The LLM is on the features a simulation or an
 analysis already stands behind as well, because each demonstrates the claim it was written for and cannot say
 whether that is the whole of the feature.
 

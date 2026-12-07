@@ -318,7 +318,7 @@ and so may a package (see below).
 Requirements are written before the design is, from the point of view of
 whoever asked for it, and they are what the design is judged against: by
 ``pc qual test``, by the simulations that name them, and by whoever reads the
-evidence -- a person, or an AI agent running ``/pc:validate``. The PartCAD
+evidence -- a person, or an AI agent running ``/pc:qual-test``. The PartCAD
 extension for Visual Studio Code shows them on a tab of their own, in front of
 the others, with a mark beside each that ``pc qual test`` checks.
 
@@ -367,7 +367,7 @@ manufacturing, say -- but those are not part of this section.
   (``feature:``, see :doc:`/digital_thread/lifecycle/simulation`); every feature, demonstrated or not, is
   for whoever reads the evidence to judge -- the renders, the simulations, the
   bill of materials and the assembly instructions. That is what the
-  ``/pc:validate`` agent skill does.
+  ``/pc:qual-test`` agent skill does.
 
 ``parameters``
   The parameters the object has to take: each one declared in its own

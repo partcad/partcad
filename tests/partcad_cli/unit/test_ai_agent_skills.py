@@ -123,11 +123,15 @@ def test_every_skill_says_when_to_use_it(name):
 REQUIREMENTS_HEADING = "## The requirements are not yours to change"
 
 CHANGES_NO_DECLARATION = {
-    "export": "writes files out of a package; `pc export` changes nothing in partcad.yaml",
-    "init": "runs `pc init`, which creates a package with no objects in it",
-    "render": "writes pictures; nothing it runs changes partcad.yaml",
-    "search": "reads the package and the public index",
-    "setup": "installs PartCAD",
+    "des-export": "writes files out of a package; `pc export` changes nothing in partcad.yaml",
+    "des-render": "writes pictures; nothing it runs changes partcad.yaml",
+    "des-search": "reads the package and the public index",
+    "mfg-buy": "reads the bill of materials and asks suppliers for quotes; it writes nothing",
+    "mfg-buy-order": "lays out an order for the user to place; it writes nothing",
+    "mfg-bvb": "records Build vs Buy choices under ~/.partcad/garage, never in partcad.yaml",
+    "sys-healthcheck": "repairs the machine and the daemon; nothing it runs changes partcad.yaml",
+    "sys-init": "runs `pc init`, which creates a package with no objects in it",
+    "sys-setup": "installs PartCAD",
 }
 
 
@@ -197,7 +201,7 @@ def _library_files():
     """Every file the library and the manifest consist of, as the wheel sees them.
 
     Relative to the data package, which is what a `package-data` pattern is
-    matched against: `skills/init/SKILL.md`, `plugin.json`.
+    matched against: `skills/sys-init/SKILL.md`, `plugin.json`.
     """
     names = [p.relative_to(SKILLS.parent).as_posix() for p in SKILLS.rglob("*") if p.is_file()]
     return sorted(names + [MANIFEST_LINK.name])

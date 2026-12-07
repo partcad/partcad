@@ -1,0 +1,283 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: de\n"
+"Language-Team: de <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/manufacturing.rst:3
+msgid "Manufacturing"
+msgstr "Fertigung"
+
+#: ../../source/howto/manufacturing.rst:5
+msgid ""
+"What making the object takes: how each part is made, what is made and "
+"what is bought, where to buy it, and how it goes together. These are the "
+"**Manufacturing** tabs of the Digital Thread, and **CAM** on the Design "
+"tabs; the skills are ``mfg-``. See "
+":doc:`/digital_thread/lifecycle/manufacturing` and :doc:`/config_making`."
+msgstr ""
+"Was die Herstellung des Objekts erfordert: wie jedes Teil hergestellt "
+"wird, was gebaut und was gekauft wird, wo man es kauft und wie es "
+"zusammengefügt wird. Das sind die **Manufacturing**-Tabs des Digital "
+"Thread und **CAM** bei den Design-Tabs; die Skills heißen ``mfg-``. Siehe"
+" :doc:`/digital_thread/lifecycle/manufacturing` und "
+":doc:`/config_making`."
+
+#: ../../source/howto/manufacturing.rst:13
+msgid "Say how it is made"
+msgstr "Sagen, wie es hergestellt wird"
+
+#: ../../source/howto/manufacturing.rst:15
+msgid ""
+"A part that is made says so in a ``manufacturing:`` section: the method "
+"(``additive``, ``subtractive`` or ``forming``), what it is made from -- "
+"the design for a print, the stock for a cut, the cavity for a mold -- and"
+" the machine's settings. A part declared that way *is* what the machine "
+"makes: a print weighs what the printer deposits, with its walls, skins "
+"and infill."
+msgstr ""
+"Ein Teil, das hergestellt wird, sagt das in einem Abschnitt "
+"``manufacturing:``: das Verfahren (``additive``, ``subtractive`` oder "
+"``forming``), woraus es hergestellt wird -- das Design bei einem Druck, "
+"das Rohmaterial bei einem Schnitt, die Kavität bei einer Form -- und die "
+"Einstellungen der Maschine. Ein so deklariertes Teil *ist* das, was die "
+"Maschine herstellt: ein Druck wiegt das, was der Drucker ablegt, mit "
+"seinen Wänden, Häuten und der Füllung."
+
+#: ../../source/howto/manufacturing.rst:32
+#: ../../source/howto/manufacturing.rst:63
+#: ../../source/howto/manufacturing.rst:88
+#: ../../source/howto/manufacturing.rst:120
+#: ../../source/howto/manufacturing.rst:141
+msgid "In the IDE"
+msgstr "In der IDE"
+
+#: ../../source/howto/manufacturing.rst:33
+msgid ""
+"**Design** > **CAM** draws the part as it comes off the machine -- a "
+"print as the beads it is made of, so that a section shows the walls, the "
+"skins and the infill -- with every setting of the machine beside it, to "
+"change, to look at the result of, and to **Save** into ``partcad.yaml`` "
+"(see :doc:`/digital_thread/lifecycle/design_cam`). **Manufacturing** > "
+"**Build** lists what is built in the order to build it, with the "
+"instructions for each step."
+msgstr ""
+"**Design** > **CAM** zeichnet das Teil so, wie es von der Maschine kommt "
+"-- ein Druck als die Raupen, aus denen er besteht, sodass ein Schnitt die"
+" Wände, die Häute und die Füllung zeigt --, mit jeder Einstellung der "
+"Maschine daneben, zum Ändern, zum Ansehen des Ergebnisses und zum "
+"Speichern mit **Save** in ``partcad.yaml`` (siehe "
+":doc:`/digital_thread/lifecycle/design_cam`). **Manufacturing** > "
+"**Build** listet auf, was gebaut wird, in der Reihenfolge, in der es zu "
+"bauen ist, mit den Anweisungen für jeden Schritt."
+
+#: ../../source/howto/manufacturing.rst:38
+#: ../../source/howto/manufacturing.rst:68
+#: ../../source/howto/manufacturing.rst:93
+#: ../../source/howto/manufacturing.rst:123
+#: ../../source/howto/manufacturing.rst:145
+msgid "On the command line"
+msgstr "Auf der Befehlszeile"
+
+#: ../../source/howto/manufacturing.rst:47
+msgid "See :ref:`cam` for the machines and their settings."
+msgstr "Siehe :ref:`cam` für die Maschinen und ihre Einstellungen."
+
+#: ../../source/howto/manufacturing.rst:49
+#: ../../source/howto/manufacturing.rst:78
+#: ../../source/howto/manufacturing.rst:106
+#: ../../source/howto/manufacturing.rst:130
+#: ../../source/howto/manufacturing.rst:155
+msgid "With an agent"
+msgstr "Mit einem Agenten"
+
+#: ../../source/howto/manufacturing.rst:50
+msgid ""
+"``/pc:mfg-add`` declares how a part is made, chooses the machine's "
+"settings for what the part has to do, produces the route, and looks at "
+"the result in section."
+msgstr ""
+"``/pc:mfg-add`` deklariert, wie ein Teil hergestellt wird, wählt die "
+"Einstellungen der Maschine für das, was das Teil leisten muss, erzeugt "
+"die Bahn und sieht sich das Ergebnis im Schnitt an."
+
+#: ../../source/howto/manufacturing.rst:57
+msgid "Decide what to build and what to buy"
+msgstr "Entscheiden, was gebaut und was gekauft wird"
+
+#: ../../source/howto/manufacturing.rst:59
+msgid ""
+"The one decision in the Digital Thread that is not in the package: which "
+"of the things an object is made of *you* are going to make, and which you"
+" will buy. It depends on who has which machines, so it is kept on the "
+"machine of whoever made it (see "
+":doc:`/digital_thread/lifecycle/manufacturing_bvb`)."
+msgstr ""
+"Die eine Entscheidung im Digital Thread, die nicht im Paket steht: welche"
+" der Dinge, aus denen ein Objekt besteht, *Sie* herstellen werden und "
+"welche Sie kaufen. Sie hängt davon ab, wer welche Maschinen hat, und wird"
+" deshalb auf der Maschine dessen gehalten, der sie getroffen hat (siehe "
+":doc:`/digital_thread/lifecycle/manufacturing_bvb`)."
+
+#: ../../source/howto/manufacturing.rst:64
+msgid ""
+"**Manufacturing** > **Build vs Buy** lists every part, piece of stock and"
+" sub-assembly the object is made of, each with a **Build** / **Buy** "
+"switch. A line that can only be one of the two has its switch fixed and "
+"says why; one that can be neither is marked **Incomplete**, which is "
+"where a part nobody can obtain shows itself."
+msgstr ""
+"**Manufacturing** > **Build vs Buy** listet jedes Teil, jedes Rohmaterial"
+" und jede Unterbaugruppe auf, aus denen das Objekt besteht, jeweils mit "
+"einem Schalter **Build** / **Buy**. Eine Zeile, die nur eines von beidem "
+"sein kann, hat ihren Schalter festgelegt und sagt, warum; eine, die "
+"keines von beidem sein kann, ist als **Incomplete** markiert, und dort "
+"zeigt sich ein Teil, das niemand beschaffen kann."
+
+#: ../../source/howto/manufacturing.rst:75
+msgid ""
+"No command sets the choices: they are made in the IDE, or written by the "
+"skill below on your word. ``pc instructions`` reads them, to write the "
+"steps for what you build."
+msgstr ""
+"Kein Befehl setzt die Entscheidungen: sie werden in der IDE getroffen "
+"oder auf Ihr Wort vom unten genannten Skill geschrieben. ``pc "
+"instructions`` liest sie, um die Schritte für das zu schreiben, was Sie "
+"bauen."
+
+#: ../../source/howto/manufacturing.rst:79
+msgid ""
+"``/pc:mfg-bvb`` works out what can be bought and what can be made, weighs"
+" the two for each line, and records the choices where the IDE and ``pc "
+"instructions`` read them."
+msgstr ""
+"``/pc:mfg-bvb`` ermittelt, was gekauft und was hergestellt werden kann, "
+"wägt beides für jede Zeile ab und hält die Entscheidungen dort fest, wo "
+"die IDE und ``pc instructions`` sie lesen."
+
+#: ../../source/howto/manufacturing.rst:86
+msgid "List what to procure and get quotes"
+msgstr "Beschaffung auflisten und Angebote einholen"
+
+#: ../../source/howto/manufacturing.rst:89
+msgid ""
+"**Manufacturing** > **Bill of Materials** is what has to be procured to "
+"have the object, as ``pc bom`` lists it, with the colour, material and "
+"finish of each line: a made part is the stock it is made from. **Buy** "
+"lists what is bought, what each line can be bought from, and a quote per "
+"supplier."
+msgstr ""
+"**Manufacturing** > **Bill of Materials** ist das, was beschafft werden "
+"muss, um das Objekt zu haben, so wie ``pc bom`` es auflistet, mit Farbe, "
+"Material und Oberfläche jeder Zeile: ein hergestelltes Teil ist das "
+"Rohmaterial, aus dem es gemacht wird. **Buy** listet auf, was gekauft "
+"wird, wo jede Zeile gekauft werden kann, und ein Angebot je Lieferant."
+
+#: ../../source/howto/manufacturing.rst:103
+msgid ""
+"A store that needs an account of yours is signed into once with ``pc "
+"login <plugin>`` (see :doc:`/config_bom`)."
+msgstr ""
+"Bei einem Shop, der ein Konto von Ihnen braucht, melden Sie sich einmal "
+"mit ``pc login <plugin>`` an (siehe :doc:`/config_bom`)."
+
+#: ../../source/howto/manufacturing.rst:107
+msgid ""
+"``/pc:mfg-buy`` lists what has to be procured, asks every supplier that "
+"can provide it, and lays the quotes side by side. It never orders."
+msgstr ""
+"``/pc:mfg-buy`` listet auf, was beschafft werden muss, fragt jeden "
+"Lieferanten, der es liefern kann, und legt die Angebote nebeneinander. Es"
+" bestellt nie."
+
+#: ../../source/howto/manufacturing.rst:114
+msgid "Order what was quoted"
+msgstr "Bestellen, was angeboten wurde"
+
+#: ../../source/howto/manufacturing.rst:116
+msgid ""
+"Ordering spends money, so it is never done for you: it is done on your "
+"word, for the exact items, quantities, supplier and price you agreed to. "
+"PartCAD cannot place an order yet -- the order is placed with each "
+"supplier yourself, from the list a quote gives -- and it keeps no "
+"inventory of what was ordered."
+msgstr ""
+"Bestellen gibt Geld aus, daher wird es nie für Sie erledigt: es geschieht"
+" auf Ihr Wort, für genau die Positionen, Mengen, den Lieferanten und den "
+"Preis, denen Sie zugestimmt haben. PartCAD kann noch keine Bestellung "
+"aufgeben -- die Bestellung geben Sie selbst bei jedem Lieferanten auf, "
+"anhand der Liste, die ein Angebot liefert --, und es führt keinen Bestand"
+" dessen, was bestellt wurde."
+
+#: ../../source/howto/manufacturing.rst:121
+msgid ""
+"There is no ordering in the IDE: the **Buy** tab is where the quotes are "
+"compared."
+msgstr ""
+"In der IDE gibt es kein Bestellen: der Tab **Buy** ist der Ort, an dem "
+"die Angebote verglichen werden."
+
+#: ../../source/howto/manufacturing.rst:128
+msgid "``pc supply order`` is reserved for ordering and does nothing yet."
+msgstr "``pc supply order`` ist für das Bestellen reserviert und tut noch nichts."
+
+#: ../../source/howto/manufacturing.rst:131
+msgid ""
+"``/pc:mfg-buy-order`` quotes again, leaves out what you chose to build, "
+"and lays out exactly what to order from each supplier and at what price. "
+"With your explicit yes to that list it hands it over for you to place, "
+"and it never fills in a checkout or a payment."
+msgstr ""
+"``/pc:mfg-buy-order`` holt erneut Angebote ein, lässt aus, was Sie sich "
+"zu bauen entschieden haben, und legt genau dar, was bei jedem Lieferanten"
+" zu welchem Preis zu bestellen ist. Mit Ihrem ausdrücklichen Ja zu dieser"
+" Liste übergibt es sie Ihnen zum Aufgeben, und es füllt nie eine Kasse "
+"oder eine Zahlung aus."
+
+#: ../../source/howto/manufacturing.rst:139
+msgid "Write the assembly instructions"
+msgstr "Die Montageanweisungen schreiben"
+
+#: ../../source/howto/manufacturing.rst:142
+msgid ""
+"**Manufacturing** > **Assembly** shows the assembly instructions of an "
+"assembly, as PDF or HTML, to read and save."
+msgstr ""
+"**Manufacturing** > **Assembly** zeigt die Montageanweisungen einer "
+"Baugruppe als PDF oder HTML zum Lesen und Speichern."
+
+#: ../../source/howto/manufacturing.rst:152
+msgid ""
+"The steps follow the assembly's links in order, and what is built is what"
+" was chosen in Build vs Buy (see "
+":doc:`/digital_thread/lifecycle/manufacturing_assembly`)."
+msgstr ""
+"Die Schritte folgen den Links der Baugruppe der Reihe nach, und was "
+"gebaut wird, ist das, was in Build vs Buy gewählt wurde (siehe "
+":doc:`/digital_thread/lifecycle/manufacturing_assembly`)."
+
+#: ../../source/howto/manufacturing.rst:156
+msgid ""
+"``/pc:mfg-assy-instructions`` writes the instructions, reads them against"
+" the bill of materials and the Build vs Buy choices, looks at every "
+"step's picture, and fixes the assembly where a step cannot be followed."
+msgstr ""
+"``/pc:mfg-assy-instructions`` schreibt die Anweisungen, liest sie gegen "
+"die Stückliste und die Entscheidungen aus Build vs Buy, sieht sich das "
+"Bild jedes Schritts an und korrigiert die Baugruppe dort, wo ein Schritt "
+"nicht befolgt werden kann."

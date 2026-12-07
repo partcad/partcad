@@ -1,0 +1,241 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh_CN\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/manufacturing.rst:3
+msgid "Manufacturing"
+msgstr "制造"
+
+#: ../../source/howto/manufacturing.rst:5
+msgid ""
+"What making the object takes: how each part is made, what is made and "
+"what is bought, where to buy it, and how it goes together. These are the "
+"**Manufacturing** tabs of the Digital Thread, and **CAM** on the Design "
+"tabs; the skills are ``mfg-``. See "
+":doc:`/digital_thread/lifecycle/manufacturing` and :doc:`/config_making`."
+msgstr ""
+"制造该对象需要什么：每个零件是如何制造的、哪些自制哪些外购、去哪里购买，以及如何把它们组装在一起。这些就是 Digital Thread 的 "
+"**Manufacturing** 标签页，以及 Design 标签页上的 **CAM**；相应的技能以 ``mfg-`` 开头。参见 "
+":doc:`/digital_thread/lifecycle/manufacturing` 和 :doc:`/config_making` 。"
+
+#: ../../source/howto/manufacturing.rst:13
+msgid "Say how it is made"
+msgstr "说明它是如何制造的"
+
+#: ../../source/howto/manufacturing.rst:15
+msgid ""
+"A part that is made says so in a ``manufacturing:`` section: the method "
+"(``additive``, ``subtractive`` or ``forming``), what it is made from -- "
+"the design for a print, the stock for a cut, the cavity for a mold -- and"
+" the machine's settings. A part declared that way *is* what the machine "
+"makes: a print weighs what the printer deposits, with its walls, skins "
+"and infill."
+msgstr ""
+"需要被制造的零件会在 ``manufacturing:`` 小节中说明这一点：方法（``additive``、``subtractive`` 或 "
+"``forming``）、它由什么制成——打印的话是设计，切削的话是坯料，模塑的话是型腔——以及机床的设置。以这种方式声明的零件 *就是* "
+"机床所制造出来的东西：打印件的重量就是打印机沉积出来的重量，包括它的壁、表层和填充。"
+
+#: ../../source/howto/manufacturing.rst:32
+#: ../../source/howto/manufacturing.rst:63
+#: ../../source/howto/manufacturing.rst:88
+#: ../../source/howto/manufacturing.rst:120
+#: ../../source/howto/manufacturing.rst:141
+msgid "In the IDE"
+msgstr "在 IDE 中"
+
+#: ../../source/howto/manufacturing.rst:33
+msgid ""
+"**Design** > **CAM** draws the part as it comes off the machine -- a "
+"print as the beads it is made of, so that a section shows the walls, the "
+"skins and the infill -- with every setting of the machine beside it, to "
+"change, to look at the result of, and to **Save** into ``partcad.yaml`` "
+"(see :doc:`/digital_thread/lifecycle/design_cam`). **Manufacturing** > "
+"**Build** lists what is built in the order to build it, with the "
+"instructions for each step."
+msgstr ""
+"**Design** > **CAM** "
+"把零件画成它从机床上下来时的样子——打印件画成构成它的各条料线，这样剖面就能显示壁、表层和填充——旁边是机床的每一项设置，可以修改、查看其结果，并通过"
+" **Save** 保存到 ``partcad.yaml`` 中（参见 "
+":doc:`/digital_thread/lifecycle/design_cam` ）。**Manufacturing** > "
+"**Build** 按应当制造的顺序列出要制造的东西，并附上每一步的说明。"
+
+#: ../../source/howto/manufacturing.rst:38
+#: ../../source/howto/manufacturing.rst:68
+#: ../../source/howto/manufacturing.rst:93
+#: ../../source/howto/manufacturing.rst:123
+#: ../../source/howto/manufacturing.rst:145
+msgid "On the command line"
+msgstr "在命令行中"
+
+#: ../../source/howto/manufacturing.rst:47
+msgid "See :ref:`cam` for the machines and their settings."
+msgstr "机床及其设置，参见 :ref:`cam` 。"
+
+#: ../../source/howto/manufacturing.rst:49
+#: ../../source/howto/manufacturing.rst:78
+#: ../../source/howto/manufacturing.rst:106
+#: ../../source/howto/manufacturing.rst:130
+#: ../../source/howto/manufacturing.rst:155
+msgid "With an agent"
+msgstr "借助智能体"
+
+#: ../../source/howto/manufacturing.rst:50
+msgid ""
+"``/pc:mfg-add`` declares how a part is made, chooses the machine's "
+"settings for what the part has to do, produces the route, and looks at "
+"the result in section."
+msgstr "``/pc:mfg-add`` 声明零件是如何制造的，依据零件必须做到的事情选择机床的设置，生成加工路径，并通过剖面查看结果。"
+
+#: ../../source/howto/manufacturing.rst:57
+msgid "Decide what to build and what to buy"
+msgstr "决定哪些自制、哪些外购"
+
+#: ../../source/howto/manufacturing.rst:59
+msgid ""
+"The one decision in the Digital Thread that is not in the package: which "
+"of the things an object is made of *you* are going to make, and which you"
+" will buy. It depends on who has which machines, so it is kept on the "
+"machine of whoever made it (see "
+":doc:`/digital_thread/lifecycle/manufacturing_bvb`)."
+msgstr ""
+"Digital Thread 中唯一一个不在包里的决定：对象所由构成的东西里，哪些 *由你* "
+"自己制造，哪些外购。它取决于谁拥有哪些机床，所以它保存在做出这个决定的人的机器上（参见 "
+":doc:`/digital_thread/lifecycle/manufacturing_bvb` ）。"
+
+#: ../../source/howto/manufacturing.rst:64
+msgid ""
+"**Manufacturing** > **Build vs Buy** lists every part, piece of stock and"
+" sub-assembly the object is made of, each with a **Build** / **Buy** "
+"switch. A line that can only be one of the two has its switch fixed and "
+"says why; one that can be neither is marked **Incomplete**, which is "
+"where a part nobody can obtain shows itself."
+msgstr ""
+"**Manufacturing** > **Build vs Buy** 列出对象所由构成的每个零件、每块坯料和每个子装配体，每一项都带有一个 "
+"**Build** / **Buy** 开关。只能二选一之一的行，其开关是固定的，并说明原因；两者都不行的行会被标记为 "
+"**Incomplete**，无人能获得的零件就是这样暴露出来的。"
+
+#: ../../source/howto/manufacturing.rst:75
+msgid ""
+"No command sets the choices: they are made in the IDE, or written by the "
+"skill below on your word. ``pc instructions`` reads them, to write the "
+"steps for what you build."
+msgstr ""
+"没有任何命令可以设置这些选择：它们在 IDE 中做出，或者由下面的技能依你的话写入。``pc instructions`` "
+"会读取它们，为你要自己制造的东西写出各个步骤。"
+
+#: ../../source/howto/manufacturing.rst:79
+msgid ""
+"``/pc:mfg-bvb`` works out what can be bought and what can be made, weighs"
+" the two for each line, and records the choices where the IDE and ``pc "
+"instructions`` read them."
+msgstr ""
+"``/pc:mfg-bvb`` 算出哪些可以购买、哪些可以制造，为每一行权衡两者，并把选择记录在 IDE 和 ``pc "
+"instructions`` 会读取的地方。"
+
+#: ../../source/howto/manufacturing.rst:86
+msgid "List what to procure and get quotes"
+msgstr "列出要采购的东西并获取报价"
+
+#: ../../source/howto/manufacturing.rst:89
+msgid ""
+"**Manufacturing** > **Bill of Materials** is what has to be procured to "
+"have the object, as ``pc bom`` lists it, with the colour, material and "
+"finish of each line: a made part is the stock it is made from. **Buy** "
+"lists what is bought, what each line can be bought from, and a quote per "
+"supplier."
+msgstr ""
+"**Manufacturing** > **Bill of Materials** 是拥有该对象所必须采购的东西，与 ``pc bom`` "
+"所列出的一致，并附有每一行的颜色、材料和表面处理：自制的零件就是制造它所用的坯料。**Buy** "
+"列出要购买的东西、每一行可以向谁购买，以及每个供应商的报价。"
+
+#: ../../source/howto/manufacturing.rst:103
+msgid ""
+"A store that needs an account of yours is signed into once with ``pc "
+"login <plugin>`` (see :doc:`/config_bom`)."
+msgstr "需要你账户的商店，需要先用 ``pc login <plugin>`` 登录一次（参见 :doc:`/config_bom` ）。"
+
+#: ../../source/howto/manufacturing.rst:107
+msgid ""
+"``/pc:mfg-buy`` lists what has to be procured, asks every supplier that "
+"can provide it, and lays the quotes side by side. It never orders."
+msgstr "``/pc:mfg-buy`` 列出必须采购的东西，询问每一个能够提供它的供应商，并把报价并排摆出来。它从不下单。"
+
+#: ../../source/howto/manufacturing.rst:114
+msgid "Order what was quoted"
+msgstr "为已报价的东西下单"
+
+#: ../../source/howto/manufacturing.rst:116
+msgid ""
+"Ordering spends money, so it is never done for you: it is done on your "
+"word, for the exact items, quantities, supplier and price you agreed to. "
+"PartCAD cannot place an order yet -- the order is placed with each "
+"supplier yourself, from the list a quote gives -- and it keeps no "
+"inventory of what was ordered."
+msgstr ""
+"下单会花钱，所以从不替你代办：只依你的话，按你认可的确切项目、数量、供应商和价格来做。PartCAD "
+"目前还不能下单——订单要你自己根据报价所给出的清单向每个供应商下——并且它不保存已下单内容的库存记录。"
+
+#: ../../source/howto/manufacturing.rst:121
+msgid ""
+"There is no ordering in the IDE: the **Buy** tab is where the quotes are "
+"compared."
+msgstr "IDE 中没有下单功能：**Buy** 标签页是用来比较报价的地方。"
+
+#: ../../source/howto/manufacturing.rst:128
+msgid "``pc supply order`` is reserved for ordering and does nothing yet."
+msgstr "``pc supply order`` 是为下单保留的，目前什么也不做。"
+
+#: ../../source/howto/manufacturing.rst:131
+msgid ""
+"``/pc:mfg-buy-order`` quotes again, leaves out what you chose to build, "
+"and lays out exactly what to order from each supplier and at what price. "
+"With your explicit yes to that list it hands it over for you to place, "
+"and it never fills in a checkout or a payment."
+msgstr ""
+"``/pc:mfg-buy-order`` "
+"重新报价，排除你选择自制的东西，并列出应向每个供应商订购什么、价格是多少。在你对该清单明确回答“是”之后，它把清单交给你去下单，而且从不填写结账页面或付款信息。"
+
+#: ../../source/howto/manufacturing.rst:139
+msgid "Write the assembly instructions"
+msgstr "编写装配说明"
+
+#: ../../source/howto/manufacturing.rst:142
+msgid ""
+"**Manufacturing** > **Assembly** shows the assembly instructions of an "
+"assembly, as PDF or HTML, to read and save."
+msgstr "**Manufacturing** > **Assembly** 以 PDF 或 HTML 的形式显示装配体的装配说明，供阅读和保存。"
+
+#: ../../source/howto/manufacturing.rst:152
+msgid ""
+"The steps follow the assembly's links in order, and what is built is what"
+" was chosen in Build vs Buy (see "
+":doc:`/digital_thread/lifecycle/manufacturing_assembly`)."
+msgstr ""
+"各个步骤按装配体的链接顺序排列，而要制造的东西就是在 Build vs Buy 中所选的那些（参见 "
+":doc:`/digital_thread/lifecycle/manufacturing_assembly` ）。"
+
+#: ../../source/howto/manufacturing.rst:156
+msgid ""
+"``/pc:mfg-assy-instructions`` writes the instructions, reads them against"
+" the bill of materials and the Build vs Buy choices, looks at every "
+"step's picture, and fixes the assembly where a step cannot be followed."
+msgstr ""
+"``/pc:mfg-assy-instructions`` 写出说明，对照物料清单和 Build vs Buy "
+"的选择来阅读它们，查看每一步的图片，并在某一步无法照着做时修正装配体。"

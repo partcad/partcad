@@ -1,0 +1,259 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh_CN\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/setup.rst:3
+msgid "Set up and keep going"
+msgstr "安装配置并持续使用"
+
+#: ../../source/howto/setup.rst:5
+msgid ""
+"Getting PartCAD onto a machine, starting a package, and keeping both "
+"working. The skills for these are ``sys-``: they are about the machine "
+"and the workspace, which no tab of the Digital Thread shows."
+msgstr ""
+"把 PartCAD 装到机器上、开始一个包，并让两者保持正常工作。为此准备的技能以 ``sys-`` 开头：它们关乎机器和工作区，而 "
+"Digital Thread 的任何标签页都不会显示这些。"
+
+#: ../../source/howto/setup.rst:12
+msgid "Install PartCAD"
+msgstr "安装 PartCAD"
+
+#: ../../source/howto/setup.rst:14
+msgid ""
+"PartCAD comes as the PartCAD IDE (a desktop application with everything "
+"in it), as standalone command line tools that need no Python, as a Python"
+" package, as a container image, and as an extension for an editor you "
+"already use. :doc:`/installation` describes each; pick the IDE if you are"
+" not sure."
+msgstr ""
+"PartCAD 有多种形式：PartCAD IDE（一个包含全部内容的桌面应用程序）、无需 Python 的独立命令行工具、Python "
+"包、容器镜像，以及用于你已在使用的编辑器的扩展。:doc:`/installation` 分别作了介绍；如果不确定，请选择 IDE。"
+
+#: ../../source/howto/setup.rst:18 ../../source/howto/setup.rst:47
+#: ../../source/howto/setup.rst:104 ../../source/howto/setup.rst:138
+msgid "In the IDE"
+msgstr "在 IDE 中"
+
+#: ../../source/howto/setup.rst:19
+msgid ""
+"Download the :ref:`PartCAD IDE <partcad-ide>` and run it: PartCAD is "
+"already inside. In Visual Studio Code, install the `PartCAD extension "
+"<https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-"
+"official>`_; when it finds no PartCAD it says so in its Explorer and "
+"offers **Install or find PartCAD**, which downloads one for it or points "
+"it at a Python environment that has one (see :ref:`vscode-extension`)."
+msgstr ""
+"下载 :ref:`PartCAD IDE <partcad-ide>` 并运行它：PartCAD 已经在里面了。在 Visual Studio "
+"Code 中，安装 `PartCAD 扩展 "
+"<https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-"
+"official>`_ ；当它找不到 PartCAD 时，会在它的 Explorer 中说明这一点，并提供 **Install or find "
+"PartCAD**，它会为扩展下载一个 PartCAD，或者把它指向一个已装有 PartCAD 的 Python 环境（参见 :ref"
+":`vscode-extension` ）。"
+
+#: ../../source/howto/setup.rst:24 ../../source/howto/setup.rst:51
+#: ../../source/howto/setup.rst:110 ../../source/howto/setup.rst:142
+msgid "On the command line"
+msgstr "在命令行中"
+
+#: ../../source/howto/setup.rst:30
+msgid ""
+"Or the standalone tools, which carry their own Python (see :ref"
+":`standalone-cli`). Either way ``pc`` and ``partcad`` are the same "
+"command."
+msgstr ""
+"或者使用独立工具，它们自带 Python（参见 :ref:`standalone-cli` ）。无论哪种方式，``pc`` 和 "
+"``partcad`` 都是同一个命令。"
+
+#: ../../source/howto/setup.rst:33 ../../source/howto/setup.rst:91
+#: ../../source/howto/setup.rst:125 ../../source/howto/setup.rst:148
+msgid "With an agent"
+msgstr "借助智能体"
+
+#: ../../source/howto/setup.rst:34
+msgid ""
+"``/pc:sys-setup`` checks for a working ``pc`` first and does nothing if "
+"there is one. Otherwise it installs the standalone build or the wheel, "
+"asking which when it matters, and installs the editor extension when the "
+"agent runs inside Visual Studio Code or VSCodium."
+msgstr ""
+"``/pc:sys-setup`` 先检查有没有可用的 ``pc``，如果有就什么也不做。否则它会安装独立版本或 "
+"wheel，在有区别时询问选哪一个，并且在智能体运行于 Visual Studio Code 或 VSCodium 内部时安装编辑器扩展。"
+
+#: ../../source/howto/setup.rst:42
+msgid "Create a package"
+msgstr "创建一个包"
+
+#: ../../source/howto/setup.rst:44
+msgid ""
+"A package is a directory with a ``partcad.yaml`` in it. Everything about "
+"a product -- its parts, how they are assembled, analysed, made and tested"
+" -- is declared there (see :doc:`/config_package`)."
+msgstr ""
+"包是一个其中带有 ``partcad.yaml`` 的目录。关于一件产品的一切——它的零件、它们如何组装、分析、制造和测试——都在那里声明（参见 "
+":doc:`/config_package` ）。"
+
+#: ../../source/howto/setup.rst:48
+msgid ""
+"Open an empty folder. The Explorer says no PartCAD package is detected; "
+"**Initialize new package** (or **Initialize new package at a custom "
+"path**, for one below the folder) writes a ``partcad.yaml`` and loads it."
+msgstr ""
+"打开一个空文件夹。Explorer 会提示没有检测到 PartCAD 包；**Initialize new package** （或者 "
+"**Initialize new package at a custom path**，用于文件夹下的某个路径）会写入一个 "
+"``partcad.yaml`` 并加载它。"
+
+#: ../../source/howto/setup.rst:56
+msgid ""
+"Without ``-p`` the package depends on the public PartCAD repository, "
+"``pub``. It tracks the repository's released branch, ``main``, and is "
+"pinned to the commit ``main`` is at as the package is created: ``pc "
+"init`` writes that commit into a ``revision:`` line under ``track: "
+"main``, and the package is built against it wherever ``main`` goes until "
+"you move the pin (see :ref:`howto-dependency`). Offline, the package is "
+"created all the same, with no ``revision:`` yet, and a warning says how "
+"to pin it later."
+msgstr ""
+"不带 ``-p`` 时，包依赖于公共 PartCAD 仓库 ``pub``。它跟踪该仓库的发布分支 ``main``，并固定到创建包时 "
+"``main`` 所在的提交：``pc init`` 会把这个提交写入 ``track: main`` 之下的 ``revision:`` "
+"行，此后无论 ``main`` 走到哪里，该包都针对它来构建，直到你移动这个固定点（参见 :ref:`howto-dependency` "
+"）。离线时，包照样会被创建，只是暂时没有 ``revision:``，并且会有一条警告说明以后如何固定它。"
+
+#: ../../source/howto/setup.rst:62
+msgid "``pc init`` also:"
+msgstr "``pc init`` 还会："
+
+#: ../../source/howto/setup.rst:64
+msgid ""
+"adds a **Render** command to ``.vscode/launch.json`` at the root of the "
+"git repository, which renders the package from the editor's \"Run and "
+"Debug\" view as ``pc render`` does from a terminal -- added to an "
+"existing ``launch.json`` rather than replacing it;"
+msgstr ""
+"在 git 仓库根目录的 ``.vscode/launch.json`` 中添加一个 **Render** "
+"命令，它在编辑器的“运行和调试”视图中渲染该包，效果与在终端中运行 ``pc render`` 相同——会添加到已有的 "
+"``launch.json`` 中，而不是替换它；"
+
+#: ../../source/howto/setup.rst:67
+msgid ""
+"installs the :doc:`agent skills </ai_agents/skills>` into the repository,"
+" for Claude Code as the ``pc`` plugin (``/pc:des-part-gen``) and for the "
+"other agents ``pc-`` prefixed (``pc-des-part-gen``), and registers "
+"PartCAD's :doc:`MCP server </ai_agents/mcp>` with each of them. ``--no-"
+"skills`` and ``--no-mcp`` leave them out; ``pc init --skills-only`` "
+"installs them into a package that already exists, and touches nothing "
+"else."
+msgstr ""
+"把 :doc:`智能体技能 </ai_agents/skills>` 安装到仓库中，对 Claude Code 是作为 ``pc`` "
+"插件（``/pc:des-part-gen``），对其他智能体则加上 ``pc-`` 前缀（``pc-des-part-"
+"gen``），并为它们每一个注册 PartCAD 的 :doc:`MCP 服务器 </ai_agents/mcp>` 。``--no-"
+"skills`` 和 ``--no-mcp`` 会把它们排除在外；``pc init --skills-only`` "
+"把它们安装到已存在的包中，并且不动其他任何东西。"
+
+#: ../../source/howto/setup.rst:72
+msgid "The same package can be written by hand:"
+msgstr "同样的包也可以手工编写："
+
+#: ../../source/howto/setup.rst:83
+msgid "and then pinned the way ``pc init`` would have pinned it:"
+msgstr "然后按 ``pc init`` 本来会采用的方式把它固定下来："
+
+#: ../../source/howto/setup.rst:92
+msgid ""
+"``/pc:sys-init`` runs ``pc init`` in the current directory, and falls "
+"back to ``/pc:sys-setup`` when there is no PartCAD to run it with."
+msgstr ""
+"``/pc:sys-init`` 在当前目录中运行 ``pc init``，并在没有可用于运行它的 PartCAD 时回退到 ``/pc:sys-"
+"setup``。"
+
+#: ../../source/howto/setup.rst:99
+msgid "Check and repair PartCAD"
+msgstr "检查并修复 PartCAD"
+
+#: ../../source/howto/setup.rst:101
+msgid ""
+"When something PartCAD did not do before fails for no reason in the "
+"package -- a sandbox that will not start, a daemon that does not answer, "
+"a command reporting the wrong version -- check the machine before the "
+"package."
+msgstr ""
+"当 PartCAD "
+"以前能做的事无缘无故地失败，而包本身没有问题时——比如沙箱无法启动、守护进程不应答、某个命令报告了错误的版本——先检查机器，再检查包。"
+
+#: ../../source/howto/setup.rst:105
+msgid ""
+"The **PartCAD** terminal says what PartCAD is doing and why it stopped "
+"(see :ref:`partcad-terminal`). **Restart PartCAD** (the Context view's "
+"toolbar) starts its daemon again; **Update PartCAD** runs ``pc upgrade``."
+" The PartCAD IDE is updated by installing a newer one, and refuses ``pc "
+"upgrade`` for the tools inside it."
+msgstr ""
+"**PartCAD** 终端会说明 PartCAD 在做什么以及它为什么停下来（参见 :ref:`partcad-terminal` "
+"）。**Restart PartCAD** （Context 视图的工具栏）会重新启动它的守护进程；**Update PartCAD** 会运行 "
+"``pc upgrade``。PartCAD IDE 通过安装更新的版本来更新，并且对于其内部的工具会拒绝 ``pc upgrade``。"
+
+#: ../../source/howto/setup.rst:120
+msgid ""
+"A daemon outlives a checkout and an upgrade: one still running old code "
+"answers with old behaviour, and ``pc version`` is the quick way to see "
+"that. ``pc system reset`` and ``pc system prune`` delete what PartCAD "
+"keeps on the machine -- caches, sandboxes, fetched packages, containers "
+"-- to be fetched or built again; see :doc:`/cli` for what each removes."
+msgstr ""
+"守护进程的寿命比检出的代码和升级都长：仍在运行旧代码的守护进程会给出旧的行为，而 ``pc version`` 是察觉这一点的快捷办法。``pc "
+"system reset`` 和 ``pc system prune`` 会删除 PartCAD "
+"保存在机器上的东西——缓存、沙箱、已获取的包、容器——以便重新获取或构建；每个命令移除什么，参见 :doc:`/cli` 。"
+
+#: ../../source/howto/setup.rst:126
+msgid ""
+"``/pc:sys-healthcheck`` runs the checks, reads what failed, repairs what "
+"it can, and asks before anything that deletes or upgrades."
+msgstr "``/pc:sys-healthcheck`` 运行各项检查，读取失败的内容，修复它能修复的，并在做任何会删除或升级的事情之前先询问。"
+
+#: ../../source/howto/setup.rst:133
+msgid "Report a problem with PartCAD"
+msgstr "报告 PartCAD 的问题"
+
+#: ../../source/howto/setup.rst:135
+msgid ""
+"A failure that is PartCAD's rather than the package's -- an exception "
+"from inside PartCAD, a command doing something other than what its "
+"documentation says -- belongs in PartCAD's issue tracker, once."
+msgstr ""
+"属于 PartCAD 而不是包的失败——来自 PartCAD 内部的异常、某个命令的行为与它的文档所述不符——应该在 PartCAD "
+"的问题跟踪器中提交一次。"
+
+#: ../../source/howto/setup.rst:139
+msgid ""
+"There is no button for it: copy the error from the **PartCAD** terminal "
+"into an issue at `github.com/partcad/partcad "
+"<https://github.com/partcad/partcad/issues>`_."
+msgstr ""
+"没有为此设置按钮：把错误从 **PartCAD** 终端复制到 `github.com/partcad/partcad "
+"<https://github.com/partcad/partcad/issues>`_ 的一个 issue 中。"
+
+#: ../../source/howto/setup.rst:149
+msgid ""
+"``/pc:sys-issue-report`` searches for the issue first, adds to it when it"
+" exists, and drafts a new one for you to file when it does not. Every "
+"skill hands a PartCAD defect to it rather than working around it."
+msgstr ""
+"``/pc:sys-issue-report`` 先搜索这个问题，如果已经存在就补充到它上面，如果不存在就起草一个新的，供你提交。每个技能都把 "
+"PartCAD 的缺陷交给它处理，而不是绕过去。"

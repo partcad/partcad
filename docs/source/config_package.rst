@@ -154,7 +154,7 @@ Besides the package properties and, optionally, a list of imported dependencies,
   dependencies:
       <dependency-name>:
           desc: <(optional) textual description>
-          type: <(optional) git|tar|local|external, can be guessed by path or url>
+          type: <(optional) git|tar|local|external, can be guessed: path is local, a url ending in .tar.gz or .tgz is tar, any other url is git>
           path: <(local only) relative path to the package>
           url: <(git|tar only) URL of the package>
           relPath: <(git|tar only) relative path within the repository>

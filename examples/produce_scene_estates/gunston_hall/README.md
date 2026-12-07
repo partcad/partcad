@@ -5,7 +5,7 @@ Gunston Hall (555.7 acres), its house as the Historic American Buildings Survey 
 Gunston Hall: 555.7 acres, at 38.66407, -77.16018 (NRHP area in the Wikipedia infobox for Gunston Hall).
 Its house as the Historic American Buildings Survey measured it, everything worked out by
 `../make_estate.py` from `estate.json` - what was read off the survey's drawings - and the ground
-around it from the gen-landscape skill.
+around it from the des-landscape-gen skill.
 
 Its scenes nest, and each is pictured below: `estate`, the whole of it where it stands, then the house,
 then each storey furnished and the same storey from above (`storey-<n>`, `storey-<n>-above`);
@@ -24,7 +24,7 @@ each storey's plan is a sketch, `plan-<n>`.
   `basic` part as large as `pc info` measured it and where it is - what a check collides with and a
   simulation moves - drawn as the model, set against the walls by what each room is for, clear of
   its doors.
-- `landscape` is the ground around it and what OpenStreetMap maps on it (the gen-landscape
+- `landscape` is the ground around it and what OpenStreetMap maps on it (the des-landscape-gen
   skill), with what the survey's site plan shows of the grounds, less the house's own outline, with a level pad graded under the house at 26815.2 mm.
   The house stands a millimetre above it.
 

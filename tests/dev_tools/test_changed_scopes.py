@@ -318,7 +318,7 @@ def test_a_skill_is_the_plugin_and_the_wheel_both(tmp_path):
     matched there instead, a new skill would be validated as a plugin by a run
     that never built it into a wheel.
     """
-    _, buckets = classify(tmp_path, ["ai-agents/common/skills/render/SKILL.md"])
+    _, buckets = classify(tmp_path, ["ai-agents/common/skills/des-render/SKILL.md"])
     assert buckets == {"ai", "code"}
 
     subjects, _ = classify(tmp_path, ["ai-agents/claude/.claude-plugin/plugin.json"])

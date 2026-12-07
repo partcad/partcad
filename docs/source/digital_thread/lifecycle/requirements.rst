@@ -46,7 +46,7 @@ which are checked two ways:
   What the object has to have or do, in the words of whoever asked. A feature is
   a sentence, not a number, and no program can measure it: it is judged from
   evidence -- a simulation that names it, a view in which it can be seen, a line
-  of the bill of materials -- by a person or by the ``/pc:validate`` agent skill.
+  of the bill of materials -- by a person or by the ``/pc:qual-test`` agent skill.
 
 ``parameters``
   What the person who asked will set: a parameter the object has to declare in
@@ -102,7 +102,7 @@ Writing requirements first
 Requirements written after the design describe the design, and then everything
 meets them. They are worth having when they are written first, from the
 description, in its own terms -- "four M3 holes on a 40 mm square" rather than
-"the holes in sketch 3". The ``/pc:gen-part`` and ``/pc:gen-assembly`` agent
+"the holes in sketch 3". The ``/pc:des-part-gen`` and ``/pc:des-assy-gen`` agent
 skills do exactly that before they model anything; written by hand, the same
 order holds.
 
@@ -123,7 +123,7 @@ or a red mark from the same check ``pc qual test`` runs, and then a table of the
 features. Each feature carries its description and a banner per thing that
 validates it: one for every simulation that names it with ``feature:``, one for
 every analysis scenario that does (**FEA: loaded**), and an **LLM** banner --
-"Validate using /pc-validate" -- since a sentence is for an agent or a person to
+"Validate using /pc-qual-test" -- since a sentence is for an agent or a person to
 judge and for no program to measure.
 
 .. image:: /images/dt-requirements.png
@@ -165,7 +165,7 @@ On the command line
   value PartCAD cannot find out -- a mass with no density to work it out from --
   fails as "not known" rather than passing.
 - ``pc qual test --simulation`` runs every simulation, including those that name a feature.
-- ``/pc:validate`` gathers the rest of the evidence -- renders from every angle
+- ``/pc:qual-test`` gathers the rest of the evidence -- renders from every angle
   that matters, the bill of materials and the assembly instructions -- and gives
   each requirement a verdict. See :doc:`/digital_thread/lifecycle/qualification`.
 
@@ -181,13 +181,17 @@ not introduce itself (see :ref:`skills-requirements`). The generating skills add
 beside whatever an object already requires; every other requirement -- a person's, or one written in an
 earlier task -- is left as it is written, and a design that does not meet it is reported, never re-required.
 
-``/pc:gen-part`` and ``/pc:gen-assembly``
+``/pc:des-part-gen`` and ``/pc:des-assy-gen``
   Write the ``requirements:`` down first, from the description and in its own
   terms, and only then model anything. This is the order that makes requirements
   worth having, and it is the reason to generate from a description rather than
   to describe what was generated.
 
-``/pc:validate``
+``/pc:req-add``
+  Writes the requirements of an object that already exists, in terms of what it
+  is for rather than how it is modelled now, and only those you agree to.
+
+``/pc:qual-test``
   Gives every requirement a verdict -- met, not met, or "cannot tell" -- and
   names the evidence for each. It is the only one of the skills that judges the
   ``features:`` half, because a sentence is what an agent or a person can read

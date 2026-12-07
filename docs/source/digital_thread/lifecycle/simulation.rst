@@ -256,7 +256,7 @@ the verdict -- and states:
   The feature of the object's :ref:`requirements` that this simulation
   demonstrates, by name, or a list of them. Nothing that runs the simulation
   reads it: it is what lets a reader of the requirements -- the IDE's
-  Requirements tab, an agent running ``/pc:validate`` -- see which features a
+  Requirements tab, an agent running ``/pc:qual-test`` -- see which features a
   simulation stands behind. ``pc qual test`` fails an object one of whose simulations
   names a feature its requirements do not declare.
 
@@ -738,7 +738,7 @@ with the same one excuse: a run that hangs is a defect -- of the plugin, of the
 model, or of how long the package says the run takes -- and skipping it would
 pass a claim nobody can ever check.
 
-A declaration with no ``validation:`` has nothing to be judged by, so ``pc
+A declaration with no ``validation:`` has nothing to be judged by, so ``pc qual
 test`` does not run it, and what that costs depends on what was asked. Testing a
 package, it is skipped with a ``WARNING`` saying why: the claim may be one
 somebody is still writing, and the rest of the package deserves its verdict.
@@ -951,7 +951,7 @@ pictures come back with a cached run like any other file it wrote, and a scene
 looked at from somewhere else is a different question, which runs again.
 
 A ``validation:`` is not part of the question: editing one re-judges the cached
-run rather than repeating it, in ``pc qual test --simulation`` and in ``pc qual test`` alike. ``pc
+run rather than repeating it, in ``pc qual test --simulation`` and in ``pc qual test`` alike. ``pc qual
 test``'s verdict is cached too, keyed on the declarations as written,
 ``validation:`` included, and on the key of every run it was judged on, so
 nothing else changes it. A skip, a run that did not deliver, a declaration that
@@ -1347,7 +1347,7 @@ of it, with the arm at rest:
 labels (``subject/lower/knee-worm-gear/gear``), the part it is, the body, and
 where it sits in that body's frame. With the body's pose in a reading that is
 where the part is, which is what turns a body's loads into a part's -- the
-``/pc:sim-assembly-fea`` skill does that, and adds the part a scenario of its
+``/pc:cae-fea-from-sim`` skill does that, and adds the part a scenario of its
 stress analysis that applies them, named after the simulation, beside any it
 already has (:ref:`pc cae <cae>`). What passes between two parts welded
 into one body is the body's own business: a rigid simulation does not see it,
@@ -1923,7 +1923,7 @@ cancels out of every answer.
 The whole way from a simulation to a stress analysis, on a real mechanism: one
 arm of `OpenVMP <https://github.com/openvmp/openvmp-models>`_'s Don1 robot, and
 the worm gear in its knee. The simulation says what acts on every body at the
-end of the run; the ``/pc:sim-assembly-fea`` skill (see
+end of the run; the ``/pc:cae-fea-from-sim`` skill (see
 :doc:`/digital_thread/lifecycle/analysis_fea`) works out which of those loads
 reach one part and where, and writes the part an ``fea:`` scenario that applies
 them.
@@ -1949,21 +1949,25 @@ the upper arm level, and letting go drops the upper arm onto the worm's give.
 Agent skills
 ============
 
-``/pc:sim-assembly-fea``
+``/pc:cae-fea-from-sim``
   Runs an assembly's simulation, reads what acts on the body a part is welded
   into at the end of it, and writes that part an ``fea:`` scenario applying
   those loads in its own frame. It is the bridge from "what the world does to
   this mechanism" to "what this one part has to survive".
 
-``/pc:validate``
+``/pc:qual-test``
   Runs every simulation as part of giving each requirement a verdict, and
   reports one that names a ``feature:`` as evidence for that feature. A
   simulation is the only kind of evidence that can settle a claim about
   behaviour.
 
-No skill writes a ``qual: sim:`` section from a description. What a thing is
-supposed to do, and the condition that decides whether it did, are claims
-somebody has to mean.
+``/pc:qual-sim-add``
+  Turns a behaviour you state ("it does not tip over on a 15 degree slope") into
+  a ``qual: sim:`` entry tied to the requirement it demonstrates, runs it, and
+  writes the ``validation:`` from what the engine reports, with a threshold well
+  clear of both outcomes. What a thing is supposed to do, and the condition that
+  decides whether it did, are claims somebody has to mean: the skill writes the
+  one you state and shows you the condition before it is kept.
 
 .. _sim-limitations:
 

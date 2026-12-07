@@ -97,16 +97,36 @@ without a skill is told it too.
 The skills PartCAD ships
 ========================
 
-Sixteen of them. The name in each heading is what you type in Claude Code; under
+Thirty-two of them. The name in each heading is what you type in Claude Code; under
 every other agent, and as a prompt of ``pc mcp``, the same skill is ``pc-<name>``,
 and an agent that chooses skills by their description will reach for the right one
 without being told.
+
+.. _skill-names:
+
+How they are named
+==================
+
+A skill is named after the place in the Digital Thread where you would do the same job by hand, as
+``<phase>-<tab>-<verb>``:
+
+* **phase** is the Digital Thread's top-level tab, abbreviated the way ``pc`` abbreviates it: ``req``
+  (Requirements), ``des`` (Design), ``cae`` (Analysis), ``mfg`` (Manufacturing), ``qual`` (Qualification),
+  ``ops`` (Operations) -- and ``sys`` for the machine and the workspace, which no tab shows.
+* **tab** is the tab under it, spelled the way ``partcad.yaml`` and ``pc`` spell it (``fea``, ``bvb``,
+  ``assy``), and left out when the skill works the whole phase.
+* **verb** is what the skill does there (``gen``, ``add``, ``test``), and is left out when the skill is the
+  whole of the tab's work.
+
+So the skills sort by phase in any listing, ``/pc:des-`` completes to everything that makes geometry, and the
+name says where in the IDE to look at what the skill did. Until 0.10.50 the skills had shorter names
+(``gen-part``, ``render``, ``validate``); ``pc mcp`` still finds a skill asked for by its former name.
 
 
 Setting up
 ==========
 
-``/pc:setup``
+``/pc:sys-setup``
   Puts ``pc`` on this machine so the other skills have something to run, and
   does nothing if a working one is already there -- the first thing it does is
   check, because the common case is that PartCAD is installed and the agent
@@ -120,23 +140,39 @@ Setting up
   installs the PartCAD extension into that editor -- and works out which editor
   it is in rather than guessing, stopping early when there is nothing to do.
 
-``/pc:init``
+``/pc:sys-init``
   Creates a package in the current directory by running ``pc init``, which writes
   a ``partcad.yaml`` and installs the skills into the repository. It locates the
-  command first and falls back to ``/pc:setup`` when there is nothing installed.
+  command first and falls back to ``/pc:sys-setup`` when there is nothing installed.
+
+``/pc:sys-healthcheck``
+  Finds out what is wrong with the machine or the workspace PartCAD runs on, and
+  repairs it with the least destructive step that does: ``pc healthcheck`` and
+  its fixes, the daemon (a warm one running older code is the commonest cause of
+  "it ignores my change"), its configuration and its logs. It knows exactly what
+  ``pc daemon reset``, ``pc system reset`` and ``pc system prune`` each delete,
+  and runs those, a fix that installs software, or ``pc upgrade`` only once you
+  have said yes to that exact command.
+
+``/pc:ops-deps-add``
+  Adds a dependency -- a folder beside the package, a git repository, a tarball
+  -- with ``pc ops deps add``, pinned to a commit and tracking a branch; fetches
+  it, and checks that it loads and that the objects you meant to use resolve
+  through it. Later it moves the pin, lists or removes it. A repository you did
+  not name is added only on your word, since its scripts run in the sandbox.
 
 
 Generating geometry
 ===================
 
-``/pc:gen``
+``/pc:des-gen``
   The one to use when it does not matter which kind of object the request is.
   It decides whether what was asked for is a single part, a multi-part assembly,
   a scene or a 2D sketch, and then follows the matching skill below. "Model me a
   shelf bracket" is a part; "model me a gearbox" is an assembly; "lay out my
   living room" is a scene; "draw me the profile" is a sketch.
 
-``/pc:gen-part``
+``/pc:des-part-gen``
   Models one part from a description, and the order it works in is the point:
 
   1. It reads the request, and chooses a representation -- build123d, CadQuery,
@@ -147,7 +183,7 @@ Generating geometry
      about to build. Requirements written afterwards describe the design, and
      then everything meets them.
   3. **It settles the dimensions in 2D before any geometry**: it runs
-     ``/pc:gen-sketch`` on a temporary sketch of each view that carries
+     ``/pc:des-sketch-gen`` on a temporary sketch of each view that carries
      dimensions, and iterates each until its measured dimensions match the ones
      stated, derived or measured from the reference. A part that is one constant
      profile is then simply an extrusion of the sketch that was validated.
@@ -170,7 +206,7 @@ Generating geometry
   part take shape rather than a series of restarts. A version that fails is never shown: the view holds the last one that
   worked.
 
-``/pc:gen-assembly``
+``/pc:des-assy-gen``
   Models an assembly, and is the longest of the skills because putting things
   together is where the hard-won rules live. It decomposes the request, takes an
   inventory of parts that already exist and generates only what is missing,
@@ -190,11 +226,11 @@ Generating geometry
   each other; and, above all, **do not predict a mate -- try it**, and look at
   the result.
 
-  Beside an IDE it shows its progress the way ``/pc:gen-part`` does: each part it
+  Beside an IDE it shows its progress the way ``/pc:des-part-gen`` does: each part it
   generates as it takes shape, then every version of the assembly that builds
   and renders, all on one continuous turn of the 3D view.
 
-``/pc:gen-scene``
+``/pc:des-scene-gen``
   Lays out a :ref:`scene <scenes>`: an arrangement of objects rather than a
   product -- a room, a building inside or out, a workcell, a world to simulate
   something in. It says where things are, and nothing about putting them
@@ -221,14 +257,14 @@ Generating geometry
     first: each one an extrusion of its elevation sketch with the doors and
     windows as holes, placed side by side along the building's outline.
 
-  It settles the placements on a layout sketch the way ``/pc:gen-assembly`` does,
+  It settles the placements on a layout sketch the way ``/pc:des-assy-gen`` does,
   renders four views and measures the distances again on the scene's
   projections. Since a scene is not manufacturable, ``pc qual test`` only warns when
   two of its objects overlap, and the skill judges each warning by what the
   overlap touches: walls sharing a corner are left alone, a mobile object inside
   another never is.
 
-``/pc:gen-landscape``
+``/pc:des-landscape-gen``
   Makes a landscape: a piece of the real world at an address, a point or between
   two corners, as a package of its own, to drop objects into and test them there.
   The ground comes from a public elevation model -- the AWS Terrain Tiles by
@@ -242,7 +278,7 @@ Generating geometry
   the very surface PartCAD builds. Nothing is taken from Google, whose terms forbid
   keeping or deriving models from its data.
 
-``/pc:gen-sketch``
+``/pc:des-sketch-gen``
   Authors a 2D sketch -- build123d, CadQuery, DXF, SVG or a basic outline --
   whose dimensions are **measured rather than estimated**. Whatever it is given
   becomes a 2D drawing it can measure: a description is written down as a table
@@ -267,12 +303,12 @@ Generating geometry
   supports is resolved before it is trusted. Its 3D counterpart, for two parts
   or assemblies rather than two drawings, is ``pc compare``.
 
-  ``/pc:gen-part`` and ``/pc:gen-assembly`` run the same loop first, on
+  ``/pc:des-part-gen`` and ``/pc:des-assy-gen`` run the same loop first, on
   temporary sketches, to settle a part's dimensions and an assembly's placements
   before they model anything. Sketches are also what parts are extruded and
   swept from, and what a port's boundary is drawn with.
 
-``/pc:add-interfaces``
+``/pc:des-interfaces-add``
   Adds ``interfaces``, ports and ``implements:`` to a part that has none, so that
   PartCAD can mate it by connection instead of by hand-written coordinates.
 
@@ -284,17 +320,43 @@ Generating geometry
   picture.
 
 
+Importing and adjusting
+=======================
+
+``/pc:des-import``
+  Brings an existing CAD file into a package: declared where it lies with ``pc
+  add``, or copied in with ``pc import`` -- an assembly split into a part per
+  solid and an ASSY that places them, or kept whole with ``--compound``. The
+  difference is whether the package keeps the file or PartCAD's own objects made
+  from it, and that is the first thing it settles. Then it builds, renders and
+  tests what arrived.
+
+``/pc:des-params-add``
+  Exposes an object's dimensions and options as ``parameters:`` -- each with its
+  type, default, description, and the range or the values it is valid within --
+  and wires them to whatever builds the object: a script, an OpenSCAD model, an
+  ASSY file. Then it builds the object at the defaults, at the minimums and at
+  the maximums, and tries a value that has to be refused.
+
+``/pc:des-cmf``
+  Gives an object its colour, material and finish: finds one to reuse (the
+  index's catalogue of materials included) or declares one, and assigns it to a
+  part, to an item of an assembly or a scene, or to a variant. A material is more
+  than how a part looks -- it is its mass, its stiffness and strength in an
+  analysis, and what it is made from -- so it checks what PartCAD now weighs.
+
+
 Finding and describing
 ======================
 
-``/pc:search``
+``/pc:des-search``
   Finds parts and assemblies in the catalog whose name, description or source
   matches a natural-language query, by running ``pc search``; then presents the
   matches and, if you pick one, inspects or renders it. The reason to reach for
   it first is that the public repository already has the fastener, the bearing
   or the motor, and a part that is reused is a part nobody has to validate.
 
-``/pc:describe``
+``/pc:des-describe``
   Writes a narratable, accessibility-oriented description of an existing object
   and stores it in the object's ``summary:``, where ``pc ide view`` and the
   Explorer show it. It does not guess from the name: it measures the bounding
@@ -305,7 +367,7 @@ Finding and describing
 Producing files
 ===============
 
-``/pc:render``
+``/pc:des-render``
   Draws an object as a PNG, JPEG, SVG or DXF. It handles both cases -- ``pc
   render`` for an object a package declares, ``pc adhoc render`` for a file that
   belongs to no package -- and that distinction is the first thing it works out.
@@ -316,13 +378,13 @@ Producing files
   when the question is about how something connects, and rendering part of an
   assembly when the whole of it would be unreadable.
 
-``/pc:export``
+``/pc:des-export``
   Writes a CAD file out of an object a package declares -- STEP, BREP, STL, 3MF,
   OBJ, IGES, glTF, three.js, URDF, or a file type the package implements itself
   -- and **changes nothing in** ``partcad.yaml``. It can export part of an
   assembly rather than all of it. Use it to hand something to somebody else.
 
-``/pc:convert``
+``/pc:des-convert``
   Changes what something *is*, which is the difference from exporting. For an
   object in a package it rewrites the declaration to point at the new file, so
   the package now says the object is a STEP where it used to say it was a
@@ -332,7 +394,7 @@ Producing files
 Checking and analysing
 ======================
 
-``/pc:validate``
+``/pc:qual-test``
   The skill for the :doc:`Qualification phase </digital_thread/lifecycle/qualification>`,
   and the only one that judges a requirement no program can measure.
 
@@ -345,7 +407,7 @@ Checking and analysing
   the evidence named for each. The third verdict is what keeps it honest; a
   feature it has no evidence for is reported as unjudged rather than passed.
 
-``/pc:sim-assembly-fea``
+``/pc:cae-fea-from-sim``
   Turns what a simulation measured into a stress analysis of one part, which is
   a thing neither tool does on its own.
 
@@ -357,7 +419,78 @@ Checking and analysing
   show it. The step that matters is the third: a force on a welded body is not a
   force on the part until somebody decides which of it the part carries.
 
-``/pc:report-issue``
+``/pc:req-add``
+  Writes the requirements of an object that already exists, in terms of what it
+  is for rather than how it happens to be modelled now: features in words, the
+  ports and interfaces it must have, the physical properties it must stay
+  within. It proposes them as a table and writes only those you agree to, and a
+  requirement the object fails is a finding, never a reason to loosen it.
+
+``/pc:cae-add``
+  Adds an analysis scenario -- FEA, dynamic, thermal or CFD -- from the
+  conditions *you* state: where the part is held, what loads it and where, and
+  the limits. It never guesses a condition, because a plausible-looking guess
+  produces a plausible-looking number that is wrong; it asks for each one it is
+  not given. Then it runs the scenario and reads the result against its limits.
+
+``/pc:qual-sim-add``
+  Turns a behaviour you state -- "it does not tip over", "the float rights itself"
+  -- into a simulation check tied to the requirement it demonstrates. It
+  declares the simulation, runs it once to see what the engine reports, writes
+  the ``validation:`` against that with a threshold well clear of both outcomes,
+  and runs it until it says what the behaviour means.
+
+``/pc:sys-issue-report``
   When PartCAD itself fails, finds the defect's issue on GitHub, upvotes it or files it, and applies the
   workaround PartCAD's maintainers give there. ``agentIssues`` in the user configuration (``PC_AGENT_ISSUES``)
   is ``auto`` (the default: no asking), ``ask``, or ``off``.
+
+
+Making and buying
+=================
+
+``/pc:mfg-add``
+  Declares how a part is made, in its ``manufacturing:`` section -- printed,
+  cut, molded; from its design, its stock or its cavity; with the machine's
+  settings -- and produces the route with ``pc cam``. It chooses the settings for
+  what the part has to do, and looks at what the machine makes in section, where
+  the walls, the skins and the infill show.
+
+``/pc:mfg-bvb``
+  Works out, for every line an object is made of, what can be bought and what
+  can be made, recommends one or the other with the reasons, and records the
+  choices you agree to where the IDE's Build vs Buy tab and ``pc instructions``
+  read them. It recommends; you decide.
+
+``/pc:mfg-buy``
+  Lists what has to be procured (``pc bom``), asks every supplier that can
+  provide it (``pc supply find`` and ``quote``), and lays the quotes side by
+  side. It never orders.
+
+``/pc:mfg-buy-order``
+  Turns a quote into an order you place: quotes again, leaves out what you chose
+  to build, and lays out exactly what to order from each supplier, at what price
+  and when it would arrive. It goes no further without your explicit yes to that
+  list, and never fills in a checkout or a payment. PartCAD cannot place an order
+  itself yet, and keeps no inventory.
+
+``/pc:mfg-assy-instructions``
+  Writes the assembly instructions with ``pc instructions``, reads every page --
+  its pictures included -- against the bill of materials and the Build vs Buy
+  choices, and fixes the assembly where a step cannot be followed.
+
+
+Reviewing and changing
+======================
+
+``/pc:ops-comments``
+  Reads the review comments on an object, sorts what each thread asks for, makes
+  the changes you agree to, and answers each thread saying what was changed --
+  signed as the client signs, with ``git config user.name``, and saying an agent
+  made the change. Questions and disagreements are left to you.
+
+``/pc:ops-impact``
+  Before a change, finds what uses an object; after it, what the change reaches
+  and what each of those risks (``pc ops used-by``, ``pc ops impact``, ``pc ops
+  rev diff``), and runs the tests of what it reached. It stages and makes a
+  revision only when you ask.

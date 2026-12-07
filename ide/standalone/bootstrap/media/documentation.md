@@ -3,8 +3,10 @@
 Everything below is at
 [partcad.readthedocs.io](https://partcad.readthedocs.io/en/latest/).
 
-* [Tutorial](https://partcad.readthedocs.io/en/latest/tutorial.html) --
-  a package from nothing, one command at a time.
+* [How-to](https://partcad.readthedocs.io/en/latest/howto/index.html) --
+  each job, in the IDE, on the command line and with an agent.
+* [Tutorials](https://partcad.readthedocs.io/en/latest/tutorials/index.html) --
+  a whole product, from an empty directory to a verdict.
 * [Product data](https://partcad.readthedocs.io/en/latest/config_package.html) --
   everything `partcad.yaml` can say: packages, dependencies, parts, sketches,
   interfaces, parameters.
