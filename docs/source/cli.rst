@@ -1442,10 +1442,25 @@ Object commands
 ``pc ops deps add``
   Declare a dependency of a package::
 
-    pc ops deps add NAME LOCATION [--track BRANCH] [-P PACKAGE]
+    pc ops deps add NAME LOCATION [--track BRANCH] [--rel-path DIR] [-P PACKAGE]
 
-  ``LOCATION`` is a path, a git URL or a tarball URL. A ``git`` dependency is added pinned: tracking the branch
-  the repository calls its default (``--track`` names another), at the commit that branch is at now. Finding that
+  ``LOCATION`` is read as one of three things, and written as that ``type:``:
+
+  * a URL -- ``https://``, ``http://``, ``file://`` -- whose path ends in ``.tar.gz`` or ``.tgz`` is a ``tar``
+    dependency. Those are the archives the tarball import unpacks (gzip-compressed tarballs); a URL ending in
+    another archive suffix -- ``.tar.xz``, ``.tar.bz2``, ``.zip``, ... -- is refused rather than handed to git;
+  * any other URL (``https://``, ``ssh://``, ``git://``, ``file://``) and the scp-like spelling
+    ``git@host:org/repo.git`` are a ``git`` dependency;
+  * anything else is a ``local`` path, relative to the package's directory unless it is absolute -- a Windows
+    path with a drive letter (``C:\pkgs\std``, ``C:/pkgs/std``) included. It has to be a PartCAD package
+    already: a directory holding a ``partcad.yaml``, or such a file itself. A path that does not exist, or is not
+    a package, is refused, since every later command in the package would fail on it.
+
+  ``--rel-path`` is the ``relPath:`` of a ``git`` or ``tar`` dependency: the directory within the repository or
+  archive that holds the package.
+
+  A ``git`` dependency is added pinned: tracking the branch the repository calls its default (``--track`` names
+  another), at the commit that branch is at now. Finding that
   commit needs the repository, and a dependency it cannot be found for is not added. ``pc add dep`` is its old
   name and still works.
 
