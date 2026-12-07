@@ -21,7 +21,7 @@ import sys
 import pytest
 
 import partcad as pc
-from partcad import runtime
+from partcad import runtime, section_cuts
 
 sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
 import cae_section  # noqa: E402
@@ -33,9 +33,9 @@ import wrapper_cae_section  # noqa: E402
 @pytest.fixture(autouse=True)
 def _no_cuts_kept():
     """Every test starts with no cut remembered, and leaves none for the next one in its worker."""
-    pc.cae.forget_cuts()
+    section_cuts.forget()
     yield
-    pc.cae.forget_cuts()
+    section_cuts.forget()
 
 
 class InProcessSandbox:
@@ -631,7 +631,7 @@ def test_a_cut_is_made_in_the_sandbox_on_the_result_as_it_was_read():
     assert answer["content"] == cae_section.cut(data, {"x": [-1.0, 1.0]}, "glb")[0]
     [(name, request)] = ctx.sandbox.requests
     assert name == "wrapper_cae_section.py"
-    assert request == {"content": data, "extension": "glb", "section": {"x": [-1.0, 1.0]}}
+    assert request == {"section": {"x": [-1.0, 1.0]}, "content": data, "extension": "glb"}
     assert ctx.sandbox.ensured == [pc.sandbox_versions.NUMPY]
 
 
@@ -670,7 +670,7 @@ def test_a_part_keeps_its_last_three_cuts():
     assert all(cut(section) for section in sections)
     # The first was let go for the fourth; the second is kept, and asking for
     # it makes it the last to go.
-    assert pc.cae.CUTS_PER_PART == 3
+    assert section_cuts.CUTS_PER_PART == 3
     assert not cut(sections[1])
     assert cut(sections[0])
     assert not cut(sections[1]) and not cut(sections[0])
@@ -691,13 +691,13 @@ def test_why_there_is_no_cut_is_remembered_too():
 @pytest.mark.parametrize(
     "answer, message",
     [
-        ((1, b"", ""), "The cut did not finish"),
+        ((1, b"", ""), "The result could not be cut ("),
         (
             (0, b"", "Traceback (most recent call last):\n  ...\nMemoryError: out of memory\n"),
             "MemoryError: out of memory",
         ),
         ((0, ocp_serialize.serialize({"success": False, "exception": "no numpy"}), ""), "no numpy"),
-        ((0, ocp_serialize.serialize({"success": True, "content": None}), ""), "produced nothing"),
+        ((0, ocp_serialize.serialize({"success": True, "cut": None}), ""), "produced nothing"),
     ],
 )
 def test_a_sandbox_that_did_not_cut_sends_the_whole_result_and_is_asked_again(answer, message):
@@ -735,5 +735,27 @@ def test_the_wrapper_answers_over_its_pipe(tmp_path):
     )
     assert done.returncode == 0, done.stderr.decode(errors="replace")
     answer = shape_envelope.deserialize(done.stdout)
-    assert answer["success"] and answer["solid"] and answer["error"] is None
-    assert answer["content"] == cae_section.cut(data, {"z": [-5.0, 0.0]}, "glb")[0]
+    assert answer["success"] and answer["cut"]["solid"] and answer["errors"] == []
+    assert answer["cut"]["content"] == cae_section.cut(data, {"z": [-5.0, 0.0]}, "glb")[0]
+
+
+def test_a_result_the_box_holds_whole_is_drawn_whole_without_cutting_it():
+    # Decided by the rule an object's geometry is ('section_box.classify'): the
+    # result lies within a few millimetres of its origin.
+    data = _result()
+    assert cae_section.cut_solid(data, {"x": [-500.0, 500.0]}) == cae_section.strip(data)
+    with pytest.raises(cae_section.CutError, match="Nothing of the result lies inside"):
+        cae_section.cut_solid(data, {"x": [400.0, 500.0]})
+
+
+def test_the_box_is_the_one_every_cut_is_made_by():
+    import section_box
+
+    section = {"x": [-1.0, 2.0], "z": [0.0, 5.0]}
+    assert cae_section.planes_of(section) == [
+        (0, pytest.approx(-0.001), 1.0),
+        (0, pytest.approx(0.002), -1.0),
+        (2, 0.0, 1.0),
+        (2, pytest.approx(0.005), -1.0),
+    ]
+    assert section_box.planes(section) == [(0, -1.0, 1.0), (0, 2.0, -1.0), (2, 0.0, 1.0), (2, 5.0, -1.0)]

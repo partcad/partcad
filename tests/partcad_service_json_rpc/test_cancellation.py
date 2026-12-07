@@ -19,10 +19,11 @@ import time
 
 import pytest
 
-from partcad_service_json_rpc.core import cancellation
+from partcad_service_json_rpc.core import cancellation, lanes
 from partcad_service_json_rpc.core.events import EventEmitter
 from partcad_service_json_rpc.rpc.dispatcher import INTERNAL_ERROR, REQUEST_CANCELLED, Dispatcher
 from partcad_service_json_rpc.transport.dispatch import STOPPING, Dispatch, Job, Requests
+from partcad_utils import interruption
 
 # Long enough not to matter on a loaded machine; every wait below ends as soon
 # as what it waits for happens.
@@ -377,5 +378,116 @@ def test_an_answer_that_cannot_be_encoded_is_said_so_and_serving_goes_on():
         assert requests.wait_idle(TIMEOUT)
         assert answers[0]["id"] == 1 and answers[0]["error"]["code"] == INTERNAL_ERROR
         assert answers[1] == {"jsonrpc": "2.0", "id": 2, "result": "fine"}
+    finally:
+        dispatch.stop()
+
+
+# ---- what a newer request makes stale ---------------------------------------------
+
+
+def test_a_request_is_in_a_lane_only_when_it_asks_for_a_cut():
+    show = request(1, "inspect.object", package="//pkg", object="bracket", section={"x": [0, 5]})
+    assert lanes.lane_of(show) is not None
+    # The section, and how a redraw of the same object is drawn, do not tell two apart.
+    again = request(2, "inspect.object", package="//pkg", object="bracket", section=None, cam={"machine": "fff"})
+    assert lanes.lane_of(again) == lanes.lane_of(show)
+    other = request(3, "inspect.object", package="//pkg", object="bolt", section={"x": [0, 5]})
+    assert lanes.lane_of(other) != lanes.lane_of(show)
+    # A show that says nothing of a section, a summary, and a notification are in none.
+    assert lanes.lane_of(request(4, "inspect.object", package="//pkg", object="bracket")) is None
+    assert lanes.lane_of(request(5, "inspect.object", object="bracket", section=None, verbal=True)) is None
+    assert lanes.lane_of({"jsonrpc": "2.0", "method": "inspect.object", "params": {"section": None}}) is None
+
+    cut = request(6, "cae.analyze", object="bracket", analysis="fea", scenario="loaded", section={"z": [0, 1]})
+    assert lanes.lane_of(cut) is not None
+    assert lanes.lane_of(request(7, "cae.analyze", object="bracket", analysis="fea", scenario="loaded")) is None
+    assert lanes.lane_of(
+        request(8, "cae.analyze", object="bracket", analysis="fea", scenario="loaded", section={"z": [1, 2]})
+    ) == lanes.lane_of(cut)
+    assert lanes.lane_of(
+        request(9, "cae.analyze", object="bracket", analysis="fea", scenario="other", section={"z": [1, 2]})
+    ) != lanes.lane_of(cut)
+    assert lanes.lane_of(request(10, "render.inline", object="bracket", section={"z": [1, 2]})) is None
+
+
+def _show(request_id, high):
+    return request(request_id, "inspect.object", package="//pkg", object="bracket", section={"x": [0, high]})
+
+
+def test_a_newer_cut_drops_the_queued_one_and_stops_the_running_one(gate):
+    entered, release, wait = gate
+    started = threading.Event()
+    stopped = threading.Event()
+
+    def show(session, params):
+        if params["section"]["x"][1] == 1:
+            # The cut of the first: it stops only when stopped from outside.
+            scope = interruption.current()
+            started.set()
+            scope.register(stopped.set)
+            assert stopped.wait(TIMEOUT)
+            scope.check()
+        return params["section"]
+
+    dispatch = Dispatch(Dispatcher({"inspect.object": show, "wait": wait}), Session())
+    served = Served()
+    requests = Requests()
+    try:
+        dispatch.submit(served.job(_show(1, 1), requests), requests)
+        assert started.wait(TIMEOUT)
+        dispatch.submit(served.job(request(2, "wait"), requests), requests)
+        dispatch.submit(served.job(_show(3, 2), requests), requests)
+        # The running one is stopped, and answered with why.
+        assert eventually(lambda: 1 in served.answers)
+        assert served.answers[1]["error"] == {"code": REQUEST_CANCELLED, "message": lanes.SUPERSEDED}
+        assert entered.wait(TIMEOUT)
+        dispatch.submit(served.job(_show(4, 3), requests), requests)
+        # Still queued behind 'wait': answered at once, and it never runs.
+        assert served.answers[3]["error"] == {"code": REQUEST_CANCELLED, "message": lanes.SUPERSEDED}
+        release.set()
+        assert requests.wait_idle(TIMEOUT)
+        assert served.answers[4]["result"] == {"x": [0, 3]}
+    finally:
+        dispatch.stop()
+
+
+def test_another_clients_cut_of_the_same_object_is_not_stale(gate):
+    entered, release, wait = gate
+    dispatch = Dispatch(Dispatcher({"inspect.object": lambda s, p: p["section"], "wait": wait}), Session())
+    served = Served()
+    editor, agent = Requests(), Requests()
+    try:
+        dispatch.submit(served.job(request(1, "wait"), editor), editor)
+        assert entered.wait(TIMEOUT)
+        dispatch.submit(served.job(_show(2, 1), editor), editor)
+        dispatch.submit(served.job(_show(3, 2), agent), agent)
+        release.set()
+        assert editor.wait_idle(TIMEOUT) and agent.wait_idle(TIMEOUT)
+        assert served.answers[2]["result"] == {"x": [0, 1]}
+        assert served.answers[3]["result"] == {"x": [0, 2]}
+    finally:
+        dispatch.stop()
+
+
+def test_a_running_request_cancelled_by_its_client_stops_its_cut_too():
+    started = threading.Event()
+
+    def show(session, params):
+        scope = interruption.current()
+        stopped = threading.Event()
+        scope.register(stopped.set)
+        started.set()
+        assert stopped.wait(TIMEOUT)
+        raise interruption.Interrupted(scope.reason)
+
+    dispatch = Dispatch(Dispatcher({"inspect.object": show}), Session())
+    served = Served()
+    requests = Requests()
+    try:
+        dispatch.submit(served.job(_show(1, 1), requests), requests)
+        assert started.wait(TIMEOUT)
+        requests.cancel({"id": 1})
+        assert requests.wait_idle(TIMEOUT)
+        assert served.answers[1]["error"] == {"code": REQUEST_CANCELLED, "message": "Request cancelled"}
     finally:
         dispatch.stop()

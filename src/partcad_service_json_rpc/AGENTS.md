@@ -126,7 +126,19 @@ processes, already follows every request.
   found nothing left to stage), and the turn of each item of a recursive render, a CAM route, a Build vs Buy
   table, a recursive test, each CAE scenario and each simulation. Safe points are between units of work, never
   inside one, and `RequestCancelled` is a `BaseException` so that an operation reporting one object's failure and
-  carrying on cannot swallow it. One that reaches no safe point is answered as usual. A client that can no longer
+  carrying on cannot swallow it. What *can* be stopped mid-way is, too: every request is served inside a
+  `partcad_utils.interruption.Scope` (the token's `scope`), and a cancel interrupts it, which kills the sandbox of
+  a section being cut (`partcad.section_cuts`) and answers `-32800` from wherever that was. One that reaches no
+  safe point and runs nothing interruptible is answered as usual.
+
+  **A newer cut supersedes an older one of the same client** (`core/lanes.py`). A request that asks for a section
+  -- `inspect.object` with `section` at all, `cae.analyze` with one -- is in a *lane*: its method and its
+  parameters other than the section (and, for a show, `cam`, `extra_details` and `detail`). When a connection
+  tracks a request in a lane it already has one in, the older is dropped (`Requests.track`): answered `-32800`
+  (`lanes.SUPERSEDED`) at once if it was queued, cancelled -- its cut killed -- if it was running. So a slider let
+  go three times quickly cuts once, at the last place. Another connection's request is never stale: it is what
+  that client waits for. Two cuts of one part never run at once either way: the daemon serves one request at a
+  time, and PartCAD takes a part's cuts in turn whoever asks. A client that can no longer
   be reached -- a write to it failed, as for `pc` interrupted with Ctrl-C -- has its requests cancelled the same
   way; one that only closed its sending half (stdin of `--stdio` at the end of a pipe) is still answered.
 
@@ -395,7 +407,8 @@ what the 3D view's "Materials" callouts write. It asks a sandbox (`partcad.measu
 `wrapper_materials.py`), because it is geometry, and that sandbox runs the very `material_clusters.py` the SVG renderer
 runs for `pc render --with-materials`, so the 3D view and a picture cannot gather one object's faces two ways. Each
 cluster names the nodes it is of by their index path in the object's tree, which is how the viewer names them; a
-`section` the view is cut to cuts the tree first (`shape_section.section_async`), which keeps every node in place.
+`section` the view is cut to cuts the tree first (`shape_section.section_async`, run as every cut is:
+`partcad.section_cuts`), which keeps every node in place.
 
 `cae.analyze` is the odd one of the six: it *runs* something rather than answering a question about the
 package, and it is the same `Shape.analyze_async()` that `pc cae fea` runs -- for every scenario of the
@@ -414,9 +427,11 @@ an entry also says whether its model can be cut (`sectionable`) and whether a cu
 as it would without one, from the cache when it has run before, and the cut is made afterwards in the sandbox
 (`wrappers/wrapper_cae_section.py`, handed the result's bytes): solid from the cells `cae_support` keeps inside the
 GLB, or hollow from the surface of any other glTF or STL. In the sandbox because it is geometry: half a million cells
-is a second of work every other request of the daemon would wait on. The daemon keeps the last three cuts of each
-part in memory and nowhere else (`pc.cae.CUTS_PER_PART`), keyed on the digest of the result and the section, so a
-slider dragged back is a read and a result solved again is cut afresh. Those cells are several times the size of the surface, so a
+is a second of work every other request of the daemon would wait on. It is run as an object's own section is
+(`partcad.section_cuts`), by the same box (`wrappers/section_box.py`): one cut of a part at a time, killed when the
+request is cancelled or superseded, and the last three of each part kept in memory and nowhere else
+(`section_cuts.CUTS_PER_PART`), keyed on the digest of the result and the section, so a slider dragged back is a
+read and a result solved again is cut afresh. Those cells are several times the size of the surface, so a
 model sent whole is sent without them: the file keeps them. A glTF, whole or cut, is sent as a `.glb` holding
 everything it draws (`cae_section.as_glb`), because the webview's CSP lets it fetch nothing, not even a `data:` URI
 -- which is how another writer's `.gltf` carries its buffers and its textures. And `cae.defaults` exists at all because the field over the model has to be *pre-filled*: which implementation runs

@@ -364,12 +364,24 @@ cut to (`KEY_SECTION`); the glTF wrapper cuts and tessellates in one sandbox. Th
   is asked once it is let go, and the preview lasts until that show is on the stage. A cut is asked with the
   rest of what the stage is to draw - the 3D tab's Extra details, or the CAM tab's settings tried - as one
   request (`redraw` in `viewer.ts`), and while it is out the cursor and a notification say so.
+* **Let go again before it is drawn, and the daemon drops the older ask.** A request for a cut is in a *lane* -
+  the same request but for its section - and a newer one of the same client in it makes the older stale: still
+  queued, it is answered `-32800` at once; running, its cut is killed (`core/lanes.py`,
+  `partcad/section_cuts.py`). The host answers such a show to the panel as done, not as a failure. Two cuts of
+  one part never run at once, whoever asks: PartCAD takes them in turn, and the same one asked meanwhile is cut
+  once. The last three cuts of each part are kept in the daemon's memory, never on disk.
+* **What PartCAD could not cut is drawn whole, and the panel says which** - a part the box passes through that
+  the cut could not be made in, or the whole object when the cut itself failed or the box misses all of it (as
+  an analysis tab does). The show carries a sentence for
+  each (`uncut`, `KEY_UNCUT` in `partcad_ide_client/protocol.py`) and the panel says them under the sliders
+  (`uncutNote` in `section.ts`). The sliders stay where they were: the section on screen is the one asked for.
 * **An analysis tab has a section of its own, and PartCAD cuts the result rather than the part**
   (`AnalysisView.setSection` in `analysis.ts`). An analysis result is not geometry PartCAD can cut again: it is
   the solver's mesh, with a value at every point. So a result drawn by `cae_support` keeps the mesh's cells
   inside the GLB it writes, and with `section`, `cae.analyze` answers with that result cut - in the sandbox
-  (`partcad/wrappers/wrapper_cae_section.py`), and remembered in the daemon's memory, the last three of each part
-  (`cae.CUTS_PER_PART`). The cut faces are coloured by the values interpolated across each cell,
+  (`partcad/wrappers/wrapper_cae_section.py`), by the box and the runner an object's own cut is made by
+  (`partcad/wrappers/section_box.py`, `partcad/section_cuts.py`), and remembered in the daemon's memory, the
+  last three of each part (`section_cuts.CUTS_PER_PART`). The cut faces are coloured by the values interpolated across each cell,
   so the inside of the part shows where the stress is. The solver is not run again: the run is the cached one.
   While a slider is dragged the result on the stage is clipped, as in the 3D view (`MeshView.clip` in `cae.ts`).
   Once it is let go, the cut is asked once per scenario, solver and section (`cuts`), and one at a time per run
@@ -484,6 +496,9 @@ the protocol has no authentication.
 | `src/webview/section.ts` | A cross-section as the panel holds it, and the object's bounds it spans |
 | `src/partcad/shape_section.py` | A cross-section: what a request may ask for, and the cut of a BREP tree in a sandbox |
 | `src/partcad/wrappers/wrapper_section.py` | Sandbox: a tree's geometry cut by a box, node by node |
+| `src/partcad/wrappers/section_box.py` | Sandbox: the box every cut is made by - what it leaves whole, takes or passes through - and how a cut wrapper answers |
+| `src/partcad/section_cuts.py` | Running any cut: one of a part at a time, the last few kept in memory, killed when its request is cancelled |
+| `src/partcad_service_json_rpc/core/lanes.py` | Which of a client's requests a newer one makes stale: the same thing, cut by another section |
 | `src/partcad/shape_visible.py` | What of a print can be seen: its tree cut, and the faces nothing can see left out, in a sandbox |
 | `src/partcad/wrappers/wrapper_visible.py` | Sandbox: a print's prisms cut one by one, and kept face by face where open space is in front of them |
 | `src/partcad/cam_view.py` | How the 3D view draws an object (Extra details, the level of detail), and the CAM tab: a machine's settings, tried and saved |

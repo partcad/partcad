@@ -309,3 +309,29 @@ export function formatLength(value: number): string {
     const text = value.toFixed(digits).replace(/\.?0+$/, '');
     return text === '-0' ? '0' : text;
 }
+
+/** How many of the things PartCAD could not cut the 3D view names before it counts the rest. */
+export const UNCUT_NAMED = 3;
+
+/**
+ * What the 3D view says under its sliders when PartCAD drew some of a cut whole:
+ * each thing it could not cut, as the show said it ('uncut', KEY_UNCUT in
+ * 'partcad_ide_client/protocol.py') - a part the cut could not be made in, or
+ * the whole object when the cut itself failed. Undefined when everything was
+ * cut, or when 'value' is not a list of sentences.
+ */
+export function uncutNote(value: unknown): string | undefined {
+    if (!Array.isArray(value)) {
+        return undefined;
+    }
+    const reasons = value
+        .filter((reason): reason is string => typeof reason === 'string')
+        .map((reason) => reason.trim().replace(/\.+$/, ''))
+        .filter((reason) => reason !== '');
+    if (reasons.length === 0) {
+        return undefined;
+    }
+    const named = reasons.slice(0, UNCUT_NAMED);
+    const rest = reasons.length - named.length;
+    return `Not cut, drawn whole: ${named.join('; ')}${rest > 0 ? `; and ${rest} more` : ''}.`;
+}

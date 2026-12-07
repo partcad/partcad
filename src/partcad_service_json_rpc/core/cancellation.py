@@ -16,11 +16,19 @@ What a cancellation does depends on where the request is:
 
 * **Queued.** It is answered at once with :data:`REQUEST_CANCELLED` and never
   runs. Nothing about it has started, so there is nothing to undo.
-* **Running.** Nothing is interrupted. A flag is set, and the operation stops at
-  the next *safe point* that looks at it -- :func:`check` -- by raising
-  :class:`RequestCancelled`, which is answered with :data:`REQUEST_CANCELLED`.
-  A request that reaches no safe point after being cancelled finishes and is
-  answered as usual, which the protocol allows: a cancellation is a hint.
+* **Running.** A flag is set, and the operation stops at the next *safe point*
+  that looks at it -- :func:`check` -- by raising :class:`RequestCancelled`,
+  which is answered with :data:`REQUEST_CANCELLED`. And what of it can be
+  stopped where it is, is: work registered with the request's
+  ``partcad_utils.interruption.Scope`` -- a sandbox cutting a section, which is
+  killed (``partcad.section_cuts``) -- raises ``Interrupted``, answered the
+  same way. A request that reaches neither after being cancelled finishes and
+  is answered as usual, which the protocol allows: a cancellation is a hint.
+
+A request is cancelled by its client, and also by a newer request of the same
+client asking for the same thing differently -- the same object shown again cut
+by another section (see ``core.lanes``): the newer one is what the client is
+waiting for, and the older is answered :data:`REQUEST_CANCELLED` with why.
 
 Safe points are where an operation is between units of work, never inside one:
 before an assembly is built (after its sub-assemblies are known to be ready),
@@ -39,6 +47,8 @@ import contextlib
 import contextvars
 import threading
 from typing import Optional
+
+from partcad_utils import interruption
 
 # LSP's RequestCancelled, which is what 'vscode-jsonrpc' and every LSP client
 # expect a cancelled request to be answered with. Not one of JSON-RPC's own
@@ -70,24 +80,29 @@ class CancelToken:
 
     _QUEUED, _RUNNING, _DROPPED = range(3)
 
-    __slots__ = ("_lock", "_state", "_cancelled")
+    __slots__ = ("_lock", "_state", "_cancelled", "scope")
 
     def __init__(self):
         self._lock = threading.Lock()
         self._state = self._QUEUED
         self._cancelled = False
+        # What of the request can be stopped where it is (see the module).
+        self.scope = interruption.Scope()
 
-    def cancel(self) -> bool:
+    def cancel(self, why: Optional[str] = None) -> bool:
         """Cancel the request; True if it had not started, and now never will.
 
-        A True answer makes the caller the one who answers the request.
+        A True answer makes the caller the one who answers the request. A
+        request already running is flagged, and its interruptible work stopped,
+        with 'why' as what it is answered with.
         """
         with self._lock:
             self._cancelled = True
             if self._state == self._QUEUED:
                 self._state = self._DROPPED
                 return True
-            return False
+        self.scope.interrupt(why)
+        return False
 
     def start(self) -> bool:
         """Claim the request for running; False if it was cancelled first."""

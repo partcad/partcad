@@ -381,10 +381,15 @@ the geometry on the stage clipped to the box - WebGL by the renderer's own plane
 WebGPU by the group the model sits in, which says it is a `ClippingGroup` (three's own is in its WebGPU build only)
 - with what the clip opens drawn as an unlit back face of each mesh's colour, so a part reads as solid; the painter
 cannot clip, and the panel says so. Let go, the daemon is asked as before, and the preview ends when its show is on
-the stage (or the ask fails). **An analysis tab is the one place a section is not a show again**: its result is the
+the stage (or the ask fails). Let go again before that, and the daemon drops the older ask itself -- answered
+`-32800` while still queued, its cut killed if it is running (`core/lanes.py`) -- which `showSection` answers the
+panel as done rather than as a failure: the panel is waiting for the newer one. What PartCAD could not cut is drawn
+whole and the show says which (`uncut`, `KEY_UNCUT`); the panel says it under the sliders (`uncutNote` in
+`section.ts`), in place of the note that would say nothing. **An analysis tab is the one place a section is not a show again**: its result is the
 solver's mesh, which PartCAD cuts from the cells `cae_support` keeps inside the GLB (`cae.analyze` with `section`
-and `inline`, in the sandbox by `partcad/wrappers/wrapper_cae_section.py`), without solving again, and the daemon
-remembers each part's last three cuts in memory. So `AnalysisView` keeps a section per tab
+and `inline`, in the sandbox by `partcad/wrappers/wrapper_cae_section.py`), without solving again, by the box and
+the runner the 3D view's cut is made by (`partcad/wrappers/section_box.py`, `partcad/section_cuts.py`), and the
+daemon remembers each part's last three cuts in memory. So `AnalysisView` keeps a section per tab
 and a cut per run and section, `MeshView` in `cae.ts` holds the whole result and the cut side by side and clips the
 whole one (its own `ClippingGroup`, from `surface.ts`) while a slider moves and until the cut comes back, one cut
 of a run out at a time. A result without the cells - an implementation writing its own surface - is cut hollow,

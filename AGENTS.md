@@ -63,6 +63,12 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   (`runtime_python.INSTALL_WINDOW_SECONDS`): `pip` is silent while it downloads, and without it a slow network
   ended in "the service stopped responding" before `pip` could say what was wrong.
 
+  `interruption` is how a request's work is stopped from outside the thread doing it: the daemon serves every
+  request inside a `Scope` and interrupts it on `$/cancelRequest` or when a newer request of the same client
+  supersedes it (`core.lanes`), and PartCAD registers what can be stopped -- the sandbox cutting a section, killed
+  (`partcad.section_cuts`). It is here because the daemon reloads `partcad` in place, modules and all: a context
+  variable kept on PartCAD's side would be a new one after every reload, and nothing would ever be found in it.
+
   `garage` is the one piece here that only *clients* touch: the user's Build vs Buy choices, one file per
   object under `~/.partcad/garage/default/bvb/`, written by the IDE and read by `pc instructions`, and sent to
   the daemon with the request that needs them rather than read by it — a daemon can be remote, and these are

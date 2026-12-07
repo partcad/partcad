@@ -325,6 +325,12 @@ KEY_SCENARIO = "scenario"
 # daemon to show the object again with one ('inspect.object' with 'section'),
 # and this is how it learns what the geometry on screen was cut to.
 KEY_SECTION = "section"
+# On a show message whose object was cut by a KEY_SECTION: what of it is drawn
+# whole because it could not be cut -- a sentence for each node the cut could not
+# be made in, or one for the whole object when the cut itself failed. Absent when
+# everything was cut. The section is still the one asked for: the viewer keeps
+# its sliders where they are, and says this beside them rather than asking again.
+KEY_UNCUT = "uncut"
 # On a show message: whether the object was drawn with the 3D view's "Extra
 # details" box ticked -- as it is, finely, rather than each part drawn as its
 # visual (see 'partcad.cam_view.representation'). Sent by a PartCAD that knows

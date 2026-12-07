@@ -221,6 +221,7 @@ import {
     sameSection,
     sectionFrom,
     sectionRequest,
+    uncutNote,
 } from './section';
 import { onToggle } from './sidePanel';
 import { SimulationView } from './simulation';
@@ -1501,6 +1502,9 @@ let designSection: Section | null = null;
 /** What the geometry in the 3D view is cut to, as the show that brought it said. */
 let shownSection: Section | null = null;
 
+/** What the 3D view says of what PartCAD could not cut of the geometry on screen ('uncutNote'); undefined when it cut it all. */
+let shownUncut: string | undefined;
+
 /** Whether the PartCAD that sent the object can cut it at all: a show from one that cannot says nothing about a section. */
 let sectionSupported = false;
 
@@ -1947,7 +1951,8 @@ function onSectionShown(message: SectionShownMessage): void {
         }
         return;
     }
-    panel.setSectionNote(undefined);
+    // What of it PartCAD drew whole, as the show it brought said; nothing when it cut it all.
+    panel.setSectionNote(shownUncut, shownUncut !== undefined);
     if (drawing.cam !== undefined) {
         camView.setNote(undefined);
         camView.setStats(message.stats ?? undefined);
@@ -2912,6 +2917,7 @@ function requestTab(tab: TabId | null | undefined): void {
 function showView(message: ShowMessage): void {
     sectionSupported = message.section !== undefined;
     shownSection = sectionFrom(message.section ?? null);
+    shownUncut = shownSection === null ? undefined : uncutNote(message.uncut);
     if (!message.keepCamera) {
         designSection = null;
         resetAnalysisSections();
@@ -2923,6 +2929,12 @@ function showView(message: ShowMessage): void {
         simulationView.setViewpoint(undefined);
         view3d.setSectionNote(undefined);
         viewCam.setSectionNote(undefined);
+    }
+    if (asked === undefined) {
+        // Not a drawing this panel is waiting for - an object shown from
+        // elsewhere, or a show the daemon made again - so it is said now rather
+        // than when one is answered ('onSectionShown').
+        (message.cam ? viewCam : view3d).setSectionNote(shownUncut, shownUncut !== undefined);
     }
     // The object's size, as its tree records it. A cut records the object's own
     // size too, so this is the same box whether or not it is cut; only a tree

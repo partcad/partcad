@@ -34,6 +34,7 @@ import {
     sectionFrom,
     sectionOf,
     sectionRequest,
+    uncutNote,
 } from '../../webview/section';
 import { isExpanded, onToggle, setExpanded } from '../../webview/sidePanel';
 import { ViewCapabilities, ViewPanel } from '../../webview/viewPanel';
@@ -444,6 +445,20 @@ suite('The view panel: what the object is cut to', () => {
         assert.ok(sameSection({ x: [0, 5] }, { x: [0, 5.0000000001] }));
         assert.ok(!sameSection({ x: [0, 5] }, { x: [0, 6] }));
         assert.strictEqual(describeSection({ x: [0, 25], z: [0, 12.5] }), 'x 0 to 25 mm, z 0 to 12.5 mm');
+    });
+
+    test('what PartCAD could not cut is said under the sliders, the first few by name', () => {
+        assert.strictEqual(uncutNote(undefined), undefined);
+        assert.strictEqual(uncutNote([]), undefined);
+        assert.strictEqual(uncutNote(['  ', 3]), undefined);
+        assert.strictEqual(
+            uncutNote(['bolt: the boolean that cuts it did not complete.']),
+            'Not cut, drawn whole: bolt: the boolean that cuts it did not complete.',
+        );
+        assert.strictEqual(
+            uncutNote(['a: x', 'b: y', 'c: z', 'd: w', 'e: v']),
+            'Not cut, drawn whole: a: x; b: y; c: z; and 2 more.',
+        );
     });
 });
 

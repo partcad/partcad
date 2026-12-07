@@ -2806,7 +2806,9 @@ def _clustered(monkeypatch, ctx, kind="assembly", name="top", configured=10.0, u
         asked.append((tree, distance, cacheable))
         return [CLUSTER]
 
-    async def section_async(ctx, tree, section, cacheable=True):
+    async def section_async(ctx, tree, section, cacheable=True, owner=None):
+        # Cut as a cut of the object's own: its cuts take turns, whoever asks.
+        assert owner == "//:%s" % name
         return dict(tree, cut=section)
 
     install_fake_partcad_modules(
@@ -2829,6 +2831,7 @@ def _clustered(monkeypatch, ctx, kind="assembly", name="top", configured=10.0, u
     shape.get_wrapped = get_wrapped
     shape.get_uncached_subassemblies_async = get_uncached_subassemblies_async
     shape.artifacts_cacheable = lambda: True
+    shape.section_owner = lambda: "//:%s" % name
     ctx.shapes[(kind, "//:%s" % name)] = shape
     return asked
 
@@ -4371,11 +4374,11 @@ class InProcessCutSandbox:
 @pytest.fixture
 def no_cuts_kept():
     """A test that cuts starts with no cut remembered, and leaves none for the next one in its worker."""
-    from partcad import cae
+    from partcad import section_cuts
 
-    cae.forget_cuts()
+    section_cuts.forget()
     yield
-    cae.forget_cuts()
+    section_cuts.forget()
 
 
 def _cut_session(tmp_path, data):
@@ -4430,7 +4433,7 @@ def test_a_section_sends_the_result_cut_to_it(tmp_path, no_cuts_kept):
 
 
 def test_a_section_asked_for_again_is_cut_once_and_remembered_for_the_part(tmp_path, no_cuts_kept):
-    from partcad import cae
+    from partcad import section_cuts
 
     session, _ = _cut_session(tmp_path, _cube_result())
     sandbox = session.partcad_ctx.get_python_runtime()
@@ -4442,7 +4445,7 @@ def test_a_section_asked_for_again_is_cut_once_and_remembered_for_the_part(tmp_p
     assert again["content"] == first["content"]
     assert len(sandbox.requests) == 1
     # In the daemon's memory, under the part it is of.
-    assert list(cae._cuts) == ["//:bracket"]
+    assert section_cuts.kept("//:bracket") == 1
 
 
 def test_a_section_of_a_result_with_no_volume_is_its_surface_cut_hollow(tmp_path, no_cuts_kept):

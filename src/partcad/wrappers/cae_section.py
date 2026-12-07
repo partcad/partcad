@@ -59,6 +59,7 @@ import struct
 import urllib.parse
 
 import cae_support
+import section_box
 
 # The formats a result can be cut in, by extension: the 3D ones the analysis
 # tabs draw. A '.glb' that keeps its volume is cut solid; any of them hollow.
@@ -355,18 +356,22 @@ class _Result:
         if len(self.cells) % corners or (self.cells and max(self.cells) >= count):
             raise CutError("This result's cells name points it does not have")
 
+    def extent(self):
+        """The box the result occupies, as (low, high) corners in millimetres: what a section is in."""
+        if not self.points:
+            return (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
+        columns = list(zip(*self.points))
+        low = tuple(min(column) * cae_support.MM_PER_M for column in columns)
+        high = tuple(max(column) * cae_support.MM_PER_M for column in columns)
+        return low, high
+
 
 def planes_of(section):
-    """The half-spaces a section keeps, each as (axis, bound in metres, +1 to keep above it or -1 below)."""
-    planes = []
-    for axis, name in enumerate(("x", "y", "z")):
-        bounds = (section or {}).get(name)
-        if bounds is None:
-            continue
-        low, high = sorted(float(bound) / cae_support.MM_PER_M for bound in bounds)
-        planes.append((axis, low, 1.0))
-        planes.append((axis, high, -1.0))
-    return planes
+    """The half-spaces a section keeps, each as (axis, bound in metres, +1 to keep above it or -1 below).
+
+    The box every cut is made by ('section_box.planes'), in the result's metres.
+    """
+    return section_box.planes(section, 1.0 / cae_support.MM_PER_M)
 
 
 def cut(data, section, extension="glb"):
@@ -394,6 +399,10 @@ def cut(data, section, extension="glb"):
     return cut_shell(data, section, kind), False
 
 
+# Why a result has no cut: the box misses the part.
+_NOTHING_INSIDE = "Nothing of the result lies inside this section"
+
+
 class _NotAVolume(CutError):
     """A volume a result says it keeps, which cannot be read: the surface beside it is cut instead."""
 
@@ -412,13 +421,21 @@ def cut_solid(data, section) -> bytes:
         result = _Result(data)
     except CutError as e:
         raise _NotAVolume(str(e)) from e
+    # What the box does to the part as a whole, decided as it is for an object's
+    # geometry ('section_box.classify'): a part wholly inside it is drawn whole,
+    # and one wholly outside has nothing to draw, neither cut.
+    verdict = section_box.classify(*result.extent(), section_box.limits(section))
+    if verdict == section_box.INSIDE:
+        return strip(data)
+    if verdict == section_box.OUTSIDE:
+        raise CutError(_NOTHING_INSIDE)
     surface = _Cutter(result, planes)
     for triangle in result.triangles:
         surface.clip_triangle(triangle)
     for index in range(len(planes)):
         surface.cap(index)
     if not surface.triangles:
-        raise CutError("Nothing of the result lies inside this section")
+        raise CutError(_NOTHING_INSIDE)
     points, triangles, values = surface.compacted()
     return cae_support.glb_bytes(points, triangles, values, low=result.low, high=result.high, section=section)
 
@@ -1012,7 +1029,7 @@ def cut_shell(data, section, extension="glb") -> bytes:
             if piece is not None:
                 primitives.append(writer.primitive(piece, source, section))
     if not primitives:
-        raise CutError("Nothing of the result lies inside this section")
+        raise CutError(_NOTHING_INSIDE)
     return writer.finish(document, buffers, primitives)
 
 
@@ -1116,7 +1133,7 @@ def _cut_stl(data, planes):
     for k in range(0, len(corners), 3):
         kept.extend(shell.triangles((k, k + 1, k + 2)))
     if not kept:
-        raise CutError("Nothing of the result lies inside this section")
+        raise CutError(_NOTHING_INSIDE)
     points = shell.columns["POSITION"]
     out = [b"PartCAD: a result cut to a section".ljust(80, b" "), struct.pack("<I", len(kept))]
     for a, b, c in kept:

@@ -6139,7 +6139,7 @@ async def _material_clusters_async(ctx, shape, distance, section=None):
     if tree is None:
         return []
     if section is not None:
-        tree = await shape_section.section_async(ctx, tree, section, cacheable=cacheable)
+        tree = await shape_section.section_async(ctx, tree, section, cacheable=cacheable, owner=shape.section_owner())
     return await measure.material_clusters(ctx, tree, distance, cacheable=cacheable)
 
 

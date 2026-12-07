@@ -1041,7 +1041,12 @@ class Shape(ShapeConfiguration):
             section=section,
             detail=detail,
             hidden_stripped=hidden_stripped,
+            owner=self.section_owner(),
         )
+
+    def section_owner(self) -> str:
+        """What a cut of this shape is a cut of: its package and name, as an analysis result's is ('section_cuts')."""
+        return "%s:%s" % (self.project_name, self.name)
 
     def prepare(self):
         return asyncio.run(self.prepare_async())
@@ -2030,6 +2035,10 @@ class Shape(ShapeConfiguration):
 
         'section' cuts it by a box first ('shape_section'): what the viewer's
         section sliders ask for, by asking for the object to be shown again.
+        What could not be cut is drawn whole, and the viewer is told which
+        ('partcad_ide_client.protocol.KEY_UNCUT'). A request cancelled while the
+        cut runs stops it, and shows nothing
+        (``partcad_utils.interruption.Interrupted``, which this raises).
 
         'extra_details' is the 3D view's "Extra details" box: the object as it
         is, finely, rather than each part drawn as its visual - None for what
@@ -2082,6 +2091,7 @@ class Shape(ShapeConfiguration):
                     section=section,
                     detail=drawn.detail,
                     hidden_stripped=drawn.stripped,
+                    owner=self.section_owner(),
                 )
             else:
                 # TODO(clairbee): consider removing this exception handler permanently
@@ -2099,6 +2109,8 @@ class Shape(ShapeConfiguration):
                     pc_logging.exception(e)
 
             if tree is not None:
+                # What could not be cut rides beside the tree, not in it.
+                uncut = tree.pop(shape_envelope.KEY_UNCUT, None)
                 await viewer.show(
                     ctx,
                     tree,
@@ -2110,6 +2122,7 @@ class Shape(ShapeConfiguration):
                     section=section,
                     extra_details=drawn.extra_details,
                     cam=cam,
+                    uncut=uncut,
                 )
         if made is not None:
             return {"stats": made.get("stats") or {}}
@@ -3206,7 +3219,9 @@ class Shape(ShapeConfiguration):
         # are found on the subject itself, uncut - a port is where it is whether
         # or not the solid around it is drawn.
         if section is not None:
-            obj = await shape_section.section_async(ctx, obj, section, cacheable=self.artifacts_cacheable())
+            obj = await shape_section.section_async(
+                ctx, obj, section, cacheable=self.artifacts_cacheable(), owner=self.section_owner()
+            )
 
         effective_overlay = render_overlay.effective(overlay, impl)
         ports = None

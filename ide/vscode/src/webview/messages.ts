@@ -464,6 +464,11 @@ export interface ShowMessage {
      */
     section?: ViewSection | null;
     /**
+     * What of a cut object is drawn whole because PartCAD could not cut it, a
+     * sentence for each ('uncutNote' says it); absent when everything was cut.
+     */
+    uncut?: string[];
+    /**
      * Whether the object was drawn with the 3D view's "Extra details" box ticked:
      * as it is, finely, rather than each part in it drawn as its visual
      * ('partcad.cam_view.representation'). A PartCAD that knows the box says it

@@ -140,14 +140,12 @@ sandbox, by 'wrappers/wrapper_cae_section.py', without the solver.
 
 from __future__ import annotations
 
-import collections
 import hashlib
 import json
 import os
 import platform
 import re
 import sys
-import threading
 from typing import Callable, Optional
 
 # The analyses. Each is a file type of the `cae:` section (so an implementation
@@ -1352,95 +1350,46 @@ def _cae_section():
     return cae_section
 
 
-# Cuts of analysis results, kept in this process and nowhere else, a few for
-# each part: moving a slider back to where it was, or releasing it where it
-# already was, is a read rather than a sandbox. Not on disk, where everything
-# else PartCAD makes is kept: a cut is cheap to make again and is only ever a
-# view of a file that is kept, and a release of a slider is one more cut, so a
-# cache on disk would be one that only grows. A part keeps its last
-# 'CUTS_PER_PART' - the section on screen and the two before it, which is what
-# a slider dragged back and forth comes back to. Each is keyed on the digest of
-# the result it was cut from, so a result solved again is cut afresh, and on
-# the section.
-CUTS_PER_PART = 3
-_cuts: dict = {}
-_cuts_lock = threading.Lock()
-
-
-def _cut_key(content: bytes, extension: Optional[str], section: dict) -> tuple:
-    return (
-        hashlib.sha256(content).hexdigest(),
-        (extension or "").lower(),
-        json.dumps(section, sort_keys=True),
-    )
-
-
-def _remembered_cut(part: Optional[str], key: tuple):
-    with _cuts_lock:
-        kept = _cuts.get(part)
-        if kept is None or key not in kept:
-            return None
-        kept.move_to_end(key)
-        return kept[key]
-
-
-def _remember_cut(part: Optional[str], key: tuple, cut: tuple) -> None:
-    with _cuts_lock:
-        kept = _cuts.setdefault(part, collections.OrderedDict())
-        kept[key] = cut
-        kept.move_to_end(key)
-        while len(kept) > CUTS_PER_PART:
-            kept.popitem(last=False)
-
-
-def forget_cuts() -> None:
-    """Drop every cut this process keeps."""
-    with _cuts_lock:
-        _cuts.clear()
-
-
 async def cut_async(ctx, content: bytes, extension: Optional[str], section: dict, part: Optional[str] = None):
     """A result cut to 'section', in the sandbox ('wrappers/wrapper_cae_section.py'): (bytes, solid, error).
 
     'error' is the sentence that says why there is no cut - nothing of the
     result lies inside the section, a model 'cae_section' does not read - and
-    the bytes are None with it. A cut is remembered for 'part', in memory (see
-    'CUTS_PER_PART').
+    the bytes are None with it. Run as every cut is ('section_cuts'), as a cut
+    of 'part': one of a part at a time, remembered in memory - keyed on the
+    digest of the result, so a result solved again is cut afresh - and stopped
+    when the request that asked for it is.
 
-    Raises if the sandbox could not be run, or answered a failure.
+    Raises if the sandbox could not be run, or answered a failure, and
+    ``partcad_utils.interruption.Interrupted`` if the request was cancelled.
     """
-    from . import sandbox_versions, shape_envelope, wrapper
-    from .process_crash import describe_exit_code
+    from . import sandbox_versions, section_cuts
 
-    key = _cut_key(content, extension, section)
-    remembered = _remembered_cut(part, key)
-    if remembered is not None:
-        return remembered
-    if ctx is None:
-        raise ValueError("A context is required to cut a result")
-    runtime = ctx.get_python_runtime(version=sandbox_versions.DEFAULT_PYTHON_VERSION)
-    # What the cut scans its cells with; every sandbox holds it already.
-    await runtime.ensure_async(sandbox_versions.NUMPY)
-    request = {"content": content, "extension": extension, "section": section}
-    # argv[1] is required of every wrapper and unused by this one, which
-    # answers over the pipe: it carries the operation name. The result travels
-    # attached to the frame raw (see 'shape_envelope.serialize').
-    exitcode, response, errors = await runtime.run_async(
-        [wrapper.get("cae_section.py"), "cae_section"],
-        lambda: shape_envelope.serialize(request),
+    key = (hashlib.sha256(content).hexdigest(), (extension or "").lower(), json.dumps(section, sort_keys=True))
+    cut = await section_cuts.run_async(
+        ctx,
+        part or "analysis",
+        "cae_section.py",
+        {"section": section, "content": content, "extension": extension},
+        key=key,
+        # What the cut scans its cells with; every sandbox holds it already.
+        dependencies=(sandbox_versions.NUMPY,),
+        failed="The result could not be cut",
+        check=_cut_made,
     )
-    if exitcode != 0 and not errors:
-        errors = "The cut did not finish (%s)" % describe_exit_code(exitcode)
-    if errors:
-        raise Exception(errors)
-    answer = shape_envelope.deserialize(response)
-    if not answer.get("success", False):
-        raise Exception(answer.get("exception") or "The result could not be cut")
-    cut = (answer.get("content"), bool(answer.get("solid")), answer.get("error"))
-    if cut[0] is None and not cut[2]:
-        raise Exception("Cutting the result produced nothing")
-    _remember_cut(part, key, cut)
-    return cut
+    if cut.cut is None:
+        return None, False, cut.errors[0]
+    return cut.cut["content"], bool(cut.cut.get("solid")), None
+
+
+def _cut_made(cut) -> None:
+    """Raise unless 'cut' is a cut, or the sentence that says why there is none."""
+    made = cut.cut
+    if isinstance(made, dict) and made.get("content") is not None:
+        return
+    if made is None and cut.errors:
+        return
+    raise Exception("Cutting the result produced nothing")
 
 
 async def client_model_async(

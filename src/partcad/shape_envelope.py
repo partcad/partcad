@@ -117,6 +117,12 @@ KEY_GEOMETRY = "geometry"
 # or KEY_GLTF, never both - a sketch in the KEY_SKETCHES table carries the geometry
 # itself, since its table already holds one copy per sketch.
 KEY_GLTF_REF = "gltfRef"
+# On the root of a glTF tree drawn cut by a section: what of it is drawn whole
+# because it could not be cut, a sentence for each - a node the cut could not be
+# made in, or the whole tree when the cut itself failed (see
+# 'shape_gltf.convert_async'). Taken off before the tree is shown, and sent
+# beside it for the viewer to say ('Shape.show_async').
+KEY_UNCUT = "uncut"
 # On the top level of a serialized document: every BREP payload the document
 # carries, once each, keyed by a digest of the payload; and on a node, which
 # entry of that table is this node's geometry, in place of KEY_BREP.
