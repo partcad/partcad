@@ -545,7 +545,7 @@ def standing_in(project: Project, kind: str, name: str, declaration: dict):
     part_configs = project.object_configs("part")
     prefix = name + "/"
     set_aside = {key: parts.pop(key) for key in [key for key in parts if key.startswith(prefix)]}
-    declared_parts = {key: config for key, config in part_configs.items() if key.startswith(prefix)}
+    declared_parts = {key: part_configs.pop(key) for key in [key for key in part_configs if key.startswith(prefix)]}
     known[name] = declaration
     try:
         yield

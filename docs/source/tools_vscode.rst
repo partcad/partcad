@@ -85,7 +85,8 @@ Objects
   one of the native formats that does not read into a whole solid fails then. A name the package declares
   already -- a part, or an object of another kind -- is not replaced without asking: the extension says what
   has the name and replaces it only if you choose **Replace**, as ``pc add --replace`` would (see
-  :ref:`replacing a declaration <pc-add-replace>`).
+  :ref:`replacing a declaration <pc-add-replace>`). A file started from a template for an object that is not
+  added is left where it is, and the extension says so.
 - **Import** a part, assembly, scene, or sketch from an existing file.
 - **Display** (inspect) a part, assembly, scene, sketch, or interface in the ``Digital Thread``; parts can
   also be opened for display and editing together, or their source edited directly.

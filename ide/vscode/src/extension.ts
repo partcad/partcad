@@ -66,20 +66,17 @@ let itemToSelectOnRestart: string | undefined = undefined;
  * it (see `common/declare.ts`); this turns that into a modal "Replace?" and
  * reports any other failure. False when nothing was declared, so the caller
  * neither opens the file as the new object nor reloads the package. `created`
- * is a file the caller has just written from a template for the object, which
- * is taken away again when the service refused the object or the user declined
- * to replace one: it would be a file of the package that nothing declares, left
- * by a command that said it did nothing. A request that got no answer may have
- * declared the object, so its file stays.
+ * is a file the caller has just written from a template for the object. When
+ * the object was refused, or the user declined to replace one, it is left where
+ * it is and the user is told so: by then the file is the user's, who may have
+ * opened and saved it while the answer was on screen, and no check before a
+ * delete can rule out a save landing between the two.
  */
 async function declareObject(
     command: string,
     args: { [key: string]: unknown },
     created?: vscode.Uri,
 ): Promise<boolean> {
-    // What the file held as this wrote it: what is taken away again is only
-    // that, and not what the user made of it while the answer was on screen.
-    const written = created ? await readOrUndefined(created) : undefined;
     const declared = await declare(
         (replace) => Promise.resolve(vscode.commands.executeCommand(command, { ...args, replace })),
         {
@@ -95,33 +92,15 @@ async function declareObject(
             reportFailure: (message) => vscode.window.showErrorMessage(`PartCAD: ${message}`),
         },
     );
-    // Only what the service refused, or the user declined: a request that got
-    // no answer may have declared the object, and its file has to stay.
-    if (declared === 'refused' && created && written && (await stillAsWritten(created, written))) {
-        try {
-            await vscode.workspace.fs.delete(created);
-        } catch (e) {
-            traceError(`PartCAD: could not remove ${created.fsPath}, written for an object that was not added: ${e}`);
-        }
+    // Said only where nothing was added: a request that got no answer may have
+    // declared the object, whose file it then is.
+    if (declared === 'refused' && created) {
+        void vscode.window.showInformationMessage(
+            `PartCAD: ${vscode.workspace.asRelativePath(created)} was written from a template for the object that ` +
+                'was not added. It is left where it is: rename it and add it again, or delete it.',
+        );
     }
     return declared === 'declared';
-}
-
-async function readOrUndefined(uri: vscode.Uri): Promise<Uint8Array | undefined> {
-    try {
-        return await vscode.workspace.fs.readFile(uri);
-    } catch {
-        return undefined;
-    }
-}
-
-/** Whether 'uri' holds 'written' still, on disk and in any editor that has it open unsaved. */
-async function stillAsWritten(uri: vscode.Uri, written: Uint8Array): Promise<boolean> {
-    if (vscode.workspace.textDocuments.some((doc) => doc.uri.toString() === uri.toString() && doc.isDirty)) {
-        return false;
-    }
-    const now = await readOrUndefined(uri);
-    return now !== undefined && now.length === written.length && now.every((byte, i) => byte === written[i]);
 }
 
 // Which packages this workspace has already had installed, keyed by the config

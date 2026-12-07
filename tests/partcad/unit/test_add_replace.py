@@ -588,7 +588,7 @@ def test_the_parts_under_the_name_are_set_aside_and_put_back(tmp_path):
     declared = part_configs["robot/base"]
 
     with standing_in(project, "assembly", "robot", {"type": "urdf", "path": "robot.urdf"}):
-        assert "robot/base" not in parts
+        assert "robot/base" not in parts and "robot/base" not in part_configs
         # What reading the file registers as it goes.
         parts["robot/base"] = parts["robot/arm"] = object()
         part_configs["robot/arm"] = {"type": "step"}
@@ -693,3 +693,30 @@ def test_a_dependency_only_a_template_names_is_not_replaced(tmp_path, caplog):
 
     assert "through a template" in caplog.text
     assert (package / "partcad.yaml").read_text() == before
+
+
+def test_a_failed_compound_export_does_not_write_over_the_part(tmp_path, monkeypatch):
+    """An export that fails without raising, leaving an empty file: nothing is copied in, nothing declared."""
+    import partcad.assembly_compound as assembly_compound
+    from partcad.actions.assembly.import_assy import import_compound_action
+
+    (tmp_path / "pkg").mkdir()
+    package = _package(tmp_path / "pkg")
+    (package / "robot.step").write_text("mine\n")
+    source = tmp_path / "robot.urdf"
+    source.write_text("<robot name='robot'/>")
+    project = _project(package)
+
+    class FailedExport:
+        async def render_async(self, ctx, format_name, project=None, filepath=None, **kwargs):
+            Path(filepath).write_bytes(b"")
+            return {format_name: {"success": False}}
+
+    monkeypatch.setattr(project, "get_assembly", lambda name, *args, **kwargs: object())
+    monkeypatch.setattr(assembly_compound, "view", lambda assembly: FailedExport())
+
+    with pytest.raises(RuntimeError, match="could not be written"):
+        import_compound_action(project, "urdf", str(source), {}, replace=True)
+
+    assert (package / "robot.step").read_text() == "mine\n"
+    assert "parts" not in _declared(package)

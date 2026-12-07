@@ -235,8 +235,11 @@ def import_compound_action(
             if assembly is None:
                 raise ValueError("'%s' could not be read as a %s assembly" % (assembly_file, file_type.upper()))
             part = assembly_compound.view(assembly)
-            asyncio.run(part.render_async(project.ctx, "step", project=project, filepath=str(staged)))
-        if not staged.is_file():
+            rendered = asyncio.run(part.render_async(project.ctx, "step", project=project, filepath=str(staged)))
+        # The export's word as well as the file: a failed export can leave one
+        # behind, empty or half-written, without raising.
+        answer = (rendered or {}).get("step") if isinstance(rendered, dict) else None
+        if not staged.is_file() or not isinstance(answer, dict) or not answer.get("success", False):
             raise RuntimeError("The compound of '%s' could not be written; the log says why" % assembly_file)
         # Asked again under the lock the copy and the declaration are made
         # under: what is in the way now is what is replaced.
