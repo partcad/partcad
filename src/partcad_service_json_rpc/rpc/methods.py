@@ -59,6 +59,13 @@ _OPERATIONS = {
     "manufacturing.details": operations.manufacturing_details,
     "manufacturing.plan": operations.manufacturing_plan,
     "supply.quote": operations.supply_quote,
+    # 'pc supply find' and 'pc supply quote': on the daemon because a provider
+    # is a plugin, whose code runs in a sandbox or a container the daemon owns.
+    # 'supply.quote' above is the Buy tab's quote of each line item on its own;
+    # 'supply.quote.cart' puts the whole cart to the suppliers, as ordering it
+    # would.
+    "supply.find": operations.supply_find,
+    "supply.quote.cart": operations.supply_quote_cart,
     "supply.prices": operations.supply_prices,
     # Not a CLI command: what the IDE's CMF tab is drawn from -- an object's
     # colour, material and finish as 'pc info' says them, item by item, and

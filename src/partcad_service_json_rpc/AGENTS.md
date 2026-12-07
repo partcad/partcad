@@ -249,7 +249,8 @@ at all).
 
 Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|assembly|scene|file`,
 `export.part|assembly|scene`, `ai.regenerate|change`, `add.part|assembly|scene`, `package.load|path|refresh`, `init`,
-`list.all`, `bom`, `assembly.guide`, `supply.quote`, `cae.analyze|defaults|list`, `cam.route`, `filter.object`,
+`list.all`, `bom`, `assembly.guide`, `supply.find`, `supply.quote.cart` (`pc supply quote`), `supply.quote`,
+`cae.analyze|defaults|list`, `cam.route`, `filter.object`,
 `copy.object`, `test`, `info`, `activate`, and `rpc.discover`. These mirror no subcommand:
 
 * `ops.views`, `ops.rev.list|diff|status|stage|new`, `ops.deps.list|add|remove|update`, `ops.used_by` and
@@ -393,6 +394,15 @@ directory that is deleted as soon as the document is built); `supply.quote` fill
 fills and quotes each line item on its own, because a cart of the whole assembly comes back as one price for
 all of it. Note that `supply.quote` deliberately does *not* go through `Context.find_suppliers()`: that reports "no
 suppliers" as an error, and in the IDE an error is a modal popup, one per part.
+
+`pc supply quote` itself is `supply.quote.cart`, not `supply.quote`: it puts the whole cart to the suppliers chosen
+for its items, a cart per supplier, as ordering it would, and its `--json` has always printed those carts' quotes.
+It and `supply.find` are daemon methods because a provider is a plugin -- asking one runs its code in a sandbox or
+a container the daemon owns, and a manufacturer is handed a model a CAD wrapper exports. All three take the
+client's Build vs Buy choices (`bvb`, or the Buy tab's `choices`) and fill the cart with them, so that what the user
+builds is not quoted (see `partcad_utils.garage`). The two CLI ones do their work inside a waiting window of
+`SUPPLY_WINDOW_SECONDS` with a `reason` (see `timeouts` in the root `AGENTS.md`): a supplier's first request can be
+minutes of silence starting its sandbox, and the client's default five minutes gave up on exactly that on Windows.
 
 `supply.prices` is that same quote shared out over the object's components -- what each one costs as its share of
 what the object costs to buy, by the rule in `partcad/component_prices.py` -- which is what the 3D view's "Component

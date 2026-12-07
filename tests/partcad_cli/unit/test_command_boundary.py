@@ -127,10 +127,8 @@ IN_PROCESS_DAEMON_CALLS = {
 # client from the start.
 NOT_YET_MIGRATED = {
     "add/sketch.py": "not migrated yet; still builds the sketch through an in-process context",
-    "supply/caps.py": "supply/* is not migrated yet; still drives providers in-process",
-    "supply/find.py": "supply/* is not migrated yet; still drives providers in-process",
-    "supply/order.py": "supply/* is not migrated yet; still drives providers in-process",
-    "supply/quote.py": "supply/* is not migrated yet; still drives providers in-process",
+    "supply/caps.py": "not migrated yet; still drives providers in-process",
+    "supply/order.py": "not migrated yet; still drives providers in-process",
 }
 
 MAY_IMPORT_PARTCAD = {**IN_PROCESS, **NOT_YET_MIGRATED}

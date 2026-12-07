@@ -70,7 +70,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   variable kept on PartCAD's side would be a new one after every reload, and nothing would ever be found in it.
 
   `garage` is the one piece here that only *clients* touch: the user's Build vs Buy choices, one file per
-  object under `~/.partcad/garage/default/bvb/`, written by the IDE and read by `pc instructions`, and sent to
+  object under `~/.partcad/garage/default/bvb/`, written by the IDE and read by `pc instructions`, `pc bom` and
+  `pc supply find|quote` (and by the IDE for its Bill of Materials and Buy tabs), and sent to
   the daemon with the request that needs them rather than read by it — a daemon can be remote, and these are
   the decisions of whoever sits at the client. The editor extension has a TypeScript copy of its path and
   escaping (`ide/vscode/src/common/garage.ts`), which is why the escaping is the one both languages have

@@ -28,6 +28,7 @@ from packaging.specifiers import SpecifierSet
 from partcad_utils import conda as pc_conda
 from partcad_utils import config_report, parameters, staging
 from partcad_utils.utils import (
+    canonical_instance_name,
     directory_size_mb,
     parse_parameterized_name,
     split_recursive_object,
@@ -144,6 +145,17 @@ def _config_check_targets(ctx, params):
         other_target = ctx.resolve_package_path(other_package)
         if other_target not in targets:
             targets.append(other_target)
+    # 'pc supply find|quote' name any number of objects, each as
+    # 'object[[,material],count]': the package of each is checked too.
+    objects = params.get("objects")
+    for entry in [objects] if isinstance(objects, str) else objects if isinstance(objects, list) else []:
+        if not isinstance(entry, str):
+            continue
+        entry_package = split_resource_path(entry.split("#", 1)[0].split(",", 1)[0])[0]
+        if entry_package:
+            entry_target = ctx.resolve_package_path(entry_package)
+            if entry_target not in targets:
+                targets.append(entry_target)
     return targets, recursive
 
 
@@ -3666,7 +3678,10 @@ def bom(session, params):
     table is emitted here, through PartCAD logging, the way `pc list` renders its
     own. What is listed is what has to be procured: see
     ``Assembly.get_bom_detailed_async`` and ``part_bom_detailed_async``.
-    ``stop_at_purchasable`` is passed through and no longer changes anything.
+    ``choices`` (or ``bvb``, see ``_choices``) are the user's Build vs Buy
+    choices, which decide what of it is built and so procured as what it is
+    made of (see ``_chosen_builds``). ``stop_at_purchasable`` is passed through
+    and no longer changes anything.
     """
     import asyncio
 
@@ -3714,7 +3729,8 @@ def bom(session, params):
                 return None
             from partcad.assembly import part_bom_detailed_async
 
-            bom_items = asyncio.run(part_bom_detailed_async(ctx, part))
+            build = _chosen_builds(ctx, part, params, path)
+            bom_items = asyncio.run(part_bom_detailed_async(ctx, part, build))
         else:
             assembly = ctx.get_scene(path) if is_scene else ctx.get_assembly(path)
             if assembly is None:
@@ -3726,8 +3742,12 @@ def bom(session, params):
                 pc.logging.error("%s %s is not found" % ("Scene" if is_scene else "Assembly", path))
                 return None
 
+            # A scene has no Build vs Buy table of its own to have chosen in.
+            build = frozenset() if is_scene else _chosen_builds(ctx, assembly, params, path)
             bom_items = asyncio.run(
-                assembly.get_bom_detailed_async(ctx, stop_at_purchasable=bool(params.get("stop_at_purchasable")))
+                assembly.get_bom_detailed_async(
+                    ctx, stop_at_purchasable=bool(params.get("stop_at_purchasable")), build=build
+                )
             )
 
         items = [{"name": name, **entry} for name, entry in sorted(bom_items.items())]
@@ -3828,8 +3848,35 @@ def _choices(params, path) -> dict:
     """
     choices = params.get("choices")
     if not isinstance(choices, dict):
-        choices = (params.get("bvb") or {}).get(path)
+        bvb = params.get("bvb")
+        choices = _canonical_bvb(bvb).get(canonical_instance_name(path)) if isinstance(bvb, dict) else None
     return dict(choices) if isinstance(choices, dict) else {}
+
+
+def _canonical_bvb(bvb) -> dict:
+    """Every object's choices, keyed by the name of the instance each is of (see 'canonical_instance_name')."""
+    if not isinstance(bvb, dict):
+        return {}
+    return {canonical_instance_name(name): choices for name, choices in bvb.items() if isinstance(name, str)}
+
+
+def _chosen_builds(ctx, obj, params, path) -> frozenset:
+    """What the user's Build vs Buy choices for 'path' make built that would be bought.
+
+    The set ``partcad.build_plan.chosen_builds`` answers, from the same tree
+    the IDE's Build vs Buy table and the instruction book are drawn from, so
+    that a bill of materials and a quote cannot disagree with either about
+    what is built. Empty, at no cost, when nothing was chosen to be built.
+    """
+    choices = _choices(params, path)
+    if "build" not in choices.values():
+        return frozenset()
+
+    import asyncio
+
+    from partcad import build_plan
+
+    return asyncio.run(build_plan.chosen_builds_async(ctx, obj, choices))
 
 
 def _flag(params, name, default):
@@ -5938,6 +5985,10 @@ def supply_quote(session, params):
     Each option is quoted from a cart holding that one line item, rather than
     from one cart per supplier: a cart of the whole assembly comes back as a
     single price for all of it, which cannot say what any one part costs.
+
+    ``choices`` (or ``bvb``, see ``_choices``) are the user's Build vs Buy
+    choices: what they build is not quoted, what it is made of is (see
+    ``ProviderCart.add_object``).
     """
     import asyncio
 
@@ -5961,20 +6012,21 @@ def supply_quote(session, params):
                 qos=params.get("qos") or None,
                 recursive=bool(params.get("recursive")),
                 cheapest=bool(params.get("cheapest")),
+                choices=_choices(params, path),
             )
         )
     result["object"] = path
     return result
 
 
-async def _supply_quote_async(pc, ctx, path, qos, recursive, cheapest=False):
+async def _supply_quote_async(pc, ctx, path, qos, recursive, cheapest=False, choices=None):
     """The body of 'supply_quote', once the request has been made sense of."""
     from partcad.plugin_provider_data_cart import ProviderCart, resolve_cart_object
 
     cart = ProviderCart(qos=qos)
     cart.cheapest = cheapest
     try:
-        await cart.add_object(ctx, path, recursive=recursive)
+        await cart.add_object(ctx, path, recursive=recursive, bvb={path: choices or {}})
     except Exception as e:
         raise JsonRpcError(USAGE_ERROR, "Nothing to supply for %s: %s" % (path, e)) from e
 
@@ -6085,6 +6137,211 @@ async def _supply_option(pc, ctx, cart_item, provider_name, qos):
         }
     )
     return option
+
+
+# How long a client waits on 'supply.find' and 'supply.quote.cart' while they
+# fill the cart and ask the suppliers about it: every supplier is a plugin, run
+# in a sandbox that its first request may have to start (on Windows, minutes of
+# silence), a manufacturer is handed models a CAD wrapper exports, and a store
+# asks a service on the network. Run in the client, none of that was bounded;
+# on the daemon, a client hearing nothing for its default five minutes gave up
+# on a first 'pc supply find' that was merely starting the store's sandbox. A
+# bound on the client's wait only: nothing here stops a supplier that is slow.
+SUPPLY_WINDOW_SECONDS = 900.0
+
+
+def _supply_window(pc, reason):
+    """The window 'supply.find' and 'supply.quote.cart' do their work in (see SUPPLY_WINDOW_SECONDS)."""
+    return pc.logging.Timeout(SUPPLY_WINDOW_SECONDS, "this", None, reason=reason)
+
+
+async def _supply_cart_async(pc, ctx, params, cheapest=False):
+    """The cart 'pc supply find' and 'pc supply quote' fill, from what the request names.
+
+    ``objects`` are the command's ``object[[,material],count]`` arguments, each
+    resolved against the context's current package; ``break_down`` breaks every
+    assembly down to its parts (``-r``: not ``recursive``, which on a request
+    is a walk over the packages below one); ``ignore_missing`` lets a quote go without what
+    nobody supplies. ``bvb`` is every object's Build vs Buy choices, as the
+    client read them on its own machine (see 'partcad_utils.garage'): the cart
+    applies the ones of each object it is filled from, so that what the user
+    builds is not looked for or quoted (see 'ProviderCart.add_object').
+    """
+    from partcad.plugin_provider_data_cart import ProviderCart
+
+    objects = params.get("objects") or []
+    if isinstance(objects, str):
+        objects = [objects]
+    if not objects:
+        raise JsonRpcError(USAGE_ERROR, "Name at least one part, assembly or scene to supply")
+    bvb = params.get("bvb")
+    cart = ProviderCart(
+        qos=params.get("qos") or None,
+        ignore_missing=bool(params.get("ignore_missing")),
+        cheapest=cheapest,
+    )
+    try:
+        await cart.add_objects(
+            ctx,
+            [str(spec) for spec in objects],
+            recursive=bool(params.get("break_down")),
+            bvb=_canonical_bvb(bvb) or None,
+        )
+    except Exception as e:
+        raise JsonRpcError(USAGE_ERROR, "Nothing to supply: %s" % e) from e
+    return cart
+
+
+def supply_find(session, params):
+    """``pc supply find``: who supplies each thing the objects are procured as.
+
+    On the daemon rather than in the client because a provider is a plugin:
+    asking one runs its code, in a sandbox or a container this daemon owns, and
+    a manufacturer is handed the part's model, which a CAD wrapper exports.
+    See ``_supply_cart_async`` for what the cart is filled with. ``provider``
+    asks that one provider alone, as ``--provider`` does. Returns
+    ``{cart item: [provider, ...]}``, and logs the same as the readable
+    listing unless ``json`` is set; None when the provider named is not
+    found or cannot supply a line that has to be had, after saying so.
+    """
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    qos = params.get("qos") or None
+
+    with pc.logging.Process("SupplyFind", "this"), _supply_window(pc, "asking the suppliers"):
+        cart = asyncio.run(_supply_cart_async(pc, ctx, params))
+
+        suppliers = {}
+        provider_name = params.get("provider")
+        if provider_name:
+            provider = ctx.get_provider(provider_name)
+            if not provider:
+                pc.logging.error(f"Provider {provider_name} not found.")
+                return None
+            if not provider.is_qos_available(qos):
+                pc.logging.error(f"Provider {provider.name} cannot provide qos: {qos}.")
+            asyncio.run(provider.load(cart))
+            for part_spec in cart.parts.values():
+                suppliers[str(part_spec)] = []
+                if not asyncio.run(provider.is_part_available(part_spec)):
+                    if part_spec.optional:
+                        pc.logging.info(f"Provider {provider.name} cannot provide {part_spec.name}: left out.")
+                        continue
+                    pc.logging.error(f"Provider {provider.name} cannot provide {part_spec.name}.")
+                    return None
+                suppliers[str(part_spec)].append(provider.name)
+        else:
+            suppliers = asyncio.run(ctx.find_suppliers(cart))
+            pc.logging.debug(f"Suppliers: {suppliers}")
+
+        if not params.get("json"):
+            pc.logging.info("The requested parts are available through the following suppliers:")
+            for spec_str, supplier_list in suppliers.items():
+                suppliers_str = ""
+                for supplier in supplier_list:
+                    suppliers_str += "\n\t\t" + str(supplier)
+                pc.logging.info(f"{spec_str}:{suppliers_str}")
+    return suppliers
+
+
+def _scrubbed_quote(value):
+    """A quote as plain data: every 'ProviderRequestQuote' composed, and no 'binary'.
+
+    What ``pc supply quote --json`` has always printed: the binary is the model
+    a manufacturer was handed, which is no part of a price.
+    """
+    from partcad.plugin_request_provider_quote import ProviderRequestQuote
+
+    if isinstance(value, ProviderRequestQuote):
+        value = value.compose()
+    if isinstance(value, dict):
+        return {key: _scrubbed_quote(item) for key, item in value.items() if key != "binary"}
+    if isinstance(value, (list, tuple)):
+        return [_scrubbed_quote(item) for item in value]
+    return value
+
+
+def supply_quote_cart(session, params):
+    """``pc supply quote``: one quote per supplier, for the cart the objects fill.
+
+    Not ``supply.quote``, which is the IDE's Buy tab and quotes each line item
+    on its own: this one puts the whole cart to the suppliers chosen for its
+    items, a cart per supplier, as an order would be placed - which is what its
+    ``cartId`` is for. On the daemon for the reason 'supply_find' is. Takes
+    what ``_supply_cart_async`` takes, ``provider`` as ``--provider`` and
+    ``cheapest`` as ``--cheapest``.
+
+    Returns ``{"quotes": {supplier: quote}, "leftOut": [{"name", "count"}]}``,
+    the quotes as ``pc supply quote --json`` prints them, and what nobody
+    supplies that the cart may go without. The readable listing is logged
+    unless ``json`` is set. None when the provider named is not found.
+    """
+    from partcad.render_overlay import price_label
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+
+    with pc.logging.Process("SupplyQuote", "this"), _supply_window(pc, "asking the suppliers for quotes"):
+        cart = asyncio.run(_supply_cart_async(pc, ctx, params, cheapest=bool(params.get("cheapest"))))
+        pc.logging.debug("Cart: %s" % str(cart.parts))
+
+        provider_name = params.get("provider")
+        if provider_name:
+            provider = ctx.get_provider(provider_name)
+            if not provider:
+                pc.logging.error(f"Provider {provider_name} not found.")
+                return None
+            preferred_suppliers = asyncio.run(ctx.select_supplier(provider, cart))
+            pc.logging.debug("Selected suppliers: %s" % str(preferred_suppliers))
+        else:
+            suppliers = asyncio.run(ctx.find_suppliers(cart))
+            pc.logging.debug("Suppliers: %s" % str(suppliers))
+            preferred_suppliers = ctx.select_preferred_suppliers(suppliers)
+            pc.logging.debug("Preferred suppliers: %s" % str(preferred_suppliers))
+
+        # What a scene holds, and with 'ignore_missing' anything, is quoted
+        # without what nobody supplies: said here, and not a failure.
+        preferred_suppliers, left_out = ctx.drop_unsupplied_optional(cart, preferred_suppliers)
+        supplier_carts = asyncio.run(ctx.prepare_supplier_carts(preferred_suppliers, cart))
+        quotes = asyncio.run(ctx.supplier_carts_to_quotes(supplier_carts))
+        pc.logging.debug("Quotes: %s" % str(quotes))
+
+        if not params.get("json"):
+            pc.logging.info("The following quotes are received:")
+            for supplier in sorted(quotes.keys(), reverse=True):
+                quote = quotes[supplier]
+                if supplier:
+                    if not quote.result:
+                        pc.logging.info(f"\t\t{supplier}: No quote received")
+                        continue
+                    price = quote.result["price"]
+                    cart_id = quote.result["cartId"]
+                    # In the currency it is in, which PartCAD has made sure
+                    # every quote says (see 'plugin_provider.with_currency').
+                    currency = quote.result.get("currency")
+                    pc.logging.info(f"\t\t{supplier}: {cart_id}: {price_label(price, currency)}")
+                else:
+                    pc.logging.info("No provider found:")
+
+                for part in quote.cart.parts.values():
+                    # Which SKU, where it is not the part's own: an alias's,
+                    # the pack or the store the supplier sells it as.
+                    via = getattr(part, "via", None)
+                    sold_as = f" (as {via}: {part.vendor} {part.sku})" if via else ""
+                    pc.logging.info(f"\t\t\t{part.name}#{part.count}{sold_as}")
+            if left_out:
+                pc.logging.info("Left out, as nobody supplies them:")
+                for name in left_out:
+                    pc.logging.info(f"\t\t\t{name}#{cart.parts[name].count}")
+
+    return {
+        "quotes": _scrubbed_quote(quotes),
+        "leftOut": [{"name": name, "count": cart.parts[name].count} for name in left_out],
+    }
 
 
 # What can be bought, and so priced: see 'supply_prices'.

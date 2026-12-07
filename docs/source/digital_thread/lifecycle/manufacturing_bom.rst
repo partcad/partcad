@@ -9,11 +9,23 @@ every line item, counted. It is :doc:`/config_bom` as a tab, and the same answer
 ``pc bom`` prints.
 
 What it is *not* is a list of parts. A part that is made is its **stock** --
-you buy the sheet, not the panel cut out of it -- and a sub-assembly that
-declares a ``vendor:`` and an ``sku:`` is one item ordered whole, with nothing
-inside it looked at. What is built and what is bought comes from
-:doc:`Build vs Buy </digital_thread/lifecycle/manufacturing_bvb>`; where
-nothing was chosen, a line that can be either is bought.
+you buy the sheet, not the panel cut out of it -- and a sub-assembly that is
+bought is one item ordered whole, with nothing inside it looked at.
+
+What is built and what is bought is what you chose in
+:doc:`Build vs Buy </digital_thread/lifecycle/manufacturing_bvb>`, and the tab
+and ``pc bom`` both read those choices from this machine:
+
+- a part you **build** is listed as the stock it is made from (or as nothing,
+  when it is printed from nothing it names), even when it could be bought;
+- a sub-assembly you **build** is listed as what it is made of, by these same
+  rules, even when it declares a ``vendor:`` and an ``sku:``;
+- a line you **buy** is listed as itself, by its vendor and SKU;
+- a line nobody chose for is **bought** when it can be, and built when it can
+  only be built.
+
+Move a switch on Build vs Buy and this tab is worked out again the next time it
+is shown.
 
 In the UI
 =========
@@ -31,7 +43,7 @@ On the command line
 .. code-block:: shell
 
   pc ide view --manufacturing-bom :robot    # the tab itself
-  pc bom robot                              # the same list
+  pc bom robot                              # the same list, with this machine's choices
   pc bom -p size=M4 robot                   # of a parametrized variant
 
 :doc:`/config_bom` explains how interfaces, ``alias`` and ``enrich`` make a line

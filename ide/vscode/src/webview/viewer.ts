@@ -3163,9 +3163,20 @@ function onChoicesChanged(choices: Choices): void {
     const result = bvbView.current;
     manufacturing = { data: { ...manufacturing.data, choices }, result: result ?? manufacturing.result };
     saveChoices({ type: 'saveChoices', object: manufacturing.data.object, choices });
-    for (const tab of ['build', 'assembly'] as TabId[]) {
+    // The bill of materials and the quote follow the choices too: what is built
+    // is listed and quoted as what it is made of. The host reads them from the
+    // garage, which the save above has written by the time either is asked.
+    // One still being answered is for the old choices, and is stopped rather
+    // than left to keep the daemon from the next request.
+    for (const tab of ['build', 'assembly', ...DATA_TABS] as TabId[]) {
+        if (awaiting.has(tab)) {
+            cancelTab({ type: 'cancelTab', tab });
+        }
         requested.delete(tab);
         awaiting.delete(tab);
+    }
+    for (const tab of DATA_TABS) {
+        reset(tab);
     }
     buildView.setBusy('Select this tab to see how this is built.');
     assemblyView.setBusy('Select this tab to write the assembly instructions.');

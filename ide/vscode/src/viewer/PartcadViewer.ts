@@ -10,7 +10,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { InFlight, isCancellation } from '../common/cancellation';
 import { bytesOf } from '../common/framing';
-import { readChoices, writeChoices } from '../common/garage';
+import { readAllChoices, readChoices, writeChoices } from '../common/garage';
 import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
 import { getViewerPerformanceDebugFromSetting } from '../common/settings';
 import * as utils from '../utils';
@@ -704,6 +704,13 @@ export class PartcadViewer implements vscode.Disposable {
                         : data,
                 });
                 return;
+            }
+            if (tab === 'bom' || tab === 'supply') {
+                // What the user builds is listed and quoted as what it is made
+                // of: the choices are sent, as 'pc bom' and 'pc supply quote'
+                // send them, every object's, for the daemon to pick the ones of
+                // the name it resolves this one to (see 'common/garage.ts').
+                args.bvb = readAllChoices();
             }
             if (analysis) {
                 args.analysis = tab;

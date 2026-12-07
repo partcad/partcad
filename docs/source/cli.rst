@@ -898,6 +898,12 @@ Object commands
     contents are left out. Any other sub-assembly is expanded into its own bill of materials, by these same
     rules.
 
+  What is built and what is bought is also what was chosen in the IDE's **Build vs Buy** tab for this object,
+  kept on this machine under ``~/.partcad/garage/default/bvb/`` and sent with the request, as ``pc
+  instructions`` sends it: a part chosen to be built is listed as its stock although it declares an ``sku``,
+  and a sub-assembly chosen to be built as what it is made of although it is sold assembled. Where nothing was
+  chosen, the rules above apply, which is what buying everything that can be bought means.
+
   This is the rule ``pc supply`` fills its cart by, so the two agree on every count. Whether a supplier has
   something today is the supply quote's question; the bill of materials goes by what the model declares, and
   answers offline. Use ``-P`` to name the package the object comes from, ``-p <name>=<value>`` to set
@@ -1786,7 +1792,9 @@ Object commands
   What is built and what is bought is what was chosen in the IDE's **Build vs Buy** tab for this assembly,
   which keeps the choices on the machine they were made on, in
   ``~/.partcad/garage/default/bvb/<assembly, escaped>.json``. Where nothing was chosen, a line item that can be
-  either is bought, as the bill of materials assumes. The steps and pages come in the very order the IDE's
+  either is bought, as ``pc bom`` assumes too. The book's own bill of materials follows the same choices: its
+  stock is what the parts it says how to make are made from, and nothing inside a sub-assembly that is bought
+  whole is made. The steps and pages come in the very order the IDE's
   **Build** tab lists them in, so a step selected there and a page of the file are the same step.
 
   The file is written by ``pc`` itself, on the machine it runs on, whichever machine the daemon is on.
@@ -2057,6 +2065,12 @@ Workflow commands
   the objects it is made of, and the walk stops at every sub-assembly that is sold assembled: such a
   sub-assembly is ordered as one item instead of being taken apart. Pass ``--recursive`` (``-r``) to walk all
   the way down to the parts regardless, and order those.
+
+  Neither looks for or quotes what the user chose to build, in the IDE's **Build vs Buy** tab for the object asked
+  about (kept on this machine and sent with the request, as ``pc bom`` and ``pc instructions`` send it): a part
+  chosen to be built is procured as the stock it is made from, and an assembly chosen to be built as what it is
+  made of, even when it is sold assembled. Both run on the daemon, like ``pc bom``: a provider is a plugin, and
+  asking one runs its code in a sandbox or a container the daemon owns.
 
   A scene is never ordered as one item -- nobody sells an arrangement -- and what nobody supplies in it, its
   walls and its floor among them, is left out of the quote and listed under "Left out, as nobody supplies them"

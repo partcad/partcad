@@ -7,7 +7,11 @@ Buy
 **Buy** is what is bought: where each line can be obtained, and a quote per
 supplier. It is the other half of
 :doc:`Build vs Buy </digital_thread/lifecycle/manufacturing_bvb>` -- every line
-whose switch says *buy* is asked about here.
+whose switch says *buy* is asked about here, and no line whose switch says
+*build*: a part you make is asked about as the stock it is made from, and a
+sub-assembly you put together as what it is made of. The tab and
+``pc supply find`` / ``pc supply quote`` read the choices from this machine, so
+they agree with the bill of materials on every line.
 
 In the UI
 =========
@@ -33,8 +37,12 @@ On the command line
   pc supply caps //vendor/store:myGarage    # what a provider can do
 
 ``find`` and ``quote`` take parts and assemblies alike. An assembly that is
-sold assembled is ordered as one item, and the walk down stops at every
-sub-assembly that is; ``-r`` walks all the way to the parts regardless.
+sold assembled is ordered as one item, unless you chose to build it, and the
+walk down stops at every sub-assembly that is bought; ``-r`` walks all the way
+to the parts regardless. A part you chose to build is quoted as its stock
+either way, including when it is the object asked about: ``pc supply quote
+:bracket`` prices the sheet it is cut from once ``bracket``'s Build vs Buy
+table says it is built.
 
 .. _supply-chain:
 
