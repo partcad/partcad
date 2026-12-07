@@ -347,10 +347,13 @@ arrived at is not a subtractive part -- what makes it one is that it is what is
 left of a piece that existed first -- so a declaration naming no stock has not
 said what the method means.
 
-A part genuinely made from no stock is a part made some other way: bought
-(``vendor``/``sku``), ``additive``, or ``forming`` -- or bought made to order
-from a manufacturer that cuts it from its own stock, which is the one part that
-may leave ``source`` out (see :ref:`made-to-order`).
+A part genuinely made from no stock is a part made some other way:
+``additive``, or ``forming``. And a stock is used only to *build*: a part that
+is bought may leave ``source`` out, whether by its ``vendor``/``sku`` from a
+supplier that carries it, or made to order from a manufacturer that cuts it
+from its own stock (see :ref:`made-to-order`). The check fails a part naming
+none only when it is built here -- marked "build" in Build vs Buy, an SKU no
+supplier carries, or nobody to buy it from at all -- and says which.
 
 .. _subtractive-machines:
 
@@ -633,16 +636,19 @@ flat piece was put through a brake, so it names two things instead:
         instructions: bends;include=BEND_UP,BEND_DOWN   # the sketch that says how
       tolerance: 0.1
 
-- ``source`` -- **required** of a part made here (one bought made to order may
-  leave it and ``instructions`` to the manufacturer, see :ref:`made-to-order`).
+- ``source`` -- **required** of a part built here. A part that is bought may
+  leave it and ``instructions`` out: by its ``vendor``/``sku`` nothing of it is
+  bent here, and made to order the manufacturer cuts and bends it from its own
+  sheet (see :ref:`made-to-order`).
   The part that goes into the brake: the flat blank.
   It is a reference, resolved against this package like every other reference a
   part makes, and it points at a **part** rather than at a drawing because it is
   one. It has a thickness, a material, a tolerance, and a manufacturing method of
   its own.
 
-- ``instructions`` -- **required.** The sketch that says where the bends are and
-  what each of them is. It is a reference to a :ref:`sketch <sketches>`, so it
+- ``instructions`` -- **required** of a part built here, as ``source`` is. The
+  sketch that says where the bends are and what each of them is. It is a
+  reference to a :ref:`sketch <sketches>`, so it
   may carry parameters: a drawing that holds the outline *and* the bend lines is
   read as bends alone with ``;include=BEND_UP,BEND_DOWN``, which is what the
   DXF layer parameters are for.
@@ -851,7 +857,9 @@ stock (see :ref:`additive`).
 A part that has manufacturing instructions **and** a ``vendor`` and an ``sku``
 can be had either way. It is tried as bought first: ``pc qual test`` asks for a
 supplier, and only if no supplier confirms it does it check that the part can be
-made instead. The bills of materials and the cart list it as bought.
+made instead -- unless it is marked "build" in Build vs Buy (see
+:ref:`dt-manufacturing-bvb`), and then it is tested as made. The bills of
+materials and the cart list it as bought.
 
 .. _made-to-order:
 
@@ -897,7 +905,8 @@ Such a part can be built or bought, and is **bought** until somebody marks it
   found in its own name. What such a part does name is checked as before, and a
   subtractive part is still held to being a solid. A part made here -- marked
   "build", or with no manufacturer routed to it -- still fails for naming none:
-  there is nothing to make it from.
+  there is nothing to make it from. (A part bought by its ``vendor``/``sku`` may
+  name none either: a stock is used only to build.)
 - A part that says ``private: true`` (see :ref:`private-objects`) **fails** when
   it is routed to any manufacturer that does not say ``private: true`` too,
   before any of them is sent its CAD model. Mark the provider ``private: true``

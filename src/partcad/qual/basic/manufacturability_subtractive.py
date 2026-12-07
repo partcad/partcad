@@ -30,11 +30,12 @@ is that it is what is left of a piece that existed first -- so a declaration
 naming no stock has not said what the method means. A part genuinely made from
 no stock is a part made some other way: bought, `additive`, or `forming`.
 
-The one part that may leave it out is one bought made to order, from a
-manufacturer that would make it: the manufacturer cuts it from its own stock.
-That it would is the `manufacturability` check's verdict, which this one asks
-for then (see `manufacturability_made_to_order`); the part is still held to
-being a solid, and there is no stock to fit it in.
+A stock is used only to build, so a part that is bought may leave it out (see
+`manufacturability_bought`). One bought by its SKU passes: nothing of it is cut
+here. One bought made to order is cut by the manufacturer from its own stock,
+and may when the manufacturer would make it - the `manufacturability` check's
+verdict, which this one asks for then; the part is still held to being a solid,
+and there is no stock to fit it in.
 """
 
 import hashlib
@@ -43,7 +44,7 @@ from ...part import Part
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import METHOD_SUBTRACTIVE
 from ..qualification import BasicQualification, Qualification
-from .manufacturability_made_to_order import left_to_the_manufacturer
+from .manufacturability_bought import stock_left_out
 from .manufacturability_reference import reference_key, resolve_reference
 
 # How much of the part may lie outside its stock and still count as inside it,
@@ -56,6 +57,12 @@ from .manufacturability_reference import reference_key, resolve_reference
 # fit misses by a feature -- a boss, a flange, a hole in the wrong place -- and
 # that is many orders of magnitude larger than this.
 OUTSIDE_FRACTION = 1e-6
+
+# What a part that is built here and names no stock is told to do.
+SUBTRACTIVE_ADVICE = (
+    "Name what it is cut from, or have it bought: by its SKU, or made to order from a manufacturer that cuts it "
+    "from its own"
+)
 
 
 class ManufacturabilitySubtractiveTest(BasicQualification):
@@ -84,10 +91,10 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
             return ""
 
         declared = [
-            # The rule for a part that names no stock: it may be bought made to
-            # order from a manufacturer that would make it. A verdict reached
-            # under the rule before, that it may not, is not read back.
-            "stock-rule:2",
+            # The rule for a part that names no stock: it may when it is bought,
+            # by its SKU or made to order from a manufacturer that would make
+            # it. A verdict reached under a rule before is not read back.
+            "stock-rule:3",
             await reference_key(ctx, shape, manufacturing_data.source, "part"),
             # Every alternative, because every one of them is a claim this check
             # and its siblings answer for: deleting one of two machines has to
@@ -125,15 +132,10 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
         missing = manufacturing_data.missing_fields()
         bought = False
         if missing:
-            verdict = await left_to_the_manufacturer(self, tests_to_run, ctx, shape, test_ctx, "subtractive", missing)
-            if verdict is None:
-                return self.failed(
-                    shape,
-                    "The subtractive declaration states no %s: name what it is cut from, or have it bought made to "
-                    "order from a manufacturer that cuts it from its own"
-                    % " and no ".join("'%s'" % f for f in missing),
-                )
-            if verdict == self.TEST_FAILED:
+            verdict = await stock_left_out(
+                self, tests_to_run, ctx, shape, test_ctx, "subtractive", missing, SUBTRACTIVE_ADVICE
+            )
+            if verdict is not None:
                 return verdict
             bought = True
 
@@ -153,7 +155,8 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
         if await free_bounds_count(ctx, envelope) != 0:
             return self.failed(shape, "The shape is not solid")
         if bought:
-            # Cut from the manufacturer's own stock, which nothing here names.
+            # Made to order: cut from the manufacturer's own stock, which
+            # nothing here names.
             return self.TEST_PASSED
 
         return await self.fits_the_stock(ctx, shape, envelope, manufacturing_data.source)

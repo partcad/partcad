@@ -1,9 +1,16 @@
 desc: >
-  Parts cut and bent to order that name nothing to cut or bend them from: the
-  manufacturer makes them from its own sheet, so they may leave their 'source'
-  and their 'instructions' out - when it would make them.
+  Parts bought that name nothing to cut or bend them from. A stock is used only
+  to build: one bought by its SKU is not built here, and one cut and bent to
+  order is made by the manufacturer from its own sheet - when it would make it.
+  So they may leave their 'source' and their 'instructions' out.
+
+suppliers:
+  shelf:
 
 providers:
+  # Carries acme's DISC-3, and nothing else (see 'shelf.py').
+  shelf:
+    type: store
   # The script of 'made_to_order', told by its parameters what it makes and how
   # it answers (see '../made_to_order/shop.py'): it turns down a part named
   # 'rejected', and makes anything else.
@@ -69,11 +76,33 @@ parts:
     manufacturing:
       method: sheet_metal
   sold:
-    desc: Sold by an SKU, so bought by it and not made to order
+    desc: Sold by an SKU, so bought by it and not made to order - and the shelf carries it
     type: extrude
     sketch: circle
     depth: 3
     vendor: acme
     sku: DISC-3
+    manufacturing:
+      method: subtractive
+  sold_bent:
+    desc: Sold by an SKU, and bent by whoever sells it
+    type: extrude
+    sketch: circle
+    depth: 3
+    vendor: acme
+    sku: DISC-3
+    manufacturing:
+      method: sheet_metal
+  unsold:
+    desc: Sold by an SKU nobody carries, so it would be built here - from nothing it names
+    type: extrude
+    sketch: circle
+    depth: 3
+    vendor: acme
+    sku: GONE-1
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
     manufacturing:
       method: subtractive

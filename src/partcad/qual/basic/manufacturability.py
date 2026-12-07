@@ -40,6 +40,7 @@ import copy
 import hashlib
 import json
 import math
+import typing
 
 from ... import procurement as pc_procurement
 from ... import software as pc_software
@@ -342,12 +343,12 @@ class ManufacturabilityTest(BasicQualification):
         from - "buy" is what an unmarked line is. The one rule for it: this
         test's part path asks it, and so do the checks of a manufacturing method
         that let such a part leave its stock to the manufacturer (see
-        'manufacturability_made_to_order').
+        'manufacturability_bought').
 
         Which manufacturers are loaded and what the user chose are neither of
         them in a cache key, so a verdict that asked is not kept.
         """
-        from ... import build_plan, procurement
+        from ... import procurement
 
         if not procurement.can_be_made_to_order(part, ctx):
             return []
@@ -356,12 +357,60 @@ class ManufacturabilityTest(BasicQualification):
         manufacturers = await procurement.manufacturers_async(ctx, part, suppliers)
         if not manufacturers:
             return []
+        if self.marked_build(part, test_ctx):
+            self.debug(part, "Marked to be built in Build vs Buy, not bought made to order")
+            return []
+        return manufacturers
+
+    def marked_build(self, part: Part, test_ctx: dict) -> typing.Optional[str]:
+        """The object 'part' is marked "build" for in Build vs Buy, or None where it is not.
+
+        For the object the run started from: the one whose tree the user chose
+        in (see 'build_plan.choice_for'). What the user chose is not in a cache
+        key, so a verdict that asked is not kept.
+        """
+        from ... import build_plan
+
         test_ctx[self.NOT_CACHEABLE] = True
         root = test_ctx.get(self.BVB_ROOT) or f"{part.project_name}:{part.name}"
         if build_plan.choice_for(root, f"{part.project_name}:{part.name}") == build_plan.BUILD:
-            self.debug(part, "Marked to be built in Build vs Buy for %s, not bought made to order" % root)
-            return []
-        return manufacturers
+            return root
+        return None
+
+    # How a part is had, as 'procured_as' says it.
+    BOUGHT = "bought"
+    MADE_TO_ORDER = "made to order"
+    BUILT = "built"
+
+    async def procured_as(self, ctx, part: Part, test_ctx: dict) -> tuple:
+        """How 'part' is had, as this test's part path has it: '(how, detail)'.
+
+        * '(BOUGHT, None)' - by its SKU, from a supplier that carries it;
+        * '(MADE_TO_ORDER, manufacturers)' - by its CAD model, from the
+          manufacturers routed to it (see 'made_to_order_from');
+        * '(BUILT, why)' - made here: marked "build" in Build vs Buy, or there
+          is nobody to buy it from.
+
+        Bought unless the user marked it "build", as an unmarked line in Build
+        vs Buy is. The one rule for it: the checks of a manufacturing method ask
+        it of a part that names no stock, which only something made here needs
+        (see 'manufacturability_bought').
+        """
+        from ... import procurement
+
+        suppliers = await self.load_suppliers(ctx, part, test_ctx)
+        root = self.marked_build(part, test_ctx) if procurement.is_made(part) else None
+        if root is not None:
+            return self.BUILT, 'it is marked "build" in Build vs Buy for %s' % root
+        if procurement.is_bought(part, ctx):
+            failure = await self.supply_failure(ctx, part, suppliers)
+            if failure is None:
+                return self.BOUGHT, None
+            return self.BUILT, "it cannot be bought by its SKU (%s)" % failure
+        manufacturers = await self.made_to_order_from(ctx, part, test_ctx, suppliers)
+        if manufacturers:
+            return self.MADE_TO_ORDER, manufacturers
+        return self.BUILT, "it has no SKU to buy it by, and no manufacturer is routed to it to make it to order"
 
     async def test_made_to_order(self, ctx, part: Part, manufacturers: list) -> bool:
         """The verdict on a part bought made to order from 'manufacturers', in the order a cart asks them.
@@ -548,7 +597,8 @@ class ManufacturabilityTest(BasicQualification):
         A part that says both is tried as bought first, and only if no
         supplier confirms it is it asked whether it can be made instead. The
         order is the one a person would take: buying the thing is cheaper than
-        making it, so making it is the fallback and not the default.
+        making it, so making it is the fallback and not the default - unless the
+        user marked it "build" in Build vs Buy, and then it is tested as made.
 
         A part that is made and has nothing to order it by may still be bought,
         made to order by a manufacturer that takes its CAD model. Where one is
@@ -583,7 +633,12 @@ class ManufacturabilityTest(BasicQualification):
         if failure:
             return self.failed(part, failure)
 
-        if can_be_purchased:
+        # A part that can be bought and made is bought unless the user marked
+        # it "build" in Build vs Buy (see 'marked_build'), and is then tested as
+        # what it is: made here.
+        if can_be_purchased and can_be_manufactured and self.marked_build(part, test_ctx):
+            self.debug(part, "Marked to be built in Build vs Buy, not bought by its SKU")
+        elif can_be_purchased:
             self.debug(part, "Can be purchased")
             failure = await self.supply_failure(ctx, part, suppliers)
             if failure is None:

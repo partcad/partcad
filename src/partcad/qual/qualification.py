@@ -366,7 +366,7 @@ class Qualification(ABC):
         A check depends on another when its verdict on an object turns on the
         other's verdict on the same object - a part that names no stock is cut
         from the manufacturer's own, and whether it is cut at all is what the
-        'manufacturability' check finds (see 'manufacturability_made_to_order').
+        'manufacturability' check finds (see 'manufacturability_bought').
         Asked whether or not the run asked for it: '-f' says which verdicts to
         report, not which questions it takes to reach them.
         """

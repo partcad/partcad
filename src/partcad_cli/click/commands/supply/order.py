@@ -135,8 +135,7 @@ def cli(cli_ctx: CliContext, provider: str, agreed: bool, dry_run: bool, api: bo
             paid = ordered.get("total")
             paid_label = price_label(paid, ordered.get("currency") or currency) if paid is not None else label
             pc.logging.info(
-                "%s: ordered%s, for %s"
-                % (provider_obj.name, " as %s" % order_id if order_id else "", paid_label)
+                "%s: ordered%s, for %s" % (provider_obj.name, " as %s" % order_id if order_id else "", paid_label)
             )
             if ordered.get("message"):
                 pc.logging.info("\t%s" % ordered["message"])

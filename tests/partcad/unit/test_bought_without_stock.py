@@ -3,17 +3,19 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""A part bought made to order may leave its stock to the manufacturer, when the manufacturer would make it.
+"""A part that is bought may name no stock: a stock is used only to build.
 
 A subtractive part names what it is cut from and a sheet metal part its blank
-and its bends, because that is what the method means for a part made here. One
-bought made to order is cut and bent by the manufacturer, from its own sheet:
-it may name neither. Whether it may is whether the manufacturer would make it,
-which is the 'manufacturability' check's verdict - so the method's check depends
-on that one, and runs it for the part whether or not the run asked for it.
+and its bends, because that is what the method means for a part built here. One
+bought by its SKU is not built here at all, and one bought made to order is cut
+and bent by the manufacturer, from its own sheet: either may name neither. Made
+to order, whether it may is whether the manufacturer would make it, which is the
+'manufacturability' check's verdict - so the method's check depends on that one,
+and runs it for the part whether or not the run asked for it.
 
 The manufacturer here is 'cutter' (see 'data/bought_without_stock'), which cuts
-and bends anything but a part named 'rejected'.
+and bends anything but a part named 'rejected'; the store is 'shelf', which
+carries acme's DISC-3 and nothing else.
 """
 
 import asyncio
@@ -104,14 +106,67 @@ def test_a_part_marked_build_is_made_here_and_has_to_name_its_stock(ctx, asked, 
     check = ManufacturabilitySubtractiveTest()
     with caplog.at_level(logging.ERROR):
         assert _verdict(ctx, check, "plate", {"//:plate": {"//:plate": "build"}}) is check.TEST_FAILED
-    assert any("states no 'source': name what it is cut from" in message for message in _said(caplog, logging.ERROR))
+    errors = _said(caplog, logging.ERROR)
+    assert any(
+        "states no 'source', and it is built here: it is marked \"build\" in Build vs Buy for //:plate. "
+        "Name what it is cut from" in message
+        for message in errors
+    ), errors
     assert asked == []
 
 
-def test_a_part_bought_by_its_sku_is_not_made_to_order_and_has_to_name_its_stock(ctx, asked):
+def test_a_part_bought_by_its_sku_may_name_no_stock(ctx, asked, caplog):
     check = ManufacturabilitySubtractiveTest()
-    assert _verdict(ctx, check, "sold") is check.TEST_FAILED
+    test_ctx = {}
+    with caplog.at_level(logging.INFO):
+        assert _verdict(ctx, check, "sold", test_ctx=test_ctx) is check.TEST_PASSED
+    # Nobody is asked to make what is bought off a shelf.
     assert asked == []
+    assert any(
+        "The subtractive declaration states no 'source': it is bought by its SKU, and a stock is used only to build"
+        in message
+        for message in _said(caplog, logging.INFO)
+    )
+    # Whether a supplier carries it is not in a cache key.
+    assert test_ctx.get(check.NOT_CACHEABLE) is True
+
+
+def test_a_part_bought_by_its_sku_may_name_no_blank_and_no_bends(ctx, asked):
+    check = ManufacturabilitySheetMetalTest()
+    assert _verdict(ctx, check, "sold_bent") is check.TEST_PASSED
+    assert asked == []
+
+
+def test_a_part_whose_sku_nobody_carries_is_built_here_and_has_to_name_its_stock(ctx, asked, caplog):
+    check = ManufacturabilitySubtractiveTest()
+    with caplog.at_level(logging.ERROR):
+        assert _verdict(ctx, check, "unsold") is check.TEST_FAILED
+    errors = _said(caplog, logging.ERROR)
+    assert any(
+        "states no 'source', and it is built here: it cannot be bought by its SKU" in message for message in errors
+    ), errors
+    # Bought by its SKU or built: a part with one is never sent to a manufacturer.
+    assert asked == []
+
+
+def test_a_part_sold_by_its_sku_but_marked_build_has_to_name_its_stock(ctx, asked, caplog):
+    check = ManufacturabilitySubtractiveTest()
+    with caplog.at_level(logging.ERROR):
+        assert _verdict(ctx, check, "sold", {"//:sold": {"//:sold": "build"}}) is check.TEST_FAILED
+    assert any(
+        'it is built here: it is marked "build" in Build vs Buy for //:sold' in message
+        for message in _said(caplog, logging.ERROR)
+    )
+
+
+def test_a_part_sold_by_its_sku_but_marked_build_is_tested_as_made(ctx, caplog):
+    check = ManufacturabilityTest()
+    # Bought, it comes as it comes.
+    assert _verdict(ctx, check, "sold") is check.TEST_PASSED
+    # Built, it has to say how precisely - and it does not.
+    with caplog.at_level(logging.ERROR):
+        assert _verdict(ctx, check, "sold", {"//:sold": {"//:sold": "build"}}) is check.TEST_FAILED
+    assert any("tolerance" in message for message in _said(caplog, logging.ERROR))
 
 
 def test_a_verdict_that_asked_a_manufacturer_is_not_kept(ctx, asked):
