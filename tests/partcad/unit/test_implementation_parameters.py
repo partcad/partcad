@@ -441,3 +441,9 @@ def test_an_inferred_integer_is_read_exactly_alone_and_in_an_array():
         "seeds": [9007199254740993, 2.5],
         "density": 9007199254740993,
     }
+
+
+def test_an_inferred_integer_with_an_extreme_exponent_is_read_as_the_float_it_is():
+    """'Decimal' cannot hold the exponent; the value is the fraction 'float()' read, not a raw decimal error."""
+    declared = {"density": {"type": "int", "default": 7850, implementation_parameters.INFERRED: True}}
+    assert implementation_parameters.check(declared, {"density": "1e-9999999999999999999"}, "x") == {"density": 0.0}

@@ -179,8 +179,14 @@ def _coerce(declaration: dict, value, name: str, implementation: str):
             # 'density: 7850' does not say a density is a whole number. A whole
             # value is still read exactly, through 'Decimal' rather than the
             # float, which rounds a large one.
-            exact = decimal.Decimal(str(value))
-            return int(exact) if exact == exact.to_integral_value() else number
+            try:
+                exact = decimal.Decimal(str(value).strip())
+                whole = exact == exact.to_integral_value()
+            except ArithmeticError:
+                # An exponent past what 'Decimal' holds ('1e-9999999999999999999'):
+                # the float has already read it, as the fraction it is.
+                return number
+            return int(exact) if whole else number
         # A declared 'int' exactly, through 'Decimal': no float rounds a large
         # one, or a fraction small enough, into a whole number.
         return pc_parameters.coerce_parameter_value(kind, value, name, implementation)
