@@ -134,6 +134,12 @@ Where the tab draws a comparison side by side, ``pc ops rev diff`` prints it as 
 comparison of the same two texts, written by the daemon (see ``pc ops`` in :doc:`/cli`). ``pc add dep`` and
 ``pc update`` are the old names of ``pc ops deps add`` and ``pc ops deps update --all``.
 
+``pc ops deps add NAME LOCATION`` reads ``LOCATION`` as a path to a package that exists (relative to the package's
+directory; a Windows drive path is a path too), a git URL (``https://``, ``ssh://``, ``file://`` or
+``git@host:org/repo.git``), or the URL of a ``.tar.gz`` or ``.tgz`` tarball; ``--rel-path`` names the directory
+within a repository or tarball that holds the package. A path that is not a package, and an archive PartCAD
+cannot unpack, are refused rather than declared. ``pc ops deps add`` in :doc:`/cli` has the details.
+
 Agent skills
 ============
 

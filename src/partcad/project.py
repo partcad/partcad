@@ -42,6 +42,9 @@ from . import (
     cmf,
 )
 from . import config as pc_config
+from . import (
+    dependency_location,
+)
 from . import document as pc_document
 from . import (
     edit_lock,
@@ -3437,8 +3440,15 @@ class Project(project_config.Configuration):
 
         self.suppliers = cfg
 
-    def add_import(self, alias, location, track=None) -> bool:
+    def add_import(self, alias, location, track=None, rel_path=None) -> bool:
         """Declare a dependency in this package's 'partcad.yaml'.
+
+        What 'location' is -- a path, a git URL, a tarball URL -- is
+        'dependency_location.classify's to say. A path has to be a package
+        already, relative to this package's directory: declaring one that is
+        not would leave every later command in the package failing on it.
+        'rel_path' is the 'relPath:' of a git or tarball dependency, the
+        directory within the repository or archive the package is in.
 
         A git dependency is added pinned: it tracks a branch ('track', or the
         one the remote calls its default) and its 'revision' is the commit that
@@ -3453,20 +3463,41 @@ class Project(project_config.Configuration):
         if why is not None:
             pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, why))
             return False
-        if ":" in location:
-            location_param = "url"
-            if location.endswith(".tar.gz"):
-                location_type = "tar"
-            else:
-                location_type = "git"
-        else:
-            location_param = "path"
-            location_type = "local"
+        try:
+            location_type, location_param = dependency_location.classify(location)
+        except dependency_location.UnsupportedLocation as e:
+            pc_logging.error("Not adding %s: %s" % (alias, e))
+            return False
+        if location_type == dependency_location.LOCAL:
+            problem = dependency_location.local_package_problem(self.config_dir, location)
+            if problem is not None:
+                pc_logging.error("Not adding %s: %s" % (alias, problem))
+                return False
+            if rel_path:
+                pc_logging.error(
+                    "Not adding %s: a relPath is a directory within a git repository or a tarball; for a local "
+                    "dependency, name that directory in its path" % alias
+                )
+                return False
+            # The local import reads '/' on every OS ('ProjectFactoryLocal'),
+            # and a '\\' written on Windows is a path nobody else can read.
+            if os.path.sep != "/" and not os.path.isabs(location):
+                location = location.replace(os.path.sep, "/")
+        elif rel_path:
+            problem = dependency_location.rel_path_problem(rel_path)
+            if problem is not None:
+                pc_logging.error("Not adding %s: %s" % (alias, problem))
+                return False
 
         entry = {
             location_param: location,
             "type": location_type,
         }
+        if rel_path:
+            # Quoted where a plain value would not read back as itself, as
+            # 'track' and 'revision' are below: a directory named 'on', say.
+            rel_path = dependency_location.normal_rel_path(rel_path)
+            entry["relPath"] = rel_path if plain_reads_back(rel_path) else SingleQuotedScalarString(rel_path)
         if location_type == "git":
             # Not at the top: 'project_factory_git' imports this module.
             from . import project_factory_git as rfg

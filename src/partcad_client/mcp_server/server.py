@@ -1159,10 +1159,23 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     async def ops_deps_add(
         ctx: Context,
         name: Annotated[str, Field(description="The name the package will know the dependency by.")],
-        location: Annotated[str, Field(description="Where it is: a path, a git URL or a tarball URL.")],
+        location: Annotated[
+            str,
+            Field(
+                description=(
+                    "Where it is: a path to a package that exists, relative to the package's directory (a Windows "
+                    "drive path is a path too); a git URL (https://, ssh://, file://, or git@host:org/repo.git); or "
+                    "the URL of a .tar.gz or .tgz tarball."
+                )
+            ),
+        ],
         package: PackageName = None,
         track: Annotated[
             Optional[str], Field(description="The branch of a git dependency to track: its default one when left out.")
+        ] = None,
+        rel_path: Annotated[
+            Optional[str],
+            Field(description="The directory within the git repository or tarball that holds the package."),
         ] = None,
     ) -> CallToolResult:
         """Declare a dependency of a package: `pc ops deps add`. Ask the user first.
@@ -1173,6 +1186,8 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         request = {"package": package or ".", "name": name, "location": location}
         if track:
             request["track"] = track
+        if rel_path:
+            request["relPath"] = rel_path
         return await run(ctx, "ops.deps.add", request)
 
     @server.tool(title="Remove a dependency", annotations=_WRITES)
