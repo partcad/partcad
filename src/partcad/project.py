@@ -282,14 +282,22 @@ def _written_key(written, section: str, name: str) -> bool:
     """Whether the document an edit reads has 'name' as a key of its own under 'section'.
 
     Not a key a template spells, which is a different key until it renders,
-    and not one a YAML merge ('<<: *base') provides: taking either out by
-    name would leave the declaration where it is written.
+    and not one a YAML merge ('<<: *base') provides -- alone, or beneath a key
+    of the mapping's own that overrides it: taking either out by name would
+    leave the merged declaration where it is written.
     """
     keys = written.get(section) if isinstance(written, dict) else None
     if not isinstance(keys, dict) or name not in keys:
         return False
     own = getattr(keys, "non_merged_items", None)
-    return own is None or any(key == name for key, _ in own())
+    if own is not None and not any(key == name for key, _ in own()):
+        return False
+    for merged in getattr(keys, "merge", None) or ():
+        # ruamel's merge is the merged mappings, or (position, mapping) pairs.
+        merged = merged[1] if isinstance(merged, tuple) else merged
+        if isinstance(merged, dict) and name in merged:
+            return False
+    return True
 
 
 def already_declared(conflicts, what: typing.Optional[str] = None) -> typing.Optional[AlreadyDeclared]:
@@ -1547,14 +1555,17 @@ class Project(project_config.Configuration):
             return {}
 
     def _declared_conflict(self, kind: str, name: str, config_obj) -> typing.Optional[str]:
-        # An alias first, of any kind and the same one included: what replacing
-        # takes out is declarations, and an 'aliases:' asking for the name would
-        # be left claiming it beside the new one, whatever else has it too.
-        for owner_kind, owner_section in object_names.SECTIONS.items():
+        # An alias first, the same kind's included: what replacing takes out is
+        # declarations, and an 'aliases:' asking for the name would be left
+        # claiming it beside the new one, whatever else has it too. Across the
+        # kinds that share one namespace only; a material, a provider and the
+        # like keep their own, where only their own kind's aliases count.
+        section = object_names.SECTIONS.get(kind) or OBJECT_KIND_SECTIONS.get(kind)
+        owners = object_names.SECTIONS.items() if kind in NAMED_OBJECT_KINDS else ([(kind, section)] if section else [])
+        for owner_kind, owner_section in owners:
             for claimed_name, alias_of in object_names.claimed_names(config_obj.get(owner_section)):
                 if claimed_name == name and alias_of is not None:
                     return object_names.message(object_names.Duplicate(kind, name, None, owner_kind, alias_of))
-        section = object_names.SECTIONS.get(kind) or OBJECT_KIND_SECTIONS.get(kind)
         declared = config_obj.get(section) if section else None
         if isinstance(declared, dict) and name in declared:
             return "'%s' already declares the %s '%s': %s" % (self.name, kind, name, REPLACE_HINT)

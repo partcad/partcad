@@ -755,3 +755,23 @@ def test_a_file_an_edit_cannot_read_is_refused_before_anything_is_copied(tmp_pat
 
     assert (package / "partcad.yaml").read_text() == before
     assert not (package / "robot.assy").exists()
+
+
+def test_a_key_that_overrides_a_yaml_merge_of_the_name_is_not_replaced(tmp_path, caplog):
+    """Taking the key out leaves the merge, which still declares the name, beside the replacement."""
+    package = _package(tmp_path, "parts:\n  <<: {bolt: {type: step}}\n  bolt: {type: stl}\n  nut: {type: stl}\n")
+    (package / "bolt.assy").write_text("links: []\n")
+    before = (package / "partcad.yaml").read_text()
+
+    assert _project(package).add_assembly("assy", str(package / "bolt.assy"), replace=True) is False
+
+    assert "YAML merge" in caplog.text
+    assert (package / "partcad.yaml").read_text() == before
+
+
+def test_an_alias_of_a_part_does_not_take_a_name_from_another_namespace(tmp_path):
+    """A material, a provider and the like keep their own names: a part's 'aliases:' is not in their way."""
+    project = _project(_package(tmp_path))
+    config = {"parts": {"bracket": {"type": "stl", "aliases": ["steel"]}}}
+
+    assert project.declared_conflict("material", "steel", config, config) is None
