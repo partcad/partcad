@@ -77,7 +77,7 @@ Two more files outside these directories tie it together:
   lists `pc` with `source: ./ai-agents/claude`.
 - `../.claude/skills/pc -> ../../ai-agents/claude` — makes Claude auto-discover
   the plugin as `pc@skills-dir` when this repo is opened as the workspace, so
-  `/pc:init` is available with no install step.
+  `/pc:sys-init` is available with no install step.
 
 ## Installed by `pc init`
 
@@ -93,16 +93,16 @@ get the same thing:
 - **Claude Code** gets the *plugin*: `.claude/skills/pc/`, a manifest plus every
   skill under it. A directory there holding a `.claude-plugin/plugin.json` is
   loaded as a plugin, which is what puts the skills in one namespace —
-  `/pc:init`, not `/init` — and it is the same `pc` a marketplace install
+  `/pc:sys-init`, not `/init` — and it is the same `pc` a marketplace install
   produces, so a project with both does not end up with two spellings of one
   skill. The `SKILL.md` files are copied byte for byte.
 - **Cursor** gets loose skills, because it has no plugin to namespace anything:
-  `.cursor/skills/pc-init/`, `pc-gen/`, `pc-render/` and so on. Shipped as they
+  `.cursor/skills/pc-sys-init/`, `pc-des-gen/`, `pc-des-render/` and so on. Shipped as they
   are, PartCAD would be claiming `init`, `gen`, `render`, `search` and `export`
   in a user's skills directory. So the prefix is applied to the directory *and*
   to the `name` in the front matter (which has to match it), and the
   `pc:<skill>` cross-references in the text are rewritten to match — a skill
-  that tells the agent to run `/pc:setup` where that resolves to nothing is
+  that tells the agent to run `/pc:sys-setup` where that resolves to nothing is
   worse than one that says nothing. Only names that are actually shipped are
   rewritten, so the `pc render` and `pc adhoc convert` command lines these files
   are full of are left alone.
@@ -218,11 +218,11 @@ The plugin folder is named `claude`, but the command namespace comes from
 
 ## Skills
 
-- **`/pc:init`** — initializes a PartCAD package by delegating to the installed
+- **`/pc:sys-init`** — initializes a PartCAD package by delegating to the installed
   CLI (`pc init` / `partcad init`). It resolves the command from `PATH` or the
   active Python environment (`python -m partcad_cli.click.command`); if PartCAD
-  is missing it points the user at `/pc:setup` instead of hand-writing files.
-- **`/pc:setup <mode>`** — makes `pc`/`partcad` available. `executable`
+  is missing it points the user at `/pc:sys-setup` instead of hand-writing files.
+- **`/pc:sys-setup <mode>`** — makes `pc`/`partcad` available. `executable`
   installs the standalone PyInstaller build from the latest GitHub release via
   the official `install.sh`; `python-module` installs the `partcad` wheel
   into the active Python environment (run as `python -m partcad_cli.click.command`).
@@ -248,15 +248,26 @@ The plugin folder is named `claude`, but the command namespace comes from
   Not named `install`: `pc install` is PartCAD's `npm install`, which fetches a
   package's imports and needs PartCAD to already be here. This skill is what
   puts it here.
-- **`/pc:gen <description>`** — decides whether the request is a part, an
+- **`/pc:sys-healthcheck`** — when PartCAD is slow, stuck or failing on this
+  machine rather than in the package: runs `pc healthcheck`, reads what failed,
+  repairs what `--fix` can, checks that the daemon serving the workspace runs the
+  PartCAD installed (`pc version`, `pc daemon status`) and restarts it when it
+  does not, and says what `pc daemon reset`, `pc system reset` and
+  `pc system prune` would delete before it runs any of them, or `pc upgrade`.
+- **`/pc:ops-deps-add <source>`** — adds a dependency to the package: a folder
+  beside it, a git repository or a tarball, with `pc ops deps add`, pinned to a
+  commit and tracking a branch. It fetches it, checks that it loads and that the
+  objects the user wants from it resolve, and later moves the pin, lists or
+  removes it (`pc ops deps update`, `list`, `remove`).
+- **`/pc:des-gen <description>`** — decides whether the request is a part, an
   assembly, a scene, or a 2D sketch and follows the matching flow below.
-- **`/pc:gen-part <description>`** — generates a single part: the agent picks a
+- **`/pc:des-part-gen <description>`** — generates a single part: the agent picks a
   representation (build123d / cadquery / openscad / sdf), authors the CAD script
   itself, and validates it by rendering **four views** (`front`, `top`, `right`,
   `iso`) and checking each against the description — `pc qual test` only proves the
   geometry instantiates, and one projection hides whatever is behind it.
   Before any of that it settles the part's dimensions on temporary sketches
-  (`/pc:gen-sketch`, below), so every number in the script is one that was
+  (`/pc:des-sketch-gen`, below), so every number in the script is one that was
   measured on a sketch first — and measured again on the part's own SVG
   projections at the end; a part that is a constant profile is an `extrude` of
   the validated sketch, with no script at all.
@@ -266,9 +277,9 @@ The plugin folder is named `claude`, but the command namespace comes from
   is running beside it (`pc ide state` answers), it shows every version that
   builds and renders in the Digital Thread's 3D view (`pc ide view`), so the
   part can be watched taking shape on one continuous turn.
-- **`/pc:gen-assembly <description>`** — generates an assembly: reuses or
+- **`/pc:des-assy-gen <description>`** — generates an assembly: reuses or
   generates the component parts, settles the placements on temporary layout
-  sketches (`/pc:gen-sketch`), authors the `.assy` (explicit placement or
+  sketches (`/pc:des-sketch-gen`), authors the `.assy` (explicit placement or
   interface mates) from them, measures the result against the same layout, and
   validates the same four ways — a component offset along
   the viewing direction sits perfectly in the one view that hides the offset. New
@@ -276,9 +287,9 @@ The plugin folder is named `claude`, but the command namespace comes from
   physical claim (it stands, it floats, it holds a load) it also declares that
   claim as a `qual: sim:`, in a scene with the right gravity and medium, and
   checks it with `pc qual test --simulation`. Beside an IDE it shows its progress the way
-  `/pc:gen-part` does: each part as it takes shape, then each version of the
+  `/pc:des-part-gen` does: each part as it takes shape, then each version of the
   assembly that builds and renders.
-- **`/pc:gen-scene <description>`** — generates a scene: an arrangement of
+- **`/pc:des-scene-gen <description>`** — generates a scene: an arrangement of
   objects rather than a product (a room, a building inside or out, a workcell,
   a world to simulate in), which says where things are and nothing about
   putting them together. What it has to get right is the surfaces that are seen
@@ -300,7 +311,7 @@ The plugin folder is named `claude`, but the command namespace comes from
   skill judges each warning by what the overlap touches rather than treating it
   as a defect: walls sharing a corner are left alone, a mobile object inside
   another never is.
-- **`/pc:gen-landscape <place>`** — generates a landscape: a piece of the real
+- **`/pc:des-landscape-gen <place>`** — generates a landscape: a piece of the real
   world at an address, a point or between two corners, as a package of its own
   to drop objects into and test them. The ground comes from a public elevation
   model (the AWS Terrain Tiles, or Open Topo Data) and is one cubic B-spline
@@ -315,7 +326,7 @@ The plugin folder is named `claude`, but the command namespace comes from
   terms forbid keeping or deriving models from its data. `landscape.py` is
   standard-library Python, and `tests/partcad/unit/test_skill_landscape.py` holds
   it to worked examples.
-- **`/pc:gen-sketch <description>`** — generates a 2D sketch whose dimensions
+- **`/pc:des-sketch-gen <description>`** — generates a 2D sketch whose dimensions
   are measured rather than estimated. The input is normalized to 2D first — a
   description is a table of targets, a DXF or SVG is re-rendered, a 3D
   description is a throwaway part projected with `pc adhoc render`, a 3D file is
@@ -329,22 +340,22 @@ The plugin folder is named `claude`, but the command namespace comes from
   different shapes and different numbers of them (one arc or several, an arc or
   a run of short lines) — asked for on each render with `--reproducible` and
   `--no-reproducible`, and `measure.py compare` reads the two against each
-  other. Its 3D counterpart is `pc compare`, which `/pc:gen-part` uses to read a
+  other. Its 3D counterpart is `pc compare`, which `/pc:des-part-gen` uses to read a
   part against the 3D file it reproduces: volume, mass, and the surface distance
   along the reference's normals. A 3D description is studied as a bare script with `pc adhoc render`,
-  which takes `pc render`'s options. `/pc:gen-part` and `/pc:gen-assembly` run the
+  which takes `pc render`'s options. `/pc:des-part-gen` and `/pc:des-assy-gen` run the
   same loop first, on temporary sketches. `measure.py` is the second helper the
   library ships beside a `SKILL.md`, after `part_loads.py`;
   `tests/partcad/unit/test_skill_measure.py` holds it to hand-worked drawings.
-- **`/pc:export <object> <format>`** — writes a 3D/CAD file out of an object a
+- **`/pc:des-export <object> <format>`** — writes a 3D/CAD file out of an object a
   package declares (`pc export`) and changes nothing in `partcad.yaml`. This is
   what "export it as STEP" almost always means. It reaches more formats than
   `pc convert` does — `urdf`, plus any file type a package implements itself.
-- **`/pc:convert <what> <to what>`** — changes what something *is*. For an
+- **`/pc:des-convert <what> <to what>`** — changes what something *is*. For an
   object in a package that is `pc convert`, which writes the file **and**
   rewrites the object's definition to point at it; for a file that belongs to no
   package it is `pc adhoc convert`, which touches no package at all.
-- **`/pc:render <what> <from where>`** — writes a 2D projection to look at
+- **`/pc:des-render <what> <from where>`** — writes a 2D projection to look at
   (`png`, `jpeg`, `svg`, `dxf`): `pc render` for an object in a package, so the
   package's own `render:` options apply, and `pc adhoc render` for a bare file.
   The viewing angle is `--view front|top|iso|…`, or `--viewport-origin` /
@@ -362,7 +373,7 @@ The plugin folder is named `claude`, but the command namespace comes from
   resolve to an object in it (by name, or as the file an object is built from)?
   If so the package command is right; if not it is the `adhoc` one, and
   `pc export` has no `adhoc` form because `pc adhoc convert` already is it.
-- **`/pc:describe <object>`** — writes a narratable description of an existing
+- **`/pc:des-describe <object>`** — writes a narratable description of an existing
   part, assembly, or sketch, and stores it in the object's `summary:`.
   Reproduces the retired built-in AI shape-summary. It starts from what PartCAD
   measured — `pc info` reports a shape's bounding box, and its volume and solid
@@ -375,14 +386,14 @@ The plugin folder is named `claude`, but the command namespace comes from
   `//pub/feature/render/draftwright` (through `pc render -e`) for a dimensioned
   technical drawing, so every number in the description is one that was measured
   or stated rather than estimated from pixels.
-- **`/pc:add-interfaces <part>`** — adds `interfaces`, ports and `implements:`
+- **`/pc:des-interfaces-add <part>`** — adds `interfaces`, ports and `implements:`
   to an existing part so PartCAD can mate it by connection rather than by
   hand-placed coordinates. The agent works the port positions out of the
   geometry and then proves them twice: by drawing them on the part
   (`pc render --with-all`) and by mating two instances in a throwaway assembly
   and rendering that. The part has to pass `pc qual test` and the validation assembly
   has to come out correctly connected.
-- **`/pc:validate <object>`** — decides whether an object is what its
+- **`/pc:qual-test <object>`** — decides whether an object is what its
   `requirements:` say it has to be. The ports, interfaces and physical
   properties are `pc qual test`'s verdict (its `requirements` check), reported as
   they are; the features are prose, and the agent judges each from evidence it
@@ -392,9 +403,9 @@ The plugin folder is named `claude`, but the command namespace comes from
   the ports and interfaces drawn, and for an assembly the bill of materials and
   the assembly instructions. A feature nothing shows is "cannot tell", never
   "met". The IDE's Requirements tab puts an "LLM" banner on every feature that
-  points here. `/pc:gen-part` and `/pc:gen-assembly` write the requirements down
+  points here. `/pc:des-part-gen` and `/pc:des-assy-gen` write the requirements down
   before they model anything.
-- **`/pc:sim-assembly-fea <assembly> <simulation> <part>`** — analyses one part
+- **`/pc:cae-fea-from-sim <assembly> <simulation> <part>`** — analyses one part
   of an assembly under what a simulation of the assembly measured. The agent
   runs the `qual: sim:` entry, reads the loads on the body the part is welded
   into at the end of the run, in the part's own frame (`part_loads.py`, beside
@@ -406,16 +417,83 @@ The plugin folder is named `claude`, but the command namespace comes from
   scenario (`pc cae fea -f <scenario>`), and in an IDE opens the result on the
   Digital Thread's FEA tab (`pc ide view --analysis-fea --scenario
   <scenario>`). `examples/feature_simulate_fea` is one, end to end.
-- **`/pc:report-issue`** — when PartCAD itself fails: finds the defect's issue
+- **`/pc:sys-issue-report`** — when PartCAD itself fails: finds the defect's issue
   on GitHub (`pc system issue`, or `pc mcp`'s `known_issues`), upvotes or files
   it, and applies the maintainers' workaround. `agentIssues` in the user
   configuration: `auto` (default), `ask`, `off`.
-- **`/pc:search <query>`** — finds existing parts and assemblies in the catalog
+- **`/pc:des-search <query>`** — finds existing parts and assemblies in the catalog
   whose name, description, or source matches the query (`pc search parts` /
   `pc search assemblies`), lists the matches, and can inspect or render a chosen
   one. Searches the local package by default; a `...` suffix on the package
   (`-P //...`) widens to every imported package (the public registry and
   dependencies).
+- **`/pc:des-import <file>`** — brings an existing CAD file in as an object:
+  declares a file already in the package where it lies (`pc add part`,
+  `assembly`, `sketch`, `scene`), or copies one in from elsewhere
+  (`pc import part`, `assembly`, `scene`), splitting a STEP, glTF or URDF
+  assembly into parts and an ASSY file or keeping it whole with `--compound`,
+  and then checks that it builds and looks like the file it came from.
+- **`/pc:des-params-add <object>`** — exposes an object's dimensions and options
+  as `parameters:`, each with its type, default, description and the `min`/`max`
+  or `enum` it is valid within, wires them to the script, OpenSCAD model or ASSY
+  file that uses them, and builds the object at its defaults and at its
+  extremes.
+- **`/pc:des-cmf <object>`** — gives an object its colour, material and finish:
+  finds a declaration to reuse with `pc list materials`, `colors` and
+  `finishes` (the index's catalogue included) or declares one, assigns it to a
+  part, an item of an assembly or scene, or a variant, and checks what PartCAD
+  now weighs (`pc info`) and draws.
+- **`/pc:req-add <object>`** — writes down what an existing object is required to
+  be: its features in words, and the ports, interfaces, physical properties and
+  matches PartCAD measures, in terms of what the object is for rather than how
+  it happens to be modelled (`pc req add`, `pc req list --verify`,
+  `pc req test`).
+- **`/pc:cae-add <part>`** — adds an engineering-analysis scenario to a part
+  (static stress, natural frequencies, heat or flow) from the conditions the user
+  states — what holds it, what loads it, the material and the limit — as a named
+  entry beside any already there, runs it with `pc cae`, reads the result
+  against the limit, and opens it on the Digital Thread's Analysis tab.
+- **`/pc:qual-sim-add <object>`** — turns an expected behaviour ("it does not tip
+  over", "the arm reaches the shelf") into a simulation check: a `qual: sim:`
+  entry added with `pc qual add --simulation`, tied to the requirement it
+  demonstrates, whose `validation:` is written from what a first run reports,
+  then run with `pc qual test` until it says what it is meant to.
+- **`/pc:mfg-add <part>`** — declares how a part or sketch is made: its
+  `manufacturing:` method, what it is made from and the machine with its
+  settings (a printer's layers, walls and infill; a router's cutter and feeds;
+  a laser, a drill, a saw, a mold), chosen for what the part has to do. It
+  produces the route with `pc cam`, looks at what the machine makes in section,
+  and compares its weight with the design's.
+- **`/pc:mfg-bvb <object>`** — helps decide, line by line, what of an object the
+  user will build and what they will buy, from what each line can be (a vendor,
+  a `manufacturing:` section, both or neither), who supplies it and at what
+  price; it records the user's choices where the IDE's Build vs Buy tab and
+  `pc instructions` read them, and only once the user has said yes to them.
+- **`/pc:mfg-buy <object>`** — works out what has to be procured and what it
+  costs: the bill of materials (`pc bom`), who can supply each line
+  (`pc supply find`), the quotes (`pc supply quote`, `--cheapest`), and signing
+  in to a store that needs the user's own account (`pc login`). It never orders.
+- **`/pc:mfg-buy-order <object>`** — turns a quote into an order: quotes again,
+  leaves out what the user chose to build, lays out exactly what would be bought
+  from each supplier and at what price, and with the user's explicit yes hands
+  them that list to place. PartCAD cannot place an order yet (`pc supply order`
+  orders nothing), so it never fills in a checkout or a payment, and it keeps no
+  inventory.
+- **`/pc:mfg-assy-instructions <assembly>`** — writes the assembly instruction
+  book with `pc instructions`, reads it page by page and looks at every step's
+  picture, checks it against the bill of materials, the Build vs Buy choices and
+  the ASSY file, and fixes what reads wrong where it comes from.
+- **`/pc:ops-comments <object>`** — works through the review comments on an
+  object or a package (`pc comment list --json`): what each thread is about, a
+  face, an edge, a selection or a link of an assembly, and its attachments. It
+  makes the change each clear request asks for, checks it, and answers the
+  thread with what was changed (`pc comment add --reply`), saying an agent made
+  it.
+- **`/pc:ops-impact <object>`** — finds what a change reaches: before it, what
+  uses the object (`pc ops used-by`); after it, what changed and what everything
+  that uses it now risks (`pc ops impact`, measured with `--measure` and tested
+  with `--test`). It re-tests what the change reached, says which of it the
+  change breaks, and makes a revision (`pc ops rev new`) only when asked.
 
 ### The requirements are not the skills' to change
 
@@ -470,7 +548,7 @@ runs the script on every commit.
 ## Local use (Claude)
 
 Open the repo root as the workspace and accept the trust prompt. Claude loads
-`pc@skills-dir`; run `/pc:init`. Notes:
+`pc@skills-dir`; run `/pc:sys-init`. Notes:
 
 - Launch Claude from the **repo root** — project-scope skills-dir plugins do not
   walk up from a subdirectory.

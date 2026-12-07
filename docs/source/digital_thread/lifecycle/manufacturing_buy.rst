@@ -142,6 +142,14 @@ declares a ``manufacturer`` and parts it makes from their models.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:mfg-buy``
+  Gets every line that is bought quoted, by every supplier that can provide it.
+
+``/pc:mfg-buy-order``
+  Lays out exactly what to order from each supplier and at what price, and hands
+  it over for you to place on your word: PartCAD cannot place an order itself
+  yet.
+
+``/pc:qual-test``
   Reads the bill of materials, which is what is procured, as part of giving a
   requirement its verdict.

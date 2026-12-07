@@ -27,8 +27,8 @@ Pick one. Every option ends up with the same `pc` command line tool and the same
 | Nothing yet        | The **PartCAD IDE**: `curl -fsSL https://raw.githubusercontent.com/partcad/partcad/main/install.sh \| sh -s -- --ide`, or the Windows and macOS installers on the [releases page](https://github.com/partcad/partcad/releases) |
 | Python             | `pip install -U partcad`                                                                                                                                                                                                             |
 | Visual Studio Code | `code --install-extension PartCAD.partcad-official` ([marketplace](https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-official))                                                                                     |
-| Claude Code        | `/plugin marketplace add partcad/partcad@plugin-dist`, then `/plugin install pc@partcad`, then `/pc:setup`                                                                                                                            |
-| Gemini CLI         | `gemini extensions install https://github.com/partcad/partcad`; its `pc-setup` skill installs `pc`                                                                                                                                    |
+| Claude Code        | `/plugin marketplace add partcad/partcad@plugin-dist`, then `/plugin install pc@partcad`, then `/pc:sys-setup`                                                                                                                            |
+| Gemini CLI         | `gemini extensions install https://github.com/partcad/partcad`; its `pc-sys-setup` skill installs `pc`                                                                                                                                    |
 | Docker             | `docker pull ghcr.io/partcad/partcad`, then run it as [Docker](https://partcad.readthedocs.io/en/latest/installation.html#docker-image) shows: for an MCP server whose scripts stay in a container, or for CI                         |
 
 The standalone command line tools without Python, the snap, the FreeCAD add-on, the MCP server for other AI
@@ -45,10 +45,12 @@ pc qual test                 # qualify: basic, topology (overlaps, untoleranced 
 pc instructions my_assembly  # the assembly instruction book, PDF or HTML, with the bill of materials
 ```
 
-Or, in Claude Code, `/pc:gen a mounting bracket with four M4 holes`: the agent writes the CAD script, renders
+Or, in Claude Code, `/pc:des-gen a mounting bracket with four M4 holes`: the agent writes the CAD script, renders
 it and checks the result against what was asked.
 
-The [tutorial](https://partcad.readthedocs.io/en/latest/tutorial.html) walks through a first package, and
+The [how-to guides](https://partcad.readthedocs.io/en/latest/howto/index.html) show each job done in the IDE, on the
+command line and with an agent, the [tutorials](https://partcad.readthedocs.io/en/latest/tutorials/index.html) build a
+whole product, and
 [`examples/`](https://github.com/partcad/partcad/tree/main/examples) has one directory per feature.
 
 ## What it does

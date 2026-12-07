@@ -159,7 +159,7 @@ command_groups = [
             # (`pc comment add`) -- what the 3D view's "Comments" shows.
             "comment",
             # Beside `info`: `info` says what one object is, and `compare`
-            # reads one against another -- the 3D counterpart of the gen-sketch
+            # reads one against another -- the 3D counterpart of the des-sketch-gen
             # skill's `measure.py compare`, which reads two drawings.
             "compare",
             "bom",

@@ -17,7 +17,7 @@ terms whoever asked for the design thinks in:
                 scenario of an engineering analysis (``fea: <name>:``, see
                 'partcad.cae') -- "carries a full shelf" is demonstrated by the
                 stress analysis under one. Everything else is for a reader -- a
-                person, or an LLM running ``/pc:validate`` -- to judge against
+                person, or an LLM running ``/pc:qual-test`` -- to judge against
                 the renders, the bill of materials and the instructions.
     parameters  the parameters the object has to take, by name, and as much of
                 their declaration as matters: the 'type', the range ('min' and

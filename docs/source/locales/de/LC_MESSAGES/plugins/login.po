@@ -1,0 +1,522 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: de\n"
+"Language-Team: de <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/plugins/login.rst:5
+msgid "Logging in"
+msgstr "Anmelden"
+
+#: ../../source/plugins/login.rst:7
+msgid ""
+"A plugin that is a client of somebody else's service -- a repository "
+"serving a model site's catalog, a provider ordering from a store -- needs"
+" the user's credentials for it, and they are the user's, not the "
+"package's. ``login`` is how a plugin gets them: an optional api of "
+"**every kind of plugin PartCAD runs a script for** (``basic`` "
+"repositories, ``manufacturer`` and ``store`` providers, and an ``enrich``"
+" of any of them, which runs the script it enriches with its own "
+"parameters), asked by ``pc login <package>:<plugin>``."
+msgstr ""
+"Ein Plugin, das Client des Dienstes eines anderen ist -- ein Repository, "
+"das den Katalog einer Modellseite bereitstellt, ein Provider, der bei "
+"einem Shop bestellt --, braucht dafür die Zugangsdaten des Benutzers, und"
+" sie gehören dem Benutzer, nicht dem Paket. ``login`` ist die Art, wie "
+"ein Plugin sie bekommt: eine optionale API **jeder Art von Plugin, für "
+"die PartCAD ein Skript ausführt** (``basic``-Repositories, "
+"``manufacturer``- und ``store``-Provider und ein ``enrich`` jedes davon, "
+"das das Skript, das es anreichert, mit eigenen Parametern ausführt), "
+"abgefragt durch ``pc login <package>:<plugin>``."
+
+#: ../../source/plugins/login.rst:17
+msgid ""
+"What it does is up to the plugin. What most do is check the credentials "
+"they were given and, when the site no longer takes them, ask PartCAD to "
+"open the user's browser on the site's sign-in, with PartCAD's extension "
+"in it to pick up what signing in leaves behind. Whatever they return is "
+"saved in the user's configuration file as their overrides of the plugin's"
+" parameters, so every later request hands them to the plugin."
+msgstr ""
+"Was es tut, ist Sache des Plugins. Die meisten prüfen die Zugangsdaten, "
+"die sie erhalten haben, und bitten PartCAD, wenn die Seite sie nicht mehr"
+" annimmt, den Browser des Benutzers auf der Anmeldeseite der Seite zu "
+"öffnen, mit PartCADs Erweiterung darin, um aufzunehmen, was die Anmeldung"
+" hinterlässt. Was auch immer sie zurückgeben, wird in der "
+"Konfigurationsdatei des Benutzers als dessen Überschreibungen der "
+"Parameter des Plugins gespeichert, sodass jede spätere Anfrage sie dem "
+"Plugin übergibt."
+
+#: ../../source/plugins/login.rst:23
+msgid "The script"
+msgstr "Das Skript"
+
+#: ../../source/plugins/login.rst:25
+msgid ""
+"PartCAD runs the script with ``__name__ == \"login\"``, as it runs "
+"``get`` or ``quote``, with two globals:"
+msgstr ""
+"PartCAD führt das Skript mit ``__name__ == \"login\"`` aus, wie es "
+"``get`` oder ``quote`` ausführt, mit zwei Globals:"
+
+#: ../../source/plugins/login.rst:27
+msgid "``request``"
+msgstr "``request``"
+
+#: ../../source/plugins/login.rst:28
+msgid ""
+"As for any api. ``request[\"parameters\"]`` holds the plugin's parameters"
+" with the user's overrides applied -- so the credentials an earlier ``pc "
+"login`` saved, or the user set by hand or with ``--extra-param``."
+msgstr ""
+"Wie bei jeder API. ``request[\"parameters\"]`` enthält die Parameter des "
+"Plugins mit den angewendeten Überschreibungen des Benutzers -- also die "
+"Zugangsdaten, die ein früheres ``pc login`` gespeichert hat oder die der "
+"Benutzer von Hand oder mit ``--extra-param`` gesetzt hat."
+
+#: ../../source/plugins/login.rst:31
+msgid "``partcad_login``"
+msgstr "``partcad_login``"
+
+#: ../../source/plugins/login.rst:32
+#, python-brace-format
+msgid ""
+"PartCAD's callback. ``partcad_login.open_browser(...)`` opens the user's "
+"browser and returns what it captured, ``{name: value}``. Three attributes"
+" say what kind of run this is:"
+msgstr ""
+"PartCADs Callback. ``partcad_login.open_browser(...)`` öffnet den Browser"
+" des Benutzers und gibt zurück, was er aufgenommen hat, ``{name: "
+"value}``. Drei Attribute sagen, was für ein Lauf das ist:"
+
+#: ../../source/plugins/login.rst:35
+msgid ""
+"``partcad_login.check`` is true under ``pc login --check``, when "
+"``open_browser`` raises ``partcad_login.CheckOnly`` instead of opening "
+"anything;"
+msgstr ""
+"``partcad_login.check`` ist wahr unter ``pc login --check``, wenn "
+"``open_browser`` ``partcad_login.CheckOnly`` auslöst, statt irgendetwas "
+"zu öffnen;"
+
+#: ../../source/plugins/login.rst:37
+msgid ""
+"``partcad_login.non_interactive`` is true under ``pc login --agent`` "
+"(``--non-interactive``) and in the ``login`` tool of ``pc mcp``: nobody "
+"is at the screen to use a browser, an AI agent is, and ``open_browser`` "
+"raises ``partcad_login.InstructionsNeeded`` instead -- see `With nobody "
+"at the screen`_;"
+msgstr ""
+"``partcad_login.non_interactive`` ist wahr unter ``pc login --agent`` "
+"(``--non-interactive``) und im Tool ``login`` von ``pc mcp``: niemand "
+"sitzt am Bildschirm, um einen Browser zu benutzen, sondern ein KI-Agent, "
+"und ``open_browser`` löst stattdessen "
+"``partcad_login.InstructionsNeeded`` aus -- siehe `Ohne jemanden am "
+"Bildschirm`_;"
+
+#: ../../source/plugins/login.rst:40
+msgid ""
+"``partcad_login.values`` is what was handed over with ``pc login --set "
+"NAME=VALUE``, by capture name."
+msgstr ""
+"``partcad_login.values`` ist das, was mit ``pc login --set NAME=VALUE`` "
+"übergeben wurde, nach Aufnahmename."
+
+#: ../../source/plugins/login.rst:42
+#, python-brace-format
+msgid ""
+"and answers ``output = {\"result\": {\"parameters\": {...}, \"message\": "
+"\"...\"}}`` -- the parameters to save, and one line for the user -- or "
+"raises. A script with no ``login`` branch answers ``{}``, and ``pc "
+"login`` says the plugin has no login."
+msgstr ""
+"und antwortet ``output = {\"result\": {\"parameters\": {...}, "
+"\"message\": \"...\"}}`` -- die zu speichernden Parameter und eine Zeile "
+"für den Benutzer -- oder löst eine Ausnahme aus. Ein Skript ohne "
+"``login``-Zweig antwortet ``{}``, und ``pc login`` sagt, dass das Plugin "
+"keine Anmeldung hat."
+
+#: ../../source/plugins/login.rst:66
+msgid ""
+"**The callback is replayed.** The plugin runs where every plugin runs, in"
+" a sandbox on the daemon, which may be another machine; the browser "
+"belongs on the screen of whoever typed ``pc login``. So ``open_browser`` "
+"does not return the first time it is called. It raises "
+"``partcad_login.BrowserNeeded`` -- not an ``Exception``, so a plugin's "
+"``except Exception`` lets it through -- carrying what the browser is to "
+"do; ``pc login`` does it, and runs ``login`` again from the top with the "
+"result, when the same call returns it. The n-th call returns the n-th "
+"result. A ``login`` therefore has to be the same up to each call, and "
+"must do nothing before one that must not happen twice -- which checking "
+"credentials and building a URL are not."
+msgstr ""
+"**Der Callback wird wiederholt abgespielt.** Das Plugin läuft dort, wo "
+"jedes Plugin läuft, in einer Sandbox auf dem Daemon, der eine andere "
+"Maschine sein kann; der Browser gehört auf den Bildschirm dessen, der "
+"``pc login`` getippt hat. Daher kehrt ``open_browser`` beim ersten Aufruf"
+" nicht zurück. Es löst ``partcad_login.BrowserNeeded`` aus -- keine "
+"``Exception``, sodass ein ``except Exception`` eines Plugins es "
+"durchlässt -- und trägt, was der Browser tun soll; ``pc login`` tut es "
+"und führt ``login`` mit dem Ergebnis erneut von vorn aus, wenn derselbe "
+"Aufruf es zurückgibt. Der n-te Aufruf gibt das n-te Ergebnis zurück. Ein "
+"``login`` muss daher bis zu jedem Aufruf gleich ablaufen und darf vor "
+"einem nichts tun, was nicht zweimal geschehen darf -- was Zugangsdaten zu"
+" prüfen und eine URL zu bauen nicht sind."
+
+#: ../../source/plugins/login.rst:75
+msgid "What the browser is asked"
+msgstr "Was dem Browser aufgetragen wird"
+
+#: ../../source/plugins/login.rst:77
+msgid ""
+"``open_browser(url, capture, title=None, guide=None, require=\"all\", "
+"done_when=None, timeout=600, instructions=None)``:"
+msgstr ""
+"``open_browser(url, capture, title=None, guide=None, require=\"all\", "
+"done_when=None, timeout=600, instructions=None)``:"
+
+#: ../../source/plugins/login.rst:80
+msgid "``url``"
+msgstr "``url``"
+
+#: ../../source/plugins/login.rst:81
+msgid "Where the browser goes, once the extension has been handed the rest."
+msgstr "Wohin der Browser geht, sobald der Erweiterung der Rest übergeben wurde."
+
+#: ../../source/plugins/login.rst:83
+msgid "``capture``"
+msgstr "``capture``"
+
+#: ../../source/plugins/login.rst:84
+#, python-brace-format
+msgid ""
+"What to bring back, a list of ``{\"name\": ..., <source>: {...}}`` with "
+"exactly one source each:"
+msgstr ""
+"Was zurückzubringen ist, eine Liste von ``{\"name\": ..., <source>: "
+"{...}}`` mit genau einer Quelle je Eintrag:"
+
+#: ../../source/plugins/login.rst:86
+#, python-brace-format
+msgid ""
+"``cookie``: ``{\"url\", \"name\"}`` -- read with the browser's cookie "
+"API, HttpOnly cookies included;"
+msgstr ""
+"``cookie``: ``{\"url\", \"name\"}`` -- gelesen mit der Cookie-API des "
+"Browsers, HttpOnly-Cookies eingeschlossen;"
+
+#: ../../source/plugins/login.rst:87
+#, python-brace-format
+msgid "``localStorage`` / ``sessionStorage``: ``{\"origin\", \"key\"}``;"
+msgstr "``localStorage`` / ``sessionStorage``: ``{\"origin\", \"key\"}``;"
+
+#: ../../source/plugins/login.rst:88
+#, python-brace-format
+msgid ""
+"``dom``: ``{\"url\", \"selector\", \"property\"}`` -- off the first "
+"element matching ``selector`` on a page at ``url`` (``textContent`` by "
+"default, or ``value``, or an ``attribute``);"
+msgstr ""
+"``dom``: ``{\"url\", \"selector\", \"property\"}`` -- vom ersten Element,"
+" das ``selector`` auf einer Seite unter ``url`` entspricht (standardmäßig"
+" ``textContent``, oder ``value``, oder ein ``attribute``);"
+
+#: ../../source/plugins/login.rst:90
+#, python-brace-format
+msgid ""
+"``redirect``: ``{\"url\", \"param\"}`` -- from the query or the fragment "
+"of an address matching ``url``, which is how an OAuth implicit grant "
+"hands its token over; the page need not load;"
+msgstr ""
+"``redirect``: ``{\"url\", \"param\"}`` -- aus der Query oder dem Fragment"
+" einer Adresse, die ``url`` entspricht, womit ein OAuth-Implicit-Grant "
+"sein Token übergibt; die Seite muss nicht laden;"
+
+#: ../../source/plugins/login.rst:92
+#, python-brace-format
+msgid ""
+"``ask``: ``{\"label\", \"secret\"}`` -- an input in the extension's "
+"banner, for something the user copies."
+msgstr ""
+"``ask``: ``{\"label\", \"secret\"}`` -- ein Eingabefeld im Banner der "
+"Erweiterung, für etwas, das der Benutzer kopiert."
+
+#: ../../source/plugins/login.rst:94
+msgid ""
+"Any source may add ``match``, a regular expression the value has to match"
+" to count, so that what a visitor has is never taken for what a signed-in"
+" user has. The extension reads it, and ``contains`` below, as JavaScript "
+"does, so only what both languages read alike is taken: no inline flags "
+"such as ``(?i)``, no ``(?P<name>...)``, no ``\\A`` or ``\\Z``, no "
+"possessive quantifiers."
+msgstr ""
+"Jede Quelle kann ``match`` hinzufügen, einen regulären Ausdruck, dem der "
+"Wert entsprechen muss, um zu zählen, damit das, was ein Besucher hat, nie"
+" für das gehalten wird, was ein angemeldeter Benutzer hat. Die "
+"Erweiterung liest ihn, und ``contains`` unten, wie JavaScript es tut, "
+"daher wird nur genommen, was beide Sprachen gleich lesen: keine Inline-"
+"Flags wie ``(?i)``, kein ``(?P<name>...)``, kein ``\\A`` oder ``\\Z``, "
+"keine possessiven Quantifizierer."
+
+#: ../../source/plugins/login.rst:98
+msgid "``require``"
+msgstr "``require``"
+
+#: ../../source/plugins/login.rst:99
+msgid "``\"all\"`` or ``\"any\"`` of the captures."
+msgstr "``\"all\"`` oder ``\"any\"`` der Aufnahmen."
+
+#: ../../source/plugins/login.rst:100
+msgid "``done_when``"
+msgstr "``done_when``"
+
+#: ../../source/plugins/login.rst:101
+#, python-brace-format
+msgid ""
+"``{\"url\": ...}``, ``{\"selector\": ...}`` or ``{\"fetch\": {\"url\", "
+"\"status\"}}``: what must also hold before the capture is sent -- the "
+"last asks the site, from the browser, with the user's own session. "
+"Without it, the banner's **Done** button is the signal."
+msgstr ""
+"``{\"url\": ...}``, ``{\"selector\": ...}`` oder ``{\"fetch\": {\"url\", "
+"\"status\"}}``: was zusätzlich gelten muss, bevor die Aufnahme gesendet "
+"wird -- das letzte fragt die Seite aus dem Browser heraus mit der eigenen"
+" Sitzung des Benutzers. Ohne es ist die Schaltfläche **Done** im Banner "
+"das Signal."
+
+#: ../../source/plugins/login.rst:104
+msgid "``guide``"
+msgstr "``guide``"
+
+#: ../../source/plugins/login.rst:105
+#, python-brace-format
+msgid ""
+"Steps, each ``{\"url\", \"selector\", \"contains\", \"text\"}``. On a "
+"page at ``url``, the first step whose ``selector`` matches a visible "
+"element -- one whose text matches ``contains`` too, a case-insensitive "
+"regular expression, when the step has one: a site's \"Log in\" is often a"
+" button nothing but its text tells apart -- is shown: the element "
+"spotlighted, the rest of the page greyed out, a pointer at it and the "
+"``text`` beside it. Clicks still pass through. ``done_when``'s "
+"``selector`` takes a ``contains`` too."
+msgstr ""
+"Schritte, jeweils ``{\"url\", \"selector\", \"contains\", \"text\"}``. "
+"Auf einer Seite unter ``url`` wird der erste Schritt gezeigt, dessen "
+"``selector`` einem sichtbaren Element entspricht -- einem, dessen Text "
+"auch ``contains`` entspricht, ein regulärer Ausdruck ohne Beachtung der "
+"Groß-/Kleinschreibung, wenn der Schritt einen hat: ein „Log in“ einer "
+"Seite ist oft ein Button, den nichts als sein Text unterscheidet --: das "
+"Element wird hervorgehoben, der Rest der Seite ausgegraut, ein Zeiger "
+"darauf gerichtet und der ``text`` daneben gesetzt. Klicks gehen weiterhin"
+" durch. Der ``selector`` von ``done_when`` nimmt ebenfalls ein "
+"``contains``."
+
+#: ../../source/plugins/login.rst:110
+msgid "``timeout``"
+msgstr "``timeout``"
+
+#: ../../source/plugins/login.rst:111
+msgid "How many seconds ``pc login`` waits for the browser."
+msgstr "Wie viele Sekunden ``pc login`` auf den Browser wartet."
+
+#: ../../source/plugins/login.rst:112
+msgid "``instructions``"
+msgstr "``instructions``"
+
+#: ../../source/plugins/login.rst:113
+msgid ""
+"For whoever has no browser to use: a few plain sentences on any other way"
+" in -- an API key and the page that makes one, an application of one's "
+"own, an environment variable -- printed with what PartCAD says from the "
+"rest (see below). Never sent to the extension."
+msgstr ""
+"Für wen keinen Browser benutzen kann: ein paar schlichte Sätze zu jedem "
+"anderen Weg hinein -- ein API-Schlüssel und die Seite, die einen erzeugt,"
+" eine eigene Anwendung, eine Umgebungsvariable --, ausgegeben zusammen "
+"mit dem, was PartCAD aus dem Rest sagt (siehe unten). Wird nie an die "
+"Erweiterung gesendet."
+
+#: ../../source/plugins/login.rst:117
+msgid "URL patterns are globs over the whole address, ``*`` matching anything."
+msgstr "URL-Muster sind Globs über die ganze Adresse, wobei ``*`` alles trifft."
+
+#: ../../source/plugins/login.rst:120
+msgid "With nobody at the screen"
+msgstr "Ohne jemanden am Bildschirm"
+
+#: ../../source/plugins/login.rst:122
+msgid ""
+"``pc login --agent`` -- or ``--non-interactive``, the same switch; "
+"``--interactive``, the default, turns it back -- is for an AI agent or a "
+"script logging in on a person's behalf. It opens no browser, since nobody"
+" would sign in there. When a plugin asks for one, ``pc login`` prints "
+"instead what a person would have done in it: where to sign in, each value"
+" to bring back and where it is found -- the cookie's name, the storage "
+"key, the label of what to copy -- whatever the plugin said in "
+"``instructions``, and the command that hands it over:"
+msgstr ""
+"``pc login --agent`` -- oder ``--non-interactive``, derselbe Schalter; "
+"``--interactive``, der Standard, schaltet es zurück -- ist für einen KI-"
+"Agenten oder ein Skript, das sich im Auftrag einer Person anmeldet. Es "
+"öffnet keinen Browser, da sich dort niemand anmelden würde. Wenn ein "
+"Plugin einen verlangt, gibt ``pc login`` stattdessen aus, was eine Person"
+" darin getan hätte: wo man sich anmeldet, jeden zurückzubringenden Wert "
+"und wo er zu finden ist -- der Name des Cookies, der Storage-Schlüssel, "
+"die Beschriftung dessen, was zu kopieren ist --, was auch immer das "
+"Plugin in ``instructions`` gesagt hat, und den Befehl, der ihn übergibt:"
+
+#: ../../source/plugins/login.rst:136
+msgid ""
+"and exits with status 3: not logged in, and not failed either. The agent "
+"asks its user for what is listed and runs that command; ``--set`` answers"
+" the plugin's ``open_browser`` with the values -- in either mode, when "
+"they are enough for it -- and the plugin checks them with the site "
+"exactly as it checks what a browser brought, so a wrong one fails there "
+"and nothing is saved."
+msgstr ""
+"und endet mit Status 3: nicht angemeldet und auch nicht fehlgeschlagen. "
+"Der Agent fragt seinen Benutzer nach dem Aufgelisteten und führt diesen "
+"Befehl aus; ``--set`` beantwortet das ``open_browser`` des Plugins mit "
+"den Werten -- in jedem Modus, wenn sie dafür ausreichen --, und das "
+"Plugin prüft sie bei der Seite genau so, wie es prüft, was ein Browser "
+"mitgebracht hat, sodass ein falscher dort fehlschlägt und nichts "
+"gespeichert wird."
+
+#: ../../source/plugins/login.rst:141
+msgid ""
+"``pc mcp`` logs in the same way and only that way, unless the agent says "
+"the user is at the screen: its ``login`` tool answers with the same "
+"instructions and the names to hand over, and takes them back as "
+"``values`` (see :doc:`/ai_agents/mcp`)."
+msgstr ""
+"``pc mcp`` meldet sich auf dieselbe Weise und nur so an, es sei denn, der"
+" Agent sagt, dass der Benutzer am Bildschirm sitzt: sein Tool ``login`` "
+"antwortet mit denselben Anweisungen und den zu übergebenden Namen und "
+"nimmt sie als ``values`` zurück (siehe :doc:`/ai_agents/mcp`)."
+
+#: ../../source/plugins/login.rst:145
+#, python-brace-format
+msgid ""
+"A plugin that knows better than its browser request what to tell an agent"
+" may read ``partcad_login.non_interactive`` and answer ``{\"result\": "
+"{\"instructions\": \"...\"}}`` itself, without calling ``open_browser``."
+msgstr ""
+"Ein Plugin, das besser als seine Browser-Anfrage weiß, was einem Agenten "
+"zu sagen ist, kann ``partcad_login.non_interactive`` lesen und selbst "
+"``{\"result\": {\"instructions\": \"...\"}}`` antworten, ohne "
+"``open_browser`` aufzurufen."
+
+#: ../../source/plugins/login.rst:150
+msgid "The browser and the extension"
+msgstr "Der Browser und die Erweiterung"
+
+#: ../../source/plugins/login.rst:152
+msgid ""
+"``pc login`` opens the user's default browser -- as Windows, macOS or "
+"Linux record it -- in a profile of PartCAD's own "
+"(``~/.partcad/browser/<browser>``; where a snap or flatpak lets it write,"
+" for one of those), never the everyday one, and the extension lives only "
+"there: it can read any site's cookies, which is what it is for, and that "
+"is a power to keep to the window it was opened for. The profile is kept, "
+"so a site signed in to once stays signed in. A Chromium-family browser is"
+" given the unpacked extension over its DevTools pipe (Google Chrome no "
+"longer honours ``--load-extension``), and Firefox over WebDriver BiDi as "
+"a temporary add-on. Where neither works -- an older Chromium is given the"
+" flag, and a Firefox the extension in its profile, which only Developer "
+"Edition, Nightly and ESR load unsigned -- ``pc login`` says the window "
+"may not have the extension, and leads with the page where the values are "
+"entered by hand. A default browser that can be given neither -- Safari, "
+"or a Google Chrome on Windows, where the pipe is not available yet -- is "
+"passed over for an installed one that can, and with none, ``pc login`` "
+"prints the address of a page where the values are pasted by hand."
+msgstr ""
+"``pc login`` öffnet den Standardbrowser des Benutzers -- so, wie Windows,"
+" macOS oder Linux ihn festhalten -- in einem eigenen Profil von PartCAD "
+"(``~/.partcad/browser/<browser>``; wo ein Snap oder Flatpak es schreiben "
+"lässt, für einen von diesen), nie im Alltagsprofil, und die Erweiterung "
+"lebt nur dort: sie kann die Cookies jeder Seite lesen, wofür sie da ist, "
+"und das ist eine Macht, die auf das Fenster beschränkt bleiben soll, für "
+"das es geöffnet wurde. Das Profil bleibt erhalten, sodass eine Seite, bei"
+" der man sich einmal angemeldet hat, angemeldet bleibt. Einem Browser der"
+" Chromium-Familie wird die entpackte Erweiterung über seine DevTools-Pipe"
+" gegeben (Google Chrome beachtet ``--load-extension`` nicht mehr), und "
+"Firefox über WebDriver BiDi als temporäres Add-on. Wo keines von beiden "
+"funktioniert -- ein älteres Chromium bekommt das Flag, und ein Firefox "
+"die Erweiterung in seinem Profil, die nur Developer Edition, Nightly und "
+"ESR unsigniert laden --, sagt ``pc login``, dass das Fenster die "
+"Erweiterung vielleicht nicht hat, und führt mit der Seite an, auf der die"
+" Werte von Hand eingegeben werden. Ein Standardbrowser, dem keines von "
+"beiden gegeben werden kann -- Safari oder ein Google Chrome unter "
+"Windows, wo die Pipe noch nicht verfügbar ist --, wird zugunsten eines "
+"installierten übergangen, der es kann, und wenn es keinen gibt, gibt ``pc"
+" login`` die Adresse einer Seite aus, auf der die Werte von Hand "
+"eingefügt werden."
+
+#: ../../source/plugins/login.rst:165
+msgid ""
+"The browser starts on a page ``pc login``'s listener serves on "
+"``127.0.0.1``, which hands the extension what the plugin asked for. "
+"Before anything is captured, the extension asks on a page of its own -- "
+"**Sign in to ... for PartCAD?** -- naming the site, every value the "
+"plugin asked for and where it comes from, and where it would be sent; "
+"nothing happens until the user presses **Continue**, and **Cancel** ends "
+"``pc login`` with nothing taken. That question is there because a page on"
+" ``127.0.0.1`` proves nothing about who served it: any program on the "
+"computer can, and without it one could have the extension capture a "
+"session of its choosing in a window the user opened. The extension then "
+"reports back to that listener alone, and closes the window. The listener "
+"only answers its own address, and only for the random token each step is "
+"given."
+msgstr ""
+"Der Browser startet auf einer Seite, die der Listener von ``pc login`` "
+"auf ``127.0.0.1`` ausliefert und die der Erweiterung übergibt, was das "
+"Plugin verlangt hat. Bevor etwas aufgenommen wird, fragt die Erweiterung "
+"auf einer eigenen Seite -- **Sign in to ... for PartCAD?** -- und nennt "
+"die Seite, jeden Wert, den das Plugin verlangt hat, und woher er kommt, "
+"und wohin er gesendet würde; nichts geschieht, bis der Benutzer "
+"**Continue** drückt, und **Cancel** beendet ``pc login``, ohne dass etwas"
+" genommen wurde. Diese Frage gibt es, weil eine Seite auf ``127.0.0.1`` "
+"nichts darüber beweist, wer sie ausgeliefert hat: jedes Programm auf dem "
+"Computer kann es, und ohne sie könnte eines die Erweiterung dazu bringen,"
+" eine Sitzung seiner Wahl in einem Fenster aufzunehmen, das der Benutzer "
+"geöffnet hat. Die Erweiterung berichtet dann nur an diesen Listener "
+"zurück und schließt das Fenster. Der Listener antwortet nur auf seine "
+"eigene Adresse und nur für das zufällige Token, das jeder Schritt erhält."
+
+#: ../../source/plugins/login.rst:174
+msgid ""
+"Some sites put a check that a person is there -- \"Verify you are human\""
+" -- in front of their sign-in. The extension's bar says so on such a "
+"page, and that is all it does there: the person answers it, nothing "
+"clicks it for them, and a plugin is only ever handed the credentials "
+"signing in left behind, never anything the check granted the browser."
+msgstr ""
+"Manche Seiten stellen vor ihre Anmeldung eine Prüfung, dass eine Person "
+"da ist -- „Verify you are human“. Die Leiste der Erweiterung sagt das auf"
+" einer solchen Seite, und mehr tut sie dort nicht: die Person beantwortet"
+" sie, nichts klickt sie für sie, und ein Plugin bekommt immer nur die "
+"Zugangsdaten, die die Anmeldung hinterlassen hat, nie etwas, was die "
+"Prüfung dem Browser gewährt hat."
+
+#: ../../source/plugins/login.rst:179
+msgid ""
+"The extension is built and published from the ``browsers/`` directory of "
+"the PartCAD repository (see its ``README.md``)."
+msgstr ""
+"Die Erweiterung wird aus dem Verzeichnis ``browsers/`` des PartCAD-"
+"Repositorys gebaut und veröffentlicht (siehe dessen ``README.md``)."

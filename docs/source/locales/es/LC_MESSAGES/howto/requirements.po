@@ -1,0 +1,109 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: es\n"
+"Language-Team: es <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/requirements.rst:3
+msgid "Requirements"
+msgstr "Requisitos"
+
+#: ../../source/howto/requirements.rst:5
+msgid ""
+"What an object was asked to be, written down before what it is, so that "
+"what it is can be checked against it. This is the **Requirements** tab of"
+" the Digital Thread, in front of Design, and the skill is ``req-``. See "
+":doc:`/digital_thread/lifecycle/requirements` for what a requirement can "
+"say."
+msgstr ""
+"Lo que se pidió que fuera un objeto, escrito antes de lo que es, para "
+"poder comprobar lo que es contra ello. Es la pestaña **Requirements** del"
+" Digital Thread, delante de Design, y la skill es ``req-``. Véase "
+":doc:`/digital_thread/lifecycle/requirements` para saber qué puede decir "
+"un requisito."
+
+#: ../../source/howto/requirements.rst:13
+msgid "Write down what it must be"
+msgstr "Escribir lo que debe ser"
+
+#: ../../source/howto/requirements.rst:15
+msgid ""
+"A requirement is a feature in words (\"takes an M3 screw from either "
+"side\"), a port or an interface the object must have, a physical property"
+" within limits (a mass, a centre of mass), a match against another "
+"object, or something it must or must not have (a material, a private "
+"dependency)."
+msgstr ""
+"Un requisito es una característica en palabras (\"admite un tornillo M3 "
+"desde cualquiera de los dos lados\"), un puerto o una interfaz que el "
+"objeto debe tener, una propiedad física dentro de unos límites (una masa,"
+" un centro de masas), una coincidencia con otro objeto, o algo que debe o"
+" no debe tener (un material, una dependencia privada)."
+
+#: ../../source/howto/requirements.rst:19
+msgid "In the IDE"
+msgstr "En el IDE"
+
+#: ../../source/howto/requirements.rst:20
+msgid ""
+"Display the object and open **Requirements**. The strip over the lists "
+"adds a requirement of each kind, in a form that writes it into the "
+"object's ``partcad.yaml`` on **Save**; the buttons on a row edit or "
+"remove it. Each port, interface and physical property gets a green or a "
+"red mark for whether the object meets it, and each feature says what "
+"validates it: a simulation, an analysis scenario, or an **LLM** -- an "
+"agent reading the evidence with ``/pc:qual-test``. An object that "
+"declares no requirements yet is where the first one is added."
+msgstr ""
+"Muestre el objeto y abra **Requirements**. La tira sobre las listas añade"
+" un requisito de cada tipo, en un formulario que lo escribe en el "
+"``partcad.yaml`` del objeto al hacer **Save**; los botones de una fila lo"
+" editan o lo quitan. Cada puerto, interfaz y propiedad física recibe una "
+"marca verde o roja según el objeto la cumpla o no, y cada característica "
+"dice qué la valida: una simulación, un escenario de análisis, o un "
+"**LLM** -- un agente que lee la evidencia con ``/pc:qual-test``. Un "
+"objeto que aún no declara requisitos es donde se añade el primero."
+
+#: ../../source/howto/requirements.rst:26
+msgid "On the command line"
+msgstr "En la línea de comandos"
+
+#: ../../source/howto/requirements.rst:37
+msgid ""
+"``--replace`` rewrites a requirement that is there already, and ``pc req "
+"remove <kind>`` takes one out. See :ref:`pc-req` for every kind and its "
+"options."
+msgstr ""
+"``--replace`` reescribe un requisito que ya existe, y ``pc req remove "
+"<kind>`` quita uno. Véase :ref:`pc-req` para cada tipo y sus opciones."
+
+#: ../../source/howto/requirements.rst:40
+msgid "With an agent"
+msgstr "Con un agente"
+
+#: ../../source/howto/requirements.rst:41
+msgid ""
+"``/pc:req-add`` writes the requirements of an existing object in terms of"
+" what it is for rather than how it is modelled now, and checks which of "
+"them the object meets. ``/pc:des-part-gen`` writes a new part's "
+"requirements before its geometry, the same way."
+msgstr ""
+"``/pc:req-add`` escribe los requisitos de un objeto existente en términos"
+" de para qué sirve y no de cómo está modelado ahora, y comprueba cuáles "
+"de ellos cumple el objeto. ``/pc:des-part-gen`` escribe los requisitos de"
+" una pieza nueva antes que su geometría, del mismo modo."

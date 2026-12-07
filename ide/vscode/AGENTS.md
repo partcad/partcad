@@ -1425,7 +1425,7 @@ since the editor lowercases the directory it installs into), `.devcontainer/devc
 `ide/standalone/tests/` asserts on it, and `src/test/suite/extension.test.ts` activates the extension by it.
 `ide/vscode-shim/package.json` depends on it. Those are the places to change together if it ever moves again,
 along with the install instructions in `README.md`, `docs/source/installation.rst` and
-`ai-agents/common/skills/setup/SKILL.md`.
+`ai-agents/common/skills/sys-setup/SKILL.md`.
 
 ## Commit
 

@@ -18,7 +18,7 @@
 //     validated by - the 'qual: sim:' entries that name it, the analysis
 //     scenarios that name it (an entry of a part's 'fea:', 'dynamic:',
 //     'thermal:' or 'cfd:'), and an LLM reading the evidence through the
-//     '/pc:validate' skill.
+//     '/pc:qual-test' skill.
 //
 // And every one of them can be changed here: added (the strip of kinds over the
 // lists), edited and removed (the buttons on its row). That is 'pc req add' and
@@ -50,11 +50,11 @@ import {
 /**
  * What the "LLM" banner says when pointed at.
  *
- * Cursor's spelling of the skill rather than Claude Code's ('/pc:validate'),
+ * Cursor's spelling of the skill rather than Claude Code's ('/pc:qual-test'),
  * because it is the one both editors' users can read as a name: the IDE does not
  * know which agent is open beside it.
  */
-export const LLM_HINT = 'Validate using /pc-validate';
+export const LLM_HINT = 'Validate using /pc-qual-test';
 
 /** The sections PartCAD measures, in the order they are listed, and their headings. */
 export const SECTIONS: [string, string][] = [

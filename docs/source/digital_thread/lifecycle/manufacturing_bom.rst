@@ -41,6 +41,10 @@ concrete part fills.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:mfg-buy``
+  Lists what has to be procured, asks every supplier that can provide it, and
+  lays the quotes side by side.
+
+``/pc:qual-test``
   Reads the bill of materials as part of giving a requirement its verdict: a
   line of it is evidence for a feature that no measurement can judge.
