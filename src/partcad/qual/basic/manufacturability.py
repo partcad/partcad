@@ -606,11 +606,16 @@ class ManufacturabilityTest(BasicQualification):
         same part can be asked about with different ones - and whether one of
         them carries it is the verdict. Without this, the answer reached for
         one assembly would be read back for the next.
+
+        '--impl-param' is folded in too, when a run gives it: it reaches the
+        analysis checks of what the object is made of through 'test_ctx', so a
+        verdict reached without it is not the verdict with it.
         """
+        key = ""
         suppliers = test_ctx.get(self.SUPPLIERS)
-        if not suppliers:
-            return ""
-        return ".suppliers=" + hashlib.sha256(_suppliers_key(suppliers).encode()).hexdigest()[:16]
+        if suppliers:
+            key += ".suppliers=" + hashlib.sha256(_suppliers_key(suppliers).encode()).hexdigest()[:16]
+        return key + self.impl_params_key(test_ctx)
 
     async def load_suppliers(self, ctx, shape, test_ctx) -> dict:
         """The suppliers this object is asked of, with their packages loaded.

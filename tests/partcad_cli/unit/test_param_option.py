@@ -58,6 +58,12 @@ COMMANDS = [
     ("analysis", "cae.analyze", ["cae", "cfd"]),
     ("analysis", "cae.analyze", ["cae", "thermal"]),
     ("analysis", "cae.analyze", ["cae", "dynamic"]),
+    # What an analysis, an engine and an object are, of the object as '-p' names it.
+    ("engine", "cae.info", ["cae", "info", "fea"]),
+    ("engine", "cae.params", ["cae", "params", "fea"]),
+    ("engine", "sim.info", ["sim", "info"]),
+    ("engine", "sim.params", ["sim", "params"]),
+    ("commands.params", "params.object", ["params"]),
     # A comment is on the declaration, whatever the values; they are taken all
     # the same, so that a command line naming an instance is not refused here.
     ("commands.comment.add", "comment.add", ["comment", "add", "--message=Too thin.", "--author=Ada"]),
@@ -116,6 +122,9 @@ def test_dash_p_is_the_parameter_on_every_one_of_them(module, method, command):
     found = cli
     # The command's own words, not the flags some entries are invoked with.
     for name in [word for word in command if not word.startswith("-")]:
+        if not isinstance(found, click.Group):
+            # An argument the entry is invoked with ('pc cae info fea'), not a command.
+            break
         # The groups load their commands on demand, so they are asked rather
         # than read off '.commands'.
         found = found.get_command(click.Context(found), name)

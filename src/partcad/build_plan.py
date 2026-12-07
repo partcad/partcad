@@ -454,6 +454,48 @@ def effective_choice(node: dict, choices: Optional[dict] = None) -> str:
     return BUILD if build else BUY
 
 
+def chosen_builds(tree: dict, choices: Optional[dict] = None) -> frozenset:
+    """The names of the line items the user's choices make built where they would be bought.
+
+    A line that can be both bought and built is bought until the user chooses
+    otherwise (see 'effective_choice'), and every other line is what it can
+    be whatever was chosen: so this set is the whole of what the choices change,
+    and it is what the bill of materials, the cart 'pc supply' fills and the
+    instruction book's own bill of materials are handed (see
+    'partcad.procurement.procured_as'). A name in it is built wherever it is
+    used, since a choice is kept by name.
+
+    Every line of the tree is looked at, under a bought line as much as under a
+    built one: what is under a bought line is never reached by whoever reads
+    the set, so leaving it out would change nothing.
+    """
+    found = set()
+
+    def visit(node):
+        if node.get("buy") and node.get("build") and effective_choice(node, choices) == BUILD:
+            found.add(node["name"])
+        if node.get("stock") is not None:
+            visit(node["stock"])
+        for child in node.get("children") or []:
+            visit(child)
+
+    visit(tree)
+    return frozenset(found)
+
+
+async def chosen_builds_async(ctx, obj, choices: Optional[dict] = None) -> frozenset:
+    """'chosen_builds' of the tree of 'obj', a part or an assembly.
+
+    The tree is only worked out when there is a choice to build at all: with
+    none, the choices change nothing, and a bill of materials asked without
+    any costs what it always did.
+    """
+    if not choices or not any(value == BUILD for value in choices.values()):
+        return frozenset()
+    tree, _index = await tree_async(ctx, obj)
+    return chosen_builds(tree, choices)
+
+
 #
 # The plan
 #

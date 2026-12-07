@@ -1,0 +1,74 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: de\n"
+"Language-Team: de <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/tutorials/index.rst:3
+msgid "Tutorials"
+msgstr "Tutorials"
+
+#: ../../source/tutorials/index.rst:5
+msgid ""
+"A tutorial builds one product from an empty directory to a verdict, a "
+"step at a time, and every step is shown three ways: in the :ref:`PartCAD "
+"IDE <partcad-ide>`, on the command line, and through an AI agent's "
+"skills. Each one is written to be followed from beginning to end; to look"
+" up how one particular thing is done, see the the :doc:`how-to guides "
+"</howto/index>` instead."
+msgstr ""
+"Ein Tutorial baut ein Produkt von einem leeren Verzeichnis bis zu einem "
+"Urteil, Schritt für Schritt, und jeder Schritt wird auf drei Wegen "
+"gezeigt: in der :ref:`PartCAD IDE <partcad-ide>`, auf der Befehlszeile "
+"und über die Skills eines KI-Agenten. Jedes ist so geschrieben, dass man "
+"ihm von Anfang bis Ende folgt; um nachzuschlagen, wie eine bestimmte "
+"Sache gemacht wird, siehe stattdessen die :doc:`How-to-Anleitungen "
+"</howto/index>`."
+
+#: ../../source/tutorials/index.rst:16
+msgid ":doc:`A printed stand under load <printed_stand>`"
+msgstr ":doc:`Ein gedruckter Ständer unter Last <printed_stand>`"
+
+#: ../../source/tutorials/index.rst:17
+msgid ""
+"A 3D-printed stand, shaped like a table, carries a block of steel in the "
+"middle of its top. You model the stand and the block, say how the stand "
+"is printed, put the two together in an assembly, show in a simulation "
+"that nothing moves, and turn what the simulation measured into a stress "
+"analysis of the stand. The analysis first finds that a light print would "
+"break, which printing denser fixes; then that the top sags too far, which"
+" no infill fixes and a thicker top does. It teaches materials and "
+"interfaces, ``basic`` and ``boolean`` parts, a part that *is* its print, "
+"an assembly, a simulation, an FEA scenario -- written by an agent skill "
+"or by hand -- strength and stiffness as two separate questions, and ``pc "
+"qual test`` failing and passing for the same reasons the IDE shows."
+msgstr ""
+"Ein 3D-gedruckter Ständer in Form eines Tisches trägt einen Stahlblock in"
+" der Mitte seiner Oberseite. Sie modellieren den Ständer und den Block, "
+"sagen, wie der Ständer gedruckt wird, fügen beide in einer Baugruppe "
+"zusammen, zeigen in einer Simulation, dass sich nichts bewegt, und machen"
+" aus dem, was die Simulation gemessen hat, eine Festigkeitsanalyse des "
+"Ständers. Die Analyse stellt zuerst fest, dass ein leichter Druck brechen"
+" würde, was dichteres Drucken behebt; dann, dass sich die Oberseite zu "
+"weit durchbiegt, was keine Füllung behebt und eine dickere Oberseite "
+"schon. Es vermittelt Materialien und Interfaces, ``basic``- und "
+"``boolean``-Teile, ein Teil, das sein Druck *ist*, eine Baugruppe, eine "
+"Simulation, ein FEA-Szenario -- geschrieben von einem Agent-Skill oder "
+"von Hand --, Festigkeit und Steifigkeit als zwei getrennte Fragen und "
+"``pc qual test``, das aus denselben Gründen fehlschlägt und besteht, die "
+"die IDE zeigt."

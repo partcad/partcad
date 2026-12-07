@@ -34,6 +34,7 @@ import {
     sectionFrom,
     sectionOf,
     sectionRequest,
+    uncutNote,
 } from '../../webview/section';
 import { isExpanded, onToggle, setExpanded } from '../../webview/sidePanel';
 import { ViewCapabilities, ViewPanel } from '../../webview/viewPanel';
@@ -445,6 +446,20 @@ suite('The view panel: what the object is cut to', () => {
         assert.ok(!sameSection({ x: [0, 5] }, { x: [0, 6] }));
         assert.strictEqual(describeSection({ x: [0, 25], z: [0, 12.5] }), 'x 0 to 25 mm, z 0 to 12.5 mm');
     });
+
+    test('what PartCAD could not cut is said under the sliders, the first few by name', () => {
+        assert.strictEqual(uncutNote(undefined), undefined);
+        assert.strictEqual(uncutNote([]), undefined);
+        assert.strictEqual(uncutNote(['  ', 3]), undefined);
+        assert.strictEqual(
+            uncutNote(['bolt: the boolean that cuts it did not complete.']),
+            'Not cut, drawn whole: bolt: the boolean that cuts it did not complete.',
+        );
+        assert.strictEqual(
+            uncutNote(['a: x', 'b: y', 'c: z', 'd: w', 'e: v']),
+            'Not cut, drawn whole: a: x; b: y; c: z; and 2 more.',
+        );
+    });
 });
 
 suite('The view panel: the widget', () => {
@@ -736,6 +751,48 @@ suite('The view panel: the widget', () => {
         high.fire('change');
         assert.deepStrictEqual(sections, [{ x: [0, 5] }]);
         assert.strictEqual(previews[previews.length - 1], null);
+    });
+
+    test('a slider disabled under the pointer ends its preview, since it is never let go', () => {
+        const previews: unknown[] = [];
+        const sections: unknown[] = [];
+        const view = new ViewPanel(
+            {
+                onViewpoint: () => {},
+                onResetView: () => {},
+                onSection: (section) => sections.push(section),
+                onSectionPreview: (ranges) => previews.push(ranges),
+            },
+            { target: true },
+        );
+        const root = view.element as unknown as FakeElement;
+        view.setCapabilities(EVERYTHING);
+        view.setBounds(boundsOf(brick()));
+        const [, high] = byClass(root, 'range-pair')[0].children;
+
+        // What was shown went while X was being moved - a show of the same
+        // object again, its result not back yet: the sliders are disabled, and
+        // no 'change' ever comes.
+        high.value = '500';
+        high.fire('input');
+        view.setBounds(undefined);
+        assert.strictEqual(previews.length, 2);
+        assert.strictEqual(previews[1], null, 'the preview ends as if let go where the section is');
+        assert.deepStrictEqual(sections, [], 'and nothing is asked for');
+
+        // Ended once: the size coming back, or going again, says nothing more.
+        view.setBounds(boundsOf(brick()));
+        view.setBounds(undefined);
+        assert.strictEqual(previews.length, 2);
+
+        // The same when the tab can no longer cut at all.
+        view.setBounds(boundsOf(brick()));
+        high.value = '500';
+        high.fire('input');
+        view.setCapabilities({ ...EVERYTHING, section: 'Nothing is shown' });
+        assert.strictEqual(previews.length, 4);
+        assert.strictEqual(previews[3], null);
+        assert.deepStrictEqual(sections, []);
     });
 
     test('Extra details is offered after everything else, only where asked, and says when it changes', () => {

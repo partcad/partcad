@@ -447,10 +447,15 @@ items placed by coordinates.
     ),
     "requirements": Entry(
         "Meets its requirements",
-        "objects whose `requirements:` require ports, interfaces, physical properties or a match with another object",
+        "objects whose `requirements:` require parameters, ports, interfaces, physical properties or a match with"
+        " another object",
         """
 Whether the model is what its `requirements:` say it has to be, as far as that
-can be measured: each required port is there, facing where it has to; each
+can be measured: each required parameter is declared, with the type, the range
+(`min` and `max`), the default and the `enum` required of it, and is used by the
+design - read by its script or its template, worked out into an expression of
+its declaration, or acted on by PartCAD itself; each required port is there,
+facing where it has to; each
 required interface is implemented, its instances where they have to be; and each
 required physical property - its mass, its centre of mass, its inertia, its
 friction - has a value that meets the requirement; and its volume, its
@@ -459,32 +464,47 @@ object it names - the numbers `pc compare <that object> <this one>` reports. Ask
 never read from the cache.
 
 The `features:` are sentences rather than measurements, and are judged by the
-`/pc:validate` agent skill. What this check asks of them is only that a
+`/pc:qual-test` agent skill. What this check asks of them is only that a
 `qual: sim:` entry or an analysis scenario naming one (`feature:`) names one that
 is declared.
 
 ### When it does not apply
 
-An object that requires no port, interface, physical property, match with
-another object or `has_` fact (`has_color`, `has_material`, `has_finish`,
+An object that requires no parameter, port, interface, physical property, match
+with another object or `has_` fact (`has_color`, `has_material`, `has_finish`,
 `has_weight`, `has_dependencies`, `has_private_dependencies`), and whose
 simulations and analysis scenarios name no feature.
 
 ### When it fails
 
 Each failure is `<section>: <name>: <required>: <found>` - what was asked for and
-what is there instead.
+what is there instead. The requirements are what the design was asked to be, so
+what fails is the design, and the design is what changes. A requirement that is
+itself wrong is for whoever wrote it to change - never to make this check pass.
 
+- `parameters: <name>: ...: it declares no parameter '<name>'`: declare it under
+  the object's `parameters:`, with the type and the range required.
+- `parameters: <name>: ...: its min is 0, and has to be 10` (or its `max`, its
+  type, its default, its `enum`): change the declaration to say what is
+  required, and the design to take it. A required `min: 10` is a range that starts
+  at 10 exactly; `min: '<=10'` is one that reaches down to 10, or further.
+- `parameters: <name>: ...: it is not used: its script, x.py, never reads it`:
+  the design declares the parameter and ignores its value. Make the script (or
+  the template, as `param_<name>`) use it.
+- `parameters: <name>: ...: not known whether it is used: ...`: the object is
+  made by something PartCAD does not read - a file read as it is, a type a
+  plugin supplies - and nothing in its declaration names the parameter. Make the
+  design use it where PartCAD can see it: a `%...%` expression of the
+  declaration, or a script or a template it reads.
 - A port or an interface instance that is missing, or faces the wrong way: move
-  it in the model, or correct the requirement if the requirement is what is
-  wrong.
+  it in the model.
 - `not known: ...`: PartCAD could not find out the value - a mass with no
   density to work it out from. State the value in a `physics:` section, or give
   the part a `material:` with a density. "Not known" is not "met".
 - `match: <amount> of <object>: within N%: ... more than N%`: the volume, the
   displacement or the mass is further from the other object's than the
   requirement allows. Run `pc compare --displacement <object> <this one>` for
-  the whole comparison, and change the model or the limit, whichever is wrong.
+  the whole comparison, and change the model.
 - `unreadable`: the requirement itself cannot be read; the detail says why.
 """,
     ),
@@ -1039,6 +1059,14 @@ def describe(name: str) -> typing.Optional[dict]:
 _RST_SPECIAL = re.compile(r"([*|\\])")
 # A word ending in an underscore is a reference.
 _RST_TRAILING_UNDERSCORE = re.compile(r"(\w)_(?=\W|$)")
+# '**words**' is bold in an entry and in reStructuredText alike, so it is kept
+# as markup rather than escaped into asterisks the page would print.
+_STRONG = re.compile(r"\*\*([^*\s](?:[^*]*[^*\s])?)\*\*")
+
+
+def _rst_escape(text: str) -> str:
+    text = _RST_SPECIAL.sub(r"\\\1", text)
+    return _RST_TRAILING_UNDERSCORE.sub(r"\1\\_", text)
 
 
 def _rst_inline(text: str) -> str:
@@ -1047,8 +1075,10 @@ def _rst_inline(text: str) -> str:
         if index % 2:
             parts[index] = "``%s``" % part
         else:
-            part = _RST_SPECIAL.sub(r"\\\1", part)
-            parts[index] = _RST_TRAILING_UNDERSCORE.sub(r"\1\\_", part)
+            pieces = _STRONG.split(part)
+            parts[index] = "".join(
+                "**%s**" % _rst_escape(piece) if odd % 2 else _rst_escape(piece) for odd, piece in enumerate(pieces)
+            )
     return "".join(parts)
 
 

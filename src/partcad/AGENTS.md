@@ -387,8 +387,8 @@ at all).
   edges, and the slivers thinner than `degenerate`'s threshold, reported and never failed.
 
 - **What an object is required to be is one module** (`requirements.py`): the `requirements:` section of a
-  part, an assembly, a scene or a sketch -- `features` in words, `ports`, `interfaces` and `physics` where
-  any part of each may be null and the rest is a constant or a comparison (`>0`, `!0`, joined with commas). Its
+  part, an assembly, a scene or a sketch -- `features` in words, `parameters`, `ports`, `interfaces` and
+  `physics` where any part of each may be null and the rest is a constant or a comparison (`>0`, `!0`, joined with commas). Its
   `check_async()` is what `pc qual test`'s `requirements` check runs *and* what the daemon's `requirements.check`
   answers the IDE's Requirements tab with, so the two cannot disagree; nothing else reads the section. Two rules
   in it are deliberate. A location requirement's middle element is the direction a frame *faces* (its Z axis),
@@ -407,7 +407,12 @@ at all).
   rather than what it is in: `has_dependencies` and `has_private_dependencies` (a package outside `//pub`), worked
   out by `object_dependencies.py` -- an alias's source, every part of an assembly, the colours, materials and
   finishes recorded with a part's geometry, the interfaces implemented, all the way down; `//builtin` is PartCAD
-  and counts as nothing.
+  and counts as nothing. A required parameter is held to the object's own `parameters:` declaration (of the
+  object, not of an instance: `declared_object()`) and to being *used*, which `parameter_use.py` finds out
+  statically -- a script's AST, an OpenSCAD or JavaScript model's identifiers, a template's `param_<name>`, a
+  `%...%` expression of the declaration, or a parameter the object's type takes and PartCAD acts on itself
+  (`factory.accepted_object_type_parameters`). Which reader applies is decided by the factory class a type is
+  built by, so a new type built like a CadQuery script is read like one; anything else is "not known".
 
 - **Changing the section is one module too** (`requirements_edit.py`), behind `pc req add`/`pc req remove` and the
   Requirements tab's forms (`requirements.add`, `requirements.remove`): one requirement written or taken out by
@@ -1198,7 +1203,7 @@ at all).
 - **How big it is and how much of it there is** (`shape_measure.py`, `ocp_serialize.encode_shape`,
   `Shape.get_measurements_async`): `pc info` reports a shape's `BoundingBox` and, where it holds a solid, its
   `Volume` and `Solids`. Neither can be read off a declaration - a part is a script, a file or a boolean of
-  two others - so building it is the only way to know, and it is where `/pc:describe` gets the size it would
+  two others - so building it is the only way to know, and it is where `/pc:des-describe` gets the size it would
   otherwise estimate off a projection rendered to fit its frame.
 
   It is measured **as the shape is encoded**, in the process that built the geometry, and comes back in the
@@ -1911,8 +1916,31 @@ at all).
   layer by layer on a grid, and keeps a face only where what lies in front of it is open space with a way in
   from outside -- the outside, a ring the cut opened, a layer with nothing over it. The wrapper's description
   says exactly what that approximation keeps and drops; a shape that is not a deposit is cut as
-  `wrapper_section` cuts it. Cached on what it was handed, the section included; its glTF is then cached like
-  any other, per shape and per level of detail.
+  `wrapper_section` cuts it.
+
+  **Every section is cut one way** (`section_cuts`), whether it is of an object's geometry (`shape_section`,
+  `shape_visible`) or of an analysis result (`cae.cut_async`). The box itself -- what a section is, and whether it
+  leaves a thing whole, takes all of it or passes through it -- is one sandbox-side module,
+  `wrappers/section_box.py`, which every cut wrapper imports, and every cut wrapper answers alike:
+  `{success, exception, cut, errors}` (`section_box.serve`). Around the wrapper, `section_cuts.run_async` is the
+  one runner: **one cut of a part at a time** (a part's cuts take turns, keyed on its `package:name`; the same
+  question asked meanwhile is cut once), **remembered in memory and never on disk** (`CUTS_PER_PART` of each kind
+  for each of the last `PARTS_KEPT` parts; a cut is cheap to make again and every slider release is a new one, so
+  a disk cache of them only grows -- a cut tree's glTF is kept with the cut, `Cut.drawn`, and only the whole
+  object's shapes go into the tessellation cache on disk), and **killed when its request is**: a cut registers
+  with the request's `partcad_utils.interruption.Scope`, which the daemon interrupts on `$/cancelRequest` or when a
+  newer request of the same client supersedes it (`partcad_service_json_rpc.core.lanes`); the task awaiting the
+  sandbox is cancelled, `runtime` kills its process tree -- in the `docker` sandbox that tree is the `docker exec`
+  client, so the interpreter it started is marked (`runtime_python_docker.RUN_MARK`) and killed over there too,
+  before the part's next cut is let start; a stop not seen through within its bound (a daemon that does not
+  answer) is a warning, since that next cut may run beside it, rather than a part never cut again -- and
+  `Interrupted` -- a `BaseException`, so no `except Exception` on the way turns it into "drawn uncut" -- is what
+  the request is answered with. What could not be
+  cut is drawn whole and said so: `shape_gltf.convert_async` puts a sentence per node, or one for a cut that
+  failed altogether, under `shape_envelope.KEY_UNCUT`, and `Shape.show_async` sends it to the viewer beside the
+  tree (`partcad_ide_client.protocol.KEY_UNCUT`). So is a section that keeps nothing of the object
+  (`shape_gltf.NOTHING_INSIDE`), as an analysis result's is: the sliders have gone past it, which is neither a
+  failure nor an empty view.
 
   **That size is read, not measured** (`shape_gltf.size_of`). Every shape a wrapper returned carries the box it
   was measured in as it was built (`metadata.measurements.bbox`), so sizing a tree is arithmetic over numbers

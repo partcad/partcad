@@ -1,0 +1,136 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""Stopping work a request started, from outside the thread doing it.
+
+A daemon request that is cancelled - by its client's ``$/cancelRequest``, or by a
+newer request of the same client that asks for the same thing differently (see
+``partcad_service_json_rpc.core.lanes``) - used to be told so by a flag that its
+handler looked at between steps. A step that is a sandbox cutting a large part
+does not look at anything: it runs to its end, and every request behind it waits
+for an answer nobody wants.
+
+So a request is served inside a :class:`Scope`, and a step that can be stopped
+registers how to stop it with the scope it runs in - PartCAD's cuts register a
+cancel of the task awaiting their sandbox, which kills its process tree
+(``partcad.section_cuts``). Interrupting the scope runs every such callback,
+from whichever thread interrupts it, and the step that was stopped raises
+:class:`Interrupted` - which is what the daemon answers the request with.
+
+Here, rather than in either end, because both ends hold it: the daemon creates
+and interrupts the scope, and PartCAD - which the daemon reloads in place
+(``Session.load_partcad``), modules and all - finds it. A copy in ``partcad``
+would be a new context variable after every reload, and nothing would ever be
+found in it.
+"""
+
+import contextlib
+import contextvars
+import threading
+from typing import Callable, Optional
+
+INTERRUPTED = "Request cancelled"
+
+
+class Interrupted(BaseException):
+    """The request this ran for was interrupted: nobody wants what it was making.
+
+    A BaseException, as ``asyncio.CancelledError`` is: whatever an ``except
+    Exception`` between the step and the request would make of it - a part
+    drawn without its section, an error logged - is not what happened.
+    """
+
+    def __init__(self, reason: Optional[str] = None):
+        super().__init__(reason or INTERRUPTED)
+
+    @property
+    def reason(self) -> str:
+        return str(self.args[0]) if self.args else INTERRUPTED
+
+
+class Scope:
+    """One request's work, and how to stop what of it can be stopped."""
+
+    __slots__ = ("_lock", "_callbacks", "_reason")
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._callbacks: dict = {}
+        self._reason: Optional[str] = None
+
+    @property
+    def interrupted(self) -> bool:
+        return self._reason is not None
+
+    @property
+    def reason(self) -> str:
+        return self._reason or INTERRUPTED
+
+    def interrupt(self, reason: Optional[str] = None) -> None:
+        """Stop everything registered, now and from now on. Only the first reason is kept."""
+        with self._lock:
+            if self._reason is None:
+                self._reason = reason or INTERRUPTED
+            callbacks = list(self._callbacks.values())
+            self._callbacks.clear()
+        for callback in callbacks:
+            with contextlib.suppress(Exception):
+                callback()
+
+    def register(self, callback: Callable[[], None]) -> Callable[[], None]:
+        """Have 'callback' called when this is interrupted - at once, if it has been. Returns its removal.
+
+        'callback' runs on whichever thread interrupts, so it may only hand the
+        stopping over to where the work is (``loop.call_soon_threadsafe``).
+        """
+        token = object()
+        with self._lock:
+            now = self._reason is not None
+            if not now:
+                self._callbacks[token] = callback
+        if now:
+            with contextlib.suppress(Exception):
+                callback()
+
+        def unregister():
+            with self._lock:
+                self._callbacks.pop(token, None)
+
+        return unregister
+
+    def check(self) -> None:
+        """Raise :class:`Interrupted` if this has been interrupted."""
+        if self._reason is not None:
+            raise Interrupted(self._reason)
+
+
+_current: contextvars.ContextVar = contextvars.ContextVar("partcad_interruption_scope", default=None)
+
+
+@contextlib.contextmanager
+def serving(scope: Optional[Scope]):
+    """Make 'scope' the one work started here registers with, for as long as it runs.
+
+    Context-local, so ``asyncio.run`` and the tasks it starts see it; a thread
+    pool's worker does not, and what runs there cannot be interrupted - it is
+    only not waited for.
+    """
+    reset = _current.set(scope)
+    try:
+        yield scope
+    finally:
+        _current.reset(reset)
+
+
+def current() -> Optional[Scope]:
+    """The scope the work running here belongs to, or None outside any."""
+    return _current.get()
+
+
+def check() -> None:
+    """Raise :class:`Interrupted` if the work running here has been interrupted."""
+    scope = _current.get()
+    if scope is not None:
+        scope.check()

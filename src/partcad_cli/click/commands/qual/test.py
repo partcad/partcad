@@ -29,6 +29,7 @@ from partcad_utils import garage
 
 from ... import fast_only, object_kind
 from ...exclude import exclude_option, exclude_params
+from ...impl_params import impl_param_option, impl_param_params
 from ...parameters import param_option, param_params
 from ...service import run
 from ...simulation_output import save_state, save_video
@@ -131,6 +132,7 @@ SIMULATION_OPTIONS = ("--json", "--plugin", "--before", "--after", "--video")
 )
 @exclude_option
 @param_option
+@impl_param_option
 @click.argument("object", type=str, required=False)
 @click.pass_obj
 def cli(
@@ -154,6 +156,7 @@ def cli(
     video_path,
     exclude,
     params,
+    impl_params,
     object,
 ):
     subtypes = [
@@ -162,6 +165,8 @@ def cli(
         if chosen
     ]
     if subtypes == ["sim"]:
+        if impl_params:
+            raise click.UsageError("'--impl-param' is for the analysis checks, which '--simulation' does not run")
         if sketch or interface:
             raise click.UsageError("A sketch and an interface declare no simulations: '--simulation' takes -a or -S")
         if assembly and scene:
@@ -216,6 +221,7 @@ def cli(
             # sends them.
             "bvb": garage.load_all_bvb(),
             **param_params(params),
+            **impl_param_params(impl_params),
             **exclude_params(exclude),
         },
         needs_context=True,

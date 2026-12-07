@@ -191,6 +191,12 @@ def test_a_part_cut_from_stock_is_procured_as_itself_when_somebody_cuts_it_to_or
     assert asyncio.run(procurement.procured_as(ctx, _part(ctx, "panel"))) == ["//:panel"]
 
 
+def test_a_part_made_to_order_that_the_user_builds_is_procured_as_its_stock(ctx):
+    """Chosen "build" in Build vs Buy, it is cut here from the sheet rather than bought from the router."""
+    panel = _part(ctx, "panel")
+    assert asyncio.run(procurement.procured_as(ctx, panel, frozenset({"//:panel"}))) == ["//:sheet"]
+
+
 def test_a_part_nobody_makes_to_order_is_procured_as_before(ctx):
     # Formed from nothing it names: nothing to procure.
     assert asyncio.run(procurement.procured_as(ctx, _part(ctx, "bent"))) == []

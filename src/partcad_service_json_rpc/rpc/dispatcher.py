@@ -15,6 +15,8 @@ import logging
 import traceback
 from typing import Any, Callable, Mapping, Optional
 
+from partcad_utils import interruption
+
 from ..core import cancellation
 
 _logger = logging.getLogger(__name__)
@@ -93,12 +95,22 @@ class Dispatcher:
                 raise JsonRpcError(METHOD_NOT_FOUND, f"Method not found: {method}")
 
             params = request.get("params", {})
-            with cancellation.serving(cancel):
+            with cancellation.serving(cancel), interruption.serving(cancel.scope if cancel is not None else None):
                 result = handler(session, params)
         except cancellation.RequestCancelled:
             if is_notification:
                 return None
+            if cancel is not None and cancel.scope.interrupted:
+                # Says why: by its client, or by a newer request (see 'core.lanes').
+                return cancellation.cancelled_response(request_id, cancel.scope.reason)
             return cancellation.cancelled_response(request_id)
+        except interruption.Interrupted as e:
+            # Work the request started was stopped from outside - a sandbox
+            # killed - because the request was cancelled, or superseded by a
+            # newer one of its client's (see 'core.lanes').
+            if is_notification:
+                return None
+            return cancellation.cancelled_response(request_id, e.reason)
         except JsonRpcError as e:
             if is_notification:
                 return None

@@ -12,12 +12,12 @@ are listed in.
 From an idea to a part
 ======================
 
-#. Describe the part to an agent: ``/pc:gen-part`` (or ``/pc:gen-assembly``)
+#. Describe the part to an agent: ``/pc:des-part-gen`` (or ``/pc:des-assy-gen``)
    writes the ``requirements:`` down from the description first, in its own
    terms, and only then models it (see :ref:`claude-plugin`).
 #. ``pc qual test`` proves it builds, can be made, and has the ports, interfaces and
    physical properties it is required to have.
-#. ``/pc:validate`` runs everything, looks at the part from every angle that
+#. ``/pc:qual-test`` runs everything, looks at the part from every angle that
    matters, and gives each requirement a verdict -- met, not met, or "cannot
    tell", with the evidence named.
 

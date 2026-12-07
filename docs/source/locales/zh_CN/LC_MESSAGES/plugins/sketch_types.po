@@ -1,0 +1,308 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh_CN\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/plugins/sketch_types.rst:3
+msgid "Sketch types"
+msgstr "草图类型"
+
+#: ../../source/plugins/sketch_types.rst:5
+msgid ""
+"A **sketch type plugin** teaches PartCAD how to build a sketch, the way a"
+" :doc:`part type </plugins/part_types>` teaches it how to build a part. "
+"The types PartCAD implements itself -- ``basic``, ``dxf``, ``svg``, "
+"``build123d``, ``cadquery`` and the rest of :ref:`the list <sketches>` --"
+" are what a sketch's ``type:`` normally names. A ``sketchTypes:`` section"
+" declares one more, belonging to the package that writes it, and sketches"
+" then name that instead."
+msgstr ""
+"**草图类型插件** 教会 PartCAD 如何构建草图，就像 :doc:`零件类型 </plugins/part_types>` "
+"教会它如何构建零件一样。PartCAD "
+"自己实现的类型——``basic``、``dxf``、``svg``、``build123d``、``cadquery`` 以及 :ref:`列表"
+" <sketches>` 中的其余类型——通常就是草图的 ``type:`` 所指名的东西。``sketchTypes:`` "
+"小节再声明一个，它属于编写它的那个包，草图随后就指名它。"
+
+#: ../../source/plugins/sketch_types.rst:12
+msgid ""
+"It is worth doing for the same reasons a part type is: **a family of "
+"profiles produced the same way every time** -- a profile system, a gasket"
+" generator, a 2D kernel PartCAD does not know about, a file format "
+"PartCAD cannot read -- where the difference between one sketch and the "
+"next is a handful of parameters or a file, not a script each."
+msgstr ""
+"它值得做的理由与零件类型相同：**每次都以同样方式生成的一族轮廓**——型材体系、垫片生成器、PartCAD 不认识的 2D 内核、PartCAD"
+" 无法读取的文件格式——其中一个草图与下一个草图的差别只是几个参数或一个文件，而不是每个都要一个脚本。"
+
+#: ../../source/plugins/sketch_types.rst:19
+msgid "Using one"
+msgstr "使用它"
+
+#: ../../source/plugins/sketch_types.rst:21
+msgid ""
+"A ``type:`` beginning with ``:`` names a sketch type of the sketch's own "
+"package and is expanded to ``<package path>:<name>`` when the package "
+"loads. Write the package path out to use another package's, including one"
+" a :doc:`repository plugin </plugins/repositories>` serves:"
+msgstr ""
+"以 ``:`` 开头的 ``type:`` 指名草图自己所在的包的草图类型，并在包加载时展开为 ``<package "
+"path>:<name>``。要使用另一个包的类型，包括 :doc:`仓库插件 </plugins/repositories>` "
+"所提供的类型，请把包路径完整写出："
+
+#: ../../source/plugins/sketch_types.rst:46
+msgid ""
+"A sketch built this way is an ordinary sketch in every other respect: it "
+"renders, exports, is extruded and swept. A sketch type is listed like any"
+" other object of its package but **is never a shape in its own right**, "
+"and it keeps a namespace of its own, as a part type does: a sketch may "
+"share its type's name."
+msgstr ""
+"以这种方式构建的草图在其他各方面都是普通草图：它可以渲染、导出、拉伸和扫掠。草图类型与其包中任何其他对象一样被列出，但 "
+"**它本身绝不是形状**，并且它有自己的命名空间，就像零件类型一样：草图可以与它的类型同名。"
+
+#: ../../source/plugins/sketch_types.rst:53
+msgid "Writing one"
+msgstr "编写它"
+
+#: ../../source/plugins/sketch_types.rst:73
+msgid ""
+"A ``sketchTypes:`` entry takes the keys a ``partTypes:`` entry does, with"
+" the same meanings: ``kind``, ``desc``, ``url``, ``unless``, ``path``, "
+"``extension``, ``dockerImage``, ``container``, ``reportsDependencies`` "
+"and ``pythonRequirements``. With ``container:`` the script runs in that "
+"image as it is, instead of in a Python sandbox, exactly as a part type's "
+"does -- what the image needs, how the sketch's file and "
+"``request[\"cache_dir\"]`` reach it, and what the sketch is cached under "
+"are in :ref:`part-type-container`. ``requireSolid`` is a part's only, and"
+" there is no sketch counterpart of it: no sketch type of PartCAD's holds "
+"its sketches to being closed or planar -- a DXF of bend lines is open, a "
+"sweep path is a wire -- so what a sketch must be is said by what uses it "
+"(an extrusion wants faces)."
+msgstr ""
+"``sketchTypes:`` 条目接受与 ``partTypes:`` "
+"条目相同的键，含义也相同：``kind``、``desc``、``url``、``unless``、``path``、``extension``、``dockerImage``、``container``、``reportsDependencies``"
+" 和 ``pythonRequirements``。使用 ``container:`` 时，脚本在该镜像中原样运行，而不是在 Python "
+"沙箱中，与零件类型完全一样——镜像需要什么、草图的文件和 ``request[\"cache_dir\"]`` "
+"如何到达它、草图以什么为键被缓存，参见 :ref:`part-type-container` 。``requireSolid`` "
+"只属于零件，草图没有与之对应的键：PartCAD 的任何草图类型都不要求其草图必须闭合或共面——折弯线的 DXF "
+"是开放的，扫掠路径是一条线框——所以草图必须是什么样，由使用它的东西来说明（拉伸需要面）。"
+
+#: ../../source/plugins/sketch_types.rst:85
+msgid "What the script is handed"
+msgstr "脚本拿到什么"
+
+#: ../../source/plugins/sketch_types.rst:87
+msgid ""
+"The script runs in the sandbox once per sketch -- it is executed, not "
+"imported, under the run name ``__partcad_sketch__`` -- with a ``request``"
+" dictionary in its globals:"
+msgstr ""
+"脚本在沙箱中为每个草图运行一次——它是被执行，而不是被导入，运行名称为 ``__partcad_sketch__``——其全局变量中有一个 "
+"``request`` 字典："
+
+#: ../../source/plugins/sketch_types.rst:91
+msgid "``request[\"kind\"]``"
+msgstr "``request[\"kind\"]``"
+
+#: ../../source/plugins/sketch_types.rst:92
+msgid "``\"sketch\"`` (a part type's script is handed ``\"part\"``)."
+msgstr "``\"sketch\"`` （零件类型的脚本拿到的是 ``\"part\"``）。"
+
+#: ../../source/plugins/sketch_types.rst:93
+msgid "``request[\"name\"]``, ``request[\"label\"]``, ``request[\"orig_name\"]``"
+msgstr "``request[\"name\"]``、``request[\"label\"]``、``request[\"orig_name\"]``"
+
+#: ../../source/plugins/sketch_types.rst:94
+msgid ""
+"The sketch's full name (``<package>:<name>``), its name, and the name it "
+"was declared under."
+msgstr "草图的完整名称（``<package>:<name>``）、它的名称，以及声明它时所用的名称。"
+
+#: ../../source/plugins/sketch_types.rst:96
+msgid "``request[\"parameters\"]``"
+msgstr "``request[\"parameters\"]``"
+
+#: ../../source/plugins/sketch_types.rst:97
+msgid ""
+"The sketch's ``parameters``, each resolved to its value: the "
+"declaration's ``default``, or what a reference to the sketch set it to."
+msgstr "草图的 ``parameters``，每一个都已解析为它的取值：声明中的 ``default``，或者引用该草图的地方所设置的值。"
+
+#: ../../source/plugins/sketch_types.rst:99
+msgid "``request[\"config\"]``"
+msgstr "``request[\"config\"]``"
+
+#: ../../source/plugins/sketch_types.rst:100
+msgid ""
+"The sketch's whole declaration, so a sketch may carry fields of the "
+"type's own (``type:`` and the keys above are PartCAD's; anything else is "
+"passed on)."
+msgstr "草图的完整声明，所以草图可以携带该类型自己的字段（``type:`` 和上面的键属于 PartCAD；其他任何内容都会被原样传递）。"
+
+#: ../../source/plugins/sketch_types.rst:102
+msgid "``request[\"cache_dir\"]``"
+msgstr "``request[\"cache_dir\"]``"
+
+#: ../../source/plugins/sketch_types.rst:103
+msgid ""
+"A directory belonging to the package that declares the type, for what the"
+" script downloads or builds once and keeps -- a converter, a compiled "
+"tool."
+msgstr "属于声明该类型的包的一个目录，用来存放脚本下载或构建一次后保留的东西——转换器、编译好的工具。"
+
+#: ../../source/plugins/sketch_types.rst:105
+msgid "``request[\"path\"]``"
+msgstr "``request[\"path\"]``"
+
+#: ../../source/plugins/sketch_types.rst:106
+msgid ""
+"For a type that declares an ``extension`` only: the absolute path of the "
+"file the sketch is read from -- the sketch's ``path``, relative to the "
+"sketch's own package, or ``<sketch name>.<extension>`` beside its "
+"``partcad.yaml``, fetched first if the sketch says ``fileFrom: url``. The"
+" file, and every file in the sketch's ``dependencies:``, is what the "
+"sketch's cache entry is keyed on."
+msgstr ""
+"仅对声明了 ``extension`` 的类型：读取草图所用文件的绝对路径——即草图的 ``path``，相对于草图自己所在的包，或者是位于其 "
+"``partcad.yaml`` 旁边的 ``<sketch name>.<extension>``，如果草图写了 ``fileFrom: "
+"url``，则会先获取它。草图的缓存条目就是以这个文件以及草图 ``dependencies:`` 中的每个文件为键的。"
+
+#: ../../source/plugins/sketch_types.rst:114
+msgid "What the script hands back"
+msgstr "脚本交回什么"
+
+#: ../../source/plugins/sketch_types.rst:116
+msgid "The script leaves its result in a global ``output``:"
+msgstr "脚本把它的结果留在全局变量 ``output`` 中："
+
+#: ../../source/plugins/sketch_types.rst:124
+msgid ""
+"A shape is an OCP ``TopoDS_Shape`` or anything that holds one in its "
+"``wrapped`` attribute, so build123d objects are handed back as they are. "
+"A sketch is made of **faces, wires and edges**, and those are what may be"
+" handed back -- or compounds and shells of them, which are taken apart:"
+msgstr ""
+"形状是一个 OCP ``TopoDS_Shape``，或者在其 ``wrapped`` 属性中持有它的任何东西，所以 build123d "
+"对象会被原样交回。草图由 **面、线框和边** 构成，可以交回的就是这些——或者由它们组成的复合体和壳，它们会被拆开："
+
+#: ../../source/plugins/sketch_types.rst:129
+msgid ""
+"**A region with holes** is one face whose holes are its inner wires: what"
+" ``BRepBuilderAPI_MakeFace`` builds when the hole's wires are added to "
+"it, and what a build123d ``Rectangle(...) - Circle(...)`` is."
+msgstr ""
+"**带孔的区域** 是一个面，其孔就是它的内线框：在把孔的线框加入面之后 ``BRepBuilderAPI_MakeFace`` "
+"所构建出的东西，也就是 build123d 的 ``Rectangle(...) - Circle(...)``。"
+
+#: ../../source/plugins/sketch_types.rst:132
+msgid "**An open curve** is a wire, or a single edge."
+msgstr "**开放曲线** 是一条线框，或者单独的一条边。"
+
+#: ../../source/plugins/sketch_types.rst:133
+msgid ""
+"**Lines, arcs and Bezier or B-spline curves** keep their exact geometry: "
+"a sketch is a boundary representation, so a circle stays a circle when it"
+" is extruded, rendered or exported to DXF, rather than becoming a "
+"polygon."
+msgstr ""
+"**直线、圆弧以及 Bezier 或 B-spline 曲线** 保持其精确的几何形状：草图是边界表示，所以圆在拉伸、渲染或导出为 DXF "
+"时仍然是圆，而不会变成多边形。"
+
+#: ../../source/plugins/sketch_types.rst:137
+msgid ""
+"Draw in the **XY plane**: that is the plane ``extrude`` extrudes from, "
+"along +Z, and the one ``pc render`` projects a sketch onto. Each shape "
+"handed back is one of the sketch's components; all of them together are "
+"the sketch. A solid among them fails the sketch rather than being "
+"dropped, as does handing back nothing."
+msgstr ""
+"在 **XY 平面** 上绘制：这是 ``extrude`` 沿 +Z 方向拉伸所出发的平面，也是 ``pc render`` "
+"投影草图所用的平面。交回的每个形状都是草图的一个组成部分；它们合在一起就是草图。其中如果有实体，会使草图失败而不是被丢弃，什么都不交回时也一样。"
+
+#: ../../source/plugins/sketch_types.rst:143
+msgid ""
+"A script whose type says ``reportsDependencies: true`` may also say which"
+" files it read beyond ``request[\"path\"]``, so that the sketch is built "
+"again when one of them changes -- ``output[\"dependencies\"] = "
+"[\"other.dat\", ...]``, each absolute or relative to the directory of "
+"``request[\"path\"]``; ``None`` if it cannot tell, and the sketch is then"
+" not cached."
+msgstr ""
+"类型声明了 ``reportsDependencies: true`` 的脚本，还可以说明它除了 ``request[\"path\"]`` "
+"之外读取了哪些文件，这样当其中任何一个变化时就会重新构建草图——``output[\"dependencies\"] = "
+"[\"other.dat\", ...]``，每项是绝对路径或相对于 ``request[\"path\"]`` 所在目录的路径；如果无法确定则为"
+" ``None``，此时草图不会被缓存。"
+
+#: ../../source/plugins/sketch_types.rst:150
+msgid "Why shapes, and not a file"
+msgstr "为什么是形状，而不是文件"
+
+#: ../../source/plugins/sketch_types.rst:152
+msgid ""
+"The answer is the geometry itself rather than an SVG or a DXF the script "
+"wrote for PartCAD to read back, because a file format is the lossy half "
+"of the journey: an SVG has no holes as such, only fill rules, and either "
+"format says what units its numbers are in in its own way. Shapes are what"
+" every other sketch type hands back, and what a sketch is. A script that "
+"has a file -- a tool that writes SVG or DXF -- reads it itself, with what"
+" the sandbox already has:"
+msgstr ""
+"答案是几何形状本身，而不是脚本写出来让 PartCAD 读回的 SVG 或 DXF，因为文件格式是这段旅程中有损的那一半：SVG "
+"本身没有孔，只有填充规则，而且两种格式各以自己的方式说明其数字用的是什么单位。形状是其他每个草图类型交回的东西，也是草图的本质。有文件的脚本——写出"
+" SVG 或 DXF 的工具——则用沙箱里已有的东西自己读取它："
+
+#: ../../source/plugins/sketch_types.rst:170
+msgid "``CACHE_VERSION``"
+msgstr "``CACHE_VERSION``"
+
+#: ../../source/plugins/sketch_types.rst:172
+msgid ""
+"A sketch built by a sketch type is cached like any other, keyed on the "
+"version the script reports as well as on the sketch's own configuration "
+"-- a module-level ``CACHE_VERSION = <int>``, read **without running the "
+"script**. Raise it whenever a change to the script changes the sketches "
+"it builds. A sketch type a repository plugin serves is keyed on the "
+"plugin's version instead."
+msgstr ""
+"由草图类型构建的草图与其他草图一样被缓存，其键除了草图自己的配置之外，还取决于脚本所报告的版本——一个模块级的 ``CACHE_VERSION ="
+" <int>``，**无需运行脚本** "
+"就能读取。每当对脚本的修改改变了它所构建的草图时，就把它调高。由仓库插件提供的草图类型则改以插件的版本为键。"
+
+#: ../../source/plugins/sketch_types.rst:180
+msgid "An example"
+msgstr "示例"
+
+#: ../../source/plugins/sketch_types.rst:182
+msgid ""
+"``examples/produce_sketch_wrapper`` declares one sketch type and two "
+"sketches built with it, each setting the type's parameters to its own "
+"values:"
+msgstr ""
+"``examples/produce_sketch_wrapper`` "
+"声明了一个草图类型和两个用它构建的草图，每个草图都把该类型的参数设置为自己的值："
+
+#: ../../source/plugins/sketch_types.rst:200
+msgid ""
+"``plate.py`` hands back a face with holes and an open wire made of a line"
+" and an arc:"
+msgstr "``plate.py`` 交回一个带孔的面，以及一条由直线和圆弧构成的开放线框："
+
+#: ../../source/plugins/sketch_types.rst:227
+msgid "From that directory:"
+msgstr "在该目录中："

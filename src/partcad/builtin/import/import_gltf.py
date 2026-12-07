@@ -38,8 +38,9 @@ import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # Raise with any change to what this produces (see 'partcad.code_version'),
-# including to what 'gltf_document' reads.
-CACHE_VERSION = 1
+# including to what 'gltf_document' reads. 2: a mesh's materials keep their
+# emission, index, specular strength and transmission.
+CACHE_VERSION = 2
 
 # How many digits a placement is rounded to: a nanometre at millimetre scale,
 # which is finer than a float32 vertex of a glTF can tell apart.
@@ -158,6 +159,9 @@ class PartFiles:
         }
         if materials:
             document["materials"] = materials
+            used = sorted({name for material in materials for name in material.get("extensions", {})})
+            if used:
+                document["extensionsUsed"] = used
         return gltf_document.write_glb(document, bytes(binary))
 
     def _material(self, index):
@@ -175,6 +179,20 @@ class PartFiles:
             pbr["roughnessFactor"] = material.roughness
         if pbr:
             written["pbrMetallicRoughness"] = pbr
+        # And the rest of its light, as the part type reads it ('gltf_document._optics').
+        extensions = {}
+        if material.emission is not None:
+            written["emissiveFactor"] = list(material.emission[:3])
+            if material.emission[3] != 1.0:
+                extensions["KHR_materials_emissive_strength"] = {"emissiveStrength": material.emission[3]}
+        if material.ior is not None:
+            extensions["KHR_materials_ior"] = {"ior": material.ior}
+        if material.specular is not None:
+            extensions["KHR_materials_specular"] = {"specularFactor": material.specular}
+        if material.transmission is not None:
+            extensions["KHR_materials_transmission"] = {"transmissionFactor": material.transmission}
+        if extensions:
+            written["extensions"] = extensions
         if material.extras:
             written["extras"] = material.extras
         return written

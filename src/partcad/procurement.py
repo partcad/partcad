@@ -43,11 +43,12 @@ manufacturability test.
   it afterwards fails where it can be seen rather than being dropped here.
 
 A part that can be both bought and made is procured as bought -- by its SKU, or
-made to order -- which is what Build vs Buy assumes until somebody chooses (see
-'partcad.build_plan'). Whether anybody actually has it is the market's
-question, which the manufacturability test asks; a bill of materials is
-answered offline, except for which manufacturers say they work a part's
-material.
+made to order -- unless the user chose to build it (see
+'partcad.build_plan.chosen_builds', which is how their Build vs Buy choices
+reach 'procured_as' and every walk built on it). Whether anybody actually has
+it is the market's question, which the manufacturability test asks and falls
+back from; a bill of materials is answered offline, except for which
+manufacturers say they work a part's material.
 
 One piece of stock is counted per part made from it. Cutting several parts out
 of one board is a question of layout, which PartCAD does not answer yet, so the
@@ -285,8 +286,13 @@ async def get_part_async(ctx, name: str):
     return await project.get_part_async(object_name, quiet=True)
 
 
-async def procured_as(ctx, part) -> list:
+async def procured_as(ctx, part, build=frozenset()) -> list:
     """The fully qualified names one instance of 'part' is procured as.
+
+    'build' is the names the user chose to build although they can be bought
+    (see 'partcad.build_plan.chosen_builds'): such a part, and such a piece of
+    stock further down, is procured as what it is made from, like a part that
+    nobody sells.
 
     Usually one name, and never more than one per level: [the part] when it is
     bought - by its SKU, or made to order by a manufacturer - or is neither
@@ -297,7 +303,9 @@ async def procured_as(ctx, part) -> list:
     """
     name = "%s:%s" % (part.project_name, part.name)
     for _ in range(MAX_STOCK_DEPTH):
-        if is_bought(part, ctx) or not is_made(part) or await is_made_to_order_async(ctx, part):
+        if not is_made(part) or (
+            name not in build and (is_bought(part, ctx) or await is_made_to_order_async(ctx, part))
+        ):
             return [name]
         stock = stock_name(part)
         if stock is None:

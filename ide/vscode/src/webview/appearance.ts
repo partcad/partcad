@@ -44,12 +44,15 @@
 // material's 'extras' as 'partcadColor'. A wallpapered wall is one-sided and
 // drawn with an image, and is both.
 //
-// A face may also say how rough and how metallic it looks: its CMF set's
-// finish. PartCAD writes the faces of a finish as a primitive of their own, whose
-// material says it in its 'extras' as 'partcadFinish'
+// A face may also say how it is lit beyond its colour: how rough and how metallic
+// its CMF set's finish says it looks and how strong its specular reflection is,
+// the refractive index of its material, and what its colour or its material lets
+// through and gives off. PartCAD writes the faces of such a set as a primitive of
+// their own, whose material says it in its 'extras' as 'partcadFinish'
 // ('wrapper_gltf._with_looks'), and such a primitive is drawn as a shaded
 // 'pc render' draws it - highlights as sharp as it is smooth, tinted by its colour
-// as far as it is metal, the room reflected (see 'finish.ts'). Still with this
+// as far as it is metal, the room reflected, what is behind it seen through it,
+// its glow added (see 'finish.ts'). Still with this
 // viewer's material, so the Opacity slider and the flicker reach it as they reach
 // every face. A finish is the face's own like its colour, and a face whose set
 // says a finish and no colour keeps its node's colour, drawn with that finish.
@@ -71,7 +74,7 @@
 
 import * as THREE from 'three';
 
-import { FINISH_EXTRAS, Finish, parseFinish } from './finish';
+import { DEFAULT_IOR, DEFAULT_SPECULAR, FINISH_EXTRAS, Finish, parseFinish } from './finish';
 import type { ShowNode } from './messages';
 
 /** A colour as the 3D panes draw a shape in it. */
@@ -96,8 +99,8 @@ export interface Appearance {
      */
     readonly map?: THREE.Texture;
     /**
-     * How rough and how metallic the faces look, where their CMF finish says
-     * (see 'finish.ts'). Absent for every face that says nothing, which is drawn
+     * How the faces are lit beyond their colour, where their CMF set says (see
+     * 'finish.ts'). Absent for every face that says nothing, which is drawn
      * with the viewer's Phong material as it always was.
      */
     readonly finish?: Finish;
@@ -274,11 +277,22 @@ export function appearanceKey(appearance: Appearance): string {
     const key = appearance.color.toString(16).padStart(6, '0') + alpha.toString(16).padStart(2, '0');
     // One material per image too: two images drawn as one colour are two looks.
     const looked = appearance.map === undefined ? key : `${key}:${appearance.map.uuid}`;
-    // And one per finish: the same colour drawn rough and drawn polished are two looks.
-    const finish = appearance.finish;
-    const finished =
-        finish === undefined ? looked : `${looked}~r${finish.roughness.toFixed(3)}m${finish.metallic.toFixed(3)}`;
+    // And one per finish: the same colour drawn rough and drawn polished are two
+    // looks, and so are one drawn clear and one drawn glowing.
+    const finished = appearance.finish === undefined ? looked : `${looked}~${finishKey(appearance.finish)}`;
     return appearance.oneSided ? finished + '/front' : finished;
+}
+
+function finishKey(finish: Finish): string {
+    const { roughness, metallic, specular, ior, transmission, emission } = finish;
+    const lit = `r${roughness.toFixed(3)}m${metallic.toFixed(3)}`;
+    // Only what is not the default, so that a finish of two numbers keys as it always did.
+    const said =
+        (specular !== DEFAULT_SPECULAR ? `s${specular.toFixed(3)}` : '') +
+        (ior !== DEFAULT_IOR ? `n${ior.toFixed(4)}` : '') +
+        (transmission > 0 ? `t${transmission.toFixed(3)}` : '') +
+        (emission !== undefined ? `e${emission.color.toString(16).padStart(6, '0')}x${emission.strength}` : '');
+    return lit + said;
 }
 
 /**

@@ -20,6 +20,8 @@ rule are one copy that stops redacting.
 import os
 import re
 
+from .user_config import DEFAULT_CAE_IMPLEMENTATIONS
+
 # What is printed in place of a value that must not be printed. Deliberately not
 # an empty string and not the value's own length: the reader of a status report
 # is asking "is this configured, and with what shape", and a blank tells them
@@ -100,6 +102,21 @@ def is_auth_key(name: str) -> bool:
 PERSONAL_ENV = ("PC_LOCATION",)
 
 
+# Options reported under the name they are configured with rather than the
+# attribute they are kept in. The report otherwise prints attribute names, and
+# for these the two spellings were far enough apart to mislead: 'pc cae fea
+# --help', the docs and the configuration file say 'caeFeaImplementation', and a
+# report saying 'cae_fea_implementation' was copied into a configuration file,
+# where it configures nothing.
+REPORTED_AS = {
+    **{
+        "cae_%s_implementation" % analysis: "cae%sImplementation" % analysis.capitalize()
+        for analysis in DEFAULT_CAE_IMPLEMENTATIONS
+    },
+    "cam_implementation": "camImplementation",
+}
+
+
 def resolved_options(config):
     """Every option the configuration resolved, whatever shape it is kept in.
 
@@ -111,7 +128,7 @@ def resolved_options(config):
     """
     for key, value in vars(config).items():
         if not callable(value) and not key.startswith("_"):
-            yield key, option_value(key, value)
+            yield REPORTED_AS.get(key, key), option_value(key, value)
     for key, member in vars(type(config)).items():
         if isinstance(member, property) and not key.startswith("_"):
             yield key, option_value(key, getattr(config, key))

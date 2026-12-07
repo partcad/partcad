@@ -42,10 +42,34 @@ switch.
   :alt: The Manufacturing group's Build vs Buy tab: a line per item, each with a picture and a Build/Buy switch
 
 The choices are written under ``~/.partcad/garage/default/bvb/``, one file per
-object, and ``pc instructions`` reads the same files -- which is what makes it
-write the steps for what you are building rather than for everything the
-package could build. Where nothing has been chosen, a line that can be either
-is **bought**, which is what the bill of materials assumes.
+object, and every other tab and command that asks what is built reads the same
+files:
+
+- ``pc instructions`` and the **Assembly** tab write the steps for what you are
+  building rather than for everything the package could build, and the bill of
+  materials at the front of the book lists the stock of the parts you chose to
+  build (and nothing for the parts of a sub-assembly you buy whole) -- whether
+  or not the book says how to make them, which ``-b``/``--build-parts`` adds;
+- ``pc bom`` and the **Bill of Materials** tab list a line you build as what it
+  is made of -- a part as its stock, a sub-assembly as its own parts -- and a
+  line you buy as itself;
+- ``pc supply find``, ``pc supply quote`` and the **Buy** tab look for and quote
+  what you buy, and never what you build: a part you make is quoted as the
+  stock it is cut from;
+- ``pc qual test`` tests a line you build as made here, from its stock, and a
+  line you buy as bought -- by its SKU, or made to order by the manufacturers
+  that would make it, who are asked whether they would.
+
+Where nothing has been chosen, a line that can be either is **bought**. A line
+that can only be one of the two is that one, whatever a file says: a choice
+saved for a line that has since lost its vendor, or whose steps no longer say
+how it goes together, is not followed.
+
+The choices are those of the object whose table they were made in: choosing
+to build a part inside ``robot``'s table changes ``pc bom robot`` and not
+``pc bom arm``, though ``arm`` uses the same part. And they are read by the
+client -- ``pc``, the editor -- and sent with each request, never read by the
+daemon, which may be on somebody else's machine.
 
 On the command line
 ===================
@@ -58,15 +82,16 @@ them is:
 
   pc ide view --manufacturing-bvb :robot    # the tab itself
   pc instructions robot                     # the steps for what you chose to build
-  pc bom robot                              # what has to be procured (it reads no choice: see below)
-  pc qual test -f manufacturability robot   # whoever makes what you buy made to order, asked whether they would
-
-``pc instructions`` and ``pc qual test`` send the choices saved on the machine they run on with what they ask.
-``pc bom`` and ``pc supply`` read none: a part that can be bought is listed as bought there, whatever is chosen.
+  pc bom robot                              # what has to be procured, given those choices
+  pc supply quote :robot                    # what that costs: only what you chose to buy
+  pc qual test -f manufacturability robot   # whether it can be had, as you chose to have it
 
 Agent skills
 ============
 
-No skill chooses. ``/pc:validate`` reads the bill of materials and the assembly
+No skill chooses for you. ``/pc:mfg-bvb`` works out what of the object can be
+bought and what can be made, recommends one or the other for each line, and
+records the choices -- in the same file this tab writes -- only once you have
+said yes to them. ``/pc:qual-test`` reads the bill of materials and the assembly
 instructions that follow from whatever was chosen, as part of giving a
 requirement its verdict.

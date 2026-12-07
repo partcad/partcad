@@ -6,17 +6,17 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PartCAD\n"
+"Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 03:22+0000\n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: zh_CN <LL@li.org>\n"
 "Language: zh_CN\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
+"Language-Team: zh_CN <LL@li.org>\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
 #: ../../source/plugins/repositories.rst:3
@@ -25,10 +25,10 @@ msgstr "仓库"
 
 #: ../../source/plugins/repositories.rst:5
 msgid ""
-"A **repository plugin** serves the contents of a package: its objects, its "
-"child packages and its metadata. It is what backs an ``external`` dependency"
-" -- a package that is not a directory, not a git clone and not a tarball, "
-"but a script PartCAD asks."
+"A **repository plugin** serves the contents of a package: its objects, "
+"its child packages and its metadata. It is what backs an ``external`` "
+"dependency -- a package that is not a directory, not a git clone and not "
+"a tarball, but a script PartCAD asks."
 msgstr ""
 "**仓库插件** 提供一个包的内容：它的各个对象、它的子包，以及它的元数据。它就是 ``external`` 依赖背后的那样东西 -- "
 "一个既不是目录、也不是 git 克隆、也不是 tar 包，而是一个由 PartCAD 去询问的脚本的包。"
@@ -36,18 +36,18 @@ msgstr ""
 #: ../../source/plugins/repositories.rst:10
 msgid ""
 "It is the most unusual of the plugin kinds, because it does not add a "
-"capability to a package you write: it **replaces the package**. Everything "
-"else in PartCAD reads a ``partcad.yaml`` and the files beside it; a plugin-"
-"backed package has no source tree at all, and answers questions about itself"
-" instead."
+"capability to a package you write: it **replaces the package**. "
+"Everything else in PartCAD reads a ``partcad.yaml`` and the files beside "
+"it; a plugin-backed package has no source tree at all, and answers "
+"questions about itself instead."
 msgstr ""
 "它是各类插件中最不寻常的一种，因为它并不是给你所编写的包添加某项能力：它 **替代了那个包**。PartCAD 中其他一切都是读取一个 "
 "``partcad.yaml`` 以及它旁边的那些文件；而由插件支撑的包完全没有源码树，它改为回答关于它自己的各种问题。"
 
 #: ../../source/plugins/repositories.rst:15
 msgid ""
-":ref:`repositories` is the reference for the declaration and for every key "
-"the protocol defines."
+":ref:`repositories` is the reference for the declaration and for every "
+"key the protocol defines."
 msgstr ":ref:`repositories` 是关于这种声明以及该协议所定义的每一个键的参考资料。"
 
 #: ../../source/plugins/repositories.rst:19
@@ -56,18 +56,18 @@ msgstr "仓库的用途"
 
 #: ../../source/plugins/repositories.rst:21
 msgid ""
-"**A catalogue nobody wants to check in.** A supplier's whole range is tens "
-"of thousands of parts; a plugin turns the supplier's own data into PartCAD "
-"objects on demand, and nothing is copied."
+"**A catalogue nobody wants to check in.** A supplier's whole range is "
+"tens of thousands of parts; a plugin turns the supplier's own data into "
+"PartCAD objects on demand, and nothing is copied."
 msgstr ""
 "**一份谁都不想签入版本库的目录册。** 一个供应商的全部产品线有几万个零件；插件会按需把供应商自己的数据变成 PartCAD "
 "对象，而什么都不必复制过来。"
 
 #: ../../source/plugins/repositories.rst:24
 msgid ""
-"**A live source.** An ERP system, a PLM database, an internal part register "
-"-- the authority is the system, and the package is a view of it that is "
-"never out of date."
+"**A live source.** An ERP system, a PLM database, an internal part "
+"register -- the authority is the system, and the package is a view of it "
+"that is never out of date."
 msgstr ""
 "**一个实时的数据源。** 一套 ERP 系统、一个 PLM 数据库、一份内部零件登记表 -- "
 "权威在那个系统那里，而这个包是它的一个永远不会过时的视图。"
@@ -81,119 +81,219 @@ msgstr "**一个大到无法逐一列举的生成族。** 某种紧固件的每�
 
 #: ../../source/plugins/repositories.rst:29
 msgid ""
-"**A format that is already a table.** A CSV, a spreadsheet, a JSON dump: one"
-" short script turns it into a package."
+"**A format that is already a table.** A CSV, a spreadsheet, a JSON dump: "
+"one short script turns it into a package."
 msgstr "**一种本来就是表格的格式。** 一个 CSV、一张电子表格、一份 JSON 导出：一个简短的脚本就能把它变成一个包。"
 
-#: ../../source/plugins/repositories.rst:33
+#: ../../source/plugins/repositories.rst:31
+msgid ""
+"**A model site.** Thingiverse, GrabCAD, MakerWorld: a catalog nobody "
+"lists, searched with the site's own search and fetched one model at a "
+"time. Such a package serves no enumeration at all -- it answers a search,"
+" and the names the search hands back."
+msgstr ""
+"**模型网站。** "
+"Thingiverse、GrabCAD、MakerWorld：没有人列出的目录，用该网站自己的搜索来查找，并一次获取一个模型。这样的包完全不提供枚举——它回答搜索，以及搜索交回的名称。"
+
+#: ../../source/plugins/repositories.rst:37
 msgid "Using one"
 msgstr "使用一个仓库插件"
 
-#: ../../source/plugins/repositories.rst:35
+#: ../../source/plugins/repositories.rst:39
 msgid "A dependency of ``type: external`` names the plugin that serves it:"
 msgstr "``type: external`` 的依赖会指名为它提供服务的那个插件："
 
-#: ../../source/plugins/repositories.rst:44
+#: ../../source/plugins/repositories.rst:48
 msgid ""
-"Everything below that is ordinary. The objects the plugin serves are listed,"
-" inspected, rendered, tested and put into assemblies like any others:"
+"Everything below that is ordinary. The objects the plugin serves are "
+"listed, inspected, rendered, tested and put into assemblies like any "
+"others:"
 msgstr "再往下的一切都很普通。插件所提供的那些对象可以像其他任何对象一样被列出、被检视、被渲染、被测试，并被放进装配体里："
 
-#: ../../source/plugins/repositories.rst:55
+#: ../../source/plugins/repositories.rst:59
 msgid "Writing one"
 msgstr "编写一个仓库插件"
 
-#: ../../source/plugins/repositories.rst:73
+#: ../../source/plugins/repositories.rst:77
 msgid ""
-"``basic`` repositories are Python scripts, run the way a provider script is "
-"-- with the input in the global ``request`` and the output in the global "
-"``output``. ``enrich`` repositories are references to another repository "
-"with some parameters fixed, which is how one script serves several packages."
+"``basic`` repositories are Python scripts, run the way a provider script "
+"is -- with the input in the global ``request`` and the output in the "
+"global ``output``. ``enrich`` repositories are references to another "
+"repository with some parameters fixed, which is how one script serves "
+"several packages."
 msgstr ""
 "``basic`` 仓库就是 Python 脚本，运行方式与提供方脚本相同 -- 输入放在全局的 ``request`` 中，输出放在全局的 "
 "``output`` 中。``enrich`` 仓库则是对另一个仓库的引用，其中固定了一些参数，而一个脚本正是靠这一点服务于多个包。"
 
-#: ../../source/plugins/repositories.rst:78
+#: ../../source/plugins/repositories.rst:82
 msgid ""
-"**A repository script answers one generic key/value request.** There is no "
-"method per kind of object:"
+"The repository an ``enrich`` points at may be another package's -- which "
+"is how a user sets a plugin's parameters in a package of their own, "
+"without touching the package that declares it:"
+msgstr "``enrich`` 所指向的仓库可以是另一个包的——用户就是这样在自己的包里设置某个插件的参数，而不必触碰声明该插件的那个包："
+
+#: ../../source/plugins/repositories.rst:98
+msgid ""
+"It runs as that package's plugin -- its script, the "
+"``pythonRequirements`` its sandbox is prepared with, its directory -- "
+"with the parameters the ``enrich`` gives it, and it is made when it is "
+"first asked for, once that package can be loaded. The other way to set "
+"them is the user's own ``~/.partcad/config.yaml``, under ``parameters``, "
+"by the plugin's name; PartCAD keys what it caches of a plugin's answers "
+"on those overrides, so a change to one is not answered from what was "
+"cached before it."
+msgstr ""
+"它作为那个包的插件运行——它的脚本、它的沙箱所准备的 ``pythonRequirements``、它的目录——带着 ``enrich`` "
+"给它的参数，并且在第一次被请求时、该包可以加载之后创建。设置这些参数的另一种方式是用户自己的 "
+"``~/.partcad/config.yaml``，在 ``parameters`` 之下按插件的名称设置；PartCAD "
+"用这些覆盖值作为键来缓存插件的答复，所以修改其中之一不会从之前缓存的内容中得到答复。"
+
+#: ../../source/plugins/repositories.rst:104
+msgid ""
+"**A repository script answers one generic key/value request.** There is "
+"no method per kind of object:"
 msgstr "**仓库脚本回答的是一个通用的键/值请求。** 不存在按对象种类划分的方法："
 
-#: ../../source/plugins/repositories.rst:81
-msgid "``request[\"api\"] == \"get\"``, ``request[\"key\"]`` is the key being asked for"
+#: ../../source/plugins/repositories.rst:107
+msgid ""
+"``request[\"api\"] == \"get\"``, ``request[\"key\"]`` is the key being "
+"asked for"
 msgstr "``request[\"api\"] == \"get\"`` ，而 ``request[\"key\"]`` 就是被问到的那个键"
 
-#: ../../source/plugins/repositories.rst:82
+#: ../../source/plugins/repositories.rst:108
+msgid ""
+"``request[\"query\"]`` is the same key taken apart, so a script need not "
+"parse it (see below)"
+msgstr "``request[\"query\"]`` 是把同一个键拆开后的结果，所以脚本无需解析它（见下文）"
+
+#: ../../source/plugins/repositories.rst:109
 msgid "``output[\"result\"]`` is the value, or ``null`` when the key is unknown"
 msgstr "``output[\"result\"]`` 就是那个值，而在键未知时为 ``null``"
 
-#: ../../source/plugins/repositories.rst:84
+#: ../../source/plugins/repositories.rst:111
 msgid ""
-"The keys address every kind of data uniformly, which is why serving a new "
-"kind of object or a new piece of metadata needs no new API:"
+"The keys address every kind of data uniformly, which is why serving a new"
+" kind of object or a new piece of metadata needs no new API:"
 msgstr "这些键以统一的方式寻址每一种数据，正因如此，要提供一种新的对象种类或一项新的元数据，并不需要新的 API："
 
-#: ../../source/plugins/repositories.rst:87
+#: ../../source/plugins/repositories.rst:114
 msgid "``objects/<kind>``"
 msgstr "``objects/<kind>``"
 
-#: ../../source/plugins/repositories.rst:88
+#: ../../source/plugins/repositories.rst:115
+#, python-brace-format
 msgid ""
-"Every object of a kind, as ``{name: config, ...}``. The kinds are the ten in"
-" ``Project.OBJECT_KINDS``: ``material``, ``interface``, ``sketch``, "
-"``part``, ``assembly``, ``scene``, ``provider``, ``repository``, "
-"``software``, ``partType``."
+"Every object of a kind, as ``{name: config, ...}``. The kinds are those "
+"in ``Project.OBJECT_KINDS``: ``material``, ``color``, ``finish``, "
+"``interface``, ``sketch``, ``part``, ``assembly``, ``scene``, "
+"``provider``, ``repository``, ``software``, ``partType``, ``sketchType``."
 msgstr ""
-"某一种类的全部对象，形式为 ``{name: config, ...}`` 。这些种类就是 ``Project.OBJECT_KINDS`` "
-"中的那十种：``material`` 、 ``interface`` 、 ``sketch`` 、 ``part`` 、 ``assembly`` 、 "
-"``scene`` 、 ``provider`` 、 ``repository`` 、 ``software`` 、 ``partType`` 。"
+"某一种类的全部对象，形式为 ``{name: config, ...}``。这些种类就是 ``Project.OBJECT_KINDS`` "
+"中的那些：``material``、``color``、``finish``、``interface``、``sketch``、``part``、``assembly``、``scene``、``provider``、``repository``、``software``、``partType``、``sketchType``。"
 
-#: ../../source/plugins/repositories.rst:93
+#: ../../source/plugins/repositories.rst:120
 msgid "``objects/<kind>/<name>``"
 msgstr "``objects/<kind>/<name>``"
 
-#: ../../source/plugins/repositories.rst:94
+#: ../../source/plugins/repositories.rst:121
 msgid ""
-"One object's config, fetched without listing the whole repository. Answer "
-"this one and a package of ten thousand parts costs one request per part "
+"One object's config, fetched without listing the whole repository. Answer"
+" this one and a package of ten thousand parts costs one request per part "
 "used."
 msgstr "单个对象的配置，取它时不必列出整个仓库。只要回答这一个键，一个有一万个零件的包就只需为每个用到的零件付出一次请求。"
 
-#: ../../source/plugins/repositories.rst:97
+#: ../../source/plugins/repositories.rst:124
 msgid "``deps``"
 msgstr "``deps``"
 
-#: ../../source/plugins/repositories.rst:98
+#: ../../source/plugins/repositories.rst:125
 msgid "The names of the child packages."
 msgstr "各个子包的名称。"
 
-#: ../../source/plugins/repositories.rst:100
+#: ../../source/plugins/repositories.rst:127
 msgid "``meta``"
 msgstr "``meta``"
 
-#: ../../source/plugins/repositories.rst:101
+#: ../../source/plugins/repositories.rst:128
 msgid ""
 "Package-level properties -- ``desc``, ``render``, ``manufacturable``, "
 "``suppliers`` -- and ``objectKinds``."
 msgstr ""
-"包一级的属性 -- ``desc`` 、 ``render`` 、 ``manufacturable`` 、 ``suppliers`` -- 以及 "
-"``objectKinds`` 。"
+"包一级的属性 -- ``desc`` 、 ``render`` 、 ``manufacturable`` 、 ``suppliers`` -- "
+"以及 ``objectKinds`` 。"
 
-#: ../../source/plugins/repositories.rst:104
+#: ../../source/plugins/repositories.rst:131
 msgid "``files/<path>``"
 msgstr "``files/<path>``"
 
-#: ../../source/plugins/repositories.rst:105
+#: ../../source/plugins/repositories.rst:132
 msgid ""
 "The base64-encoded content of a file an object references by ``path``. A "
-"plugin-backed package has no source tree, so a file-backed object's file is "
-"fetched from the plugin and materialized into the package's cache directory "
-"when the object is built."
+"plugin-backed package has no source tree, so a file-backed object's file "
+"is fetched from the plugin and materialized into the package's cache "
+"directory when the object is built."
 msgstr ""
 "某个对象通过 ``path`` 引用的那个文件，其内容以 base64 "
 "编码给出。由插件支撑的包没有源码树，所以以文件为依托的对象在被构建时，它的文件会从插件取来并落到该包的缓存目录里。"
 
-#: ../../source/plugins/repositories.rst:110
+#: ../../source/plugins/repositories.rst:137
+msgid "``search/<kind>?q=<text>&limit=<n>``"
+msgstr "``search/<kind>?q=<text>&limit=<n>``"
+
+#: ../../source/plugins/repositories.rst:138
+#, python-brace-format
+msgid ""
+"The objects the repository finds for a search, ``{name: config, ...}`` "
+"best first, for a package whose ``meta`` lists the kind under "
+"``searchKinds``. ``pc search parts`` then asks the plugin rather than "
+"matching what it lists, which is what makes a catalog nobody can list "
+"searchable at all."
+msgstr ""
+"仓库为某次搜索找到的对象，``{name: config, ...}``，最相关的在前，适用于其 ``meta`` 在 "
+"``searchKinds`` 下列出了该种类的包。此时 ``pc search parts`` "
+"会询问插件，而不是匹配它所列出的内容，这正是使一个没有人能列出的目录变得可搜索的办法。"
+
+#: ../../source/plugins/repositories.rst:143
+msgid ""
+"A search is recursive by default, so each package of the plugin's tree is"
+" asked in turn. A plugin whose search at the top already finds everything"
+" below it -- a distributor's catalog, whose categories are only that "
+"search narrowed -- says ``\"searchScope\": \"tree\"`` in its ``meta``, "
+"and is then asked once, at the top of the tree the search reaches, rather"
+" than once for each of its categories. One whose packages hold what their"
+" parents do not (IKEA's categories) leaves it out, and each is asked. A "
+"package that searches counts as having something in it, so ``pc list "
+"packages -r`` shows it even when it lists nothing."
+msgstr ""
+"搜索默认是递归的，所以插件树中的每个包都会依次被询问。如果某个插件在顶层的搜索就已经能找到它下面的一切——例如分销商的目录，其各个分类只是把这次搜索收窄而已——就在它的"
+" ``meta`` 中写 ``\"searchScope\": "
+"\"tree\"``，这样它只会在搜索所及的树的顶部被询问一次，而不是为它的每个分类各问一次。如果某个插件的各个包里有其父级所没有的东西（IKEA"
+" 的各个分类），则省略它，每个包都会被询问。会搜索的包算作其中有内容，所以 ``pc list packages -r`` "
+"即使在它什么都没列出时也会显示它。"
+
+#: ../../source/plugins/repositories.rst:153
+msgid "``objects/<kind>/<name>;<param>=<value>,...``"
+msgstr "``objects/<kind>/<name>;<param>=<value>,...``"
+
+#: ../../source/plugins/repositories.rst:154
+msgid ""
+"One parametrized instance, for a package whose ``meta`` lists the kind "
+"under ``instanceKinds``: the plugin resolves it itself, so a parameter "
+"can choose another file or another format rather than only another value."
+msgstr ""
+"一个参数化的实例，适用于其 ``meta`` 在 ``instanceKinds`` "
+"下列出了该种类的包：插件自己来解析它，所以参数可以选择另一个文件或另一种格式，而不只是另一个取值。"
+
+#: ../../source/plugins/repositories.rst:158
+msgid ""
+"A repository script may also answer ``login`` -- the api ``pc login`` "
+"asks, and every kind of plugin may answer -- to get the user's "
+"credentials for the service it is a client of. See :ref:`plugin-login`."
+msgstr ""
+"仓库脚本也可以回答 ``login``——即 ``pc login`` 所请求的 "
+"api，每一种插件都可以回答——以获得用户对它所对接的服务的凭据。参见 :ref:`plugin-login` 。"
+
+#: ../../source/plugins/repositories.rst:162
 msgid ""
 "For a hierarchy, a child package's requests are **prefixed with its "
 "subfolder**: a child in ``motors`` asks for ``motors/objects/part``, "
@@ -202,63 +302,129 @@ msgstr ""
 "对于层次结构，子包的请求会 **带上它那个子文件夹作为前缀**：位于 ``motors`` 中的子包会去请求 "
 "``motors/objects/part`` 、 ``motors/deps`` 等等，而这些全都由同一个脚本来提供。"
 
-#: ../../source/plugins/repositories.rst:115
+#: ../../source/plugins/repositories.rst:166
+msgid ""
+"**PartCAD takes the key apart for the script**, in "
+"``request[\"query\"]``, the way it reads a name everywhere else -- so a "
+"value a name carries percent-encoded (``%2C`` for a ``,`` that would "
+"split it, ``%3B`` for a ``;``) arrives decoded, and a script has no "
+"parser of its own to get that wrong:"
+msgstr ""
+"**PartCAD 会替脚本把键拆开**，放在 ``request[\"query\"]`` "
+"中，方式与它在其他任何地方读取名称一样——所以名称中以百分号编码携带的值（用 ``%2C`` 表示会把它拆开的 ``,``，用 ``%3B`` "
+"表示 ``;``）会以解码后的形式到达，脚本也就无需自带解析器而把它解析错："
+
+#: ../../source/plugins/repositories.rst:180
+msgid ""
+"``request[\"key\"]`` is still there, and a script written before "
+"``query`` existed goes on reading it. A name a script *writes* -- a "
+"search hit's -- has to be spelled the way PartCAD spells one, which "
+"escapes only what would be misread: a ``,`` in a value that also holds an"
+" ``=`` (``%2C``), and every ``%`` of a value holding something that reads"
+" as an escape (``%25``)."
+msgstr ""
+"``request[\"key\"]`` 仍然存在，在 ``query`` 出现之前写成的脚本可以继续读取它。脚本 *写出* "
+"的名称——搜索命中项的名称——必须按 PartCAD 书写名称的方式拼写，它只对会被误读的内容进行转义：同时含有 ``=`` 的值中的 ``,``"
+" （``%2C``），以及含有看似转义序列的内容的值中的每一个 ``%`` （``%25``）。"
+
+#: ../../source/plugins/repositories.rst:187
+msgid "Model sites"
+msgstr "模型网站"
+
+#: ../../source/plugins/repositories.rst:189
+msgid ""
+"A repository for a website of downloadable models -- Thingiverse, "
+"Printables, Sketchfab and the like -- answers for a name rather than "
+"listing a catalog, and picks one of a model's files to build. PartCAD "
+"gives such a script a toolkit, ``plugin_models``, which it imports like "
+"any module wherever PartCAD runs it:"
+msgstr ""
+"对应某个可下载模型网站（Thingiverse、Printables、Sketchfab "
+"等）的仓库，是对名称作答而不是列出目录，并从模型的文件中挑出一个来构建。PartCAD 给这样的脚本提供了一个工具包 "
+"``plugin_models``，在 PartCAD 运行它的任何地方，都可以像导入任何模块一样导入它："
+
+#: ../../source/plugins/repositories.rst:211
+msgid ""
+"The script says how its site is asked; ``plugin_models`` says what "
+"PartCAD is answered. It names a model ``763622``, its files "
+"``763622;file=<id or name>``, ``763622;format=stl`` and "
+"``763622;source=preview``; it picks a file by the formats PartCAD builds "
+"from, an exact format before a mesh, which the user orders with the "
+"plugin's ``formats`` parameter; it serves the geometry as "
+"``files/<path>``, because the plugin is where the user's credentials are;"
+" and it answers ``login`` (:ref:`plugin-login`). Its formats are "
+"PartCAD's own part types, and a test fails when PartCAD reads a format "
+"the toolkit does not offer. The ``partcad-repo-*`` plugins under "
+"`github.com/partcad <https://github.com/partcad>`_ are written this way; "
+"see the module's docstring for the rest."
+msgstr ""
+"脚本说明如何向它的网站发出请求；``plugin_models`` 说明 PartCAD 得到什么答复。它把一个模型命名为 "
+"``763622``，把它的文件命名为 ``763622;file=<id or name>``、``763622;format=stl`` 和 "
+"``763622;source=preview``；它按 PartCAD 能够据以构建的格式来挑选文件，精确的格式优先于网格，用户通过插件的 "
+"``formats`` 参数来排定顺序；它把几何形状作为 ``files/<path>`` 提供，因为用户的凭据就在插件那里；并且它回答 "
+"``login`` （:ref:`plugin-login` ）。它的格式就是 PartCAD 自己的零件类型，当 PartCAD "
+"读取了工具包没有提供的格式时，会有测试失败。`github.com/partcad <https://github.com/partcad>`_ "
+"下的 ``partcad-repo-*`` 插件就是这样写的；其余内容参见该模块的文档字符串。"
+
+#: ../../source/plugins/repositories.rst:224
 msgid "Examples"
 msgstr "示例"
 
-#: ../../source/plugins/repositories.rst:117
+#: ../../source/plugins/repositories.rst:226
 msgid "Three example packages, in increasing order of realism."
 msgstr "三个示例包，按贴近真实的程度递增排列。"
 
-#: ../../source/plugins/repositories.rst:119
+#: ../../source/plugins/repositories.rst:228
 msgid "``examples/plugin_repository_basic``"
 msgstr "``examples/plugin_repository_basic``"
 
-#: ../../source/plugins/repositories.rst:120
+#: ../../source/plugins/repositories.rst:229
 msgid ""
-"A flat package of parts read from a CSV file. The whole plugin is one short "
-"script, ``csv.py``, and the data is ``example.csv`` beside it. It declares "
-"the repository twice -- a ``basic`` one taking a ``filename`` parameter, and"
-" an ``enrich`` of it with the filename fixed -- which is the pattern to "
-"copy."
+"A flat package of parts read from a CSV file. The whole plugin is one "
+"short script, ``csv.py``, and the data is ``example.csv`` beside it. It "
+"declares the repository twice -- a ``basic`` one taking a ``filename`` "
+"parameter, and an ``enrich`` of it with the filename fixed -- which is "
+"the pattern to copy. It also answers ``search/part``, so ``pc search`` "
+"asks it."
 msgstr ""
-"一个从 CSV 文件读入的扁平零件包。整个插件就是一个简短的脚本 ``csv.py`` ，而数据是放在它旁边的 ``example.csv`` "
-"。它把这个仓库声明了两次 -- 一个接受 ``filename`` 参数的 ``basic`` 仓库，以及对它的一个把文件名固定下来的 "
-"``enrich`` -- 这就是值得照抄的那个模式。"
+"一个从 CSV 文件读入的扁平零件包。整个插件就是一个简短的脚本 ``csv.py``，而数据是放在它旁边的 "
+"``example.csv``。它把这个仓库声明了两次——一个接受 ``filename`` 参数的 ``basic`` "
+"仓库，以及对它的一个把文件名固定下来的 ``enrich``——这就是值得照抄的那个模式。它还回答 ``search/part``，所以 ``pc"
+" search`` 会向它询问。"
 
-#: ../../source/plugins/repositories.rst:131
+#: ../../source/plugins/repositories.rst:242
 msgid ""
-"The part it serves is an ordinary part in the Digital Thread -- the package "
-"it belongs to simply has no source tree:"
+"The part it serves is an ordinary part in the Digital Thread -- the "
+"package it belongs to simply has no source tree:"
 msgstr "它所提供的那个零件，在 Digital Thread 中就是一个普通的零件 -- 只不过它所属的那个包根本没有源码树："
 
-#: ../../source/plugins/repositories.rst:134
-msgid ""
-"A part served by the CSV repository plugin, shown in the Digital Thread"
+#: ../../source/plugins/repositories.rst:245
+msgid "A part served by the CSV repository plugin, shown in the Digital Thread"
 msgstr "由 CSV 仓库插件提供的一个零件，显示在 Digital Thread 中"
 
-#: ../../source/plugins/repositories.rst:142
+#: ../../source/plugins/repositories.rst:253
 msgid "``examples/plugin_repository_tree``"
 msgstr "``examples/plugin_repository_tree``"
 
-#: ../../source/plugins/repositories.rst:143
+#: ../../source/plugins/repositories.rst:254
 msgid ""
 "The same idea with a hierarchy, which is where the subfolder prefix is "
 "exercised:"
 msgstr "同样的思路，但带层次结构，而这正是子文件夹前缀得到检验的地方："
 
-#: ../../source/plugins/repositories.rst:153
+#: ../../source/plugins/repositories.rst:264
 msgid "``examples/plugin_repository_full``"
 msgstr "``examples/plugin_repository_full``"
 
-#: ../../source/plugins/repositories.rst:154
+#: ../../source/plugins/repositories.rst:265
 msgid ""
-"The realistic one: the data is served by an HTTP endpoint (``server.py``) "
-"that the plugin (``remote.py``) calls, rather than hardcoded in the script. "
-"This is the shape an ERP or a PLM integration has. The endpoint has pytests "
-"of its own, independent of PartCAD, which is the other half of the lesson --"
-" a plugin that talks to a service is two things to test, not one."
+"The realistic one: the data is served by an HTTP endpoint (``server.py``)"
+" that the plugin (``remote.py``) calls, rather than hardcoded in the "
+"script. This is the shape an ERP or a PLM integration has. The endpoint "
+"has pytests of its own, independent of PartCAD, which is the other half "
+"of the lesson -- a plugin that talks to a service is two things to test, "
+"not one."
 msgstr ""
 "贴近真实的那一个：数据由一个 HTTP 端点（ ``server.py`` ）提供，由插件（ ``remote.py`` "
-"）去调用它，而不是硬编码在脚本里。ERP 或 PLM 集成就是这个形状。那个端点有它自己的 pytest，独立于 PartCAD，而这正是这一课的另一半"
-" -- 一个要与某个服务对话的插件，要测的是两样东西，而不是一样。"
+"）去调用它，而不是硬编码在脚本里。ERP 或 PLM 集成就是这个形状。那个端点有它自己的 pytest，独立于 "
+"PartCAD，而这正是这一课的另一半 -- 一个要与某个服务对话的插件，要测的是两样东西，而不是一样。"

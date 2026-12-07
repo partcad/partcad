@@ -1,0 +1,205 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: es\n"
+"Language-Team: es <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:5
+msgid "CAM"
+msgstr "CAM"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:7
+msgid ""
+"**CAM** is what a part's machine makes of it: the print a filament "
+"printer lays down along its route, what a router, a laser or a drill "
+"leaves of the stock, the part a mold gives back of its cavity. It is "
+"there for a part that says it is made that way -- ``manufacturing: "
+"method:`` ``additive``, ``subtractive`` or ``forming`` (see "
+":doc:`/config_making`) -- and disabled, saying why, for anything else."
+msgstr ""
+"**CAM** es lo que hace de una pieza su máquina: la impresión que una "
+"impresora de filamento deposita a lo largo de su ruta, lo que una "
+"fresadora, un láser o un taladro dejan del material en bruto, la pieza "
+"que un molde devuelve de su cavidad. Está disponible para una pieza que "
+"dice que se fabrica así -- ``manufacturing: method:`` ``additive``, "
+"``subtractive`` o ``forming`` (véase :doc:`/config_making`) -- y "
+"desactivada, diciendo por qué, para cualquier otra."
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:14
+msgid ""
+"The 3D tab draws a part as it is; this tab draws it as it comes off the "
+"machine, with every setting that machine takes beside it, to change, to "
+"look at the result of, and to save."
+msgstr ""
+"La pestaña 3D dibuja una pieza tal como es; esta pestaña la dibuja tal "
+"como sale de la máquina, con cada ajuste que admite esa máquina a su "
+"lado, para cambiarlo, ver el resultado y guardarlo."
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:19
+msgid "In the UI"
+msgstr "En la interfaz"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:21
+msgid ""
+"The middle is the 3D view, of the product rather than of the part, drawn "
+"at the finer level of detail (see :ref:`Extra details <dt-design-3d-"
+"extra>`). A print is drawn as the beads it is made of, and with only the "
+"faces anything can see: its skin while it is whole, and what a section "
+"opens once it is cut -- the walls, the skins and the infill, as sparse or"
+" as full as the settings make it."
+msgstr ""
+"En el centro está la vista 3D, del producto y no de la pieza, dibujado al"
+" nivel de detalle más fino (véase :ref:`Extra details <dt-design-3d-"
+"extra>`). Una impresión se dibuja como los cordones de que está hecha, y "
+"solo con las caras que algo puede ver: su piel mientras está entera, y lo"
+" que abre una sección una vez cortada -- los muros, las pieles y el "
+"relleno, tan escasos o tan densos como lo hagan los ajustes."
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:27
+msgid ""
+"Down the right is the same **view panel** as on the 3D tab -- the gizmo, "
+"the axis views, the viewpoint, the sections, Animate, Auto-fit and "
+"Opacity -- without **Extra details**, since what this tab draws is always"
+" the product, finely. The sections are the Design group's, as they are on"
+" every other tab of it: a part cut on the 3D tab is cut here too."
+msgstr ""
+"A la derecha está el mismo **panel de vista** que en la pestaña 3D -- el "
+"gizmo, las vistas de eje, el punto de vista, las secciones, Animate, "
+"Auto-fit y Opacity -- sin **Extra details**, ya que lo que dibuja esta "
+"pestaña es siempre el producto, con finura. Las secciones son las del "
+"grupo Design, como en cualquier otra de sus pestañas: una pieza cortada "
+"en la pestaña 3D está cortada también aquí."
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:33
+msgid "Down the left is **how it is made**:"
+msgstr "A la izquierda está **cómo se fabrica**:"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:35
+msgid "what the part is, in its own words (its ``desc:``);"
+msgstr "qué es la pieza, en sus propias palabras (su ``desc:``);"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:36
+msgid ""
+"how it is made, by what and from what: printed on a filament printer "
+"after its design, cut on a router from its stock along a drawing, molded "
+"in a mold from its cavity;"
+msgstr ""
+"cómo se fabrica, con qué y a partir de qué: impresa en una impresora de "
+"filamento según su diseño, cortada en una fresadora a partir de su "
+"material en bruto siguiendo un dibujo, moldeada en un molde a partir de "
+"su cavidad;"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:39
+msgid ""
+"where its geometry is kept: in the file ``pc cam --materialize`` wrote, "
+"or made on demand;"
+msgstr ""
+"dónde se guarda su geometría: en el archivo que escribió ``pc cam "
+"--materialize``, o hecha bajo demanda;"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:41
+msgid ""
+"a field per **setting** of its machine, each in the units PartCAD reads "
+"it in (``0.2``, ``0.2 mm``, ``20%``), empty where the part states nothing"
+" and with what is taken then shown in it. Which settings a machine takes "
+"is what its schema says it takes, so a printer offers its axis, nozzle, "
+"filament, layer height, line width, walls, top and bottom layers, infill,"
+" infill pattern and feed; a router its cutter, depths, feeds, speed, "
+"stepover and operation; a mold its shrinkage. Pointing at a setting says "
+"what it is."
+msgstr ""
+"un campo por cada **ajuste** de su máquina, cada uno en las unidades en "
+"que lo lee PartCAD (``0.2``, ``0.2 mm``, ``20%``), vacío donde la pieza "
+"no declara nada y mostrando en él lo que se toma entonces. Qué ajustes "
+"admite una máquina es lo que dice su esquema que admite, así que una "
+"impresora ofrece su eje, boquilla, filamento, altura de capa, ancho de "
+"línea, muros, capas superiores e inferiores, relleno, patrón de relleno y"
+" avance; una fresadora su herramienta de corte, profundidades, avances, "
+"velocidad, solape y operación; un molde su contracción. Señalar un ajuste"
+" dice qué es."
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:48
+msgid ""
+"**Save** and **Revert**, and under them what the product comes to: its "
+"layers, how much of its design a print deposits, how much filament that "
+"takes."
+msgstr ""
+"**Save** y **Revert**, y debajo de ellos a lo que equivale el producto: "
+"sus capas, cuánto de su diseño deposita una impresión, cuánto filamento "
+"requiere."
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:51
+msgid ""
+"A setting changed is a setting **tried**: once the fields have settled, "
+"PartCAD makes the part again with it -- nothing is written -- and the "
+"view shows what that makes. So making the infill sparser and cutting the "
+"part through shows the inside change. While it is made, the cursor and a "
+"notification say so; a setting the machine does not take is said, in the "
+"words ``pc qual test`` uses, in place of a picture."
+msgstr ""
+"Un ajuste cambiado es un ajuste **probado**: una vez que los campos se "
+"han asentado, PartCAD vuelve a fabricar la pieza con él -- no se escribe "
+"nada -- y la vista muestra lo que eso produce. Así, hacer el relleno más "
+"escaso y cortar la pieza deja ver cambiar el interior. Mientras se "
+"fabrica, el cursor y una notificación lo dicen; un ajuste que la máquina "
+"no admite se dice, con las palabras que usa ``pc qual test``, en lugar de"
+" una imagen."
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:58
+msgid ""
+"**Save** writes what is tried into the part's ``manufacturing:`` section "
+"of its ``partcad.yaml`` -- under the machine's own subsection, ``fff:`` "
+"or ``mold:`` or ``cnc:`` -- keeping the rest of the file as it was "
+"written, comments included. A field emptied takes that setting out. If "
+"the part's geometry has been materialized -- its file is there -- Save "
+"writes it again too, with what was saved, so that the declaration and the"
+" file cannot come to disagree; where it cannot be made again, nothing is "
+"saved, and the line under the buttons says why. While Save is under way "
+"the fields cannot be changed. **Revert** puts every field back to what "
+"the part states."
+msgstr ""
+"**Save** escribe lo probado en la sección ``manufacturing:`` del "
+"``partcad.yaml`` de la pieza -- bajo la subsección propia de la máquina, "
+"``fff:`` o ``mold:`` o ``cnc:`` -- conservando el resto del archivo tal "
+"como estaba escrito, comentarios incluidos. Un campo vaciado quita ese "
+"ajuste. Si la geometría de la pieza se ha materializado -- su archivo "
+"está ahí -- Save también la escribe de nuevo, con lo guardado, de modo "
+"que la declaración y el archivo no puedan llegar a discrepar; donde no se"
+" puede volver a hacer, no se guarda nada, y la línea bajo los botones "
+"dice por qué. Mientras Save está en curso no se pueden cambiar los "
+"campos. **Revert** devuelve cada campo a lo que declara la pieza."
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:68
+msgid ""
+"The CAM tab: how a print is made and its settings, the print cut through "
+"to show its infill, and the view panel"
+msgstr ""
+"La pestaña CAM: cómo se fabrica una impresión y sus ajustes, la impresión"
+" cortada para mostrar su relleno, y el panel de vista"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:74
+msgid "On the command line"
+msgstr "En la línea de comandos"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:83
+msgid ""
+"Save is what editing the ``manufacturing:`` section by hand does, "
+"followed by ``pc cam --materialize`` where the part was materialized."
+msgstr ""
+"Save es lo que hace editar a mano la sección ``manufacturing:``, seguido "
+"de ``pc cam --materialize`` donde la pieza estaba materializada."

@@ -9,9 +9,11 @@ A part's CMF is written as glTF writes appearance: a material per primitive.
 The faces of one CMF set (see 'cmf_export') are made one piece, and each piece
 gets the material of its set - named after its colour, material and finish, its
 display as 'baseColorFactor' (linear, as glTF's factors are; a display is sRGB),
-its finish's roughness and metallic, and PartCAD's references under the
-material's 'extras', where glTF keeps what an application says of its own
-(docs/design/cmf.md, section 9). So a part of one colour is one mesh still, and a
+its finish's roughness and metallic, how it is lit beyond that - its emission,
+and the index, specular strength and transmission glTF's 'KHR_materials_*'
+extensions say - and PartCAD's references under the material's 'extras',
+where glTF keeps what an application says of its own (docs/design/cmf.md,
+section 9). So a part of one colour is one mesh still, and a
 part of two is a mesh per colour, as the IDE draws it (see 'wrapper_gltf._colored').
 
 OCCT's writer makes a material of a colour and nothing else, and makes one
@@ -139,6 +141,12 @@ def material_of(cmf_set, written=None):
     if cmf_set.metallic is not None:
         pbr["metallicFactor"] = round(float(cmf_set.metallic), 6)
     material["pbrMetallicRoughness"] = pbr
+    # And how it is lit beyond that: the light it gives off, its index, its
+    # specular strength and what it lets through.
+    fields, extensions = cmf_export.gltf_optics(cmf_set)
+    material.update(fields)
+    if extensions:
+        material["extensions"] = dict(material.get("extensions") or {}, **extensions)
     references = {key: getattr(cmf_set, key) for key in ("color", "material", "finish") if getattr(cmf_set, key)}
     if references:
         extras = dict(material.get("extras") or {})
@@ -148,12 +156,21 @@ def material_of(cmf_set, written=None):
 
 
 def _materials(meta, sets):
-    """'meta' (a glTF's JSON) with each material the writer made of a set's tag replaced by the set's own."""
+    """'meta' (a glTF's JSON) with each material the writer made of a set's tag replaced by the set's own.
+
+    And the extensions those say anything in named in 'extensionsUsed', as glTF
+    asks of a file that uses one.
+    """
+    import cmf_export
+
     materials = meta.get("materials") or []
     for index, material in enumerate(materials):
         found = _untag((material.get("pbrMetallicRoughness") or {}).get("baseColorFactor"))
         if found is not None and 0 <= found < len(sets):
             materials[index] = material_of(sets[found], material)
+    used = sorted(set(meta.get("extensionsUsed") or []) | set(cmf_export.gltf_extensions_used(materials)))
+    if used:
+        meta["extensionsUsed"] = used
     return meta
 
 

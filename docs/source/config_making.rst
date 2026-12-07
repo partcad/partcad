@@ -859,8 +859,8 @@ can be had either way. It is tried as bought first: ``pc qual test`` asks for a
 supplier, and only if no supplier confirms it does it check that the part can be
 made instead -- unless it is marked "build" in Build vs Buy (see
 :ref:`dt-manufacturing-bvb`), and then it is tested as made. The bills of
-materials and the cart list it as bought, whatever is chosen: they read no
-Build vs Buy choice.
+materials and the cart follow the same choice: bought, it is listed as itself;
+marked "build", as the stock it is made from.
 
 .. _made-to-order:
 
@@ -878,15 +878,13 @@ priority; it does not keep the others out. A provider declared
 ``abstract: true`` is one others enrich, and is never routed to itself.
 
 Such a part can be built or bought, and is **bought** until somebody marks it
-"build" in Build vs Buy (see :ref:`dt-manufacturing-bvb`). What reads that choice
-is ``pc instructions`` and ``pc qual test``, which send the choices saved on the
-machine they run on:
+"build" in Build vs Buy (see :ref:`dt-manufacturing-bvb`), whose choices every
+command below follows:
 
 - **The bills of materials** and **pc supply** list it as itself, bought from
   the manufacturer, rather than the stock it is made from; it is not among the
-  parts to manufacture. They read no Build vs Buy choice: marked "build", it is
-  still listed as bought there, as a part with an ``sku`` and manufacturing
-  instructions is.
+  parts to manufacture. Marked "build", it is listed as its stock, as a part
+  with an ``sku`` and manufacturing instructions is.
 - **pc qual test** (``-f manufacturability``) asks the manufacturers whether
   they would make it, by their ``test`` (see :ref:`providers`), in the order a
   cart asks them. The first that would is the verdict, and the rest are not

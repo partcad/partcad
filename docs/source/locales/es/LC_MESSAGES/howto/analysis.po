@@ -1,0 +1,141 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: es\n"
+"Language-Team: es <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/analysis.rst:3
+msgid "Analysis"
+msgstr "Análisis"
+
+#: ../../source/howto/analysis.rst:5
+msgid ""
+"What engineering analysis says about a part: how it bends and where it is"
+" stressed (FEA), how it moves and rings (Dynamic FEA), how it heats (Heat"
+" Transfer) and how something flows through or around it (CFD). These are "
+"the **Analysis** tabs of the Digital Thread, and the skills are ``cae-``."
+" See :doc:`/digital_thread/lifecycle/analysis`."
+msgstr ""
+"Lo que dice el análisis de ingeniería sobre una pieza: cómo se flexiona y"
+" dónde se tensiona (FEA), cómo se mueve y resuena (Dynamic FEA), cómo se "
+"calienta (Heat Transfer) y cómo fluye algo a través de ella o a su "
+"alrededor (CFD). Son las pestañas **Analysis** del Digital Thread, y las "
+"skills son ``cae-``. Véase :doc:`/digital_thread/lifecycle/analysis`."
+
+#: ../../source/howto/analysis.rst:9
+msgid ""
+"An analysis is declared on the part as a set of **scenarios** -- the "
+"loads, where they act and where the part is held, given at its ports -- "
+"each with the limits it must stay within. The material says how stiff and"
+" how strong the part is, so a part without one cannot be analysed (see "
+":ref:`howto-cmf`)."
+msgstr ""
+"Un análisis se declara en la pieza como un conjunto de **escenarios** -- "
+"las cargas, dónde actúan y dónde se sujeta la pieza, dados en sus puertos"
+" -- cada uno con los límites dentro de los cuales debe mantenerse. El "
+"material dice cuán rígida y cuán resistente es la pieza, así que una "
+"pieza sin él no se puede analizar (véase :ref:`howto-cmf`)."
+
+#: ../../source/howto/analysis.rst:17
+msgid "Analyse it"
+msgstr "Analizarla"
+
+#: ../../source/howto/analysis.rst:19 ../../source/howto/analysis.rst:52
+msgid "In the IDE"
+msgstr "En el IDE"
+
+#: ../../source/howto/analysis.rst:20
+msgid ""
+"Display the part and open **Analysis** > **FEA** (or **Dynamic FEA**, "
+"**Heat Transfer**, **CFD**): the scenarios the part declares are listed "
+"on the left, and selecting one runs it, as ``pc cae fea -f <scenario>`` "
+"does, and shows the model coloured by the result with the findings under "
+"it. **Analysed by** chooses the solver, and **Analyse** runs the scenario"
+" again. A tab is enabled only for a part that declares scenarios of its "
+"analysis."
+msgstr ""
+"Muestre la pieza y abra **Analysis** > **FEA** (o **Dynamic FEA**, **Heat"
+" Transfer**, **CFD**): los escenarios que declara la pieza se enumeran a "
+"la izquierda, y seleccionar uno lo ejecuta, como lo hace ``pc cae fea -f "
+"<scenario>``, y muestra el modelo coloreado según el resultado con los "
+"hallazgos debajo. **Analysed by** elige el solver, y **Analyse** vuelve a"
+" ejecutar el escenario. Una pestaña solo está activada para una pieza que"
+" declara escenarios de su análisis."
+
+#: ../../source/howto/analysis.rst:25 ../../source/howto/analysis.rst:56
+msgid "On the command line"
+msgstr "En la línea de comandos"
+
+#: ../../source/howto/analysis.rst:36
+msgid "See :ref:`cae` for the scenarios' keys and what each analysis reports."
+msgstr ""
+"Véase :ref:`cae` para las claves de los escenarios y lo que informa cada "
+"análisis."
+
+#: ../../source/howto/analysis.rst:38 ../../source/howto/analysis.rst:63
+msgid "With an agent"
+msgstr "Con un agente"
+
+#: ../../source/howto/analysis.rst:39
+msgid ""
+"``/pc:cae-add`` turns a load case in words (\"a 20 kg shelf on the top "
+"flange, screwed to the wall\") into a scenario on the right ports, with "
+"limits from the requirements or the material, runs it, and reads the "
+"result against them."
+msgstr ""
+"``/pc:cae-add`` convierte un caso de carga en palabras (\"una estantería "
+"de 20 kg sobre la brida superior, atornillada a la pared\") en un "
+"escenario en los puertos correctos, con límites tomados de los requisitos"
+" o del material, lo ejecuta y lee el resultado frente a ellos."
+
+#: ../../source/howto/analysis.rst:47
+msgid "Analyse it under the loads a simulation measured"
+msgstr "Analizarla bajo las cargas que midió una simulación"
+
+#: ../../source/howto/analysis.rst:49
+msgid ""
+"A simulation of the whole assembly knows what each part carries -- the "
+"weight on a shelf, the pull of a joint -- and a stress analysis of one "
+"part needs exactly that."
+msgstr ""
+"Una simulación de todo el ensamblaje sabe qué soporta cada pieza -- el "
+"peso sobre una estantería, el tirón de una articulación -- y un análisis "
+"de tensiones de una pieza necesita exactamente eso."
+
+#: ../../source/howto/analysis.rst:53
+msgid ""
+"**Qualification** > **Simulation** runs the simulation and shows, under "
+"**After**, the loads it measured; the scenario made from them is then on "
+"the part's **Analysis** > **FEA** tab, like any other."
+msgstr ""
+"**Qualification** > **Simulation** ejecuta la simulación y muestra, bajo "
+"**After**, las cargas que midió; el escenario hecho a partir de ellas "
+"está entonces en la pestaña **Analysis** > **FEA** de la pieza, como "
+"cualquier otro."
+
+#: ../../source/howto/analysis.rst:64
+msgid ""
+"``/pc:cae-fea-from-sim`` runs the simulation, reads every load on the "
+"part's body, turns each into a condition at one of its ports, writes the "
+"scenario, and runs it. The :doc:`/tutorials/printed_stand` tutorial does "
+"this step by step."
+msgstr ""
+"``/pc:cae-fea-from-sim`` ejecuta la simulación, lee cada carga sobre el "
+"cuerpo de la pieza, convierte cada una en una condición en uno de sus "
+"puertos, escribe el escenario y lo ejecuta. El tutorial "
+":doc:`/tutorials/printed_stand` lo hace paso a paso."
