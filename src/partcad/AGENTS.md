@@ -2094,6 +2094,23 @@ at all).
   `with_ports:`/`with_interfaces:`/`with_internals:` — which is `render_overlay.effective()`, and is how
   `examples/feature_interface` keeps four such drawings checked in.
 
+- **A parameter's `default` is what its package declares; its `value` is what the object is built with**
+  (`partcad_utils.parameters`: `VALUE`, `parameter_value`, `as_declared`, `as_built`). `normalize_parameters`
+  starts `value` at the default, and everything that gives a parameter another value sets `value` and leaves
+  `default` alone: a reference (`apply_parameter_values`, which `;width=20` and an enrich's `with:` go through),
+  the plugin enrich's `with:`, the package's value of a shared parameter (`shared_parameters`), and the user's
+  overrides (`apply_user_parameter_overrides`). Each of those used to write over `default`, so what an object
+  was checked against (a requirement on a `default`), written back into its package (`pc convert`) or copied
+  from (`pc copy`) was whatever this process last built it with -- an override from one user's
+  `~/.partcad/config.yaml` among them. So read a value with `parameter_value` (it falls back to `default` for a
+  declaration made in code and never normalized), never `["default"]`; read `default` only where the
+  declaration is meant (the bounds and the `enum` it is checked against, the README `pc` generates, a
+  requirement). `value` is never written in `partcad.yaml` (the schema has no such key): the writers drop it
+  (`as_declared`, in `set_part_config`/`set_sketch_config` and `serialize.declaration`, which makes an
+  instance's values the copy's defaults), and a shape is keyed on `as_built`, which puts each value where the
+  default was -- the key a shape had before there was a `value`, and one that `bracket;width=20` shares with a
+  `bracket` declared to default to 20.
+
 - **Parametric interfaces and ports** (`./src/partcad/expr.py`, `interface_config.py`, `interface.py`,
   `Project.get_interface`): an interface is parametrized the way a part or a sketch is —
   `m-thru;size=4,depth=3` names an instance, `Project.get_interface` builds it from the declaration as a

@@ -35,6 +35,8 @@ import json
 import os
 import typing
 
+from partcad_utils.parameters import parameter_value
+
 from . import cmf
 from . import logging as pc_logging
 from . import part_factory as pf
@@ -207,7 +209,7 @@ def _lend_cmf(ctx, project, config) -> None:
         if key in parameters:
             continue
         declared = lent.get(key)
-        value = declared.get("default") if isinstance(declared, dict) else declared
+        value = parameter_value(declared)
         if key in LENT_NUMBERS:
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 parameters[key] = {"type": "float", "default": float(value)}

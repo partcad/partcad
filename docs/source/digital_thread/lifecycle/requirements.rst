@@ -66,6 +66,9 @@ which are checked two ways:
   An entry may also say what the declaration has to be: its ``type``, its
   ``min`` and ``max``, its ``default``, its ``enum``, each a value as above
   (``min: "<=30"`` -- its range has to reach down to 30) or a constant it has to equal.
+  It is the declaration that is checked, whatever the object is built with: an
+  instance (``bracket;width=20``), an ``enrich`` or the user's own override of a
+  parameter gives it another value, and leaves what it defaults to as declared.
   A ``desc`` says what the parameter is for, and is shown beside it. ``null``
   is "declared and used", and nothing more.
 

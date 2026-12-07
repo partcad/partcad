@@ -11,7 +11,7 @@
 import copy
 import typing
 
-from partcad_utils.parameters import is_shared
+from partcad_utils.parameters import VALUE, is_shared
 
 from . import logging as pc_logging
 from . import telemetry
@@ -95,7 +95,7 @@ class PluginFactoryEnrich(PluginFactory):
                         # The package's value, which one enrich does not set.
                         check_instance_value(declared, config["with"][param], param, target_plugin_name)
                         continue
-                    declared["default"] = config["with"][param]
+                    declared[VALUE] = config["with"][param]
 
             # Recalling normalize to normalize data after replacing target parameters from with key.
             augmented_config = PluginConfiguration.normalize(

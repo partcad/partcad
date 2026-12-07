@@ -2126,6 +2126,9 @@ class Project(project_config.Configuration):
             del sketch_config["name"]
         if "orig_name" in sketch_config:
             del sketch_config["orig_name"]
+        if isinstance(sketch_config.get("parameters"), dict):
+            # What it is declared with, not what this process built it with.
+            sketch_config["parameters"] = pc_parameters.as_declared(sketch_config["parameters"])
 
         if "offset" in sketch_config and isinstance(sketch_config["offset"], list):
             sketch_config["offset"] = ruamel.yaml.comments.CommentedSeq(sketch_config["offset"])
@@ -4281,6 +4284,9 @@ class Project(project_config.Configuration):
             del part_config["name"]
         if "orig_name" in part_config:
             del part_config["orig_name"]
+        if isinstance(part_config.get("parameters"), dict):
+            # What it is declared with, not what this process built it with.
+            part_config["parameters"] = pc_parameters.as_declared(part_config["parameters"])
 
         if "offset" in part_config and isinstance(part_config["offset"], list):
             part_config["offset"] = ruamel.yaml.comments.CommentedSeq(part_config["offset"])

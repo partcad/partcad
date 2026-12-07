@@ -10,6 +10,8 @@
 import asyncio
 import copy
 
+from partcad_utils.parameters import parameter_value
+
 from . import logging as pc_logging
 from . import telemetry
 from .utils import resolve_resource_path
@@ -32,10 +34,10 @@ def resolve_cart_item(item_spec: str):
 
 
 def _declared_parameter(object, name: str):
-    """The default of the parameter 'name' the object declares, or None: what 'get_mcft' reads of a bought part."""
+    """The value of the parameter 'name' the object declares, or None: what 'get_mcft' reads of a bought part."""
     parameters = (getattr(object, "config", None) or {}).get("parameters") or {}
     parameter = parameters.get(name)
-    return parameter.get("default") if isinstance(parameter, dict) else None
+    return parameter_value(parameter) if isinstance(parameter, dict) else None
 
 
 def _print_data(object) -> dict | None:

@@ -203,7 +203,7 @@ def test_every_sharing_object_has_the_one_value(tmp_path):
     repo, store = _token(project)
     # Set through the store, seen by the repository: one declaration, held once.
     assert repo is store
-    assert repo["default"] == "abc"
+    assert repo["value"] == "abc"
     # What is not shared stays each object's own.
     assert project.get_repository_config("site_repo")["parameters"]["formats"]["default"] == "step"
     assert project.get_provider_config("site_store")["parameters"]["formats"]["default"] == "stl"
@@ -220,18 +220,18 @@ def test_a_change_to_the_value_is_seen_by_every_sharing_object(tmp_path):
 
 def test_the_package_entry_of_the_user_s_configuration_sets_it(tmp_path):
     _, project = _package(tmp_path, SITE, _caller({"//": {"token": "for-the-package"}}))
-    assert [declaration["default"] for declaration in _token(project)] == ["for-the-package"] * 2
+    assert [declaration["value"] for declaration in _token(project)] == ["for-the-package"] * 2
 
 
 def test_an_extra_param_through_one_object_wins_over_the_package_entry(tmp_path):
     caller = _caller({"//": {"token": "from-the-file"}})
     _, project_before = _package(tmp_path, SITE, caller)
-    assert _token(project_before)[0]["default"] == "from-the-file"
+    assert _token(project_before)[0]["value"] == "from-the-file"
 
     object_id, key, value = parameters.parse_override("//:site_repo.token=from-the-command-line")
     caller.parameter_config[object_id] = {key: value}
     _, project = _package(tmp_path, SITE, caller)
-    assert [declaration["default"] for declaration in _token(project)] == ["from-the-command-line"] * 2
+    assert [declaration["value"] for declaration in _token(project)] == ["from-the-command-line"] * 2
 
 
 def test_a_login_through_one_plugin_logs_in_every_plugin_sharing_it(tmp_path):
@@ -252,7 +252,7 @@ def test_a_login_through_one_plugin_logs_in_every_plugin_sharing_it(tmp_path):
         "//:site_repo": {"user": "me"},
     }
     _, project = _package(package, SITE, UserConfig.from_dict(yaml.safe_load(config.read_text())))
-    assert [declaration["default"] for declaration in _token(project)] == ["fresh", "fresh"]
+    assert [declaration["value"] for declaration in _token(project)] == ["fresh", "fresh"]
 
 
 def test_the_daemon_says_which_logged_in_values_are_shared(tmp_path, monkeypatch):
@@ -350,7 +350,7 @@ def test_a_parameter_that_is_not_shared_is_each_object_s_own(tmp_path):
 
     repo, store = _token(project)
     assert repo is not store
-    assert (repo["default"], store["default"]) == ("none", "abc")
+    assert (repo["value"], store["value"]) == ("none", "abc")
     assert project.shared_parameters.names() == []
 
 

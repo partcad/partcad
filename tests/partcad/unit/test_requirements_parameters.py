@@ -27,6 +27,7 @@ from partcad import parameter_use, requirements
 from partcad.lint.all import get_partcad_schema
 from partcad.qual.basic.requirements import RequirementsTest
 from partcad.qual.qualification import Qualification
+from partcad_utils.user_config import UserConfig
 
 PACKAGE = "tests/partcad/unit/data/requirements_parameters/partcad.yaml"
 
@@ -250,6 +251,21 @@ def test_what_is_declared_as_required_and_used_passes(ctx):
         "not declared: a parameter every 'cadquery' part takes; "
         "PartCAD acts on it itself: it is a parameter every 'cadquery' part has"
     )
+
+
+def test_a_requirement_is_checked_against_the_declaration_whatever_the_user_builds_it_with():
+    """The user's configuration sets what the shelf is built with, which is not what it declares."""
+    caller = UserConfig()
+    caller.parameter_config["//:shelf"] = {"style": "oak", "holes": [30, 40]}
+    ctx = pc.Context(PACKAGE, user_config=caller)
+
+    shelf = _shape(ctx, "shelf")
+    assert shelf.config["parameters"]["style"]["value"] == "oak"
+    assert shelf.config["parameters"]["holes"]["value"] == [30, 40]
+    # Required to default to 'plain' and to '[10, >0]', which it declares.
+    assert _verdicts(_check(ctx, "shelf")) == {
+        name: True for name in ("width", "depth", "lip", "style", "holes", "color")
+    }
 
 
 def test_what_is_declared_otherwise_or_not_at_all_or_never_used_fails_saying_what_was_found(ctx):

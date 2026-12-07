@@ -190,8 +190,10 @@ for something else are written as ``_``, so ``room;medium=//pub/std/materials:ai
 ``room_medium_pub_std_materials_air.svg``.
 
 ``--extra-param <object>.<parameter>=<value>``, given before the command, is a different thing: it changes the
-*default* of a parameter wherever the object is used, inside other assemblies included, the way the ``parameters:``
-section of the user configuration does. ``-p`` asks for one instance and leaves the object's defaults alone.
+*value* a parameter is built with wherever the object is used, inside other assemblies included, the way the
+``parameters:`` section of the user configuration does. ``-p`` asks for one instance. Neither changes what the object
+declares its parameters default to: that is the package's, and it is what a requirement on a ``default`` is checked
+against and what ``pc convert`` writes back (see :ref:`parameters`).
 
 .. _fast-only:
 

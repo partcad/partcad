@@ -9,6 +9,8 @@
 
 import os
 
+from partcad_utils.parameters import parameter_value
+
 from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, telemetry, wrapper
 from .part_factory_python import PartFactoryPython
@@ -58,7 +60,7 @@ class PartFactoryCadquery(PartFactoryPython):
             request = {"build_parameters": {}}
             if "parameters" in self.config:
                 for param_name, param in self.config["parameters"].items():
-                    request["build_parameters"][param_name] = param["default"]
+                    request["build_parameters"][param_name] = parameter_value(param)
             # Which of the above the part's *type* contributed. The wrapper needs
             # it to tell a parameter the script forgot to declare (an error) from
             # one the script was never asked to want (not an error).

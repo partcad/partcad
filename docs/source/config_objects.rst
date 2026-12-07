@@ -776,6 +776,16 @@ package where the original object is declared. This allows for the same parametr
 The short form ``<param name>: <default value>`` may be used whenever the type
 can be inferred from the value.
 
+The default is what the package declares, and the *value* is what an object is
+built with: the default, unless something gives it another -- a reference
+(``bracket;width=20``), an ``enrich``'s ``with:``, the package's value of a
+shared parameter, or the user's configuration (``~/.partcad/config.yaml``, or
+``--extra-param``). PartCAD keeps the two apart: a requirement on a parameter's
+``default`` is checked against the declaration, and what ``pc convert`` or
+``pc copy`` writes is the declaration, never what this machine built the object
+with. The editor and the JSON-RPC service show both, as ``default`` and
+``value``. ``value`` is never written in ``partcad.yaml``.
+
 An ``int`` or a ``float`` parameter may state the range it may take, both ends
 included, in ``min`` and ``max``, and any parameter the values it may take, in
 ``enum``. A value outside them -- given by a reference, by an override, or as

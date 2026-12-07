@@ -46,6 +46,8 @@ import base64
 import os
 import tempfile
 
+from partcad_utils.parameters import parameter_value
+
 from . import code_version, discovered_dependencies
 from . import logging as pc_logging
 from . import output, request_paths, sandbox_versions, shape_envelope, wrapper, wrapper_container
@@ -486,7 +488,7 @@ class TypeWrapperFactory:
         if self.path:
             request["path"] = os.path.abspath(self.path)
         for param_name, param in (self.config.get("parameters") or {}).items():
-            request["parameters"][param_name] = param.get("default") if isinstance(param, dict) else param
+            request["parameters"][param_name] = parameter_value(param)
         return request
 
     async def run_type_async(self, shape, type_project, type_config):
