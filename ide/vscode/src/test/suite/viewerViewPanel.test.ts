@@ -753,6 +753,48 @@ suite('The view panel: the widget', () => {
         assert.strictEqual(previews[previews.length - 1], null);
     });
 
+    test('a slider disabled under the pointer ends its preview, since it is never let go', () => {
+        const previews: unknown[] = [];
+        const sections: unknown[] = [];
+        const view = new ViewPanel(
+            {
+                onViewpoint: () => {},
+                onResetView: () => {},
+                onSection: (section) => sections.push(section),
+                onSectionPreview: (ranges) => previews.push(ranges),
+            },
+            { target: true },
+        );
+        const root = view.element as unknown as FakeElement;
+        view.setCapabilities(EVERYTHING);
+        view.setBounds(boundsOf(brick()));
+        const [, high] = byClass(root, 'range-pair')[0].children;
+
+        // What was shown went while X was being moved - a show of the same
+        // object again, its result not back yet: the sliders are disabled, and
+        // no 'change' ever comes.
+        high.value = '500';
+        high.fire('input');
+        view.setBounds(undefined);
+        assert.strictEqual(previews.length, 2);
+        assert.strictEqual(previews[1], null, 'the preview ends as if let go where the section is');
+        assert.deepStrictEqual(sections, [], 'and nothing is asked for');
+
+        // Ended once: the size coming back, or going again, says nothing more.
+        view.setBounds(boundsOf(brick()));
+        view.setBounds(undefined);
+        assert.strictEqual(previews.length, 2);
+
+        // The same when the tab can no longer cut at all.
+        view.setBounds(boundsOf(brick()));
+        high.value = '500';
+        high.fire('input');
+        view.setCapabilities({ ...EVERYTHING, section: 'Nothing is shown' });
+        assert.strictEqual(previews.length, 4);
+        assert.strictEqual(previews[3], null);
+        assert.deepStrictEqual(sections, []);
+    });
+
     test('Extra details is offered after everything else, only where asked, and says when it changes', () => {
         const heard: boolean[] = [];
         const view = new ViewPanel(
