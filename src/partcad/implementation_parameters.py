@@ -181,6 +181,15 @@ def _coerce(declaration: dict, value, name: str, implementation: str):
         # one, or a fraction small enough, into a whole number.
         return pc_parameters.coerce_parameter_value(kind, value, name, implementation)
     item_type = pc_parameters.array_item_type(declaration) if kind == "array" else None
+    if kind == "array" and item_type in ("bool", "int", "float"):
+        # Each item held to what its type is, as a value on its own would be:
+        # 'switches=true,maybe' is refused rather than read as [True, False],
+        # and a number that is not finite is refused in an array as well.
+        item = {"type": item_type, INFERRED: declaration.get(INFERRED)}
+        return [
+            _coerce(item, each, "%s[%d]" % (name, index), implementation)
+            for index, each in enumerate(pc_parameters.as_list(value))
+        ]
     return pc_parameters.coerce_parameter_value(kind, value, name, implementation, item_type=item_type)
 
 

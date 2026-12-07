@@ -6440,7 +6440,8 @@ SOLVER = {
 
 def _solver_session():
     session, _ = make_cae_session()
-    session.partcad_ctx.projects["//solver"] = FakeProject(name="//solver", config_obj=SOLVER)
+    # A copy all the way down: a test that adds a file type must not add it for the next.
+    session.partcad_ctx.projects["//solver"] = FakeProject(name="//solver", config_obj=copy.deepcopy(SOLVER))
     return session
 
 
@@ -6684,3 +6685,18 @@ def test_info_of_a_package_names_the_whole_command_that_says_the_rest():
     assert "('pc cae info fea -i //solver:fea' says the rest)" in tables[0]
     # A file type named after no analysis runs whichever is asked of it.
     assert "('pc cae info <analysis> -i //solver:plot' says the rest)" in tables[1]
+
+
+def test_params_object_of_an_interface_lists_what_it_is_built_with_and_not_how_it_moves():
+    session, _ = make_session()
+    rail = FakeObject(
+        "rail",
+        config={"parameters": {"width": {"type": "float", "default": 20}, "moveX": None, "turnZ": [0, 90]}},
+    )
+    session.partcad_ctx.projects["//"].add("interfaces", rail)
+    session.partcad_ctx.shapes[("interface", "//:rail")] = rail
+
+    result = operations.params_object(session, {"package": "//", "object": "rail", "interface": True, "json": True})
+
+    assert result["kind"] == "interface"
+    assert result["parameters"] == [{"name": "width", "type": "float", "default": 20}]

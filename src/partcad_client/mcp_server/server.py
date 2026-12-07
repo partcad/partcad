@@ -758,7 +758,13 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     @server.tool(title="List an object's parameters", annotations=_READS)
     async def params(
         ctx: Context,
-        object: ObjectName,
+        object: Annotated[
+            str,
+            Field(
+                description="The one object whose parameters to list: its name in the package, or fully qualified "
+                "as '//package/path:name'. A name reaching a subtree ('...') is not one object, and is refused."
+            ),
+        ],
         kind: Annotated[Optional[TestKind], Field(description=_KIND)] = None,
         package: PackageName = None,
     ) -> CallToolResult:

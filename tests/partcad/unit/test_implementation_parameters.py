@@ -405,3 +405,26 @@ def test_an_assemblys_manufacturability_verdict_is_keyed_on_the_runs_values():
     retuned = check.cache_key_context({Qualification.IMPL_PARAMS: {"fea.mesh_size": "0.03"}})
     assert plain == ""
     assert tuned.startswith(".impl_params=") and tuned != retuned
+
+
+def test_each_item_of_an_array_is_held_to_its_type():
+    declared = {
+        "switches": {"type": "array", "default": [True, False]},
+        "steps": {"type": "array", "default": [0.5, 1.0]},
+    }
+    assert implementation_parameters.check(declared, {"switches": "true,false", "steps": "0.1,2"}, "x") == {
+        "switches": [True, False],
+        "steps": [0.1, 2.0],
+    }
+    with pytest.raises(cae.CaeConfigError, match="switches\\[1\\]' of 'x' is a flag, and 'maybe'"):
+        implementation_parameters.check(declared, {"switches": "true,maybe"}, "x")
+    with pytest.raises(cae.CaeConfigError, match="steps\\[0\\]' of 'x' is a number"):
+        implementation_parameters.check(declared, {"steps": "nan,1"}, "x")
+
+
+def test_an_array_of_arrays_and_of_text_is_left_as_it_is():
+    declared = {"tensor": {"type": "array", "default": [[1, 0], [0, 1]]}, "tags": {"type": "array", "default": ["a"]}}
+    assert implementation_parameters.check(declared, {"tensor": [[2, 0], [0, 2]], "tags": "x,y"}, "t") == {
+        "tensor": [[2, 0], [0, 2]],
+        "tags": ["x", "y"],
+    }

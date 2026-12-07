@@ -4572,8 +4572,20 @@ def params_object(session, params):
     if obj is None:
         raise JsonRpcError(USAGE_ERROR, "Object %s is not found" % path)
 
-    declared = pc_parameters.normalize_parameters(copy.deepcopy((obj.config or {}).get("parameters") or {}))
-    rows = implementation_parameters.rows(declared if isinstance(declared, dict) else {})
+    written = copy.deepcopy((obj.config or {}).get("parameters") or {})
+    if not isinstance(written, dict):
+        written = {}
+    if kind == "interface":
+        # Only what an interface is built with: its freedom of movement --
+        # 'moveX: null', a range -- is what a connection may still do, and no
+        # value '-p' assigns (see 'partcad.interface_config').
+        from partcad import interface_config
+
+        written = interface_config.construction_parameters(written)
+    declared = pc_parameters.normalize_parameters(written)
+    rows = implementation_parameters.rows(
+        {name: each for name, each in declared.items() if isinstance(each, dict)} if isinstance(declared, dict) else {}
+    )
     if not params.get("json"):
         pc.logging.info(implementation_parameters.table(path, rows))
     return {"object": path, "kind": kind, "parameters": rows}
