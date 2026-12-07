@@ -194,7 +194,7 @@ def test_an_order_that_raises_may_have_been_ordered(click_runner, answers):
     assert "Traceback" not in result.output
 
 
-def test_a_store_whose_order_answers_nothing_may_have_ordered(click_runner, tmp_path):
+def test_a_store_whose_order_answers_nothing_may_have_ordered(click_runner, tmp_path, caplog):
     """A script that ends with no answer at all, rather than one PartCAD reads as an error and stops at."""
     (tmp_path / "partcad.yaml").write_text("providers:\n  mute:\n    type: store\n")
     (tmp_path / "mute.py").write_text(
@@ -218,6 +218,8 @@ def test_a_store_whose_order_answers_nothing_may_have_ordered(click_runner, tmp_
     said = _said(result)
     assert "did not answer the order" in said
     assert "it may have been ordered all the same: check with" in said and "before ordering again" in said
+    # What 'as reported above' points to.
+    assert "mute: answered nothing to 'order'" in caplog.text
 
 
 @pytest.mark.parametrize(
