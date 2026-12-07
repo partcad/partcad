@@ -1443,8 +1443,7 @@ async def _run_plugin_async(
         raise SimulationCrash(crash_report(plugin_name, "exited cleanly and produced no result", errors), exitcode)
     if not result.get("success", False):
         raise Exception(result.get("exception") or "the simulation failed")
-    for warning in result.get("warnings") or []:
-        pc_logging.warning("%s: %s" % (declaration.name, warning))
+    output.report_messages(result, declaration.name)
     return result
 
 

@@ -30,6 +30,7 @@ how its findings are presented (see 'partcad.qual'):
 
 import contextvars
 import copy
+import hashlib
 import json
 import typing
 from abc import ABC, abstractmethod
@@ -113,6 +114,12 @@ class Qualification(ABC):
     # not carry it.
     NAMED = "named"
 
+    # A key the caller sets on 'test_ctx' to carry '--impl-param': the
+    # parameters of the analysis implementations for this run, by name as
+    # written ('[<analysis>.]<name>' -> value). Read by the analysis checks
+    # ('partcad.qual.basic.cae'), which fold it into their cache key.
+    IMPL_PARAMS = "impl_params"
+
     # A key 'ManufacturabilityTest' sets on 'test_ctx' as it tests what another
     # object is made of - an assembly's parts and the sub-assemblies it orders
     # assembled, a part's stock - to hold that object to being made whatever
@@ -169,6 +176,19 @@ class Qualification(ABC):
         one that does.
         """
         return ""
+
+    @classmethod
+    def impl_params_key(cls, test_ctx: dict) -> str:
+        """'--impl-param' (see 'IMPL_PARAMS') as a cache-key suffix, or '' when the run gives none.
+
+        For a check whose verdict takes in the analysis checks of something
+        else -- what an assembly is made of -- and so turns on all of them.
+        """
+        values = (test_ctx or {}).get(cls.IMPL_PARAMS)
+        if not values:
+            return ""
+        text = json.dumps(values, sort_keys=True, default=str)
+        return ".impl_params=" + hashlib.sha256(text.encode()).hexdigest()[:16]
 
     def cache_key_context(self, test_ctx: dict) -> str:
         """What this test reads from 'test_ctx' that changes its verdict, folded into the cache key.

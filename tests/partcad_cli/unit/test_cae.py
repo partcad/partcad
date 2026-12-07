@@ -164,3 +164,75 @@ def test_a_scenario_that_did_not_run_fails_the_command(analysed):
     result = _invoke("dynamic", ":bracket")
     assert result.exit_code == 1
     assert "1 of 3 DYNAMIC scenario(s) did not run" in result.output
+
+
+def test_an_implementation_parameter_travels_apart_from_the_parts_own(analysed):
+    """'-I' is the solver's, '-p' the part's: they reach the daemon under two names, as written."""
+    result = _invoke("fea", "-p", "length=30", "-I", "mesh_size=0.02", "--impl-param", "fea.self_weight=false", ":b")
+    assert result.exit_code == 0, result.output
+    params = analysed.calls[0]["params"]
+    assert params["params"] == ["length=30"]
+    assert params["impl_params"] == ["mesh_size=0.02", "fea.self_weight=false"]
+
+
+def test_no_implementation_parameter_sends_an_empty_list(analysed):
+    assert _invoke("fea", ":bracket").exit_code == 0
+    assert analysed.calls[0]["params"]["impl_params"] == []
+
+
+@pytest.mark.parametrize("written", ["mesh_size", "=0.02", "fea.=1"])
+def test_an_implementation_parameter_that_is_not_an_assignment_is_refused_here(analysed, written):
+    """Said before a daemon is started, as '-p' says it."""
+    result = _invoke("fea", "-I", written, ":bracket")
+    assert result.exit_code == 2
+    assert analysed.calls == []
+
+
+def test_params_asks_for_the_declaration_of_the_implementation_named(monkeypatch):
+    from partcad_cli.click import engine as engine_module
+
+    calls = []
+
+    def run(cli_ctx, method, params, needs_context=False):
+        calls.append((method, params, needs_context))
+        return {"analysis": "fea", "implementation": "//pkg:fea", "parameters": [{"name": "mesh_size"}]}
+
+    monkeypatch.setattr(engine_module, "run", run)
+    result = _invoke("params", "fea", "-i", "//pkg:fea", "--json")
+    assert result.exit_code == 0, result.output
+    ((method, params, needs_context),) = calls
+    assert (method, needs_context) == ("cae.params", True)
+    assert params["analysis"] == "fea" and params["implementation"] == "//pkg:fea" and params["json"] is True
+    assert json.loads(result.output)["parameters"] == [{"name": "mesh_size"}]
+
+    calls.clear()
+    assert _invoke("params", "thermal", "-f", "in-use", ":heatsink").exit_code == 0
+    ((_, params, _),) = calls
+    assert (params["analysis"], params["object"], params["scenario"], params["json"]) == (
+        "thermal",
+        ":heatsink",
+        "in-use",
+        False,
+    )
+
+
+def test_params_refuses_an_analysis_partcad_does_not_run():
+    assert _invoke("params", "acoustic").exit_code == 2
+
+
+def test_info_asks_the_same_question_as_params_and_more(monkeypatch):
+    """'pc cae info' and 'pc cae params' send one request, each to its own method."""
+    from partcad_cli.click import engine as engine_module
+
+    calls = []
+
+    def run(cli_ctx, method, params, needs_context=False):
+        calls.append((method, params))
+        return {"analysis": "fea"}
+
+    monkeypatch.setattr(engine_module, "run", run)
+    assert _invoke("info", "fea", "-f", "loaded", ":bracket").exit_code == 0
+    assert _invoke("params", "fea", "-f", "loaded", ":bracket").exit_code == 0
+    (info_method, info), (params_method, params) = calls
+    assert (info_method, params_method) == ("cae.info", "cae.params")
+    assert info == params

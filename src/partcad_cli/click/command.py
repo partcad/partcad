@@ -153,7 +153,14 @@ command_groups = [
             # `qual` asks whether an object is what it claims to be, a subtype
             # at a time: its tests (`pc qual test`), its simulations among them.
             "qual",
+            # Beside `qual`: the engine a simulation of `qual: sim:` runs in --
+            # what it is (`pc sim info`) and what it can be tuned with
+            # (`pc sim params`).
+            "sim",
             "info",
+            # Beside `info`: of everything `info` says about an object, the
+            # parameters it takes, which is what `-p` sets.
+            "params",
             # Beside `info`: what people said about an object, where `info`
             # says what it is (`pc comment list`), and writing one more
             # (`pc comment add`) -- what the 3D view's "Comments" shows.

@@ -97,7 +97,8 @@ and the parameters it is handed:
       formatOptions: <(optional) export parameters for that conversion>
       pythonVersion: <(optional) the sandbox interpreter>
       pythonRequirements: <(optional) what that sandbox needs installed>
-      <anything else>: <a parameter handed to the script>
+      parameters: <(optional) the long form of its parameters: a type, bounds, allowed values, a description each>
+      <anything else>: <a parameter handed to the script, with its default>
 
 The contract is narrow on purpose: **a scene with the subject in it goes in, as
 a file in the format** ``format:`` **names, and JSON carrying** ``before`` **and**
@@ -129,8 +130,20 @@ defines ``process(path, request)`` returning it:
 
 A success without ``before`` and ``after``, each an object, is refused. What is
 inside them, and anything else beside them, is the plugin's own vocabulary:
-PartCAD carries it to the ``validation:`` expression and reads none of it. The
-two plugins PartCAD maintains share one vocabulary, described in
+PartCAD carries it to the ``validation:`` expression and reads none of it --
+except ``warnings`` and ``notes``, lists of sentences logged as ``WARNING`` and
+``INFO``: a summary of the run is a note.
+
+A parameter is declared as a default (``duration: 10.0``) or, to say what it is
+and what it may be, in the long form under ``parameters:`` that an analysis
+implementation's take (see :ref:`cae-section`); the script is handed each
+default either way. ``pc sim params`` lists them, and ``pc sim info`` describes
+the engine whole::
+
+  pc sim params -e //pub/feature/simulate/mujoco:mujoco
+  pc sim info -f sinks :block      # the engine that simulation runs in, and every simulation of the block
+
+The two plugins PartCAD maintains share one vocabulary, described in
 :ref:`sim-validation`, and a plugin that reports the same is one whose
 validations read the same.
 
