@@ -460,6 +460,10 @@ export class PartcadViewer implements vscode.Disposable {
             // as it came, absent included: a PartCAD that does not send it
             // cannot cut, and the view panel offers it no section sliders.
             section: message.section === undefined ? undefined : (message.section ?? null),
+            // What of a cut could not be cut, the sentences as PartCAD said them.
+            uncut: Array.isArray(message.uncut)
+                ? message.uncut.filter((reason): reason is string => typeof reason === 'string')
+                : undefined,
             // How it was drawn - the "Extra details" box - and, for the CAM
             // tab's drawing, what of the part's machine: each as it came, absent
             // from a PartCAD that does not say.
@@ -714,6 +718,9 @@ export class PartcadViewer implements vscode.Disposable {
                 // model has to arrive as bytes rather than as the path the
                 // daemon wrote it to -- which may not even be this machine.
                 args.inline = true;
+                // What the view panel's section sliders cut the result to: the
+                // daemon draws the cut from the result it already has.
+                args.section = message.section;
             }
             post({ data: await vscode.commands.executeCommand(command, args) });
         } catch (error: any) {
@@ -778,6 +785,13 @@ export class PartcadViewer implements vscode.Disposable {
             // What a product came to, for the CAM tab; nothing for any other drawing.
             post(answer?.stats !== undefined && answer?.stats !== null ? { stats: answer.stats } : {});
         } catch (error: any) {
+            if (isCancellation(error)) {
+                // A newer drawing of the same object replaced this one on the
+                // daemon, which then stopped it ('core.lanes'): nothing went
+                // wrong, and the panel is waiting for that one rather than this.
+                post({});
+                return;
+            }
             traceError(`Digital Thread: failed to draw the object again: ${error?.message ?? error}`);
             void vscode.window.showErrorMessage(`PartCAD could not draw ${target.name}: ${error?.message ?? error}`);
             post({ error: `${error?.message ?? error}` });

@@ -243,7 +243,10 @@ out; it stays out, or folded, on every tab at once. From the top:
   moving an end inwards cuts that much off from that side, and the three together keep a box. The cut is made by
   PartCAD, on the exact geometry, before it is drawn -- the 3D view is shown again cut, and the 2D and Draft tabs
   draw the cut object -- so it is a section of the solid and not a clipping of the picture. It is one section for
-  the 3D, 2D and Draft tabs, kept for as long as the object is on screen;
+  the 3D, 2D and Draft tabs, kept for as long as the object is on screen. An analysis tab has a section of its
+  own, and there it is the result that PartCAD cuts: the solver's mesh, with its faces inside the part coloured
+  by the values there, without solving again -- or, for a solver that keeps only the outside of the part, that
+  outside, cut hollow;
 - **Animate**, **Auto-fit** and **Opacity**. Animate turns the 3D view's model on its own, and is on from the start
   wherever the view has a graphics card to draw with; Auto-fit is explained below; Opacity makes the model
   see-through.
@@ -254,7 +257,7 @@ back to the front. The same object shown again after an edit is fitted too while
 by default; untick it while you are zoomed in on a detail, and a save leaves the view exactly where you put it.
 
 What does not apply on a tab is disabled, and says why: a drawing package lays its views out itself, an
-analysis's result is the solver's mesh rather than geometry PartCAD cuts, and a picture does not animate. On the
+analysis result that is a picture has nothing to cut, and a picture does not animate. On the
 Simulation tab the viewpoint is where the plugin takes its pictures from, so choosing one runs the simulation
 again with its pictures taken from there.
 
@@ -316,6 +319,11 @@ machine whose solver is elsewhere is one choice away from an answer rather than 
 runs it afresh. The model is drawn
 according to the format the implementation chose: a 3D result is turned and zoomed, a 2D one is panned and
 zoomed as a picture. Any findings are listed under it; a scenario with nothing to report gets the whole pane.
+A 3D result can be cut with the **section** sliders, to see what the inside of the part is doing: while one is
+dragged the model is clipped where it is, and once it is let go PartCAD cuts the result the solver wrote and draws
+the faces of the cut in the colours of the values there. The scenario is not solved again for it. A solver that
+writes only the outside of the part is cut hollow -- its shell, the inside of its walls in their own colours --
+and the note under the sliders says so.
 
 .. _partcad-terminal:
 

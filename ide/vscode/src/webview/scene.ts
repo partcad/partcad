@@ -82,6 +82,7 @@ import { CmfChoice, chosen, setsOf } from './choice';
 import { ThreadPin, renderThread } from './comments';
 import {
     SceneFrame,
+    clippingPlanes,
     enclosingRadius,
     fitDistance,
     fitProgress,
@@ -89,7 +90,6 @@ import {
     matchOrthographic,
     placeCamera as aimCamera,
     readViewpoint,
-    toStage,
 } from './cameraView';
 import { el, empty } from './dom';
 import { applyFinish, setFinishShown } from './finish';
@@ -114,6 +114,7 @@ import {
 import { Bounds } from './section';
 import { Navigable, onScreen, spaceMouse } from './spacemouse';
 import {
+    ClippingGroup,
     SOFTWARE_TRIANGLE_BUDGET,
     Surface,
     boxesOf,
@@ -244,22 +245,9 @@ const scene = new THREE.Scene();
 
 /**
  * What the model is put on the stage in: a group three's WebGPU renderer clips
- * what it holds by, while a section slider is being moved ('previewSection').
- *
- * Three's 'ClippingGroup' is in its WebGPU build only, which this file cannot
- * import (see 'finishNode.ts'), and the renderer knows one by what it says it is
- * - 'isClippingGroup', and the four fields below - so a group saying so is one.
- * WebGL ignores all of it and clips by the renderer's own planes instead
- * ('Surface.setClippingPlanes'); the painter clips nothing.
+ * what it holds by, while a section slider is being moved ('previewSection'),
+ * as WebGL clips by the renderer's own planes ('surface.ts').
  */
-class ClippingGroup extends THREE.Group {
-    public readonly isClippingGroup = true;
-    public enabled = false;
-    public clippingPlanes: THREE.Plane[] = [];
-    public clipIntersection = false;
-    public clipShadows = false;
-}
-
 const stage = new ClippingGroup();
 scene.add(stage);
 
@@ -2898,34 +2886,7 @@ export function previewSection(box: Bounds | null): boolean {
         endPreview();
         return box === null;
     }
-    const frame = stageFrame();
-    const origin = new THREE.Vector3(...toStage([0, 0, 0], frame));
-    const planes: THREE.Plane[] = [];
-    for (let axis = 0; axis < 3; axis++) {
-        const along: [number, number, number] = [0, 0, 0];
-        along[axis] = 1;
-        // A unit along the axis on the stage: the turn and the scale of the frame, and not its offset.
-        const normal = new THREE.Vector3(...toStage(along, frame)).sub(origin).normalize();
-        // Three keeps what is on the side a plane's normal points to. An end
-        // that is not finite is not cut at.
-        if (Number.isFinite(box.min[axis])) {
-            const low: [number, number, number] = [0, 0, 0];
-            low[axis] = box.min[axis];
-            planes.push(
-                new THREE.Plane().setFromNormalAndCoplanarPoint(normal, new THREE.Vector3(...toStage(low, frame))),
-            );
-        }
-        if (Number.isFinite(box.max[axis])) {
-            const high: [number, number, number] = [0, 0, 0];
-            high[axis] = box.max[axis];
-            planes.push(
-                new THREE.Plane().setFromNormalAndCoplanarPoint(
-                    normal.clone().negate(),
-                    new THREE.Vector3(...toStage(high, frame)),
-                ),
-            );
-        }
-    }
+    const planes = clippingPlanes(box, stageFrame());
     if (preview === undefined) {
         preview = { caps: [], materials: new Map(), turned: new Set() };
         const made = preview;

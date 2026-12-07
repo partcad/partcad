@@ -2806,7 +2806,9 @@ def _clustered(monkeypatch, ctx, kind="assembly", name="top", configured=10.0, u
         asked.append((tree, distance, cacheable))
         return [CLUSTER]
 
-    async def section_async(ctx, tree, section, cacheable=True):
+    async def section_async(ctx, tree, section, cacheable=True, owner=None):
+        # Cut as a cut of the object's own: its cuts take turns, whoever asks.
+        assert owner == "//:%s" % name
         return dict(tree, cut=section)
 
     install_fake_partcad_modules(
@@ -2829,6 +2831,7 @@ def _clustered(monkeypatch, ctx, kind="assembly", name="top", configured=10.0, u
     shape.get_wrapped = get_wrapped
     shape.get_uncached_subassemblies_async = get_uncached_subassemblies_async
     shape.artifacts_cacheable = lambda: True
+    shape.section_owner = lambda: "//:%s" % name
     ctx.shapes[(kind, "//:%s" % name)] = shape
     return asked
 
@@ -3824,6 +3827,8 @@ def _requirements_session(monkeypatch, kind="part", name="plate", physics=(), ma
                 "check_async": check_async,
                 "of_shape": of_shape,
                 "matched_object_async": matched_object_async,
+                # The parameters a form for a parameter requirement offers.
+                "declared_parameters": lambda obj: dict((getattr(obj, "config", None) or {}).get("parameters") or {}),
             },
             # What the answer says besides the report: the section as written,
             # and whether 'requirements.add' could change it.
@@ -4058,6 +4063,7 @@ class FakeCae:
     choose = staticmethod(_real.choose)
     titled = staticmethod(_real.titled)
     dysfunction_report = staticmethod(_real.dysfunction_report)
+    client_model_async = staticmethod(_real.client_model_async)
 
     @staticmethod
     def findings_report(path, analysis, findings, scenario=None):
@@ -4322,6 +4328,253 @@ def test_inline_hands_the_model_back_as_bytes(tmp_path):
     assert segments == [b"glTF-ish"]
     legacy = json.loads(framing.encode_message(result)[1])
     assert legacy["content"] == legacy["analyses"][0]["content"] == base64.b64encode(b"glTF-ish").decode()
+
+
+def _cube_result(volume=True):
+    """A result of a 10 mm cube as 'cae_support' writes one: with its volume, cut solid, or without, cut hollow."""
+    import itertools
+
+    import partcad as pc
+
+    wrappers = os.path.join(os.path.dirname(pc.__file__), "wrappers")
+    if wrappers not in sys.path:
+        sys.path.append(wrappers)
+    import cae_support
+
+    points = [((i - 1) * 0.005, (j - 1) * 0.005, (k - 1) * 0.005) for i, j, k in itertools.product(range(3), repeat=3)]
+    at = {p: n for n, p in enumerate(itertools.product(range(3), repeat=3))}
+    cells = [
+        [at[i, j, k], at[i + 1, j, k], at[i + 1, j + 1, k], at[i, j + 1, k]]
+        + [at[i, j, k + 1], at[i + 1, j, k + 1], at[i + 1, j + 1, k + 1], at[i, j + 1, k + 1]]
+        for i, j, k in itertools.product(range(2), repeat=3)
+    ]
+    values = [1000.0 * (x + y + z) for x, y, z in points]
+    surface = cae_support.outer_triangles(cells, 8)
+    return cae_support.glb_bytes(points, surface if volume else list(surface), values)
+
+
+class InProcessCutSandbox:
+    """A Python runtime that runs the cut wrapper here, on the request as it would travel."""
+
+    def __init__(self):
+        self.requests = []
+
+    async def ensure_async(self, requirement):
+        pass
+
+    async def run_async(self, argv, stdin):
+        import wrapper_cae_section
+        from ocp_serialize import deserialize_raw, serialize
+
+        from partcad import runtime
+
+        request = deserialize_raw(runtime.stdin_bytes(stdin))
+        self.requests.append(request)
+        return 0, serialize(wrapper_cae_section.answer(request)), ""
+
+
+@pytest.fixture
+def no_cuts_kept():
+    """A test that cuts starts with no cut remembered, and leaves none for the next one in its worker."""
+    from partcad import section_cuts
+
+    section_cuts.forget()
+    yield
+    section_cuts.forget()
+
+
+def _cut_session(tmp_path, data):
+    import partcad as pc
+
+    wrappers = os.path.join(os.path.dirname(pc.__file__), "wrappers")
+    if wrappers not in sys.path:
+        sys.path.append(wrappers)
+    model = tmp_path / "bracket.fea.glb"
+    model.write_bytes(data)
+    part = FakeAnalysablePart("bracket", result={"findings": [], "filepath": str(model), "extension": "glb"})
+    session, _ = make_cae_session(part)
+    sandbox = InProcessCutSandbox()
+    session.partcad_ctx.get_python_runtime = lambda version=None: sandbox
+    return session, model
+
+
+def test_inline_sends_a_whole_result_without_the_volume_it_keeps(tmp_path, no_cuts_kept):
+    # The volume is what a section is cut from, on the daemon; a client drawing
+    # the whole result has no use for it, and it is most of the file.
+    data = _cube_result()
+    session, model = _cut_session(tmp_path, data)
+
+    result = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True})
+
+    entry = result["analyses"][0]
+    assert entry["sectionable"] is True
+    assert entry["solid"] is True
+    assert len(entry["content"]) < len(data)
+    assert b'"volume"' not in entry["content"]
+    assert "section" not in entry
+    # The file 'pc cae' names keeps it.
+    assert model.read_bytes() == data
+
+
+def test_a_section_sends_the_result_cut_to_it(tmp_path, no_cuts_kept):
+    session, model = _cut_session(tmp_path, _cube_result())
+
+    result = operations.cae_analyze(
+        session,
+        {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"x": [-2, 3], "y": None}},
+    )
+
+    entry = result["analyses"][0]
+    # Normalized, as every other section is: floats, and only the axes that cut.
+    assert entry["section"] == {"x": [-2.0, 3.0]}
+    assert entry["sectionable"] is True
+    assert entry["solid"] is True
+    assert b'"section":{"x":[-2.0,3.0]}' in entry["content"]
+    assert result["section"] == entry["section"]
+    assert "section_error" not in entry
+
+
+def test_a_section_asked_for_again_is_cut_once_and_remembered_for_the_part(tmp_path, no_cuts_kept):
+    from partcad import section_cuts
+
+    session, _ = _cut_session(tmp_path, _cube_result())
+    sandbox = session.partcad_ctx.get_python_runtime()
+    params = {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"z": [0, 4]}}
+
+    first = operations.cae_analyze(session, params)
+    again = operations.cae_analyze(session, params)
+
+    assert again["content"] == first["content"]
+    assert len(sandbox.requests) == 1
+    # In the daemon's memory, under the part it is of.
+    assert section_cuts.kept("//:bracket") == 1
+
+
+def test_a_section_is_cut_from_the_result_the_run_sent_back_and_runs_nothing(tmp_path, no_cuts_kept):
+    # Where the artifact cache cannot read a result back - 'cache: false', a
+    # cache turned off or emptied - running the scenario for a section would
+    # solve it again for every slider let go, and need not be the same result.
+    session, model = _cut_session(tmp_path, _cube_result())
+    part = session.partcad_ctx.shapes[("part", "//:bracket")]
+    whole = {"package": "//", "object": "bracket", "analysis": "fea", "inline": True}
+    operations.cae_analyze(session, whole)
+    assert len(part.calls) == 1
+    # What another run left at the path since is not what is on screen.
+    model.write_bytes(b"not this run's")
+
+    for z in ([0, 4], [1, 4]):
+        result = operations.cae_analyze(session, dict(whole, section={"z": z}))
+        assert result["section"] == {"z": [float(z[0]), 4.0]}
+        assert "section_error" not in result
+    assert len(part.calls) == 1
+
+    # Run afresh, the result is that run's.
+    model.write_bytes(_cube_result(volume=False))
+    operations.cae_analyze(session, whole)
+    assert len(part.calls) == 2
+    assert operations.cae_analyze(session, dict(whole, section={"z": [0, 4]}))["solid"] is False
+    assert len(part.calls) == 2
+
+
+def test_a_section_of_a_run_not_kept_runs_it_and_a_session_keeps_the_last_few(tmp_path, no_cuts_kept):
+    session, _ = _cut_session(tmp_path, _cube_result())
+    part = session.partcad_ctx.shapes[("part", "//:bracket")]
+    params = {"package": "//", "object": "bracket", "analysis": "fea", "inline": True}
+
+    operations.cae_analyze(session, dict(params, section={"z": [0, 4]}))
+    assert len(part.calls) == 1
+    for k in range(operations.CAE_RESULTS_KEPT):
+        operations.cae_analyze(session, dict(params, output_dir=str(tmp_path / str(k))))
+    assert len(session.cae_results) == operations.CAE_RESULTS_KEPT
+    # The first is no longer kept, and is run again.
+    operations.cae_analyze(session, dict(params, section={"z": [1, 4]}))
+    assert len(part.calls) == 2 + operations.CAE_RESULTS_KEPT
+
+
+def test_a_run_whose_model_cannot_be_read_back_leaves_none_kept_from_before(tmp_path, no_cuts_kept):
+    session, model = _cut_session(tmp_path, _cube_result())
+    part = session.partcad_ctx.shapes[("part", "//:bracket")]
+    whole = {"package": "//", "object": "bracket", "analysis": "fea", "inline": True}
+    operations.cae_analyze(session, whole)
+    assert len(session.cae_results) == 1
+
+    model.unlink()
+    assert operations.cae_analyze(session, whole)["content"] is None
+    # What is on screen is no longer the run before: its model is not cut for it.
+    assert len(session.cae_results) == 0
+    operations.cae_analyze(session, dict(whole, section={"z": [0, 4]}))
+    assert len(part.calls) == 3
+
+
+def test_a_section_of_a_result_with_no_volume_is_its_surface_cut_hollow(tmp_path, no_cuts_kept):
+    data = _cube_result(volume=False)
+    session, _ = _cut_session(tmp_path, data)
+
+    whole = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True})
+    assert whole["sectionable"] is True
+    assert whole["solid"] is False
+    assert whole["content"] == data
+
+    result = operations.cae_analyze(
+        session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"z": [0, 1]}}
+    )
+
+    entry = result["analyses"][0]
+    assert entry["section"] == {"z": [0.0, 1.0]}
+    assert entry["solid"] is False
+    assert entry["content"] != data
+    assert b'"section":{"z":[0.0,1.0]}' in entry["content"]
+    assert "section_error" not in entry
+
+
+@pytest.mark.parametrize("section", [None, {"z": [0, 1]}])
+def test_a_model_that_cannot_be_cut_says_why_and_is_sent_whole(tmp_path, no_cuts_kept, section):
+    session, _ = _cut_session(tmp_path, b"glTF-ish")
+    params = {"package": "//", "object": "bracket", "analysis": "fea", "inline": True}
+    if section is not None:
+        params["section"] = section
+
+    entry = operations.cae_analyze(session, params)["analyses"][0]
+
+    assert entry["sectionable"] is False
+    assert entry["solid"] is False
+    assert entry["content"] == b"glTF-ish"
+    assert "not a binary glTF" in entry["section_error"]
+    assert "section" not in entry
+
+
+def test_a_section_that_keeps_nothing_says_so(tmp_path, no_cuts_kept):
+    session, _ = _cut_session(tmp_path, _cube_result())
+
+    result = operations.cae_analyze(
+        session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"z": [40, 50]}}
+    )
+
+    assert "Nothing of the result" in result["analyses"][0]["section_error"]
+
+
+def test_a_section_is_refused_without_inline():
+    # The file beside the package is the whole result: a cut is only ever sent back.
+    session, part = make_cae_session()
+
+    with pytest.raises(JsonRpcError) as raised:
+        operations.cae_analyze(
+            session, {"package": "//", "object": "bracket", "analysis": "fea", "section": {"x": [0, 1]}}
+        )
+    assert "inline" in str(raised.value)
+    assert part.calls == []
+
+
+def test_a_section_that_is_not_one_is_refused_before_anything_runs():
+    session, part = make_cae_session()
+
+    with pytest.raises(JsonRpcError) as raised:
+        operations.cae_analyze(
+            session,
+            {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"w": [0, 1]}},
+        )
+    assert "not an axis" in str(raised.value)
+    assert part.calls == []
 
 
 def test_a_model_that_is_not_where_it_said_still_returns_the_findings(tmp_path):

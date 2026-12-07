@@ -249,7 +249,10 @@ asked about on every show (`requirements.check`, a declaration read) and verifie
 `pc req test`. Its forms and row buttons are `pc req add` and `pc req remove`: the webview posts `editRequirement`,
 the host runs `partcad.requirementsEdit` (`requirements.add` / `requirements.remove`) and answers
 `requirementEdited`, and the tab then checks the model again. A form's fields are sent as typed (`text: true`) and
-read by the daemon as `partcad.yaml` is read, so no value is parsed in TypeScript; a row is addressed by the
+read by the daemon as `partcad.yaml` is read, so no value is parsed in TypeScript -- prose apart: a feature's sentence
+is sent with `text: false`, and a parameter's `desc` is left as typed by the daemon (`_typed_requirement`) -- and a
+parameter's **Enum** is only split at its commas into the values it lists, each still read by the daemon; a row is
+addressed by the
 `address` its check carries, never by parsing its label. The Basic, Topology and Other tabs are `qual.report`, each asking for its own `subtypes` (the
 host's `QUAL_TEST_TABS`), listed and then run by the same tests and cache as `pc qual test`, beside the text of
 `partcad/qual/catalog.py`, which is also what the documentation lists the tests with -- edit a test's text there,
@@ -381,7 +384,20 @@ the geometry on the stage clipped to the box - WebGL by the renderer's own plane
 WebGPU by the group the model sits in, which says it is a `ClippingGroup` (three's own is in its WebGPU build only)
 - with what the clip opens drawn as an unlit back face of each mesh's colour, so a part reads as solid; the painter
 cannot clip, and the panel says so. Let go, the daemon is asked as before, and the preview ends when its show is on
-the stage (or the ask fails). A view drawn without perspective is drawn by an orthographic copy of the orbit camera (`matchOrthographic`), never
+the stage (or the ask fails). Let go again before that, and the daemon drops the older ask itself -- answered
+`-32800` while still queued, its cut killed if it is running (`core/lanes.py`) -- which `showSection` answers the
+panel as done rather than as a failure: the panel is waiting for the newer one. What PartCAD could not cut is drawn
+whole and the show says which (`uncut`, `KEY_UNCUT`); the panel says it under the sliders (`uncutNote` in
+`section.ts`), in place of the note that would say nothing. **An analysis tab is the one place a section is not a show again**: its result is the
+solver's mesh, which PartCAD cuts from the cells `cae_support` keeps inside the GLB (`cae.analyze` with `section`
+and `inline`, in the sandbox by `partcad/wrappers/wrapper_cae_section.py`), without solving again, by the box and
+the runner the 3D view's cut is made by (`partcad/wrappers/section_box.py`, `partcad/section_cuts.py`), and the
+daemon remembers each part's last three cuts in memory. So `AnalysisView` keeps a section per tab
+and a cut per run and section, `MeshView` in `cae.ts` holds the whole result and the cut side by side and clips the
+whole one (its own `ClippingGroup`, from `surface.ts`) while a slider moves and until the cut comes back, one cut
+of a run out at a time. A result without the cells - an implementation writing its own surface - is cut hollow,
+and previewed and noted so (`CaeData.solid`); a picture, or a model PartCAD cannot read, offers no sliders and
+says why (`uncutReason`). A view drawn without perspective is drawn by an orthographic copy of the orbit camera (`matchOrthographic`), never
 by moving the controls onto another camera: navigation, Fit and the SpaceMouse go on moving and reading the
 perspective one, so nothing about them has two versions. The panel starts folded, and the screenshot script drives
 Animate, Opacity and Reset by the ids the 3D tab's panel keeps (`animate-checkbox`, `opacity-slider`,

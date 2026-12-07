@@ -464,6 +464,11 @@ export interface ShowMessage {
      */
     section?: ViewSection | null;
     /**
+     * What of a cut object is drawn whole because PartCAD could not cut it, a
+     * sentence for each ('uncutNote' says it); absent when everything was cut.
+     */
+    uncut?: string[];
+    /**
      * Whether the object was drawn with the 3D view's "Extra details" box ticked:
      * as it is, finely, rather than each part in it drawn as its visual
      * ('partcad.cam_view.representation'). A PartCAD that knows the box says it
@@ -789,6 +794,10 @@ export interface FetchTabMessage {
      * On the 2D and Draft tabs: what to cut the object to before it is drawn,
      * as the view panel's section sliders say ('section.ts'). Left out for the
      * whole object.
+     *
+     * On an analysis tab: what to cut the scenario's result to, which PartCAD
+     * draws from the result it already has, without the solver ('cae.analyze',
+     * see 'CaeData.sectionable'). Left out for the whole result.
      */
     section?: ViewSection;
     /**
@@ -1325,6 +1334,24 @@ export interface CaeData {
     findings: CaeFinding[];
     /** Why this scenario produced nothing, or null when it ran. */
     error?: string | null;
+    /**
+     * Whether PartCAD can cut the model to a section: what the view panel's
+     * section sliders are enabled by. Absent from a PartCAD that cannot cut a
+     * result; false for a model it cannot read, with 'section_error' saying why.
+     */
+    sectionable?: boolean;
+    /**
+     * Whether a cut of the model is solid - the inside of the part, coloured by
+     * the field there, from the volume the result keeps - rather than hollow,
+     * the shell of its surface alone, which is all a result kept as its outside
+     * has to show. Of the cut, on an answer that carries one.
+     */
+    solid?: boolean;
+    /** What 'content' is cut to, when a section was asked for and cut; absent for the whole result. */
+    section?: ViewSection | null;
+    /** Why 'content' is the whole result: a section that could not be cut, or a model that cannot be. */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    section_error?: string | null;
 }
 
 /**
@@ -1722,7 +1749,7 @@ export interface PlanData {
 /**
  * One requirement of 'requirements.check', and what the model made of it.
  *
- * 'section' is 'ports', 'interfaces', 'physics' or 'match' for what 'pc qual test' measures;
+ * 'section' is 'parameters', 'ports', 'interfaces', 'physics', 'match' or 'has' for what 'pc qual test' measures;
  * 'simulate' for a 'qual: sim:' entry naming a feature nobody declared; and the
  * analysis ('fea', 'dynamic', 'thermal', 'cfd') for one of its scenarios that
  * does the same, with the scenario as 'name'. 'passed' is null until the model
@@ -1741,10 +1768,15 @@ export interface RequirementCheck {
      * from a daemon from before the tab could edit.
      */
     address?: RequirementAddress | null;
+    /**
+     * What the requirement is for, in words, where it says: a parameter's
+     * 'desc'. Prose, never part of the verdict; absent where there is none.
+     */
+    desc?: string | null;
 }
 
 /** The kinds of requirement, as 'pc req add <kind>' and 'requirements.add' name them. */
-export type RequirementKind = 'feature' | 'port' | 'interface' | 'physics' | 'match' | 'has';
+export type RequirementKind = 'feature' | 'param' | 'port' | 'interface' | 'physics' | 'match' | 'has';
 
 /** One requirement: its kind and name, and for an interface or a match the one instance or amount of it. */
 export interface RequirementAddress {
@@ -1817,6 +1849,13 @@ export interface RequirementsData {
     /** The yes-or-no requirements, as 'has_<name>' names them: 'material', 'private_dependencies', ... */
     // eslint-disable-next-line @typescript-eslint/naming-convention
     has_names?: string[];
+    /**
+     * The parameters the object declares, which a parameter requirement is
+     * usually about. Absent from a daemon from before parameters could be
+     * required.
+     */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    parameter_names?: string[];
     /**
      * The kinds of requirement this object may hold, as 'pc req add' names
      * them, where it is not all of them: a package's own section is features

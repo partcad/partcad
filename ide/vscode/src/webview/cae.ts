@@ -35,6 +35,17 @@
 // (see 'appearance.ts'), so the part reads as the same part on both tabs. A model
 // that does carry colours keeps them, because they are the finding.
 //
+// A result can be cut, as the 3D view's object can, by the section sliders of
+// the view panel beside it - and for the same reason as there, the cut is
+// PartCAD's ('partcad/wrappers/cae_section.py'): the colour of a cut face is the
+// field inside the part, which the surface drawn here does not hold. While a
+// slider is moved the whole result is clipped to it on the GPU, its far side
+// drawn in a flat grey where the cut face will be rather than in the colours of
+// the surface behind it, which would read as values they are not; let go, the
+// cut PartCAD draws is put in its place, in the same view. A result that keeps
+// its outside alone is cut hollow, and is clipped as it will be cut: its inside
+// drawn as the inside of its own walls, in their colours, and nothing grey.
+//
 
 import * as THREE from 'three';
 import { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -43,12 +54,22 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 import { CaeResultView } from './analysis';
 import { DEFAULT_COLOR } from './appearance';
-import { SceneFrame, matchOrthographic, placeCamera, poleOf, readViewpoint } from './cameraView';
+import {
+    SceneFrame,
+    boundsFromStage,
+    clippingPlanes,
+    matchOrthographic,
+    placeCamera,
+    poleOf,
+    readViewpoint,
+} from './cameraView';
 import { el, empty, placeholder } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
 import { ANALYSIS_LABELS, AnalysisTabId, CaeData, CaeFinding } from './messages';
+import { Bounds } from './section';
 import { Navigable, onScreen, spaceMouse } from './spacemouse';
 import {
+    ClippingGroup,
     SOFTWARE_TRIANGLE_BUDGET,
     Surface,
     boxesOf,
@@ -61,6 +82,12 @@ import { Pole, Viewpoint } from './viewpoint';
 
 /** How much of the pane the findings take when there are any. */
 const FINDINGS_SHARE = '20%';
+
+/**
+ * The colour the inside of a result is drawn in while it is clipped and not yet
+ * cut: a grey that is none of the ramp's, so that nobody reads it as a value.
+ */
+const PREVIEW_CAP = 0x8c8c8c;
 
 /** The mesh formats the 3D viewer can load, by file extension. */
 const MESH_TYPES = new Set(['glb', 'gltf', 'stl']);
@@ -111,7 +138,33 @@ class MeshView {
     private navigable: Navigable | undefined;
     private observer: ResizeObserver | undefined;
     private notice: HTMLElement | undefined;
+    /** The whole result: what the view is framed on, and what is clipped while a section slider is moved. */
     private model: THREE.Object3D | undefined;
+    /** The result cut to a section by PartCAD, drawn instead of the whole while nothing is being clipped. */
+    private cut: THREE.Object3D | undefined;
+    /** Counted up for every cut asked to be drawn, so that a slow parse does not put back an older one. */
+    private cutShown = 0;
+    /** The last of those drawn, or that could not be: a cut is being parsed while the two differ. */
+    private cutSettled = 0;
+    /**
+     * The clipping was asked to stop while a cut was being parsed: it stops as
+     * the cut is drawn, so that the whole result is not drawn unclipped between.
+     */
+    private unclipWithCut = false;
+    /** A clip asked for before there was a result to clip: applied to it as it is shown. */
+    private clipWanted: { box: Bounds; solid: boolean } | undefined;
+    /** The boxes a big cut is drawn as by the painter while it is turned, as the whole result's are. */
+    private cutBoxes: THREE.Group | undefined;
+    /** What the model and the cut are put on the stage in: what a GPU clips. */
+    private readonly stage = new ClippingGroup();
+    /**
+     * The whole result clipped while a slider is moved: whether it is cut solid,
+     * the flat faces behind the cut when it is, and the materials turned - each
+     * with the side it is turned back to.
+     */
+    private preview:
+        | { solid: boolean; caps: THREE.Mesh[]; cap: THREE.Material; turned: Map<THREE.Material, THREE.Side> }
+        | undefined;
     /** The boxes a big model is drawn as by the painter while it is turned. */
     private boxes: THREE.Group | undefined;
     private frameRequest: number | undefined;
@@ -133,6 +186,7 @@ class MeshView {
 
     constructor(private readonly host: HTMLElement) {
         host.classList.add('cae-canvas');
+        this.scene.add(this.stage);
         this.ready = createSurface('the analysis view').then((surface) => {
             if (this.disposed) {
                 // Replaced while the surface was being made: nobody will draw
@@ -191,16 +245,28 @@ class MeshView {
             this.host.appendChild(this.notice);
         }
         if (this.software) {
-            controls.addEventListener('start', () => {
-                if (this.boxes !== undefined && this.model !== undefined) {
-                    this.model.visible = false;
-                    this.boxes.visible = true;
+            // What is drawn - the whole result, or the cut in its place - is
+            // turned as its boxes, when it is big enough to have any.
+            const turn = (object: THREE.Object3D | undefined, boxes: THREE.Group | undefined): void => {
+                if (boxes !== undefined && object?.visible === true) {
+                    object.visible = false;
+                    boxes.visible = true;
                 }
+            };
+            controls.addEventListener('start', () => {
+                turn(this.model, this.boxes);
+                turn(this.cut, this.cutBoxes);
             });
             controls.addEventListener('end', () => {
-                if (this.boxes !== undefined && this.model !== undefined) {
-                    this.model.visible = true;
-                    this.boxes.visible = false;
+                let turned = false;
+                for (const boxes of [this.boxes, this.cutBoxes]) {
+                    if (boxes?.visible === true) {
+                        boxes.visible = false;
+                        turned = true;
+                    }
+                }
+                if (turned) {
+                    this.present();
                 }
                 this.dirty = true;
             });
@@ -211,6 +277,10 @@ class MeshView {
     }
 
     public async show(bytes: Uint8Array, extension: string): Promise<void> {
+        // A cut asked for from here on is a cut of this result, and is drawn
+        // over it whichever of the two is parsed first; one asked before is of
+        // the result this one replaces.
+        const cutsBefore = this.cutShown;
         this.frameOf =
             extension === 'stl'
                 ? { size: 1, yUp: false, offset: [0, 0, 0] }
@@ -227,16 +297,237 @@ class MeshView {
         if (this.software) {
             paintable(object);
         }
-        this.drop();
+        this.drop(this.cutShown !== cutsBefore);
         this.model = object;
-        this.scene.add(object);
+        this.stage.add(object);
         if (this.software && trianglesOf(object) > SOFTWARE_TRIANGLE_BUDGET) {
             this.boxes = boxesOf(object, DEFAULT_COLOR);
             this.scene.add(this.boxes);
         }
         this.frame(object);
         this.resize();
+        const wanted = this.clipWanted;
+        const unclip = this.unclipWithCut;
+        this.clipWanted = undefined;
+        if (wanted === undefined || !this.clip(wanted.box, wanted.solid)) {
+            this.present();
+        }
+        // Applying it is no drag of its own: a stop asked for meanwhile still
+        // waits for the cut being parsed.
+        this.unclipWithCut = unclip && wanted !== undefined && this.cutShown !== this.cutSettled;
         this.start();
+    }
+
+    /**
+     * Draw the result cut to a section in place of the whole one - or, null,
+     * the whole one again - from where the view is looking now: a cut is the
+     * same result, looked at as it was.
+     */
+    public async showCut(bytes: Uint8Array | null, extension: string): Promise<void> {
+        const asked = ++this.cutShown;
+        let object: THREE.Object3D | undefined;
+        try {
+            object =
+                bytes === null ? undefined : extension === 'stl' ? loadStl(bytes) : await loadGltf(bytes, extension);
+            await this.ready;
+        } catch (error: unknown) {
+            if (this.disposed || asked !== this.cutShown) {
+                // A newer cut, or none, was asked for meanwhile: it is the one
+                // waited for, and this one's failure is nobody's.
+                return;
+            }
+            // The whole result in its place - not a cut of another section -
+            // and the caller says why.
+            this.settleCut(asked, undefined);
+            throw error;
+        }
+        if (this.disposed || this.surface === undefined || asked !== this.cutShown) {
+            // A newer cut, or none, was asked for while this one was parsed -
+            // or there is no surface to draw it on.
+            if (object !== undefined) {
+                dispose(object);
+            }
+            if (asked === this.cutShown) {
+                this.cutDone(asked);
+            }
+            return;
+        }
+        if (object !== undefined && this.software) {
+            paintable(object);
+        } else if (object !== undefined) {
+            // A hollow cut is looked into: its walls are drawn from inside too.
+            // A solid one is closed, and loses nothing by it.
+            object.traverse((node) => {
+                const mesh = node as THREE.Mesh;
+                for (const material of !mesh.isMesh
+                    ? []
+                    : Array.isArray(mesh.material)
+                      ? mesh.material
+                      : [mesh.material]) {
+                    material.side = THREE.DoubleSide;
+                }
+            });
+        }
+        this.settleCut(asked, object);
+    }
+
+    /** Draw 'object' - or nothing - as the cut 'asked' for, in place of the one drawn. */
+    private settleCut(asked: number, object: THREE.Object3D | undefined): void {
+        this.dropCut();
+        this.cut = object;
+        if (object !== undefined) {
+            this.stage.add(object);
+            if (this.software && trianglesOf(object) > SOFTWARE_TRIANGLE_BUDGET) {
+                this.cutBoxes = boxesOf(object, DEFAULT_COLOR);
+                this.scene.add(this.cutBoxes);
+            }
+        }
+        this.cutDone(asked);
+        this.present();
+    }
+
+    /** The cut 'asked' is drawn, or will not be: a clip asked to stop as it was, stops - or is not applied at all. */
+    private cutDone(asked: number): void {
+        this.cutSettled = asked;
+        if (this.unclipWithCut) {
+            this.unclipWithCut = false;
+            this.clipWanted = undefined;
+            this.endPreview();
+        }
+    }
+
+    /** Take the cut, and its boxes, off the stage. */
+    private dropCut(): void {
+        if (this.cutBoxes !== undefined) {
+            disposeBoxes(this.cutBoxes);
+            this.cutBoxes = undefined;
+        }
+        if (this.cut !== undefined) {
+            this.stage.remove(this.cut);
+            dispose(this.cut);
+            this.cut = undefined;
+        }
+    }
+
+    /**
+     * Clip the whole result to 'box' - PartCAD's frame, millimetres - while a
+     * section slider is moved or PartCAD is cutting, or stop (null), when the
+     * cut, if there is one, is what is drawn. Answers whether it could: the
+     * painter cannot clip, and goes on drawing what it has.
+     */
+    public clip(box: Bounds | null, solid = true): boolean {
+        if (this.disposed || this.software) {
+            return box === null;
+        }
+        if (box !== null) {
+            // A drag of its own: whatever stop was asked before it is over.
+            this.unclipWithCut = false;
+        }
+        if (this.surface === undefined || this.model === undefined) {
+            // Nothing to clip yet: clipped as it is shown. Asked to stop while
+            // the cut that takes its place is parsed, the clip is kept for the
+            // result all the same, and stops as that cut is drawn.
+            if (box !== null) {
+                this.clipWanted = { box, solid };
+            } else if (this.clipWanted !== undefined && this.cutShown !== this.cutSettled) {
+                this.unclipWithCut = true;
+            } else {
+                this.clipWanted = undefined;
+            }
+            return true;
+        }
+        if (box === null) {
+            if (this.cutShown !== this.cutSettled) {
+                this.unclipWithCut = true;
+            } else {
+                this.endPreview();
+            }
+            this.present();
+            return true;
+        }
+        const planes = clippingPlanes(box, this.frameOf);
+        if (this.preview !== undefined && this.preview.solid !== solid) {
+            this.endPreview();
+        }
+        if (this.preview === undefined) {
+            // Solid: a flat grey where the cut face will be - the far side of the
+            // inside, drawn unlit - with the result's own faces drawn from the
+            // front only so that the two do not fight over a pixel. Hollow: the
+            // inside as it is, its faces drawn from both sides.
+            const cap = new THREE.MeshBasicMaterial({ color: PREVIEW_CAP, side: THREE.BackSide });
+            const made = { solid, caps: [] as THREE.Mesh[], cap, turned: new Map<THREE.Material, THREE.Side>() };
+            this.model.traverse((node) => {
+                const mesh = node as THREE.Mesh;
+                if (!mesh.isMesh || node.userData.preview === true) {
+                    return;
+                }
+                const side = solid ? THREE.FrontSide : THREE.DoubleSide;
+                for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+                    if (material.side !== side && !made.turned.has(material)) {
+                        made.turned.set(material, material.side);
+                        material.side = side;
+                        material.needsUpdate = true;
+                    }
+                }
+                if (solid) {
+                    const face = new THREE.Mesh(mesh.geometry, cap);
+                    face.userData.preview = true;
+                    mesh.add(face);
+                    made.caps.push(face);
+                }
+            });
+            this.preview = made;
+        }
+        this.surface.setClippingPlanes?.(planes);
+        this.stage.clippingPlanes = planes;
+        this.stage.enabled = true;
+        this.present();
+        return true;
+    }
+
+    /** Stop clipping, and take the flat faces of the preview away. */
+    private endPreview(): void {
+        const preview = this.preview;
+        if (preview === undefined) {
+            return;
+        }
+        for (const face of preview.caps) {
+            face.removeFromParent();
+        }
+        preview.cap.dispose();
+        preview.turned.forEach((side, material) => {
+            material.side = side;
+            material.needsUpdate = true;
+        });
+        this.preview = undefined;
+        this.surface?.setClippingPlanes?.([]);
+        this.stage.clippingPlanes = [];
+        this.stage.enabled = false;
+    }
+
+    /**
+     * Which of the two is drawn: the whole result while it is clipped or when
+     * there is no cut, the cut otherwise - over the result it was cut from, and
+     * so not before that is shown.
+     */
+    private present(): void {
+        const clipping = this.preview !== undefined;
+        const cut = this.cut !== undefined && this.model !== undefined;
+        if (this.model !== undefined) {
+            this.model.visible = clipping || !cut;
+        }
+        if (this.cut !== undefined) {
+            this.cut.visible = cut && !clipping;
+        }
+        this.dirty = true;
+    }
+
+    /** How big the whole result is, in PartCAD's frame: what the section sliders span; undefined before it is shown. */
+    public bounds(): Bounds | undefined {
+        if (this.model === undefined) {
+            return undefined;
+        }
+        return boundsFromStage(new THREE.Box3().setFromObject(this.model), this.frameOf);
     }
 
     /** Where the camera is looking from, in PartCAD's frame; undefined before a model is shown. */
@@ -330,14 +621,28 @@ class MeshView {
         this.frameRequest = requestAnimationFrame(tick);
     }
 
-    /** Take the model, and its boxes, off the stage. */
-    private drop(): void {
+    /**
+     * Take the model, its cut and their boxes off the stage - but for a cut
+     * asked for since the model that replaces this one was ('keepCut'), which
+     * is of that one.
+     */
+    private drop(keepCut = false): void {
+        this.endPreview();
+        if (!keepCut) {
+            // The cut a stop was waiting for goes too.
+            this.unclipWithCut = false;
+        }
         if (this.boxes !== undefined) {
             disposeBoxes(this.boxes);
             this.boxes = undefined;
         }
+        if (!keepCut) {
+            this.dropCut();
+            this.cutShown += 1;
+            this.cutSettled = this.cutShown;
+        }
         if (this.model !== undefined) {
-            this.scene.remove(this.model);
+            this.stage.remove(this.model);
             dispose(this.model);
             this.model = undefined;
         }
@@ -488,8 +793,11 @@ async function loadGltf(bytes: Uint8Array, extension: string): Promise<THREE.Obj
     return await new Promise<THREE.Object3D>((resolve, reject) => {
         try {
             // A '.gltf' may be JSON pointing at files beside it, which a webview
-            // has no way to fetch - and must not try to: the CSP forbids it. The
-            // empty resource path makes any such reference fail as the error it
+            // has no way to fetch - and must not try to: the CSP forbids it, a
+            // 'data:' URI included. So the daemon sends any glTF it can read as
+            // a '.glb' holding all it draws ('cae_section.as_glb'), which this
+            // tells apart by its first bytes, whatever the extension says. The
+            // empty resource path makes any reference left fail as the error it
             // is, rather than as a silent half-loaded model.
             loader.parse(
                 buffer,
@@ -626,6 +934,45 @@ export class CaeResult implements CaeResultView {
                     `Drawable here: ${[...MESH_TYPES].join(', ')} in 3D, ${Object.keys(IMAGE_TYPES).join(', ')} as a picture.`,
             ),
         );
+    }
+
+    /**
+     * Draw the scenario's result cut to a section in place of the whole one on
+     * screen - or, null, the whole one again - without framing it afresh. A cut
+     * is only ever drawn over the mesh it was cut from: with none on screen,
+     * there is nothing to draw it in.
+     */
+    public renderCut(data: CaeData | null, failed?: (error: unknown) => void): void {
+        const view = this.meshView;
+        if (view === undefined) {
+            return;
+        }
+        const extension = (data?.extension || '').toLowerCase();
+        if (data !== null && (!data.content || !MESH_TYPES.has(extension))) {
+            return;
+        }
+        const shown = this.shown;
+        void view.showCut(data?.content ?? null, extension).catch((error: unknown) => {
+            // The view draws the whole result in the cut's place, which is
+            // still worth looking at; whoever asked for the cut says why.
+            if (shown === this.shown) {
+                failed?.(error);
+            }
+        });
+    }
+
+    /**
+     * Clip the whole mesh to a box - PartCAD's frame, millimetres - or stop;
+     * whether this view could. 'solid' says how it will be cut: solid, with a
+     * grey where the cut face will be, or hollow, its inside as it is.
+     */
+    public clip(box: Bounds | null, solid = true): boolean {
+        return this.meshView?.clip(box, solid) ?? box === null;
+    }
+
+    /** How big the whole mesh is, in PartCAD's frame; undefined when there is none. */
+    public bounds(): Bounds | undefined {
+        return this.meshView?.bounds();
     }
 
     /** The canvas had no size while the tab was hidden; a renderer does not notice. */
