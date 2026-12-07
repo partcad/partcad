@@ -4450,6 +4450,47 @@ def test_a_section_asked_for_again_is_cut_once_and_remembered_for_the_part(tmp_p
     assert section_cuts.kept("//:bracket") == 1
 
 
+def test_a_section_is_cut_from_the_result_the_run_sent_back_and_runs_nothing(tmp_path, no_cuts_kept):
+    # Where the artifact cache cannot read a result back - 'cache: false', a
+    # cache turned off or emptied - running the scenario for a section would
+    # solve it again for every slider let go, and need not be the same result.
+    session, model = _cut_session(tmp_path, _cube_result())
+    part = session.partcad_ctx.shapes[("part", "//:bracket")]
+    whole = {"package": "//", "object": "bracket", "analysis": "fea", "inline": True}
+    operations.cae_analyze(session, whole)
+    assert len(part.calls) == 1
+    # What another run left at the path since is not what is on screen.
+    model.write_bytes(b"not this run's")
+
+    for z in ([0, 4], [1, 4]):
+        result = operations.cae_analyze(session, dict(whole, section={"z": z}))
+        assert result["section"] == {"z": [float(z[0]), 4.0]}
+        assert "section_error" not in result
+    assert len(part.calls) == 1
+
+    # Run afresh, the result is that run's.
+    model.write_bytes(_cube_result(volume=False))
+    operations.cae_analyze(session, whole)
+    assert len(part.calls) == 2
+    assert operations.cae_analyze(session, dict(whole, section={"z": [0, 4]}))["solid"] is False
+    assert len(part.calls) == 2
+
+
+def test_a_section_of_a_run_not_kept_runs_it_and_a_session_keeps_the_last_few(tmp_path, no_cuts_kept):
+    session, _ = _cut_session(tmp_path, _cube_result())
+    part = session.partcad_ctx.shapes[("part", "//:bracket")]
+    params = {"package": "//", "object": "bracket", "analysis": "fea", "inline": True}
+
+    operations.cae_analyze(session, dict(params, section={"z": [0, 4]}))
+    assert len(part.calls) == 1
+    for k in range(operations.CAE_RESULTS_KEPT):
+        operations.cae_analyze(session, dict(params, output_dir=str(tmp_path / str(k))))
+    assert len(session.cae_results) == operations.CAE_RESULTS_KEPT
+    # The first is no longer kept, and is run again.
+    operations.cae_analyze(session, dict(params, section={"z": [1, 4]}))
+    assert len(part.calls) == 2 + operations.CAE_RESULTS_KEPT
+
+
 def test_a_section_of_a_result_with_no_volume_is_its_surface_cut_hollow(tmp_path, no_cuts_kept):
     data = _cube_result(volume=False)
     session, _ = _cut_session(tmp_path, data)

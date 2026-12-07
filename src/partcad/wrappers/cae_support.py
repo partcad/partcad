@@ -58,6 +58,7 @@ the metres every solver's material constants are written in.
 
 import json
 import math
+import numbers
 import os
 import signal
 import struct
@@ -850,10 +851,15 @@ _RAMP = (
 # The faces of each volume cell kind, by corner, outward. Enough for every cell a
 # solver here writes back: tetrahedra, hexahedra, prisms and pyramids, first or
 # second order -- a second-order cell lists its corners first.
-_CELL_FACES = {
+#
+# A face of four corners is drawn as two triangles fanned from its first corner,
+# and each starts at a corner of the diagonal 'CELL_TETRAHEDRA' splits that face
+# along: the outside of a result and a section cut of it are then the same
+# triangles where they meet, and a value is interpolated the same way on both.
+CELL_FACES = {
     4: ((0, 2, 1), (0, 1, 3), (1, 2, 3), (0, 3, 2)),
-    8: ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)),
-    6: ((0, 2, 1), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)),
+    8: ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (3, 7, 6, 2), (0, 4, 7, 3)),
+    6: ((0, 2, 1), (3, 4, 5), (1, 4, 3, 0), (2, 5, 4, 1), (2, 0, 3, 5)),
     5: ((0, 3, 2, 1), (0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)),
 }
 
@@ -890,7 +896,7 @@ def outer_triangles(cells, corners):
     kept = array("I")
     for cell in cells:
         kept.extend(int(cell[k]) for k in range(corners))
-        for face in _CELL_FACES[corners]:
+        for face in CELL_FACES[corners]:
             points = tuple(int(cell[k]) for k in face)
             key = tuple(sorted(points))
             owners[key] = None if key in owners else points
@@ -1139,8 +1145,10 @@ def _volume_corners(cells, corners, count):
     """
     if cells is None or corners not in CELL_TETRAHEDRA:
         return None
-    if isinstance(cells, array):
-        flat = array("I", cells)
+    if not isinstance(cells, array):
+        cells = list(cells)
+    if isinstance(cells, array) or (cells and isinstance(cells[0], numbers.Integral)):
+        flat = array("I", (int(k) for k in cells))
     else:
         flat = array("I")
         for cell in cells:

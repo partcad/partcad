@@ -12,6 +12,7 @@ sandbox's task cancelled, which is what kills its process tree.
 
 import asyncio
 import threading
+import time
 
 import pytest
 
@@ -85,6 +86,23 @@ def _cut(context, owner="//pkg:part", section=1, key="same", scope=None):
         return asyncio.run(run())
 
 
+def _until(condition, timeout=10):
+    """Wait for 'condition' to hold, for up to 'timeout' seconds; whether it did."""
+    deadline = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() > deadline:
+            return False
+        threading.Event().wait(0.01)
+    return True
+
+
+def _waiting(owner):
+    """How many cuts of 'owner' wait for their turn."""
+    with section_cuts._lock:
+        lane = section_cuts._lanes.get(owner)
+        return 0 if lane is None else len(lane.waiting)
+
+
 def _in_threads(*calls):
     """Run each call on a thread of its own, at once; what each returned or raised, in order."""
     results = [None] * len(calls)
@@ -110,17 +128,16 @@ def test_a_part_is_cut_once_at_a_time_and_another_part_meanwhile():
         lambda: _cut(context, section=2, key="b"),
         lambda: _cut(context, owner="//pkg:other", section=3, key="c"),
     )
-    assert sandbox.started.wait(10)
-    # Give the others every chance to start a second sandbox over the same part.
-    for _ in range(50):
-        if sandbox.running == 2:
-            break
-        threading.Event().wait(0.01)
-    assert sandbox.running == 2
-    assert section_cuts.busy("//pkg:part") and section_cuts.busy("//pkg:other")
-    release.set()
-    for thread in threads:
-        thread.join(10)
+    try:
+        # The other part's cut runs; the second of this part's waits its turn
+        # rather than start a second sandbox over the same part.
+        assert _until(lambda: sandbox.running == 2 and _waiting("//pkg:part") == 1)
+        assert sandbox.running == 2
+        assert section_cuts.busy("//pkg:part") and section_cuts.busy("//pkg:other")
+    finally:
+        release.set()
+        for thread in threads:
+            thread.join(10)
     assert all(isinstance(result, section_cuts.Cut) for result in results), results
     assert len(sandbox.runs) == 3 and sandbox.most == 2
     assert not section_cuts.busy("//pkg:part")
@@ -131,10 +148,12 @@ def test_the_same_question_asked_meanwhile_is_cut_once():
     sandbox = Sandbox(release)
     context = Context(sandbox)
     threads, results = _in_threads(lambda: _cut(context), lambda: _cut(context))
-    assert sandbox.started.wait(10)
-    release.set()
-    for thread in threads:
-        thread.join(10)
+    try:
+        assert _until(lambda: sandbox.running == 1 and _waiting("//pkg:part") == 1)
+    finally:
+        release.set()
+        for thread in threads:
+            thread.join(10)
     assert len(sandbox.runs) == 1
     assert results[0] is results[1]
 
@@ -223,14 +242,19 @@ def test_an_interrupted_request_kills_its_cut_and_the_part_is_free_again():
     context = Context(sandbox)
     scope = interruption.Scope()
     threads, results = _in_threads(lambda: _cut(context, scope=scope))
-    assert sandbox.started.wait(10)
-    scope.interrupt("Superseded")
-    threads[0].join(10)
+    try:
+        assert sandbox.started.wait(10)
+        scope.interrupt("Superseded")
+        threads[0].join(10)
+    finally:
+        # Never reached by a cut that stopped, which is the point; a test that
+        # failed above must not leave one polling for ever.
+        release.set()
+        threads[0].join(10)
     assert isinstance(results[0], interruption.Interrupted) and results[0].reason == "Superseded"
     assert sandbox.cancelled == 1
     assert not section_cuts.busy("//pkg:part")
     # Nothing was remembered of it: the next ask cuts.
-    release.set()
     assert isinstance(_cut(context), section_cuts.Cut)
     assert len(sandbox.runs) == 2
 
@@ -241,16 +265,23 @@ def test_an_interrupted_request_waiting_its_turn_stops_waiting_and_the_next_gets
     context = Context(sandbox)
     scope = interruption.Scope()
     first, first_result = _in_threads(lambda: _cut(context, key="a"))
-    assert sandbox.started.wait(10)
-    waiting, waiting_result = _in_threads(lambda: _cut(context, key="b", scope=scope))
-    third, third_result = _in_threads(lambda: _cut(context, key="c"))
-    threading.Event().wait(0.2)
-    scope.interrupt()
-    waiting[0].join(10)
-    assert isinstance(waiting_result[0], interruption.Interrupted)
-    release.set()
-    for thread in first + third:
-        thread.join(10)
+    waiting, third = [], []
+    try:
+        assert sandbox.started.wait(10)
+        waiting, waiting_result = _in_threads(lambda: _cut(context, key="b", scope=scope))
+        # In the queue, not stopped at the door: what is under test is a wait
+        # that is interrupted.
+        assert _until(lambda: _waiting("//pkg:part") == 1)
+        third, third_result = _in_threads(lambda: _cut(context, key="c"))
+        assert _until(lambda: _waiting("//pkg:part") == 2)
+        scope.interrupt()
+        waiting[0].join(10)
+        assert isinstance(waiting_result[0], interruption.Interrupted)
+        assert _waiting("//pkg:part") == 1
+    finally:
+        release.set()
+        for thread in first + waiting + third:
+            thread.join(10)
     assert isinstance(first_result[0], section_cuts.Cut) and isinstance(third_result[0], section_cuts.Cut)
     # The one that stopped waiting never ran.
     assert [run["section"]["x"][1] for run in sandbox.runs] == [1, 1]

@@ -201,12 +201,70 @@ def test_the_volume_is_handed_over_explicitly_as_well():
     assert cae_section.has_volume(data)
 
 
+@pytest.mark.parametrize("corners", sorted(cae_support.CELL_TETRAHEDRA))
+def test_the_outside_of_a_cell_is_split_along_the_diagonals_its_tetrahedra_are(corners):
+    # Where a cut meets the outside, the cap (cut from the tetrahedra) and the
+    # outside (its triangles) interpolate a value along the same edges: any
+    # other diagonal gives the same point two values, which a field that is not
+    # linear shows as a seam.
+    cell = list(range(corners))
+    outside = {frozenset(t) for t in cae_support.outer_triangles([cell], corners)}
+    faces_of_tetrahedra = {
+        frozenset(face)
+        for tetrahedron in cae_support.CELL_TETRAHEDRA[corners]
+        for face in itertools.combinations(tetrahedron, 3)
+    }
+    for face in cae_support.CELL_FACES[corners]:
+        drawn = {t for t in outside if t <= set(face)}
+        assert drawn <= faces_of_tetrahedra, (face, drawn)
+        assert len(drawn) == len(face) - 2
+
+
+def test_a_plane_on_the_outside_of_a_result_draws_that_face_once():
+    # The box's face where the part's is: the outside keeps it, and the cap
+    # does not draw it again over it.
+    data = _result(corners=8)
+    whole, _, _ = _surface(data)
+    low = min(p[0] for p in whole) * 1000.0
+    cut, solid = cae_section.cut(data, {"x": [low, 0.0]})
+    assert solid
+    points, triangles, _ = _surface(cut)
+    faces = [tuple(sorted({tuple(round(c, 9) for c in points[k]) for k in t})) for t in triangles]
+    # Where the plane runs through a point, a piece of nothing - three points at
+    # one - draws nothing, and is not a face.
+    faces = [face for face in faces if len(face) == 3]
+    assert len(faces) == len(set(faces))
+    # And the face on the plane is all there: the cut still covers the box's face.
+    on = [t for t, face in zip(triangles, faces) if all(abs(p[0] * 1000.0 - low) < 1e-6 for p in face)]
+    assert on
+
+
+def test_the_volume_may_be_handed_over_flat_or_a_row_per_cell():
+    points, cells = _grid(1, 4)
+    surface = list(cae_support.outer_triangles(cells, 4))
+    values = [_field(p) for p in points]
+    rows = cae_support.glb_bytes(points, surface, values, cells=[list(cell) + [99] for cell in cells], corners=4)
+    flat = cae_support.glb_bytes(points, surface, values, cells=[k for cell in cells for k in cell], corners=4)
+    tupled = cae_support.glb_bytes(points, surface, values, cells=tuple(k for cell in cells for k in cell), corners=4)
+    assert cae_section.has_volume(flat)
+    assert flat == rows == tupled
+
+
 def test_a_volume_naming_points_the_result_does_not_have_is_not_kept():
     points, cells = _grid(1, 4)
     data = cae_support.glb_bytes(
         points, cae_support.outer_triangles(cells, 4), [_field(p) for p in points], cells=[[0, 1, 2, 99]], corners=4
     )
     assert not cae_section.has_volume(data)
+
+
+@pytest.mark.parametrize("corners", [[], {}, None, "eight", 7])
+def test_a_volume_whose_corners_are_no_cell_is_not_one_and_says_so_without_raising(corners):
+    document, binary = cae_section.split(_result())
+    cae_section.extras_of(document)[cae_support.VOLUME_KEY]["corners"] = corners
+    data = cae_support.pack_glb(document, binary)
+    assert not cae_section.has_volume(data)
+    assert cae_section.inspect(data, "glb") == (True, False, None)
 
 
 def test_strip_takes_the_volume_off_and_leaves_the_surface_as_it_was():
@@ -482,6 +540,45 @@ def test_a_gltf_that_writes_its_data_in_is_sent_as_a_glb_of_it(parts):
     answer = _client_model(data, "gltf")
     assert answer["content"] == glb
     assert answer["sectionable"] and not answer["solid"]
+
+
+@pytest.mark.parametrize("on", ["mesh", "node"])
+def test_a_mesh_drawn_morphed_is_not_cut_as_the_mesh_it_holds(on):
+    document, binary = _other_writer()
+    primitive = document["meshes"][0]["primitives"][0]
+    primitive["targets"] = [{"POSITION": primitive["attributes"]["POSITION"]}]
+    data = cae_support.pack_glb(document, binary)
+    # Weights of nought draw the mesh as it is.
+    assert cae_section.inspect(data, "glb")[0] is True
+    if on == "mesh":
+        document["meshes"][0]["weights"] = [0.5]
+    else:
+        document["meshes"][0]["weights"] = [0.0]
+        mesh_node = next(node for node in document["nodes"] if "mesh" in node)
+        mesh_node["weights"] = [1.0]
+    data = cae_support.pack_glb(document, binary)
+    sectionable, _, reason = cae_section.inspect(data, "glb")
+    assert not sectionable
+    assert "morphed" in reason
+    with pytest.raises(cae_section.CutError, match="morphed"):
+        cae_section.cut(data, {"x": [0.0, 1.0]}, "glb")
+
+
+def test_a_gltf_that_cannot_be_cut_is_still_sent_as_a_glb_of_all_it_draws():
+    # Cutting reads its arrays as the core specification says; drawing it is the
+    # viewer's, which reads what it says it needs - and may fetch nothing.
+    import json
+
+    data = json.loads(_embedded_gltf())
+    data["extensionsUsed"] = data["extensionsRequired"] = ["KHR_materials_unlit"]
+    data = json.dumps(data).encode()
+    answer = _client_model(data, "gltf", section={"z": [0.0, 1.0]})
+    assert answer["sectionable"] is False
+    assert "KHR_materials_unlit" in answer["section_error"]
+    assert answer["content"][:4] == b"glTF"
+    document, _ = cae_section.split(answer["content"])
+    assert document["extensionsRequired"] == ["KHR_materials_unlit"]
+    assert all("uri" not in buffer for buffer in document["buffers"])
 
 
 def test_a_gltf_that_writes_its_data_in_is_cut_and_sent_as_a_glb():

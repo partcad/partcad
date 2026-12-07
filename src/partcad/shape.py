@@ -21,7 +21,7 @@ import time
 import warnings
 from typing import TYPE_CHECKING, Optional
 
-from partcad_utils import timeouts
+from partcad_utils import interruption, timeouts
 
 from . import cache_artifacts
 from . import cae as pc_cae
@@ -2037,8 +2037,9 @@ class Shape(ShapeConfiguration):
         section sliders ask for, by asking for the object to be shown again.
         What could not be cut is drawn whole, and the viewer is told which
         ('partcad_ide_client.protocol.KEY_UNCUT'). A request cancelled while the
-        cut runs stops it, and shows nothing
-        (``partcad_utils.interruption.Interrupted``, which this raises).
+        cut runs stops it, and one cancelled before what it made is shown shows
+        nothing either (``partcad_utils.interruption.Interrupted``, which this
+        raises): a newer request is what is shown.
 
         'extra_details' is the 3D view's "Extra details" box: the object as it
         is, finely, rather than each part drawn as its visual - None for what
@@ -2111,6 +2112,9 @@ class Shape(ShapeConfiguration):
             if tree is not None:
                 # What could not be cut rides beside the tree, not in it.
                 uncut = tree.pop(shape_envelope.KEY_UNCUT, None)
+                # Superseded or cancelled since it was cut: not shown over what
+                # the newer request shows, should that one fail before it does.
+                interruption.check()
                 await viewer.show(
                     ctx,
                     tree,

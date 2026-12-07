@@ -116,7 +116,9 @@ def kill_process_tree(p, from_thread=False, owner=None) -> None:
     ``p`` is the `docker exec` client, and the interpreter it started lives in
     the container. That one is stopped from the inside, by the wrapper that runs
     it (see `wrappers/process_tree.py`), which is why a bound is passed to the
-    wrapper as well as enforced out here.
+    wrapper as well as enforced out here -- and, when its run is cancelled or
+    out of time, by the sandbox, which kills it over there by the mark it was
+    started with (`runtime_python_docker.RUN_MARK`).
     """
     pid = getattr(p, "pid", None)
     if pid is None:

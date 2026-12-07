@@ -143,14 +143,20 @@ class FakeResult implements CaeResultView {
     /** How each clip said the result will be cut: solid, or hollow (false). */
     public readonly solids: (boolean | undefined)[] = [];
 
-    public renderCut(data: CaeData | null): void {
+    /** How to tell the last cut asked for that it could not be drawn. */
+    public cutFailed: ((error: unknown) => void) | undefined;
+    /** Whether the view can clip: the painter cannot. */
+    public canClip = true;
+
+    public renderCut(data: CaeData | null, failed?: (error: unknown) => void): void {
         this.cuts.push(data);
+        this.cutFailed = failed;
     }
 
     public clip(box: Bounds | null, solid?: boolean): boolean {
         this.clips.push(box);
         this.solids.push(solid);
-        return true;
+        return box === null || this.canClip;
     }
 }
 
@@ -823,7 +829,7 @@ suite('Digital Thread Analysis tabs', () => {
         ]);
     });
 
-    test('a cut that could not be made says why, and the result stays clipped to what was asked', () => {
+    test('a cut that could not be made says why, and the whole result is drawn, as the 3D view draws it', () => {
         const { view, result, notes } = cutPane();
         view.setScenarios(listed());
         view.start();
@@ -834,12 +840,83 @@ suite('Digital Thread Analysis tabs', () => {
         refused.analyses[0].section_error = 'Nothing of the result lies inside this section';
         view.showCut('loaded', undefined, HALF, refused);
         assert.deepStrictEqual(notes[notes.length - 1], ['Nothing of the result lies inside this section', true]);
-        assert.notStrictEqual(result.clips[result.clips.length - 1], null);
+        // Not clipped to a box that holds none of it: the whole result.
+        assert.strictEqual(result.clips[result.clips.length - 1], null);
         assert.strictEqual(result.cuts.length, 0);
 
         view.setSection({ x: [1, 5] });
-        view.showCutError('loaded', undefined, { x: [1, 5] }, 'PartCAD is not connected.');
+        view.showCut('loaded', undefined, { x: [1, 5] }, meshed('loaded', true, { x: [1, 5] }));
+        assert.deepStrictEqual(result.cuts[result.cuts.length - 1]?.section, { x: [1, 5] });
+        view.setSection({ x: [2, 5] });
+        view.showCutError('loaded', undefined, { x: [2, 5] }, 'PartCAD is not connected.');
         assert.deepStrictEqual(notes[notes.length - 1], ['PartCAD is not connected.', true]);
+        // Nor the cut of the section the sliders have left.
+        assert.strictEqual(result.cuts[result.cuts.length - 1], null);
+        assert.strictEqual(result.clips[result.clips.length - 1], null);
+    });
+
+    test('a slider moved clips the result as it will be cut, and let go where it was draws what the tab holds', () => {
+        const { view, result, asked } = cutPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('loaded', meshed('loaded', true, undefined, false));
+        view.setSection(HALF);
+        view.showCut('loaded', undefined, HALF, meshed('loaded', true, HALF, false));
+        assert.deepStrictEqual(result.cuts[result.cuts.length - 1]?.section, HALF);
+
+        // Moved: a hollow result is previewed hollow.
+        assert.strictEqual(view.preview({ min: [1, -Infinity, -Infinity], max: [5, Infinity, Infinity] }), true);
+        assert.strictEqual(result.solids[result.solids.length - 1], false);
+        // Let go where it was: the cut it holds is drawn again, not the preview.
+        const cuts = result.cuts.length;
+        assert.strictEqual(view.preview(null), true);
+        assert.strictEqual(result.clips[result.clips.length - 1], null);
+        assert.strictEqual(result.cuts.length, cuts);
+        assert.strictEqual(asked.length, 1);
+
+        // With a cut still on its way, let go where it was is clipped to it again.
+        view.setSection({ x: [2, 5] });
+        view.preview({ min: [3, -Infinity, -Infinity], max: [5, Infinity, Infinity] });
+        view.preview(null);
+        assert.deepStrictEqual(result.clips[result.clips.length - 1], {
+            min: [2, -Infinity, -Infinity],
+            max: [5, Infinity, Infinity],
+        });
+        assert.strictEqual(asked.length, 2);
+    });
+
+    test('a view that cannot clip draws the whole result while the next cut is made, not the last one', () => {
+        const { view, result } = cutPane();
+        result.canClip = false;
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('loaded', meshed('loaded', true));
+        view.setSection(HALF);
+        view.showCut('loaded', undefined, HALF, meshed('loaded', true, HALF));
+        assert.deepStrictEqual(result.cuts[result.cuts.length - 1]?.section, HALF);
+        assert.strictEqual(view.preview({ min: [1, -Infinity, -Infinity], max: [5, Infinity, Infinity] }), false);
+
+        view.setSection({ x: [1, 5] });
+        assert.strictEqual(result.cuts[result.cuts.length - 1], null);
+        view.showCut('loaded', undefined, { x: [1, 5] }, meshed('loaded', true, { x: [1, 5] }));
+        assert.deepStrictEqual(result.cuts[result.cuts.length - 1]?.section, { x: [1, 5] });
+    });
+
+    test('a cut that cannot be drawn is a cut that failed: the whole result, why, and not asked again', () => {
+        const { view, result, asked, notes } = cutPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('loaded', meshed('loaded', true));
+        view.setSection(HALF);
+        view.showCut('loaded', undefined, HALF, meshed('loaded', true, HALF));
+        const cuts = result.cuts.length;
+        result.cutFailed?.(new Error('no mesh in it'));
+        assert.deepStrictEqual(notes[notes.length - 1], ['The cut could not be drawn: Error: no mesh in it', true]);
+        assert.strictEqual(result.clips[result.clips.length - 1], null);
+        assert.strictEqual(result.cuts.length, cuts);
+        view.preview(null);
+        assert.strictEqual(asked.length, 1);
+        assert.strictEqual(result.cuts.length, cuts);
     });
 
     test('a model PartCAD cannot cut is drawn whole whatever the section says, and says why', () => {

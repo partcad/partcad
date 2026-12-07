@@ -382,13 +382,20 @@ cut to (`KEY_SECTION`); the glTF wrapper cuts and tessellates in one sandbox. Th
   (`partcad/wrappers/wrapper_cae_section.py`), by the box and the runner an object's own cut is made by
   (`partcad/wrappers/section_box.py`, `partcad/section_cuts.py`), and remembered in the daemon's memory, the
   last three of each part (`section_cuts.CUTS_PER_PART`). The cut faces are coloured by the values interpolated across each cell,
-  so the inside of the part shows where the stress is. The solver is not run again: the run is the cached one.
-  While a slider is dragged the result on the stage is clipped, as in the 3D view (`MeshView.clip` in `cae.ts`).
+  so the inside of the part shows where the stress is. The solver is not run again: the daemon cuts the whole model
+  the run sent back, which it keeps for the last few runs (`operations.CAE_RESULTS_KEPT`).
+  While a slider is dragged the result on the stage is clipped, as in the 3D view (`MeshView.clip` in `cae.ts`), with
+  its inside or hollow as it will be cut; let go where the section already was, the tab draws again what it holds for
+  that section (`AnalysisView.preview`): the cut, or the result clipped while the cut is made.
   Once it is let go, the cut is asked once per scenario, solver and section (`cuts`), and one at a time per run
   (`cutting`): sliders let go of again while a cut is out ask for theirs when it is back, so a release never
   starts a second `analyze_async` beside the first - with the cache off, two solves writing one file. The whole
-  result stays clipped until the cut arrives, and stays clipped if the cut fails, with the reason under the
-  sliders. A result kept as its outside alone (`solid` false in the answer) is cut hollow, its surface clipped
+  result stays clipped until the cut arrives - on the painter, which cannot clip, it is drawn whole meanwhile, not as
+  the last section's cut - and the clipping ends as the cut is drawn, not before, so nothing flashes whole in
+  between. A cut that fails, a box that misses the result, and a cut that cannot be drawn leave the whole result
+  drawn, with the reason under the sliders, as the 3D view draws an object it could not cut. A cut asked for while
+  the whole result is still being parsed - a scenario selected again, its cut remembered - is drawn over it once it
+  is there (`MeshView.show`). A result kept as its outside alone (`solid` false in the answer) is cut hollow, its surface clipped
   with every attribute along, and is previewed so - its faces drawn from both sides, no grey - with a note
   saying why (`hollowReason`). A model PartCAD cannot read (`sectionable` false) offers no sliders, and
   `uncutReason` gives the daemon's reason. The camera does not move when a cut arrives.

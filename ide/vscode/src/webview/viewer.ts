@@ -1589,18 +1589,9 @@ function sameBounds(a: Bounds | undefined, b: Bounds | undefined): boolean {
  * go - or the preview ended (null), when the pane puts back what it holds.
  */
 function previewAnalysisSection(tab: AnalysisTabId, ranges: Partial<Record<SectionAxis, Range>> | null): void {
-    const view = caeViews[tab];
-    const result = caeResults[tab];
-    if (view === undefined || result === undefined) {
-        return;
-    }
-    if (ranges === null) {
-        // Let go where it was: back to the section the tab holds.
-        const section = view.currentSection;
-        result.clip(section === null ? null : clipBox(section));
-        return;
-    }
-    if (!result.clip(clipBox(ranges))) {
+    // The tab's view knows what it holds for the section - a cut, one on its
+    // way, or none - and whether its result is cut with its inside or hollow.
+    if (caeViews[tab]?.preview(ranges === null ? null : clipBox(ranges)) === false) {
         viewPanels[tab]?.setSectionNote('Let go of the slider to cut: this view draws what it has without cutting it.');
     }
 }

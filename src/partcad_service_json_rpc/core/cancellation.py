@@ -97,11 +97,17 @@ class CancelToken:
         with 'why' as what it is answered with.
         """
         with self._lock:
-            self._cancelled = True
             if self._state == self._QUEUED:
+                self._cancelled = True
                 self._state = self._DROPPED
                 return True
+        # Why, before the request is seen to be cancelled: a safe point that
+        # stops it in between is answered with the reason the scope keeps (a
+        # superseded request is answered as one), and the scope's callbacks run
+        # outside this lock.
         self.scope.interrupt(why)
+        with self._lock:
+            self._cancelled = True
         return False
 
     def start(self) -> bool:

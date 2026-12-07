@@ -28,7 +28,9 @@ the wrapper is the same for all of them, and is here:
   * **Stopped when nobody wants it.** A cut runs inside the scope of the request
     that asked for it (``partcad_utils.interruption``), and registers there how
     to stop it: the task awaiting its sandbox is cancelled, which kills the
-    sandbox's process tree ('runtime'). One still waiting for its turn just stops
+    sandbox's process tree ('runtime') - and, in the 'docker' sandbox, what that
+    started in its container, before the next cut of the part may start
+    ('runtime_python_docker'). One still waiting for its turn just stops
     waiting. Either raises ``Interrupted``, which is what the request is answered
     with. The daemon interrupts a request that was cancelled, or that a newer one
     of its client asked for the same thing differently

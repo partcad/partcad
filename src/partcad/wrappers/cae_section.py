@@ -53,6 +53,8 @@ real work is done only on the cells a plane crosses - a thin layer of them.
 """
 
 import base64
+import collections
+import itertools
 import json
 import math
 import struct
@@ -124,9 +126,10 @@ def has_volume(data) -> bool:
     """Whether a model is a result that keeps its volume, and so is cut solid: never raises."""
     try:
         volume = extras_of(split(data)[0]).get(cae_support.VOLUME_KEY)
+        # Read as '_Result' reads it; a 'corners' of another shape is no volume, not a failure.
+        return isinstance(volume, dict) and int(volume["corners"]) in cae_support.CELL_TETRAHEDRA
     except Exception:
         return False
-    return isinstance(volume, dict) and volume.get("corners") in cae_support.CELL_TETRAHEDRA
 
 
 def inspect(data, extension):
@@ -188,11 +191,14 @@ def strip(data) -> bytes:
     return cae_support.pack_glb(document, binary[:end])
 
 
-def load(data, extension):
+def load(data, extension, cutting=True):
     """A glTF's document, and the bytes of each of its buffers by index: a '.glb' or a '.gltf' that embeds its data.
 
     A buffer kept in a file beside the model is not read: the model is all
     anybody is sent, and a viewer that draws it has no way to fetch the rest.
+    One that has to be read with an extension is refused when it is to be cut
+    ('cutting'), which reads the arrays as the core specification says they
+    are; moved into a '.glb' whole, it is bytes like any other.
     """
     if extension == "glb":
         document, binary = split(data)
@@ -207,7 +213,7 @@ def load(data, extension):
             raise CutError("This result's glTF has no document")
         buffers = [_embedded(buffer) for _, buffer in _buffers(document)]
     required = document.get("extensionsRequired") or []
-    if required:
+    if required and cutting:
         raise CutError("This result's glTF has to be read with %s, which PartCAD's cut does not" % ", ".join(required))
     return document, buffers
 
@@ -459,6 +465,35 @@ class _Cutter:
         self.made = {}
         self.triangles = []
         self.crossing = None
+        self._outside = {}
+
+    def outside(self, plane, face) -> bool:
+        """Whether 'face' - three corners of a cell, on 'plane' - is on the outside of the result.
+
+        Such a face is kept by the outside's own pass, so a cap drawing it too
+        would draw it twice, one over the other. Which it is, is the volume's to
+        say: a face of one cell alone. (Not the surface's: what is drawn of the
+        outside is split where its colours change.)
+        """
+        if plane not in self._outside:
+            self._outside[plane] = self._outside_on(plane)
+        return tuple(sorted(face)) in self._outside[plane]
+
+    def _outside_on(self, plane):
+        """Every three corners of a cell face that lies on 'plane' and is that cell's alone, sorted."""
+        import numpy
+
+        corners = self.result.corners
+        cells = numpy.asarray(self.result.cells, dtype=numpy.int64).reshape(-1, corners)
+        on = numpy.asarray(self.side[plane][: len(self.result.points)], dtype=numpy.float64)[cells] == 0
+        # Only a cell with a face on the plane has one there: few, unless the
+        # plane runs along the mesh.
+        owners = collections.Counter()
+        for row in numpy.nonzero(on.sum(axis=1) >= 3)[0]:
+            for face in cae_support.CELL_FACES[corners]:
+                if all(on[row, k] for k in face):
+                    owners[tuple(sorted(int(cells[row, k]) for k in face))] += 1
+        return {three for face, owned in owners.items() if owned == 1 for three in itertools.combinations(face, 3)}
 
     def crossed(self, plane):
         """The first point of every cell 'plane' may cut a face out of, in order: a scan of every cell, at once.
@@ -574,8 +609,9 @@ class _Cutter:
             return []
         if not below:
             # A face on the plane, with the rest of the cell kept behind it:
-            # where the cut runs along the mesh's own faces, this is the cut face.
-            return on if len(on) == 3 else []
+            # where the cut runs along the mesh's own faces, this is the cut face
+            # - unless it is a face of the outside, which is drawn already.
+            return on if len(on) == 3 and not self.outside(plane, on) else []
         polygon = on + [self.point(a, b, plane) for a in above for b in below]
         if len(polygon) < 3:
             return []
@@ -725,8 +761,15 @@ def _z_up(p):
 
 
 def _instances(document):
-    """Every mesh the scene draws, with where: (mesh index, column-major 4x4 matrix)."""
+    """Every mesh the scene draws, with where: (mesh index, column-major 4x4 matrix).
+
+    Raises:
+        CutError: a mesh is drawn morphed - by weights its node or itself gives
+            its morph targets - which is not the mesh its arrays hold, and not
+            one this cuts.
+    """
     nodes = document.get("nodes") or []
+    meshes = document.get("meshes") or []
     try:
         scenes = document.get("scenes") or []
         if scenes:
@@ -743,11 +786,25 @@ def _instances(document):
             node = nodes[k]
             matrix = _multiply(parent, _local(node))
             if node.get("mesh") is not None:
+                if _morphed(meshes[int(node["mesh"])], node):
+                    raise CutError(
+                        "This result's glTF draws a mesh morphed by its targets, which PartCAD's cut does not"
+                    )
                 found.append((int(node["mesh"]), matrix))
             stack.extend((int(child), matrix, above + (k,)) for child in reversed(node.get("children") or []))
     except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:
         raise CutError("This result's glTF does not say where its meshes are: %s" % e) from e
     return found
+
+
+def _morphed(mesh, node) -> bool:
+    """Whether 'node' draws 'mesh' moved by its morph targets: any weight not nought, the node's over the mesh's."""
+    if not any(primitive.get("targets") for primitive in mesh.get("primitives") or []):
+        return False
+    weights = node.get("weights")
+    if weights is None:
+        weights = mesh.get("weights")
+    return any(float(weight) != 0.0 for weight in weights or [])
 
 
 class _Shell:
@@ -1048,7 +1105,9 @@ def as_glb(data, extension="gltf") -> bytes:
         CutError: the document is not one this reads, or keeps data beside it.
     """
     kind = (extension or "").lower()
-    document, buffers = load(data, kind)
+    # Whatever it has to be read with is the viewer's to read: it is in the
+    # document, and the document goes as it is.
+    document, buffers = load(data, kind, cutting=False)
     images = document.get("images") or []
     if not isinstance(images, list):
         raise CutError("This result's glTF does not say what its images are")

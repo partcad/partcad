@@ -89,8 +89,10 @@ export interface CaeResultView {
     /**
      * Draw the scenario's result cut to a section in place of the whole one
      * 'render' drew - or, null, the whole one again - from where it is looked at.
+     * 'failed' is told when the cut cannot be drawn, and the whole result is
+     * drawn in its place.
      */
-    renderCut?(data: CaeData | null): void;
+    renderCut?(data: CaeData | null, failed?: (error: unknown) => void): void;
     /**
      * Clip the whole result to a box - PartCAD's frame, millimetres - or stop
      * (null); whether it could. 'solid' is how it will be cut: with its inside,
@@ -440,6 +442,23 @@ export class AnalysisView {
     }
 
     /**
+     * A section slider is being moved: the result clipped to 'box' as it will
+     * be cut - with its inside, or hollow - without PartCAD being asked; or,
+     * null, it was let go where the section already was, and what the tab holds
+     * for that section is drawn again: the cut, or the result clipped while it
+     * is cut, or the whole of it. Whether the view could clip.
+     */
+    public preview(box: Bounds | null): boolean {
+        if (box !== null) {
+            return this.result.clip?.(box, this.drawn?.solid !== false) ?? false;
+        }
+        if (!this.presentAgain()) {
+            this.result.clip?.(null);
+        }
+        return true;
+    }
+
+    /**
      * Whether the result on screen can be cut: true, false for one PartCAD
      * cannot read, undefined for one from a PartCAD that cannot cut one - or
      * when no result is on screen.
@@ -731,7 +750,7 @@ export class AnalysisView {
         }
         const answer = cut.state === 'done' ? cut.entry : undefined;
         if (answer?.content && answer.section && !answer.error) {
-            this.drawCut(answer);
+            this.drawCut(answer, key);
             this.result.clip?.(null);
             this.callbacks.onSectionNote?.(
                 answer.solid === false
@@ -741,29 +760,59 @@ export class AnalysisView {
             );
             return;
         }
-        // Not cut, or not yet: the whole result, clipped to what was asked.
-        this.result.clip?.(clipBox(section), entry.solid !== false);
-        if (cut.state === 'running') {
+        if (cut.state !== 'running') {
+            // Not cut, and not going to be: the whole result, and why - as the
+            // 3D view draws an object it could not cut.
+            this.drawCut(null);
+            this.result.clip?.(null);
             this.callbacks.onSectionNote?.(
-                `Cutting (${describeSection(section)})… PartCAD cuts the result and draws it again.`,
-                false,
-            );
-        } else if (cut.state === 'failed') {
-            this.callbacks.onSectionNote?.(cut.error, true);
-        } else {
-            this.callbacks.onSectionNote?.(
-                answer?.section_error || answer?.error || 'PartCAD sent no cut of this result.',
+                cut.state === 'failed'
+                    ? cut.error
+                    : answer?.section_error || answer?.error || 'PartCAD sent no cut of this result.',
                 true,
             );
+            return;
         }
+        // Not cut yet: the whole result, clipped to what was asked. A view that
+        // cannot clip (the painter) draws the whole result meanwhile, not a cut
+        // of the section the sliders have left.
+        if (this.result.clip?.(clipBox(section), entry.solid !== false) === false) {
+            this.drawCut(null);
+        }
+        this.callbacks.onSectionNote?.(
+            `Cutting (${describeSection(section)})… PartCAD cuts the result and draws it again.`,
+            false,
+        );
     }
 
-    /** The cut drawn over the whole result, or none: drawn only when it is another one. */
-    private drawCut(entry: CaeData | null): void {
-        if (this.drawnCut !== entry) {
-            this.result.renderCut?.(entry);
-            this.drawnCut = entry;
+    /** What 'present' drew for the scenario on screen, drawn again; false when there is none. */
+    private presentAgain(): boolean {
+        if (this.selected === undefined || this.drawn === undefined) {
+            return false;
         }
+        this.present(this.selected, this.drawn);
+        return true;
+    }
+
+    /**
+     * The cut drawn over the whole result, or none: drawn only when it is
+     * another one. One that cannot be drawn is a cut that failed ('key').
+     */
+    private drawCut(entry: CaeData | null, key?: string): void {
+        if (this.drawnCut === entry) {
+            return;
+        }
+        this.drawnCut = entry;
+        this.result.renderCut?.(entry, (error: unknown) => {
+            if (this.drawnCut !== entry || key === undefined) {
+                return;
+            }
+            this.drawnCut = null;
+            if (this.cuts.get(key)?.state === 'done') {
+                this.cuts.set(key, { state: 'failed', error: `The cut could not be drawn: ${error}` });
+            }
+            this.presentAgain();
+        });
     }
 }
 

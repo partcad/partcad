@@ -4818,19 +4818,33 @@ def cae_analyze(session, params):
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
     entries = []
+    # The whole model of each entry, where it is known already: a section is
+    # cut from the result the run before it sent back.
+    contents = []
     with pc.logging.Process(analysis.upper(), package, object_name):
         for scenario in scenarios:
             # A safe point (see 'cancellation'): between one solver run and the next.
             cancellation.check()
+            run = _cae_run_key(ctx, path, analysis, scenario.name, params)
+            kept = _kept_cae_result(session, run) if section is not None else None
+            if kept is not None:
+                entries.append(kept[0])
+                contents.append(kept[1])
+                continue
             entries.append(asyncio.run(_cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params)))
+            contents.append(None)
 
-    for entry in entries:
+    for entry, content, scenario in zip(entries, contents, scenarios):
         if entry["error"] is not None:
+            # Nothing on screen to cut any more: the result before it is not this run's.
+            _forget_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params))
             continue
         if params.get("inline"):
             try:
-                with open(entry["filepath"], "rb") as f:
-                    content = f.read()
+                if content is None:
+                    with open(entry["filepath"], "rb") as f:
+                        content = f.read()
+                    _keep_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params), entry, content)
             except OSError as e:
                 # The findings are still worth having: an implementation that
                 # reported them and then failed to leave the model where it said
@@ -4882,6 +4896,47 @@ def cae_analyze(session, params):
             if key in entry:
                 result[key] = entry[key]
     return result
+
+
+# How many scenarios' whole results a session keeps to cut sections from.
+CAE_RESULTS_KEPT = 4
+
+
+def _cae_run_key(ctx, path, analysis, scenario, params):
+    """Which run of a scenario a result is the answer to: whatever 'cae.analyze' runs it with, but its section."""
+    return (id(ctx), path, analysis, scenario, params.get("implementation") or None, params.get("output_dir") or None)
+
+
+def _keep_cae_result(session, run, entry, content: bytes) -> None:
+    """Remember the whole model a run sent back, and its entry as the run answered it, as the last of 'run'.
+
+    A section is a view of the result on screen, so it is cut from that one, as
+    it is - not from a run made afresh for it, which is a whole solve again for
+    every slider let go wherever the artifact cache cannot read the result back
+    (a part with ``cache: false``, a cache turned off or emptied), and which may
+    not even be the same result.
+    """
+    with session.cae_results_lock:
+        session.cae_results[run] = (dict(entry), content)
+        session.cae_results.move_to_end(run)
+        while len(session.cae_results) > CAE_RESULTS_KEPT:
+            session.cae_results.popitem(last=False)
+
+
+def _forget_cae_result(session, run) -> None:
+    with session.cae_results_lock:
+        session.cae_results.pop(run, None)
+
+
+def _kept_cae_result(session, run):
+    """The entry and the whole model the last of 'run' sent back, or None when it is not kept."""
+    with session.cae_results_lock:
+        kept = session.cae_results.get(run)
+        if kept is None:
+            return None
+        session.cae_results.move_to_end(run)
+    entry, content = kept
+    return dict(entry), content
 
 
 async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params) -> dict:

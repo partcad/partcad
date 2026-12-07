@@ -1426,20 +1426,19 @@ async def client_model_async(
     """
     cae_section = _cae_section()
     sectionable, solid, reason = cae_section.inspect(content, extension)
-    answer = {"content": content, "sectionable": sectionable, "solid": solid}
+    whole = cae_section.strip(content) if solid else content
+    if (extension or "").lower() in ("glb", "gltf"):
+        # Drawn by a viewer that may not fetch a 'data:' URI: sent as a '.glb'
+        # holding all it draws, which a glTF loader tells apart by its first
+        # bytes - whether or not it can be cut. The file on disk is as it was.
+        try:
+            whole = cae_section.as_glb(whole, "glb" if solid else extension)
+        except cae_section.CutError:
+            pass  # Sent as it is: the viewer says what it could not read.
+    answer = {"content": whole, "sectionable": sectionable, "solid": solid}
     if not sectionable:
         answer["section_error"] = reason
         return answer
-    if solid:
-        answer["content"] = cae_section.strip(content)
-    elif (extension or "").lower() in ("glb", "gltf"):
-        # Drawn by a viewer that may not fetch a 'data:' URI: sent as a '.glb'
-        # holding all it draws, which a glTF loader tells apart by its first
-        # bytes. The file on disk is as it was.
-        try:
-            answer["content"] = cae_section.as_glb(content, extension)
-        except cae_section.CutError:
-            pass  # Sent as it is: the viewer says what it could not read.
     if section is None:
         return answer
     try:

@@ -144,6 +144,17 @@ class MeshView {
     private cut: THREE.Object3D | undefined;
     /** Counted up for every cut asked to be drawn, so that a slow parse does not put back an older one. */
     private cutShown = 0;
+    /** The last of those drawn, or that could not be: a cut is being parsed while the two differ. */
+    private cutSettled = 0;
+    /**
+     * The clipping was asked to stop while a cut was being parsed: it stops as
+     * the cut is drawn, so that the whole result is not drawn unclipped between.
+     */
+    private unclipWithCut = false;
+    /** A clip asked for before there was a result to clip: applied to it as it is shown. */
+    private clipWanted: { box: Bounds; solid: boolean } | undefined;
+    /** The boxes a big cut is drawn as by the painter while it is turned, as the whole result's are. */
+    private cutBoxes: THREE.Group | undefined;
     /** What the model and the cut are put on the stage in: what a GPU clips. */
     private readonly stage = new ClippingGroup();
     /**
@@ -234,16 +245,27 @@ class MeshView {
             this.host.appendChild(this.notice);
         }
         if (this.software) {
-            controls.addEventListener('start', () => {
-                // Only the whole result has boxes, and only it is turned as them.
-                if (this.boxes !== undefined && this.model?.visible === true) {
-                    this.model.visible = false;
-                    this.boxes.visible = true;
+            // What is drawn - the whole result, or the cut in its place - is
+            // turned as its boxes, when it is big enough to have any.
+            const turn = (object: THREE.Object3D | undefined, boxes: THREE.Group | undefined): void => {
+                if (boxes !== undefined && object?.visible === true) {
+                    object.visible = false;
+                    boxes.visible = true;
                 }
+            };
+            controls.addEventListener('start', () => {
+                turn(this.model, this.boxes);
+                turn(this.cut, this.cutBoxes);
             });
             controls.addEventListener('end', () => {
-                if (this.boxes?.visible === true) {
-                    this.boxes.visible = false;
+                let turned = false;
+                for (const boxes of [this.boxes, this.cutBoxes]) {
+                    if (boxes?.visible === true) {
+                        boxes.visible = false;
+                        turned = true;
+                    }
+                }
+                if (turned) {
                     this.present();
                 }
                 this.dirty = true;
@@ -255,6 +277,10 @@ class MeshView {
     }
 
     public async show(bytes: Uint8Array, extension: string): Promise<void> {
+        // A cut asked for from here on is a cut of this result, and is drawn
+        // over it whichever of the two is parsed first; one asked before is of
+        // the result this one replaces.
+        const cutsBefore = this.cutShown;
         this.frameOf =
             extension === 'stl'
                 ? { size: 1, yUp: false, offset: [0, 0, 0] }
@@ -271,7 +297,7 @@ class MeshView {
         if (this.software) {
             paintable(object);
         }
-        this.drop();
+        this.drop(this.cutShown !== cutsBefore);
         this.model = object;
         this.stage.add(object);
         if (this.software && trianglesOf(object) > SOFTWARE_TRIANGLE_BUDGET) {
@@ -280,6 +306,11 @@ class MeshView {
         }
         this.frame(object);
         this.resize();
+        const wanted = this.clipWanted;
+        this.clipWanted = undefined;
+        if (wanted === undefined || !this.clip(wanted.box, wanted.solid)) {
+            this.present();
+        }
         this.start();
     }
 
@@ -290,13 +321,30 @@ class MeshView {
      */
     public async showCut(bytes: Uint8Array | null, extension: string): Promise<void> {
         const asked = ++this.cutShown;
-        const object =
-            bytes === null ? undefined : extension === 'stl' ? loadStl(bytes) : await loadGltf(bytes, extension);
-        await this.ready;
+        let object: THREE.Object3D | undefined;
+        try {
+            object =
+                bytes === null ? undefined : extension === 'stl' ? loadStl(bytes) : await loadGltf(bytes, extension);
+            await this.ready;
+        } catch (error: unknown) {
+            if (this.disposed || asked !== this.cutShown) {
+                // A newer cut, or none, was asked for meanwhile: it is the one
+                // waited for, and this one's failure is nobody's.
+                return;
+            }
+            // The whole result in its place - not a cut of another section -
+            // and the caller says why.
+            this.settleCut(asked, undefined);
+            throw error;
+        }
         if (this.disposed || this.surface === undefined || asked !== this.cutShown) {
-            // A newer cut, or none, was asked for while this one was parsed.
+            // A newer cut, or none, was asked for while this one was parsed -
+            // or there is no surface to draw it on.
             if (object !== undefined) {
                 dispose(object);
+            }
+            if (asked === this.cutShown) {
+                this.cutSettled = asked;
             }
             return;
         }
@@ -316,15 +364,39 @@ class MeshView {
                 }
             });
         }
-        if (this.cut !== undefined) {
-            this.stage.remove(this.cut);
-            dispose(this.cut);
-        }
+        this.settleCut(asked, object);
+    }
+
+    /** Draw 'object' - or nothing - as the cut 'asked' for, in place of the one drawn. */
+    private settleCut(asked: number, object: THREE.Object3D | undefined): void {
+        this.dropCut();
         this.cut = object;
         if (object !== undefined) {
             this.stage.add(object);
+            if (this.software && trianglesOf(object) > SOFTWARE_TRIANGLE_BUDGET) {
+                this.cutBoxes = boxesOf(object, DEFAULT_COLOR);
+                this.scene.add(this.cutBoxes);
+            }
+        }
+        this.cutSettled = asked;
+        if (this.unclipWithCut) {
+            this.unclipWithCut = false;
+            this.endPreview();
         }
         this.present();
+    }
+
+    /** Take the cut, and its boxes, off the stage. */
+    private dropCut(): void {
+        if (this.cutBoxes !== undefined) {
+            disposeBoxes(this.cutBoxes);
+            this.cutBoxes = undefined;
+        }
+        if (this.cut !== undefined) {
+            this.stage.remove(this.cut);
+            dispose(this.cut);
+            this.cut = undefined;
+        }
     }
 
     /**
@@ -334,11 +406,24 @@ class MeshView {
      * painter cannot clip, and goes on drawing what it has.
      */
     public clip(box: Bounds | null, solid = true): boolean {
-        if (this.software || this.surface === undefined) {
+        if (this.disposed || this.software) {
             return box === null;
         }
-        if (box === null || this.model === undefined) {
-            this.endPreview();
+        if (box !== null) {
+            // A drag of its own: whatever stop was asked before it is over.
+            this.unclipWithCut = false;
+        }
+        if (this.surface === undefined || this.model === undefined) {
+            // Nothing to clip yet: clipped as it is shown.
+            this.clipWanted = box === null ? undefined : { box, solid };
+            return true;
+        }
+        if (box === null) {
+            if (this.cutShown !== this.cutSettled) {
+                this.unclipWithCut = true;
+            } else {
+                this.endPreview();
+            }
             this.present();
             return true;
         }
@@ -402,14 +487,19 @@ class MeshView {
         this.stage.enabled = false;
     }
 
-    /** Which of the two is drawn: the whole result while it is clipped or when there is no cut, the cut otherwise. */
+    /**
+     * Which of the two is drawn: the whole result while it is clipped or when
+     * there is no cut, the cut otherwise - over the result it was cut from, and
+     * so not before that is shown.
+     */
     private present(): void {
         const clipping = this.preview !== undefined;
+        const cut = this.cut !== undefined && this.model !== undefined;
         if (this.model !== undefined) {
-            this.model.visible = clipping || this.cut === undefined;
+            this.model.visible = clipping || !cut;
         }
         if (this.cut !== undefined) {
-            this.cut.visible = !clipping;
+            this.cut.visible = cut && !clipping;
         }
         this.dirty = true;
     }
@@ -513,19 +603,23 @@ class MeshView {
         this.frameRequest = requestAnimationFrame(tick);
     }
 
-    /** Take the model, its cut and its boxes off the stage. */
-    private drop(): void {
+    /**
+     * Take the model, its cut and their boxes off the stage - but for a cut
+     * asked for since the model that replaces this one was ('keepCut'), which
+     * is of that one.
+     */
+    private drop(keepCut = false): void {
         this.endPreview();
+        this.unclipWithCut = false;
         if (this.boxes !== undefined) {
             disposeBoxes(this.boxes);
             this.boxes = undefined;
         }
-        if (this.cut !== undefined) {
-            this.stage.remove(this.cut);
-            dispose(this.cut);
-            this.cut = undefined;
+        if (!keepCut) {
+            this.dropCut();
+            this.cutShown += 1;
+            this.cutSettled = this.cutShown;
         }
-        this.cutShown += 1;
         if (this.model !== undefined) {
             this.stage.remove(this.model);
             dispose(this.model);
@@ -827,7 +921,7 @@ export class CaeResult implements CaeResultView {
      * is only ever drawn over the mesh it was cut from: with none on screen,
      * there is nothing to draw it in.
      */
-    public renderCut(data: CaeData | null): void {
+    public renderCut(data: CaeData | null, failed?: (error: unknown) => void): void {
         const view = this.meshView;
         if (view === undefined) {
             return;
@@ -838,11 +932,11 @@ export class CaeResult implements CaeResultView {
         }
         const shown = this.shown;
         void view.showCut(data?.content ?? null, extension).catch((error: unknown) => {
-            if (shown !== this.shown) {
-                return;
+            // The view draws the whole result in the cut's place, which is
+            // still worth looking at; whoever asked for the cut says why.
+            if (shown === this.shown) {
+                failed?.(error);
             }
-            this.clearModel();
-            this.model.appendChild(el('p', 'error', `Failed to display the cut: ${error}`));
         });
     }
 

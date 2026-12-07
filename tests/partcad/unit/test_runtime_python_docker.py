@@ -1320,3 +1320,155 @@ def test_pycairo_comes_from_the_wheel_partcads_own_image_carries(tmp_path):
 def test_a_package_image_may_build_pycairo_itself(tmp_path):
     theirs = _runtime(tmp_path)
     assert "--only-binary" not in theirs.pip_install_command("rlpycairo==0.3.0", False)
+
+
+# --------------------------------------------------------------------------- #
+# A run stopped from here is stopped over there                                #
+# --------------------------------------------------------------------------- #
+
+
+def test_an_interpreter_run_is_marked_and_nothing_else_is(tmp_path, monkeypatch):
+    import asyncio
+
+    made = _runtime(tmp_path)
+    monkeypatch.setattr(made, "_start", lambda: None)
+    # Outside a run - an install, a synchronous run - there is nothing to stop from here.
+    assert runtime_python_docker.RUN_MARK not in " ".join(made._spawn(["/py", "-c", "1"])[0])
+
+    spawned = []
+
+    async def run(self, cmd, stdin="", cwd=None, session=None, path=None, timeout=None):
+        spawned.append(self._spawn(cmd, cwd)[0])
+        spawned.append(self._spawn(cmd, cwd)[0])
+        return 0, b"", ""
+
+    monkeypatch.setattr(runtime_python_docker.runtime_python.PythonRuntime, "run_async_onced", run)
+    asyncio.run(made.run_async_onced(["/py", "-c", "1"]))
+
+    marks = []
+    for argv in spawned:
+        assert argv[:3] == ["docker", "exec", "-i"] and argv[3] == "-e"
+        name, mark = argv[4].split("=", 1)
+        assert name == runtime_python_docker.RUN_MARK
+        assert argv[argv.index(made.container_name) :] == [made.container_name, "/py", "-c", "1"]
+        marks.append(mark)
+    assert len(set(marks)) == 2
+
+
+@pytest.mark.parametrize("stopped_by", ["cancelled", "timeout"])
+def test_a_run_cancelled_or_out_of_time_is_stopped_in_its_container_before_it_ends(tmp_path, monkeypatch, stopped_by):
+    import asyncio
+
+    made = _runtime(tmp_path)
+    monkeypatch.setattr(made, "_start", lambda: None)
+    started = []
+    order = []
+
+    async def run(self, cmd, stdin="", cwd=None, session=None, path=None, timeout=None):
+        started.append(self._spawn(cmd, cwd)[0])
+        if stopped_by == "timeout":
+            raise asyncio.TimeoutError()
+        await asyncio.sleep(60)
+
+    async def stop(runs):
+        await asyncio.sleep(0)
+        order.append(("stopped", list(runs)))
+
+    monkeypatch.setattr(runtime_python_docker.runtime_python.PythonRuntime, "run_async_onced", run)
+    monkeypatch.setattr(runtime_python_docker, "_stop_runs_async", stop)
+
+    async def main():
+        task = asyncio.ensure_future(made.run_async_onced(["/py", "-c", "1"]))
+        while not started:
+            await asyncio.sleep(0)
+        task.cancel()
+        try:
+            await task
+        except (asyncio.CancelledError, asyncio.TimeoutError) as e:
+            order.append(("raised", type(e)))
+
+    asyncio.run(main())
+    mark = started[0][4].split("=", 1)[1]
+    assert order[0] == ("stopped", [(made.container_name, mark)])
+    # Cancelled while it was being stopped, as the timeout's run is here: still
+    # stopped to the end, and the cancellation is what is raised after.
+    assert order[1] == ("raised", asyncio.CancelledError)
+
+
+def test_a_run_that_fails_on_its_own_stops_nothing(tmp_path, monkeypatch):
+    import asyncio
+
+    made = _runtime(tmp_path)
+    monkeypatch.setattr(made, "_start", lambda: None)
+    stopped = []
+
+    async def run(self, cmd, stdin="", cwd=None, session=None, path=None, timeout=None):
+        self._spawn(cmd, cwd)
+        raise RuntimeError("no such interpreter")
+
+    async def stop(runs):
+        stopped.append(runs)
+
+    monkeypatch.setattr(runtime_python_docker.runtime_python.PythonRuntime, "run_async_onced", run)
+    monkeypatch.setattr(runtime_python_docker, "_stop_runs_async", stop)
+    with pytest.raises(RuntimeError):
+        asyncio.run(made.run_async_onced(["/py", "-c", "1"]))
+    assert stopped == []
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc/self"), reason="the script reads Linux's /proc, as a container has")
+def test_the_stop_script_kills_every_process_carrying_the_mark_and_only_those(tmp_path):
+    """Run here rather than in a container: it is the same '/proc' either way."""
+    import subprocess
+    import sys
+    import time
+
+    mark = "a-mark-of-this-test-%d" % os.getpid()
+    env = dict(os.environ, **{runtime_python_docker.RUN_MARK: mark})
+    # An interpreter and what it started, which inherits the mark.
+    marked = subprocess.Popen(
+        [sys.executable, "-c", "import subprocess, sys, time; subprocess.Popen(['sleep', '60']); time.sleep(60)"],
+        env=env,
+    )
+    other = subprocess.Popen(
+        ["sleep", "60"], env=dict(os.environ, **{runtime_python_docker.RUN_MARK: mark + "-another"})
+    )
+    try:
+        for _ in range(200):
+            children = [
+                int(pid)
+                for pid in os.listdir("/proc")
+                if pid.isdigit() and _parent(int(pid)) == marked.pid and int(pid) != marked.pid
+            ]
+            if children:
+                break
+            time.sleep(0.05)
+        assert children, "the marked interpreter started nothing"
+        stop = subprocess.run(
+            [sys.executable, "-c", runtime_python_docker._STOP_SCRIPT, mark], capture_output=True, timeout=60
+        )
+        assert stop.returncode == 0, stop.stderr
+        assert marked.wait(10) == -9
+        for pid in children:
+            assert not _running(pid)
+        assert other.poll() is None
+    finally:
+        for process in (marked, other):
+            process.kill()
+            process.wait()
+
+
+def _parent(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            return int(f.read().rsplit(")", 1)[1].split()[1])
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def _running(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False

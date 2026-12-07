@@ -51,6 +51,10 @@ def lane_of(request) -> Optional[str]:
     """
     if not isinstance(request, dict) or "id" not in request:
         return None
+    # A request the dispatcher will refuse supersedes nothing: the one before it
+    # would be stopped for an answer that never comes.
+    if request.get("jsonrpc") != "2.0":
+        return None
     method = request.get("method")
     ignored = _LANES.get(method) if isinstance(method, str) else None
     params = request.get("params")

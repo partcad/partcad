@@ -52,6 +52,18 @@ def test_a_request_cancelled_while_running_is_only_asked_to_stop():
     assert token.cancelled
 
 
+def test_a_running_request_is_stopped_with_its_reason_before_it_is_seen_to_be_cancelled():
+    # A safe point that stops it in between answers it with the scope's reason,
+    # which for a request a newer one replaced is what the client is told.
+    token = cancellation.CancelToken()
+    token.start()
+    seen = []
+    token.scope.register(lambda: seen.append((token.scope.reason, token.cancelled)))
+    token.cancel(lanes.SUPERSEDED)
+    assert seen == [(lanes.SUPERSEDED, False)]
+    assert token.cancelled
+
+
 def test_a_safe_point_outside_a_request_does_nothing():
     # An operation called directly -- by a test, by the legacy adapter -- is
     # never stopped by one.
@@ -397,6 +409,9 @@ def test_a_request_is_in_a_lane_only_when_it_asks_for_a_cut():
     assert lanes.lane_of(request(4, "inspect.object", package="//pkg", object="bracket")) is None
     assert lanes.lane_of(request(5, "inspect.object", object="bracket", section=None, verbal=True)) is None
     assert lanes.lane_of({"jsonrpc": "2.0", "method": "inspect.object", "params": {"section": None}}) is None
+    # Nor is one the dispatcher refuses: it would stop the one before it for nothing.
+    assert lanes.lane_of({key: value for key, value in show.items() if key != "jsonrpc"}) is None
+    assert lanes.lane_of(dict(show, jsonrpc="1.0")) is None
 
     cut = request(6, "cae.analyze", object="bracket", analysis="fea", scenario="loaded", section={"z": [0, 1]})
     assert lanes.lane_of(cut) is not None

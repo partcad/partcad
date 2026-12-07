@@ -1930,7 +1930,9 @@ at all).
   object's shapes go into the tessellation cache on disk), and **killed when its request is**: a cut registers
   with the request's `partcad_utils.interruption.Scope`, which the daemon interrupts on `$/cancelRequest` or when a
   newer request of the same client supersedes it (`partcad_service_json_rpc.core.lanes`); the task awaiting the
-  sandbox is cancelled, `runtime` kills its process tree, and `Interrupted` -- a `BaseException`, so no `except
+  sandbox is cancelled, `runtime` kills its process tree -- in the `docker` sandbox that tree is the `docker exec`
+  client, so the interpreter it started is marked (`runtime_python_docker.RUN_MARK`) and killed over there too,
+  before the part's next cut is let start -- and `Interrupted` -- a `BaseException`, so no `except
   Exception` on the way turns it into "drawn uncut" -- is what the request is answered with. What could not be
   cut is drawn whole and said so: `shape_gltf.convert_async` puts a sentence per node, or one for a cut that
   failed altogether, under `shape_envelope.KEY_UNCUT`, and `Shape.show_async` sends it to the viewer beside the

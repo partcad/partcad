@@ -40,11 +40,15 @@ module is only how commands reach it, and that depends on the transfer mode:
   by the same code, without the hop.
 """
 
+import asyncio
+import contextvars
 import hashlib
 import os
 import socket  # noqa: F401 - the tests patch its 'gethostname' through this module
+import subprocess
 import tempfile
 import threading
+import uuid
 from typing import Optional
 
 import docker
@@ -66,6 +70,50 @@ BASE_IMAGE = "ghcr.io/partcad/partcad-container-python"
 # which this sandbox does not use. A name rather than a path, so an image is
 # free to put its interpreter wherever it likes as long as it is on PATH.
 CONTAINER_PYTHON = "python3"
+
+# The variable every interpreter this sandbox starts is marked with, a value of
+# its own each time, and that whatever it starts inherits: what finds them in
+# the container when a run is stopped from here (see '_stop_runs_async').
+RUN_MARK = "PC_SANDBOX_RUN"
+
+# How long stopping a run in the container may take, from asking to seeing it gone.
+STOP_TIMEOUT = 30
+
+# Run in the container with a mark: every process carrying it is killed, and
+# waited for until none of them runs, for up to ten seconds. Linux's '/proc',
+# which is what every container this sandbox runs is.
+_STOP_SCRIPT = r"""
+import os, signal, sys, time
+mark = ("%s=" + sys.argv[1]).encode()
+me = os.getpid()
+def running(pid):
+    try:
+        with open("/proc/%%d/stat" %% pid, "rb") as f:
+            return f.read().rsplit(b")", 1)[1].split()[0] != b"Z"
+    except (OSError, IndexError):
+        return False
+marked = []
+for name in os.listdir("/proc"):
+    if name.isdigit() and int(name) != me:
+        try:
+            with open("/proc/%%s/environ" %% name, "rb") as f:
+                if mark in f.read().split(b"\0"):
+                    marked.append(int(name))
+        except OSError:
+            pass
+for pid in marked:
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
+deadline = time.monotonic() + 10
+while any(running(pid) for pid in marked) and time.monotonic() < deadline:
+    time.sleep(0.05)
+""" % RUN_MARK
+
+# The interpreters this task's run has started, as (container, mark): what a
+# run that is stopped from here stops over there. Set by 'run_async_onced'.
+_runs: contextvars.ContextVar = contextvars.ContextVar("partcad_docker_sandbox_runs", default=None)
 
 # Where PartCAD's own files are, on the host. The sandbox interpreter is handed
 # the wrappers by path -- 'wrapper.get()' -- and the packages PartCAD ships
@@ -309,6 +357,55 @@ def sandbox_spec(image: str, mounts) -> containers.ContainerSpec:
         user=container_mounts.host_user(),
         allowed_commands={CONTAINER_PYTHON: None},
     )
+
+
+async def _stop_runs_async(runs) -> None:
+    """Kill what each run - (container, mark) - started in its container, and wait until it has gone.
+
+    Never raises: a run that cannot be stopped is still bounded by its wrapper,
+    and is said in the debug log.
+    """
+    for container, mark in runs:
+        try:
+            p = await asyncio.create_subprocess_exec(
+                "docker",
+                "exec",
+                container,
+                CONTAINER_PYTHON,
+                "-c",
+                _STOP_SCRIPT,
+                mark,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
+            _, stderr = await runtime.communicate(p, b"", STOP_TIMEOUT)
+            if p.returncode != 0:
+                pc_logging.debug(
+                    "Could not stop a run in the '%s' sandbox container: %s"
+                    % (container, (stderr or b"").decode("utf-8", "replace").strip())
+                )
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("Could not stop a run in the '%s' sandbox container: %s" % (container, e))
+
+
+async def _stopped_to_the_end(runs):
+    """'_stop_runs_async', awaited to its end even when what awaits it is cancelled meanwhile.
+
+    The stop is bounded ('STOP_TIMEOUT'), and a run left going because a second
+    cancellation came while the first was being carried out is the run this is
+    for. That cancellation is returned, to be raised once the stop is over.
+    """
+    stopping = asyncio.ensure_future(_stop_runs_async(runs))
+    cancelled = None
+    while True:
+        try:
+            await asyncio.shield(stopping)
+            return cancelled
+        except asyncio.CancelledError as e:
+            if stopping.done():
+                return cancelled or e
+            cancelled = e
 
 
 @telemetry.instrument()
@@ -636,8 +733,42 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         the 'docker' process itself, which runs wherever PartCAD does. 'env' is
         dropped for the same reason: it would put variables on the client rather
         than on the interpreter, which is the opposite of the intent.
+
+        Inside 'run_async_onced' the interpreter is marked ('RUN_MARK'), so that
+        a run stopped from here can be stopped over there too.
         """
-        return self._exec(cmd, cwd), None, None
+        argv = self._exec(cmd, cwd)
+        runs = _runs.get()
+        if runs is not None:
+            mark = uuid.uuid4().hex
+            # Right after 'docker exec -i': an option of the exec, not of the command.
+            argv[3:3] = ["-e", "%s=%s" % (RUN_MARK, mark)]
+            runs.append((self.container_name, mark))
+        return argv, None, None
+
+    async def run_async_onced(self, cmd, stdin="", cwd=None, session=None, path=None, timeout=None):
+        """The base runtime's run, and, when it is cancelled or runs out of time, its interpreter stopped.
+
+        Cancelled -- a cut nobody waits for any more, a Ctrl-C -- or bounded,
+        the base runtime kills the process it started, which here is the
+        'docker exec' client: the interpreter that client started goes on in
+        the container, holding a CPU and the memory of whatever it was doing,
+        until it finishes or its wrapper's own bound stops it. So it is stopped
+        over there as well (`_stop_runs_async`), and this returns only once it
+        is - so that a cut of a part, which waits for this before the next cut
+        of the part starts (`section_cuts`), is not running beside it.
+        """
+        runs = []
+        token = _runs.set(runs)
+        try:
+            return await super().run_async_onced(cmd, stdin, cwd, session=session, path=path, timeout=timeout)
+        except (asyncio.CancelledError, asyncio.TimeoutError):
+            cancelled = await _stopped_to_the_end(runs)
+            if cancelled is not None:
+                raise cancelled
+            raise
+        finally:
+            _runs.reset(token)
 
     # -------------------------------------------------------- provisioning --
 
