@@ -926,11 +926,9 @@ class Assembly(Shape):
         async with self.lock:
             async with self.get_async_lock():
                 await self.do_instantiate()
-                if hasattr(self, "project_name"):
-                    # This is the top level assembly
-                    with pc_logging.Action("SupplyBoM", self.project_name, self.name):
-                        return await self._get_supply_bom_real(ctx, build)
-                else:
+                # Every assembly has a package to name, an embedded one its
+                # parent's ('Assembly.__init__'), so there is no other case.
+                with pc_logging.Action("SupplyBoM", self.project_name, self.name):
                     return await self._get_supply_bom_real(ctx, build)
 
     async def _get_supply_bom_real(self, ctx=None, build=frozenset()):

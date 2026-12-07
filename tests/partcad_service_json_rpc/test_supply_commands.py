@@ -184,3 +184,146 @@ def test_the_suppliers_are_asked_inside_a_window_the_client_waits_out(monkeypatc
     assert all(reason and "suppliers" in reason for _seconds, reason in opened)
     # Longer than a client waits by default, or it would change nothing.
     assert operations.SUPPLY_WINDOW_SECONDS > 300
+
+
+#
+# '--provider': one provider asked, not the suppliers the packages name
+#
+
+
+class _Provider:
+    """A provider that answers without a plugin, saying it has what 'has' names."""
+
+    def __init__(self, has=(), qos_ok=True):
+        self.name = "//:shop"
+        self.has = set(has)
+        self.qos_ok = qos_ok
+        self.loaded = []
+
+    def is_qos_available(self, qos):
+        return self.qos_ok
+
+    async def load(self, cart):
+        self.loaded.append(sorted(cart.parts))
+
+    async def is_part_available(self, item):
+        return item.name in self.has
+
+
+def _with_provider(session, provider):
+    session.partcad_ctx.get_provider = lambda name, params=None: provider if name == "//:shop" else None
+
+
+def test_find_asks_the_provider_it_is_given_alone(caplog):
+    session = _session(MADE)
+    provider = _Provider(has={"//:spacer"})
+    _with_provider(session, provider)
+
+    # One object may come as a string rather than a list of one.
+    with caplog.at_level("INFO"):
+        answer = operations.supply_find(session, {"objects": "//:spacer#2", "provider": "//:shop"})
+    # The readable listing, logged for the client unless JSON was asked for.
+    assert "available through the following suppliers" in caplog.text
+    assert answer == {"//:spacer#2": ["//:shop"]}
+    assert provider.loaded == [["//:spacer"]]
+
+
+def test_find_with_a_provider_that_is_not_there_says_so(caplog):
+    session = _session(MADE)
+    _with_provider(session, _Provider())
+    with caplog.at_level("ERROR"):
+        assert operations.supply_find(session, {"objects": ["//:spacer"], "provider": "//:nobody"}) is None
+    assert "Provider //:nobody not found." in caplog.text
+
+
+def test_find_with_a_provider_that_cannot_supply_a_line_says_so(caplog):
+    session = _session(MADE)
+    _with_provider(session, _Provider(has=(), qos_ok=False))
+    with caplog.at_level("ERROR"):
+        assert operations.supply_find(session, {"objects": ["//:spacer"], "provider": "//:shop", "qos": "fast"}) is None
+    assert "cannot provide qos: fast" in caplog.text
+    assert "cannot provide //:spacer" in caplog.text
+
+
+def test_find_with_a_provider_leaves_out_what_may_go_unsupplied(caplog):
+    session = _session(MADE)
+    _with_provider(session, _Provider(has={"//:sheet"}))
+    with caplog.at_level("INFO"):
+        answer = operations.supply_find(
+            session, {"objects": ["//:kit"], "provider": "//:shop", "ignore_missing": True, "json": True}
+        )
+    # The sheets are had, and what nobody has is said and left out.
+    assert answer["//:sheet#3"] == ["//:shop"]
+    assert answer["//:plate#1"] == []
+    assert "cannot provide //:plate: left out" in caplog.text
+
+
+def test_quote_with_a_provider_that_is_not_there_says_so(caplog):
+    session = _session(MADE)
+    _with_provider(session, _Provider())
+    with caplog.at_level("ERROR"):
+        assert operations.supply_quote_cart(session, {"objects": ["//:spacer"], "provider": "//:nobody"}) is None
+    assert "Provider //:nobody not found." in caplog.text
+
+
+class _Quote:
+    def __init__(self, result, parts):
+        self.result = result
+        self.cart = type("_Cart", (), {"parts": parts})()
+
+
+class _Item:
+    def __init__(self, name, count, via=None):
+        self.name, self.count, self.via = name, count, via
+        self.vendor, self.sku = "acme", "S-1"
+
+
+def test_quote_asks_the_provider_it_is_given_and_lists_what_came_back(monkeypatch, caplog):
+    session = _session(MADE)
+    ctx = session.partcad_ctx
+    _with_provider(session, _Provider())
+    asked = []
+
+    async def select_supplier(provider, cart):
+        asked.append(provider.name)
+        return {name: provider.name for name in cart.parts}
+
+    async def prepare(preferred, cart):
+        return {}
+
+    async def quotes(carts):
+        return {
+            "//:shop": _Quote(
+                {"price": 1.5, "cartId": "C-1", "currency": "USD"},
+                {"//:spacer": _Item("//:spacer", 2, via="//:spacer-pack")},
+            ),
+            "//:closed": _Quote(None, {}),
+            "": _Quote(None, {"//:plate": _Item("//:plate", 1)}),
+        }
+
+    monkeypatch.setattr(ctx, "select_supplier", select_supplier)
+    monkeypatch.setattr(ctx, "prepare_supplier_carts", prepare)
+    monkeypatch.setattr(ctx, "supplier_carts_to_quotes", quotes)
+    monkeypatch.setattr(ctx, "drop_unsupplied_optional", lambda cart, preferred: (preferred, ["//:spacer"]))
+
+    with caplog.at_level("INFO"):
+        answer = operations.supply_quote_cart(session, {"objects": ["//:spacer#2"], "provider": "//:shop"})
+
+    assert asked == ["//:shop"]
+    assert answer["leftOut"] == [{"name": "//:spacer", "count": 2}]
+    assert set(answer["quotes"]) == {"//:shop", "//:closed", ""}
+    text = caplog.text
+    assert "The following quotes are received:" in text
+    assert "//:shop: C-1:" in text
+    assert "//:spacer#2 (as //:spacer-pack: acme S-1)" in text
+    assert "//:closed: No quote received" in text
+    assert "No provider found:" in text
+    assert "Left out, as nobody supplies them:" in text
+
+
+def test_find_and_quote_need_a_context():
+    session = Session(EventEmitter(lambda event, payload: None))
+    session.partcad = pc
+    session.partcad_ctx = None
+    assert operations.supply_find(session, {"objects": ["//:spacer"]}) is None
+    assert operations.supply_quote_cart(session, {"objects": ["//:spacer"]}) is None

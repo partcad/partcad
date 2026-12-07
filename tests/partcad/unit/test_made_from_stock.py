@@ -534,3 +534,14 @@ def test_an_assembly_chosen_to_be_built_is_broken_down_whatever_order_its_parame
     assert registered == ["//:kit;length=10,width=20"]
     # Nothing chosen: sold whole, and ordered whole, as it was asked for.
     assert carted(None) == {"//:kit;width=20,length=10": 1}
+
+
+def test_the_synchronous_bills_of_materials_follow_the_choices_too():
+    """'get_bom_detailed' and 'get_bom_grouped' are the async walks run to the end, 'build' and all."""
+    ctx = _context()
+    kit = ctx._get_assembly("//:kit")
+    build = frozenset({"//:spacer"})
+    detailed = kit.get_bom_detailed(ctx, build=build)
+    assert {name: entry["count"] for name, entry in detailed.items()} == {"//:sheet": 4, "//:plate": 1}
+    grouped = kit.get_bom_grouped(ctx, build=build)
+    assert grouped["stock"]["//"]["sheet"]["count"] == 4
