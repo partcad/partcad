@@ -424,9 +424,11 @@ where there is room.
     (`painter.ts`). Rendered through WebGL and through WebGPU, it agrees with `finished_light` to within a fraction
     of a percent, at every specular strength and index the test draws and with a glow. What a surface lets through
     is a blend rather than a refraction: what is behind it, times `(1 - opacity) + opacity * transmission *
-    (1 - metallic) * colour`, a constant blend colour (the canvas painter multiplies, then adds). WebGPU blends into
-    a linear target before tone mapping and WebGL after it, so what shows through differs slightly between the two,
-    and the test leaves transmission out. A primitive with no finish is drawn as before.
+    (1 - metallic) * colour`, a constant blend colour (the canvas painter multiplies, then adds, over the pane's own
+    background, which it paints first). WebGPU blends into a linear target before tone mapping and WebGL after it,
+    so what shows through differs slightly between the two, and the test leaves transmission out. What a clear face
+    adds over nothing, a highlight or a glow, is lost on WebGPU, whose output pass empties a pixel of alpha 0 as it
+    unpremultiplies it before tone mapping; WebGL keeps it. A primitive with no finish is drawn as before.
   - **Opacity.** Below 100% on the slider a finished face is drawn as the plain material of its colour, on every
     renderer, with neither its glow nor what it lets through: the slider is for seeing into a model, and a half-clear
     metal is black where the inside should show. The switch is a change of values (`setFinishShown`), never of

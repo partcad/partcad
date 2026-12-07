@@ -18,6 +18,7 @@ import * as WEBGPU from 'three/webgpu';
 
 import { DEFAULT_IOR, DEFAULT_SPECULAR, Finish, applyFinish, setFinishShown } from '../../../ide/vscode/src/webview/finish';
 import { finishedNodeMaterial } from '../../../ide/vscode/src/webview/finishNode';
+import { CanvasPainter } from '../../../ide/vscode/src/webview/painter';
 import { createSurface } from '../../../ide/vscode/src/webview/surface';
 
 // 'ROOM_LIGHT' and 'STAGE_INTENSITY' of 'scene.ts', and the rig 'frame()' places
@@ -201,5 +202,43 @@ async function surface() {
     return { backend: drawn.backend, readsBack: drawn.readsBack === true, onCpu: drawn.onCpu === true, centre };
 }
 
+/** The middle of 'canvas', drawn into a transparent probe of its size: '[r, g, b, a]', 0-255. */
+function middleOf(canvas: HTMLCanvasElement, width: number, height: number): number[] {
+    const probe = document.createElement('canvas');
+    probe.width = width;
+    probe.height = height;
+    const context = probe.getContext('2d') as CanvasRenderingContext2D;
+    context.clearRect(0, 0, width, height);
+    context.drawImage(canvas, 0, 0, width, height);
+    return Array.from(context.getImageData(Math.floor(width / 2), Math.floor(height / 2), 1, 1).data);
+}
+
+/**
+ * The middle of a box of clear white glass - no specular, no diffuse colour -
+ * with nothing behind it, painted by the painter on a page whose background is a
+ * dark grey: what the painter lets through is the page's background
+ * ('background.ts').
+ */
+function glass() {
+    const { scene } = stage();
+    const camera = new THREE.PerspectiveCamera(50, 301 / 203, 0.1, 10);
+    camera.position.set(1.5, 1.5, 3);
+    camera.lookAt(0, 0, 0);
+    const material = new THREE.MeshPhongMaterial({ color: 0xffffff });
+    applyFinish(material, 0xffffff, { roughness: 1, metallic: 0, specular: 0, ior: 1.5, transmission: 1 });
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+    document.body.style.background = 'rgb(30, 30, 30)';
+    try {
+        const painter = new CanvasPainter();
+        painter.setPixelRatio(1);
+        painter.setSize(301, 203);
+        painter.render(scene, camera);
+        return { centre: middleOf(painter.domElement, 301, 203) };
+    } finally {
+        document.body.style.background = '';
+    }
+}
+
 (window as unknown as { run: typeof run; surface: typeof surface }).run = run;
 (window as unknown as { surface: typeof surface }).surface = surface;
+(window as unknown as { glass: typeof glass }).glass = glass;

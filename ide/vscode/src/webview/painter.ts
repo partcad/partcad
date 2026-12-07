@@ -23,7 +23,10 @@
 // by this painter's own lights and in its own arithmetic ('finished'): flat, one
 // colour per triangle, like everything it draws. One that lets light through is
 // filled twice, as the GPU renderers blend it ('transmissionBlend'): what is
-// behind it multiplied by what it lets through, then its own colour added.
+// behind it multiplied by what it lets through, then its own colour added. So
+// there is always something behind it: each frame starts from the pane's own
+// background ('panelBackground'), not from a transparent canvas, over which a
+// multiply is the tint itself and clear glass is painted white.
 //
 // What it does not do is what a painter's algorithm cannot: two triangles that
 // cross are drawn one over the other whole, and a long thin one can be sorted
@@ -34,6 +37,7 @@
 import * as THREE from 'three';
 import { Projector, RenderableFace, RenderableLine } from 'three/examples/jsm/renderers/Projector.js';
 
+import { panelBackground } from './background';
 import { FinishState, blinnPhong, f0Of, roomFresnel, shownFinish, transmissionBlend } from './finish';
 
 /**
@@ -88,9 +92,18 @@ export class CanvasPainter {
     render(scene: THREE.Scene, camera: THREE.Camera): void {
         const context = this.context;
         context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-        // Transparent, like the GPU renderers' canvas: the panel's background is
-        // the editor's.
-        context.clearRect(0, 0, this.width, this.height);
+        // The pane's own background, opaque, so that a face letting light through
+        // has something behind it to tint. Transparent, like the GPU renderers'
+        // canvas, only where the page says no colour.
+        const behind = panelBackground();
+        if (behind !== undefined) {
+            context.globalAlpha = 1;
+            context.globalCompositeOperation = 'source-over';
+            context.fillStyle = `rgb(${behind[0]}, ${behind[1]}, ${behind[2]})`;
+            context.fillRect(0, 0, this.width, this.height);
+        } else {
+            context.clearRect(0, 0, this.width, this.height);
+        }
 
         // Far to near: 'sortElements' is what makes this a painter's algorithm.
         const data = this.projector.projectScene(scene, camera, true, true);
