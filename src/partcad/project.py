@@ -1394,6 +1394,36 @@ class Project(project_config.Configuration):
                     return other, alias_of
         return None
 
+    def replacing(self, kind: str, name: str, rendered: dict, written) -> tuple:
+        """What replacing whatever has 'name' with the '<kind>' 'name' takes out of 'written'.
+
+        '(taken_out, why)': '(kind, section)' of every declaration of 'name' of
+        another kind than 'kind' -- all of them, so that the package is left with one object of
+        the name however many claimed it -- and why it cannot be replaced, or
+        None. 'rendered' is 'partcad.yaml' as loading reads it, which says what
+        has the name; 'written' is the document an edit is made to, whose keys
+        are what is taken out or written over. A declaration whose key only a
+        template spells is not in 'written' under the name, and editing by the
+        name would leave it there, so it is refused rather than left behind.
+        """
+        own = object_names.SECTIONS.get(kind)
+        taken_out = []
+        for other, section in object_names.SECTIONS.items():
+            declared = rendered.get(section) if isinstance(rendered, dict) else None
+            if not any(
+                claimed == name and alias_of is None for claimed, alias_of in object_names.claimed_names(declared)
+            ):
+                continue
+            keys = written.get(section) if isinstance(written, dict) else None
+            if not isinstance(keys, dict) or name not in keys:
+                return taken_out, (
+                    "'%s' declares %s named '%s' through a template, which only an edit of 'partcad.yaml' can "
+                    "replace" % (self.name, object_names.describe(other), name)
+                )
+            if section != own:
+                taken_out.append((other, section))
+        return taken_out, None
+
     def config_on_disk(self, strict: bool = False) -> dict:
         """'partcad.yaml' as it is on disk: what was declared since the package was loaded is there and not in it.
 
@@ -3587,7 +3617,9 @@ class Project(project_config.Configuration):
         if why is not None:
             pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, why))
             return False
-        conflict = None if replace else self.dependency_conflict(alias)
+        # Of the file as it is now: a dependency taken out since the package was
+        # loaded is not in the way of declaring it again.
+        conflict = None if replace else self.dependency_conflict(alias, self.config_on_disk())
         if conflict is not None:
             pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, conflict))
             return False
@@ -3903,10 +3935,12 @@ class Project(project_config.Configuration):
         'declared_conflict'), in the file as it is read here, under the edit
         lock: a declaration written since the package was loaded is not replaced
         by one that never saw it. With 'replace', what has the name is replaced:
-        a declaration of this section is written over, and one of another kind
-        is taken out, since a name is one object of a package whatever its kind.
-        A name another declaration's 'aliases:' asks for is refused all the same:
-        replacing it would change that other object.
+        a declaration of this section is written over, and every one of another
+        kind is taken out, since a name is one object of a package whatever its
+        kind. A name another declaration's 'aliases:' asks for is refused all the
+        same: replacing it would change that other object. So is one whose key
+        only a template spells (see 'replacing'), and anything at all where the
+        file cannot be rendered as loading renders it.
         """
         why = self.not_written_to()
         if why is not None:
@@ -3926,17 +3960,26 @@ class Project(project_config.Configuration):
             config = {}
 
         kind = next((kind for kind, named in OBJECT_KIND_SECTIONS.items() if named == section), None)
-        conflict = self.declared_conflict(kind or section, name, config)
+        # What has the name is asked of the file as loading renders it, where
+        # a key a template spells is the name it renders to; what is taken out
+        # is taken out of the document written back (see 'replacing').
+        try:
+            rendered = self.config_on_disk(strict=True)
+        except ValueError as e:
+            pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind or section, name, self.name, e))
+            return False
+        conflict = self.declared_conflict(kind or section, name, rendered)
         if conflict is not None and (not replace or not conflict.endswith(REPLACE_HINT)):
             # Without 'replace', anything with the name; with it, a name an
             # alias asks for, which no replacing frees.
             pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind or section, name, self.name, conflict))
             return False
         if conflict is not None and kind is not None:
-            claimed = self.claimed_by_another_kind(kind, name, config)
-            if claimed is not None:
-                other = claimed[0]
-                other_section = object_names.SECTIONS[other]
+            taken_out, why = self.replacing(kind, name, rendered, config)
+            if why is not None:
+                pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind, name, self.name, why))
+                return False
+            for other, other_section in taken_out:
                 del config[other_section][name]
                 if not config[other_section]:
                     del config[other_section]

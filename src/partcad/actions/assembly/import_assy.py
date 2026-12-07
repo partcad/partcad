@@ -45,6 +45,7 @@ the package as a STEP part, which keeps the colours and materials it states.
 import asyncio
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -169,15 +170,14 @@ COMPOUND_AS_PART = ("step", "gltf")
 def _part_name_refusal(project: Project, name: str, replace: bool = False, what: Optional[str] = None):
     """The refusal of a new part called 'name' in 'project' (an 'AlreadyDeclared'), or None.
 
-    Read from 'partcad.yaml' as it is on disk as well as from the package as it
-    was loaded: what this process added since is in the file and not in the
-    package. With 'replace', only a name another declaration's 'aliases:' asks
-    for is in the way. 'what' is what was being done, for the message.
+    Read from 'partcad.yaml' as it is on disk, and only from it: what this
+    process added since the package was loaded is there, and what it took out
+    is not -- the package as loaded would still say so. With 'replace', only a
+    name another declaration's 'aliases:' asks for is in the way. 'what' is what
+    was being done, for the message.
     """
     config = _declared(project, strict=True)
-    refused = already_declared(
-        [project.declared_conflict("part", name, config) or project.declared_conflict("part", name)], what
-    )
+    refused = already_declared([project.declared_conflict("part", name, config)], what)
     if refused is not None and (not replace or not refused.replaceable):
         return refused
     return None
@@ -214,6 +214,8 @@ def import_compound_action(
     # unless 'replace': then the part takes the name, and the assembly is set
     # aside while the file is read under it ('standing_in').
     target = Path(project.config_dir).resolve() / ("%s.step" % name)
+    if target.is_dir():
+        raise ValueError("'%s' is a folder, where the compound of '%s' is written" % (target, assembly_file))
     if target.exists() and not replace:
         raise AlreadyDeclared(
             "'%s' is in the way; rename the %s file or remove it first, or say '--replace' to replace it"
@@ -224,17 +226,37 @@ def import_compound_action(
     for key in ("ignoreCollision", "packagePaths", "strict"):
         if config.get(key) is not None:
             declaration[key] = config[key]
-    with standing_in(project, "assembly", name, declaration):
-        assembly = project.get_assembly(name)
-        if assembly is None:
-            raise ValueError("'%s' could not be read as a %s assembly" % (assembly_file, file_type.upper()))
-        part = assembly_compound.view(assembly)
-        asyncio.run(part.render_async(project.ctx, "step", project=project, filepath=str(target)))
-    if not target.exists():
-        raise RuntimeError("The compound of '%s' could not be written; the log says why" % assembly_file)
-
-    if not add_part_action(project, "step", str(target), config, replace=replace):
-        raise ValueError("The part '%s' was not declared in '%s'" % (name, project.name))
+    staging_root = Path(project.ctx.user_config.internal_state_dir) / "import"
+    staging_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="compound-", dir=staging_root) as staging:
+        # Written beside the package and copied in only once it is there: a
+        # failed export leaves no file at all, where with 'replace' one written
+        # in place would leave the old 'target' to be declared as the new one.
+        staged = Path(staging) / target.name
+        with standing_in(project, "assembly", name, declaration):
+            assembly = project.get_assembly(name)
+            if assembly is None:
+                raise ValueError("'%s' could not be read as a %s assembly" % (assembly_file, file_type.upper()))
+            part = assembly_compound.view(assembly)
+            asyncio.run(part.render_async(project.ctx, "step", project=project, filepath=str(staged)))
+        if not staged.is_file():
+            raise RuntimeError("The compound of '%s' could not be written; the log says why" % assembly_file)
+        # Asked again under the lock the copy and the declaration are made
+        # under: what is in the way now is what is replaced.
+        with project._editing():
+            refusal = _part_name_refusal(
+                project, name, replace, "Not importing '%s' as the part '%s'" % (Path(assembly_file).name, name)
+            )
+            if refusal is not None:
+                raise refusal
+            if target.is_dir() or (target.exists() and not replace):
+                raise AlreadyDeclared(
+                    "'%s' is in the way; rename the %s file or remove it first, or say '--replace' to replace it"
+                    % (target, file_type.upper())
+                )
+            shutil.copyfile(staged, target)
+            if not add_part_action(project, "step", str(target), config, replace=replace):
+                raise ValueError("The part '%s' was not declared in '%s'" % (name, project.name))
     pc_logging.info("Imported the %s '%s' as one part" % (file_type.upper(), name))
     return name
 
@@ -772,7 +794,9 @@ def _tree_refusals(
     conflict = project.declared_conflict("assembly", assembly_name, config)
     if conflict is not None:
         refusals.append(conflict)
-    elif assy_file.exists() or assy_file.is_symlink():
+    if assy_file.is_dir():
+        refusals.append("'%s' is a folder, where the import writes a file" % project.rel_path(assy_file))
+    elif conflict is None and (assy_file.exists() or assy_file.is_symlink()):
         refusals.append("'%s' is in the package already: %s" % (project.rel_path(assy_file), REPLACE_HINT))
     seen = set()
     for part_file in part_files:
@@ -780,12 +804,23 @@ def _tree_refusals(
         if name in seen:
             continue
         seen.add(name)
+        if name == assembly_name:
+            # The file's root is named as one of its parts, and both would be
+            # declared under one name: no replacing makes one object of them.
+            refusals.append(
+                "it would declare both the assembly and its part '%s', and a name means one object of a package "
+                "whatever its kind; import the file with 'pc import part' if it is the one part" % name
+            )
+            continue
         conflict = project.declared_conflict("part", name, config)
         if conflict is not None:
             refusals.append(conflict)
-            continue
+        # Asked whatever the declaration says: a folder is in the way of a
+        # declaration replaced as much as of a new one.
         target = part_file_path(project, part_kind, name, part_file)
-        if target.exists() and Path(part_file).read_bytes() != target.read_bytes():
+        if target.is_dir():
+            refusals.append("'%s' is a folder, where the import writes a file" % project.rel_path(target))
+        elif conflict is None and target.exists() and Path(part_file).read_bytes() != target.read_bytes():
             refusals.append(
                 "'%s' is in the package already and is a different file: say '--replace' to replace it"
                 % project.rel_path(target)

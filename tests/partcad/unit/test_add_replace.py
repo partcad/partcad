@@ -462,3 +462,200 @@ def test_a_template_not_found_while_rendering_is_not_a_missing_file(tmp_path, mo
 
     assert (package / "partcad.yaml").read_text() == before
     assert not (package / "robot.assy").exists()
+
+
+# ---- what is not a name to replace, and what an import must not leave behind ---------------
+
+TEMPLATED_BOLT = "parts:\n  \"{{ 'bolt' }}\":\n    type: stl\n"
+
+
+def test_a_name_a_template_spells_is_in_the_way_and_is_not_replaced(tmp_path, caplog):
+    """Asked of the file as loading renders it, where the key is 'bolt'; and edited only where 'bolt' is a key."""
+    package = _package(tmp_path, TEMPLATED_BOLT)
+    stl = _stl(package / "bolt.stl")
+    before = (package / "partcad.yaml").read_text()
+    project = _project(package)
+
+    assert project.add_part("stl", str(stl)) is False
+    assert "already declares the part 'bolt'" in caplog.text
+    assert project.add_part("stl", str(stl), replace=True) is False
+    assert "through a template" in caplog.text
+
+    assert (package / "partcad.yaml").read_text() == before
+
+
+def test_a_conversion_does_not_replace_what_a_template_declares(tmp_path):
+    package = _package(tmp_path, "sketches:\n  \"{{ 'robot' }}\":\n    type: basic\n    circle: 1\n")
+    before = (package / "partcad.yaml").read_text()
+
+    with pytest.raises(AlreadyDeclared, match="through a template"):
+        import_converted(_project(package), _converter(ROBOT_FILES, _robot_sections), True, "'robot.urdf'")
+
+    assert (package / "partcad.yaml").read_text() == before
+    assert not (package / "robot.assy").exists()
+
+
+def test_replacing_takes_out_every_other_kind_of_the_name(tmp_path):
+    """Two kinds claiming one name is a package that does not load; replacing leaves one object of it."""
+    package = _package(tmp_path)
+    project = _project(package)
+    (package / "partcad.yaml").write_text(
+        "name: //\nparts:\n  bolt:\n    type: stl\nsketches:\n  bolt:\n    type: basic\n    circle: 1\n"
+    )
+    (package / "bolt.assy").write_text("links: []\n")
+
+    assert project.add_assembly("assy", str(package / "bolt.assy"), replace=True) is True
+
+    declared = _declared(package)
+    assert "parts" not in declared and "sketches" not in declared
+    assert "bolt" in declared["assemblies"]
+
+
+def test_a_dependency_taken_out_since_loading_can_be_declared_again(tmp_path):
+    package = _beside_packages(tmp_path, STD)
+    project = _project(package)
+
+    assert project.remove_import("std")
+    assert project.add_import("std", "../other") is True
+
+    assert _declared(package)["dependencies"] == {"std": {"type": "local", "path": "../other"}}
+
+
+def test_an_import_that_declares_one_name_twice_is_refused_even_with_replace(tmp_path):
+    package = _package(tmp_path)
+
+    def sections(out_dir):
+        planned = _robot_sections(out_dir)
+        planned["interfaces"] = {"robot/base": {"ports": {}}}
+        return planned
+
+    with pytest.raises(AlreadyDeclared, match="both a part and an interface named 'robot/base'"):
+        import_converted(_project(package), _converter(ROBOT_FILES, sections), True, "'robot.urdf'")
+
+    assert not (package / "robot.assy").exists()
+    assert "parts" not in _declared(package)
+
+
+def test_a_folder_where_a_conversion_writes_a_file_is_not_replaced(tmp_path):
+    package = _package(tmp_path)
+    (package / "robot.assy").mkdir()
+
+    with pytest.raises(AlreadyDeclared, match="'robot.assy' is a folder in the package"):
+        import_converted(_project(package), _converter(ROBOT_FILES, _robot_sections), True, "'robot.urdf'")
+
+    assert not (package / "robot" / "base.stl").exists()
+
+
+def test_a_file_where_a_conversion_writes_a_folder_is_not_replaced(tmp_path):
+    package = _package(tmp_path)
+    (package / "robot").write_text("mine\n")
+
+    with pytest.raises(AlreadyDeclared, match="'robot' is a file in the package, where the import writes a folder"):
+        import_converted(_project(package), _converter(ROBOT_FILES, _robot_sections), True, "'robot.urdf'")
+
+    assert (package / "robot").read_text() == "mine\n"
+    assert not (package / "robot.assy").exists()
+
+
+def test_a_conversion_into_a_package_with_no_file_copies_nothing(tmp_path):
+    project = pc.Context(str(tmp_path)).get_project("")
+
+    with pytest.raises(ValueError, match="has no 'partcad.yaml'"):
+        import_converted(project, _converter(ROBOT_FILES, _robot_sections), True, "'robot.urdf'")
+
+    assert not (tmp_path / "robot.assy").exists()
+    assert not (tmp_path / "robot").exists()
+
+
+def test_the_aliases_of_a_declaration_replaced_go_with_it(tmp_path):
+    package = _package(tmp_path, "sketches:\n  robot:\n    type: basic\n    circle: 1\n    aliases: [bot]\n")
+    project = _project(package)
+    assert project.get_sketch("bot") is not None
+
+    import_converted(project, _converter(ROBOT_FILES, _robot_sections), True, "'robot.urdf'")
+
+    assert project.get_sketch("bot", quiet=True) is None
+
+
+def test_the_parts_under_the_name_are_set_aside_and_put_back(tmp_path):
+    """A part an earlier import made is not handed to the reading of the new file, nor one it made left behind."""
+    package = _package(tmp_path, "assemblies:\n  robot:\n    type: assy\nparts:\n  robot/base:\n    type: stl\n")
+    project = _project(package)
+    parts, part_configs = project.objects("part"), project.object_configs("part")
+    built = object()
+    parts["robot/base"] = built
+    declared = part_configs["robot/base"]
+
+    with standing_in(project, "assembly", "robot", {"type": "urdf", "path": "robot.urdf"}):
+        assert "robot/base" not in parts
+        # What reading the file registers as it goes.
+        parts["robot/base"] = parts["robot/arm"] = object()
+        part_configs["robot/arm"] = {"type": "step"}
+
+    assert parts["robot/base"] is built
+    assert "robot/arm" not in parts and "robot/arm" not in part_configs
+    assert part_configs["robot/base"] is declared
+
+
+def test_a_tree_whose_root_is_named_as_one_of_its_parts_is_refused(tmp_path):
+    """A single-solid STEP whose root and solid are both 'body': the assembly and the part would be 'Body/body'."""
+    from partcad.actions.assembly.import_assy import _tree_refusals
+
+    (tmp_path / "pkg").mkdir()
+    package = _package(tmp_path / "pkg")
+    staged = _stl(tmp_path / "staging" / "body.step")
+
+    refusals = _tree_refusals(
+        _project(package),
+        "Body/body",
+        package / "Body" / "body.assy",
+        "step",
+        [str(staged)],
+        lambda part_file: "Body/%s" % Path(part_file).stem,
+    )
+
+    assert any("both the assembly and its part 'Body/body'" in refusal for refusal in refusals)
+
+
+def test_a_folder_where_a_tree_writes_a_part_is_in_the_way_even_of_a_replacement(tmp_path):
+    from partcad.actions.assembly.import_assy import _tree_refusals
+
+    (tmp_path / "pkg").mkdir()
+    package = _package(tmp_path / "pkg", "parts:\n  Arm/base:\n    type: step\n")
+    (package / "Arm" / "base.step").mkdir(parents=True)
+    staged = _stl(tmp_path / "staging" / "base.step")
+
+    refusals = _tree_refusals(
+        _project(package),
+        "Arm/arm",
+        package / "Arm" / "arm.assy",
+        "step",
+        [str(staged)],
+        lambda part_file: "Arm/%s" % Path(part_file).stem,
+    )
+
+    assert any("already declares the part 'Arm/base'" in refusal for refusal in refusals)
+    assert any("'Arm/base.step' is a folder" in refusal for refusal in refusals)
+
+
+def test_an_import_of_a_part_where_a_folder_is_is_refused_even_with_replace(tmp_path):
+    (tmp_path / "pkg").mkdir()
+    package = _package(tmp_path / "pkg")
+    (package / "cube.stl").mkdir()
+    source = _stl(tmp_path / "source" / "cube.stl")
+
+    with pytest.raises(ValueError, match="is a folder"):
+        import_part_action(_project(package), "stl", "cube", str(source), replace=True)
+
+    assert "parts" not in _declared(package)
+
+
+def test_a_name_taken_out_since_loading_is_not_in_the_way_of_a_compound(tmp_path):
+    """Asked of the file alone: the package as loaded still has the alias the file no longer asks for."""
+    from partcad.actions.assembly.import_assy import _part_name_refusal
+
+    package = _package(tmp_path, "sketches:\n  outline:\n    type: basic\n    circle: 1\n    aliases: [robot]\n")
+    project = _project(package)
+    (package / "partcad.yaml").write_text("name: //\n")
+
+    assert _part_name_refusal(project, "robot") is None

@@ -609,6 +609,20 @@ def test_execute_hands_on_path_parameters_absolute_and_checked(tmp_path):
     assert len(requests(daemon, "add.object")) == 1
 
 
+def test_execute_leaves_the_name_of_a_basic_sketch_alone(tmp_path):
+    """A 'basic' sketch's 'path' is the name it is declared under, not a file in the workspace."""
+    daemon, server = serve(tmp_path, {"add.object": lambda params, emit: {"name": "outline"}})
+    call(
+        server,
+        "execute",
+        {"method": "add.object", "params": {"obj_kind": "sketch", "kind": "basic", "path": "outline"}},
+    )
+    call(server, "execute", {"method": "add.object", "params": {"obj_kind": "sketch", "kind": "dxf", "path": "a.dxf"}})
+    named, filed = requests(daemon, "add.object")
+    assert named["path"] == "outline"
+    assert filed["path"] == str((tmp_path / "a.dxf").resolve())
+
+
 def test_execute_leaves_a_network_url_alone_and_checks_a_file_url(tmp_path):
     daemon, server = serve(tmp_path, {"add.object": lambda params, emit: {"name": "a"}})
     url = "https://example.com/bolt.step"

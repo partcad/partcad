@@ -422,7 +422,9 @@ reconfiguring the daemon every client of the workspace shares, and changing the 
 it, with ``code: exists`` in the error's data; ``replace: true`` in the parameters replaces it, as ``--replace``
 does, and is for when the user has agreed to. A name another declaration's ``aliases:`` asks for is refused with
 no ``code``, and with ``replace: true`` too: replacing it would change that other object, so there is nothing
-to ask the user.
+to ask the user. So is a declaration whose name only a template in ``partcad.yaml`` spells, which the user
+changes by editing the file. A ``basic`` sketch's ``path`` is its name, and ``execute`` hands it on as it is
+rather than as a file in the workspace.
 
 ``login`` is the one tool that does more than ask the daemon, because what it does has to happen on this
 machine: what works is saved in the user's ``~/.partcad/config.yaml``, as ``pc login`` saves it, and its result

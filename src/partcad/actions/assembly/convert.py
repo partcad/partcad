@@ -470,29 +470,44 @@ def guard_replacing(project: Project, sections: dict, replace: bool, what: str, 
     'Project.declared_conflict'), with 'refusals' -- what else the caller found
     in the way, such as files; with it, the declarations of another kind that
     have one of the names are taken out too, since a name is one object of a
-    package whatever its kind, and only a name an alias asks for is refused.
-    'what' is what is imported, for the message. Asked of the file as it is on
-    disk, so call it under the edit lock that the write is made under.
+    package whatever its kind, and only a name an alias asks for, or one whose
+    key only a template spells ('Project.replacing'), is refused. Two of the
+    import's own declarations under one name are refused either way: no
+    replacing makes one object of them. 'what' is what is imported, for the
+    message. Asked of the file as it is on disk, so call it under the edit lock
+    that the write is made under.
     """
     # Strict: a file that cannot be read is no file to say "nothing is in the
     # way" of, and the write reads it anew rather than what was loaded.
     config = on_disk(project, strict=True)
+    written = _written(project)
     refusals = list(refusals)
     removals: dict = {}
+    planned: dict = {}
     for section, entries in sections.items():
         kind = SECTION_KINDS.get(section) or KINDS_BY_SECTION.get(section)
         for name, entry in (entries or {}).items():
             if entry is None or kind is None:
                 continue
+            if name in planned and planned[name] != kind:
+                refusals.append(
+                    "it would declare both %s and %s named '%s', and a name means one object of a package "
+                    "whatever its kind" % (object_names.describe(planned[name]), object_names.describe(kind), name)
+                )
+                continue
+            planned[name] = kind
             conflict = project.declared_conflict(kind, name, config)
             if conflict is None:
                 continue
             if not replace or not conflict.endswith(REPLACE_HINT):
                 refusals.append(conflict)
                 continue
-            claimed = project.claimed_by_another_kind(kind, name, config)
-            if claimed is not None:
-                removals.setdefault(object_names.SECTIONS[claimed[0]], {})[name] = None
+            taken_out, why = project.replacing(kind, name, config, written)
+            if why is not None:
+                refusals.append(why)
+                continue
+            for _, other_section in taken_out:
+                removals.setdefault(other_section, {})[name] = None
     refused = already_declared(refusals, "Not importing %s" % what)
     if refused is not None and (not replace or not refused.replaceable):
         raise refused
@@ -502,6 +517,15 @@ def guard_replacing(project: Project, sections: dict, replace: bool, what: str, 
     for section, entries in removals.items():
         merged.setdefault(section, {}).update(entries)
     return merged
+
+
+def _written(project: Project):
+    """'partcad.yaml' as '_write_config' reads it to edit: its keys as written, templates and all."""
+    try:
+        with open(project.config_path, encoding="utf-8") as f:
+            return _yaml().load(f) or {}
+    except FileNotFoundError:
+        return {}
 
 
 @contextlib.contextmanager
@@ -515,11 +539,22 @@ def standing_in(project: Project, kind: str, name: str, declaration: dict):
     back after it: a package that declares the name already (an import with
     'replace') would otherwise hand the converter the object it built before,
     of another type and from another file.
+
+    So are the parts under the name ('<name>/<link>'), which reading the file
+    materializes as it goes ('Project.materialize_part_by_config'): one the
+    package built from an earlier import would be handed back for the new
+    file's link of the same name, and one the reading made would stay in the
+    package whether or not the import is written.
     """
     known = project.object_configs(kind)
     built = {"assembly": project.assemblies, "scene": project.scenes}[kind]
     replaced = known.get(name)
     replaced_object = built.pop(name, None)
+    parts = project.objects("part")
+    part_configs = project.object_configs("part")
+    prefix = name + "/"
+    set_aside = {key: parts.pop(key) for key in [key for key in parts if key.startswith(prefix)]}
+    declared_parts = {key: config for key, config in part_configs.items() if key.startswith(prefix)}
     known[name] = declaration
     try:
         yield
@@ -532,6 +567,12 @@ def standing_in(project: Project, kind: str, name: str, declaration: dict):
             known[name] = replaced
         if replaced_object is not None:
             built[name] = replaced_object
+        for key in [key for key in parts if key.startswith(prefix)]:
+            parts.pop(key, None)
+        for key in [key for key in part_configs if key.startswith(prefix)]:
+            part_configs.pop(key, None)
+        parts.update(set_aside)
+        part_configs.update(declared_parts)
 
 
 def import_converted(project: Project, convert, replace: bool, what: str, stand_in=None) -> dict:
@@ -568,13 +609,37 @@ def import_converted(project: Project, convert, replace: bool, what: str, stand_
                     entry["path"] = Path(path).resolve().relative_to(staging).as_posix()
         written = sorted(path for path in staging.rglob("*") if path.is_file())
         with project._editing():
+            if not Path(project.config_path).is_file():
+                # Asked before a file is copied: the declarations have nowhere
+                # to go, and the files would be left behind declared by nothing.
+                raise ValueError("Not importing %s: '%s' has no 'partcad.yaml' to declare it in" % (what, project.name))
             different = []
             for path in written:
-                target = root / path.relative_to(staging)
-                if target.exists() and (not target.is_file() or target.read_bytes() != path.read_bytes()):
+                relative = path.relative_to(staging)
+                target = root / relative
+                # A folder where a file goes is no file to replace, and neither
+                # is a file where a folder of them goes.
+                blocking = next(
+                    (
+                        root / ancestor
+                        for ancestor in reversed(relative.parents)
+                        if str(ancestor) != "." and (root / ancestor).exists() and not (root / ancestor).is_dir()
+                    ),
+                    None,
+                )
+                if blocking is not None:
+                    different.append(
+                        "'%s' is a file in the package, where the import writes a folder"
+                        % blocking.relative_to(root).as_posix()
+                    )
+                elif target.is_dir():
+                    different.append(
+                        "'%s' is a folder in the package, where the import writes a file" % relative.as_posix()
+                    )
+                elif target.exists() and target.read_bytes() != path.read_bytes():
                     different.append(
                         "'%s' is in the package already and is a different file: %s"
-                        % (path.relative_to(staging).as_posix(), REPLACE_HINT)
+                        % (relative.as_posix(), REPLACE_HINT)
                     )
             merged = guard_replacing(project, sections, replace, what, refusals=different)
             for path in written:
@@ -673,6 +738,14 @@ def _refresh_config(project: Project, config, sections: dict) -> None:
         kind = SECTION_KINDS.get(section) or KINDS_BY_SECTION[section]
         known = project._object_configs.get(kind)
         for name, entry in entries.items():
+            # The objects the old declaration's 'aliases:' made go with it:
+            # they stand for what it was, and the new one makes its own.
+            old = known.get(name) if known is not None else None
+            for alias in (old.get("aliases") or []) if isinstance(old, dict) else []:
+                if isinstance(alias, str):
+                    instantiated[kind].pop(alias, None)
+                    project._implicit_aliases.get(kind, set()).discard(alias)
+            project._alias_index.pop(kind, None)
             if known is not None and entry is None:
                 known.pop(name, None)
             elif known is not None:

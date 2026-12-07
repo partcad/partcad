@@ -274,8 +274,9 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   (`Project.declared_conflict`, `Project.dependency_conflict`), as a usage error with `data.code: "exists"`, and
   replaces it only when the request says `replace: true` (`pc ... --replace`). A name another declaration's
   `aliases:` asks for is the exception: it is refused with no `data` at all, and `replace: true` is refused the
-  same way, since replacing it would change that other object -- so a client asks about `exists` and nothing
-  else (`partcad.exception.AlreadyDeclared.replaceable`). The refusal is the daemon's, not
+  same way, since replacing it would change that other object; so is a declaration whose key only a template in
+  `partcad.yaml` spells (`Project.replacing`), which an edit by name would leave behind -- so a client asks about
+  `exists` and nothing else (`partcad.exception.AlreadyDeclared.replaceable`). The refusal is the daemon's, not
   the CLI's, because the extension and an MCP agent's `execute` never pass through the CLI; the extension asks the
   user and sends the request again (`ide/vscode/src/common/declare.ts`). Each answers with the name it declared
   (`Project.object_name_for`): the path in the package without the type's extension, not the file's stem.

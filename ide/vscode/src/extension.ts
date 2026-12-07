@@ -77,6 +77,9 @@ async function declareObject(
     args: { [key: string]: unknown },
     created?: vscode.Uri,
 ): Promise<boolean> {
+    // What the file held as this wrote it: what is taken away again is only
+    // that, and not what the user made of it while the answer was on screen.
+    const written = created ? await readOrUndefined(created) : undefined;
     const declared = await declare(
         (replace) => Promise.resolve(vscode.commands.executeCommand(command, { ...args, replace })),
         {
@@ -94,7 +97,7 @@ async function declareObject(
     );
     // Only what the service refused, or the user declined: a request that got
     // no answer may have declared the object, and its file has to stay.
-    if (declared === 'refused' && created) {
+    if (declared === 'refused' && created && written && (await stillAsWritten(created, written))) {
         try {
             await vscode.workspace.fs.delete(created);
         } catch (e) {
@@ -102,6 +105,23 @@ async function declareObject(
         }
     }
     return declared === 'declared';
+}
+
+async function readOrUndefined(uri: vscode.Uri): Promise<Uint8Array | undefined> {
+    try {
+        return await vscode.workspace.fs.readFile(uri);
+    } catch {
+        return undefined;
+    }
+}
+
+/** Whether 'uri' holds 'written' still, on disk and in any editor that has it open unsaved. */
+async function stillAsWritten(uri: vscode.Uri, written: Uint8Array): Promise<boolean> {
+    if (vscode.workspace.textDocuments.some((doc) => doc.uri.toString() === uri.toString() && doc.isDirty)) {
+        return false;
+    }
+    const now = await readOrUndefined(uri);
+    return now !== undefined && now.length === written.length && now.every((byte, i) => byte === written[i]);
 }
 
 // Which packages this workspace has already had installed, keyed by the config

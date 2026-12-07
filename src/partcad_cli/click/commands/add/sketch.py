@@ -9,6 +9,7 @@ from pathlib import Path
 
 import rich_click as click
 
+from partcad_utils.part_kinds import SKETCHES_BY_NAME
 from partcad_utils.utils import looks_like_url
 
 from ...replacing import replace_option
@@ -16,9 +17,8 @@ from ...service import run
 
 # The sketch types that are a file in the package, or that 'basic' names one.
 SKETCH_KINDS = ["cadquery", "build123d", "dxf", "svg", "basic"]
-# The types whose PATH is the sketch's name rather than a file: what
-# 'Project.extension_for' says has no extension ('SECTION_EXTENSIONS').
-NOT_A_FILE = ("basic",)
+# The types whose PATH is the sketch's name rather than a file (see there).
+NOT_A_FILE = SKETCHES_BY_NAME
 
 
 @click.command(help="Add a sketch from a file or a URL")

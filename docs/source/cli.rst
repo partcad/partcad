@@ -507,15 +507,19 @@ Object commands
 
   .. _pc-add-replace:
 
-  A name the package declares already is **refused**, whatever kind of object has it -- a name is one object of
-  a package (see :ref:`object-names`) -- and the message says what has it; nothing is written. ``--replace``
-  replaces it: a declaration of the same kind is written over, and one of another kind is taken out. A name
+  A name the package declares already is **refused**, whatever kind of object has it -- a name is one object of a
+  package (see :ref:`object-names`) -- and the message says what has it; nothing is written. ``--replace``
+  replaces it: a declaration of the same kind is written over, and any of another kind is taken out. A name
   another declaration's ``aliases:`` asks for is refused even then, since replacing it would change that other
-  object -- an alias of an object of the same kind included. The same holds for ``pc import`` and ``pc ops deps
-  add``, and the daemon refuses as well (a usage error whose data's ``code`` is ``exists`` where ``--replace``
-  would get past it, and ``replace: true`` in the request), so the editor extension -- which asks before it
-  replaces -- and an MCP agent's ``execute`` are held to it too. An import refuses a file it would write over
-  as well, and writes nothing into the package until it has asked about every one.
+  object -- an alias of an object of the same kind included -- and so is a declaration whose name only a template
+  in ``partcad.yaml`` spells (``"{{ ... }}"`` as the key), which is changed by editing the file. The same holds
+  for ``pc import`` and ``pc ops deps add``, and the daemon refuses as well (a usage error whose data's ``code``
+  is ``exists`` where ``--replace`` would get past it, and ``replace: true`` in the request), so the editor
+  extension -- which asks before it replaces -- and an MCP agent's ``execute`` are held to it too. An import
+  refuses a file it would write over as well, and writes nothing into the package until it has asked about every
+  one. Two things no ``--replace`` gets past: a folder where the import writes a file, and a file a ``.gltf``
+  names beside it (its ``.bin``, its textures) that differs from the one the package has -- another part may name
+  that one too. Rename the companion, in the ``.gltf`` and beside it, or import the file into another package.
 
   What the command says it added is the name it declared: the path in the package without the type's
   extension, so ``pc add part stl cad/Bracket_v2.STL`` says ``Part 'cad/Bracket_v2' added``.

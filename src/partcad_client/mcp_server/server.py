@@ -32,7 +32,7 @@ from pydantic import Field
 from partcad_client import __version__, issues
 from partcad_utils import agent_skills, app_image, comments, framing, garage, git_identity
 from partcad_utils import impl_params as impl_params_mod
-from partcad_utils import parameters
+from partcad_utils import parameters, part_kinds
 
 from .bridge import Bridge, CallFailed, Outcome
 from .sandbox import OutsideScope, PathScope
@@ -83,6 +83,16 @@ _CONTEXT_FREE = {
 # The parameters of a daemon request that name a file or a directory on this
 # machine, which `execute` checks against the scope and hands on absolute.
 _PATH_PARAMS = ("path", "output_dir", "source", "input_filename", "output_filename", "url", "attachments")
+
+
+def _names_not_a_file(method: str, request: dict) -> bool:
+    """Whether the request's 'path' is a name rather than a file: a sketch 'add.object' declares by name."""
+    return (
+        method == "add.object"
+        and request.get("obj_kind") == "sketch"
+        and request.get("kind") in part_kinds.SKETCHES_BY_NAME
+    )
+
 
 # JSON-RPC's code for an exception the daemon did not expect.
 _INTERNAL_ERROR = -32603
@@ -232,7 +242,10 @@ def instructions(bridge: Bridge, scope: PathScope) -> str:
         "it is: add it as a part by running add.object with execute ({kind: <its type>, path: <the file>}) rather than "
         "converting it to STEP first. A type add.object does not take is refused with the list of those it does. "
         "add.object and import.object refuse a name the package declares already, of any kind, saying what has it; "
-        "add replace: true to the request to replace it, and only once the user has agreed to. "
+        "when the error's data says code: exists, add replace: true to the request to replace it, and only once "
+        "the user has agreed to. A refusal without that code is not replaced by retrying -- a name another "
+        "declaration's aliases ask for, or one a template spells: choose another name, or ask the user to change "
+        "partcad.yaml. "
         "Objects are named '//package/path:name'; a bare name is in the workspace's own package. An object that "
         "declares parameters is asked for with particular values through a tool's params ({name: value}), which "
         "is the same as naming it 'name;param=value,...'. "
@@ -1564,6 +1577,8 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             request["name"] = comments.author(bridge.root)
         try:
             for key in _PATH_PARAMS:
+                if key == "path" and _names_not_a_file(method, request):
+                    continue
                 if key in request:
                     request[key] = _checked(scope, key, request[key])
         except OutsideScope as e:
