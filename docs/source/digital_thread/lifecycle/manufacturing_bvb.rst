@@ -43,8 +43,9 @@ files:
 
 - ``pc instructions`` and the **Assembly** tab write the steps for what you are
   building rather than for everything the package could build, and the bill of
-  materials at the front of the book lists the stock of exactly the parts the
-  book says how to make;
+  materials at the front of the book lists the stock of the parts you chose to
+  build (and nothing for the parts of a sub-assembly you buy whole) -- whether
+  or not the book says how to make them, which ``-b``/``--build-parts`` adds;
 - ``pc bom`` and the **Bill of Materials** tab list a line you build as what it
   is made of -- a part as its stock, a sub-assembly as its own parts -- and a
   line you buy as itself;

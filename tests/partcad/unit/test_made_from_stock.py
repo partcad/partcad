@@ -417,3 +417,68 @@ def test_the_instruction_book_s_bill_of_materials_makes_what_is_built():
     grouped = asyncio.run(kit.get_bom_grouped_async(ctx, build=frozenset()))
     assert grouped["stock"]["//"]["sheet"]["count"] == 3
     assert "spacer" not in grouped["manufactured"]["//"]
+
+
+def test_a_part_bought_through_a_supplier_s_alias_can_be_chosen_to_be_built(tmp_path):
+    """The store that sells the spacer says so in its own package, which is loaded before the choices are read.
+
+    Read before it, the spacer looked as if nobody sold it: built either way,
+    so not among what the choices change - and then bought through the alias
+    once the store was loaded for the bill of materials.
+    """
+    import shutil
+
+    shutil.copy("tests/partcad/unit/data/made_from_stock/cube.py", tmp_path / "cube.py")
+    (tmp_path / "partcad.yaml").write_text(
+        "dependencies:\n"
+        "  store:\n"
+        "    type: local\n"
+        "    path: store\n"
+        "suppliers:\n"
+        "  //store:shop:\n"
+        "parts:\n"
+        "  sheet:\n"
+        "    type: cadquery\n"
+        "    path: cube.py\n"
+        "    vendor: acme\n"
+        "    sku: SHEET-1\n"
+        "  spacer:\n"
+        "    type: cadquery\n"
+        "    path: cube.py\n"
+        "    parameters:\n"
+        "      tolerance: 0.1\n"
+        "    manufacturing:\n"
+        "      method: subtractive\n"
+        "      source: sheet\n"
+        "assemblies:\n"
+        "  kit:\n"
+        "    type: assy\n"
+    )
+    (tmp_path / "kit.assy").write_text("links:\n  - part: spacer\n    location: [[0, 0, 0], [0, 0, 1], 0]\n")
+    (tmp_path / "store").mkdir()
+    (tmp_path / "store" / "partcad.yaml").write_text(
+        "parts:\n  spacer-pack:\n    type: alias\n    source: //:spacer\n    vendor: shop\n    sku: SP-1\n"
+    )
+
+    def carted(choice):
+        ctx = pc.Context(str(tmp_path / "partcad.yaml"))
+        cart = ProviderCart()
+        asyncio.run(cart.add_object(ctx, "//:kit", bvb={"//:kit": {"//:spacer": choice}}))
+        return {name: item.count for name, item in cart.parts.items()}
+
+    assert carted("buy") == {"//:spacer": 1}
+    assert carted("build") == {"//:sheet": 1}
+
+
+def test_the_choices_are_found_whatever_order_the_parameters_are_typed_in():
+    from partcad_utils.utils import canonical_instance_name
+
+    assert canonical_instance_name("//p:s;width=20,length=10") == "//p:s;length=10,width=20"
+    assert canonical_instance_name("//p:s") == "//p:s"
+
+    ctx = _context()
+    cart = ProviderCart()
+    # The spacer has no parameters to reorder; what is under test is that the
+    # key is compared as an instance, which a spelling with none must survive.
+    asyncio.run(cart.add_object(ctx, "//:spacer#1", bvb={"//:spacer": {"//:spacer": "build"}}))
+    assert {name: item.count for name, item in cart.parts.items()} == {"//:sheet": 1}

@@ -28,6 +28,7 @@ from packaging.specifiers import SpecifierSet
 from partcad_utils import conda as pc_conda
 from partcad_utils import config_report, parameters, staging
 from partcad_utils.utils import (
+    canonical_instance_name,
     directory_size_mb,
     parse_parameterized_name,
     split_recursive_object,
@@ -144,6 +145,17 @@ def _config_check_targets(ctx, params):
         other_target = ctx.resolve_package_path(other_package)
         if other_target not in targets:
             targets.append(other_target)
+    # 'pc supply find|quote' name any number of objects, each as
+    # 'object[[,material],count]': the package of each is checked too.
+    objects = params.get("objects")
+    for entry in [objects] if isinstance(objects, str) else objects if isinstance(objects, list) else []:
+        if not isinstance(entry, str):
+            continue
+        entry_package = split_resource_path(entry.split("#", 1)[0].split(",", 1)[0])[0]
+        if entry_package:
+            entry_target = ctx.resolve_package_path(entry_package)
+            if entry_target not in targets:
+                targets.append(entry_target)
     return targets, recursive
 
 
@@ -3836,8 +3848,16 @@ def _choices(params, path) -> dict:
     """
     choices = params.get("choices")
     if not isinstance(choices, dict):
-        choices = (params.get("bvb") or {}).get(path)
+        bvb = params.get("bvb")
+        choices = _canonical_bvb(bvb).get(canonical_instance_name(path)) if isinstance(bvb, dict) else None
     return dict(choices) if isinstance(choices, dict) else {}
+
+
+def _canonical_bvb(bvb) -> dict:
+    """Every object's choices, keyed by the name of the instance each is of (see 'canonical_instance_name')."""
+    if not isinstance(bvb, dict):
+        return {}
+    return {canonical_instance_name(name): choices for name, choices in bvb.items() if isinstance(name, str)}
 
 
 def _chosen_builds(ctx, obj, params, path) -> frozenset:
@@ -6123,8 +6143,9 @@ async def _supply_cart_async(pc, ctx, params, cheapest=False):
     """The cart 'pc supply find' and 'pc supply quote' fill, from what the request names.
 
     ``objects`` are the command's ``object[[,material],count]`` arguments, each
-    resolved against the context's current package; ``recursive`` breaks every
-    assembly down to its parts; ``ignore_missing`` lets a quote go without what
+    resolved against the context's current package; ``break_down`` breaks every
+    assembly down to its parts (``-r``: not ``recursive``, which on a request
+    is a walk over the packages below one); ``ignore_missing`` lets a quote go without what
     nobody supplies. ``bvb`` is every object's Build vs Buy choices, as the
     client read them on its own machine (see 'partcad_utils.garage'): the cart
     applies the ones of each object it is filled from, so that what the user
@@ -6145,7 +6166,10 @@ async def _supply_cart_async(pc, ctx, params, cheapest=False):
     )
     try:
         await cart.add_objects(
-            ctx, [str(spec) for spec in objects], recursive=bool(params.get("recursive")), bvb=bvb if bvb else None
+            ctx,
+            [str(spec) for spec in objects],
+            recursive=bool(params.get("break_down")),
+            bvb=_canonical_bvb(bvb) or None,
         )
     except Exception as e:
         raise JsonRpcError(USAGE_ERROR, "Nothing to supply: %s" % e) from e

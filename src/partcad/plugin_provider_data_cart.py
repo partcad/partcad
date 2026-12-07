@@ -10,6 +10,8 @@
 import asyncio
 import copy
 
+from partcad_utils.utils import canonical_instance_name
+
 from . import logging as pc_logging
 from . import telemetry
 from .utils import resolve_resource_path
@@ -384,7 +386,13 @@ class ProviderCart:
         name = project_name + ":" + object_name
         prj = ctx.get_project(project_name)
 
-        choices = (bvb or {}).get(name)
+        # By the instance's one spelling: the parameters of a name typed by
+        # hand may be in any order (see 'canonical_instance_name').
+        canonical = canonical_instance_name(name)
+        choices = next(
+            (found for key, found in (bvb or {}).items() if canonical_instance_name(key) == canonical),
+            None,
+        )
 
         part = await prj.get_part_async(object_name, quiet=True)
         if part:
@@ -410,6 +418,15 @@ class ProviderCart:
             assembly = prj.get_assembly(object_name, quiet=True)
             scene = prj.get_scene(object_name, quiet=True) if assembly is None else None
             holder = assembly or scene
+            # The stores this package buys from publish what they sell as
+            # aliases, which count once their packages are loaded: before the
+            # build set and the bill of materials alike, since being bought
+            # through one decides whether a part can be bought at all, and so
+            # whether it is procured as itself or as its stock.
+            from . import procurement
+
+            suppliers = await prj.get_suppliers_async() if holder else {}
+            procurement.load_suppliers(ctx, suppliers)
             build = frozenset()
             if assembly is not None:
                 from . import build_plan
@@ -429,14 +446,6 @@ class ProviderCart:
                     return
 
                 pc_logging.debug(f"Adding the contents of assembly '{object_name}' to the cart")
-                # The stores this package buys from publish what they sell as
-                # aliases, which count once their packages are loaded - before
-                # the bill of materials, since being bought through one decides
-                # whether a part is procured as itself or as its stock.
-                from . import procurement
-
-                suppliers = await prj.get_suppliers_async()
-                procurement.load_suppliers(ctx, suppliers)
                 if recursive:
                     bom = await _procured(ctx, await holder.get_bom(), build)
                 else:

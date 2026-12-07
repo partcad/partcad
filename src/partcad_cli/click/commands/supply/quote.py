@@ -86,7 +86,8 @@ def cli(cli_ctx: CliContext, api, qos, provider, recursive, ignore_missing, chea
             "objects": list(specs),
             "qos": qos,
             "provider": provider,
-            "recursive": recursive,
+            # Not 'recursive': on a request, that is a walk over packages.
+            "break_down": recursive,
             "ignore_missing": ignore_missing,
             "cheapest": cheapest,
             "json": api,

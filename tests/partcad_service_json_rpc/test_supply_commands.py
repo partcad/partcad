@@ -132,3 +132,25 @@ def test_the_quote_is_plain_data_without_the_model():
     scrubbed = operations._scrubbed_quote({"//:store": request, "other": [{"binary": b"x", "keep": 1}]})
     assert scrubbed["//:store"] == operations._scrubbed_quote(request.compose())
     assert scrubbed["other"] == [{"keep": 1}]
+
+
+def test_the_choices_of_an_instance_are_found_whatever_order_its_parameters_are_in():
+    """'spacer;width=20,length=10' typed by hand is the instance the IDE saved as 'spacer;length=10,width=20'."""
+    bvb = {"//p:spacer;length=10,width=20": {"//p:spacer": "build"}}
+    assert operations._choices({"bvb": bvb}, "//p:spacer;width=20,length=10") == {"//p:spacer": "build"}
+    assert operations._choices({"bvb": bvb}, "//p:other") == {}
+
+
+def test_every_package_the_objects_name_is_checked_for_edits():
+    """What 'reload_changed_packages' looks at: the package of each object, not only the current one."""
+
+    class _Ctx:
+        def resolve_package_path(self, package):
+            return "//" if package in (None, ".") else package
+
+    targets, recursive = operations._config_check_targets(
+        _Ctx(), {"objects": ["//vendor:widget,steel#3", "//other:bolt#2", ":local"], "break_down": True}
+    )
+    assert targets == ["//", "//vendor", "//other"]
+    # Breaking assemblies down is not a walk over packages.
+    assert recursive is False
