@@ -119,7 +119,11 @@ def test_the_tools_are_the_curated_set_and_the_escape_hatch(tmp_path):
             "qual_test",
             "qual_add",
             "cae",
+            "cae_info",
             "cae_params",
+            "sim_info",
+            "sim_params",
+            "params",
             "comment_list",
             "comment_add",
             "lint",
@@ -164,7 +168,11 @@ def test_the_annotations_do_not_claim_less_than_the_truth(tmp_path):
         "info",
         "render",
         "qual_test",
+        "cae_info",
         "cae_params",
+        "sim_info",
+        "sim_params",
+        "params",
         "lint",
         "bom",
         "search",
@@ -1544,9 +1552,54 @@ def test_cae_sends_what_pc_cae_json_sends(tmp_path):
 
 def test_cae_params_sends_what_pc_cae_params_json_sends(tmp_path):
     answer = {"analysis": "cfd", "implementation": "//pkg:cfd", "parameters": [{"name": "viscosity"}]}
-    daemon, server = serve(tmp_path, {"cae.parameters": lambda params, emit: answer})
+    daemon, server = serve(tmp_path, {"cae.params": lambda params, emit: answer})
     result = call(server, "cae_params", {"analysis": "cfd", "implementation": "//pkg:cfd"})
     assert not result.is_error
-    (request,) = requests(daemon, "cae.parameters")
+    (request,) = requests(daemon, "cae.params")
     assert (request["analysis"], request["implementation"], request["json"]) == ("cfd", "//pkg:cfd", True)
     assert request["object"] is None
+
+
+def test_cae_info_sends_what_pc_cae_info_json_sends(tmp_path):
+    daemon, server = serve(tmp_path, {"cae.info": lambda params, emit: {"analysis": "fea"}})
+    result = call(server, "cae_info", {"analysis": "fea", "object": "bracket", "scenario": "loaded"})
+    assert not result.is_error
+    (request,) = requests(daemon, "cae.info")
+    assert (request["analysis"], request["object"], request["scenario"], request["json"]) == (
+        "fea",
+        "bracket",
+        "loaded",
+        True,
+    )
+
+
+@pytest.mark.parametrize("tool, method", [("sim_info", "sim.info"), ("sim_params", "sim.params")])
+def test_the_sim_tools_send_what_pc_sim_sends(tmp_path, tool, method):
+    daemon, server = serve(tmp_path, {method: lambda params, emit: {"engine": "//p:mujoco"}})
+    result = call(server, tool, {"object": "stack", "kind": "scene", "simulation": "stands"})
+    assert not result.is_error
+    (request,) = requests(daemon, method)
+    assert (request["object"], request["simulation"], request["scene"], request["assembly"]) == (
+        "stack",
+        "stands",
+        True,
+        False,
+    )
+    assert request["engine"] is None and request["json"] is True
+
+
+@pytest.mark.parametrize("tool", ["sim_info", "sim_params"])
+def test_a_sim_tool_with_neither_engine_nor_object_is_refused_without_asking(tmp_path, tool):
+    daemon, server = serve(tmp_path, {})
+    result = call(server, tool, {})
+    assert result.is_error
+    assert "no default engine" in body(result)["error"]
+    assert daemon.calls == [] or all(name != "sim.info" and name != "sim.params" for name, _ in daemon.calls)
+
+
+def test_params_sends_what_pc_params_json_sends(tmp_path):
+    daemon, server = serve(tmp_path, {"params.object": lambda params, emit: {"parameters": []}})
+    result = call(server, "params", {"object": "bolt", "kind": "assembly"})
+    assert not result.is_error
+    (request,) = requests(daemon, "params.object")
+    assert (request["object"], request["assembly"], request["json"]) == ("bolt", True, True)

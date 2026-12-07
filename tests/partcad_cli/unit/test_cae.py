@@ -189,7 +189,7 @@ def test_an_implementation_parameter_that_is_not_an_assignment_is_refused_here(a
 
 
 def test_params_asks_for_the_declaration_of_the_implementation_named(monkeypatch):
-    from partcad_cli.click.commands.cae import params as params_module
+    from partcad_cli.click import engine as engine_module
 
     calls = []
 
@@ -197,11 +197,11 @@ def test_params_asks_for_the_declaration_of_the_implementation_named(monkeypatch
         calls.append((method, params, needs_context))
         return {"analysis": "fea", "implementation": "//pkg:fea", "parameters": [{"name": "mesh_size"}]}
 
-    monkeypatch.setattr(params_module, "run", run)
+    monkeypatch.setattr(engine_module, "run", run)
     result = _invoke("params", "fea", "-i", "//pkg:fea", "--json")
     assert result.exit_code == 0, result.output
     ((method, params, needs_context),) = calls
-    assert (method, needs_context) == ("cae.parameters", True)
+    assert (method, needs_context) == ("cae.params", True)
     assert params["analysis"] == "fea" and params["implementation"] == "//pkg:fea" and params["json"] is True
     assert json.loads(result.output)["parameters"] == [{"name": "mesh_size"}]
 
@@ -218,3 +218,21 @@ def test_params_asks_for_the_declaration_of_the_implementation_named(monkeypatch
 
 def test_params_refuses_an_analysis_partcad_does_not_run():
     assert _invoke("params", "acoustic").exit_code == 2
+
+
+def test_info_asks_the_same_question_as_params_and_more(monkeypatch):
+    """'pc cae info' and 'pc cae params' send one request, each to its own method."""
+    from partcad_cli.click import engine as engine_module
+
+    calls = []
+
+    def run(cli_ctx, method, params, needs_context=False):
+        calls.append((method, params))
+        return {"analysis": "fea"}
+
+    monkeypatch.setattr(engine_module, "run", run)
+    assert _invoke("info", "fea", "-f", "loaded", ":bracket").exit_code == 0
+    assert _invoke("params", "fea", "-f", "loaded", ":bracket").exit_code == 0
+    (info_method, info), (params_method, params) = calls
+    assert (info_method, params_method) == ("cae.info", "cae.params")
+    assert info == params

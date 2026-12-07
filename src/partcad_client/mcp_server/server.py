@@ -622,27 +622,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         }
         return await run(ctx, "cae.analyze", request)
 
-    @server.tool(title="List an analysis implementation's parameters", annotations=_READS)
-    async def cae_params(
-        ctx: Context,
-        analysis: Annotated[Analysis, Field(description="Which analysis.")],
-        object: Annotated[
-            Optional[str],
-            Field(description="A part whose scenario's own 'implementation:' to read; the default when left out."),
-        ] = None,
-        package: PackageName = None,
-        scenario: Annotated[
-            Optional[str], Field(description="With object, the scenario to read it from; the first when left out.")
-        ] = None,
-        implementation: Annotated[
-            Optional[str], Field(description="The implementation, as '<package>:<file type>', over everything else.")
-        ] = None,
-    ) -> CallToolResult:
-        """The parameters an analysis implementation declares: the names cae and qual_test take as impl_params.
-
-        `pc cae params --json`: each with its type, default, min/max/enum and description where declared.
-        """
-        request = {
+    def _cae_request(analysis, object, package, scenario, implementation) -> dict:
+        """What 'pc cae info --json' and 'pc cae params --json' send."""
+        return {
             "analysis": analysis,
             "package": package,
             "object": object,
@@ -650,7 +632,128 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             "implementation": implementation,
             "json": True,
         }
-        return await run(ctx, "cae.parameters", request)
+
+    CaeObject = Annotated[
+        Optional[str],
+        Field(description="A part whose scenario's own 'implementation:' to read; the default when left out."),
+    ]
+    CaeScenario = Annotated[
+        Optional[str], Field(description="With object, the scenario to read it from; the first when left out.")
+    ]
+    CaeImplementation = Annotated[
+        Optional[str], Field(description="The implementation, as '<package>:<file type>', over everything else.")
+    ]
+
+    @server.tool(title="Describe an analysis", annotations=_READS)
+    async def cae_info(
+        ctx: Context,
+        analysis: Annotated[Analysis, Field(description="Which analysis.")],
+        object: CaeObject = None,
+        package: PackageName = None,
+        scenario: CaeScenario = None,
+        implementation: CaeImplementation = None,
+    ) -> CallToolResult:
+        """Everything about one analysis: who runs it and why, what that implementation is, its parameters.
+
+        `pc cae info --json`. With an object, its scenarios of the analysis too: conditions, parameters, and each
+        parameter's value where the part's package re-tunes it.
+        """
+        return await run(ctx, "cae.info", _cae_request(analysis, object, package, scenario, implementation))
+
+    @server.tool(title="List an analysis implementation's parameters", annotations=_READS)
+    async def cae_params(
+        ctx: Context,
+        analysis: Annotated[Analysis, Field(description="Which analysis.")],
+        object: CaeObject = None,
+        package: PackageName = None,
+        scenario: CaeScenario = None,
+        implementation: CaeImplementation = None,
+    ) -> CallToolResult:
+        """The parameters an analysis implementation declares: the names cae and qual_test take as impl_params.
+
+        `pc cae params --json`: each with its type, default, min/max/enum and description where declared.
+        """
+        return await run(ctx, "cae.params", _cae_request(analysis, object, package, scenario, implementation))
+
+    def _sim_request(engine, object, kind, package, simulation) -> dict:
+        """What 'pc sim info --json' and 'pc sim params --json' send."""
+        if not engine and not object:
+            return None
+        return {
+            "package": package,
+            "engine": engine,
+            "object": object,
+            "simulation": simulation,
+            "assembly": kind == "assembly",
+            "scene": kind == "scene",
+            "json": True,
+        }
+
+    SimEngine = Annotated[
+        Optional[str],
+        Field(description="The engine, as '<package>:<name>' of its package's 'simulation:' section."),
+    ]
+    SimObject = Annotated[
+        Optional[str],
+        Field(description="An object whose simulation ('qual: sim:') names the engine, when engine is left out."),
+    ]
+    SimKind = Annotated[Optional[Literal["part", "assembly", "scene"]], Field(description=_KIND)]
+    SimName = Annotated[
+        Optional[str],
+        Field(description="With object, the simulation to read the engine from; the first when left out."),
+    ]
+    _NO_ENGINE = "Name an engine, or an object that declares a simulation: PartCAD has no default engine."
+
+    @server.tool(title="Describe a simulation engine", annotations=_READS)
+    async def sim_info(
+        ctx: Context,
+        engine: SimEngine = None,
+        object: SimObject = None,
+        kind: SimKind = None,
+        package: PackageName = None,
+        simulation: SimName = None,
+    ) -> CallToolResult:
+        """Everything about a simulation engine: which one and why, what it is, and its parameters.
+
+        `pc sim info --json`. With an object, every simulation it declares too.
+        """
+        request = _sim_request(engine, object, kind, package, simulation)
+        if request is None:
+            return _refusal(_NO_ENGINE)
+        return await run(ctx, "sim.info", request)
+
+    @server.tool(title="List a simulation engine's parameters", annotations=_READS)
+    async def sim_params(
+        ctx: Context,
+        engine: SimEngine = None,
+        object: SimObject = None,
+        kind: SimKind = None,
+        package: PackageName = None,
+        simulation: SimName = None,
+    ) -> CallToolResult:
+        """The parameters a simulation engine declares: what a simulation's 'params:' sets.
+
+        `pc sim params --json`: each with its type, default, min/max/enum and description where declared.
+        """
+        request = _sim_request(engine, object, kind, package, simulation)
+        if request is None:
+            return _refusal(_NO_ENGINE)
+        return await run(ctx, "sim.params", request)
+
+    @server.tool(title="List an object's parameters", annotations=_READS)
+    async def params(
+        ctx: Context,
+        object: ObjectName,
+        kind: Annotated[Optional[TestKind], Field(description=_KIND)] = None,
+        package: PackageName = None,
+    ) -> CallToolResult:
+        """The parameters an object declares: what the 'params' of the other tools set.
+
+        `pc params --json`: each with its type, default, min/max/enum and description where declared. info says
+        everything else about the object.
+        """
+        request = {"package": package, "object": object, **_kind_flag(kind), "json": True}
+        return await run(ctx, "params.object", request)
 
     @server.tool(title="Declare a qualification test", annotations=_WRITES)
     async def qual_add(

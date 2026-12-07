@@ -6174,10 +6174,10 @@ def _solver_session():
     return session
 
 
-def test_cae_parameters_lists_what_the_implementation_named_declares():
+def test_cae_params_lists_what_the_implementation_named_declares():
     session = _solver_session()
 
-    result = operations.cae_parameters(session, {"analysis": "fea", "implementation": "//solver:fea", "json": True})
+    result = operations.cae_params(session, {"analysis": "fea", "implementation": "//solver:fea", "json": True})
 
     assert result["implementation"] == "//solver:fea"
     assert [row["name"] for row in result["parameters"]] == ["order", "mesh_size", "timeout"]
@@ -6193,20 +6193,20 @@ def test_cae_parameters_lists_what_the_implementation_named_declares():
     assert session.partcad.logging.messages("info") == []
 
 
-def test_cae_parameters_of_a_package_alone_reads_the_file_type_named_after_the_analysis_and_prints_the_table():
+def test_cae_params_of_a_package_alone_reads_the_file_type_named_after_the_analysis_and_prints_the_table():
     session = _solver_session()
 
-    operations.cae_parameters(session, {"analysis": "fea", "implementation": "//solver"})
+    operations.cae_params(session, {"analysis": "fea", "implementation": "//solver"})
 
     (table,) = session.partcad.logging.messages("info")
     assert table.startswith("//solver:fea: 3 parameter(s):")
     assert "\torder\tint\t2\tmin 1; max 2\tElement order" in table.splitlines()
 
 
-def test_cae_parameters_without_an_implementation_reads_the_configured_default():
+def test_cae_params_without_an_implementation_reads_the_configured_default():
     session = _solver_session()
     session.partcad_ctx.user_config.cae_implementation = lambda analysis: "//solver:" + analysis
-    assert operations.cae_parameters(session, {"analysis": "fea", "json": True})["implementation"] == "//solver:fea"
+    assert operations.cae_params(session, {"analysis": "fea", "json": True})["implementation"] == "//solver:fea"
 
 
 @pytest.mark.parametrize(
@@ -6217,10 +6217,10 @@ def test_cae_parameters_without_an_implementation_reads_the_configured_default()
         ({"analysis": "cfd", "implementation": "//solver:cfd"}, "declares no 'cfd' analysis"),
     ],
 )
-def test_cae_parameters_refuses_what_leaves_nothing_to_list(request_, words):
+def test_cae_params_refuses_what_leaves_nothing_to_list(request_, words):
     session = _solver_session()
     with pytest.raises(JsonRpcError) as caught:
-        operations.cae_parameters(session, request_)
+        operations.cae_params(session, request_)
     assert caught.value.code == operations.USAGE_ERROR
     assert words in str(caught.value)
 
@@ -6235,3 +6235,141 @@ def test_info_of_a_package_that_implements_an_analysis_lists_its_parameters():
     assert len(tables) == 1
     assert tables[0].startswith("INFO: cae: //solver:fea: 3 parameter(s):")
     assert "\tmesh_size\tfloat\t0.05" in tables[0].splitlines()
+
+
+# ---- cae.info / sim.info / sim.params / params.object ------------------------
+
+
+def test_cae_info_says_who_runs_the_analysis_and_why_and_what_it_is():
+    session = _solver_session()
+    session.partcad_ctx.projects["//solver"].config_obj["desc"] = "A solver"
+
+    result = operations.cae_info(session, {"analysis": "fea", "implementation": "//solver:fea", "json": True})
+
+    assert result["implementation"] == "//solver:fea"
+    assert result["source"] == "'-i'"
+    described = result["described"]
+    assert (described["package_desc"], described["path"], described["extension"]) == ("A solver", "solve.py", "glb")
+    assert [row["name"] for row in described["parameters"]] == ["order", "mesh_size", "timeout"]
+    assert result["object"] is None and result["scenarios"] is None
+
+
+def test_cae_info_of_the_default_names_the_option_it_came_from_and_logs_the_description():
+    session = _solver_session()
+    session.partcad_ctx.user_config.cae_implementation = lambda analysis: "//solver:" + analysis
+
+    result = operations.cae_info(session, {"analysis": "fea"})
+
+    assert result["source"] == "the user configuration's 'caeFeaImplementation'"
+    logged = session.partcad.logging.messages("info")
+    assert logged[0] == ("INFO: Analysis: fea, run by //solver:fea (the user configuration's 'caeFeaImplementation')")
+    assert "INFO: Extension: glb" in logged
+    assert any(line.startswith("INFO: Parameters: //solver:fea: 3 parameter(s):") for line in logged)
+
+
+ENGINE = {
+    "desc": "Physics",
+    "simulation": {
+        "mujoco": {
+            "path": "simulate.py",
+            "format": "mjcf",
+            "duration": 10.0,
+            "parameters": {"samples": {"type": "int", "default": 0, "min": 0, "desc": "Frames kept"}},
+        }
+    },
+}
+
+
+def _engine_session():
+    session, _ = make_session()
+    session.partcad_ctx.projects["//engine"] = FakeProject(name="//engine", config_obj=ENGINE)
+    return session
+
+
+def test_sim_params_lists_what_the_engine_declares():
+    session = _engine_session()
+
+    result = operations.sim_params(session, {"engine": "//engine:mujoco", "json": True})
+
+    assert result["engine"] == "//engine:mujoco"
+    assert [row["name"] for row in result["parameters"]] == ["samples", "duration", "timeout"]
+    assert result["parameters"][0]["desc"] == "Frames kept"
+
+
+def test_sim_info_describes_the_engine_and_its_format():
+    session = _engine_session()
+
+    result = operations.sim_info(session, {"engine": "//engine:mujoco"})
+
+    assert result["described"]["format"] == "mjcf"
+    assert result["source"] == "'-e'"
+    logged = session.partcad.logging.messages("info")
+    assert logged[0] == "INFO: Engine: //engine:mujoco ('-e')"
+    assert "INFO: Format: mjcf" in logged
+
+
+@pytest.mark.parametrize(
+    "request_, words",
+    [
+        ({}, "PartCAD has no default engine"),
+        ({"engine": "//engine:gazebo"}, "declares no simulation 'gazebo'"),
+        ({"engine": "//nowhere:mujoco"}, "is not found"),
+    ],
+)
+def test_sim_params_refuses_what_names_no_engine(request_, words):
+    session = _engine_session()
+    with pytest.raises(JsonRpcError) as caught:
+        operations.sim_params(session, request_)
+    assert caught.value.code == operations.USAGE_ERROR
+    assert words in str(caught.value)
+
+
+def test_sim_info_of_an_object_reads_the_engine_its_simulation_names_and_lists_them_all():
+    session = _engine_session()
+    simulations = {
+        "stands": {"path": "//engine:mujoco", "desc": "Stays up", "params": {"duration": 3}},
+        "falls": {"path": "//engine:mujoco"},
+    }
+    stack = FakeObject("stack", config={"qual": {"sim": simulations}})
+    stack.project_name = "//"
+    session.partcad_ctx.projects["//"].add("parts", stack)
+    session.partcad_ctx.shapes[("part", "//:stack")] = stack
+
+    result = operations.sim_info(session, {"package": "//", "object": "stack", "simulation": "falls", "json": True})
+
+    assert result["source"] == "the 'path:' of the simulation 'falls'"
+    assert [entry["name"] for entry in result["simulations"]] == ["stands", "falls"]
+    assert result["simulations"][0]["params"] == {"duration": 3}
+    assert result["simulations"][0]["desc"] == "Stays up"
+
+
+def test_params_object_lists_the_parameters_an_object_declares():
+    session, _ = make_session()
+    bolt = FakeObject(
+        "bolt",
+        config={
+            "parameters": {
+                "length": {"type": "float", "default": 10, "min": 1, "desc": "Shank length"},
+                "size": "M4",
+            }
+        },
+    )
+    session.partcad_ctx.projects["//"].add("parts", bolt)
+    session.partcad_ctx.shapes[("part", "//:bolt")] = bolt
+
+    result = operations.params_object(session, {"package": "//", "object": "bolt", "json": True})
+
+    assert (result["object"], result["kind"]) == ("//:bolt", "part")
+    assert result["parameters"] == [
+        {"name": "length", "type": "float", "default": 10, "min": 1, "desc": "Shank length"},
+        {"name": "size", "type": "string", "default": "M4"},
+    ]
+    # Read, never rewritten: the short form stays as the package wrote it.
+    assert bolt.config["parameters"]["size"] == "M4"
+
+
+def test_params_object_refuses_what_is_not_there():
+    session, _ = make_session()
+    with pytest.raises(JsonRpcError) as caught:
+        operations.params_object(session, {"package": "//", "object": "nothing"})
+    assert caught.value.code == operations.USAGE_ERROR

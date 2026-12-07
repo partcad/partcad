@@ -101,8 +101,15 @@ _OPERATIONS = {
     "qual.add": operations.qual_add,
     "cae.analyze": operations.cae_analyze,
     "cae.defaults": operations.cae_defaults,
-    # 'pc cae params': what the implementation an analysis runs under declares.
-    "cae.parameters": operations.cae_parameters,
+    # 'pc cae info' and 'pc cae params': everything about the implementation an
+    # analysis runs under, and the parameters it declares alone.
+    "cae.info": operations.cae_info,
+    "cae.params": operations.cae_params,
+    # 'pc sim info' and 'pc sim params': the same, for a simulation engine.
+    "sim.info": operations.sim_info,
+    "sim.params": operations.sim_params,
+    # 'pc params': the parameters an object declares.
+    "params.object": operations.params_object,
     # Not a CLI command: the scenarios a part declares for each analysis, read
     # rather than run -- what the IDE's Analysis tabs are enabled by and list.
     "cae.list": operations.cae_list,

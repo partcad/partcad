@@ -820,8 +820,11 @@ reads ``mesh_size`` either way:
 
 Both forms are read from the implementing package alone: what a package using
 it writes in its own ``cae:`` section is a value for a parameter, not a
-declaration of one. ``pc cae params`` lists the declarations, and
-``-I``/``--impl-param`` is checked against them (see :ref:`pc cae <cae-params>`).
+declaration of one. ``pc cae params`` lists the declarations, ``pc cae info``
+describes the implementation whole, and ``-I``/``--impl-param`` is checked
+against them (see :ref:`pc cae <cae-params>`). A simulation engine's
+``simulation:`` file type declares its parameters the same two ways, which
+``pc sim params`` and ``pc sim info`` list.
 
 Three things are different from ``export:`` and ``render:``, and all three
 follow from an analysis not being a file type of the object:
@@ -839,7 +842,10 @@ follow from an analysis not being a file type of the object:
   behalf would put a name on a file whose contents are something else.
 * **The implementation reports findings.** Beside ``success`` it returns
   ``findings``, a JSON array of what it has to say about the part. An empty one
-  is a pass, and is what the analysis checks of ``pc qual test`` require.
+  is a pass, and is what the analysis checks of ``pc qual test`` require. What
+  it has to say that is no finding -- the peak stress of a run that found
+  nothing -- goes in ``notes``, which PartCAD logs as ``INFO``; ``warnings``
+  are logged as ``WARNING``, and are for what the reader has to look at.
 
 The file it writes is named after the analysis and the scenario as well as the
 object -- ``bracket.fea.loaded.glb`` -- because a part has as many results as it

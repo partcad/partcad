@@ -1666,7 +1666,16 @@ class UserConfig(vyper.Vyper):
             # The 'or' still stands: a configuration file may carry the key
             # with nothing under it, and an analysis with no implementation at
             # all is a worse answer than the default one.
-            setattr(self, "cae_%s_implementation" % analysis, self.get_string(option) or default)
+            attribute = "cae_%s_implementation" % analysis
+            setattr(self, attribute, self.get_string(option) or default)
+            # The attribute's spelling in the file configures nothing. Said
+            # rather than ignored, because it is the spelling a report printed
+            # for a long time (see 'config_report.REPORTED_AS').
+            if self.get(attribute) is not None:
+                pc_logging.warning(
+                    "The user configuration sets '%s', which is not an option: the option is '%s' (or %s)"
+                    % (attribute, option, "PC_CAE_%s_IMPLEMENTATION" % analysis.upper())
+                )
 
         # option: camImplementation
         # description: which implementation produces a route for "pc cam", as

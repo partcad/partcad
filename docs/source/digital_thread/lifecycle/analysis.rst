@@ -184,7 +184,8 @@ of the part's :ref:`requirements <requirements>` it demonstrates
 (``feature:``, a name or a list -- the IDE's Requirements tab lists it there, as
 it lists a simulation), who runs it (``implementation:``, below) and the
 implementation's parameters for that scenario alone (``params:``, a finer
-``mesh_size`` say). ``pc cae params fea`` lists the parameters an implementation
+``mesh_size`` say). ``pc cae info fea`` says everything about the implementation
+that runs an analysis, ``pc cae params fea`` lists the parameters it
 declares, and ``-I``/``--impl-param <name>=<value>`` sets one for a single run of
 ``pc cae`` or ``pc qual test``, over ``params:`` (see :ref:`pc cae <cae-params>`). A scenario cannot be named after any of those keys or after a
 condition. A section written the way it was before scenarios -- ``fea:`` holding

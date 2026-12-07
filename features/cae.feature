@@ -403,6 +403,13 @@ Feature: `pc cae` command
     When I run "pc --no-ansi cae params fea :bracket"
     Then the command should exit with a status code of "0"
     And STDERR should contain "The element order"
+    # Everything about it: who runs the analysis and why, what that is, and the
+    # part's scenarios.
+    When I run "pc --no-ansi cae info fea :bracket"
+    Then the command should exit with a status code of "0"
+    And STDERR should contain "INFO: Analysis: fea, run by //:fea (the 'implementation:' of the scenario 'loaded')"
+    And STDERR should contain "INFO: Extension: txt"
+    And STDERR should contain "INFO: Scenario: loaded"
     # Refused before the part is built or a solver asked: the run did not happen.
     When I run "pc --no-ansi cae fea -I mesh_sise=0.02 :bracket"
     Then the command should exit with a status code of "1"

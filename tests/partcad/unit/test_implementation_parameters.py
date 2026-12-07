@@ -18,7 +18,7 @@ import textwrap
 import pytest
 
 import partcad as pc
-from partcad import cae, cae_parameters, output
+from partcad import cae, implementation_parameters, output
 from partcad.qual.basic.cae import CaeTest
 from partcad.qual.qualification import Qualification
 from partcad_utils import impl_params
@@ -74,7 +74,7 @@ def package(tmp_path, monkeypatch):
 
 
 def _declared(package):
-    return cae_parameters.declarations(package.get_project("//impl-params"), "fea")
+    return implementation_parameters.declarations(package.get_project("//impl-params"), "fea")
 
 
 # --------------------------------------------------------------------------- #
@@ -96,14 +96,14 @@ def test_every_parameter_is_listed_in_the_order_written_and_nothing_else(package
 
 
 def test_a_short_form_is_typed_by_its_default(package):
-    rows = {row["name"]: row for row in cae_parameters.rows(_declared(package))}
+    rows = {row["name"]: row for row in implementation_parameters.rows(_declared(package))}
     assert rows["iterations"] == {"name": "iterations", "type": "int", "default": 3}
     assert rows["self_weight"] == {"name": "self_weight", "type": "bool", "default": True}
     assert rows["solver"] == {"name": "solver", "type": "string", "default": "spooles"}
 
 
 def test_a_long_form_says_its_bounds_its_values_and_what_it_is(package):
-    rows = {row["name"]: row for row in cae_parameters.rows(_declared(package))}
+    rows = {row["name"]: row for row in implementation_parameters.rows(_declared(package))}
     assert rows["mesh_size"] == {
         "name": "mesh_size",
         "type": "float",
@@ -117,7 +117,7 @@ def test_a_long_form_says_its_bounds_its_values_and_what_it_is(package):
 
 
 def test_the_table_has_a_line_per_parameter_and_says_what_is_allowed(package):
-    text = cae_parameters.table("//impl-params:fea", cae_parameters.rows(_declared(package)))
+    text = implementation_parameters.table("//impl-params:fea", implementation_parameters.rows(_declared(package)))
     lines = text.splitlines()
     assert lines[0] == "//impl-params:fea: 7 parameter(s):"
     assert lines[1].split("\t")[1:] == ["NAME", "TYPE", "DEFAULT", "ALLOWED", "DESCRIPTION"]
@@ -154,7 +154,7 @@ def test_only_an_analysis_reserves_parameters():
 
 def test_an_unknown_name_is_refused_and_the_known_ones_are_named(package):
     with pytest.raises(cae.CaeConfigError) as e:
-        cae_parameters.check(_declared(package), {"mesh_sise": "0.1"}, "//impl-params:fea")
+        implementation_parameters.check(_declared(package), {"mesh_sise": "0.1"}, "//impl-params:fea")
     assert "declares no parameter 'mesh_sise'" in str(e.value)
     assert "mesh_size" in str(e.value) and "pc cae params" in str(e.value)
 
@@ -162,7 +162,7 @@ def test_an_unknown_name_is_refused_and_the_known_ones_are_named(package):
 def test_a_value_is_read_as_the_type_declared(package):
     declared = _declared(package)
     values = {"mesh_size": "0.1", "iterations": "4", "self_weight": "false", "solver": "pardiso", "timeout": "600"}
-    assert cae_parameters.check(declared, values, "x") == {
+    assert implementation_parameters.check(declared, values, "x") == {
         "mesh_size": 0.1,
         "iterations": 4,
         "self_weight": False,
@@ -172,7 +172,7 @@ def test_a_value_is_read_as_the_type_declared(package):
 
 
 def test_a_typed_value_from_an_agent_is_taken_as_it_is(package):
-    assert cae_parameters.check(_declared(package), {"mesh_size": 0.2, "self_weight": True}, "x") == {
+    assert implementation_parameters.check(_declared(package), {"mesh_size": 0.2, "self_weight": True}, "x") == {
         "mesh_size": 0.2,
         "self_weight": True,
     }
@@ -180,7 +180,7 @@ def test_a_typed_value_from_an_agent_is_taken_as_it_is(package):
 
 def test_a_whole_default_does_not_make_a_parameter_an_integer(package):
     """'density: 7850' says a default, not that a density is whole: 7850.5 is a density."""
-    assert cae_parameters.check(_declared(package), {"density": "7850.5"}, "x") == {"density": 7850.5}
+    assert implementation_parameters.check(_declared(package), {"density": "7850.5"}, "x") == {"density": 7850.5}
 
 
 @pytest.mark.parametrize(
@@ -195,7 +195,7 @@ def test_a_whole_default_does_not_make_a_parameter_an_integer(package):
 )
 def test_a_value_the_declaration_does_not_allow_is_refused(package, name, value, words):
     with pytest.raises(cae.CaeConfigError) as e:
-        cae_parameters.check(_declared(package), {name: value}, "//impl-params:fea")
+        implementation_parameters.check(_declared(package), {name: value}, "//impl-params:fea")
     assert words in str(e.value)
 
 
@@ -284,3 +284,87 @@ def test_what_is_not_an_assignment_is_refused(item):
 def test_the_fake_qualification_the_daemon_tests_use_spells_the_key_the_same():
     """'tests/partcad_service_json_rpc' stands a fake in for 'Qualification': the key has to be this one."""
     assert Qualification.IMPL_PARAMS == "impl_params"
+
+
+# --------------------------------------------------------------------------- #
+# A simulation engine is declared the same way                                #
+# --------------------------------------------------------------------------- #
+
+
+def test_a_simulation_engine_declares_its_parameters_in_both_forms(tmp_path):
+    (tmp_path / "partcad.yaml").write_text(textwrap.dedent("""
+        name: //engine
+        simulation:
+          mujoco:
+            path: simulate.py
+            format: mjcf
+            formatOptions: {static: false}
+            duration: 10.0
+            parameters:
+              samples: {type: int, default: 0, min: 0, desc: Frames kept}
+        """))
+    project = pc.Context(str(tmp_path)).get_project("//engine")
+    declared = implementation_parameters.declarations(project, "mujoco", output.SIMULATE)
+    assert list(declared) == ["samples", "duration", "timeout"]
+    assert implementation_parameters.declared_in(project, "mujoco", output.SIMULATE)
+    assert not implementation_parameters.declared_in(project, "mujoco", output.CAE)
+
+    impl = output.Implementation(output.SIMULATE, "mujoco", project.config_obj["simulation"]["mujoco"], project)
+    assert impl.parameters == {"samples": 0, "duration": 10.0}
+
+
+def test_info_describes_an_implementation_and_what_a_run_would_hand_it(package):
+    from partcad import implementation_info
+
+    project = package.get_project("//impl-params")
+    config = dict(project.config_obj["cae"]["fea"], iterations=5)
+    described = implementation_info.describe(project, "fea", output.CAE, config=config)
+    assert (described["implementation"], described["path"], described["extension"]) == (
+        "//impl-params:fea",
+        "solve.py",
+        "vtu",
+    )
+    assert described["desc"] == "Not a parameter"
+    assert described["reads"] == ["force"]
+    rows = {row["name"]: row for row in described["parameters"]}
+    assert rows["iterations"]["value"] == 5
+    assert "value" not in rows["mesh_size"]
+    lines = implementation_info.lines(described)
+    assert "INFO: Extension: vtu" in lines
+    assert lines[-1].startswith("INFO: Parameters: //impl-params:fea: 7 parameter(s):")
+    assert "\tNAME\tTYPE\tDEFAULT\tVALUE\tALLOWED\tDESCRIPTION" in lines[-1].splitlines()
+
+
+# --------------------------------------------------------------------------- #
+# What an implementation says beside its answer                              #
+# --------------------------------------------------------------------------- #
+
+
+def test_a_note_is_info_and_a_warning_is_a_warning(monkeypatch):
+    """The passing summary of an analysis -- its peaks -- asks nothing of the reader."""
+    from partcad import logging as pc_logging
+
+    said = []
+    monkeypatch.setattr(pc_logging, "warning", lambda message: said.append(("warning", message)))
+    monkeypatch.setattr(pc_logging, "info", lambda message: said.append(("info", message)))
+    output.report_messages({"warnings": ["ports missed"], "notes": ["Peak 59 MPa"]}, "//p:bracket")
+    output.report_messages({"notes": "one string is one note"}, "//p:bracket")
+    output.report_messages({}, "//p:bracket")
+    assert said == [
+        ("warning", "//p:bracket: ports missed"),
+        ("info", "//p:bracket: Peak 59 MPa"),
+        ("info", "//p:bracket: one string is one note"),
+    ]
+
+
+def test_the_sandbox_passes_notes_back(tmp_path):
+    """The meta-wrapper hands back only the keys it knows: a note it did not know would vanish."""
+    from partcad.wrappers import wrapper_export
+
+    script = tmp_path / "solve.py"
+    script.write_text(
+        "def process(path, request):\n"
+        "    return {'success': True, 'findings': [], 'notes': ['Peak 59 MPa'], 'warnings': ['w']}\n"
+    )
+    answer = wrapper_export.process(str(script), str(tmp_path / "out.glb"), {})
+    assert answer["notes"] == ["Peak 59 MPa"] and answer["warnings"] == ["w"]

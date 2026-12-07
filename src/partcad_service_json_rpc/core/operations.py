@@ -1452,21 +1452,31 @@ def info_object(session, params):
 
 
 def _report_implementations(pc, project):
-    """The analyses a package implements, each with the parameters it declares, as 'pc cae params' prints them.
+    """The analyses and simulation engines a package implements, each with the parameters it declares.
 
     What 'pc info -P //pub/feature/cae/calculix' is asked for: the package is
-    a solver, and what a user of it needs to know is what can be tuned.
+    a solver, and what a user of it needs to know is what can be tuned. The
+    rest of what each is -- what it runs in, what it reads -- is 'pc cae info'
+    and 'pc sim info', which the line says.
     """
-    from partcad import cae_parameters as pc_cae_parameters
+    from partcad import implementation_parameters
 
-    section = (getattr(project, "config_obj", None) or {}).get("cae")
-    if not isinstance(section, dict):
-        return
-    for format_name, declaration in section.items():
-        if not isinstance(declaration, dict):
+    config_obj = getattr(project, "config_obj", None) or {}
+    for section_name, command in (("cae", "pc cae info -i"), ("simulation", "pc sim info -e")):
+        section = config_obj.get(section_name)
+        if not isinstance(section, dict):
             continue
-        rows = pc_cae_parameters.rows(pc_cae_parameters.declarations(project, format_name))
-        pc.logging.info("INFO: cae: %s" % pc_cae_parameters.table("%s:%s" % (project.name, format_name), rows))
+        for format_name, declaration in section.items():
+            if not isinstance(declaration, dict):
+                continue
+            name = "%s:%s" % (project.name, format_name)
+            rows = implementation_parameters.rows(
+                implementation_parameters.declarations(project, format_name, section_name)
+            )
+            pc.logging.info(
+                "INFO: %s: %s\n('%s %s' says the rest)"
+                % (section_name, implementation_parameters.table(name, rows), command, name)
+            )
 
 
 def _report_declaration(ctx, pc, package, name, kind, heading):
@@ -4186,24 +4196,22 @@ def cae_defaults(session, params):
     return {analysis: config.cae_implementation(analysis) for analysis in pc.cae.ANALYSES}
 
 
-def cae_parameters(session, params):
-    """The parameters an analysis implementation declares: ``pc cae params``.
+def _cae_target(session, params):
+    """Which analysis implementation a ``cae.info``/``cae.params`` request is about, and why that one.
 
-    Which implementation is the one ``pc cae`` would run: ``implementation``
-    (``-i``) if it is given, else -- with ``object`` -- the scenario's own
-    ``implementation:`` (the one ``scenario`` names, or the first), else the
-    caller's user configuration. ``implementation`` may name a package alone,
-    and the file type is then the analysis's own name.
+    The one ``pc cae`` would run: ``implementation`` (``-i``) if it is given,
+    else -- with ``object`` -- the scenario's own ``implementation:`` (the one
+    ``scenario`` names, or the first), else the caller's user configuration
+    option named after the analysis. ``implementation`` may name a package
+    alone, and the file type is then the analysis's own name.
 
-    The answer names the implementation and lists every parameter it declares,
-    in order: ``name``, ``type``, ``default``, ``min``/``max``/``enum`` and
-    ``desc`` where declared, and ``partcad`` on the ones PartCAD reads itself
-    (see ``partcad.cae_parameters``). The same table is logged unless ``json``.
-    A ``USAGE_ERROR`` is an analysis PartCAD does not run, an implementation
-    that cannot be resolved, and a part or scenario that is not there.
+    Returns ``(ctx, analysis, project, format_name, source, shape, scenarios)``
+    -- ``source`` saying which of the three it was, ``shape`` and ``scenarios``
+    None without an object -- or None when the context did not load. A
+    ``USAGE_ERROR`` is an analysis PartCAD does not run, an implementation that
+    cannot be resolved or does not declare the file type, and a part or
+    scenario that is not there.
     """
-    from partcad import cae_parameters as pc_cae_parameters
-
     ctx = _ctx(session, params)
     if ctx is None:
         return None
@@ -4215,8 +4223,11 @@ def cae_parameters(session, params):
             USAGE_ERROR,
             "Unknown analysis '%s'. PartCAD runs: %s" % (analysis, ", ".join(pc.cae.ANALYSES)),
         )
+    option = "cae%sImplementation" % analysis.capitalize()
 
     implementation = params.get("implementation") or None
+    source = "'-i'" if implementation else "the user configuration's '%s'" % option
+    shape = scenarios = None
     try:
         if params.get("object"):
             resolved = _resolve_object(ctx, pc, params)
@@ -4233,6 +4244,8 @@ def cae_parameters(session, params):
                 if params.get("scenario"):
                     chosen = pc.cae.choose(scenarios, params["scenario"], path, analysis)
                 declared = chosen.conditions().implementation
+                if declared and not implementation:
+                    source = "the 'implementation:' of the scenario '%s'" % chosen.name
             project, format_name = shape._analysis_implementation(ctx, analysis, implementation, declared=declared)
         else:
             if not implementation:
@@ -4251,17 +4264,304 @@ def cae_parameters(session, params):
     except Exception as e:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
-    name = "%s:%s" % (project.name, format_name)
-    section = (project.config_obj or {}).get("cae")
-    if not isinstance(section, dict) or format_name not in section:
+    from partcad import implementation_parameters
+
+    if not implementation_parameters.declared_in(project, format_name, "cae"):
         raise JsonRpcError(
             USAGE_ERROR, "%s declares no '%s' analysis in its 'cae:' section" % (project.name, format_name)
         )
+    return ctx, analysis, project, format_name, source, shape, scenarios
 
-    rows = pc_cae_parameters.rows(pc_cae_parameters.declarations(project, format_name))
+
+def cae_params(session, params):
+    """The parameters an analysis implementation declares: ``pc cae params``.
+
+    The implementation is the one ``pc cae`` would run (see ``_cae_target``).
+    The answer names it and lists every parameter it declares, in order:
+    ``name``, ``type``, ``default``, ``min``/``max``/``enum`` and ``desc`` where
+    declared, and ``partcad`` on the ones PartCAD reads itself (see
+    ``partcad.implementation_parameters``). The same table is logged unless
+    ``json``.
+    """
+    from partcad import implementation_parameters
+
+    target = _cae_target(session, params)
+    if target is None:
+        return None
+    _ctx_, analysis, project, format_name, _source, _shape, _scenarios = target
+    name = "%s:%s" % (project.name, format_name)
+    rows = implementation_parameters.rows(implementation_parameters.declarations(project, format_name, "cae"))
     if not params.get("json"):
-        pc.logging.info(pc_cae_parameters.table(name, rows))
+        session.partcad.logging.info(implementation_parameters.table(name, rows))
     return {"analysis": analysis, "implementation": name, "parameters": rows}
+
+
+def cae_info(session, params):
+    """Everything about one analysis: ``pc cae info``.
+
+    Which implementation runs it and why that one (``source``), and what that
+    implementation is (``partcad.implementation_info.describe``): its package,
+    its description, its script and model format, what it reads, what it runs
+    in, and every parameter it declares. With ``object``, the part's scenarios
+    of the analysis too -- each one's description, feature, implementation,
+    conditions as PartCAD hands them over, and its ``params:`` -- and each
+    parameter's ``value`` where the part's package re-tunes it. Logged as
+    ``pc info`` logs an object unless ``json``; a scenario that cannot be read
+    is reported in its entry rather than failing the rest.
+    """
+    from pprint import pformat
+
+    from partcad import implementation_info
+
+    target = _cae_target(session, params)
+    if target is None:
+        return None
+    ctx, analysis, project, format_name, source, shape, scenarios = target
+    pc = session.partcad
+
+    config = None
+    if shape is not None:
+        config, _output_dir = shape._output_getopts(
+            ctx, format_name, "cae", ctx.get_project(shape.project_name), project
+        )
+    described = implementation_info.describe(project, format_name, "cae", config=config)
+    result = {
+        "analysis": analysis,
+        "implementation": described["implementation"],
+        "source": source,
+        "described": described,
+        "object": None,
+        "scenarios": None,
+    }
+    if shape is not None:
+        result["object"] = "%s:%s" % (shape.project_name, shape.name)
+        result["scenarios"] = []
+        for scenario in scenarios or []:
+            entry = {
+                "name": scenario.name,
+                "desc": scenario.desc,
+                "implementation": None,
+                "params": {},
+                "conditions": None,
+                "error": None,
+            }
+            try:
+                conditions = scenario.conditions()
+                entry["implementation"] = conditions.implementation
+                entry["params"] = dict(conditions.params)
+                entry["feature"] = list(conditions.features)
+                entry["conditions"] = conditions.to_data()
+            except pc.cae.CaeConfigError as e:
+                entry["error"] = str(e)
+            result["scenarios"].append(entry)
+
+    if not params.get("json"):
+        pc.logging.info("INFO: Analysis: %s, run by %s (%s)" % (analysis, described["implementation"], source))
+        for line in implementation_info.lines(described):
+            pc.logging.info(line)
+        if shape is not None:
+            pc.logging.info("INFO: Object: %s" % result["object"])
+            if not result["scenarios"]:
+                pc.logging.info("INFO: Scenarios: none; it declares no '%s:' section" % analysis)
+            for entry in result["scenarios"]:
+                pc.logging.info("INFO: Scenario: %s: %s" % (entry["name"], pformat(entry)))
+    return result
+
+
+# The kinds of object that declare simulations ('qual: sim:').
+_SIMULATED_KINDS = ("part", "assembly", "scene")
+
+
+def _sim_target(session, params):
+    """Which simulation engine a ``sim.info``/``sim.params`` request is about, and the object's simulations.
+
+    ``engine`` (``-e``, ``<package>:<name>``) if it is given, resolved against
+    the selected package; else -- with ``object`` -- the plugin the simulation
+    ``simulation`` names (``-f``), or the object's first one, resolved against
+    the object's own package as ``pc qual test --simulation`` resolves it. Returns
+    ``(ctx, impl, source, shape, simulations)``, ``shape`` and ``simulations``
+    None without an object, or None when the context did not load.
+    """
+    from partcad import simulation as pc_simulation
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+
+    engine = params.get("engine") or None
+    if not engine and not params.get("object"):
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "Name a simulation engine ('-e <package>:<name>') or an object that declares a simulation: "
+            "PartCAD has no default engine",
+        )
+    shape = simulations = None
+    source = "'-e'"
+    try:
+        if params.get("object"):
+            resolved = _resolve_object(ctx, pc, params)
+            if resolved is None:
+                return None
+            package, name = resolved
+            path = _qualified(package, name)
+            said = "scene" if params.get("scene") else ("assembly" if params.get("assembly") else None)
+            kind = _kind_of(ctx, package, name, said, _SIMULATED_KINDS)
+            shape = _shape_of_kind(ctx, kind, path) if kind else None
+            if shape is None:
+                raise JsonRpcError(USAGE_ERROR, "%s is not found" % path)
+            simulations = pc_simulation.of_shape(shape)
+            if not engine:
+                chosen = simulations[:1]
+                if params.get("simulation"):
+                    chosen = [each for each in simulations if each.name == params["simulation"]]
+                if not chosen:
+                    raise JsonRpcError(
+                        USAGE_ERROR,
+                        "%s declares no simulation%s ('qual: sim:'). It declares: %s"
+                        % (
+                            path,
+                            " '%s'" % params["simulation"] if params.get("simulation") else "",
+                            ", ".join(each.name for each in simulations) or "none",
+                        ),
+                    )
+                engine = chosen[0].simulation
+                if not engine:
+                    raise JsonRpcError(USAGE_ERROR, "The simulation '%s' names no engine ('path:')" % chosen[0].name)
+                source = "the 'path:' of the simulation '%s'" % chosen[0].name
+                impl = pc_simulation.resolve_plugin(ctx, shape.project_name, engine)
+            else:
+                impl = pc_simulation.resolve_plugin(ctx, ctx.resolve_package_path(params.get("package") or "."), engine)
+        else:
+            impl = pc_simulation.resolve_plugin(ctx, ctx.resolve_package_path(params.get("package") or "."), engine)
+    except JsonRpcError:
+        raise
+    except Exception as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    return ctx, impl, source, shape, simulations
+
+
+def _shape_of_kind(ctx, kind, path):
+    """The object of one kind at ``path``, by the context's getter for it."""
+    getter = {
+        "assembly": ctx.get_assembly,
+        "scene": ctx.get_scene,
+        "sketch": ctx.get_sketch,
+        "interface": ctx.get_interface,
+    }.get(kind, ctx.get_part)
+    return getter(path)
+
+
+def sim_params(session, params):
+    """The parameters a simulation engine declares: ``pc sim params``.
+
+    The engine is the one ``-e`` names, or the one an object's simulation does
+    (see ``_sim_target``); the answer is ``cae.params``'s, for it.
+    """
+    from partcad import implementation_parameters
+
+    target = _sim_target(session, params)
+    if target is None:
+        return None
+    _ctx_, impl, _source, _shape, _simulations = target
+    name = "%s:%s" % (impl.project.name, impl.format_name)
+    rows = implementation_parameters.rows(
+        implementation_parameters.declarations(impl.project, impl.format_name, "simulation")
+    )
+    if not params.get("json"):
+        session.partcad.logging.info(implementation_parameters.table(name, rows))
+    return {"engine": name, "parameters": rows}
+
+
+def sim_info(session, params):
+    """Everything about a simulation engine: ``pc sim info``.
+
+    ``cae.info``'s answer for the engine -- which one and why, and what it is --
+    and, with ``object``, every simulation the object declares: its
+    description, feature, scene, offset, engine, validation and ``params:``.
+    """
+    from pprint import pformat
+
+    from partcad import implementation_info
+
+    target = _sim_target(session, params)
+    if target is None:
+        return None
+    _ctx_, impl, source, shape, simulations = target
+    pc = session.partcad
+
+    described = implementation_info.describe(impl.project, impl.format_name, "simulation")
+    result = {
+        "engine": described["implementation"],
+        "source": source,
+        "described": described,
+        "object": None,
+        "simulations": None,
+    }
+    if shape is not None:
+        result["object"] = "%s:%s" % (shape.project_name, shape.name)
+        result["simulations"] = [
+            {
+                "name": each.name,
+                "desc": each.desc,
+                "feature": list(each.features),
+                "scene": each.scene,
+                "offset": each.offset,
+                "engine": each.simulation,
+                "validation": each.validation,
+                "params": dict(each.params or {}),
+            }
+            for each in simulations or []
+        ]
+
+    if not params.get("json"):
+        pc.logging.info("INFO: Engine: %s (%s)" % (described["implementation"], source))
+        for line in implementation_info.lines(described):
+            pc.logging.info(line)
+        if shape is not None:
+            pc.logging.info("INFO: Object: %s" % result["object"])
+            if not result["simulations"]:
+                pc.logging.info("INFO: Simulations: none; it declares no 'qual: sim:'")
+            for entry in result["simulations"]:
+                pc.logging.info("INFO: Simulation: %s: %s" % (entry["name"], pformat(entry)))
+    return result
+
+
+def params_object(session, params):
+    """The parameters an object declares: ``pc params``.
+
+    The object is found as ``pc info`` finds it -- by its name whatever its
+    kind, or of the kind a flag says -- and its ``parameters:`` are listed as
+    ``pc cae params`` lists an implementation's: name, type, default,
+    ``min``/``max``/``enum`` and ``desc`` where declared, and ``shared`` on a
+    package-level one. What ``-p`` and ``<object>;<name>=<value>`` take. The
+    table is logged unless ``json``.
+    """
+    import copy
+
+    from partcad import implementation_parameters
+    from partcad_utils import parameters as pc_parameters
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        return None
+    package, name = resolved
+    path = _qualified(package, name)
+    kind = _kind_of(ctx, package, name, _object_kind(params), _SHAPES)
+    obj = _shape_of_kind(ctx, kind, path) if kind else None
+    if obj is None:
+        raise JsonRpcError(USAGE_ERROR, "Object %s is not found" % path)
+
+    declared = pc_parameters.normalize_parameters(copy.deepcopy((obj.config or {}).get("parameters") or {}))
+    rows = implementation_parameters.rows(declared if isinstance(declared, dict) else {})
+    if not params.get("json"):
+        pc.logging.info(implementation_parameters.table(path, rows))
+    return {"object": path, "kind": kind, "parameters": rows}
 
 
 def requirements_check(session, params):

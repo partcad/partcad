@@ -3,10 +3,12 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The parameters an analysis implementation declares: what they are, and the values one run gives them.
+"""The parameters an implementation declares: what they are, and the values one run gives them.
 
-A 'cae:' file type's fields are its parameters (see 'partcad.output'), so the
-package implementing an analysis declares one by writing it, with its default:
+An implementation -- an engineering analysis in a 'cae:' section, a simulation
+engine in a 'simulation:' one -- is a file type of the package that supplies it,
+and its fields are its parameters (see 'partcad.output'), so the package
+declares one by writing it, with its default:
 
     cae:
       fea:
@@ -31,13 +33,15 @@ PartCAD keeps for itself rather than handing on, and reads each declaration's
             desc: How fine the mesh is, as a fraction of the part's largest dimension
 
 Both are read from the implementing package alone: a package that re-tunes a
-parameter in its own 'cae:' section is giving it a value, not declaring it.
+parameter in its own section is giving it a value, not declaring it.
 
-What a run gives -- '--impl-param' on 'pc cae' and 'pc qual test' -- is checked
-against these: an unknown name is refused rather than handed to a script that
-would never read it, and a value is read as the type declared and held to the
-bounds and the 'enum'. 'timeout' is PartCAD's own and always accepted, since it
-is PartCAD that reads it (see 'partcad_utils.timeouts').
+What 'pc cae params', 'pc sim params' and the 'Parameters' of 'pc cae info' and
+'pc sim info' print is read here; so is what a run gives -- '--impl-param' on
+'pc cae' and 'pc qual test' -- checked: an unknown name is refused rather than
+handed to a script that would never read it, and a value is read as the type
+declared and held to the bounds and the 'enum'. 'timeout' is PartCAD's own and
+always accepted, since it is PartCAD that reads it (see
+'partcad_utils.timeouts').
 """
 
 from __future__ import annotations
@@ -50,27 +54,32 @@ from partcad_utils import timeouts
 from . import cae as pc_cae
 from . import output
 
-# The field of a 'cae:' file type holding the long form of its declarations.
-PARAMETERS_KEY = "parameters"
+# The sections whose file types are implementations with parameters to list.
+SECTIONS = (output.CAE, output.SIMULATE)
+
+# The field of such a file type holding the long form of its declarations.
+PARAMETERS_KEY = output.IMPLEMENTATION_PARAMETERS_KEY
 
 # What PartCAD reads of the parameters itself, whichever implementation runs.
 PARTCAD_PARAMETERS = {
     timeouts.KEY: {
         "type": "float",
         "min": 0,
-        "desc": "How long one run may take, in seconds, before a client stops waiting (read by PartCAD)",
+        "desc": "How long one run may take, in seconds (read by PartCAD)",
     },
 }
 
 # Of an inferred declaration: the type was read off the default rather than said.
 INFERRED = "inferred"
+# Of a declaration PartCAD makes rather than the implementation ('timeout').
+PARTCAD = "partcad"
 
 
-def _own_declaration(project, format_name: str) -> dict:
+def _own_declaration(project, format_name: str, section: str) -> dict:
     """The file type as the implementing package itself writes it."""
     declared = {}
     config_obj = getattr(project, "config_obj", None) or {}
-    for section_name in output.config_sections(output.CAE):
+    for section_name in output.config_sections(section):
         section_obj = config_obj.get(section_name)
         if isinstance(section_obj, dict) and format_name in section_obj:
             declared = output.merge(declared, output.normalize(section_obj[format_name]))
@@ -87,7 +96,16 @@ def _long_form(value) -> Optional[dict]:
     return dict(expanded) if isinstance(expanded, dict) else None
 
 
-def declarations(project, format_name: str) -> dict:
+def declared_in(project, format_name: str, section: str = output.CAE) -> bool:
+    """Whether the package declares the file type in the section at all."""
+    config_obj = getattr(project, "config_obj", None) or {}
+    return any(
+        isinstance(config_obj.get(name), dict) and format_name in config_obj[name]
+        for name in output.config_sections(section)
+    )
+
+
+def declarations(project, format_name: str, section: str = output.CAE) -> dict:
     """Every parameter the implementation declares, by name, each as a long-form declaration.
 
     In the order the package writes them: the long forms under 'parameters:'
@@ -96,8 +114,8 @@ def declarations(project, format_name: str) -> dict:
     form and takes its default from the field. PartCAD's own ('timeout') comes
     last, unless the implementation declares it itself.
     """
-    config = _own_declaration(project, format_name)
-    reserved = output.Implementation(output.CAE, format_name, {}).reserved
+    config = _own_declaration(project, format_name, section)
+    reserved = output.Implementation(section, format_name, {}).reserved
     result = {}
     long_forms = config.get(PARAMETERS_KEY)
     if isinstance(long_forms, dict):
@@ -118,7 +136,7 @@ def declarations(project, format_name: str) -> dict:
             declaration[INFERRED] = True
         result[name] = declaration
     for name, declaration in PARTCAD_PARAMETERS.items():
-        result.setdefault(name, dict(declaration))
+        result.setdefault(name, {**declaration, PARTCAD: True})
     return result
 
 
@@ -161,19 +179,25 @@ def _coerce(declaration: dict, value, name: str, implementation: str):
     return pc_parameters.coerce_parameter_value(kind, value, name, implementation, item_type=item_type)
 
 
-def check(declared: dict, values: dict, implementation: str) -> dict:
-    """The values one run gives, each read as its declaration says; ``CaeConfigError`` for any that cannot be.
+def check(
+    declared: dict, values: dict, implementation: str, error=pc_cae.CaeConfigError, listed_by: str = "pc cae params"
+) -> dict:
+    """The values one run gives, each read as its declaration says; ``error`` for any that cannot be.
 
-    ``implementation`` is the '<package>:<file type>' the messages name.
+    ``implementation`` is the '<package>:<file type>' the messages name, and
+    ``error`` what is raised: an analysis's 'CaeConfigError' by default, since
+    the run's values are refused as the part's own section is when it is wrong.
+    ``listed_by`` is the command an unknown name's message sends the reader to.
     """
     unknown = sorted(name for name in values if name not in declared)
     if unknown:
-        raise pc_cae.CaeConfigError(
-            "'%s' declares no parameter %s. It declares: %s ('pc cae params' lists them)"
+        raise error(
+            "'%s' declares no parameter %s. It declares: %s ('%s' lists them)"
             % (
                 implementation,
                 ", ".join("'%s'" % name for name in unknown),
                 ", ".join(declared) or "none",
+                listed_by,
             )
         )
     result = {}
@@ -182,16 +206,20 @@ def check(declared: dict, values: dict, implementation: str) -> dict:
         try:
             coerced = _coerce(declaration, value, name, implementation)
         except ValueError as e:
-            raise pc_cae.CaeConfigError(str(e)) from e
+            raise error(str(e)) from e
         problem = pc_parameters.value_problem(declaration, coerced, name, implementation)
         if problem is not None:
-            raise pc_cae.CaeConfigError(problem)
+            raise error(problem)
         result[name] = coerced
     return result
 
 
 def rows(declared: dict) -> list:
-    """The declarations as plain data, one per parameter, in order: what 'cae.parameters' answers with."""
+    """The declarations as plain data, one per parameter, in order: what 'cae.params' and the rest answer with.
+
+    Serves an object's own 'parameters:' as well as an implementation's: both
+    are the long form 'partcad_utils.parameters.normalize_parameters' expands.
+    """
     result = []
     for name, declaration in declared.items():
         row = {"name": name, "type": declaration.get("type", "float")}
@@ -203,7 +231,10 @@ def rows(declared: dict) -> list:
         desc = declaration.get("desc") or declaration.get("description")
         if desc:
             row["desc"] = str(desc).strip()
-        if name in PARTCAD_PARAMETERS:
+        if declaration.get("shared"):
+            # A package-level parameter of an object (see 'partcad_utils.parameters.is_shared').
+            row["shared"] = True
+        if declaration.get(PARTCAD):
             row["partcad"] = True
         result.append(row)
     return result
@@ -219,11 +250,14 @@ def table(implementation: str, rows_: list) -> str:
     """The parameters as 'pc cae params' prints them: a heading, and a line per parameter.
 
     The columns are tab-separated, as 'pc cae''s findings are, and the bounds and
-    the 'enum' appear only where one is declared.
+    the 'enum' appear only where one is declared. A VALUE column is there when
+    some row carries one: what a run would hand over where it is not the
+    default (see 'partcad.implementation_info.describe').
     """
+    valued = any("value" in row for row in rows_)
     lines = ["%s: %d parameter(s):" % (implementation, len(rows_))]
     if rows_:
-        lines.append("\tNAME\tTYPE\tDEFAULT\tALLOWED\tDESCRIPTION")
+        lines.append("\tNAME\tTYPE\tDEFAULT\t%sALLOWED\tDESCRIPTION" % ("VALUE\t" if valued else ""))
     for row in rows_:
         constraint = []
         if "min" in row:
@@ -233,6 +267,8 @@ def table(implementation: str, rows_: list) -> str:
         if "enum" in row:
             constraint.append("one of %s" % ", ".join(_cell(each) for each in row["enum"]))
         line = "\t%s\t%s\t%s" % (row["name"], row["type"], _cell(row.get("default")))
+        if valued:
+            line += "\t%s" % _cell(row.get("value"))
         line += "\t%s" % ("; ".join(constraint))
         line += "\t%s" % row.get("desc", "")
         lines.append(line.rstrip("\t"))

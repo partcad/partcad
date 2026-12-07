@@ -466,12 +466,13 @@ IMPORT_BINARY_KEY = "binary"
 # reads of an analysis section beyond where each condition lands and how big it
 # is -- a load's direction, a gravity (see 'partcad.cae.READS') -- which PartCAD
 # checks an analysis against before asking, rather than a parameter of the run.
-# 'parameters' is the long form of the implementation's own parameter
-# declarations -- a type, bounds, a description -- whose defaults are handed on
-# under each parameter's name rather than as the declaration (see
-# 'partcad.cae_parameters').
-ANALYSIS_PARAMETERS_KEY = "parameters"
-ANALYSIS_KEYS = frozenset({"reads", ANALYSIS_PARAMETERS_KEY})
+ANALYSIS_KEYS = frozenset({"reads"})
+
+# The long form of an implementation's own parameter declarations -- a type,
+# bounds, a description -- on an analysis's or a simulation engine's file type,
+# whose defaults are handed on under each parameter's name rather than as the
+# declaration (see 'partcad.implementation_parameters').
+IMPLEMENTATION_PARAMETERS_KEY = "parameters"
 
 # The request key an import reader's script travels under: the two positional
 # arguments of a wrapper are already spent on the output path and the working
@@ -770,13 +771,13 @@ class Implementation:
     def reserved(self) -> frozenset:
         """The fields of this configuration that are not parameters."""
         if self.section == SIMULATE:
-            return RESERVED_KEYS | SIMULATION_KEYS
+            return RESERVED_KEYS | SIMULATION_KEYS | {IMPLEMENTATION_PARAMETERS_KEY}
         if self.section == QUAL:
             return RESERVED_KEYS | QUAL_KEYS
         if self.section == IMPORT:
             return RESERVED_KEYS | IMPORT_KEYS
         if self.section in ANALYSIS_SECTIONS:
-            return RESERVED_KEYS | ANALYSIS_KEYS
+            return RESERVED_KEYS | ANALYSIS_KEYS | {IMPLEMENTATION_PARAMETERS_KEY}
         if self.section in SECTIONS:
             return RESERVED_KEYS | SELECTION_KEYS
         return RESERVED_KEYS
@@ -820,13 +821,13 @@ class Implementation:
     def parameters(self) -> dict:
         """The fields handed to the implementation as its 'request'.
 
-        For an analysis, a parameter declared in the long form under
-        'parameters:' is handed its 'default', under any value a layer writes
-        for it by name (see 'partcad.cae_parameters').
+        For an analysis or a simulation engine, a parameter declared in the
+        long form under 'parameters:' is handed its 'default', under any value
+        a layer writes for it by name (see 'partcad.implementation_parameters').
         """
         result = {}
-        if self.section in ANALYSIS_SECTIONS:
-            long_forms = self.config.get(ANALYSIS_PARAMETERS_KEY)
+        if self.section in ANALYSIS_SECTIONS or self.section == SIMULATE:
+            long_forms = self.config.get(IMPLEMENTATION_PARAMETERS_KEY)
             if isinstance(long_forms, dict):
                 for name, declaration in long_forms.items():
                     if isinstance(declaration, dict):
@@ -1049,6 +1050,36 @@ class Implementation:
         if self.project is None:
             raise ValueError("The '%s' implementation has no package to key its sources on" % self.format_name)
         return source_key.package_key(self.project)
+
+
+# What an implementation's result says beside its answer, and how loud each is.
+# 'warnings' are what the user should look at: something the file could not
+# hold, a condition that landed nowhere. 'notes' are what is worth reading and
+# asks nothing of anybody: the peak stress of an analysis that found nothing to
+# report, how long a route is. A note said as a warning is a warning nobody can
+# act on, and teaches a reader to skip the real ones.
+WARNINGS_KEY = "warnings"
+NOTES_KEY = "notes"
+
+
+def messages(result, key: str) -> list:
+    """The messages a result carries under 'key', as a list of strings: one string is one message."""
+    value = (result or {}).get(key)
+    if not value:
+        return []
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        return [str(each) for each in value if each]
+    return [str(value)]
+
+
+def report_messages(result, prefix: str) -> None:
+    """Log what a result says beside its answer: 'warnings' as WARNING, 'notes' as INFO, each led by 'prefix'."""
+    for warning in messages(result, WARNINGS_KEY):
+        pc_logging.warning("%s: %s" % (prefix, warning))
+    for note in messages(result, NOTES_KEY):
+        pc_logging.info("%s: %s" % (prefix, note))
 
 
 def normalize(config) -> dict:

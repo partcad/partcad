@@ -21,7 +21,7 @@ Read here, by the client before it sends and by the daemon as it runs, so that
 'pc', the MCP server and the daemon read one '<analysis>.<name>=<value>' one way.
 What a value *means* -- its type, its bounds, whether the implementation has the
 parameter at all -- is the implementation's declaration, which only the daemon
-can read (see 'partcad.cae_parameters').
+can read (see 'partcad.implementation_parameters').
 """
 
 from . import parameters

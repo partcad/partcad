@@ -724,6 +724,25 @@ Object commands
   ``>5``, is the text itself). A test the object declares under that name already is refused unless
   ``--replace``.
 
+``pc sim info``
+  Show everything about a simulation engine -- the plugin a ``qual: sim:`` simulation names in ``path:`` and
+  ``pc qual test --simulation`` runs it in: its package and what the package says of itself, its script, the
+  format a scene reaches it in (``format:``, ``formatOptions:``), what it runs in, and every parameter it
+  declares. ``-e <package>:<name>`` names the engine; or an object -- a part, ``-a`` an assembly, ``-S`` a scene
+  -- reads it from the object's simulation that ``-f <name>`` names, or from its first, and lists every
+  simulation the object declares besides: its description, feature, scene, offset, engine, validation and
+  ``params:``. ``--json`` prints the answer as a JSON object::
+
+      pc sim info -e //pub/feature/simulate/mujoco:mujoco
+      pc sim info -f sinks :block
+
+``pc sim params``
+  List the parameters a simulation engine declares -- what a simulation's ``params:`` sets -- as
+  ``pc cae params`` lists an analysis implementation's, for the engine ``pc sim info`` would describe and with
+  the same options. A package declares them as an analysis implementation does (see :ref:`cae-section`)::
+
+      pc sim params -e //pub/feature/simulate/mujoco:mujoco
+
 ``pc comment add``
   Write a comment on an object -- or, with no object named, on the package -- into its ``partcad.yaml`` (see
   :ref:`comments`). ``pc comment add bracket -m "This face is **too thin**." --ref face:12`` starts a thread
@@ -809,6 +828,16 @@ Object commands
   Reporting every layer rather than only the ones a sketch reads is deliberate: a layer filter that matched
   nothing and a layer that is not in the file both produce a sketch with nothing in it, and this is what
   tells them apart.
+
+``pc params``
+  List the parameters an object declares -- what ``-p <name>=<value>`` and ``<object>;<name>=<value>`` set --
+  one line each: its name, type, default, bounds (``min``/``max``) or allowed values (``enum``) and
+  description, the last three where declared. The object is found as ``pc info`` finds it, by its name whatever
+  its kind, or with ``-i``/``-a``/``-s``/``-S``; ``--json`` prints the list as a JSON object. ``pc info``
+  says everything else about the object::
+
+      pc params :spacer
+      pc params --json //pub/robotics/parts/gobilda:gear-28t
 
 .. _compare:
 
@@ -916,6 +945,7 @@ Object commands
       pc cae dynamic :bracket
       pc cae thermal :heatsink
       pc cae cfd -i //pub/feature/cae/openfoam:cfd :duct
+      pc cae info fea :bracket            # who analyses the bracket, with what, and its scenarios
       pc cae params fea                   # what the FEA implementation can be tuned with
       pc cae fea -I mesh_size=0.02 :bracket   # a finer mesh, for this run only
 
@@ -1070,13 +1100,25 @@ Object commands
 
   .. _cae-params:
 
+  **Everything about an analysis** is ``pc cae info <analysis>``: which implementation runs it and why that one
+  -- ``-i``, a scenario's own ``implementation:``, or the ``caeFeaImplementation`` option and its siblings --
+  and what that implementation is: its package and what the package says of itself, its script and the model
+  format it writes, what it reads (``reads:``), what it runs in (its Python, its requirements, its image or
+  container), and every parameter it declares. Given a part, it lists the part's scenarios of the analysis
+  too, each with its conditions as PartCAD hands them over and its ``params:``, and adds a ``VALUE`` column to
+  the parameters where the part's package re-tunes one. ``-f <scenario>`` says whose ``implementation:`` to
+  read, and ``--json`` prints the answer as a JSON object::
+
+      pc cae info fea                        # the configured default, described
+      pc cae info fea :bracket               # the solver the bracket's scenarios run under, and the scenarios
+      pc cae info cfd -i //pub/feature/cae/calculix:cfd
+
   **The implementation's parameters** -- how fine the mesh is, the solver's settings, what counts as a finding
   -- are the ones its package declares on its file type (see :ref:`cae-section`). ``pc cae params <analysis>``
-  lists them, for the implementation ``pc cae <analysis>`` would run: ``-i`` names another, and an object
-  (with ``-f <scenario>``) reads the scenario's own ``implementation:``. Each line is a parameter's name, its
-  type, its default, its bounds (``min``/``max``) or allowed values (``enum``) and its description, the last
-  three where the package declares them. ``--json`` prints the same as a JSON object. ``pc info -P <package>``
-  lists them as well, for every analysis a package implements::
+  lists them alone, for the same implementation ``pc cae info`` would describe and with the same options.
+  Each line is a parameter's name, its type, its default, its bounds (``min``/``max``) or allowed values
+  (``enum``) and its description, the last three where the package declares them. ``pc info -P <package>``
+  lists them as well, for every analysis and simulation engine a package implements::
 
       pc cae params fea
       pc cae params cfd -i //pub/feature/cae/calculix:cfd
@@ -1084,7 +1126,7 @@ Object commands
       pc info -P //pub/feature/cae/calculix
 
   The default listed is the implementation's own; a ``cae:`` section of the package being analysed may re-tune
-  it, and a scenario's ``params:`` again.
+  it (``pc cae info`` with the part shows what it ends up as), and a scenario's ``params:`` again.
 
   ``-I``/``--impl-param <name>=<value>`` sets one of them for one run, over all of those, and is repeated for
   several. It is checked against the declaration before anything is run: a name the implementation does not
