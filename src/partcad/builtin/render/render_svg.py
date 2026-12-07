@@ -33,6 +33,7 @@ import build123d as b3d
 sys.path.append(os.path.dirname(__file__))
 import appearance
 import label_layout
+import line_weights
 import material_clusters
 import ocp_serialize
 import shape_measure
@@ -710,7 +711,7 @@ def _project_exact(shape, origin, up, look_at):
     B-rep and by the kernel's arithmetic on it - and by no intermediate
     approximation of either, which is the whole of what 'reproducible' buys.
 
-    It is not the default, and the reason is not taste. Every released OCCT has
+    It is not the default for a picture, and the reason is not taste. Every released OCCT has
     an out-of-bounds read in the rejection table this algorithm sorts its edge
     crossings in - 'TableauRejection::Set' tests the row index after
     dereferencing it, so a row whose sentinel has just been used up is read one
@@ -723,7 +724,10 @@ def _project_exact(shape, origin, up, look_at):
 
     So this is what a caller gets when it has said that the bytes matter more
     than that - a drawing kept in a repository, where a diff is the only thing
-    that answers whether the drawing changed.
+    that answers whether the drawing changed - or that the curves do, which is
+    what the built-in 'dxf' says ('projection: exact'). A crash here is not the
+    end of the file: PartCAD sees the sandbox die of it and draws the file
+    again the polygonal way, with a warning (see 'output.projection_fallback').
     """
     # Every caller in this module hands over a build123d object, and the
     # polygonal path beside this one takes either - it reaches for '.wrapped'
@@ -1144,16 +1148,107 @@ def by_look_and_side(request, warnings):
     return appearance.split_by_look(tree, whole, warnings, finishes=True)
 
 
+# The request key that names the hidden-line algorithm a drawing goes through,
+# and the two it names. Its twin is 'partcad.output.PROJECTION_KEY', spelled out
+# separately because a wrapper runs in a sandbox and cannot import 'partcad'.
+PROJECTION_KEY = "projection"
+PROJECTIONS = ("exact", "polygonal")
+
+
+def exact_projection(request):
+    """Whether 'request' is drawn through the exact hidden-line algorithm rather than the polygonal one.
+
+    What 'projection' says, where the file type or the caller says it: 'exact'
+    keeps every line, circle, arc and curve the surfaces have (see
+    '_project_exact', and what it can cost), and 'polygonal' draws the edges of
+    a triangulation of them (see '_project_polygonal'). Unsaid, 'reproducible'
+    decides, as it always has: a drawing that has to come out the same on every
+    machine is drawn the exact way, and one that does not, the fast way. The DXF
+    file type says 'exact' -- a DXF is what a laser cuts and another CAD tool
+    edits, and a circle there has to be a circle -- and if the CAD kernel
+    crashes doing it, PartCAD draws it again the polygonal way and says so (see
+    'partcad.output.projection_fallback').
+
+    'reproducible' is always present in the request -- PartCAD puts it there
+    whether or not the file type declared it -- but defaulted here all the same,
+    because this module is also imported and called directly by the other
+    renderers and by drawings other packages declare against it.
+    """
+    projection = request.get(PROJECTION_KEY)
+    if projection is None:
+        return bool(request.get("reproducible", False))
+    if projection not in PROJECTIONS:
+        raise ValueError(
+            "'%s' is one of %s, not %r" % (PROJECTION_KEY, ", ".join("'%s'" % name for name in PROJECTIONS), projection)
+        )
+    return projection == "exact"
+
+
+# How wide a line of weight 0 is stroked, in millimetres. DXF's 0 is the
+# thinnest line the device can draw, and SVG's is no line at all, so the stroke
+# is the lightest weight DXF has but 0; the weight itself is in the layer's
+# 'line_weights.MARKER', which is what is read back.
+HAIRLINE = 0.05
+
+
+def weighed_layer(color, weight):
+    """The layer the edges drawn in 'color' at line weight 'weight' are drawn on.
+
+    'visible_layer(color)' when no weight was stated for them, which is every
+    drawing of a shape that does not record its line weights.
+    """
+    layer = visible_layer(color)
+    return layer if weight is None else "%s-%smm" % (layer, line_weights.label(weight))
+
+
+def _weights_of(request):
+    """How heavy each edge of the shape in 'request' is drawn, as 'weight_of(edge)'; None if it does not say.
+
+    What the sketch's reader recorded in its metadata (see 'line_weights'):
+    a DXF's line weights, or the ones an SVG drawn from one marks its layers
+    with. Only a shape drawn whole says it -- the root of the tree a sketch is.
+    """
+    tree = request.get("shape_tree")
+    if not isinstance(tree, dict):
+        return None
+    return line_weights.of_metadata(tree.get(ocp_serialize.KEY_METADATA))
+
+
+class DrawingSVG(b3d.ExportSVG):
+    """build123d's SVG exporter, with the line weights stated on the layers drawn at them.
+
+    'draw' calls 'state_line_weight' on a layer whose edges are drawn at a weight
+    a sketch recorded (see 'line_weights'). The stroke already shows it; the
+    group of the layer also carries it as 'line_weights.MARKER', in
+    millimetres, which is what reading the SVG back as a sketch reads.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._stated_weights = {}
+
+    def state_line_weight(self, layer, weight):
+        self._stated_weights[layer] = weight
+
+    def _group_for_layer(self, layer, attribs=None):
+        attribs = dict(attribs or {})
+        if layer.name in self._stated_weights:
+            attribs[line_weights.MARKER] = line_weights.label(self._stated_weights[layer.name])
+        return super()._group_for_layer(layer, attribs)
+
+
 class SvgWriter:
     """How 'draw' writes an SVG: build123d's exporter, fitted to a size or at the one asked for.
 
     'draw' declares layers and adds edges to what 'exporter' returns through
     build123d's 'Export2D' interface, and calls 'finish' on the file once it is
     written. A writer of another format is the same two methods ('render_dxf').
+    An exporter may also take 'state_line_weight(layer, weight)', for the
+    layers drawn at a line weight a sketch stated (see 'DrawingSVG').
     """
 
     def exporter(self, request, max_dimension):
-        return b3d.ExportSVG(scale=scale_of(request, max_dimension), precision=precision(request))
+        return DrawingSVG(scale=scale_of(request, max_dimension), precision=precision(request))
 
     def finish(self, path, request):
         if bool(request.get("reproducible", False)):
@@ -1191,31 +1286,44 @@ def draw(path, request, writer):
                 whole = groups[0][1]
             else:
                 whole = ocp_serialize.compound_of(shape for _color, shape in groups)
-        # Whether this drawing has to come out the same every time it is drawn.
-        # Always present in the request - PartCAD puts it there whether or not
-        # the file type declared it - but defaulted here all the same, because
-        # this module is also imported and called directly by the other
-        # renderers and by drawings other packages declare against it.
-        reproducible = bool(request.get("reproducible", False))
+        # Which hidden-line algorithm draws it (see 'exact_projection'). The
+        # helpers below call the exact one the 'reproducible' one, which is
+        # what it was before a file type could ask for it on its own.
+        reproducible = exact_projection(request)
+        # And each colour split by the line weight its edges were drawn at, for
+        # a sketch that recorded them (see 'line_weights'): every weight is
+        # projected on its own, as every colour is, and drawn on a layer of its
+        # own at that weight. A shape that recorded none is one group per
+        # colour, as it always was.
+        weight_of = _weights_of(request)
+        groups = [
+            ((color, weight), part)
+            for color, shape in groups
+            for weight, part in (
+                line_weights.split(shape, weight_of, by_edge=reproducible) if weight_of else [(None, shape)]
+            )
+        ]
         layers = project_by_color(whole, groups, origin, up, look_at, reproducible)
-        visible = [edge for _color, edges in layers for edge in edges]
+        visible = [edge for _key, edges in layers for edge in edges]
         max_dimension = max(*b3d.Compound(children=visible).bounding_box().size)
         if max_dimension == 0:
             max_dimension = 4
         exporter = writer.exporter(request, max_dimension)
         line_weight = request.get("line_weight", 1.0)
-        for color, edges in layers:
+        for (color, weight), edges in layers:
             # A part hidden behind the others altogether has nothing to draw,
             # and a layer of nothing is only noise in the file. A shape in one
             # colour always gets its layer, empty or not, as it always did.
             if not edges and len(layers) > 1:
                 continue
-            layer = visible_layer(color)
+            layer = weighed_layer(color, weight)
             exporter.add_layer(
                 layer,
                 line_color=line_color(legible(color)),
-                line_weight=line_weight,
+                line_weight=line_weight if weight is None else max(weight, HAIRLINE),
             )
+            if weight is not None and hasattr(exporter, "state_line_weight"):
+                exporter.state_line_weight(layer, weight)
             # A projection that cannot be added still leaves an SVG behind - an
             # empty one. That predates this package and is deliberately kept,
             # because it is what the shapes that hit it currently produce; what

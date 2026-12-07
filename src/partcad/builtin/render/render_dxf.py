@@ -14,6 +14,11 @@ own DXF exporter does that, as its SVG exporter does for an SVG.
 It used to be the SVG file, converted: its paths read back with svgpathtools
 and every curve of them flattened into twenty straight lines, so a circle came
 out of a DXF as a polygon -- and a sketch converted into one came back as one.
+
+Which curves the projection has to give is its own business: the built-in
+'dxf' asks for the exact one ('projection: exact', see
+'render_svg.exact_projection'), which keeps them, and PartCAD draws the file
+again with the polygonal one if the exact one crashes the sandbox.
 """
 
 import contextlib
@@ -24,6 +29,7 @@ import ezdxf
 import build123d as b3d
 
 sys.path.append(os.path.dirname(__file__))
+import line_weights
 import wrapper_common
 import render_svg
 
@@ -55,11 +61,14 @@ class DrawingDXF(b3d.ExportDXF):
 
     'draw' declares a layer the way 'ExportSVG' takes one: in a colour, a line
     weight and a line type. The colour is written as the layer's true colour,
-    which is the colour the SVG's lines are drawn in. The line weight is not
-    written: it is how wide a line is on a sheet of a given size, which an SVG
-    is drawn to (fitted into 512 millimetres) and a DXF is not -- it is the
-    object at its own size, and how heavy its lines are printed is for whoever
-    plots it. The old DXF wrote none either.
+    which is the colour the SVG's lines are drawn in. The line weight 'draw'
+    picks for a picture is not written: it is how wide a line is on a sheet of
+    a given size, which an SVG is drawn to (fitted into 512 millimetres) and a
+    DXF is not -- it is the object at its own size, and how heavy its lines are
+    printed is for whoever plots it. The weight a sketch *stated* is written
+    ('state_line_weight'): that is the drawing's own, read from a DXF or from
+    an SVG drawn from one (see 'line_weights'), and a DXF drawn from it is drawn
+    at it again.
 
     'reproducible' settles the two things ezdxf would otherwise write
     differently on every save (see 'write').
@@ -95,6 +104,17 @@ class DrawingDXF(b3d.ExportDXF):
             red, green, blue = (min(255, int(channel * 255)) for channel in tuple(line_color)[:3])
             self._document.layers.get(name).rgb = (red, green, blue)
         return self
+
+    def state_line_weight(self, layer, weight):
+        """Draw the layer 'layer' at the line weight a sketch stated, 'weight' millimetres.
+
+        As the layer's line weight, which its entities take ('BYLAYER', what
+        build123d writes them with): the nearest DXF has, since group code 370
+        takes two dozen values and no others. '$LWDISPLAY' is set too, so that
+        an editor shows the drawing with them rather than every line alike.
+        """
+        self._document.layers.get(layer).dxf.lineweight = line_weights.dxf_weight(weight)
+        self._document.header["$LWDISPLAY"] = 1
 
     def add_shape(self, shape, layer=""):
         # build123d reports a shape that is not flat by printing to standard
@@ -177,9 +197,10 @@ class DxfWriter:
     """How 'render_svg.draw' writes a DXF (see 'render_svg.SvgWriter')."""
 
     def exporter(self, request, max_dimension):
-        # The same flag the projection is drawn with - PartCAD puts it in every
-        # request - so a DXF asked for reproducibly gets the reproducible
-        # projection *and* the fixed header, and one that was not gets neither.
+        # The flag PartCAD puts in every request, so a DXF asked for
+        # reproducibly gets the fixed header and one that was not does not.
+        # (Its projection is the exact one either way, for the built-in 'dxf':
+        # see 'render_svg.exact_projection'.)
         # It used to default on here alone, which made 'dxf' the one file type
         # where this word meant something different from what it means
         # everywhere else; see 'output.REPRODUCIBLE_KEY'.

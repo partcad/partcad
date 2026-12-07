@@ -316,6 +316,35 @@ A STEP file states the same kind of thing in its own vocabulary -- a
 ``step`` part or assembly reports those under ``Properties`` and ``Layers``,
 with the keys lower-cased the same way.
 
+.. _sketch-line-weights:
+
+Line weights
+------------
+
+A DXF states how heavy each line is plotted -- its **line weight**, from 0 (the
+thinnest line a device draws) to 2.11 mm -- for each entity, or for its layer,
+which is what an entity that says nothing of its own is drawn at. It is how a
+drawing tells a cut from a score, or an outline from a centre line, and a sketch
+is faces and edges, which have nowhere to keep it.
+
+So PartCAD reads it with the rest, and records beside the geometry which edges
+of the sketch are drawn at which weight. An entity's own weight wins over its
+layer's; one a block draws ``BYBLOCK`` is drawn at its reference's; one that
+says ``DEFAULT``, on a layer that states none, has no weight of its own. Each
+element in the annotations carries its weight (``lineweight``, in millimetres),
+and each layer ``pc info`` lists carries the one it states.
+
+A drawing of the sketch is drawn at them again (see :ref:`output-line-weights`):
+a DXF as each layer's line weight, an SVG as each layer's stroke width, with the
+weight marked on the layer as well (``data-partcad-line-weight``, in
+millimetres). An SVG sketch reads that mark back, so a DXF converted to an SVG
+and back again (``pc convert sketch``) keeps its weights; it is the only thing
+an SVG is read for a weight from -- a stroke width is how a line is painted, and
+every SVG has one whether or not its author thought of a weight. The recorded
+edges move with the sketch when it is offset or scaled; the weights do not
+change, since a line weight is how wide a line is plotted, whatever the size of
+what it draws.
+
 SVG
 ===
 
@@ -345,7 +374,9 @@ states them, so that a circle drawn at (20, 30) is read at (20, 30).
 
 A sketch converted into SVG (``pc convert sketch <name> -t svg``) is declared
 with ``origin: drawing``: PartCAD writes the page around the sketch where the
-sketch is, and read from the page's corner it would move by as much.
+sketch is, and read from the page's corner it would move by as much. The line
+weights such a file marks its layers with are read as the sketch's own (see
+:ref:`sketch-line-weights`).
 
 CAD Scripts
 ===========

@@ -99,6 +99,29 @@ def _faulted(returncode) -> bool:
     return returncode is not None and returncode < 0 and -returncode in FAULT_SIGNALS
 
 
+def native_fault(returncode) -> bool:
+    """Whether a process died of a fault in native code, however its death is reported.
+
+    A death by signal as Python reports it (negative) or as Windows does, and
+    also as a shell or 'docker exec' reports it: 128 plus the signal, which is
+    what a sandbox in a container hands back for a process that segfaulted.
+    """
+    if _faulted(returncode):
+        return True
+    return returncode is not None and returncode > 128 and (returncode - 128) in FAULT_SIGNALS
+
+
+def describe_native_fault(returncode) -> str:
+    """'describe_exit_code', naming the signal of a death reported as 128 plus it, too."""
+    if returncode is not None and not _faulted(returncode) and native_fault(returncode):
+        try:
+            name = signal.Signals(returncode - 128).name
+        except ValueError:
+            name = "unknown signal"
+        return "exit code %d: killed by signal %d (%s)" % (returncode, returncode - 128, name)
+    return describe_exit_code(returncode)
+
+
 def describe_termination(cmd, returncode, where=None, silent=True):
     """Why a sandbox process ended the way it did, or None if it was not killed.
 

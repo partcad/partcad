@@ -227,6 +227,12 @@ def explode_blocks(document):
             outer = origins.pop(insert.dxf.handle, None) or {"references": [], "metadata": {}}
             references = outer["references"] + [outer.get("source") or insert.dxf.handle]
             metadata = {**outer["metadata"], **dxf_metadata.metadata_of(insert)}
+            # What an element drawn 'BYBLOCK' is drawn at: the reference's own
+            # weight, or its layer's when it says 'BYLAYER' -- read here, before
+            # exploding the reference destroys it. A reference that is itself
+            # an element of an outer block has had its own 'BYBLOCK' resolved
+            # the same way on the pass before.
+            weight = dxf_metadata.lineweight_of(insert, document)
             if insert.dxf.name.lower() in endless:
                 why = 'block "%s" places itself, directly or through other blocks' % insert.dxf.name
                 left_out[why] = left_out.get(why, 0) + 1
@@ -242,6 +248,8 @@ def explode_blocks(document):
             for entity in exploded:
                 if entity.dxf.layer == "0":
                     entity.dxf.layer = layer
+                if entity.dxf.get("lineweight", None) == -2:
+                    entity.dxf.lineweight = -3 if weight is None else weight
                 origins[entity.dxf.handle] = {
                     "source": _source_of(entity),
                     "references": references,

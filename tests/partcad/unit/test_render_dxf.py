@@ -119,6 +119,32 @@ def test_a_circle_is_written_as_a_circle_where_it_is(render_dxf, tmp_path):
     assert (circle.dxf.center.x, circle.dxf.center.y) == pytest.approx((50, 20))
 
 
+def test_asked_for_the_exact_projection_a_circle_is_a_circle_without_being_reproducible(render_dxf, tmp_path):
+    """What the built-in 'dxf' asks for ('projection: exact'): the curves, without fixing the bytes."""
+    _render(render_dxf, tmp_path / "plate.dxf", reproducible=False, projection="exact")
+
+    kinds = collections.Counter(entity.dxftype() for entity in _read(tmp_path / "plate.dxf").modelspace())
+    assert kinds["CIRCLE"] == 1, kinds
+
+
+def test_asked_for_the_polygonal_projection_a_circle_is_a_chain_of_lines(render_dxf, tmp_path):
+    """What a DXF is when the exact projection crashed, or when the file type asks for the fast one."""
+    _render(render_dxf, tmp_path / "plate.dxf", reproducible=True, projection="polygonal")
+
+    kinds = collections.Counter(entity.dxftype() for entity in _read(tmp_path / "plate.dxf").modelspace())
+    assert set(kinds) == {"LINE"}, kinds
+    assert kinds["LINE"] > 12, kinds
+
+
+def test_a_projection_that_is_neither_is_refused_by_name(render_dxf, tmp_path):
+    result = render_dxf.process(
+        str(tmp_path / "plate.dxf"),
+        {"wrapped": _plate(), "shape_kind": "part", "projection": "hidden", "viewport_origin": [0, 0, 100]},
+    )
+    assert result["success"] is False
+    assert "'projection' is one of 'exact', 'polygonal', not 'hidden'" in result["exception"]
+
+
 def test_the_drawing_says_it_is_in_millimetres(render_dxf, tmp_path):
     """'$INSUNITS' is millimetres, which is what every number in the file is.
 

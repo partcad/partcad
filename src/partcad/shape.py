@@ -52,7 +52,7 @@ if TYPE_CHECKING:
 # get_wrapped(), and convert()/show() which hand a live object to a CAD library
 # - can import the OCP codec lazily.
 sys.path.append(os.path.join(os.path.dirname(__file__), "wrappers"))
-from . import shape_envelope, telemetry
+from . import process_crash, shape_envelope, telemetry
 from .process_crash import command_failure
 
 PART_EXTENSION_MAPPING = {
@@ -2703,6 +2703,32 @@ class Shape(ShapeConfiguration):
             exitcode, response_serialized, errors = await runtime.run_async(command, request_serialized, **extra)
             if exitcode != 0 and len(errors) == 0:
                 errors = command_failure(command, exitcode)
+            # A projection asked for the exact way, whose sandbox died of a
+            # fault in native code: drawn again the polygonal way, and the file
+            # says why (see 'output.projection_fallback'). One file at a time:
+            # several written together that die are each written again on their
+            # own first, and come through here.
+            retry = (
+                output.projection_fallback(outputs[0].request)
+                if errors and not together and process_crash.native_fault(exitcode)
+                else None
+            )
+            if retry is not None:
+                pc_logging.debug("%s:%s: %s" % (self.project_name, self.name, errors.strip()))
+                (result,) = await self._run_together_locked(
+                    ctx, [_Output(impl, script, retry, outputs[0].path, outputs[0].artifact)]
+                )
+                if isinstance(result, dict):
+                    result.setdefault("warnings", [])
+                    result["warnings"].append(
+                        output.projection_fallback_warning(
+                            impl.format_name,
+                            process_crash.describe_native_fault(exitcode),
+                            output.as_flag(outputs[0].request.get(output.REPRODUCIBLE_KEY, False)),
+                        )
+                    )
+                    result[output.PROJECTION_FALLBACK_KEY] = True
+                return [result]
             if errors and not together:
                 errors = errors.rstrip() + sandbox_note(ctx, impl)
                 pc_logging.error(errors)
@@ -3020,6 +3046,10 @@ class Shape(ShapeConfiguration):
                     output_ = outputs[index]
                     if output_.artifact is None or not isinstance(result, dict) or not result.get("success", False):
                         # Only an answer is remembered (see 'partcad.cache_artifacts').
+                        continue
+                    if result.get(output.PROJECTION_FALLBACK_KEY):
+                        # Nor one drawn the second-best way after a crash: the
+                        # next time, the way asked for is tried again.
                         continue
                     written = self._written_besides(output_.impl, result, output_.path, output_.before)
                     if written is not None:

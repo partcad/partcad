@@ -243,3 +243,30 @@ def test_a_copied_file_is_read_as_its_source_read_it(tmp_path: Path):
     declared = yaml.safe_load((tmp_path / "partcad.yaml").read_text())["sketches"]["pointer"]
     assert declared["type"] == "svg" and declared["origin"] == "drawing"
     assert _bounds_and_edges(Context(str(tmp_path)), ":pointer")[0] == pytest.approx((20, 30, 30, 40), abs=0.01)
+
+
+def test_a_line_weight_goes_from_a_dxf_to_an_svg_and_back(tmp_path: Path):
+    """The weight a DXF states is the stroke and the marked weight of the SVG it is converted to, and its weight again.
+
+    The sketch records which of its edges are drawn at which weight as it is
+    read ('wrappers/line_weights.py'), a drawing of it is drawn at them, and
+    reading that drawing back records them again.
+    """
+    import ezdxf
+
+    document = ezdxf.new("R2010", units=ezdxf.units.MM)
+    document.layers.add("CUT", lineweight=35)
+    document.modelspace().add_lwpolyline([(0, 0), (60, 0), (60, 40), (0, 40)], close=True, dxfattribs={"layer": "CUT"})
+    document.saveas(str(tmp_path / "plate.dxf"))
+    (tmp_path / "partcad.yaml").write_text("sketches:\n  plate:\n    type: dxf\n    path: plate.dxf\n")
+
+    convert_sketch_action(Context(str(tmp_path)).get_project("//"), "plate", "svg")
+    svg = (tmp_path / "plate.svg").read_text()
+    assert 'data-partcad-line-weight="0.35"' in svg
+
+    (tmp_path / "plate.dxf").rename(tmp_path / "original.dxf")
+    convert_sketch_action(Context(str(tmp_path)).get_project("//"), "plate", "dxf")
+    converted = ezdxf.readfile(str(tmp_path / "plate.dxf"))
+    drawn = {entity.dxf.layer for entity in converted.modelspace()}
+    assert drawn == {"Visible-0.35mm"}
+    assert converted.layers.get("Visible-0.35mm").dxf.lineweight == 35

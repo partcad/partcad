@@ -34,12 +34,34 @@ from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
 from OCP.TopoDS import TopoDS
 
 sys.path.append(os.path.dirname(__file__))
+import line_weights
+import ocp_serialize
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
-# before is produced again.
-CACHE_VERSION = 1
+# before is produced again. 2: the line weights a drawing PartCAD made states
+# are recorded beside the geometry.
+CACHE_VERSION = 2
+
+
+def weighed(shape_list):
+    """The edges of the paths drawn at a stated line weight, by weight, for 'line_weights.section'.
+
+    The weight is what the path's layer says under 'line_weights.MARKER', which
+    the importer hands over as the path's label. Nothing else is read as one --
+    not a stroke width, which is how a line is painted and is in every SVG
+    whether its author thought of a weight or not.
+    """
+    sources = {}
+    for imported in shape_list:
+        try:
+            weight = float(imported.label)
+        except (TypeError, ValueError):
+            continue
+        if weight >= 0:
+            sources.setdefault(weight, []).extend(edge.wrapped for edge in imported.edges())
+    return sorted(sources.items())
 
 
 def process(path, request):
@@ -53,6 +75,9 @@ def process(path, request):
             # 'sketch_factory_svg.ORIGINS'). Absent from a request made before
             # there was a choice, which meant the page.
             align=None if request.get("origin") == "drawing" else b3d.Align.MIN,
+            # The label of an imported path is its layer's line weight, where
+            # PartCAD drew one (see 'weighed'); nothing else reads the labels.
+            label_by=line_weights.MARKER,
         )
 
         use_wires = request["use_wires"]
@@ -106,6 +131,20 @@ def process(path, request):
                 shape = face_fuser.Shape()
             else:
                 shape = None
+
+        # Which edges were drawn at which line weight, for a drawing that says
+        # (see 'line_weights'): an SVG PartCAD drew from a sketch that stated
+        # them, so that a DXF drawn from this one states them again.
+        sources = weighed(shape_list)
+        if shape is not None and sources:
+            weights = line_weights.section(shape, sources)
+            if weights:
+                shape = ocp_serialize.encode_shape(
+                    shape,
+                    name=request.get("name"),
+                    label=request.get("label"),
+                    metadata={line_weights.KEY: weights},
+                )
 
         return {
             "success": True,

@@ -570,6 +570,65 @@ WORLD_KEY = "world"
 # precisely because implementations are meant to see it.
 REPRODUCIBLE_KEY = "reproducible"
 
+# The file-type field that names the hidden-line algorithm a 2D projection goes
+# through: 'exact', which keeps the curves the surfaces have, or 'polygonal',
+# which draws a triangulation of them. Unset, 'reproducible' decides (exact when
+# it is true). '//builtin/render' reads it ('render_svg.exact_projection', its
+# twin there), and its 'dxf' says 'exact'.
+#
+# The exact algorithm can crash the process it runs in: every released
+# OpenCASCADE reads past the end of an array in it (Open-Cascade-SAS/OCCT#1546),
+# which brings a sandbox down at random on a model with many edges. So a file
+# asked for the exact way whose sandbox dies of a fault in native code is drawn
+# again the polygonal way, with a warning saying why and what the file lost
+# ('projection_fallback'), rather than not drawn at all.
+PROJECTION_KEY = "projection"
+PROJECTIONS = ("exact", "polygonal")
+
+# Set on the result of a file drawn again the polygonal way after the exact way
+# crashed: what is not remembered in the cache, so that the next time the file
+# is asked for the exact way is tried again rather than the fallback handed back.
+PROJECTION_FALLBACK_KEY = "projection_fallback"
+
+
+def projection_fallback(request: dict):
+    """The request to draw 'request' again with, after its sandbox died of a native fault; or None.
+
+    Only a request that asked for the exact projection has one: the same
+    request, asking for the polygonal projection, which does not go anywhere
+    near the array the exact one overruns. Anything else that crashed would
+    crash again, and is reported as it is.
+    """
+    if request.get(PROJECTION_KEY) != "exact":
+        return None
+    retry = dict(request)
+    retry[PROJECTION_KEY] = "polygonal"
+    return retry
+
+
+def projection_fallback_warning(format_name: str, ended: str, reproducible: bool) -> str:
+    """What is said of a file drawn again the polygonal way: what crashed, what was done, and what it costs this file."""
+    kind = format_name.upper()
+    message = (
+        "The %s was drawn with the polygonal hidden-line projection instead of the exact one it asked for, "
+        "because the sandbox drawing it the exact way crashed (%s). "
+        "The cause: every released OpenCASCADE reads past the end of an array in its exact hidden-line algorithm "
+        "(Open-Cascade-SAS/OCCT#1546), which takes the process down at random on a model with many edges. "
+        "The effect on this file: its curves are chains of short straight lines drawn from a triangulation of "
+        "the surfaces, rather than the circles, arcs and splines the exact projection writes"
+    ) % (kind, ended)
+    if reproducible:
+        message += (
+            ", and it is not reproducible: the polygonal projection can draw a slightly different silhouette "
+            "on another machine, though it was asked for with 'reproducible: true'"
+        )
+    message += (
+        ". The crash is intermittent, so rendering it again may succeed the exact way; "
+        "'projection: polygonal' on the file type draws it the polygonal way without trying."
+    )
+    return message
+
+
 # The file-type field that says what the implementation writes is a *picture* of
 # an object - what it looks like - rather than its geometry: 'true', and every
 # part in what it is handed that declares a 'visual:' is drawn as that visual

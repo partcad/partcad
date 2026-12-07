@@ -255,10 +255,11 @@ today:
   bytes below the projection are svglib's, reportlab's and Pillow's.
 
 ``dxf``
-  The same, plus fixed header metadata: a DXF is otherwise stamped on every save
-  with the time it was written and a fresh pair of GUIDs, and ezdxf derives the
-  order of its ``CLASSES`` section from a ``set``, so it emits differently per
-  process.
+  The same rounding, plus fixed header metadata: a DXF is otherwise stamped on
+  every save with the time it was written and a fresh pair of GUIDs, and ezdxf
+  derives the order of its ``CLASSES`` section from a ``set``, so it emits
+  differently per process. Its projection is the exact one either way, because
+  its ``projection`` says so (see below).
 
 It is off by default because it is not free. The exact projection is the slower
 of the two by a wide margin on anything large, and it is the one that can take
@@ -285,6 +286,60 @@ the same file. So two renders on one machine are the same file, and two
 machines agree on everything but the hardest subjects. That is why PartCAD's own
 ``Examples (PartCAD)`` job compares the checked-in drawings on one cell of its
 matrix rather than on all of them.
+
+.. _output-projection:
+
+``projection`` names the hidden-line algorithm a 2D projection goes through, for
+the four file types ``//builtin/render`` draws in lines and for a package's own
+that names ``render_svg.py`` or ``render_dxf.py``:
+
+``exact``
+  OpenCASCADE's exact algorithm, which works from the surfaces: a hole is drawn
+  as a circle, a fillet as an arc, a curved edge as the curve it is -- and a
+  DXF writes them as ``CIRCLE``, ``ARC``, ``ELLIPSE`` and ``SPLINE`` entities.
+
+``polygonal``
+  The polygonal algorithm, which draws the edges of a triangulation of the
+  surfaces: every curve is a chain of short straight lines. It is much faster on
+  a large assembly, and it does not crash.
+
+Unset, ``reproducible`` decides: exact when it is true, polygonal when it is
+not. That is what ``svg``, ``png`` and ``jpeg`` do. ``dxf`` says ``exact``,
+whatever ``reproducible`` says, because a DXF is what a laser cuts and another
+CAD tool edits, and a circle there has to be a circle.
+
+.. code-block:: yaml
+
+  render:
+    dxf:
+      projection: polygonal     # a large assembly, drawn in seconds and never crashing
+    svg:
+      projection: exact         # circles as circles, without fixing the bytes
+
+The exact algorithm is the one that can take the sandbox down (the bug is the
+one ``reproducible`` describes above). When the sandbox drawing a file the exact
+way dies of a crash in native code, PartCAD does not report the file as failed:
+it draws it again the polygonal way and warns, saying what crashed, why, and
+what the file lost::
+
+  WARNING: :bracket: The DXF was drawn with the polygonal hidden-line projection
+  instead of the exact one it asked for, because the sandbox drawing it the exact
+  way crashed (killed by signal 11 (SIGSEGV)). The cause: every released
+  OpenCASCADE reads past the end of an array in its exact hidden-line algorithm
+  (Open-Cascade-SAS/OCCT#1546), which takes the process down at random on a model
+  with many edges. The effect on this file: its curves are chains of short
+  straight lines drawn from a triangulation of the surfaces, rather than the
+  circles, arcs and splines the exact projection writes. The crash is
+  intermittent, so rendering it again may succeed the exact way;
+  'projection: polygonal' on the file type draws it the polygonal way without
+  trying.
+
+A file drawn that way is not remembered in the cache, so the next render tries
+the exact way again. It is a file whose ``projection`` says ``exact`` that is
+drawn again: one drawn the exact way only because it is ``reproducible: true``
+fails as it always has, because a drawing kept to be compared is not the same
+drawing drawn another way. A ``dxf`` that says both falls back, and the warning
+adds that it is not reproducible either.
 
 .. _output-visuals:
 
@@ -769,9 +824,26 @@ does. ``dxf`` is the same drawing, with the same layers in the same colours (eac
 layer's true colour), written from the projected edges themselves: a line as a
 ``LINE``, a circle or an arc as a ``CIRCLE`` or an ``ARC``, an ellipse as an
 ``ELLIPSE`` and any other curve as a ``SPLINE``. How round a curve comes out is
-the projection's to decide: the exact one (``reproducible: true``) draws a hole
-as a circle, and the polygonal one, which works from a triangulation, as the
-straight edges of the triangles around it.
+the projection's to decide (see :ref:`projection <output-projection>`): the exact
+one, which ``dxf`` asks for, draws a hole as a circle, and the polygonal one,
+which works from a triangulation, as the straight edges of the triangles around
+it.
+
+.. _output-line-weights:
+
+A sketch that records the **line weights** of its edges -- one read from a DXF
+that states them, or from an SVG PartCAD drew from one (see
+:ref:`sketch-line-weights`) -- is drawn at them. Each weight is a layer of its
+own, beside the layer of the edges no weight was stated for:
+``Visible-0.35mm`` for the edges drawn at 0.35 mm, in the same colour. A ``dxf``
+writes the weight as the layer's line weight, the nearest of the values DXF has,
+and turns on ``$LWDISPLAY`` so that an editor shows it; an ``svg`` strokes the
+layer at the weight, in millimetres of the page, and marks the layer with
+``data-partcad-line-weight``, which is what reading it back as a sketch reads.
+The exact projection draws every edge at its own weight; the polygonal one draws
+a face's edges from the face, so a face whose edges are of several weights is
+drawn at the one most of them are. A drawing of anything that records none is
+drawn as it always was.
 
 The export file types write a part's colours, materials and finishes face by face where the format has room for them
 -- ``step`` with its product structure, its names and PartCAD's own references, ``gltf`` as a material per set,

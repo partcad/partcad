@@ -23,19 +23,21 @@ import pyexpat  # noqa: F401
 # CadQuery's own DXF converters and face builder. Its importer is not called:
 # it reads only what modelspace draws directly, and 'dxf_drawing' says what
 # that misses.
-from cadquery.occ_impl.importers.dxf import _dxf_convert
+from cadquery.occ_impl.importers.dxf import DXF_CONVERTERS, _dxf_convert
 from cadquery.occ_impl.shapes import Compound, Face, sortWiresByBuildOrder
 
 sys.path.append(os.path.dirname(__file__))
 import dxf_drawing
 import dxf_metadata
+import line_weights
 import ocp_serialize
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
-# before is produced again.
-CACHE_VERSION = 3
+# before is produced again. 4: the line weights the drawing states are recorded
+# beside the geometry.
+CACHE_VERSION = 4
 
 
 def _faces(wires):
@@ -57,6 +59,29 @@ def as_sketch(layers, tolerance):
     wires = {layer: _dxf_convert(entities, tolerance) for layer, entities in layers.items()}
     shape, warning = dxf_drawing.sketch(wires, lambda wire: wire.IsClosed(), _faces, Compound.makeCompound)
     return shape.wrapped, warning
+
+
+def weighed(drawing):
+    """The edges of the selected layers that the drawing states a line weight for, by weight.
+
+    '[(millimetres, [edge, ...]), ...]', for 'line_weights.section': each entity
+    converted on its own, by the converter CadQuery joins it into a wire with,
+    so that its edges are the curves the sketch has.
+    """
+    sources = {}
+    for entities in drawing.layers.values():
+        for entity in entities:
+            weight = dxf_metadata.lineweight_of(entity, drawing.document)
+            converter = DXF_CONVERTERS.get(entity.dxftype())
+            if weight is None or converter is None:
+                continue
+            try:
+                edges = [edge.wrapped for edge in converter(entity)]
+            except Exception:
+                # What cannot be converted is not in the sketch either.
+                continue
+            sources.setdefault(weight / 100.0, []).extend(edges)
+    return sorted(sources.items())
 
 
 def process(path, request):
@@ -95,14 +120,20 @@ def process(path, request):
         # that is what there is to hang the metadata on; the name and the label
         # are the ones the request carried, which is what that step would have
         # stamped on anyway.
+        metadata = ocp_serialize.make_metadata(
+            annotations=read["annotations"],
+            sections=read["metadata"],
+        )
+        # And which of the sketch's edges are drawn at which line weight, which
+        # is how a drawing of it is drawn at them again (see 'line_weights').
+        weights = line_weights.section(shape, weighed(drawing))
+        if weights:
+            metadata[line_weights.KEY] = weights
         shape = ocp_serialize.encode_shape(
             shape,
             name=request.get("name"),
             label=request.get("label"),
-            metadata=ocp_serialize.make_metadata(
-                annotations=read["annotations"],
-                sections=read["metadata"],
-            ),
+            metadata=metadata,
         )
         return {
             "success": True,
