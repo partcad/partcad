@@ -215,15 +215,9 @@ def with_display(cmf_set, color):
     rgba = appearance.parse(color)
     if rgba is None:
         return cmf_set
-    return cmf_section.CmfSet(
-        cmf_set.color,
-        cmf_set.material,
-        cmf_set.finish,
-        cmf_set.origin,
-        rgba,
-        cmf_set.roughness,
-        cmf_set.metallic,
-    )
+    values = {name: getattr(cmf_set, name) for name in cmf_section.CmfSet.__slots__ if name != "texture"}
+    values["rgba"] = rgba
+    return cmf_section.CmfSet(**values)
 
 
 def _mapped(shape, kind):
@@ -291,7 +285,9 @@ def appearance_key(cmf_set):
     """
     if cmf_set is None:
         return None
-    return (cmf_set.color, cmf_set.material, cmf_set.finish, cmf_set.rgba, cmf_set.roughness, cmf_set.metallic)
+    return (cmf_set.color, cmf_set.material, cmf_set.finish, cmf_set.rgba) + tuple(
+        getattr(cmf_set, name) for name in cmf_section.OPTICS
+    )
 
 
 def groups(shape, sets) -> list:
@@ -342,6 +338,48 @@ def linear(channel) -> float:
     """One sRGB channel, 0 to 255, as the linear value from 0 to 1 a glTF factor holds (IEC 61966-2-1)."""
     value = channel / 255.0
     return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+# The glTF extensions a material says the rest of its look in, beyond the
+# core's metallic-roughness and emissive factors (see 'gltf_optics').
+GLTF_EXTENSIONS = (
+    "KHR_materials_emissive_strength",
+    "KHR_materials_ior",
+    "KHR_materials_specular",
+    "KHR_materials_transmission",
+)
+
+
+def gltf_optics(cmf_set) -> "tuple[dict, dict]":
+    """'(fields, extensions)' of a glTF material that say how a set is lit beyond its colour and finish.
+
+    'fields' are the material's own - 'emissiveFactor', in linear light - and
+    'extensions' its 'KHR_materials_*': the emission's strength where it is
+    not 1, the refractive index, the specular strength and the transmission,
+    each as the extension's factor, and each only where the set says it.
+    """
+    fields, extensions = {}, {}
+    emission = getattr(cmf_set, "emission", None)
+    if emission is not None:
+        red, green, blue, strength = emission
+        fields["emissiveFactor"] = [round(linear(channel), 6) for channel in (red, green, blue)]
+        if strength != 1.0:
+            extensions["KHR_materials_emissive_strength"] = {"emissiveStrength": round(float(strength), 6)}
+    if getattr(cmf_set, "ior", None) is not None:
+        extensions["KHR_materials_ior"] = {"ior": round(float(cmf_set.ior), 6)}
+    if getattr(cmf_set, "specular", None) is not None:
+        extensions["KHR_materials_specular"] = {"specularFactor": round(float(cmf_set.specular), 6)}
+    if getattr(cmf_set, "transmission", None) is not None:
+        extensions["KHR_materials_transmission"] = {"transmissionFactor": round(float(cmf_set.transmission), 6)}
+    return fields, extensions
+
+
+def gltf_extensions_used(materials) -> list:
+    """The 'KHR_materials_*' extensions 'materials' say anything in, in the order glTF's 'extensionsUsed' takes them."""
+    used = set()
+    for material in materials or []:
+        used.update(name for name in (material.get("extensions") or {}) if name in GLTF_EXTENSIONS)
+    return sorted(used)
 
 
 # What PartCAD's display-only colour is called: a reference to it is written as

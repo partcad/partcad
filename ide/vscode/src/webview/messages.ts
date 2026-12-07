@@ -1587,11 +1587,25 @@ export interface CmfSet {
     /** The finish's look, from 0 to 1, for a 3D view. */
     roughness?: number;
     metallic?: number;
+    /** How strong its specular reflection is, from 0 to 1: the finish's. */
+    specular?: number;
+    /** The refractive index of its material, from 1. */
+    ior?: number;
+    /** How much light it lets through, from 0 to 1: its colour's, or its material's where it states no colour. */
+    transmission?: number;
+    /** The light its colour gives off. */
+    emission?: CmfEmission;
     /** Where the set came from: 'declared', 'source:step', ... */
     origin?: string;
     /** How many faces and solids are in it, or 'all' when it is the part's own set and nothing is counted. */
     faces?: number | 'all';
     solids?: number | 'all';
+}
+
+/** The light a colour gives off: '#RRGGBB', and how strong, from 0 ('cmf_section.emission_dict'). */
+export interface CmfEmission {
+    color: string;
+    strength: number;
 }
 
 /** An image a colour is drawn with (see 'partcad.cmf_texture'). */
@@ -1658,6 +1672,14 @@ export interface CmfDeclaration {
     colorClaim?: string;
     roughness?: number;
     metallic?: number;
+    /** A finish's specular strength. */
+    specular?: number;
+    /** A material's refractive index (its own, or one the colour it claims comes to). */
+    ior?: number;
+    /** How much light it lets through: a colour's, or a material's natural surface's. */
+    transmission?: number;
+    /** The light a colour gives off. */
+    emission?: CmfEmission;
     /** The rest of what 'pc info' says of it: a material's density, its full name. */
     facts?: Record<string, unknown>;
     errors?: string[];

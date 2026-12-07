@@ -918,6 +918,17 @@ def test_a_part_type_s_cmf_rides_on_the_shape_it_builds(tmp_path, monkeypatch, c
     for bad in (True, None, "rough", float("nan"), [0.5]):
         assert module._fraction(bad) is None, bad
 
+    # And how a face is lit beyond its colour and finish, each where it is said and is what it says.
+    lit = {"color": "4", "specular": 0.5, "ior": 1.49, "transmission": 2, "emission": [300, 40.4, -1, 2.5]}
+    section = module._section({"faces": [lit] + [None] * 5}, box)
+    face = section.face_set(0)
+    assert (face.specular, face.ior, face.transmission, face.emission) == (0.5, 1.49, 1.0, (255, 40, 0, 2.5))
+    assert [module._ior(v) for v in (1, 2.4)] == [1.0, 2.4]
+    for bad in (0.5, True, "1.5", float("nan"), None):
+        assert module._ior(bad) is None, bad
+    for bad in ([255, 0, 0], [255, 0, 0, 0], [255, 0, 0, -1], ["red", 0, 0, 1], [True, 0, 0, 1], "#FF0000"):
+        assert module._emission(bad) is None, bad
+
 
 def test_a_step_file_the_colour_reader_refuses_is_read_as_it_always_was(tmp_path, monkeypatch, capsys):
     """The geometry is the answer asked for and the CMF the extra: XCAF failing costs the colours, not the part."""

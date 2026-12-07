@@ -35,6 +35,7 @@ import os
 import struct
 import sys
 import tempfile
+import types
 
 # Pinned before the CAD imports below, which load OCP and with it VTK's bundled
 # copy of expat: see the note in ocp_serialize.
@@ -42,6 +43,7 @@ import pyexpat  # noqa: F401
 
 sys.path.append(os.path.dirname(__file__))
 import appearance
+import cmf_export
 import ocp_serialize
 import texture_mapping
 import wrapper_common
@@ -507,10 +509,31 @@ def _finished_mesh(shape):
 
 def _finish_factors(finish):
     """'(roughness, metallic)' a finish is drawn with: what it says, and the defaults for what it does not."""
-    roughness, metallic = finish
+    roughness, metallic = finish[:2]
     roughness = DEFAULT_ROUGHNESS if roughness is None else min(1.0, max(0.0, float(roughness)))
     metallic = DEFAULT_METALLIC if metallic is None else min(1.0, max(0.0, float(metallic)))
     return roughness, metallic
+
+
+def _finish_extras(finish) -> dict:
+    """What 'extras.partcadFinish' says of a finish ('appearance.finish_of'): what the IDE draws it with.
+
+    'roughness' and 'metallic' always, the defaults for what it leaves
+    unsaid; 'specular', 'ior' and 'transmission' where it says them, and
+    'emission' as '{color: "#RRGGBB", strength}'. The IDE takes the shaded
+    render's defaults for each that is absent ('finish.ts', 'parseFinish'),
+    so a finish that says no more than it did before is written as it was.
+    """
+    roughness, metallic = _finish_factors(finish)
+    extras = {"roughness": roughness, "metallic": metallic}
+    said = dict(zip(appearance.FINISH, finish))
+    for name in ("specular", "ior", "transmission"):
+        if said.get(name) is not None:
+            extras[name] = float(said[name])
+    if said.get("emission") is not None:
+        red, green, blue, strength = said["emission"]
+        extras["emission"] = {"color": "#%02X%02X%02X" % (red, green, blue), "strength": float(strength)}
+    return extras
 
 
 def _linear(channel):
@@ -536,8 +559,10 @@ def _with_looks(glb, groups):
     material's 'extras', for a reader that wants it.
 
     With a finish, its material says it as glTF does - 'metallicFactor' and
-    'roughnessFactor', the defaults for what the finish leaves unsaid - and
-    says it again as 'extras.partcadFinish', which is what tells the IDE that
+    'roughnessFactor', the defaults for what the finish leaves unsaid, and the
+    emission, index, specular strength and transmission it says as
+    'cmf_export.gltf_optics' writes them - and says it again as
+    'extras.partcadFinish' ('_finish_extras'), which is what tells the IDE that
     this primitive is drawn as a finish says ('finish.ts') rather than as every
     other face is: the factors of a material OCCT writes say nothing. Its base
     colour is its colour, in linear light, where it has one and no image; a face
@@ -636,12 +661,17 @@ def _with_looks(glb, groups):
             pbr = {"baseColorFactor": [_linear(red), _linear(green), _linear(blue), alpha]}
         if name != "faces":
             extras = {"partcadColor": color}
+            optics = ({}, {})
             if finish is not None:
                 roughness, metallic = _finish_factors(finish)
                 pbr["metallicFactor"] = metallic
                 pbr["roughnessFactor"] = roughness
-                extras["partcadFinish"] = {"roughness": roughness, "metallic": metallic}
+                extras["partcadFinish"] = _finish_extras(finish)
+                optics = cmf_export.gltf_optics(types.SimpleNamespace(**dict(zip(appearance.FINISH, finish))))
             material = {"name": name, "pbrMetallicRoughness": pbr, "extras": extras}
+            material.update(optics[0])
+            if optics[1]:
+                material["extensions"] = optics[1]
             if alpha < 1.0:
                 material["alphaMode"] = "BLEND"
             materials.append(material)
@@ -669,6 +699,9 @@ def _with_looks(glb, groups):
     for key in ("images", "textures", "samplers", "materials"):
         if not meta[key]:
             del meta[key]
+    used = sorted(set(meta.get("extensionsUsed") or []) | set(cmf_export.gltf_extensions_used(materials)))
+    if used:
+        meta["extensionsUsed"] = used
     buffers = meta.setdefault("buffers", [])
     if buffers:
         buffers[0]["byteLength"] = len(binary)

@@ -107,6 +107,7 @@ dynamic
 edges
 effort
 elif
+emission
 end
 endautoescape
 endblock
@@ -205,6 +206,7 @@ interference
 interferes
 interior
 intro
+ior
 ipt
 item
 ixx
@@ -385,6 +387,7 @@ soft
 software
 solid
 source
+specular
 speed
 spring
 square
@@ -426,6 +429,7 @@ top
 topology
 torque
 track
+transmission
 turn
 type
 types

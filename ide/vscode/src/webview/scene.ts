@@ -1966,11 +1966,14 @@ class Geometry {
      * multiplies the two - and remembers the colour it is drawn as where an
      * image cannot be in 'userData.flatColor' (see 'painter.ts').
      *
-     * A colour drawn with a finish - a face whose CMF set says how rough or how
-     * metallic it is - is drawn as a shaded 'pc render' draws it ('finish.ts'):
-     * the same Phong material, with its diffuse colour, specular colour and
-     * shininess from the finish and the room's reflection added. On an image,
-     * the image is its colour, white under it, as the render takes it.
+     * A colour drawn with a finish - a face whose CMF set says how it is lit
+     * beyond its colour: how rough or how metallic, how strong its specular
+     * reflection, its index, what it lets through and gives off - is drawn as a
+     * shaded 'pc render' draws it ('finish.ts'): the same Phong material, with
+     * its diffuse colour, specular colour and strength, shininess and emissive
+     * colour from the finish, the room's reflection added, and blended with what
+     * is behind it as far as it lets light through. On an image, the image is
+     * its colour, white under it, as the render takes it.
      */
     faceMaterial(appearance: Appearance): THREE.Material {
         const key = appearanceKey(appearance);
@@ -2814,8 +2817,9 @@ export function setAutoFit(enabled: boolean): void {
  *
  * Below 100%, a face with a finish is drawn as the plain material of its colour,
  * on every renderer: the slider is for seeing into the model, and a half-clear
- * metal is black where it should let the inside show (see 'finish.ts'). At 100%
- * the finish is back, and a see-through colour keeps its own.
+ * metal is black where it should let the inside show (see 'finish.ts'). What a
+ * face lets through and gives off goes with it. At 100% the finish is back, and a
+ * see-through colour keeps its own.
  */
 export function setOpacity(opacity: number): void {
     if (content === undefined) {
