@@ -29,6 +29,7 @@ import logging
 import sys
 import time
 
+from . import ansi
 from . import logging as _pc_logging
 from . import logging_ansi_terminal
 from .logging import ops
@@ -52,12 +53,26 @@ def plain_formatter() -> logging.Formatter:
     compared against another machine's (the daemon's ``partcad.log``, a runner's
     own timestamps) has to agree on what time it is.
     """
-    formatter = logging.Formatter(
+    formatter = _PlainFormatter(
         "%(asctime)s.%(msecs)03dZ %(levelname)s:%(name)s:%(message)s",
         datefmt="%Y-%m-%dT%H:%M:%S",
     )
     formatter.converter = time.gmtime
     return formatter
+
+
+class _PlainFormatter(logging.Formatter):
+    """A plain line, without the escape codes a message may carry in from elsewhere.
+
+    A line is plain because the reader asked for plain text (``pc --no-ansi``),
+    and a message is whatever its writer put in it: a daemon's forwarded record,
+    a subprocess's output quoted in an error, a traceback rendered by a library
+    that colours its own. Taking them out here is what makes the promise hold
+    for messages nobody here wrote.
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        return ansi.strip(super().format(record))
 
 
 def init(want_ansi: bool = True, stream=None) -> None:

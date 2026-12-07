@@ -18,6 +18,7 @@ import partcad_utils
 import partcad_utils.logging_remote_client as logging_remote_client
 from partcad_cli.click.cli_context import CliContext
 from partcad_cli.click.loader import Loader
+from partcad_utils import ansi
 from partcad_utils import logging as pc_logging
 from partcad_utils import telemetry as pc_telemetry
 from partcad_utils.parameters import parse_override
@@ -557,6 +558,11 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
     # its configuration names, and a configuration that forgot `--no-ansi` must
     # not corrupt the protocol with a progress bar, so the choice is not offered.
     if ctx.invoked_subcommand == "mcp":
+        no_ansi = True
+    # 'NO_COLOR' asks for what '--no-ansi' does ('PC_NO_ANSI' click has read
+    # into 'no_ansi' already): the ANSI renderer is colour and cursor movement,
+    # and has no colourless mode short of the plain one.
+    if ansi.no_color_requested():
         no_ansi = True
 
     # Initialize logging before using telemetry, as telemetry may use logging.

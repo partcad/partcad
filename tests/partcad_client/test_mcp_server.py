@@ -24,7 +24,7 @@ from partcad_client.client import DaemonError
 from partcad_client.mcp_server import Bridge, PathScope
 from partcad_client.mcp_server import server as mcp_server
 from partcad_client.mcp_server.server import build_server
-from partcad_utils import app_image
+from partcad_utils import agent_skills, app_image
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
 
@@ -212,6 +212,12 @@ def test_the_instructions_name_only_real_tools(tmp_path):
         assert word in names, word
     for name in ("list_objects", "info", "render", "qual_test", "export", "list_methods", "execute"):
         assert re.search(r"\b%s\b" % name, text), name
+
+
+def test_the_instructions_say_the_requirements_are_not_the_agents_to_change(tmp_path):
+    """The rule every skill carries, for an agent that reaches PartCAD through tools alone."""
+    text = mcp_server.instructions(Bridge(str(tmp_path)), PathScope([str(tmp_path)]))
+    assert agent_skills.requirements_instruction() in text
 
 
 # --- Requests ----------------------------------------------------------------
@@ -1213,12 +1219,14 @@ def test_ops_deps_tools_send_what_pc_ops_deps_sends(tmp_path):
     daemon, server = serve(tmp_path, answers)
 
     call(server, "ops_deps_add", {"name": "std", "location": "https://x/std.git", "track": "main"})
+    call(server, "ops_deps_add", {"name": "std", "location": "https://x/std.tgz", "rel_path": "pkg"})
     call(server, "ops_deps_remove", {"name": "std", "package": "//lib"})
     call(server, "ops_deps_update", {"names": ["std"]})
     call(server, "ops_deps_update", {"all": True})
 
     assert requests(daemon, "ops.deps.add") == [
-        {"package": ".", "name": "std", "location": "https://x/std.git", "track": "main", "context": "ctx-1"}
+        {"package": ".", "name": "std", "location": "https://x/std.git", "track": "main", "context": "ctx-1"},
+        {"package": ".", "name": "std", "location": "https://x/std.tgz", "relPath": "pkg", "context": "ctx-1"},
     ]
     assert requests(daemon, "ops.deps.remove") == [{"package": "//lib", "name": "std", "context": "ctx-1"}]
     assert requests(daemon, "ops.deps.update") == [

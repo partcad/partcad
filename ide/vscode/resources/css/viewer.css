@@ -1314,6 +1314,12 @@ table.grid .numeric {
     white-space: pre-wrap;
 }
 
+/* What a required parameter is for, in words, under its name. */
+.requirements .requirement-desc {
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.9em;
+}
+
 .requirements .banner {
     display: inline-block;
     margin: 0 0.35em 0.2em 0;

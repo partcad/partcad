@@ -16,6 +16,11 @@ for a command.
 Common options, such as ``-v``/``-q`` (verbosity), ``--no-ansi`` (plain-text logs), ``--offline``,
 ``--threads-max``, and ``-p PATH`` (select the package), apply to every command.
 
+``--no-ansi`` is what a script, a CI job or an AI agent passes to get text it can parse: nothing ``pc`` writes
+under it carries an ANSI escape code -- not the logs, not ``--help``, not a usage error and not ``Aborted.``.
+``PC_NO_ANSI=1`` says the same from the environment, and so does ``NO_COLOR`` set to any non-empty value
+(`no-color.org <https://no-color.org>`_).
+
 ``--devel-index`` is one of those common options, and is worth calling out. The public index (the ``pub``
 dependency, published at `partcad-index <https://github.com/partcad/partcad-index>`_) lives in a repository of
 its own, and a package imports it at ``main``: the branch ``pc init`` has the dependency track and pins to the
@@ -556,7 +561,7 @@ Object commands
 
   ``pc req list <object>`` prints the section as PartCAD reads it, as YAML -- or JSON with ``--json``;
   ``--yaml`` asks for the default by name. ``--kind`` keeps only the requirements of a kind (``feature``,
-  ``port``, ``interface``, ``physics``, ``match``, ``has``; repeat it for several), and ``--verify`` adds
+  ``param``, ``port``, ``interface``, ``physics``, ``match``, ``has``; repeat it for several), and ``--verify`` adds
   ``checks:``, each requirement with whether the model meets it -- of the instance ``-p <name>=<value>`` says, for
   an object with parameters; what is required is the declaration's, which every instance shares. An alias's
   requirements are its source's, which ``from:`` names. What it prints reads back: any part of it is what
@@ -566,6 +571,9 @@ Object commands
   since each is written differently::
 
     pc req add feature bracket mount "Takes an M3 screw from either side"
+    pc req add param bracket width                             # declared, and used by the design
+    pc req add param bracket width --type float --min '<=30' --max '>=90' --desc "Sold 30 to 90 mm wide"
+    pc req add param bracket finish --enum plain --enum oak --default plain
     pc req add port bracket top --direction 0 0 -1                 # faces down
     pc req add port bracket side --position null null '>=5' --angle 90 --boundary m3-hole
     pc req add interface bracket m3-hole --instance left --instance right
@@ -591,6 +599,12 @@ Object commands
   object of a ``match`` found, before anything is written, and one that is not there is refused; so is a value
   PartCAD could not read, and the file is left as it was. The options of a kind may come anywhere after the
   kind: ``pc req add port --replace bracket top --direction 0 0 -1``.
+
+  A parameter's ``--type``, ``--min``, ``--max`` and ``--default`` are each a value its declaration's field of
+  that name has to be -- ``--min 30`` a range starting at 30 exactly, ``--min '<=30'`` one that reaches down to 30
+  or further -- ``--enum``, repeated, the values its ``enum`` has to list and no others, and ``--default`` repeated
+  the list an ``array`` defaults to. ``--desc`` is what it is for, and is not checked. Whatever is said, ``pc
+  qual test`` also checks that the design uses the parameter.
 
   ``pc req remove <kind> <object> <name>`` (or ``pc req rm``) takes one out: ``--instance`` only that instance
   of an interface, ``--volume``, ``--displacement`` or ``--mass`` only that amount of a match. A feature that a
@@ -632,8 +646,8 @@ Object commands
   :ref:`pc cae <cae>`, and :ref:`-I/--impl-param <cae-params>` for tuning their implementations for one run),
   whether a
   part or an assembly does what its simulations say it does (``qual: sim:``; ``sim``; see ``pc qual test --simulation`` below), and
-  whether the object has the ports, interfaces and physical properties its ``requirements:`` say it has to
-  (``requirements``; see :ref:`requirements`). Those last seven apply only to an object that declares the
+  whether the object has the parameters (declared, in range and used by the design), ports, interfaces and
+  physical properties its ``requirements:`` say it has to (``requirements``; see :ref:`requirements`). Those last seven apply only to an object that declares the
   matching section, so a package that declares none pays nothing for them. Every check is listed, with when it
   applies and what to do when it fails, in :doc:`/digital_thread/lifecycle/qualification_tests`. ``requirements`` fails a
   requirement on something it cannot find out -- a mass with no material to work it out from -- rather than
@@ -1510,10 +1524,25 @@ Object commands
 ``pc ops deps add``
   Declare a dependency of a package::
 
-    pc ops deps add NAME LOCATION [--track BRANCH] [-P PACKAGE]
+    pc ops deps add NAME LOCATION [--track BRANCH] [--rel-path DIR] [-P PACKAGE]
 
-  ``LOCATION`` is a path, a git URL or a tarball URL. A ``git`` dependency is added pinned: tracking the branch
-  the repository calls its default (``--track`` names another), at the commit that branch is at now. Finding that
+  ``LOCATION`` is read as one of three things, and written as that ``type:``:
+
+  * a URL -- ``https://``, ``http://``, ``file://`` -- whose path ends in ``.tar.gz`` or ``.tgz`` is a ``tar``
+    dependency. Those are the archives the tarball import unpacks (gzip-compressed tarballs); a URL ending in
+    another archive suffix -- ``.tar.xz``, ``.tar.bz2``, ``.zip``, ... -- is refused rather than handed to git;
+  * any other URL (``https://``, ``ssh://``, ``git://``, ``file://``) and the scp-like spelling
+    ``git@host:org/repo.git`` are a ``git`` dependency;
+  * anything else is a ``local`` path, relative to the package's directory unless it is absolute -- a Windows
+    path with a drive letter (``C:\pkgs\std``, ``C:/pkgs/std``) included. It has to be a PartCAD package
+    already: a directory holding a ``partcad.yaml``, or such a file itself. A path that does not exist, or is not
+    a package, is refused, since every later command in the package would fail on it.
+
+  ``--rel-path`` is the ``relPath:`` of a ``git`` or ``tar`` dependency: the directory within the repository or
+  archive that holds the package.
+
+  A ``git`` dependency is added pinned: tracking the branch the repository calls its default (``--track`` names
+  another), at the commit that branch is at now. Finding that
   commit needs the repository, and a dependency it cannot be found for is not added. ``pc add dep`` is its old
   name and still works.
 

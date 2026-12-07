@@ -171,6 +171,7 @@ datas += [
     # the client over one file.
     (str(SRC / "partcad_utils" / "schema"), "partcad_utils/schema"),
     (str(SRC / "partcad_utils" / "agent_issues.md"), "partcad_utils"),
+    (str(SRC / "partcad_utils" / "agent_requirements.md"), "partcad_utils"),
     (str(SRC / "partcad_client" / "issues" / "config.json"), "partcad_client/issues"),
     (str(SRC / "partcad_client" / "issues" / "report.md"), "partcad_client/issues"),
     # The loader lists this directory to enumerate the available subcommands.

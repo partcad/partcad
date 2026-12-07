@@ -126,7 +126,19 @@ processes, already follows every request.
   found nothing left to stage), and the turn of each item of a recursive render, a CAM route, a Build vs Buy
   table, a recursive test, each CAE scenario and each simulation. Safe points are between units of work, never
   inside one, and `RequestCancelled` is a `BaseException` so that an operation reporting one object's failure and
-  carrying on cannot swallow it. One that reaches no safe point is answered as usual. A client that can no longer
+  carrying on cannot swallow it. What *can* be stopped mid-way is, too: every request is served inside a
+  `partcad_utils.interruption.Scope` (the token's `scope`), and a cancel interrupts it, which kills the sandbox of
+  a section being cut (`partcad.section_cuts`) and answers `-32800` from wherever that was. One that reaches no
+  safe point and runs nothing interruptible is answered as usual.
+
+  **A newer cut supersedes an older one of the same client** (`core/lanes.py`). A request that asks for a section
+  -- `inspect.object` with `section` at all, `cae.analyze` with one -- is in a *lane*: its method and its
+  parameters other than the section (and, for a show, `cam`, `extra_details` and `detail`). When a connection
+  tracks a request in a lane it already has one in, the older is dropped (`Requests.track`): answered `-32800`
+  (`lanes.SUPERSEDED`) at once if it was queued, cancelled -- its cut killed -- if it was running. So a slider let
+  go three times quickly cuts once, at the last place. Another connection's request is never stale: it is what
+  that client waits for. Two cuts of one part never run at once either way: the daemon serves one request at a
+  time, and PartCAD takes a part's cuts in turn whoever asks. A client that can no longer
   be reached -- a write to it failed, as for `pc` interrupted with Ctrl-C -- has its requests cancelled the same
   way; one that only closed its sending half (stdin of `--stdio` at the end of a pipe) is still answered.
 
@@ -395,7 +407,8 @@ what the 3D view's "Materials" callouts write. It asks a sandbox (`partcad.measu
 `wrapper_materials.py`), because it is geometry, and that sandbox runs the very `material_clusters.py` the SVG renderer
 runs for `pc render --with-materials`, so the 3D view and a picture cannot gather one object's faces two ways. Each
 cluster names the nodes it is of by their index path in the object's tree, which is how the viewer names them; a
-`section` the view is cut to cuts the tree first (`shape_section.section_async`), which keeps every node in place.
+`section` the view is cut to cuts the tree first (`shape_section.section_async`, run as every cut is:
+`partcad.section_cuts`), which keeps every node in place.
 
 `cae.analyze` is the odd one of the six: it *runs* something rather than answering a question about the
 package, and it is the same `Shape.analyze_async()` that `pc cae fea` runs -- for every scenario of the
@@ -407,8 +420,29 @@ its scenario. What leaves nothing to run at all (no such part, no such section, 
 `USAGE_ERROR`. `cae.list` is `qual.simulations`'s twin: what each analysis declares, read and not run, which is
 what enables and fills each analysis tab. Two things about `cae.analyze` are for the webview specifically.
 `inline` asks for the model's bytes beside the path it was written to, because a panel
-with no file system cannot open a path -- and the daemon may not even be on the viewer's machine. And
-`cae.defaults` exists at all because the field over the model has to be *pre-filled*: which implementation runs
+with no file system cannot open a path -- and the daemon may not even be on the viewer's machine. With `inline`
+an entry also says whether its model can be cut (`sectionable`) and whether a cut shows the inside of the part
+(`solid`), and a `section` (refused without `inline`) sends the model cut to it rather than whole, or says in
+`section_error` why it is whole (`pc.cae.client_model_async`). The section is not part of what is run, and it is cut from
+the last result sent back for that run: the session keeps the whole model and the entry of the last few runs sent
+back (`operations.CAE_RESULTS_KEPT`, in memory), and a section of one of those runs nothing -- through the artifact
+cache it would be a whole solve again for every slider let go wherever the cache cannot read the result back (`cache:
+false`, a cache turned off or emptied), and need not even be the same result. A run not kept is run as it would be
+without a section, from the cache when it has run before. What is kept is the *run's*, by what it was asked with, and
+not a client's: every connection shares the session, so a client that ran the same scenario since has its result cut,
+not the one on the first client's screen -- the same artifact where the cache holds one, a solve of the same input
+where it does not. Cutting exactly what one client was sent needs an identity for that result, which the protocol
+does not carry yet. The cut is made afterwards in the sandbox
+(`wrappers/wrapper_cae_section.py`, handed the result's bytes): solid from the cells `cae_support` keeps inside the
+GLB, or hollow from the surface of any other glTF or STL. In the sandbox because it is geometry: half a million cells
+is a second of work every other request of the daemon would wait on. It is run as an object's own section is
+(`partcad.section_cuts`), by the same box (`wrappers/section_box.py`): one cut of a part at a time, killed when the
+request is cancelled or superseded, and the last three of each part kept in memory and nowhere else
+(`section_cuts.CUTS_PER_PART`), keyed on the digest of the result and the section, so a slider dragged back is a
+read and a result solved again is cut afresh. Those cells are several times the size of the surface, so a
+model sent whole is sent without them: the file keeps them. A glTF, whole or cut, is sent as a `.glb` holding
+everything it draws (`cae_section.as_glb`), because the webview's CSP lets it fetch nothing, not even a `data:` URI
+-- which is how another writer's `.gltf` carries its buffers and its textures. And `cae.defaults` exists at all because the field over the model has to be *pre-filled*: which implementation runs
 an analysis is user configuration, not a property of the object on screen, so there is nothing in the object's
 answer to fill it from -- least of all when the answer is the failure of a solver that is not installed, which
 is exactly when the user needs to see what was tried.

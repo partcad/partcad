@@ -3058,7 +3058,7 @@ def activate(session, params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.50"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.54"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
@@ -4667,10 +4667,12 @@ def _requirements_sections(ctx, package, kind, name, obj) -> dict:
     being the features it is read as.
     ``editable`` is null when 'requirements.add' would write, and otherwise says
     why it would not -- so the IDE offers nothing it would then refuse. And what
-    the forms offer: the physical properties a requirement may name, and the
-    yes-or-no requirements.
+    the forms offer: the physical properties a requirement may name, the
+    yes-or-no requirements, and the parameters the object declares
+    (``parameter_names``), which a parameter requirement is usually about --
+    though one may name a parameter the design does not declare yet.
     """
-    from partcad import requirements_edit
+    from partcad import requirements, requirements_edit
     from partcad.shape_config import final_config
 
     config = getattr(obj, "config", None)
@@ -4696,6 +4698,7 @@ def _requirements_sections(ctx, package, kind, name, obj) -> dict:
         "editable": _requirements_not_editable(ctx, package, kind, _declared_name(name), obj),
         "physics_fields": fields,
         "has_names": requirements_edit.has_names(),
+        "parameter_names": sorted(requirements.declared_parameters(obj)),
     }
 
 
@@ -4717,6 +4720,7 @@ def _package_requirements_sections(project) -> dict:
         "editable": _package_not_editable(project),
         "physics_fields": {},
         "has_names": requirements_edit.has_names(),
+        "parameter_names": [],
         "kinds": list(_PACKAGE_REQUIREMENTS),
     }
 
@@ -4860,11 +4864,22 @@ def _typed(value):
     return config_yaml.scalar(value) if isinstance(value, str) else value
 
 
+def _typed_requirement(requirement, value):
+    """'_typed' of what a form sent for one requirement: every value read as typed, and prose left as it is.
+
+    A parameter's 'desc' says what it is for in words, as a feature's sentence
+    does, and a sentence typed as '10' or 'yes' is still that sentence.
+    """
+    if requirement == "param" and isinstance(value, dict):
+        return {key: item if key == "desc" else _typed(item) for key, item in value.items()}
+    return _typed(value)
+
+
 def requirements_add(session, params):
     """Write one requirement into an object's declaration: ``pc req add``.
 
-    ``requirement`` is its kind -- feature, port, interface, physics, match or
-    has -- and ``name`` what it is called within it (a physical property as
+    ``requirement`` is its kind -- feature, param, port, interface, physics,
+    match or has -- and ``name`` what it is called within it (a physical property as
     ``inertia.ixx``, a match by the object matched, a yes-or-no requirement as
     ``material``). ``value`` is what its place in the section holds, as YAML
     holds it, or each string in it read as YAML reads that text when ``text``
@@ -4883,7 +4898,7 @@ def requirements_add(session, params):
         # A package's own section: its features, and what every part it declares has.
         value = params.get("value")
         if params.get("text"):
-            value = _typed(value)
+            value = _typed_requirement(params.get("requirement"), value)
         edited = _edit_package_requirements(
             session,
             params,
@@ -4910,7 +4925,7 @@ def requirements_add(session, params):
     target = params.get("name")
     value = params.get("value")
     if params.get("text"):
-        value = _typed(value)
+        value = _typed_requirement(params.get("requirement"), value)
     instances = [str(instance) for instance in params.get("instances") or []]
 
     if requirement == "interface" and isinstance(target, str):
@@ -5174,7 +5189,17 @@ def cae_analyze(session, params):
     asks for its bytes to come back as well (an attachment, or base64 for a
     client that reads none: see ``partcad_utils.framing``), which is what the
     IDE's tabs need -- a webview has no file system in reach, so a model it
-    cannot be handed is a model it cannot draw.
+    cannot be handed is a model it cannot draw. What comes back is the model to
+    draw: the whole result, or -- with ``section``, a box as ``inspect.object``
+    takes one -- the result cut to it, from the volume a result drawn through
+    ``cae_support`` keeps, without running the solver again, or as the surface it
+    is, hollow, when it keeps none. ``sectionable`` says whether the model can be
+    cut at all, ``solid`` whether a cut shows the inside of the part, and
+    ``section_error`` why the model sent is whole (see
+    ``partcad.cae.client_model_async``). A glTF, whole or cut, is sent as a ``.glb``
+    holding everything it draws, since a webview may fetch nothing -- not even
+    a ``data:`` URI. The file beside the package is the whole result either
+    way, so a section is refused without ``inline``.
 
     The answer is the one ``qual.simulate`` gives for a part's simulations: an
     entry per scenario under ``analyses``, each carrying ``error`` -- the
@@ -5202,6 +5227,11 @@ def cae_analyze(session, params):
             USAGE_ERROR,
             "Unknown analysis '%s'. PartCAD runs: %s" % (analysis, ", ".join(pc.cae.ANALYSES)),
         )
+    section = _section(params)
+    if section is not None and not params.get("inline"):
+        # The file on disk is the whole result, which is what 'pc cae' names;
+        # a cut is only ever what is sent back.
+        raise JsonRpcError(USAGE_ERROR, "A section cuts the model sent back with the answer: ask with 'inline'")
 
     resolved = _resolve_object(ctx, pc, params)
     if resolved is None:
@@ -5239,27 +5269,50 @@ def cae_analyze(session, params):
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
     entries = []
+    # The whole model of each entry, where it is known already: a section is
+    # cut from the result the run before it sent back.
+    contents = []
     with pc.logging.Process(analysis.upper(), package, object_name):
         for scenario in scenarios:
             # A safe point (see 'cancellation'): between one solver run and the next.
             cancellation.check()
+            run = _cae_run_key(ctx, path, analysis, scenario.name, params)
+            kept = _kept_cae_result(session, run) if section is not None else None
+            if kept is not None:
+                entries.append(kept[0])
+                contents.append(kept[1])
+                continue
             entries.append(
                 asyncio.run(_cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params))
             )
+            contents.append(None)
 
-    for entry in entries:
+    for entry, content, scenario in zip(entries, contents, scenarios):
         if entry["error"] is not None:
+            # Nothing on screen to cut any more: the result before it is not this run's.
+            _forget_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params))
             continue
         if params.get("inline"):
             try:
-                with open(entry["filepath"], "rb") as f:
-                    entry["content"] = f.read()
+                if content is None:
+                    with open(entry["filepath"], "rb") as f:
+                        content = f.read()
+                    _keep_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params), entry, content)
             except OSError as e:
+                # Nor is the model kept for it from a run before this one.
+                _forget_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params))
                 # The findings are still worth having: an implementation that
                 # reported them and then failed to leave the model where it said
                 # it would has answered the more important half of the question.
                 pc.logging.warning("Failed to read the %s model back: %s" % (analysis.upper(), e))
                 entry["content"] = None
+            else:
+                # Whole, or cut to the section asked for, and whether it can be
+                # cut at all: what the analysis tab's section sliders are
+                # enabled by (see 'partcad.cae.client_model_async').
+                entry.update(
+                    asyncio.run(pc.cae.client_model_async(ctx, content, entry.get("extension"), section, part=path))
+                )
         if not params.get("json"):
             named = None if entry.get("legacy") else entry["scenario"]
             pc.logging.info(pc.cae.findings_report(path, analysis, entry["findings"], scenario=named))
@@ -5283,10 +5336,77 @@ def cae_analyze(session, params):
         # The one scenario's model where a client written before there were
         # scenarios reads it, which is the whole of what it asked for.
         (entry,) = entries
-        for key in ("implementation", "filepath", "extension", "boundary", "content", "scenario"):
+        for key in (
+            "implementation",
+            "filepath",
+            "extension",
+            "boundary",
+            "content",
+            "scenario",
+            "sectionable",
+            "solid",
+            "section",
+            "section_error",
+        ):
             if key in entry:
                 result[key] = entry[key]
     return result
+
+
+# How many scenarios' whole results a session keeps to cut sections from.
+CAE_RESULTS_KEPT = 4
+
+
+def _cae_run_key(ctx, path, analysis, scenario, params):
+    """Which run of a scenario a result is the answer to: whatever 'cae.analyze' runs it with, but its section.
+
+    '--impl-param' among it: a section of a result solved on another mesh is
+    not a section of this one.
+    """
+    import json
+
+    given = impl_params_mod.for_analysis(params.get(impl_params_mod.REQUEST_KEY), analysis)
+    return (
+        id(ctx),
+        path,
+        analysis,
+        scenario,
+        params.get("implementation") or None,
+        params.get("output_dir") or None,
+        json.dumps(given, sort_keys=True, default=str) if given else None,
+    )
+
+
+def _keep_cae_result(session, run, entry, content: bytes) -> None:
+    """Remember the whole model a run sent back, and its entry as the run answered it, as the last of 'run'.
+
+    A section is a view of the result on screen, so it is cut from that one, as
+    it is - not from a run made afresh for it, which is a whole solve again for
+    every slider let go wherever the artifact cache cannot read the result back
+    (a part with ``cache: false``, a cache turned off or emptied), and which may
+    not even be the same result.
+    """
+    with session.cae_results_lock:
+        session.cae_results[run] = (dict(entry), content)
+        session.cae_results.move_to_end(run)
+        while len(session.cae_results) > CAE_RESULTS_KEPT:
+            session.cae_results.popitem(last=False)
+
+
+def _forget_cae_result(session, run) -> None:
+    with session.cae_results_lock:
+        session.cae_results.pop(run, None)
+
+
+def _kept_cae_result(session, run):
+    """The entry and the whole model the last of 'run' sent back, or None when it is not kept."""
+    with session.cae_results_lock:
+        kept = session.cae_results.get(run)
+        if kept is None:
+            return None
+        session.cae_results.move_to_end(run)
+    entry, content = kept
+    return dict(entry), content
 
 
 async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params=None) -> dict:
@@ -6561,7 +6681,7 @@ async def _material_clusters_async(ctx, shape, distance, section=None):
     if tree is None:
         return []
     if section is not None:
-        tree = await shape_section.section_async(ctx, tree, section, cacheable=cacheable)
+        tree = await shape_section.section_async(ctx, tree, section, cacheable=cacheable, owner=shape.section_owner())
     return await measure.material_clusters(ctx, tree, distance, cacheable=cacheable)
 
 

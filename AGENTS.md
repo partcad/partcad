@@ -63,6 +63,12 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   (`runtime_python.INSTALL_WINDOW_SECONDS`): `pip` is silent while it downloads, and without it a slow network
   ended in "the service stopped responding" before `pip` could say what was wrong.
 
+  `interruption` is how a request's work is stopped from outside the thread doing it: the daemon serves every
+  request inside a `Scope` and interrupts it on `$/cancelRequest` or when a newer request of the same client
+  supersedes it (`core.lanes`), and PartCAD registers what can be stopped -- the sandbox cutting a section, killed
+  (`partcad.section_cuts`). It is here because the daemon reloads `partcad` in place, modules and all: a context
+  variable kept on PartCAD's side would be a new one after every reload, and nothing would ever be found in it.
+
   `garage` is the one piece here that only *clients* touch: the user's Build vs Buy choices, one file per
   object under `~/.partcad/garage/default/bvb/`, written by the IDE and read by `pc instructions`, and sent to
   the daemon with the request that needs them rather than read by it — a daemon can be remote, and these are
@@ -412,8 +418,10 @@ project commands with `poetry run`.
 
 Pass the global `--no-ansi` flag whenever `pc` is run non-interactively — in scripts, in batch jobs, and
 especially when an LLM agent parses the output. Without it, `pc` draws animated ANSI progress bars whose control
-characters corrupt captured output; with it, output is plain text with `INFO:`/`ERROR:` prefixes, each line led
-by the UTC time the daemon logged it (`2026-10-02T14:31:01.816Z INFO:partcad:...`). Every process ends in a
+characters corrupt captured output; with it (or with `NO_COLOR` set, or `PC_NO_ANSI=1`), nothing `pc` writes
+carries an escape code -- help, usage errors and "Aborted." included -- and output is plain text with
+`INFO:`/`ERROR:` prefixes, each line led by the UTC time the daemon logged it
+(`2026-10-02T14:31:01.816Z INFO:partcad:...`). Every process ends in a
 `DONE: <op>: <package>[: <item>]: <seconds>s` line, in either mode, and with `--verbose` so does every action; a
 recursive `pc qual test` runs each package as an action, so a verbose log of a long run says what each package took.
 Note that

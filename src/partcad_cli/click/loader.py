@@ -4,17 +4,70 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import dataclasses
 import importlib
 import os
+import sys
 
 import rich_click as click
 
+from partcad_utils import ansi
 from partcad_utils import logging as pc_logging
+
+NO_ANSI_OPTION = "--no-ansi"
+
+# What rich-click renders help, usage errors and "Aborted." with when the
+# output has to be plain: no colour system, and not a terminal whatever the
+# stream is. 'force_terminal' is on in 'command.py' outside Windows, which is
+# what put escape codes into a '--help' piped into a file.
+PLAIN_HELP_CONFIG = {"color_system": None, "force_terminal": False}
+
+
+def plain_output_requested(args) -> bool:
+    """Whether this command line asks for output without ANSI escape codes.
+
+    Asked before click parses anything, because a part of the output is written
+    while it parses -- '--help' and usage errors are, and the '--no-ansi'
+    callback has not run by then (an error may be *why* it never runs). So it
+    reads the arguments as given: '--no-ansi' anywhere before a '--', or the
+    environment ('NO_COLOR', 'PC_NO_ANSI').
+    """
+    for arg in args:
+        if arg == "--":
+            break
+        if arg == NO_ANSI_OPTION:
+            return True
+    return ansi.plain_requested()
 
 
 class Loader(click.RichGroup):
     COMMANDS_FOLDER_PATH = "commands"
     COMMANDS_PACKAGE_NAME = "commands"
+
+    # Whether the invocation 'main' is running asked for plain output. Read by
+    # '_generate_rich_help_config', which rich-click calls for an error raised
+    # where no context is current any more -- a usage error, "Aborted.".
+    _plain = False
+
+    def main(self, args=None, prog_name=None, complete_var=None, standalone_mode=True, **extra):
+        plain = plain_output_requested(sys.argv[1:] if args is None else args)
+        if plain:
+            # 'color=False' makes every 'click.echo' of this command and of its
+            # subcommands strip styles, terminal or not; 'rich_help_config' is
+            # what the root context, and every context under it, renders with.
+            extra.setdefault("color", False)
+            extra.setdefault("rich_help_config", dict(PLAIN_HELP_CONFIG))
+        before, self._plain = self._plain, plain
+        try:
+            return super().main(args, prog_name, complete_var, standalone_mode, **extra)
+        finally:
+            self._plain = before
+
+    def _generate_rich_help_config(self):
+        config = super()._generate_rich_help_config()
+        if self._plain:
+            config = dataclasses.replace(config, **PLAIN_HELP_CONFIG)
+        return config
 
     def parse_args(self, ctx, args):
         # Click 8.2 turned "a group invoked with no subcommand" into a usage

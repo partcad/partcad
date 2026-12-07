@@ -28,6 +28,23 @@ the centre of the area**, and the ground's lowest point 1000 mm above z = 0,
 so that the landscape stands on the plane every simulator writes its ground
 in, as `/pc:gen-scene` §4 asks of a bottom surface.
 
+## The requirements are not yours to change
+
+An object's `requirements:` are the requirements for its design -- what whoever
+asked for it needs -- and not a description of the design. Never change a
+requirement you did not introduce yourself in the task at hand, whatever its
+kind (a feature, a parameter, a port, an interface, a physical property, a
+match, a `has_` requirement): do not edit, relax, tighten, rename or remove it
+-- in `partcad.yaml`, with `pc req`, or with any tool that writes it -- and
+never to make a check pass. A requirement the design does not meet is a finding:
+change the design, or report it with what was found instead. One that looks
+wrong, contradictory or impossible is for whoever wrote it to change: say why,
+and ask.
+
+This skill writes no requirements. What is dropped into the landscape (§5) keeps
+its own `requirements:` exactly as they are written: a placement that does not
+meet one is reported, not required away.
+
 ## 1. Where, and how much
 
 Read `$ARGUMENTS` for the place and the area:

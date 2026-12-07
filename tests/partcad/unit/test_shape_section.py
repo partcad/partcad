@@ -24,13 +24,22 @@ from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 from OCP.GProp import GProp_GProps
 
 import partcad as pc
-from partcad import runtime, shape_envelope, shape_gltf, shape_section
+from partcad import cache_artifacts, runtime, section_cuts, shape_envelope, shape_gltf, shape_section
 from partcad.geom import Location
 
 sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
 import ocp_serialize  # noqa: E402
+import section_box  # noqa: E402
 import wrapper_gltf  # noqa: E402
 import wrapper_section  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def no_cuts_kept():
+    """Every test cuts afresh: what one remembered is not another's hit."""
+    section_cuts.forget()
+    yield
+    section_cuts.forget()
 
 
 def box(dx=10.0, dy=10.0, dz=10.0):
@@ -100,16 +109,16 @@ class TestNormalize:
 
 class TestClassify:
     def test_a_node_the_box_does_not_reach_is_outside(self):
-        assert wrapper_section.classify((0, 0, 0), (10, 10, 10), [(20, 30), None, None]) == "outside"
+        assert section_box.classify((0, 0, 0), (10, 10, 10), [(20, 30), None, None]) == "outside"
 
     def test_a_node_inside_on_every_cut_axis_is_inside(self):
-        assert wrapper_section.classify((0, 0, 0), (10, 10, 10), [(-1, 11), None, (-5, 50)]) == "inside"
+        assert section_box.classify((0, 0, 0), (10, 10, 10), [(-1, 11), None, (-5, 50)]) == "inside"
 
     def test_a_node_the_boundary_crosses_is_cut(self):
-        assert wrapper_section.classify((0, 0, 0), (10, 10, 10), [None, (2, 50), None]) == "cut"
+        assert section_box.classify((0, 0, 0), (10, 10, 10), [None, (2, 50), None]) == "cut"
 
     def test_the_cutter_reaches_past_the_node_where_nothing_is_cut(self):
-        low, high = wrapper_section.cutter((0, 0, 0), (10, 10, 10), [(2, 5), None, None])
+        low, high = section_box.cutter((0, 0, 0), (10, 10, 10), [(2, 5), None, None])
         assert low[0] == 2 and high[0] == 5
         assert low[1] < 0 and high[1] > 10
         assert low[2] < 0 and high[2] > 10
@@ -195,11 +204,17 @@ class TestSectionTree:
         assert result[ocp_serialize.KEY_ASSEMBLY][1] == "not a node"
 
     def test_the_wrapper_answers_with_the_cut_tree_and_what_would_not_cut(self):
-        answer = wrapper_section.process({"tree": node(box()), "section": {"x": [0.0, 5.0]}})
+        answer = section_box.answer(wrapper_section.process, {"tree": node(box()), "section": {"x": [0.0, 5.0]}})
         assert answer["success"] is True and answer["errors"] == []
-        assert volume(answer["tree"]) == pytest.approx(500.0)
+        assert volume(answer["cut"]) == pytest.approx(500.0)
         with pytest.raises(Exception, match="No shape tree to cut"):
             wrapper_section.process({"section": {"x": [0.0, 5.0]}})
+
+    def test_a_wrapper_that_failed_answers_so(self, capsys):
+        answer = section_box.answer(wrapper_section.process, {"section": {"x": [0.0, 5.0]}})
+        assert answer == {"success": False, "exception": "No shape tree to cut", "cut": None, "errors": []}
+        # And says what happened on stderr, which the core reads as the failure.
+        assert "No shape tree to cut" in capsys.readouterr().err
 
 
 class TestGltf:
@@ -207,7 +222,7 @@ class TestGltf:
         far = Location([[500, 0, 0], [0, 0, 1], 0])
         tree = node(None, children=[node(box(), label="near"), node(box(), location=far, label="far")])
         answer = wrapper_section.process({"tree": tree, "section": {"x": [0.0, 5.0]}, "keepEmpty": False})
-        near, gone = answer["tree"][ocp_serialize.KEY_ASSEMBLY]
+        near, gone = answer["cut"][ocp_serialize.KEY_ASSEMBLY]
         assert volume(near) == pytest.approx(500.0)
         assert ocp_serialize.KEY_BREP not in gone and gone["label"] == "far"
 
@@ -222,10 +237,15 @@ class InProcessSandbox:
     it wrote and what it complained of.
     """
 
-    WRAPPERS = {"wrapper_section.py": wrapper_section, "wrapper_gltf.py": wrapper_gltf}
+    WRAPPERS = {
+        "wrapper_section.py": lambda request: section_box.answer(wrapper_section.process, request),
+        "wrapper_gltf.py": wrapper_gltf.process,
+    }
 
-    def __init__(self, answer=None):
+    def __init__(self, answer=None, failing=()):
         self.answer = answer
+        # The wrappers that answer 'answer'; every one when empty.
+        self.failing = tuple(failing)
         self.ensured = []
         self.requests = []
 
@@ -236,9 +256,9 @@ class InProcessSandbox:
         name = os.path.basename(argv[0])
         request = ocp_serialize.deserialize_raw(runtime.stdin_bytes(stdin))
         self.requests.append((name, request))
-        if self.answer is not None:
+        if self.answer is not None and (not self.failing or name in self.failing):
             return self.answer
-        return 0, ocp_serialize.serialize(self.WRAPPERS[name].process(request), share=True), ""
+        return 0, ocp_serialize.serialize(self.WRAPPERS[name](request), share=True), ""
 
 
 class SandboxContext:
@@ -284,7 +304,7 @@ class TestSectionAsync:
             ((1, "", ""), "Failed to cut the shape tree"),
             ((0, "", "Traceback: it broke"), "it broke"),
             ((0, ocp_serialize.serialize({"success": False, "exception": "no kernel"}), ""), "no kernel"),
-            ((0, ocp_serialize.serialize({"success": True, "tree": None}), ""), "produced no shape tree"),
+            ((0, ocp_serialize.serialize({"success": True, "cut": None}), ""), "produced no shape tree"),
         ],
     )
     def test_a_sandbox_that_did_not_cut_is_a_failure(self, answer, message):
@@ -335,3 +355,110 @@ class TestSectionAsync:
         assert near[ocp_serialize.KEY_GLTF_REF] not in whole[ocp_serialize.KEY_GEOMETRY]
         assert ocp_serialize.KEY_GLTF_REF not in gone
         assert warnings == []
+
+
+class TestCutsKept:
+    """A cut is remembered in memory, a few for each object, and nothing of it on disk."""
+
+    def test_the_same_section_again_is_a_read(self):
+        sandbox = InProcessSandbox()
+        context = SandboxContext(sandbox)
+        tree = node(box(), name="pkg:cube")
+        first = asyncio.run(shape_section.section_async(context, tree, {"x": [0, 5]}))
+        again = asyncio.run(shape_section.section_async(context, tree, {"x": [0.0, 5.0]}))
+        assert len(sandbox.requests) == 1
+        # Each caller is handed a tree of its own, sharing the geometry.
+        assert again == first and again is not first
+        asyncio.run(shape_section.section_async(context, tree, {"x": [0, 6]}))
+        assert len(sandbox.requests) == 2
+
+    def test_an_object_keeps_its_last_few(self):
+        sandbox = InProcessSandbox()
+        context = SandboxContext(sandbox)
+        tree = node(box(), name="pkg:cube")
+        for high in range(1, section_cuts.CUTS_PER_PART + 2):
+            asyncio.run(shape_section.section_async(context, tree, {"x": [0, high]}, owner="//pkg:cube"))
+        assert section_cuts.kept("//pkg:cube") == section_cuts.CUTS_PER_PART
+        made = len(sandbox.requests)
+        # The latest is kept; the first is not.
+        asyncio.run(
+            shape_section.section_async(context, tree, {"x": [0, section_cuts.CUTS_PER_PART + 1]}, owner="//pkg:cube")
+        )
+        assert len(sandbox.requests) == made
+        asyncio.run(shape_section.section_async(context, tree, {"x": [0, 1]}, owner="//pkg:cube"))
+        assert len(sandbox.requests) == made + 1
+
+    def test_a_subject_that_says_cache_false_is_cut_every_time(self):
+        sandbox = InProcessSandbox()
+        context = SandboxContext(sandbox)
+        tree = node(box(), name="pkg:cube")
+        for _ in range(2):
+            asyncio.run(shape_section.section_async(context, tree, {"x": [0, 5]}, cacheable=False))
+        assert len(sandbox.requests) == 2
+
+    def test_a_cut_drawn_again_starts_no_sandbox_and_writes_nothing_to_disk(self, monkeypatch):
+        stored = []
+
+        async def store(cache, artifact, entries):
+            stored.append(dict(entries))
+
+        monkeypatch.setattr(cache_artifacts, "store_entries_async", store)
+        sandbox = InProcessSandbox()
+        context = SandboxContext(sandbox)
+        tree = node(box(), name="pkg:cube")
+        asyncio.run(shape_gltf.in_form_async(context, tree, shape_envelope.FORM_GLTF))
+        # The whole object's tessellation is kept on disk, as it always was.
+        assert len(stored) == 1
+        first = asyncio.run(shape_gltf.in_form_async(context, tree, shape_envelope.FORM_GLTF, section={"x": [0, 5]}))
+        made = len(sandbox.requests)
+        again = asyncio.run(shape_gltf.in_form_async(context, tree, shape_envelope.FORM_GLTF, section={"x": [0, 5]}))
+        # The cut and its glTF are both remembered with the cut, in memory.
+        assert len(sandbox.requests) == made
+        assert again[ocp_serialize.KEY_GEOMETRY] == first[ocp_serialize.KEY_GEOMETRY]
+        assert len(stored) == 1
+
+
+class TestUncut:
+    """What could not be cut is drawn whole, and the root of what is drawn says so."""
+
+    def test_a_node_that_would_not_cut_is_named(self):
+        context = SandboxContext(InProcessSandbox())
+        tree = node(None, children=[node(box(), label="cube"), {"label": "broken", ocp_serialize.KEY_BREP: b"no"}])
+        gltf = asyncio.run(shape_gltf.in_form_async(context, tree, shape_envelope.FORM_GLTF, section={"x": [0, 5]}))
+        [reason] = gltf[shape_envelope.KEY_UNCUT]
+        assert reason.startswith("broken: ")
+
+    def test_everything_cut_says_nothing(self):
+        context = SandboxContext(InProcessSandbox())
+        gltf = asyncio.run(
+            shape_gltf.in_form_async(context, node(box()), shape_envelope.FORM_GLTF, section={"x": [0, 5]})
+        )
+        assert shape_envelope.KEY_UNCUT not in gltf
+
+    def test_a_cut_that_failed_draws_the_whole_object_and_says_why(self, monkeypatch):
+        monkeypatch.setattr(shape_gltf.pc_logging, "error", lambda *_: None)
+        sandbox = InProcessSandbox((0, "", "Traceback ...\nMemoryError: out of memory"), failing=["wrapper_section.py"])
+        context = SandboxContext(sandbox)
+        gltf = asyncio.run(
+            shape_gltf.in_form_async(context, node(box()), shape_envelope.FORM_GLTF, section={"x": [0, 5]})
+        )
+        assert gltf[shape_envelope.KEY_UNCUT] == ["the cut failed: MemoryError: out of memory"]
+        # The whole cube was tessellated: what reached the glTF wrapper is uncut.
+        assert [name for name, _ in sandbox.requests] == ["wrapper_section.py", "wrapper_gltf.py"]
+
+    @pytest.mark.parametrize("assembly", [False, True])
+    def test_a_section_that_keeps_nothing_draws_the_whole_object_and_says_so(self, assembly):
+        # The sliders have gone past the object: not a failure, and not an
+        # empty view either - the same as an analysis result.
+        sandbox = InProcessSandbox()
+        context = SandboxContext(sandbox)
+        tree = node(None, children=[node(box(), label="cube")]) if assembly else node(box())
+        gltf = asyncio.run(shape_gltf.in_form_async(context, tree, shape_envelope.FORM_GLTF, section={"x": [50, 60]}))
+        assert gltf[shape_envelope.KEY_UNCUT] == [shape_gltf.NOTHING_INSIDE]
+        assert gltf[shape_envelope.KEY_GEOMETRY]
+        assert [name for name, _ in sandbox.requests] == ["wrapper_section.py", "wrapper_gltf.py"]
+
+    def test_a_cut_that_failed_without_a_section_is_still_a_failure(self):
+        sandbox = InProcessSandbox((1, "", "it broke"))
+        with pytest.raises(Exception, match="it broke"):
+            asyncio.run(shape_gltf.convert_async(SandboxContext(sandbox), node(box()), hidden_stripped=True))
