@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-07 06:41+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -981,7 +981,7 @@ msgstr ""
 "之下，由于环境是在容器内部构建的，带着另一个版本的镜像会被拒绝而不是被使用。那个环境在镜像自带 ``python`` "
 "时就用它来构建（PartCAD 自己的镜像就是如此），否则就用它的 ``python3`` 。"
 
-#: ../../source/config_output.rst:650 ../../source/config_output.rst:1290
+#: ../../source/config_output.rst:650 ../../source/config_output.rst:1314
 msgid "What it costs"
 msgstr "代价是什么"
 
@@ -1386,11 +1386,63 @@ msgstr ""
 "对它做网格化并把那些面命名好，还会把结果画成 Digital Thread 所显示的那个 glTF -- "
 "也就是一个实现中不依赖求解器的那一半。结果按点着色，每个查看器都能绘制；它的三角形会在场穿过色带的某个节点、或标度的顶端或底端的地方被切开，这样查看器在三角形上混合出的颜色就是该处数值的颜色：超出标度顶端的区域会一直以顶端的颜色绘制，直到场穿过它的地方为止。"
 
-#: ../../source/config_output.rst:890
+#: ../../source/config_output.rst:887
+msgid ""
+"A result can also be **cut**: the Digital Thread's section sliders, on an"
+" analysis tab, show the inside of the part. PartCAD does not solve again "
+"for that, and it does not ask the implementation. It cuts the result "
+"itself, in its own process, from the volume the result keeps beside its "
+"surface. ``cae_support`` keeps it whenever the triangles it draws are "
+"what ``outer_triangles()`` returned, so an implementation built on it "
+"needs no change. One that writes its glTF some other way can be cut by "
+"writing the same, under ``extras.partcad`` of its one primitive:"
+msgstr ""
+"结果还可以被 **剖切**：Digital Thread 在分析标签页上的剖切滑块能显示零件的内部。为此 PartCAD "
+"不会再求解一次，也不会去询问实现方。它在自己的进程中，用结果在其表面旁边保留的体数据，自行对结果进行剖切。只要 ``cae_support`` "
+"所绘制的三角形就是 ``outer_triangles()`` 所返回的，它就会保留这些数据，所以基于它构建的实现无需任何改动。以其他方式写出 "
+"glTF 的实现，可以通过在其唯一图元的 ``extras.partcad`` 下写入同样的内容来支持剖切："
+
+#: ../../source/config_output.rst:896
+#, python-brace-format
+msgid ""
+"``field`` -- ``{low, high}``, the scale the colours are drawn on, which a"
+" cut is drawn on too;"
+msgstr "``field`` -- ``{low, high}``，绘制颜色所用的标度，剖切时也按这个标度绘制；"
+
+#: ../../source/config_output.rst:898
+#, python-brace-format
+msgid ""
+"``volume`` -- ``{values, cells, corners, points}``: the index of an "
+"accessor holding the value at every position (float), the index of one "
+"holding the corners of every cell (unsigned int, ``corners`` per cell, "
+"which is 4, 5, 6 or 8, in gmsh's order), and how many positions -- the "
+"first ones -- the cells index. Those two accessors are the file's last "
+"two, behind the last two buffer views, so that PartCAD can send a result "
+"without them, the cut being made where the file is."
+msgstr ""
+"``volume`` -- ``{values, cells, corners, "
+"points}``：一个存放每个位置上数值（浮点数）的访问器的索引、一个存放每个单元角点（无符号整数，每个单元 ``corners`` 个，取值为"
+" 4、5、6 或 8，按 gmsh 的顺序）的访问器的索引，以及单元所索引的位置数 -- "
+"即最前面的那些位置。这两个访问器是文件中的最后两个，位于最后两个缓冲区视图之后，这样 PartCAD "
+"就可以在不带它们的情况下发送结果，剖切则在文件所在的地方进行。"
+
+#: ../../source/config_output.rst:906
+msgid ""
+"A result without them -- any other glTF, or an STL -- is cut as the "
+"surface it is: clipped to the box with everything a point of it carries, "
+"colours and texture included, and drawn hollow, the inside of its own "
+"walls showing where the cut face would be. A cut result says what it was "
+"cut to, under ``section``."
+msgstr ""
+"不带它们的结果 -- 任何其他 glTF 或 STL -- "
+"按它本身的表面来剖切：连同表面上每个点所携带的一切（包括颜色和纹理）一起裁剪到该方盒内，并画成空心的，在剖切面本应出现的位置显示它自身壁面的内侧。被剖切的结果会在"
+" ``section`` 下说明它被剖切成了什么。"
+
+#: ../../source/config_output.rst:914
 msgid "Routes"
 msgstr "加工路径"
 
-#: ../../source/config_output.rst:892
+#: ../../source/config_output.rst:916
 msgid ""
 "``cam:`` is a fourth section of the same shape, and it is where a route "
 "-- the program a machine cuts an object with -- is implemented. Its file "
@@ -1400,13 +1452,13 @@ msgstr ""
 "``cam:`` 是形式相同的第四个小节，加工路径——机器用来切削对象的那段程序——就在这里实现。它的文件类型正是 :ref:`pc cam "
 "<cam>` 所产生的东西，每个字段的含义都与上文相同："
 
-#: ../../source/config_output.rst:905
+#: ../../source/config_output.rst:929
 msgid ""
 "Two things are different from ``export:`` and ``render:``, and one thing "
 "is different from ``cae:``:"
 msgstr "有两点与 ``export:`` 和 ``render:`` 不同，还有一点与 ``cae:`` 不同："
 
-#: ../../source/config_output.rst:908
+#: ../../source/config_output.rst:932
 msgid ""
 "**There is a built-in package**, unlike ``cae:``. A route is arithmetic "
 "on the object's own outline rather than somebody else's program with a "
@@ -1420,7 +1472,7 @@ msgstr ""
 "``//builtin/cam``，它的 ``gcode`` 文件类型就是 ``camImplementation`` 默认指明的对象。``pc "
 "cam`` 无需安装任何东西即可工作。"
 
-#: ../../source/config_output.rst:914
+#: ../../source/config_output.rst:938
 msgid ""
 "**There is no fallback section.** A route is not a file another CAD tool "
 "opens as a part, so a ``gcode`` declared under ``render:`` is a render "
@@ -1430,20 +1482,20 @@ msgstr ""
 "**没有回退小节。** 加工路径不是另一个 CAD 工具可以作为零件打开的文件，所以声明在 ``render:`` 下的 ``gcode`` "
 "只是一种碰巧叫作 ``gcode`` 的渲染格式，两个小节谁也不能代替谁。"
 
-#: ../../source/config_output.rst:917
+#: ../../source/config_output.rst:941
 msgid ""
 "**``extension`` is required**, for the reason it is required of an "
 "analysis: what a controller reads is the implementation's decision."
 msgstr "**``extension`` 是必填的**，理由与它对分析而言必填相同：控制器读什么，是实现的决定。"
 
-#: ../../source/config_output.rst:920
+#: ../../source/config_output.rst:944
 msgid ""
 "The file it writes is named after the object alone -- ``panel.nc`` -- "
 "because an object has one route at a time and the extension already says "
 "what the file is."
 msgstr "它写出的文件只以对象命名—— ``panel.nc`` ——因为一个对象同一时间只有一条加工路径，而扩展名已经说明了这个文件是什么。"
 
-#: ../../source/config_output.rst:923
+#: ../../source/config_output.rst:947
 msgid ""
 "**The parameters PartCAD knows by name -- the job: the tool, the depth, "
 "the feed and the rest of the closed list below -- are also keys an object"
@@ -1460,14 +1512,14 @@ msgstr ""
 "别的都不是：既不包括描述文件而非描述切削的参数，也不包括第三方实现自创的参数，无论它把切削描述得多么贴切。PartCAD "
 "无法拿一个从未听说过的名字去对照列表检查，这就是列表是封闭的原因，也是示例之后的几段要逐一说明列表内容的原因。正是这共享的加工任务那一半，使本小节与对象自己的声明成为同一命名空间的两层，而不是两件不同的东西："
 
-#: ../../source/config_output.rst:959
+#: ../../source/config_output.rst:983
 msgid ""
 "``//builtin/cam`` is underneath both. So a package cutting twenty parts "
 "from one sheet sets the feed once, and the one part that needs a smaller "
 "cutter says so for itself."
 msgstr "``//builtin/cam`` 位于两者之下。所以，要从一张板材上切出二十个零件的包只需设置一次进给，而那个需要更小刀具的零件自己说明即可。"
 
-#: ../../source/config_output.rst:963
+#: ../../source/config_output.rst:987
 msgid ""
 "The object's half lives in ``manufacturing:`` and not in a ``cam:`` "
 "section of its own, and that is what makes the word mean one thing. It "
@@ -1480,7 +1532,7 @@ msgstr ""
 "小节里，这样这个词才只有一个含义。它曾经有两个含义——包所声明的文件类型，以及对象所声明的加工任务——靠保持两组键互不相交来控制这种歧义。如今 "
 "``cam:`` 只是实现注册表，别无其他，而加工任务则落在“这东西是怎么做出来的”其余内容原本所在的地方。"
 
-#: ../../source/config_output.rst:970
+#: ../../source/config_output.rst:994
 msgid ""
 "Within the object there are two scopes, and the difference is the point "
 "of having two. What is written directly under ``manufacturing:`` is "
@@ -1491,7 +1543,7 @@ msgstr ""
 "在对象内部有两个作用域，而要有两个作用域，差别正是意义所在。直接写在 ``manufacturing:`` "
 "下的内容，由该零件指明的每一台机器共享；写在某台机器自己的子小节里的内容则属于那台机器，并且优先于共享的取值："
 
-#: ../../source/config_output.rst:988
+#: ../../source/config_output.rst:1012
 msgid ""
 "**Each machine takes only the keys it reads.** A laser has no "
 "``diameter:`` -- it has no cutter, and ``kerf:`` is what it removes -- "
@@ -1507,7 +1559,7 @@ msgstr ""
 "（每个孔钻多深由几何说了算）、没有 ``feed:``，也没有 "
 "``operation:``。把这些键之一写进那台机器自己的子小节会被拒绝，并给出一句说明它到底接受哪些键的提示；写在共享作用域里则完全合法，只是用不到它的机器不会去读。"
 
-#: ../../source/config_output.rst:997
+#: ../../source/config_output.rst:1021
 msgid ""
 "That distinction is the one a single flat list could not draw. ``tool:`` "
 "used to be one key meaning three things, and a cutter diameter written on"
@@ -1517,7 +1569,7 @@ msgstr ""
 "这种区分是单一的扁平列表画不出来的。``tool:`` 曾经是一个兼表三种含义的键，而写在激光切割零件上的刀具直径只会被悄悄忽略。现在它是 "
 "``diameter:``，放在它所属的机器旁边，写在激光上则是错误。"
 
-#: ../../source/config_output.rst:1002
+#: ../../source/config_output.rst:1026
 msgid ""
 "Those are the keys that describe the **cut**. A file type's other "
 "parameters describe the **file** -- ``//builtin/cam``'s ``units``, "
@@ -1533,11 +1585,11 @@ msgstr ""
 "——它们在这里设置或由包设置，而不是由对象设置。这条界线不是为了整洁：对象的小节会对照一个列表做检查，而列表只能容纳 PartCAD "
 "知道名字的东西，PartCAD 又无法知道别人所写实现的参数。所以这些参数由包为它的对象设置，而封闭的集合换来的正是那条错误提示。"
 
-#: ../../source/config_output.rst:1013
+#: ../../source/config_output.rst:1037
 msgid "Drawing the ports and the interfaces"
 msgstr "绘制端口和接口"
 
-#: ../../source/config_output.rst:1015
+#: ../../source/config_output.rst:1039
 msgid ""
 "A port is a coordinate frame and an interface is a named set of them (see"
 " :ref:`interfaces`), so neither of them is geometry and neither shows up "
@@ -1548,7 +1600,7 @@ msgstr ""
 ":ref:`interfaces`），所以两者都不是几何，也都不会出现在投影中。当文件类型提出要求时，``//builtin/render`` "
 "实现的那四种投影会把它们画出来："
 
-#: ../../source/config_output.rst:1031
+#: ../../source/config_output.rst:1055
 msgid ""
 "``pc render --with-ports``, ``--with-interfaces``, ``--with-all`` and "
 "``--with-internals`` ask for the same things for one invocation (see "
@@ -1563,7 +1615,7 @@ msgstr ""
 "）；而在文件类型上声明它们，则是永久地提出这些要求 -- 包正是这样把一张连接关系图与普通图纸一起签入仓库的。两者是叠加而不是覆盖：声明了 "
 "``with_ports: true`` 的文件类型，无论有没有给出该选项都会画出端口。"
 
-#: ../../source/config_output.rst:1038
+#: ../../source/config_output.rst:1062
 msgid ""
 "On an assembly -- or a :ref:`scene <scenes>`, which is built the same way"
 " -- what is drawn is what the assembly says its ports are: the ones its "
@@ -1578,7 +1630,7 @@ msgstr ""
 "ports`）。隐藏其余部分正是外化的意义所在。``with_internals`` "
 "还会遍历装配体内部的一切，并把每个子对象的端口放在装配体安置该子对象的位置上，这样出错的连接就表现为两个本应重合却没有重合的坐标系，一眼可见。"
 
-#: ../../source/config_output.rst:1046
+#: ../../source/config_output.rst:1070
 msgid ""
 "The two flags reach every ``render:`` file type, this package's own and "
 "another's alike, along with the ports themselves; what an implementation "
@@ -1591,7 +1643,7 @@ msgstr ""
 "文件类型，无论它属于本包还是别的包；实现拿它们做什么是实现自己的事，忽略它们的实现就什么额外内容都不画。对于两者都不要求的文件类型，则根本不会收集任何东西——对"
 " ``export:`` 类型更是从不收集，因为那是几何文件而不是图片。"
 
-#: ../../source/config_output.rst:1052
+#: ../../source/config_output.rst:1076
 msgid ""
 "``examples/feature_interface`` declares four such drawings: two of a part"
 " and two of the assembly it belongs to, each naming ``render_svg.py`` in "
@@ -1602,11 +1654,11 @@ msgstr ""
 " another package's implementation`_ 的方式，指名 ``//builtin/render`` 中的 "
 "``render_svg.py`` 作为自己的实现。"
 
-#: ../../source/config_output.rst:1060
+#: ../../source/config_output.rst:1084
 msgid "Pictures: lines or shaded"
 msgstr "图片：线条或着色"
 
-#: ../../source/config_output.rst:1062
+#: ../../source/config_output.rst:1086
 msgid ""
 "A ``png`` or a ``jpeg`` is drawn in one of two styles, which its "
 "``style`` field picks and ``pc render --style`` picks for one run:"
@@ -1614,21 +1666,21 @@ msgstr ""
 "``png`` 或 ``jpeg`` 以两种样式之一绘制，由它的 ``style`` 字段选定，一次运行也可以用 ``pc render "
 "--style`` 选定："
 
-#: ../../source/config_output.rst:1065
+#: ../../source/config_output.rst:1089
 msgid "``lines``, the default"
 msgstr "``lines`` ，默认值"
 
-#: ../../source/config_output.rst:1066
+#: ../../source/config_output.rst:1090
 msgid ""
 "The SVG projection, rasterized: the visible edges of the object, each in "
 "the colour of its part. What every picture under ``examples/`` is."
 msgstr "栅格化的 SVG 投影：对象的可见边，每一条都用它所属零件的颜色。 ``examples/`` 下的每一幅图片都是这样。"
 
-#: ../../source/config_output.rst:1069
+#: ../../source/config_output.rst:1093
 msgid "``shaded``"
 msgstr "``shaded``"
 
-#: ../../source/config_output.rst:1070
+#: ../../source/config_output.rst:1094
 msgid ""
 "The object lit and in perspective, the way the Digital Thread's 3D view "
 "draws it: its camera, its light rig, its material, each part in its "
@@ -1640,7 +1692,7 @@ msgstr ""
 " ``background`` 之上。它正是视频中每一帧所是的那幅图片（参见 `视频`_ "
 "），由同样的代码根据同样的字段绘制，因此视频的任何一帧都可以作为一幅独立的图片得到。"
 
-#: ../../source/config_output.rst:1082
+#: ../../source/config_output.rst:1106
 msgid ""
 "``size`` is ``<width>x<height>`` -- ``512x512`` by default -- or a name a"
 " video takes too (``square``, ``reels``, ``1080p``, ...); ``width`` and "
@@ -1652,7 +1704,7 @@ msgstr ""
 "``square`` 、 ``reels`` 、 ``1080p`` 等）； ``width`` 和 ``height`` "
 "各自覆盖其中的一条边。线条图会被放进其中并保持自己的比例；着色图片恰好就是那个尺寸。两者的 ``background`` 都是白色。"
 
-#: ../../source/config_output.rst:1088
+#: ../../source/config_output.rst:1112
 #, python-format
 msgid ""
 "``margin`` is how much of the picture is left empty on each side of the "
@@ -1674,15 +1726,15 @@ msgstr ""
 "90%，而 Amazon 要求主图占画面的 85% 或更多。线条图在每一边的留白相同。着色图片以对象包围盒外接球为取景依据，按图片较窄的一边取景 "
 "-- 这是 3D 查看器生成缩略图所用的取景方式，因为它给出的距离与对象如何转动无关 -- 所以它怎么转动，视频的任何一帧都不会超出图片。"
 
-#: ../../source/config_output.rst:1099
+#: ../../source/config_output.rst:1123
 msgid "The rest is a shaded picture's alone:"
 msgstr "其余的只属于着色图片："
 
-#: ../../source/config_output.rst:1101
+#: ../../source/config_output.rst:1125
 msgid "``perspective``"
 msgstr "``perspective``"
 
-#: ../../source/config_output.rst:1102
+#: ../../source/config_output.rst:1126
 msgid ""
 "The vertical field of view, in degrees: the 3D view's 50 by default. "
 "``0``, or ``false``, draws without perspective, framed the same -- what a"
@@ -1691,11 +1743,11 @@ msgstr ""
 "垂直视场角，单位为度：默认是 3D 视图的 50。 ``0`` 或 ``false`` 表示不用透视绘制，取景相同 -- "
 "这是需要量取或与图纸对照的图片所要的。"
 
-#: ../../source/config_output.rst:1106
+#: ../../source/config_output.rst:1130
 msgid "``zoom``"
 msgstr "``zoom``"
 
-#: ../../source/config_output.rst:1107
+#: ../../source/config_output.rst:1131
 msgid ""
 "Closer than ``margin`` frames the object (above 1), or further (below). "
 "The 3D view frames the same sphere with no margin beyond it, so ``margin:"
@@ -1704,11 +1756,11 @@ msgstr ""
 "比 ``margin`` 取景更近（大于 1）或更远（小于 1）。3D 视图对同一个球取景，除此之外不留边距，因此 ``margin: 0`` "
 "就是 3D 视图所取景的对象的原样。"
 
-#: ../../source/config_output.rst:1111
+#: ../../source/config_output.rst:1135
 msgid "``viewport_origin``, ``viewport_up``"
 msgstr "``viewport_origin`` 、 ``viewport_up``"
 
-#: ../../source/config_output.rst:1112
+#: ../../source/config_output.rst:1136
 msgid ""
 "Unset, the 3D view's: from the front right, a little above, whatever kind"
 " of shape it is -- not the corner a drawing of lines is looked at from. "
@@ -1717,11 +1769,11 @@ msgstr ""
 "未设置时采用 3D 视图的：从右前方稍高处观察，无论是什么类型的形状 -- 而不是观察线条图所用的那个角。 ``--view`` 和 "
 "``--turn`` 对它的瞄准方式，与它们对任何投影的一样。"
 
-#: ../../source/config_output.rst:1116
+#: ../../source/config_output.rst:1140
 msgid "``antialias`` and ``line_weight``"
 msgstr "``antialias`` 和 ``line_weight``"
 
-#: ../../source/config_output.rst:1117
+#: ../../source/config_output.rst:1141
 msgid ""
 "How many samples each way a pixel is the mean of (2; 1 is about four "
 "times as fast and has harder edges), and how wide a line that bounds no "
@@ -1731,7 +1783,7 @@ msgstr ""
 "一个像素是每个方向上多少个采样的平均值（默认为 2；1 大约快四倍，但边缘更生硬），以及不围成任何面的线有多宽：在 512 "
 "宽的图片中是这么多像素，更大的图片则相应更宽。"
 
-#: ../../source/config_output.rst:1121
+#: ../../source/config_output.rst:1145
 msgid ""
 "Drawing shaded adds nothing to the sandbox: it is numpy, which build123d "
 "brings with it, and OCP, which every projection uses already. "
@@ -1743,11 +1795,11 @@ msgstr ""
 "``reproducible`` 对它没有任何决定作用 -- 在同一台机器上每次的像素都相同，在另一台机器上则与那里 OCCT "
 "所生成的曲面细分相同。"
 
-#: ../../source/config_output.rst:1129
+#: ../../source/config_output.rst:1153
 msgid "Videos"
 msgstr "视频"
 
-#: ../../source/config_output.rst:1131
+#: ../../source/config_output.rst:1155
 msgid ""
 "``//builtin/render`` writes a video of an object turning, as the Digital "
 "Thread's 3D view shows it with *Animate* ticked: every frame is a shaded "
@@ -1763,141 +1815,141 @@ msgstr ""
 "之上。它绕中心转动，除非另有指定，是绕竖直轴每秒三十度 -- 每十二秒转一圈，这也是视频默认的长度 -- 并由 `GStreamer "
 "<https://gstreamer.freedesktop.org/>`_ 编码为文件类型所指名的任一种容器："
 
-#: ../../source/config_output.rst:1140
+#: ../../source/config_output.rst:1164
 msgid "Type"
 msgstr "类型"
 
-#: ../../source/config_output.rst:1140
+#: ../../source/config_output.rst:1164
 msgid "What it is"
 msgstr "说明"
 
-#: ../../source/config_output.rst:1140
+#: ../../source/config_output.rst:1164
 msgid "Container"
 msgstr "容器"
 
-#: ../../source/config_output.rst:1142
+#: ../../source/config_output.rst:1166
 msgid "``mp4``"
 msgstr "``mp4``"
 
-#: ../../source/config_output.rst:1142
+#: ../../source/config_output.rst:1166
 msgid "H.264 (or H.265), AAC sound"
 msgstr "H.264（或 H.265），AAC 音频"
 
-#: ../../source/config_output.rst:1142
+#: ../../source/config_output.rst:1166
 msgid "MP4 -- what every social network takes"
 msgstr "MP4 -- 每个社交网络都接受的格式"
 
-#: ../../source/config_output.rst:1144
+#: ../../source/config_output.rst:1168
 msgid "``m4v``"
 msgstr "``m4v``"
 
-#: ../../source/config_output.rst:1144
+#: ../../source/config_output.rst:1168
 msgid "The same, under Apple's extension"
 msgstr "相同，使用 Apple 的扩展名"
 
-#: ../../source/config_output.rst:1144
+#: ../../source/config_output.rst:1168
 msgid "MP4"
 msgstr "MP4"
 
-#: ../../source/config_output.rst:1145
+#: ../../source/config_output.rst:1169
 msgid "``mov``"
 msgstr "``mov``"
 
-#: ../../source/config_output.rst:1145
+#: ../../source/config_output.rst:1169
 msgid "H.264 (or H.265, Motion JPEG), AAC"
 msgstr "H.264（或 H.265、Motion JPEG），AAC"
 
-#: ../../source/config_output.rst:1145 ../../source/config_output.rst:1146
+#: ../../source/config_output.rst:1169 ../../source/config_output.rst:1170
 msgid "QuickTime"
 msgstr "QuickTime"
 
-#: ../../source/config_output.rst:1146
+#: ../../source/config_output.rst:1170
 msgid "``qt``"
 msgstr "``qt``"
 
-#: ../../source/config_output.rst:1146
+#: ../../source/config_output.rst:1170
 msgid "The same, under QuickTime's old one"
 msgstr "相同，使用 QuickTime 的旧扩展名"
 
-#: ../../source/config_output.rst:1147
+#: ../../source/config_output.rst:1171
 msgid "``mkv``"
 msgstr "``mkv``"
 
-#: ../../source/config_output.rst:1147
+#: ../../source/config_output.rst:1171
 msgid "H.264, H.265, VP9, VP8 or Theora"
 msgstr "H.264、H.265、VP9、VP8 或 Theora"
 
-#: ../../source/config_output.rst:1147
+#: ../../source/config_output.rst:1171
 msgid "Matroska"
 msgstr "Matroska"
 
-#: ../../source/config_output.rst:1148
+#: ../../source/config_output.rst:1172
 msgid "``webm``"
 msgstr "``webm``"
 
-#: ../../source/config_output.rst:1148
+#: ../../source/config_output.rst:1172
 msgid "VP9 (or VP8), Opus or Vorbis sound"
 msgstr "VP9（或 VP8），Opus 或 Vorbis 音频"
 
-#: ../../source/config_output.rst:1148
+#: ../../source/config_output.rst:1172
 msgid "WebM -- what a web page plays"
 msgstr "WebM -- 网页所播放的格式"
 
-#: ../../source/config_output.rst:1149
+#: ../../source/config_output.rst:1173
 msgid "``avi``"
 msgstr "``avi``"
 
-#: ../../source/config_output.rst:1149
+#: ../../source/config_output.rst:1173
 msgid "H.264, Motion JPEG or MPEG-4, MP3"
 msgstr "H.264、Motion JPEG 或 MPEG-4，MP3"
 
-#: ../../source/config_output.rst:1149
+#: ../../source/config_output.rst:1173
 msgid "AVI"
 msgstr "AVI"
 
-#: ../../source/config_output.rst:1150
+#: ../../source/config_output.rst:1174
 msgid "``wmv``"
 msgstr "``wmv``"
 
-#: ../../source/config_output.rst:1150
+#: ../../source/config_output.rst:1174
 msgid "Windows Media Video, no sound"
 msgstr "Windows Media Video，无音频"
 
-#: ../../source/config_output.rst:1150 ../../source/config_output.rst:1151
+#: ../../source/config_output.rst:1174 ../../source/config_output.rst:1175
 msgid "ASF"
 msgstr "ASF"
 
-#: ../../source/config_output.rst:1151
+#: ../../source/config_output.rst:1175
 msgid "``asf``"
 msgstr "``asf``"
 
-#: ../../source/config_output.rst:1151
+#: ../../source/config_output.rst:1175
 msgid "The same, under ASF's own extension"
 msgstr "相同，使用 ASF 自己的扩展名"
 
-#: ../../source/config_output.rst:1152
+#: ../../source/config_output.rst:1176
 msgid "``ogv``"
 msgstr "``ogv``"
 
-#: ../../source/config_output.rst:1152
+#: ../../source/config_output.rst:1176
 msgid "Theora, Vorbis or Opus sound"
 msgstr "Theora，Vorbis 或 Opus 音频"
 
-#: ../../source/config_output.rst:1152
+#: ../../source/config_output.rst:1176
 msgid "Ogg"
 msgstr "Ogg"
 
-#: ../../source/config_output.rst:1155
+#: ../../source/config_output.rst:1179
 msgid ""
 "None of them is written by a bare ``pc render``, which writes what a "
 "package declares; a package declares one, or a command names it:"
 msgstr "单独一个 ``pc render`` 不会写出其中任何一种，它只写出包所声明的；由包来声明一种，或由命令指名一种："
 
-#: ../../source/config_output.rst:1165
+#: ../../source/config_output.rst:1189
 msgid "Every option is a field of the file type, so a package says it once:"
 msgstr "每个选项都是文件类型的一个字段，因此包只需说一次："
 
-#: ../../source/config_output.rst:1190
+#: ../../source/config_output.rst:1214
 msgid ""
 "``pc render`` sets ``size``, ``background``, ``fps``, ``duration``, "
 "``speed``, ``append``, ``preset`` and ``quality`` for one run "
@@ -1917,7 +1969,7 @@ msgstr ""
 "属于图片。完整的列表以及各自的默认值，在 ``//builtin/render`` 的 ``partcad.yaml`` "
 "中视频文件类型上方的注释里。"
 
-#: ../../source/config_output.rst:1199
+#: ../../source/config_output.rst:1223
 msgid ""
 "Any frame is a picture ``pc render -t png`` draws: frame *k* is the one "
 "with the video's fields and ``turn`` grown by ``speed`` × *k* / ``fps``. "
@@ -1929,17 +1981,17 @@ msgstr ""
 "``speed`` × *k* / ``fps`` 的那一帧。视频的结果会说明该请求什么 -- 在 ``video.picture`` "
 "下是它第一帧的字段 -- 因此以默认速度转动两秒时的那一帧是::"
 
-#: ../../source/config_output.rst:1206
+#: ../../source/config_output.rst:1230
 msgid ""
 "What the video lays over its frames is its own: the text, the logo, the "
 "fades and the filters."
 msgstr "视频叠加在帧之上的东西是它自己的：文字、标志、淡入淡出和滤镜。"
 
-#: ../../source/config_output.rst:1209
+#: ../../source/config_output.rst:1233
 msgid "``size``"
 msgstr "``size``"
 
-#: ../../source/config_output.rst:1210
+#: ../../source/config_output.rst:1234
 msgid ""
 "Where the video is going. ``reels`` -- 1080 by 1920, 9:16, full screen on"
 " a phone: Instagram Reels and Stories, YouTube Shorts, TikTok -- is the "
@@ -1958,11 +2010,11 @@ msgstr ""
 "``4k`` ，以及 ``4:3`` 、 ``21:9`` 、 ``vertical-720p`` 和 ``vertical-4k`` "
 "也都可以使用，任何 ``<width>x<height>`` 也是如此。"
 
-#: ../../source/config_output.rst:1219
+#: ../../source/config_output.rst:1243
 msgid "``speed`` and ``turn``"
 msgstr "``speed`` 和 ``turn``"
 
-#: ../../source/config_output.rst:1220
+#: ../../source/config_output.rst:1244
 msgid ""
 "How fast the object turns about each of X, Y and Z, in degrees a second, "
 "and where it starts -- the ``turn`` every projection takes. Each axis "
@@ -1972,11 +2024,11 @@ msgstr ""
 "对象绕 X、Y、Z 各轴转动的速度（度每秒），以及它从哪里开始 -- 每种投影都接受的 ``turn`` 。每个轴按各自的速度转动，因此 "
 "``[0, 0, 30]`` 是转盘，而 ``[20, 0, 45]`` 是翻滚。"
 
-#: ../../source/config_output.rst:1224
+#: ../../source/config_output.rst:1248
 msgid "``preset`` and ``quality``"
 msgstr "``preset`` 和 ``quality``"
 
-#: ../../source/config_output.rst:1225
+#: ../../source/config_output.rst:1249
 msgid ""
 "The trade between how long encoding takes and how small the file comes "
 "out, in x264's names, which every encoder is told the nearest equivalent "
@@ -1990,11 +2042,11 @@ msgstr ""
 "和 H.265，质量是 51 × (100 − quality) / 100 的 CRF，因此默认的 65 就是 CRF 18 -- "
 "视觉上无损，这正是上传到会再次编码的地方的视频应有的质量。 ``bitrate`` （单位 kbit/s）则改为请求一个码率。"
 
-#: ../../source/config_output.rst:1232
+#: ../../source/config_output.rst:1256
 msgid "``append``"
 msgstr "``append``"
 
-#: ../../source/config_output.rst:1233
+#: ../../source/config_output.rst:1257
 msgid ""
 "Adds to the video already at the output path instead of writing it again."
 " A video keeps where its turn stopped in one of its container's tags, and"
@@ -2016,11 +2068,11 @@ msgstr ""
 "，以及它的 ``TITLE`` 。没有说明转动情况的视频（不是 PartCAD 写出的）会从 ``turn`` "
 "开始追加，而尺寸不同的视频会被放进新视频的画面，两侧加黑边。"
 
-#: ../../source/config_output.rst:1245
+#: ../../source/config_output.rst:1269
 msgid "``text``, ``logo``, ``audio`` and ``filters``"
 msgstr "``text`` 、 ``logo`` 、 ``audio`` 和 ``filters``"
 
-#: ../../source/config_output.rst:1246
+#: ../../source/config_output.rst:1270
 msgid ""
 "What makes a recording a post. ``text`` is one or several texts over the "
 "picture, each shown throughout or between ``start`` and ``end``, at a "
@@ -2045,7 +2097,7 @@ msgstr ""
 " ``docker`` -- 只要 ``logo`` 或 ``audio`` "
 "指名了包中的某个文件，渲染时就会把那个包连同请求一起发送，而包里的其他内容则不会发送。"
 
-#: ../../source/config_output.rst:1260
+#: ../../source/config_output.rst:1284
 msgid ""
 "Which fields those are is the file type's to declare, as "
 "``packageFiles``: a list of the fields that name files of the object's "
@@ -2059,11 +2111,11 @@ msgstr ""
 " ``path`` 的映射，或由两者构成的列表。视频文件类型声明为 ``[logo, audio]`` "
 "，而包自己的、会读取这类文件的实现则声明它自己的。无论其他字段说什么，都不会发送包：一行恰好是某个文件名的 ``text`` 就只是一行文字。"
 
-#: ../../source/config_output.rst:1268
+#: ../../source/config_output.rst:1292
 msgid "Where GStreamer comes from"
 msgstr "GStreamer 从哪里来"
 
-#: ../../source/config_output.rst:1270
+#: ../../source/config_output.rst:1294
 msgid ""
 "GStreamer is not something pip can install, so each video file type names"
 " PartCAD's GStreamer image as its ``dockerImage`` (see `Bringing "
@@ -2087,13 +2139,13 @@ msgstr ""
 " 所指的位置，并带有 ``good`` 、 ``bad`` 、 ``ugly`` 和 ``libav`` 插件以及 Pango 文字叠加。在 "
 "Debian 和 Ubuntu 上是::"
 
-#: ../../source/config_output.rst:1286
+#: ../../source/config_output.rst:1310
 msgid ""
 "A machine with neither is told so before anything is drawn, and ``pc "
 "healthcheck`` says the same ahead of time (``GStreamer``)."
 msgstr "两者都没有的机器，会在绘制任何东西之前被告知这一点，而 ``pc healthcheck`` 会提前说同样的话（ ``GStreamer`` ）。"
 
-#: ../../source/config_output.rst:1292
+#: ../../source/config_output.rst:1316
 msgid ""
 "Every frame is drawn on the CPU, in the sandbox, as a shaded picture is: "
 "a part takes a fraction of a second a frame at the default size, so a "
@@ -2107,7 +2159,7 @@ msgstr ""
 "``antialias: 1`` -- 每帧只绘制一次，而不是每个方向放大一倍绘制 -- 大约快四倍，但边缘更生硬； ``threads`` "
 "是同时绘制多少帧，每个核心一帧，最多四帧。编码器的 ``preset`` 则权衡另一半。"
 
-#: ../../source/config_output.rst:1299
+#: ../../source/config_output.rst:1323
 msgid ""
 "A video is cached like any other file, keyed on the object and every "
 "field -- except one that reads a file: a soundtrack, a logo, or the video"

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-07 06:41+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -880,7 +880,10 @@ msgid ""
 "shown again cut, and the 2D and Draft tabs draw the cut object -- so it "
 "is a section of the solid and not a clipping of the picture. It is one "
 "section for the 3D, 2D and Draft tabs, kept for as long as the object is "
-"on screen;"
+"on screen. An analysis tab has a section of its own, and there it is the "
+"result that PartCAD cuts: the solver's mesh, with its faces inside the "
+"part coloured by the values there, without solving again -- or, for a "
+"solver that keeps only the outside of the part, that outside, cut hollow;"
 msgstr ""
 "un control deslizante de **sección** por eje, cada uno con dos extremos, "
 "que empiezan en las dos caras de la caja envolvente del objeto: mover un "
@@ -890,9 +893,13 @@ msgstr ""
 "pestañas 2D y Draft dibujan el objeto cortado -- así que es una sección "
 "del sólido y no un recorte de la imagen. Es una sola sección para las "
 "pestañas 3D, 2D y Draft, que se conserva mientras el objeto esté en "
-"pantalla;"
+"pantalla. Una pestaña de análisis tiene una sección propia, y ahí es el "
+"resultado lo que PartCAD corta: la malla del solver, con sus caras "
+"interiores a la pieza coloreadas según los valores que hay en ellas, sin "
+"volver a resolver -- o, para un solver que conserva solo el exterior de "
+"la pieza, ese exterior, cortado hueco;"
 
-#: ../../source/tools_vscode.rst:262
+#: ../../source/tools_vscode.rst:265
 msgid ""
 "**Animate**, **Auto-fit** and **Opacity**. Animate turns the 3D view's "
 "model on its own, and is on from the start wherever the view has a "
@@ -904,7 +911,7 @@ msgstr ""
 "que la vista tenga una tarjeta gráfica con la que dibujar; Auto-fit se "
 "explica más abajo; Opacity hace el modelo transparente."
 
-#: ../../source/tools_vscode.rst:266
+#: ../../source/tools_vscode.rst:269
 msgid ""
 "Every object shown after the first keeps the angle the view was at, and "
 "another object is then fitted, gradually, as **Fit** does. So a model "
@@ -923,23 +930,22 @@ msgstr ""
 "desmárquelo mientras tiene ampliado un detalle, y un guardado deja la "
 "vista exactamente donde la puso."
 
-#: ../../source/tools_vscode.rst:271
+#: ../../source/tools_vscode.rst:274
 msgid ""
 "What does not apply on a tab is disabled, and says why: a drawing package"
-" lays its views out itself, an analysis's result is the solver's mesh "
-"rather than geometry PartCAD cuts, and a picture does not animate. On the"
-" Simulation tab the viewpoint is where the plugin takes its pictures "
-"from, so choosing one runs the simulation again with its pictures taken "
-"from there."
+" lays its views out itself, an analysis result that is a picture has "
+"nothing to cut, and a picture does not animate. On the Simulation tab the"
+" viewpoint is where the plugin takes its pictures from, so choosing one "
+"runs the simulation again with its pictures taken from there."
 msgstr ""
 "Lo que no se aplica en una pestaña está desactivado, y dice por qué: un "
-"paquete de dibujo distribuye sus vistas él mismo, el resultado de un "
-"análisis es la malla del solver y no geometría que PartCAD corte, y una "
-"imagen no se anima. En la pestaña Simulation, el punto de vista es desde "
-"donde el plugin toma sus imágenes, así que elegir uno vuelve a ejecutar "
-"la simulación con sus imágenes tomadas desde allí."
+"paquete de dibujo distribuye sus vistas él mismo, un resultado de "
+"análisis que es una imagen no tiene nada que cortar, y una imagen no se "
+"anima. En la pestaña Simulation, el punto de vista es desde donde el "
+"plugin toma sus imágenes, así que elegir uno vuelve a ejecutar la "
+"simulación con sus imágenes tomadas desde allí."
 
-#: ../../source/tools_vscode.rst:276
+#: ../../source/tools_vscode.rst:279
 msgid ""
 "The list is the object itself. Every object PartCAD can show is a tree, "
 "and the pane is that tree:"
@@ -947,11 +953,11 @@ msgstr ""
 "La lista es el objeto mismo. Todos los objetos que PartCAD puede mostrar "
 "son un árbol, y el panel es ese árbol:"
 
-#: ../../source/tools_vscode.rst:278
+#: ../../source/tools_vscode.rst:281
 msgid "a **part** or a **sketch** is one line — itself;"
 msgstr "una **pieza** o un **boceto** son una línea: ellos mismos;"
 
-#: ../../source/tools_vscode.rst:279
+#: ../../source/tools_vscode.rst:282
 msgid ""
 "an **assembly** or a **scene** is a line per thing it holds, named as the"
 " ``.assy`` file names it, as deeply as the file nests them;"
@@ -960,7 +966,7 @@ msgstr ""
 "contienen, nombrada como la nombra el archivo ``.assy``, con tanta "
 "profundidad como el archivo las anide;"
 
-#: ../../source/tools_vscode.rst:281
+#: ../../source/tools_vscode.rst:284
 msgid ""
 "an **interface** is a line per port it is drawn with, with a line per "
 "interface it inherits holding the whole of that one (see :doc:`/assy`)."
@@ -969,7 +975,7 @@ msgstr ""
 "una línea por cada interfaz que hereda que contiene esa entera (véase "
 ":doc:`/assy`)."
 
-#: ../../source/tools_vscode.rst:284
+#: ../../source/tools_vscode.rst:287
 msgid ""
 "Under each of those lines is what that object says about connections: a "
 "line per **interface** instance with the ports it is made of underneath "
@@ -990,7 +996,7 @@ msgstr ""
 "externaliza su ``map:``, así que se enumeran en la línea del propio "
 "ensamblaje y no en las cosas que tiene dentro."
 
-#: ../../source/tools_vscode.rst:290
+#: ../../source/tools_vscode.rst:293
 msgid ""
 "A port that is drawn with a sketch — the circle of a hole, the profile of"
 " a rail — shows that too, in the blue of the ``+Z`` line of its own "
@@ -1009,7 +1015,7 @@ msgstr ""
 "y no de lo que se dibuja encima de ella. Forma parte del puerto, así que "
 "la casilla del puerto dibuja u oculta ambas cosas."
 
-#: ../../source/tools_vscode.rst:296
+#: ../../source/tools_vscode.rst:299
 msgid ""
 "The ``<ports>`` and ``<interfaces>`` lines start folded up — for an "
 "assembly they run to hundreds of rows, and unfolded they bury the "
@@ -1029,7 +1035,7 @@ msgstr ""
 "subensamblaje la hace **parpadear** en la vista 3D, que es la forma de "
 "saber cuál de las formas en pantalla es una línea sin mover la cámara."
 
-#: ../../source/tools_vscode.rst:302
+#: ../../source/tools_vscode.rst:305
 msgid ""
 "The 3D view, and the model of an FEA or CFD result, can also be navigated"
 " with a `3Dconnexion <https://3dconnexion.com/>`_ **SpaceMouse**: the cap"
@@ -1066,7 +1072,7 @@ msgstr ""
 "``partcad.spaceMouse.invert`` invierte ejes concretos, y "
 "``partcad.spaceMouse.enabled`` lo desactiva."
 
-#: ../../source/tools_vscode.rst:313
+#: ../../source/tools_vscode.rst:316
 msgid ""
 "What the Digital Thread is showing can be asked of it from outside: ``pc "
 "ide state`` (see :doc:`/cli`) reports the tab and sub-tab on screen, the "
@@ -1083,7 +1089,7 @@ msgstr ""
 " que lee un agente de IA que trabaja a su lado para ver qué está mirando "
 "usted."
 
-#: ../../source/tools_vscode.rst:318
+#: ../../source/tools_vscode.rst:321
 msgid ""
 "An object's own ports start out drawn. The ports of everything inside it "
 "do not: an assembly of forty parts has a frame at every hole of every one"
@@ -1098,7 +1104,7 @@ msgstr ""
 "lugar de sólida es una que se está mostrando mientras algo que hay debajo"
 " está oculto -- que es la forma que tiene una línea plegada de decirlo."
 
-#: ../../source/tools_vscode.rst:323
+#: ../../source/tools_vscode.rst:326
 msgid ""
 "The analysis tabs are the exception to \"questions\": looking at one "
 "*runs* the analysis. Each is enabled for a part that declares scenarios "
@@ -1115,7 +1121,14 @@ msgid ""
 "on an error; **Analyse** runs it afresh. The model is drawn according to "
 "the format the implementation chose: a 3D result is turned and zoomed, a "
 "2D one is panned and zoomed as a picture. Any findings are listed under "
-"it; a scenario with nothing to report gets the whole pane."
+"it; a scenario with nothing to report gets the whole pane. A 3D result "
+"can be cut with the **section** sliders, to see what the inside of the "
+"part is doing: while one is dragged the model is clipped where it is, and"
+" once it is let go PartCAD cuts the result the solver wrote and draws the"
+" faces of the cut in the colours of the values there. The scenario is not"
+" solved again for it. A solver that writes only the outside of the part "
+"is cut hollow -- its shell, the inside of its walls in their own colours "
+"-- and the note under the sliders says so."
 msgstr ""
 "Las pestañas de análisis son la excepción a las \"preguntas\": mirar una "
 "*ejecuta* el análisis. Cada una está activada para una pieza que declara "
@@ -1135,13 +1148,21 @@ msgstr ""
 "dibuja según el formato que eligió la implementación: un resultado 3D se "
 "gira y se amplía, uno 2D se desplaza y se amplía como una imagen. Los "
 "hallazgos, si hay, se enumeran debajo; un escenario sin nada que informar"
-" se queda con todo el panel."
+" se queda con todo el panel. Un resultado 3D puede cortarse con los "
+"controles deslizantes de **sección**, para ver qué hace el interior de la"
+" pieza: mientras se arrastra uno, el modelo se recorta donde está, y al "
+"soltarlo PartCAD corta el resultado que escribió el solver y dibuja las "
+"caras del corte con los colores de los valores que hay en ellas. El "
+"escenario no se vuelve a resolver para ello. Un solver que escribe solo "
+"el exterior de la pieza se corta hueco -- su cáscara, el interior de sus "
+"paredes en sus propios colores -- y la nota bajo los controles "
+"deslizantes lo dice."
 
-#: ../../source/tools_vscode.rst:338
+#: ../../source/tools_vscode.rst:346
 msgid "Terminal"
 msgstr "Terminal"
 
-#: ../../source/tools_vscode.rst:340
+#: ../../source/tools_vscode.rst:348
 msgid ""
 "What PartCAD is busy with -- its log and the progress of a long operation"
 " -- appears in the ``PartCAD`` terminal. It opens the first time there is"
@@ -1157,7 +1178,7 @@ msgstr ""
 "herramientas de línea de comandos de PartCAD en su ``PATH``, para iniciar"
 " un agente de programación junto a lo que PartCAD está haciendo."
 
-#: ../../source/tools_vscode.rst:345
+#: ../../source/tools_vscode.rst:353
 msgid ""
 "Close it whenever you like. It stays closed until you run **PartCAD: Show"
 " Terminal** or pick **PartCAD** from the terminal panel's **+** menu, and"
@@ -1178,11 +1199,11 @@ msgstr ""
 " otra vez --, se abre por sí sola y explica por qué, y además con una "
 "ventana emergente si estaba cerrada."
 
-#: ../../source/tools_vscode.rst:354
+#: ../../source/tools_vscode.rst:362
 msgid "Edit"
 msgstr "Editar"
 
-#: ../../source/tools_vscode.rst:356
+#: ../../source/tools_vscode.rst:364
 msgid ""
 "PartCAD is Code-CAD: every object is a file, and the file is the thing to"
 " change. So the Explorer does more than list objects -- it puts you in "
@@ -1194,13 +1215,13 @@ msgstr ""
 "pone en el archivo correcto, y el bucle de modelado transcurre entre un "
 "editor a la izquierda y el ``Digital Thread`` a la derecha."
 
-#: ../../source/tools_vscode.rst:361
+#: ../../source/tools_vscode.rst:369
 msgid "**Edit**, on an object in the Explorer, opens the file that object *is*:"
 msgstr ""
 "**Edit**, sobre un objeto del Explorer, abre el archivo que ese objeto "
 "*es*:"
 
-#: ../../source/tools_vscode.rst:363
+#: ../../source/tools_vscode.rst:371
 msgid ""
 "a **part** written as a script -- CadQuery, build123d, chili3d or "
 "OpenSCAD -- opens that script;"
@@ -1208,11 +1229,11 @@ msgstr ""
 "una **pieza** escrita como un script -- CadQuery, build123d, chili3d u "
 "OpenSCAD -- abre ese script;"
 
-#: ../../source/tools_vscode.rst:365
+#: ../../source/tools_vscode.rst:373
 msgid "an **assembly** of type ``assy`` or ``urdf`` opens that file;"
 msgstr "un **ensamblaje** de tipo ``assy`` o ``urdf`` abre ese archivo;"
 
-#: ../../source/tools_vscode.rst:366
+#: ../../source/tools_vscode.rst:374
 msgid ""
 "a **scene** of type ``assy``, or one that is an engine's own world or "
 "model (``sim-gazebo:world``, ``sim-mujoco:mjcf``), opens that file;"
@@ -1221,7 +1242,7 @@ msgstr ""
 " de un motor (``sim-gazebo:world``, ``sim-mujoco:mjcf``), abre ese "
 "archivo;"
 
-#: ../../source/tools_vscode.rst:368
+#: ../../source/tools_vscode.rst:376
 msgid ""
 "a **package** in the tree opens its ``partcad.yaml``, and the button at "
 "the top of the Explorer, **Top level config**, opens the workspace's own."
@@ -1230,7 +1251,7 @@ msgstr ""
 " superior del Explorer, **Top level config**, abre el del propio espacio "
 "de trabajo."
 
-#: ../../source/tools_vscode.rst:371
+#: ../../source/tools_vscode.rst:379
 msgid ""
 "An object with no source of its own -- an ``alias``, an ``enrich``, a "
 "part read from a STEP or an STL file -- does not get the entry. What "
@@ -1248,7 +1269,7 @@ msgstr ""
 "del editor, o entrégueselo a una aplicación de dibujo con **Open in > "
 "CADCraft**, más abajo."
 
-#: ../../source/tools_vscode.rst:378
+#: ../../source/tools_vscode.rst:386
 msgid ""
 "``partcad.yaml`` and ``.assy`` are languages of their own here, with "
 "their own syntax highlighting and their own icon, which is why an ASSY "
@@ -1258,7 +1279,7 @@ msgstr ""
 "resaltado de sintaxis y su propio icono, que es por lo que un archivo "
 "ASSY no se lee como YAML normal."
 
-#: ../../source/tools_vscode.rst:382
+#: ../../source/tools_vscode.rst:390
 msgid ""
 "**What a save costs is only what changed.** The PartCAD daemon keeps a "
 "warm context between commands, and at every request it stats the "
@@ -1291,7 +1312,7 @@ msgstr ""
 "comprobaciones -- se vuelve a preguntar mientras el resto del paquete se "
 "lee de nuevo de la caché (véase :ref:`caching`)."
 
-#: ../../source/tools_vscode.rst:395
+#: ../../source/tools_vscode.rst:403
 msgid ""
 "What a save does **not** do is redraw the panel on its own. Showing the "
 "object again is the other half of the loop: **Display** in the Explorer, "
@@ -1308,11 +1329,11 @@ msgstr ""
 "mano, un archivo fuera de los paquetes que nombra una petición -- y no "
 "para la edición ordinaria."
 
-#: ../../source/tools_vscode.rst:402
+#: ../../source/tools_vscode.rst:410
 msgid "Two things help while you type, and neither waits for a build:"
 msgstr "Dos cosas ayudan mientras escribe, y ninguna espera a una construcción:"
 
-#: ../../source/tools_vscode.rst:404
+#: ../../source/tools_vscode.rst:412
 msgid ""
 "**Linting.** A ``partcad.yaml`` or an ASSY file is checked *as it "
 "renders* -- the templates expanded, the schema applied, the names "
@@ -1327,7 +1348,7 @@ msgstr ""
 "misma comprobación que ejecuta ``pc lint``, así que el editor y CI no "
 "pueden discrepar."
 
-#: ../../source/tools_vscode.rst:409
+#: ../../source/tools_vscode.rst:417
 msgid ""
 "**Completion from the selection.** Whatever is selected in the Explorer "
 "can be written into the file you are editing. In an ASSY file or a "
@@ -1352,7 +1373,7 @@ msgstr ""
 "en el árbol, y deje que el autocompletado lo escriba. Véase :ref:`howto-"
 "assembly`."
 
-#: ../../source/tools_vscode.rst:419
+#: ../../source/tools_vscode.rst:427
 msgid ""
 "For a change that is easier made by drawing than by typing, the next "
 "section is the way out of the editor and back."
@@ -1360,11 +1381,11 @@ msgstr ""
 "Para un cambio que es más fácil hacer dibujando que escribiendo, la "
 "siguiente sección es la vía de salida del editor y de vuelta."
 
-#: ../../source/tools_vscode.rst:425
+#: ../../source/tools_vscode.rst:433
 msgid "Open"
 msgstr "Abrir"
 
-#: ../../source/tools_vscode.rst:427
+#: ../../source/tools_vscode.rst:435
 msgid ""
 "**Open in >**, on an object in the Explorer, opens the object's own "
 "source file in the application that made it -- a design application that "
@@ -1380,17 +1401,17 @@ msgstr ""
 "acerca al daemon de PartCAD, que puede estar en un lugar completamente "
 "distinto, y no hay ningún método RPC para abrir una ventana."
 
-#: ../../source/tools_vscode.rst:433
+#: ../../source/tools_vscode.rst:441
 msgid "Seven applications, each offered for the objects it can actually open:"
 msgstr ""
 "Siete aplicaciones, cada una ofrecida para los objetos que realmente "
 "puede abrir:"
 
-#: ../../source/tools_vscode.rst:435
+#: ../../source/tools_vscode.rst:443
 msgid "**FreeCAD**"
 msgstr "**FreeCAD**"
 
-#: ../../source/tools_vscode.rst:436
+#: ../../source/tools_vscode.rst:444
 msgid ""
 "A part or an assembly. A ``.FCStd`` document is opened as it is, and "
 "anything else is converted to STEP on the way."
@@ -1398,11 +1419,11 @@ msgstr ""
 "Una pieza o un ensamblaje. Un documento ``.FCStd`` se abre tal cual, y "
 "cualquier otra cosa se convierte a STEP por el camino."
 
-#: ../../source/tools_vscode.rst:439
+#: ../../source/tools_vscode.rst:447
 msgid "**Blender**"
 msgstr "**Blender**"
 
-#: ../../source/tools_vscode.rst:440
+#: ../../source/tools_vscode.rst:448
 msgid ""
 "A part or an assembly. Blender reads meshes and nothing else, so an STL, "
 "an OBJ or a glTF goes as it is and everything else -- a STEP file, a "
@@ -1412,11 +1433,11 @@ msgstr ""
 " un OBJ o un glTF van tal cual y todo lo demás -- un archivo STEP, un "
 "script de CadQuery -- se convierte primero a STL."
 
-#: ../../source/tools_vscode.rst:444
+#: ../../source/tools_vscode.rst:452
 msgid "**SolidCraft**"
 msgstr "**SolidCraft**"
 
-#: ../../source/tools_vscode.rst:445
+#: ../../source/tools_vscode.rst:453
 msgid ""
 "A part or an assembly, in a workspace that imports `partcad-solidcraft "
 "<https://github.com/partcad/partcad-solidcraft>`_, which is what declares"
@@ -1429,11 +1450,11 @@ msgstr ""
 "historial; STEP, IGES y las mallas, tal cual; cualquier otra cosa se "
 "convierte a STEP."
 
-#: ../../source/tools_vscode.rst:450
+#: ../../source/tools_vscode.rst:458
 msgid "**CADCraft**"
 msgstr "**CADCraft**"
 
-#: ../../source/tools_vscode.rst:451
+#: ../../source/tools_vscode.rst:459
 msgid ""
 "A drawing: any sketch PartCAD reads from a file, and a part or an "
 "assembly read from a DWG or a DXF -- in a workspace that imports "
@@ -1447,11 +1468,11 @@ msgstr ""
 "cadcraft>`_. Un DXF o un DWG se abre tal cual; un boceto SVG, o uno "
 "escrito como script de CadQuery o build123d, se dibuja primero como DXF."
 
-#: ../../source/tools_vscode.rst:457
+#: ../../source/tools_vscode.rst:465
 msgid "**Gazebo**"
 msgstr "**Gazebo**"
 
-#: ../../source/tools_vscode.rst:458
+#: ../../source/tools_vscode.rst:466
 msgid ""
 "A scene that *is* a Gazebo world -- one of type ``sim-gazebo:world``, "
 "which is also what ``pc export -S -t sim-gazebo:world`` writes out of any"
@@ -1468,11 +1489,11 @@ msgstr ""
 "propia del motor. Lo declara `partcad-sim-gazebo "
 "<https://github.com/partcad/partcad-sim-gazebo>`_."
 
-#: ../../source/tools_vscode.rst:465
+#: ../../source/tools_vscode.rst:473
 msgid "**MuJoCo**"
 msgstr "**MuJoCo**"
 
-#: ../../source/tools_vscode.rst:466
+#: ../../source/tools_vscode.rst:474
 msgid ""
 "A scene that *is* an MJCF model -- ``sim-mujoco:mjcf``, which ``pc export"
 " -S -t sim-mujoco:mjcf`` writes out of any scene. MuJoCo reads MJCF and "
@@ -1486,11 +1507,11 @@ msgstr ""
 "mundo en él por el camino. Lo declara `partcad-sim-mujoco "
 "<https://github.com/partcad/partcad-sim-mujoco>`_."
 
-#: ../../source/tools_vscode.rst:472
+#: ../../source/tools_vscode.rst:480
 msgid "**KiCad**"
 msgstr "**KiCad**"
 
-#: ../../source/tools_vscode.rst:473
+#: ../../source/tools_vscode.rst:481
 msgid ""
 "A part of type ``kicad``. What opens is the board beside the STEP file "
 "the part is, because that is the file KiCad has anything to say about."
@@ -1499,7 +1520,7 @@ msgstr ""
 " archivo STEP que la pieza es, porque ese es el archivo del que KiCad "
 "tiene algo que decir."
 
-#: ../../source/tools_vscode.rst:476
+#: ../../source/tools_vscode.rst:484
 msgid ""
 "SolidCraft, CADCraft, Gazebo and MuJoCo are not PartCAD's own: each one's"
 " ``open:`` entry is declared by the plugin package for it (see "
@@ -1516,7 +1537,7 @@ msgstr ""
 " está importado muestra lo que ``pc ide open`` sí conoce, en lugar de "
 "adivinar."
 
-#: ../../source/tools_vscode.rst:483
+#: ../../source/tools_vscode.rst:491
 msgid ""
 "An application installed here is started here. Where there is none and "
 "``partcad.open.useDocker`` is on -- it is, by default -- PartCAD runs it "
@@ -1545,7 +1566,7 @@ msgstr ""
 "una máquina que no tiene ni la aplicación ni Docker se le dice, en lugar "
 "de dejarla con una entrada de menú que no hace nada en silencio."
 
-#: ../../source/tools_vscode.rst:495
+#: ../../source/tools_vscode.rst:503
 msgid ""
 "**While it is open, the editor waits.** A banner fills the editor saying "
 "what is being edited and where, and every PartCAD command is paused, so "
@@ -1566,11 +1587,11 @@ msgstr ""
 "hecho a partir de un script). Lo que PartCAD tiene entonces es un archivo"
 " cambiado, que es lo mismo que un cambio escrito en el editor."
 
-#: ../../source/tools_vscode.rst:505
+#: ../../source/tools_vscode.rst:513
 msgid "Export"
 msgstr "Exportar"
 
-#: ../../source/tools_vscode.rst:507
+#: ../../source/tools_vscode.rst:515
 msgid ""
 "Objects can be exported directly from the extension to any of the "
 "following formats: **SVG**, **PNG**, **JPEG**, **STEP**, **STL**, "
