@@ -46,6 +46,7 @@ always accepted, since it is PartCAD that reads it (see
 
 from __future__ import annotations
 
+import decimal
 import math
 from typing import Optional
 
@@ -175,8 +176,11 @@ def _coerce(declaration: dict, value, name: str, implementation: str):
             )
         if kind == "int" and declaration.get(INFERRED):
             # Only the default was written, and it happened to be whole:
-            # 'density: 7850' does not say a density is a whole number.
-            return int(number) if number.is_integer() else number
+            # 'density: 7850' does not say a density is a whole number. A whole
+            # value is still read exactly, through 'Decimal' rather than the
+            # float, which rounds a large one.
+            exact = decimal.Decimal(str(value))
+            return int(exact) if exact == exact.to_integral_value() else number
         # A declared 'int' exactly, through 'Decimal': no float rounds a large
         # one, or a fraction small enough, into a whole number.
         return pc_parameters.coerce_parameter_value(kind, value, name, implementation)

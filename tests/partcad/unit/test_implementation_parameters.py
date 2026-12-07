@@ -428,3 +428,16 @@ def test_an_array_of_arrays_and_of_text_is_left_as_it_is():
         "tensor": [[2, 0], [0, 2]],
         "tags": ["x", "y"],
     }
+
+
+def test_an_inferred_integer_is_read_exactly_alone_and_in_an_array():
+    """'seeds: [1, 2]' and 'density: 7850' take a fraction, and keep a large whole number whole."""
+    declared = {
+        "seeds": {"type": "array", "default": [1, 2], implementation_parameters.INFERRED: True},
+        "density": {"type": "int", "default": 7850, implementation_parameters.INFERRED: True},
+    }
+    big = "9007199254740993"
+    assert implementation_parameters.check(declared, {"seeds": big + ",2.5", "density": big}, "x") == {
+        "seeds": [9007199254740993, 2.5],
+        "density": 9007199254740993,
+    }
