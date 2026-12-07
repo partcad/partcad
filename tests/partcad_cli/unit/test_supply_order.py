@@ -204,3 +204,12 @@ def test_the_store_orders_nothing_in_another_currency_or_beyond_its_shelf():
     twice = "%s;%s" % (NUT, NUT)
     assert asyncio.run(store.query_order(ProviderRequestOrder(twice, dry_run=True))) is None
     assert asyncio.run(store.query_order(ProviderRequestOrder(NUT, max_total=1.0, currency="USD")))["orderId"]
+
+
+def test_a_store_configured_in_lower_case_orders_in_the_currency_it_answered():
+    """It answers 'USD' for 'currency: usd', and is held to what 'pc supply order' spells back."""
+    ctx = pc.Context("examples/provider_store")
+    store = ctx.get_provider(PROVIDER, {"currency": "usd"})
+    priced = asyncio.run(store.query_order(ProviderRequestOrder(NUT, dry_run=True)))
+    assert priced["currency"] == "USD"
+    assert asyncio.run(store.query_order(ProviderRequestOrder(NUT, max_total=1.0, currency="USD")))["orderId"]

@@ -92,12 +92,13 @@ async def stock_left_out(
             advice,
         )
     names = ", ".join(provider.name for provider in detail)
+    # What the manufacturers warned of, said once, in this check's words: the
+    # check it came from ran quietly, and was not asked for. Said on a failure
+    # too, where it is likeliest to be how the part could be made instead.
+    for level, text in notes:
+        if level == "warning" and text:
+            check.warned(part, "The 'manufacturability' check, asked for this one, says: %s", text)
     if verdict == Qualification.TEST_PASSED:
-        # What the manufacturer warned of, said once, in this check's words:
-        # the check it came from ran quietly, and was not asked for.
-        for level, text in notes:
-            if level == "warning" and text:
-                check.warned(part, "The 'manufacturability' check, asked for this one, says: %s", text)
         check.info(
             part,
             "The %s declaration states no %s: it is bought made to order from %s, which makes it from its own. "

@@ -192,7 +192,7 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
                 #                 (resolve cart_item.color as a color object)
                 if cart_item.color not in list(
                     map(
-                        lambda c: c["name"],
+                        lambda c: c.get("name") if isinstance(c, dict) else c,
                         materials[cart_item.material].get("colors") or [],
                     )
                 ):
@@ -218,8 +218,10 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
         This is where a CAD model is put into anything sent to a manufacturer -
         a quote, a price, a test - so this is where a private one is kept back:
         an object that says 'private: true' goes only to a manufacturer that
-        says 'private: true' too (see 'partcad.privacy'). Anything else raises
-        PrivateModelRefused, and nothing is sent.
+        says 'private: true' too (see 'partcad.privacy'). That is asked of the
+        object ordered and of what is sent in its place - a print's design (see
+        '_sent_geometry') - and anything else raises PrivateModelRefused, and
+        nothing is sent.
         """
         caps = await self.plugin.get_caps()
         # TODO(clairbee): Make the below more generic
@@ -236,7 +238,15 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
                     "sent to a supplier that is not private too. Mark the supplier 'private: true' if it may have it"
                     % (cart_item.name, self.plugin.name)
                 )
-            object = await _sent_geometry(self.ctx, object)
+            sent = await _sent_geometry(self.ctx, object)
+            if sent is not object and is_private(sent) and (self.config or {}).get("private") is not True:
+                raise PrivateModelRefused(
+                    "The design of '%s', '%s:%s', is private ('private: true'), and %s does not say "
+                    "'private: true': it is what would be sent, and it is not sent to a supplier that is not "
+                    "private too. Mark the supplier 'private: true' if it may have it"
+                    % (cart_item.name, sent.project_name, sent.name, self.plugin.name)
+                )
+            object = sent
             with tempfile.TemporaryDirectory() as tmp_dir:
                 filepath = os.path.join(tmp_dir, "cart_item.step")
                 await object.render_async(self.ctx, format_name="step", filepath=filepath)

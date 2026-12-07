@@ -423,7 +423,8 @@ class ManufacturabilityTest(BasicQualification):
         'partcad.privacy'), and its CAD model goes only to a manufacturer that
         says 'private: true' too - a shop of one's own, or one trusted as much.
         So it fails when it is routed to any that does not, which is any a cart
-        could choose, and before any of them is sent anything.
+        could choose, and before any of them is sent anything. So does a print
+        of a design that says 'private: true', since the design is what is sent.
 
         Then each manufacturer is asked, by its 'test', whether it would make
         it, handed what its 'quote' would be (see 'ProviderRequestTest'). The
@@ -435,6 +436,7 @@ class ManufacturabilityTest(BasicQualification):
         manufacturer's. And when every one of them would not, it fails with
         what each of them found, and their warnings are said beside it.
         """
+        from ...plugin_factory_provider_manufacturer import _sent_geometry
         from ...privacy import is_private
 
         names = ", ".join(provider.name for provider in manufacturers)
@@ -443,15 +445,22 @@ class ManufacturabilityTest(BasicQualification):
         if failure:
             return self.failed(part, failure)
 
-        if is_private(part):
+        sent = await _sent_geometry(ctx, part)
+        if is_private(part) or is_private(sent):
             public = [provider.name for provider in manufacturers if (provider.config or {}).get("private") is not True]
             if public:
+                what = (
+                    "It is private ('private: true')"
+                    if is_private(part)
+                    else "It is printed after '%s:%s', which is private ('private: true')"
+                    % (sent.project_name, sent.name)
+                )
                 return self.failed(
                     part,
-                    "It is private ('private: true') and is routed to %s, which %s not say 'private: true': its CAD "
-                    "model is not to leave for a supplier that is not private too. Mark the supplier 'private: true' "
-                    'if it may have it, or mark the part "build" in Build vs Buy'
-                    % (", ".join(public), "does" if len(public) == 1 else "do"),
+                    "%s and is routed to %s, which %s not say 'private: true': its CAD model is not to leave for a "
+                    "supplier that is not private too. Mark the supplier 'private: true' if it may have it, or mark "
+                    'the part "build" in Build vs Buy'
+                    % (what, ", ".join(public), "does" if len(public) == 1 else "do"),
                 )
 
         rejections = []
@@ -702,6 +711,10 @@ class ManufacturabilityTest(BasicQualification):
             return "The stock '%s' it is made from is not found" % stock
 
         test_ctx = copy.deepcopy(test_ctx)
+        # Whose Build vs Buy choices say whether the stock is bought: those of
+        # the tree it was chosen in - the assembly the run started from, or
+        # this part when it is tested on its own, under which the IDE shows it.
+        test_ctx.setdefault(self.BVB_ROOT, f"{part.project_name}:{part.name}")
         test_ctx["force_manufacturing"] = True
         test_ctx["action_prefix"] = f"{part.project_name}:{part.name}"
         if "log_wrapper" in test_ctx:

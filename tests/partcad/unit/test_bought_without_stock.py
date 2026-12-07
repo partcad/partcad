@@ -94,6 +94,14 @@ def test_a_part_cut_to_order_that_the_manufacturer_would_not_make_fails_in_the_c
     # What the check it depends on said is said once, in this one's words: not
     # again as that check's own, which the run did not ask for.
     assert not any("rejected: manufacturability:" in message for message in errors)
+    # And what the cutter advised besides, which is how it could be made instead.
+    warnings = _said(caplog, logging.WARNING)
+    assert [
+        message
+        for message in warnings
+        if "The 'manufacturability' check, asked for this one, says:" in message
+        and "made twice as thick, it could be" in message
+    ], warnings
 
 
 def test_what_the_manufacturer_warns_of_is_said_in_the_check_s_own_words(ctx, asked, caplog):

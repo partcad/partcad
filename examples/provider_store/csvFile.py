@@ -100,7 +100,8 @@ elif __name__ == "order":
     # takes nothing off the shelf: it is an example.
     load()
 
-    currency = request["parameters"]["currency"]
+    # As 'pc supply order' spells it back: 'usd' configured is USD agreed.
+    currency = str(request["parameters"]["currency"]).strip().upper()
     if request.get("maxTotal") is not None and request.get("currency") != currency:
         # The total was agreed in one currency; a cap in another is no cap.
         raise Exception(

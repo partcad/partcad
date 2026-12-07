@@ -163,6 +163,30 @@ parts:
         default: 0.1
     manufacturing:
       method: additive
+  print_of_secret:
+    desc: Not private itself, and printed after a design that is
+    type: extrude
+    sketch: circle
+    depth: 5
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: additive
+      source: secret
+  trimmed:
+    desc: Cut from a spacer, which is bought by its SKU unless it is marked "build"
+    type: extrude
+    sketch: circle
+    depth: 4
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: subtractive
+      source: spacer
   sheet:
     desc: Sold
     type: extrude

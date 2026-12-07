@@ -1832,7 +1832,14 @@ class Context:
                 continue
             if cart and cart.qos is not None and not provider.is_qos_available(cart.qos):
                 continue
-            found = await self.offer_at(provider, part_item, cart, price=cheapest)
+            try:
+                found = await self.offer_at(provider, part_item, cart, price=cheapest)
+            except Exception as e:  # pylint: disable=broad-except
+                # One whose sandbox will not start, or whose capabilities it
+                # cannot read, is one not asked - not the end of asking the
+                # others. A cancelled request is no Exception, and still ends it.
+                pc_logging.debug("Not asking %s about %s: %s" % (provider.name, part_item.name, e))
+                continue
             if found is None:
                 continue
 

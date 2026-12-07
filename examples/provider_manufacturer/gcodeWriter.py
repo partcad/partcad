@@ -116,7 +116,7 @@ elif __name__ == "order":
     if not "cartId" in request or request["cartId"] != "cartId":
         raise Exception("Invalid cartId")
     total = 100.0
-    currency = request["parameters"].get("currency") or "USD"
+    currency = str(request["parameters"].get("currency") or "USD").strip().upper()
 
     if request.get("dryRun"):
         output = {"dryRun": True, "total": total, "currency": currency, "message": "1 cylinder, printed in red PLA"}

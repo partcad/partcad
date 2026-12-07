@@ -343,6 +343,32 @@ def test_a_private_part_s_model_is_written_for_a_private_manufacturer(ctx):
     assert item.binary
 
 
+def test_a_private_design_is_not_written_for_a_manufacturer_that_is_not_private(ctx, rendered):
+    """A print is sent as its design (see '_sent_geometry'), so a public print of a private design is held back too."""
+    item = _item(ctx, "print_of_secret")
+    with pytest.raises(PrivateModelRefused, match=r"The design of '//:print_of_secret', '//:secret', is private"):
+        asyncio.run(ctx.get_provider(FARM).load(item))
+    assert getattr(item, "binary", None) is None
+    assert rendered == []
+
+
+def test_a_private_design_is_written_for_a_private_manufacturer(ctx):
+    item = _item(ctx, "print_of_secret")
+    asyncio.run(ctx.get_provider(VAULT).load(item))
+    assert item.format == "step"
+    assert item.binary
+
+
+def test_a_print_of_a_private_design_fails_when_a_manufacturer_it_goes_to_is_not_private(ctx, asked):
+    verdict, said = _verdict(ctx, "print_of_secret")
+    assert verdict is False
+    kind, message = said[-1]
+    assert kind == "failed"
+    assert "It is printed after '//:secret', which is private" in message
+    assert PRINTER in message and FARM in message and VAULT not in message
+    assert asked == []
+
+
 def test_a_private_part_is_quoted_only_by_a_private_manufacturer(ctx):
     """As the Supply tab asks every one of them: the others say why they would not quote, and are sent nothing."""
     from partcad_service_json_rpc.core import operations
@@ -353,6 +379,22 @@ def test_a_private_part_is_quoted_only_by_a_private_manufacturer(ctx):
     for name in (PRINTER, FARM):
         assert "is private ('private: true')" in options[name]["error"]
         assert "price" not in options[name]
+
+
+def test_the_stock_of_a_part_tested_on_its_own_is_chosen_for_in_that_part_s_tree(ctx, monkeypatch):
+    """The IDE shows a part's stock under it, so a choice for the stock is saved under the part."""
+    asked_for = []
+    original = build_plan.choice_for
+
+    def choice_for(root, name):
+        asked_for.append((root, name))
+        return original(root, name)
+
+    monkeypatch.setattr(build_plan, "choice_for", choice_for)
+    # Built, so that it is made from its stock rather than cut to order from the router's own.
+    _verdict(ctx, "trimmed", {"//:trimmed": {"//:trimmed": "build", "//:spacer": "build"}})
+    assert ("//:trimmed", "//:spacer") in asked_for
+    assert ("//:spacer", "//:spacer") not in asked_for
 
 
 def test_a_part_marked_build_is_tested_as_made_here(ctx, asked):
@@ -502,6 +544,18 @@ def test_a_manufacturer_with_no_test_is_not_sent_a_model(ctx, rendered):
 #
 # The Supply tab
 #
+
+
+def test_a_manufacturer_that_cannot_say_whether_it_has_a_part_is_not_the_end_of_finding_suppliers(ctx, monkeypatch):
+    """As the Supply tab and 'pc supply find' ask: the others still have it."""
+
+    async def is_part_available(item):
+        raise KeyError("name")  # A colour in its capabilities with no name, say.
+
+    monkeypatch.setattr(ctx.get_provider(FARM), "is_part_available", is_part_available)
+    cart = ProviderCart()
+    asyncio.run(cart.add_object(ctx, "//:knob"))
+    assert asyncio.run(ctx.find_part_suppliers(cart.parts["//:knob"], cart)) == [PRINTER, VAULT]
 
 
 def test_the_supply_tab_lists_the_manufacturers_of_a_part_whose_package_names_no_supplier(ctx, monkeypatch):
