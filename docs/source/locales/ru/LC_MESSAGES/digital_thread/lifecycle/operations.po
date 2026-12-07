@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-07 06:36+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -371,15 +371,36 @@ msgstr ""
 "update`` -- старые имена ``pc ops deps add`` и ``pc ops deps update "
 "--all``."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:138
+#: ../../source/digital_thread/lifecycle/operations.rst:137
+msgid ""
+"``pc ops deps add NAME LOCATION`` reads ``LOCATION`` as a path to a "
+"package that exists (relative to the package's directory; a Windows drive"
+" path is a path too), a git URL (``https://``, ``ssh://``, ``file://`` or"
+" ``git@host:org/repo.git``), or the URL of a ``.tar.gz`` or ``.tgz`` "
+"tarball; ``--rel-path`` names the directory within a repository or "
+"tarball that holds the package. A path that is not a package, and an "
+"archive PartCAD cannot unpack, are refused rather than declared. ``pc ops"
+" deps add`` in :doc:`/cli` has the details."
+msgstr ""
+"``pc ops deps add NAME LOCATION`` читает ``LOCATION`` как путь к "
+"существующему пакету (относительный к каталогу пакета; путь Windows с "
+"буквой диска -- тоже путь), как URL git (``https://``, ``ssh://``, "
+"``file://`` или ``git@host:org/repo.git``) или как URL tar-архива "
+"``.tar.gz`` или ``.tgz``; ``--rel-path`` называет каталог внутри "
+"репозитория или tar-архива, в котором находится пакет. Путь, не "
+"являющийся пакетом, и архив, который PartCAD не может распаковать, "
+"отклоняются, а не объявляются. Подробности -- в ``pc ops deps add`` в "
+":doc:`/cli`."
+
+#: ../../source/digital_thread/lifecycle/operations.rst:144
 msgid "Agent skills"
 msgstr "Навыки агентов"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:140
+#: ../../source/digital_thread/lifecycle/operations.rst:146
 msgid "``/pc:ops-impact``"
 msgstr "``/pc:ops-impact``"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:141
+#: ../../source/digital_thread/lifecycle/operations.rst:147
 msgid ""
 "Finds what a change to an object reaches -- what uses it, what changed "
 "since a revision, what the change risks -- runs the tests of what it "
@@ -389,11 +410,11 @@ msgstr ""
 "изменилось с некоторой ревизии, чем рискует изменение, -- запускает тесты"
 " достигнутого и создаёт ревизию только по вашей просьбе."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:145
+#: ../../source/digital_thread/lifecycle/operations.rst:151
 msgid "``/pc:ops-deps-add``"
 msgstr "``/pc:ops-deps-add``"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:146
+#: ../../source/digital_thread/lifecycle/operations.rst:152
 msgid ""
 "Adds a dependency, pins it, fetches it, and checks that the objects you "
 "meant to use resolve through it."
@@ -401,11 +422,11 @@ msgstr ""
 "Добавляет зависимость, закрепляет её, получает её и проверяет, что "
 "объекты, которые вы собирались использовать, через неё разрешаются."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:149
+#: ../../source/digital_thread/lifecycle/operations.rst:155
 msgid "``/pc:ops-comments``"
 msgstr "``/pc:ops-comments``"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:150
+#: ../../source/digital_thread/lifecycle/operations.rst:156
 msgid ""
 "Reads the review comments on an object, makes the changes you agree to, "
 "and answers each thread saying what was changed."
@@ -413,7 +434,7 @@ msgstr ""
 "Читает рецензионные комментарии к объекту, вносит изменения, с которыми "
 "вы согласны, и отвечает на каждую ветку, говоря, что было изменено."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:153
+#: ../../source/digital_thread/lifecycle/operations.rst:159
 msgid ""
 "Besides those, an agent reaches the same answers through the MCP server "
 "(``pc mcp``), whose ``ops_summary``, ``ops_rev_list``, ``ops_rev_diff``, "
@@ -442,11 +463,11 @@ msgstr ""
 "пользователя; ``ops_rev_new`` соглашается с тем, что ещё в индексе или "
 "чего там нет, только после того, как согласился пользователь."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:163
+#: ../../source/digital_thread/lifecycle/operations.rst:169
 msgid "What is not here yet"
 msgstr "Чего здесь ещё нет"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:165
+#: ../../source/digital_thread/lifecycle/operations.rst:171
 msgid ""
 "A digital twin needs one record per object, every answer computed from it"
 " rather than stored beside it, and a pin on every dependency, so that the"

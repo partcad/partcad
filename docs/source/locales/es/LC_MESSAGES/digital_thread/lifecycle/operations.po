@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-07 06:36+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -370,15 +370,36 @@ msgstr ""
 " add dep`` y ``pc update`` son los nombres antiguos de ``pc ops deps "
 "add`` y ``pc ops deps update --all``."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:138
+#: ../../source/digital_thread/lifecycle/operations.rst:137
+msgid ""
+"``pc ops deps add NAME LOCATION`` reads ``LOCATION`` as a path to a "
+"package that exists (relative to the package's directory; a Windows drive"
+" path is a path too), a git URL (``https://``, ``ssh://``, ``file://`` or"
+" ``git@host:org/repo.git``), or the URL of a ``.tar.gz`` or ``.tgz`` "
+"tarball; ``--rel-path`` names the directory within a repository or "
+"tarball that holds the package. A path that is not a package, and an "
+"archive PartCAD cannot unpack, are refused rather than declared. ``pc ops"
+" deps add`` in :doc:`/cli` has the details."
+msgstr ""
+"``pc ops deps add NAME LOCATION`` lee ``LOCATION`` como la ruta a un "
+"paquete que existe (relativa al directorio del paquete; una ruta de "
+"Windows con unidad también es una ruta), una URL de git (``https://``, "
+"``ssh://``, ``file://`` o ``git@host:org/repo.git``), o la URL de un "
+"tarball ``.tar.gz`` o ``.tgz``; ``--rel-path`` nombra el directorio "
+"dentro de un repositorio o tarball que contiene el paquete. Una ruta que "
+"no es un paquete, y un archivo comprimido que PartCAD no puede "
+"desempaquetar, se rechazan en lugar de declararse. ``pc ops deps add`` en"
+" :doc:`/cli` tiene los detalles."
+
+#: ../../source/digital_thread/lifecycle/operations.rst:144
 msgid "Agent skills"
 msgstr "Skills de agente"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:140
+#: ../../source/digital_thread/lifecycle/operations.rst:146
 msgid "``/pc:ops-impact``"
 msgstr "``/pc:ops-impact``"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:141
+#: ../../source/digital_thread/lifecycle/operations.rst:147
 msgid ""
 "Finds what a change to an object reaches -- what uses it, what changed "
 "since a revision, what the change risks -- runs the tests of what it "
@@ -388,11 +409,11 @@ msgstr ""
 "desde una revisión, qué arriesga el cambio --, ejecuta las pruebas de lo "
 "que alcanzó, y hace una revisión de él solo cuando usted lo pide."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:145
+#: ../../source/digital_thread/lifecycle/operations.rst:151
 msgid "``/pc:ops-deps-add``"
 msgstr "``/pc:ops-deps-add``"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:146
+#: ../../source/digital_thread/lifecycle/operations.rst:152
 msgid ""
 "Adds a dependency, pins it, fetches it, and checks that the objects you "
 "meant to use resolve through it."
@@ -400,11 +421,11 @@ msgstr ""
 "Añade una dependencia, la fija, la descarga, y comprueba que los objetos "
 "que usted pensaba usar se resuelven a través de ella."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:149
+#: ../../source/digital_thread/lifecycle/operations.rst:155
 msgid "``/pc:ops-comments``"
 msgstr "``/pc:ops-comments``"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:150
+#: ../../source/digital_thread/lifecycle/operations.rst:156
 msgid ""
 "Reads the review comments on an object, makes the changes you agree to, "
 "and answers each thread saying what was changed."
@@ -412,7 +433,7 @@ msgstr ""
 "Lee los comentarios de revisión de un objeto, hace los cambios con los "
 "que usted está de acuerdo, y responde a cada hilo diciendo qué se cambió."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:153
+#: ../../source/digital_thread/lifecycle/operations.rst:159
 msgid ""
 "Besides those, an agent reaches the same answers through the MCP server "
 "(``pc mcp``), whose ``ops_summary``, ``ops_rev_list``, ``ops_rev_diff``, "
@@ -442,11 +463,11 @@ msgstr ""
 "más esté preparado, o lo que no lo esté, solo una vez que el usuario lo "
 "ha aceptado."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:163
+#: ../../source/digital_thread/lifecycle/operations.rst:169
 msgid "What is not here yet"
 msgstr "Lo que aún no está aquí"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:165
+#: ../../source/digital_thread/lifecycle/operations.rst:171
 msgid ""
 "A digital twin needs one record per object, every answer computed from it"
 " rather than stored beside it, and a pin on every dependency, so that the"

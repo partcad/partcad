@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 23:27+0000\n"
+"POT-Creation-Date: 2026-12-07 06:36+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -4010,25 +4010,82 @@ msgstr "Deklariert eine Abhängigkeit eines Pakets::"
 
 #: ../../source/cli.rst:1447
 msgid ""
-"``LOCATION`` is a path, a git URL or a tarball URL. A ``git`` dependency "
-"is added pinned: tracking the branch the repository calls its default "
-"(``--track`` names another), at the commit that branch is at now. Finding"
-" that commit needs the repository, and a dependency it cannot be found "
-"for is not added. ``pc add dep`` is its old name and still works."
+"``LOCATION`` is read as one of three things, and written as that "
+"``type:``:"
 msgstr ""
-"``LOCATION`` ist ein Pfad, eine Git-URL oder eine Tarball-URL. Eine "
-"``git``-Abhängigkeit wird festgelegt hinzugefügt: Sie verfolgt den "
+"``LOCATION`` wird als eines von drei Dingen gelesen und als dieser "
+"``type:`` geschrieben:"
+
+#: ../../source/cli.rst:1449
+msgid ""
+"a URL -- ``https://``, ``http://``, ``file://`` -- whose path ends in "
+"``.tar.gz`` or ``.tgz`` is a ``tar`` dependency. Those are the archives "
+"the tarball import unpacks (gzip-compressed tarballs); a URL ending in "
+"another archive suffix -- ``.tar.xz``, ``.tar.bz2``, ``.zip``, ... -- is "
+"refused rather than handed to git;"
+msgstr ""
+"eine URL -- ``https://``, ``http://``, ``file://`` --, deren Pfad auf "
+"``.tar.gz`` oder ``.tgz`` endet, ist eine ``tar``-Abhängigkeit. Das sind "
+"die Archive, die der Tarball-Import entpackt (gzip-komprimierte "
+"Tarballs); eine URL, die auf eine andere Archivendung endet -- "
+"``.tar.xz``, ``.tar.bz2``, ``.zip``, ... --, wird abgelehnt, statt an git"
+" übergeben zu werden;"
+
+#: ../../source/cli.rst:1452
+msgid ""
+"any other URL (``https://``, ``ssh://``, ``git://``, ``file://``) and the"
+" scp-like spelling ``git@host:org/repo.git`` are a ``git`` dependency;"
+msgstr ""
+"jede andere URL (``https://``, ``ssh://``, ``git://``, ``file://``) und "
+"die scp-artige Schreibweise ``git@host:org/repo.git`` sind eine "
+"``git``-Abhängigkeit;"
+
+#: ../../source/cli.rst:1454
+msgid ""
+"anything else is a ``local`` path, relative to the package's directory "
+"unless it is absolute -- a Windows path with a drive letter "
+"(``C:\\pkgs\\std``, ``C:/pkgs/std``) included. It has to be a PartCAD "
+"package already: a directory holding a ``partcad.yaml``, or such a file "
+"itself. A path that does not exist, or is not a package, is refused, "
+"since every later command in the package would fail on it."
+msgstr ""
+"alles andere ist ein ``local``-Pfad, relativ zum Verzeichnis des Pakets, "
+"sofern er nicht absolut ist -- ein Windows-Pfad mit Laufwerksbuchstaben "
+"(``C:\\pkgs\\std``, ``C:/pkgs/std``) eingeschlossen. Er muss bereits ein "
+"PartCAD-Paket sein: ein Verzeichnis, das eine ``partcad.yaml`` enthält, "
+"oder eine solche Datei selbst. Ein Pfad, der nicht existiert oder kein "
+"Paket ist, wird abgelehnt, da jeder spätere Befehl im Paket daran "
+"scheitern würde."
+
+#: ../../source/cli.rst:1459
+msgid ""
+"``--rel-path`` is the ``relPath:`` of a ``git`` or ``tar`` dependency: "
+"the directory within the repository or archive that holds the package."
+msgstr ""
+"``--rel-path`` ist der ``relPath:`` einer ``git``- oder "
+"``tar``-Abhängigkeit: das Verzeichnis innerhalb des Repositorys oder "
+"Archivs, das das Paket enthält."
+
+#: ../../source/cli.rst:1462
+msgid ""
+"A ``git`` dependency is added pinned: tracking the branch the repository "
+"calls its default (``--track`` names another), at the commit that branch "
+"is at now. Finding that commit needs the repository, and a dependency it "
+"cannot be found for is not added. ``pc add dep`` is its old name and "
+"still works."
+msgstr ""
+"Eine ``git``-Abhängigkeit wird festgelegt hinzugefügt: Sie verfolgt den "
 "Branch, den das Repository als seinen Standard bezeichnet (``--track`` "
 "nennt einen anderen), bei dem Commit, bei dem dieser Branch jetzt steht. "
 "Diesen Commit zu finden braucht das Repository, und eine Abhängigkeit, "
 "für die er nicht gefunden werden kann, wird nicht hinzugefügt. ``pc add "
 "dep`` ist sein alter Name und funktioniert weiterhin."
 
-#: ../../source/cli.rst:1452
+#: ../../source/cli.rst:1467
 msgid "``pc ops deps remove``"
 msgstr "``pc ops deps remove``"
 
-#: ../../source/cli.rst:1453
+#: ../../source/cli.rst:1468
 msgid ""
 "Take a dependency out of a package's declaration, naming the objects of "
 "it that still use it::"
@@ -4036,11 +4093,11 @@ msgstr ""
 "Nimmt eine Abhängigkeit aus der Deklaration eines Pakets heraus und nennt"
 " die Objekte, die sie noch verwenden::"
 
-#: ../../source/cli.rst:1457
+#: ../../source/cli.rst:1472
 msgid "``pc ops deps update``"
 msgstr "``pc ops deps update``"
 
-#: ../../source/cli.rst:1458
+#: ../../source/cli.rst:1473
 msgid ""
 "Move each ``git`` dependency that has ``track: <branch>`` to the newest "
 "commit of that branch, by rewriting its ``revision:`` in "
@@ -4051,7 +4108,7 @@ msgstr ""
 "``partcad.yaml`` umschreibt, und holt dann jedes importierte Paket "
 "erneut::"
 
-#: ../../source/cli.rst:1463
+#: ../../source/cli.rst:1478
 msgid ""
 "Of the package ``-P`` selects -- only the dependencies named, when any "
 "are -- or, with ``--all``, of every package of the workspace. It is the "
@@ -4075,15 +4132,15 @@ msgstr ""
 "für ``--all``, und funktioniert weiterhin. Um die PartCAD-Installation "
 "selbst zu aktualisieren, verwenden Sie ``pc upgrade``."
 
-#: ../../source/cli.rst:1470
+#: ../../source/cli.rst:1485
 msgid "``pc ops used-by``"
 msgstr "``pc ops used-by``"
 
-#: ../../source/cli.rst:1471
+#: ../../source/cli.rst:1486
 msgid "List what uses the subject -- the Used By tab::"
 msgstr "Listet auf, was das Subjekt verwendet -- der Tab Used By::"
 
-#: ../../source/cli.rst:1475
+#: ../../source/cli.rst:1490
 msgid ""
 "An object: the objects PartCAD has loaded that use it, each with how and "
 "how many times; an assembly that places a bolt four times uses it four "
@@ -4104,11 +4161,11 @@ msgstr ""
 "Arbeitsbereichs: die Pakete in diesem Checkout, Unterordner und lokale "
 "Abhängigkeiten, und keines, das es herunterlädt."
 
-#: ../../source/cli.rst:1481
+#: ../../source/cli.rst:1496
 msgid "``pc ops impact``"
 msgstr "``pc ops impact``"
 
-#: ../../source/cli.rst:1482
+#: ../../source/cli.rst:1497
 msgid ""
 "Say what a change reaches, and what each object it reaches now risks -- "
 "the Impact tab::"
@@ -4116,7 +4173,7 @@ msgstr ""
 "Sagt, was eine Änderung erreicht und was jedes Objekt, das sie erreicht, "
 "jetzt riskiert -- der Tab Impact::"
 
-#: ../../source/cli.rst:1486
+#: ../../source/cli.rst:1501
 msgid ""
 "The objects that changed between the two states -- everything not "
 "committed by default -- then everything that uses them, each reached as "
@@ -4148,11 +4205,11 @@ msgstr ""
 "führt die Qualifikationstests jedes erreichten Objekts aus, beides baut "
 "Formen. ``--exit-code`` endet mit 1, wenn irgendetwas breaking ist."
 
-#: ../../source/cli.rst:1496
+#: ../../source/cli.rst:1511
 msgid "``pc export``"
 msgstr "``pc export``"
 
-#: ../../source/cli.rst:1497
+#: ../../source/cli.rst:1512
 msgid ""
 "Export a 3D view of parts, assemblies, or scenes. The object is found by "
 "its name whatever its kind (see :ref:`object-names`). Choose the format "
@@ -4174,7 +4231,7 @@ msgstr ""
 "``.urdf``-Datei plus ein Verzeichnis mit den Mesh-Dateien, die sie "
 "referenziert."
 
-#: ../../source/cli.rst:1505
+#: ../../source/cli.rst:1520
 msgid ""
 "``--filter`` exports a *part* of one assembly or scene: the links it "
 "names, where the assembly put them, without writing anything into the "
@@ -4191,7 +4248,7 @@ msgstr ""
 "``filter:`` an einem ``export:``-Dateityp verlangt dasselbe dauerhaft, je"
 " Dateityp, und dies überschreibt es für einen Lauf."
 
-#: ../../source/cli.rst:1511
+#: ../../source/cli.rst:1526
 msgid ""
 "``--compound`` exports every assembly and scene as its **compound**: one "
 "part, every item it places in it, in the colours and materials each "
@@ -4217,7 +4274,7 @@ msgstr ""
 "files`) und bekommt dann den Compound einer Baugruppe, ob der Lauf danach"
 " fragt oder nicht."
 
-#: ../../source/cli.rst:1519
+#: ../../source/cli.rst:1534
 msgid ""
 "``-t`` also takes a full path, ``-t sim-gazebo:world``, which names the "
 "package the implementation lives in. That is how a format PartCAD ships "
@@ -4251,11 +4308,11 @@ msgstr ""
 "angewendet -- dieselbe Antwort für alle Dateitypen auf einmal, wo ``-t "
 "<package>:<type>`` die Antwort für einen ist."
 
-#: ../../source/cli.rst:1531
+#: ../../source/cli.rst:1546
 msgid "``pc render``"
 msgstr "``pc render``"
 
-#: ../../source/cli.rst:1532
+#: ../../source/cli.rst:1547
 msgid ""
 "Render a 2D projection of parts, assemblies, or scenes onto a plane. "
 "Choose the format with ``-t``: ``svg``, ``png``, ``jpeg``, ``dxf``, "
@@ -4279,7 +4336,7 @@ msgstr ""
 "seiner Parameter, dasselbe, wie es ``<name>;<parameter>=<value>`` zu "
 "benennen (siehe :ref:`parameter-values`)."
 
-#: ../../source/cli.rst:1540
+#: ../../source/cli.rst:1555
 msgid ""
 "``--filter`` renders a *part* of one assembly or scene, exactly as it "
 "does for ``pc export`` above:"
@@ -4287,7 +4344,7 @@ msgstr ""
 "``--filter`` rendert einen *Teil* einer Baugruppe oder Szene, genau wie "
 "bei ``pc export`` oben:"
 
-#: ../../source/cli.rst:1547
+#: ../../source/cli.rst:1562
 msgid ""
 "The file it writes is the one an unfiltered render would have written, "
 "under the object's own name, so two filters of one object overwrite each "
@@ -4304,7 +4361,7 @@ msgstr ""
 " die Baugruppe eines anderen Pakets platziert, denn gefiltert wird die "
 "gebaute Baugruppe und nicht irgendeine Datei."
 
-#: ../../source/cli.rst:1552
+#: ../../source/cli.rst:1567
 msgid ""
 "A ``filter:`` on a ``render:`` file type says the same thing permanently "
 "and **per file type**, so one object can have a picture of one sub-"
@@ -4322,7 +4379,7 @@ msgstr ""
 "überschreibt es für einen Lauf, so wie ``--view`` einen konfigurierten "
 "Viewport überschreibt. Siehe :ref:`assy-filter`."
 
-#: ../../source/cli.rst:1558
+#: ../../source/cli.rst:1573
 msgid ""
 "``--port`` draws one named port rather than every one of them, and is "
 "repeated for several. A port is named the way the log names it -- its own"
@@ -4341,7 +4398,7 @@ msgstr ""
 "Ports gezeichnet werden, nicht dass überhaupt welche gezeichnet werden, "
 "und gehört daher mit einer der drei folgenden Optionen zusammen:"
 
-#: ../../source/cli.rst:1568
+#: ../../source/cli.rst:1583
 msgid ""
 "``--with-ports`` draws every port of the object on the projection: a "
 "coordinate frame at each, with the long arrow along ``+Z`` — the "
@@ -4364,7 +4421,7 @@ msgstr ""
 "gezeichnete Port wird außerdem im Log aufgeführt, mit dem genauen Namen, "
 "der in eine Assembly-YAML-Datei zu schreiben ist."
 
-#: ../../source/cli.rst:1575
+#: ../../source/cli.rst:1590
 msgid ""
 "The names are written around the object rather than on it: spread evenly "
 "around it, each on the side its port is on, and with its line made as "
@@ -4375,7 +4432,7 @@ msgstr ""
 " und mit einer Linie, die so lang gemacht wird, wie es nötig ist, damit "
 "kein Name auf dem Objekt oder auf einem anderen Namen landet."
 
-#: ../../source/cli.rst:1578
+#: ../../source/cli.rst:1593
 msgid ""
 "An assembly is taken at its word: what is drawn is what it says its ports"
 " are -- the ones its ``map:`` externalizes and the ones it declares (see "
@@ -4399,7 +4456,7 @@ msgstr ""
 "hätten treffen sollen und es nicht getan haben. Für sich allein fordert "
 "es nichts an; es sagt, wie tief die drei obigen Optionen reichen."
 
-#: ../../source/cli.rst:1586
+#: ../../source/cli.rst:1601
 msgid ""
 "``--with-component-names`` and ``--with-component-prices`` put a callout "
 "on every *component* -- every part, wherever the object places it -- "
@@ -4444,7 +4501,7 @@ msgstr ""
 " Währung. Preise zu verlangen heißt, jeden Lieferanten nach einem Angebot"
 " zu fragen, es dauert also so lange wie ``pc supply quote``."
 
-#: ../../source/cli.rst:1604
+#: ../../source/cli.rst:1619
 msgid ""
 "``--with-materials`` puts a callout on every *cluster* of a material, "
 "naming it: the faces of one material, of one part or of several, each of "
@@ -4471,7 +4528,7 @@ msgstr ""
 "Festkörpers, sonst ihr eigenes (eine Wand ist ein Blech ohne Festkörper) "
 "- und eine Fläche, die keines angibt, liegt in keinem Cluster."
 
-#: ../../source/cli.rst:1616
+#: ../../source/cli.rst:1631
 msgid ""
 "``--without-port-names`` and ``--without-interface-names`` draw the ports"
 " and the interfaces without their names, for a picture that has too many "
@@ -4484,7 +4541,7 @@ msgstr ""
 " Mit ``--filter`` ist jede Beschriftung an dem, was der Filter behält, "
 "und an nichts sonst."
 
-#: ../../source/cli.rst:1620
+#: ../../source/cli.rst:1635
 msgid ""
 "The options apply to whichever format is being written — the projection "
 "is the same one underneath ``svg``, ``png``, ``jpeg`` and ``dxf`` — and a"
@@ -4504,7 +4561,7 @@ msgstr ""
 " ``port_label_size`` legen fest, wie groß die Markierungen und die Namen "
 "sind, als Bruchteil der größten Abmessung der Projektion."
 
-#: ../../source/cli.rst:1628
+#: ../../source/cli.rst:1643
 msgid ""
 "A port is a coordinate frame rather than geometry, but it is projected "
 "like everything else: the axis it is offset along is the one a given "
@@ -4521,7 +4578,7 @@ msgstr ""
 "mehrdeutig herauskommt, ist dieselbe zweite und dritte ``--view`` unten "
 "wert wie ein mehrdeutiges Merkmal."
 
-#: ../../source/cli.rst:1633
+#: ../../source/cli.rst:1648
 msgid ""
 "``--view`` picks the direction the object is looked at from for this one "
 "run: ``front``, ``back``, ``left``, ``right``, ``top``, ``bottom`` or "
@@ -4544,7 +4601,7 @@ msgstr ""
 "wurde, ``--view top --viewport-up 0,1,0.5`` kippt also die Draufsicht, "
 "ohne den Rest davon auszuschreiben:"
 
-#: ../../source/cli.rst:1646
+#: ../../source/cli.rst:1661
 msgid ""
 "All three are the ``viewport_origin`` and ``viewport_up`` of a render "
 "file type in ``partcad.yaml`` (see :ref:`output-files`), passed for one "
@@ -4562,7 +4619,7 @@ msgstr ""
 " sie nie. PartCAD ist Z-nach-oben, wobei ``+Y`` von der Vorderansicht weg"
 " zeigt, was ``+X`` auf deren rechte Seite bringt."
 
-#: ../../source/cli.rst:1652
+#: ../../source/cli.rst:1667
 msgid ""
 "``--turn`` turns the object in front of that camera instead of moving the"
 " camera: by ``X,Y,Z`` degrees about the object's own axes, through its "
@@ -4576,7 +4633,7 @@ msgstr ""
 "dreht. Es geht mit jedem der drei obigen und ist das ``turn`` des "
 "Dateityps:"
 
-#: ../../source/cli.rst:1660
+#: ../../source/cli.rst:1675
 msgid ""
 "``--style shaded`` draws a ``png`` or a ``jpeg`` lit and in perspective, "
 "as the Digital Thread's 3D view draws it, instead of as the projection's "
@@ -4593,7 +4650,7 @@ msgstr ""
 "Einzelbild ist also ein eigenes Bild -- siehe :ref:`shaded-pictures` und "
 ":ref:`videos`."
 
-#: ../../source/cli.rst:1665
+#: ../../source/cli.rst:1680
 msgid ""
 "``--reproducible`` and ``--no-reproducible`` are the file type's "
 "``reproducible`` passed the same way: which hidden-line algorithm draws "
@@ -4619,7 +4676,7 @@ msgstr ""
 " die beiden gegeneinander gelesen werden (das ``measure.py compare`` des "
 "Skills ``des-sketch-gen`` tut das)."
 
-#: ../../source/cli.rst:1678
+#: ../../source/cli.rst:1693
 msgid ""
 "``--no-visuals`` draws every part as it is, never as the :ref:`visual "
 "<part-visual>` it declares: the picture of what an export, ``pc qual "
@@ -4637,7 +4694,7 @@ msgstr ""
 "eines Zeichnungspakets, jeder Export -- zeichnet es ohnehin, wie es ist. "
 "Ein von oben gezeichneter Grundriss zeigt damit die Dicke seiner Wände:"
 
-#: ../../source/cli.rst:1687
+#: ../../source/cli.rst:1702
 msgid ""
 "A rendered file is named after the object, so several views of one object"
 " go into directories of their own rather than over each other:"
@@ -4645,7 +4702,7 @@ msgstr ""
 "Eine gerenderte Datei wird nach dem Objekt benannt, sodass mehrere "
 "Ansichten eines Objekts in eigene Verzeichnisse statt übereinander gehen:"
 
-#: ../../source/cli.rst:1697
+#: ../../source/cli.rst:1712
 msgid ""
 "``-t readme`` generates a markdown document instead of a projection: the "
 "package document (``README.md``, listing what the package declares) or, "
@@ -4664,7 +4721,7 @@ msgstr ""
 "ihr eigenes Dokument auch in der Paketkonfiguration verlangen, indem sie "
 "``readme`` in ihrem ``render``-Abschnitt deklariert."
 
-#: ../../source/cli.rst:1703
+#: ../../source/cli.rst:1718
 msgid ""
 "Only assemblies that a package declares are listed as sub-assemblies. An "
 "assembly embedded in an Assembly YAML file's nested ``links:`` section "
@@ -4677,7 +4734,7 @@ msgstr ""
 "Paket und wird daher nicht eigenständig aufgeführt: die Teile, die sie "
 "enthält, werden der Baugruppe zugerechnet, die sie einbettet."
 
-#: ../../source/cli.rst:1707
+#: ../../source/cli.rst:1722
 msgid ""
 "``-t pdf`` and ``-t html`` generate the assembly instruction book of the "
 "assembly named: a title page, the same bill of materials, then a page per"
@@ -4712,7 +4769,7 @@ msgstr ""
 "jede Unterbaugruppe, die gebaut wird, und jedes Teil, das es wird --, und"
 " ``pc instructions`` unten schreibt so viel davon, wie verlangt wird."
 
-#: ../../source/cli.rst:1718
+#: ../../source/cli.rst:1733
 msgid ""
 "A step is what a person does at once: one item put in place, and the "
 "fasteners that hold it. A link whose joint is made by going into the "
@@ -4730,7 +4787,7 @@ msgstr ""
 "wird in diesem Schritt eingetrieben und nicht in einem eigenen Schritt. "
 "Eine Schrittseite zeigt:"
 
-#: ../../source/cli.rst:1723
+#: ../../source/cli.rst:1738
 msgid ""
 "the parts to pick out, in a box with how many of each: every fastener, "
 "and the item itself when it is under a quarter of the size of the "
@@ -4743,7 +4800,7 @@ msgstr ""
 "ein Paneel ist das, wovon die Bilder sind; eine Schraube ist zu klein, um"
 " sie darin zu finden, und wird hier gezählt;"
 
-#: ../../source/cli.rst:1726
+#: ../../source/cli.rst:1741
 msgid ""
 "the item going on: everything placed before the step in grey — the "
 "assembly so far, which is what the reader has in front of them — and the "
@@ -4760,7 +4817,7 @@ msgstr ""
 "Schritt nicht ``exploded:`` in seinem ``connect:``- oder "
 "``connectPorts:``-Abschnitt setzt (siehe :doc:`/assy`);"
 
-#: ../../source/cli.rst:1730
+#: ../../source/cli.rst:1745
 msgid ""
 "when it is fastened, beside it, the fasteners going in: only the parts "
 "they join, in place, and the fasteners pulled out of their holes along "
@@ -4771,7 +4828,7 @@ msgstr ""
 "Verbindungselemente aus ihren Löchern herausgezogen, entlang der Linie, "
 "auf der sie hineingehen;"
 
-#: ../../source/cli.rst:1732
+#: ../../source/cli.rst:1747
 msgid ""
 "the words of the ASSY file — the node's ``description`` — and below them,"
 " smaller, the model's account of the joint: which ports of what meet, how"
@@ -4784,7 +4841,7 @@ msgstr ""
 "Fügestellen, die das Element herstellt (``alsoConnectPorts``), und wie "
 "viele Verbindungselemente in was hineingehen, durch was."
 
-#: ../../source/cli.rst:1736
+#: ../../source/cli.rst:1751
 msgid ""
 "Every step of an assembly is drawn from the one iso view that most of "
 "what moves in it comes out towards, so that one picture follows on from "
@@ -4809,7 +4866,7 @@ msgstr ""
 "Dokumente in der Paketkonfiguration verlangen, indem sie ``pdf`` oder "
 "``html`` in ihrem ``render``-Abschnitt deklariert."
 
-#: ../../source/cli.rst:1744
+#: ../../source/cli.rst:1759
 msgid ""
 "Declaring one with a ``path`` says the opposite: that this ``pdf`` is a "
 "file of the package's own — a drawing, a datasheet — written by that "
@@ -4822,7 +4879,7 @@ msgstr ""
 " dass darüber kein Anleitungsbuch erzeugt wird (siehe :ref:`output-"
 "files`)."
 
-#: ../../source/cli.rst:1748
+#: ../../source/cli.rst:1763
 msgid ""
 "Both formats are only defined for an assembly declared as ``type: assy``:"
 " the steps come from the Assembly YAML file, and an assembly that has "
@@ -4839,11 +4896,11 @@ msgstr ""
 " oder von ihrem Paket geerbt), wird ebenfalls abgelehnt; übergeben Sie "
 "``--ignore-manufacturability``, um das Dokument trotzdem zu erzeugen."
 
-#: ../../source/cli.rst:1753
+#: ../../source/cli.rst:1768
 msgid "``pc instructions``"
 msgstr "``pc instructions``"
 
-#: ../../source/cli.rst:1754
+#: ../../source/cli.rst:1769
 msgid ""
 "Write the assembly instructions of the assembly named, as ``-t pdf`` (the"
 " default) or ``-t html``, into the current directory or the one ``-O`` "
@@ -4858,7 +4915,7 @@ msgstr ""
 "speichert; der Unterschied ist, dass es fragt, wie viel davon geschrieben"
 " werden soll:"
 
-#: ../../source/cli.rst:1758
+#: ../../source/cli.rst:1773
 msgid ""
 "on its own, this assembly's own steps, in the order of its links, with a "
 "sub-assembly added as the finished thing it is;"
@@ -4867,7 +4924,7 @@ msgstr ""
 " ihrer Links, wobei eine Unterbaugruppe als das fertige Ding aufgenommen "
 "wird, das sie ist;"
 
-#: ../../source/cli.rst:1760
+#: ../../source/cli.rst:1775
 msgid ""
 "``-r``/``--recursive`` puts in the steps of every sub-assembly that is "
 "built, each just before the step that adds it;"
@@ -4875,7 +4932,7 @@ msgstr ""
 "``-r``/``--recursive`` nimmt die Schritte jeder Unterbaugruppe auf, die "
 "gebaut wird, jeweils unmittelbar vor dem Schritt, der sie hinzufügt;"
 
-#: ../../source/cli.rst:1762
+#: ../../source/cli.rst:1777
 msgid ""
 "``-b``/``--build-parts`` puts in how to make every part that is built, "
 "each just before the step that first needs it. Primitive for now: the "
@@ -4887,7 +4944,7 @@ msgstr ""
 "Vorerst einfach gehalten: die ausgeschriebenen Fertigungsanweisungen und "
 "die gezeichnete Bahn, wo ein Teil eine deklariert."
 
-#: ../../source/cli.rst:1766
+#: ../../source/cli.rst:1781
 msgid ""
 "What is built and what is bought is what was chosen in the IDE's **Build "
 "vs Buy** tab for this assembly, which keeps the choices on the machine "
@@ -4907,7 +4964,7 @@ msgstr ""
 "ein dort gewählter Schritt und eine Seite der Datei derselbe Schritt "
 "sind."
 
-#: ../../source/cli.rst:1772
+#: ../../source/cli.rst:1787
 msgid ""
 "The file is written by ``pc`` itself, on the machine it runs on, "
 "whichever machine the daemon is on."
@@ -4915,11 +4972,11 @@ msgstr ""
 "Die Datei wird von ``pc`` selbst geschrieben, auf dem Rechner, auf dem es"
 " läuft, ganz gleich, auf welchem Rechner der Daemon ist."
 
-#: ../../source/cli.rst:1781
+#: ../../source/cli.rst:1796
 msgid "Interacting with IDE"
 msgstr "Interaktion mit der IDE"
 
-#: ../../source/cli.rst:1783
+#: ../../source/cli.rst:1798
 msgid ""
 "Putting an object in front of a person, in one of two windows -- the "
 "IDE's own **Digital Thread** (``pc ide view``), or **another "
@@ -4948,11 +5005,11 @@ msgstr ""
 "ausgelassen und geben auf stderr einen Hinweis aus, was stattdessen zu "
 "tippen ist."
 
-#: ../../source/cli.rst:1792
+#: ../../source/cli.rst:1807
 msgid "``pc ide view``"
 msgstr "``pc ide view``"
 
-#: ../../source/cli.rst:1793
+#: ../../source/cli.rst:1808
 msgid ""
 "View a part, assembly, or scene in the Digital Thread. Use ``-V`` for a "
 "verbal (text) description instead of a visual one, and ``-p "
@@ -4962,7 +5019,7 @@ msgstr ""
 "Verwenden Sie ``-V`` für eine verbale (textuelle) statt einer visuellen "
 "Beschreibung, und ``-p <name>=<value>``, um Parameter festzulegen."
 
-#: ../../source/cli.rst:1796
+#: ../../source/cli.rst:1811
 msgid ""
 "One flag per tab of the viewer opens it on that tab, named "
 "``--<group>-<tab>`` the way the viewer's two strips read: ``--design-"
@@ -5007,11 +5064,11 @@ msgstr ""
 " Simulation zu öffnen führt die Simulation aus, die er auswählt, so wie "
 "es ein Klick darauf tut."
 
-#: ../../source/cli.rst:1816
+#: ../../source/cli.rst:1831
 msgid "``pc ide install``"
 msgstr "``pc ide install``"
 
-#: ../../source/cli.rst:1817
+#: ../../source/cli.rst:1832
 msgid ""
 "Install the PartCAD extension into an editor on this machine -- the "
 "PartCAD IDE, VSCodium or Visual Studio Code, whichever of ``partcad-"
@@ -5032,7 +5089,7 @@ msgstr ""
 "nach ``--`` kommt auf die Befehlszeile des Editors, und so wird ein "
 "eigenes Profil verwendet:"
 
-#: ../../source/cli.rst:1830
+#: ../../source/cli.rst:1845
 msgid ""
 "``PARTCAD_BASE_URL`` replaces the release's download directory, as it "
 "does for ``pc upgrade``. Like ``pc upgrade``, it changes this machine and"
@@ -5042,11 +5099,11 @@ msgstr ""
 "wie bei ``pc upgrade``. Wie ``pc upgrade`` ändert es diesen Rechner und "
 "fragt keinen Daemon etwas."
 
-#: ../../source/cli.rst:1833
+#: ../../source/cli.rst:1848
 msgid "``pc ide workspace``"
 msgstr "``pc ide workspace``"
 
-#: ../../source/cli.rst:1834
+#: ../../source/cli.rst:1849
 msgid ""
 "Open a directory -- by default the current one -- as the workspace of an "
 "editor on this machine, in the **PartCAD workbench**: the window comes up"
@@ -5061,7 +5118,7 @@ msgstr ""
 "einen findet, oder mit ``--with`` benannt, und alles nach ``--`` kommt "
 "auf seine Befehlszeile."
 
-#: ../../source/cli.rst:1845
+#: ../../source/cli.rst:1860
 msgid ""
 "An editor's command line can open a folder but not run a command in the "
 "window it opens, so ``pc ide workspace`` leaves a request under "
@@ -5087,11 +5144,11 @@ msgstr ""
 "Augen stellt und darauf wartet, dass es bearbeitet zurückkommt; dies "
 "kehrt zurück, sobald der Editor den Ordner hat."
 
-#: ../../source/cli.rst:1853
+#: ../../source/cli.rst:1868
 msgid "``pc ide state``"
 msgstr "``pc ide state``"
 
-#: ../../source/cli.rst:1854
+#: ../../source/cli.rst:1869
 msgid ""
 "Print what the PartCAD IDE on this machine is showing, as YAML (the "
 "default) or ``--json``::"
@@ -5099,11 +5156,11 @@ msgstr ""
 "Gibt aus, was die PartCAD-IDE auf diesem Rechner gerade zeigt, als YAML "
 "(Standard) oder mit ``--json``::"
 
-#: ../../source/cli.rst:1859
+#: ../../source/cli.rst:1874
 msgid "One document, one entry per view:"
 msgstr "Ein Dokument, ein Eintrag pro Ansicht:"
 
-#: ../../source/cli.rst:1861
+#: ../../source/cli.rst:1876
 msgid ""
 "``explorer`` -- what is selected in the PartCAD Explorer: each row's "
 "``kind`` (``part``, ``assembly``, ``package``, ...), its full ``path`` "
@@ -5115,7 +5172,7 @@ msgstr ""
 " ``path`` (``//pub/examples:cube`` oder der eigene Pfad eines Pakets), "
 "als was sie deklariert ist und die Datei, aus der sie gelesen wird."
 
-#: ../../source/cli.rst:1864
+#: ../../source/cli.rst:1879
 msgid ""
 "``inspector`` -- the object the PartCAD Inspector shows: its properties, "
 "every parameter it declares with what the field holds **now** "
@@ -5132,7 +5189,7 @@ msgstr ""
 "dass das Inspector-Panel nicht gefragt werden konnte -- es ist "
 "eingeklappt -- und die Werte die angewendeten sind."
 
-#: ../../source/cli.rst:1868
+#: ../../source/cli.rst:1883
 msgid ""
 "``viewer`` -- the Digital Thread: the ``tab`` and ``subTab`` on screen "
 "(``design``/``2d``), what every tab strip offers and which tabs are "
@@ -5161,7 +5218,7 @@ msgstr ""
 "aufgenommen werden -- das Panel ist geschlossen oder hinter einem anderen"
 " Editor verborgen --, sagt ``screenshotError``, warum."
 
-#: ../../source/cli.rst:1877
+#: ../../source/cli.rst:1892
 msgid ""
 "The IDE is asked over the socket ``pc ide view`` shows things on, so this"
 " needs no daemon and no workspace, and runs where the IDE does. The 3D "
@@ -5178,15 +5235,15 @@ msgstr ""
 " der Kernel die Frage an eines von ihnen; ``window.workspaceFolders`` "
 "sagt, welches geantwortet hat."
 
-#: ../../source/cli.rst:1882
+#: ../../source/cli.rst:1897
 msgid "``pc ide open``"
 msgstr "``pc ide open``"
 
-#: ../../source/cli.rst:1883
+#: ../../source/cli.rst:1898
 msgid "Open a file in a third-party application, on this machine::"
 msgstr "Öffnet eine Datei in einer Drittanwendung, auf diesem Rechner::"
 
-#: ../../source/cli.rst:1893
+#: ../../source/cli.rst:1908
 msgid ""
 "``--with`` names the application: ``freecad`` (the default), ``blender`` "
 "and ``kicad`` for a board are the ones PartCAD itself ships. ``gazebo`` "
@@ -5216,7 +5273,7 @@ msgstr ""
 "``ign gazebo``, ``gazebo``), und der auf dem Rechner vorhandene wird "
 "verwendet."
 
-#: ../../source/cli.rst:1903
+#: ../../source/cli.rst:1918
 msgid ""
 "**``pc ide open`` waits for the application to close**, and then brings "
 "back what was done in it. Each application declares what it opens, best "
@@ -5255,7 +5312,7 @@ msgstr ""
 "CadQuery-Skript, ein build123d-Skript oder ein SDF-Skript --, und die VS-"
 "Code-Erweiterung übergibt den deklarierten Typ des angeklickten Objekts."
 
-#: ../../source/cli.rst:1915
+#: ../../source/cli.rst:1930
 msgid ""
 "``--kind sketch`` says the file holds a sketch, which is converted "
 "between sketch formats rather than part formats: an application that "
@@ -5270,7 +5327,7 @@ msgstr ""
 "sie ist, und eine SVG-Skizze oder eine CadQuery- oder build123d-Skizze "
 "als das DXF, das PartCAD davon zeichnet::"
 
-#: ../../source/cli.rst:1922
+#: ../../source/cli.rst:1937
 msgid ""
 "The type alone does not say which: a ``cadquery`` file declared under "
 "``sketches:`` is a drawing, the same file under ``parts:`` a solid. The "
@@ -5281,7 +5338,7 @@ msgstr ""
 "``parts:`` ein Volumenkörper. Die VS-Code-Erweiterung übergibt die Art "
 "des Objekts, das Sie angeklickt haben."
 
-#: ../../source/cli.rst:1925
+#: ../../source/cli.rst:1940
 msgid ""
 "When the application closes, the file it was given is compared with what "
 "it was before:"
@@ -5289,17 +5346,17 @@ msgstr ""
 "Wenn die Anwendung geschlossen wird, wird die Datei, die sie bekommen "
 "hat, mit ihrem vorherigen Stand verglichen:"
 
-#: ../../source/cli.rst:1927
+#: ../../source/cli.rst:1942
 msgid "**Unchanged** -- nothing happens, and ``No changes.`` says so."
 msgstr "**Unverändert** -- nichts geschieht, und ``No changes.`` sagt das."
 
-#: ../../source/cli.rst:1928
+#: ../../source/cli.rst:1943
 msgid "**Changed, and opened as it is** -- the edit is already in your file."
 msgstr ""
 "**Geändert und so geöffnet, wie sie war** -- die Änderung steht bereits "
 "in Ihrer Datei."
 
-#: ../../source/cli.rst:1929
+#: ../../source/cli.rst:1944
 msgid ""
 "**Changed, and converted first** -- the edited copy is converted back "
 "into the object's own format and written over its source, when that "
@@ -5318,7 +5375,7 @@ msgstr ""
 " Programm, das ein Teil erzeugt, mit seiner Ausgabe zu überschreiben "
 "würde das Programm zerstören."
 
-#: ../../source/cli.rst:1935
+#: ../../source/cli.rst:1950
 msgid ""
 "An application that saves beside what it opened -- KiCad -- has its whole"
 " directory compared rather than the one file. Interrupting ``pc ide "
@@ -5331,7 +5388,7 @@ msgstr ""
 "lässt die Anwendung offen; was von da an in ihr gespeichert wird, wird "
 "nicht zurückgeholt."
 
-#: ../../source/cli.rst:1939
+#: ../../source/cli.rst:1954
 msgid ""
 "MuJoCo reads MJCF and no other model format, and a scene that is not "
 "already one is **not** converted here. That is not an omission: MJCF is "
@@ -5355,7 +5412,7 @@ msgstr ""
 "(``sceneExtensions``), und so geht eine Datei, die bereits eines ist, "
 "ganz ohne Konvertierung direkt hinüber."
 
-#: ../../source/cli.rst:1946
+#: ../../source/cli.rst:1961
 msgid ""
 "An object that only means something inside a package -- an ASSY file, a "
 "URDF -- has nothing to convert ad-hoc, and is refused with that for the "
@@ -5369,7 +5426,7 @@ msgstr ""
 "Mesh (``pc export -t stl``), oder eine Szene in das Format ihrer Engine "
 "(``pc export -t sim-mujoco:mjcf``), und öffnen Sie das."
 
-#: ../../source/cli.rst:1950
+#: ../../source/cli.rst:1965
 msgid ""
 "KiCad is handed the board rather than the file named, when the two are "
 "not the same: a ``kicad`` part *is* the STEP file KiCad's command line "
@@ -5388,7 +5445,7 @@ msgstr ""
 "ist. Jede Anwendung außer Blender bekommt die Datei, auf die sie gezeigt "
 "wurde, was auch immer darin steht."
 
-#: ../../source/cli.rst:1956
+#: ../../source/cli.rst:1971
 msgid ""
 "With ``--use-docker``, a machine that has no local installation runs the "
 "application in a container instead, started the way PartCAD starts every "
@@ -5429,7 +5486,7 @@ msgstr ""
 "Anwendung noch Docker hat, darauf hingewiesen, statt mit einem Befehl "
 "zurückzubleiben, der stillschweigend nichts getan hat."
 
-#: ../../source/cli.rst:1969
+#: ../../source/cli.rst:1984
 msgid ""
 "The file reaches the container one of two ways, and ``useDockerRemote`` "
 "chooses:"
@@ -5437,7 +5494,7 @@ msgstr ""
 "Die Datei gelangt auf einem von zwei Wegen in den Container, und "
 "``useDockerRemote`` entscheidet:"
 
-#: ../../source/cli.rst:1971
+#: ../../source/cli.rst:1986
 msgid ""
 "**mount** (the default) -- the directory holding the file is mounted at "
 "the path it has on the host, so one path means the same thing on both "
@@ -5463,7 +5520,7 @@ msgstr ""
 "Arbeitsbereichs wird nur das eigene Verzeichnis der Datei eingebunden -- "
 "nicht das Verzeichnis, in dem der Befehl ausgeführt wurde."
 
-#: ../../source/cli.rst:1978
+#: ../../source/cli.rst:1993
 #, python-brace-format
 msgid ""
 "**upload** (``useDockerRemote: true``, or ``PC_USE_DOCKER_REMOTE=true``) "
@@ -5483,7 +5540,7 @@ msgstr ""
 "(``{path_repr}``), lässt sich so nicht senden und wird abgelehnt; "
 "``{path}``, der Pfad als eigenes Argument, schon."
 
-#: ../../source/cli.rst:1984
+#: ../../source/cli.rst:1999
 msgid ""
 "A containerised application draws on the host's X display. On Linux that "
 "display is usually a socket, which is shared with the container along "
@@ -5502,7 +5559,7 @@ msgstr ""
 "der Befehl, welches zu installieren und was auszuführen ist, statt einen "
 "Container zu starten, dessen Fenster nie erscheint."
 
-#: ../../source/cli.rst:1990
+#: ../../source/cli.rst:2005
 msgid ""
 "Like ``pc lint --file`` and ``pc upgrade``, this never talks to the "
 "daemon — a daemon can be remote, where the window would open on somebody "
@@ -5521,15 +5578,15 @@ msgstr ""
 "nicht), und das liest das Kontextmenü „Open in...“ der VS-Code-"
 "Erweiterung."
 
-#: ../../source/cli.rst:1998
+#: ../../source/cli.rst:2013
 msgid "Interacting with AI agents"
 msgstr "Interaktion mit KI-Agenten"
 
-#: ../../source/cli.rst:2000
+#: ../../source/cli.rst:2015
 msgid "``pc mcp``"
 msgstr "``pc mcp``"
 
-#: ../../source/cli.rst:2001
+#: ../../source/cli.rst:2016
 msgid ""
 "Serve the `Model Context Protocol <https://modelcontextprotocol.io>`_ on "
 "stdio, so that an AI agent can drive PartCAD: list a package's objects, "
@@ -5548,7 +5605,7 @@ msgstr ""
 "``pc``-Befehl und bedient das Paket, das ``-p`` nennt, oder das aktuelle "
 "Verzeichnis."
 
-#: ../../source/cli.rst:2012
+#: ../../source/cli.rst:2027
 msgid ""
 "The agent may name files only inside the workspace unless ``--allow-path "
 "DIR`` (repeatable) or ``--allow-any-path`` says otherwise. "
@@ -5559,7 +5616,7 @@ msgstr ""
 "etwas anderes sagt. :doc:`/ai_agents/mcp` listet die Werkzeuge auf und "
 "wie jeder MCP-Client eingerichtet wird."
 
-#: ../../source/cli.rst:2015
+#: ../../source/cli.rst:2030
 msgid ""
 "``--root PATH --from FILE`` is what ``pc init`` writes into an agent's "
 "configuration: the PartCAD root to serve, relative to the folder holding "
@@ -5578,27 +5635,27 @@ msgstr ""
 "und startet den Server in dem, in dem es gestartet wurde, daher wäre ein "
 "Pfad relativ zum aktuellen Verzeichnis in jedem ein anderer."
 
-#: ../../source/cli.rst:2023
+#: ../../source/cli.rst:2038
 msgid "Workflow commands"
 msgstr "Workflow-Befehle"
 
-#: ../../source/cli.rst:2025
+#: ../../source/cli.rst:2040
 msgid "``pc supply``"
 msgstr "``pc supply``"
 
-#: ../../source/cli.rst:2026
+#: ../../source/cli.rst:2041
 msgid "Manage the supply chain of the current project:"
 msgstr "Verwaltet die Lieferkette des aktuellen Projekts:"
 
-#: ../../source/cli.rst:2028
+#: ../../source/cli.rst:2043
 msgid "``pc supply caps`` — Show the capabilities of a provider."
 msgstr "``pc supply caps`` — Zeigt die Fähigkeiten eines Anbieters an."
 
-#: ../../source/cli.rst:2029
+#: ../../source/cli.rst:2044
 msgid "``pc supply find`` — Find suppliers."
 msgstr "``pc supply find`` — Sucht nach Lieferanten."
 
-#: ../../source/cli.rst:2030
+#: ../../source/cli.rst:2045
 msgid ""
 "``pc supply quote`` — Get a quote from suppliers. Each supplier is quoted"
 " the part the way it sells it -- its own SKU, or an alias's (see :ref"
@@ -5611,11 +5668,11 @@ msgstr ""
 "``--cheapest`` bepreist jede Art, wie jeder Lieferant jedes Teil hat, "
 "Packungen eingeschlossen, und ordnet nach dem günstigsten."
 
-#: ../../source/cli.rst:2033
+#: ../../source/cli.rst:2048
 msgid "``pc supply order`` — Place an order with suppliers."
 msgstr "``pc supply order`` — Gibt eine Bestellung bei Lieferanten auf."
 
-#: ../../source/cli.rst:2035
+#: ../../source/cli.rst:2050
 msgid ""
 "``find`` and ``quote`` take parts and assemblies alike. A requested "
 "assembly that is sold assembled (one with ``vendor`` and ``sku`` set, see"
@@ -5635,7 +5692,7 @@ msgstr ""
 "(``-r``), um trotzdem bis zu den Teilen hinunterzugehen und diese zu "
 "bestellen."
 
-#: ../../source/cli.rst:2041
+#: ../../source/cli.rst:2056
 msgid ""
 "A scene is never ordered as one item -- nobody sells an arrangement -- "
 "and what nobody supplies in it, its walls and its floor among them, is "
@@ -5658,7 +5715,7 @@ msgstr ""
 "wird. Ein Artikel, den eine Szene und eine Baugruppe beide brauchen, ist "
 "an der Baugruppe zu scheitern."
 
-#: ../../source/cli.rst:2048
+#: ../../source/cli.rst:2063
 msgid ""
 "Every price is printed in the currency it is in. A provider that does not"
 " say which is taken to quote in its ``currency`` parameter, and one that "
@@ -5670,15 +5727,15 @@ msgstr ""
 "Parameter ``currency`` anbietet, und von einem, der auch den nicht "
 "deklariert, in US-Dollar, mit einer Warnung (siehe :ref:`providers`)."
 
-#: ../../source/cli.rst:2054
+#: ../../source/cli.rst:2069
 msgid "Other commands"
 msgstr "Weitere Befehle"
 
-#: ../../source/cli.rst:2056
+#: ../../source/cli.rst:2071
 msgid "``pc adhoc``"
 msgstr "``pc adhoc``"
 
-#: ../../source/cli.rst:2057
+#: ../../source/cli.rst:2072
 msgid ""
 "Ad-hoc operations that run on the fly, on a file that belongs to no "
 "package: PartCAD declares the file in a throwaway package of its own, "
@@ -5692,7 +5749,7 @@ msgstr ""
 "wird nichts erzeugt und nichts konfiguriert. Unterbefehle, die jeweils "
 "``part`` oder ``sketch`` nehmen:"
 
-#: ../../source/cli.rst:2061
+#: ../../source/cli.rst:2076
 msgid ""
 "``pc adhoc convert`` — write the file back out as another format (``pc "
 "adhoc convert part bracket.step bracket.stl``)."
@@ -5700,7 +5757,7 @@ msgstr ""
 "``pc adhoc convert`` — schreibt die Datei in einem anderen Format wieder "
 "heraus (``pc adhoc convert part bracket.step bracket.stl``)."
 
-#: ../../source/cli.rst:2063
+#: ../../source/cli.rst:2078
 msgid ""
 "``pc adhoc render`` — write a 2D projection of it: ``svg``, ``png``, "
 "``jpeg`` or ``dxf`` (``pc adhoc render part --view top bracket.step "
@@ -5711,7 +5768,7 @@ msgstr ""
 "bracket.step bracket.png``) oder einen Dateityp, den ein Paket "
 "implementiert."
 
-#: ../../source/cli.rst:2066
+#: ../../source/cli.rst:2081
 msgid ""
 "Both infer the types from the file names, and take "
 "``--input``/``--output`` to say them outright. A ``.py`` is read as "
@@ -5724,7 +5781,7 @@ msgstr ""
 "build123d- oder CadQuery-Skript nimmt ``--input build123d`` oder "
 "``--input cadquery``."
 
-#: ../../source/cli.rst:2070
+#: ../../source/cli.rst:2085
 msgid ""
 "``pc adhoc render`` takes what ``pc render`` takes wherever that means "
 "something for a file in no package — and with no ``partcad.yaml`` to "
@@ -5735,7 +5792,7 @@ msgstr ""
 "in der man etwas konfigurieren könnte, sind dies der einzige Weg, "
 "irgendetwas davon zu sagen:"
 
-#: ../../source/cli.rst:2073
+#: ../../source/cli.rst:2088
 msgid ""
 "``--view``, ``--viewport-origin``, ``--viewport-up`` and ``--turn`` aim "
 "the projection, and ``--reproducible`` / ``--no-reproducible`` pick the "
@@ -5745,7 +5802,7 @@ msgstr ""
 "richten die Projektion aus, und ``--reproducible`` / ``--no-"
 "reproducible`` wählen den Algorithmus, genau wie bei ``pc render``;"
 
-#: ../../source/cli.rst:2075
+#: ../../source/cli.rst:2090
 msgid ""
 "``--style``, ``--size``, ``--background`` and ``--quality`` say how a "
 "``png`` or a ``jpeg`` is drawn, also as for ``pc render``: ``--style "
@@ -5756,7 +5813,7 @@ msgstr ""
 "render``: ``--style shaded`` ist das Bild der Datei, wie es die 3D-"
 "Ansicht zeichnet;"
 
-#: ../../source/cli.rst:2077
+#: ../../source/cli.rst:2092
 msgid ""
 "``-t``/``--format`` is another spelling of ``--output``, and ``-O"
 "``/``--output-dir`` writes into a directory when no output file is named:"
@@ -5766,7 +5823,7 @@ msgstr ""
 "``-O``/``--output-dir`` schreibt in ein Verzeichnis, wenn keine "
 "Ausgabedatei genannt ist: Die Datei wird dann nach der Eingabe benannt;"
 
-#: ../../source/cli.rst:2079
+#: ../../source/cli.rst:2094
 msgid ""
 "``-p``/``--param <name>=<value>`` sets a parameter of a script (a "
 "build123d or CadQuery script's parameters are its top-level assignments)."
@@ -5783,7 +5840,7 @@ msgstr ""
 "Datei ein, wie ``pc render`` den einer Instanz schreibt "
 "(``bracket_depth_12.svg``);"
 
-#: ../../source/cli.rst:2083
+#: ../../source/cli.rst:2098
 msgid ""
 "``-e``/``--options-package`` reads the file type from a package: one in "
 "the public index (``//pub/...``), which the throwaway package then "
@@ -5804,7 +5861,7 @@ msgstr ""
 "Netzwerkfreigabe unter Windows mit Backslashes, "
 "``\\\\server\\share\\drawing``."
 
-#: ../../source/cli.rst:2096
+#: ../../source/cli.rst:2111
 msgid ""
 "The rest of ``pc render``'s options have nothing to act on here: there is"
 " no package to walk (``-P``, ``-r``, ``--fast-only``, ``--exclude``), the"
@@ -5824,7 +5881,7 @@ msgstr ""
 "Video (``--fps``, ``--duration``, ``--speed``, ``--append``, "
 "``--preset``)."
 
-#: ../../source/cli.rst:2102
+#: ../../source/cli.rst:2117
 msgid ""
 "Which of the two to use is which kind of file is wanted, and it is the "
 "same distinction as between ``pc export`` and ``pc render``: geometry "
@@ -5841,7 +5898,7 @@ msgstr ""
 "implementiert, ist Sache von ``pc adhoc render -e`` oder von ``pc "
 "export`` an einem Paket, das ihn importiert."
 
-#: ../../source/cli.rst:2107
+#: ../../source/cli.rst:2122
 msgid ""
 "The assembly formats ``assy`` and ``urdf`` are refused by both: an ASSY "
 "file is a set of references to the parts of a package and a URDF becomes "
@@ -5855,7 +5912,7 @@ msgstr ""
 "nichts bedeutet. Deklarieren Sie es in einem Paket und verwenden Sie "
 "stattdessen ``pc convert assembly``, ``pc export`` oder ``pc render``."
 
-#: ../../source/cli.rst:2111
+#: ../../source/cli.rst:2126
 msgid ""
 "``pc adhoc convert part --compound`` reads the input as the **assembly** "
 "it holds -- a STEP or glTF assembly, or a URDF, which is accepted this "
@@ -5868,11 +5925,11 @@ msgstr ""
 " Compound, ein Teil (siehe :ref:`part-compound`): ``pc adhoc convert part"
 " --compound robot.urdf robot.step``."
 
-#: ../../source/cli.rst:2115
+#: ../../source/cli.rst:2130
 msgid "``pc healthcheck``"
 msgstr "``pc healthcheck``"
 
-#: ../../source/cli.rst:2116
+#: ../../source/cli.rst:2131
 msgid ""
 "Check the host system for known issues. Use ``--dry-run`` to list the "
 "available checks, ``--filters`` to run only checks with the given tags, "
@@ -5883,7 +5940,7 @@ msgstr ""
 "Prüfungen mit den angegebenen Tags auszuführen, und ``--fix``, um "
 "automatische Korrekturen zu versuchen."
 
-#: ../../source/cli.rst:2119
+#: ../../source/cli.rst:2134
 msgid ""
 "One of them is about this repository rather than the host: "
 "``AgentSkills`` compares the AI agent skills installed here against the "
@@ -5902,11 +5959,11 @@ msgstr ""
 "genauso aussieht wie ein aktueller. ``--fix`` installiert sie neu, und "
 "zwar für die Agenten, die sie hatten, und für keine anderen."
 
-#: ../../source/cli.rst:2125
+#: ../../source/cli.rst:2140
 msgid "``pc search``"
 msgstr "``pc search``"
 
-#: ../../source/cli.rst:2126
+#: ../../source/cli.rst:2141
 msgid ""
 "Search for objects by keyword. Subcommands: ``all``, ``parts``, "
 "``sketches``, ``assemblies``, ``scenes``, ``interfaces``, and "
@@ -5926,7 +5983,7 @@ msgstr ""
 "beschränkt sie auf das eine Paket; ``-r`` und ``-P <package>...`` sagen "
 "weiterhin, was sie immer sagten (siehe :ref:`recursive-names`)."
 
-#: ../../source/cli.rst:2133
+#: ../../source/cli.rst:2148
 msgid ""
 "``pc search parts`` and ``pc search assemblies`` also take "
 "``-i``/``--interface``, which searches by what an object *connects by* "
@@ -5950,7 +6007,7 @@ msgstr ""
 "Name ist das Interface, das dieses Paket deklariert, und "
 "``//package:name`` ist jedes andere."
 
-#: ../../source/cli.rst:2140
+#: ../../source/cli.rst:2155
 msgid ""
 "The answer comes from the declarations -- ``implements:``, and an "
 "assembly's ``map:`` -- so nothing is built and nothing is instantiated to"
@@ -5965,7 +6022,7 @@ msgstr ""
 "``--keyword`` und ``--interface`` dürfen zusammen angegeben werden, und "
 "dann müssen beide zutreffen."
 
-#: ../../source/cli.rst:2145
+#: ../../source/cli.rst:2160
 msgid ""
 "A package served by a repository plugin that searches its own catalog -- "
 "a model site's, which nobody can list -- is asked for the keyword instead"
@@ -5980,7 +6037,7 @@ msgstr ""
 "als zu instanziierende Namen ausgegeben, Parameter und alles, mit der "
 "Seite, von der jeder stammt, darunter::"
 
-#: ../../source/cli.rst:2155
+#: ../../source/cli.rst:2170
 msgid ""
 "``pc search parts`` takes ``-n``/``--limit``, the most to ask each such "
 "package for. A package matched locally reports every match, as before."
@@ -5989,7 +6046,7 @@ msgstr ""
 "solche Paket gefragt wird. Ein lokal abgeglichenes Paket meldet wie "
 "bisher jeden Treffer."
 
-#: ../../source/cli.rst:2158
+#: ../../source/cli.rst:2173
 msgid ""
 "A catalog that searches its whole tree in one request -- a distributor's,"
 " whose categories are packages below it -- says so (``searchScope: "

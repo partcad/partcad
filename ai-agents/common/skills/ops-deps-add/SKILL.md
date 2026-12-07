@@ -63,22 +63,32 @@ pc --no-ansi ops deps add pub https://github.com/partcad/partcad-index.git --tra
 pc --no-ansi ops deps add -P //app other ../other 2>&1      # declared by another package
 ```
 
-`NAME` may hold letters, digits, `_`, `-`, `.` and `/`. `LOCATION` is read this
-way, and nothing else is asked:
+`NAME` may hold letters, digits, `_`, `-`, `.` and `/`. `LOCATION` is read as
+one of three things, and nothing else is asked:
 
-- **No `:` in it -- a folder**: `type: local` with `path:`, relative to the
-  directory of the package declaring it. PartCAD does **not** check that the
-  folder exists or holds a `partcad.yaml`; a wrong path is written anyway and
-  every later command fails with `PartCAD config not found`. Check first:
-  `test -f <path>/partcad.yaml`. On Windows a path like `C:\...` has a `:` and
-  would be taken for a URL; give it relative.
-- **A URL ending in `.tar.gz` -- a tarball**: `type: tar` with `url:`. Another
-  archive extension is taken for git.
-- **Any other URL -- a git repository** (`https://...`, `git@host:org/repo.git`):
-  `type: git`. PartCAD asks the remote for the branch (`--track BRANCH`, or the
-  remote's default branch) and writes it as `track:`, with the commit at its tip
-  as `revision:`. This needs the network; under `--offline`, or when the remote
-  does not answer, nothing is added. `--track` on anything but git is refused.
+- **A URL whose path ends in `.tar.gz` or `.tgz` -- a tarball** (`https://`,
+  `http://`, `file://`): `type: tar` with `url:`. A URL ending in another
+  archive suffix (`.tar.xz`, `.tar.bz2`, `.zip`, ...) is refused: PartCAD
+  unpacks only gzip-compressed tarballs.
+- **Any other URL -- a git repository** (`https://`, `ssh://`, `git://`,
+  `file://`, or `git@host:org/repo.git`): `type: git`. PartCAD asks the remote
+  for the branch (`--track BRANCH`, or the remote's default branch) and writes
+  it as `track:`, with the commit at its tip as `revision:`. This needs the
+  network; under `--offline`, or when the remote does not answer, nothing is
+  added. `--track` on anything but git is refused.
+- **Anything else -- a folder**: `type: local` with `path:`, relative to the
+  directory of the package declaring it unless it is absolute (a Windows path
+  with a drive letter, `C:\pkgs\std`, included). It has to be a PartCAD
+  package already -- a directory holding a `partcad.yaml`, or that file -- and
+  a path that does not exist or is not a package is refused.
+
+`--rel-path DIR` writes `relPath:` on a git or tar dependency whose package is
+in a sub-folder of the repository or archive. On a folder it is refused: name
+the sub-folder in the path instead.
+
+```sh
+pc --no-ansi ops deps add shapes https://github.com/org/monorepo.git --rel-path cad/shapes 2>&1
+```
 
 What `pc ops deps add metric https://github.com/partcad/partcad-standard-metric-m`
 wrote:
@@ -98,8 +108,6 @@ so a repository the user did not name themselves is added only on their word.
 Some forms are written by hand, with keys the schema has
 (`docs/source/config_package.rst`, "Dependencies" and "External packages"):
 
-- `relPath: <dir>` -- a git or tar dependency whose package is in a sub-folder
-  of the repository.
 - `onlyInRoot: true` -- loaded only while this package is the workspace root,
   and ignored when another package imports this one; how `examples/partcad.yaml`
   declares `pub`.
@@ -143,8 +151,8 @@ dependency without `track:` has nowhere to write a pin -- add `track:` to it.
 `--force-update` builds against the branch tips once without writing anything,
 which is for trying, not for keeping. `pc update` is the same as
 `pc ops deps update --all`; `pc upgrade`, which replaces PartCAD itself, is
-`/pc:sys-healthcheck`. `remove` works on a broken dependency too, which is how a
-wrong path is taken back.
+`/pc:sys-healthcheck`. `remove` works on a broken dependency too -- one whose
+folder has moved, say -- which is how it is taken back.
 
 ## 6. Show it in the IDE
 
