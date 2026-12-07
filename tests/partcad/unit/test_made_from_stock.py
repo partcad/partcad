@@ -482,3 +482,55 @@ def test_the_choices_are_found_whatever_order_the_parameters_are_typed_in():
     # key is compared as an instance, which a spelling with none must survive.
     asyncio.run(cart.add_object(ctx, "//:spacer#1", bvb={"//:spacer": {"//:spacer": "build"}}))
     assert {name: item.count for name, item in cart.parts.items()} == {"//:sheet": 1}
+
+
+def test_an_assembly_chosen_to_be_built_is_broken_down_whatever_order_its_parameters_are_typed_in(
+    tmp_path, monkeypatch
+):
+    """The build set names an assembly as it is registered, its parameters sorted, so that is what is looked up."""
+    import shutil
+
+    from partcad import build_plan
+
+    shutil.copy("tests/partcad/unit/data/made_from_stock/cube.py", tmp_path / "cube.py")
+    (tmp_path / "partcad.yaml").write_text(
+        "parts:\n"
+        "  cube:\n"
+        "    type: cadquery\n"
+        "    path: cube.py\n"
+        "    vendor: acme\n"
+        "    sku: CUBE-1\n"
+        "assemblies:\n"
+        "  kit:\n"
+        "    type: assy\n"
+        "    vendor: acme\n"
+        "    sku: KIT-1\n"
+        "    parameters:\n"
+        "      width:\n"
+        "        type: int\n"
+        "        default: 1\n"
+        "      length:\n"
+        "        type: int\n"
+        "        default: 1\n"
+    )
+    (tmp_path / "kit.assy").write_text("links:\n  - part: cube\n    location: [[0, 0, 0], [0, 0, 1], 0]\n")
+    registered = []
+
+    async def chosen_builds_async(ctx, obj, choices):
+        registered.append("%s:%s" % (obj.project_name, obj.name))
+        return frozenset(registered) if choices else frozenset()
+
+    monkeypatch.setattr(build_plan, "chosen_builds_async", chosen_builds_async)
+
+    def carted(bvb):
+        ctx = pc.Context(str(tmp_path / "partcad.yaml"))
+        cart = ProviderCart()
+        asyncio.run(cart.add_object(ctx, "//:kit;width=20,length=10", bvb=bvb))
+        return {name: item.count for name, item in cart.parts.items()}
+
+    # Saved by the IDE under the one spelling of the instance.
+    saved = {"//:kit;length=10,width=20": {"//:kit;length=10,width=20": "build"}}
+    assert carted(saved) == {"//:cube": 1}
+    assert registered == ["//:kit;length=10,width=20"]
+    # Nothing chosen: sold whole, and ordered whole, as it was asked for.
+    assert carted(None) == {"//:kit;width=20,length=10": 1}

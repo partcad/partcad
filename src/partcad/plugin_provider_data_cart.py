@@ -437,7 +437,16 @@ class ProviderCart:
                 # 'is_declared_purchasable()', which answers from 'vendor' and
                 # 'sku' in the configuration -- but nobody sells an
                 # arrangement, so a scene is expanded whatever it carries.
-                if assembly is not None and not recursive and assembly.is_declared_purchasable() and name not in build:
+                # Chosen to be built is looked up by the one spelling of the
+                # instance, which is the name it is registered under and so
+                # the one the build set holds: its parameters sorted, in
+                # whatever order they were typed.
+                if (
+                    assembly is not None
+                    and not recursive
+                    and assembly.is_declared_purchasable()
+                    and canonical not in build
+                ):
                     pc_logging.debug(f"Adding assembly '{object_name}' to the cart as is")
                     item = ProviderCartItem()
                     await item.set_spec(ctx, name)
