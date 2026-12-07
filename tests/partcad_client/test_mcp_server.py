@@ -1517,7 +1517,8 @@ def test_qual_test_sends_the_implementation_parameters_as_pc_qual_test_does(tmp_
     call(server, "qual_test", {"object": "box", "params": {"width": 10}, "impl_params": {"fea.mesh_size": 0.02}})
     (request,) = requests(daemon, "qual.run")
     assert request["params"] == ["width=10"]
-    assert request["impl_params"] == ["fea.mesh_size=0.02"]
+    # The mapping, typed: the daemon reads it as it reads the list 'pc' sends.
+    assert request["impl_params"] == {"fea.mesh_size": 0.02}
 
 
 def test_qual_test_without_implementation_parameters_sends_none(tmp_path):
@@ -1545,7 +1546,7 @@ def test_cae_sends_what_pc_cae_json_sends(tmp_path):
     assert request["analysis"] == "fea"
     assert (request["object"], request["scenario"]) == ("bracket", "loaded")
     assert request["params"] == ["length=30"]
-    assert request["impl_params"] == ["mesh_size=0.02", "self_weight=false"]
+    assert request["impl_params"] == {"mesh_size": 0.02, "self_weight": False}
     assert request["implementation"] is None
     assert request["json"] is True
 
@@ -1603,3 +1604,26 @@ def test_params_sends_what_pc_params_json_sends(tmp_path):
     assert not result.is_error
     (request,) = requests(daemon, "params.object")
     assert (request["object"], request["assembly"], request["json"]) == ("bolt", True, True)
+
+
+@pytest.mark.parametrize(
+    "answer, ok",
+    [
+        ({"ok": True, "findings": [], "failed": 0}, True),
+        ({"ok": False, "findings": [{"message": "too thin"}], "failed": 0}, False),
+        ({"ok": False, "findings": [], "failed": 1}, False),
+    ],
+)
+def test_cae_is_not_ok_when_the_analysis_found_something(tmp_path, answer, ok):
+    """A finding is the answer "no", as it is to 'pc cae', which exits non-zero on one."""
+    _, server = serve(tmp_path, {"cae.analyze": lambda params, emit: answer})
+    result = call(server, "cae", {"analysis": "fea", "object": "bracket"})
+    assert result.is_error is (not ok)
+    assert body(result)["ok"] is ok
+
+
+def test_an_array_of_arrays_reaches_the_daemon_whole(tmp_path):
+    daemon, server = serve(tmp_path, {"cae.analyze": lambda params, emit: {"ok": True}})
+    call(server, "cae", {"analysis": "fea", "object": "b", "impl_params": {"tensor": [[2, 0], [0, 2]]}})
+    (request,) = requests(daemon, "cae.analyze")
+    assert request["impl_params"] == {"tensor": [[2, 0], [0, 2]]}

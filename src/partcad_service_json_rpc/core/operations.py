@@ -1462,7 +1462,7 @@ def _report_implementations(pc, project):
     from partcad import implementation_parameters
 
     config_obj = getattr(project, "config_obj", None) or {}
-    for section_name, command in (("cae", "pc cae info -i"), ("simulation", "pc sim info -e")):
+    for section_name, command in (("cae", "pc cae info %s -i"), ("simulation", "pc sim info -e")):
         section = config_obj.get(section_name)
         if not isinstance(section, dict):
             continue
@@ -1473,9 +1473,14 @@ def _report_implementations(pc, project):
             rows = implementation_parameters.rows(
                 implementation_parameters.declarations(project, format_name, section_name)
             )
+            said = command
+            if section_name == "cae":
+                # A file type named after an analysis runs it by default; any
+                # other name runs whichever analysis is asked of it.
+                said = command % (format_name if format_name in pc.cae.ANALYSES else "<analysis>")
             pc.logging.info(
                 "INFO: %s: %s\n('%s %s' says the rest)"
-                % (section_name, implementation_parameters.table(name, rows), command, name)
+                % (section_name, implementation_parameters.table(name, rows), said, name)
             )
 
 
@@ -2091,8 +2096,12 @@ def _impl_params(params):
     if not value:
         return None
     try:
-        impl_params_mod.check(value if isinstance(value, (list, tuple)) else [value])
-        return parameters.assignments(value)
+        # A list as 'pc' sends it, or a mapping as an agent does: one reading
+        # of both, and then each name checked for its scope.
+        values = parameters.assignments(value)
+        for analysis in impl_params_mod.ANALYSES:
+            impl_params_mod.for_analysis(values, analysis)
+        return values
     except ValueError as e:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
@@ -4243,11 +4252,16 @@ def _cae_target(session, params):
                 chosen = scenarios[0]
                 if params.get("scenario"):
                     chosen = pc.cae.choose(scenarios, params["scenario"], path, analysis)
-                declared = chosen.conditions().implementation
+                # The scenario's own field, not its conditions: a scenario whose
+                # conditions do not parse still says who runs it, and 'cae.info'
+                # reports what is wrong with it in its own entry.
+                declared = chosen.implementation
                 if declared and not implementation:
                     source = "the 'implementation:' of the scenario '%s'" % chosen.name
             project, format_name = shape._analysis_implementation(ctx, analysis, implementation, declared=declared)
         else:
+            # '-p' with no part to give the values to is refused, as everywhere.
+            _assigned_name(params, None)
             if not implementation:
                 implementation = ctx.user_config.cae_implementation(analysis)
             package, separator, format_name = str(implementation).strip().rpartition(":")
@@ -4433,6 +4447,7 @@ def _sim_target(session, params):
             else:
                 impl = pc_simulation.resolve_plugin(ctx, ctx.resolve_package_path(params.get("package") or "."), engine)
         else:
+            _assigned_name(params, None)
             impl = pc_simulation.resolve_plugin(ctx, ctx.resolve_package_path(params.get("package") or "."), engine)
     except JsonRpcError:
         raise

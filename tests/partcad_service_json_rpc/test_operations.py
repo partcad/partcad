@@ -6373,3 +6373,44 @@ def test_params_object_refuses_what_is_not_there():
     with pytest.raises(JsonRpcError) as caught:
         operations.params_object(session, {"package": "//", "object": "nothing"})
     assert caught.value.code == operations.USAGE_ERROR
+
+
+def test_a_qual_run_takes_implementation_parameters_as_a_mapping_too(monkeypatch):
+    """What an agent sends, typed; 'pc' sends the same as a list."""
+    install_fake_tests(monkeypatch)
+    session, _ = make_session()
+    root = session.partcad_ctx.projects["//"]
+    root.add("parts", FakeObject("widget"))
+
+    operations.qual_run(session, {"impl_params": {"fea.mesh_size": 0.02}})
+
+    assert root.tested_kwargs["test_ctx"]["impl_params"] == {"fea.mesh_size": 0.02}
+
+
+@pytest.mark.parametrize("operation", ["cae_info", "cae_params"])
+def test_an_analysis_with_part_values_and_no_part_is_refused(operation):
+    session = _solver_session()
+    with pytest.raises(JsonRpcError) as caught:
+        getattr(operations, operation)(
+            session, {"analysis": "fea", "implementation": "//solver:fea", "params": ["length=3"]}
+        )
+    assert "no object to give them to" in str(caught.value)
+
+
+def test_an_engine_with_object_values_and_no_object_is_refused():
+    session = _engine_session()
+    with pytest.raises(JsonRpcError) as caught:
+        operations.sim_params(session, {"engine": "//engine:mujoco", "params": ["length=3"]})
+    assert "no object to give them to" in str(caught.value)
+
+
+def test_info_of_a_package_names_the_whole_command_that_says_the_rest():
+    session = _solver_session()
+    session.partcad_ctx.projects["//solver"].config_obj["cae"]["plot"] = {"path": "plot.py", "extension": "png"}
+
+    operations.info_object(session, {"package": "//solver"})
+
+    tables = [m for m in session.partcad.logging.messages("info") if m.startswith("INFO: cae: ")]
+    assert "('pc cae info fea -i //solver:fea' says the rest)" in tables[0]
+    # A file type named after no analysis runs whichever is asked of it.
+    assert "('pc cae info <analysis> -i //solver:plot' says the rest)" in tables[1]

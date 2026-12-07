@@ -9,6 +9,7 @@ import json
 import rich_click as click
 
 from .. import object_kind
+from ..parameters import param_option, param_params
 from ..service import run
 
 
@@ -25,9 +26,10 @@ from ..service import run
 @click.option("-s", "--sketch", is_flag=True, help=object_kind.flag_help("a sketch"), show_envvar=True)
 @click.option("-S", "--scene", is_flag=True, help=object_kind.flag_help("a scene"), show_envvar=True)
 @click.option("--json", "as_json", is_flag=True, help="Print the parameters as a JSON object", show_envvar=True)
+@param_option
 @click.argument("object", type=str)
 @click.pass_obj
-def cli(cli_ctx, package, interface, assembly, sketch, scene, as_json, object):
+def cli(cli_ctx, package, interface, assembly, sketch, scene, as_json, params, object):
     """`params.object`: the daemon reads the declaration, and prints it unless `--json` is asked."""
     result = run(
         cli_ctx,
@@ -39,6 +41,7 @@ def cli(cli_ctx, package, interface, assembly, sketch, scene, as_json, object):
             "sketch": sketch,
             "scene": scene,
             "object": object,
+            **param_params(params),
             "json": as_json,
         },
         needs_context=True,

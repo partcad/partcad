@@ -19,8 +19,8 @@ from ... import engine
 )
 @engine.cae_options
 @click.pass_obj
-def cli(cli_ctx, package, implementation, filter_name, as_json, analysis, object):
+def cli(cli_ctx, package, implementation, filter_name, as_json, analysis, object, params):
     """`cae.info`: the daemon describes it, and prints it unless `--json` is asked."""
     engine.answer(
-        cli_ctx, "cae.info", engine.cae_request(package, implementation, filter_name, analysis, object), as_json
+        cli_ctx, "cae.info", engine.cae_request(package, implementation, filter_name, analysis, object, params), as_json
     )

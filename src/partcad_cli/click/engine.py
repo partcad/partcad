@@ -19,6 +19,7 @@ import rich_click as click
 
 from partcad_utils import impl_params
 
+from .parameters import param_option, param_params
 from .service import run
 
 _PACKAGE = click.option("-P", "--package", help="Package to retrieve OBJECT from", type=str, show_envvar=True)
@@ -81,13 +82,13 @@ def _apply(options, command):
 
 
 def cae_options(command):
-    """The options of 'pc cae info' and 'pc cae params'."""
-    return _apply(_CAE_OPTIONS, command)
+    """The options of 'pc cae info' and 'pc cae params', '-p' for OBJECT's own parameters among them."""
+    return _apply(_CAE_OPTIONS, param_option(command))
 
 
 def sim_options(command):
-    """The options of 'pc sim info' and 'pc sim params'."""
-    return _apply(_SIM_OPTIONS, command)
+    """The options of 'pc sim info' and 'pc sim params', '-p' for OBJECT's own parameters among them."""
+    return _apply(_SIM_OPTIONS, param_option(command))
 
 
 def answer(cli_ctx, method: str, request: dict, as_json: bool):
@@ -100,17 +101,18 @@ def answer(cli_ctx, method: str, request: dict, as_json: bool):
     return result
 
 
-def cae_request(package, implementation, filter_name, analysis, object) -> dict:
+def cae_request(package, implementation, filter_name, analysis, object, params=()) -> dict:
     return {
         "analysis": analysis,
         "package": package,
         "object": object,
         "scenario": filter_name,
         "implementation": implementation,
+        **param_params(params),
     }
 
 
-def sim_request(package, engine, filter_name, assembly, scene, object) -> dict:
+def sim_request(package, engine, filter_name, assembly, scene, object, params=()) -> dict:
     if assembly and scene:
         raise click.UsageError("OBJECT is an assembly or a scene, not both")
     if not engine and not object:
@@ -122,4 +124,5 @@ def sim_request(package, engine, filter_name, assembly, scene, object) -> dict:
         "simulation": filter_name,
         "assembly": assembly,
         "scene": scene,
+        **param_params(params),
     }

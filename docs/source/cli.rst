@@ -175,8 +175,9 @@ bolt;length=30`` unquoted renders the bolt at its default length and then sets a
     pc render "bolt;length=20" -p length=30       # a value given with -p wins over the name's
     pc render ...:bolt -p length=30               # every bolt from here down, each thirty long
 
-``pc render``, ``pc export``, ``pc qual test``, ``pc qual test --simulation``, ``pc cam``, ``pc cae``, ``pc instructions``, ``pc info``,
-``pc bom`` and ``pc ide view`` take it. A list is written with commas, ``-p include=BEND_UP,BEND_DOWN``, and each
+``pc render``, ``pc export``, ``pc qual test``, ``pc qual test --simulation``, ``pc cam``, ``pc cae`` (``info`` and
+``params`` included), ``pc sim info``, ``pc sim params``, ``pc instructions``, ``pc info``, ``pc params``, ``pc bom`` and
+``pc ide view`` take it. A list is written with commas, ``-p include=BEND_UP,BEND_DOWN``, and each
 value is read as the type its parameter declares. ``-p`` with no object to give the values to is refused.
 
 What either spelling produces is named by its values too -- in the log, in the cache, and in the files it is

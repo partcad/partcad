@@ -46,6 +46,7 @@ always accepted, since it is PartCAD that reads it (see
 
 from __future__ import annotations
 
+import math
 from typing import Optional
 
 from partcad_utils import parameters as pc_parameters
@@ -167,13 +168,17 @@ def _coerce(declaration: dict, value, name: str, implementation: str):
             raise ValueError(
                 "The parameter '%s' of '%s' is a number, and '%s' is not one" % (name, implementation, value)
             ) from None
-        if kind == "int":
-            if number.is_integer():
-                return int(number)
-            if declaration.get(INFERRED):
-                # Only the default was written, and it happened to be whole:
-                # 'density: 7850' does not say a density is a whole number.
-                return number
+        if not math.isfinite(number):
+            # NaN passes every bound, being neither below nor above one.
+            raise ValueError(
+                "The parameter '%s' of '%s' is a number, and '%s' is not one" % (name, implementation, value)
+            )
+        if kind == "int" and declaration.get(INFERRED):
+            # Only the default was written, and it happened to be whole:
+            # 'density: 7850' does not say a density is a whole number.
+            return int(number) if number.is_integer() else number
+        # A declared 'int' exactly, through 'Decimal': no float rounds a large
+        # one, or a fraction small enough, into a whole number.
         return pc_parameters.coerce_parameter_value(kind, value, name, implementation)
     item_type = pc_parameters.array_item_type(declaration) if kind == "array" else None
     return pc_parameters.coerce_parameter_value(kind, value, name, implementation, item_type=item_type)

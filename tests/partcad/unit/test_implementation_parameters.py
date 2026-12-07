@@ -368,3 +368,40 @@ def test_the_sandbox_passes_notes_back(tmp_path):
     )
     answer = wrapper_export.process(str(script), str(tmp_path / "out.glb"), {})
     assert answer["notes"] == ["Peak 59 MPa"] and answer["warnings"] == ["w"]
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf", float("nan")])
+def test_a_number_that_is_not_finite_is_refused(package, value):
+    """NaN is neither below a 'min' nor above a 'max', so no bound would catch it."""
+    for name in ("mesh_size", "iterations", "density"):
+        with pytest.raises(cae.CaeConfigError, match="is a number, and"):
+            implementation_parameters.check(_declared(package), {name: value}, "x")
+
+
+def test_a_declared_integer_is_read_exactly():
+    declared = {"count": {"type": "int", "default": 1}}
+    assert implementation_parameters.check(declared, {"count": "9007199254740993"}, "x") == {"count": 9007199254740993}
+    with pytest.raises(cae.CaeConfigError, match="is an integer"):
+        implementation_parameters.check(declared, {"count": "1.00000000000000001"}, "x")
+    with pytest.raises(cae.CaeConfigError, match="is an integer"):
+        implementation_parameters.check(declared, {"count": "2.5"}, "x")
+
+
+def test_a_malformed_scenario_still_says_who_runs_it(package):
+    """'cae.info' reads a scenario's 'implementation:' alone, and reports its conditions in its own entry."""
+    scenarios = cae.declared(cae.FEA, {"bad": {"implementation": "//x:fea", "load": {"hook": "five kilos"}}})
+    assert scenarios[0].implementation == "//x:fea"
+    with pytest.raises(cae.CaeConfigError):
+        scenarios[0].conditions()
+
+
+def test_an_assemblys_manufacturability_verdict_is_keyed_on_the_runs_values():
+    """It runs the analysis checks of what the assembly is made of, which take them."""
+    from partcad.qual.basic.manufacturability import ManufacturabilityTest
+
+    check = ManufacturabilityTest.__new__(ManufacturabilityTest)
+    plain = check.cache_key_context({})
+    tuned = check.cache_key_context({Qualification.IMPL_PARAMS: {"fea.mesh_size": "0.02"}})
+    retuned = check.cache_key_context({Qualification.IMPL_PARAMS: {"fea.mesh_size": "0.03"}})
+    assert plain == ""
+    assert tuned.startswith(".impl_params=") and tuned != retuned

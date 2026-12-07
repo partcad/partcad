@@ -581,7 +581,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         if params:
             request["params"] = _assignments(params)
         if impl_params:
-            request[impl_params_mod.REQUEST_KEY] = _assignments(impl_params)
+            # The mapping as it is, values typed: the daemon reads one as well as
+            # the list 'pc' sends, and an array of arrays survives it.
+            request[impl_params_mod.REQUEST_KEY] = dict(impl_params)
         if subtypes:
             request["subtypes"] = list(subtypes)
         if filter:
@@ -607,7 +609,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         """Run the scenarios of one analysis of a part, and return each one's model path and findings.
 
         `pc cae <analysis> --json`. The model is written beside the package; ok is false when a scenario did not
-        run, and each entry's error says why.
+        run, each entry's error saying why, and when one found something -- as `pc cae` exits non-zero on either.
         """
         request = {
             "analysis": analysis,
@@ -615,12 +617,18 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             "object": object,
             "scenario": scenario,
             "params": _assignments(params),
-            impl_params_mod.REQUEST_KEY: _assignments(impl_params),
+            impl_params_mod.REQUEST_KEY: dict(impl_params or {}),
             "implementation": implementation,
             "output_dir": None,
             "json": True,
         }
-        return await run(ctx, "cae.analyze", request)
+        try:
+            outcome = await call(ctx, "cae.analyze", request)
+        except CallFailed as e:
+            return report(e.outcome, failure=e)
+        # The daemon's verdict: a finding is the answer "no", as it is to 'pc cae'.
+        verdict = outcome.result.get("ok") if isinstance(outcome.result, dict) else None
+        return report(outcome, verdict=verdict)
 
     def _cae_request(analysis, object, package, scenario, implementation) -> dict:
         """What 'pc cae info --json' and 'pc cae params --json' send."""
@@ -1874,14 +1882,18 @@ def serve_skills(server: MCPServer, skills_dir: str = agent_skills.SKILLS_DIR) -
         return skill_text(found, None, skills_dir)
 
 
-def report(outcome: Outcome, failure: Optional[CallFailed] = None, content=()) -> CallToolResult:
+def report(
+    outcome: Outcome, failure: Optional[CallFailed] = None, content=(), verdict: Optional[bool] = None
+) -> CallToolResult:
     """The tool result for a daemon request: what it answered and what it said.
 
     One JSON text block an agent can read -- ``ok``, then the error, the result,
     the error lines and the log -- followed by any image the result carried.
+    ``verdict`` False makes ``ok`` false for an answer the daemon gave without a
+    word of error: an analysis that ran and found something.
     """
     images = list(content)
-    body = {"ok": failure is None and not outcome.errors}
+    body = {"ok": failure is None and not outcome.errors and verdict is not False}
     read_only_refusal = not body["ok"] and _refused_by_a_read_only_file_system(outcome, failure)
     if failure is not None:
         body["error"] = str(failure)

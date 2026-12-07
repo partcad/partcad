@@ -19,7 +19,7 @@ from ... import engine
 )
 @engine.sim_options
 @click.pass_obj
-def cli(cli_ctx, package, engine_name, filter_name, assembly, scene, as_json, object):
+def cli(cli_ctx, package, engine_name, filter_name, assembly, scene, as_json, object, params):
     """`sim.info`: the daemon describes it, and prints it unless `--json` is asked."""
-    request = engine.sim_request(package, engine_name, filter_name, assembly, scene, object)
+    request = engine.sim_request(package, engine_name, filter_name, assembly, scene, object, params)
     engine.answer(cli_ctx, "sim.info", request, as_json)
