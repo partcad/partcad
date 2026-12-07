@@ -139,6 +139,22 @@ def test_the_same_question_asked_meanwhile_is_cut_once():
     assert results[0] is results[1]
 
 
+def test_the_answer_is_remembered_before_the_turn_is_handed_on(monkeypatch):
+    # The gap between the two is where the one that waited with the same
+    # question would find nothing and cut it again: it is handed the turn on its
+    # own thread, at once.
+    remembered_at_release = []
+    release = section_cuts._release
+
+    def releasing(owner):
+        remembered_at_release.append(section_cuts.kept(owner))
+        release(owner)
+
+    monkeypatch.setattr(section_cuts, "_release", releasing)
+    _cut(Context(Sandbox()))
+    assert remembered_at_release == [1]
+
+
 def test_a_question_not_to_be_remembered_is_cut_every_time():
     sandbox = Sandbox()
     context = Context(sandbox)

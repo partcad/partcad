@@ -295,7 +295,14 @@ async def run_async(
                 lambda: shape_envelope.serialize(request),
             ),
         )
+        # Read and remembered before the turn is handed on: whoever waited for
+        # it with the same question looks for the answer as soon as it has the
+        # turn, and finding none would cut it again.
+        return _read(exitcode, response, errors, failed, check, owner, wrapper_name, key)
 
+
+def _read(exitcode, response, errors, failed, check, owner, wrapper_name, key) -> Cut:
+    """What a cut wrapper's process answered, as a Cut, remembered under 'key'; raises for a failure."""
     if exitcode != 0 and not errors:
         errors = "%s (%s)" % (failed, describe_exit_code(exitcode))
     if errors:
