@@ -559,7 +559,7 @@ Object commands
 
   Like ``pc add``, an import refuses a name the package declares already -- the assembly or the scene, or any
   part it would write -- and a different file at a path it would copy to, before it writes anything;
-  ``--replace`` replaces both (see :ref:`pc-add-replace`). It says the name it declared: ``pc import assembly
+  ``--replace`` replaces both (see :ref:`replacing a declaration <pc-add-replace>`). It says the name it declared: ``pc import assembly
   Arm.step`` writes the assembly ``Arm/arm`` (the file's root product, ``arm``, in a folder named after the
   file) and says so.
 
@@ -1576,7 +1576,7 @@ Object commands
   commit needs the repository, and a dependency it cannot be found for is not added.
 
   A dependency the package declares under ``NAME`` already is refused, saying where it is, unless ``--replace``
-  -- before the repository is asked anything (see :ref:`pc-add-replace`). ``pc add dep`` is its old name and
+  -- before the repository is asked anything (see :ref:`replacing a declaration <pc-add-replace>`). ``pc add dep`` is its old name and
   still works.
 
 ``pc ops deps remove``
