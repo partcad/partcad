@@ -5934,7 +5934,14 @@ async def _item_suppliers(pc, ctx, cart_item, cart):
     # names, though nothing else names a supplier for it.
     via_alias = any(name != cart_item.name for name, _record in getattr(cart_item, "offers", None) or [])
     if not getattr(cart_item, "suppliers", None) and not await project.get_suppliers_async() and not via_alias:
-        return []
+        # And a part made to order by whichever manufacturer a loaded package
+        # declares, though its own names none (see 'procurement.manufacturer_candidates').
+        from partcad import procurement
+        from partcad.plugin_provider_data_cart import resolve_cart_object
+
+        obj = resolve_cart_object(ctx, cart_item.name)
+        if not (procurement.can_be_made_to_order(obj, ctx) and procurement.loaded_manufacturer_names(ctx)):
+            return []
     return await ctx.find_part_suppliers(cart_item, cart)
 
 

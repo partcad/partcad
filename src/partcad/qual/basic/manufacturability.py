@@ -509,11 +509,26 @@ class ManufacturabilityTest(BasicQualification):
         return copy.deepcopy(await asyncio.shield(task))
 
     async def _ask_made_to_order(self, ctx, part: Part, provider) -> dict:
+        from ...plugin_factory_provider_manufacturer import TEST_API, caps_apis
+
+        # Nothing is written for a manufacturer that has no 'test' to send it
+        # to: it has nothing against the part, whether or not the part's model
+        # can be written (see 'PluginFactoryProviderManufacturer.query_test').
+        caps = await provider.get_caps()
+        if not isinstance(caps, dict):
+            raise ProviderTestError(
+                "%s did not say what it can do: its 'caps' failed, as reported above" % provider.name
+            )
+        if TEST_API not in caps_apis(caps):
+            return {"passed": True, "missing": True, "findings": []}
         cart = ProviderCart()
         item = ProviderCartItem()
         await item.set_spec(ctx, f"{part.project_name}:{part.name}#1")
         item = cart.add_item(item)
-        await provider.load(item)
+        try:
+            await provider.load(item)
+        except Exception as e:  # pylint: disable=broad-except
+            raise ProviderTestError("its CAD model could not be written to send: %s" % e) from e
         return await provider.query_test(ProviderRequestTest(cart))
 
     async def tolerance_failure(self, part: Part) -> str | None:
@@ -758,6 +773,10 @@ class ManufacturabilityTest(BasicQualification):
             test_ctx["action_prefix"] = f"{assembly.project_name}:{assembly.name}"
             # And buy them where this assembly's package says, as a cart would.
             test_ctx[self.SUPPLIERS] = suppliers
+            # Which of their verdicts are not kept, as each check says on a
+            # copy of 'test_ctx' of its own (see 'Qualification.NOT_KEPT').
+            not_kept = []
+            test_ctx[self.NOT_KEPT] = not_kept
 
             # Now test everything this assembly is procured from: its parts, and
             # the sub-assemblies that are ordered assembled instead of being taken
@@ -773,13 +792,6 @@ class ManufacturabilityTest(BasicQualification):
                     failed = True
                     continue
 
-                if not own_ctx.get(self.NOT_CACHEABLE) and await pc_procurement.is_made_to_order_async(
-                    ctx, object, suppliers
-                ):
-                    # Bought from a manufacturer, whose answer is not kept for
-                    # the part (see 'test_part'), and so not for this either.
-                    own_ctx[self.NOT_CACHEABLE] = True
-
                 # Test the object for everything that we need to test the assembly for
                 if "log_wrapper" in test_ctx:
                     tasks = [t.test_log_wrapper(tests_to_run, ctx, object, test_ctx) for t in tests_to_run]
@@ -790,6 +802,15 @@ class ManufacturabilityTest(BasicQualification):
                     # Do not stop here: test the other objects right away
                     self.failed(assembly, f"Non-manufacturable {object.kind} '{object_name}' is referenced")
                     failed = True
+
+            # A verdict reached from one that is not kept is not kept either:
+            # an object bought from a manufacturer, whose answer is not, one
+            # whose verdict turns on what the user chose in Build vs Buy, one
+            # bought through what a store publishes (see 'test_part'). Said on
+            # 'test_ctx' by a check run directly, and through 'not_kept' by one
+            # run with its own copy of it.
+            if test_ctx.get(self.NOT_CACHEABLE) or not_kept:
+                own_ctx[self.NOT_CACHEABLE] = True
 
         if failed:
             return self.TEST_FAILED

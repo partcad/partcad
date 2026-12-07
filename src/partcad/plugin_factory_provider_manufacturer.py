@@ -24,6 +24,7 @@ from .plugin_request_provider_caps import ProviderRequestCaps
 from .plugin_request_provider_order import ProviderRequestOrder
 from .plugin_request_provider_quote import ProviderRequestQuote
 from .plugin_request_provider_test import ProviderRequestTest
+from .privacy import is_private
 from .procurement import accepts_cad, caps_formats, caps_methods, makes_by, manufacturing_method
 
 # The api a manufacturer answers to say whether it would make a part (see
@@ -38,6 +39,10 @@ TEST_CACHE_SIZE = 1024
 # What a finding says about the part, as a manufacturer's 'test' may grade it.
 SEVERITY_ERROR = "error"
 SEVERITIES = (SEVERITY_ERROR, "warning", "info")
+
+
+class PrivateModelRefused(Exception):
+    """A private object's CAD model was about to go to a manufacturer that is not private: it was not sent."""
 
 
 def caps_apis(caps) -> list:
@@ -208,7 +213,14 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
         return True
 
     async def load(self, cart_item: ProviderCartItem):
-        """Load the CAD binary into the cart item based on the provider capabilities."""
+        """Load the CAD binary into the cart item based on the provider capabilities.
+
+        This is where a CAD model is put into anything sent to a manufacturer -
+        a quote, a price, a test - so this is where a private one is kept back:
+        an object that says 'private: true' goes only to a manufacturer that
+        says 'private: true' too (see 'partcad.privacy'). Anything else raises
+        PrivateModelRefused, and nothing is sent.
+        """
         caps = await self.plugin.get_caps()
         # TODO(clairbee): Make the below more generic
         if "step" in caps_formats(caps):
@@ -218,10 +230,18 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
             if object is None:
                 pc_logging.error(f"Part or assembly '{cart_item.name}' not found")
                 return
+            if is_private(object) and (self.config or {}).get("private") is not True:
+                raise PrivateModelRefused(
+                    "'%s' is private ('private: true'), and %s does not say 'private: true': its CAD model is not "
+                    "sent to a supplier that is not private too. Mark the supplier 'private: true' if it may have it"
+                    % (cart_item.name, self.plugin.name)
+                )
             object = await _sent_geometry(self.ctx, object)
             with tempfile.TemporaryDirectory() as tmp_dir:
                 filepath = os.path.join(tmp_dir, "cart_item.step")
                 await object.render_async(self.ctx, format_name="step", filepath=filepath)
+                if not os.path.isfile(filepath):
+                    raise RuntimeError("the STEP model of '%s' was not written, as reported above" % cart_item.name)
                 with open(filepath, "rb") as f:
                     step = f.read()
             cart_item.add_binary("step", step)
@@ -283,7 +303,11 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
         if TEST_API not in caps_apis(caps):
             return {"passed": True, "missing": True, "findings": []}
         composed = request.compose()
-        key = request_key(composed)
+        # Keyed by the request as it is sent, which is what the answer is to:
+        # the part, and what every manufacturer is told about the user besides
+        # (see 'PluginFactoryPython._query_script_once'), which a warm daemon
+        # can outlive an edit of.
+        key = request_key({"request": composed, "user": self._user_fields()})
         answer = self._tests.get(key)
         if answer is None:
             answer = await self._ask_test(composed)
@@ -293,6 +317,11 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
         else:
             self._tests.move_to_end(key)
         return {"passed": answer["passed"], "findings": [dict(finding) for finding in answer["findings"]]}
+
+    def _user_fields(self) -> dict:
+        """What a request to this manufacturer is sent about the user, beside what it asks."""
+        user_config = self.ctx.user_config
+        return {"userInfo": user_config.user_info(), "user": user_config.pii_config.to_dict()}
 
     async def _ask_test(self, composed: dict) -> dict:
         result = await self.query_script(self.plugin, TEST_API, composed)

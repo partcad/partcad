@@ -122,6 +122,8 @@ elif __name__ == "order":
         output = {"dryRun": True, "total": total, "currency": currency, "message": "1 cylinder, printed in red PLA"}
     elif request.get("maxTotal") is None or total > float(request["maxTotal"]):
         raise Exception("Nothing is ordered for more than was agreed to ('maxTotal')")
+    elif request.get("currency") != currency:
+        raise Exception("Nothing is ordered in another currency than the one agreed to ('currency')")
     else:
         output = {
             "orderId": "print-%s" % NOW.strftime("%Y%m%d%H%M%S"),

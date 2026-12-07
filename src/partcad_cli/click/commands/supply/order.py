@@ -8,9 +8,15 @@
 An order is two calls to the provider (see 'ProviderRequestOrder'). The first is
 a dry run: what ordering the quote would come to now, delivered and taxed, with
 nothing ordered. That total is printed and the person is asked; only a yes
-orders it, and then for at most that total, which the provider holds to. With
-nobody to ask - no terminal - nothing is ordered unless '--yes' says it was
-agreed to beforehand.
+orders it, and then for at most that total, in its currency, which the provider
+holds to. With nobody to ask - no terminal - nothing is ordered unless '--yes'
+says it was agreed to beforehand.
+
+What the second call answers is held to what was agreed before it is reported
+as an order: an order has an id, and was taken for no more than the total, in
+its currency. And a second call that fails is not "nothing was ordered": the
+provider may have taken the order before it failed, so the person is told to
+look before ordering again.
 
 It runs here, in the process of whoever typed it, and never on a daemon: there
 is no JSON-RPC method that orders, so nothing that reaches PartCAD through one
@@ -19,6 +25,8 @@ is no JSON-RPC method that orders, so nothing that reaches PartCAD through one
 
 import asyncio
 import json
+import math
+import re
 import sys
 
 import rich_click as click
@@ -36,21 +44,69 @@ def _interactive() -> bool:
     return sys.stdin.isatty()
 
 
-def _ask(provider_obj, request: ProviderRequestOrder, what: str) -> dict:
-    """The provider's answer to 'request', or a ClickException saying that it did not give one."""
+def _ask(provider_obj, request: ProviderRequestOrder, what: str, failed: str) -> dict:
+    """The provider's answer to 'request', or a ClickException saying that it did not give one, and 'failed'."""
     answer = asyncio.run(provider_obj.query_order(request))
     if not isinstance(answer, dict):
-        raise click.ClickException("%s did not %s, as reported above: nothing was ordered" % (provider_obj.name, what))
+        raise click.ClickException("%s did not %s, as reported above: %s" % (provider_obj.name, what, failed))
     return answer
 
 
-def _total(answer: dict, provider_obj, what: str):
+def _sum(value):
+    """'value' as a sum of money, or None: a number, finite and not below zero - not a flag, not NaN."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not math.isfinite(value) or value < 0:
+        return None
+    return float(value)
+
+
+def _total(answer: dict, provider_obj, what: str, failed: str = "nothing was ordered") -> float:
     total = answer.get("total")
-    if isinstance(total, bool) or not isinstance(total, (int, float)):
-        raise click.ClickException(
-            "%s did not say what %s comes to ('total'): nothing was ordered" % (provider_obj.name, what)
-        )
+    if _sum(total) is None:
+        if isinstance(total, (int, float)) and not isinstance(total, bool):
+            raise click.ClickException(
+                "%s says %s comes to %r, which is not a sum anybody can agree to pay: %s"
+                % (provider_obj.name, what, total, failed)
+            )
+        raise click.ClickException("%s did not say what %s comes to ('total'): %s" % (provider_obj.name, what, failed))
     return float(total)
+
+
+def _currency(answer: dict, provider_obj):
+    """What the answer says its total is in, else what the provider's configuration declares; None if neither."""
+    said = answer.get("currency")
+    if isinstance(said, str) and re.fullmatch(r"[A-Za-z]{3}", said.strip()):
+        return said.strip().upper()
+    return declared_currency(provider_obj.config)
+
+
+def _held_to(ordered: dict, provider_obj, total: float, currency: str) -> None:
+    """Raise a ClickException unless 'ordered' is an order taken for at most 'total', in 'currency'.
+
+    Asked of what the second call answered, before anything reports it as an
+    order. Whatever is wrong with it, the provider may have taken the order, so
+    the person is sent to look rather than told that nothing was ordered.
+    """
+    check = "check with %s before ordering again" % provider_obj.name
+    order_id = ordered.get("orderId")
+    if not isinstance(order_id, str) or not order_id.strip():
+        raise click.ClickException(
+            "%s answered the order without saying it took it (no 'orderId'), so it may or may not have: %s"
+            % (provider_obj.name, check)
+        )
+    if "total" in ordered:
+        paid = _total(ordered, provider_obj, "the order", "it may have been ordered all the same: %s" % check)
+        if paid > total:
+            raise click.ClickException(
+                "%s says it ordered %s for %s, more than the %s agreed to: %s"
+                % (provider_obj.name, order_id, price_label(paid, currency), price_label(total, currency), check)
+            )
+    if "currency" in ordered and _currency(ordered, provider_obj) != currency:
+        raise click.ClickException(
+            "%s says it ordered %s in %s, not the %s the total was agreed in: %s"
+            % (provider_obj.name, order_id, ordered.get("currency"), currency, check)
+        )
 
 
 @click.command(
@@ -100,9 +156,21 @@ def cli(cli_ctx: CliContext, provider: str, agreed: bool, dry_run: bool, api: bo
                 raise click.ClickException("Provider %s not found" % provider)
 
             # What it comes to, ordering nothing.
-            priced = _ask(provider_obj, ProviderRequestOrder(cart_id, dry_run=True), "say what the order comes to")
+            priced = _ask(
+                provider_obj,
+                ProviderRequestOrder(cart_id, dry_run=True),
+                "say what the order comes to",
+                "nothing was ordered",
+            )
             total = _total(priced, provider_obj, "the order")
-            currency = priced.get("currency") or declared_currency(provider_obj.config)
+            currency = _currency(priced, provider_obj)
+            if currency is None:
+                # A number is not a sum of money without its currency, and
+                # nobody is asked to agree to one.
+                raise click.ClickException(
+                    "%s did not say what currency the order comes to %s in ('currency'), nor does its "
+                    "configuration: nothing was ordered" % (provider_obj.name, total)
+                )
             label = price_label(total, currency)
             if dry_run:
                 if api:
@@ -126,17 +194,19 @@ def cli(cli_ctx: CliContext, provider: str, agreed: bool, dry_run: bool, api: bo
                     pc.logging.info("Nothing was ordered")
                     return
 
-            # Ordered for at most what was agreed to.
-            ordered = _ask(provider_obj, ProviderRequestOrder(cart_id, max_total=total), "take the order")
+            # Ordered for at most what was agreed to, in what it was agreed in.
+            ordered = _ask(
+                provider_obj,
+                ProviderRequestOrder(cart_id, max_total=total, currency=currency),
+                "answer the order",
+                "it may have been ordered all the same: check with %s before ordering again" % provider_obj.name,
+            )
+            _held_to(ordered, provider_obj, total, currency)
             if api:
                 click.echo(json.dumps(ordered, indent=4))
                 return
-            order_id = ordered.get("orderId")
-            paid = ordered.get("total")
-            paid_label = price_label(paid, ordered.get("currency") or currency) if paid is not None else label
-            pc.logging.info(
-                "%s: ordered%s, for %s" % (provider_obj.name, " as %s" % order_id if order_id else "", paid_label)
-            )
+            paid_label = price_label(ordered["total"], currency) if "total" in ordered else label
+            pc.logging.info("%s: ordered as %s, for %s" % (provider_obj.name, ordered["orderId"], paid_label))
             if ordered.get("message"):
                 pc.logging.info("\t%s" % ordered["message"])
             if ordered.get("url"):

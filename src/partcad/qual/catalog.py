@@ -277,9 +277,9 @@ Anything but a part, and a part made by any other method.
 
 ### When it fails
 
-- `The sheet metal declaration states no 'source'` (or `'instructions'`)`, and
-  it is built here: ...`: name the flat blank and the sketch of the bend lines -
-  or have it bought. A part that is bought may name neither: by its SKU, or made
+- `The sheet metal declaration states no 'source' (or 'instructions'), and it
+  is built here: ...`: name the flat blank and the sketch of the bend lines - or
+  have it bought. A part that is bought may name neither: by its SKU, or made
   to order from a manufacturer that cuts and bends it from its own sheet, and
   then this check depends on `manufacturability`, as
   `manufacturability-subtractive` does.

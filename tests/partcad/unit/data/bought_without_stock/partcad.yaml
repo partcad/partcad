@@ -64,6 +64,29 @@ parts:
         default: 0.1
     manufacturing:
       method: subtractive
+  warned:
+    desc: Cut to order, with a word of warning from the cutter
+    type: extrude
+    sketch: circle
+    depth: 3
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: subtractive
+  unmade:
+    desc: Says how it would be cut, and that it is not to be made
+    type: extrude
+    sketch: circle
+    depth: 3
+    manufacturable: false
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: subtractive
   bracket:
     desc: Cut and bent to order, from the cutter's own sheet and on its own brake
     type: extrude

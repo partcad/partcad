@@ -58,8 +58,11 @@ them is:
 
   pc ide view --manufacturing-bvb :robot    # the tab itself
   pc instructions robot                     # the steps for what you chose to build
-  pc bom robot                              # what has to be procured, given those choices
+  pc bom robot                              # what has to be procured (it reads no choice: see below)
   pc qual test -f manufacturability robot   # whoever makes what you buy made to order, asked whether they would
+
+``pc instructions`` and ``pc qual test`` send the choices saved on the machine they run on with what they ask.
+``pc bom`` and ``pc supply`` read none: a part that can be bought is listed as bought there, whatever is chosen.
 
 Agent skills
 ============

@@ -21,7 +21,9 @@ itself, so it may leave those out:
   depends on that one: it runs it for the part, whether or not the run asked
   for it ('-f manufacturability-subtractive' asks for one check and gets the
   other as well), and its own verdict is that one's. What the part does name is
-  still checked, as is that it is a solid, since the manufacturer makes that.
+  still checked, and the subtractive check still holds it to being a solid,
+  as it does every part, since the manufacturer makes that. The sheet metal
+  check asks nothing of a part's own geometry, for any part.
 
 A part **built** here - marked "build" in Build vs Buy, or with nobody to buy it
 from - is made from what it names, and fails for naming nothing. How a part is
@@ -76,7 +78,10 @@ async def stock_left_out(
         return check.passed(part)
 
     verdict, notes = await check.verdict_of(manufacturability, tests_to_run, ctx, part, test_ctx)
-    if any(level == "not-applicable" for level, _ in notes):
+    # Asked of the part, not of what the check said: a pass it remembers from
+    # an earlier run says nothing more ('Qualification.test_cached').
+    not_manufacturable = Qualification.FORCE_MANUFACTURING not in test_ctx and manufacturability.inapplicable(part)
+    if not_manufacturable or any(level == "not-applicable" for level, _ in notes):
         # It says it is not manufacturable: nobody makes it, so nobody
         # supplies its stock either.
         return check.failed(
@@ -88,6 +93,11 @@ async def stock_left_out(
         )
     names = ", ".join(provider.name for provider in detail)
     if verdict == Qualification.TEST_PASSED:
+        # What the manufacturer warned of, said once, in this check's words:
+        # the check it came from ran quietly, and was not asked for.
+        for level, text in notes:
+            if level == "warning" and text:
+                check.warned(part, "The 'manufacturability' check, asked for this one, says: %s", text)
         check.info(
             part,
             "The %s declaration states no %s: it is bought made to order from %s, which makes it from its own. "

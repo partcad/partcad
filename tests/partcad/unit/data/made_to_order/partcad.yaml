@@ -211,3 +211,6 @@ assemblies:
   kit:
     type: assy
     desc: A knob, a panel and a bent part
+  rack:
+    type: assy
+    desc: A spacer, bought by its SKU unless marked "build" - so its verdict turns on what the user chose

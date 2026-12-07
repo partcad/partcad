@@ -100,9 +100,21 @@ elif __name__ == "order":
     # takes nothing off the shelf: it is an example.
     load()
 
-    total = 0.0
+    currency = request["parameters"]["currency"]
+    if request.get("maxTotal") is not None and request.get("currency") != currency:
+        # The total was agreed in one currency; a cap in another is no cap.
+        raise Exception(
+            "The total was agreed in %s, and this shelf sells in %s: nothing was ordered"
+            % (request.get("currency"), currency)
+        )
+
+    # The same SKU on two lines is one pile on the shelf, taken from twice.
+    wanted = {}
     lines = read_cart_id(request["cartId"])
     for vendor, sku, items in lines:
+        wanted[(vendor, sku)] = wanted.get((vendor, sku), 0) + items
+    total = 0.0
+    for (vendor, sku), items in wanted.items():
         if (vendor, sku) not in stock or stock[(vendor, sku)][0] < items:
             raise Exception("Not enough stock of %s %s now: nothing was ordered" % (vendor, sku))
         total += stock[(vendor, sku)][1] * float(items)
@@ -113,7 +125,7 @@ elif __name__ == "order":
         output = {
             "dryRun": True,
             "total": total,
-            "currency": request["parameters"]["currency"],
+            "currency": currency,
             "message": "%s, picked up from the garage" % what,
         }
     elif request.get("maxTotal") is None:
@@ -124,7 +136,7 @@ elif __name__ == "order":
         output = {
             "orderId": "garage-%s" % NOW.strftime("%Y%m%d%H%M%S"),
             "total": total,
-            "currency": request["parameters"]["currency"],
+            "currency": currency,
             "message": "%s: to be picked up from the garage" % what,
         }
 

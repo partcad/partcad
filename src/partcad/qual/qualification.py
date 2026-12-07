@@ -116,6 +116,14 @@ class Qualification(ABC):
     # that can reach that state.
     NOT_CACHEABLE = "not_cacheable"
 
+    # A list a caller puts on 'test_ctx' to learn which of the verdicts it asked
+    # for were not kept ('NOT_CACHEABLE'): an assembly's walk, whose verdict is
+    # reached from them and so is not kept either. A list, because every check
+    # works on a copy of 'test_ctx' of its own ('test_cached',
+    # 'test_log_wrapper') and a copy shares it, where a flag set on the copy
+    # never reaches whoever made it.
+    NOT_KEPT = "not_kept"
+
     # A key the caller sets on 'test_ctx' to say the object was asked about on
     # its own, by name -- 'pc qual test <object>' -- rather than reached by walking a
     # package or a tree of them. Most checks give the same verdict either way;
@@ -269,6 +277,11 @@ class Qualification(ABC):
 
         if is_cacheable and not test_ctx.get(self.NOT_CACHEABLE):
             await ctx.cache_tests.write_data_async(shape.hash, {cache_key: self._record(result, reasons)})
+        if test_ctx.get(self.NOT_CACHEABLE):
+            # Said to whoever asked, through the copies (see 'NOT_KEPT').
+            not_kept = test_ctx.get(self.NOT_KEPT)
+            if isinstance(not_kept, list):
+                not_kept.append(f"{shape.project_name}:{shape.name}")
         return result
 
     @classmethod

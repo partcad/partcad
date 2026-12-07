@@ -96,6 +96,39 @@ def test_a_part_cut_to_order_that_the_manufacturer_would_not_make_fails_in_the_c
     assert not any("rejected: manufacturability:" in message for message in errors)
 
 
+def test_what_the_manufacturer_warns_of_is_said_in_the_check_s_own_words(ctx, asked, caplog):
+    """The check it came from ran quietly, and was not asked for: what it found is said once, here."""
+    check = ManufacturabilitySubtractiveTest()
+    with caplog.at_level(logging.INFO):
+        assert _verdict(ctx, check, "warned") is check.TEST_PASSED
+    warnings = _said(caplog, logging.WARNING)
+    assert [
+        message
+        for message in warnings
+        if "manufacturability-subtractive" in message
+        and "The 'manufacturability' check, asked for this one, says:" in message
+        and "its walls are thin" in message
+    ], warnings
+
+
+def test_a_part_that_is_not_to_be_made_fails_however_the_check_it_depends_on_remembers_it(
+    ctx, asked, caplog, monkeypatch
+):
+    """Asked of the part: what that check says of it may be a pass it kept from an earlier run, which says nothing."""
+
+    async def remembered(self, dependency, tests_to_run, ctx, shape, test_ctx):
+        return BasicQualification.TEST_PASSED, []
+
+    monkeypatch.setattr(BasicQualification, "verdict_of", remembered)
+    check = ManufacturabilitySubtractiveTest()
+    with caplog.at_level(logging.INFO):
+        assert _verdict(ctx, check, "unmade") is check.TEST_FAILED
+    assert any(
+        "states no 'source', and nobody makes it to order: it says it is not manufacturable" in message
+        for message in _said(caplog, logging.ERROR)
+    )
+
+
 def test_a_part_bent_to_order_may_name_no_blank_and_no_bends(ctx, asked):
     check = ManufacturabilitySheetMetalTest()
     assert _verdict(ctx, check, "bracket") is check.TEST_PASSED

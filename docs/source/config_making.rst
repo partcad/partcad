@@ -859,7 +859,8 @@ can be had either way. It is tried as bought first: ``pc qual test`` asks for a
 supplier, and only if no supplier confirms it does it check that the part can be
 made instead -- unless it is marked "build" in Build vs Buy (see
 :ref:`dt-manufacturing-bvb`), and then it is tested as made. The bills of
-materials and the cart list it as bought.
+materials and the cart list it as bought, whatever is chosen: they read no
+Build vs Buy choice.
 
 .. _made-to-order:
 
@@ -877,11 +878,15 @@ priority; it does not keep the others out. A provider declared
 ``abstract: true`` is one others enrich, and is never routed to itself.
 
 Such a part can be built or bought, and is **bought** until somebody marks it
-"build" in Build vs Buy (see :ref:`dt-manufacturing-bvb`):
+"build" in Build vs Buy (see :ref:`dt-manufacturing-bvb`). What reads that choice
+is ``pc instructions`` and ``pc qual test``, which send the choices saved on the
+machine they run on:
 
 - **The bills of materials** and **pc supply** list it as itself, bought from
   the manufacturer, rather than the stock it is made from; it is not among the
-  parts to manufacture.
+  parts to manufacture. They read no Build vs Buy choice: marked "build", it is
+  still listed as bought there, as a part with an ``sku`` and manufacturing
+  instructions is.
 - **pc qual test** (``-f manufacturability``) asks the manufacturers whether
   they would make it, by their ``test`` (see :ref:`providers`), in the order a
   cart asks them. The first that would is the verdict, and the rest are not
@@ -1586,15 +1591,23 @@ Store
       ``pc supply order`` prints it and asks the person whether to order.
     - `request["maxTotal"]`: set the second time, once they have agreed: the total they agreed to. Order the
       quote for no more than that; if it would now come to more, order nothing and fail.
-    - `output["total"]`: what the order comes to (the dry run) or what it was ordered for
-    - `output["currency"]`: what the total is in, an ISO 4217 code
-    - `output["orderId"]`: (once ordered) the provider's own id of the order
+    - `request["currency"]`: set with `maxTotal`: the currency the total was agreed in, an ISO 4217 code. Order
+      nothing and fail if the order would be charged in another.
+    - `output["total"]`: what the order comes to (the dry run) or what it was ordered for. A number, finite and not
+      below zero.
+    - `output["currency"]`: what the total is in, an ISO 4217 code. Without it, the provider's ``currency``
+      parameter; a dry run in neither is not offered to anybody to agree to.
+    - `output["orderId"]`: (once ordered, **required**) the provider's own id of the order. An answer without
+      one is not reported as an order.
     - `output["url"]`, `output["message"]`: (optional) where to follow the order, and a line saying what it is
       -- to where, paid with what -- printed beside the total
 
     A provider must order nothing when it is handed neither `dryRun` nor `maxTotal`, and fail rather than answer
-    something it cannot stand by: an order that fails is reported, and nothing ordered. ``examples/provider_store``
-    and the `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_ provider implement it.
+    something it cannot stand by. A dry run that fails orders nothing. An order that fails, or answers without an
+    `orderId`, for more than `maxTotal` or in another currency, is reported as one that *may* have been placed, and
+    the person is told to check with the provider before ordering again: ``pc supply order`` cannot know how far
+    the provider got. ``examples/provider_store`` and the `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_
+    provider implement it.
 
 Manufacturer
 ------------

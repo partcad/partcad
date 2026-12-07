@@ -297,6 +297,14 @@ async def _assembly_node_async(ctx, assembly, node_id, link, parent_name, index,
 
 async def _part_node_async(ctx, part, node_id, link, index, depth, forced=False) -> dict:
     index.objects[node_id] = part
+    if procurement.is_made(part):
+        # The packages of its suppliers, loaded before anything is read of how
+        # it is bought: asking who makes it to order loads them below, and an
+        # alias one of them publishes would then be seen by the next link to
+        # this part and not by this one.
+        project = ctx.get_project(part.project_name)
+        if project is not None:
+            procurement.load_suppliers(ctx, await project.get_suppliers_async())
     offers = procurement.offers(part, ctx)
     bought = bool(offers)
     # What one of it is ordered by: its own record, or the alias of it with the

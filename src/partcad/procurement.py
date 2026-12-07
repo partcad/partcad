@@ -419,6 +419,24 @@ def loaded_manufacturer_names(ctx) -> list:
     return sorted(names)
 
 
+def declared_abstract(ctx, name: str) -> bool:
+    """Whether the provider declaration 'name' names says 'abstract: true': one others enrich, never asked itself.
+
+    Read off the declaration the name names, and not off the provider it makes:
+    an 'enrich' of an abstract declaration carries that declaration's
+    configuration, and is a provider all the same.
+    """
+    package_name, provider_name = resolve_resource_path(getattr(ctx, "current_project_path", "//"), name)
+    project = getattr(ctx, "projects", {}).get(package_name)
+    known = getattr(project, "known_declarations", None)
+    if known is None:
+        return False
+    for declared, config in known("provider"):
+        if declared == provider_name:
+            return isinstance(config, dict) and config.get("abstract") is True
+    return False
+
+
 async def manufacturer_candidates(ctx, part, suppliers=None) -> dict:
     """Who 'part' may be routed to as its CAD model, '{provider: extra}', in the order they are asked.
 
@@ -463,6 +481,9 @@ async def manufacturers_async(ctx, part, suppliers=None) -> list:
         return []
     manufacturers = []
     for name, extra in (await manufacturer_candidates(ctx, part, suppliers)).items():
+        if declared_abstract(ctx, name):
+            # Named under 'suppliers:' all the same: it is still not asked.
+            continue
         try:
             provider = ctx.get_provider(name, extra)
         except Exception as e:  # pylint: disable=broad-except
@@ -483,7 +504,16 @@ async def manufacturers_async(ctx, part, suppliers=None) -> list:
     # listed, and the cart that buys it says so when it is bought.
     await item.set_spec(ctx, "%s:%s" % (part.project_name, part.name), warn=False)
     item.suppliers = dict(suppliers or {})
-    return [provider for provider in manufacturers if await provider.is_part_available(item)]
+    available = []
+    for provider in manufacturers:
+        # Each asked on its own: one whose sandbox will not start is one not
+        # routed to, not the end of routing to the ones after it.
+        try:
+            if await provider.is_part_available(item):
+                available.append(provider)
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("Not routing to '%s': %s" % (provider.name, e))
+    return available
 
 
 async def is_made_to_order_async(ctx, part, suppliers=None) -> bool:

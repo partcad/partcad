@@ -24,7 +24,8 @@ import pytest
 
 import partcad as pc
 from partcad import build_plan, procurement
-from partcad.plugin_factory_provider_manufacturer import PluginFactoryProviderManufacturer
+from partcad.plugin_factory_provider_manufacturer import PluginFactoryProviderManufacturer, PrivateModelRefused
+from partcad.plugin_provider_data_cart import ProviderCart, ProviderCartItem
 from partcad.qual.basic import manufacturability
 from partcad.shape import Shape
 
@@ -101,6 +102,27 @@ def asked(monkeypatch):
     return runs
 
 
+@pytest.fixture
+def rendered(monkeypatch):
+    """The names of the objects whose model is written, for anybody."""
+    names = []
+    original = Shape.render_async
+
+    async def render_async(self, *args, **kwargs):
+        names.append(self.name)
+        return await original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Shape, "render_async", render_async)
+    return names
+
+
+def _item(ctx, name):
+    """One of 'name', as a cart holds it."""
+    item = ProviderCartItem()
+    asyncio.run(item.set_spec(ctx, "//:%s#1" % name))
+    return item
+
+
 #
 # Who a part is routed to
 #
@@ -127,6 +149,20 @@ def test_a_part_with_an_sku_is_bought_by_it_and_not_made_to_order(ctx):
 
 def test_suppliers_handed_down_come_before_the_package_s_own(ctx):
     assert _routed(ctx, "knob", {FARM: {}}) == [FARM, PRINTER, VAULT]
+
+
+def test_an_abstract_provider_is_not_routed_to_when_a_package_names_it_a_supplier(ctx):
+    """'suppliers:' says who is asked first: it does not make a declaration that only others enrich a provider."""
+    assert _routed(ctx, "knob", {"//:shop": {}}) == [PRINTER, FARM, VAULT]
+
+
+def test_a_manufacturer_that_cannot_say_whether_it_has_a_part_is_passed_over_for_the_next(ctx, monkeypatch):
+    # One whose sandbox will not start, say: the end of routing to it, not to the ones after it.
+    async def is_part_available(item):
+        raise RuntimeError("its sandbox will not start")
+
+    monkeypatch.setattr(ctx.get_provider(PRINTER), "is_part_available", is_part_available)
+    assert _routed(ctx, "knob") == [FARM, VAULT]
 
 
 def test_an_abstract_provider_is_never_routed_to(ctx):
@@ -291,6 +327,34 @@ def test_a_private_part_goes_to_a_private_manufacturer(ctx):
     assert test.said[-1] == ("passed", "%s would make it" % VAULT)
 
 
+def test_a_private_part_s_model_is_not_written_for_a_manufacturer_that_is_not_private(ctx, rendered):
+    """Whatever asks for it: 'load' is how a model gets into a test, a quote or a price, so it is kept back there."""
+    item = _item(ctx, "secret")
+    with pytest.raises(PrivateModelRefused, match=r"'//:secret' is private .* //:farm does not say 'private: true'"):
+        asyncio.run(ctx.get_provider(FARM).load(item))
+    assert getattr(item, "binary", None) is None
+    assert rendered == []
+
+
+def test_a_private_part_s_model_is_written_for_a_private_manufacturer(ctx):
+    item = _item(ctx, "secret")
+    asyncio.run(ctx.get_provider(VAULT).load(item))
+    assert item.format == "step"
+    assert item.binary
+
+
+def test_a_private_part_is_quoted_only_by_a_private_manufacturer(ctx):
+    """As the Supply tab asks every one of them: the others say why they would not quote, and are sent nothing."""
+    from partcad_service_json_rpc.core import operations
+
+    quoted = asyncio.run(operations._supply_quote_async(pc, ctx, "//:secret", qos=None, recursive=False))
+    options = {option["name"]: option for option in quoted["items"][0]["suppliers"]}
+    assert options[VAULT]["price"] == 1.0
+    for name in (PRINTER, FARM):
+        assert "is private ('private: true')" in options[name]["error"]
+        assert "price" not in options[name]
+
+
 def test_a_part_marked_build_is_tested_as_made_here(ctx, asked):
     """Its manufacturers are not asked: it is not bought from them."""
     verdict, _ = _verdict(ctx, "rejected", {"//:rejected": {"//:rejected": "build"}})
@@ -308,6 +372,20 @@ def test_a_verdict_on_a_part_made_to_order_is_not_kept(ctx):
     test = _Recorded()
     test_ctx = {}
     asyncio.run(test.test_part([test], ctx, _part(ctx, "knob"), test_ctx))
+    assert test_ctx.get(test.NOT_CACHEABLE) is True
+
+
+@pytest.mark.parametrize("each_in_an_action", [False, True], ids=["together", "each-in-an-action"])
+def test_a_verdict_on_an_assembly_is_not_kept_when_one_on_a_part_it_holds_is_not(ctx, each_in_an_action):
+    """The spacer's turns on what the user chose in Build vs Buy, which is not in a key, so the rack's does too.
+
+    'pc qual test' runs each part's check in an action of its own, on a copy of
+    'test_ctx' it makes for it, which is what a part's word on it never used to
+    leave (see 'Qualification.NOT_KEPT').
+    """
+    test = _Recorded()
+    test_ctx = {"log_wrapper": True} if each_in_an_action else {}
+    asyncio.run(test.test([test], ctx, ctx._get_assembly("//:rack"), test_ctx))
     assert test_ctx.get(test.NOT_CACHEABLE) is True
 
 
@@ -358,6 +436,32 @@ def test_a_part_tested_twice_at_once_is_sent_once(ctx, asked, monkeypatch):
     assert manufacturability._asking == {}
 
 
+def test_an_answer_is_asked_for_again_once_what_the_user_is_said_to_be_changes(ctx, asked, monkeypatch):
+    """Every request tells a manufacturer about the user, and a warm daemon outlives an edit of that."""
+    test = _Recorded()
+    farm = ctx.get_provider(FARM)
+    knob = _part(ctx, "knob")
+    asyncio.run(test.made_to_order_answer(ctx, knob, farm))
+    # On the factory that answers for it, whose 'query_test' the provider is handed.
+    factory = farm.query_test.__self__
+    monkeypatch.setattr(factory, "_user_fields", lambda: {"userInfo": {"name": "Somebody Else"}, "user": {}})
+    asyncio.run(test.made_to_order_answer(ctx, knob, farm))
+    assert asked == [(FARM, ["//:knob"])] * 2
+
+
+def test_a_part_whose_model_is_not_written_is_not_sent(ctx, asked, monkeypatch):
+    async def render_async(self, *args, **kwargs):
+        pass  # As an export that failed, and said so, does: nothing on disk.
+
+    monkeypatch.setattr(Shape, "render_async", render_async)
+    test = _Recorded()
+    with pytest.raises(
+        Exception, match="its CAD model could not be written to send: the STEP model of .* was not written"
+    ):
+        asyncio.run(test.made_to_order_answer(ctx, _part(ctx, "knob"), ctx.get_provider(FARM)))
+    assert asked == []
+
+
 def test_a_failure_to_answer_is_not_remembered(ctx, asked):
     test = _Recorded()
     printer = ctx.get_provider(FARM)
@@ -386,3 +490,29 @@ def test_a_manufacturer_with_no_test_is_not_run_for_one(ctx, asked):
     answer = asyncio.run(test.made_to_order_answer(ctx, _part(ctx, "panel"), ctx.get_provider(ROUTER)))
     assert answer == {"passed": True, "missing": True, "findings": []}
     assert asked == []
+
+
+def test_a_manufacturer_with_no_test_is_not_sent_a_model(ctx, rendered):
+    """It has nothing to send it to: the model is not written, and a part whose model cannot be is not failed for it."""
+    test = _Recorded()
+    asyncio.run(test.made_to_order_answer(ctx, _part(ctx, "panel"), ctx.get_provider(ROUTER)))
+    assert rendered == []
+
+
+#
+# The Supply tab
+#
+
+
+def test_the_supply_tab_lists_the_manufacturers_of_a_part_whose_package_names_no_supplier(ctx, monkeypatch):
+    """A part made to order goes to whichever manufacturer a loaded package declares, named or not."""
+    from partcad_service_json_rpc.core import operations
+
+    async def no_suppliers():
+        return {}
+
+    monkeypatch.setattr(ctx.get_project("//"), "get_suppliers_async", no_suppliers)
+    cart = ProviderCart()
+    asyncio.run(cart.add_object(ctx, "//:knob"))
+    found = asyncio.run(operations._item_suppliers(pc, ctx, cart.parts["//:knob"], cart))
+    assert set(found) == {PRINTER, FARM, VAULT}
