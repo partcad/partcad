@@ -480,7 +480,7 @@ def guard_replacing(project: Project, sections: dict, replace: bool, what: str, 
     # Strict: a file that cannot be read is no file to say "nothing is in the
     # way" of, and the write reads it anew rather than what was loaded.
     config = on_disk(project, strict=True)
-    written = project.written_on_disk()
+    written = project.written_on_disk(strict=True)
     refusals = list(refusals)
     removals: dict = {}
     planned: dict = {}

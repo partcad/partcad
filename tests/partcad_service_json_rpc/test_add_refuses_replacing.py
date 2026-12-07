@@ -225,3 +225,20 @@ def test_a_dependency_only_a_template_names_is_refused_with_nothing_to_ask(packa
         assert "through a template" in refused.value.message
         assert refused.value.data is None
     assert (package / "partcad.yaml").read_text() == before
+
+
+def test_a_dependency_declared_while_the_remote_was_asked_is_refused_with_data(package, monkeypatch):
+    """Declared by another writer after the first check: the refusal is the same, 'exists' and all."""
+    add_import = partcad.project.Project.add_import
+
+    def declared_meanwhile(self, alias, *args, **kwargs):
+        (package / "partcad.yaml").write_text("name: //\ndependencies:\n  extra:\n    type: local\n    path: ../std\n")
+        return add_import(self, alias, *args, **kwargs)
+
+    monkeypatch.setattr(partcad.project.Project, "add_import", declared_meanwhile)
+
+    with pytest.raises(JsonRpcError) as refused:
+        ops.deps_add(session_on(package), {"package": "//", "name": "extra", "location": "../other"})
+
+    assert "already declares the dependency 'extra'" in refused.value.message
+    assert refused.value.data == {"code": "exists", "kind": "dependency", "name": "extra", "package": "//"}

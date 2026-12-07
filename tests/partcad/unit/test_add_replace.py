@@ -720,3 +720,38 @@ def test_a_failed_compound_export_does_not_write_over_the_part(tmp_path, monkeyp
 
     assert (package / "robot.step").read_text() == "mine\n"
     assert "parts" not in _declared(package)
+
+
+def test_an_alias_claim_is_not_hidden_by_a_declaration_of_the_name(tmp_path):
+    """A part 'bolt' and a sketch whose 'aliases:' asks for 'bolt': replacing the part would leave the alias."""
+    project = _project(_package(tmp_path))
+    config = {"parts": {"bolt": {"type": "stl"}}, "sketches": {"original": {"type": "basic", "aliases": ["bolt"]}}}
+
+    conflict = project.declared_conflict("assembly", "bolt", config, config)
+
+    assert "an alias of 'original'" in conflict
+    assert already_declared([conflict]).replaceable is False
+
+
+def test_a_name_a_yaml_merge_provides_is_not_replaced(tmp_path, caplog):
+    """Taking a merged key out of the mapping leaves the merge, and the declaration, where they are written."""
+    package = _package(tmp_path, "parts:\n  <<: {bolt: {type: step}}\n")
+    stl = _stl(package / "bolt.stl")
+    before = (package / "partcad.yaml").read_text()
+
+    assert _project(package).add_part("stl", str(stl), replace=True) is False
+
+    assert "YAML merge" in caplog.text
+    assert (package / "partcad.yaml").read_text() == before
+
+
+def test_a_file_an_edit_cannot_read_is_refused_before_anything_is_copied(tmp_path):
+    """It renders -- a '{% if %}' around a section -- but cannot be edited by key, which the write would find out."""
+    package = _package(tmp_path, "{% if true %}\nparts: {}\n{% endif %}\n")
+    before = (package / "partcad.yaml").read_text()
+
+    with pytest.raises(ValueError, match="cannot be read as an edit reads it"):
+        import_converted(_project(package), _converter(ROBOT_FILES, _robot_sections), True, "'robot.urdf'")
+
+    assert (package / "partcad.yaml").read_text() == before
+    assert not (package / "robot.assy").exists()

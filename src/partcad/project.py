@@ -278,6 +278,20 @@ def _has_running_loop() -> bool:
 REPLACE_HINT = "say '--replace' to replace it"
 
 
+def _written_key(written, section: str, name: str) -> bool:
+    """Whether the document an edit reads has 'name' as a key of its own under 'section'.
+
+    Not a key a template spells, which is a different key until it renders,
+    and not one a YAML merge ('<<: *base') provides: taking either out by
+    name would leave the declaration where it is written.
+    """
+    keys = written.get(section) if isinstance(written, dict) else None
+    if not isinstance(keys, dict) or name not in keys:
+        return False
+    own = getattr(keys, "non_merged_items", None)
+    return own is None or any(key == name for key, _ in own())
+
+
 def already_declared(conflicts, what: typing.Optional[str] = None) -> typing.Optional[AlreadyDeclared]:
     """The refusal of 'what' over 'conflicts' (each from 'Project.declared_conflict', or None); None for none.
 
@@ -1414,11 +1428,10 @@ class Project(project_config.Configuration):
                 claimed == name and alias_of is None for claimed, alias_of in object_names.claimed_names(declared)
             ):
                 continue
-            keys = written.get(section) if isinstance(written, dict) else None
-            if not isinstance(keys, dict) or name not in keys:
+            if not _written_key(written, section, name):
                 return taken_out, (
-                    "'%s' declares %s named '%s' through a template, which only an edit of 'partcad.yaml' can "
-                    "replace" % (self.name, object_names.describe(other), name)
+                    "'%s' declares %s named '%s' through a template or a YAML merge, which only an edit of "
+                    "'partcad.yaml' can replace" % (self.name, object_names.describe(other), name)
                 )
             if section != own:
                 taken_out.append((other, section))
@@ -1503,35 +1516,48 @@ class Project(project_config.Configuration):
         return conflict
 
     def conflict_on_disk(self, kind: str, name: str) -> typing.Optional[str]:
-        """'declared_conflict' of 'partcad.yaml' as it is now, read strictly: refused where it cannot be read."""
-        return self.declared_conflict(kind, name, self.config_on_disk(strict=True), self.written_on_disk())
+        """'declared_conflict' of 'partcad.yaml' as it is now, read strictly: refused where it cannot be read.
 
-    def written_on_disk(self):
+        The question an import asks before it copies anything: a file that
+        renders but cannot be edited raises here, rather than in the write
+        after the copy.
+        """
+        return self.declared_conflict(kind, name, self.config_on_disk(strict=True), self.written_on_disk(strict=True))
+
+    def written_on_disk(self, strict: bool = False):
         """'partcad.yaml' as an edit reads it: its keys as written, templates unrendered.
 
         A file that is not there declares nothing. One that does not parse
-        without rendering cannot be edited by key at all, so nothing in it is
-        anything an edit could replace: it reads as declaring no key.
+        without rendering -- a '{% if %}' around a section -- cannot be edited
+        by key at all: 'strict', as a write asks before it writes anything, it
+        is refused; otherwise it reads as declaring no key an edit could
+        replace.
         """
         try:
             with open(self.config_path, encoding="utf-8") as fp:
                 return round_trip_yaml.editor(width=4096).load(fp) or {}
         except FileNotFoundError:
             return {}
-        except (OSError, ruamel.yaml.YAMLError):
+        except (OSError, ruamel.yaml.YAMLError) as e:
+            if strict:
+                raise ValueError(
+                    "'%s' cannot be read as an edit reads it, without rendering its templates (%s), so nothing "
+                    "is written into it" % (self.config_path, e)
+                )
             return {}
 
     def _declared_conflict(self, kind: str, name: str, config_obj) -> typing.Optional[str]:
+        # An alias first, of any kind and the same one included: what replacing
+        # takes out is declarations, and an 'aliases:' asking for the name would
+        # be left claiming it beside the new one, whatever else has it too.
+        for owner_kind, owner_section in object_names.SECTIONS.items():
+            for claimed_name, alias_of in object_names.claimed_names(config_obj.get(owner_section)):
+                if claimed_name == name and alias_of is not None:
+                    return object_names.message(object_names.Duplicate(kind, name, None, owner_kind, alias_of))
         section = object_names.SECTIONS.get(kind) or OBJECT_KIND_SECTIONS.get(kind)
         declared = config_obj.get(section) if section else None
         if isinstance(declared, dict) and name in declared:
             return "'%s' already declares the %s '%s': %s" % (self.name, kind, name, REPLACE_HINT)
-        if isinstance(declared, dict):
-            # An alias of an object of the same kind: the name is that object's
-            # as surely as one of another kind's would be.
-            for claimed_name, alias_of in object_names.claimed_names(declared):
-                if claimed_name == name and alias_of is not None:
-                    return object_names.message(object_names.Duplicate(kind, name, None, kind, alias_of))
         claimed = self.claimed_by_another_kind(kind, name, config_obj)
         if claimed is None:
             return None
@@ -3768,11 +3794,10 @@ class Project(project_config.Configuration):
         declared = config_obj.get("dependencies")
         if not isinstance(declared, dict) or alias not in declared:
             return None
-        keys = written.get("dependencies") if isinstance(written, dict) else None
-        if written is not None and (not isinstance(keys, dict) or alias not in keys):
+        if written is not None and not _written_key(written, "dependencies", alias):
             return (
-                "'%s' declares the dependency '%s' through a template, which only an edit of 'partcad.yaml' can "
-                "replace" % (self.name, alias)
+                "'%s' declares the dependency '%s' through a template or a YAML merge, which only an edit of "
+                "'partcad.yaml' can replace" % (self.name, alias)
             )
         existing = declared[alias]
         where = ""

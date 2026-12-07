@@ -791,7 +791,7 @@ def _tree_refusals(
     """
     config = _declared(project, strict=True)
     # What an edit by name could replace: a key only a template spells is not.
-    written = project.written_on_disk()
+    written = project.written_on_disk(strict=True)
     refusals = []
     conflict = project.declared_conflict("assembly", assembly_name, config, written)
     if conflict is not None:

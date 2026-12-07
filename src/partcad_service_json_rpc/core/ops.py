@@ -487,6 +487,22 @@ def _dependency_name(params) -> str:
     return name
 
 
+def _refuse_dependency(project, name: str, replace: bool) -> None:
+    """Refuse declaring the dependency 'name' where one is declared, unless 'replace' gets past it.
+
+    The usage error carries 'exists' only where 'replace' would help: a
+    dependency only a template names is refused with nothing to ask (see
+    'Project.dependency_conflict').
+    """
+    from partcad.project import REPLACE_HINT
+
+    conflict = project.dependency_conflict(name)
+    replaceable = conflict is not None and conflict.endswith(REPLACE_HINT)
+    if conflict is not None and (not replace or not replaceable):
+        data = {"code": "exists", "kind": "dependency", "name": name, "package": project.name} if replaceable else None
+        raise JsonRpcError(USAGE_ERROR, conflict, data=data)
+
+
 def deps_add(session, params):
     """Declare a dependency of a package: 'name', 'location', for git 'track', and for git or a tarball 'relPath'.
 
@@ -512,20 +528,15 @@ def deps_add(session, params):
         raise JsonRpcError(USAGE_ERROR, "relPath is a directory, given as a string")
     rel_path = rel_path or None
     replace = params.get("replace") is True
-    from partcad.project import REPLACE_HINT
-
-    conflict = project.dependency_conflict(name)
-    # 'exists' only where 'replace' gets past it: a dependency a template
-    # names is refused with nothing to ask (see 'Project.dependency_conflict').
-    replaceable = conflict is not None and conflict.endswith(REPLACE_HINT)
-    if conflict is not None and (not replace or not replaceable):
-        data = {"code": "exists", "kind": "dependency", "name": name, "package": project.name} if replaceable else None
-        raise JsonRpcError(USAGE_ERROR, conflict, data=data)
+    _refuse_dependency(project, name, replace)
     with pc.logging.Process("AddDep", project.name, name):
         added = project.add_import(
             name, location, track=params.get("track") or None, rel_path=rel_path, replace=replace
         )
     if not added:
+        # A dependency of the name declared while the remote was asked is the
+        # refusal the first check would have made, 'exists' and all.
+        _refuse_dependency(project, name, replace)
         raise JsonRpcError(USAGE_ERROR, "%s was not added to %s" % (name, project.name))
     _invalidate_context(session, params)
     return {"package": project.name, "name": name, "added": True}
