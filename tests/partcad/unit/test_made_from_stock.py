@@ -484,10 +484,14 @@ def test_the_choices_are_found_whatever_order_the_parameters_are_typed_in():
     assert {name: item.count for name, item in cart.parts.items()} == {"//:sheet": 1}
 
 
-def test_an_assembly_chosen_to_be_built_is_broken_down_whatever_order_its_parameters_are_typed_in(
-    tmp_path, monkeypatch
-):
-    """The build set names an assembly as it is registered, its parameters sorted, so that is what is looked up."""
+def test_an_assembly_chosen_to_be_built_is_broken_down_whatever_order_its_parameters_are_typed_in(tmp_path):
+    """The build set names an assembly as it is registered, its parameters sorted, so that is what is looked up.
+
+    Through the real Build vs Buy tree: the kit is sold, and can be put
+    together too - its one link is its base, placed by nothing and joined to
+    nothing, so there is no step to say how - which is what makes a choice to
+    build it count at all.
+    """
     import shutil
 
     from partcad import build_plan
@@ -513,14 +517,7 @@ def test_an_assembly_chosen_to_be_built_is_broken_down_whatever_order_its_parame
         "        type: int\n"
         "        default: 1\n"
     )
-    (tmp_path / "kit.assy").write_text("links:\n  - part: cube\n    location: [[0, 0, 0], [0, 0, 1], 0]\n")
-    registered = []
-
-    async def chosen_builds_async(ctx, obj, choices):
-        registered.append("%s:%s" % (obj.project_name, obj.name))
-        return frozenset(registered) if choices else frozenset()
-
-    monkeypatch.setattr(build_plan, "chosen_builds_async", chosen_builds_async)
+    (tmp_path / "kit.assy").write_text("links:\n  - part: cube\n")
 
     def carted(bvb):
         ctx = pc.Context(str(tmp_path / "partcad.yaml"))
@@ -528,10 +525,15 @@ def test_an_assembly_chosen_to_be_built_is_broken_down_whatever_order_its_parame
         asyncio.run(cart.add_object(ctx, "//:kit;width=20,length=10", bvb=bvb))
         return {name: item.count for name, item in cart.parts.items()}
 
-    # Saved by the IDE under the one spelling of the instance.
+    # Saved by the IDE under the one spelling of the instance, which is also
+    # the name the tree gives it.
     saved = {"//:kit;length=10,width=20": {"//:kit;length=10,width=20": "build"}}
+    ctx = pc.Context(str(tmp_path / "partcad.yaml"))
+    kit = ctx._get_assembly("//:kit;width=20,length=10")
+    assert asyncio.run(build_plan.chosen_builds_async(ctx, kit, saved["//:kit;length=10,width=20"])) == {
+        "//:kit;length=10,width=20"
+    }
     assert carted(saved) == {"//:cube": 1}
-    assert registered == ["//:kit;length=10,width=20"]
     # Nothing chosen: sold whole, and ordered whole, as it was asked for.
     assert carted(None) == {"//:kit;width=20,length=10": 1}
 
