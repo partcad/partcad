@@ -33,6 +33,7 @@ from partcad_utils import object_names
 from .. import logging as pc_logging
 from ..file_factory import file_digest_async
 from ..file_factory_url import FileFactoryUrl
+from ..project import already_declared
 
 # Telling a URL from a path, and naming the file one would be saved as, live in
 # 'partcad_utils': the thin CLI commands have to make the same judgement before
@@ -115,16 +116,11 @@ async def add_object_from_url_async(
     name = object_name_from_filename(filename, extension, other_extensions)
     # Before the download rather than after it: a name another kind of object
     # of the package has is refused whatever the file turns out to hold.
-    kind_of_object = KINDS_BY_SECTION.get(section)
-    if not replace:
-        taken = project.declared_conflict(kind_of_object or section, name)
-    else:
-        # What 'replace' replaces is 'add_object_config''s to take out; a name
-        # another declaration's 'aliases:' asks for is not replaced by anything.
-        claimed = project.claimed_by_another_kind(kind_of_object, name)
-        taken = project.name_taken(kind_of_object, name) if claimed and claimed[1] is not None else None
-    if taken is not None:
-        raise ValueError(taken)
+    refused = already_declared([project.declared_conflict(KINDS_BY_SECTION.get(section) or section, name)])
+    # What 'replace' replaces is 'add_object_config''s to take out; a name
+    # another declaration's 'aliases:' asks for is not replaced by anything.
+    if refused is not None and (not replace or not refused.replaceable):
+        raise refused
 
     fetched = await fetched_file_config_async(ctx, project, url, filename)
 

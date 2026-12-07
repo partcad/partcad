@@ -12,8 +12,9 @@ from typing import Optional
 from ... import assembly_file
 from ... import logging as pc_logging
 from ...adhoc.convert import convert_cad_file
+from ...exception import AlreadyDeclared
 from ...part_factory_gltf import GLB_MAGIC, gltf_companions
-from ...project import Project
+from ...project import Project, already_declared
 from .add import add_part_action
 
 
@@ -90,10 +91,11 @@ def import_part_action(
     if not source_path.exists():
         raise ValueError(f"Source file '{source_path}' not found.")
 
-    if not replace:
-        conflict = project.declared_conflict("part", name)
-        if conflict is not None:
-            raise ValueError(f"Not importing '{source_path.name}' as the part '{name}': {conflict}")
+    refused = already_declared(
+        [project.declared_conflict("part", name)], f"Not importing '{source_path.name}' as the part '{name}'"
+    )
+    if refused is not None and (not replace or not refused.replaceable):
+        raise refused
 
     holds = assembly_file.assembly_in(source_path, kind)
     if holds is not None and not compound:
@@ -134,9 +136,9 @@ def import_part_action(
         and not source_path.samefile(target_path)
         and source_path.read_bytes() != target_path.read_bytes()
     ):
-        raise ValueError(
+        raise AlreadyDeclared(
             f"Not importing '{original_source.name}' as the part '{name}': '{project.rel_path(target_path)}' is "
-            "in the package already and is a different file; say '--replace' to replace it"
+            "in the package already and is a different file: say '--replace' to replace it"
         )
     if not target_path.exists() or not source_path.samefile(target_path):
         # Checked before anything is copied, so a refusal leaves nothing behind.

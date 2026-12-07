@@ -96,3 +96,14 @@ def test_a_refusal_is_not_followed_by_a_success_line(files, monkeypatch):
     assert result.exit_code == 2
     assert "already declares the part 'Arm'" in result.output
     assert "imported successfully" not in result.output
+
+
+def test_a_basic_sketch_is_named_rather_than_looked_for(files, monkeypatch):
+    """'basic' takes the sketch's name where the other types take a file: sent as it is, and never looked for."""
+    calls = _record(monkeypatch, "add.sketch", {"name": "outline"})
+
+    result = _invoke("add", "sketch", "basic", "outline")
+
+    assert result.exit_code == 0, result.output
+    assert calls[-1][1]["path"] == "outline"
+    assert "Sketch 'outline' added" in result.output

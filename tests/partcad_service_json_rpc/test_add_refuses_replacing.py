@@ -27,6 +27,12 @@ STL = b"solid cube\nendsolid cube\n"
 
 @pytest.fixture
 def package(tmp_path, monkeypatch):
+    # '../std' and '../other' are packages: a local dependency has to be one.
+    for neighbour in ("std", "other"):
+        (tmp_path / neighbour).mkdir()
+        (tmp_path / neighbour / "partcad.yaml").write_text("name: //%s\n" % neighbour)
+    tmp_path = tmp_path / "pkg"
+    tmp_path.mkdir()
     (tmp_path / "partcad.yaml").write_text(
         "name: //\n"
         "parts:\n  bracket:\n    type: step\n    desc: Declared by hand\n"
@@ -155,3 +161,26 @@ def test_a_dependency_of_the_name_is_refused(package):
 
     assert ops.deps_add(session_on(package), {**params, "replace": True})["added"] is True
     assert declared(package)["dependencies"]["std"]["path"] == "../other"
+
+
+def test_a_name_no_replacing_frees_is_refused_with_nothing_to_ask(package):
+    """A name another declaration's 'aliases:' asks for: no 'code' to ask about, and 'replace' does not help."""
+    (package / "partcad.yaml").write_text(
+        "name: //\nsketches:\n  outline:\n    type: basic\n    circle: 1\n    aliases: [bracket]\n"
+    )
+
+    for replace in (False, True):
+        with pytest.raises(JsonRpcError) as refused:
+            add(package, "bracket.stl", replace=replace)
+        assert "outline" in refused.value.message
+        assert refused.value.data is None
+    assert "parts" not in declared(package)
+
+
+def test_a_basic_sketch_is_a_name_and_not_a_file(package):
+    """'pc add sketch basic outline' names the sketch; there is no file to find, or to touch."""
+    answer = operations.add_object(session_on(package), {"obj_kind": "sketch", "kind": "basic", "path": "outline"})
+
+    assert answer == {"name": "outline"}
+    assert declared(package)["sketches"] == {"outline": {"type": "basic"}}
+    assert not (package / "outline").exists()

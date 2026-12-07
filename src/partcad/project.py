@@ -93,7 +93,7 @@ from .config import Configuration
 from .dependency_pin import plain_reads_back
 from .document_pdf import render_pdf_async
 from .enrich import enriched_source_name
-from .exception import EmptyShapesError, NeedsUpdateException, ObjectNameTakenError
+from .exception import AlreadyDeclared, EmptyShapesError, NeedsUpdateException, ObjectNameTakenError
 from .part import Part
 from .render import render_cfg_merge
 from .shape_config import NO_DEFAULT
@@ -270,16 +270,36 @@ def _has_running_loop() -> bool:
     return True
 
 
+# What every refusal to replace a declaration ends with: the one spelling of the
+# option, '--replace', across 'pc add', 'pc import', 'pc ops deps add' and
+# 'pc qual add' (and 'replace' in the daemon's requests, and in the MCP tools').
+# Only a refusal '--replace' gets past ends with it, which is what
+# 'already_declared' tells a replaceable one by.
+REPLACE_HINT = "say '--replace' to replace it"
+
+
+def already_declared(conflicts, what: typing.Optional[str] = None) -> typing.Optional[AlreadyDeclared]:
+    """The refusal of 'what' over 'conflicts' (each from 'Project.declared_conflict', or None); None for none.
+
+    One error for every name in the way, so that an import says all of them at
+    once rather than one per attempt. Replaceable only where '--replace' gets
+    past every one of them (see 'REPLACE_HINT').
+    """
+    conflicts = [conflict for conflict in conflicts if conflict]
+    if not conflicts:
+        return None
+    text = "; ".join(conflicts)
+    return AlreadyDeclared(
+        "%s: %s" % (what, text) if what else text,
+        replaceable=all(conflict.endswith(REPLACE_HINT) for conflict in conflicts),
+    )
+
+
 # The file extension each object kind is written to, where it is not the kind's
 # own name. 'None' means the kind is not file-backed at all, so what the user
 # names is the object rather than a path. Lifted out of the 'add_*' methods
 # because the URL form of 'pc add' has to derive the same name from the last
 # segment of a URL, and two copies of these would name one file two ways.
-# What every refusal to replace a declaration ends with: the one spelling of the
-# option, '--replace', across 'pc add', 'pc import', 'pc ops deps add' and
-# 'pc qual add' (and 'replace' in the daemon's requests, and in the MCP tools').
-REPLACE_HINT = "say '--replace' to replace it"
-
 SECTION_EXTENSIONS = {
     "sketches": {"cadquery": "py", "build123d": "py", "basic": None},
     "parts": {"cadquery": "py", "build123d": "py", "chili3d": "chili", "sdf": "py", "basic": None},

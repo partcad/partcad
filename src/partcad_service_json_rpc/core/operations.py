@@ -962,17 +962,26 @@ def _replace(params) -> bool:
     return params.get("replace") is True
 
 
-def _refuse_existing(conflict, **subject):
-    """Raise the refusal of a declaration that would replace 'conflict', with the data a client asks about."""
-    if conflict is not None:
-        raise JsonRpcError(USAGE_ERROR, "ERROR: %s" % conflict, data={"code": EXISTS, **subject})
+def _already_declared(error, prefix: str = "", **subject) -> JsonRpcError:
+    """The usage error answering 'partcad.exception.AlreadyDeclared' 'error'.
+
+    With the data a client asks the user about -- ``code: "exists"`` and what is
+    in the way -- only where 'replace' would get past it: a name another
+    declaration's 'aliases:' asks for is refused with no question to ask.
+    """
+    data = {"code": EXISTS, **subject} if error.replaceable else None
+    return JsonRpcError(USAGE_ERROR, prefix + str(error), data=data)
 
 
 def _refuse_replacing(project, kind: str, name, params) -> None:
     """Refuse adding the 'kind' called 'name' to 'project' where it declares that name already, unless 'replace'."""
-    if name is None or _replace(params):
+    from partcad.project import already_declared
+
+    if name is None:
         return
-    _refuse_existing(project.declared_conflict(kind, name), kind=kind, name=name, package=project.name)
+    refused = already_declared([project.declared_conflict(kind, name)])
+    if refused is not None and (not _replace(params) or not refused.replaceable):
+        raise _already_declared(refused, "ERROR: ", kind=kind, name=name, package=project.name)
 
 
 def _add_declared(session, params, kind: str, section: str, process: str, add):
@@ -1105,6 +1114,7 @@ def add_object(session, params):
     url = params.get("url")
     if url:
         from partcad.actions.add import add_object_from_url_async
+        from partcad.exception import AlreadyDeclared
 
         section = _ADD_SECTIONS.get(obj_kind)
         if section is None:
@@ -1121,9 +1131,9 @@ def add_object(session, params):
                     replace=_replace(params),
                 )
             )
-        except ValueError as e:
+        except AlreadyDeclared as e:
             # Refused before anything was fetched: the name is taken.
-            raise JsonRpcError(USAGE_ERROR, "ERROR: %s" % e, data={"code": EXISTS, "kind": obj_kind}) from e
+            raise _already_declared(e, "ERROR: ", kind=obj_kind) from e
         except Exception as e:  # pylint: disable=broad-except
             # Without the bytes there is no hash, and an unpinned declaration is
             # what fetching it here exists to avoid - so this fails rather than
@@ -1134,12 +1144,14 @@ def add_object(session, params):
         return {"name": name}
 
     path = params["path"]
-    if not Path(path).exists():
-        raise JsonRpcError(USAGE_ERROR, "ERROR: The part file '%s' does not exist." % package_obj.rel_path(path))
-
     section = _ADD_SECTIONS.get(obj_kind)
     if section is None:
         raise JsonRpcError(USAGE_ERROR, "ERROR: '%s' is not a kind of object 'add.object' adds." % obj_kind)
+    # A 'basic' sketch is no file: 'path' is the name to declare it under
+    # ('pc add sketch basic outline'), which there is nothing to look for or touch.
+    is_file = obj_kind != "sketch" or package_obj.extension_for(section, params.get("kind")) is not None
+    if is_file and not Path(path).exists():
+        raise JsonRpcError(USAGE_ERROR, "ERROR: The part file '%s' does not exist." % package_obj.rel_path(path))
     # The name it will be declared under, asked before anything is written:
     # what the answer names, and what a declaration already there is.
     name = package_obj.object_name_for(section, params.get("kind"), path)
@@ -1162,7 +1174,7 @@ def add_object(session, params):
             }[obj_kind]
             with pc.logging.Process(process, package_obj.name):
                 added = getattr(package_obj, method)(params["kind"], path, config, replace=replace)
-                if added:
+                if added and is_file:
                     Path(path).touch()
     finally:
         _invalidate_context(session, params)
@@ -1208,14 +1220,13 @@ def import_object(session, params):
 
     name = Path(source).stem
     config = {"desc": params["desc"]} if params.get("desc") else {}
+    from partcad.exception import AlreadyDeclared
+
     # 'replace' (`pc import ... --replace`): what the import declares replaces a
     # declaration of the same name, and what it copies a different file of the
-    # same name. Refused otherwise, with the data 'add.object' answers with.
+    # same name. Refused otherwise ('AlreadyDeclared'), with the data
+    # 'add.object' answers with.
     replace = _replace(params)
-
-    def refused(e: Exception):
-        exists = not replace and ("already declares" in str(e) or "say '--replace'" in str(e))
-        return JsonRpcError(USAGE_ERROR, str(e), data={"code": EXISTS, "kind": obj_kind} if exists else None)
 
     try:
         if obj_kind == "part":
@@ -1239,9 +1250,9 @@ def import_object(session, params):
             except AssemblyNotPart as e:
                 # Nothing was imported, and what to do instead is the message.
                 raise JsonRpcError(USAGE_ERROR, str(e)) from e
-            except ValueError as e:
+            except AlreadyDeclared as e:
                 # A refusal, said in full; nothing went wrong to trace.
-                raise refused(e) from e
+                raise _already_declared(e, kind=obj_kind) from e
             except Exception as e:  # pylint: disable=broad-except
                 pc.logging.exception("Error importing part '%s' (%s)" % (name, part_type))
                 raise JsonRpcError(USAGE_ERROR, "Error importing part '%s' (%s): %s" % (name, part_type, e)) from e
@@ -1268,8 +1279,8 @@ def import_object(session, params):
                 )
             try:
                 name = import_scene_action(package_obj, scene_type, source, config, replace=replace)
-            except ValueError as e:
-                raise refused(e) from e
+            except AlreadyDeclared as e:
+                raise _already_declared(e, kind=obj_kind) from e
             except Exception as e:  # pylint: disable=broad-except
                 pc.logging.exception("Error importing scene")
                 raise JsonRpcError(USAGE_ERROR, "Error importing scene: %s" % e) from e
@@ -1282,8 +1293,8 @@ def import_object(session, params):
             name = import_assy_action(
                 package_obj, params["assembly_type"], source, config, compound=compound, replace=replace
             )
-        except ValueError as e:
-            raise refused(e) from e
+        except AlreadyDeclared as e:
+            raise _already_declared(e, kind=obj_kind) from e
         except Exception as e:  # pylint: disable=broad-except
             pc.logging.exception("Error importing assembly")
             raise JsonRpcError(USAGE_ERROR, "Error importing assembly: %s" % e) from e

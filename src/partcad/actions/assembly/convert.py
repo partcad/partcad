@@ -43,7 +43,7 @@ from ... import logging as pc_logging
 from ... import requirements as pc_requirements
 from ...assembly import Assembly, AssemblyChild
 from ...geom import Location
-from ...project import Project
+from ...project import Project, already_declared
 from ...utils import resolve_resource_path
 
 SUPPORTED_FORMATS = ("assy", "urdf")
@@ -452,13 +452,29 @@ SECTION_KINDS = {
 
 
 def on_disk(project: Project) -> dict:
-    """This package's 'partcad.yaml' as it is now, which a declaration since the package was loaded is in."""
+    """'partcad.yaml' as it is on disk: what this process added since the package was loaded is there and not in it.
+
+    Rendered as loading the package renders it, so that a path a template
+    spells is the path the package loads ('project_local.render_config'). The
+    package's own configuration where the file cannot be read that way.
+    """
+    from jinja2 import TemplateError
     from ruamel.yaml import YAML
+    from ruamel.yaml.error import YAMLError
+
+    from ...project_local import render_config
 
     try:
         with open(project.config_path, encoding="utf-8") as f:
-            return YAML(typ="safe").load(f) or {}
-    except (OSError, ValueError):
+            text = f.read()
+        rendered = render_config(
+            text,
+            project.config_dir,
+            getattr(project, "include_paths", None),
+            getattr(project, "render_name", project.name),
+        )
+        return YAML(typ="safe").load(rendered) or {}
+    except (OSError, YAMLError, TemplateError):
         return project.config_obj
 
 
@@ -467,7 +483,7 @@ def guard_replacing(project: Project, sections: dict, replace: bool, what: str) 
 
     An import writes what it read as declarations of the package, and every one
     of those used to replace whatever had its name without a word. Without
-    'replace', ValueError names each declaration in the way (see
+    'replace', 'AlreadyDeclared' names each declaration in the way (see
     'Project.declared_conflict'); with it, the declarations of another kind that
     have one of the names are taken out too, since a name is one object of a
     package whatever its kind. 'what' is what is imported, for the message.
@@ -493,8 +509,9 @@ def guard_replacing(project: Project, sections: dict, replace: bool, what: str) 
                 refusals.append(project.name_taken(kind, name, config))
             else:
                 removals.setdefault(object_names.SECTIONS[other], {})[name] = None
-    if refusals:
-        raise ValueError("Not importing %s: %s" % (what, "; ".join(refusals)))
+    refused = already_declared(refusals, "Not importing %s" % what)
+    if refused is not None:
+        raise refused
     if not removals:
         return sections
     merged = {section: dict(entries or {}) for section, entries in sections.items()}

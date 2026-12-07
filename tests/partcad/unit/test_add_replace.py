@@ -22,6 +22,7 @@ import yaml
 import partcad as pc
 from partcad.actions.assembly.convert import guard_replacing
 from partcad.actions.part import add_part_action, import_part_action
+from partcad.exception import AlreadyDeclared
 
 # A file of the type, as far as declaring one goes: nothing here builds it.
 STL = b"solid cube\nendsolid cube\n"
@@ -222,8 +223,21 @@ def test_what_an_import_declares_is_held_to_the_same_rule(tmp_path):
 # ---- dependencies -------------------------------------------------------------------------
 
 
+def _beside_packages(tmp_path, declarations: str = "") -> Path:
+    """A package with the packages '../std' and '../other' beside it: a local dependency has to be a package."""
+    for neighbour in ("std", "other"):
+        (tmp_path / neighbour).mkdir()
+        (tmp_path / neighbour / "partcad.yaml").write_text("name: //%s\n" % neighbour)
+    package = tmp_path / "pkg"
+    package.mkdir()
+    return _package(package, declarations)
+
+
+STD = "dependencies:\n  std:\n    type: local\n    path: ../std\n"
+
+
 def test_a_dependency_of_the_name_is_refused(tmp_path, caplog):
-    package = _package(tmp_path, "dependencies:\n  std:\n    type: local\n    path: ../std\n")
+    package = _beside_packages(tmp_path, STD)
 
     assert _project(package).add_import("std", "../other") is False
 
@@ -233,7 +247,7 @@ def test_a_dependency_of_the_name_is_refused(tmp_path, caplog):
 
 
 def test_replace_replaces_the_dependency(tmp_path):
-    package = _package(tmp_path, "dependencies:\n  std:\n    type: local\n    path: ../std\n")
+    package = _beside_packages(tmp_path, STD)
 
     assert _project(package).add_import("std", "../other", replace=True) is True
 
@@ -242,9 +256,35 @@ def test_replace_replaces_the_dependency(tmp_path):
 
 def test_a_dependency_written_since_the_package_was_loaded_is_not_replaced(tmp_path):
     """Asked again of the file as it is, under the edit lock."""
-    package = _package(tmp_path)
+    package = _beside_packages(tmp_path)
     project = _project(package)
-    (package / "partcad.yaml").write_text("name: //\ndependencies:\n  std:\n    type: local\n    path: ../std\n")
+    (package / "partcad.yaml").write_text("name: //\n" + STD)
 
     assert project.add_import("std", "../other") is False
     assert _declared(package)["dependencies"] == {"std": {"type": "local", "path": "../std"}}
+
+
+# ---- what a refusal is ---------------------------------------------------------------------
+
+
+def test_a_refusal_replace_gets_past_says_so(tmp_path):
+    package = _package(tmp_path, "parts:\n  cube:\n    type: basic\n    cuboid: 1\n")
+    source = _stl(tmp_path / "elsewhere" / "cube.stl")
+
+    with pytest.raises(AlreadyDeclared) as refused:
+        import_part_action(_project(package), "stl", "cube", str(source))
+
+    assert refused.value.replaceable is True
+
+
+def test_a_name_an_alias_asks_for_is_refused_even_with_replace(tmp_path):
+    """No '--replace' frees it, and the refusal says it cannot be replaced, so no client asks."""
+    package = _package(tmp_path, "sketches:\n  outline:\n    type: basic\n    circle: 1\n    aliases: [cube]\n")
+    source = _stl(tmp_path / "elsewhere" / "cube.stl")
+
+    with pytest.raises(AlreadyDeclared) as refused:
+        import_part_action(_project(package), "stl", "cube", str(source), replace=True)
+
+    assert refused.value.replaceable is False
+    assert "outline" in str(refused.value)
+    assert not (package / "cube.stl").exists()

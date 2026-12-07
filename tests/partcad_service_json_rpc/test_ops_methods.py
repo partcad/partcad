@@ -378,7 +378,9 @@ def test_a_dependency_is_added_with_the_rel_path_it_is_given(session, monkeypatc
 
     seen = []
     monkeypatch.setattr(
-        Project, "add_import", lambda self, name, location, track=None, rel_path=None: seen.append(rel_path) or True
+        Project,
+        "add_import",
+        lambda self, name, location, track=None, rel_path=None, replace=False: seen.append(rel_path) or True,
     )
     ops.deps_add(session, {"package": "//", "name": "std", "location": "https://x/std.tgz", "relPath": "pkg"})
     assert seen == ["pkg"]

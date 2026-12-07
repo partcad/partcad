@@ -16,6 +16,9 @@ from ...service import run
 
 # The sketch types that are a file in the package, or that 'basic' names one.
 SKETCH_KINDS = ["cadquery", "build123d", "dxf", "svg", "basic"]
+# The types whose PATH is the sketch's name rather than a file: what
+# 'Project.extension_for' says has no extension ('SECTION_EXTENSIONS').
+NOT_A_FILE = ("basic",)
 
 
 @click.command(help="Add a sketch from a file or a URL")
@@ -46,6 +49,9 @@ def cli(click_ctx: click.Context, desc: str | None, replace: bool, kind: str, pa
     params = {"obj_kind": "sketch", "kind": kind}
     if looks_like_url(path):
         params["url"] = path
+    elif kind in NOT_A_FILE:
+        # PATH is the name the sketch is declared under, not a file.
+        params["path"] = path
     else:
         if not Path(path).exists():
             raise click.UsageError(f"ERROR: The sketch file '{path}' does not exist.")

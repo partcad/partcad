@@ -25,7 +25,7 @@ this module never touches a live OCP object and never knows which format it was.
 from pathlib import Path
 
 from ... import logging as pc_logging
-from ...project import Project
+from ...project import Project, already_declared
 
 # What a scene's declaration can carry through to its reader. An import has
 # nowhere to put them yet, but they arrive through 'config' when a caller (the
@@ -55,11 +55,10 @@ def import_scene_file_action(
 
     name = Path(scene_file).stem
     what = "'%s'" % Path(scene_file).name
-    if not replace:
-        # Before the file is read: what reading it writes goes into the package.
-        conflict = project.declared_conflict("scene", name, on_disk(project))
-        if conflict is not None:
-            raise ValueError("Not importing %s: %s" % (what, conflict))
+    # Before the file is read: what reading it writes goes into the package.
+    refused = already_declared([project.declared_conflict("scene", name, on_disk(project))], "Not importing " + what)
+    if refused is not None and (not replace or not refused.replaceable):
+        raise refused
 
     scene_config = {"type": file_type, "path": str(Path(scene_file).resolve())}
     for key in READER_OPTIONS:

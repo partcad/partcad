@@ -49,18 +49,16 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
-from jinja2 import TemplateError
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
-from ruamel.yaml.error import YAMLError
 
 from partcad_utils import object_names
 from partcad_utils.config_template import literal
 
 from ... import logging as pc_logging
 from ...assembly_step_reader import read_assembly_tree
-from ...project import Project
-from ...project_local import render_config
+from ...exception import AlreadyDeclared
+from ...project import Project, already_declared
 from ..part import add_part_action, import_part_action
 from ..part.import_part import part_file_path
 
@@ -105,10 +103,9 @@ def import_urdf_action(project: Project, assembly_file: str, config: dict, repla
 
     name = Path(assembly_file).stem
     what = "'%s'" % Path(assembly_file).name
-    if not replace:
-        conflict = project.declared_conflict("assembly", name, on_disk(project))
-        if conflict is not None:
-            raise ValueError("Not importing %s: %s" % (what, conflict))
+    refused = already_declared([project.declared_conflict("assembly", name, on_disk(project))], "Not importing " + what)
+    if refused is not None and (not replace or not refused.replaceable):
+        raise refused
 
     urdf_config = {"type": "urdf", "path": str(Path(assembly_file).resolve())}
     # What the URDF reader takes from an assembly's declaration. An import has
@@ -173,19 +170,21 @@ def _read_gltf_tree(project: Project, assembly_file: str, name: str) -> dict:
 COMPOUND_AS_PART = ("step", "gltf")
 
 
-def _part_name_refusal(project: Project, name: str, replace: bool = False):
-    """Why a new part cannot be called 'name' in 'project', or None.
+def _part_name_refusal(project: Project, name: str, replace: bool = False, what: Optional[str] = None):
+    """The refusal of a new part called 'name' in 'project' (an 'AlreadyDeclared'), or None.
 
     Read from 'partcad.yaml' as it is on disk as well as from the package as it
     was loaded: what this process added since is in the file and not in the
     package. With 'replace', only a name another declaration's 'aliases:' asks
-    for is in the way.
+    for is in the way. 'what' is what was being done, for the message.
     """
     config = _declared(project)
-    if replace:
-        claimed = project.claimed_by_another_kind("part", name, config)
-        return project.name_taken("part", name, config) if claimed and claimed[1] is not None else None
-    return project.declared_conflict("part", name, config) or project.declared_conflict("part", name)
+    refused = already_declared(
+        [project.declared_conflict("part", name, config) or project.declared_conflict("part", name)], what
+    )
+    if refused is not None and (not replace or not refused.replaceable):
+        return refused
+    return None
 
 
 def import_compound_action(
@@ -203,9 +202,11 @@ def import_compound_action(
     the file's own name by default. Returns the part's name.
     """
     name = name or Path(assembly_file).stem
-    refusal = _part_name_refusal(project, name, replace)
+    refusal = _part_name_refusal(
+        project, name, replace, "Not importing '%s' as the part '%s'" % (Path(assembly_file).name, name)
+    )
     if refusal is not None:
-        raise ValueError("Not importing '%s' as the part '%s': %s" % (Path(assembly_file).name, name, refusal))
+        raise refusal
     if file_type in COMPOUND_AS_PART:
         import_part_action(project, file_type, name, assembly_file, config, compound=True, replace=replace)
         return name
@@ -219,7 +220,7 @@ def import_compound_action(
         )
     target = Path(project.config_dir).resolve() / ("%s.step" % name)
     if target.exists() and not replace:
-        raise ValueError(
+        raise AlreadyDeclared(
             "'%s' is in the way; rename the %s file or remove it first, or say '--replace' to replace it"
             % (target, file_type.upper())
         )
@@ -261,24 +262,10 @@ def _part_nodes(node):
 
 
 def _declared(project: Project) -> dict:
-    """'partcad.yaml' as it is on disk: what this process added since the package was loaded is there and not in it.
+    """'partcad.yaml' as it is on disk, rendered as loading renders it: see 'convert.on_disk'."""
+    from .convert import on_disk
 
-    Rendered as loading the package renders it, so that a path a template
-    spells is the path the package loads ('project_local.render_config'). The
-    package's own configuration where the file cannot be read that way.
-    """
-    try:
-        with open(project.config_path, encoding="utf-8") as f:
-            text = f.read()
-        rendered = render_config(
-            text,
-            project.config_dir,
-            getattr(project, "include_paths", None),
-            getattr(project, "render_name", project.name),
-        )
-        return YAML(typ="safe").load(rendered) or {}
-    except (OSError, YAMLError, TemplateError):
-        return project.config_obj
+    return on_disk(project)
 
 
 # The first line of every link's '.assy' an import writes: what says the file is
@@ -948,18 +935,20 @@ def _import_tree(
     # Under one lock from the question to the last write: what is asked of
     # 'partcad.yaml' is what it still says when the answer is acted on.
     with project._editing():
-        if not replace:
-            # Before anything is copied into the package, so that an import
-            # refused writes nothing into it.
-            refusals = _tree_refusals(
+        # Before anything is copied into the package, so that an import refused
+        # writes nothing into it. With 'replace', only what no replacing frees.
+        refused = already_declared(
+            _tree_refusals(
                 project,
                 declared_name,
                 part_kind,
                 [node["part_file"] for node in _part_nodes(root)],
                 part_name,
-            )
-            if refusals:
-                raise ValueError("Not importing '%s': %s" % (file_path.name, "; ".join(refusals)))
+            ),
+            "Not importing '%s'" % file_path.name,
+        )
+        if refused is not None and (not replace or not refused.replaceable):
+            raise refused
         if plan is not None:
             # Before a part is registered -- each is copied into the package
             # then -- so that an import refused writes nothing into it.
