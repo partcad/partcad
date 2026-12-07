@@ -4264,7 +4264,16 @@ def _cae_target(session, params):
             _assigned_name(params, None)
             if not implementation:
                 implementation = ctx.user_config.cae_implementation(analysis)
-            package, separator, format_name = str(implementation).strip().rpartition(":")
+            implementation = str(implementation).strip()
+            if not implementation:
+                # As the run refuses it ('Shape._analysis_implementation'),
+                # rather than describing the current package's in its place.
+                raise JsonRpcError(
+                    USAGE_ERROR,
+                    "No '%s' implementation is configured: set '%s' in the user configuration, or name one with '-i'"
+                    % (analysis, option),
+                )
+            package, separator, format_name = implementation.rpartition(":")
             if not separator:
                 package, format_name = format_name, analysis
             format_name = format_name or analysis
@@ -4572,7 +4581,13 @@ def params_object(session, params):
     if obj is None:
         raise JsonRpcError(USAGE_ERROR, "Object %s is not found" % path)
 
-    written = copy.deepcopy((obj.config or {}).get("parameters") or {})
+    # Resolved first: an alias ('fastener' of a parametric 'bolt') declares
+    # nothing itself, and '-p' on it sets the parameters of what it resolves to.
+    get_final_config = getattr(obj, "get_final_config", None)
+    config = get_final_config() if callable(get_final_config) else None
+    if not isinstance(config, dict) or not config.get("parameters"):
+        config = obj.config or {}
+    written = copy.deepcopy(config.get("parameters") or {})
     if not isinstance(written, dict):
         written = {}
     if kind == "interface":

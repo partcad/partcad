@@ -6700,3 +6700,25 @@ def test_params_object_of_an_interface_lists_what_it_is_built_with_and_not_how_i
 
     assert result["kind"] == "interface"
     assert result["parameters"] == [{"name": "width", "type": "float", "default": 20}]
+
+
+def test_params_object_of_an_alias_lists_what_it_resolves_to():
+    """'-p length=20' on 'fastener' sets the bolt's 'length', so that is what is listed."""
+    session, _ = make_session()
+    fastener = FakeObject("fastener", config={"type": "alias", "source": ":bolt"})
+    fastener.get_final_config = lambda: {"parameters": {"length": {"type": "float", "default": 10}}}
+    session.partcad_ctx.projects["//"].add("parts", fastener)
+    session.partcad_ctx.shapes[("part", "//:fastener")] = fastener
+
+    result = operations.params_object(session, {"package": "//", "object": "fastener", "json": True})
+
+    assert result["parameters"] == [{"name": "length", "type": "float", "default": 10}]
+
+
+def test_cae_params_refuses_a_blank_implementation_as_the_run_does():
+    session = _solver_session()
+    session.partcad_ctx.user_config.cae_implementation = lambda analysis: "   "
+    with pytest.raises(JsonRpcError) as caught:
+        operations.cae_params(session, {"analysis": "fea"})
+    assert caught.value.code == operations.USAGE_ERROR
+    assert "No 'fea' implementation is configured: set 'caeFeaImplementation'" in str(caught.value)
