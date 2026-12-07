@@ -400,7 +400,9 @@ for its items, a cart per supplier, as ordering it would, and its `--json` has a
 It and `supply.find` are daemon methods because a provider is a plugin -- asking one runs its code in a sandbox or
 a container the daemon owns, and a manufacturer is handed a model a CAD wrapper exports. All three take the
 client's Build vs Buy choices (`bvb`, or the Buy tab's `choices`) and fill the cart with them, so that what the user
-builds is not quoted (see `partcad_utils.garage`).
+builds is not quoted (see `partcad_utils.garage`). The two CLI ones do their work inside a waiting window of
+`SUPPLY_WINDOW_SECONDS` with a `reason` (see `timeouts` in the root `AGENTS.md`): a supplier's first request can be
+minutes of silence starting its sandbox, and the client's default five minutes gave up on exactly that on Windows.
 
 `supply.prices` is that same quote shared out over the object's components -- what each one costs as its share of
 what the object costs to buy, by the rule in `partcad/component_prices.py` -- which is what the 3D view's "Component

@@ -154,3 +154,33 @@ def test_every_package_the_objects_name_is_checked_for_edits():
     assert targets == ["//", "//vendor", "//other"]
     # Breaking assemblies down is not a walk over packages.
     assert recursive is False
+
+
+def test_the_suppliers_are_asked_inside_a_window_the_client_waits_out(monkeypatch):
+    """A first request may start a supplier's sandbox: minutes of silence a client must not give up on."""
+    opened = []
+
+    class _Window:
+        def __init__(self, seconds, package, item=None, reason=None):
+            opened.append((seconds, reason))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    monkeypatch.setattr(pc.logging, "Timeout", _Window)
+    session = _session(MADE)
+    _asked(session)
+    ctx = session.partcad_ctx
+    monkeypatch.setattr(ctx, "prepare_supplier_carts", lambda preferred, cart: _none())
+    monkeypatch.setattr(ctx, "supplier_carts_to_quotes", lambda carts: _none())
+
+    operations.supply_find(session, {"objects": ["//:spacer"], "json": True})
+    operations.supply_quote_cart(session, {"objects": ["//:spacer"], "json": True})
+
+    assert [seconds for seconds, _reason in opened] == [operations.SUPPLY_WINDOW_SECONDS] * 2
+    assert all(reason and "suppliers" in reason for _seconds, reason in opened)
+    # Longer than a client waits by default, or it would change nothing.
+    assert operations.SUPPLY_WINDOW_SECONDS > 300

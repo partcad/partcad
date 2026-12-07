@@ -6139,6 +6139,22 @@ async def _supply_option(pc, ctx, cart_item, provider_name, qos):
     return option
 
 
+# How long a client waits on 'supply.find' and 'supply.quote.cart' while they
+# fill the cart and ask the suppliers about it: every supplier is a plugin, run
+# in a sandbox that its first request may have to start (on Windows, minutes of
+# silence), a manufacturer is handed models a CAD wrapper exports, and a store
+# asks a service on the network. Run in the client, none of that was bounded;
+# on the daemon, a client hearing nothing for its default five minutes gave up
+# on a first 'pc supply find' that was merely starting the store's sandbox. A
+# bound on the client's wait only: nothing here stops a supplier that is slow.
+SUPPLY_WINDOW_SECONDS = 900.0
+
+
+def _supply_window(pc, reason):
+    """The window 'supply.find' and 'supply.quote.cart' do their work in (see SUPPLY_WINDOW_SECONDS)."""
+    return pc.logging.Timeout(SUPPLY_WINDOW_SECONDS, "this", None, reason=reason)
+
+
 async def _supply_cart_async(pc, ctx, params, cheapest=False):
     """The cart 'pc supply find' and 'pc supply quote' fill, from what the request names.
 
@@ -6194,7 +6210,7 @@ def supply_find(session, params):
     pc = session.partcad
     qos = params.get("qos") or None
 
-    with pc.logging.Process("SupplyFind", "this"):
+    with pc.logging.Process("SupplyFind", "this"), _supply_window(pc, "asking the suppliers"):
         cart = asyncio.run(_supply_cart_async(pc, ctx, params))
 
         suppliers = {}
@@ -6269,7 +6285,7 @@ def supply_quote_cart(session, params):
         return None
     pc = session.partcad
 
-    with pc.logging.Process("SupplyQuote", "this"):
+    with pc.logging.Process("SupplyQuote", "this"), _supply_window(pc, "asking the suppliers for quotes"):
         cart = asyncio.run(_supply_cart_async(pc, ctx, params, cheapest=bool(params.get("cheapest"))))
         pc.logging.debug("Cart: %s" % str(cart.parts))
 
