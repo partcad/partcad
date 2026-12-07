@@ -48,14 +48,19 @@ def _ask(provider_obj, request: ProviderRequestOrder, what: str, failed: str) ->
     """The provider's answer to 'request', or a ClickException saying that it did not give one, and 'failed'.
 
     However it did not: an answer that is not one, or a call that raised - which
-    may be after the order was taken, so 'failed' is said either way.
+    may be after the order was taken, so 'failed' is said either way. Why it did
+    not is said too: a provider configured 'mute' keeps what went wrong in its
+    'errors' rather than logging it, so there is nothing "above" to point to.
     """
+    reported = len(provider_obj.errors)
     try:
         answer = asyncio.run(provider_obj.query_order(request))
     except Exception as e:  # pylint: disable=broad-except
         raise click.ClickException("%s did not %s (%s): %s" % (provider_obj.name, what, e, failed)) from e
     if not isinstance(answer, dict):
-        raise click.ClickException("%s did not %s, as reported above: %s" % (provider_obj.name, what, failed))
+        kept = provider_obj.errors[reported:]
+        why = " (%s)" % "; ".join(kept) if kept else ", as reported above"
+        raise click.ClickException("%s did not %s%s: %s" % (provider_obj.name, what, why, failed))
     return answer
 
 

@@ -222,6 +222,33 @@ def test_a_store_whose_order_answers_nothing_may_have_ordered(click_runner, tmp_
     assert "mute: answered nothing to 'order'" in caplog.text
 
 
+def test_a_muted_store_whose_order_answers_nothing_says_why(click_runner, tmp_path, caplog):
+    """A provider configured 'mute' logs nothing, so the failure itself says what went wrong."""
+    (tmp_path / "partcad.yaml").write_text("providers:\n  quiet:\n    type: store\n    mute: true\n")
+    (tmp_path / "quiet.py").write_text(
+        "if 'request' not in globals():\n"
+        "    request = {'api': 'caps'}\n"
+        "if __name__ == 'caps':\n"
+        "    output = {}\n"
+        "elif __name__ == 'order':\n"
+        "    if request.get('dryRun'):\n"
+        "        output = {'dryRun': True, 'total': 0.01, 'currency': 'USD'}\n"
+        "    else:\n"
+        "        output = None\n"
+        "else:\n"
+        "    raise Exception('Unknown API: %s' % __name__)\n"
+    )
+    result = click_runner.invoke(
+        cli, ["--no-ansi", "--path", str(tmp_path), "supply", "order", "--provider", "quiet", "--yes", "cart-1"]
+    )
+    assert result.exit_code != 0
+    said = _said(result)
+    assert "did not answer the order (//:quiet: answered nothing to 'order'): it may have been ordered" in said
+    assert "as reported above" not in said
+    # Muted: kept, not logged.
+    assert "answered nothing to 'order'" not in caplog.text
+
+
 @pytest.mark.parametrize(
     "answer, says",
     [
