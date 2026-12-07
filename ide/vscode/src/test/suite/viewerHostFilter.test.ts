@@ -497,6 +497,23 @@ suite('The Digital Thread host, and the view panel', () => {
         }
     });
 
+    test('a drawing a newer one replaced on the daemon is answered as done, not as a failure', async () => {
+        const registration = vscode.commands.registerCommand('partcad.showSection', () => {
+            // What the daemon answers a show its client sent again, cut elsewhere ('core.lanes').
+            throw Object.assign(new Error('Request cancelled: a newer request asked for the same thing'), {
+                code: -32800,
+            });
+        });
+        try {
+            const { viewer, host, posted } = bracket();
+            await host.showSection(11, { x: [0, 5] });
+            assert.deepStrictEqual(posted[posted.length - 1], { type: 'sectionShown', token: 11 });
+            viewer.dispose();
+        } finally {
+            registration.dispose();
+        }
+    });
+
     test('how it is drawn goes with a section: the Extra details box, and what the CAM tab tries', async () => {
         const asked: Record<string, unknown>[] = [];
         const registration = vscode.commands.registerCommand('partcad.showSection', (args: Record<string, unknown>) => {

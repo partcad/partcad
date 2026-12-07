@@ -12,6 +12,7 @@ receive a session and never touch a protocol library, so the same operations
 run under the JSON-RPC transports and under the legacy LSP adapter.
 """
 
+import collections
 import copy
 import importlib
 import logging
@@ -71,6 +72,12 @@ class Session:
         # still loaded, and a reloaded package is a new object that has not
         # been built yet.
         self.staged: weakref.WeakSet = weakref.WeakSet()
+
+        # The whole result of the last few analysis scenarios run with their
+        # model sent back, and what each run answered: what a section of a
+        # result is cut from (see 'operations.cae_analyze'). In memory only.
+        self.cae_results: "collections.OrderedDict" = collections.OrderedDict()
+        self.cae_results_lock = threading.Lock()
 
         self._load_lock = threading.RLock()
 

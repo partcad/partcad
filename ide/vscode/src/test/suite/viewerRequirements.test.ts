@@ -335,8 +335,8 @@ suite('The Requirements tab', () => {
             bannersOf(pretty).map((banner) => banner.label),
             ['LLM'],
         );
-        assert.strictEqual(bannersOf(pretty)[0].title, 'Validate using /pc-validate');
-        assert.strictEqual(LLM_HINT, 'Validate using /pc-validate');
+        assert.strictEqual(bannersOf(pretty)[0].title, 'Validate using /pc-qual-test');
+        assert.strictEqual(LLM_HINT, 'Validate using /pc-qual-test');
     });
 
     test('a feature lists the analysis scenarios that demonstrate it, after the simulations and before the LLM', () => {

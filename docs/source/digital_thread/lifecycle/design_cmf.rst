@@ -22,6 +22,11 @@ A finish names a process and a surface specification (a VDI 3400 reference, an S
 that states none is as produced. A material may claim the colour of its natural surface, so an unpainted aluminium part
 is specified by its material.
 
+Each says how a surface is lit as well (see :ref:`cmf-light`): a finish how strong its specular reflection is, a
+material its refractive index and how much light it lets through, and a colour the light it gives off and whether it is
+a clear, tinted one. A colour a part states is a pigment -- red polycarbonate is opaque red -- and a part that states
+none is drawn as its material comes: polycarbonate on its own is clear.
+
 Where an item's CMF comes from
 ==============================
 
@@ -80,12 +85,12 @@ In the UI
 **The PartCAD Explorer** lists a package's colours, materials and finishes after its objects, each with the colour it is
 drawn in and a mark on one that is display-only. Opening one shows it in the Digital Thread on its own -- there is
 nothing of it to turn or render -- as a page saying what it is: its name and a swatch of its display (a material's
-colour claim; a finish's roughness and metallic), its description, whether it is a claim that it can be had or only a
+colour claim; a finish's roughness and metallic), how it is lit beyond that, its description, whether it is a claim that it can be had or only a
 picture, the reference an item names it by, what other systems call it (``ids``), and its aliases.
 
 **The CMF tab**, under Design beside 3D, 2D and Draft, says what an object is in. A part is one item; an assembly or a
 scene is every part it holds and every sub-assembly in it that is bought whole, each once, with how many there are. Each
-item lists its sets -- colour, material and finish, each by name with a swatch, marked when display-only, and how many
+item lists its sets -- colour, material and finish, each by name with a swatch, marked when display-only, how it is lit, how many
 faces and solids are in it, and where it came from -- what is left unspecified, and what keeps it from being made, in
 the words of ``pc qual test``'s ``cmf`` check. The items the check finds incomplete come first. ``pc ide view --design-cmf``
 opens on it.
@@ -98,8 +103,10 @@ again, and so does showing another object.
 
 **The 3D tab** draws each face in its colour and, where its finish says how rough or how metallic it is, as a shaded
 ``pc render`` draws it: a smooth finish has a sharp highlight, a metal one takes its colour from what it reflects, and
-both reflect the room. Below 100% on the **Opacity** slider every face is drawn plain, finish or no finish: a
-see-through model is for seeing what is inside it.
+both reflect the room. A denser material -- a higher index -- reflects more of it, a finish of lower specular strength
+less; a face that lets light through shows what is behind it, tinted by its colour; and a glowing colour adds its own
+light. Below 100% on the **Opacity** slider every face is drawn plain, finish or no finish, with no glow and nothing
+let through: a see-through model is for seeing what is inside it.
 
 **The Bill of Materials and Build vs Buy** tables have Color, Material and Finish columns, so a line is ordered in
 what it is in. A line says what its geometry carries once the item has been built -- showing it in 3D builds it -- and

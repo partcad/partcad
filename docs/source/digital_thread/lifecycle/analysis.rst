@@ -184,7 +184,10 @@ of the part's :ref:`requirements <requirements>` it demonstrates
 (``feature:``, a name or a list -- the IDE's Requirements tab lists it there, as
 it lists a simulation), who runs it (``implementation:``, below) and the
 implementation's parameters for that scenario alone (``params:``, a finer
-``mesh_size`` say). A scenario cannot be named after any of those keys or after a
+``mesh_size`` say). ``pc cae info fea`` says everything about the implementation
+that runs an analysis, ``pc cae params fea`` lists the parameters it
+declares, and ``-I``/``--impl-param <name>=<value>`` sets one for a single run of
+``pc cae`` or ``pc qual test``, over ``params:`` (see :ref:`pc cae <cae-params>`). A scenario cannot be named after any of those keys or after a
 condition. A section written the way it was before scenarios -- ``fea:`` holding
 ``fix:`` and ``load:`` itself -- is still read, as one scenario named
 ``default``, and PartCAD says once that it is deprecated: move its conditions
@@ -332,7 +335,7 @@ See :ref:`pc cae <cae>` for the command and the units it accepts.
 Agent skills
 ============
 
-``/pc:sim-assembly-fea``
+``/pc:cae-fea-from-sim``
   Turns what a simulation measured into a stress analysis of one part. It runs
   the assembly's ``qual: sim:`` entry, reads the forces and moments acting on the
   body the part is welded into at the end of the run, works out which of them
@@ -341,11 +344,15 @@ Agent skills
   halves of this phase: a simulation says what the world does to an assembly,
   and this turns that into the load case one part has to survive.
 
-``/pc:validate``
+``/pc:qual-test``
   Runs every analysis scenario as part of giving each requirement a verdict, and
   reports a scenario that names a ``feature:`` as evidence for that feature.
 
-There is no skill that writes an ``fea:`` section from a description. The
-conditions are an engineering judgement about how the part is really held and
-loaded, and a plausible-looking guess at them produces a plausible-looking
-number that is wrong.
+``/pc:cae-add``
+  Writes a scenario of any of the four analyses from the conditions *you* state
+  -- where the part is held, what loads it and where, and the limits -- runs it,
+  and reads the result against them. It never guesses a condition: how the part
+  is really held and loaded is an engineering judgement, and a plausible-looking
+  guess at it produces a plausible-looking number that is wrong. So it asks for
+  each condition it is not given, and for loads that a simulation measured it
+  hands over to ``/pc:cae-fea-from-sim``.

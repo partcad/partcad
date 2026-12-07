@@ -4,18 +4,23 @@
 # Licensed under Apache License, Version 2.0.
 #
 
-import asyncio
 import json
 from typing import List
 
 import rich_click as click
 
-import partcad as pc
+from partcad_utils import garage
 
 from ...cli_context import CliContext
+from ...service import run
 
 
-@click.command(help="Find suppliers")
+@click.command(
+    help=(
+        "Find suppliers of what an object is procured as. What is built is looked for as what it is made of "
+        "rather than as itself, as chosen in the IDE's Build vs Buy tab and saved on this machine"
+    )
+)
 @click.option(
     "--json",
     "-j",
@@ -57,41 +62,25 @@ from ...cli_context import CliContext
 def cli(
     cli_ctx: CliContext, api: bool, qos: str, provider: str, recursive: bool, ignore_missing: bool, specs: List[str]
 ) -> None:
-    with pc.telemetry.set_context(cli_ctx.otel_context):
-        ctx: pc.Context = cli_ctx.get_partcad_context()
-
-        with pc.logging.Process("SupplyFind", "this"):
-            cart = pc.ProviderCart(qos=qos, ignore_missing=ignore_missing)
-            asyncio.run(cart.add_objects(ctx, specs, recursive=recursive))
-
-            suppliers = {}
-            if provider:
-                provider = ctx.get_provider(provider)
-                if not provider:
-                    pc.logging.error(f"Provider {provider} not found.")
-                    return
-                if not provider.is_qos_available(qos):
-                    pc.logging.error(f"Provider {provider.name} cannot provide qos: {qos}.")
-                asyncio.run(provider.load(cart))
-                for part_spec in cart.parts.values():
-                    suppliers[str(part_spec)] = []
-                    if not asyncio.run(provider.is_part_available(part_spec)):
-                        if part_spec.optional:
-                            pc.logging.info(f"Provider {provider.name} cannot provide {part_spec.name}: left out.")
-                            continue
-                        pc.logging.error(f"Provider {provider.name} cannot provide {part_spec.name}.")
-                        return
-                    suppliers[str(part_spec)].append(provider.name)
-            else:
-                suppliers = asyncio.run(ctx.find_suppliers(cart))
-                pc.logging.debug(f"Suppliers: {suppliers}")
-
-            if api:
-                print(json.dumps(suppliers))
-            else:
-                pc.logging.info("The requested parts are available through the following suppliers:")
-                for spec_str, supplier_list in suppliers.items():
-                    suppliers_str = ""
-                    for supplier in supplier_list:
-                        suppliers_str += "\n\t\t" + str(supplier)
-                    pc.logging.info(f"{spec_str}:{suppliers_str}")
+    # On the daemon: a provider is a plugin, whose code runs in a sandbox or a
+    # container the daemon owns. The readable listing is logged there.
+    suppliers = run(
+        cli_ctx,
+        "supply.find",
+        {
+            "objects": list(specs),
+            "qos": qos,
+            "provider": provider,
+            # Not 'recursive': on a request, that is a walk over packages.
+            "break_down": recursive,
+            "ignore_missing": ignore_missing,
+            "json": api,
+            # The Build vs Buy choices saved on this machine, every object's,
+            # for the daemon to pick each object's (see 'partcad_utils.garage'):
+            # what the user builds is not looked for.
+            "bvb": garage.load_all_bvb(),
+        },
+        needs_context=True,
+    )
+    if api and suppliers is not None:
+        print(json.dumps(suppliers))

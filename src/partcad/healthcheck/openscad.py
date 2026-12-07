@@ -374,7 +374,9 @@ class WindowsOpenSCADCheck(OpenSCADCheck):
             return False
 
         pc_logging.info(f"OpenSCAD installed to '{self.installation_path}'")
-        success = self.add_to_user_path(self.installation_path)
+        # The archive unpacks into a folder of its own, openscad-2021.01, so
+        # that folder, not the one it was unpacked into, holds openscad.exe.
+        success = self.add_to_user_path(self.executable_path)
         if not success:
-            pc_logging.warning(f"Please add '{self.installation_path}' to your PATH to use OpenSCAD.")
+            pc_logging.warning(f"Please add '{self.executable_path}' to your PATH to use OpenSCAD.")
         return True

@@ -405,7 +405,7 @@ On the assembly, under ``qual: basic: connectivity:``: ``allowDuplicates: true``
 
 Whether the model is what its ``requirements:`` say it has to be, as far as that can be measured: each required parameter is declared, with the type, the range (``min`` and ``max``), the default and the ``enum`` required of it, and is used by the design - read by its script or its template, worked out into an expression of its declaration, or acted on by PartCAD itself; each required port is there, facing where it has to; each required interface is implemented, its instances where they have to be; and each required physical property - its mass, its centre of mass, its inertia, its friction - has a value that meets the requirement; and its volume, its displacement and its mass are within the percentage ``match:`` allows of each object it names - the numbers ``pc compare <that object> <this one>`` reports. Asked again every time, never read from the cache.
 
-The ``features:`` are sentences rather than measurements, and are judged by the ``/pc:validate`` agent skill. What this check asks of them is only that a ``qual: sim:`` entry or an analysis scenario naming one (``feature:``) names one that is declared.
+The ``features:`` are sentences rather than measurements, and are judged by the ``/pc:qual-test`` agent skill. What this check asks of them is only that a ``qual: sim:`` entry or an analysis scenario naming one (``feature:``) names one that is declared.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -686,11 +686,11 @@ Checks whose findings are places on the object, left behind as geometry to look 
 
 Which faces and edges of a part are badly made, shown where they are. ``validity`` says that the geometry kernel will not certify a part, and ``degenerate`` that a part has no size in some direction; both are about the whole of it. This finds the pieces that are the reason, and leaves them behind to look at:
 
-* \*\*free\*\* edges of a solid - an edge that bounds one face only, which is a hole in its skin (a part meshed from triangles that were never joined has hundreds);
-* \*\*slivers\*\* - an edge shorter than a thousandth of a millimetre, or a face narrower than that, which a mesher chokes on and a CAM path stalls at: the ``degenerate`` question asked of each piece;
+* **free** edges of a solid - an edge that bounds one face only, which is a hole in its skin (a part meshed from triangles that were never joined has hundreds);
+* **slivers** - an edge shorter than a thousandth of a millimetre, or a face narrower than that, which a mesher chokes on and a CAM path stalls at: the ``degenerate`` question asked of each piece;
 * faces and edges the kernel finds fault with on their own - a wire that crosses itself, a curve that leaves its surface - by the kernel's own name for it.
 
-The faces and the edges (as tubes along them) are left behind in an assembly of the part and, in a sub-assembly named ``focus``, the pieces, drawn in red and orange. The IDE's Topology tab shows them with the rest of the part faded and a callout on each (\*\*Show\*\*). Like ``validity``, it reports and never fails.
+The faces and the edges (as tubes along them) are left behind in an assembly of the part and, in a sub-assembly named ``focus``, the pieces, drawn in red and orange. The IDE's Topology tab shows them with the rest of the part faded and a callout on each (**Show**). Like ``validity``, it reports and never fails.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -726,7 +726,7 @@ Anything but an assembly or a scene.
 When it fails
 ^^^^^^^^^^^^^
 
-* ``'a' and 'b' share N mm^3``: the two are in each other. Each such failure leaves an assembly to look at: the two parts where the assembly places them, and a sub-assembly named ``interference`` holding what they share, one part per volume, drawn in red. The IDE's Topology tab shows it with everything but the overlap faded (\*\*Show\*\*); ``pc ide view`` and its name (``<assembly>/interference/<a>+<b>``) shows it whole, and switching the two parts off leaves the overlap alone. Then move one of them - or, if the overlap is the joint, say so on the joint.
+* ``'a' and 'b' share N mm^3``: the two are in each other. Each such failure leaves an assembly to look at: the two parts where the assembly places them, and a sub-assembly named ``interference`` holding what they share, one part per volume, drawn in red. The IDE's Topology tab shows it with everything but the overlap faded (**Show**); ``pc ide view`` and its name (``<assembly>/interference/<a>+<b>``) shows it whole, and switching the two parts off leaves the overlap alone. Then move one of them - or, if the overlap is the joint, say so on the joint.
 * ``'...' does not pass on its own``: a sub-assembly has overlaps of its own; test it.
 * ``'...' names '...' in 'interferes:', which is not a link``: correct the name; it is a link of the same ``links:`` list as the connection.
 * An object marked ``manufacturable: false`` (a scene, unless it says otherwise) is told what overlaps rather than failed for it.
@@ -745,7 +745,7 @@ On the assembly, under ``qual: topology: interference:``: ``minVolume:`` (in mm^
 
 Whether every face of a part that is to be made says how precisely it has to be made. A face is covered by the part's general tolerance - its ``tolerance:``, or the ``tolerance`` parameter of a type that takes one, which is a drawing's "unless otherwise stated" - or by a dimension or a geometric tolerance of the STEP file the part is read from that refers to it. ``manufacturability`` asks only whether the part states a tolerance at all, and passes a file that tolerances some of its features; this asks which.
 
-The faces nothing covers are counted, the largest is named, and all of them are left behind to look at: an assembly of the part and, in a sub-assembly named ``focus``, the faces themselves, drawn in red. The IDE's Topology tab shows it with the rest of the part faded and a callout on each of the largest (\*\*Show\*\*).
+The faces nothing covers are counted, the largest is named, and all of them are left behind to look at: an assembly of the part and, in a sub-assembly named ``focus``, the faces themselves, drawn in red. The IDE's Topology tab shows it with the rest of the part faded and a callout on each of the largest (**Show**).
 
 Only some of its faces, though. A part that tolerances nothing at all has every face untoleranced, and showing all of them singles nothing out: that part states no tolerance, which is ``manufacturability``'s finding, and this check does not apply to it.
 
@@ -838,7 +838,7 @@ Checks of other tools' own, which plugins supply. None is built in.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:qual-test``
   Runs ``pc qual test`` as the first thing it does, and then goes beyond it: it runs
   every simulation and every analysis scenario, renders the object from every
   angle that matters with its ports and interfaces drawn, reads the bill of
@@ -847,7 +847,7 @@ Agent skills
   named. The ``features:`` half of a requirement is prose, which no check here
   can measure, and it is judged there and nowhere else.
 
-``/pc:sim-assembly-fea``
+``/pc:cae-fea-from-sim``
   Produces the ``fea:`` scenario that the ``fea`` check below then holds the
   part to, out of what a simulation of its assembly measured.
 

@@ -17,9 +17,9 @@ install the command line tools below for you.
   /plugin marketplace add partcad/partcad@plugin-dist
   /plugin install pc@partcad
 
-Then ``/pc:setup`` puts ``pc`` on this machine -- and, when it is run from a Visual Studio Code or
-VSCodium terminal, :ref:`the extension <vscode-extension>` into that editor -- ``/pc:init`` starts a
-package, and ``/pc:gen a mounting bracket with four M4 holes`` writes the CAD script, renders four views
+Then ``/pc:sys-setup`` puts ``pc`` on this machine -- and, when it is run from a Visual Studio Code or
+VSCodium terminal, :ref:`the extension <vscode-extension>` into that editor -- ``/pc:sys-init`` starts a
+package, and ``/pc:des-gen a mounting bracket with four M4 holes`` writes the CAD script, renders four views
 of what came out and checks them against what was asked. The skills run the same commands documented in
 :doc:`/cli`, so nothing they produce depends on the agent that produced it.
 
@@ -855,7 +855,7 @@ Visual Studio Code extension
 For an editor you already have. To get the extension, the tools and an editor in one download instead,
 see :ref:`the PartCAD IDE <partcad-ide>`.
 
-Running ``/pc:setup`` from a terminal inside Visual Studio Code or VSCodium installs this extension along
+Running ``/pc:sys-setup`` from a terminal inside Visual Studio Code or VSCodium installs this extension along
 with the command line tools. The rest of this section is how to do it by hand.
 
 This extension is available through the VS Code marketplace.

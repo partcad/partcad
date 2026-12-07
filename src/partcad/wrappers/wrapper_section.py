@@ -46,46 +46,15 @@ import pyexpat  # noqa: F401
 
 sys.path.append(os.path.dirname(__file__))
 import ocp_serialize
-import wrapper_common
+import section_box
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
-# raise it with any change that changes that, and everything it produced
-# before is produced again.
+# raise it with any change that changes that. Nothing it produces is kept on
+# disk - the daemon keeps an object's last few cuts in memory
+# ('partcad.section_cuts') - but every wrapper PartCAD runs states one.
 # 2: a cut node keeps its CMF section, carried onto the cut geometry.
-CACHE_VERSION = 2
-
-# The axes a section names, in the order of a point's coordinates.
-AXES = ("x", "y", "z")
-
-# How far past a node's own extent the box it is cut with reaches on the sides
-# the section does not cut, as a fraction of the node's size and never less than
-# a millimetre. A box face lying exactly on a face of the shape is a coincident
-# face for the boolean, which is the case booleans are least sure of; a box a
-# little bigger than the shape cuts nothing on that side, which is what an axis
-# left uncut means.
-_MARGIN_SHARE = 0.01
-_MARGIN_MIN = 1.0
-
-
-def limits(section):
-    """The slab each axis keeps, as a list of three (lo, hi) pairs or None.
-
-    Read rather than validated: the core has refused a section that is not one
-    before it got here (see 'partcad.shape_section.normalize'), so all this does
-    is put it in the order a point's coordinates are in.
-    """
-    if not isinstance(section, dict):
-        return [None, None, None]
-    slabs = []
-    for axis in AXES:
-        value = section.get(axis)
-        slabs.append(None if value is None else (float(value[0]), float(value[1])))
-    return slabs
-
-
-def cuts_anything(slabs) -> bool:
-    """Whether a section keeps less than everything on at least one axis."""
-    return any(slab is not None for slab in slabs)
+# 3: answers as every cut wrapper does ('section_box.answer'): the tree is 'cut'.
+CACHE_VERSION = 3
 
 
 def _bounds(shape):
@@ -113,38 +82,6 @@ def _empty_compound():
     return ocp_serialize.compound_of([])
 
 
-def classify(low, high, slabs):
-    """What the section does to something occupying [low, high]: 'inside', 'outside' or 'cut'."""
-    inside = True
-    for axis, slab in enumerate(slabs):
-        if slab is None:
-            continue
-        lo, hi = slab
-        if high[axis] < lo or low[axis] > hi:
-            return "outside"
-        if low[axis] < lo or high[axis] > hi:
-            inside = False
-    return "inside" if inside else "cut"
-
-
-def cutter(low, high, slabs):
-    """The box, in the root's frame, a node occupying [low, high] is intersected with.
-
-    The section's planes where it names an axis, and a little past the node on
-    every other side - see '_MARGIN_SHARE'.
-    """
-    size = max(high[axis] - low[axis] for axis in range(3))
-    margin = max(_MARGIN_MIN, _MARGIN_SHARE * size)
-    corner_low, corner_high = [], []
-    for axis, slab in enumerate(slabs):
-        start, end = low[axis] - margin, high[axis] + margin
-        if slab is not None:
-            start, end = max(start, slab[0]), min(end, slab[1])
-        corner_low.append(start)
-        corner_high.append(end)
-    return corner_low, corner_high
-
-
 def _cut(shape, placement, slabs, history=None):
     """'shape', in its own frame, intersected with the section; None when nothing of it is kept.
 
@@ -164,13 +101,13 @@ def _cut(shape, placement, slabs, history=None):
     if bounds is None:
         return shape
     low, high = bounds
-    verdict = classify(low, high, slabs)
-    if verdict == "inside":
+    verdict = section_box.classify(low, high, slabs)
+    if verdict == section_box.INSIDE:
         return shape
-    if verdict == "outside":
+    if verdict == section_box.OUTSIDE:
         return None
 
-    corner_low, corner_high = cutter(low, high, slabs)
+    corner_low, corner_high = section_box.cutter(low, high, slabs)
     if any(corner_high[axis] <= corner_low[axis] for axis in range(3)):
         return None
     box = BRepPrimAPI_MakeBox(gp_Pnt(*corner_low), gp_Pnt(*corner_high)).Shape()
@@ -260,8 +197,8 @@ def section_tree(tree, section, errors, keep_empty=True):
     'errors' collects one line per node that could not be cut; such a node is
     left whole.
     """
-    slabs = limits(section)
-    if not cuts_anything(slabs) or not isinstance(tree, dict):
+    slabs = section_box.limits(section)
+    if not section_box.cuts_anything(slabs) or not isinstance(tree, dict):
         return tree
     return _walk(tree, None, slabs, errors, keep_empty)
 
@@ -307,25 +244,14 @@ def _walk(node, parent, slabs, errors, keep_empty):
 
 
 def process(request):
+    """The cut of the tree 'request' carries: '{"cut": tree, "errors": [...]}' (see 'section_box.answer')."""
     tree = request.get("tree")
     if not isinstance(tree, dict):
         raise Exception("No shape tree to cut")
     errors = []
     cut = section_tree(tree, request.get("section"), errors, keep_empty=request.get("keepEmpty", True) is not False)
-    return {"success": True, "exception": None, "tree": cut, "errors": errors}
+    return {"cut": cut, "errors": errors}
 
 
 if __name__ == "__main__":
-    # The tree arrives undecoded, for the reason it does in 'wrapper_gltf.py': the
-    # tree is the answer, and decoding it would rebuild it as one compound with
-    # the names and the placements gone.
-    #
-    # argv[1] is required by handle_input() and unused: the cut tree comes back
-    # over the pipe, and the caller passes the operation name there.
-    _, request = wrapper_common.handle_input(decode=False)
-    try:
-        model = process(request)
-    except Exception as e:
-        wrapper_common.handle_exception(e)
-        model = {"success": False, "exception": str(e), "tree": None, "errors": []}
-    wrapper_common.handle_output(model)
+    section_box.serve(process)

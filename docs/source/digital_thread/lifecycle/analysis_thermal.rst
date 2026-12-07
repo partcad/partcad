@@ -94,6 +94,12 @@ package's ``README.md`` prints what the solver measured beside it.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:qual-test``
   Runs every scenario as part of giving each requirement a verdict, and reports
   one that names a ``feature:`` as evidence for that feature.
+
+``/pc:cae-add``
+  Writes a ``thermal:`` scenario from the conditions you state -- where heat
+  goes in and comes out, and the temperatures allowed -- runs it, and reads the
+  result against its limits. It asks for each condition it is not given rather
+  than guessing one.

@@ -59,8 +59,8 @@ def test_every_skill_in_the_library_is_carried_renamed(extension):
 
 
 def test_a_skills_helper_script_travels_with_it(extension):
-    assert (extension / "skills" / "pc-gen-sketch" / "measure.py").is_file()
-    assert (extension / "skills" / "pc-sim-assembly-fea" / "part_loads.py").is_file()
+    assert (extension / "skills" / "pc-des-sketch-gen" / "measure.py").is_file()
+    assert (extension / "skills" / "pc-cae-fea-from-sim" / "part_loads.py").is_file()
 
 
 def test_the_context_names_every_skill(extension):

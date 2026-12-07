@@ -658,6 +658,8 @@ class JsonRpcBackend implements PartcadBackend {
                     params: a.params,
                     // eslint-disable-next-line @typescript-eslint/naming-convention
                     stop_at_purchasable: a.stopAtPurchasable,
+                    // The Build vs Buy choices, kept on this machine (see 'garage.ts').
+                    bvb: a.bvb,
                 },
                 a.cancellation,
             ),
@@ -832,7 +834,8 @@ class JsonRpcBackend implements PartcadBackend {
         reg('partcad.supplyQuote', (a) =>
             this.send(
                 'supply.quote',
-                { package: a.pkg, object: a.name, qos: a.qos, recursive: a.recursive },
+                // As for 'bom' above: what the user builds is not quoted.
+                { package: a.pkg, object: a.name, qos: a.qos, recursive: a.recursive, bvb: a.bvb },
                 a.cancellation,
             ),
         );
@@ -856,6 +859,9 @@ class JsonRpcBackend implements PartcadBackend {
                     // The panel has no file system in reach, so the model comes back
                     // as bytes rather than as a path on the daemon's machine.
                     inline: a.inline === true,
+                    // Cut to the analysis tab's section, from the result the daemon
+                    // already has; left out for the whole result.
+                    section: a.section ?? undefined,
                     // The findings are drawn by the panel, so the daemon need not
                     // also print the table it prints for the CLI.
                     json: true,

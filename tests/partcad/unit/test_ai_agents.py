@@ -75,14 +75,14 @@ def test_cursor_gets_prefixed_skills(tmp_path):
         # command nobody typed.
         assert read_front_matter(installed / "SKILL.md")["name"] == "pc-" + skill
 
-    # And the generic names are not what got installed: an unprefixed `init` or
-    # `render` in a user's `.cursor/skills` is PartCAD claiming a word.
-    assert not (skills / "init").exists()
-    assert not (skills / "render").exists()
+    # And the generic names are not what got installed: an unprefixed `sys-init` or
+    # `des-render` in a user's `.cursor/skills` is PartCAD claiming a word.
+    assert not (skills / "sys-init").exists()
+    assert not (skills / "des-render").exists()
 
 
 def test_cursor_skills_do_not_point_at_a_namespace_cursor_has_not_got(tmp_path):
-    """`/pc:setup` resolves to nothing there, and these files are full of it."""
+    """`/pc:sys-setup` resolves to nothing there, and these files are full of it."""
     ai_agents.install_cursor_skills(str(tmp_path))
 
     for skill in ai_agents.available_skills():
@@ -91,11 +91,11 @@ def test_cursor_skills_do_not_point_at_a_namespace_cursor_has_not_got(tmp_path):
 
 
 def test_the_command_lines_in_the_text_are_left_alone(tmp_path):
-    """`pc render` is a command; `pc:render` is a skill. Only one is rewritten."""
+    """`pc render` is a command; `pc:des-render` is a skill. Only one is rewritten."""
     ai_agents.install_cursor_skills(str(tmp_path))
 
-    installed = (tmp_path / ".cursor" / "skills" / "pc-render" / "SKILL.md").read_text(encoding="utf-8")
-    with open(os.path.join(ai_agents.SKILLS_DIR, "render", "SKILL.md"), encoding="utf-8") as f:
+    installed = (tmp_path / ".cursor" / "skills" / "pc-des-render" / "SKILL.md").read_text(encoding="utf-8")
+    with open(os.path.join(ai_agents.SKILLS_DIR, "des-render", "SKILL.md"), encoding="utf-8") as f:
         source = f.read()
 
     assert "pc render" in source
@@ -134,7 +134,7 @@ def test_everything_is_installed_beside_the_package_at_the_repository_root(repos
     assert ai_agents.install_agent_skills(str(package))
 
     assert (repository / ".claude" / "skills" / "pc" / ".claude-plugin" / "plugin.json").is_file()
-    assert (repository / ".cursor" / "skills" / "pc-init" / "SKILL.md").is_file()
+    assert (repository / ".cursor" / "skills" / "pc-sys-init" / "SKILL.md").is_file()
     assert not (package / ".claude").exists()
     assert not (package / ".cursor").exists()
 
@@ -146,7 +146,7 @@ def test_without_a_repository_they_go_next_to_the_package(tmp_path):
 
 def test_installing_twice_updates_rather_than_duplicates(tmp_path):
     ai_agents.install_agent_skills(str(tmp_path))
-    stale = tmp_path / ".claude" / "skills" / "pc" / "skills" / "init" / "SKILL.md"
+    stale = tmp_path / ".claude" / "skills" / "pc" / "skills" / "sys-init" / "SKILL.md"
     stale.write_text("# out of date\n", encoding="utf-8")
 
     assert ai_agents.install_agent_skills(str(tmp_path))
@@ -250,7 +250,7 @@ def test_a_symlinked_destination_is_refused(tmp_path):
     assert not any(elsewhere.iterdir())
     # The other half is unaffected: one refusal is not the other's problem.
     assert ai_agents.install_agent_skills(str(tmp_path))
-    assert (tmp_path / ".cursor" / "skills" / "pc-init" / "SKILL.md").is_file()
+    assert (tmp_path / ".cursor" / "skills" / "pc-sys-init" / "SKILL.md").is_file()
 
 
 def test_a_destination_that_is_a_file_is_refused(tmp_path):
@@ -374,7 +374,7 @@ def test_retirement_does_not_follow_symlinks(tmp_path):
 def test_only_the_named_agents_are_installed_for(tmp_path):
     assert ai_agents.install_agent_skills(str(tmp_path), ["cursor"])
 
-    assert (tmp_path / ".cursor" / "skills" / "pc-init" / "SKILL.md").is_file()
+    assert (tmp_path / ".cursor" / "skills" / "pc-sys-init" / "SKILL.md").is_file()
     assert not (tmp_path / ".claude").exists()
 
 
@@ -390,8 +390,8 @@ def test_the_default_is_the_three_agents_with_an_install_base_and_whatever_the_r
     ai_agents.install_agent_skills(str(tmp_path))
 
     assert (tmp_path / ".claude" / "skills" / "pc").is_dir()
-    assert (tmp_path / ".cursor" / "skills" / "pc-init").is_dir()
-    assert (tmp_path / ".agents" / "skills" / "pc-init").is_dir()
+    assert (tmp_path / ".cursor" / "skills" / "pc-sys-init").is_dir()
+    assert (tmp_path / ".agents" / "skills" / "pc-sys-init").is_dir()
     for absent in (".kiro", ".codex", ".gemini", ".zed", ".devin"):
         assert not (tmp_path / absent).exists(), absent
 
@@ -416,7 +416,7 @@ def test_all_means_every_agent(tmp_path, monkeypatch):
     result = CliRunner().invoke(cli, ["--no-ansi", "init", "--skills-only", "--agents", "all"])
 
     assert result.exit_code == 0, result.output
-    assert (tmp_path / ".kiro" / "skills" / "pc-init").is_dir()
+    assert (tmp_path / ".kiro" / "skills" / "pc-sys-init").is_dir()
     assert (tmp_path / ".codex" / "config.toml").is_file()
 
 
@@ -429,13 +429,13 @@ def test_every_agent_reading_the_shared_directory_shares_one_copy(tmp_path):
     installed = sorted(os.listdir(tmp_path / ".agents" / "skills"))
     assert installed == ["pc-" + skill for skill in ai_agents.available_skills()]
     # Stamped and renamed like Cursor's: no plugin namespace there either.
-    assert read_front_matter(tmp_path / ".agents" / "skills" / "pc-gen" / "SKILL.md")["name"] == "pc-gen"
+    assert read_front_matter(tmp_path / ".agents" / "skills" / "pc-des-gen" / "SKILL.md")["name"] == "pc-des-gen"
 
 
 def test_kiro_has_a_directory_of_its_own(tmp_path):
     assert ai_agents.install_agent_skills(str(tmp_path), ["kiro"], mcp=False, instructions=False)
 
-    assert (tmp_path / ".kiro" / "skills" / "pc-init" / "SKILL.md").is_file()
+    assert (tmp_path / ".kiro" / "skills" / "pc-sys-init" / "SKILL.md").is_file()
     assert not (tmp_path / ".agents").exists()
 
 
@@ -1356,7 +1356,7 @@ def test_an_editor_opened_above_the_repository(tmp_path):
     assert roots(projects / ".mcp.json") == {"partcad": "robot/hw"}
     assert roots(projects / ".cursor" / "mcp.json") == {"partcad": "${workspaceFolder}/robot/hw"}
     assert read_toml(projects / ".codex" / "config.toml")["mcp_servers"]["partcad"]["args"][2] == "robot/hw"
-    assert (projects / ".cursor" / "skills" / "pc-init" / "SKILL.md").is_file()
+    assert (projects / ".cursor" / "skills" / "pc-sys-init" / "SKILL.md").is_file()
     assert "`robot/hw/partcad.yaml`" in (projects / "AGENTS.md").read_text(encoding="utf-8")
     assert not (repository / ".mcp.json").exists()
 

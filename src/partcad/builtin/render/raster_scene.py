@@ -587,11 +587,26 @@ def specular(points, normals, eye, radius):
 
 # What a surface whose finish is said looks like (see 'finished_light'): the
 # shininess of its highlights from its roughness, the share of the light a
-# surface that is no metal reflects at a glance, and the roughness and
-# metalness of a finish that says only one of the two.
+# surface that is no metal reflects at a glance - that of a refractive index of
+# 1.5 at full specular strength - and the roughness, specular strength and
+# index of a finish that leaves them unsaid.
 MAX_SHININESS = 2048.0
 DIELECTRIC_F0 = 0.04
 DEFAULT_ROUGHNESS = 0.5
+DEFAULT_SPECULAR = 1.0
+DEFAULT_IOR = 1.5
+
+
+def dielectric_f0(ior, specular):
+    """The share of the light a surface that is no metal reflects at normal incidence.
+
+    '((n - 1) / (n + 1))^2' for a refractive index 'n' - Fresnel's, at an
+    interface with air - times the specular strength: 'DIELECTRIC_F0' at an
+    index of 1.5 and full strength. As glTF's 'KHR_materials_ior' and
+    'KHR_materials_specular' say it.
+    """
+    ior = np.maximum(np.asarray(ior, dtype=np.float64), 1.0)
+    return ((ior - 1.0) / (ior + 1.0)) ** 2 * np.clip(np.asarray(specular, dtype=np.float64), 0.0, 1.0)
 
 
 def shininess_of(roughness):
@@ -606,25 +621,39 @@ def shininess_of(roughness):
     return np.clip(2.0 / (alpha * alpha) - 2.0, 1.0, MAX_SHININESS)
 
 
-def finished_light(points, normals, eye, radius, albedo, roughness, metallic, irradiance):
+def finished_light(
+    points, normals, eye, radius, albedo, roughness, metallic, irradiance, specular=None, ior=None, transmission=None
+):
     """'(diffuse, specular)' at each point of a surface whose finish is said, for a camera at 'eye'.
 
-    'albedo' is each point's colour in linear light (n x 3), 'roughness' and
-    'metallic' each point's (0 to 1), and 'irradiance' the light falling on it
-    ('diffuse'). A metallic-roughness surface drawn with the lights of
-    'diffuse' and 'specular': what is no metal of it is diffuse in its own
-    colour; its highlights are as sharp as it is smooth and tinted by its
-    colour as far as it is metal ('DIELECTRIC_F0' for none); and it reflects
-    the room - the light 'diffuse' says falls from the way it would mirror the
-    camera - as a smooth or metal surface does. Answers the diffuse light per
-    point and the specular colour (n x 3), each to be added as 'Painter.draw'
-    adds them, and how much of the specular is the surface's own colour per
-    unit of it (n): what a face drawn with an image tints by the image's colour
-    where it is, rather than by 'albedo' (see '_textured').
+    'albedo' is each point's colour in linear light (n x 3), 'roughness',
+    'metallic', 'specular' and 'transmission' each point's (0 to 1), 'ior' its
+    refractive index, and 'irradiance' the light falling on it ('diffuse'). A
+    metallic-roughness surface drawn with the lights of 'diffuse' and
+    'specular': what is no metal of it and does not let the light through is
+    diffuse in its own colour; its highlights are as sharp as it is smooth and
+    tinted by its colour as far as it is metal ('dielectric_f0' for none, from
+    its index and its specular strength, towards that strength at a glance as
+    'KHR_materials_specular' has it); and it reflects the room - the light
+    'diffuse' says falls from the way it would mirror the camera - as a smooth
+    or metal surface does. Answers the diffuse light per point and the specular
+    colour (n x 3), each to be added as 'Painter.draw' adds them, and how much
+    of the specular is the surface's own colour per unit of it (n): what a face
+    drawn with an image tints by the image's colour where it is, rather than by
+    'albedo' (see '_textured').
+
+    What it lets through is not here: 'Painter.draw' lays a see-through surface
+    over what is behind it, tinted (see 'Scene.transmitted').
     """
     metallic = np.clip(np.asarray(metallic, dtype=np.float64), 0.0, 1.0)
     roughness = np.clip(np.asarray(roughness, dtype=np.float64), 0.0, 1.0)
-    f0 = DIELECTRIC_F0 * (1.0 - metallic)[:, None] + albedo * metallic[:, None]
+    count = len(points)
+    specular = np.full(count, DEFAULT_SPECULAR) if specular is None else np.clip(specular, 0.0, 1.0)
+    ior = np.full(count, DEFAULT_IOR) if ior is None else np.asarray(ior, dtype=np.float64)
+    transmission = np.zeros(count) if transmission is None else np.clip(transmission, 0.0, 1.0)
+    f0 = dielectric_f0(ior, specular)[:, None] * (1.0 - metallic)[:, None] + albedo * metallic[:, None]
+    # What it reflects at a glance: all of it for a metal, its specular strength for anything else.
+    edge = ((1.0 - metallic) * specular + metallic)[:, None]
     shininess = shininess_of(roughness)
     view = eye - points
     view = view / np.maximum(np.linalg.norm(view, axis=1, keepdims=True), 1e-12)
@@ -645,7 +674,7 @@ def finished_light(points, normals, eye, radius, albedo, roughness, metallic, ir
         dot_nh = np.clip(np.sum(normals * half, axis=1), 0.0, 1.0)
         dot_vh = np.clip(np.sum(view * half, axis=1), 0.0, 1.0)
         fresnel = np.exp2((-5.55473 * dot_vh - 6.98316) * dot_vh)[:, None]
-        f = f0 * (1.0 - fresnel) + fresnel
+        f = f0 * (1.0 - fresnel) + edge * fresnel
         d = (shininess * 0.5 + 1.0) / math.pi * np.power(dot_nh, shininess)
         total = total + (strength * dot_nl * 0.25 * d)[:, None] * f
         tinted = tinted + strength * dot_nl * 0.25 * d * (1.0 - fresnel[:, 0])
@@ -656,15 +685,25 @@ def finished_light(points, normals, eye, radius, albedo, roughness, metallic, ir
     mirrored = 2.0 * dot_nv[:, None] * normals - view
     room = diffuse(points, mirrored, radius) / math.pi
     glance = np.power(1.0 - dot_nv, 5.0)[:, None]
-    f_room = f0 + (np.maximum(1.0 - roughness, f0.max(axis=1))[:, None] - f0) * glance
+    f_room = f0 + (np.maximum((1.0 - roughness) * edge[:, 0], f0.max(axis=1))[:, None] - f0) * glance
     total = total + f_room * room[:, None] * (1.0 - 0.5 * roughness)[:, None]
     tinted = tinted + room * (1.0 - 0.5 * roughness) * (1.0 - glance[:, 0])
-    return irradiance / math.pi * (1.0 - metallic), total, tinted * metallic
+    return irradiance / math.pi * (1.0 - metallic) * (1.0 - transmission), total, tinted * metallic
 
 
 # ---------------------------------------------------------------------------
 # The scene
 # ---------------------------------------------------------------------------
+
+
+def _finish_values(finish):
+    """'(roughness, metallic, specular, ior, transmission, emission)' of a group's finish, each None where unsaid.
+
+    A finish of two is '(roughness, metallic)', as one was before it said more.
+    """
+    if finish is None:
+        return (None,) * 6
+    return (tuple(finish) + (None,) * 6)[:6]
 
 
 class Scene:
@@ -690,9 +729,12 @@ class Scene:
         'texture_mapping') and drawn where it is.
 
         Or '[(colour, one_sided, shape, texture, finish)]', where a finish is
-        '(roughness, metallic)' - either None where it is not said - or None:
-        what 'appearance.split_by_look' answers with its finishes. A group
-        with one is lit as 'finished_light' says, and one without as before.
+        '(roughness, metallic, specular, ior, transmission, emission)' - each
+        None where it is not said, and the two before it may be all there is -
+        or None: what 'appearance.split_by_look' answers with its finishes. A
+        group with one is lit as 'finished_light' says, gives off its emission
+        and lets through its transmission ('transmitted'), and one without is
+        lit as before.
 
         'pixels' is the larger side of the picture the object will be drawn into,
         which is what decides how finely it is tessellated.
@@ -717,6 +759,7 @@ class Scene:
         tolerance = tolerance_for(float(np.linalg.norm(size)), pixels)
 
         points, normals, corners, colors, opacity, sides, finishes = [], [], [], [], [], [], []
+        said, emissions, transmitted, tints = [], [], [], []
         uvs, images = [], []
         segments, segment_colors = [], []
         offset = 0
@@ -756,14 +799,28 @@ class Scene:
                 colors.append(np.repeat([albedo], len(p), axis=0))
                 opacity.append(np.full(len(c), alpha))
                 sides.append(np.full(len(c), bool(one_sided)))
-                roughness, metallic = finish if finish is not None else (None, None)
+                roughness, metallic, specular_, ior, transmission, emission = _finish_values(finish)
                 finishes.append(
                     np.repeat(
-                        [[np.nan if roughness is None else roughness, np.nan if metallic is None else metallic]],
+                        [
+                            [
+                                np.nan if value is None else value
+                                for value in (roughness, metallic, specular_, ior, transmission)
+                            ]
+                        ],
                         len(p),
                         axis=0,
                     )
                 )
+                said.append(np.full(len(p), finish is not None))
+                glow = np.zeros(3)
+                if emission is not None:
+                    glow = srgb_to_linear(np.array(emission[:3], dtype=np.float64) / 255.0) * max(0.0, emission[3])
+                emissions.append(np.repeat([glow], len(p), axis=0))
+                # What it lets through: none of what is metal of it.
+                through = (transmission or 0.0) * (1.0 - (metallic or 0.0))
+                transmitted.append(np.full(len(c), min(1.0, max(0.0, through))))
+                tints.append(np.repeat([np.array(rgb, dtype=np.float64) / 255.0], len(c), axis=0))
                 uvs.append((uv, np.full(len(c), -1 if index is None else index, dtype=np.int64)))
                 offset += len(p)
             lines = free_edges(shape, tolerance)
@@ -779,6 +836,10 @@ class Scene:
             self.opacity = np.concatenate(opacity)
             self.one_sided = np.concatenate(sides)
             self.finish = np.concatenate(finishes)
+            self.said = np.concatenate(said)
+            self.emission = np.concatenate(emissions)
+            self.transmitted = np.concatenate(transmitted)
+            self.tint = np.concatenate(tints)
             self.uv = np.concatenate([uv for uv, _index in uvs]).astype(np.float64)
             self.texture = np.concatenate([index for _uv, index in uvs])
         else:
@@ -788,7 +849,11 @@ class Scene:
             self.albedo = np.zeros((0, 3))
             self.opacity = np.zeros(0)
             self.one_sided = np.zeros(0, dtype=bool)
-            self.finish = np.zeros((0, 2))
+            self.finish = np.zeros((0, 5))
+            self.said = np.zeros(0, dtype=bool)
+            self.emission = np.zeros((0, 3))
+            self.transmitted = np.zeros(0)
+            self.tint = np.zeros((0, 3))
             self.uv = np.zeros((0, 3, 2))
             self.texture = np.zeros(0, dtype=np.int64)
         # The images, in linear light, by the index 'texture' holds for each
@@ -808,7 +873,10 @@ class Scene:
         # The points whose finish is said, which 'lit' lights as
         # 'finished_light' says; every other point is lit as three's Phong
         # material lights it, and a scene with none is drawn as it always was.
-        self.finished = ~np.isnan(self.finish).all(axis=1)
+        # 'emission' is the light each point gives off, in linear light, and
+        # 'transmitted' how much of what is behind each triangle shows through
+        # it, tinted by its colour 'tint' (sRGB, 0 to 1): see 'Painter.draw'.
+        self.finished = self.said
 
     def lit(self, eye, back=False):
         """'(colour, diffuse, specular, metal)' at each point from one side, for a camera at 'eye'.
@@ -830,14 +898,18 @@ class Scene:
         said = self.finished
         roughness = np.where(np.isnan(self.finish[:, 0]), DEFAULT_ROUGHNESS, self.finish[:, 0])
         metallic = np.where(np.isnan(self.finish[:, 1]), 0.0, self.finish[:, 1])
+        specular_strength = np.where(np.isnan(self.finish[:, 2]), DEFAULT_SPECULAR, self.finish[:, 2])
+        ior = np.where(np.isnan(self.finish[:, 3]), DEFAULT_IOR, self.finish[:, 3])
+        through = np.where(np.isnan(self.finish[:, 4]), 0.0, self.finish[:, 4])
         finished_diffuse, finished_specular, finished_metal = finished_light(
             self.points[said], normals[said], eye, self.radius, self.albedo[said], roughness[said], metallic[said],
-            irradiance[said],
+            irradiance[said], specular_strength[said], ior[said], through[said],
         )  # fmt: skip
         diffuse_light = diffuse_light.copy()
         diffuse_light[said] = finished_diffuse
         specular_light = np.repeat(spec[:, None], 3, axis=1)
-        specular_light[said] = finished_specular
+        # The light it gives off is added as the specular is, and untinted by an image.
+        specular_light[said] = finished_specular + self.emission[said]
         metal = np.zeros(len(self.points))
         metal[said] = finished_metal
         return self.albedo * diffuse_light[:, None] + specular_light, diffuse_light, specular_light, metal
@@ -1211,7 +1283,8 @@ class Painter:
                     metal = np.where(front[:, None], metal_front[corners], metal_back[corners])
                     light = light + (metal.astype(np.float32),)
 
-            solid = scene.opacity >= 1.0
+            # Solid: neither see-through of its colour nor letting light through.
+            solid = (scene.opacity >= 1.0) & (scene.transmitted <= 0.0)
             # A one-sided triangle - of a wall - is drawn only from the side it
             # faces, and from behind is not there at all ('side: FrontSide' in
             # the 3D view). Decided here, frame by frame, because the object
@@ -1228,7 +1301,7 @@ class Painter:
             image[covered] = to_bytes(colors)
             limit = self.zbuffer
 
-            see_through = ~(scene.opacity >= 1.0) & shown
+            see_through = ~((scene.opacity >= 1.0) & (scene.transmitted <= 0.0)) & shown
             if see_through.any():
                 # One see-through layer, the nearest, over whatever is solid behind it.
                 if self.layer_owner is None:
@@ -1250,10 +1323,17 @@ class Painter:
                 covered, colors = _shade(owner, planes, big_w, lit)
                 if light is not None:
                     _textured(colors, covered, owner, planes, big_w, scene, light)
-                alpha = scene.opacity[owner[covered]][:, None]
+                # Over what is behind, as far as it is opaque, and what is behind
+                # through it as far as it is not - all of it where its colour is
+                # see-through, and where its light passes, tinted by its colour:
+                # 'alpha * over + under * ((1 - alpha) + alpha * transmitted * tint)'.
+                # What the 3D view blends with ('finish.ts', 'transmissionBlend').
+                triangle = owner[covered]
+                alpha = scene.opacity[triangle][:, None]
+                through = (1.0 - alpha) + alpha * scene.transmitted[triangle][:, None] * scene.tint[triangle]
                 under = image[covered].astype(np.float64) / 255.0
                 over = to_bytes(colors).astype(np.float64) / 255.0
-                image[covered] = np.round((over * alpha + under * (1.0 - alpha)) * 255.0).astype(np.uint8)
+                image[covered] = np.round(np.clip(over * alpha + under * through, 0.0, 1.0) * 255.0).astype(np.uint8)
 
         if len(scene.segments):
             _draw_lines(image, limit, scene, basis, eye, big_w, big_h, camera, near, self.line_width * ss)

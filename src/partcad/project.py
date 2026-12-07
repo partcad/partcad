@@ -42,6 +42,9 @@ from . import (
     cmf,
 )
 from . import config as pc_config
+from . import (
+    dependency_location,
+)
 from . import document as pc_document
 from . import (
     edit_lock,
@@ -68,6 +71,7 @@ from . import (
     privacy,
     project_config,
     reference,
+    round_trip_yaml,
     scene,
     scene_config,
 )
@@ -2134,8 +2138,7 @@ class Project(project_config.Configuration):
             sketch_config["offset"] = ruamel.yaml.comments.CommentedSeq(sketch_config["offset"])
             sketch_config["offset"].fa.set_flow_style()
 
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
+        yaml = round_trip_yaml.editor()
 
         with self.lock:
             try:
@@ -3440,8 +3443,15 @@ class Project(project_config.Configuration):
 
         self.suppliers = cfg
 
-    def add_import(self, alias, location, track=None) -> bool:
+    def add_import(self, alias, location, track=None, rel_path=None) -> bool:
         """Declare a dependency in this package's 'partcad.yaml'.
+
+        What 'location' is -- a path, a git URL, a tarball URL -- is
+        'dependency_location.classify's to say. A path has to be a package
+        already, relative to this package's directory: declaring one that is
+        not would leave every later command in the package failing on it.
+        'rel_path' is the 'relPath:' of a git or tarball dependency, the
+        directory within the repository or archive the package is in.
 
         A git dependency is added pinned: it tracks a branch ('track', or the
         one the remote calls its default) and its 'revision' is the commit that
@@ -3456,20 +3466,41 @@ class Project(project_config.Configuration):
         if why is not None:
             pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, why))
             return False
-        if ":" in location:
-            location_param = "url"
-            if location.endswith(".tar.gz"):
-                location_type = "tar"
-            else:
-                location_type = "git"
-        else:
-            location_param = "path"
-            location_type = "local"
+        try:
+            location_type, location_param = dependency_location.classify(location)
+        except dependency_location.UnsupportedLocation as e:
+            pc_logging.error("Not adding %s: %s" % (alias, e))
+            return False
+        if location_type == dependency_location.LOCAL:
+            problem = dependency_location.local_package_problem(self.config_dir, location)
+            if problem is not None:
+                pc_logging.error("Not adding %s: %s" % (alias, problem))
+                return False
+            if rel_path:
+                pc_logging.error(
+                    "Not adding %s: a relPath is a directory within a git repository or a tarball; for a local "
+                    "dependency, name that directory in its path" % alias
+                )
+                return False
+            # The local import reads '/' on every OS ('ProjectFactoryLocal'),
+            # and a '\\' written on Windows is a path nobody else can read.
+            if os.path.sep != "/" and not os.path.isabs(location):
+                location = location.replace(os.path.sep, "/")
+        elif rel_path:
+            problem = dependency_location.rel_path_problem(rel_path)
+            if problem is not None:
+                pc_logging.error("Not adding %s: %s" % (alias, problem))
+                return False
 
         entry = {
             location_param: location,
             "type": location_type,
         }
+        if rel_path:
+            # Quoted where a plain value would not read back as itself, as
+            # 'track' and 'revision' are below: a directory named 'on', say.
+            rel_path = dependency_location.normal_rel_path(rel_path)
+            entry["relPath"] = rel_path if plain_reads_back(rel_path) else SingleQuotedScalarString(rel_path)
         if location_type == "git":
             # Not at the top: 'project_factory_git' imports this module.
             from . import project_factory_git as rfg
@@ -3500,8 +3531,7 @@ class Project(project_config.Configuration):
         # Only now, with the remote asked: the lock is for the read, the change
         # and the write, and a remote can take minutes to answer.
         with self._editing():
-            yaml = ruamel.yaml.YAML()
-            yaml.preserve_quotes = True
+            yaml = round_trip_yaml.editor()
             with open(self.config_path, encoding="utf-8") as fp:
                 config = yaml.load(fp)
                 fp.close()
@@ -3702,13 +3732,11 @@ class Project(project_config.Configuration):
         if why is not None:
             pc_logging.error("Not adding '%s' to '%s': %s" % (name, self.name, why))
             return False
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
         # Wide enough that nothing here is ever folded onto a second line. The
         # default wraps at about 80 columns, which is narrower than a URL and
         # narrower than a sha256 'fileHash' - and a URL split across two lines is
         # both hard to read and easy to break while editing it by hand.
-        yaml.width = 4096
+        yaml = round_trip_yaml.editor(width=4096)
         with open(self.config_path, encoding="utf-8") as fp:
             config = yaml.load(fp)
             fp.close()
@@ -3770,10 +3798,8 @@ class Project(project_config.Configuration):
         was going to be written, for that message.
         """
         self._refuse_if_not_written_to(what)
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
         # Wide enough that nothing is folded onto a second line: see 'add_object_config'.
-        yaml.width = 4096
+        yaml = round_trip_yaml.editor(width=4096)
         with open(self.config_path, encoding="utf-8") as fp:
             text = fp.read()
         if any(opening in text for opening in ("{{", "{%", "{#")):
@@ -4292,8 +4318,7 @@ class Project(project_config.Configuration):
             part_config["offset"] = ruamel.yaml.comments.CommentedSeq(part_config["offset"])
             part_config["offset"].fa.set_flow_style()
 
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
+        yaml = round_trip_yaml.editor()
         with open(self.config_path, encoding="utf-8") as fp:
             package_config = yaml.load(fp)
             fp.close()
@@ -4312,8 +4337,7 @@ class Project(project_config.Configuration):
     def update_part_config(self, part_name, part_config_update: dict[str, typing.Any]):
         self._refuse_if_not_written_to("the part '%s'" % part_name)
         pc_logging.debug("Updating part config: %s: %s" % (part_name, part_config_update))
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
+        yaml = round_trip_yaml.editor()
         with open(self.config_path, encoding="utf-8") as fp:
             config = yaml.load(fp)
             fp.close()
@@ -4334,14 +4358,23 @@ class Project(project_config.Configuration):
                     fp.close()
 
     async def _run_test_async(
-        self, ctx, tests: list, use_wrapper: bool = False, fast_only: bool = False, subtypes=None, prefix=None
+        self,
+        ctx,
+        tests: list,
+        use_wrapper: bool = False,
+        fast_only: bool = False,
+        subtypes=None,
+        prefix=None,
+        test_ctx=None,
     ) -> bool:
         """Qualify every object of this package: the built-in checks 'tests', and what each object declares.
 
         'subtypes' are the subtypes of qualification asked for (all of them for
         none), which is also which of the checks plugins supply that an object
         declares are asked of it ('partcad.qual.registry.for_shape'), and
-        'prefix' the start of the name of the ones asked for ('-f').
+        'prefix' the start of the name of the ones asked for ('-f'), and
+        'test_ctx' what every check of a shape is handed beside it (see
+        'Qualification.IMPL_PARAMS').
         """
         from .qual import registry as qual_registry
 
@@ -4381,7 +4414,7 @@ class Project(project_config.Configuration):
             # Each check is handed the built-in list as what "the suite" is,
             # and is asked of the object beside the checks it declares itself.
             tasks.extend(
-                asyncio.create_task(getattr(t, test_method)(tests, ctx, obj))
+                asyncio.create_task(getattr(t, test_method)(tests, ctx, obj, *([test_ctx] if test_ctx else [])))
                 for obj in get_objects(config_dict, getter)
                 for t in qual_registry.for_shape(tests, obj, subtypes, prefix)
             )
@@ -4397,10 +4430,10 @@ class Project(project_config.Configuration):
         return asyncio.run(self.test_async(ctx, tests, fast_only=fast_only, subtypes=subtypes, prefix=prefix))
 
     async def test_log_wrapper_async(
-        self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None
+        self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None, test_ctx=None
     ) -> bool:
         return await self._run_test_async(
-            ctx, tests, use_wrapper=True, fast_only=fast_only, subtypes=subtypes, prefix=prefix
+            ctx, tests, use_wrapper=True, fast_only=fast_only, subtypes=subtypes, prefix=prefix, test_ctx=test_ctx
         )
 
     def test_log_wrapper(self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:

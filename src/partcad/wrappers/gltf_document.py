@@ -203,9 +203,22 @@ class Primitive:
 class Material:
     """What a glTF material says that PartCAD keeps: its name, its look, and PartCAD's own references."""
 
-    __slots__ = ("index", "name", "rgba", "metallic", "roughness", "extras")
+    __slots__ = (
+        "index",
+        "name",
+        "rgba",
+        "metallic",
+        "roughness",
+        "extras",
+        "specular",
+        "ior",
+        "transmission",
+        "emission",
+    )
 
-    def __init__(self, index, name, rgba, metallic, roughness, extras):
+    def __init__(
+        self, index, name, rgba, metallic, roughness, extras, specular=None, ior=None, transmission=None, emission=None
+    ):
         self.index = index
         self.name = name
         # Linear, as glTF's factors are, alpha last; None if it states no colour.
@@ -213,6 +226,14 @@ class Material:
         self.metallic = metallic
         self.roughness = roughness
         self.extras = extras
+        # What its 'KHR_materials_*' extensions say, each None where it uses none:
+        # the specular strength, the index, the transmission.
+        self.specular = specular
+        self.ior = ior
+        self.transmission = transmission
+        # '(red, green, blue, strength)': its 'emissiveFactor', linear, and the
+        # strength 'KHR_materials_emissive_strength' gives it; None for none.
+        self.emission = emission
 
 
 class Node:
@@ -494,7 +515,7 @@ class Document:
         rgba = _color(rgba)
         name = item.get("name") if isinstance(item.get("name"), str) and item.get("name").strip() else None
         extras = item.get("extras") if isinstance(item.get("extras"), dict) else {}
-        return Material(index, name, rgba, metallic, roughness, extras)
+        return Material(index, name, rgba, metallic, roughness, extras, **_optics(item))
 
     # -- The scene ---------------------------------------------------------
 
@@ -575,6 +596,41 @@ class Document:
 def _names(value) -> set:
     """The extension names a file lists: its strings, and nothing for a list that is not one."""
     return {name for name in value if isinstance(name, str)} if isinstance(value, list) else set()
+
+
+def _optics(item) -> dict:
+    """What a material says of its light beyond its colour and finish, as 'Material' keeps it.
+
+    Each extension's factor where the material uses the extension - its own
+    default where the extension says nothing more, as glTF reads it - and its
+    'emissiveFactor', with the strength 'KHR_materials_emissive_strength' says,
+    where it gives off anything at all.
+    """
+    extensions = item.get("extensions") if isinstance(item.get("extensions"), dict) else {}
+
+    def extension(name, key, default):
+        said = extensions.get(name)
+        if not isinstance(said, dict):
+            return None
+        value = said.get(key, default)
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+    optics = {}
+    specular = extension("KHR_materials_specular", "specularFactor", 1.0)
+    if specular is not None:
+        optics["specular"] = min(max(specular, 0.0), 1.0)
+    ior = extension("KHR_materials_ior", "ior", 1.5)
+    if ior is not None and ior >= 1.0:
+        # glTF's index of 0 is a metal's 'none': nothing a dielectric has.
+        optics["ior"] = ior
+    transmission = extension("KHR_materials_transmission", "transmissionFactor", 0.0)
+    if transmission is not None:
+        optics["transmission"] = min(max(transmission, 0.0), 1.0)
+    emissive = _color(item.get("emissiveFactor"))
+    if emissive is not None and max(emissive[:3]) > 0:
+        strength = extension("KHR_materials_emissive_strength", "emissiveStrength", 1.0)
+        optics["emission"] = tuple(emissive[:3]) + (max(0.0, 1.0 if strength is None else strength),)
+    return optics
 
 
 def _factor(value):
