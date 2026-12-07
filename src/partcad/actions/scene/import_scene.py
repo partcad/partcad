@@ -47,10 +47,11 @@ def import_scene_file_action(
     memory rather than writing it to 'partcad.yaml' first is what lets the source
     file live anywhere.
 
-    The scene, and each part it is made of, is refused where the package
-    declares its name already, unless 'replace' (see 'guard_replacing').
+    The scene, each part it is made of and each file it writes are refused
+    where the package has them already, unless 'replace' (see
+    'import_converted'): a refused import changes nothing in the package.
     """
-    from ..assembly.convert import apply_config, guard_replacing, on_disk
+    from ..assembly.convert import import_converted, on_disk, standing_in
     from .convert import file_to_assy
 
     name = Path(scene_file).stem
@@ -65,20 +66,17 @@ def import_scene_file_action(
         if config.get(key) is not None:
             scene_config[key] = config[key]
 
-    known = project.object_configs("scene")
-    replaced = known.get(name)
-    known[name] = scene_config
-    try:
-        sections = file_to_assy(project, name, scene_config, Path(project.config_dir).resolve())
-    finally:
-        # Whatever happened, the package must not be left declaring a scene that
-        # 'partcad.yaml' knows nothing about.
-        known.pop(name, None)
-        project.scenes.pop(name, None)
-        if replaced is not None:
-            known[name] = replaced
-
-    apply_config(project, guard_replacing(project, sections, replace, what))
+    # Converted into a folder of PartCAD's own, and asked about -- every part
+    # it declares and every file it writes -- before anything reaches the
+    # package ('import_converted'); read as a scene standing in for whatever the
+    # package had under the name ('standing_in').
+    sections = import_converted(
+        project,
+        lambda out_dir: file_to_assy(project, name, scene_config, out_dir),
+        replace,
+        what,
+        stand_in=standing_in(project, "scene", name, scene_config),
+    )
     pc_logging.info("Imported '%s' as %d parts" % (name, len(sections["parts"])))
     return name
 

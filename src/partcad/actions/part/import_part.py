@@ -91,8 +91,12 @@ def import_part_action(
     if not source_path.exists():
         raise ValueError(f"Source file '{source_path}' not found.")
 
+    # Of the file as it is on disk: what was declared since the package was
+    # loaded is there and not in it, and a refusal after the copy would leave
+    # the copy behind.
     refused = already_declared(
-        [project.declared_conflict("part", name)], f"Not importing '{source_path.name}' as the part '{name}'"
+        [project.declared_conflict("part", name, project.config_on_disk())],
+        f"Not importing '{source_path.name}' as the part '{name}'",
     )
     if refused is not None and (not replace or not refused.replaceable):
         raise refused

@@ -420,7 +420,9 @@ reconfiguring the daemon every client of the workspace shares, and changing the 
 (``list_methods`` marks them). A healthcheck that fixes the host is refused too. ``add.object`` and
 ``import.object`` -- ``pc add`` and ``pc import`` -- refuse a name the package declares already, saying what has
 it, with ``code: exists`` in the error's data; ``replace: true`` in the parameters replaces it, as ``--replace``
-does, and is for when the user has agreed to.
+does, and is for when the user has agreed to. A name another declaration's ``aliases:`` asks for is refused with
+no ``code``, and with ``replace: true`` too: replacing it would change that other object, so there is nothing
+to ask the user.
 
 ``login`` is the one tool that does more than ask the daemon, because what it does has to happen on this
 machine: what works is saved in the user's ``~/.partcad/config.yaml``, as ``pc login`` saves it, and its result

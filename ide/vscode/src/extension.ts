@@ -67,8 +67,10 @@ let itemToSelectOnRestart: string | undefined = undefined;
  * reports any other failure. False when nothing was declared, so the caller
  * neither opens the file as the new object nor reloads the package. `created`
  * is a file the caller has just written from a template for the object, which
- * is taken away again when the object is not declared: it would be a file of
- * the package that nothing declares, left by a command that said it did nothing.
+ * is taken away again when the service refused the object or the user declined
+ * to replace one: it would be a file of the package that nothing declares, left
+ * by a command that said it did nothing. A request that got no answer may have
+ * declared the object, so its file stays.
  */
 async function declareObject(
     command: string,
@@ -90,14 +92,16 @@ async function declareObject(
             reportFailure: (message) => vscode.window.showErrorMessage(`PartCAD: ${message}`),
         },
     );
-    if (!declared && created) {
+    // Only what the service refused, or the user declined: a request that got
+    // no answer may have declared the object, and its file has to stay.
+    if (declared === 'refused' && created) {
         try {
             await vscode.workspace.fs.delete(created);
         } catch (e) {
             traceError(`PartCAD: could not remove ${created.fsPath}, written for an object that was not added: ${e}`);
         }
     }
-    return declared;
+    return declared === 'declared';
 }
 
 // Which packages this workspace has already had installed, keyed by the config

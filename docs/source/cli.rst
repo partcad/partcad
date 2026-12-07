@@ -511,9 +511,11 @@ Object commands
   a package (see :ref:`object-names`) -- and the message says what has it; nothing is written. ``--replace``
   replaces it: a declaration of the same kind is written over, and one of another kind is taken out. A name
   another declaration's ``aliases:`` asks for is refused even then, since replacing it would change that other
-  object. The same holds for ``pc import`` and ``pc ops deps add``, and the daemon refuses as well (a usage
-  error whose data's ``code`` is ``exists``, and ``replace: true`` in the request), so the editor extension --
-  which asks before it replaces -- and an MCP agent's ``execute`` are held to it too.
+  object -- an alias of an object of the same kind included. The same holds for ``pc import`` and ``pc ops deps
+  add``, and the daemon refuses as well (a usage error whose data's ``code`` is ``exists`` where ``--replace``
+  would get past it, and ``replace: true`` in the request), so the editor extension -- which asks before it
+  replaces -- and an MCP agent's ``execute`` are held to it too. An import refuses a file it would write over
+  as well, and writes nothing into the package until it has asked about every one.
 
   What the command says it added is the name it declared: the path in the package without the type's
   extension, so ``pc add part stl cad/Bracket_v2.STL`` says ``Part 'cad/Bracket_v2' added``.

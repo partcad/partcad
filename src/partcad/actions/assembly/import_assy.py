@@ -58,7 +58,7 @@ from partcad_utils.config_template import literal
 from ... import logging as pc_logging
 from ...assembly_step_reader import read_assembly_tree
 from ...exception import AlreadyDeclared
-from ...project import Project, already_declared
+from ...project import REPLACE_HINT, Project, already_declared
 from ..part import add_part_action, import_part_action
 from ..part.import_part import part_file_path
 
@@ -96,10 +96,11 @@ def import_urdf_action(project: Project, assembly_file: str, config: dict, repla
     conversion and dropped again, leaving only what the conversion produced.
     Registering it in memory rather than writing it to 'partcad.yaml' first is
     what lets the source file live anywhere - the STEP import reads its file
-    where it lies too. What it declares is refused where the package declares
-    the name already, unless 'replace' (see 'guard_replacing').
+    where it lies too. What it declares, and every file it writes, is refused
+    where the package has it already, unless 'replace' -- before anything is
+    written into the package (see 'import_converted').
     """
-    from .convert import apply_config, guard_replacing, on_disk, urdf_to_assy
+    from .convert import import_converted, on_disk, standing_in, urdf_to_assy
 
     name = Path(assembly_file).stem
     what = "'%s'" % Path(assembly_file).name
@@ -115,20 +116,13 @@ def import_urdf_action(project: Project, assembly_file: str, config: dict, repla
         if config.get(key) is not None:
             urdf_config[key] = config[key]
 
-    known = project.object_configs("assembly")
-    replaced = known.get(name)
-    known[name] = urdf_config
-    try:
-        sections = urdf_to_assy(project, name, urdf_config, Path(project.config_dir).resolve())
-    finally:
-        # Whatever happened, the package must not be left declaring a URDF
-        # assembly that 'partcad.yaml' knows nothing about.
-        known.pop(name, None)
-        project.assemblies.pop(name, None)
-        if replaced is not None:
-            known[name] = replaced
-
-    apply_config(project, guard_replacing(project, sections, replace, what))
+    sections = import_converted(
+        project,
+        lambda out_dir: urdf_to_assy(project, name, urdf_config, out_dir),
+        replace,
+        what,
+        stand_in=standing_in(project, "assembly", name, urdf_config),
+    )
     pc_logging.info(
         "Imported the URDF '%s' as %d parts and %d interfaces"
         % (name, len(sections["parts"]), len(sections["interfaces"]))
@@ -212,12 +206,11 @@ def import_compound_action(
         return name
 
     from ... import assembly_compound
+    from .convert import standing_in
 
-    if project.get_assembly_config(name) is not None:
-        raise ValueError(
-            "The package already has an assembly named '%s'; rename the %s file or remove it first"
-            % (name, file_type.upper())
-        )
+    # An assembly the package declares under the name was refused above,
+    # unless 'replace': then the part takes the name, and the assembly is set
+    # aside while the file is read under it ('standing_in').
     target = Path(project.config_dir).resolve() / ("%s.step" % name)
     if target.exists() and not replace:
         raise AlreadyDeclared(
@@ -229,19 +222,12 @@ def import_compound_action(
     for key in ("ignoreCollision", "packagePaths", "strict"):
         if config.get(key) is not None:
             declaration[key] = config[key]
-    known = project.object_configs("assembly")
-    known[name] = declaration
-    try:
+    with standing_in(project, "assembly", name, declaration):
         assembly = project.get_assembly(name)
         if assembly is None:
             raise ValueError("'%s' could not be read as a %s assembly" % (assembly_file, file_type.upper()))
         part = assembly_compound.view(assembly)
         asyncio.run(part.render_async(project.ctx, "step", project=project, filepath=str(target)))
-    finally:
-        # Whatever happened, the package must not be left declaring an assembly
-        # that 'partcad.yaml' knows nothing about.
-        known.pop(name, None)
-        project.assemblies.pop(name, None)
     if not target.exists():
         raise RuntimeError("The compound of '%s' could not be written; the log says why" % assembly_file)
 
@@ -770,13 +756,22 @@ def import_assy_action(
         return _import_tree(project, file_type, file_path, config, Path(staging), replace)
 
 
-def _tree_refusals(project: Project, assembly_name: str, part_kind: str, part_files, part_name) -> list:
-    """What importing a tree would replace: declarations of its names, and different files at its paths."""
+def _tree_refusals(
+    project: Project, assembly_name: str, assy_file: Path, part_kind: str, part_files, part_name
+) -> list:
+    """What importing a tree would replace: declarations of its names, and files at its paths.
+
+    The '.assy' it writes is written anew whatever is there, so any file there
+    is in the way unless the assembly of that name is (which says so already);
+    a part's file is in the way only where it is not the same file.
+    """
     config = _declared(project)
     refusals = []
     conflict = project.declared_conflict("assembly", assembly_name, config)
     if conflict is not None:
         refusals.append(conflict)
+    elif assy_file.exists() or assy_file.is_symlink():
+        refusals.append("'%s' is in the package already: %s" % (project.rel_path(assy_file), REPLACE_HINT))
     seen = set()
     for part_file in part_files:
         name = part_name(part_file)
@@ -941,6 +936,7 @@ def _import_tree(
             _tree_refusals(
                 project,
                 declared_name,
+                assy_file_path,
                 part_kind,
                 [node["part_file"] for node in _part_nodes(root)],
                 part_name,

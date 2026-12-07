@@ -20,7 +20,7 @@ import pytest
 import yaml
 
 import partcad as pc
-from partcad.actions.assembly.convert import guard_replacing
+from partcad.actions.assembly.convert import guard_replacing, import_converted, standing_in
 from partcad.actions.part import add_part_action, import_part_action
 from partcad.exception import AlreadyDeclared
 
@@ -288,3 +288,115 @@ def test_a_name_an_alias_asks_for_is_refused_even_with_replace(tmp_path):
     assert refused.value.replaceable is False
     assert "outline" in str(refused.value)
     assert not (package / "cube.stl").exists()
+
+
+def test_an_alias_of_the_same_kind_is_in_the_way_too(tmp_path, caplog):
+    """'parts.original' asking for 'bolt' makes 'bolt' a part already: not one to add, or to replace."""
+    package = _package(tmp_path, "parts:\n  original:\n    type: basic\n    cuboid: 1\n    aliases: [bolt]\n")
+    stl = _stl(package / "bolt.stl")
+
+    for replace in (False, True):
+        assert _project(package).add_part("stl", str(stl), replace=replace) is False
+    assert "an alias of 'original'" in caplog.text
+    assert list(_declared(package)["parts"]) == ["original"]
+
+
+def test_an_import_checks_the_file_as_it_is_now(tmp_path):
+    """A part declared since the package was loaded is in the way, and the file is not copied."""
+    package = _package(tmp_path)
+    project = _project(package)
+    assert project.add_object_config("parts", "cube", {"type": "basic", "cuboid": 1})
+    source = _stl(tmp_path / "elsewhere" / "cube.stl")
+
+    with pytest.raises(AlreadyDeclared, match="already declares the part 'cube'"):
+        import_part_action(project, "stl", "cube", str(source))
+
+    assert not (package / "cube.stl").exists()
+
+
+# ---- what a conversion writes (the URDF and the scene imports) ----------------------------
+
+
+def _converter(files: dict, sections):
+    """A converter writing 'files' into the folder it is given, and declaring 'sections' (a function of that folder)."""
+
+    def convert(out_dir: Path):
+        for relative, content in files.items():
+            (out_dir / relative).parent.mkdir(parents=True, exist_ok=True)
+            (out_dir / relative).write_bytes(content)
+        return sections(out_dir)
+
+    return convert
+
+
+ROBOT_FILES = {"robot.assy": b"links: []\n", "robot/base.stl": STL}
+
+
+def _robot_sections(out_dir: Path):
+    # As 'urdf_to_assy' declares them: the parts by a path relative to the
+    # package, and the '.assy' by its full path where it is in no package.
+    return {
+        "assemblies": {"robot": {"type": "assy", "path": str(out_dir / "robot.assy")}},
+        "parts": {"robot/base": {"type": "stl", "path": "robot/base.stl"}},
+        "interfaces": {},
+    }
+
+
+def test_a_refused_conversion_writes_nothing_into_the_package(tmp_path):
+    """A part in the way of one the conversion declares: no file is written over, nothing is declared."""
+    package = _package(tmp_path, "parts:\n  robot/base:\n    type: stl\n")
+    (package / "robot").mkdir()
+    (package / "robot" / "base.stl").write_text("solid mine\nendsolid mine\n")
+    before = (package / "partcad.yaml").read_text()
+
+    with pytest.raises(AlreadyDeclared, match="already declares the part 'robot/base'"):
+        import_converted(_project(package), _converter(ROBOT_FILES, _robot_sections), False, "'robot.urdf'")
+
+    assert (package / "partcad.yaml").read_text() == before
+    assert (package / "robot" / "base.stl").read_text() == "solid mine\nendsolid mine\n"
+    assert not (package / "robot.assy").exists()
+
+
+def test_a_file_a_conversion_would_write_over_is_in_the_way(tmp_path):
+    package = _package(tmp_path)
+    (package / "robot.assy").write_text("links: [] # mine\n")
+
+    with pytest.raises(AlreadyDeclared, match="'robot.assy' is in the package already and is a different file"):
+        import_converted(_project(package), _converter(ROBOT_FILES, _robot_sections), False, "'robot.urdf'")
+
+    assert (package / "robot.assy").read_text() == "links: [] # mine\n"
+    assert "assemblies" not in _declared(package)
+
+
+def test_a_conversion_with_replace_takes_out_any_kind_and_writes_its_own(tmp_path):
+    """A sketch of the name is taken out -- and the package as loaded is kept in step without a KeyError."""
+    package = _package(tmp_path, "sketches:\n  robot:\n    type: basic\n    circle: 1\n")
+    (package / "robot.assy").write_text("links: [] # mine\n")
+    project = _project(package)
+
+    import_converted(project, _converter(ROBOT_FILES, _robot_sections), True, "'robot.urdf'")
+
+    declared = _declared(package)
+    assert "sketches" not in declared
+    # The '.assy' is declared where it is in the package, not where it was converted.
+    assert declared["assemblies"] == {"robot": {"type": "assy", "path": "robot.assy"}}
+    assert declared["parts"] == {"robot/base": {"type": "stl", "path": "robot/base.stl"}}
+    assert (package / "robot.assy").read_bytes() == ROBOT_FILES["robot.assy"]
+    assert (package / "robot" / "base.stl").read_bytes() == STL
+    assert "robot" not in project.object_configs("sketch")
+
+
+def test_what_stands_in_for_a_name_is_put_back(tmp_path):
+    """The assembly built before the import is set aside for the conversion, and is what is there after it."""
+    package = _package(tmp_path, "assemblies:\n  robot:\n    type: assy\n")
+    project = _project(package)
+    before = project.object_configs("assembly")["robot"]
+    built = object()
+    project.assemblies["robot"] = built
+
+    with standing_in(project, "assembly", "robot", {"type": "urdf", "path": "robot.urdf"}):
+        assert project.object_configs("assembly")["robot"] == {"type": "urdf", "path": "robot.urdf"}
+        assert "robot" not in project.assemblies
+
+    assert project.object_configs("assembly")["robot"] is before
+    assert project.assemblies["robot"] is built

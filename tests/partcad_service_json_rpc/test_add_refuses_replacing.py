@@ -184,3 +184,16 @@ def test_a_basic_sketch_is_a_name_and_not_a_file(package):
     assert answer == {"name": "outline"}
     assert declared(package)["sketches"] == {"outline": {"type": "basic"}}
     assert not (package / "outline").exists()
+
+
+def test_an_editor_add_with_no_package_loaded_says_so(package):
+    """It answered 'null', which the editor read as added."""
+    session = Session()
+    session.partcad = partcad
+    session.partcad_ctx = None
+
+    with pytest.raises(JsonRpcError) as refused:
+        operations.add_part(session, {"kind": "stl", "path": str(package / "bracket.stl"), "package": "//"})
+
+    assert refused.value.code == operations.USAGE_ERROR
+    assert "No package is loaded" in refused.value.message

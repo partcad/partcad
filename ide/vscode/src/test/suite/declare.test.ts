@@ -36,7 +36,7 @@ suite('Declaring an object whose name is taken', () => {
     test('a name that is free is declared without a question', async () => {
         const sent: boolean[] = [];
         const ui = recording(true);
-        assert.strictEqual(await declare(async (replace) => sent.push(replace), ui.ui), true);
+        assert.strictEqual(await declare(async (replace) => sent.push(replace), ui.ui), 'declared');
         assert.deepStrictEqual(sent, [false]);
         assert.deepStrictEqual(ui.asked, []);
     });
@@ -50,7 +50,7 @@ suite('Declaring an object whose name is taken', () => {
                 throw refusal("ERROR: '//' already declares the part 'bracket': say '--replace' to replace it", EXISTS);
             }
         }, ui.ui);
-        assert.strictEqual(ok, true);
+        assert.strictEqual(ok, 'declared');
         assert.deepStrictEqual(sent, [false, true]);
         assert.deepStrictEqual(ui.asked, ["'//' already declares the part 'bracket': say '--replace' to replace it"]);
         assert.deepStrictEqual(ui.failures, []);
@@ -63,7 +63,7 @@ suite('Declaring an object whose name is taken', () => {
             sent.push(replace);
             throw refusal('taken', EXISTS);
         }, ui.ui);
-        assert.strictEqual(ok, false);
+        assert.strictEqual(ok, 'refused');
         assert.deepStrictEqual(sent, [false]);
         assert.deepStrictEqual(ui.failures, []);
     });
@@ -73,9 +73,23 @@ suite('Declaring an object whose name is taken', () => {
         const ok = await declare(async () => {
             throw refusal("ERROR: Can't add files outside of the package");
         }, ui.ui);
-        assert.strictEqual(ok, false);
+        assert.strictEqual(ok, 'refused');
         assert.deepStrictEqual(ui.asked, []);
         assert.deepStrictEqual(ui.failures, ["Can't add files outside of the package"]);
         assert.strictEqual(isExistsRefusal({ code: -32603, data: { code: EXISTS } }), false);
+    });
+
+    test('a request that got no answer may have been declared, and says so', async () => {
+        // The connection closed after the service wrote the declaration and
+        // before it answered: nothing says the object was not added, so the
+        // caller keeps what it wrote for it.
+        const ui = recording(true);
+        const ok = await declare(async () => {
+            throw new Error('Connection is closed.');
+        }, ui.ui);
+        assert.strictEqual(ok, 'unknown');
+        assert.deepStrictEqual(ui.asked, []);
+        assert.strictEqual(ui.failures.length, 1);
+        assert.match(ui.failures[0], /may have been added/);
     });
 });

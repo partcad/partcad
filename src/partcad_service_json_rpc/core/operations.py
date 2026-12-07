@@ -994,7 +994,9 @@ def _add_declared(session, params, kind: str, section: str, process: str, add):
     """
     ctx = _ctx(session, params)
     if ctx is None:
-        return None
+        # Not 'null': the editor reads that as added, and goes on to open the
+        # file as the new object of a package nothing has loaded.
+        raise JsonRpcError(USAGE_ERROR, "ERROR: No package is loaded, so the %s was not added" % kind)
     path, package = params["path"], params["package"]
     project = ctx.get_project(package)
     if not project:

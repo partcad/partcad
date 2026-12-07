@@ -30,38 +30,59 @@ export function isExistsRefusal(error: any): boolean {
 export interface DeclareUi {
     /** Ask whether to replace what `message` says is there; true for yes. */
     confirmReplace(message: string): Thenable<boolean> | Promise<boolean>;
-    /** Say why nothing was declared. */
+    /** Say why nothing was declared, or that it is not known whether anything was. */
     reportFailure(message: string): Thenable<unknown> | Promise<unknown>;
+}
+
+/**
+ * How a declaring request ended.
+ *
+ * `refused` is what the service said, or the user's "no": nothing was
+ * declared. `unknown` is a request that got no answer -- the connection
+ * closed, the service stopped -- which may have been declared before it did.
+ * Only `refused` lets a caller take away what it wrote for the object.
+ */
+export type Declared = 'declared' | 'refused' | 'unknown';
+
+/** Whether an error is the service's own answer -- a usage error -- rather than no answer at all. */
+function answered(error: any): boolean {
+    return error?.code === USAGE_ERROR;
 }
 
 /**
  * Send a declaring request, asking the user before replacing anything.
  *
- * `send` makes the request, with `replace` as the request's `replace`. True
- * when something was declared; false when the user declined to replace, or
- * the request failed -- each said to the user once, here, so the caller only
- * has to not go on as if the object were there.
+ * `send` makes the request, with `replace` as the request's `replace`. Every
+ * failure is said to the user once, here, so the caller only has to not go
+ * on as if the object were there.
  */
-export async function declare(send: (replace: boolean) => Promise<any>, ui: DeclareUi): Promise<boolean> {
+export async function declare(send: (replace: boolean) => Promise<any>, ui: DeclareUi): Promise<Declared> {
     try {
         await send(false);
-        return true;
+        return 'declared';
     } catch (e: any) {
         if (!isExistsRefusal(e)) {
-            await ui.reportFailure(messageOf(e));
-            return false;
+            return failed(e, ui);
         }
         if (!(await ui.confirmReplace(messageOf(e)))) {
-            return false;
+            return 'refused';
         }
     }
     try {
         await send(true);
-        return true;
+        return 'declared';
     } catch (e: any) {
-        await ui.reportFailure(messageOf(e));
-        return false;
+        return failed(e, ui);
     }
+}
+
+async function failed(error: any, ui: DeclareUi): Promise<Declared> {
+    if (answered(error)) {
+        await ui.reportFailure(messageOf(error));
+        return 'refused';
+    }
+    await ui.reportFailure(`${messageOf(error)} -- the PartCAD service gave no answer, so it may have been added.`);
+    return 'unknown';
 }
 
 function messageOf(error: any): string {

@@ -356,3 +356,18 @@ def test_an_assembly_is_not_imported_under_a_name_a_part_has(setup_test_project)
         import_assy_action(project, "step", str(ASSEMBLY_FILE), {})
 
     assert not (project_dir / "AeroAssembly").exists()
+
+
+def test_an_assy_file_no_declaration_names_is_not_written_over(setup_test_project):
+    """The '.assy' the import writes is in the way where a file is there, declared or not: nothing is written."""
+    project, project_dir = setup_test_project
+    assy = project_dir / "AeroAssembly" / "AeroAssembly.assy"
+    assy.parent.mkdir()
+    assy.write_text("links: [] # mine\n")
+
+    with pytest.raises(ValueError, match="'AeroAssembly/AeroAssembly.assy' is in the package already"):
+        import_assy_action(project, "step", str(ASSEMBLY_FILE), {})
+
+    assert assy.read_text() == "links: [] # mine\n"
+    assert sorted(path.name for path in assy.parent.iterdir()) == ["AeroAssembly.assy"]
+    assert not (yaml.safe_load((project_dir / "partcad.yaml").read_text()) or {}).get("assemblies")

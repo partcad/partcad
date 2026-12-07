@@ -1394,6 +1394,33 @@ class Project(project_config.Configuration):
                     return other, alias_of
         return None
 
+    def config_on_disk(self) -> dict:
+        """'partcad.yaml' as it is on disk: what was declared since the package was loaded is there and not in it.
+
+        Rendered as loading the package renders it, so that a path a template
+        spells is the path the package loads ('project_local.render_config').
+        The package's own configuration where the file cannot be read that way.
+        What the commands that add or import ask 'declared_conflict' of before
+        they write anything, under the edit lock where they hold it.
+        """
+        from jinja2 import TemplateError
+        from ruamel.yaml.error import YAMLError
+
+        from .project_local import render_config
+
+        try:
+            with open(self.config_path, encoding="utf-8") as f:
+                text = f.read()
+            rendered = render_config(
+                text,
+                self.config_dir,
+                getattr(self, "include_paths", None),
+                getattr(self, "render_name", self.name),
+            )
+            return ruamel.yaml.YAML(typ="safe").load(rendered) or {}
+        except (OSError, YAMLError, TemplateError):
+            return self.config_obj
+
     def declared_conflict(self, kind: str, name: str, config_obj=None) -> typing.Optional[str]:
         """What declaring a new 'kind' called 'name' would replace here, said as a refusal; None if nothing.
 
@@ -1412,6 +1439,12 @@ class Project(project_config.Configuration):
         declared = config_obj.get(section) if section else None
         if isinstance(declared, dict) and name in declared:
             return "'%s' already declares the %s '%s': %s" % (self.name, kind, name, REPLACE_HINT)
+        if isinstance(declared, dict):
+            # An alias of an object of the same kind: the name is that object's
+            # as surely as one of another kind's would be.
+            for claimed_name, alias_of in object_names.claimed_names(declared):
+                if claimed_name == name and alias_of is not None:
+                    return object_names.message(object_names.Duplicate(kind, name, None, kind, alias_of))
         claimed = self.claimed_by_another_kind(kind, name, config_obj)
         if claimed is None:
             return None
@@ -3871,21 +3904,16 @@ class Project(project_config.Configuration):
             config = {}
 
         kind = next((kind for kind, named in OBJECT_KIND_SECTIONS.items() if named == section), None)
-        if not replace:
-            conflict = self.declared_conflict(kind or section, name, config)
-            if conflict is not None:
-                pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind or section, name, self.name, conflict))
-                return False
-        elif kind is not None:
+        conflict = self.declared_conflict(kind or section, name, config)
+        if conflict is not None and (not replace or not conflict.endswith(REPLACE_HINT)):
+            # Without 'replace', anything with the name; with it, a name an
+            # alias asks for, which no replacing frees.
+            pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind or section, name, self.name, conflict))
+            return False
+        if conflict is not None and kind is not None:
             claimed = self.claimed_by_another_kind(kind, name, config)
             if claimed is not None:
-                other, alias_of = claimed
-                if alias_of is not None:
-                    pc_logging.error(
-                        "Not adding the %s '%s' to '%s': %s"
-                        % (kind, name, self.name, self.name_taken(kind, name, config))
-                    )
-                    return False
+                other = claimed[0]
                 other_section = object_names.SECTIONS[other]
                 del config[other_section][name]
                 if not config[other_section]:
