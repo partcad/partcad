@@ -100,7 +100,7 @@
 // contents are asked for ('fetchTab') and delivered ('tabData'), never fetched.
 //
 
-import { AnalysisView, CaeListState, analysisGroupHint, analysisTabSpecs, isAnalysed } from './analysis';
+import { AnalysisView, CaeListState, analysisGroupHint, analysisTabSpecs, isAnalysed, uncutReason } from './analysis';
 import { AssemblyView } from './assembly';
 import { renderBom } from './bom';
 import { BuildView } from './build';
@@ -156,6 +156,7 @@ import {
     BvbData,
     CMF_KINDS,
     CaeListData,
+    CaeData,
     CaeRunData,
     CamRequest,
     CamSavedMessage,
@@ -212,14 +213,15 @@ import { UsedByView } from './usedBy';
 import {
     Bounds,
     Range,
-    SECTION_AXES,
     Section,
     SectionAxis,
     boundsOf,
+    clipBox,
     describeSection,
     sameSection,
     sectionFrom,
     sectionRequest,
+    uncutNote,
 } from './section';
 import { onToggle } from './sidePanel';
 import { SimulationView } from './simulation';
@@ -347,12 +349,22 @@ const assemblyView = new AssemblyView(panes.assembly, {
 const caeViews: Partial<Record<TabId, AnalysisView>> = {};
 /** What each analysis tab draws its scenario's result with: what its view panel turns. */
 const caeResults: Partial<Record<AnalysisTabId, CaeResult>> = {};
+/**
+ * The view panel of every tab that shows the object (see where the panels are
+ * made, below). Declared before the analysis views because an analysis view
+ * speaks to its tab's panel from its constructor on ('onSectionNote'): a
+ * 'const' read before its declaration has run throws, and that one throw, at
+ * load, is the whole webview not running.
+ */
+const viewPanels: Partial<Record<TabId, ViewPanel>> = {};
 for (const tab of ANALYSIS_TABS) {
     caeViews[tab] = new AnalysisView(
         panes[tab],
         tab,
         {
             onRun: (scenario, implementation) => runAnalysis(tab, scenario, implementation),
+            onCut: (scenario, implementation, section) => runAnalysis(tab, scenario, implementation, section),
+            onSectionNote: (note, error) => viewPanels[tab]?.setSectionNote(note, error),
             onFailure: (message) => reportError(message),
         },
         (host) => (caeResults[tab] = new CaeResult(host, tab)),
@@ -1335,8 +1347,9 @@ function onCommentsAnswer(message: CommentsAnswerMessage): void {
  * for the reason the ticked boxes are ('selection'): what part of the object
  * somebody wants to see is a property of the object, not of the tab. So it is
  * held here ('designSection') and every Design panel shows it.
+ *
+ * 'viewPanels' itself is declared further up, before the analysis views.
  */
-const viewPanels: Partial<Record<TabId, ViewPanel>> = {};
 
 /** The 3D tab's: it moves the camera, as dragging the model does. */
 const view3d = new ViewPanel(
@@ -1446,7 +1459,10 @@ for (const tab of ANALYSIS_TABS) {
             onViewpoint: (viewpoint) => result?.setViewpoint(viewpoint),
             onResetView: () => result?.fit(),
             onProjection: (projection) => result?.setPerspective(projection === 'perspective'),
-            onSection: () => {},
+            // Let go: PartCAD cuts the result, and the pane draws the whole one
+            // clipped to the section until the cut arrives ('analysis.ts').
+            onSection: (section) => caeViews[tab]?.setSection(section),
+            onSectionPreview: (ranges) => previewAnalysisSection(tab, ranges),
         },
         { target: true, projection: 'perspective' },
     );
@@ -1494,6 +1510,9 @@ let designSection: Section | null = null;
 
 /** What the geometry in the 3D view is cut to, as the show that brought it said. */
 let shownSection: Section | null = null;
+
+/** What the 3D view says of what PartCAD could not cut of the geometry on screen ('uncutNote'); undefined when it cut it all. */
+let shownUncut: string | undefined;
 
 /** Whether the PartCAD that sent the object can cut it at all: a show from one that cannot says nothing about a section. */
 let sectionSupported = false;
@@ -1554,6 +1573,38 @@ function holdStill(): void {
     }
 }
 
+/** How big each analysis tab's result is, as its section sliders were last told; undefined while there is none. */
+const analysisBounds: Partial<Record<AnalysisTabId, Bounds>> = {};
+
+function sameBounds(a: Bounds | undefined, b: Bounds | undefined): boolean {
+    if (a === undefined || b === undefined) {
+        return a === b;
+    }
+    return [0, 1, 2].every((k) => a.min[k] === b.min[k] && a.max[k] === b.max[k]);
+}
+
+/**
+ * A section slider of an analysis tab is being moved: its result clipped to
+ * what the sliders say, while PartCAD is not asked - that waits for it to be let
+ * go - or the preview ended (null), when the pane puts back what it holds.
+ */
+function previewAnalysisSection(tab: AnalysisTabId, ranges: Partial<Record<SectionAxis, Range>> | null): void {
+    // The tab's view knows what it holds for the section - a cut, one on its
+    // way, or none - and whether its result is cut with its inside or hollow.
+    if (caeViews[tab]?.preview(ranges === null ? null : clipBox(ranges)) === false) {
+        viewPanels[tab]?.setSectionNote('Let go of the slider to cut: this view draws what it has without cutting it.');
+    }
+}
+
+/** Forget what every analysis tab's result was cut to: another object, or none. */
+function resetAnalysisSections(): void {
+    for (const tab of ANALYSIS_TABS) {
+        caeViews[tab]?.setSection(null);
+        viewPanels[tab]?.setSection(null);
+        viewPanels[tab]?.setSectionNote(undefined);
+    }
+}
+
 /** An analysis's result changed, or its camera moved: what its view panel can do, and where it is looking from. */
 function updateAnalysisPanel(tab: AnalysisTabId): void {
     const panel = viewPanels[tab];
@@ -1562,6 +1613,14 @@ function updateAnalysisPanel(tab: AnalysisTabId): void {
         return;
     }
     panel.setCapabilities(capabilitiesOf(tab));
+    // What the sliders span: the whole result, which is the part - or, for CFD,
+    // the fluid filling it. Only said again when it changed, since saying it
+    // puts the sliders back where the section has them.
+    const bounds = result.bounds();
+    if (!sameBounds(bounds, analysisBounds[tab])) {
+        analysisBounds[tab] = bounds;
+        panel.setBounds(bounds);
+    }
     if (result.drawing === 'mesh') {
         const pole = result.pole;
         if (pole !== undefined) {
@@ -1652,10 +1711,21 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
                 : drawing === 'picture'
                   ? 'This result is a picture the solver drew, looked at from where it chose'
                   : 'Nothing has been drawn yet: a scenario is drawn once it has run';
+        // A result is cut from the inside of the part it keeps, which only a
+        // result drawn from the solver's volume does (see 'analysis.ts').
+        const cuttable = caeViews[tab]?.sectionable;
+        const cutting: Capability =
+            drawing === 'picture'
+                ? 'This result is a picture the solver drew: there is nothing in it to cut'
+                : drawing === 'nothing'
+                  ? viewing
+                  : cuttable === true
+                    ? true
+                    : sentence(caeViews[tab]?.uncut ?? uncutReason(undefined));
         return {
             viewpoint: viewing,
             projection: viewing,
-            section: "An analysis's result is the solver's mesh, which PartCAD does not cut",
+            section: cutting,
             animate: 'An analysis result holds still: its colours are the answer, to be read',
             opacity: 'An analysis result is drawn in the colours the solver gave it, which are the answer',
         };
@@ -1669,6 +1739,11 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
         animate: pictures,
         opacity: pictures,
     };
+}
+
+/** A clause made a sentence: its first letter a capital. */
+function sentence(text: string): string {
+    return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Every view panel, told what it can do now: the object, or what is known about it, changed. */
@@ -1876,7 +1951,8 @@ function onSectionShown(message: SectionShownMessage): void {
         }
         return;
     }
-    panel.setSectionNote(undefined);
+    // What of it PartCAD drew whole, as the show it brought said; nothing when it cut it all.
+    panel.setSectionNote(shownUncut, shownUncut !== undefined);
     if (drawing.cam !== undefined) {
         camView.setNote(undefined);
         camView.setStats(message.stats ?? undefined);
@@ -1898,14 +1974,7 @@ function previewSection(panel: ViewPanel, ranges: Partial<Record<SectionAxis, Ra
         scene.previewSection(null);
         return;
     }
-    const min = [0, 0, 0] as [number, number, number];
-    const max = [0, 0, 0] as [number, number, number];
-    SECTION_AXES.forEach((axis, index) => {
-        const range = ranges[axis];
-        min[index] = range === undefined ? -Infinity : Math.min(range[0], range[1]);
-        max[index] = range === undefined ? Infinity : Math.max(range[0], range[1]);
-    });
-    if (!scene.previewSection({ min, max })) {
+    if (!scene.previewSection(clipBox(ranges))) {
         panel.setSectionNote('Let go of the slider to cut: this view draws what it has without cutting it.');
     }
 }
@@ -2123,8 +2192,14 @@ const simulationRuns = new Map<
  */
 let analyses: CaeListState;
 
-/** The scenario each analysis run in flight is of, and the implementation it was asked for with, by its token. */
-const analysisRuns = new Map<number, { tab: AnalysisTabId; scenario: string; implementation: string | undefined }>();
+/**
+ * The scenario each analysis run in flight is of, the implementation it was
+ * asked for with and, for a cut of its result, the section, by its token.
+ */
+const analysisRuns = new Map<
+    number,
+    { tab: AnalysisTabId; scenario: string; implementation: string | undefined; section?: Section }
+>();
 
 /** The thumbnails and measurements still to ask for, and the batch in flight. */
 let detailsQueue: { name: string; kind: string }[] = [];
@@ -2842,8 +2917,10 @@ function requestTab(tab: TabId | null | undefined): void {
 function showView(message: ShowMessage): void {
     sectionSupported = message.section !== undefined;
     shownSection = sectionFrom(message.section ?? null);
+    shownUncut = shownSection === null ? undefined : uncutNote(message.uncut);
     if (!message.keepCamera) {
         designSection = null;
+        resetAnalysisSections();
         if (asked !== undefined) {
             asked = undefined;
             busy(false);
@@ -2852,6 +2929,12 @@ function showView(message: ShowMessage): void {
         simulationView.setViewpoint(undefined);
         view3d.setSectionNote(undefined);
         viewCam.setSectionNote(undefined);
+    }
+    if (asked === undefined) {
+        // Not a drawing this panel is waiting for - an object shown from
+        // elsewhere, or a show the daemon made again - so it is said now rather
+        // than when one is answered ('onSectionShown').
+        (message.cam ? viewCam : view3d).setSectionNote(shownUncut, shownUncut !== undefined);
     }
     // The object's size, as its tree records it. A cut records the object's own
     // size too, so this is the same box whether or not it is cut; only a tree
@@ -2881,6 +2964,7 @@ function clear(): void {
     sectionSupported = false;
     shownSection = null;
     designSection = null;
+    resetAnalysisSections();
     asked = undefined;
     busy(false);
     shownDrawing = { section: null };
@@ -2947,13 +3031,21 @@ function resetAnalyses(text: (tab: AnalysisTabId) => string): void {
  * two solvers in flight over one scenario - each answer belongs to the run it is
  * of. The daemon runs them one after another either way.
  */
-function runAnalysis(tab: AnalysisTabId, scenario: string, implementation: string | undefined): void {
+function runAnalysis(
+    tab: AnalysisTabId,
+    scenario: string,
+    implementation: string | undefined,
+    section?: Section,
+): void {
     if (shown === undefined) {
         return;
     }
     lastToken += 1;
-    analysisRuns.set(lastToken, { tab, scenario, implementation });
-    fetchTab({ type: 'fetchTab', tab, token: lastToken, scenario, implementation });
+    analysisRuns.set(lastToken, { tab, scenario, implementation, section });
+    // A cut is the same run asked again with the section: PartCAD reads the
+    // result rather than solving it again, and cuts it (see 'cae.analyze').
+    const cut = section === undefined ? undefined : (sectionRequest(section) ?? undefined);
+    fetchTab({ type: 'fetchTab', tab, token: lastToken, scenario, implementation, section: cut });
 }
 
 /**
@@ -3421,7 +3513,18 @@ function onTabData(tab: TabId, token: number, data: unknown, error: string | und
         // 'error'; what arrives as 'error' here is a request that failed.
         analysisRuns.delete(token);
         const view = caeViews[analysed.tab];
-        if (error !== undefined) {
+        if (analysed.section !== undefined) {
+            if (error !== undefined) {
+                view?.showCutError(analysed.scenario, analysed.implementation, analysed.section, error);
+            } else {
+                view?.showCut(
+                    analysed.scenario,
+                    analysed.implementation,
+                    analysed.section,
+                    data as CaeRunData | undefined,
+                );
+            }
+        } else if (error !== undefined) {
             view?.showRunError(analysed.scenario, error, analysed.implementation);
         } else {
             view?.showRun(analysed.scenario, data as CaeRunData | undefined, analysed.implementation);
