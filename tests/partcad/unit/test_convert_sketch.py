@@ -246,27 +246,64 @@ def test_a_copied_file_is_read_as_its_source_read_it(tmp_path: Path):
 
 
 def test_a_line_weight_goes_from_a_dxf_to_an_svg_and_back(tmp_path: Path):
-    """The weight a DXF states is the stroke and the marked weight of the SVG it is converted to, and its weight again.
+    """The weights a DXF states are the strokes and the marked weights of the SVG it is converted to, and its weights again.
 
     The sketch records which of its edges are drawn at which weight as it is
     read ('wrappers/line_weights.py'), a drawing of it is drawn at them, and
-    reading that drawing back records them again.
+    reading that drawing back records them again. The plate has a hole in it
+    and a bend line across it, which reading an SVG used to lose: every line
+    was poured into one outline.
     """
+    import asyncio
+
     import ezdxf
 
     document = ezdxf.new("R2010", units=ezdxf.units.MM)
     document.layers.add("CUT", lineweight=35)
-    document.modelspace().add_lwpolyline([(0, 0), (60, 0), (60, 40), (0, 40)], close=True, dxfattribs={"layer": "CUT"})
+    document.layers.add("BEND", lineweight=18)
+    modelspace = document.modelspace()
+    modelspace.add_lwpolyline([(0, 0), (60, 0), (60, 40), (0, 40)], close=True, dxfattribs={"layer": "CUT"})
+    modelspace.add_circle((20, 20), 5, dxfattribs={"layer": "CUT"})
+    modelspace.add_line((40, 5), (40, 35), dxfattribs={"layer": "BEND"})
     document.saveas(str(tmp_path / "plate.dxf"))
     (tmp_path / "partcad.yaml").write_text("sketches:\n  plate:\n    type: dxf\n    path: plate.dxf\n")
 
     convert_sketch_action(Context(str(tmp_path)).get_project("//"), "plate", "svg")
     svg = (tmp_path / "plate.svg").read_text()
-    assert 'data-partcad-line-weight="0.35"' in svg
+    assert 'data-partcad-line-weight="0.35"' in svg and 'data-partcad-line-weight="0.18"' in svg
+
+    ctx = Context(str(tmp_path))
+    read_back = asyncio.run(ctx.get_sketch(":plate").get_build123d(ctx))
+    (face,) = read_back.faces()
+    # As near as the SVG writes a circle: to the precision it states.
+    assert face.area == pytest.approx(60 * 40 - 3.141592653589793 * 25, rel=1e-5)
+    assert len(face.inner_wires()) == 1
+    assert len(read_back.edges()) == 4 + 1 + 1
 
     (tmp_path / "plate.dxf").rename(tmp_path / "original.dxf")
     convert_sketch_action(Context(str(tmp_path)).get_project("//"), "plate", "dxf")
     converted = ezdxf.readfile(str(tmp_path / "plate.dxf"))
-    drawn = {entity.dxf.layer for entity in converted.modelspace()}
-    assert drawn == {"Visible-0.35mm"}
+    by_layer = {}
+    for entity in converted.modelspace():
+        by_layer.setdefault(entity.dxf.layer, []).append(entity.dxftype())
+    assert sorted(by_layer) == ["Visible-0.18mm", "Visible-0.35mm"]
+    assert sorted(by_layer["Visible-0.35mm"]) == ["CIRCLE", "LINE", "LINE", "LINE", "LINE"]
+    assert by_layer["Visible-0.18mm"] == ["LINE"]
     assert converted.layers.get("Visible-0.35mm").dxf.lineweight == 35
+    assert converted.layers.get("Visible-0.18mm").dxf.lineweight == 18
+
+
+def test_an_element_under_a_flip_is_read_where_it_is_drawn(tmp_path: Path):
+    """A '<rect>' and an '<ellipse>' under a 'scale(1,-1)', which ocpsvg 0.6 read somewhere else (see 'svg_reading')."""
+    (tmp_path / "drawn.svg").write_text(
+        '<svg viewBox="0 -40 60 40" xmlns="http://www.w3.org/2000/svg">'
+        '<g transform="scale(1,-1)"><g fill="none" stroke="black">'
+        '<rect x="10" y="10" width="40" height="20" /><ellipse cx="30" cy="20" rx="6" ry="3" /></g></g></svg>'
+    )
+    (tmp_path / "partcad.yaml").write_text(
+        "sketches:\n  drawing:\n    type: svg\n    path: drawn.svg\n    origin: drawing\n"
+    )
+    ctx = Context(str(tmp_path))
+    bounds, kinds = _bounds_and_edges(ctx, ":drawing")
+    assert bounds == pytest.approx((10, 10, 50, 30), abs=0.01)
+    assert kinds == ["ELLIPSE", "LINE"]

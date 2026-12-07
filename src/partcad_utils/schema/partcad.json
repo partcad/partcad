@@ -3092,8 +3092,16 @@
                 "type": "string",
                 "enum": ["auto", "unitless", "mm", "cm", "dm", "m", "dam", "hm", "km", "Gm", "um", "nm", "angstrom", "in", "ft", "yd", "mi", "mil", "uin", "us-in", "us-ft", "us-yd", "us-mi", "au", "ly", "pc"]
               },
-              "use-wires": { "type": "boolean", "default": false },
-              "use-faces": { "type": "boolean", "default": false },
+              "use-wires": {
+                "description": "Read an SVG drawing as its outlines alone ('svg' only): the filled elements' outlines are joined with the rest, and what closes becomes a face with the outlines inside it as its holes",
+                "type": "boolean",
+                "default": false
+              },
+              "use-faces": {
+                "description": "Read an SVG drawing as its filled elements alone ('svg' only), leaving out what the unfilled ones draw",
+                "type": "boolean",
+                "default": false
+              },
               "ignore-visibility": { "type": "boolean", "default": false },
               "flip-y": { "type": "boolean", "default": true },
               "origin": {

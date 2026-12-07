@@ -378,6 +378,24 @@ sketch is, and read from the page's corner it would move by as much. The line
 weights such a file marks its layers with are read as the sketch's own (see
 :ref:`sketch-line-weights`).
 
+What an SVG draws is read as a DXF's lines are. A **filled** element is the face
+it fills, with its holes. What the **unfilled** elements draw -- lines,
+polylines, rectangles, circles, ellipses and paths -- is joined end to end into
+outlines, whichever elements the pieces come from: PartCAD draws a rectangle as
+four ``<line>`` elements, and an editor often draws an outline and the holes in
+it as paths of their own. Each closed outline becomes a face, with the outlines
+inside it as its holes, and what does not close is kept as the **wire** it is,
+beside the faces, with a warning. Faces that overlap are one region.
+``use-wires: true`` reads only the outlines -- those of the filled elements
+among them -- and ``use-faces: true`` only the filled elements.
+
+Every element is read where the file draws it, under whatever ``transform`` it is
+placed by. The library that reads SVG files for PartCAD (`ocpsvg
+<https://github.com/snoyer/ocpsvg>`_ 0.6 and 0.7) applies the transform of a
+``<rect>`` it could not fold into the rectangle's coordinates -- one that is
+flipped, turned or skewed -- twice, and misplaces a skewed circle or ellipse;
+PartCAD reads those elements itself.
+
 CAD Scripts
 ===========
 

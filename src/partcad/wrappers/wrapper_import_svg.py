@@ -22,27 +22,19 @@ import pyexpat  # noqa: F401
 
 import build123d as b3d
 
-from OCP.ShapeExtend import ShapeExtend_WireData
-from OCP.ShapeFix import (
-    ShapeFix_Shape,
-)
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
-from OCP.BOPAlgo import BOPAlgo_Operation
-from OCP.TopTools import TopTools_ListOfShape
-
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
-from OCP.TopoDS import TopoDS
-
 sys.path.append(os.path.dirname(__file__))
 import line_weights
 import ocp_serialize
+import svg_reading
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 2: the line weights a drawing PartCAD made states
-# are recorded beside the geometry.
-CACHE_VERSION = 2
+# are recorded beside the geometry. 3: an element under a flip, a turn or a
+# skew is where it is drawn, and the outlines of a drawing are joined across
+# elements into faces with holes and wires (see 'svg_reading').
+CACHE_VERSION = 3
 
 
 def weighed(shape_list):
@@ -66,6 +58,8 @@ def weighed(shape_list):
 
 def process(path, request):
     try:
+        # Every element where it is drawn: see 'svg_reading'.
+        svg_reading.install()
         shape_list = b3d.import_svg(
             request["path"],
             flip_y=request["flip_y"],
@@ -80,57 +74,25 @@ def process(path, request):
             label_by=line_weights.MARKER,
         )
 
+        # What a filled element is, ocpsvg made a face of; what an unfilled
+        # one draws, it handed over as wires. 'use-wires' reads the drawing as
+        # its lines alone -- the outlines of the filled elements among them --
+        # and 'use-faces' as its filled elements alone; neither, or both, is
+        # each as it is drawn.
         use_wires = request["use_wires"]
         use_faces = request["use_faces"]
-
+        wires = []
         faces = []
-        if use_wires or not use_faces:
-            wires = shape_list.wires()
-
-            wire_merger = ShapeExtend_WireData()
-            for wire in wires:
-                wire_merger.Add(wire.wrapped)
-            wire = wire_merger.Wire()
-
-            wire_fixer = ShapeFix_Shape(wire)
-            wire_fixer.Perform()
-            fixed_wire_shape = wire_fixer.Shape()
-            wire = TopoDS.Wire_s(fixed_wire_shape)
-
-            face_builder = BRepBuilderAPI_MakeFace(wire, True)
-            face_builder.Build()
-            if not face_builder.IsDone():
-                raise ValueError(f"Cannot build face(s): {face_builder.Error()}")
-
-            face = face_builder.Face()
-
-            face_fixer = ShapeFix_Shape(face)
-            face_fixer.Perform()
-            fixed_face_shape = face_fixer.Shape()
-            face = TopoDS.Face_s(fixed_face_shape)
-
-            faces.append(face)
-
-        if use_faces or not use_wires:
-            # Unwrap the build123d faces: only raw OCP shapes may cross the pipe
-            faces.extend([imported_face.wrapped for imported_face in shape_list.faces()])
-
-        if len(faces) == 1:
-            shape = faces[0]
-        else:
-            # TODO(clairbee): verify this branch
-            shapes = TopTools_ListOfShape()
-            for face in faces:
-                shapes.Append(face)
-            face_fuser = BRepAlgoAPI_Fuse()
-            face_fuser.SetArguments(shapes)
-            face_fuser.SetOperation(BOPAlgo_Operation.BOPAlgo_FUSE)
-            # face_fuser.SetRunParallel(True)
-            face_fuser.Build()
-            if face_fuser.IsDone():
-                shape = face_fuser.Shape()
-            else:
-                shape = None
+        for imported in shape_list:
+            if isinstance(imported, b3d.Face):
+                if use_faces or not use_wires:
+                    faces.append(imported.wrapped)
+                else:
+                    wires.extend(wire.wrapped for wire in imported.wires())
+            elif use_wires or not use_faces:
+                # Unwrap the build123d shapes: only raw OCP shapes may cross the pipe
+                wires.append(imported.wrapped)
+        shape, warning = svg_reading.sketch(wires, faces)
 
         # Which edges were drawn at which line weight, for a drawing that says
         # (see 'line_weights'): an SVG PartCAD drew from a sketch that stated
@@ -150,6 +112,7 @@ def process(path, request):
             "success": True,
             "exception": None,
             "shape": shape,
+            "warning": warning,
         }
 
     except Exception as e:
