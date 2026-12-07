@@ -96,6 +96,22 @@ VALUE_TYPES = ("string", "int", "bool", "float", "array")
 # The two of them that are quantities, and so may be bounded.
 NUMERIC_TYPES = ("int", "float")
 
+# A parameter's name, as a declaration may write one ('shape-parameter' in the
+# schema): what tells a requirements 'parameters:' that names one from the
+# paragraph of prose the free-form section could hold under that heading.
+PARAMETER_NAME = re.compile(r"^[a-zA-Z0-9_/.-]+$")
+
+
+def is_prose(value) -> bool:
+    """Whether a requirements 'parameters:' value is prose -- a heading of the free-form section -- rather than names.
+
+    Here rather than with the requirements, because both ends read it: PartCAD
+    as it parses the section, and 'pc req list' as it says which kind each part
+    of it is.
+    """
+    return isinstance(value, str) and PARAMETER_NAME.match(value.strip()) is None
+
+
 # What a numeric parameter states its range in, both ends included.
 BOUNDS = ("min", "max")
 

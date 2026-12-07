@@ -898,7 +898,9 @@ def _parameter_requirement(name: str, value):
             )
     for field in ("min", "max"):
         spec = specs.get(field)
-        if spec is not None and any(not _is_number(c) for c in spec.constants):
+        if spec is not None and (
+            any(not _is_number(c) for c in spec.constants) or any(not _is_number(o) for _, o in spec.conditions)
+        ):
             return None, "the %s '%s' is not a number: only an %s parameter has a range" % (
                 field,
                 spec,
@@ -961,15 +963,11 @@ def _parse_parameters(raw, declaration: Declaration) -> None:
             declaration.parameters.append(requirement)
 
 
-# A parameter's name, as a declaration may write one ('shape-parameter' in the
-# schema): what tells a 'parameters:' that names one from the paragraph of prose
-# the free-form section could hold under that heading.
-_PARAMETER_NAME = re.compile(r"^[a-zA-Z0-9_/.-]+$")
-
-
 def _legacy_paragraph(value) -> bool:
     """Whether a 'parameters:' value is prose -- a heading of the free-form section -- rather than names."""
-    return isinstance(value, str) and _PARAMETER_NAME.match(value.strip()) is None
+    from partcad_utils.parameters import is_prose
+
+    return is_prose(value)
 
 
 def _parse_ports(raw, declaration: Declaration) -> None:
@@ -1558,6 +1556,21 @@ def _declared_text(declaration: typing.Optional[dict], object_type=None, kind: s
     return ", ".join(parts)
 
 
+def _default_matches(spec: ValueSpec, value) -> bool:
+    """'spec.matches(value)', and a string the same text as a constant written: a string parameter's '10' is '10'.
+
+    A required '10' is read as the number, which a string never equals; it is
+    compared as it was written instead, so '010' is not '10'.
+    """
+    if spec.matches(value):
+        return True
+    if not isinstance(value, str) or spec.conditions:
+        return False
+    if isinstance(spec.raw, str):
+        return value in (term.strip() for term in spec.raw.split(","))
+    return _spelled(spec.raw) == value
+
+
 def parameter_mismatches(requirement: ParameterRequirement, declaration: typing.Optional[dict]) -> list:
     """What about a parameter's declaration is not what 'requirement' requires of it, as sentences.
 
@@ -1566,6 +1579,8 @@ def parameter_mismatches(requirement: ParameterRequirement, declaration: typing.
     it be 10 does not. An absent default and an absent 'enum' are nothing to
     compare, and fail anything required of them.
     """
+    from partcad_utils.parameters import NUMERIC_TYPES
+
     declaration = declaration if isinstance(declaration, dict) else {}
     problems = []
     spec = requirement.specs.get("type")
@@ -1575,9 +1590,17 @@ def parameter_mismatches(requirement: ParameterRequirement, declaration: typing.
             problems.append("it states no type, and has to be %s" % spec)
         else:
             problems.append("it is %s, and has to be %s" % (_a(declared_type), spec))
+    ranged = [field for field in ("min", "max") if field in requirement.specs]
+    if ranged and declared_type is not None and declared_type not in NUMERIC_TYPES:
+        # What 'min' and 'max' bound is a number: one of a string bounds nothing.
+        problems.append(
+            "it is %s, and only %s parameter has the %s required of it"
+            % (_a(declared_type), " or ".join(_a(t) for t in NUMERIC_TYPES), " and ".join(ranged))
+        )
+        ranged = []
     for field, unbounded, side in (("min", -math.inf, "below"), ("max", math.inf, "above")):
         spec = requirement.specs.get(field)
-        if spec is None:
+        if spec is None or field not in ranged:
             continue
         bound = declaration.get(field)
         if not spec.matches(bound if _is_number(bound) else unbounded):
@@ -1595,7 +1618,7 @@ def parameter_mismatches(requirement: ParameterRequirement, declaration: typing.
         elif (
             not isinstance(default, (list, tuple))
             or len(default) != len(requirement.default_items)
-            or not all(item.matches(value) for item, value in zip(requirement.default_items, default))
+            or not all(_default_matches(item, value) for item, value in zip(requirement.default_items, default))
         ):
             problems.append(
                 "it defaults to %s, and has to default to %s" % (_fmt(default), _vector_text(requirement.default_items))
@@ -1604,7 +1627,7 @@ def parameter_mismatches(requirement: ParameterRequirement, declaration: typing.
         spec = requirement.specs["default"]
         if not has_default:
             problems.append("it states no default, and has to default to %s" % spec)
-        elif not spec.matches(default):
+        elif not _default_matches(spec, default):
             problems.append("it defaults to %s, and has to default to %s" % (_fmt(default), spec))
     if requirement.enum is not None:
         allowed = declaration.get("enum")
@@ -1638,6 +1661,18 @@ async def _verify_parameters(ctx, shape, entries) -> None:
     present = [
         requirement.name for requirement, _ in entries if requirement.name in declared or requirement.name in accepted
     ]
+    if present:
+        # What its design is made by, fetched as a build would fetch it, so a
+        # fresh checkout of a package whose file comes from a URL can be read.
+        # Nothing is built. What cannot be fetched is said by 'uses': it cannot
+        # be read, and so whether it is used is not known.
+        made_by, _ = parameter_use.source_of(ctx, kind, declaring)
+        prepare = getattr(made_by, "prepare_async", None)
+        if prepare is not None:
+            try:
+                await prepare(wait=True)
+            except Exception as e:  # pylint: disable=broad-except
+                pc_logging.debug("%s could not be prepared to be read: %s" % (getattr(made_by, "name", made_by), e))
     uses = parameter_use.uses(ctx, declaring, present) if present else {}
     for requirement, check in entries:
         name = requirement.name

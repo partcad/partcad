@@ -303,3 +303,21 @@ def test_list_of_the_parameters_alone(monkeypatch):
     result = _invoke("list", "bracket", "--kind", "param")
     assert result.exit_code == 0, result.output
     assert yaml.safe_load(result.output)["requirements"] == {"parameters": {"width": {"min": "<=30"}}}
+
+
+def test_a_sentence_under_parameters_is_listed_as_the_feature_it_is(monkeypatch):
+    """Before the section named parameters, a paragraph under that heading was a feature, and it still is."""
+    answer = copy.deepcopy(ANSWER)
+    answer["declared"]["parameters"] = "The width is adjustable."
+    _calls(monkeypatch, req_list, answer)
+    as_param = _invoke("list", "bracket", "--kind", "param")
+    assert as_param.exit_code == 0, as_param.output
+    assert "parameters" not in (yaml.safe_load(as_param.output)["requirements"] or {})
+    _calls(monkeypatch, req_list, answer)
+    as_feature = _invoke("list", "bracket", "--kind", "feature")
+    assert yaml.safe_load(as_feature.output)["requirements"]["parameters"] == "The width is adjustable."
+    # A name there is a parameter, written the short way.
+    answer["declared"]["parameters"] = "width"
+    _calls(monkeypatch, req_list, answer)
+    named = _invoke("list", "bracket", "--kind", "param")
+    assert yaml.safe_load(named.output)["requirements"] == {"parameters": "width"}
