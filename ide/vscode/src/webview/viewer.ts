@@ -349,6 +349,14 @@ const assemblyView = new AssemblyView(panes.assembly, {
 const caeViews: Partial<Record<TabId, AnalysisView>> = {};
 /** What each analysis tab draws its scenario's result with: what its view panel turns. */
 const caeResults: Partial<Record<AnalysisTabId, CaeResult>> = {};
+/**
+ * The view panel of every tab that shows the object (see where the panels are
+ * made, below). Declared before the analysis views because an analysis view
+ * speaks to its tab's panel from its constructor on ('onSectionNote'): a
+ * 'const' read before its declaration has run throws, and that one throw, at
+ * load, is the whole webview not running.
+ */
+const viewPanels: Partial<Record<TabId, ViewPanel>> = {};
 for (const tab of ANALYSIS_TABS) {
     caeViews[tab] = new AnalysisView(
         panes[tab],
@@ -1339,8 +1347,9 @@ function onCommentsAnswer(message: CommentsAnswerMessage): void {
  * for the reason the ticked boxes are ('selection'): what part of the object
  * somebody wants to see is a property of the object, not of the tab. So it is
  * held here ('designSection') and every Design panel shows it.
+ *
+ * 'viewPanels' itself is declared further up, before the analysis views.
  */
-const viewPanels: Partial<Record<TabId, ViewPanel>> = {};
 
 /** The 3D tab's: it moves the camera, as dragging the model does. */
 const view3d = new ViewPanel(
