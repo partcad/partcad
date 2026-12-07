@@ -439,3 +439,26 @@ def test_a_package_with_no_file_declares_nothing(tmp_path):
     """Not a file that cannot be read: there is none, so nothing in it is in the way."""
     project = pc.Context(str(tmp_path)).get_project("")
     assert project.config_on_disk(strict=True) == {}
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_a_template_not_found_while_rendering_is_not_a_missing_file(tmp_path, monkeypatch, replace):
+    """A 'FileNotFoundError' from rendering -- an included template gone -- is a file that cannot be read.
+
+    Only 'partcad.yaml' itself not being there declares nothing; read as that,
+    the check would miss the part in the way and the write replace it.
+    """
+    package = _package(tmp_path, "parts:\n  robot/base:\n    type: stl\n")
+    project = _project(package)
+    before = (package / "partcad.yaml").read_text()
+
+    def included_template_gone(*args, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory", str(package / "common.yaml"))
+
+    monkeypatch.setattr("partcad.project_local.render_config", included_template_gone)
+
+    with pytest.raises(ValueError, match="cannot be read as loading the package reads it"):
+        import_converted(project, _converter(ROBOT_FILES, _robot_sections), replace, "'robot.urdf'")
+
+    assert (package / "partcad.yaml").read_text() == before
+    assert not (package / "robot.assy").exists()

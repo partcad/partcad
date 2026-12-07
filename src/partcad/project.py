@@ -1416,6 +1416,14 @@ class Project(project_config.Configuration):
         try:
             with open(self.config_path, encoding="utf-8") as f:
                 text = f.read()
+        except FileNotFoundError:
+            # No 'partcad.yaml' declares nothing: there is nothing a write
+            # could replace. Only the file itself: a template it includes that
+            # is not found is a file that cannot be read, below.
+            return {} if strict else self.config_obj
+        except OSError as e:
+            return self._unreadable(e, strict)
+        try:
             rendered = render_config(
                 text,
                 self.config_dir,
@@ -1423,16 +1431,17 @@ class Project(project_config.Configuration):
                 getattr(self, "render_name", self.name),
             )
             return ruamel.yaml.YAML(typ="safe").load(rendered) or {}
-        except FileNotFoundError:
-            # No file declares nothing: there is nothing a write could replace.
-            return {} if strict else self.config_obj
         except (OSError, YAMLError, TemplateError) as e:
-            if strict:
-                raise ValueError(
-                    "'%s' cannot be read as loading the package reads it (%s), so what it declares cannot be "
-                    "checked and nothing is written into it" % (self.config_path, e)
-                ) from e
-            return self.config_obj
+            return self._unreadable(e, strict)
+
+    def _unreadable(self, error: Exception, strict: bool) -> dict:
+        """What 'config_on_disk' answers for a 'partcad.yaml' it cannot read: see there."""
+        if strict:
+            raise ValueError(
+                "'%s' cannot be read as loading the package reads it (%s), so what it declares cannot be "
+                "checked and nothing is written into it" % (self.config_path, error)
+            ) from error
+        return self.config_obj
 
     def declared_conflict(self, kind: str, name: str, config_obj=None) -> typing.Optional[str]:
         """What declaring a new 'kind' called 'name' would replace here, said as a refusal; None if nothing.
