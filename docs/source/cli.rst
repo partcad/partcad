@@ -16,6 +16,11 @@ for a command.
 Common options, such as ``-v``/``-q`` (verbosity), ``--no-ansi`` (plain-text logs), ``--offline``,
 ``--threads-max``, and ``-p PATH`` (select the package), apply to every command.
 
+``--no-ansi`` is what a script, a CI job or an AI agent passes to get text it can parse: nothing ``pc`` writes
+under it carries an ANSI escape code -- not the logs, not ``--help``, not a usage error and not ``Aborted.``.
+``PC_NO_ANSI=1`` says the same from the environment, and so does ``NO_COLOR`` set to any non-empty value
+(`no-color.org <https://no-color.org>`_).
+
 ``--devel-index`` is one of those common options, and is worth calling out. The public index (the ``pub``
 dependency, published at `partcad-index <https://github.com/partcad/partcad-index>`_) lives in a repository of
 its own, and a package imports it at ``main``: the branch ``pc init`` has the dependency track and pins to the

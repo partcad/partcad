@@ -229,6 +229,12 @@ export interface ViewerMessage {
      */
     section?: Record<string, [number, number]> | null;
     /**
+     * On a show cut by a section: what of the object is drawn whole because it
+     * could not be cut, a sentence for each. Absent when everything was cut. See
+     * KEY_UNCUT in the Python module.
+     */
+    uncut?: string[];
+    /**
      * On a show: whether the object was drawn with the 3D view's "Extra details"
      * box ticked. Absent from a PartCAD that does not know the box. See
      * KEY_EXTRA_DETAILS in the Python module.

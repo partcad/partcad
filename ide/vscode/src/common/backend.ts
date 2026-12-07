@@ -856,6 +856,9 @@ class JsonRpcBackend implements PartcadBackend {
                     // The panel has no file system in reach, so the model comes back
                     // as bytes rather than as a path on the daemon's machine.
                     inline: a.inline === true,
+                    // Cut to the analysis tab's section, from the result the daemon
+                    // already has; left out for the whole result.
+                    section: a.section ?? undefined,
                     // The findings are drawn by the panel, so the daemon need not
                     // also print the table it prints for the CLI.
                     json: true,

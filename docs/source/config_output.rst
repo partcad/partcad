@@ -884,6 +884,30 @@ colour a viewer blends across a triangle is the colour of the value there: a
 region past the top of the scale is drawn in the top colour all the way out to
 where the field crosses it.
 
+A result can also be **cut**: the Digital Thread's section sliders, on an analysis
+tab, show the inside of the part. PartCAD does not solve again for that, and it
+does not ask the implementation. It cuts the result itself, in its own process,
+from the volume the result keeps beside its surface. ``cae_support`` keeps it
+whenever the triangles it draws are what ``outer_triangles()`` returned, so an
+implementation built on it needs no change. One that writes its glTF some other
+way can be cut by writing the same, under ``extras.partcad`` of its one
+primitive:
+
+* ``field`` -- ``{low, high}``, the scale the colours are drawn on, which a cut
+  is drawn on too;
+* ``volume`` -- ``{values, cells, corners, points}``: the index of an accessor
+  holding the value at every position (float), the index of one holding the
+  corners of every cell (unsigned int, ``corners`` per cell, which is 4, 5, 6
+  or 8, in gmsh's order), and how many positions -- the first ones -- the
+  cells index. Those two accessors are the file's last two, behind the last two
+  buffer views, so that PartCAD can send a result without them, the cut being
+  made where the file is.
+
+A result without them -- any other glTF, or an STL -- is cut as the surface it
+is: clipped to the box with everything a point of it carries, colours and
+texture included, and drawn hollow, the inside of its own walls showing where
+the cut face would be. A cut result says what it was cut to, under ``section``.
+
 .. _cam-section:
 
 Routes
