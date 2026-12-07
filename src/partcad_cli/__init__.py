@@ -1,1 +1,1 @@
-__version__: str = "0.10.52"
+__version__: str = "0.10.53"
