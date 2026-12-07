@@ -400,3 +400,42 @@ def test_what_stands_in_for_a_name_is_put_back(tmp_path):
 
     assert project.object_configs("assembly")["robot"] is before
     assert project.assemblies["robot"] is built
+
+
+def test_a_file_that_cannot_be_read_is_not_taken_to_declare_nothing(tmp_path):
+    """Asked of what was loaded, the check would miss what was declared since, and the write would replace it."""
+    package = _package(tmp_path)
+    project = _project(package)
+    # Declared since the package was loaded, in a file that no longer renders.
+    broken = "name: //\n{% if true %}\nparts:\n  robot/base:\n    type: stl\n"
+    (package / "partcad.yaml").write_text(broken)
+
+    with pytest.raises(ValueError, match="cannot be read as loading the package reads it") as refused:
+        import_converted(project, _converter(ROBOT_FILES, _robot_sections), False, "'robot.urdf'")
+
+    assert not isinstance(refused.value, AlreadyDeclared)
+    assert (package / "partcad.yaml").read_text() == broken
+    assert not (package / "robot.assy").exists()
+    assert not (package / "robot").exists()
+    # Not 'replace' either: what would be replaced cannot be told.
+    with pytest.raises(ValueError, match="cannot be read"):
+        import_converted(project, _converter(ROBOT_FILES, _robot_sections), True, "'robot.urdf'")
+    assert (package / "partcad.yaml").read_text() == broken
+
+
+def test_an_import_of_a_part_into_a_file_that_cannot_be_read_copies_nothing(tmp_path):
+    package = _package(tmp_path)
+    project = _project(package)
+    (package / "partcad.yaml").write_text("name: //\n{% if true %}\nparts:\n  cube:\n    type: stl\n")
+    source = _stl(tmp_path / "elsewhere" / "cube.stl")
+
+    with pytest.raises(ValueError, match="cannot be read"):
+        import_part_action(project, "stl", "cube", str(source))
+
+    assert not (package / "cube.stl").exists()
+
+
+def test_a_package_with_no_file_declares_nothing(tmp_path):
+    """Not a file that cannot be read: there is none, so nothing in it is in the way."""
+    project = pc.Context(str(tmp_path)).get_project("")
+    assert project.config_on_disk(strict=True) == {}

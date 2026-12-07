@@ -57,7 +57,9 @@ def import_scene_file_action(
     name = Path(scene_file).stem
     what = "'%s'" % Path(scene_file).name
     # Before the file is read: what reading it writes goes into the package.
-    refused = already_declared([project.declared_conflict("scene", name, on_disk(project))], "Not importing " + what)
+    refused = already_declared(
+        [project.declared_conflict("scene", name, on_disk(project, strict=True))], "Not importing " + what
+    )
     if refused is not None and (not replace or not refused.replaceable):
         raise refused
 

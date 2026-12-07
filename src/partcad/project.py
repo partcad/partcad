@@ -1394,14 +1394,19 @@ class Project(project_config.Configuration):
                     return other, alias_of
         return None
 
-    def config_on_disk(self) -> dict:
+    def config_on_disk(self, strict: bool = False) -> dict:
         """'partcad.yaml' as it is on disk: what was declared since the package was loaded is there and not in it.
 
         Rendered as loading the package renders it, so that a path a template
         spells is the path the package loads ('project_local.render_config').
-        The package's own configuration where the file cannot be read that way.
         What the commands that add or import ask 'declared_conflict' of before
         they write anything, under the edit lock where they hold it.
+
+        Where the file cannot be read that way, the package's own configuration
+        -- unless 'strict', which raises ValueError instead. A check of what a
+        write would replace is strict: the configuration loaded before is the
+        one thing it must not be asked of, since the declaration in the way is
+        the one written since, and the write that follows reads the file anew.
         """
         from jinja2 import TemplateError
         from ruamel.yaml.error import YAMLError
@@ -1418,7 +1423,15 @@ class Project(project_config.Configuration):
                 getattr(self, "render_name", self.name),
             )
             return ruamel.yaml.YAML(typ="safe").load(rendered) or {}
-        except (OSError, YAMLError, TemplateError):
+        except FileNotFoundError:
+            # No file declares nothing: there is nothing a write could replace.
+            return {} if strict else self.config_obj
+        except (OSError, YAMLError, TemplateError) as e:
+            if strict:
+                raise ValueError(
+                    "'%s' cannot be read as loading the package reads it (%s), so what it declares cannot be "
+                    "checked and nothing is written into it" % (self.config_path, e)
+                ) from e
             return self.config_obj
 
     def declared_conflict(self, kind: str, name: str, config_obj=None) -> typing.Optional[str]:

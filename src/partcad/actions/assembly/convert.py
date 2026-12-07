@@ -456,9 +456,9 @@ SECTION_KINDS = {
 KINDS_BY_SECTION = {section: kind for kind, section in object_names.SECTIONS.items()}
 
 
-def on_disk(project: Project) -> dict:
+def on_disk(project: Project, strict: bool = False) -> dict:
     """'partcad.yaml' as it is on disk, rendered as loading renders it: see 'Project.config_on_disk'."""
-    return project.config_on_disk()
+    return project.config_on_disk(strict=strict)
 
 
 def guard_replacing(project: Project, sections: dict, replace: bool, what: str, refusals=()) -> dict:
@@ -474,7 +474,9 @@ def guard_replacing(project: Project, sections: dict, replace: bool, what: str, 
     'what' is what is imported, for the message. Asked of the file as it is on
     disk, so call it under the edit lock that the write is made under.
     """
-    config = on_disk(project)
+    # Strict: a file that cannot be read is no file to say "nothing is in the
+    # way" of, and the write reads it anew rather than what was loaded.
+    config = on_disk(project, strict=True)
     refusals = list(refusals)
     removals: dict = {}
     for section, entries in sections.items():

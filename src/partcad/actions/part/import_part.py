@@ -95,7 +95,7 @@ def import_part_action(
     # loaded is there and not in it, and a refusal after the copy would leave
     # the copy behind.
     refused = already_declared(
-        [project.declared_conflict("part", name, project.config_on_disk())],
+        [project.declared_conflict("part", name, project.config_on_disk(strict=True))],
         f"Not importing '{source_path.name}' as the part '{name}'",
     )
     if refused is not None and (not replace or not refused.replaceable):

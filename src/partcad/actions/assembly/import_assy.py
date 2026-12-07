@@ -104,7 +104,9 @@ def import_urdf_action(project: Project, assembly_file: str, config: dict, repla
 
     name = Path(assembly_file).stem
     what = "'%s'" % Path(assembly_file).name
-    refused = already_declared([project.declared_conflict("assembly", name, on_disk(project))], "Not importing " + what)
+    refused = already_declared(
+        [project.declared_conflict("assembly", name, on_disk(project, strict=True))], "Not importing " + what
+    )
     if refused is not None and (not replace or not refused.replaceable):
         raise refused
 
@@ -172,7 +174,7 @@ def _part_name_refusal(project: Project, name: str, replace: bool = False, what:
     package. With 'replace', only a name another declaration's 'aliases:' asks
     for is in the way. 'what' is what was being done, for the message.
     """
-    config = _declared(project)
+    config = _declared(project, strict=True)
     refused = already_declared(
         [project.declared_conflict("part", name, config) or project.declared_conflict("part", name)], what
     )
@@ -247,11 +249,11 @@ def _part_nodes(node):
         yield from _part_nodes(child)
 
 
-def _declared(project: Project) -> dict:
-    """'partcad.yaml' as it is on disk, rendered as loading renders it: see 'convert.on_disk'."""
+def _declared(project: Project, strict: bool = False) -> dict:
+    """'partcad.yaml' as it is on disk, rendered as loading renders it: see 'Project.config_on_disk'."""
     from .convert import on_disk
 
-    return on_disk(project)
+    return on_disk(project, strict=strict)
 
 
 # The first line of every link's '.assy' an import writes: what says the file is
@@ -765,7 +767,7 @@ def _tree_refusals(
     is in the way unless the assembly of that name is (which says so already);
     a part's file is in the way only where it is not the same file.
     """
-    config = _declared(project)
+    config = _declared(project, strict=True)
     refusals = []
     conflict = project.declared_conflict("assembly", assembly_name, config)
     if conflict is not None:
