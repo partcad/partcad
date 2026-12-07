@@ -115,6 +115,21 @@ def cmf_set_of(material):
     )
 
 
+def _off_the_solid(cmf_set):
+    """'cmf_set' without the material it names, which is its solid's to say, and still lit as the file says.
+
+    A material is a solid's, so faces that disagree on one name none; but the
+    index and the transmission are what the file says of the faces' own
+    material, and stay with them where their solid says no material of its own.
+    """
+    import cmf_section
+
+    kept = cmf_set.without(("material",))
+    values = {name: getattr(kept, name) for name in kept.__slots__}
+    values.update(ior=cmf_set.ior, transmission=cmf_set.transmission)
+    return cmf_section.CmfSet(**values)
+
+
 def _merged(document, mesh_index, stretch):
     """'(points, triangles, material of each triangle)' of a mesh, every primitive in one, made with 'stretch'."""
     points, triangles, materials = [], [], []
@@ -242,7 +257,7 @@ def read(path):
             counts = {material_index: int(np.sum(of_faces == material_index)) for material_index in present}
             commonest = max(present, key=lambda material_index: (counts[material_index], -material_index))
             said = sets[commonest]
-            cmf_capture._note(body.shape, said if agreed is not None else said.without(("material",)), 0)
+            cmf_capture._note(body.shape, said if agreed is not None else _off_the_solid(said), 0)
             others = [material_index for material_index in present if material_index != commonest]
         else:
             # Some faces are in no set, and must not take on the body's.
@@ -255,7 +270,7 @@ def read(path):
             builder.MakeCompound(faces)
             for face_index in np.nonzero(of_faces == material_index)[0]:
                 builder.Add(faces, body.faces[face_index])
-            cmf_capture._note(faces, sets[material_index].without(("material",)), 0)
+            cmf_capture._note(faces, _off_the_solid(sets[material_index]), 0)
     section = cmf_capture.section_for(shape)
 
     warnings = gltf_document.warnings_of(document.dropped)

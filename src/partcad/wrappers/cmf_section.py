@@ -252,6 +252,10 @@ class CmfSet:
         for component in components:
             if component == "color":
                 for name in COLOR_LOOK:
+                    if name == "transmission" and not colored:
+                        # Not the colour's: it names none, so it lets through
+                        # what its material does, which stays with the material.
+                        continue
                     values[name] = None
             elif component == "material":
                 for name in MATERIAL_LOOK:

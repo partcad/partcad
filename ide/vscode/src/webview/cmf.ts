@@ -104,17 +104,31 @@ export function lightLook(entry: { ior?: number; transmission?: number; emission
     return hints.join(', ');
 }
 
+/** The first of 'values' that says something. */
+function firstSaid<T>(values: (T | undefined | null)[]): T | undefined {
+    return values.find((value): value is T => value !== undefined && value !== null);
+}
+
 /**
- * What of a set's light its colour or its material says, for the cell of each:
- * the colour's emission and transmission, and the material's index - and its
- * transmission where the set names no colour, since it is drawn as it comes.
+ * What of the light of the sets naming one colour or one material that colour
+ * or that material says, for its cell: the colour's emission and transmission,
+ * and the material's index - and its transmission as a set naming no colour
+ * says it, since that set is drawn as the material comes. Read off every set
+ * naming it, so that what a painted set leaves out an unpainted one still says,
+ * whichever comes first.
  */
-function setLightLook(set: CmfSet, component: CmfComponent): string {
+function setLightLook(sets: CmfSet[], component: CmfComponent): string {
     if (component === 'color') {
-        return lightLook({ transmission: set.transmission, emission: set.emission });
+        return lightLook({
+            transmission: firstSaid(sets.map((set) => set.transmission)),
+            emission: firstSaid(sets.map((set) => set.emission)),
+        });
     }
     if (component === 'material') {
-        return lightLook({ ior: set.ior, transmission: set.color ? undefined : set.transmission });
+        return lightLook({
+            ior: firstSaid(sets.map((set) => set.ior)),
+            transmission: firstSaid(sets.filter((set) => !set.color).map((set) => set.transmission)),
+        });
     }
     return '';
 }
@@ -165,16 +179,18 @@ export function cmfCells(info: CmfInfo | null | undefined, component: CmfCompone
     const declared = info.declared ? '\n(As declared: what its source states is known once it is built.)' : '';
     const cells: CmfCell[] = [];
     const seen = new Set<string>();
-    for (const set of info.sets ?? []) {
+    const sets = info.sets ?? [];
+    for (const set of sets) {
         const reference = set[component];
         if (!reference || seen.has(reference)) {
             continue;
         }
         seen.add(reference);
+        const naming = sets.filter((other) => other[component] === reference);
         const displayOnly = (set.displayOnly ?? []).includes(component);
         const look = [
             component === 'finish' ? finishLook(set) : component === 'color' ? textureLook(set.texture) : '',
-            setLightLook(set, component),
+            setLightLook(naming, component),
         ]
             .filter((said) => said)
             .join('\n');
@@ -483,7 +499,7 @@ function drawSet(set: CmfSet, declared: boolean, choose?: (set: CmfSet) => void)
             if (component === 'finish' && finishLook(set)) {
                 cell.appendChild(el('div', 'cmf-look', finishLook(set)));
             }
-            const light = setLightLook(set, component);
+            const light = setLightLook([set], component);
             if (light) {
                 cell.appendChild(el('div', 'cmf-look', light));
             }

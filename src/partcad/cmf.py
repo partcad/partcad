@@ -723,7 +723,7 @@ def texture_of(ctx, declaration, depth: int = 0):
     return None
 
 
-def look_of(ctx, declaration, depth: int = 0) -> dict:
+def look_of(ctx, declaration, depth: int = 0, said_none: bool = False) -> dict:
     """How a surface drawn in 'declaration' is lit beyond its colour: '{emission, transmission, ior}', each where said.
 
     The twin of 'display' and 'texture_of' for the rest of a look. A colour says
@@ -733,6 +733,9 @@ def look_of(ctx, declaration, depth: int = 0) -> dict:
     drawn as it comes: in the look of the colour it claims (or its display
     names), letting through what it does itself where that colour says nothing
     of it, and with its refractive index ('ior'). A finish has none of these.
+
+    With 'said_none', what it says there is none of - 'emission: 0' - is kept,
+    as None: for whoever lays it over what a source said, which it overrides.
     """
     if declaration is None or depth > 8:
         return {}
@@ -769,7 +772,7 @@ def look_of(ctx, declaration, depth: int = 0) -> dict:
             look.setdefault("transmission", declaration.transmission)
         if getattr(declaration, "ior", None) is not None:
             look["ior"] = declaration.ior
-    return {key: value for key, value in look.items() if value is not None}
+    return {key: value for key, value in look.items() if said_none or value is not None}
 
 
 def look_words(look: dict) -> typing.List[str]:

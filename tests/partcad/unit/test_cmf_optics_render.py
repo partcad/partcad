@@ -18,6 +18,7 @@ import json
 import os
 import struct
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -26,6 +27,8 @@ import partcad as pc
 WRAPPERS_DIR = os.path.join(os.path.dirname(pc.__file__), "wrappers")
 RENDER_DIR = os.path.join(os.path.dirname(pc.__file__), "builtin", "render")
 EXPORT_DIR = os.path.join(os.path.dirname(pc.__file__), "builtin", "export")
+# What the glTF readers are tried on (see 'test_part_gltf.py').
+DATA = Path(__file__).parent / "data" / "import_gltf"
 for directory in (WRAPPERS_DIR, RENDER_DIR, EXPORT_DIR):
     if directory not in sys.path:
         sys.path.append(directory)
@@ -380,3 +383,27 @@ def test_a_mesh_of_a_gltf_assembly_keeps_its_material_s_light(tmp_path):
     written = import_gltf.PartFiles(source, str(tmp_path))._material(0)
     assert written["emissiveFactor"] == [0.25, 1.0, 0.0]
     assert written["extensions"] == LIT_GLTF["extensions"]
+
+
+def test_faces_of_one_body_in_two_materials_keep_each_one_s_index(tmp_path):
+    """A body whose faces are in two glTF materials says no material of its own, and its faces keep their index."""
+    pytest.importorskip("build123d")
+    import gltf_document
+    import wrapper_import_gltf
+
+    glb = (DATA / "scene.glb").read_bytes()
+    length = struct.unpack("<I", glb[12:16])[0]
+    document = json.loads(glb[20 : 20 + length])
+    binary = glb[20 + length + 8 :]
+    indices = {"Blue": 1.49, "Grey": 1.6}
+    for material in document["materials"]:
+        if material.get("name") in indices:
+            material.setdefault("extensions", {})["KHR_materials_ior"] = {"ior": indices[material["name"]]}
+    document["extensionsUsed"] = sorted(set(document.get("extensionsUsed", [])) | {"KHR_materials_ior"})
+    path = tmp_path / "scene.glb"
+    path.write_bytes(gltf_document.write_glb(document, binary))
+
+    _shape, section, _warnings = wrapper_import_gltf.read(str(path))
+    by_colour = {found.color: found for found in section.sets if found.color in indices}
+    assert {name: found.ior for name, found in by_colour.items()} == indices
+    assert all(found.material is None for found in by_colour.values())

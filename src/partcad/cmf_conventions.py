@@ -240,7 +240,9 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
             declared = pc_cmf.display(ctx, color)
             rgba = declared if declared is not None else rgba
             texture = pc_cmf.texture_of(ctx, color)
-            look.update(pc_cmf.look_of(ctx, color))
+            # 'emission: 0' included: a colour that says it gives off nothing
+            # puts out what the source's glowed.
+            look.update(pc_cmf.look_of(ctx, color, said_none=True))
         if values["color"] is None and material is not None:
             claim = getattr(material, "color_claim", None)
             if claim:
@@ -250,7 +252,9 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
                 texture = pc_cmf.texture_of(ctx, color)
             if cmf_set.color is None:
                 # Nothing of the source colours it: drawn as its material comes.
-                look.update({key: value for key, value in pc_cmf.look_of(ctx, material).items() if key != "ior"})
+                look.update(
+                    {key: value for key, value in pc_cmf.look_of(ctx, material, said_none=True).items() if key != "ior"}
+                )
         if getattr(material, "ior", None) is not None:
             look["ior"] = material.ior
         roughness, metallic, specular = cmf_set.roughness, cmf_set.metallic, cmf_set.specular

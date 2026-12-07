@@ -44,6 +44,12 @@ colors:
     display: {color: "#E0FFB0", emission: "#7CFF5A"}
   dark:
     display: {color: "#202020", emission: 0}
+  unlit:
+    display: {color: "#FFF4E0", emission: 0}
+    ids: {gltf: Lamp}
+  bulb:
+    display: "#FFF4E0"
+    ids: {gltf: Bulb}
   also-smoke: ":smoke"
   clear-glass:
     display: {color: "#F4F8F8", transmission: 0.9}
@@ -274,6 +280,25 @@ def test_a_reader_that_knows_none_of_it_reads_the_rest(textured):
     assert data.index(cmf_section.OPTICS_MAGIC) > (data.find(cmf_section.LOOKS_MAGIC) if textured else 0)
 
 
+def test_a_colour_claiming_a_source_s_name_says_whether_it_glows(ctx):
+    """A source's glow is its own unless the colour claiming its name says otherwise - nothing, at 0."""
+    from partcad import cmf_conventions
+
+    part = ctx.get_part("//:box")
+
+    def converted(name):
+        said = CmfSet(color=name, rgba=(255, 255, 255, 1.0), emission=(255, 200, 100, 3.0), origin="raw:gltf")
+        return cmf_conventions.convert(ctx, part, Section([said], 0), None).own()
+
+    off = converted("Lamp")
+    assert (off.color, off.emission) == ("//:unlit", None)
+    on = converted("Bulb")
+    assert (on.color, on.emission) == ("//:bulb", (255, 200, 100, 3.0))
+    # What it says there is none of is none only to whoever asks for it.
+    assert cmf.look_of(ctx, _find(ctx, "color", ":unlit")) == {}
+    assert cmf.look_of(ctx, _find(ctx, "color", ":unlit"), said_none=True) == {"emission": None}
+
+
 def test_a_face_takes_the_look_of_the_colour_it_takes():
     # A face of clear polycarbonate in a part painted red: red, and opaque.
     face = CmfSet(material="//:pc", ior=1.586, transmission=0.89)
@@ -298,6 +323,9 @@ def test_each_value_goes_with_its_component():
     # A set naming no colour lets through what its material does, and loses it with the material.
     natural = CmfSet(material="//:pc", ior=1.586, transmission=0.89)
     assert natural.without(["material"]) == CmfSet()
+    # And keeps it when a colour it never named is taken out of it.
+    assert natural.without(["color"]) == natural
+    assert Section([natural], 0).without(["color"]).sets == [natural]
 
 
 def test_a_section_completed_by_a_glowing_part_glows_everywhere_it_is_not_coloured():

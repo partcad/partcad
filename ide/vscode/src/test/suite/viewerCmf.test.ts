@@ -31,7 +31,7 @@ import {
     standingOf,
     unspecifiedText,
 } from '../../webview/cmf';
-import { BomData, CmfData, CmfInfo, CmfItem, TreeNode, isDeclaration } from '../../webview/messages';
+import { BomData, CmfData, CmfInfo, CmfItem, CmfSet, TreeNode, isDeclaration } from '../../webview/messages';
 
 /** Just enough of an element for 'dom.ts' and the panes drawn with it. */
 class FakeElement {
@@ -222,6 +222,19 @@ suite('CMF in the Digital Thread', () => {
         // Named no colour, it is drawn as its material comes, and that says how clear.
         const [glass] = cmfCells({ sets: [info.sets[1]] }, 'material');
         assert.match(glass.title, /ior 1\.52, transmission 0\.92/);
+    });
+
+    test('a material painted on one face and bare on another says how clear it comes, whichever is first', () => {
+        const painted: CmfSet = { color: '//pkg:red', material: '//pkg:pc', ior: 1.586 };
+        const bare: CmfSet = { material: '//pkg:pc', ior: 1.586, transmission: 0.89 };
+        for (const sets of [
+            [painted, bare],
+            [bare, painted],
+        ]) {
+            const cells = cmfCells({ sets }, 'material');
+            assert.strictEqual(cells.length, 1);
+            assert.match(cells[0].title, /ior 1\.586, transmission 0\.89/);
+        }
     });
 
     test('an item stands as the check says it does, and one that could not be read says so first', () => {
