@@ -156,6 +156,11 @@ def test_an_abstract_provider_is_not_routed_to_when_a_package_names_it_a_supplie
     assert _routed(ctx, "knob", {"//:shop": {}}) == [PRINTER, FARM, VAULT]
 
 
+def test_an_abstract_provider_named_with_parameters_is_not_routed_to_either(ctx):
+    """'shop;methods=additive' is an instance of the declaration 'shop', which says nobody asks it itself."""
+    assert _routed(ctx, "knob", {"//:shop;methods=additive": {}}) == [PRINTER, FARM, VAULT]
+
+
 def test_a_manufacturer_that_cannot_say_whether_it_has_a_part_is_passed_over_for_the_next(ctx, monkeypatch):
     # One whose sandbox will not start, say: the end of routing to it, not to the ones after it.
     async def is_part_available(item):
@@ -429,6 +434,69 @@ def test_a_verdict_on_an_assembly_is_not_kept_when_one_on_a_part_it_holds_is_not
     test_ctx = {"log_wrapper": True} if each_in_an_action else {}
     asyncio.run(test.test([test], ctx, ctx._get_assembly("//:rack"), test_ctx))
     assert test_ctx.get(test.NOT_CACHEABLE) is True
+
+
+@pytest.mark.parametrize("each_in_an_action", [False, True], ids=["together", "each-in-an-action"])
+def test_a_verdict_on_a_part_is_not_kept_when_one_on_its_stock_is_not(ctx, monkeypatch, each_in_an_action):
+    """Cut here from its spacer, the trimmed part's verdict is kept - but for the spacer's, which turns on a choice.
+
+    With nobody loaded to cut it to order, which is when it is made here and
+    reaches its stock at all.
+    """
+    monkeypatch.setattr(procurement, "loaded_manufacturer_names", lambda ctx: [])
+    test = _Recorded()
+    test_ctx = {"log_wrapper": True} if each_in_an_action else {}
+    assert asyncio.run(test.test([test], ctx, _part(ctx, "trimmed"), test_ctx)) is True
+    assert ("passed", "") in test.said
+    assert test_ctx.get(test.NOT_CACHEABLE) is True
+
+
+class _MemoryCache:
+    """A verdict cache that keeps what it is given, for as long as the test."""
+
+    def __init__(self):
+        self.entries = {}
+        self.read = []
+
+    async def read_data_async(self, shape_hash, keys):
+        self.read.extend(keys)
+        return {k: self.entries.get((shape_hash, k), []) for k in keys}
+
+    async def write_data_async(self, shape_hash, data):
+        for key, value in data.items():
+            self.entries[(shape_hash, key)] = value
+
+
+def test_a_verdict_kept_before_build_vs_buy_was_asked_is_not_read_back(ctx, monkeypatch):
+    """The spacer was kept as bought by its SKU; marked "build", it is tested as built, not answered from that."""
+    cache = _MemoryCache()
+    monkeypatch.setattr(ctx, "cache_tests", cache)
+    spacer = _part(ctx, "spacer")
+
+    # The key a verdict on it was kept under before the choice was in it.
+    monkeypatch.setattr(manufacturability.ManufacturabilityTest, "CHOICE_RULE", "")
+    asyncio.run(_Recorded().test_cached([], ctx, spacer, {}))
+    old_key = cache.read[-1]
+    cache.entries[(spacer.hash, old_key)] = manufacturability.ManufacturabilityTest._record(True, [])
+    monkeypatch.undo()
+    monkeypatch.setattr(ctx, "cache_tests", cache)
+
+    asked_for = []
+    original = build_plan.choice_for
+
+    def choice_for(root, name):
+        asked_for.append((root, name))
+        return original(root, name)
+
+    monkeypatch.setattr(build_plan, "choice_for", choice_for)
+    token = build_plan.use_choices({"//:spacer": {"//:spacer": "build"}})
+    try:
+        test = _Recorded()
+        asyncio.run(test.test_cached([test], ctx, spacer, {}))
+    finally:
+        build_plan.reset_choices(token)
+    assert cache.read[-1] != old_key
+    assert ("//:spacer", "//:spacer") in asked_for
 
 
 def test_the_key_of_a_verdict_moves_with_the_manufacturers_loaded(ctx, monkeypatch):

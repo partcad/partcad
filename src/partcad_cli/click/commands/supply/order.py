@@ -45,8 +45,15 @@ def _interactive() -> bool:
 
 
 def _ask(provider_obj, request: ProviderRequestOrder, what: str, failed: str) -> dict:
-    """The provider's answer to 'request', or a ClickException saying that it did not give one, and 'failed'."""
-    answer = asyncio.run(provider_obj.query_order(request))
+    """The provider's answer to 'request', or a ClickException saying that it did not give one, and 'failed'.
+
+    However it did not: an answer that is not one, or a call that raised - which
+    may be after the order was taken, so 'failed' is said either way.
+    """
+    try:
+        answer = asyncio.run(provider_obj.query_order(request))
+    except Exception as e:  # pylint: disable=broad-except
+        raise click.ClickException("%s did not %s (%s): %s" % (provider_obj.name, what, e, failed)) from e
     if not isinstance(answer, dict):
         raise click.ClickException("%s did not %s, as reported above: %s" % (provider_obj.name, what, failed))
     return answer
@@ -85,8 +92,11 @@ def _held_to(ordered: dict, provider_obj, total: float, currency: str) -> None:
     """Raise a ClickException unless 'ordered' is an order taken for at most 'total', in 'currency'.
 
     Asked of what the second call answered, before anything reports it as an
-    order. Whatever is wrong with it, the provider may have taken the order, so
-    the person is sent to look rather than told that nothing was ordered.
+    order: its id, what it was taken for ('total') and in what ('currency'),
+    each said by the answer itself - not filled in from the configuration,
+    which says what a provider charges in and not what it charged. Whatever is
+    wrong with it, the provider may have taken the order, so the person is sent
+    to look rather than told that nothing was ordered.
     """
     check = "check with %s before ordering again" % provider_obj.name
     order_id = ordered.get("orderId")
@@ -95,17 +105,23 @@ def _held_to(ordered: dict, provider_obj, total: float, currency: str) -> None:
             "%s answered the order without saying it took it (no 'orderId'), so it may or may not have: %s"
             % (provider_obj.name, check)
         )
-    if "total" in ordered:
-        paid = _total(ordered, provider_obj, "the order", "it may have been ordered all the same: %s" % check)
-        if paid > total:
-            raise click.ClickException(
-                "%s says it ordered %s for %s, more than the %s agreed to: %s"
-                % (provider_obj.name, order_id, price_label(paid, currency), price_label(total, currency), check)
-            )
-    if "currency" in ordered and _currency(ordered, provider_obj) != currency:
+    paid = _total(ordered, provider_obj, "the order", "it may have been ordered all the same: %s" % check)
+    said = ordered.get("currency")
+    if not isinstance(said, str) or not re.fullmatch(r"[A-Za-z]{3}", said.strip()):
+        raise click.ClickException(
+            "%s says it ordered %s without saying what currency it was taken in ('currency'), so it may have "
+            "been for another sum than the %s agreed to: %s"
+            % (provider_obj.name, order_id, price_label(total, currency), check)
+        )
+    if said.strip().upper() != currency:
         raise click.ClickException(
             "%s says it ordered %s in %s, not the %s the total was agreed in: %s"
-            % (provider_obj.name, order_id, ordered.get("currency"), currency, check)
+            % (provider_obj.name, order_id, said, currency, check)
+        )
+    if paid > total:
+        raise click.ClickException(
+            "%s says it ordered %s for %s, more than the %s agreed to: %s"
+            % (provider_obj.name, order_id, price_label(paid, currency), price_label(total, currency), check)
         )
 
 
@@ -205,7 +221,7 @@ def cli(cli_ctx: CliContext, provider: str, agreed: bool, dry_run: bool, api: bo
             if api:
                 click.echo(json.dumps(ordered, indent=4))
                 return
-            paid_label = price_label(ordered["total"], currency) if "total" in ordered else label
+            paid_label = price_label(ordered["total"], currency)
             pc.logging.info("%s: ordered as %s, for %s" % (provider_obj.name, ordered["orderId"], paid_label))
             if ordered.get("message"):
                 pc.logging.info("\t%s" % ordered["message"])

@@ -248,6 +248,23 @@ class ManufacturabilityTest(BasicQualification):
             manufacturers = pc_procurement.loaded_manufacturer_names(ctx)
             if manufacturers:
                 declared.append("manufacturers:%s" % ",".join(manufacturers))
+        if self.CHOICE_RULE and (
+            (
+                isinstance(shape, Part)
+                and pc_procurement.is_made(shape)
+                and (pc_procurement.is_bought(shape, ctx) or pc_procurement.stock_name(shape) is not None)
+            )
+            or (isinstance(shape, Assembly) and not shape.get_store_data().is_purchasable)
+        ):
+            # Its verdict can turn on what the user chose in Build vs Buy - of
+            # it, of its stock, of what it is made of - and is then never kept
+            # (see 'marked_build', 'Qualification.NOT_KEPT'). This moves the key
+            # off any verdict kept before that was so, which would otherwise be
+            # read back for a part marked "build" without it being tested as built.
+            # Not for a part made from nothing it names and with no SKU to buy
+            # it by: "build" is what it is anyway, and what it was kept as - it
+            # keys as it always did, and keeps what it has.
+            declared.append(self.CHOICE_RULE)
         if isinstance(shape, Part):
             # What a made part is made from, whose own verdict this one now
             # depends on (see 'stock_failure') -- 'manufacturing:' is one of the
@@ -376,6 +393,10 @@ class ManufacturabilityTest(BasicQualification):
         if build_plan.choice_for(root, f"{part.project_name}:{part.name}") == build_plan.BUILD:
             return root
         return None
+
+    # Folded into the key of every verdict a Build vs Buy choice can change
+    # (see 'cache_key_suffix'), and moved on when what is kept of one changes.
+    CHOICE_RULE = "build-vs-buy:1"
 
     # How a part is had, as 'procured_as' says it.
     BOUGHT = "bought"
@@ -687,6 +708,9 @@ class ManufacturabilityTest(BasicQualification):
         stock_ctx = dict(test_ctx)
         stock_ctx[self.SUPPLIERS] = suppliers
         failure = await self.stock_failure(tests_to_run, ctx, part, stock_ctx)
+        if stock_ctx.get(self.NOT_CACHEABLE):
+            # Reached from a verdict on its stock that is not kept, so not kept either.
+            test_ctx[self.NOT_CACHEABLE] = True
         if failure:
             return self.failed(part, failure)
 
@@ -700,6 +724,10 @@ class ManufacturabilityTest(BasicQualification):
         "not manufacturable" preference overridden for the same reason: it has
         to be had, whatever it says about itself. A part made from nothing it
         names -- printed, formed -- has nothing to check here.
+
+        A verdict on the stock that is not kept - it is bought made to order, or
+        what the user chose decides it - is said on 'test_ctx' (NOT_CACHEABLE),
+        for the part's verdict is reached from it.
         """
         from ... import procurement
 
@@ -710,7 +738,12 @@ class ManufacturabilityTest(BasicQualification):
         if resolved is None:
             return "The stock '%s' it is made from is not found" % stock
 
+        own_ctx = test_ctx
         test_ctx = copy.deepcopy(test_ctx)
+        # Which of the stock's verdicts are not kept, as each check says on a
+        # copy of 'test_ctx' of its own (see 'Qualification.NOT_KEPT').
+        not_kept = []
+        test_ctx[self.NOT_KEPT] = not_kept
         # Whose Build vs Buy choices say whether the stock is bought: those of
         # the tree it was chosen in - the assembly the run started from, or
         # this part when it is tested on its own, under which the IDE shows it.
@@ -722,6 +755,8 @@ class ManufacturabilityTest(BasicQualification):
         else:
             tasks = [t.test(tests_to_run, ctx, resolved, test_ctx) for t in tests_to_run]
         results = await asyncio.gather(*tasks)
+        if test_ctx.get(self.NOT_CACHEABLE) or not_kept:
+            own_ctx[self.NOT_CACHEABLE] = True
         if self.TEST_FAILED in results:
             return "The stock '%s' it is made from cannot be had" % stock
         return None

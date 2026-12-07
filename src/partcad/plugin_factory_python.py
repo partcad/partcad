@@ -298,7 +298,7 @@ class PluginFactoryPython(PluginFactoryFile):
                 plugin.error("Exception while deserializing %s: %s" % (plugin.name, e))
                 return None
 
-            if "exception" in result:
+            if isinstance(result, dict) and "exception" in result:
                 plugin.error("%s: %s" % (plugin.name, result["exception"]))
                 return None
 

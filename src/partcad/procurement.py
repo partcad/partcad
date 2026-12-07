@@ -427,6 +427,9 @@ def declared_abstract(ctx, name: str) -> bool:
     configuration, and is a provider all the same.
     """
     package_name, provider_name = resolve_resource_path(getattr(ctx, "current_project_path", "//"), name)
+    # An instance named with parameters ('shop;methods=additive') is made of
+    # the declaration its name starts with.
+    provider_name = provider_name.split(";", 1)[0]
     project = getattr(ctx, "projects", {}).get(package_name)
     known = getattr(project, "known_declarations", None)
     if known is None:

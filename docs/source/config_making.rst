@@ -1594,19 +1594,22 @@ Store
     - `request["currency"]`: set with `maxTotal`: the currency the total was agreed in, an ISO 4217 code. Order
       nothing and fail if the order would be charged in another.
     - `output["total"]`: what the order comes to (the dry run) or what it was ordered for. A number, finite and not
-      below zero.
-    - `output["currency"]`: what the total is in, an ISO 4217 code. Without it, the provider's ``currency``
-      parameter; a dry run in neither is not offered to anybody to agree to.
+      below zero. Once ordered it is **required**: an order is held to the total agreed, and an answer that does
+      not say what it was ordered for cannot be.
+    - `output["currency"]`: what the total is in, an ISO 4217 code. For a dry run, without it, the provider's
+      ``currency`` parameter; a dry run in neither is not offered to anybody to agree to. Once ordered it is
+      **required**, with nothing to fall back on: the configuration says what a provider quotes in, not what it
+      took an order in.
     - `output["orderId"]`: (once ordered, **required**) the provider's own id of the order. An answer without
       one is not reported as an order.
     - `output["url"]`, `output["message"]`: (optional) where to follow the order, and a line saying what it is
       -- to where, paid with what -- printed beside the total
 
     A provider must order nothing when it is handed neither `dryRun` nor `maxTotal`, and fail rather than answer
-    something it cannot stand by. A dry run that fails orders nothing. An order that fails, or answers without an
-    `orderId`, for more than `maxTotal` or in another currency, is reported as one that *may* have been placed, and
-    the person is told to check with the provider before ordering again: ``pc supply order`` cannot know how far
-    the provider got. ``examples/provider_store`` and the `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_
+    something it cannot stand by. A dry run that fails orders nothing. An order that fails, or answers nothing, or
+    answers without an `orderId`, a `total` or a `currency`, for more than `maxTotal` or in another currency, is
+    reported as one that *may* have been placed, and the person is told to check with the provider before
+    ordering again: ``pc supply order`` cannot know how far the provider got. ``examples/provider_store`` and the `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_
     provider implement it.
 
 Manufacturer

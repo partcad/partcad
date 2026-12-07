@@ -143,6 +143,8 @@ def test_an_order_request_is_a_dry_run_or_has_a_total_agreed_to_in_a_currency():
 def answers(monkeypatch):
     """Make the store answer the dry run and then the order with what a test says, ordering nothing itself.
 
+    An exception for an answer is raised, as a provider whose call fails does.
+
     'query_script', which 'query_order' looks up as it is called: a store an
     earlier test in this worker made keeps the 'query_order' it was made with.
     """
@@ -152,7 +154,10 @@ def answers(monkeypatch):
     async def query_script(self, plugin, api, request):
         if api != "order":
             return await original(self, plugin, api, request)
-        return said["dry run" if request.get("dryRun") else "order"]
+        answer = said["dry run" if request.get("dryRun") else "order"]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     monkeypatch.setattr(PluginFactoryProviderStore, "query_script", query_script)
     return said
@@ -177,10 +182,59 @@ def test_a_failed_order_may_have_been_ordered(click_runner, answers):
     assert "nothing was ordered" not in said
 
 
+def test_an_order_that_raises_may_have_been_ordered(click_runner, answers):
+    """The call may have failed after the order was taken - on the way back, say."""
+    answers["dry run"] = {"dryRun": True, "total": 0.01, "currency": "USD"}
+    answers["order"] = RuntimeError("the connection was reset")
+    result = _order(click_runner, "--yes", NUT)
+    assert result.exit_code != 0
+    said = _said(result)
+    assert "did not answer the order (the connection was reset)" in said
+    assert "it may have been ordered all the same: check with" in said and "before ordering again" in said
+    assert "Traceback" not in result.output
+
+
+def test_a_store_whose_order_answers_nothing_may_have_ordered(click_runner, tmp_path):
+    """A script that ends with no answer at all, rather than one PartCAD reads as an error and stops at."""
+    (tmp_path / "partcad.yaml").write_text("providers:\n  mute:\n    type: store\n")
+    (tmp_path / "mute.py").write_text(
+        "# Says what an order comes to, and answers nothing once asked to place it.\n"
+        "if 'request' not in globals():\n"
+        "    request = {'api': 'caps'}\n"
+        "if __name__ == 'caps':\n"
+        "    output = {}\n"
+        "elif __name__ == 'order':\n"
+        "    if request.get('dryRun'):\n"
+        "        output = {'dryRun': True, 'total': 0.01, 'currency': 'USD'}\n"
+        "    else:\n"
+        "        output = None\n"
+        "else:\n"
+        "    raise Exception('Unknown API: %s' % __name__)\n"
+    )
+    result = click_runner.invoke(
+        cli, ["--no-ansi", "--path", str(tmp_path), "supply", "order", "--provider", "mute", "--yes", "cart-1"]
+    )
+    assert result.exit_code != 0
+    said = _said(result)
+    assert "did not answer the order" in said
+    assert "it may have been ordered all the same: check with" in said and "before ordering again" in said
+
+
 @pytest.mark.parametrize(
     "answer, says",
     [
         ({}, "without saying it took it (no 'orderId'), so it may or may not have"),
+        (
+            {"orderId": "o-1", "currency": "USD"},
+            "did not say what the order comes to ('total'): it may have been ordered all the same",
+        ),
+        # Not filled in from the store's configuration, which says what it
+        # quotes in and not what it took this order in.
+        ({"orderId": "o-1", "total": 0.01}, "says it ordered o-1 without saying what currency it was taken in"),
+        (
+            {"orderId": "o-1", "total": 0.01, "currency": "dollars"},
+            "says it ordered o-1 without saying what currency it was taken in",
+        ),
         ({"orderId": "o-1", "total": 0.02, "currency": "USD"}, "for $0.02, more than the $0.01 agreed to"),
         ({"orderId": "o-1", "total": 0.01, "currency": "EUR"}, "in EUR, not the USD the total was agreed in"),
     ],
