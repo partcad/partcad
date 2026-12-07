@@ -50,6 +50,9 @@ colors:
   bulb:
     display: "#FFF4E0"
     ids: {gltf: Bulb}
+  shade:
+    display: ":unlit"
+    ids: {gltf: Shade}
   also-smoke: ":smoke"
   clear-glass:
     display: {color: "#F4F8F8", transmission: 0.9}
@@ -294,6 +297,9 @@ def test_a_colour_claiming_a_source_s_name_says_whether_it_glows(ctx):
     assert (off.color, off.emission) == ("//:unlit", None)
     on = converted("Bulb")
     assert (on.color, on.emission) == ("//:bulb", (255, 200, 100, 3.0))
+    # And so does one drawn as a colour that says it.
+    shaded = converted("Shade")
+    assert (shaded.color, shaded.emission) == ("//:shade", None)
     # What it says there is none of is none only to whoever asks for it.
     assert cmf.look_of(ctx, _find(ctx, "color", ":unlit")) == {}
     assert cmf.look_of(ctx, _find(ctx, "color", ":unlit"), said_none=True) == {"emission": None}

@@ -744,9 +744,14 @@ def look_of(ctx, declaration, depth: int = 0, said_none: bool = False) -> dict:
         said = declaration.emission_said
         if isinstance(said, float):
             # A strength, in the colour's own: none at 0, which says so rather
-            # than leaving it to the colour its display names.
-            rgba = display(ctx, declaration) if said > 0 else None
-            look["emission"] = (rgba[0], rgba[1], rgba[2], said) if rgba is not None else None
+            # than leaving it to the colour its display names. One whose colour
+            # cannot be had says nothing, and leaves it to whatever else does.
+            if said <= 0:
+                look["emission"] = None
+            else:
+                rgba = display(ctx, declaration)
+                if rgba is not None:
+                    look["emission"] = (rgba[0], rgba[1], rgba[2], said)
         elif said is not None:
             parsed = css_color.parse(said)
             if parsed is not None:
@@ -765,7 +770,7 @@ def look_of(ctx, declaration, depth: int = 0, said_none: bool = False) -> dict:
         others.append(claim)
     for other in others:
         found = lookup(ctx, "color", other, declaration.project_name, quiet=True)
-        for key, value in look_of(ctx, found, depth + 1).items():
+        for key, value in look_of(ctx, found, depth + 1, said_none).items():
             look.setdefault(key, value)
     if declaration.kind == "material":
         if getattr(declaration, "transmission", None) is not None:
