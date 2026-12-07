@@ -230,4 +230,3 @@ msgid ""
 "Reads the bill of materials, which is what is procured, as part of giving"
 " a requirement its verdict."
 msgstr "在给某项需求下结论的过程中读取物料清单，也就是实际被采购的那些东西。"
-

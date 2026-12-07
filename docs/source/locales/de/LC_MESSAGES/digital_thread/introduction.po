@@ -288,4 +288,3 @@ msgstr ""
 "Schraube gehört dem Schraubenpaket, ihr Lieferant dem Lieferantenpaket, "
 "und beide werden dort gelesen, wo sie deklariert sind, statt "
 "hereinkopiert zu werden."
-

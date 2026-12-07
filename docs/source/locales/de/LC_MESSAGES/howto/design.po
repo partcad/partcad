@@ -584,4 +584,3 @@ msgid ""
 msgstr ""
 "``/pc:des-convert`` konvertiert ein Objekt oder eine bloße Datei, wenn es"
 " kein Paket gibt, und sagt, wenn eigentlich ein Export gewollt war."
-

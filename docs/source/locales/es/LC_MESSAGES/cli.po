@@ -6225,4 +6225,3 @@ msgstr ""
 #~ "omitir cuando ``--output`` nombra el "
 #~ "tipo: el archivo recibe entonces el "
 #~ "nombre de la entrada."
-

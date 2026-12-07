@@ -130,4 +130,3 @@ msgstr "``/pc:des-describe``"
 #: ../../source/digital_thread/lifecycle/design_2d.rst:59
 msgid "Writes an object's ``summary:`` from its measured size and these renders."
 msgstr "Пишет ``summary:`` объекта по его измеренному размеру и этим отрисовкам."
-

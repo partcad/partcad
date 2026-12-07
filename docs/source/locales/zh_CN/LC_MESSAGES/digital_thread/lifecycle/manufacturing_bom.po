@@ -94,4 +94,3 @@ msgid ""
 "Reads the bill of materials as part of giving a requirement its verdict: "
 "a line of it is evidence for a feature that no measurement can judge."
 msgstr "在给某项需求下结论的过程中读取物料清单：它的某一行就是某个无法用测量来判定的特性的依据。"
-

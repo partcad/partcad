@@ -514,4 +514,3 @@ msgstr ""
 "El endpoint tiene pytests propios, independientes de PartCAD, que es la "
 "otra mitad de la lección -- un plugin que habla con un servicio son dos "
 "cosas que probar, no una."
-

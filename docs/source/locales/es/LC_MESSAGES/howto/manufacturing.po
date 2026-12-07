@@ -276,4 +276,3 @@ msgstr ""
 "``/pc:mfg-assy-instructions`` escribe las instrucciones, las lee frente a"
 " la lista de materiales y las elecciones de Build vs Buy, mira la imagen "
 "de cada paso y corrige el ensamblaje donde no se puede seguir un paso."
-

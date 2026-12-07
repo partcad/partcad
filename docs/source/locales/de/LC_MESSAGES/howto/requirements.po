@@ -112,4 +112,3 @@ msgstr ""
 "modelliert ist, und prüft, welche davon das Objekt erfüllt. ``/pc:des-"
 "part-gen`` schreibt die Anforderungen eines neuen Teils vor seiner "
 "Geometrie, auf dieselbe Weise."
-

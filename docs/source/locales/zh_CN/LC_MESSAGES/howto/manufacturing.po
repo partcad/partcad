@@ -239,4 +239,3 @@ msgid ""
 msgstr ""
 "``/pc:mfg-assy-instructions`` 写出说明，对照物料清单和 Build vs Buy "
 "的选择来阅读它们，查看每一步的图片，并在某一步无法照着做时修正装配体。"
-

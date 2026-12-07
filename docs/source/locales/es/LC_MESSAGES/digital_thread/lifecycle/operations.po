@@ -651,4 +651,3 @@ msgstr ""
 #~ "el commit a partir del cual se "
 #~ "hizo una fabricación es el registro "
 #~ "de lo que se construyó."
-

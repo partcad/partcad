@@ -1047,6 +1047,14 @@ def describe(name: str) -> typing.Optional[dict]:
 _RST_SPECIAL = re.compile(r"([*|\\])")
 # A word ending in an underscore is a reference.
 _RST_TRAILING_UNDERSCORE = re.compile(r"(\w)_(?=\W|$)")
+# '**words**' is bold in an entry and in reStructuredText alike, so it is kept
+# as markup rather than escaped into asterisks the page would print.
+_STRONG = re.compile(r"\*\*([^*\s](?:[^*]*[^*\s])?)\*\*")
+
+
+def _rst_escape(text: str) -> str:
+    text = _RST_SPECIAL.sub(r"\\\1", text)
+    return _RST_TRAILING_UNDERSCORE.sub(r"\1\\_", text)
 
 
 def _rst_inline(text: str) -> str:
@@ -1055,8 +1063,10 @@ def _rst_inline(text: str) -> str:
         if index % 2:
             parts[index] = "``%s``" % part
         else:
-            part = _RST_SPECIAL.sub(r"\\\1", part)
-            parts[index] = _RST_TRAILING_UNDERSCORE.sub(r"\1\\_", part)
+            pieces = _STRONG.split(part)
+            parts[index] = "".join(
+                "**%s**" % _rst_escape(piece) if odd % 2 else _rst_escape(piece) for odd, piece in enumerate(pieces)
+            )
     return "".join(parts)
 
 

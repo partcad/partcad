@@ -72,4 +72,3 @@ msgstr ""
 "von Hand --, Festigkeit und Steifigkeit als zwei getrennte Fragen und "
 "``pc qual test``, das aus denselben Gründen fehlschlägt und besteht, die "
 "die IDE zeigt."
-

@@ -353,4 +353,3 @@ msgstr ""
 "jede Implementierung gemessen hat. ``examples/feature_cam`` ist dieselbe "
 "Idee für Bahnen: drei Operationen an drei Objekten, und ein viertes, das "
 "nichts deklariert und übergangen wird."
-

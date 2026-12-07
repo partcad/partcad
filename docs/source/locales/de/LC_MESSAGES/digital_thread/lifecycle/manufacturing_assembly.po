@@ -148,4 +148,3 @@ msgid ""
 "Reads the assembly instructions as part of giving a requirement its "
 "verdict."
 msgstr "Liest die Montageanweisungen, um einer Anforderung ihr Urteil zu geben."
-

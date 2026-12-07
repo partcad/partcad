@@ -868,4 +868,3 @@ msgstr ""
 #: ../../source/tutorials/printed_stand.rst:620
 msgid "and ``stand-with-block.assy``:"
 msgstr "y ``stand-with-block.assy``:"
-

@@ -1326,4 +1326,3 @@ msgstr ""
 #~ "the 3D view's model on its own "
 #~ "and make it see-through."
 #~ msgstr "**Animate** 和 **Opacity**，前者让 3D 视图中的模型自行转动，后者让它变成半透明。"
-

@@ -350,4 +350,3 @@ msgstr ""
 " sie vorliegt. Eine Zeile sagt, was ihre Geometrie trägt, sobald das "
 "Element gebaut wurde -- es in 3D zu zeigen, baut es --, und bis dahin, "
 "was sie deklariert, was ihr Tooltip sagt."
-

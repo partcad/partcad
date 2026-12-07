@@ -302,4 +302,3 @@ msgstr ""
 "clave en la configuración del objeto y en el entorno que lo produjo. Un "
 "script cuyo comportamiento cambia lo declara con un ``CACHE_VERSION`` a "
 "nivel de módulo, que se lee sin ejecutar el script."
-

@@ -562,4 +562,3 @@ msgstr ""
 "eine Änderung, die Sie gerade gespeichert haben, das ist, was der nächste"
 " Befehl sieht; die Pakete, von denen sie abhängen, und bei einem "
 "rekursiven Befehl die Pakete darunter, höchstens einmal alle 15 Sekunden."
-

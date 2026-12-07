@@ -271,4 +271,3 @@ msgstr ""
 "comercios pregunta a PartCAD cuál es el más cercano, y PartCAD responde "
 "con un comercio. ``pc config`` y ``pc system status env`` informan de si "
 "hay una ubicación establecida, no de dónde."
-

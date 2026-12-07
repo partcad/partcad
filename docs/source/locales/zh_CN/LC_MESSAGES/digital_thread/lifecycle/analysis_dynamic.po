@@ -190,4 +190,3 @@ msgstr "什么固定住零件，是对实际装配体的一项判断，所以这
 #~ "what holds the part is a judgement"
 #~ " about the real assembly."
 #~ msgstr "与 FEA 一样，没有任何东西会根据一段描述写出 ``dynamic:`` 小节：什么固定住这个零件，是一项关于真实装配体的判断。"
-

@@ -3028,4 +3028,3 @@ msgid ""
 msgstr ""
 "`request[\"user\"]`: la sección ``user`` de la configuración del usuario,"
 " con las direcciones de envío y de facturación"
-

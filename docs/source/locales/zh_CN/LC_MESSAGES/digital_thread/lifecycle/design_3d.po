@@ -294,4 +294,3 @@ msgid ""
 "Works the ports out of the geometry and proves them twice -- drawn on the"
 " part, and mated in a throwaway assembly -- which is what this tab shows."
 msgstr "从几何中算出那些端口，并两次验证它们 -- 画在零件上，以及在一个用完即弃的装配体里配合起来 -- 而这正是这个标签页所显示的内容。"
-

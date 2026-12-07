@@ -1992,4 +1992,3 @@ msgstr ""
 #~ "Der oberste Knoten einer ASSY-Datei "
 #~ "ist ein Container-Knoten. Die "
 #~ "Container-Knoten haben folgende Syntax:"
-

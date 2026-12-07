@@ -256,4 +256,3 @@ msgstr ""
 
 #~ msgid "nothing yet; the phase is reserved"
 #~ msgstr "noch nichts; die Phase ist reserviert"
-

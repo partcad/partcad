@@ -370,4 +370,3 @@ msgid ""
 msgstr ""
 "Schreibt die Montageanweisungen und prüft sie gegen die Stückliste und "
 "die Entscheidungen von Build vs Buy."
-

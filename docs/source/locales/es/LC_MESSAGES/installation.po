@@ -2357,4 +2357,3 @@ msgstr ""
 #~ " status`` para investigar y determinar "
 #~ "la ubicación de los archivos en "
 #~ "caché."
-

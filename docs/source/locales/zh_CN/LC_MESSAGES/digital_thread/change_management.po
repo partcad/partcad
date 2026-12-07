@@ -443,4 +443,3 @@ msgid ""
 "Products ``pc ops deps update --all`` to take a release of the library, "
 "and every product can be on a different one."
 msgstr "产品通过 ``pc ops deps update --all`` 来取用这个库的某个发布版，而每一个产品都可以处在不同的版本上。"
-

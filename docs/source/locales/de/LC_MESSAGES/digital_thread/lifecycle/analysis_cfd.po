@@ -231,4 +231,3 @@ msgstr ""
 "dem Einlass, dem Auslass, dem Fluid und den Grenzwerten --, führt es aus "
 "und liest das Ergebnis gegen seine Grenzwerte. Er fragt nach jeder "
 "Bedingung, die er nicht erhält, statt eine zu raten."
-

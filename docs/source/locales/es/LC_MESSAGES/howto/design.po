@@ -577,4 +577,3 @@ msgstr ""
 "``/pc:des-convert`` convierte un objeto, o un archivo suelto cuando no "
 "hay paquete, y avisa cuando lo que realmente se quería era una "
 "exportación."
-

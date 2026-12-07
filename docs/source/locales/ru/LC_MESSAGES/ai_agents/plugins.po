@@ -230,4 +230,3 @@ msgstr ""
 #~ "Context Protocol вместо чтения навыков, "
 #~ "PartCAD обслуживает MCP на stdio -- "
 #~ "см. :doc:`/ai_agents/mcp`."
-

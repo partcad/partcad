@@ -1632,4 +1632,3 @@ msgstr ""
 #~ "**Animate** y **Opacity**, que giran el"
 #~ " modelo de la vista 3D por sí"
 #~ " solo y lo hacen translúcido."
-

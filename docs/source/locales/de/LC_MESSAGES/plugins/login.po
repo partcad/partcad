@@ -520,4 +520,3 @@ msgid ""
 msgstr ""
 "Die Erweiterung wird aus dem Verzeichnis ``browsers/`` des PartCAD-"
 "Repositorys gebaut und veröffentlicht (siehe dessen ``README.md``)."
-

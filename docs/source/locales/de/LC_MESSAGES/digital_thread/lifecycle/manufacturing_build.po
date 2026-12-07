@@ -289,4 +289,3 @@ msgid ""
 msgstr ""
 "Liest die Montageanweisungen, zu denen diese Schritte werden, um einer "
 "Anforderung ihr Urteil zu geben."
-

@@ -125,4 +125,3 @@ msgid ""
 msgstr ""
 "``/pc:des-search`` busca en los paquetes de los que depende, renderiza lo"
 " que encuentra para que se pueda mirar, y dice cuál encaja y por qué."
-

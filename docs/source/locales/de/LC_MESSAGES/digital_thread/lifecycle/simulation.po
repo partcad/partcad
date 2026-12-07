@@ -4208,4 +4208,3 @@ msgstr ""
 #~ " Bedingung, die entscheidet, ob sie "
 #~ "es getan hat, sind Behauptungen, die "
 #~ "jemand meinen muss."
-

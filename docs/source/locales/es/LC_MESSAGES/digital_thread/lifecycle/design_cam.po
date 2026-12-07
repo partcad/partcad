@@ -203,4 +203,3 @@ msgid ""
 msgstr ""
 "Save es lo que hace editar a mano la sección ``manufacturing:``, seguido "
 "de ``pc cam --materialize`` donde la pieza estaba materializada."
-

@@ -787,4 +787,3 @@ msgstr ""
 #~ "und eine plausibel aussehende Schätzung "
 #~ "davon erzeugt eine plausibel aussehende "
 #~ "Zahl, die falsch ist."
-

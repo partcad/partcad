@@ -70,4 +70,3 @@ msgstr ""
 "por una skill de agente o a mano --, la resistencia y la rigidez como dos"
 " preguntas separadas, y ``pc qual test`` fallando y pasando por las "
 "mismas razones que muestra el IDE."
-

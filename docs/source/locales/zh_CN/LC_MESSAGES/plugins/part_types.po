@@ -337,4 +337,3 @@ msgid ""
 "A sketch is built by a package-defined type the same way, through a "
 "``sketchTypes:`` section: see :doc:`/plugins/sketch_types`."
 msgstr "草图同样由包自己定义的类型通过 ``sketchTypes:`` 小节来构建：参见 :doc:`/plugins/sketch_types` 。"
-

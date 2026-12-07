@@ -170,4 +170,3 @@ msgstr ""
 #~ "die aus dem folgen, was gewählt "
 #~ "wurde, um einer Anforderung ihr Urteil"
 #~ " zu geben."
-

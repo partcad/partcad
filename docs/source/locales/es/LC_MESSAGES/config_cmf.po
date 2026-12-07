@@ -1148,4 +1148,3 @@ msgstr ""
 "``pc info`` de una pieza dice a qué equivale su CMF: cada conjunto de "
 "color, material y acabado, cuántas caras y sólidos hay en él, cuáles de "
 "sus componentes son solo de visualización, y qué queda sin especificar."
-

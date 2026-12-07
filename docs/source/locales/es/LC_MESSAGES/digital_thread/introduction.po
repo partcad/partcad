@@ -283,4 +283,3 @@ msgstr ""
 "paquetes de los que está hecho: la interfaz del tornillo es la del "
 "paquete del tornillo, su proveedor es el del proveedor, y ambos se leen "
 "allí donde están declarados en lugar de copiarse dentro."
-

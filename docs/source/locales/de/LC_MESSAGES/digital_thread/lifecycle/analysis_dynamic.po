@@ -224,4 +224,3 @@ msgstr ""
 #~ "``dynamic:``-Abschnitt aus einer Beschreibung: "
 #~ "was das Teil hält, ist ein Urteil"
 #~ " über die wirkliche Baugruppe."
-

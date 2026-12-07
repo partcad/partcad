@@ -1668,4 +1668,3 @@ msgstr ""
 #~ "**Animate** und **Opacity**, die das "
 #~ "Modell der 3D-Ansicht von selbst "
 #~ "drehen und es durchscheinend machen."
-

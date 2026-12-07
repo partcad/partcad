@@ -2496,4 +2496,3 @@ msgid ""
 "`request[\"user\"]`: the ``user`` section of the user's configuration, "
 "with the addresses to ship and bill to"
 msgstr "`request[\"user\"]` ：用户配置的 ``user`` 小节，带有送货和账单地址"
-

@@ -154,4 +154,3 @@ msgid ""
 msgstr ""
 "一个具体零件是怎么被采购或制造的，参见 :doc:`/config_making` ；而 ``pc bom`` 参见 :doc:`/cli` "
 "，它会打印出该装配体所解析到的那张清单。"
-

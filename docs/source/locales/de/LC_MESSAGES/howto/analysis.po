@@ -141,4 +141,3 @@ msgstr ""
 "Ports, schreibt das Szenario und führt es aus. Das Tutorial "
 ":doc:`/tutorials/printed_stand` macht diesen Schritt Schritt für Schritt "
 "vor."
-

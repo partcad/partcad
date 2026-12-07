@@ -153,4 +153,3 @@ msgstr ""
 "muestra sus requisitos, su diseño, sus análisis, cómo se fabrica y sus "
 "comprobaciones con lo que encontró cada una -- todo el hilo de un objeto "
 "en una sola pantalla."
-

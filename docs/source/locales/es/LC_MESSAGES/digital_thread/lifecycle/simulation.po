@@ -4167,4 +4167,3 @@ msgstr ""
 #~ "una cosa hace, y la condición que"
 #~ " decide si lo hizo, son afirmaciones"
 #~ " que alguien tiene que querer decir."
-

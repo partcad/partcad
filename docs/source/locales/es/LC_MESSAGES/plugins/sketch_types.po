@@ -364,4 +364,3 @@ msgstr ""
 #: ../../source/plugins/sketch_types.rst:227
 msgid "From that directory:"
 msgstr "Desde ese directorio:"
-

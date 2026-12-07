@@ -552,4 +552,3 @@ msgid ""
 msgstr ""
 "Produkte führen ``pc ops deps update --all`` aus, um ein Release der "
 "Bibliothek zu übernehmen, und jedes Produkt kann auf einem anderen sein. "
-

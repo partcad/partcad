@@ -164,4 +164,3 @@ msgstr ""
 "``/pc:ops-impact`` encuentra a qué llega un cambio, ejecuta las pruebas "
 "de todo aquello a lo que llegó y dice cuáles de ellas rompe el cambio -- "
 "y hace una revisión de él solo cuando usted lo pide."
-

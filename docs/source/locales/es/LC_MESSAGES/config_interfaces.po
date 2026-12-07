@@ -1537,4 +1537,3 @@ msgstr "Consulte el ejemplo `feature_interfaces` para más información."
 #~ "it states ``min``, ``max`` or ``dir``,"
 #~ " or ``type: move`` / ``type: turn``."
 #~ msgstr "indica ``min``, ``max`` o ``dir``, o ``type: move`` / ``type: turn``."
-

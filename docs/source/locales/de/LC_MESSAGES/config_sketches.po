@@ -519,4 +519,3 @@ msgid ""
 msgstr ""
 "Siehe :doc:`/plugins/sketch_types`, was dem Skript übergeben wird und was"
 " es zurückgibt, und ``examples/produce_sketch_wrapper`` für das Ganze. "
-

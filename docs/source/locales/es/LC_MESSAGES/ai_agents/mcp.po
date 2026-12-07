@@ -1337,4 +1337,3 @@ msgstr ""
 
 #~ msgid "Checks objects against the requirements and tests they declare."
 #~ msgstr "Comprueba los objetos contra los requisitos y las pruebas que declaran."
-

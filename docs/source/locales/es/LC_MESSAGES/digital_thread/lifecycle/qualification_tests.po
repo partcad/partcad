@@ -2714,4 +2714,3 @@ msgstr ""
 #~ "Cada fallo es ``<section>: <name>: "
 #~ "<required>: <found>`` - qué se pedía "
 #~ "y qué hay en su lugar."
-

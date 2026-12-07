@@ -209,4 +209,3 @@ msgstr ""
 "declara -- por dónde entra y sale el calor, y las temperaturas permitidas"
 " --, lo ejecuta y lee el resultado frente a sus límites. Pide cada "
 "condición que no se le da en lugar de adivinarla."
-

@@ -522,4 +522,3 @@ msgstr ""
 "PLM-Integration hat. Der Endpunkt hat eigene Pytests, unabhängig von "
 "PartCAD, und das ist die andere Hälfte der Lehre -- ein Plugin, das mit "
 "einem Dienst spricht, sind zwei Dinge zu testen und nicht eines."
-

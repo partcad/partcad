@@ -279,4 +279,3 @@ msgid ""
 msgstr ""
 "Liest die Stückliste, und das ist das, was beschafft wird, um einer "
 "Anforderung ihr Urteil zu geben."
-

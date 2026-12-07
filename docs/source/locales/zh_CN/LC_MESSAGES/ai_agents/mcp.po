@@ -1158,4 +1158,3 @@ msgstr "这是对智能体所能指名之物的限制，而不是给 PartCAD 的
 
 #~ msgid "Checks objects against the requirements and tests they declare."
 #~ msgstr "对照各个对象所声明的需求和测试来检查它们。"
-

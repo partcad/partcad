@@ -3071,4 +3071,3 @@ msgid ""
 msgstr ""
 "`request[\"user\"]`: der Abschnitt ``user`` der Konfiguration des "
 "Benutzers, mit den Adressen für Versand und Rechnung"
-

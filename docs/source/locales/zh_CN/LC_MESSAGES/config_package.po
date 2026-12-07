@@ -1233,4 +1233,3 @@ msgstr ""
 "时也在磁盘上），因此对于速度慢或位于远程的仓库，会尽可能少地查询它。参见 ``examples/plugin_repository_basic``"
 " 、 ``examples/plugin_repository_full`` （一个由 HTTP 支撑的仓库）和 "
 "``examples/plugin_repository_tree`` （一个层级结构）。"
-

@@ -233,4 +233,3 @@ msgstr ""
 "declara -- la entrada, la salida, el fluido y los límites --, lo ejecuta "
 "y lee el resultado frente a sus límites. Pide cada condición que no se le"
 " da en lugar de adivinarla."
-

@@ -668,4 +668,3 @@ msgstr ""
 #~ "或者，如果你更愿意使用自己的 Python 环境，就在其中运行 ``pip install"
 #~ " partcad``：扩展会找到由 ``pip`` 放到你 ``PATH`` 上的"
 #~ " ``partcad-json-rpc`` 并加以使用，而不再去下载任何东西。"
-

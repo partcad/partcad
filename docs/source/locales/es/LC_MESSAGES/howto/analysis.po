@@ -139,4 +139,3 @@ msgstr ""
 "cuerpo de la pieza, convierte cada una en una condición en uno de sus "
 "puertos, escribe el escenario y lo ejecuta. El tutorial "
 ":doc:`/tutorials/printed_stand` lo hace paso a paso."
-

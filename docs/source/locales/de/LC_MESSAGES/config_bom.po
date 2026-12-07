@@ -185,4 +185,3 @@ msgstr ""
 "Siehe :doc:`/config_making` dazu, wie ein konkretes Teil gekauft oder "
 "hergestellt wird, und :doc:`/cli` für ``pc bom``, das die Liste ausgibt, "
 "auf die die Baugruppe auflöst."
-

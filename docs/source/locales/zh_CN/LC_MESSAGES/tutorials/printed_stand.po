@@ -745,4 +745,3 @@ msgstr "教程结束时的 ``partcad.yaml``——顶面 6 mm 厚，以 50% 填�
 #: ../../source/tutorials/printed_stand.rst:620
 msgid "and ``stand-with-block.assy``:"
 msgstr "以及 ``stand-with-block.assy``："
-

@@ -388,4 +388,3 @@ msgstr ""
 "Rechnet die Ports aus der Geometrie aus und belegt sie zweifach -- auf "
 "das Teil gezeichnet und in einer Wegwerf-Baugruppe gepaart --, und das "
 "ist es, was dieser Tab zeigt."
-

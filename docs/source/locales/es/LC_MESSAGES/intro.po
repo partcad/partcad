@@ -594,4 +594,3 @@ msgstr ""
 #~ "La documentación detallada de todo lo"
 #~ " anterior se puede encontrar en la"
 #~ " sección 'Diseño'."
-

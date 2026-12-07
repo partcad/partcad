@@ -307,4 +307,3 @@ msgid ""
 "Writes the assembly instructions and checks them against the bill of "
 "materials and the Build vs Buy choices."
 msgstr "编写装配说明，并对照物料清单和 Build vs Buy 的选择检查它们。"
-

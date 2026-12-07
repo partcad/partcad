@@ -226,4 +226,3 @@ msgid ""
 "Reads the assembly instructions these steps become, as part of giving a "
 "requirement its verdict."
 msgstr "在给某项需求下结论的过程中，读取这些步骤最终形成的那份装配说明。"
-

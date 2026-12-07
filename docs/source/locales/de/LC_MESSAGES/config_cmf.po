@@ -1172,4 +1172,3 @@ msgstr ""
 " Farbe, Material und Oberfläche, wie viele Flächen und Festkörper darin "
 "sind, welche seiner Komponenten nur Darstellung sind und was "
 "unspezifiziert bleibt."
-

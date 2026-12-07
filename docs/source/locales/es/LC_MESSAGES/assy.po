@@ -1977,4 +1977,3 @@ msgstr ""
 #~ " archivo ASSY es un nodo contenedor."
 #~ " Los nodos contenedores tienen la "
 #~ "siguiente sintaxis:"
-

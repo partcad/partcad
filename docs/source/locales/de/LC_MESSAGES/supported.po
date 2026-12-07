@@ -896,4 +896,3 @@ msgstr ""
 
 #~ msgid "Using a STEP file that stays the source"
 #~ msgstr "Mit einer STEP-Datei, die die Quelle bleibt"
-

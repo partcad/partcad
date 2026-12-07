@@ -131,4 +131,3 @@ msgstr ""
 "``/pc:des-search`` durchsucht die Pakete, von denen Sie abhängen, "
 "rendert, was es findet, damit es angesehen werden kann, und sagt, welches"
 " passt und warum."
-

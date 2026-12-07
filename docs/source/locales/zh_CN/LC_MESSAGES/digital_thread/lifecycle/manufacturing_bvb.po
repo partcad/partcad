@@ -142,4 +142,3 @@ msgstr ""
 #~ "whatever was chosen, as part of "
 #~ "giving a requirement its verdict."
 #~ msgstr "没有任何技能会做这个选择。``/pc:validate`` 会在给某项需求下结论的过程中，读取由所选内容导出的物料清单和装配说明。"
-

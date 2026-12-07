@@ -208,4 +208,3 @@ msgstr ""
 "Save ist das, was das Bearbeiten des ``manufacturing:``-Abschnitts von "
 "Hand tut, gefolgt von ``pc cam --materialize``, wo das Teil "
 "materialisiert wurde."
-

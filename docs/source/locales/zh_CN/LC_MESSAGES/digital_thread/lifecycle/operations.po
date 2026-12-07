@@ -517,4 +517,3 @@ msgstr ""
 #~ "</digital_thread/lifecycle/manufacturing>` -- "
 #~ "物料清单、订购了什么以及从谁那里订的、以及某人所遵循的那份说明 -- 再加上 "
 #~ "git：某次构建所依据的那个提交，就是构建了什么的记录。"
-

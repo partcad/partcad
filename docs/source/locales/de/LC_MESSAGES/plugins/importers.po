@@ -483,4 +483,3 @@ msgstr ""
 "eine Szene übergibt (siehe :ref:`sim-engines`), und das, in dem ``pc ide "
 "open --with mujoco`` eine Datei schon erwartet (siehe :ref:`sim-"
 "opening`)."
-

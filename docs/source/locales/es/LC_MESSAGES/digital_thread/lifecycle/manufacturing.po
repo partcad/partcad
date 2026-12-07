@@ -366,4 +366,3 @@ msgid ""
 msgstr ""
 "Escribe las instrucciones de montaje y las comprueba contra la lista de "
 "materiales y las elecciones de Build vs Buy."
-

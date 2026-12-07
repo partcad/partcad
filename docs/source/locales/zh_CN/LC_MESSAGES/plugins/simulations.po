@@ -311,4 +311,3 @@ msgid ""
 msgstr ""
 "关于仿真的完整一章见 :doc:`/digital_thread/lifecycle/simulation` ，而该声明的每一个键见 :ref"
 ":`sim-declaring` 。"
-

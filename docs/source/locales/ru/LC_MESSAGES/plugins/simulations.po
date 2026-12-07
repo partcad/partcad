@@ -352,4 +352,3 @@ msgid ""
 msgstr ""
 "Всю главу о симуляции см. в :doc:`/digital_thread/lifecycle/simulation`, "
 "а каждый ключ объявления -- в :ref:`sim-declaring`."
-

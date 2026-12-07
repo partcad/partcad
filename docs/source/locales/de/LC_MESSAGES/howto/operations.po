@@ -169,4 +169,3 @@ msgstr ""
 "von allem aus, was sie erreicht hat, und sagt, welche davon die Änderung "
 "bricht -- und legt nur dann eine Revision davon an, wenn Sie darum "
 "bitten."
-

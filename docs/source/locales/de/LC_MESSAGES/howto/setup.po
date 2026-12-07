@@ -295,4 +295,3 @@ msgstr ""
 " existiert, und entwirft ein neues, das Sie einreichen, wenn es keines "
 "gibt. Jeder Skill übergibt ihm einen PartCAD-Defekt, statt ihn zu "
 "umgehen."
-

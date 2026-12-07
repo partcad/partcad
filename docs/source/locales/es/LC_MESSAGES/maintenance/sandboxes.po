@@ -881,4 +881,3 @@ msgstr ""
 "mismas etiquetas. Una imagen que no lo hace se sigue pudiendo usar; "
 "simplemente no se puede distinguir del resto de lo que usted tenga "
 "instalado, así que ``pc system prune`` la deja en paz."
-

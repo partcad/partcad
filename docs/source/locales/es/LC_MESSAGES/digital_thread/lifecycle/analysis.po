@@ -776,4 +776,3 @@ msgstr ""
 #~ " y una conjetura de aspecto plausible"
 #~ " sobre ellas produce un número de "
 #~ "aspecto plausible que es erróneo."
-

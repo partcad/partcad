@@ -6325,4 +6325,3 @@ msgstr ""
 #~ "werden, wenn ``--output`` den Typ "
 #~ "benennt: die Datei wird dann nach "
 #~ "der Eingabe benannt."
-

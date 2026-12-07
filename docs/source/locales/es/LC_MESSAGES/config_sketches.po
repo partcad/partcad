@@ -517,4 +517,3 @@ msgstr ""
 "Véase :doc:`/plugins/sketch_types` para saber qué recibe y qué devuelve "
 "el script, y ``examples/produce_sketch_wrapper`` para el conjunto "
 "completo."
-

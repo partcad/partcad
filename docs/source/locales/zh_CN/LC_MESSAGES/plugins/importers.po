@@ -385,4 +385,3 @@ msgstr ""
 "它同时也是 ``pc qual test --simulation`` 把场景交给 MuJoCo 时所用的那种格式（参见 :ref:`sim-"
 "engines` ），也是 ``pc ide open --with mujoco`` 要求文件本来就处于的那种格式（参见 :ref:`sim-"
 "opening` ）。"
-

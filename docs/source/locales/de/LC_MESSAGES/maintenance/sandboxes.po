@@ -897,4 +897,3 @@ msgstr ""
 "zu tragen. Ein Image, das das nicht tut, ist weiterhin verwendbar; es "
 "lässt sich lediglich nicht vom Rest dessen unterscheiden, was Sie "
 "installiert haben, sodass ``pc system prune`` es in Ruhe lässt."
-

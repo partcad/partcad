@@ -1476,4 +1476,3 @@ msgstr ""
 "Objekt irgendeines Pakets, sodass es keinen Namen gibt, unter dem sie "
 "bestellt werden könnte. Eine solche Baugruppe wird immer als ihr Inhalt "
 "beschafft, und einen Hersteller für sie zu deklarieren hat keine Wirkung."
-

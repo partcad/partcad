@@ -147,4 +147,3 @@ msgid ""
 "Reads the assembly instructions as part of giving a requirement its "
 "verdict."
 msgstr "Читает инструкции по сборке в рамках вынесения вердикта по требованию."
-

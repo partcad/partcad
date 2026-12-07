@@ -1493,4 +1493,3 @@ msgstr ""
 "``examples/plugin_repository_basic``, ``examples/plugin_repository_full``"
 " (un repositorio respaldado por HTTP) y "
 "``examples/plugin_repository_tree`` (una jerarquía)."
-

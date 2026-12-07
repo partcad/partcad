@@ -518,4 +518,3 @@ msgid ""
 msgstr ""
 "La extensión se construye y se publica desde el directorio ``browsers/`` "
 "del repositorio de PartCAD (véase su ``README.md``)."
-

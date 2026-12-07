@@ -344,4 +344,3 @@ msgstr ""
 " línea dice lo que lleva su geometría una vez construido el elemento -- "
 "mostrarlo en 3D lo construye -- y lo que declara hasta entonces, lo que "
 "dice su información emergente."
-

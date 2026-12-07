@@ -476,4 +476,3 @@ msgstr ""
 "escena a MuJoCo (véase :ref:`sim-engines`), y aquel en el que ``pc ide "
 "open --with mujoco`` espera que ya esté un archivo (véase :ref:`sim-"
 "opening`)."
-

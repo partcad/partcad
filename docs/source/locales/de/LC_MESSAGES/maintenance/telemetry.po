@@ -273,4 +273,3 @@ msgstr ""
 "zwischen seinen Filialen wählt, fragt PartCAD, welche am nächsten ist, "
 "und PartCAD antwortet mit einer Filiale. ``pc config`` und ``pc system "
 "status env`` melden, ob ein Standort gesetzt ist, nicht wo er ist."
-

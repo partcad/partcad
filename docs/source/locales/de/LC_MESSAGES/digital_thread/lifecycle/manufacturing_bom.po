@@ -107,4 +107,3 @@ msgstr ""
 "Liest die Stückliste, um einer Anforderung ihr Urteil zu geben: eine "
 "Zeile davon ist ein Nachweis für ein Feature, das keine Messung "
 "beurteilen kann."
-

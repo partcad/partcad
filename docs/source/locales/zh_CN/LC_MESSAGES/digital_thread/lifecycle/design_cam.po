@@ -165,4 +165,3 @@ msgid ""
 msgstr ""
 "Save 所做的，就是手工编辑 ``manufacturing:`` 小节，然后在零件已被具体化时执行 ``pc cam "
 "--materialize`` 。"
-

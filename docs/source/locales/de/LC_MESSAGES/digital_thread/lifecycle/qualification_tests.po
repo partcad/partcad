@@ -2768,4 +2768,3 @@ msgstr ""
 #~ "Jeder Fehlschlag lautet ``<section>: <name>:"
 #~ " <required>: <found>`` - was gefordert "
 #~ "wurde und was stattdessen da ist."
-

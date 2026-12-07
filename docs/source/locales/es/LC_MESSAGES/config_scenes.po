@@ -577,4 +577,3 @@ msgstr ""
 "edificio cuyo exterior también se modela recibe en cambio muros sólidos, "
 "extruidos a partir de bocetos de alzado con las puertas y ventanas "
 "recortadas en ellos. Véase :doc:`/ai_agents/skills`."
-

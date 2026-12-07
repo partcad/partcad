@@ -306,4 +306,3 @@ msgstr "``plate.py`` 交回一个带孔的面，以及一条由直线和圆弧�
 #: ../../source/plugins/sketch_types.rst:227
 msgid "From that directory:"
 msgstr "在该目录中："
-

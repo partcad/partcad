@@ -170,4 +170,3 @@ msgstr ""
 #~ " de lo que se haya elegido, "
 #~ "como parte de dar su veredicto a"
 #~ " un requisito."
-

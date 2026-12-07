@@ -1457,4 +1457,3 @@ msgstr ""
 "ningún paquete, así que no hay ningún nombre con el que pedirlo. Un "
 "ensamblaje así se abastece siempre como su contenido, y declararle un "
 "proveedor no tiene ningún efecto."
-

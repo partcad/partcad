@@ -552,4 +552,3 @@ msgstr ""
 "acaba de guardar es lo que ve el siguiente comando; los paquetes de los "
 "que dependen, y en un comando recursivo los paquetes que hay por debajo "
 "de ellos, como mucho una vez cada 15 segundos."
-

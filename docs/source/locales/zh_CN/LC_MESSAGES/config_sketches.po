@@ -422,4 +422,3 @@ msgid ""
 msgstr ""
 "关于脚本会拿到什么、会交回什么，参见 :doc:`/plugins/sketch_types` ，完整的内容见 "
 "``examples/produce_sketch_wrapper`` 。"
-

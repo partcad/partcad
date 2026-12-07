@@ -506,4 +506,3 @@ msgid ""
 msgstr ""
 "См. :doc:`/plugins/sketch_types` о том, что передаётся скрипту и что он "
 "возвращает, и ``examples/produce_sketch_wrapper`` -- о нём целиком."
-

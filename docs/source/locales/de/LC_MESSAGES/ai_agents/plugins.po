@@ -233,4 +233,3 @@ msgstr ""
 #~ "Context Protocol spricht statt Skills zu"
 #~ " lesen, bedient PartCAD MCP auf stdio"
 #~ " -- siehe :doc:`/ai_agents/mcp`."
-

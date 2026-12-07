@@ -1474,4 +1474,3 @@ msgstr ""
 "``examples/plugin_repository_basic``, ``examples/plugin_repository_full``"
 " (репозиторий на основе HTTP) и ``examples/plugin_repository_tree`` "
 "(иерархия)."
-

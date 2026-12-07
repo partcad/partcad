@@ -289,4 +289,3 @@ msgstr ""
 "``/pc:sys-issue-report`` busca primero la incidencia, añade a ella cuando"
 " existe, y redacta una nueva para que usted la envíe cuando no existe. "
 "Cada skill le pasa un defecto de PartCAD en lugar de esquivarlo."
-

@@ -276,4 +276,3 @@ msgid ""
 msgstr ""
 "Lee la lista de materiales, que es lo que se abastece, como parte de dar "
 "su veredicto a un requisito."
-

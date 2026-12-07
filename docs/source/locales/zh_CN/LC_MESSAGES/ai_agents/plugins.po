@@ -199,4 +199,3 @@ msgstr ""
 #~ "对于说 Model Context Protocol 而不是读取技能的智能体，PartCAD"
 #~ " 在 stdio 上提供 MCP 服务 -- 参见 "
 #~ ":doc:`/ai_agents/mcp` 。"
-

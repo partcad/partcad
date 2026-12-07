@@ -107,4 +107,3 @@ msgstr ""
 " de para qué sirve y no de cómo está modelado ahora, y comprueba cuáles "
 "de ellos cumple el objeto. ``/pc:des-part-gen`` escribe los requisitos de"
 " una pieza nueva antes que su geometría, del mismo modo."
-

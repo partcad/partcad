@@ -469,4 +469,3 @@ msgstr ""
 #~ "above can be found in the 'Design'"
 #~ " section."
 #~ msgstr "关于上述所有内容的详细文档，可在“设计”一节中找到。"
-

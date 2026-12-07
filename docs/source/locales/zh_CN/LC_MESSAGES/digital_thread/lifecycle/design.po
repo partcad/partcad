@@ -418,4 +418,3 @@ msgstr "``/pc:des-render`` 、 ``/pc:des-export`` 、 ``/pc:des-convert``"
 #: ../../source/digital_thread/lifecycle/design.rst:187
 msgid "Produce pictures and files from what is declared."
 msgstr "从已声明的内容产出图片和文件。"
-

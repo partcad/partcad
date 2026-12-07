@@ -381,4 +381,3 @@ msgstr ""
 "Deduce los puertos de la geometría y los demuestra dos veces -- dibujados"
 " en la pieza y emparejados en un ensamblaje desechable -- que es lo que "
 "muestra esta pestaña."
-

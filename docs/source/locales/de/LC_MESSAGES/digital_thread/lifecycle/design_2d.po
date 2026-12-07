@@ -133,4 +133,3 @@ msgid "Writes an object's ``summary:`` from its measured size and these renders.
 msgstr ""
 "Schreibt das ``summary:`` eines Objekts aus seiner gemessenen Größe und "
 "diesen Renderings."
-

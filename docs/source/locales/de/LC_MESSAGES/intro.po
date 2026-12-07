@@ -591,4 +591,3 @@ msgstr ""
 #~ "Detaillierte Dokumentation zu allen genannten"
 #~ " Punkten befindet sich im Abschnitt "
 #~ "„Design“."
-

@@ -362,4 +362,3 @@ msgstr ""
 "Siehe :doc:`/digital_thread/lifecycle/simulation` für das ganze Kapitel "
 "über das Simulieren, und :ref:`sim-declaring` für jeden Schlüssel der "
 "Deklaration."
-

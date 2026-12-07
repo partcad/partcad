@@ -413,4 +413,3 @@ msgstr ""
 "Eine Skizze wird auf dieselbe Weise von einem vom Paket definierten Typ "
 "gebaut, über einen Abschnitt ``sketchTypes:``: siehe "
 ":doc:`/plugins/sketch_types`."
-

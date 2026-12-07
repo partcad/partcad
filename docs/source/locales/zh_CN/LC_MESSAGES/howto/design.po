@@ -497,4 +497,3 @@ msgid ""
 "``/pc:des-convert`` converts an object, or a bare file when there is no "
 "package, and says when an export is what was really wanted."
 msgstr "``/pc:des-convert`` 转换一个对象，或者在没有包时转换一个单独的文件，并在实际上想要的是导出时指出这一点。"
-

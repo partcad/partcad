@@ -108,4 +108,3 @@ msgstr ""
 "Lee la lista de materiales como parte de dar su veredicto a un requisito:"
 " una línea de ella es evidencia de una característica que ninguna "
 "medición puede juzgar."
-

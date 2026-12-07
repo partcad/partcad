@@ -586,4 +586,3 @@ msgstr ""
 "platziert. Ein Gebäude, dessen Außenseite ebenfalls modelliert wird, "
 "erhält stattdessen Volumenwände, extrudiert aus Ansichtsskizzen, mit den "
 "ausgeschnittenen Türen und Fenstern. Siehe :doc:`/ai_agents/skills`. "
-

@@ -4031,4 +4031,3 @@ msgstr ""
 #~ "PartCAD hasta el incremento que nombró"
 #~ " N, o uno posterior, lo que lo"
 #~ " publica."
-

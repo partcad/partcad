@@ -436,4 +436,3 @@ msgid ""
 "The extension is built and published from the ``browsers/`` directory of "
 "the PartCAD repository (see its ``README.md``)."
 msgstr "扩展是从 PartCAD 仓库的 ``browsers/`` 目录构建并发布的（参见其 ``README.md``）。"
-

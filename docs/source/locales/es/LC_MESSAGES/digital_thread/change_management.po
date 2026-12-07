@@ -534,4 +534,3 @@ msgid ""
 msgstr ""
 "Los productos hacen ``pc ops deps update --all`` para tomar un release de"
 " la biblioteca, y cada producto puede estar en uno distinto."
-

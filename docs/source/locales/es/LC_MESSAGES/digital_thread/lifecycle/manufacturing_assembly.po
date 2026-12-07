@@ -149,4 +149,3 @@ msgid ""
 msgstr ""
 "Lee las instrucciones de montaje como parte de dar su veredicto a un "
 "requisito."
-

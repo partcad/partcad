@@ -475,4 +475,3 @@ msgstr ""
 "Это также формат, в котором ``pc qual test --simulation`` передаёт сцену "
 "MuJoCo (см. :ref:`sim-engines`), и тот, в котором, как ожидает ``pc ide "
 "open --with mujoco``, уже находится файл (см. :ref:`sim-opening`)."
-

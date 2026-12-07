@@ -1506,4 +1506,3 @@ msgstr ""
 "abgefragt wird. Siehe ``examples/plugin_repository_basic``, "
 "``examples/plugin_repository_full`` (ein HTTP-basiertes Repository) und "
 "``examples/plugin_repository_tree`` (eine Hierarchie). "
-

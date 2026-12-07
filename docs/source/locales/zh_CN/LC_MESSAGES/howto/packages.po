@@ -110,4 +110,3 @@ msgid ""
 "``/pc:des-search`` searches the packages you depend on, renders what it "
 "finds so that it can be looked at, and says which one fits and why."
 msgstr "``/pc:des-search`` 搜索你所依赖的各个包，渲染它找到的东西以便查看，并说明哪一个合适以及为什么。"
-

@@ -1616,4 +1616,3 @@ msgstr ""
 #~ "container nodes have the following "
 #~ "syntax:"
 #~ msgstr "ASSY 文件的顶层节点是一个容器节点。容器节点具有以下语法："
-

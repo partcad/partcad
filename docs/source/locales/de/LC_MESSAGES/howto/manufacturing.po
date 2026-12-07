@@ -281,4 +281,3 @@ msgstr ""
 "die Stückliste und die Entscheidungen aus Build vs Buy, sieht sich das "
 "Bild jedes Schritts an und korrigiert die Baugruppe dort, wo ein Schritt "
 "nicht befolgt werden kann."
-

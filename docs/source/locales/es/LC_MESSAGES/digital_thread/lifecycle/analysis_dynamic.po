@@ -223,4 +223,3 @@ msgstr ""
 #~ "descripción: lo que sujeta la pieza "
 #~ "es un juicio sobre el ensamblaje "
 #~ "real."
-

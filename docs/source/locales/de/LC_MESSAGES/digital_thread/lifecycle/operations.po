@@ -662,4 +662,3 @@ msgstr ""
 #~ "Git: der Commit, aus dem ein Build"
 #~ " gemacht wurde, ist die Aufzeichnung "
 #~ "dessen, was gebaut wurde."
-

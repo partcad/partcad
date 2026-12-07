@@ -155,4 +155,3 @@ msgstr ""
 " sein Design, seine Analysen, wie es hergestellt wird, und seine "
 "Prüfungen mit dem, was jede gefunden hat -- den ganzen Thread eines "
 "Objekts auf einem Bildschirm."
-

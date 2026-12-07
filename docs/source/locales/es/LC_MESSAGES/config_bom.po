@@ -185,4 +185,3 @@ msgstr ""
 "Véase :doc:`/config_making` para saber cómo se compra o se fabrica una "
 "pieza concreta, y :doc:`/cli` para ``pc bom``, que imprime la lista a la "
 "que se resuelve el ensamblaje."
-

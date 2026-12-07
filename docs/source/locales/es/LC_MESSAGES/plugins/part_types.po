@@ -406,4 +406,3 @@ msgstr ""
 "Un boceto se construye con un tipo definido por el paquete de la misma "
 "manera, mediante una sección ``sketchTypes:``: véase "
 ":doc:`/plugins/sketch_types`."
-

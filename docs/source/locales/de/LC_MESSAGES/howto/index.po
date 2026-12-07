@@ -577,4 +577,3 @@ msgstr "``pc ops impact``, ``pc ops rev``"
 #: ../../source/howto/index.rst:170
 msgid "``/pc:ops-impact``"
 msgstr "``/pc:ops-impact``"
-

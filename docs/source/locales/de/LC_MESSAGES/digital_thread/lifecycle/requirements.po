@@ -466,4 +466,3 @@ msgstr ""
 #~ "deklariert, und bei jedem anderen Objekt"
 #~ " abwesend, es gibt also nichts "
 #~ "anzufordern."
-

@@ -353,4 +353,3 @@ msgstr ""
 "implementación. ``examples/feature_cam`` es la misma idea para las "
 "trayectorias: tres operaciones sobre tres objetos, y un cuarto que no "
 "declara nada y se pasa por alto."
-
