@@ -4491,6 +4491,21 @@ def test_a_section_of_a_run_not_kept_runs_it_and_a_session_keeps_the_last_few(tm
     assert len(part.calls) == 2 + operations.CAE_RESULTS_KEPT
 
 
+def test_a_run_whose_model_cannot_be_read_back_leaves_none_kept_from_before(tmp_path, no_cuts_kept):
+    session, model = _cut_session(tmp_path, _cube_result())
+    part = session.partcad_ctx.shapes[("part", "//:bracket")]
+    whole = {"package": "//", "object": "bracket", "analysis": "fea", "inline": True}
+    operations.cae_analyze(session, whole)
+    assert len(session.cae_results) == 1
+
+    model.unlink()
+    assert operations.cae_analyze(session, whole)["content"] is None
+    # What is on screen is no longer the run before: its model is not cut for it.
+    assert len(session.cae_results) == 0
+    operations.cae_analyze(session, dict(whole, section={"z": [0, 4]}))
+    assert len(part.calls) == 3
+
+
 def test_a_section_of_a_result_with_no_volume_is_its_surface_cut_hollow(tmp_path, no_cuts_kept):
     data = _cube_result(volume=False)
     session, _ = _cut_session(tmp_path, data)

@@ -16,6 +16,7 @@ turned the wrong way), and the value at every point of it is the field there.
 import asyncio
 import itertools
 import os
+import struct
 import sys
 
 import pytest
@@ -579,6 +580,45 @@ def test_a_gltf_that_cannot_be_cut_is_still_sent_as_a_glb_of_all_it_draws():
     document, _ = cae_section.split(answer["content"])
     assert document["extensionsRequired"] == ["KHR_materials_unlit"]
     assert all("uri" not in buffer for buffer in document["buffers"])
+
+
+@pytest.mark.parametrize(
+    "data, extension",
+    [
+        # A binary glTF whose JSON chunk is not JSON.
+        (b"glTF" + struct.pack("<II", 2, 24) + struct.pack("<I", 4) + b"JSON" + b"{no ", "glb"),
+        (b"{not json", "gltf"),
+    ],
+)
+def test_a_result_that_cannot_be_read_is_sent_as_it_is_with_why(data, extension):
+    # Not an exception out of the whole answer: the findings beside it are the
+    # answer still, and the viewer says what it could not draw.
+    answer = _client_model(data, extension, section={"z": [0.0, 1.0]})
+    assert answer["content"] == data
+    assert answer["sectionable"] is False and answer["section_error"]
+
+
+def test_what_an_extension_of_a_view_keeps_in_a_buffer_moves_with_it():
+    import json
+
+    data = json.loads(_embedded_gltf(parts=2))
+    view = data["bufferViews"][3]
+    assert view["buffer"] == 1
+    view["extensions"] = {
+        "EXT_meshopt_compression": {
+            "buffer": 1,
+            "byteOffset": 0,
+            "byteLength": view["byteLength"],
+            "mode": "ATTRIBUTES",
+        }
+    }
+    data["extensionsUsed"] = ["EXT_meshopt_compression"]
+    document, binary = cae_section.split(cae_section.as_glb(json.dumps(data).encode(), "gltf"))
+    moved = document["bufferViews"][3]
+    held = moved["extensions"]["EXT_meshopt_compression"]
+    assert held["buffer"] == moved["buffer"] == 0
+    assert held["byteOffset"] == moved["byteOffset"] > 0
+    assert len(document["buffers"]) == 1
 
 
 def test_a_gltf_that_writes_its_data_in_is_cut_and_sent_as_a_glb():

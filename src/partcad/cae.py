@@ -1433,8 +1433,12 @@ async def client_model_async(
         # bytes - whether or not it can be cut. The file on disk is as it was.
         try:
             whole = cae_section.as_glb(whole, "glb" if solid else extension)
-        except cae_section.CutError:
-            pass  # Sent as it is: the viewer says what it could not read.
+        except Exception:  # pylint: disable=broad-except
+            # A document 'inspect' could not read either, however it fails -
+            # a JSON chunk that is not JSON, a buffer that is not there: sent
+            # as it is, and the viewer says what it could not read. The
+            # findings beside it are the answer still.
+            pass
     answer = {"content": whole, "sectionable": sectionable, "solid": solid}
     if not sectionable:
         answer["section_error"] = reason

@@ -885,6 +885,35 @@ suite('Digital Thread Analysis tabs', () => {
         assert.strictEqual(asked.length, 2);
     });
 
+    test('a cut that arrives while a slider is moved leaves the drag clipped until it is let go', () => {
+        const { view, result, asked } = cutPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('loaded', meshed('loaded', true, undefined, false));
+        view.setSection(HALF);
+        // Moved on before the cut of the section it left is back.
+        const dragged: Bounds = { min: [1, -Infinity, -Infinity], max: [3, Infinity, Infinity] };
+        view.preview(dragged);
+        view.showCut('loaded', undefined, HALF, meshed('loaded', true, HALF, false));
+        // That cut is drawn, and the drag's clip stays over it.
+        assert.deepStrictEqual(result.cuts[result.cuts.length - 1]?.section, HALF);
+        assert.deepStrictEqual(result.clips[result.clips.length - 1], dragged);
+        assert.strictEqual(result.solids[result.solids.length - 1], false);
+
+        // Let go where the section was: the cut it holds, unclipped.
+        view.preview(null);
+        assert.strictEqual(result.clips[result.clips.length - 1], null);
+
+        // Let go somewhere else: clipped to where it was let go while that is cut.
+        view.preview(dragged);
+        view.setSection({ x: [2, 4] });
+        assert.deepStrictEqual(result.clips[result.clips.length - 1], {
+            min: [2, -Infinity, -Infinity],
+            max: [4, Infinity, Infinity],
+        });
+        assert.strictEqual(asked.length, 2);
+    });
+
     test('a view that cannot clip draws the whole result while the next cut is made, not the last one', () => {
         const { view, result } = cutPane();
         result.canClip = false;

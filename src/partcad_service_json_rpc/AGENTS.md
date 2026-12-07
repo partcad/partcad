@@ -424,11 +424,15 @@ with no file system cannot open a path -- and the daemon may not even be on the 
 an entry also says whether its model can be cut (`sectionable`) and whether a cut shows the inside of the part
 (`solid`), and a `section` (refused without `inline`) sends the model cut to it rather than whole, or says in
 `section_error` why it is whole (`pc.cae.client_model_async`). The section is not part of what is run, and it is cut from
-the result the client is looking at: the session keeps the whole model and the entry of the last few scenarios sent
+the last result sent back for that run: the session keeps the whole model and the entry of the last few runs sent
 back (`operations.CAE_RESULTS_KEPT`, in memory), and a section of one of those runs nothing -- through the artifact
 cache it would be a whole solve again for every slider let go wherever the cache cannot read the result back (`cache:
 false`, a cache turned off or emptied), and need not even be the same result. A run not kept is run as it would be
-without a section, from the cache when it has run before. The cut is made afterwards in the sandbox
+without a section, from the cache when it has run before. What is kept is the *run's*, by what it was asked with, and
+not a client's: every connection shares the session, so a client that ran the same scenario since has its result cut,
+not the one on the first client's screen -- the same artifact where the cache holds one, a solve of the same input
+where it does not. Cutting exactly what one client was sent needs an identity for that result, which the protocol
+does not carry yet. The cut is made afterwards in the sandbox
 (`wrappers/wrapper_cae_section.py`, handed the result's bytes): solid from the cells `cae_support` keeps inside the
 GLB, or hollow from the surface of any other glTF or STL. In the sandbox because it is geometry: half a million cells
 is a second of work every other request of the daemon would wait on. It is run as an object's own section is

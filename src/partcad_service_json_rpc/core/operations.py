@@ -4846,6 +4846,8 @@ def cae_analyze(session, params):
                         content = f.read()
                     _keep_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params), entry, content)
             except OSError as e:
+                # Nor is the model kept for it from a run before this one.
+                _forget_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params))
                 # The findings are still worth having: an implementation that
                 # reported them and then failed to leave the model where it said
                 # it would has answered the more important half of the question.

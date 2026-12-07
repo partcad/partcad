@@ -96,7 +96,10 @@ def split(data):
         length, kind = struct.unpack_from("<I4s", data, offset)
         chunk = data[offset + 8 : offset + 8 + length]
         if kind == b"JSON":
-            document = json.loads(chunk)
+            try:
+                document = json.loads(chunk)
+            except ValueError as e:  # Not JSON, or not UTF-8.
+                raise CutError("This result's glTF document is not JSON: %s" % e) from None
         elif kind == b"BIN\0":
             binary = chunk
         offset += 8 + length
@@ -1097,9 +1100,10 @@ def as_glb(data, extension="gltf") -> bytes:
     even a 'data:' URI - can still draw a '.glb' whose data is the bytes it was
     handed. So a '.gltf' that writes its data in, and a '.glb' that writes a
     buffer or an image in as a 'data:' URI, are written again: every buffer goes
-    into the chunk, in order, every buffer view moves to where its buffer went,
-    and every image written in moves into the chunk as a view of its own. Any
-    other '.glb' comes back as it was.
+    into the chunk, in order, every buffer view - and what an extension of it
+    keeps in a buffer - moves to where its buffer went, and every image written
+    in moves into the chunk as a view of its own. Any other '.glb' comes back as
+    it was.
 
     Raises:
         CutError: the document is not one this reads, or keeps data beside it.
@@ -1126,8 +1130,14 @@ def as_glb(data, extension="gltf") -> bytes:
     views = document.get("bufferViews") or []
     try:
         for view in views:
-            view["byteOffset"] = int(view.get("byteOffset", 0)) + starts[int(view.get("buffer", 0))]
-            view["buffer"] = 0
+            # And where an extension of the view keeps data of its own - the
+            # compressed bytes of 'EXT_meshopt_compression' - that moves too.
+            moved = [view] + [
+                held for held in (view.get("extensions") or {}).values() if isinstance(held, dict) and "buffer" in held
+            ]
+            for holder in moved:
+                holder["byteOffset"] = int(holder.get("byteOffset", 0)) + starts[int(holder.get("buffer", 0))]
+                holder["buffer"] = 0
     except (IndexError, TypeError, ValueError, AttributeError) as e:
         raise CutError("This result's glTF does not say where its data is: %s" % e) from e
     for k, found in enumerate(written_in):

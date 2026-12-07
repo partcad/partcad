@@ -1485,6 +1485,66 @@ def test_the_stop_script_kills_every_process_carrying_the_mark_and_only_those(tm
             process.wait()
 
 
+@pytest.mark.skipif(not os.path.isdir("/proc/self"), reason="the script reads Linux's /proc, as a container has")
+def test_the_stop_script_looks_again_for_what_was_started_while_it_stopped(tmp_path):
+    """A process started between looking and killing carries the mark too, and is not left running."""
+    import subprocess
+    import sys
+
+    mark = "a-mark-of-this-test-%d-spawning" % os.getpid()
+    env = dict(os.environ, **{runtime_python_docker.RUN_MARK: mark})
+    # Starts another process every few milliseconds, for as long as it runs.
+    spawner = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import subprocess, time\nwhile True:\n    subprocess.Popen(['sleep', '60'])\n    time.sleep(0.002)",
+        ],
+        env=env,
+    )
+    try:
+        assert _until_marked(mark, 20), "the spawner started nothing"
+        stop = subprocess.run(
+            [sys.executable, "-c", runtime_python_docker._STOP_SCRIPT, mark], capture_output=True, timeout=60
+        )
+        assert stop.returncode == 0, stop.stderr
+        assert spawner.wait(10) == -9
+        assert _marked(mark) == []
+    finally:
+        spawner.kill()
+        spawner.wait()
+        for pid in _marked(mark):
+            try:
+                os.kill(pid, 9)
+            except OSError:
+                pass
+
+
+def _marked(mark):
+    """The processes carrying 'mark' that run, as the stop script finds them."""
+    found = []
+    for name in os.listdir("/proc"):
+        if name.isdigit():
+            try:
+                with open("/proc/%s/environ" % name, "rb") as f:
+                    if ("%s=%s" % (runtime_python_docker.RUN_MARK, mark)).encode() in f.read().split(b"\0"):
+                        found.append(int(name))
+            except OSError:
+                pass
+    return [pid for pid in found if _running(pid)]
+
+
+def _until_marked(mark, count, timeout=10):
+    import time
+
+    deadline = time.monotonic() + timeout
+    while len(_marked(mark)) < count:
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.01)
+    return True
+
+
 def _parent(pid):
     try:
         with open("/proc/%d/stat" % pid) as f:

@@ -266,6 +266,12 @@ export class AnalysisView {
     private readonly chosen = new Map<string, string>();
     /** What the tab's result is cut to, as its view panel says; null for the whole of it. */
     private section: Section | null = null;
+    /**
+     * Where a section slider is being moved to, until it is let go: what the
+     * result stays clipped to whatever arrives meanwhile - a cut of the section
+     * it left does not end the drag.
+     */
+    private dragging: Bounds | null = null;
     /** What is known of each cut of the section above, by run (see 'cutKey'); forgotten when the section changes. */
     private readonly cuts = new Map<string, RunState>();
     /** The cut each run has out, by run (see 'key'), whatever section it is of: one at a time. */
@@ -426,6 +432,8 @@ export class AnalysisView {
      * every other's as it is selected.
      */
     public setSection(section: Section | null): void {
+        // Let go: whatever it was let go at is what is drawn now.
+        this.dragging = null;
         if (sameSection(section, this.section)) {
             return;
         }
@@ -449,6 +457,7 @@ export class AnalysisView {
      * is cut, or the whole of it. Whether the view could clip.
      */
     public preview(box: Bounds | null): boolean {
+        this.dragging = box;
         if (box !== null) {
             return this.result.clip?.(box, this.drawn?.solid !== false) ?? false;
         }
@@ -730,7 +739,7 @@ export class AnalysisView {
         const section = this.section;
         if (section === null || entry.sectionable !== true) {
             this.drawCut(null);
-            this.result.clip?.(null);
+            this.unclip(entry);
             this.callbacks.onSectionNote?.(section === null ? undefined : `Drawn whole: ${uncutReason(entry)}.`, false);
             return;
         }
@@ -751,7 +760,7 @@ export class AnalysisView {
         const answer = cut.state === 'done' ? cut.entry : undefined;
         if (answer?.content && answer.section && !answer.error) {
             this.drawCut(answer, key);
-            this.result.clip?.(null);
+            this.unclip(entry);
             this.callbacks.onSectionNote?.(
                 answer.solid === false
                     ? `Cut hollow: ${hollowReason(answer.implementation ?? entry.implementation)}.`
@@ -764,7 +773,7 @@ export class AnalysisView {
             // Not cut, and not going to be: the whole result, and why - as the
             // 3D view draws an object it could not cut.
             this.drawCut(null);
-            this.result.clip?.(null);
+            this.unclip(entry);
             this.callbacks.onSectionNote?.(
                 cut.state === 'failed'
                     ? cut.error
@@ -776,13 +785,22 @@ export class AnalysisView {
         // Not cut yet: the whole result, clipped to what was asked. A view that
         // cannot clip (the painter) draws the whole result meanwhile, not a cut
         // of the section the sliders have left.
-        if (this.result.clip?.(clipBox(section), entry.solid !== false) === false) {
+        if (this.result.clip?.(this.dragging ?? clipBox(section), entry.solid !== false) === false) {
             this.drawCut(null);
         }
         this.callbacks.onSectionNote?.(
             `Cutting (${describeSection(section)})… PartCAD cuts the result and draws it again.`,
             false,
         );
+    }
+
+    /** Stop clipping the result - but for a slider still being moved, whose clip stays until it is let go. */
+    private unclip(entry: CaeData): void {
+        if (this.dragging !== null) {
+            this.result.clip?.(this.dragging, entry.solid !== false);
+        } else {
+            this.result.clip?.(null);
+        }
     }
 
     /** What 'present' drew for the scenario on screen, drawn again; false when there is none. */

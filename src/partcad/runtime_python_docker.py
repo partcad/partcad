@@ -80,9 +80,10 @@ RUN_MARK = "PC_SANDBOX_RUN"
 STOP_TIMEOUT = 30
 
 # Run in the container with a mark: every process carrying it is killed, and
-# waited for until none of them runs, for up to ten seconds; one still running
-# then is named on stderr, and the script fails. Linux's '/proc', which is what
-# every container this sandbox runs is.
+# looked for again - what one started while it was being killed carries it too -
+# until none runs, for up to ten seconds; one still running then is named on
+# stderr, and the script fails. Linux's '/proc', which is what every container
+# this sandbox runs is.
 _STOP_SCRIPT = r"""
 import os, signal, sys, time
 mark = ("%s=" + sys.argv[1]).encode()
@@ -93,27 +94,31 @@ def running(pid):
             return f.read().rsplit(b")", 1)[1].split()[0] != b"Z"
     except (OSError, IndexError):
         return False
-marked = []
-for name in os.listdir("/proc"):
-    if name.isdigit() and int(name) != me:
+def marked():
+    found = []
+    for name in os.listdir("/proc"):
+        if name.isdigit() and int(name) != me:
+            try:
+                with open("/proc/%%s/environ" %% name, "rb") as f:
+                    if mark in f.read().split(b"\0"):
+                        found.append(int(name))
+            except OSError:
+                pass
+    return [pid for pid in found if running(pid)]
+deadline = time.monotonic() + 10
+while True:
+    left = marked()
+    if not left:
+        break
+    if time.monotonic() >= deadline:
+        sys.stderr.write("still running ten seconds after SIGKILL: %%s\n" %% " ".join(map(str, left)))
+        sys.exit(1)
+    for pid in left:
         try:
-            with open("/proc/%%s/environ" %% name, "rb") as f:
-                if mark in f.read().split(b"\0"):
-                    marked.append(int(name))
+            os.kill(pid, signal.SIGKILL)
         except OSError:
             pass
-for pid in marked:
-    try:
-        os.kill(pid, signal.SIGKILL)
-    except OSError:
-        pass
-deadline = time.monotonic() + 10
-while any(running(pid) for pid in marked) and time.monotonic() < deadline:
     time.sleep(0.05)
-left = [str(pid) for pid in marked if running(pid)]
-if left:
-    sys.stderr.write("still running ten seconds after SIGKILL: %%s\n" %% " ".join(left))
-    sys.exit(1)
 """ % RUN_MARK
 
 # The interpreters this task's run has started, as (container, mark): what a

@@ -307,10 +307,14 @@ class MeshView {
         this.frame(object);
         this.resize();
         const wanted = this.clipWanted;
+        const unclip = this.unclipWithCut;
         this.clipWanted = undefined;
         if (wanted === undefined || !this.clip(wanted.box, wanted.solid)) {
             this.present();
         }
+        // Applying it is no drag of its own: a stop asked for meanwhile still
+        // waits for the cut being parsed.
+        this.unclipWithCut = unclip && wanted !== undefined && this.cutShown !== this.cutSettled;
         this.start();
     }
 
@@ -344,7 +348,7 @@ class MeshView {
                 dispose(object);
             }
             if (asked === this.cutShown) {
-                this.cutSettled = asked;
+                this.cutDone(asked);
             }
             return;
         }
@@ -378,12 +382,18 @@ class MeshView {
                 this.scene.add(this.cutBoxes);
             }
         }
+        this.cutDone(asked);
+        this.present();
+    }
+
+    /** The cut 'asked' is drawn, or will not be: a clip asked to stop as it was, stops - or is not applied at all. */
+    private cutDone(asked: number): void {
         this.cutSettled = asked;
         if (this.unclipWithCut) {
             this.unclipWithCut = false;
+            this.clipWanted = undefined;
             this.endPreview();
         }
-        this.present();
     }
 
     /** Take the cut, and its boxes, off the stage. */
@@ -414,8 +424,16 @@ class MeshView {
             this.unclipWithCut = false;
         }
         if (this.surface === undefined || this.model === undefined) {
-            // Nothing to clip yet: clipped as it is shown.
-            this.clipWanted = box === null ? undefined : { box, solid };
+            // Nothing to clip yet: clipped as it is shown. Asked to stop while
+            // the cut that takes its place is parsed, the clip is kept for the
+            // result all the same, and stops as that cut is drawn.
+            if (box !== null) {
+                this.clipWanted = { box, solid };
+            } else if (this.clipWanted !== undefined && this.cutShown !== this.cutSettled) {
+                this.unclipWithCut = true;
+            } else {
+                this.clipWanted = undefined;
+            }
             return true;
         }
         if (box === null) {
@@ -610,7 +628,10 @@ class MeshView {
      */
     private drop(keepCut = false): void {
         this.endPreview();
-        this.unclipWithCut = false;
+        if (!keepCut) {
+            // The cut a stop was waiting for goes too.
+            this.unclipWithCut = false;
+        }
         if (this.boxes !== undefined) {
             disposeBoxes(this.boxes);
             this.boxes = undefined;
