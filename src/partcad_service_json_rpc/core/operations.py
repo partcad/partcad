@@ -2989,7 +2989,7 @@ def activate(session, params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.50"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.51"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
@@ -4224,10 +4224,12 @@ def _requirements_sections(ctx, package, kind, name, obj) -> dict:
     being the features it is read as.
     ``editable`` is null when 'requirements.add' would write, and otherwise says
     why it would not -- so the IDE offers nothing it would then refuse. And what
-    the forms offer: the physical properties a requirement may name, and the
-    yes-or-no requirements.
+    the forms offer: the physical properties a requirement may name, the
+    yes-or-no requirements, and the parameters the object declares
+    (``parameter_names``), which a parameter requirement is usually about --
+    though one may name a parameter the design does not declare yet.
     """
-    from partcad import requirements_edit
+    from partcad import requirements, requirements_edit
     from partcad.shape_config import final_config
 
     config = getattr(obj, "config", None)
@@ -4253,6 +4255,7 @@ def _requirements_sections(ctx, package, kind, name, obj) -> dict:
         "editable": _requirements_not_editable(ctx, package, kind, _declared_name(name), obj),
         "physics_fields": fields,
         "has_names": requirements_edit.has_names(),
+        "parameter_names": sorted(requirements.declared_parameters(obj)),
     }
 
 
@@ -4274,6 +4277,7 @@ def _package_requirements_sections(project) -> dict:
         "editable": _package_not_editable(project),
         "physics_fields": {},
         "has_names": requirements_edit.has_names(),
+        "parameter_names": [],
         "kinds": list(_PACKAGE_REQUIREMENTS),
     }
 
@@ -4417,11 +4421,22 @@ def _typed(value):
     return config_yaml.scalar(value) if isinstance(value, str) else value
 
 
+def _typed_requirement(requirement, value):
+    """'_typed' of what a form sent for one requirement: every value read as typed, and prose left as it is.
+
+    A parameter's 'desc' says what it is for in words, as a feature's sentence
+    does, and a sentence typed as '10' or 'yes' is still that sentence.
+    """
+    if requirement == "param" and isinstance(value, dict):
+        return {key: item if key == "desc" else _typed(item) for key, item in value.items()}
+    return _typed(value)
+
+
 def requirements_add(session, params):
     """Write one requirement into an object's declaration: ``pc req add``.
 
-    ``requirement`` is its kind -- feature, port, interface, physics, match or
-    has -- and ``name`` what it is called within it (a physical property as
+    ``requirement`` is its kind -- feature, param, port, interface, physics,
+    match or has -- and ``name`` what it is called within it (a physical property as
     ``inertia.ixx``, a match by the object matched, a yes-or-no requirement as
     ``material``). ``value`` is what its place in the section holds, as YAML
     holds it, or each string in it read as YAML reads that text when ``text``
@@ -4440,7 +4455,7 @@ def requirements_add(session, params):
         # A package's own section: its features, and what every part it declares has.
         value = params.get("value")
         if params.get("text"):
-            value = _typed(value)
+            value = _typed_requirement(params.get("requirement"), value)
         edited = _edit_package_requirements(
             session,
             params,
@@ -4467,7 +4482,7 @@ def requirements_add(session, params):
     target = params.get("name")
     value = params.get("value")
     if params.get("text"):
-        value = _typed(value)
+        value = _typed_requirement(params.get("requirement"), value)
     instances = [str(instance) for instance in params.get("instances") or []]
 
     if requirement == "interface" and isinstance(target, str):

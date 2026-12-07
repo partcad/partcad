@@ -715,6 +715,16 @@ def test_agents_md_gets_a_partcad_section(tmp_path):
     assert text.count("pc:") == 1
 
 
+def test_the_section_says_the_requirements_are_not_the_agents_to_change(tmp_path):
+    """An agent working without a skill is told it too, in the skills' own words."""
+    from partcad_utils import agent_skills
+
+    ai_agents.install_agent_skills(str(tmp_path), ["cursor"])
+
+    text = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+    assert agent_skills.requirements_instruction() in " ".join(text.split())
+
+
 def test_the_section_names_the_package_where_it_is(repository):
     package = repository / "packages" / "widget"
     package.mkdir(parents=True)

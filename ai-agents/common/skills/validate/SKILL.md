@@ -11,8 +11,9 @@ so, or when the package declares it as one).
 
 An object's `requirements:` has two halves, and they are validated two ways:
 
-- **What PartCAD measures** — `ports:`, `interfaces:`, `physics:` and
-  `match:` (the volume, the displacement and the mass within a percentage of
+- **What PartCAD measures** — `parameters:` (each one declared, as the
+  requirement says, and read by the design), `ports:`, `interfaces:`, `physics:`
+  and `match:` (the volume, the displacement and the mass within a percentage of
   another object's). These are checked by `pc qual test` (its `requirements` check), and its
   verdict is the verdict. You report it; you do not second-guess it.
 - **`features:`** — a name and a sentence each: "takes an M3 screw from either
@@ -30,6 +31,24 @@ Pass `--no-ansi` on every run (it is global and goes before the subcommand): the
 output is then plain text, logged to stderr, so capture both streams (`2>&1`).
 Make sure PartCAD is available as `/pc:init` describes.
 
+## The requirements are not yours to change
+
+An object's `requirements:` are the requirements for its design -- what whoever
+asked for it needs -- and not a description of the design. Never change a
+requirement you did not introduce yourself in the task at hand, whatever its
+kind (a feature, a parameter, a port, an interface, a physical property, a
+match, a `has_` requirement): do not edit, relax, tighten, rename or remove it
+-- in `partcad.yaml`, with `pc req`, or with any tool that writes it -- and
+never to make a check pass. A requirement the design does not meet is a finding:
+change the design, or report it with what was found instead. One that looks
+wrong, contradictory or impossible is for whoever wrote it to change: say why,
+and ask.
+
+This skill judges, and changes nothing. A requirement not met is reported as not
+met, with what was found instead, and one that cannot be judged as "cannot
+tell". Never change a requirement, or the design, to reach a verdict, and never
+add a requirement so that there is something to validate.
+
 ## 1. Read what is required
 
 Find the object in `partcad.yaml` and read its `requirements:`, its
@@ -43,6 +62,9 @@ at.
 requirements:
   features:
     <name>: <what it has to have or do>
+  parameters:
+    <parameter>:                                 # declared, and used by the design
+      min: "<=30"                                # and as much of its declaration as matters
   ports:
     <port>: [<position>, <direction>, <angle>]   # any part null: no requirement
   interfaces:

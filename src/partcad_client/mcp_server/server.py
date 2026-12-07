@@ -237,7 +237,8 @@ def instructions(bridge: Bridge, scope: PathScope) -> str:
         "state is a revision, 'STAGED' or 'WORKTREE'; an object of a package at one is "
         "'//package@<state>:name'. "
         "To create or change an object, edit partcad.yaml and its script with your own file "
-        "tools -- the daemon reloads what changed -- then render and qual_test again. Everything else PartCAD does "
+        "tools -- the daemon reloads what changed -- then render and qual_test again. %s "
+        "Everything else PartCAD does "
         "(bom, instructions, cae, cam, simulations, add, import, convert, install) is a daemon method: "
         "list_methods names them and execute runs one. Results carry the daemon's log; when ok is false, the "
         "errors say why. "
@@ -246,7 +247,13 @@ def instructions(bridge: Bridge, scope: PathScope) -> str:
         "before doing that kind of work, read the skill for it with the skill tool, and follow it. "
         "%s"
         "Workspace: %s. Files reachable: %s.%s"
-        % (_issues_instruction(), bridge.root, scope.describe(), _read_only_instruction(bridge.root))
+        % (
+            agent_skills.requirements_instruction(),
+            _issues_instruction(),
+            bridge.root,
+            scope.describe(),
+            _read_only_instruction(bridge.root),
+        )
     )
 
 

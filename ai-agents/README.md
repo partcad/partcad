@@ -133,7 +133,9 @@ vendor-neutral and are not copied per agent.
 `pc init` also writes a PartCAD section into the repository's `AGENTS.md`, which
 nearly every agent reads before anything else (`--no-instructions` skips it):
 what the package is and where, how to run `pc` so its output can be read, how to
-check a change, and which skills there are and where they were installed. Only
+check a change, that an object's requirements are not the agent's to change
+(see *The requirements are not the skills' to change* below), and which skills
+there are and where they were installed. Only
 the text between `<!-- BEGIN partcad <version>: ... -->` and `<!-- END partcad
 -->` is PartCAD's; a re-run replaces it and keeps the rest of the file byte for
 byte, and `pc healthcheck` reads the version in the marker. Two agents need a
@@ -414,6 +416,29 @@ The plugin folder is named `claude`, but the command namespace comes from
   one. Searches the local package by default; a `...` suffix on the package
   (`-P //...`) widens to every imported package (the public registry and
   dependencies).
+
+### The requirements are not the skills' to change
+
+An object's `requirements:` are the requirements *for* its design — what
+whoever asked for it needs — and not a description of what was designed. So no
+skill changes a requirement it did not introduce itself in the task at hand, of
+any kind: a generating skill writes down what the description asks for beside
+whatever the object requires already, and leaves every other requirement as it
+is written. A requirement the design does not meet is a finding — the design
+changes, or the agent reports it — and never a reason to relax the requirement
+until `pc qual test` passes.
+
+The wording is written once, in
+[`src/partcad_utils/agent_requirements.md`](../src/partcad_utils/agent_requirements.md),
+and goes three places: the `AGENTS.md` section `pc init` writes, the
+instructions `pc mcp` gives an agent, and a section headed **"The requirements
+are not yours to change"** in every skill, carrying the text word for word,
+with a note after it on what that skill writes. `test_ai_agent_skills.py` holds
+every skill to it, except those named in its `CHANGES_NO_DECLARATION`, each
+with the reason it never touches an object's declaration. **A new skill gets
+the section too**, or goes on that list with its reason; editing the text means
+editing that file and the skills together, and the test says which skill was
+missed.
 
 ## Gemini CLI
 
