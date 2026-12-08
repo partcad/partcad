@@ -120,7 +120,7 @@ def test_a_circle_is_written_as_a_circle_where_it_is(render_dxf, tmp_path):
 
 
 def test_asked_for_the_exact_projection_a_circle_is_a_circle_without_being_reproducible(render_dxf, tmp_path):
-    """What the built-in 'dxf' asks for ('projection: exact'): the curves, without fixing the bytes."""
+    """What the built-in 'dxf' is asked for ('projection: exact'): the curves, without fixing the bytes."""
     _render(render_dxf, tmp_path / "plate.dxf", reproducible=False, projection="exact")
 
     kinds = collections.Counter(entity.dxftype() for entity in _read(tmp_path / "plate.dxf").modelspace())

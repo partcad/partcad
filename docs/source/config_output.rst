@@ -258,8 +258,8 @@ today:
   The same rounding, plus fixed header metadata: a DXF is otherwise stamped on
   every save with the time it was written and a fresh pair of GUIDs, and ezdxf
   derives the order of its ``CLASSES`` section from a ``set``, so it emits
-  differently per process. Its projection is the exact one either way, because
-  its ``projection`` says so (see below).
+  differently per process. Its projection is the exact one either way, unless
+  its ``projection`` says otherwise (see below).
 
 It is off by default because it is not free. The exact projection is the slower
 of the two by a wide margin on anything large, and it is the one that can take
@@ -304,9 +304,15 @@ that names ``render_svg.py`` or ``render_dxf.py``:
   a large assembly, and it does not crash.
 
 Unset, ``reproducible`` decides: exact when it is true, polygonal when it is
-not. That is what ``svg``, ``png`` and ``jpeg`` do. ``dxf`` says ``exact``,
-whatever ``reproducible`` says, because a DXF is what a laser cuts and another
-CAD tool edits, and a circle there has to be a circle.
+not. That is what ``svg``, ``png`` and ``jpeg`` do. ``dxf`` is drawn the
+``exact`` way, whatever ``reproducible`` says, because a DXF is what a laser
+cuts and another CAD tool edits, and a circle there has to be a circle.
+
+That default belongs to PartCAD's own DXF, not to the ``dxf`` file type: a
+package that writes ``dxf`` with an implementation of its own, or names another
+package's, is handed no ``projection`` it did not declare, since another
+implementation may mean something else by the word (a technical drawing reads
+it as first- or third-angle projection).
 
 .. code-block:: yaml
 

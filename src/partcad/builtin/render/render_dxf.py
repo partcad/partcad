@@ -15,10 +15,11 @@ It used to be the SVG file, converted: its paths read back with svgpathtools
 and every curve of them flattened into twenty straight lines, so a circle came
 out of a DXF as a polygon -- and a sketch converted into one came back as one.
 
-Which curves the projection has to give is its own business: the built-in
-'dxf' asks for the exact one ('projection: exact', see
-'render_svg.exact_projection'), which keeps them, and PartCAD draws the file
-again with the polygonal one if the exact one crashes the sandbox.
+Which curves the projection has to give is its own business: PartCAD asks
+this script for the exact one unless the file type says otherwise
+('partcad.output.IMPLIED_PROJECTIONS', and 'render_svg.exact_projection'),
+which keeps them, and draws the file again with the polygonal one if the exact
+one crashes the sandbox.
 """
 
 import contextlib

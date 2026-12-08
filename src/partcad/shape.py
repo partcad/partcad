@@ -2435,6 +2435,13 @@ class Shape(ShapeConfiguration):
             "package_name": self.project_name,
         }
         request.update(impl.parameters)
+        # The projection PartCAD's own DXF is drawn with, unless a layer named
+        # one: filled in here rather than declared by '//builtin/render', where
+        # it would reach every implementation of 'dxf' (see
+        # 'output.IMPLIED_PROJECTIONS').
+        implied = output.implied_projection(impl)
+        if implied is not None:
+            request.setdefault(output.PROJECTION_KEY, implied)
         if overlay is not None:
             request["with_ports"] = overlay.ports
             request["with_interfaces"] = overlay.interfaces

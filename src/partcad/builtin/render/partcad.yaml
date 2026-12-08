@@ -205,15 +205,22 @@ render:
     # See 'svg' above.
     port_marker_size: 0.1
     port_label_size: 0.035
-    # The exact hidden-line projection, whatever 'reproducible' says: a DXF is
-    # what a laser cuts and another CAD tool edits, so its circles, arcs and
-    # curves are written as CIRCLE, ARC, ELLIPSE and SPLINE entities rather
-    # than as the straight edges of a triangulation, which is all the polygonal
-    # projection has to give. The exact one can crash the sandbox on a large
-    # model (an OpenCASCADE bug, see 'render_svg._project_exact'); when it does,
-    # PartCAD draws the file again the polygonal way and warns that it did, and
-    # what that cost the file. 'polygonal' here skips the attempt.
-    projection: exact
+    # 'projection' (see 'svg' above) is not declared here, and that is not an
+    # omission: unset, PartCAD asks this script for the exact hidden-line
+    # projection, whatever 'reproducible' says ('output.IMPLIED_PROJECTIONS').
+    # A DXF is what a laser cuts and another CAD tool edits, so its circles,
+    # arcs and curves are written as CIRCLE, ARC, ELLIPSE and SPLINE entities
+    # rather than as the straight edges of a triangulation, which is all the
+    # polygonal projection has to give. The exact one can crash the sandbox on
+    # a large model (an OpenCASCADE bug, see 'render_svg._project_exact'); when
+    # it does, PartCAD draws the file again the polygonal way and warns that it
+    # did, and what that cost the file. 'projection: polygonal' on a package's
+    # 'dxf' skips the attempt.
+    #
+    # It is not written here because what this file declares for 'dxf' is the
+    # bottom layer of every implementation of it, another package's included,
+    # and another may mean something else by the word: draftwright reads it as
+    # first- or third-angle projection.
     # Write the same bytes for the same drawing: rounded the way an SVG is (see
     # 'svg' above), and a fixed creation time and the all-zero GUID pair
     # instead of the wall clock and the fresh GUIDs a DXF is otherwise stamped

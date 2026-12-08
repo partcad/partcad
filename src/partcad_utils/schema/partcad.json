@@ -1284,7 +1284,7 @@
             "projection": {
               "type": "string",
               "enum": ["exact", "polygonal"],
-              "description": "Which of OpenCASCADE's hidden-line algorithms a 2D projection goes through. 'exact' works from the surfaces and keeps every circle, arc and curve (a DXF writes them as CIRCLE, ARC, ELLIPSE and SPLINE); 'polygonal' draws the edges of a triangulation of them, which is much faster on a large assembly. Unset, 'reproducible' decides: exact when it is true. The built-in 'dxf' says 'exact'. The exact algorithm can crash on a large model (an OpenCASCADE bug); PartCAD then draws the file again the polygonal way and warns that it did"
+              "description": "Which of OpenCASCADE's hidden-line algorithms a 2D projection goes through. 'exact' works from the surfaces and keeps every circle, arc and curve (a DXF writes them as CIRCLE, ARC, ELLIPSE and SPLINE); 'polygonal' draws the edges of a triangulation of them, which is much faster on a large assembly. Unset, 'reproducible' decides: exact when it is true. The built-in 'dxf' is drawn 'exact' unless this says otherwise. The exact algorithm can crash on a large model (an OpenCASCADE bug); PartCAD then draws the file again the polygonal way and warns that it did"
             },
             "visuals": {
               "type": "boolean",

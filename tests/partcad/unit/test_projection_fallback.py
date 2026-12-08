@@ -7,8 +7,8 @@
 
 OpenCASCADE's exact hidden-line algorithm reads past the end of an array
 (Open-Cascade-SAS/OCCT#1546) and can take the sandbox down with it, at random,
-on a model with many edges. A file type that says 'projection: exact' -- the
-built-in 'dxf' does -- is therefore not failed when its sandbox dies of a fault
+on a model with many edges. A file type that says 'projection: exact' -- PartCAD's
+own 'dxf' does, unless it is told otherwise -- is therefore not failed when its sandbox dies of a fault
 in native code: it is drawn again with 'projection: polygonal', with a warning
 saying what crashed, why, and what the file lost, and that file is not
 remembered in the cache (see 'output.projection_fallback').
@@ -275,10 +275,45 @@ def test_a_fault_a_container_reported_is_named_by_its_signal():
     assert process_crash.describe_native_fault(3) == "exit code 3"
 
 
+def _builtin(ctx, format_name, layer=None):
+    """The implementation of 'format_name' a package re-tuning the built-in one with 'layer' gets."""
+    config = output.stamp(output.normalize(output.builtin_formats(ctx, output.RENDER)[format_name]), "//builtin/render")
+    return output.Implementation(output.RENDER, format_name, output.merge(config, layer or {}))
+
+
 def test_the_builtin_dxf_asks_for_the_exact_projection():
     ctx = pc.init("examples")
-    declared = output.builtin_formats(ctx, output.RENDER)["dxf"]
-    assert declared["projection"] == "exact"
+    assert output.implied_projection(_builtin(ctx, "dxf")) == "exact"
+    # Re-tuned rather than replaced, it is still PartCAD's DXF.
+    assert output.implied_projection(_builtin(ctx, "dxf", {"line_weight": 2.0})) == "exact"
     # And the pictures leave it to 'reproducible', as they always have.
     for name in ("svg", "png", "jpeg"):
-        assert "projection" not in output.builtin_formats(ctx, output.RENDER)[name]
+        assert output.implied_projection(_builtin(ctx, name)) is None
+
+
+def test_the_builtin_dxf_does_not_declare_its_projection_for_every_dxf():
+    """'//builtin/render' declares none: what it declares is layered under another package's 'dxf' too."""
+    ctx = pc.init("examples")
+    for name in ("dxf", "svg", "png", "jpeg"):
+        assert output.PROJECTION_KEY not in output.builtin_formats(ctx, output.RENDER)[name]
+
+
+def test_a_dxf_another_implementation_writes_is_not_told_which_projection(package):
+    """A package that writes its own 'dxf' is handed no 'projection' it did not ask for.
+
+    That is what a technical drawing published as '//pub/feature/render/draftwright'
+    was handed, as the built-in 'dxf''s 'projection: exact', and it read the
+    word as first- or third-angle projection: the drawing failed.
+    """
+    make, sandbox, out, asked = package
+    ctx = make(
+        "projection: polygonal",
+        together="  dxf: {path: draw.py, extension: dxf, log: '%s'}\n"
+        % str(out.parent / "asked.log").replace("\\", "/"),
+    )
+
+    _render(ctx, out, "dxf")
+
+    assert asked() == ["None"]
+    with open(os.path.join(str(out), "bracket.dxf")) as f:
+        assert f.read() == "drawn None"

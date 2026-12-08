@@ -725,7 +725,7 @@ def _project_exact(shape, origin, up, look_at):
     So this is what a caller gets when it has said that the bytes matter more
     than that - a drawing kept in a repository, where a diff is the only thing
     that answers whether the drawing changed - or that the curves do, which is
-    what the built-in 'dxf' says ('projection: exact'). A crash here is not the
+    what the built-in 'dxf' is asked for ('projection: exact'). A crash here is not the
     end of the file: PartCAD sees the sandbox die of it and draws the file
     again the polygonal way, with a warning (see 'output.projection_fallback').
     """
@@ -1163,9 +1163,10 @@ def exact_projection(request):
     '_project_exact', and what it can cost), and 'polygonal' draws the edges of
     a triangulation of them (see '_project_polygonal'). Unsaid, 'reproducible'
     decides, as it always has: a drawing that has to come out the same on every
-    machine is drawn the exact way, and one that does not, the fast way. The DXF
-    file type says 'exact' -- a DXF is what a laser cuts and another CAD tool
-    edits, and a circle there has to be a circle -- and if the CAD kernel
+    machine is drawn the exact way, and one that does not, the fast way. The
+    built-in DXF is asked for 'exact' unless its file type says otherwise
+    ('partcad.output.IMPLIED_PROJECTIONS') -- a DXF is what a laser cuts and
+    another CAD tool edits, and a circle there has to be a circle -- and if the CAD kernel
     crashes doing it, PartCAD draws it again the polygonal way and says so (see
     'partcad.output.projection_fallback').
 
