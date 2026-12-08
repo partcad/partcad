@@ -232,10 +232,13 @@ Anything but a part, and a part made by any other method.
 - `The subtractive declaration says ...`: a `cnc:`, `laser:`, `drill:` or `cut:`
   section has a key it does not take, or a value it cannot read; the sentence
   names it.
-- `The engraving declaration says ...`, `The etching declaration says ...`: the
-  part says something its method is not -- an engraving with no `depth:`, an
-  etching with one, a machine other than `cnc:`, an `operation:` other than
-  `engrave`. Correct it as the sentence says, or say `method: subtractive`.
+- `The engraving declaration says ...`, `The etching declaration says ...`:
+  either the part says something its method is not -- an engraving with no
+  `depth:`, an etching with one, a machine other than `cnc:`, an `operation:`
+  other than `engrave` -- which is corrected as the sentence says, or by saying
+  `method: subtractive` for a cut of another kind; or its `cnc:` is not a
+  section, or has a key it does not take or a value it cannot read, as for a
+  subtractive part, and the sentence names it.
 - `It does not fit the stock '...': ... mm3 of it is outside`: make the stock
   larger, or place it so that it encloses the part.
 - `The stock '...' is the same solid as the part, so nothing is cut from it`:

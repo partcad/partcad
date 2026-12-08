@@ -45,7 +45,7 @@ volume. Then match what the user said to a method and a machine:
 | --- | --- | --- | --- |
 | printed, 3D printed, FDM | `additive` | the design (optional) | `fff:` |
 | routed, milled, CNC | `subtractive` | the stock (required) | `cnc:`, or none |
-| engraved, a groove along a drawing | `engraving` | the stock (required) | `cnc:` with `depth:` (required) |
+| engraved, a groove along a drawing | `engraving` | the stock (required) | `cnc:`, or none; `depth:` is required, under `manufacturing:` or `cnc:` |
 | etched, a mark 0.001 in deep | `etching` | the stock (required) | `cnc:`, or none |
 | laser cut | `subtractive` | the stock | `laser:` |
 | drilled | `subtractive` | the stock | `drill:` |

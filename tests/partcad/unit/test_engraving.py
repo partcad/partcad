@@ -135,6 +135,19 @@ def test_it_reads_as_exactly_the_subtractive_section_it_stands_for(method):
     assert implied_type({"manufacturing": written}) == implied_type({"manufacturing": spelled})
 
 
+@pytest.mark.parametrize("method, emptied", [(ETCHING, "depth"), (ETCHING, "operation"), (ENGRAVING, "operation")])
+def test_a_key_left_empty_under_the_router_does_not_take_away_what_the_word_says(method, emptied):
+    """`depth:` with nothing after it is YAML's null, and says nothing: an etching written so is not cut through."""
+    section = {"method": method, "source": "blank", "cnc": {"diameter": 0.5}}
+    if method == ENGRAVING:
+        section["depth"] = 0.4
+    left_empty = dict(section, cnc={**section["cnc"], emptied: None})
+    assert _read(**left_empty).machine_error is None
+    assert cam.declared_config(_Shape({"manufacturing": left_empty})) == cam.declared_config(
+        _Shape({"manufacturing": section})
+    )
+
+
 def test_saying_what_the_word_already_says_is_not_a_contradiction():
     data = _read(method=ENGRAVING, source="blank", depth=1, operation="engrave", cnc={"operation": "Engrave"})
     assert data.machine_error is None

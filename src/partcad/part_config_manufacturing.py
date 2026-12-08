@@ -811,7 +811,13 @@ def expand_shorthand(section):
     if router is not None and not isinstance(router, dict):
         # '_read_machine' says what is wrong with it, about the router itself.
         return expanded, None
-    expanded[MACHINE_CNC] = {**implied, **(router or {})}
+    # A key the part left empty -- 'depth:' with nothing after it, YAML's null --
+    # says nothing, so it does not take away what the word says either: an
+    # etching whose router says 'depth:' and no more is still 0.001 in deep,
+    # where letting the null through would leave it no depth at all, which is
+    # cut through. '_shorthand_error' reads such a key as unwritten too.
+    said = {key: value for key, value in (router or {}).items() if value is not None or key not in implied}
+    expanded[MACHINE_CNC] = {**implied, **said}
     return expanded, _shorthand_error(written, section, router or {})
 
 
