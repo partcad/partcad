@@ -381,6 +381,87 @@ def test_a_failure_after_several_writes_of_its_own_puts_the_file_back(tmp_path):
     assert (tmp_path / "partcad.yaml").read_text() == "parts:\n  cube:\n    type: cadquery\n"
 
 
+def test_a_failure_with_the_file_gone_meanwhile_leaves_it_gone(tmp_path, caplog):
+    """Deleted while the conversion ran: nothing is put back in its place, and the warning says why."""
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    with pytest.raises(RuntimeError):
+        with project.restored_on_failure():
+            project.replace_object_declaration("part", "cube", {"type": "step"})
+            (tmp_path / "partcad.yaml").unlink()
+            raise RuntimeError("the render failed")
+    assert not (tmp_path / "partcad.yaml").exists()
+    assert "is left as it is" in caplog.text
+
+
+def test_a_failure_where_there_was_no_file_to_begin_with_puts_nothing_back(tmp_path):
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    (tmp_path / "partcad.yaml").unlink()
+    with pytest.raises(RuntimeError):
+        with project.restored_on_failure():
+            raise RuntimeError("the render failed")
+    assert not (tmp_path / "partcad.yaml").exists()
+
+
+def test_a_write_under_the_guard_over_a_file_gone_meanwhile_overtakes_it(tmp_path):
+    """What a write replaced, which the guard has to have known: no file at all is not what it knew."""
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    with pytest.raises(RuntimeError):
+        with project.restored_on_failure():
+            config, yaml = project._load_to_edit("the part 'cube'")
+            (tmp_path / "partcad.yaml").unlink()
+            project._write_edited(config, yaml)
+            raise RuntimeError("the render failed")
+    # Written by the conversion over nothing: left, rather than put back as it was.
+    assert (tmp_path / "partcad.yaml").read_text() == "parts:\n  cube:\n    type: cadquery\n"
+
+
+def test_a_restore_over_a_file_gone_meanwhile_writes_nothing(tmp_path):
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    (tmp_path / "partcad.yaml").unlink()
+    assert not project._write_edited(None, None, "parts: {}\n", "parts:\n  cube:\n    type: cadquery\n")
+    assert not (tmp_path / "partcad.yaml").exists()
+    assert not list(tmp_path.glob("partcad.yaml.*.tmp"))
+
+
+def test_updating_a_part_that_is_not_declared_writes_nothing(tmp_path):
+    text = "parts:\n  cube:\n    type: cadquery  # the script\n"
+    project = _package(tmp_path, text)
+    project.update_part_config("ball", {"type": "step"})
+    assert (tmp_path / "partcad.yaml").read_text() == text
+
+
+def test_updating_a_part_with_none_deletes_the_key_and_keeps_the_rest(tmp_path):
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery  # the script\n    desc: a cube\n")
+    project.update_part_config("cube", {"desc": None, "absent": None})
+    assert (tmp_path / "partcad.yaml").read_text() == "parts:\n  cube:\n    type: cadquery  # the script\n"
+
+
+def test_only_manufacturable_has_a_declared_default(tmp_path):
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    assert project.declared_default("part", "desc") is None
+    assert project.declared_default("scene", "manufacturable") is False
+
+
+def test_an_offset_is_written_on_one_line(tmp_path):
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    project.replace_object_declaration("part", "cube", {"type": "step", "offset": [1, 2, 3]})
+    assert "offset: [1, 2, 3]" in (tmp_path / "partcad.yaml").read_text()
+
+
+def test_a_kind_with_no_section_has_no_declaration_to_write(tmp_path):
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    with pytest.raises(ValueError, match="no declaration of its own"):
+        project.replace_object_declaration("package", "cube", {"type": "step"})
+
+
+def test_a_declaration_of_a_kind_the_package_has_none_of_yet_adds_its_section(tmp_path):
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery  # the script\n")
+    project.replace_object_declaration("sketch", "outline", {"type": "dxf"})
+    text = (tmp_path / "partcad.yaml").read_text()
+    assert text.startswith("parts:\n  cube:\n    type: cadquery  # the script\n")
+    assert "sketches:\n  outline:\n    type: dxf\n" in text
+
+
 # --- Conversions keep whether the object is a product -----------------------------
 
 
