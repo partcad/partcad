@@ -26,6 +26,8 @@ are kept.
 
 import signal
 
+from partcad_utils import framing
+
 # Windows has no signals: a native fault surfaces as a large unsigned status
 # code, and these two are the ones PartCAD's own sandboxes have produced. See
 # https://github.com/CadQuery/cadquery/issues/1564 for the second one, which
@@ -58,8 +60,12 @@ def faulted_after_answering(returncode, answer) -> bool:
     projection that falls back on the polygonal one included (see
     'output.projection_fallback'). A wrapper's standard output is its answer and
     nothing else: everything that prints goes to standard error.
+
+    Nor is a frame cut off part way an answer, however much of it there is:
+    the process died writing it. 'process_output.answer' hands a frame back as
+    its bytes only once it is whole, and one cut off as the text it decodes to.
     """
-    return returncode in WINDOWS_FAULTS and bool(answer)
+    return returncode in WINDOWS_FAULTS and bool(answer) and not framing.cut_off(answer)
 
 
 def killed_by_signal(returncode) -> bool:

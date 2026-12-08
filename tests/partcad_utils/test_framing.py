@@ -255,6 +255,22 @@ def test_a_header_that_is_not_whole_is_not_a_message(framing):
     assert framing.find_message(b"Content-Length: soon\r\n\r\n" + frame) == len(b"Content-Length: soon\r\n\r\n")
 
 
+def test_a_message_its_writer_stopped_part_way_through_is_cut_off(framing):
+    frame = _frame(framing, {"id": 1, "result": b"\x00\xff"}, attachments=True)
+
+    assert framing.cut_off(frame[:-1])
+    assert framing.cut_off(frame[: len(b"Content-Length: 1")])
+    # Read as text, as what has no whole message in it is.
+    assert framing.cut_off(frame[:-1].decode("utf-8", errors="replace"))
+    assert not framing.cut_off(frame)
+    # A whole one, then the next one cut off: what was finished is there to read.
+    assert not framing.cut_off(frame + frame[:-1])
+    # No message begun at all is not one cut off.
+    assert not framing.cut_off(b"no message here")
+    assert not framing.cut_off('{"result": "an answer in JSON"}')
+    assert not framing.cut_off(b"")
+
+
 def test_a_length_below_nothing_is_not_a_message(framing):
     """A header announcing a negative length would end before it began, and is text that only looks like one.
 
