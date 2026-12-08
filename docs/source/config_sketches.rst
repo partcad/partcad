@@ -353,7 +353,7 @@ says ``DEFAULT``, on a layer that states none, has no weight of its own. Each
 element in the annotations carries its weight (``lineweight``, in millimetres),
 and each layer ``pc info`` lists carries the one it states.
 
-A drawing of the sketch is drawn at them again (see :ref:`output-line-weights`):
+A drawing of the sketch is drawn at them again (see :ref:`line weights in a drawing <output-line-weights>`):
 a DXF as each layer's line weight, an SVG as each layer's stroke width, with the
 weight marked on the layer as well (``data-partcad-line-weight``, in
 millimetres). An SVG sketch reads that mark back, so a DXF converted to an SVG
