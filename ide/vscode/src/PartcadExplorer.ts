@@ -350,7 +350,21 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
 
     setItems(name: string, items: ItemMetadata) {
         this.packages[name] = items;
+        this.listings[name] = (this.listings[name] ?? 0) + 1;
         this.refresh();
+    }
+
+    /** How many listings of each package the tree has been handed: see 'listed'. */
+    private listings: Record<string, number> = {};
+
+    /**
+     * How many listings of 'pkg' the tree has been handed. What tells a read of
+     * a package that listed it from one that did not: the daemon reports a
+     * package it cannot load and answers the read all the same, and the rows
+     * the tree has then are the ones from before (see 'convertObject').
+     */
+    listed(pkg: string): number {
+        return this.listings[pkg] ?? 0;
     }
 
     /**

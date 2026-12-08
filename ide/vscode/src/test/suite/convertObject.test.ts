@@ -35,19 +35,24 @@ interface Recorded {
 /**
  * A context whose editor answers ``yes``, whose conversion throws ``failure``
  * and whose reading of a package throws ``unreadable``, if given, and that asks
- * ``whyNot`` of the object as its package declares it now, if given.
+ * ``whyNot`` of the object as its package declares it now, if given. Each read
+ * of the package lists it, unless ``unlisted``: then it answers without a
+ * listing, as the daemon does for a package it cannot load, and the Explorer
+ * keeps the rows it had.
  */
 function harness(
     options: {
         yes?: boolean;
         failure?: Error;
         unreadable?: Error;
+        unlisted?: boolean;
         editing?: string;
         found?: ObjectToConvert;
         whyNot?: (object: ObjectToConvert) => string | undefined;
     } = {},
 ) {
     const recorded: Recorded = { asked: [], warned: [], failed: [], progress: [], ran: [] };
+    let listings = 0;
     const ui: ConvertObjectUi = {
         confirm: async (message, detail) => {
             recorded.asked.push({ message, detail });
@@ -67,6 +72,9 @@ function harness(
             if (command === 'partcad.loadPackageContents' && options.unreadable) {
                 throw options.unreadable;
             }
+            if (command === 'partcad.loadPackageContents' && !options.unlisted) {
+                listings += 1;
+            }
             return undefined;
         },
     };
@@ -77,6 +85,7 @@ function harness(
                 ? options.found
                 : undefined,
         whyNot: options.whyNot,
+        listed: () => listings,
         ui,
     };
     return { recorded, context };
@@ -142,6 +151,34 @@ suite('Changing a type: converting', () => {
         assert.strictEqual(result?.config?.type, 'step');
         assert.deepStrictEqual(recorded.failed, [
             "Converted 'cube' to STEP, but could not read // again: the connection was lost",
+        ]);
+    });
+
+    // 'partcad.yaml' broken after the conversion wrote it: the daemon says it
+    // cannot load the package and answers all the same, and the row the
+    // Explorer still has is the one from before.
+    test('converted, but the package not listed again, the row from before is not handed back', async () => {
+        const { recorded, context } = harness({ found: CUBE, unlisted: true });
+
+        const result = await convertObject(CUBE, 'step', context);
+
+        assert.strictEqual(result?.config?.type, 'step');
+        assert.deepStrictEqual(recorded.failed, [
+            "Converted 'cube' to STEP, but could not read // again: it did not load (the PartCAD output says why)",
+        ]);
+    });
+
+    test('asked of the object as it is declared now, a package that is not listed again converts nothing', async () => {
+        const { recorded, context } = harness({ found: CUBE, unlisted: true, whyNot: () => undefined });
+
+        assert.strictEqual(await convertObject(CUBE, 'step', context), undefined);
+        assert.deepStrictEqual(
+            recorded.ran.map((call) => call.command),
+            ['partcad.loadPackageContents'],
+        );
+        assert.deepStrictEqual(recorded.asked, []);
+        assert.deepStrictEqual(recorded.failed, [
+            "Could not convert 'cube': // could not be read again: it did not load (the PartCAD output says why)",
         ]);
     });
 

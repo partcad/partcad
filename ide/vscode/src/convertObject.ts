@@ -49,6 +49,14 @@ export interface ConvertObjectContext {
      * is.
      */
     whyNot?(object: ObjectToConvert): string | undefined;
+    /**
+     * How many listings of ``pkg`` the Explorer has been handed
+     * (`PartcadExplorer.listed`), or undefined when it cannot say. A read of
+     * the package that leaves it unchanged listed nothing: the daemon reports a
+     * package it cannot load and answers the read all the same, and what
+     * ``find`` has then is the row from before.
+     */
+    listed?(pkg: string): number | undefined;
     /** How it talks to the user and to the backend: the editor's own unless a test says otherwise. */
     ui?: ConvertObjectUi;
 }
@@ -149,11 +157,8 @@ export async function convertObject(
     // Read again whether or not it worked: a conversion that fails part-way may
     // already have written files, and the package is the daemon's to say. A
     // read that fails is said after the conversion's own failure, not instead.
-    let unread: string | undefined;
-    try {
-        await ui.run('partcad.loadPackageContents', object.pkg);
-    } catch (e) {
-        unread = e instanceof Error ? e.message : `${e}`;
+    const unread = await readAgain(object.pkg, context, ui);
+    if (unread !== undefined) {
         traceError(`PartCAD: reading ${object.pkg} again after converting ${object.name} failed: ${unread}`);
     }
     if (failure !== undefined) {
@@ -161,14 +166,34 @@ export async function convertObject(
         await ui.error(`Could not convert '${object.name}' to ${typeLabel(to)}: ${failure}`);
         return undefined;
     }
+    // The type is the one thing known to have changed when the package was not
+    // listed again -- the row the Explorer has is the one from before the
+    // conversion -- or when it was and no longer declares the object.
+    const changed = { ...object, config: { ...object.config, type: to } };
     if (unread !== undefined) {
         await ui.error(
             `Converted '${object.name}' to ${typeLabel(to)}, but could not read ${object.pkg} again: ${unread}`,
         );
+        return changed;
     }
-    // Not found only if the package lost the object in the meantime; the type
-    // is then the one thing known to have changed.
-    return context.find(object.kind, object.pkg, object.name) ?? { ...object, config: { ...object.config, type: to } };
+    return context.find(object.kind, object.pkg, object.name) ?? changed;
+}
+
+/**
+ * Have the Explorer list ``pkg`` again: undefined when it did, and otherwise
+ * why not -- the read failed, or it answered without a listing.
+ */
+async function readAgain(pkg: string, context: ConvertObjectContext, ui: ConvertObjectUi): Promise<string | undefined> {
+    const before = context.listed?.(pkg);
+    try {
+        await ui.run('partcad.loadPackageContents', pkg);
+    } catch (e) {
+        return e instanceof Error ? e.message : `${e}`;
+    }
+    if (before !== undefined && context.listed?.(pkg) === before) {
+        return 'it did not load (the PartCAD output says why)';
+    }
+    return undefined;
 }
 
 /**
@@ -181,11 +206,9 @@ async function declaredNow(
     context: ConvertObjectContext,
     ui: ConvertObjectUi,
 ): Promise<ObjectToConvert | undefined> {
-    try {
-        await ui.run('partcad.loadPackageContents', object.pkg);
-    } catch (e) {
-        const reason = e instanceof Error ? e.message : `${e}`;
-        await ui.error(`Could not convert '${object.name}': ${object.pkg} could not be read again: ${reason}`);
+    const unread = await readAgain(object.pkg, context, ui);
+    if (unread !== undefined) {
+        await ui.error(`Could not convert '${object.name}': ${object.pkg} could not be read again: ${unread}`);
         return undefined;
     }
     const now = context.find(object.kind, object.pkg, object.name);

@@ -1143,6 +1143,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             convertObject(object, to, {
                 editing: () => partcadExplorer?.editing,
                 find: (kind, pkg, name) => partcadExplorer?.findObject(kind, pkg, name),
+                listed: (pkg) => partcadExplorer?.listed(pkg),
                 whyNot: (now) =>
                     whyNotConvertible(
                         asConvertible(now.kind, now),
