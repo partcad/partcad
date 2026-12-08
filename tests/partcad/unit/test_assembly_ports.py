@@ -642,3 +642,14 @@ def test_a_location_on_an_assembly_declaration_is_warned_about(monkeypatch):
     warnings.clear()
     Assembly("pkg", {"name": "reactor"})
     assert warnings == []
+
+
+def test_the_cache_version_was_moved_for_an_ignored_assembly_location():
+    """A tree cached under 17 holds a nested assembly where its 'location:' put it.
+
+    That key is ignored now, and nothing about the declaration that holds it
+    changed, so only a new cache version keeps such a tree from being served.
+    """
+    from partcad import cache_hash
+
+    assert cache_hash.VERSION >= 18
