@@ -43,6 +43,16 @@ before both; one that knows only textures reads them and stops::
                u8 r, u8 g, u8 b, f32 strength                          the emission
     flags   := 1 specular, 2 ior, 4 transmission, 8 emission present
 
+An image read from a file that lays it on each face itself - an OBJ's 'vt', a
+glTF's 'TEXCOORD_0' - is laid as the file lays it, by where each face's corners
+are on it (see 'UvMap', 'Texture.laid'). Which sets' images are laid that way,
+and where on its image each face is, are a third trailer, after the second; a
+reader that stops before it lays every image in copies, by its size::
+
+    uvs     := b"PCUV", u16 j, j x i32 set                         sets whose image the faces lay
+               u32 faces, u32 k, k x uvmap                         faces: how many the shape has
+    uvmap   := u32 face, u8 n, n x (f64 x, f64 y, f64 z, f32 u, f32 v)   n is 3 or 4
+
 How it reads: a face's colour and finish are its set's, else the part's own
 set's; a solid's material is its set's, else the part's own set's. A face's set
 already holds what its solid lends it - whoever writes the section merges the
@@ -90,6 +100,17 @@ OPTICS = ("roughness", "metallic", "specular", "ior", "transmission", "emission"
 LOOKS_MAGIC = b"PCTX"
 _LOOK = struct.Struct("<iiidd")
 
+# What starts the trailer of the images the faces lay themselves, and how each
+# corner of a face's 'UvMap' is written.
+UVS_MAGIC = b"PCUV"
+_UV_CORNER = struct.Struct("<dddff")
+
+# How an image is laid on a surface ('Texture.laid'): in copies 'width' by
+# 'height' millimetres apart, as a box maps it in the part's own frame (BOX),
+# or as the file it was read from lays it on each face (UV, see 'UvMap').
+BOX = "box"
+UV = "uv"
+
 # What an image starts with, by the media type it is: the two kinds a colour
 # may be drawn with (see 'Texture').
 IMAGE_SIGNATURES = (
@@ -120,19 +141,41 @@ class Texture:
 
     Two textures are one when their images are the same bytes and they cover the
     same size, whatever the file was called.
+
+    'laid' is how it is laid: BOX, as a colour's declaration's image is, in
+    copies of that size; or UV, as the file it was read from lays it - an OBJ's
+    'map_Kd', a glTF's 'baseColorTexture' - by where each face's corners are on
+    the image, which the section says face by face ('Section.uvs', 'UvMap'). A
+    face such an image draws and the file gave no coordinates to is laid by the
+    box, at the size, as every other image is.
+
+    'layout' is no part of what the texture is: it is set only on a copy made to
+    draw it ('with_layout'), and says which 'UvMap' each face of the shapes it is
+    drawn on is laid by (see 'texture_mapping.Layout').
     """
 
-    __slots__ = ("image", "name", "width", "height", "digest")
+    __slots__ = ("image", "name", "width", "height", "digest", "laid", "layout")
 
-    def __init__(self, image, name=None, width=100.0, height=100.0, digest=None) -> None:
+    def __init__(self, image, name=None, width=100.0, height=100.0, digest=None, laid=BOX) -> None:
         self.image = bytes(image)
         self.name = name or None
         self.width = float(width)
         self.height = float(height)
         self.digest = digest or hashlib.sha256(self.image).hexdigest()
+        self.laid = UV if laid == UV else BOX
+        self.layout = None
 
     def key(self) -> tuple:
-        return (self.digest, self.width, self.height)
+        key = (self.digest, self.width, self.height)
+        # One laid by the box is keyed as it was before an image could be laid
+        # any other way.
+        return key + (UV,) if self.laid == UV else key
+
+    def with_layout(self, layout) -> "Texture":
+        """A copy of this texture that draws faces as 'layout' lays them: the same texture, for everything but drawing."""
+        copy = Texture(self.image, self.name, self.width, self.height, self.digest, self.laid)
+        copy.layout = layout
+        return copy
 
     def __eq__(self, other) -> bool:
         return isinstance(other, Texture) and self.key() == other.key()
@@ -150,7 +193,56 @@ class Texture:
     def as_dict(self) -> dict:
         """The texture as plain data, its image named rather than carried: for a summary or a message."""
         result = {"image": self.name, "digest": self.digest, "size": [self.width, self.height]}
+        if self.laid == UV:
+            result["laid"] = UV
         return {key: value for key, value in result.items() if value is not None}
+
+
+class UvMap:
+    """Where on its image each point of one face is, as the file the face was read from says.
+
+    'points' are the corners of the polygon the face was made of - three or
+    four '(x, y, z)', in millimetres, in the frame of the shape the section is
+    of - and 'uvs' where each is on the image, '(u, v)': 'u' across it from its
+    left edge, 'v' up it from its bottom edge, in images (0 to 1 across one; the
+    image repeats beyond). OBJ's 'vt' is that; a glTF's 'TEXCOORD_0' is
+    '(s, 1 - t)'.
+
+    Three corners lay the image on the face's plane by the one affine map they
+    say, which is exact for a triangle and for a planar polygon whose corners
+    the file lays alike. Four are a quad: the image is laid on it as the
+    bilinear patch through them is parametrized, the first corner at (0, 0),
+    the second at (1, 0), the third at (1, 1), which is how an 'obj' part makes
+    a quad that is not planar its face, and what a planar quad laid as no
+    parallelogram needs ('texture_mapping.mapped_uv').
+    """
+
+    __slots__ = ("points", "uvs")
+
+    def __init__(self, points, uvs) -> None:
+        self.points = tuple(tuple(float(value) for value in point) for point in points)
+        self.uvs = tuple(tuple(float(value) for value in uv) for uv in uvs)
+        if len(self.points) not in (3, 4) or len(self.uvs) != len(self.points):
+            raise ValueError("a face is laid by 3 or 4 corners, each with its place on the image")
+
+    def key(self) -> tuple:
+        return (self.points, self.uvs)
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, UvMap) and self.key() == other.key()
+
+    def __hash__(self) -> int:
+        return hash(self.key())
+
+    def __repr__(self) -> str:
+        return "UvMap(%d corners)" % len(self.points)
+
+    def moved(self, matrix) -> "UvMap":
+        """This map with its corners moved by 'matrix', a 3 x 4 rotation and translation as nested sequences."""
+        moved = []
+        for x, y, z in self.points:
+            moved.append(tuple(row[0] * x + row[1] * y + row[2] * z + row[3] for row in matrix))
+        return UvMap(moved, self.uvs)
 
 
 class CmfSet:
@@ -344,18 +436,23 @@ class Section:
     'TopExp::MapShapes' order, or empty when nothing is addressed one by one.
     """
 
-    def __init__(self, sets=None, default=NONE, solids=None, faces=None) -> None:
+    def __init__(self, sets=None, default=NONE, solids=None, faces=None, uvs=None) -> None:
         self.sets = list(sets or [])
         self.default = default
         self.solids = list(solids or [])
         self.faces = list(faces or [])
+        # Where on its image each face is, a 'UvMap' or None per face in
+        # 'TopExp::MapShapes' order, for the faces an image the file lays
+        # itself draws (see 'Texture.laid'); empty when there are none.
+        self.uvs = list(uvs or [])
 
     def __eq__(self, other) -> bool:
-        return isinstance(other, Section) and (self.sets, self.default, self.solids, self.faces) == (
+        return isinstance(other, Section) and (self.sets, self.default, self.solids, self.faces, self.uvs) == (
             other.sets,
             other.default,
             other.solids,
             other.faces,
+            other.uvs,
         )
 
     def __repr__(self) -> str:
@@ -397,6 +494,27 @@ class Section:
         """Whether any set of this section draws its colour with an image."""
         return any(cmf_set.texture is not None for cmf_set in self.sets)
 
+    def uv_map(self, index: int):
+        """The 'UvMap' face 'index' is laid by, or None where the section says none for it."""
+        return self.uvs[index] if 0 <= index < len(self.uvs) else None
+
+    def _laid_uvs(self) -> list:
+        """'uvs' with only what an image the file lays draws: none of it where nothing is drawn so.
+
+        A face's map is kept where the image of its set - its own, else the
+        part's - is one the file lays (UV); a face drawn as a declaration says,
+        whose image is laid by the box (a package claimed the file's name for
+        its own colour), or in no image at all, has nothing to lay.
+        """
+        if not self.uvs:
+            return []
+        laid = [self.face_set(index) for index in range(len(self.uvs))]
+        kept = [
+            uv if uv is not None and cmf_set.texture is not None and cmf_set.texture.laid == UV else None
+            for uv, cmf_set in zip(self.uvs, laid)
+        ]
+        return kept if any(uv is not None for uv in kept) else []
+
     def is_empty(self) -> bool:
         return self.own() is None and all(i == NONE for i in self.faces) and all(i == NONE for i in self.solids)
 
@@ -404,7 +522,7 @@ class Section:
         """This section with 'components' taken out of every set: what 'sourceCmf' drops."""
         if not components:
             return self
-        return Section([s.without(components) for s in self.sets], self.default, self.solids, self.faces)
+        return Section([s.without(components) for s in self.sets], self.default, self.solids, self.faces, self.uvs)
 
     def completed(self, declared: CmfSet) -> "Section":
         """This section with what it leaves unset completed by 'declared', the part's own CMF.
@@ -414,14 +532,14 @@ class Section:
         """
         if declared is None:
             return self
-        result = Section(self.sets, NONE, self.solids, self.faces)
+        result = Section(self.sets, NONE, self.solids, self.faces, self.uvs)
         own = self.own()
         merged = own.filled_from(declared) if own is not None else declared
         result.default = result.index_of(merged)
         return result.compacted()
 
     def compacted(self) -> "Section":
-        """This section with the sets nothing refers to taken out, and the indices renumbered."""
+        """This section with the sets nothing refers to taken out, the indices renumbered, and the maps nothing lays dropped."""
         used = sorted({i for i in [self.default] + self.solids + self.faces if i != NONE})
         mapping = {old: new for new, old in enumerate(used)}
         return Section(
@@ -429,6 +547,7 @@ class Section:
             mapping.get(self.default, NONE),
             [mapping.get(i, NONE) for i in self.solids],
             [mapping.get(i, NONE) for i in self.faces],
+            self._laid_uvs(),
         )
 
     def summary(self) -> dict:
@@ -672,6 +791,18 @@ def encode(section: Section) -> bytes:
     if optics:
         out.append(OPTICS_MAGIC + struct.pack("<H", len(optics)))
         out.extend(optics)
+    # The images the faces lay themselves, and where on its image each face
+    # is: after the optics, so that a reader knowing only those stops there and
+    # lays every image by its size.
+    laid = [index for index, cmf_set in enumerate(section.sets) if cmf_set.texture and cmf_set.texture.laid == UV]
+    uvs = [(index, uv) for index, uv in enumerate(section.uvs) if uv is not None]
+    if laid or uvs:
+        out.append(UVS_MAGIC + struct.pack("<H", len(laid)))
+        out.extend(struct.pack("<i", index) for index in laid)
+        out.append(struct.pack("<II", len(section.uvs), len(uvs)))
+        for face, uv in uvs:
+            out.append(struct.pack("<IB", face, len(uv.points)))
+            out.extend(_UV_CORNER.pack(*point, *place) for point, place in zip(uv.points, uv.uvs))
     return b"".join(out)
 
 
@@ -756,7 +887,28 @@ def decode(data: bytes) -> Section:
                 said.transmission = transmission / 255.0
             if flags & FLAG_EMISSION:
                 said.emission = (red, green, blue, _single(strength))
-    return Section(sets, default, expanded[0], expanded[1])
+    uvs = []
+    if data[offset : offset + len(UVS_MAGIC)] == UVS_MAGIC:
+        offset += len(UVS_MAGIC)
+        (count,) = take("<H")
+        for _ in range(count):
+            (set_index,) = take("<i")
+            if not 0 <= set_index < len(sets) or sets[set_index].texture is None:
+                raise ValueError("a CMF section lays the image of a set that has none")
+            sets[set_index].texture.laid = UV
+        faces, count = take("<II")
+        if expanded[1] and faces != len(expanded[1]):
+            raise ValueError("a CMF section lays images on %d faces of %d" % (faces, len(expanded[1])))
+        uvs = [None] * faces
+        for _ in range(count):
+            face, corners = take("<IB")
+            if not face < faces or corners not in (3, 4):
+                raise ValueError("a CMF section lays an image on a face it does not hold")
+            values = [take(_UV_CORNER.format) for _ in range(corners)]
+            uvs[face] = UvMap(
+                [value[:3] for value in values], [(_single(value[3]), _single(value[4])) for value in values]
+            )
+    return Section(sets, default, expanded[0], expanded[1], uvs)
 
 
 def split(payload: bytes):

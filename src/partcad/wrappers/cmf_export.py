@@ -29,7 +29,12 @@ What every exporter needs of that is here, once, so that a STEP file, a glTF, a
   material per primitive (glTF), per visual (URDF) or per triangle (3MF, OBJ)
   makes of them;
 - 'display_name' is what a set is called where a format names its materials;
-- 'dropped' is the one warning a format that carries none of it gives.
+- 'dropped' is the one warning a format that carries none of it gives;
+- 'triangle_textures' and 'TriangleTextures.uvs' are the image each triangle
+  of a mesh format is drawn with, and where each corner of it is on it - laid
+  as everything that draws an image lays it ('texture_mapping'), by the box or
+  as the file the part was read from lays it - for a format that carries
+  images (OBJ, glTF, 3MF).
 
 A face nobody coloured is written uncoloured - the reading tool draws it in its
 own default - rather than in the goldenrod PartCAD draws it in
@@ -285,7 +290,8 @@ def appearance_key(cmf_set):
     """
     if cmf_set is None:
         return None
-    return (cmf_set.color, cmf_set.material, cmf_set.finish, cmf_set.rgba) + tuple(
+    texture = cmf_set.texture.key() if cmf_set.texture is not None else None
+    return (cmf_set.color, cmf_set.material, cmf_set.finish, cmf_set.rgba, texture) + tuple(
         getattr(cmf_set, name) for name in cmf_section.OPTICS
     )
 
@@ -317,6 +323,139 @@ def groups(shape, sets) -> list:
     for index, cmf_set in enumerate(sets):
         members[appearance_key(cmf_set)].append(faces.FindKey(index + 1))
     return [(by_key[key], ocp_serialize.compound_of(members[key])) for key in keys]
+
+
+def face_uv_maps(leaf, memo=None, shape=None) -> list:
+    """The 'cmf_section.UvMap' each face of a leaf's geometry is laid by, in 'TopExp::MapShapes' order, or None each.
+
+    Its section's 'uvs' - the faces an image the file lays draws - and None for
+    every face where the section has none, or was written for other geometry.
+    """
+    from OCP.TopAbs import TopAbs_FACE
+
+    section = section_of(leaf.node, memo)
+    shape = leaf.definition if shape is None else shape
+    count = _mapped(shape, TopAbs_FACE).Extent()
+    if section is None or len(section.uvs) != count or leaf.node.get(ocp_serialize.KEY_CHILD) is not None:
+        return [None] * count
+    return list(section.uvs)
+
+
+class TriangleTextures:
+    """The image each triangle of a mesh is drawn with, and what to lay it by (see 'triangle_textures').
+
+    'textures' are the distinct images, 'texture' the number of each
+    triangle's (-1 for none), 'maps' each triangle's face's 'UvMap' or None,
+    'frames' the 3 x 4 matrices from the mesh's frame to each part's own, and
+    'frame' the number of each triangle's.
+    """
+
+    __slots__ = ("textures", "texture", "maps", "frames", "frame")
+
+    def __init__(self, textures, texture, maps, frames, frame):
+        self.textures = textures
+        self.texture = texture
+        self.maps = maps
+        self.frames = frames
+        self.frame = frame
+
+    def uvs(self, corners):
+        """Where each corner of each triangle is on its image: (M, 3, 2), NaN for a triangle drawn with none.
+
+        'corners' is (M, 3, 3), each triangle's corners as the file writes
+        them, in the mesh's frame, wound counter-clockwise seen from outside
+        (which is what says which side of the box a triangle faces). Laid in
+        each part's own frame, as a drawing lays it.
+        """
+        import numpy as np
+        import texture_mapping
+
+        corners = np.asarray(corners, dtype=np.float64)
+        texture = np.asarray(self.texture, dtype=np.int64)
+        frame = np.asarray(self.frame, dtype=np.int64)
+        local = np.array(corners)
+        for number, matrix in enumerate(self.frames):
+            chosen = frame == number
+            if chosen.any():
+                local[chosen] = corners[chosen] @ matrix[:, :3].T + matrix[:, 3]
+        found = np.full((len(corners), 3, 2), np.nan)
+        for number, image in enumerate(self.textures):
+            chosen = np.nonzero(texture == number)[0]
+            if not len(chosen):
+                continue
+            maps, owners, seen = [], [], {}
+            for index in chosen:
+                uv_map = self.maps[index] if image.laid == cmf_section.UV else None
+                if uv_map is None:
+                    owners.append(-1)
+                    continue
+                if id(uv_map) not in seen:
+                    seen[id(uv_map)] = len(maps)
+                    maps.append(uv_map)
+                owners.append(seen[id(uv_map)])
+            points = local[chosen].reshape(-1, 3)
+            triangles = np.arange(len(points)).reshape(-1, 3)
+            found[chosen] = texture_mapping.laid_uv(points, triangles, owners, maps, image.width, image.height)
+        return found
+
+
+def triangle_textures(whole, tree, warnings=None):
+    """The image each triangle of 'whole' is drawn with, in the order a mesher writing it face by face writes them.
+
+    'whole' is 'wrapped' as an implementation is handed it, already meshed, and
+    'tree' the 'shape_tree' it was decoded from; the order is the faces of
+    'whole' in 'TopExp::MapShapes' order, each one's triangles in the order its
+    triangulation holds them (that of 'cmf_3mf.triangle_sets'). A
+    'TriangleTextures', or None where no triangle is drawn with an image or the
+    tree is not what 'whole' was decoded from.
+    """
+    import numpy as np
+    from OCP.BRep import BRep_Tool
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS
+
+    if tree is None or not carries_cmf(tree):
+        return None
+    pairs = paired(tree, whole, warnings)
+    if not pairs:
+        return None
+    faces = _mapped(whole, TopAbs_FACE)
+    per_face = [None] * faces.Extent()
+    textures, keys, frames = [], {}, []
+    memo = {}
+    for leaf, shape in pairs:
+        sets = face_sets(leaf, memo, shape)
+        if not any(cmf_set.texture is not None for cmf_set in sets):
+            continue
+        maps = face_uv_maps(leaf, memo, shape)
+        # From the frame of 'whole' to the part's own, where its image is laid.
+        trsf = shape.Location().Transformation().Inverted()
+        frames.append(np.array([[trsf.Value(row, column) for column in range(1, 5)] for row in range(1, 4)]))
+        under = _mapped(shape, TopAbs_FACE)
+        for index in range(1, under.Extent() + 1):
+            found = faces.FindIndex(under.FindKey(index))
+            texture = sets[index - 1].texture if index - 1 < len(sets) else None
+            if found <= 0 or texture is None:
+                continue
+            if texture.key() not in keys:
+                keys[texture.key()] = len(textures)
+                textures.append(texture)
+            uv_map = maps[index - 1] if index - 1 < len(maps) else None
+            per_face[found - 1] = (keys[texture.key()], uv_map, len(frames) - 1)
+    if not textures:
+        return None
+    texture, uv_maps, frame = [], [], []
+    for index in range(1, faces.Extent() + 1):
+        triangulation = BRep_Tool.Triangulation_s(TopoDS.Face_s(faces.FindKey(index)), TopLoc_Location())
+        if triangulation is None:
+            continue
+        said = per_face[index - 1] or (-1, None, 0)
+        count = triangulation.NbTriangles()
+        texture.extend([said[0]] * count)
+        uv_maps.extend([said[1]] * count)
+        frame.extend([said[2]] * count)
+    return TriangleTextures(textures, texture, uv_maps, frames or [np.c_[np.eye(3), np.zeros(3)]], frame)
 
 
 def hex_of(rgba) -> str:

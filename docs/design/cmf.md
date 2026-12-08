@@ -210,6 +210,7 @@ set     := i32 color, i32 material, i32 finish, i32 origin   string indices, -1 
 runs(x) := u32 count of x, u32 k, k × (u32 length, i32 set)  in TopExp::MapShapes order; -1 for none
            [looks]                                           optional: the sets drawn with an image
            [optics]                                          optional: the sets lit beyond colour and finish
+           [uvs]                                             optional: where each face is on an image a file lays
 looks   := b"PCTX", u16 k, k × look, u16 j, j × image
 look    := i32 set, i32 name, i32 image, f64 width, f64 height   name a string index; mm a copy covers
 image   := u32 len, bytes                                    PNG or JPEG, each once
@@ -217,6 +218,10 @@ optics  := b"PCOP", u16 k, k × optic
 optic   := i32 set, u8 flags, u8 specular, u8 transmission,  0..255 for 0..1
            f32 ior, u8 r, u8 g, u8 b, f32 strength           the emission, sRGB
 flags   := 1 specular, 2 ior, 4 transmission, 8 emission present
+uvs     := b"PCUV", u16 j, j × i32 set                       sets whose image the file lays (Texture.laid)
+           u32 faces, u32 k, k × uvmap                       faces: how many the shape has
+uvmap   := u32 face, u8 n, n × (f64 x, f64 y, f64 z,         n is 3 or 4: the face's corners, in the shape's frame,
+           f32 u, f32 v)                                     each with its place on the image (u across, v up)
 ```
 
 `looks` comes after everything a reader that knows no textures reads, so such a reader - an earlier PartCAD - reads every
@@ -229,6 +234,12 @@ has to go too. That costs a copy of the image per distinct payload drawn with it
 ([section 3.1](#31-light)) are in a trailer of their own, so a reader that knows only textures reads them and stops,
 and one that knows neither stops before both. A section that says none of them is the bytes it was, and so is a
 set's digest: a payload's cache key moves only where a set says one of them.
+
+`uvs` comes after `optics`, again for the same reason: which images a file lays on its faces itself and where each face
+is on its image ([section 9.1](#91-textures)). A reader that stops before it lays every image by the box, at its size,
+as it laid every image before - the picture is wrong only on a part read from such a file, and a section with no such
+image has no `uvs` and is the bytes it was. A map is kept only where an image the file lays draws its face
+(`Section.compacted`): a package that claims the file's name for a colour of its own draws its own image, by the box.
 
 Sub-shapes are addressed by their index in `TopExp::MapShapes` order, which is stable through PartCAD's codec
 (verified for a box, a boolean result and a compound of three solids) and through `wrapper_common.solidify`, which
@@ -298,19 +309,37 @@ drawn where no finish claims the name; it reads none of the rest of a USD materi
 `ior`). The `gltf` reader (`wrapper_import_gltf`)
 states a primitive's material as glTF does: its name as the colour (a nameless one as the `#RRGGBB` it draws), its
 linear base colour as sRGB, its roughness and metallic as the finish's display, its `emissiveFactor` and the
-`KHR_materials_emissive_strength`, `_ior`, `_specular` and `_transmission` it uses, and only what the material states - a
-textured material with no factor states no colour, and glTF's defaults of 1 are not stated for it; an extension it uses
-says its own default where it says nothing more, as glTF reads it. A material
+`KHR_materials_emissive_strength`, `_ior`, `_specular` and `_transmission` it uses, and only what the material states -
+glTF's defaults of 1 are not stated for it; an extension it uses says its own default where it says nothing more, as
+glTF reads it. Its `baseColorTexture` (a PNG or a JPEG: in the binary chunk, a `data:` URI or a file beside the `.gltf`,
+which `gltf_companions` already copies and keys on) is the set's image, laid by the file (`Texture.laid`): each face's
+triangle's corners and their `TEXCOORD_n`, moved as `KHR_texture_transform` says, are its `UvMap`
+([section 9.1](#91-textures)); a material drawn with an image and no factor is drawn elsewhere in the image's mean
+colour, which the core works out (`cmf_texture.mean_of`). A material
 PartCAD's glTF export wrote is read as the references under its `extras.partcad`, in sets of origin `raw:partcad`, as
 the STEP attribute is. The set covering most of a solid is the solid's (a material is a solid's, so the faces' agreed
 one is said of it), and faces in another say theirs, so a part exported to glTF reads back with the sets it had.
 The `obj` reader (`wrapper_obj`) states a face's material (`usemtl`) the same way, through the same code
 (`cmf_capture.note_bodies`): its name as the colour, the `Kd` its `.mtl` library declares as the colour it displays
-(with `d` or `Tr` as the alpha), and `Pr` and `Pm` as the finish's display. A library PartCAD's OBJ export wrote
-carries the references after each `newmtl`, in a comment (`# partcad.cmf {...}`), read in sets of origin `raw:partcad`
-as glTF's `extras` are. What else a material states that changes how it looks - its maps, `Ke`, `Ps`, `Pc`/`Pcr`,
-`aniso`/`anisor`, a spectral or XYZ `Kd` - is said, once per part, not to be carried (`wrapper_obj.unread_warning`);
-the Phong model's `Ka`, `Ks`, `Ns`, `Ni`, `Tf` and `illum`, which PBR replaces and nearly every writer states, are not.
+(with `d` or `Tr` as the alpha), `Pr` and `Pm` as the finish's display, and its `map_Kd` as the set's image, laid by
+the file: each face's corners' `vt`, moved and scaled as the statement's `-o` and `-s` say (`mtl_map`), are its `UvMap`
+([section 9.1](#91-textures)). The image is read beside the library, only at or below the OBJ's own directory, a PNG
+or a JPEG of at most 16 MB; `obj_companions` lists it, so `pc import part` copies it and the part is keyed on it.
+The Phong model the rest of a library states is said in PartCAD's light ([section 3.1](#31-light),
+`wrapper_obj.optics_of`), each statement as what it means there and only under an illumination model (`illum`) that
+uses it - a library states `Ks`, `Ni` and `Tf` whatever its model, and a model that does not use one says nothing by
+it: `Ns`, the exponent of the specification's Blinn-Phong highlight `(H . N)^Ns`, is the roughness PartCAD draws that
+highlight with, `(2 / (Ns + 2))^(1/4)` (the inverse of `shininess_of`), where `Pr` says none; `Ks` is the specular
+strength, as a share of what the index reflects head on (`((n - 1) / (n + 1))^2`, 0.04 at 1.5), at most all of it, and
+said only where it is less; `illum 0` and `1`, which have no highlight, are a specular strength of 0 and say no
+roughness; `Ni` is the index under `illum 5`, `6` and `7`, which reflect as Fresnel does or refract, from 1; `Tf` is
+the transmission, as the share its filter lets through, under `illum 6` and `7`, which refract the light they let
+through; and `Ke` is the emission, at the strength of its brightest channel where that is more than 1. A library
+PartCAD's OBJ export wrote carries the references after each `newmtl`, in a comment (`# partcad.cmf {...}`), read in
+sets of origin `raw:partcad` as glTF's `extras` are. What else a material states that changes how it looks - its other
+maps, a `map_Kd` it cannot draw and the options that change more than where it lies (`-clamp`, `-mm`, ...), `Ps`,
+`Pc`/`Pcr`, `aniso`/`anisor`, a spectral or XYZ colour, an index below 1 - is said, once per part, not to be carried
+(`wrapper_obj.unread_warning`); `Ka`, which PartCAD's light has no place for and nearly every writer states, is not.
 `note_bodies` gives a body its commonest set only where every face's set says how it is drawn: a face in a material
 that draws nothing (a name the library does not describe) would otherwise come back in the body's colour wherever the
 part is read again, since a solid's colour is what its uncoloured faces take (a STEP file says it of the solid).
@@ -493,9 +522,12 @@ where there is room.
     the `partcad` convention reads it back as), described as its declaration says, and with its density in g/cm³; the
     core resolves those (`output.CMF_KEY`, `cmf.export_facts`), since the export runs where declarations are not. And
     **PartCAD's references** for every face and solid - colours by the declarations that claim them, finishes, a
-    material per solid, and the roughness and metalness a set is lit with, whether or not it names a finish (an OBJ's
-    `Pr` and `Pm` name none) - as one user-defined attribute per part's product, `partcad.cmf`: JSON of the sets and the runs
-    a section addresses faces and solids with, percent-encoded so no STEP string escaping touches it. It is written in
+    material per solid, and how a set is lit (its roughness, metalness and specular strength, its index, transmission
+    and emission, [section 3.1](#31-light)), whether or not it names a finish (an OBJ's `Pr`, `Pm` and `Ns` name none) -
+    as one user-defined attribute per part's product, `partcad.cmf`: JSON of the sets and the runs a section addresses
+    faces and solids with, percent-encoded so no STEP string escaping touches it. An image a file laid itself, which no
+    declaration holds, is in it too, base64 under `images`, with where each face is on it under `uvs` (`[face, [[x, y, z,
+    u, v], ...]]`, the corners in the product's own frame) - a declaration's image comes back with its reference. It is written in
     the CAx-IF `GENERAL_PROPERTY` form, on the product definition's *shape*: OCCT 7.9's writer writes no user-defined
     attribute at all (no `SetMetaMode`), its reader reads only that form into a `TDataStd_NamedData` (keyed by the
     `PROPERTY_DEFINITION`'s name), and it takes every descriptive item on a product *definition*'s properties for the
@@ -507,20 +539,39 @@ where there is room.
     `KHR_materials_emissive_strength` where it is not 1), `KHR_materials_specular`, `_ior` and `_transmission` where
     they are said (and in `extensionsUsed`), the references under `extras.partcad`. OCCT's writer makes
     a material of a colour only, and one of two sets drawn alike, so each set is handed to it in a made-up colour that
-    numbers it and given its own material afterwards.
+    numbers it and given its own material afterwards. A set drawn with an image is not handed to it at all: PartCAD
+    writes the faces of each such set of a part as a mesh of its own, in the part's frame, with `TEXCOORD_0` laid as
+    the IDE draws it (`wrapper_gltf._textured_mesh`), and a node per placement of the part; its material's
+    `baseColorTexture` is the image, embedded once in the binary buffer (the `.bin` of a `.gltf`), over a white
+    `baseColorFactor` that keeps the set's alpha (`export_gltf._with_images`).
   - **3MF** (`cmf_3mf`): a `<basematerials>` base per set, its name and its display (`#RRGGBBAA`), the object's
     `pid`/`pindex` its commonest and each other triangle's `pid`/`p1`, counted off the mesh CadQuery's writer writes;
     faces left uncoloured in a coloured object are in a base named `unspecified`, which the reader reads as nothing.
     Where a set has a finish, the group's `displaypropertiesid` names a `<m:pbmetallicdisplayproperties>` of the
     Materials and Properties Extension, a `<m:pbmetallic>` per base in order, stating `roughness` and `metallicness`
-    where the set does (the extension's defaults otherwise); the reader reads them back.
+    where the set does (the extension's defaults otherwise); the reader reads them back. A set drawn with an image is
+    drawn with it as that extension draws one: the image a part of the package (`3D/Texture/<digest>.png`, typed by a
+    `Default` and related to the model), a `<m:texture2d>` naming it, and a `<m:texture2dgroup>` of a `<m:tex2coord>`
+    per place on it a triangle's corner is - laid as every drawing lays it (`cmf_export.TriangleTextures`), `v` up the
+    image as 3MF has it - which each of its triangles names (`pid`, `p1`-`p3`); the object's base materials stay what
+    it is drawn as where no image can be. The rest of how a set is lit is not written, and cannot be without inventing:
+    a base material group names one kind of display properties, and `<m:pbmetallic>` is the roughness and metalness;
+    `<m:pbspecular>` is the specular-glossiness workflow, the alternative to it rather than a strength beside it;
+    `<m:translucent>` says an attenuation per millimetre and an index per channel, and a share of light a surface lets
+    through is no attenuation without a thickness - an index alone is not worth losing the roughness and metalness
+    for; and nothing in it says an emission.
+    The package is also made one lib3mf reads, which CadQuery's never was (`.rels` typed only by an `Override`, a
+    resource numbered 0). `cmf_capture.read_mesh` reads a face per triangle back, found by its corners.
   - **OBJ** (`export_obj`): a material per set in a `.mtl` named after the file (`mtllib`, reported in `files`), each
     face's triangles under its set's `usemtl`, the faces in no set first; a material named after its set
     (`display_name`, a `#` dropped, numbered where two sets share a name), with `Kd` and `d` of its display, `Pr` and
-    `Pm` of its finish, and the references in a `# partcad.cmf {...}` comment after its `newmtl`, which the `obj`
-    reader reads back. A part with no CMF is the bytes it was.
-    The package is also made one lib3mf reads, which CadQuery's never was (`.rels` typed only by an `Override`, a
-    resource numbered 0). `cmf_capture.read_mesh` reads a face per triangle back, found by its corners.
+    `Pm` of its finish, the rest of how it is lit as the `obj` reader reads it back (`Ns` of the roughness, `Ks` of the
+    specular strength times what the index reflects head on, `Ke` of the emission, `Ni` and `Tf` of the index and the
+    transmission under `illum 5`, or `7` where it lets light through), and the references in a `# partcad.cmf {...}`
+    comment after its `newmtl`, which the `obj` reader reads back. A set drawn with an image is written with it: the
+    image beside the file (`<file>_<image>`, reported in `files`), its material's `map_Kd` naming it over a white `Kd`
+    (OBJ multiplies one by the other), and a `vt` per place on it a triangle's corner is, laid as every drawing lays it.
+    A part with no CMF is the bytes it was.
   - **URDF**: a `<visual>` per set of a part whose faces are in several (a mesh each, collision still one); one visual,
     as before, otherwise.
   - **STL**, three.js, IGES and BREP: one warning per file that the CMF is not in it.
@@ -528,7 +579,8 @@ where there is room.
     aspects; OCCT writes a material per product only, and reads a multi-solid product's onto its first solid); finishes
     in a STEP form other tools read (only in `partcad.cmf`); instance overrides (SHUO), which PartCAD has no use for
     since it writes colour on definitions; references read back from a 3MF (base names: the `3mf` convention matches
-    the display value) - a glTF's (`extras`) are read back, see [section 7](#7-conventions-and-converters); the CMF section after the BREP of a `.brep` export; and **MJCF**, which
+    the display value) - a glTF's (`extras`) are read back, see [section 7](#7-conventions-and-converters); an image
+    read back from a 3MF (its texture groups are written, not read); the CMF section after the BREP of a `.brep` export; and **MJCF**, which
     `partcad/partcad-sim-mujoco` writes - `cmf_export.groups` is what a geom per set would be made of.
 - **Documentation:** `docs/source/digital_thread/lifecycle/design_cmf.rst` explains the model;
   `docs/source/config_cmf.rst` is the configuration reference for the three sections; the parts and assemblies
@@ -555,6 +607,36 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
   parameters were rejected - they are millimetres on a plane, radians around a cylinder and 0 to 1 on a B-spline, so one
   image would be a different size on every face - and so was the world frame, which slides the image across a part as an
   assembly moves it. What box mapping costs is a seam where a curved face turns from one axis to another.
+- **As the file lays it.** An image a part's file brings and lays itself - an OBJ's `map_Kd` with its faces' `vt`, a
+  glTF's `baseColorTexture` with its `TEXCOORD_n` - is laid as the file lays it, not by the box: such an image is an
+  atlas, a decal, a label, made for that model and meaningful only where its maker put it. The texture says so
+  (`Texture.laid`, `uv` against `box`), and each face says where it is on the image (`UvMap`): the corners of the
+  polygon it was made of, three or four, each with its place `(u, v)` - `u` across the image, `v` up it, in images, OBJ's
+  convention; a glTF's `(s, t)` is `(s, 1 - t)`. Three corners lay the face by the one affine map they say, the point put
+  on their plane and its place the corners' places weighted by where it is between them: exact for a triangle - every
+  face of a glTF or of an OBJ of triangles, since `mesh_brep` makes a face per triangle and merges none - and for a
+  planar polygon its file lays flat, by three of its corners farthest apart. Four lay a quad as the bilinear patch
+  through them is parametrized, `(s, t)` found by Gauss-Newton from the patch's middle (`mapped_uv`): exactly how an
+  `obj` part makes a quad that is not planar its face, and what a planar quad laid as no parallelogram needs - a
+  trapezoid with a square image is laid smoothly, rather than with the kink two triangles would put across it. A planar
+  polygon of more corners laid with a perspective (no one affine map within a hundred-thousandth of its extent) is cut
+  into triangles as the reader builds it, each laid by its own; that is the one change to a part's faces an image makes,
+  and only where the image is drawn. A face of such a material that the file gives no coordinates is laid by the box.
+  The map is a fact of the face, not of the set: a set is the image, and a part's faces lay it each its own way.
+  Position-based rather than by the face's surface parameters, so that it holds through anything that keeps a face
+  where it is - a STEP file, a copy, a mesher's choice of nodes - and moves with what moves it: the corners are placed
+  with a face wherever a reader put it (`cmf_capture.note_uv`, by placement), finishing's `offset` and `scale` move each
+  corner to where the vertex it is now is (`wrapper_common.carried_cmf`), and a drawing lays it in the part's own frame,
+  as box mapping. What draws a face finds its map by the face (`texture_mapping.Layout`, keyed by its `TShape`): the
+  faces a look gathers come from the payload's shape, and the texture of each look is handed a copy that knows the
+  payload's faces (`appearance.laid_looks`; looks of several parts drawn with one image merge theirs). Nothing in a
+  package can state one: a colour declaration's image is laid by the box, and a package that claims a file's name for
+  a colour of its own draws it so, by the box, and the file's maps are dropped (`Section.compacted`).
+- **What it is drawn as elsewhere.** A file's image is drawn as it is, wherever only a colour can be in its mean colour
+  (`cmf_texture.mean_of`, in the core) with the opacity the file says - as a colour declaration's image is. The colour the
+  file states beside it (`Kd`, `baseColorFactor`), which those formats multiply the image by, tints neither: Blender, the
+  commonest writer of both, states a grey `Kd` whatever the image, and an image drawn darker than its maker saw it is the
+  worse surprise.
 - **The shaded renderer** (`raster_scene.py`) tessellates a textured piece in its own frame, lays the image on it, and
   moves it into place; the light is blended across a triangle as on any face, and the image read per pixel between its
   four nearest pixels, at most 1024 pixels a side. Pillow decodes it: a PNG and a JPEG have it through reportlab, and the
@@ -574,11 +656,20 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
   with no change: that colour is in the set as it always was. So do the exports ([section 9](#9-presentation)): a
   textured set is written as its display colour, and its references as they are.
 
-*Open:* the image in the exports - glTF (a `baseColorTexture` and `TEXCOORD_0`, laid as above, on the meshes OCCT's
-writer makes of each placement) and 3MF (`texture2d` groups); other mappings (a face's own parameters, cylindrical, a
-decal placed once). A finish drawn over an image is drawn as on a white face, the image multiplying its diffuse light,
-and where it is metal its highlights and its reflection are the image's colour at each point, in a shaded drawing and
-in the IDE alike (`IMAGE_TINT` in `finish.ts`).
+- **In the exports** (section 9, "Exports"): an OBJ, a glTF and a 3MF carry the image, each triangle's corners laid as a
+  drawing lays them (`cmf_export.triangle_textures`, one answer per triangle the exporter writes, in the order it
+  writes them, and `TriangleTextures.uvs` of the corners it wrote, in the part's own frame) - `vt` and `map_Kd`,
+  `TEXCOORD_0` and `baseColorTexture`, `<m:tex2coord>` in a `<m:texture2dgroup>`; a box-mapped image is written as
+  laid by the box, which reads back as the file laying it there. STEP carries a file's own image and the faces' maps in
+  `partcad.cmf`, so a part read from an OBJ or a glTF and exported to STEP reads back laid as it was; a declaration's
+  image comes back with its reference.
+
+*Open:* other mappings a package could state (a face's own parameters, cylindrical, a decal placed once); the tint a file
+states beside its image (`Kd`, `baseColorFactor`); a file's other images (normal, occlusion, roughness, emission maps)
+and a glTF's `TEXCOORD` of a Draco-compressed primitive; an image read back from a 3MF; reading an image from USD. A
+finish drawn over an image is drawn as on a white face, the image multiplying its diffuse light, and where it is metal
+its highlights and its reflection are the image's colour at each point, in a shaded drawing and in the IDE alike
+(`IMAGE_TINT` in `finish.ts`).
 
 ## 10. LEGO, end to end
 
@@ -633,6 +724,20 @@ SHALL NOT be a field of a declaration or a reserved parameter.
   and the 3D view draw its faces with the image, 300 mm a copy; its SVG draws their edges in the image's mean colour.
 - *Scenario:* an image outside the package, missing, not a PNG or a JPEG, or over 16 MB → reported against the colour.
 
+**Requirement: an image a file lays itself.** A reader of a file that draws a face's colour with an image and says
+where each corner of the face is on it SHALL carry the image and, per face, those corners and places (`UvMap`); every
+drawing and every export that carries an image SHALL lay such a face as the file laid it, and a face the file gives no
+places by the box. A package claiming the file's name for a colour of its own SHALL draw that colour's image, by the
+box. Where each face is SHALL move with the face (a reader's placement, `offset`, `scale`) and SHALL survive a STEP file
+PartCAD writes and reads back.
+- *Scenario:* an OBJ square whose `vt` lay it on the bottom left quarter of its `map_Kd` → the 3D view and a shaded
+  `pc render` draw it in that quarter only; its OBJ, glTF and 3MF exports lay it there with `vt`, `TEXCOORD_0` and
+  `tex2coord`, and its STEP export reads back laid there.
+- *Scenario:* a glTF drawing one textured mesh by two nodes → each copy's faces laid where its node puts it.
+- *Scenario:* a package colour `{display: {image: wood.png, size: 30}, ids: {obj: skin}}` → the OBJ's faces drawn with
+  `wood.png`, 30 mm a copy, by the box.
+- *Scenario:* a section with no such image → the bytes it was.
+
 **Requirement: the built-in colour.** `//builtin/color` SHALL declare the parametric display-only `rgba`, and SHALL
 NOT declare any colour standard.
 
@@ -647,6 +752,17 @@ face SHALL be drawn, cached and written exactly as before.
 - *Scenario:* a colour `{color: "#30FF40", emission: 2}` → a part in it glows green at a strength of 2, in a shaded
   `pc render` and in the 3D view, and its glTF export says `emissiveFactor` and `KHR_materials_emissive_strength`.
 - *Scenario:* a material with `ior: 0.5` → refused, and the reason said.
+
+**Requirement: a source's light.** A reader SHALL state what a source says of how a surface is lit as these values
+mean it, and only what the source's own model lights a surface with; an OBJ's Phong model SHALL be read as
+`wrapper_obj.optics_of` says, and written back by the OBJ export so that the `obj` reader reads the same values. STEP
+SHALL carry them in `partcad.cmf`. A format with no place for a value SHALL NOT be given one.
+- *Scenario:* `Ns 250` under `illum 2` → a roughness of `(2/252)^(1/4)`; under `illum 1` → none, and a specular
+  strength of 0.
+- *Scenario:* `Ni 1.52` and `Tf 0.85` under `illum 7` → an index of 1.52 and a transmission of 0.85; the same under
+  `illum 2` → neither.
+- *Scenario:* a set with an index, a transmission and an emission exported to STEP, or to OBJ, and read back → the
+  same values; exported to 3MF → its roughness and metalness only.
 
 ### 11.2 Names
 
@@ -811,6 +927,8 @@ gives it, with the viewer's own material, and a primitive with no material in it
 | Exports: STEP's shared forms of a per-solid material and a finish, MJCF, references read from 3MF | open |
 | `//builtin/color:rgba` shipped with PartCAD; LEGO in partcad-ldraw and its examples | decided |
 | Textures: a colour's display as an image, drawn by a shaded `pc render`, a video and the IDE's 3D view | built |
-| Textures in the exports | open |
+| Textures in the exports: OBJ (`vt`, `map_Kd`), glTF (`TEXCOORD_0`, `baseColorTexture`), 3MF (texture groups) | built |
+| Images a file lays itself (OBJ `map_Kd`, glTF `baseColorTexture`), laid by its faces' coordinates in every drawing and export, and through STEP | built |
 | Light: a finish's specular strength, a material's index and transmission, a colour's emission and transmission - drawn, carried in the section, read from and written to glTF | built |
-| Light read from USD (`emissiveColor`, `ior`) and written to the other exports (3MF, STEP) | open |
+| Light read from an OBJ's Phong model and written back to it, and through STEP (`partcad.cmf`) | built |
+| Light read from USD (`emissiveColor`, `ior`); images read back from a 3MF | open |

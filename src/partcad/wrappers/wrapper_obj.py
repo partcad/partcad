@@ -38,19 +38,31 @@ what a polygon mesh adds to a triangle one:
    as an STL; anything else is built here, face by face.
 
 Groups and objects ('g', 'o') are not carried: a part is one shape, and which
-body is which is what its pieces say. Texture coordinates, normals and
-smoothing groups are not geometry.
+body is which is what its pieces say. Normals and smoothing groups are not
+geometry.
 
 **Colours** ('materials'). A face is in the colour of its material, as the
 material library ('.mtl') beside the file states it - its diffuse colour 'Kd',
-its opacity 'd' (or 'Tr'), and its PBR roughness 'Pr' and metallic 'Pm' where it
-states them - written into the part's CMF section in OBJ's own terms
-(convention 'obj': the material's name) for the core to convert, which a
-colour, a material or a finish declaration may claim. A library PartCAD wrote
-also says PartCAD's own references (MATERIAL_COMMENT), which are read as they
-are. What else a material states that changes how it looks - its images, an
-emission, the PBR extension's sheen, clearcoat and anisotropy - is not carried,
-and is said not to be ('unread_warning').
+its opacity 'd' (or 'Tr'), its PBR roughness 'Pr' and metallic 'Pm', and how
+the Phong model it states ('Ks', 'Ns', 'Ni', 'Tf', 'Ke', under its 'illum')
+lights it, said in PartCAD's terms ('optics_of') - written into the part's CMF
+section in OBJ's own terms (convention 'obj': the material's name) for the core
+to convert, which a colour, a material or a finish declaration may claim. A
+library PartCAD wrote also says PartCAD's own references (MATERIAL_COMMENT),
+which are read as they are. What else a material states that changes how it
+looks - its other images, the PBR extension's sheen, clearcoat and anisotropy -
+is not carried, and is said not to be ('unread_warning').
+
+**Images.** The image a material's colour is drawn with ('map_Kd', a PNG or a
+JPEG beside the file) is carried, and laid on each face as the file lays it:
+the face's corners' texture coordinates ('vt', moved and scaled as the
+statement's '-o' and '-s' say) are the face's 'cmf_section.UvMap' - a
+triangle's three, a quad's four, which lay the image on its bilinear surface
+as on a planar one. A larger planar polygon the file lays flat keeps three of
+them; one it lays otherwise - with a perspective - is cut into triangles, each
+laid by its own, which is the one change to the faces an image makes. A face
+whose corners have no coordinates is laid by the box, as a colour
+declaration's image is ('texture_mapping').
 """
 
 import json
@@ -79,8 +91,10 @@ import wrapper_common
 # 4: a body with a face in a material that draws nothing is in no colour,
 # rather than its commonest ('cmf_capture.note_bodies'); what a material states
 # and is not read is said ('unread_warning'); PartCAD's references in a library
-# PartCAD wrote are read back (MATERIAL_COMMENT).
-CACHE_VERSION = 4
+# PartCAD wrote are read back (MATERIAL_COMMENT). 5: the image a material is
+# drawn with ('map_Kd'), laid by the faces' texture coordinates, and the Phong
+# model's highlight, index, filter and emission ('optics_of').
+CACHE_VERSION = 5
 
 CONVENTION = "obj"
 
@@ -110,16 +124,21 @@ class Obj:
 
     'faces' are lists of 0-based indices into 'vertices'; 'materials[i]' is the
     name of the material face 'i' is drawn in, None for none; 'libraries' the
-    material files the file names, as it names them.
+    material files the file names, as it names them. 'texcoords' are its
+    texture coordinates ('vt', '(u, v)'), and 'face_texcoords[i]' a 0-based
+    index into them per corner of face 'i', or None for a face that gives any
+    corner none.
     """
 
-    __slots__ = ("vertices", "faces", "materials", "libraries")
+    __slots__ = ("vertices", "faces", "materials", "libraries", "texcoords", "face_texcoords")
 
-    def __init__(self, vertices, faces, materials, libraries):
+    def __init__(self, vertices, faces, materials, libraries, texcoords=None, face_texcoords=None):
         self.vertices = vertices
         self.faces = faces
         self.materials = materials
         self.libraries = libraries
+        self.texcoords = texcoords or []
+        self.face_texcoords = face_texcoords or [None] * len(faces)
 
 
 def _vertex_index(token, defined, line_number):
@@ -144,6 +163,29 @@ def _vertex_index(token, defined, line_number):
         raise ObjError("line %d: a face refers to vertex 0; OBJ vertex indices start at 1" % line_number)
     raise ObjError(
         "line %d: a face refers to vertex %d, and only %d vertices are defined before it"
+        % (line_number, index, defined)
+    )
+
+
+def _texcoord_index(token, defined, line_number):
+    """The 0-based texture coordinate a face's 'token' ('v/vt' or 'v/vt/vn') names, or None where it names none.
+
+    Counted as a vertex index is ('_vertex_index'): from the first 'vt' of the
+    file, from 1, or back from the last one defined before the face.
+    """
+    parts = token.split("/")
+    if len(parts) < 2 or not parts[1]:
+        return None
+    try:
+        index = int(parts[1])
+    except ValueError:
+        raise ObjError("line %d: '%s' is not a texture coordinate index" % (line_number, token)) from None
+    if index > 0:
+        return index - 1
+    if index < 0 and -index <= defined:
+        return defined + index
+    raise ObjError(
+        "line %d: a face refers to texture coordinate %d, and only %d are defined before it"
         % (line_number, index, defined)
     )
 
@@ -181,15 +223,18 @@ def parse(lines):
     """The 'Obj' an OBJ file's 'lines' state.
 
     What a face is drawn from is read, and what it is drawn in ('usemtl',
-    'mtllib'): texture coordinates, normals, groups ('o', 'g') and smoothing
-    groups are not geometry, and a vertex keeps its x, y and z whatever follows
-    them (a 'w', or the r, g and b of a vertex colour). A keyword is separated
-    from what follows it by any whitespace.
+    'mtllib') and where each of its corners is on the image its material is
+    drawn with ('vt'): normals, groups ('o', 'g') and smoothing groups are not
+    geometry, and a vertex keeps its x, y and z whatever follows them (a 'w',
+    or the r, g and b of a vertex colour). A keyword is separated from what
+    follows it by any whitespace.
     """
     vertices = []
     faces = []
     materials = []
     libraries = []
+    texcoords = []
+    face_texcoords = []
     material = None
     for line_number, text in logical_lines(lines):
         fields = text.split()
@@ -212,6 +257,17 @@ def parse(lines):
                 )
             faces.append((line_number, [_vertex_index(value, len(vertices), line_number) for value in values]))
             materials.append(material)
+            found = [_texcoord_index(value, len(texcoords), line_number) for value in values]
+            face_texcoords.append(found if None not in found else None)
+        elif keyword == "vt":
+            try:
+                numbers = [float(value) for value in values[:2]]
+            except ValueError:
+                raise ObjError("line %d: '%s' is not a texture coordinate" % (line_number, text.strip())) from None
+            if not numbers:
+                raise ObjError("line %d: a texture coordinate needs at least u" % line_number)
+            # 'v' is 0 where the file says only 'u', as the specification has it.
+            texcoords.append((numbers[0], numbers[1] if len(numbers) > 1 else 0.0))
         elif keyword == "usemtl":
             material = _rest(text) or None
         elif keyword == "mtllib":
@@ -226,7 +282,13 @@ def parse(lines):
                     "line %d: a face refers to vertex %d, and the file defines only %d"
                     % (line_number, index + 1, len(vertices))
                 )
-    return Obj(vertices, [face for _, face in faces], materials, libraries)
+    for number, found in enumerate(face_texcoords):
+        if found is not None and any(index >= len(texcoords) for index in found):
+            raise ObjError(
+                "line %d: a face refers to texture coordinate %d, and the file defines only %d"
+                % (faces[number][0], max(found) + 1, len(texcoords))
+            )
+    return Obj(vertices, [face for _, face in faces], materials, libraries, texcoords, face_texcoords)
 
 
 # --- Polygons, in plain Python --------------------------------------------
@@ -370,16 +432,24 @@ class Element:
     """One face to make: its corners (indices into the welded points), the face of the file it is of, its surface.
 
     'surface' is TRIANGLE, PLANE or BILINEAR; 'tolerance' what the face, its
-    edges and its vertices are made with.
+    edges and its vertices are made with. 'uvs' is where each corner is on the
+    image its material is drawn with, '(u, v)' in the order of 'corners', or
+    None where the file says nothing of it; the two are turned round together.
     """
 
-    __slots__ = ("corners", "source", "surface", "tolerance")
+    __slots__ = ("corners", "source", "surface", "tolerance", "uvs")
 
-    def __init__(self, corners, source, surface, tolerance=PLANAR_TOLERANCE):
+    def __init__(self, corners, source, surface, tolerance=PLANAR_TOLERANCE, uvs=None):
         self.corners = corners
         self.source = source
         self.surface = surface
         self.tolerance = tolerance
+        self.uvs = uvs
+
+    def reverse(self):
+        self.corners.reverse()
+        if self.uvs is not None:
+            self.uvs.reverse()
 
 
 def weld(vertices):
@@ -396,22 +466,57 @@ def weld(vertices):
     return points, numbers
 
 
-def _corners(face, numbers):
-    """The welded corners of 'face', a corner the same as the one before it dropped."""
-    corners = []
-    for index in face:
+def _corners(face, numbers, uvs=None):
+    """The welded corners of 'face', a corner the same as the one before it dropped; and their 'uvs' with them.
+
+    '(corners, uvs)': 'uvs' is a '(u, v)' per corner of 'face', or None.
+    """
+    corners, kept = [], []
+    for position, index in enumerate(face):
         number = numbers[index]
         if not corners or corners[-1] != number:
             corners.append(number)
+            kept.append(position)
     while len(corners) > 1 and corners[0] == corners[-1]:
         corners.pop()
-    return corners
+        kept.pop()
+    return corners, ([uvs[position] for position in kept] if uvs is not None else None)
 
 
-def elements(points, corners, source):
+def _affine_fit(polygon, uvs):
+    """How far the polygon's places on the image are from the one affine map of its plane, as a share of their extent.
+
+    0 for corners the file lays as a flat image is laid, which is what a
+    planar polygon of a model usually is; much more for one it lays with a
+    perspective, which one face laid by three of its corners would not keep.
+    """
+    import numpy as np
+
+    points = np.asarray(polygon, dtype=np.float64)
+    places = np.asarray(uvs, dtype=np.float64)
+    centred = points - points.mean(axis=0)
+    # The polygon in its own plane, by its two widest directions.
+    _u, _s, axes = np.linalg.svd(centred, full_matrices=False)
+    flat = np.c_[centred @ axes[:2].T, np.ones(len(points))]
+    fitted, _residual, _rank, _values = np.linalg.lstsq(flat, places, rcond=None)
+    extent = max(float(np.ptp(places, axis=0).max()), 1e-12)
+    return float(np.abs(flat @ fitted - places).max()) / extent
+
+
+# How far, as a share of the image's extent on a polygon, the polygon's corners
+# may be from one affine map of its plane and still be laid by one: what
+# printing texture coordinates to six digits does to a flat one.
+AFFINE_TOLERANCE = 1e-5
+
+
+def elements(points, corners, source, uvs=None, textured=False):
     """The faces to make of the polygon through 'corners' ('Element's), or None if none can be made of it.
 
-    See the module docstring, step 3.
+    See the module docstring, step 3. 'uvs' is where each corner is on its
+    material's image, kept with the corners of each face made. A planar
+    polygon of more than four corners that the file lays with an image other
+    than as a flat image is laid ('_affine_fit'), and is 'textured' - drawn
+    with one - is cut into triangles, so that each is laid as the file lays it.
     """
     count = len(corners)
     if count < 3 or len(set(corners)) != count:
@@ -424,18 +529,61 @@ def elements(points, corners, source):
     if _length(normal) / 2 <= mesh_brep.DEGENERATE_AREA:
         return None
     if count == 3:
-        return [Element(list(corners), source, TRIANGLE)]
+        return [Element(list(corners), source, TRIANGLE, uvs=_listed(uvs))]
     off = _off_plane(polygon, normal)
     if off <= PLANAR_TOLERANCE or off <= NEAR_PLANAR * _size(polygon):
         if _crosses_itself(_projected(polygon)):
             return None
-        return [Element(list(corners), source, PLANE, max(PLANAR_TOLERANCE, 2 * off))]
-    if count == 4 and not _folds(polygon, normal):
-        return [Element(list(corners), source, BILINEAR)]
+        laid_flat = not textured or uvs is None or count == 4 or _affine_fit(polygon, uvs) <= AFFINE_TOLERANCE
+        if laid_flat:
+            return [Element(list(corners), source, PLANE, max(PLANAR_TOLERANCE, 2 * off), _listed(uvs))]
+    elif count == 4 and not _folds(polygon, normal):
+        return [Element(list(corners), source, BILINEAR, uvs=_listed(uvs))]
     cut = triangles(polygon)
     if cut is None:
         return None
-    return [Element([corners[i] for i in triangle], source, TRIANGLE) for triangle in cut]
+    return [
+        Element(
+            [corners[i] for i in triangle],
+            source,
+            TRIANGLE,
+            uvs=[uvs[i] for i in triangle] if uvs is not None else None,
+        )
+        for triangle in cut
+    ]
+
+
+def _listed(uvs):
+    return list(uvs) if uvs is not None else None
+
+
+def uv_map(points, element):
+    """The 'cmf_section.UvMap' the face made of 'element' is laid by, or None where the file lays nothing on it.
+
+    A triangle by its three corners, a quad - bilinear or planar - by its four,
+    and a larger planar polygon, which the file lays flat ('elements'), by the
+    three of its corners farthest apart.
+    """
+    import cmf_section
+
+    if element.uvs is None:
+        return None
+    corners = [points[index] for index in element.corners]
+    if len(corners) <= 4:
+        return cmf_section.UvMap(corners, element.uvs)
+    chosen = _spread(corners)
+    return cmf_section.UvMap([corners[i] for i in chosen], [element.uvs[i] for i in chosen])
+
+
+def _spread(points):
+    """Three of 'points' that span the widest triangle: the first, the farthest from it, the farthest from both."""
+    first = 0
+    second = max(range(len(points)), key=lambda i: _length(_sub(points[i], points[first])))
+    along = _sub(points[second], points[first])
+    third = max(
+        range(len(points)), key=lambda i: _length(_cross3(along, _sub(points[i], points[first]))) if i != second else -1
+    )
+    return first, second, third
 
 
 def _edges_of(corners):
@@ -519,12 +667,12 @@ def orient(points, made, piece, edges):
                     consistent = False
     for number in piece:
         if flipped[number]:
-            made[number].corners.reverse()
+            made[number].reverse()
     if not consistent:
         return False
     if closed and _signed_volume(points, made, piece) < 0:
         for number in piece:
-            made[number].corners.reverse()
+            made[number].reverse()
     return closed
 
 
@@ -668,16 +816,18 @@ class Built:
 
     'bodies' are 'mesh_brep.Body's, whose 'triangles' here index 'made', the
     faces of the B-rep in the order they were made; 'made[i].source' is the
-    face of the file face 'i' is of. 'skipped' counts the faces of the file
-    that nothing could be made of.
+    face of the file face 'i' is of, and its corners index 'points', the
+    welded vertices. 'skipped' counts the faces of the file that nothing could
+    be made of.
     """
 
-    __slots__ = ("bodies", "made", "skipped")
+    __slots__ = ("bodies", "made", "skipped", "points")
 
-    def __init__(self, bodies, made, skipped):
+    def __init__(self, bodies, made, skipped, points=None):
         self.bodies = bodies
         self.made = made
         self.skipped = skipped
+        self.points = points
 
     @property
     def shape(self):
@@ -701,13 +851,19 @@ class Built:
         return sum(1 for body in self.bodies if not body.closed)
 
 
-def build(vertices, faces):
-    """The 'Built' bodies of the OBJ mesh 'vertices'/'faces' (see the module docstring, steps 2 to 5)."""
+def build(vertices, faces, uvs=None, textured=None):
+    """The 'Built' bodies of the OBJ mesh 'vertices'/'faces' (see the module docstring, steps 2 to 5).
+
+    'uvs' is, per face, where each of its corners is on its material's image
+    ('(u, v)' per corner), or None; 'textured' whether each face's material
+    is drawn with one (see 'elements').
+    """
     points, numbers = weld(vertices)
     made = []
     skipped = 0
     for source, face in enumerate(faces):
-        found = elements(points, _corners(face, numbers), source)
+        corners, laid = _corners(face, numbers, uvs[source] if uvs is not None else None)
+        found = elements(points, corners, source, laid, bool(textured[source]) if textured is not None else False)
         if found is None:
             skipped += 1
         else:
@@ -721,7 +877,7 @@ def build(vertices, faces):
         bodies, _dropped = mesh_brep.bodies(
             np.array(points, dtype=np.float64), np.array([element.corners for element in made], dtype=np.int64)
         )
-        return Built(bodies, made, skipped)
+        return Built(bodies, made, skipped, points)
 
     split, edges = pieces(made)
     bodies = []
@@ -731,16 +887,42 @@ def build(vertices, faces):
         built = [builder.face(made[number]) for number in piece]
         builder.finish()
         bodies.append(_body(built, made, piece, closed))
-    return Built(bodies, made, skipped)
+    return Built(bodies, made, skipped, points)
 
 
 # --- Materials -------------------------------------------------------------
 
 
 class Material:
-    """What a material library says of one material: its colour, its opacity, its roughness and metallic."""
+    """What a material library says of one material: its colour, its opacity, its image, and how it is lit.
 
-    __slots__ = ("name", "diffuse", "opacity", "roughness", "metallic", "references", "unread")
+    Each None where the library does not say it: 'diffuse' ('Kd'), 'opacity'
+    ('d', or 1 - 'Tr'), 'roughness' and 'metallic' ('Pr', 'Pm'), 'specular'
+    ('Ks', the mean of its three), 'exponent' ('Ns'), 'emissive' ('Ke'),
+    'index' ('Ni'), 'filter' ('Tf', the mean of its three) and 'illum', the
+    illumination model, which says which of them its surface is lit with (see
+    'optics_of'). 'image' is 'map_Kd' (an 'mtl_map.MapStatement'), and
+    'image_data' its bytes, read beside the library ('materials').
+    """
+
+    __slots__ = (
+        "name",
+        "diffuse",
+        "opacity",
+        "roughness",
+        "metallic",
+        "specular",
+        "exponent",
+        "emissive",
+        "index",
+        "filter",
+        "illum",
+        "image",
+        "image_data",
+        "directory",
+        "references",
+        "unread",
+    )
 
     def __init__(self, name):
         self.name = name
@@ -748,6 +930,16 @@ class Material:
         self.opacity = None
         self.roughness = None
         self.metallic = None
+        self.specular = None
+        self.exponent = None
+        self.emissive = None
+        self.index = None
+        self.filter = None
+        self.illum = None
+        self.image = None
+        self.image_data = None
+        # The directory the library is in, which its images are named from.
+        self.directory = None
         # PartCAD's references, where PartCAD wrote the library (see
         # MATERIAL_COMMENT): '{"color": ..., "material": ..., "finish": ...}'.
         self.references = None
@@ -759,13 +951,27 @@ class Material:
 
 # What a material library may state that changes how a surface looks and that
 # PartCAD does not carry, by what it is: the statements are read only to say
-# that they were not (see 'unread_warning'). An image is any map; the PBR
-# extension's sheen, clearcoat and anisotropy, and an emission, only where they
-# are something other than none. A specular colour and exponent ('Ks', 'Ns'),
-# an ambient colour ('Ka'), a refractive index ('Ni'), a transmission filter
-# ('Tf') and an illumination model ('illum') are the Phong model PBR replaces,
-# which nearly every writer states whatever the material, and are not said.
+# that they were not (see 'unread_warning'). An image is any map but the
+# diffuse colour's ('map_Kd', which is read); the PBR extension's sheen,
+# clearcoat and anisotropy only where they are something other than none. An
+# ambient colour ('Ka') is the Phong model's light from nowhere, which nearly
+# every writer states whatever the material and PartCAD's light has a place of
+# its own for, and is not said.
 IMAGES = ("map_", "bump", "disp", "decal", "refl", "norm")
+DIFFUSE_IMAGE = "map_Kd"
+
+# The illumination models ('illum') of the specification, by what each lights
+# a surface with. 0 and 1 have no highlight ('Ks' and 'Ns' are not used); 5 and
+# 7 reflect as Fresnel has it and 6 and 7 refract, which is what uses the index
+# ('Ni'); and 6 and 7 filter the light they let through by 'Tf'.
+NO_HIGHLIGHT = (0, 1)
+USES_INDEX = (5, 6, 7)
+REFRACTS = (6, 7)
+
+# The largest image a material may be drawn with: what a colour declaration's
+# image may be ('partcad.cmf_texture.MAX_IMAGE_BYTES'), for the same reason -
+# it travels inside the payload of the part.
+MAX_IMAGE_BYTES = 16 * 1024 * 1024
 
 # The comment PartCAD's OBJ exporter writes after a material's 'newmtl', with its
 # references ('# partcad.cmf {"color": "//pkg:signal-red", ...}'): read back as
@@ -773,7 +979,6 @@ IMAGES = ("map_", "bump", "disp", "decal", "refl", "norm")
 # reader skips it. The twin of 'export_obj.MATERIAL_COMMENT'.
 MATERIAL_COMMENT = "partcad.cmf"
 UNREAD = {
-    "Ke": "emission",
     "Ps": "sheen",
     "Pc": "clearcoat",
     "Pcr": "clearcoat",
@@ -793,14 +998,17 @@ def _numbers(values, count):
 def parse_library(lines):
     """The materials ('Material', by name) a material library's ('.mtl') 'lines' state.
 
-    What a part's faces are drawn in is read and nothing else: the diffuse
-    colour ('Kd', red, green and blue from 0 to 1 - a single value is a grey),
-    the opacity ('d', or 'Tr', which is its complement), and the roughness
-    ('Pr') and metallic ('Pm') of the PBR extension. A colour stated as a
-    spectral curve or a CIE XYZ value ('Kd spectral', 'Kd xyz') is not read.
-    What else a material states that changes how it looks is noted in its
-    'unread' (see UNREAD), and the references PartCAD wrote in a comment after
-    its 'newmtl' are its 'references' (see MATERIAL_COMMENT).
+    What a part's faces are drawn in and with is read: the diffuse colour
+    ('Kd', red, green and blue from 0 to 1 - a single value is a grey), the
+    opacity ('d', or 'Tr', which is its complement), the image the colour is
+    drawn with ('map_Kd'), the roughness ('Pr') and metallic ('Pm') of the PBR
+    extension, and the Phong model's specular colour and exponent ('Ks', 'Ns'),
+    emission ('Ke'), index ('Ni'), transmission filter ('Tf') and illumination
+    model ('illum'), which 'optics_of' makes PartCAD's terms of. A colour
+    stated as a spectral curve or a CIE XYZ value ('Kd spectral', 'Kd xyz') is
+    not read. What else a material states that changes how it looks is noted
+    in its 'unread' (see UNREAD), and the references PartCAD wrote in a comment
+    after its 'newmtl' are its 'references' (see MATERIAL_COMMENT).
     """
     lines = list(lines)
     comments = _material_comments(lines)
@@ -818,12 +1026,32 @@ def parse_library(lines):
             started.append((line_number, current))
         elif current is None:
             continue
-        elif keyword == "Kd" and values and values[0] in ("spectral", "xyz"):
-            current.unread.setdefault("a colour as %s" % values[0], set()).add("Kd " + values[0])
-        elif keyword == "Kd" and values:
+        elif keyword in ("Kd", "Ks", "Ke", "Tf") and values and values[0] in ("spectral", "xyz"):
+            current.unread.setdefault("a colour as %s" % values[0], set()).add("%s %s" % (keyword, values[0]))
+        elif keyword in ("Kd", "Ks", "Ke", "Tf") and values:
             found = _numbers(values, 3) or _numbers(values, 1)
             if found is not None:
-                current.diffuse = tuple(found) * (3 // len(found))
+                found = tuple(found) * (3 // len(found))
+                if keyword == "Kd":
+                    current.diffuse = found
+                elif keyword == "Ke":
+                    current.emissive = found
+                else:
+                    # A specular colour and a filter are said here as how much,
+                    # which is what PartCAD's light has a place for.
+                    setattr(current, "specular" if keyword == "Ks" else "filter", sum(found) / 3.0)
+        elif keyword in ("Ns", "Ni"):
+            found = _numbers(values, 1)
+            if found is not None:
+                setattr(current, "exponent" if keyword == "Ns" else "index", found[0])
+        elif keyword == "illum":
+            found = _numbers(values, 1)
+            if found is not None and found[0] == int(found[0]):
+                current.illum = int(found[0])
+        elif keyword == DIFFUSE_IMAGE:
+            import mtl_map
+
+            current.image = mtl_map.parse(values)
         elif keyword.startswith(IMAGES):
             current.unread.setdefault("images", set()).add(keyword)
         elif keyword in UNREAD:
@@ -887,7 +1115,11 @@ def _library_paths(base_dir, name):
 
 
 def materials(path, libraries):
-    """'(materials by name, warnings)': what the material libraries an OBJ file at 'path' names state."""
+    """'(materials by name, warnings)': what the material libraries an OBJ file at 'path' names state.
+
+    And the image each material's colour is drawn with ('read_image'), read
+    from beside the library that names it.
+    """
     found = {}
     missing = []
     base_dir = os.path.dirname(os.path.abspath(path))
@@ -896,9 +1128,13 @@ def materials(path, libraries):
             try:
                 with open(library, "r", encoding="utf-8", errors="replace") as file:
                     for material_name, material in parse_library(file).items():
+                        material.directory = os.path.dirname(os.path.abspath(library))
                         found.setdefault(material_name, material)
             except OSError:
                 missing.append(os.path.relpath(library, base_dir))
+    for material in found.values():
+        read_image(material, base_dir)
+        _note_unread_optics(material)
     warnings = []
     if missing:
         warnings.append(
@@ -911,6 +1147,53 @@ def materials(path, libraries):
             )
         )
     return found, warnings
+
+
+def read_image(material, base_dir):
+    """Read the image 'material' names ('map_Kd') into its 'image_data', or note in its 'unread' why it is not.
+
+    A PNG or a JPEG - what every drawing and export of PartCAD carries - no
+    larger than MAX_IMAGE_BYTES, at or below the OBJ file's own directory 'base_dir':
+    an OBJ fetched from a catalog could otherwise name any file this machine
+    can read and have it carried, in the part, wherever the part goes. The
+    options that change more of how it looks than where it lies ('-clamp',
+    '-mm', ...) are noted too.
+    """
+    import cmf_section
+
+    statement = material.image
+    if statement is None:
+        return
+    if statement.skipped:
+        material.unread.setdefault("how the image is laid", set()).update(
+            "%s %s" % (DIFFUSE_IMAGE, option) for option in statement.skipped
+        )
+    if not statement.name:
+        return
+    base = os.path.realpath(base_dir)
+    path = os.path.realpath(os.path.join(material.directory or base, statement.name))
+    try:
+        inside = not os.path.isabs(statement.name) and os.path.commonpath([base, path]) == base
+    except ValueError:  # another drive, on Windows
+        inside = False
+    reason = None
+    if not inside:
+        reason = "an image outside the directory the OBJ file is in"
+    else:
+        try:
+            if os.path.getsize(path) > MAX_IMAGE_BYTES:
+                reason = "an image larger than the %d bytes one may be" % MAX_IMAGE_BYTES
+            else:
+                with open(path, "rb") as file:
+                    data = file.read()
+                if cmf_section.image_type(data) is None:
+                    reason = "an image that is neither a PNG nor a JPEG"
+                else:
+                    material.image_data = data
+        except OSError:
+            reason = "an image that is not there"
+    if reason is not None:
+        material.unread.setdefault(reason, set()).add("%s %s" % (DIFFUSE_IMAGE, statement.name))
 
 
 def unread_warning(library, names):
@@ -944,18 +1227,110 @@ def _byte(channel):
     return int(round(min(max(float(channel), 0.0), 1.0) * 255))
 
 
+# The highest specular exponent a library may state ('Ns'), as the
+# specification bounds it.
+MAX_EXPONENT = 1000.0
+
+
+def roughness_of_exponent(exponent):
+    """The roughness a highlight of specular exponent 'exponent' ('Ns') is: the inverse of PartCAD's own shininess.
+
+    PartCAD draws a roughness 'r' with a Blinn-Phong highlight of exponent
+    '2 / r^4 - 2' ('raster_scene.shininess_of', 'finish.ts'), which is the
+    model 'Ns' is the exponent of - the specification's highlight is
+    '(H . N)^Ns' - so a face is drawn with the highlight its library states.
+    """
+    exponent = min(max(float(exponent), 0.0), MAX_EXPONENT)
+    return (2.0 / (exponent + 2.0)) ** 0.25
+
+
+def exponent_of_roughness(roughness):
+    """The specular exponent ('Ns') of a roughness: the inverse of 'roughness_of_exponent', at most MAX_EXPONENT."""
+    roughness = min(max(float(roughness), 0.0), 1.0)
+    if roughness <= 0.0:
+        return MAX_EXPONENT
+    return min(MAX_EXPONENT, 2.0 / roughness**4 - 2.0)
+
+
+def head_on(ior):
+    """The share of light a surface of no metal and index 'ior' reflects head on: '((n - 1) / (n + 1))^2'."""
+    return ((ior - 1.0) / (ior + 1.0)) ** 2
+
+
+def optics_of(material) -> dict:
+    """How a material says its surface is lit beyond its colour, in PartCAD's terms ('cmf_section.CmfSet').
+
+    The Phong model a library states is said as PartCAD's light says it
+    (docs/design/cmf.md, section 3.1), and only where the material's
+    illumination model ('illum') lights a surface with it - a library states
+    'Ks', 'Ni' and 'Tf' whatever the model, and a model that does not use
+    them says nothing by them:
+
+    - 'roughness': 'Pr' where it is stated, else the highlight 'Ns' states
+      ('roughness_of_exponent'), where the model has one (not 0 or 1);
+    - 'specular': the strength 'Ks' states - Phong's 'Ks' is how much of the
+      light the highlight reflects, which PartCAD says as a share of what the
+      index reflects head on ('head_on'), at most all of it, and said only
+      where it is less; 0 where the model has no highlight;
+    - 'ior': 'Ni', where the model reflects as Fresnel does or refracts (5,
+      6, 7), and only from 1 up: an index below 1 is no substance's;
+    - 'transmission': 'Tf', the share of light the filter lets through,
+      where the model refracts the light it lets through (6, 7);
+    - 'emission': 'Ke', a colour the surface gives off light in, at a
+      strength of its brightest channel where that is more than 1.
+    """
+    said = {"roughness": material.roughness, "metallic": material.metallic}
+    illum = material.illum
+    lit = illum not in NO_HIGHLIGHT
+    if said["roughness"] is None and lit and material.exponent is not None:
+        said["roughness"] = round(roughness_of_exponent(material.exponent), 6)
+    if illum in USES_INDEX and material.index is not None and material.index >= 1.0:
+        said["ior"] = float(material.index)
+    if not lit:
+        said["specular"] = 0.0
+    elif material.specular is not None:
+        reflected = head_on(said.get("ior", 1.5))
+        strength = min(1.0, max(0.0, material.specular) / reflected) if reflected > 0 else 1.0
+        if strength < 1.0:
+            said["specular"] = round(strength, 6)
+    if illum in REFRACTS and material.filter is not None:
+        said["transmission"] = min(1.0, max(0.0, material.filter))
+    if material.emissive is not None and max(material.emissive) > 0:
+        brightest = max(material.emissive)
+        strength = max(1.0, brightest)
+        said["emission"] = tuple(_byte(channel / strength) for channel in material.emissive) + (round(strength, 6),)
+    return {key: value for key, value in said.items() if value is not None}
+
+
+def _note_unread_optics(material):
+    """Note in 'material.unread' what its library states of its light that 'optics_of' cannot say."""
+    if material.illum in USES_INDEX and material.index is not None and material.index < 1.0:
+        material.unread.setdefault("an index below 1", set()).add("Ni %g" % material.index)
+
+
+def texture_of(material):
+    """The 'cmf_section.Texture' a material's colour is drawn with ('map_Kd'), laid as the file lays it; or None."""
+    import cmf_section
+
+    if material is None or material.image_data is None:
+        return None
+    return cmf_section.Texture(material.image_data, material.image.name, laid=cmf_section.UV)
+
+
 def cmf_set_of(name, material):
     """What a face drawn in the material 'name' is in, as a CMF set in OBJ's terms ('material' may be None)."""
     import cmf_section
 
     rgba = None
-    roughness = metallic = None
+    optics = {}
+    texture = None
     if material is not None:
         if material.diffuse is not None:
             # 'Kd' is a colour as it is displayed, 0 to 1 a channel.
             opacity = 1.0 if material.opacity is None else min(max(material.opacity, 0.0), 1.0)
             rgba = tuple(_byte(channel) for channel in material.diffuse) + (round(opacity, 6),)
-        roughness, metallic = material.roughness, material.metallic
+        optics = optics_of(material)
+        texture = texture_of(material)
         if material.references:
             import cmf_capture
 
@@ -964,42 +1339,73 @@ def cmf_set_of(name, material):
             return cmf_section.CmfSet(
                 **material.references,
                 rgba=rgba,
-                roughness=roughness,
-                metallic=metallic,
+                texture=texture,
                 origin=cmf_capture.PARTCAD,
+                **optics,
             )
     return cmf_section.CmfSet(
         color=name,
         rgba=rgba,
-        roughness=roughness,
-        metallic=metallic,
+        texture=texture,
         # The part's 'cmfConvention', if it names one, is applied by the core.
         origin="raw:" + CONVENTION,
+        **optics,
     )
 
 
-def _section(obj, built, shape, path):
-    """'(the CMF section of 'shape', the bodies 'built', warnings)': each face in the colour of its material."""
-    import cmf_capture
-    import numpy as np
-
+def _library(obj, path):
+    """'(material names, materials by name, warnings)' of the OBJ 'obj' read from 'path'."""
     names = sorted({name for name in obj.materials if name is not None})
     if not names:
-        return None, []
+        return names, {}, []
     library, warnings = materials(path, obj.libraries)
     unread = unread_warning(library, names)
     if unread is not None:
         warnings.append(unread)
+    return names, library, warnings
+
+
+def _section(obj, built, shape, names, library, points):
+    """The CMF section of 'shape', the bodies 'built': each face in the colour of its material, laid on its image."""
+    import cmf_capture
+    import numpy as np
+
+    if not names:
+        return None
     number_of = {name: number for number, name in enumerate(names)}
     of_source = [-1 if name is None else number_of[name] for name in obj.materials]
     colored = []
     for body in built.bodies:
-        colored.append(
-            (body, np.array([of_source[built.made[element].source] for element in body.triangles], dtype=np.int64))
-        )
+        made = [built.made[element] for element in body.triangles]
+        materials_of = np.array([of_source[element.source] for element in made], dtype=np.int64)
+        laid = [uv_map(points, element) for element in made] if any(e.uvs is not None for e in made) else None
+        colored.append((body, materials_of, laid))
     cmf_capture.reset()
     cmf_capture.note_bodies(colored, lambda number: cmf_set_of(names[number], library.get(names[number])))
-    return cmf_capture.section_for(shape), warnings
+    return cmf_capture.section_for(shape)
+
+
+def _face_uvs(obj, library):
+    """'(uvs, textured)': where each corner of each face is on its material's image, and whether it has one.
+
+    A face's places are None where the file gives a corner of it none, or its
+    material draws with no image: then nothing is laid by them, and the face
+    is built as it would be without them.
+    """
+    textured = [
+        name is not None and library.get(name) is not None and library[name].image_data is not None
+        for name in obj.materials
+    ]
+    if not obj.texcoords or not any(textured):
+        return None, textured
+    uvs = []
+    for number, found in enumerate(obj.face_texcoords):
+        if found is None or not textured[number]:
+            uvs.append(None)
+            continue
+        statement = library[obj.materials[number]].image
+        uvs.append([statement.laid(obj.texcoords[index]) for index in found])
+    return uvs, textured
 
 
 def read(path):
@@ -1008,11 +1414,13 @@ def read(path):
     # group name, is no reason to refuse the file.
     with open(path, "r", encoding="utf-8", errors="replace") as file:
         obj = parse(file)
-    built = build(obj.vertices, obj.faces)
+    names, library, warnings = _library(obj, path)
+    uvs, textured = _face_uvs(obj, library)
+    built = build(obj.vertices, obj.faces, uvs, textured)
     if not built.bodies:
         raise RuntimeError("The OBJ file draws no faces")
     shape = built.shape
-    section, warnings = _section(obj, built, shape, path)
+    section = _section(obj, built, shape, names, library, built.points)
     if built.skipped:
         warnings.append(
             "%d of the %d faces cross themselves or bound nothing, and are left out" % (built.skipped, len(obj.faces))

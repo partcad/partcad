@@ -659,12 +659,62 @@ def carried_cmf(section, before, after):
     if _count(before, TopAbs_FACE) != _count(after, TopAbs_FACE):
         sys.stderr.write("The colours and materials the source stated are dropped: finishing rebuilt its faces\n")
         return None
+    if section.uvs:
+        section = _moved_uvs(section, before, after)
     if section.solids and _count(before, TopAbs_SOLID) != _count(after, TopAbs_SOLID):
         import cmf_section
 
         sys.stderr.write("The materials the source stated per solid are dropped: finishing rebuilt its solids\n")
-        return cmf_section.Section(section.sets, section.default, [], section.faces).compacted()
+        return cmf_section.Section(section.sets, section.default, [], section.faces, section.uvs).compacted()
     return section
+
+
+def _vertex_points(shape):
+    """The points of the vertices of 'shape', in 'TopExp::MapShapes' order, as a list of '(x, y, z)'."""
+    from OCP.BRep import BRep_Tool
+    from OCP.TopAbs import TopAbs_VERTEX
+    from OCP.TopExp import TopExp
+    from OCP.TopoDS import TopoDS
+    from OCP.TopTools import TopTools_IndexedMapOfShape
+
+    found = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(shape, TopAbs_VERTEX, found)
+    points = []
+    for index in range(1, found.Extent() + 1):
+        point = BRep_Tool.Pnt_s(TopoDS.Vertex_s(found.FindKey(index)))
+        points.append((point.X(), point.Y(), point.Z()))
+    return points
+
+
+def _moved_uvs(section, before, after):
+    """'section' with the corners of its faces' 'UvMap's where finishing moved them, from 'before' to 'after'.
+
+    Finishing may move or scale the geometry it was handed, baked into it
+    ('offset', 'scale'), and a face's map is in the frame its face was in. Its
+    corners are corners of the face - the polygon it was read from - so each is
+    found among the vertices of 'before' and put where that vertex is in
+    'after', which has them in the same order: whatever finishing did, a face
+    is laid where it was laid. A map whose corners are not all vertices is
+    dropped, and its face laid by the box.
+    """
+    import cmf_section
+
+    old, new = _vertex_points(before), _vertex_points(after)
+    if old == new:
+        return section
+    if len(old) != len(new):
+        return cmf_section.Section(section.sets, section.default, section.solids, section.faces)
+    where = {}
+    for index, point in enumerate(old):
+        where.setdefault(tuple(round(value, 9) for value in point), index)
+    moved = []
+    for uv_map in section.uvs:
+        if uv_map is None:
+            moved.append(None)
+            continue
+        found = [where.get(tuple(round(value, 9) for value in point)) for point in uv_map.points]
+        moved.append(None if None in found else cmf_section.UvMap([new[index] for index in found], uv_map.uvs))
+    return cmf_section.Section(section.sets, section.default, section.solids, section.faces, moved)
 
 
 def _finished_live(shape, metadata=None):

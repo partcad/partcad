@@ -261,7 +261,7 @@ def _matrix(location):
     return np.array([[trsf.Value(row, column) for column in range(1, 5)] for row in range(1, 4)])
 
 
-def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
+def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE, faces=False):
     """Every face of 'shape' as triangles: '(points, normals, corners)'.
 
     'points' and 'normals' are (N, 3) arrays, a normal at every point pointing
@@ -276,6 +276,12 @@ def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
     its triangles are moved to every place it is in: a wood of a hundred trees
     of five sizes meshes five trees. A shape in which nothing repeats is meshed
     whole, as it always was.
+
+    With 'faces', '(points, normals, corners, owner, faces)': the faces of
+    'shape' itself, in the order they are met, and the number of each
+    triangle's face among them - what an image a file lays is laid by
+    ('texture_mapping.uv_of'). That shape is meshed whole: it is one piece
+    already, as 'textured_triangles' hands it over.
     """
     import instances
     from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
@@ -289,6 +295,11 @@ def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
     # one asked for. Meshed in place, this picture would come out depending on
     # what else was written beside it, and what was written after it would find
     # this picture's mesh on its faces.
+    if faces:
+        copy = BRepBuilderAPI_Copy(shape, True, False).Shape()
+        BRepMesh_IncrementalMesh(copy, tolerance, False, angular_tolerance, True)
+        points, normals, corners, owners, originals = _read_triangles(copy, shape)
+        return points, _unit(normals), corners, owners, originals
     found = instances.pieces(shape)
     if not found.repeats:
         shape = BRepBuilderAPI_Copy(shape, True, False).Shape()
@@ -329,13 +340,23 @@ def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
 
     if not len(points):
         return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+    return points, _unit(normals), corners
+
+
+def _unit(normals):
+    """'normals' at unit length, a zero one left as it is."""
     lengths = np.linalg.norm(normals, axis=1, keepdims=True)
-    normals = normals / np.where(lengths > 0, lengths, 1.0)
-    return points, normals, corners
+    return normals / np.where(lengths > 0, lengths, 1.0)
 
 
-def _read_triangles(shape):
-    """The triangulation 'shape' carries, as 'triangles' answers it, its normals not yet of unit length."""
+def _read_triangles(shape, original=None):
+    """The triangulation 'shape' carries, as 'triangles' answers it, its normals not yet of unit length.
+
+    With 'original' - the shape 'shape' is a copy of - '(points, normals,
+    corners, owner, faces)' as 'triangles' answers with 'faces': the faces of
+    'original', met in the same order as their copies (a copy has the same
+    structure, and new faces), and the number of each triangle's face.
+    """
     from OCP.BRep import BRep_Tool
     from OCP.BRepLib import BRepLib_ToolTriangulatedShape
     from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
@@ -344,11 +365,16 @@ def _read_triangles(shape):
     from OCP.TopoDS import TopoDS
 
     points, normals, corners = [], [], []
+    originals, owners = [], []
     offset = 0
     explorer = TopExp_Explorer(shape, TopAbs_FACE)
+    before = TopExp_Explorer(original, TopAbs_FACE) if original is not None else None
     while explorer.More():
         face = TopoDS.Face_s(explorer.Current())
         explorer.Next()
+        if before is not None:
+            originals.append(before.Current())
+            before.Next()
         location = TopLoc_Location()
         poly = BRep_Tool.Triangulation_s(face, location)
         if poly is None or poly.NbTriangles() == 0:
@@ -369,20 +395,26 @@ def _read_triangles(shape):
         points.append(nodes)
         normals.append(directions)
         corners.append(indices + offset)
+        owners.append(np.full(len(indices), len(originals) - 1, dtype=np.int64))
         offset += count
 
     if not points:
-        return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
-    return np.concatenate(points), np.concatenate(normals), np.concatenate(corners)
+        empty = np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+        return empty + (np.zeros(0, dtype=np.int64), originals) if original is not None else empty
+    found = np.concatenate(points), np.concatenate(normals), np.concatenate(corners)
+    return found + (np.concatenate(owners), originals) if original is not None else found
 
 
-def refine(points, normals, corners, longest):
+def refine(points, normals, corners, longest, owner=None):
     """The triangles split in four, again and again, until no edge is longer than 'longest'.
 
     Each triangle split is split at the middle of all three of its edges, so a
     neighbour sharing its longest edge - which is as long for both - is split at
     the same point, and the two still meet. The new points' normals are their
     edges' ends' normals blended, as the surface's are between them.
+
+    With 'owner', a number per triangle (its face's, see 'triangles'), the
+    answer has a fourth item, the number of each triangle it is made of.
     """
     for _ in range(12):
         a, b, c = points[corners[:, 0]], points[corners[:, 1]], points[corners[:, 2]]
@@ -419,6 +451,10 @@ def refine(points, normals, corners, longest):
                 np.stack([ab, bc, ca], axis=1),
             ]
         )
+        if owner is not None:
+            owner = np.concatenate([owner[~split]] + [owner[split]] * 4)
+    if owner is not None:
+        return points, normals, corners, owner
     return points, normals, corners
 
 
@@ -427,9 +463,10 @@ def textured_triangles(shape, tolerance, texture, longest):
 
     'shape' is a compound of placed pieces ('appearance.split_by_look'): each
     is tessellated in its own frame, which is where the image is laid on it
-    ('texture_mapping.box_uv') - so that it stays where it is on the part
-    wherever the part is placed - and then moved to where it is. 'uv' is (M, 3,
-    2), a place on the image for each corner of each triangle.
+    ('texture_mapping.uv_of': by the box, or as the file lays it on each face)
+    - so that it stays where it is on the part wherever the part is placed -
+    and then moved to where it is. 'uv' is (M, 3, 2), a place on the image for
+    each corner of each triangle.
     """
     import texture_mapping
     from OCP.TopLoc import TopLoc_Location
@@ -454,10 +491,10 @@ def textured_triangles(shape, tolerance, texture, longest):
         unplaced = piece.Located(TopLoc_Location())
         key = (distinct.Add(unplaced), piece.Orientation())
         if key not in laid:
-            p, n, c = triangles(unplaced, tolerance)
+            p, n, c, owner, faces = triangles(unplaced, tolerance, faces=True)
             if len(c):
-                p, n, c = refine(p, n, c, longest)
-                laid[key] = (p, n, c, texture_mapping.box_uv(p, c, texture.width, texture.height))
+                p, n, c, owner = refine(p, n, c, longest, owner)
+                laid[key] = (p, n, c, texture_mapping.uv_of(texture, p, c, faces, owner))
             else:
                 laid[key] = None
         if laid[key] is None:

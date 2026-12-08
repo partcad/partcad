@@ -15,7 +15,9 @@ assembly reader - which only splits a file up - never loads one.
 that is no other node's child), node by node, each placed by its 'matrix' or its
 'translation', 'rotation' and 'scale'; every primitive drawn as triangles
 (lists, strips and fans), its vertex positions and its indices in any type the
-specification allows; and the material each primitive names. What glTF does not
+specification allows, and its texture coordinates; and the material each
+primitive names, with the image its base colour is drawn with ('Image', laid by
+'KHR_texture_transform' where it says so). What glTF does not
 read as a solid shape - points and lines, the skin that would pose a mesh, morph
 targets, animations - is counted ('Document.dropped') rather than passed over.
 
@@ -120,6 +122,11 @@ _COMPONENTS = {
 }
 _WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT2": 4, "MAT3": 9, "MAT4": 16}
 
+# The largest image a material may be drawn with: what a colour declaration's
+# may be ('partcad.cmf_texture.MAX_IMAGE_BYTES'), for the same reason - it
+# travels inside the payload of the part.
+MAX_IMAGE_BYTES = 16 * 1024 * 1024
+
 # Primitive modes: what each one is.
 _TRIANGLES, _STRIP, _FAN = 4, 5, 6
 _MODE_NAMES = {0: "point primitives", 1: "line primitives", 2: "line primitives", 3: "line primitives"}
@@ -190,14 +197,43 @@ def write_glb(document: dict, binary: bytes) -> bytes:
 
 
 class Primitive:
-    """One primitive drawn as triangles: its vertices, its triangles (indices into them) and its material."""
+    """One primitive drawn as triangles: its vertices, its triangles (indices into them) and its material.
 
-    __slots__ = ("positions", "triangles", "material")
+    'texcoords' are its texture coordinates, '{n: (count, 2) array}' for each
+    'TEXCOORD_n' it has, as glTF states them ('(s, t)', 't' down the image).
+    """
 
-    def __init__(self, positions, triangles, material):
+    __slots__ = ("positions", "triangles", "material", "texcoords")
+
+    def __init__(self, positions, triangles, material, texcoords=None):
         self.positions = positions
         self.triangles = triangles
         self.material = material
+        self.texcoords = texcoords or {}
+
+
+class Image:
+    """The image a material's base colour is drawn with, as 'Document.material' reads it.
+
+    'data' is its bytes, a PNG or a JPEG; 'name' what the file calls it (its
+    'name', else its file); 'texcoord' the set of texture coordinates it is laid
+    by ('TEXCOORD_n'); 'transform' the 3 x 3 matrix 'KHR_texture_transform'
+    lays those by, or None for none.
+    """
+
+    __slots__ = ("data", "name", "texcoord", "transform")
+
+    def __init__(self, data, name, texcoord=0, transform=None):
+        self.data = data
+        self.name = name
+        self.texcoord = texcoord
+        self.transform = transform
+
+    def laid(self, st):
+        """'(s, t)' coordinates (an (n, 2) array) as the image is laid by them: 'transform' applied."""
+        if self.transform is None:
+            return st
+        return st @ self.transform[:2, :2].T + self.transform[:2, 2]
 
 
 class Material:
@@ -214,6 +250,7 @@ class Material:
         "ior",
         "transmission",
         "emission",
+        "image",
     )
 
     def __init__(
@@ -234,6 +271,8 @@ class Material:
         # '(red, green, blue, strength)': its 'emissiveFactor', linear, and the
         # strength 'KHR_materials_emissive_strength' gives it; None for none.
         self.emission = emission
+        # The image its base colour is drawn with ('Image'), or None.
+        self.image = None
 
 
 class Node:
@@ -280,6 +319,7 @@ class Document:
         self._buffers = {}
         self._views = {}
         self._meshes = {}
+        self._materials = {}
 
     # -- Storage -----------------------------------------------------------
 
@@ -439,8 +479,26 @@ class Document:
             if triangles.size and (triangles.max() >= len(positions) or triangles.min() < 0):
                 raise GltfError("mesh %d has a triangle with a vertex it does not have" % mesh_index)
             material = primitive.get("material")
-            found.append(Primitive(positions, triangles, material if isinstance(material, int) else None))
+            texcoords = self._texcoords(primitive, len(positions))
+            found.append(Primitive(positions, triangles, material if isinstance(material, int) else None, texcoords))
         self._meshes[mesh_index] = found
+        return found
+
+    def _texcoords(self, primitive, count):
+        """'{n: (count, 2) array}' of a primitive's 'TEXCOORD_n' that have a value per vertex.
+
+        A primitive Draco compressed is read without them: what it decodes to
+        is its positions and its triangles.
+        """
+        if isinstance((primitive.get("extensions") or {}).get(DRACO), dict):
+            return {}
+        found = {}
+        for key, index in (primitive.get("attributes") or {}).items():
+            if not key.startswith("TEXCOORD_") or not key[len("TEXCOORD_") :].isdigit():
+                continue
+            values = self.accessor(index)
+            if values.shape == (count, 2):
+                found[int(key[len("TEXCOORD_") :])] = values.astype(np.float64)
         return found
 
     def _vertices(self, primitive):
@@ -500,6 +558,8 @@ class Document:
         """
         if index is None:
             return None
+        if index in self._materials:
+            return self._materials[index]
         item = self._item("materials", index)
         pbr = item.get("pbrMetallicRoughness")
         glossy = (item.get("extensions") or {}).get("KHR_materials_pbrSpecularGlossiness")
@@ -515,7 +575,67 @@ class Document:
         rgba = _color(rgba)
         name = item.get("name") if isinstance(item.get("name"), str) and item.get("name").strip() else None
         extras = item.get("extras") if isinstance(item.get("extras"), dict) else {}
-        return Material(index, name, rgba, metallic, roughness, extras, **_optics(item))
+        found = Material(index, name, rgba, metallic, roughness, extras, **_optics(item))
+        info = pbr.get("baseColorTexture") if isinstance(pbr, dict) else None
+        if isinstance(info, dict):
+            found.image = self.image(info)
+        self._materials[index] = found
+        return found
+
+    def image(self, info):
+        """The 'Image' a texture info ('baseColorTexture') draws with, or None - counted - where it cannot be read.
+
+        A PNG or a JPEG, from the binary chunk, a 'data:' URI or a file beside
+        the '.gltf' ('_beside'), no larger than MAX_IMAGE_BYTES; one only an
+        extension says (a WebP, a KTX2) is no image PartCAD draws.
+        """
+        try:
+            texture = self._item("textures", info.get("index"))
+        except GltfError:
+            self.dropped["textures the file does not have"] += 1
+            return None
+        if not isinstance(texture.get("source"), int):
+            self.dropped["images of a kind PartCAD does not draw (WebP, KTX2)"] += 1
+            return None
+        item = self._item("images", texture["source"])
+        uri = item.get("uri")
+        try:
+            if isinstance(uri, str) and uri.startswith("data:"):
+                header, _, payload = uri.partition(",")
+                data = base64.b64decode(payload) if header.endswith(";base64") else unquote_to_bytes(payload)
+                name = item.get("name")
+            elif isinstance(uri, str):
+                path = self._beside(unquote(uri))
+                if os.path.getsize(path) > MAX_IMAGE_BYTES:
+                    self.dropped["images larger than %d bytes" % MAX_IMAGE_BYTES] += 1
+                    return None
+                with open(path, "rb") as f:
+                    data = f.read()
+                name = item.get("name") or unquote(uri)
+            else:
+                data, _stride = self.view(item.get("bufferView"))
+                data = bytes(data)
+                name = item.get("name")
+        except (GltfError, OSError, ValueError):
+            self.dropped["images that are not there"] += 1
+            return None
+        if len(data) > MAX_IMAGE_BYTES:
+            self.dropped["images larger than %d bytes" % MAX_IMAGE_BYTES] += 1
+            return None
+        import cmf_section
+
+        if cmf_section.image_type(data) is None:
+            self.dropped["images that are neither a PNG nor a JPEG"] += 1
+            return None
+        texcoord = info.get("texCoord", 0)
+        transform = None
+        said = (info.get("extensions") or {}).get("KHR_texture_transform")
+        if isinstance(said, dict):
+            transform = texture_transform(said)
+            texcoord = said.get("texCoord", texcoord)
+        if not isinstance(texcoord, int) or texcoord < 0:
+            texcoord = 0
+        return Image(data, name if isinstance(name, str) and name.strip() else None, texcoord, transform)
 
     # -- The scene ---------------------------------------------------------
 
@@ -631,6 +751,30 @@ def _optics(item) -> dict:
         strength = extension("KHR_materials_emissive_strength", "emissiveStrength", 1.0)
         optics["emission"] = tuple(emissive[:3]) + (max(0.0, 1.0 if strength is None else strength),)
     return optics
+
+
+def texture_transform(said) -> np.ndarray:
+    """The 3 x 3 matrix 'KHR_texture_transform' lays texture coordinates by: translation, rotation, scale.
+
+    As the extension defines it: scaled first, then turned by 'rotation'
+    radians - counter-clockwise in UV space, which glTF's 't' running down
+    makes clockwise on the image - then moved by 'offset'.
+    """
+    offset = said.get("offset") if isinstance(said.get("offset"), list) else [0.0, 0.0]
+    scale = said.get("scale") if isinstance(said.get("scale"), list) else [1.0, 1.0]
+    rotation = said.get("rotation") if isinstance(said.get("rotation"), (int, float)) else 0.0
+    try:
+        offset = [float(offset[0]), float(offset[1])]
+        scale = [float(scale[0]), float(scale[1])]
+    except (IndexError, TypeError, ValueError):
+        offset, scale = [0.0, 0.0], [1.0, 1.0]
+    translation = np.array([[1, 0, offset[0]], [0, 1, offset[1]], [0, 0, 1]], dtype=np.float64)
+    turn = np.array(
+        [[np.cos(rotation), np.sin(rotation), 0], [-np.sin(rotation), np.cos(rotation), 0], [0, 0, 1]],
+        dtype=np.float64,
+    )
+    stretch = np.array([[scale[0], 0, 0], [0, scale[1], 0], [0, 0, 1]], dtype=np.float64)
+    return translation @ turn @ stretch
 
 
 def _factor(value):

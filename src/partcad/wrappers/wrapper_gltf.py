@@ -55,7 +55,9 @@ import wrapper_common
 # 2: a face whose CMF set says a finish is written with it ('_with_looks'), and
 # a payload whose section addresses faces or solids one by one is written a mesh
 # per set ('_split_by_set'), so the glTF of either is not what it was.
-CACHE_VERSION = 2
+# 3: an image is laid with 't' from 0 to 1 down one copy ('1 - v', not '-v'),
+# and an image a file lays itself as its faces' maps say.
+CACHE_VERSION = 3
 
 # The roughness and metalness of a finish that says only one of the two: what
 # a shaded 'pc render' draws it with ('raster_scene.DEFAULT_ROUGHNESS', and no
@@ -411,13 +413,16 @@ def _with_lines(glb, positions) -> bytes:
     return _write_glb(meta, binary)
 
 
-def _face_triangles(shape):
+def _face_triangles(shape, faces=False):
     """Every face of 'shape' as it is already meshed: '(points, normals, corners)' in its own frame, in mm.
 
     'points' and 'normals' (N, 3), a normal pointing out of the material at
     every point, and 'corners' (M, 3) indices wound counter-clockwise seen from
     outside - what glTF draws as the front of a triangle. Each face keeps its own
     points, so that its edges stay sharp, as the faces OCCT's writer writes do.
+
+    With 'faces', '(points, normals, corners, owner, faces)': the faces met, and
+    the number of each triangle's face among them ('texture_mapping.uv_of').
     """
     import numpy as np
     from OCP.BRep import BRep_Tool
@@ -428,11 +433,13 @@ def _face_triangles(shape):
     from OCP.TopoDS import TopoDS
 
     points, normals, corners = [], [], []
+    met, owners = [], []
     offset = 0
     explorer = TopExp_Explorer(shape, TopAbs_FACE)
     while explorer.More():
         face = TopoDS.Face_s(explorer.Current())
         explorer.Next()
+        met.append(face)
         location = TopLoc_Location()
         poly = BRep_Tool.Triangulation_s(face, location)
         if poly is None or poly.NbTriangles() == 0:
@@ -456,12 +463,15 @@ def _face_triangles(shape):
         points.append(np.array(nodes, dtype=np.float64))
         normals.append(directions)
         corners.append(indices + offset)
+        owners.append(np.full(len(indices), len(met) - 1, dtype=np.int64))
         offset += count
     if not points:
-        return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+        empty = np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+        return empty + (np.zeros(0, dtype=np.int64), met) if faces else empty
     normals = np.concatenate(normals)
     lengths = np.linalg.norm(normals, axis=1, keepdims=True)
-    return np.concatenate(points), normals / np.where(lengths > 0, lengths, 1.0), np.concatenate(corners)
+    found = np.concatenate(points), normals / np.where(lengths > 0, lengths, 1.0), np.concatenate(corners)
+    return found + (np.concatenate(owners), met) if faces else found
 
 
 def _textured_mesh(shape, texture):
@@ -469,14 +479,15 @@ def _textured_mesh(shape, texture):
 
     In glTF's frame, as '_segments' writes lines: metres, Y up. A point shared
     by triangles that lie on different sides of the image's box is one vertex
-    per side (see 'texture_mapping.box_uv'), and one vertex otherwise.
+    per side (see 'texture_mapping.box_uv'), and one vertex otherwise. An image
+    the file lays is laid on each face as its map says ('texture_mapping.uv_of').
     """
     import numpy as np
 
-    points, normals, corners = _face_triangles(shape)
+    points, normals, corners, owner, faces = _face_triangles(shape, faces=True)
     if not len(corners):
         return None
-    uv = texture_mapping.gltf_texcoords(texture_mapping.box_uv(points, corners, texture.width, texture.height))
+    uv = texture_mapping.gltf_texcoords(texture_mapping.uv_of(texture, points, corners, faces, owner))
     keys = np.concatenate([corners.reshape(-1, 1).astype(np.float64), uv.reshape(-1, 2)], axis=1)
     unique, inverse = np.unique(keys, axis=0, return_inverse=True)
     point_index = unique[:, 0].astype(np.int64)
@@ -967,10 +978,11 @@ def process(request):
             # drawn as (see '_with_looks'); and where the section addresses
             # faces or solids one by one, a mesh per set, saying which. A
             # payload that says a finish, or addresses faces or solids, was
-            # tessellated otherwise before, which is why CACHE_VERSION is 2.
+            # tessellated otherwise before, which is why CACHE_VERSION went to 2.
             section = ocp_serialize.cmf_of_payload(entry[ocp_serialize.KEY_BREP])
             colors = appearance.section_face_colors(section)
-            looks = appearance.payload_looks(section, finishes=True)
+            # An image the file lays is laid on each face as the section says.
+            looks = appearance.laid_looks(appearance.payload_looks(section, finishes=True), shape, section)
             sets = _face_sets(shape, section)
             geometry[digest] = ocp_serialize.encode_gltf(
                 _to_glb(shape, tolerance, angular_tolerance, colors, looks, sets)
