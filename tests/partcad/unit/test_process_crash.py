@@ -115,7 +115,8 @@ def test_a_windows_fault_is_forgiven_after_a_whole_frame_and_not_one_cut_off(cod
     whole = _frame({"result": "the drawing"})
     # As the runtimes hand it on: a whole frame as its bytes, and anything else as text.
     assert process_crash.faulted_after_answering(code, process_output.answer(whole))
-    for cut in (len(whole) - 1, len(whole) // 2, len(b"Content-Length: 1")):
+    # Part way through the payload, the body, the length, and the first header itself.
+    for cut in (len(whole) - 1, len(whole) // 2, len(b"Content-Length: 1"), len(b"Content"), 1):
         answer = process_output.answer(whole[:cut])
         assert isinstance(answer, str)
         assert not process_crash.faulted_after_answering(code, answer)

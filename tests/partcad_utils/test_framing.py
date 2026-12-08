@@ -260,6 +260,11 @@ def test_a_message_its_writer_stopped_part_way_through_is_cut_off(framing):
 
     assert framing.cut_off(frame[:-1])
     assert framing.cut_off(frame[: len(b"Content-Length: 1")])
+    # Part way through the first header: what is no more than the start of one.
+    for cut in range(1, len(b"Content-Length: ")):
+        assert framing.cut_off(frame[:cut])
+        assert framing.cut_off(frame[:cut].decode("ascii"))
+    assert not framing.cut_off(b"Context")
     # Read as text, as what has no whole message in it is.
     assert framing.cut_off(frame[:-1].decode("utf-8", errors="replace"))
     assert not framing.cut_off(frame)
