@@ -1005,6 +1005,20 @@ class JsonRpcBackend implements PartcadBackend {
         reg('partcad.exportScene', (type, path, pkg, name, params) =>
             this.send('export.scene', { type, path, package: pkg, name, params }),
         );
+        // 'pc convert part|sketch|assembly <name> -t <type>': the object written
+        // out as a file of another type, and its declaration rewritten to name
+        // it. What the Inspector's Type list and the Explorer's "Convert to"
+        // menu run once the user has confirmed it (see 'convertObject.ts').
+        reg('partcad.convertObject', (a) =>
+            this.send('convert.object', {
+                kind: a.kind,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                object_name: a.name,
+                package: a.pkg,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                target_format: a.target,
+            }),
+        );
         // Refused where the package declares the name already, unless
         // `replace` (see `common/declare.ts`, which asks the user).
         reg('partcad.addPartReal', (a) =>

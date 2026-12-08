@@ -10,6 +10,8 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 
+import { convertToTokens, isConvertKind } from './conversions';
+
 /**
  * An object type without the package that declares it.
  *
@@ -104,7 +106,14 @@ export type PartConfig = {
     display?: string;
     /** Whether a colour, a material or a finish is a claim, or only a picture. */
     manufacturable?: boolean;
+    /** The parameters it declares, by name, each as PartCAD normalized it (`type`, `default`, ...). */
+    parameters?: Record<string, Record<string, unknown>>;
 };
+
+/** Whether ``file`` is in a folder of this window's workspace. */
+function isInWorkspace(file: string): boolean {
+    return vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file)) !== undefined;
+}
 
 function shortenName(name: string, parentName: string): string {
     if (name.startsWith(parentName)) {
@@ -322,6 +331,16 @@ export class PartcadItem extends vscode.TreeItem {
                 command: 'partcad.inspectPart',
                 arguments: [{ name, pkg, config, itemPath }, {/*params*/}],
             };
+        }
+        // The types the Explorer's "Convert to" menu offers, after the value
+        // every other menu compares: each of its entries shows on the rows
+        // whose value carries ';convertTo:<its type>', so that a menu, which
+        // VS Code declares once for every row, lists only the types this object
+        // can become (see 'conversions.ts'). Every clause naming a value matches
+        // it as a prefix (`viewItem =~ /^part(;|$)/`), which the tokens leave
+        // as it was.
+        if (isConvertKind(itemType) && this.contextValue !== undefined) {
+            this.contextValue += convertToTokens(itemType, { pkg, itemPath, config }, isInWorkspace);
         }
     }
 }

@@ -777,9 +777,11 @@ def test_convert_assy_to_urdf(tmp_path):
     convert_assembly_action(ctx.get_project("//produce_assembly_assy"), "logo", "urdf")
 
     config = yaml.safe_load((package / "partcad.yaml").read_text())
+    # What the declaration said of whether it is a product, it still says.
     assert config["assemblies"]["logo"] == {
         "type": "urdf",
         "desc": "PartCAD logo",
+        "manufacturable": True,
         "path": "logo.urdf",
     }
     assert (package / "logo.urdf").is_file()

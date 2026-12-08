@@ -43,9 +43,10 @@ desc: |
 
 # What every script in this package imports. Declared for the package rather
 # than repeated on each of the file types below, because it is the same
-# projection underneath all four: `render_png.py`, `render_jpeg.py` and
-# `render_dxf.py` all call `render_svg.process()` and then convert what it
-# wrote. Each file type below adds only what its own conversion step needs. A
+# projection underneath all four: `render_png.py` and `render_jpeg.py` call
+# `render_svg.process()` and then convert what it wrote, and `render_dxf.py`
+# has `render_svg.draw()` write the same drawing as DXF. Each file type below
+# adds only what its own conversion step needs. A
 # shaded picture and a video's frames need little more: they are drawn with
 # numpy, which build123d brings, from a mesh OCP makes (`raster_scene.py`) -
 # and with Pillow, which decodes the image a colour is drawn with. A PNG and a
@@ -79,6 +80,12 @@ render:
     # 'viewport_origin' and 'viewport_up' have no defaults here: the wrapper
     # picks them from the kind of shape it was handed (a sketch is looked at
     # head-on, a part from a corner). Set either to override that.
+    #
+    # Nor has 'scale': unset, the drawing is fitted into 512 millimetres across
+    # the shape's largest dimension, which is a picture's size and not the
+    # shape's. A number draws so many millimetres per millimetre of the shape
+    # instead; 1 is what a sketch converted into SVG is drawn at, so that it
+    # reads back as large as it was ('partcad.actions.sketch.convert').
     #
     # How big the overlays `pc render --with-ports`/`--with-interfaces` draw
     # are, as a fraction of the projection's largest dimension: the length of a
@@ -187,11 +194,10 @@ render:
     reproducible: false
 
   dxf:
-    desc: The SVG projection, converted to DXF.
+    desc: A 2D projection of the shape, as DXF - the SVG's drawing, with its curves written as curves.
     path: render_dxf.py
     extension: dxf
     pythonRequirements:
-      - svgpathtools==1.7.2
       - ezdxf==1.4.4
     line_weight: 1.0
     viewport_origin: [0, 0, 100]
@@ -199,10 +205,26 @@ render:
     # See 'svg' above.
     port_marker_size: 0.1
     port_label_size: 0.035
-    # Write the same bytes for the same drawing: the exact projection rather
-    # than the polygonal one (see 'svg' above), and a fixed creation time and
-    # the all-zero GUID pair instead of the wall clock and the fresh GUIDs a DXF
-    # is otherwise stamped with on every save.
+    # 'projection' (see 'svg' above) is not declared here, and that is not an
+    # omission: unset, PartCAD asks this script for the exact hidden-line
+    # projection, whatever 'reproducible' says ('output.IMPLIED_PROJECTIONS').
+    # A DXF is what a laser cuts and another CAD tool edits, so its circles,
+    # arcs and curves are written as CIRCLE, ARC, ELLIPSE and SPLINE entities
+    # rather than as the straight edges of a triangulation, which is all the
+    # polygonal projection has to give. The exact one can crash the sandbox on
+    # a large model (an OpenCASCADE bug, see 'render_svg._project_exact'); when
+    # it does, PartCAD draws the file again the polygonal way and warns that it
+    # did, and what that cost the file. 'projection: polygonal' on a package's
+    # 'dxf' skips the attempt.
+    #
+    # It is not written here because what this file declares for 'dxf' is the
+    # bottom layer of every implementation of it, another package's included,
+    # and another may mean something else by the word: draftwright reads it as
+    # first- or third-angle projection.
+    # Write the same bytes for the same drawing: rounded the way an SVG is (see
+    # 'svg' above), and a fixed creation time and the all-zero GUID pair
+    # instead of the wall clock and the fresh GUIDs a DXF is otherwise stamped
+    # with on every save.
     #
     # This was the one file type that had a flag of this name before it was one,
     # and it was on by default. It is off now, with the rest: 'reproducible' is

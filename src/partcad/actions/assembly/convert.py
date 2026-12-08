@@ -42,6 +42,7 @@ from partcad_utils import object_names
 
 from ... import logging as pc_logging
 from ... import requirements as pc_requirements
+from ... import yaml_edit
 from ...assembly import Assembly, AssemblyChild
 from ...geom import Location
 from ...project import REPLACE_HINT, Project, already_declared
@@ -272,6 +273,16 @@ def at_link_frame(project: Project, assembly_name: str, link_name: str, item, sh
     return wrapper
 
 
+def manufacturable_of(project: Project, kind: str, config: dict) -> bool:
+    """Whether the object 'config' declares is a product: its own declaration's say, or its package's.
+
+    What a converted declaration says, so that converting an object does not
+    make it a product, or stop it being one ('Project._as_declared' leaves it
+    out again where the package says the same).
+    """
+    return bool(config.get("manufacturable", project.declared_default(kind, "manufacturable")))
+
+
 def urdf_to_assy(project: Project, assembly_name: str, config: dict, out_dir: Path):
     """Turn a URDF assembly into an ASSY one, with parts and interfaces.
 
@@ -406,6 +417,7 @@ def urdf_to_assy(project: Project, assembly_name: str, config: dict, out_dir: Pa
     assembly_config = CommentedMap({"type": "assy"})
     if config.get("desc"):
         assembly_config["desc"] = config["desc"]
+    assembly_config["manufacturable"] = manufacturable_of(project, "assembly", config)
     try:
         assembly_config["path"] = str(assy_path.resolve().relative_to(Path(project.config_dir).resolve())).replace(
             "\\", "/"
@@ -431,6 +443,7 @@ def assy_to_urdf(project: Project, assembly_name: str, config: dict, out_dir: Pa
     assembly_config = CommentedMap({"type": "urdf"})
     if config.get("desc"):
         assembly_config["desc"] = config["desc"]
+    assembly_config["manufacturable"] = manufacturable_of(project, "assembly", config)
     try:
         assembly_config["path"] = str(urdf_path.resolve().relative_to(Path(project.config_dir).resolve())).replace(
             "\\", "/"
@@ -689,15 +702,20 @@ def _write_config(project: Project, sections: dict):
             existing = config[section]
         for name, entry in entries.items():
             if entry is None:
-                removed = existing.pop(name, None) is not None or removed
+                if name in existing:
+                    yaml_edit.delete(existing, name)
+                    removed = True
                 continue
             _keep_requirements(existing.get(name), entry)
-            existing[name] = entry
+            # Changed into the new declaration rather than written over: what it
+            # says already stays as it is written, comments and all.
+            written = existing.get(name)
+            yaml_edit.replace_entry(existing, name, project._as_declared(SECTION_KINDS[section], written, entry))
         if removed and not existing:
             # A section a removal emptied, or one made only to remove from,
             # goes, as 'Project.add_object_config' takes one out: an import
             # replacing the one sketch of a package leaves no 'sketches: {}'.
-            del config[section]
+            yaml_edit.delete(config, section)
 
     # Through a temporary file in the same directory: opening the real one for
     # writing truncates the user's package configuration before the dump runs,

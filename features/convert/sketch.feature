@@ -4,13 +4,13 @@ Feature: `pc convert sketch` command
   Background: Initialize PartCAD sketch project
     Given I am in "/tmp/sandbox/behave" directory
     And I have temporary $HOME in "/tmp/sandbox/home"
-    And I copy file "examples/feature_convert_sketch/svg/cylinder.svg" to "cylinder.svg" inside test workspace
+    And I copy file "examples/feature_convert_sketch/svg/plate.svg" to "plate.svg" inside test workspace
     And a file named "partcad.yaml" with content:
       """
       sketches:
         base:
           type: svg
-          path: cylinder.svg
+          path: plate.svg
         enriched:
           type: enrich
           source: ":base"
@@ -39,6 +39,9 @@ Feature: `pc convert sketch` command
     When I run "pc convert sketch nonexisting -t svg"
     Then the command should exit with a status code of "2"
 
+  # What a converted declaration says of whether the sketch is a product is
+  # what was true of it before: the package's say here, which is not written
+  # out as if the sketch had said it.
   Scenario: Resolve enrich sketch without specifying target format
     When I run "pc convert sketch enriched"
     Then the command should exit with a status code of "0"
@@ -49,12 +52,11 @@ Feature: `pc convert sketch` command
       sketches:
         base:
           type: svg
-          path: cylinder.svg
+          path: plate.svg
 
         enriched:
           type: svg
           path: enriched.svg
-          manufacturable: True
 
         aliased:
           type: alias
@@ -71,7 +73,7 @@ Feature: `pc convert sketch` command
       sketches:
         base:
           type: svg
-          path: cylinder.svg
+          path: plate.svg
 
         enriched:
           type: enrich
@@ -80,7 +82,6 @@ Feature: `pc convert sketch` command
         aliased:
           type: svg
           path: aliased.svg
-          manufacturable: True
       """
 
   Scenario: Enrich sketch conversion to another format

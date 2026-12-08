@@ -2426,6 +2426,96 @@ def test_load_package_contents_lists_objects_that_could_not_be_created():
     assert any("could not be loaded" in w for w in warnings)
 
 
+def test_a_listing_is_of_the_partcad_yaml_as_it_is_now():
+    """'list.all' reads a package edited since it was loaded again before listing it, as every operation does.
+
+    The editor lists a package to find out what it declares now: before a
+    conversion, whether the object it was offered for may still be converted
+    -- a script given parameters since may not. Answered from the
+    'partcad.yaml' the warm context read first, the listing said it could, and
+    the conversion that followed, which does go through '_ctx', converted the
+    edited declaration.
+    """
+    session, seen = make_session()
+    ctx = session.partcad_ctx
+    ctx.projects["//"].add("parts", FakeObject("cube", config={"name": "cube", "type": "cadquery"}))
+    edited = FakeProject(name="//")
+    edited.add("parts", FakeObject("cube", config={"name": "cube", "type": "cadquery", "parameters": {"width": {}}}))
+
+    asked = []
+
+    def reload_changed_packages(packages=None, recursive=False):
+        asked.append((packages, recursive))
+        ctx.projects["//"] = edited
+        return ["//"]
+
+    ctx.reload_changed_packages = reload_changed_packages
+
+    operations.list_all(session, {"name": "//"})
+
+    # The package listed, before it was listed (and again for the 'info'
+    # every listing ends with, which goes through '_ctx' itself).
+    assert asked[0] == (["//"], False)
+    (items,) = [payload for event, payload in seen if event == events.ITEMS]
+    assert [part.get("parameters") for part in items["parts"]] == [{"width": {}}]
+
+
+def test_a_listing_of_a_package_below_the_root_reads_that_package_again():
+    """'list.all' checks the package it lists, whichever one that is, not the current one.
+
+    For a listing 'name' is a package, where to the editor's other methods it
+    is an object -- so a package name, having no ':', named no package at all,
+    and what was checked was the current package and what that declares. A
+    package below it that it does not declare was listed from the
+    'partcad.yaml' read first, while the conversion that followed, which names
+    that package, converted the edited declaration.
+    """
+    session, seen = make_session()
+    ctx = session.partcad_ctx
+    ctx.projects["//child"] = FakeProject(name="//child")
+    ctx.projects["//child"].add("parts", FakeObject("cube", config={"name": "cube", "type": "cadquery"}))
+    edited = FakeProject(name="//child")
+    edited.add("parts", FakeObject("cube", config={"name": "cube", "type": "cadquery", "parameters": {"width": {}}}))
+
+    asked = []
+
+    def reload_changed_packages(packages=None, recursive=False):
+        asked.append((packages, recursive))
+        if "//child" in (packages or ()):
+            ctx.projects["//child"] = edited
+            return ["//child"]
+        return []
+
+    ctx.reload_changed_packages = reload_changed_packages
+
+    operations.list_all(session, {"name": "//child"})
+
+    # The package listed, before it was listed: what the conversion of one of
+    # its objects checks too.
+    assert asked[0] == (["//child"], False)
+    (items,) = [payload for event, payload in seen if event == events.ITEMS]
+    assert items["name"] == "//child"
+    assert [part.get("parameters") for part in items["parts"]] == [{"width": {}}]
+
+
+def test_a_listing_of_a_partcad_yaml_that_no_longer_parses_lists_nothing_and_says_why():
+    """Reported as the listing's failure, as a package that does not load is, and nothing is listed."""
+    import yaml
+
+    session, seen = make_session()
+
+    def unparseable(packages=None, recursive=False):
+        yaml.safe_load("parts: [\n")
+
+    session.partcad_ctx.reload_changed_packages = unparseable
+
+    assert operations.list_all(session, {"name": "//"}) is None
+
+    assert [payload for event, payload in seen if event == events.ITEMS] == []
+    errors = [payload for event, payload in seen if event == events.ERROR]
+    assert len(errors) == 1 and "Invalid configuration file" in errors[0], errors
+
+
 def test_load_package_contents_lists_the_packages_software():
     session, seen = make_session()
     project = session.partcad_ctx.projects["//"]
@@ -5344,6 +5434,100 @@ def test_a_named_slow_assembly_is_still_staged_without_it(monkeypatch):
         operations.render_objects(session, {"package": "//", "format": "step", "object": "top", "assembly": True})
 
     assert _retry_error(caught) == [{"package": "//sub", "name": "unit", "kind": "assembly"}]
+
+
+# ---- converting an object --------------------------------------------------
+#
+# `pc convert`, and the editor extension's Inspector, whose part type is a list
+# of the formats a part can be converted into. What is pinned is that the
+# package written is read again before anything asks about it -- the Inspector
+# shows the part as it now is straight after the answer -- and that an object
+# with nothing to convert is refused rather than reported as an internal error.
+
+
+def _convert_session(monkeypatch, error=None):
+    """A session whose part conversion is recorded rather than run, and whose reloads are counted."""
+    calls = []
+
+    def convert_part_action(project, object_name, target_format=None, output_dir=None, dry_run=False):
+        calls.append((project.name, object_name, target_format, dry_run))
+        if error is not None:
+            raise error
+
+    install_fake_partcad_modules(
+        monkeypatch,
+        {
+            "partcad.actions.part": {"convert_part_action": convert_part_action},
+            "partcad.actions.sketch": {"convert_sketch_action": lambda *args, **kwargs: None},
+        },
+    )
+    session, _ = make_session()
+    reloaded = []
+    session.partcad_ctx.reload_packages = lambda packages: reloaded.append(list(packages))
+    return session, calls, reloaded
+
+
+def test_convert_object_reloads_the_package_it_wrote(monkeypatch):
+    session, calls, reloaded = _convert_session(monkeypatch)
+
+    operations.convert_object(
+        session, {"kind": "part", "object_name": "cube", "target_format": "step", "package": "//"}
+    )
+
+    assert calls == [("//", "cube", "step", False)]
+    assert reloaded == [["//"]]
+
+
+@pytest.mark.parametrize("kind", ["part", "sketch"])
+def test_convert_object_reloads_the_package_a_qualified_object_names(monkeypatch, kind):
+    """'//lib:cube' asked of '//app' is converted in '//lib', and '//lib' is what was written.
+
+    Every conversion action goes to the package the object names before it
+    writes. Reloading the package the request was made from left '//lib',
+    beside it rather than under it, holding the declaration it read before.
+    """
+    session, calls, reloaded = _convert_session(monkeypatch)
+    session.partcad_ctx.projects["//app"] = FakeProject(name="//app")
+
+    operations.convert_object(
+        session, {"kind": kind, "object_name": "//lib:cube", "target_format": "step", "package": "//app"}
+    )
+
+    assert reloaded == [["//lib"]]
+
+
+def test_convert_object_reloads_nothing_on_a_dry_run(monkeypatch):
+    session, calls, reloaded = _convert_session(monkeypatch)
+
+    operations.convert_object(
+        session, {"kind": "part", "object_name": "cube", "target_format": "step", "package": "//", "dry_run": True}
+    )
+
+    assert calls == [("//", "cube", "step", True)]
+    assert reloaded == []
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ValueError("Part 'nosuch' not found in project '//'"),
+        # What a 'basic' part, or an alias of one, ends in: it has no file.
+        FileNotFoundError("Source file '/w/box.basic' does not exist for conversion."),
+    ],
+)
+def test_convert_object_refuses_what_has_nothing_to_convert_and_still_reloads(monkeypatch, error):
+    # Reloaded all the same: the declaration may already have been rewritten
+    # by the time the conversion failed.
+    session, _, reloaded = _convert_session(monkeypatch, error=error)
+
+    with pytest.raises(JsonRpcError) as caught:
+        operations.convert_object(
+            session, {"kind": "part", "object_name": "box", "target_format": "step", "package": "//"}
+        )
+
+    assert caught.value.code == operations.USAGE_ERROR
+    assert str(error) in caught.value.message
+    assert reloaded == [["//"]]
 
 
 # ---- the link filter -------------------------------------------------------

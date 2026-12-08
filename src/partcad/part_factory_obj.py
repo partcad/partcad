@@ -8,6 +8,7 @@ from .process_crash import command_failure
 
 
 class PartFactoryObj(PartFactoryFile):
+    # Its version covers 'mesh_brep', which it builds with and which states none of its own.
     WRAPPERS = ("obj.py",)
 
     PYTHON_SANDBOX_VERSION = "3.10"
@@ -25,9 +26,11 @@ class PartFactoryObj(PartFactoryFile):
         """
         Instantiate an OBJ part by reading it in a sandbox wrapper.
 
-        Turning an OBJ mesh into OCCT faces needs OCCT, so it happens in a
+        Turning an OBJ mesh into OCCT shapes needs OCCT, so it happens in a
         sandboxed runtime - the core process never touches a CAD library. The
-        factory just forwards the resulting BREP envelope (a compound of faces).
+        wrapper makes a solid of every piece of the mesh that closes and a shell
+        of every one that does not ('mesh_brep'); the factory forwards the BREP
+        envelope, and logs what the wrapper says the part leaves out.
         """
         await super().instantiate(part)
 
@@ -67,6 +70,10 @@ class PartFactoryObj(PartFactoryFile):
                 )
                 pc_logging.error(message)
                 raise PartFactoryError(message)
+
+            # Polygons left out, and open pieces read as surfaces.
+            for warning in response.get("warnings") or []:
+                pc_logging.warning("%s:%s: %s" % (part.project_name, part.name, warning))
 
             self.ctx.stats_parts_instantiated += 1
             return response["shape"]

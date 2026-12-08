@@ -97,6 +97,6 @@ suite('Colours, materials and finishes in the explorer', () => {
         const entry = (manifest.contributes.menus['view/item/context'] as { command?: string; when?: string }[]).find(
             (menu) => menu.command === 'partcad.inspectCmf',
         );
-        assert.match(entry?.when ?? '', /viewItem == cmf/);
+        assert.ok((entry?.when ?? '').includes('viewItem =~ /^cmf(;|$)/'), entry?.when);
     });
 });

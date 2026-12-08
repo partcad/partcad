@@ -46,6 +46,7 @@ FILE_PART_FACTORIES: Tuple[str, ...] = (
     "3mf",
     "obj",
     "gltf",
+    "threejs",
 )
 
 #: The sketch types ``pc add sketch`` declares by name rather than from a file:
