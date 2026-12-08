@@ -40,6 +40,15 @@ export interface ConvertObjectContext {
     editing(): string | undefined;
     /** The object as the Explorer lists it once its package has been read again. */
     find(kind: ConvertKind, pkg: string, name: string): ObjectToConvert | undefined;
+    /**
+     * Why ``object`` is not offered a conversion (`whyNotConvertible`), or
+     * undefined when it is. When given, it is asked again of the object as
+     * the package declares it now, read again before anything is asked: what
+     * offered the conversion was the object as it was when the list was drawn,
+     * and parameters added to `partcad.yaml` since would make a script what it
+     * is.
+     */
+    whyNot?(object: ObjectToConvert): string | undefined;
     /** How it talks to the user and to the backend: the editor's own unless a test says otherwise. */
     ui?: ConvertObjectUi;
 }
@@ -81,13 +90,13 @@ const EDITOR_UI: ConvertObjectUi = {
  * this is what holds an ASSY assembly to never being converted from here.
  */
 export async function convertObject(
-    object: ObjectToConvert,
+    asked: ObjectToConvert,
     to: string,
     context: ConvertObjectContext,
 ): Promise<ObjectToConvert | undefined> {
     const ui = context.ui ?? EDITOR_UI;
-    const from = object.config?.type;
-    if (!from || !convertTargets(object.kind, from).includes(to)) {
+    let object = asked;
+    if (!object.config?.type || !convertTargets(object.kind, object.config.type).includes(to)) {
         return undefined;
     }
     // The object may be the very one open there, and what is saved in that
@@ -99,6 +108,23 @@ export async function convertObject(
         );
         return undefined;
     }
+    if (context.whyNot !== undefined) {
+        const now = await declaredNow(object, context, ui);
+        if (now === undefined) {
+            return undefined;
+        }
+        const type = now.config?.type;
+        const reason =
+            type && convertTargets(object.kind, type).includes(to)
+                ? context.whyNot(now)
+                : `its type is '${type ?? 'none'}' now, which is not converted into ${typeLabel(to)} here.`;
+        if (reason !== undefined) {
+            await ui.warn(`'${object.name}' is not converted: ${reason}`);
+            return undefined;
+        }
+        object = now;
+    }
+    const from = object.config?.type as string;
 
     const { message, detail } = conversionQuestion({
         kind: object.kind,
@@ -121,14 +147,50 @@ export async function convertObject(
         traceError(`PartCAD: converting ${object.pkg}:${object.name} to ${to} failed: ${failure}`);
     }
     // Read again whether or not it worked: a conversion that fails part-way may
-    // already have written files, and the package is the daemon's to say.
-    await ui.run('partcad.loadPackageContents', object.pkg);
+    // already have written files, and the package is the daemon's to say. A
+    // read that fails is said after the conversion's own failure, not instead.
+    let unread: string | undefined;
+    try {
+        await ui.run('partcad.loadPackageContents', object.pkg);
+    } catch (e) {
+        unread = e instanceof Error ? e.message : `${e}`;
+        traceError(`PartCAD: reading ${object.pkg} again after converting ${object.name} failed: ${unread}`);
+    }
     if (failure !== undefined) {
         // In the message itself: a notification shows no 'detail'.
         await ui.error(`Could not convert '${object.name}' to ${typeLabel(to)}: ${failure}`);
         return undefined;
     }
+    if (unread !== undefined) {
+        await ui.error(
+            `Converted '${object.name}' to ${typeLabel(to)}, but could not read ${object.pkg} again: ${unread}`,
+        );
+    }
     // Not found only if the package lost the object in the meantime; the type
     // is then the one thing known to have changed.
     return context.find(object.kind, object.pkg, object.name) ?? { ...object, config: { ...object.config, type: to } };
+}
+
+/**
+ * ``object`` as its package declares it now: the package read again, and the
+ * object found in it. Undefined, with the user told why, when it cannot be
+ * read or no longer declares it.
+ */
+async function declaredNow(
+    object: ObjectToConvert,
+    context: ConvertObjectContext,
+    ui: ConvertObjectUi,
+): Promise<ObjectToConvert | undefined> {
+    try {
+        await ui.run('partcad.loadPackageContents', object.pkg);
+    } catch (e) {
+        const reason = e instanceof Error ? e.message : `${e}`;
+        await ui.error(`Could not convert '${object.name}': ${object.pkg} could not be read again: ${reason}`);
+        return undefined;
+    }
+    const now = context.find(object.kind, object.pkg, object.name);
+    if (now === undefined) {
+        await ui.warn(`'${object.name}' is not converted: ${object.pkg} no longer declares it.`);
+    }
+    return now;
 }

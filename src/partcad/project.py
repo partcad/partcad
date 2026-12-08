@@ -696,6 +696,8 @@ class Project(project_config.Configuration):
 
         # Protect the critical sections from access in different threads
         self.lock = threading.Lock()
+        # The 'restored_on_failure' guards open on this package: (thread, what each write of that thread wrote).
+        self._restoring = []
 
         # Objects this package declares but could not instantiate, as
         # {kind: {name: reason}}. They are kept rather than dropped so that the
@@ -4120,6 +4122,11 @@ class Project(project_config.Configuration):
         """
         target = os.path.realpath(self.config_path)
         temporary = "%s.%d.%d.tmp" % (target, os.getpid(), threading.get_ident())
+        noting = [written for thread, written in getattr(self, "_restoring", ()) if thread == threading.get_ident()]
+        if text is None and noting:
+            dumped = io.StringIO()
+            yaml.dump(config, dumped)
+            text = dumped.getvalue()
         try:
             with open(temporary, "w", encoding="utf-8") as fp:
                 if text is None:
@@ -4133,6 +4140,8 @@ class Project(project_config.Configuration):
             with contextlib.suppress(OSError):
                 os.remove(temporary)
             raise
+        for written in noting:
+            written.append(text)
 
     @_one_edit_at_a_time
     def edit_package_declaration(self, edit, what: str = "the change", keys=None, read_back=None):
@@ -4610,19 +4619,42 @@ class Project(project_config.Configuration):
         than once on the way (an alias is first made a copy of what it points
         at), and one that fails half way should not leave the object as neither.
         The files it wrote beside it are left; nothing reads them.
+
+        Only what it wrote is taken back. One that fails before writing has
+        nothing to take back, and a file changed since it last wrote it -- saved
+        from an editor while it rendered -- is left as it is, with a warning
+        saying so: putting the file back as it was would lose that change.
         """
         try:
             with open(self.config_path, encoding="utf-8") as fp:
                 before = fp.read()
         except OSError:
             before = None
+        guard = (threading.get_ident(), [])
+        self._restoring.append(guard)
         try:
             yield
         except BaseException:
-            if before is not None:
+            self._restoring.remove(guard)
+            written = guard[1]
+            if before is not None and written:
                 with self._editing():
-                    self._write_edited(None, None, before)
+                    try:
+                        with open(self.config_path, encoding="utf-8") as fp:
+                            now = fp.read()
+                    except OSError:
+                        now = None
+                    if now == written[-1]:
+                        self._write_edited(None, None, before)
+                    elif now != before:
+                        pc_logging.warning(
+                            "'%s' changed while a conversion that failed was writing it, so it is left as it is"
+                            " rather than put back as it was before the conversion: check what the conversion left"
+                            " in it" % self.config_path
+                        )
             raise
+        else:
+            self._restoring.remove(guard)
 
     def set_part_config(self, part_name, part_config):
         """Write 'part_config' as the part's declaration: see 'replace_object_declaration'."""

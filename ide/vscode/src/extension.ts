@@ -39,7 +39,7 @@ import { ExplorerItemLike, collectIdeState } from './ideState';
 import * as PartcadItem from './PartcadItem';
 import { examples } from './examples';
 import { convertObject } from './convertObject';
-import { OFFERED_TARGETS, isConvertKind } from './conversions';
+import { OFFERED_TARGETS, asConvertible, isConvertKind, whyNotConvertible } from './conversions';
 import { PART_TYPE_CHOICES, partTypeChoice, partTypeDescription, partTypeFilters } from './partTypes';
 import { PartcadTerminals, setTerminalWriter, TERMINAL_PROFILE_ID, writeTerminal } from './terminal';
 import * as utils from './utils';
@@ -1143,6 +1143,11 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             convertObject(object, to, {
                 editing: () => partcadExplorer?.editing,
                 find: (kind, pkg, name) => partcadExplorer?.findObject(kind, pkg, name),
+                whyNot: (now) =>
+                    whyNotConvertible(
+                        asConvertible(now.kind, now),
+                        (file) => vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file)) !== undefined,
+                    ),
             }),
         ),
         // The Explorer's "Convert to" menu: one command per type, each shown on

@@ -164,6 +164,15 @@ def perform_conversion(
         output_path = out_dir / f"{part_name}.{new_ext}"
 
     if output_path.exists() and source_path.samefile(output_path):
+        if original_type not in SHALLOW_COPY_SUFFICIENT_TYPES and target_format != original_type:
+            # A file named as the target names its files -- a glTF part at
+            # 'cube.json', converted to three.js: written over, the part would
+            # lose what it is made from; left, the part would be declared what
+            # its file is not.
+            raise ValueError(
+                f"Not converting '{part_name}' to {target_format}: the file it would be written to, '{output_path}',"
+                f" is the {original_type} file it is made from. Rename that file, and the part's 'path:', first."
+            )
         pc_logging.warning(f"Skipping conversion: source and target paths are identical ({source_path}).")
         return output_path
 

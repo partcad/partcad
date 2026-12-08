@@ -181,6 +181,13 @@ def test_lines_that_are_not_flat_and_close_nothing_are_wires():
     assert _read(edges)[:2] == ([], 1)
 
 
+def test_a_line_out_of_the_plane_of_an_outline_is_a_wire_beside_its_face():
+    """Only what closes has to be flat: a line elsewhere bounds nothing, wherever it is."""
+    edges = _polygon((0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0)) + [_line((20, 0, 5), (30, 0, 5))]
+    areas, wires, _, _ = _read(edges)
+    assert (areas, wires) == ([100.0], 1)
+
+
 def test_many_lines_are_read_in_reasonable_time():
     """A sheet of 400 holes: what a drawing of a perforated panel is, and what a slow rule would choke on."""
     import time

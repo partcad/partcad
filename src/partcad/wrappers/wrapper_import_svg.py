@@ -35,8 +35,9 @@ import wrapper_common
 # skew is where it is drawn, and the outlines of a drawing are joined across
 # elements into faces with holes and wires (see 'svg_reading'). 4: lines that
 # touch or cross are one group, and a group encloses what its outer boundary
-# does, the DXF reader's rule (see 'outlines').
-CACHE_VERSION = 4
+# does, the DXF reader's rule (see 'outlines'). 5: the weights of the elements read
+# only, and an edge told from another as the DXF reader does it (see 'line_weights').
+CACHE_VERSION = 5
 
 
 def weighed(shape_list):
@@ -85,21 +86,26 @@ def process(path, request):
         use_faces = request["use_faces"]
         wires = []
         faces = []
+        read = []
         for imported in shape_list:
             if isinstance(imported, b3d.Face):
                 if use_faces or not use_wires:
                     faces.append(imported.wrapped)
                 else:
                     wires.extend(wire.wrapped for wire in imported.wires())
+                read.append(imported)
             elif use_wires or not use_faces:
                 # Unwrap the build123d shapes: only raw OCP shapes may cross the pipe
                 wires.append(imported.wrapped)
+                read.append(imported)
         shape, warning = svg_reading.sketch(wires, faces)
 
         # Which edges were drawn at which line weight, for a drawing that says
         # (see 'line_weights'): an SVG PartCAD drew from a sketch that stated
-        # them, so that a DXF drawn from this one states them again.
-        sources = weighed(shape_list)
+        # them, so that a DXF drawn from this one states them again. Of the
+        # elements read only: one left out says nothing of the edges that are
+        # in, even an edge it lies along.
+        sources = weighed(read)
         if shape is not None and sources:
             weights = line_weights.section(shape, sources)
             if weights:

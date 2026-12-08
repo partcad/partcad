@@ -340,13 +340,16 @@ def faces_and_wires(edges, tolerance):
         return [], []
     split = _split(edges, tolerance)
     groups = _groups(split)
-    pln = _plane(split, tolerance)
-    if pln is None:
-        # Lines in no one plane, or all on one straight line: they can bound
-        # nothing -- unless they close, which is an outline that is not flat.
-        if any(closes for _group, closes in groups):
-            raise NotFlat("its lines close an outline, but do not lie in one plane")
+    closing = [edge for group, closes in groups if closes for edge in group]
+    if not closing:
+        # Nothing closes, so nothing is enclosed, in whatever plane the lines are.
         return [], joined(edges_of([split]), tolerance)
+    # The plane of what closes: a line that bounds nothing bounds nothing
+    # wherever it is, and one beside a flat outline but out of its plane does
+    # not stop the outline being a face.
+    pln = _plane(compound(closing), tolerance)
+    if pln is None:
+        raise NotFlat("its lines close an outline, but do not lie in one plane")
     areas = []
     loose = []
     for group, closes in groups:

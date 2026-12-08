@@ -337,12 +337,15 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
             this.shown?.kind === kind && this.shown.item.pkg === item.pkg && this.shown.item.name === item.name;
         if (converted === undefined) {
             if (onScreen) {
+                // The type the Inspector shows, not the one this conversion
+                // started from: another one, finished meanwhile, may have
+                // changed it.
                 await this._view?.webview.postMessage({
                     type: 'typeUnchanged',
                     kind,
                     pkg: item.pkg,
                     name: item.name,
-                    value: item.config?.type,
+                    value: this.shown?.item.config?.type ?? item.config?.type,
                 });
             }
             return;

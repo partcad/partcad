@@ -20,14 +20,23 @@ Three forms of the format are read, told apart by what the file says it is:
   'geometries' - placed by the matrices of the objects above it, and an
   instanced mesh once per instance.
 
+A position stored as integers that three.js normalizes ('normalized': a
+quantized mesh) is read as three.js reads it, as a fraction of the largest such
+integer.
+
 The triangles are then made into bodies by 'mesh_brep' - a solid per piece that
 closes, a shell per piece that does not, a planar face per triangle - as an OBJ
-or a glTF file's are. The format has no units and no up axis: a point is read as
-the millimetres it says, so what PartCAD wrote reads back where it was.
+or a glTF file's are. As a glTF file's, each mesh where it is placed is split
+into pieces first: a piece that closes on its own is a body, so that two meshes
+that touch stay two solids, and only the pieces that do not are put together, as
+the one body a file may draw as several meshes. The format has no units and no
+up axis: a point is read as the millimetres it says, so what PartCAD wrote reads
+back where it was.
 
 What is not read - a geometry three.js generates from parameters (a
-'BoxGeometry', a 'TorusKnotGeometry') rather than stores, points and lines - is
-reported as a warning, once per kind.
+'BoxGeometry', a 'TorusKnotGeometry') rather than stores, a 'BatchedMesh', whose
+instances are placed by a texture, points and lines - is reported as a warning,
+once per kind.
 """
 
 import json
@@ -46,7 +55,9 @@ import wrapper_common
 # raise it with any change that changes that, and everything it produced
 # before is produced again -- and with any change to what 'mesh_brep' builds,
 # whose output this is.
-CACHE_VERSION = 1
+# 2: a normalized integer position is the fraction three.js reads it as, and
+# each placed mesh's closed pieces are bodies of their own.
+CACHE_VERSION = 2
 
 # The bits of a format 3 face's type: whether it is a quad, and what follows its corners.
 _QUAD = 1
@@ -58,8 +69,22 @@ _FACE_VERTEX_NORMAL = 1 << 5
 _FACE_COLOR = 1 << 6
 _FACE_VERTEX_COLOR = 1 << 7
 
-# The object types whose geometry is drawn as triangles.
-_MESHES = ("Mesh", "SkinnedMesh", "InstancedMesh", "BatchedMesh")
+# The object types whose geometry is drawn as triangles. Not a 'BatchedMesh':
+# where each of its instances is, and of which of its geometries, is in its
+# 'matricesTexture' and 'instanceInfo', and its geometry where it is not.
+_MESHES = ("Mesh", "SkinnedMesh", "InstancedMesh")
+
+# What a normalized integer attribute's values are divided by, by the array
+# three.js writes it from ('BufferAttribute.toJSON' names it in 'type'), and the
+# least a signed one reads as: three.js' 'denormalize'.
+_NORMALIZED = {
+    "Uint8Array": (255.0, 0.0),
+    "Uint16Array": (65535.0, 0.0),
+    "Uint32Array": (4294967295.0, 0.0),
+    "Int8Array": (127.0, -1.0),
+    "Int16Array": (32767.0, -1.0),
+    "Int32Array": (2147483647.0, -1.0),
+}
 
 # A column-major 4x4 identity, as three.js writes a matrix.
 _IDENTITY = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
@@ -130,8 +155,13 @@ def _buffer_geometry(data):
     position = attributes.get("position")
     if not position:
         raise ThreejsError("a BufferGeometry has no 'position' attribute")
+    if position.get("isInterleavedBufferAttribute"):
+        raise ThreejsError("a BufferGeometry's positions are interleaved with other attributes, which is not read")
     size = int(position.get("itemSize", 3))
     points = np.asarray(position.get("array") or [], dtype=np.float64).reshape(-1, size)
+    if position.get("normalized") and position.get("type") in _NORMALIZED:
+        largest, least = _NORMALIZED[position["type"]]
+        points = np.maximum(points / largest, least)
     if size < 3:
         points = np.hstack([points, np.zeros((len(points), 3 - size))])
     points = points[:, :3]
@@ -161,9 +191,7 @@ def _moved(points, matrix):
 
 
 def _objects(document, unread):
-    """'(points, triangles)' of every mesh the object tree of a format 4 'document' draws, where it draws it."""
-    import numpy as np
-
+    """'[(points, triangles), ...]': every mesh the object tree of a format 4 'document' draws, where it draws it."""
     geometries = {}
     for geometry in document.get("geometries") or []:
         geometries[geometry.get("uuid")] = geometry
@@ -188,6 +216,8 @@ def _objects(document, unread):
                     for i in range(count):
                         placed = _multiply(matrix, instances[16 * i : 16 * i + 16])
                         found.append((_moved(points, placed), triangles))
+        elif kind == "BatchedMesh":
+            unread.add("Batched meshes")
         elif kind in ("Points", "Line", "LineSegments", "LineLoop"):
             unread.add("Points and lines")
         for child in node.get("children") or []:
@@ -197,20 +227,14 @@ def _objects(document, unread):
     if not isinstance(root, dict):
         raise ThreejsError("an Object file has no 'object'")
     visit(root, _IDENTITY)
-    if not found:
-        return np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
-    points, triangles, count = [], [], 0
-    for placed, of in found:
-        points.append(placed)
-        triangles.append(of + count)
-        count += len(placed)
-    return np.vstack(points), np.vstack(triangles)
+    return found
 
 
-def mesh(document):
-    """'(points, triangles, unread)': the triangles 'document' - a parsed three.js JSON file - draws.
+def meshes(document):
+    """'(meshes, unread)': each mesh 'document' - a parsed three.js JSON file - draws, as '(points, triangles)'.
 
-    'unread' names what the file has that is not read, once each.
+    Each where it is drawn, once per placement. 'unread' names what the file
+    has that is not read, once each.
     """
     if not isinstance(document, dict):
         raise ThreejsError("the file is not a JSON object")
@@ -218,16 +242,65 @@ def mesh(document):
     metadata = document.get("metadata") or {}
     kind = metadata.get("type")
     if kind == "BufferGeometry" or ("data" in document and "attributes" in (document.get("data") or {})):
-        points, triangles = _buffer_geometry(document["data"])
+        found = [_buffer_geometry(document["data"])]
     elif kind in ("Object", "Scene") or "object" in document:
-        points, triangles = _objects(document, unread)
+        found = _objects(document, unread)
     elif "vertices" in document or "faces" in document:
-        points, triangles = _format3(document)
+        found = [_format3(document)]
     else:
         raise ThreejsError("the file is not a three.js geometry, model or object (type %r)" % kind)
-    if len(triangles) and (triangles.min() < 0 or triangles.max() >= len(points)):
-        raise ThreejsError("a face names a vertex the file does not have")
-    return points, triangles, sorted(unread)
+    for points, triangles in found:
+        if len(triangles) and (triangles.min() < 0 or triangles.max() >= len(points)):
+            raise ThreejsError("a face names a vertex the file does not have")
+    return found, sorted(unread)
+
+
+def mesh(document):
+    """'(points, triangles, unread)': the triangles 'document' draws, every mesh's in one list ('meshes')."""
+    import numpy as np
+
+    found, unread = meshes(document)
+    if not found:
+        return np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64), unread
+    points, triangles, count = [], [], 0
+    for placed, of in found:
+        points.append(placed)
+        triangles.append(of + count)
+        count += len(placed)
+    return np.vstack(points), np.vstack(triangles), unread
+
+
+def _bodies(found):
+    """'(bodies, dropped)': the bodies of the meshes 'found', each closed piece of each mesh a body of its own.
+
+    The pieces that do not close are put together and split again, as a glTF
+    file's are ('wrapper_import_gltf.read'): a body drawn as several meshes is
+    one again, while two closed ones that touch -- which welded together would
+    be one shell, its shared edges each between four triangles -- stay two.
+    """
+    import numpy as np
+
+    bodies = []
+    dropped = 0
+    loose_points, loose_triangles, count = [], [], 0
+    for points, triangles in found:
+        if not len(triangles):
+            continue
+        welded, pieces, lost = mesh_brep.split(points, triangles)
+        dropped += lost
+        for piece in pieces:
+            if piece.closed:
+                bodies.append(mesh_brep.build(welded, piece))
+            else:
+                used, local = np.unique(piece.oriented, return_inverse=True)
+                loose_points.append(welded[used])
+                loose_triangles.append(local.reshape(-1, 3) + count)
+                count += len(used)
+    if loose_points:
+        more, lost = mesh_brep.bodies(np.vstack(loose_points), np.vstack(loose_triangles))
+        bodies.extend(more)
+        dropped += lost
+    return bodies, dropped
 
 
 def read(path):
@@ -237,10 +310,10 @@ def read(path):
             document = json.load(file)
         except json.JSONDecodeError as e:
             raise ThreejsError("the file is not JSON: %s" % e) from None
-    points, triangles, unread = mesh(document)
-    if not len(triangles):
+    found, unread = meshes(document)
+    if not any(len(triangles) for _points, triangles in found):
         raise ThreejsError("%s draws no triangles" % os.path.basename(path))
-    bodies, dropped = mesh_brep.bodies(points, triangles)
+    bodies, dropped = _bodies(found)
     if not bodies:
         raise ThreejsError("%s has no triangle that bounds anything" % os.path.basename(path))
     warnings = ["%s are not read" % what for what in unread]

@@ -150,6 +150,59 @@ def test_a_piece_of_a_weighed_edge_is_drawn_at_its_weight():
     assert [(entry["weight"], len(entry["edges"])) for entry in recorded] == [(0.25, 2)]
 
 
+def test_a_longer_edge_along_a_weighed_one_is_not_a_piece_of_it():
+    """Three points of the long line lie on the short one; its ends do not."""
+    import build123d as bd
+
+    short = _line((2, 0), (8, 0))
+    long = _line((0, 0), (10, 0))
+
+    recorded = line_weights.section(bd.Compound([bd.Edge(short), bd.Edge(long)]).wrapped, [(0.35, [short])])
+
+    weight_of = line_weights.of_metadata({line_weights.KEY: recorded})
+    assert weight_of(short) == 0.35
+    assert weight_of(long) is None
+
+
+def test_a_circle_and_an_ellipse_through_the_same_two_points_are_two_edges():
+    """A closed curve's ends are one point, and the midpoint is the point opposite: the quarter points tell them."""
+    import build123d as bd
+
+    circle = bd.Edge.make_circle(10).wrapped
+    ellipse = bd.Edge.make_ellipse(10, 5).wrapped
+
+    recorded = line_weights.section(
+        bd.Compound([bd.Edge(circle), bd.Edge(ellipse)]).wrapped, [(0.35, [circle]), (0.7, [ellipse])]
+    )
+
+    weight_of = line_weights.of_metadata({line_weights.KEY: recorded})
+    assert (weight_of(circle), weight_of(ellipse)) == (0.35, 0.7)
+
+
+def test_a_weighed_edge_is_found_on_a_sketch_scaled_up_after_it_was_read():
+    """A recorded point is not rounded: scaled up ten thousand times, a rounding would be out of reach."""
+    import build123d as bd
+
+    edge = _line((0.1234564, 0), (0.3, 0.0000004))
+    recorded = line_weights.section(edge, [(0.5, [edge])])
+    scaled = shape_envelope.moved_annotations({line_weights.KEY: recorded}, lambda point: [10000 * x for x in point])
+
+    weight_of = line_weights.of_metadata(scaled)
+
+    assert weight_of(bd.Edge.make_line((1234.564, 0), (3000, 0.004)).wrapped) == 0.5
+
+
+def test_a_signature_recorded_without_quarter_points_is_found_by_its_midpoint_and_ends():
+    """What a cached sketch recorded before there were quarter points."""
+    edge = _line((0, 0), (10, 0))
+
+    weight_of = line_weights.of_metadata(
+        {line_weights.KEY: [{"weight": 0.5, "edges": [[[5.0, 0.0, 0.0], [0.0, 0.0, 0.0], [10.0, 0.0, 0.0]]]}]}
+    )
+
+    assert weight_of(edge) == 0.5
+
+
 def test_a_shape_nothing_weighs_records_nothing():
     shape, *_ = _plate()
 

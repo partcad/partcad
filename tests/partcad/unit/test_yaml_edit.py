@@ -126,6 +126,99 @@ def test_a_mapping_replaced_by_a_value_loses_what_was_inside_it_only():
     assert "      width: 40 # how wide\n      # Trailing in params.\n    # Before source.\n    source: x\n" in written
 
 
+QUALIFICATION = """qual:
+  test:
+    first:  # the first check
+      # About the setting.
+      x: 1
+    # The second check.
+    second:
+      y: 2
+    last:
+      z: 3
+  # After the checks.
+  other: 1
+"""
+
+
+@pytest.mark.parametrize("name", ["first", "last"])
+def test_a_mapping_left_empty_is_written_on_its_key_line_and_what_followed_it_follows_it(name):
+    """'pc add qual' replacing a check's settings with none: '{}', and the comment before the next item kept."""
+    yaml = _yaml()
+    config = yaml.load(QUALIFICATION)
+    yaml_edit.replace_entry(config["qual"]["test"], name, {})
+    written = io.StringIO()
+    yaml.dump(config, written)
+    written = written.getvalue()
+    assert yaml.load(written)["qual"]["test"][name] == {}
+    assert "    # The second check.\n    second:\n" in written
+    assert "  # After the checks.\n  other: 1\n" in written
+    if name == "first":
+        # The comment before its setting went with the setting.
+        assert "# About the setting." not in written
+        assert "    first: {} # the first check\n    # The second check.\n" in written
+    else:
+        assert "    last: {}\n  # After the checks.\n" in written
+
+
+def _replaced(document, name, entry):
+    yaml = _yaml()
+    config = yaml.load(document)
+    yaml_edit.replace_entry(config["parts"], name, entry)
+    written = io.StringIO()
+    yaml.dump(config, written)
+    return yaml.load(written.getvalue())["parts"], written.getvalue()
+
+
+def test_a_declaration_an_alias_shares_is_written_anew_and_the_alias_keeps_what_it_said():
+    parts, _ = _replaced(
+        "parts:\n  a: &shared\n    type: step\n    path: a.step\n  b: *shared\n",
+        "a",
+        {"type": "stl", "path": "a.stl"},
+    )
+    assert dict(parts["a"]) == {"type": "stl", "path": "a.stl"}
+    assert dict(parts["b"]) == {"type": "step", "path": "a.step"}
+
+
+def test_a_value_an_alias_shares_is_written_anew_at_any_depth():
+    parts, _ = _replaced(
+        "parts:\n  a:\n    type: cadquery\n    parameters: &sizes\n      width: 10\n"
+        "  b:\n    type: cadquery\n    parameters: *sizes\n",
+        "a",
+        {"type": "cadquery", "parameters": {"width": 20}},
+    )
+    assert dict(parts["a"]["parameters"]) == {"width": 20}
+    assert dict(parts["b"]["parameters"]) == {"width": 10}
+
+
+def test_a_key_a_merge_gives_is_gone_once_the_declaration_no_longer_says_it():
+    """A DXF sketch '<<: {scale: 2}' converted to an SVG drawn at that scale: 'scale' is not applied twice."""
+    parts, written = _replaced(
+        "parts:\n  s:\n    <<: {scale: 2}\n    type: dxf\n    path: s.dxf\n",
+        "s",
+        {"type": "svg", "path": "s.svg"},
+    )
+    assert dict(parts["s"]) == {"type": "svg", "path": "s.svg"}
+    assert "<<" not in written
+
+
+def test_a_key_a_merge_gives_is_overridden_in_place():
+    parts, written = _replaced(
+        "parts:\n  base: &base\n    type: step\n    desc: a part\n  s:\n    <<: *base\n    path: s.step  # here\n",
+        "s",
+        {"type": "stl", "desc": "a part", "path": "s.stl"},
+    )
+    assert dict(parts["s"]) == {"type": "stl", "desc": "a part", "path": "s.stl"}
+    assert dict(parts["base"]) == {"type": "step", "desc": "a part"}
+    assert "<<: *base" in written and "# here" in written
+
+
+def test_an_update_in_place_refuses_to_pretend_it_took_a_merged_key_away():
+    config = _yaml().load("s:\n  <<: {scale: 2}\n  type: dxf\n")
+    with pytest.raises(ValueError, match="scale"):
+        yaml_edit.update(config["s"], {"type": "svg"})
+
+
 def test_a_boolean_is_not_the_number_it_compares_equal_to():
     assert not yaml_edit.equal(True, 1)
     assert not yaml_edit.equal({"a": [1, False]}, {"a": [1, 0]})
@@ -197,6 +290,29 @@ def test_a_failure_puts_the_file_back(tmp_path):
             project.replace_object_declaration("part", "cube", {"type": "step"})
             raise RuntimeError("the render failed")
     assert (tmp_path / "partcad.yaml").read_text() == "parts:\n  cube:\n    type: cadquery\n"
+
+
+def test_a_failure_before_anything_is_written_leaves_a_change_saved_meanwhile(tmp_path):
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    saved = "parts:\n  cube:\n    type: cadquery\n  ball:\n    type: cadquery\n"
+    with pytest.raises(RuntimeError):
+        with project.restored_on_failure():
+            # Saved from an editor while the conversion rendered.
+            (tmp_path / "partcad.yaml").write_text(saved)
+            raise RuntimeError("the render failed")
+    assert (tmp_path / "partcad.yaml").read_text() == saved
+
+
+def test_a_failure_after_a_change_saved_over_what_it_wrote_leaves_the_change(tmp_path, caplog):
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    saved = "parts:\n  cube:\n    type: step\n  ball:\n    type: cadquery\n"
+    with pytest.raises(RuntimeError):
+        with project.restored_on_failure():
+            project.replace_object_declaration("part", "cube", {"type": "step"})
+            (tmp_path / "partcad.yaml").write_text(saved)
+            raise RuntimeError("the render failed")
+    assert (tmp_path / "partcad.yaml").read_text() == saved
+    assert "is left as it is" in caplog.text
 
 
 # --- Conversions keep whether the object is a product -----------------------------

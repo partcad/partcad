@@ -293,6 +293,26 @@ def test_a_line_weight_goes_from_a_dxf_to_an_svg_and_back(tmp_path: Path):
     assert converted.layers.get("Visible-0.18mm").dxf.lineweight == 18
 
 
+def test_an_svg_read_for_its_faces_is_weighed_by_the_elements_it_read(tmp_path: Path):
+    """An unfilled outline lying on a filled one says nothing of its weight when only the filled ones are read."""
+    (tmp_path / "drawn.svg").write_text(
+        '<svg viewBox="0 0 60 40" width="60mm" height="40mm" xmlns="http://www.w3.org/2000/svg">'
+        '<g data-partcad-line-weight="0.35" fill="black"><rect x="0" y="0" width="60" height="40" /></g>'
+        '<g data-partcad-line-weight="0.18" fill="none" stroke="black"><rect x="0" y="0" width="60" height="40" /></g>'
+        "</svg>"
+    )
+    (tmp_path / "partcad.yaml").write_text(
+        "sketches:\n  plate:\n    type: svg\n    path: drawn.svg\n    use-faces: true\n"
+    )
+
+    convert_sketch_action(Context(str(tmp_path)).get_project("//"), "plate", "dxf")
+
+    import ezdxf
+
+    layers = {entity.dxf.layer for entity in ezdxf.readfile(str(tmp_path / "plate.dxf")).modelspace()}
+    assert layers == {"Visible-0.35mm"}
+
+
 def test_an_element_under_a_flip_is_read_where_it_is_drawn(tmp_path: Path):
     """A '<rect>' and an '<ellipse>' under a 'scale(1,-1)', which ocpsvg 0.6 read somewhere else (see 'svg_reading')."""
     (tmp_path / "drawn.svg").write_text(

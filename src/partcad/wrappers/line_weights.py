@@ -13,12 +13,14 @@ it: a sketch read from a DXF is faces and edges, and an edge is a curve.
 
 So the wrapper that reads a drawing writes down, in the metadata of the shape
 it hands back (under KEY), which edges of that shape were drawn at which
-weight: for each weight, each such edge by its *midpoint and its two ends*
-('signature'). Those are what an edge keeps through everything a sketch goes
-through on its way to a renderer -- encoded, cached, decoded again in another
-process -- and together they tell one edge of a flat drawing from every other:
-the midpoint alone does not, since two lines that cross where each is halved
-share one. A renderer then splits the shape by weight
+weight: for each weight, each such edge by its *midpoint, its two ends and the
+points a quarter of the way in from each* ('signature'). Those are what an edge
+keeps through everything a sketch goes through on its way to a renderer --
+encoded, cached, decoded again in another process -- and together they tell one
+edge of a flat drawing from every other: the midpoint alone does not, since two
+lines that cross where each is halved share one, nor do the midpoint and the
+ends of a closed curve, which a circle shares with an ellipse about the same
+centre that is as wide. A renderer then splits the shape by weight
 before it projects it ('split') and draws each part on a layer of that weight:
 '//builtin/render''s DXF as the layer's line weight, its SVG as the stroke
 width, marked with MARKER so that reading the SVG back as a sketch reads the
@@ -37,8 +39,9 @@ import collections
 # The metadata key the weights are recorded under, beside the sections every
 # shape's metadata may hold (see 'ocp_serialize.make_metadata'): a list of
 # '{"weight": <millimetres>, "edges": [<signature>, ...]}', one per weight,
-# lightest first, each edge's signature its midpoint and its two ends as
-# '[[x, y, z], [x, y, z], [x, y, z]]'.
+# lightest first, each edge's signature its midpoint, its two ends and the two
+# quarter points as '[[x, y, z], ...]' ('signature'). One of only the first three
+# points, which is what an older reader recorded, is found again by those.
 KEY = "line_weights"
 
 # The attribute an SVG layer drawn at a stated weight carries, in millimetres --
@@ -60,12 +63,10 @@ DEFAULT = -3
 # How close two points are to be one, in millimetres: a micron. A signature is
 # computed from the same curve on both sides and agrees to the last bit; this is
 # for a curve a reader rebuilt -- an SVG's paths are joined and fixed before they
-# make a face -- which still passes within a micron of where it was.
+# make a face -- which still passes within a micron of where it was. A recorded
+# point is kept as computed, not rounded: a sketch scaled up after it was read
+# moves the recorded point with it, and would scale a rounding up out of reach.
 TOLERANCE = 1e-3
-
-# How many decimal places a recorded point keeps: a thousandth of TOLERANCE, so
-# rounding never moves a point out of reach of itself.
-PLACES = 6
 
 
 def millimetres(dxf_weight):
@@ -90,29 +91,36 @@ def label(weight):
 def _point_at(curve, fraction):
     first, last = curve.FirstParameter(), curve.LastParameter()
     point = curve.Value(first + (last - first) * fraction)
-    return [round(point.X(), PLACES) + 0.0, round(point.Y(), PLACES) + 0.0, round(point.Z(), PLACES) + 0.0]
+    # '+ 0.0': -0.0 is written down as 0.0.
+    return [point.X() + 0.0, point.Y() + 0.0, point.Z() + 0.0]
 
 
 def signature(edge):
-    """What tells 'edge' from every other edge of a flat drawing: '[midpoint, end, end]'.
+    """What tells 'edge' from every other edge of a flat drawing: '[midpoint, end, end, quarter, quarter]'.
 
     The ends in a fixed order, so that an edge reversed -- which is what a face
     does to the edges of a hole -- is still written down as the edge it was;
-    they are compared in either order all the same (see '_same').
+    they are compared in either order all the same (see '_same'). Each quarter
+    point follows its end: the one a quarter of the way in from the first end,
+    then the one a quarter of the way in from the second. For a closed curve,
+    whose ends are one point, the quarter points are what tell it from another
+    closed curve through that point and the opposite one.
     """
     from OCP.BRepAdaptor import BRepAdaptor_Curve
 
     curve = BRepAdaptor_Curve(edge)
-    ends = sorted([_point_at(curve, 0.0), _point_at(curve, 1.0)])
-    return [_point_at(curve, 0.5)] + ends
+    ends = [(_point_at(curve, 0.0), _point_at(curve, 0.25)), (_point_at(curve, 1.0), _point_at(curve, 0.75))]
+    ends.sort(key=lambda end: end[0])
+    (first, first_quarter), (second, second_quarter) = ends
+    return [_point_at(curve, 0.5), first, second, first_quarter, second_quarter]
 
 
-def _inside(edge):
-    """Three points inside 'edge', a quarter, a half and three quarters of the way along."""
+def _along(edge):
+    """Five points of 'edge': its ends, and the points a quarter, a half and three quarters of the way along."""
     from OCP.BRepAdaptor import BRepAdaptor_Curve
 
     curve = BRepAdaptor_Curve(edge)
-    return [_point_at(curve, fraction) for fraction in (0.25, 0.5, 0.75)]
+    return [_point_at(curve, fraction) for fraction in (0.0, 0.25, 0.5, 0.75, 1.0)]
 
 
 def edges_of(shape):
@@ -160,13 +168,22 @@ def _same(signature, other):
 
     In either order because a recorded signature is moved with its sketch (see
     'shape_envelope.moved_annotations'), and a turn can put its ends the other
-    way round from how 'signature' would order them now.
+    way round from how 'signature' would order them now. Each end's quarter
+    point goes with it, and is compared too where both say it: a signature of
+    three points, recorded before there were quarter points, says none.
     """
-    if len(signature) != 3 or len(other) != 3 or not _near(signature[0], other[0]):
+    if len(signature) not in (3, 5) or len(other) not in (3, 5) or not _near(signature[0], other[0]):
         return False
-    _mid, a, b = signature
-    _other_mid, c, d = other
-    return (_near(a, c) and _near(b, d)) or (_near(a, d) and _near(b, c))
+    quarters = len(signature) == 5 and len(other) == 5
+    a, b = signature[1], signature[2]
+    c, d = other[1], other[2]
+    if _near(a, c) and _near(b, d):
+        if not quarters or (_near(signature[3], other[3]) and _near(signature[4], other[4])):
+            return True
+    if _near(a, d) and _near(b, c):
+        if not quarters or (_near(signature[3], other[4]) and _near(signature[4], other[3])):
+            return True
+    return False
 
 
 def _bounds(edge):
@@ -200,9 +217,10 @@ def section(shape, sources):
     stated them, each with the weight it stated, in millimetres. An edge of
     'shape' is drawn at a source's weight when it is that source edge -- its
     signature is the source's -- or a piece of it, which is what a reader that
-    joins and splits curves makes of one: three points along it then lie on the
-    source. An edge on no source is left out, and so is a shape no source
-    weighs: an empty list.
+    joins and splits curves makes of one: its ends and three points between
+    them then lie on the source. Its ends too, or a longer edge would take the
+    weight of a shorter one lying along it. An edge on no source is left out,
+    and so is a shape no source weighs: an empty list.
     """
     known = _Edges()
     candidates = []
@@ -218,9 +236,9 @@ def section(shape, sources):
         mark = signature(edge)
         weight = known.find(mark)
         if weight is None:
-            inside = _inside(edge)
+            along = _along(edge)
             for (x0, y0, z0, x1, y1, z1), source, source_weight in candidates:
-                if all(x0 <= x <= x1 and y0 <= y <= y1 and z0 <= z <= z1 for x, y, z in inside) and _on(inside, source):
+                if all(x0 <= x <= x1 and y0 <= y <= y1 and z0 <= z <= z1 for x, y, z in along) and _on(along, source):
                     weight = source_weight
                     break
         if weight is not None:

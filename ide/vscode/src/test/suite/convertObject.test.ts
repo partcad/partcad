@@ -32,8 +32,21 @@ interface Recorded {
     ran: { command: string; args: unknown[] }[];
 }
 
-/** A context whose editor answers ``yes`` and whose conversion throws ``failure``, if given. */
-function harness(options: { yes?: boolean; failure?: Error; editing?: string; found?: ObjectToConvert } = {}) {
+/**
+ * A context whose editor answers ``yes``, whose conversion throws ``failure``
+ * and whose reading of a package throws ``unreadable``, if given, and that asks
+ * ``whyNot`` of the object as its package declares it now, if given.
+ */
+function harness(
+    options: {
+        yes?: boolean;
+        failure?: Error;
+        unreadable?: Error;
+        editing?: string;
+        found?: ObjectToConvert;
+        whyNot?: (object: ObjectToConvert) => string | undefined;
+    } = {},
+) {
     const recorded: Recorded = { asked: [], warned: [], failed: [], progress: [], ran: [] };
     const ui: ConvertObjectUi = {
         confirm: async (message, detail) => {
@@ -51,6 +64,9 @@ function harness(options: { yes?: boolean; failure?: Error; editing?: string; fo
             if (command === 'partcad.convertObject' && options.failure) {
                 throw options.failure;
             }
+            if (command === 'partcad.loadPackageContents' && options.unreadable) {
+                throw options.unreadable;
+            }
             return undefined;
         },
     };
@@ -60,6 +76,7 @@ function harness(options: { yes?: boolean; failure?: Error; editing?: string; fo
             options.found && kind === options.found.kind && pkg === '//' && name === options.found.name
                 ? options.found
                 : undefined,
+        whyNot: options.whyNot,
         ui,
     };
     return { recorded, context };
@@ -105,6 +122,74 @@ suite('Changing a type: converting', () => {
         assert.deepStrictEqual(recorded.failed, [
             "Could not convert 'cube' to STEP: Source file '/w/box.basic' does not exist for conversion.",
         ]);
+    });
+
+    test('failed, and the package not read again either, the failure of the conversion is the one shown', async () => {
+        const { recorded, context } = harness({
+            failure: new Error('the render failed'),
+            unreadable: new Error('the connection was lost'),
+        });
+
+        assert.strictEqual(await convertObject(CUBE, 'step', context), undefined);
+        assert.deepStrictEqual(recorded.failed, ["Could not convert 'cube' to STEP: the render failed"]);
+    });
+
+    test('converted, but the package not read again, it says so and hands back what it converted', async () => {
+        const { recorded, context } = harness({ unreadable: new Error('the connection was lost') });
+
+        const result = await convertObject(CUBE, 'step', context);
+
+        assert.strictEqual(result?.config?.type, 'step');
+        assert.deepStrictEqual(recorded.failed, [
+            "Converted 'cube' to STEP, but could not read // again: the connection was lost",
+        ]);
+    });
+
+    // A script that declared no parameters when the Inspector drew its list,
+    // and does now: converted, it would be one fixed shape at their defaults.
+    test('asked of the object as it is declared now, a script given parameters since is not converted', async () => {
+        const now: ObjectToConvert = {
+            ...CUBE,
+            config: { ...CUBE.config, parameters: { width: { type: 'int', default: 10 } } },
+        };
+        const { recorded, context } = harness({
+            found: now,
+            whyNot: (object) =>
+                Object.keys(object.config?.parameters ?? {}).length
+                    ? 'Its parameters (width) make it what it is.'
+                    : undefined,
+        });
+
+        assert.strictEqual(await convertObject(CUBE, 'step', context), undefined);
+        assert.deepStrictEqual(
+            recorded.ran.map((call) => call.command),
+            ['partcad.loadPackageContents'],
+        );
+        assert.deepStrictEqual(recorded.asked, []);
+        assert.deepStrictEqual(recorded.warned, [
+            "'cube' is not converted: Its parameters (width) make it what it is.",
+        ]);
+    });
+
+    test('asked of the object as it is declared now, one still offered is converted from what it is now', async () => {
+        const now: ObjectToConvert = { ...CUBE, config: { type: 'build123d', item_path: '/w/cube.py' } };
+        const { recorded, context } = harness({ found: now, whyNot: () => undefined });
+
+        await convertObject(CUBE, 'step', context);
+
+        assert.strictEqual(recorded.asked[0].message, "Convert 'cube' from build123d to STEP?");
+        assert.deepStrictEqual(
+            recorded.ran.map((call) => call.command),
+            ['partcad.loadPackageContents', 'partcad.convertObject', 'partcad.loadPackageContents'],
+        );
+    });
+
+    test('one its package no longer declares is not converted', async () => {
+        const { recorded, context } = harness({ whyNot: () => undefined });
+
+        assert.strictEqual(await convertObject(CUBE, 'step', context), undefined);
+        assert.deepStrictEqual(recorded.asked, []);
+        assert.deepStrictEqual(recorded.warned, ["'cube' is not converted: // no longer declares it."]);
     });
 
     test('while something is open in another application, it is refused before anything is asked', async () => {

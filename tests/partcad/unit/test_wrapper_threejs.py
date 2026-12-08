@@ -217,6 +217,88 @@ def test_what_an_object_tree_has_that_is_not_read_is_said_once(tmp_path):
     ]
 
 
+def test_two_cubes_that_touch_are_two_solids(tmp_path):
+    """Welded together they would be one shell, the face between them shared by four triangles."""
+    document = {
+        "metadata": {"version": 4.6, "type": "Object"},
+        "geometries": [{"uuid": "g", "type": "BufferGeometry", "data": _buffer_geometry()}],
+        "object": {
+            "type": "Group",
+            "children": [
+                {"type": "Mesh", "geometry": "g"},
+                {"type": "Mesh", "geometry": "g", "matrix": _translation(1, 0, 0)},
+            ],
+        },
+    }
+    shape, warnings = _read(tmp_path, document)
+    assert warnings == []
+    assert _solids(shape) == 2
+    assert _volume(shape) == pytest.approx(2.0)
+
+
+def test_a_body_drawn_as_two_meshes_is_one_solid(tmp_path):
+    """A mesh per colour: neither half closes, together they do."""
+    halves = [TRIANGLES[:6], TRIANGLES[6:]]
+    document = {
+        "metadata": {"version": 4.6, "type": "Object"},
+        "geometries": [
+            {
+                "uuid": "g%d" % index,
+                "type": "BufferGeometry",
+                "data": {
+                    "attributes": {"position": {"itemSize": 3, "array": sum(CORNERS, [])}},
+                    "index": {"array": sum(half, [])},
+                },
+            }
+            for index, half in enumerate(halves)
+        ],
+        "object": {
+            "type": "Group",
+            "children": [{"type": "Mesh", "geometry": "g0"}, {"type": "Mesh", "geometry": "g1"}],
+        },
+    }
+    shape, warnings = _read(tmp_path, document)
+    assert warnings == []
+    assert _solids(shape) == 1
+    assert _volume(shape) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("kind, largest", [("Uint16Array", 65535), ("Int8Array", 127)])
+def test_a_normalized_integer_position_is_the_fraction_three_js_reads(tmp_path, kind, largest):
+    data = _buffer_geometry()
+    data["attributes"]["position"] = {
+        "itemSize": 3,
+        "type": kind,
+        "normalized": True,
+        "array": [largest * x for x in sum(CORNERS, [])],
+    }
+    shape, warnings = _read(tmp_path, {"metadata": {"version": 4.6, "type": "BufferGeometry"}, "data": data})
+    assert warnings == []
+    assert _volume(shape) == pytest.approx(1.0)
+
+
+def test_interleaved_positions_are_refused_by_name(tmp_path):
+    data = _buffer_geometry()
+    data["attributes"]["position"] = {"isInterleavedBufferAttribute": True, "itemSize": 3, "data": "b", "offset": 0}
+    with pytest.raises(wrapper_threejs.ThreejsError, match="interleaved"):
+        _read(tmp_path, {"metadata": {"version": 4.6, "type": "BufferGeometry"}, "data": data})
+
+
+def test_a_batched_mesh_is_said_not_to_be_read(tmp_path):
+    """Where its instances are is in a texture: read as a mesh, it would be one copy at the batch's own place."""
+    document = {
+        "metadata": {"version": 4.6, "type": "Object"},
+        "geometries": [{"uuid": "g", "type": "BufferGeometry", "data": _buffer_geometry()}],
+        "object": {
+            "type": "Group",
+            "children": [{"type": "Mesh", "geometry": "g"}, {"type": "BatchedMesh", "geometry": "g"}],
+        },
+    }
+    shape, warnings = _read(tmp_path, document)
+    assert _solids(shape) == 1
+    assert warnings == ["Batched meshes are not read"]
+
+
 # --- What is not a part ----------------------------------------------------
 
 

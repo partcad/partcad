@@ -599,10 +599,13 @@ at one place or on one line -- is left out and counted. ``threejs`` reads the th
 forms of three.js' JSON: the JSON model of format 3, which is what ``pc export -t
 threejs`` writes; a ``BufferGeometry``; and an ``Object``, which is what the
 three.js editor saves, with every mesh placed by the objects above it and an
-instanced mesh once per instance. A geometry three.js makes from parameters (a
-``BoxGeometry``) is not stored in the file and is not read, nor are points and
-lines; each is reported. Neither format has units: a coordinate is read as the
-millimetres it says.
+instanced mesh once per instance. As with ``gltf``, two closed meshes that touch
+are two solids, and a body drawn as several meshes that close only together is
+one. A position stored as normalized integers (a quantized mesh) is read as
+three.js reads it. A geometry three.js makes from parameters (a ``BoxGeometry``)
+is not stored in the file and is not read, nor is a ``BatchedMesh``, nor are
+points and lines; each is reported. Neither format has units: a coordinate is
+read as the millimetres it says.
 
 A CAD application's own file -- ``fcstd`` to ``pvz`` in the table -- is read
 without the application that wrote it, and the part is what the file shows: the

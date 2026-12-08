@@ -97,10 +97,9 @@ def _give_following(container, key, text: str) -> None:
     """Put 'text', lines taken off an item ('_take_following'), after 'container[key]'."""
     if not text or not isinstance(container, _COLLECTIONS):
         return
+    # An empty mapping or list is its own last leaf: written '{}' or '[]' on its
+    # key's line, it keeps what follows it where a scalar does.
     leaf, leaf_key = _last_leaf(container, key)
-    if isinstance(leaf[leaf_key], _COLLECTIONS):
-        # An empty mapping or list, written on its key's line: nothing in it to keep text with.
-        return
     slot = _slot(leaf)
     entry = leaf.ca.items.setdefault(leaf_key, [None, None, None, None])
     token = entry[slot]
@@ -191,6 +190,28 @@ def delete(container, key) -> None:
         _before_first(container, after)
 
 
+def _inherited(mapping) -> set:
+    """The keys the mapping 'mapping' has through a '<<:' merge, and not of its own."""
+    own = {key for key, _ in mapping.non_merged_items()}
+    return {key for key in mapping if key not in own}
+
+
+def _changes_in_place(old, new) -> bool:
+    """Whether the mapping 'old' is made to say the mapping 'new' in place ('update'), rather than written anew.
+
+    Not one with a YAML anchor: an alias of it is that very mapping, and would
+    say 'new' as well. Nor one with a key through a '<<:' merge that 'new' has
+    not: deleting it takes nothing away, as the merge goes on bringing it in.
+    Written anew, either says 'new' and nothing else, and every alias of it
+    goes on saying what it did -- as a declaration written over always has.
+    """
+    if not isinstance(old, CommentedMap) or not isinstance(new, dict):
+        return False
+    if old.anchor.value is not None:
+        return False
+    return all(key in new for key in _inherited(old))
+
+
 def set_value(container, key, value, same: typing.Callable = equal) -> None:
     """Make 'container[key]' say 'value': left as written if it already does, changed in place where both are mappings."""
     if key not in container:
@@ -199,8 +220,8 @@ def set_value(container, key, value, same: typing.Callable = equal) -> None:
     old = container[key]
     if same(old, value):
         return
-    if isinstance(old, CommentedMap) and isinstance(value, dict):
-        update(old, value, same)
+    if _changes_in_place(old, value):
+        _update_at(container, key, value, same)
         return
     # The comments inside the old value go with it.
     _, after = _split(_take_following(container, key), _column(container, key))
@@ -208,14 +229,21 @@ def set_value(container, key, value, same: typing.Callable = equal) -> None:
     _give_following(container, key, after)
 
 
-def update(existing, new: typing.Mapping, same: typing.Callable = equal) -> None:
+def update(existing, new: typing.Mapping, same: typing.Callable = equal) -> str:
     """Make the mapping 'existing' say what 'new' says, in place, leaving what it already says as it was written.
 
     'same(old, new)' says whether a value written as 'old' already says 'new';
     'equal' by default.
+
+    Returns the comments that follow the mapping when it is left empty, with no
+    key to keep them after, for the caller to put after the key holding it
+    ('_update_at'); '' otherwise.
     """
     if not isinstance(existing, CommentedMap):
         raise TypeError("Only a mapping 'ruamel' read can be updated in place")
+    gone = sorted(str(key) for key in _inherited(existing) if key not in new)
+    if gone:
+        raise ValueError("'%s' come from a '<<:' merge, which no edit in place takes away" % "', '".join(gone))
     # The comments after the last item that are not inside it are the ones
     # before whatever follows the mapping, and go after whatever is last once
     # it has changed.
@@ -230,6 +258,27 @@ def update(existing, new: typing.Mapping, same: typing.Callable = equal) -> None
         set_value(existing, key, value, same)
     if len(existing):
         _give_following(existing, _last_key(existing), tail)
+        return ""
+    # The comments before its first key were inside it, and went with its keys.
+    lead = existing.ca.comment[1] if existing.ca.comment and len(existing.ca.comment) > 1 else None
+    if lead:
+        # One list with the parent's, which is the one written out.
+        del lead[:]
+    return tail
+
+
+def _update_at(container, key, new: typing.Mapping, same: typing.Callable = equal) -> None:
+    """'update(container[key], new)', keeping what follows the mapping after it should it be left empty."""
+    tail = update(container[key], new, same)
+    if len(container[key]):
+        return
+    # Written '{}' on its key's line now, which only a flow mapping is: a block
+    # one is written with what follows its key between the key and the '{}'.
+    # What was on the lines after the key was inside it; what followed it
+    # follows the key.
+    container[key].fa.set_flow_style()
+    _, after = _split(_take_following(container, key), _column(container, key))
+    _give_following(container, key, after + tail)
 
 
 def replace_entry(section, name, entry, same: typing.Callable = equal) -> None:
@@ -237,11 +286,13 @@ def replace_entry(section, name, entry, same: typing.Callable = equal) -> None:
 
     What a section of 'partcad.yaml' gets a declaration written into with,
     wherever one is written anew: a declaration in the short form, or one that
-    is not there yet, is simply set.
+    is not there yet, is simply set, and so is one that an alias shares or that
+    a merge gives a key 'entry' has not ('_changes_in_place'), at whatever
+    depth.
     """
     existing = section.get(name) if isinstance(section, dict) else None
-    if isinstance(existing, CommentedMap) and isinstance(entry, dict):
-        update(existing, entry, same)
+    if _changes_in_place(existing, entry):
+        _update_at(section, name, entry, same)
     elif isinstance(section, CommentedMap):
         set_value(section, name, entry, same)
     else:

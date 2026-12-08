@@ -265,8 +265,8 @@ METADATA_ANNOTATIONS = "annotations"
 METADATA_SECTIONS = "sections"
 # Which edges of a drawing are drawn at which line weight, as a reader of a DXF
 # (or of an SVG PartCAD drew from one) recorded them: '[{"weight": <mm>,
-# "edges": [[midpoint, end, end], ...]}, ...]', each point '[x, y, z]' in the
-# shape's own frame. The sandbox's 'line_weights.KEY' is its twin, and says
+# "edges": [[midpoint, end, end, quarter, quarter], ...]}, ...]', each point
+# '[x, y, z]' in the shape's own frame. The sandbox's 'line_weights.KEY' is its twin, and says
 # what it is for. The core reads it only to move it with the shape (see
 # 'moved_annotations').
 METADATA_LINE_WEIGHTS = "line_weights"
