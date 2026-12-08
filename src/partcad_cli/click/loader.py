@@ -13,6 +13,7 @@ import rich_click as click
 
 from partcad_utils import ansi
 from partcad_utils import logging as pc_logging
+from partcad_utils import output_encoding
 
 NO_ANSI_OPTION = "--no-ansi"
 
@@ -50,6 +51,11 @@ class Loader(click.RichGroup):
     _plain = False
 
     def main(self, args=None, prog_name=None, complete_var=None, standalone_mode=True, **extra):
+        # Before anything is written, and '--help' is written while click parses:
+        # a pipe on Windows is in the ANSI code page otherwise, which has no code
+        # for the banner's block characters, nor for most of what a user's
+        # package can be called (see 'partcad_utils.output_encoding').
+        output_encoding.configure()
         plain = plain_output_requested(sys.argv[1:] if args is None else args)
         if plain:
             # 'color=False' makes every 'click.echo' of this command and of its

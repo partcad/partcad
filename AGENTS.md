@@ -69,6 +69,16 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   (`partcad.section_cuts`). It is here because the daemon reloads `partcad` in place, modules and all: a context
   variable kept on PartCAD's side would be a new one after every reload, and nothing would ever be found in it.
 
+  `output_encoding` is how both ends set up their standard streams as they start -- `pc` in `Loader.main`, before
+  click parses (`--help` is written while it does), and `partcad-json-rpc` in `main`: a stream that is not a
+  terminal is written as UTF-8, which is what Python's UTF-8 mode does and what Python 3.15 makes the default.
+  On Windows it was otherwise the ANSI code page, which has no code for the banner of `pc --help`, nor for most
+  of what a package can be called: help died with `UnicodeEncodeError`, the ANSI log renderer's thread died on the
+  first such log line and took every later one with it, and `--no-ansi` logs said `\u2192` for an arrow. A
+  terminal, and an encoding `PYTHONIOENCODING` names, keep theirs and write `?` for what they lack. It is here
+  because the two ends write one stream between them -- a `--stdio` service's standard error is that of the
+  `pc` that started it.
+
   `garage` is the one piece here that only *clients* touch: the user's Build vs Buy choices, one file per
   object under `~/.partcad/garage/default/bvb/`, written by the IDE and read by `pc instructions`, `pc bom` and
   `pc supply find|quote` (and by the IDE for its Bill of Materials and Buy tabs), and sent to
@@ -428,7 +438,8 @@ recursive `pc qual test` runs each package as an action, so a verbose log of a l
 Note that
 `--no-ansi` routes those logs to **stderr** (plain `logging`), whereas the default ANSI renderer writes to
 **stdout** — so capture both streams (`2>&1`) when parsing. The flag is global and goes before the subcommand:
-`poetry run pc --no-ansi info`.
+`poetry run pc --no-ansi info`. Both streams are UTF-8 whenever they are not a terminal, on Windows as well
+(`partcad_utils.output_encoding`), so decode what you capture as UTF-8 and pin no `PYTHONIOENCODING` for it.
 
 Note that `poetry.toml` sets `in-project = true`, so the virtualenv lives at `./.venv` inside the bind-mounted
 workspace and is shared between host and container. Running `poetry` on the host after running it in the

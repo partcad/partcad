@@ -304,6 +304,16 @@ Both halves of this split are enforced by `tests/unit/test_command_boundary.py`,
 method name a command sends exists in the daemon's registry. The in-process and unmigrated lists live at the
 top of that file; update them there when a command intentionally moves.
 
+## What a command writes, and in what encoding
+
+Everything `pc` writes goes through `sys.stdout` and `sys.stderr` -- `click.echo`, rich-click's help and error
+panels, the two log renderers, a `sys.stdout.write` of a command's own -- and `Loader.main` sets those up before
+click parses anything, with `partcad_utils.output_encoding`: UTF-8 whenever they are not a terminal, so a pipe on
+Windows is not in the ANSI code page. A terminal keeps what it has. So a command prints a user's data as it is,
+with no `.encode`, no `errors=` and no escaping into ASCII of its own to stay safe, and should not add any: one
+place decides, for every command. `tests/partcad_cli/unit/test_output_encoding.py` runs the real `pc` with the streams a
+Windows pipe gets, for help, log lines in both renderers, usage errors and what the daemon sends.
+
 ## Setup
 
 All commands on this page run **inside the dev container**, not on the host — see "Where commands run" in the
