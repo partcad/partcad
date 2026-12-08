@@ -534,6 +534,52 @@ def test_an_obj_is_a_material_per_set_in_a_library_beside_it_and_reads_back(tmp_
     assert {cmf_set.origin for cmf_set in found.sets} == {"raw:partcad"}
 
 
+LIT = CmfSet(
+    color="//src:lamp-glass",
+    material="//src:pc",
+    finish="//src:polished",
+    origin="declared",
+    rgba=(200, 220, 255, 1.0),
+    roughness=0.2,
+    metallic=0.0,
+    specular=0.5,
+    ior=1.586,
+    transmission=0.89,
+    emission=(255, 128, 0, 2.0),
+)
+
+
+def test_an_obj_says_how_each_set_is_lit_and_reads_it_back(tmp_path):
+    """'Ns', 'Ks', 'Ke', 'Ni', 'Tf' and the 'illum' that uses them, read back as the same light."""
+    import wrapper_obj
+
+    bd = _kernel()
+    result = _export("export_obj.py", tmp_path / "lamp.obj", _envelope(bd.Box(1, 1, 1).wrapped, Section([LIT], 0)))
+    assert result["files"] == ["lamp.mtl"]
+    library = (tmp_path / "lamp.mtl").read_text()
+    for statement in ("Ns ", "Ks ", "Ke 2.000000 1.003922 0.000000", "Ni 1.586000", "Tf 0.890", "illum 7"):
+        assert statement in library
+    _read, found, _warnings = wrapper_obj.read(str(tmp_path / "lamp.obj"))
+    (read,) = {cmf_set.key(): cmf_set for cmf_set in found.sets}.values()
+    # A payload holds a fraction to a 255th (see 'cmf_section').
+    for name in ("roughness", "metallic", "specular", "ior", "transmission"):
+        assert getattr(read, name) == pytest.approx(getattr(LIT, name), abs=1 / 255), name
+    assert read.emission == LIT.emission
+
+
+def test_a_step_export_says_how_each_set_is_lit(tmp_path):
+    import step_cmf
+
+    bd = _kernel()
+    path = tmp_path / "lamp.step"
+    _export("export_step.py", path, _envelope(bd.Box(1, 1, 1).wrapped, Section([LIT], 0)))
+    _shape, section = step_cmf.read(str(path))
+    (read,) = {cmf_set.key(): cmf_set for cmf_set in section.sets}.values()
+    for name in ("roughness", "metallic", "specular", "ior", "transmission"):
+        assert getattr(read, name) == pytest.approx(getattr(LIT, name), abs=1 / 255), name
+    assert read.emission == LIT.emission
+
+
 def test_an_obj_of_a_shape_that_states_nothing_is_what_it_always_was(tmp_path):
     bd = _kernel()
     result = _export("export_obj.py", tmp_path / "plain.obj", _envelope(bd.Box(1, 1, 1).wrapped))

@@ -43,8 +43,11 @@ import wrapper_common
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 2: written from the tree through XCAF, with the
-# product structure, names, colours, materials and PartCAD's references.
-CACHE_VERSION = 2
+# product structure, names, colours, materials and PartCAD's references. 3:
+# and in those, how each set is lit (roughness, metalness, specular strength,
+# index, transmission, emission), and an image a file laid itself, with where
+# each face is on it.
+CACHE_VERSION = 3
 
 # The request key the core puts what it resolved of the CMF declarations the
 # shapes name under, when this file type declares 'cmf: true' (see
@@ -108,7 +111,8 @@ def write_tree(path, tree, facts=None, warnings=None, **options):
                 node.get(ocp_serialize.KEY_CHILD),
                 lent,
             )
-            label = writer.part(definition, _name(node, "part"), face_sets, solid_sets, key)
+            face_uvs = cmf_export.face_uv_maps(cmf_export.Leaf(node, None, []), memo, definition)
+            label = writer.part(definition, _name(node, "part"), face_sets, solid_sets, key, face_uvs)
             # Where 'ocp_serialize.decode_tree' puts it: at the node's location
             # where it has one, else where its geometry already is.
             packed = node.get(ocp_serialize.KEY_LOCATION)

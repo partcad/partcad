@@ -1616,6 +1616,11 @@ export interface CmfTexture {
     digest: string;
     /** How much of a surface one copy of it covers, '[width, height]' in millimetres. */
     size: [number, number];
+    /**
+     * 'uv' for an image the part's file lays on its faces itself, by their texture coordinates, rather than in copies
+     * of 'size' (see 'cmf_section.Texture.laid'); absent for one laid in copies.
+     */
+    laid?: 'uv';
     /** A small PNG of it, as a 'data:' URL: a declaration's swatch. */
     thumbnail?: string;
 }

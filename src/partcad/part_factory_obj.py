@@ -1,4 +1,4 @@
-"""A part read from a Wavefront OBJ file, and the material libraries ('.mtl') it names.
+"""A part read from a Wavefront OBJ file, and the material libraries ('.mtl') and images it names.
 
 The file is read by 'wrappers/wrapper_obj.py': its polygons made into a solid
 per closed piece and a shell per open one, a quad that is not planar one face on
@@ -7,6 +7,7 @@ its bilinear surface, and each face in its material's colour.
 
 import mmap
 import os
+import sys
 from pathlib import Path
 
 from . import logging as pc_logging
@@ -16,6 +17,10 @@ from .part_factory_file import PartFactoryFile
 from .process_crash import command_failure
 
 LIBRARY_KEYWORD = b"mtllib"
+
+# The wrappers, one of which ('mtl_map') reads a library's image statements as
+# the 'obj' type's reader does.
+_WRAPPERS = os.path.join(os.path.dirname(__file__), "wrappers")
 
 
 def _library_names(source_path) -> list:
@@ -48,23 +53,56 @@ def _library_names(source_path) -> list:
     return names
 
 
+def _inside(relative) -> bool:
+    """Whether a path a file names beside itself stays at or below it."""
+    return not (os.path.isabs(relative) or relative.startswith(("/", "\\")) or ".." in Path(relative).parts)
+
+
+def _images_named(library) -> list:
+    """The files the diffuse colour images ('map_Kd') of the material library at 'library' name, as it names them.
+
+    Read as 'wrapper_obj' reads them ('mtl_map'), which is what draws them.
+    """
+    if _WRAPPERS not in sys.path:
+        sys.path.append(_WRAPPERS)
+    import mtl_map
+
+    names = []
+    try:
+        with open(library, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                fields = line.split("#", 1)[0].split()
+                if fields and fields[0] == "map_Kd":
+                    name = mtl_map.parse(fields[1:]).name
+                    if name and name not in names:
+                        names.append(name)
+    except OSError:
+        return []
+    return names
+
+
 def obj_companions(source_path) -> list:
-    """The material libraries an OBJ file names beside itself that are there, relative to it.
+    """The material libraries an OBJ file names beside itself that are there, and their images, relative to it.
 
     'mtllib <name>' is the whole of '<name>' where that is a file, as most
     writers mean it, and each word of it otherwise, as the specification has
-    it - which is how 'wrapper_obj' reads it, too. Only what sits at or below
-    the OBJ file: a copy must land inside the package it is imported into.
+    it - which is how 'wrapper_obj' reads it, too; each library's images
+    ('map_Kd') are named from the library's own directory. Only what sits at or
+    below the OBJ file: a copy must land inside the package it is imported into.
     """
     source_path = Path(source_path)
     found = []
     for name in _library_names(source_path):
         candidates = [name] if (source_path.parent / name).is_file() else name.split()
         for relative in candidates:
-            if os.path.isabs(relative) or relative.startswith(("/", "\\")) or ".." in Path(relative).parts:
+            if not _inside(relative):
                 continue
             if (source_path.parent / relative).is_file() and relative not in found:
                 found.append(relative)
+                for image in _images_named(source_path.parent / relative):
+                    beside = os.path.normpath(os.path.join(os.path.dirname(relative), image)).replace(os.sep, "/")
+                    if _inside(beside) and (source_path.parent / beside).is_file() and beside not in found:
+                        found.append(beside)
     return found
 
 
@@ -85,7 +123,8 @@ class PartFactoryObj(PartFactoryFile):
             self.runtime = None  # Lazy initialization for the sandbox runtime
 
     def post_create(self) -> None:
-        # The colours are read from the material libraries, so a new colour is a new part.
+        # The colours are read from the material libraries, and the images from
+        # beside them, so a new colour or a new image is a new part.
         if self.path and os.path.isfile(self.path):
             for relative in obj_companions(self.path):
                 self.part.cache_dependencies.append(os.path.join(os.path.dirname(self.path), relative))

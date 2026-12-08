@@ -15,6 +15,20 @@ its 'newmtl' as a comment, '# partcad.cmf {...}' (MATERIAL_COMMENT), which
 other readers skip and PartCAD's own reads back as the same references (see
 'wrapper_obj.parse_library'). A part with no CMF is written exactly as it was
 before, with no library.
+
+How the rest of a set's light is said is OBJ's Phong model, as the 'obj' part
+type reads it back ('wrapper_obj.optics_of'): the specular exponent 'Ns' of the
+roughness, the specular colour 'Ks' of the specular strength (a share of what
+the index reflects head on), the emission 'Ke', and - under an illumination
+model that uses them, 'illum 5' reflecting as Fresnel does, 'illum 7' letting
+light through as well - the index 'Ni' and the filter 'Tf'.
+
+A set drawn with an image is written with it: the image beside the file
+('<file>_<image>', reported in 'files'), the material's 'map_Kd' naming it over
+a white 'Kd' (which OBJ multiplies it by), and a texture coordinate ('vt') per
+corner of each of its triangles, laid as every drawing lays it
+('cmf_export.TriangleTextures'): by the box, or as the file the part was read
+from laid it.
 """
 
 import json
@@ -30,8 +44,10 @@ from utils_ocp import tessellate
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 2: says that the CMF of what it writes is not in the file.
-# 3: writes it, in a material library beside the file.
-CACHE_VERSION = 3
+# 3: writes it, in a material library beside the file. 4: and the specular
+# exponent and strength, emission, index and filter of each set, and its image
+# with the texture coordinates that lay it.
+CACHE_VERSION = 4
 
 # How this implementation meshes what it is handed, so that the files of one
 # object written together can share one decoding of it and one mesh (see
@@ -63,8 +79,52 @@ def _material_name(cmf_set, taken):
     return found
 
 
-def _library(materials) -> str:
-    """The text of the material library of '[(name, set), ...]'."""
+# The highest specular exponent OBJ states, and the index a set that says none
+# reflects as: the twins of 'wrapper_obj.MAX_EXPONENT' and the 1.5 PartCAD's
+# light takes where a material says no index.
+MAX_EXPONENT = 1000.0
+DEFAULT_IOR = 1.5
+
+
+def _exponent(roughness) -> float:
+    """The specular exponent 'Ns' of a roughness: the highlight PartCAD draws it with ('wrapper_obj.roughness_of_exponent')."""
+    roughness = min(max(float(roughness), 0.0), 1.0)
+    return MAX_EXPONENT if roughness <= 0.0 else min(MAX_EXPONENT, 2.0 / roughness**4 - 2.0)
+
+
+def _head_on(ior) -> float:
+    return ((ior - 1.0) / (ior + 1.0)) ** 2
+
+
+def _light(cmf_set) -> list:
+    """The statements that say how a set's surface is lit beyond its colour, as 'wrapper_obj.optics_of' reads them."""
+    lines = []
+    if cmf_set.roughness is not None:
+        lines.append("Pr %.6f" % cmf_set.roughness)
+        lines.append("Ns %.6f" % _exponent(cmf_set.roughness))
+    if cmf_set.metallic is not None:
+        lines.append("Pm %.6f" % cmf_set.metallic)
+    if cmf_set.specular is not None:
+        strength = min(max(float(cmf_set.specular), 0.0), 1.0) * _head_on(cmf_set.ior or DEFAULT_IOR)
+        lines.append("Ks %.6f %.6f %.6f" % (strength, strength, strength))
+    if cmf_set.emission is not None:
+        red, green, blue, strength = cmf_set.emission
+        lines.append("Ke %.6f %.6f %.6f" % tuple(channel / 255.0 * strength for channel in (red, green, blue)))
+    if cmf_set.ior is not None:
+        lines.append("Ni %.6f" % cmf_set.ior)
+    if cmf_set.transmission is not None:
+        lines.append("Tf %.6f %.6f %.6f" % ((cmf_set.transmission,) * 3))
+    if cmf_set.transmission is not None:
+        # Lets light through, refracting it, and reflects as Fresnel does.
+        lines.append("illum 7")
+    elif cmf_set.ior is not None:
+        # Reflects as Fresnel does, by its index.
+        lines.append("illum 5")
+    return lines
+
+
+def _library(materials, images=None) -> str:
+    """The text of the material library of '[(name, set), ...]'; 'images' names each texture's file, by its key."""
     lines = ["# Material library written by PartCAD"]
     for name, cmf_set in materials:
         lines.append("")
@@ -72,16 +132,44 @@ def _library(materials) -> str:
         references = {key: getattr(cmf_set, key) for key in ("color", "material", "finish") if getattr(cmf_set, key)}
         if references:
             lines.append("# %s %s" % (MATERIAL_COMMENT, json.dumps(references, sort_keys=True, ensure_ascii=False)))
+        image = (images or {}).get(cmf_set.texture.key()) if cmf_set.texture is not None else None
         if cmf_set.rgba is not None:
             red, green, blue, alpha = cmf_set.rgba
+            if image is not None:
+                # The image is the colour: OBJ multiplies it by 'Kd'.
+                red = green = blue = 255
             lines.append("Kd %.6f %.6f %.6f" % (red / 255.0, green / 255.0, blue / 255.0))
             if alpha < 1:
                 lines.append("d %.6f" % alpha)
-        if cmf_set.roughness is not None:
-            lines.append("Pr %.6f" % cmf_set.roughness)
-        if cmf_set.metallic is not None:
-            lines.append("Pm %.6f" % cmf_set.metallic)
+        lines.extend(_light(cmf_set))
+        if image is not None:
+            lines.append("map_Kd %s" % image)
     return "\n".join(lines) + "\n"
+
+
+def _image_files(path, groups) -> dict:
+    """'{texture key: file name}': each image the sets of 'groups' draw with, written beside 'path', once each."""
+    from cmf_section import image_type
+
+    written, taken = {}, set()
+    stem = os.path.splitext(os.path.basename(path))[0]
+    for cmf_set, _numbers in groups:
+        texture = cmf_set.texture
+        if texture is None or texture.key() in written:
+            continue
+        extension = ".jpg" if image_type(texture.image) == "image/jpeg" else ".png"
+        base = os.path.splitext(os.path.basename(texture.name or ""))[0] or texture.digest[:12]
+        base = "".join(character if character.isalnum() or character in "-_." else "_" for character in base)
+        name = "%s_%s%s" % (stem, base, extension)
+        number = 1
+        while name in taken:
+            number += 1
+            name = "%s_%s_%d%s" % (stem, base, number, extension)
+        taken.add(name)
+        with open(os.path.join(os.path.dirname(path), name), "wb") as f:
+            f.write(texture.image)
+        written[texture.key()] = name
+    return written
 
 
 def _groups(per_triangle):
@@ -99,12 +187,40 @@ def _groups(per_triangle):
     return plain, groups
 
 
-def _write_faces(f, triangles, numbers):
+def _write_faces(f, triangles, numbers, texcoords=None):
+    """The 'f' statements of triangles 'numbers'; with 'texcoords' ('{triangle: [vt number, ...]}'), 'v/vt' each."""
     for number in numbers:
         f.write("f")
-        for i in triangles[number]:
-            f.write(" %d" % (i + 1))
+        laid = texcoords.get(number) if texcoords is not None else None
+        for corner, i in enumerate(triangles[number]):
+            if laid is not None:
+                f.write(" %d/%d" % (i + 1, laid[corner]))
+            else:
+                f.write(" %d" % (i + 1))
         f.write("\n")
+
+
+def _texcoords(f, vertices, triangles, textures):
+    """Write a 'vt' per place on an image a textured triangle's corner is: '{triangle: [vt number, ...]}'."""
+    import numpy as np
+
+    textured = [number for number, texture in enumerate(textures.texture) if texture >= 0]
+    if not textured:
+        return {}
+    points = np.asarray(vertices, dtype=np.float64)
+    corners = np.asarray([triangles[number] for number in textured], dtype=np.int64)
+    uvs = textures.uvs(points[corners])
+    places, found = {}, {}
+    for number, laid in zip(textured, uvs):
+        numbers = []
+        for u, v in laid:
+            key = (round(float(u), 6), round(float(v), 6))
+            if key not in places:
+                places[key] = len(places) + 1
+                f.write("vt %.6f %.6f\n" % key)
+            numbers.append(places[key])
+        found[number] = numbers
+    return found
 
 
 def process(path, request):
@@ -127,12 +243,19 @@ def process(path, request):
 
         files = []
         library = None
+        textures = None
         if groups:
+            # The images the faces are drawn with, and what lays them.
+            textures = cmf_export.triangle_textures(obj, request.get("shape_tree"), warnings)
+            if textures is not None and len(textures.texture) != len(triangles):
+                textures = None
+            images = _image_files(path, groups) if textures is not None else {}
+            files.extend(sorted(images.values()))
             taken = set()
             materials = [(_material_name(cmf_set, taken), cmf_set) for cmf_set, _numbers in groups]
             library = os.path.splitext(path)[0] + ".mtl"
             with open(library, "w", encoding="utf-8") as f:
-                f.write(_library(materials))
+                f.write(_library(materials, images))
             files.append(os.path.basename(library))
 
         with open(path, "w", encoding="utf-8", buffering=256 * 1024) as f:
@@ -141,11 +264,12 @@ def process(path, request):
                 f.write("mtllib %s\n" % os.path.basename(library))
             for v in vertices:
                 f.write(f"v {v[0]:.4f} {v[1]:.4f} {v[2]:.4f}\n")
+            texcoords = _texcoords(f, vertices, triangles, textures) if textures is not None else None
             # What no set covers first, before any material is in force.
             _write_faces(f, triangles, plain)
             for (name, _cmf_set), (_set, numbers) in zip(materials if library else [], groups):
                 f.write("usemtl %s\n" % name)
-                _write_faces(f, triangles, numbers)
+                _write_faces(f, triangles, numbers, texcoords)
             f.flush()
 
         if library is None:

@@ -260,6 +260,17 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
             if not any(values[kind] for kind in pc_cmf.KINDS):
                 unmatched.extend((kind, name) for kind in pc_cmf.KINDS)
         rgba, texture = cmf_set.rgba, cmf_set.texture
+        if texture is not None and texture.laid == cmf_section.UV:
+            # The file's own image is drawn as it is: wherever only a colour can
+            # be, as the image's mean colour - as a colour declaration's image is
+            # - with the opacity the file said, and not tinted by the factor it
+            # may have said beside it ('Kd', 'baseColorFactor'), which the image
+            # is not drawn with either.
+            from . import cmf_texture
+
+            mean = cmf_texture.mean_of(texture.image)
+            if mean is not None:
+                rgba = tuple(mean[:3]) + ((rgba[3] if rgba is not None else 1.0),)
         # The rest of how the source draws it - the light it gives off and lets
         # through, its index - is the source's own unless a declaration claiming
         # its name says otherwise, as its finish's roughness is below.
@@ -331,7 +342,10 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
             "display-only, a material or finish is left for the part's parameters. Declare it with 'ids: {%s: ...}'"
             % (package, shape.name, _unmatched(unmatched), ", ".join(sorted(conventions)), _ids_key(conventions))
         )
-    return cmf_section.Section(sets, section.default, section.solids, section.faces).compacted()
+    # Where on its image each face is goes with the faces: what a converter
+    # changes is what they are in, and only an image the file lays is laid by
+    # it ('Section.compacted' keeps the maps of the faces still drawn so).
+    return cmf_section.Section(sets, section.default, section.solids, section.faces, section.uvs).compacted()
 
 
 def _source_name(stated, appearance: bool):

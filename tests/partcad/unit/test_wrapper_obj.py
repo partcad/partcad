@@ -523,19 +523,22 @@ map_Ks shine.png
 
 def test_what_a_material_states_and_is_not_read_is_noted():
     library = wrapper_obj.parse_library(RICH.splitlines(keepends=True))
-    # The Phong model's statements are not noted, nor what states nothing ('Ke 0 0 0', 'Ps 0').
+    # The Phong model's statements are read, and not noted; nor is what states
+    # nothing ('Ps 0'). The diffuse colour's image ('map_Kd') is read, its
+    # scale with it, and the other images are not.
     assert library["lacquer"].unread == {"clearcoat": {"Pc", "Pcr"}}
     assert library["steel"].unread == {
         "a colour as spectral": {"Kd spectral"},
-        "images": {"map_Kd", "map_bump", "norm"},
-        "emission": {"Ke"},
+        "images": {"map_bump", "norm"},
         "anisotropy": {"aniso"},
     }
     assert library["steel"].diffuse is None
+    assert library["steel"].emissive == (0.2, 0.2, 0.2)
+    assert (library["steel"].image.name, library["steel"].image.scale) == ("steel.png", (2.0, 2.0))
     assert wrapper_obj.unread_warning(library, ["lacquer", "steel"]) == (
         "the material library states what PartCAD does not carry, and the faces are drawn without it: a colour as"
         " spectral (Kd spectral) in 'steel'; anisotropy (aniso) in 'steel'; clearcoat (Pc, Pcr) in 'lacquer';"
-        " emission (Ke) in 'steel'; images (map_Kd, map_bump, norm) in 'steel'"
+        " images (map_bump, norm) in 'steel'"
     )
     # Only what the faces are drawn in is said.
     assert wrapper_obj.unread_warning(library, []) is None
@@ -544,11 +547,92 @@ def test_what_a_material_states_and_is_not_read_is_noted():
     )
 
 
+PHONG = """newmtl lacquer
+Kd 0.8 0.1 0.04
+Ks 0.5 0.5 0.5
+Ns 250
+Ni 1.0
+Tf 1 1 1
+illum 2
+newmtl matte
+Ks 0.9 0.9 0.9
+Ns 96
+illum 1
+newmtl dim
+Ks 0.02 0.02 0.02
+Ns 0
+newmtl glass
+Kd 0.9 0.95 1
+Ks 1 1 1
+Ns 1000
+Ni 1.52
+Tf 0.8 0.85 0.9
+illum 7
+newmtl coated
+Ni 1.33
+Pr 0.25
+illum 5
+newmtl lamp
+Ke 2 1 0
+newmtl ember
+Ke 0.5 0.1 0
+newmtl odd
+Ni 0.5
+illum 7
+"""
+
+
+def _optics():
+    library = wrapper_obj.parse_library(PHONG.splitlines(keepends=True))
+    return {name: wrapper_obj.optics_of(material) for name, material in library.items()}
+
+
+def test_the_phong_model_says_how_a_surface_is_lit_under_its_illumination_model():
+    optics = _optics()
+    # A highlight of exponent 250, as PartCAD draws a roughness; 'Ks' 0.5 is
+    # more than the 0.04 an index of 1.5 reflects head on, which is all of it;
+    # an index and a filter the model does not use say nothing.
+    assert optics["lacquer"] == {"roughness": pytest.approx((2 / 252) ** 0.25, abs=1e-6)}
+    # No highlight at all under 'illum 1'.
+    assert optics["matte"] == {"specular": 0.0}
+    # Half the highlight a surface of index 1.5 has; and the roughest highlight.
+    assert optics["dim"] == {"roughness": 1.0, "specular": pytest.approx(0.5)}
+    # Refracting: its index, and the share its filter lets through.
+    assert optics["glass"] == {
+        "roughness": pytest.approx((2 / 1002) ** 0.25, abs=1e-6),
+        "ior": 1.52,
+        "transmission": pytest.approx(0.85),
+    }
+    # 'Pr' wins over 'Ns'; Fresnel uses the index.
+    assert optics["coated"] == {"roughness": 0.25, "ior": 1.33}
+    # A glow of a colour at the strength of its brightest channel, or of 1.
+    assert optics["lamp"] == {"emission": (255, 128, 0, 2.0)}
+    assert optics["ember"] == {"emission": (128, 26, 0, 1.0)}
+    assert optics["odd"] == {}
+
+
+def test_an_index_below_1_is_said_not_to_be_carried(tmp_path):
+    (tmp_path / "colours.mtl").write_text(PHONG.replace("newmtl odd", "newmtl red_paint"))
+    (tmp_path / "box.obj").write_text(TWO_TONE)
+    _shape, _section, warnings = wrapper_obj.read(str(tmp_path / "box.obj"))
+    assert [warning for warning in warnings if "an index below 1 (Ni 0.5) in 'red_paint'" in warning]
+
+
+def test_the_exponent_and_the_roughness_are_one_highlight():
+    for exponent in (0.0, 10.0, 96.0, 250.0, 1000.0):
+        roughness = wrapper_obj.roughness_of_exponent(exponent)
+        assert wrapper_obj.exponent_of_roughness(roughness) == pytest.approx(exponent, rel=1e-9, abs=1e-9)
+
+
 def test_a_file_whose_materials_state_images_says_they_are_not_drawn(tmp_path):
     (tmp_path / "colours.mtl").write_text(RICH.replace("newmtl steel", "newmtl red_paint"))
     (tmp_path / "box.obj").write_text(TWO_TONE)
     _shape, _section, warnings = wrapper_obj.read(str(tmp_path / "box.obj"))
-    assert [warning for warning in warnings if "images (map_Kd, map_bump, norm) in 'red_paint'" in warning]
+    assert [warning for warning in warnings if "images (map_bump, norm) in 'red_paint'" in warning]
+    # The diffuse colour's image would be drawn, and is not there.
+    assert [
+        warning for warning in warnings if "an image that is not there (map_Kd steel.png) in 'red_paint'" in warning
+    ]
 
 
 def test_each_face_is_in_its_material_s_colour(tmp_path):

@@ -12,7 +12,9 @@ sub-assembly, a node that only draws a mesh is a part placed where the node puts
 it, and a node that does neither is left out.
 
 Each distinct mesh is written out as a '.glb' of its own, holding that mesh and
-its materials and nothing else, and is read by the 'gltf' part type - so a part
+its materials - with the image a material's base colour is drawn with and the
+texture coordinates that lay it, as 'KHR_texture_transform' lays them - and
+nothing else, and is read by the 'gltf' part type - so a part
 of a glTF assembly is read exactly as a glTF part is, colours and all, and a
 mesh the scene draws a hundred times is one file and one part placed a hundred
 times. What a node does that a placement cannot - scale a mesh, stretch it,
@@ -39,8 +41,9 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # Raise with any change to what this produces (see 'partcad.code_version'),
 # including to what 'gltf_document' reads. 2: a mesh's materials keep their
-# emission, index, specular strength and transmission.
-CACHE_VERSION = 2
+# emission, index, specular strength and transmission. 3: and the image a
+# material's base colour is drawn with, with the coordinates that lay it.
+CACHE_VERSION = 3
 
 # How many digits a placement is rounded to: a nanometre at millimetre scale,
 # which is finer than a float32 vertex of a glTF can tell apart.
@@ -116,6 +119,8 @@ class PartFiles:
 
         binary = bytearray()
         views, accessors, materials, written = [], [], [], {}
+        # The images the materials are drawn with, and the texture of each, by its bytes.
+        images, textures = [], {}
 
         def add(data, target, component, kind, bounds=None):
             offset = len(binary)
@@ -141,9 +146,31 @@ class PartFiles:
             indices = add(primitive.triangles.reshape(-1).astype("<u4"), _ELEMENT_ARRAY_BUFFER, _UNSIGNED_INT, "SCALAR")
             entry = {"attributes": {"POSITION": position}, "indices": indices}
             if primitive.material is not None:
+                image = self.document.material(primitive.material).image
+                found = primitive.texcoords.get(image.texcoord) if image is not None else None
+                if found is not None:
+                    # Laid as the file lays them, so the part's file needs no transform.
+                    entry["attributes"]["TEXCOORD_0"] = add(
+                        image.laid(found).astype("<f4"), _ARRAY_BUFFER, _FLOAT, "VEC2"
+                    )
                 if primitive.material not in written:
                     written[primitive.material] = len(materials)
-                    materials.append(self._material(primitive.material))
+                    material = self._material(primitive.material)
+                    if image is not None:
+                        if image.data not in textures:
+                            # Each image once, a texture of it naming it.
+                            offset = len(binary)
+                            binary.extend(image.data)
+                            binary.extend(b"\0" * (-len(binary) % 4))
+                            views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(image.data)})
+                            said = {"bufferView": len(views) - 1, "mimeType": _mime_type(image.data)}
+                            if image.name:
+                                said["name"] = image.name
+                            images.append(said)
+                            textures[image.data] = len(images) - 1
+                        pbr = material.setdefault("pbrMetallicRoughness", {})
+                        pbr["baseColorTexture"] = {"index": textures[image.data]}
+                    materials.append(material)
                 entry["material"] = written[primitive.material]
             out.append(entry)
 
@@ -157,6 +184,9 @@ class PartFiles:
             "bufferViews": views,
             "accessors": accessors,
         }
+        if images:
+            document["images"] = images
+            document["textures"] = [{"source": index} for index in range(len(images))]
         if materials:
             document["materials"] = materials
             used = sorted({name for material in materials for name in material.get("extensions", {})})
@@ -165,7 +195,7 @@ class PartFiles:
         return gltf_document.write_glb(document, bytes(binary))
 
     def _material(self, index):
-        """What the part type reads of a material - its name, its factors, its extras - and none of its textures."""
+        """What the part type reads of a material - its name, its factors, its extras; its image is added by '_glb'."""
         material = self.document.material(index)
         written = {}
         if material.name:
@@ -196,6 +226,11 @@ class PartFiles:
         if material.extras:
             written["extras"] = material.extras
         return written
+
+
+def _mime_type(data) -> str:
+    """'image/png' or 'image/jpeg', which is what an image 'gltf_document' reads is."""
+    return "image/jpeg" if data.startswith(b"\xff\xd8\xff") else "image/png"
 
 
 def _location(rotation, translation):
