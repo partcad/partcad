@@ -148,3 +148,65 @@ def test_sketch_dry_run(tmp_path: Path):
 
     convert_sketch_action(project, "cylinder", "dxf", output_dir=str(out), dry_run=True)
     assert not any(out.iterdir()), "Dry-run should not produce output files"
+
+
+def _declared_sketches(project_dir: Path) -> dict:
+    with open(project_dir / "partcad.yaml", encoding="utf-8") as f:
+        return yaml.safe_load(f)["sketches"]
+
+
+def test_a_converted_sketch_keeps_its_requirements(tmp_path: Path):
+    """A requirement is not what a sketch is made of: converting the file leaves what it is required to be."""
+    project_dir = tmp_path / "project"
+    project_dir.mkdir()
+    shutil.copy2(SOURCE_DIR / "svg/cylinder.svg", project_dir / "cylinder.svg")
+    requirements = {"features": ["A closed outline of the cylinder's section"]}
+    with open(project_dir / "partcad.yaml", "w", encoding="utf-8") as f:
+        yaml.safe_dump(
+            {"sketches": {"cylinder": {"type": "svg", "path": "cylinder.svg", "requirements": requirements}}}, f
+        )
+
+    project = Context(str(project_dir)).get_project("")
+    convert_sketch_action(project, "cylinder", "dxf")
+
+    declared = _declared_sketches(project_dir)["cylinder"]
+    assert declared["type"] == "dxf"
+    assert declared["requirements"] == requirements
+
+
+def test_a_converted_alias_carries_the_requirements_of_what_it_refers_to(tmp_path: Path):
+    """As `pc convert` of a part: the declaration is a converted copy of the source, and its requirements are the source's."""
+    project_dir = tmp_path / "project"
+    project_dir.mkdir()
+    shutil.copy2(SOURCE_DIR / "svg/cylinder.svg", project_dir / "cylinder.svg")
+    source_requirements = {"features": ["A closed outline of the cylinder's section"]}
+    with open(project_dir / "partcad.yaml", "w", encoding="utf-8") as f:
+        yaml.safe_dump(
+            {
+                "sketches": {
+                    "cylinder": {"type": "svg", "path": "cylinder.svg", "requirements": source_requirements},
+                    "cylinder_alias": {"type": "alias", "source": ":cylinder"},
+                }
+            },
+            f,
+        )
+
+    project = Context(str(project_dir)).get_project("")
+    convert_sketch_action(project, "cylinder_alias", "dxf")
+
+    declared = _declared_sketches(project_dir)
+    assert declared["cylinder_alias"]["requirements"] == source_requirements
+    assert declared["cylinder"]["requirements"] == source_requirements
+
+
+def test_a_sketch_with_no_requirements_is_converted_with_none(tmp_path: Path):
+    project_dir = tmp_path / "project"
+    project_dir.mkdir()
+    shutil.copy2(SOURCE_DIR / "svg/cylinder.svg", project_dir / "cylinder.svg")
+    with open(project_dir / "partcad.yaml", "w", encoding="utf-8") as f:
+        yaml.safe_dump({"sketches": {"cylinder": {"type": "svg", "path": "cylinder.svg"}}}, f)
+
+    project = Context(str(project_dir)).get_project("")
+    convert_sketch_action(project, "cylinder", "dxf")
+
+    assert "requirements" not in _declared_sketches(project_dir)["cylinder"]

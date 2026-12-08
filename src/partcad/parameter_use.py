@@ -104,12 +104,32 @@ def _expressions(value, path: str = ""):
             yield from _expressions(item, "%s[%d]" % (path, index))
 
 
+def _expression_reads(expression: str, name: str, declared) -> bool:
+    """Whether one expression reads 'name', as 'expr.evaluate' looks it up among the parameters 'declared'.
+
+    The whole expression first, then the head of the historical
+    '%name:expression%', and only then the names in its syntax: a parameter
+    may be called 'wall-height', which as Python would be 'wall' minus 'height'.
+    """
+    whole = expression.strip()
+    if whole in declared:
+        return whole == name
+    if ":" in expression:
+        head, _, tail = expression.partition(":")
+        if head.strip() in declared:
+            return head.strip() == name or name in _named_in_expression(tail)
+    return name in _named_in_expression(expression)
+
+
 def expression_use(config: dict, name: str) -> typing.Optional[str]:
     """Where an expression of the declaration reads 'name', in words, or None."""
     if not isinstance(config, dict):
         return None
+    declared = config.get("parameters")
+    declared = {str(key) for key in declared} if isinstance(declared, dict) else set()
+    declared.add(name)
     for where, expression in _expressions(config):
-        if name in _named_in_expression(expression):
+        if _expression_reads(expression, name, declared):
             return "its '%s' is worked out from it ('%%%s%%')" % (where, expression.strip())
     return None
 
@@ -117,10 +137,17 @@ def expression_use(config: dict, name: str) -> typing.Optional[str]:
 # --- the sources ------------------------------------------------------------------
 
 
-def python_reads(text: str, name: str) -> bool:
-    """Whether a Python script reads 'name': loads it, reads an attribute by it, or spells it as a string.
+def _is_name(node, name: str) -> bool:
+    return isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value == name
 
-    Raises 'SyntaxError' for a script that does not parse.
+
+def python_reads(text: str, name: str) -> bool:
+    """Whether a Python script reads 'name': loads it, reads an attribute by it, or looks it up by it.
+
+    Looked up is 'params["width"]', 'params.get("width")' or 'getattr(o,
+    "width")': a string spelling the name anywhere else -- 'label = "label"', a
+    message -- reads nothing. Raises 'SyntaxError' for a script that does not
+    parse.
     """
     tree = ast.parse(text)
     for node in ast.walk(tree):
@@ -128,15 +155,36 @@ def python_reads(text: str, name: str) -> bool:
             return True
         if isinstance(node, ast.Attribute) and node.attr == name and isinstance(node.ctx, ast.Load):
             return True
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value == name:
+        if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load) and _is_name(node.slice, name):
             return True
+        if isinstance(node, ast.Call) and node.args:
+            called = node.func
+            if isinstance(called, ast.Attribute) and called.attr == "get" and _is_name(node.args[0], name):
+                return True
+            if isinstance(called, ast.Name) and called.id in ("getattr", "hasattr") and len(node.args) > 1:
+                if _is_name(node.args[1], name):
+                    return True
     return False
 
 
-# A C-like comment: '// ...' to the end of the line, or '/* ... */'.
-_C_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
-# A double-quoted string, with its escapes.
-_C_STRING = re.compile(r'"(?:\\.|[^"\\])*"')
+# A string, with its escapes, or a C-like comment ('// ...' to the end of the
+# line, or '/* ... */'), whichever starts first: a '//' inside a string
+# ('"http://..."') starts no comment, and a quote inside a comment no string.
+_C_STRING_OR_COMMENT = re.compile(
+    r'(?P<string>"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`)|(?P<comment>//[^\n]*|/\*.*?\*/)',
+    re.DOTALL,
+)
+
+
+def _without_comments(text: str, strings: bool) -> str:
+    """'text' with its comments blanked, and its strings too unless 'strings' says to keep them."""
+
+    def blank(match):
+        if match.group("string") is not None:
+            return match.group("string") if strings else '""'
+        return " "
+
+    return _C_STRING_OR_COMMENT.sub(blank, text)
 
 
 def _occurrences(text: str, name: str):
@@ -151,7 +199,7 @@ def openscad_reads(text: str, name: str) -> bool:
     'module box(width = 10)' is what a 'method:' call hands it to; neither reads
     it. Comments and strings are not the model.
     """
-    code = _C_STRING.sub('""', _C_COMMENT.sub(" ", text))
+    code = _without_comments(text, strings=False)
     for match in _occurrences(code, name):
         if re.match(r"\s*=(?!=)", code[match.end() :]):
             continue
@@ -161,7 +209,7 @@ def openscad_reads(text: str, name: str) -> bool:
 
 def javascript_reads(text: str, name: str) -> bool:
     """Whether a JavaScript model mentions 'name' at all, outside a comment: 'params.width', 'params["width"]'."""
-    code = _C_COMMENT.sub(" ", text)
+    code = _without_comments(text, strings=True)
     return re.search(r"(?<![A-Za-z0-9_$])%s(?![A-Za-z0-9_$])" % re.escape(name), code) is not None
 
 
@@ -220,7 +268,7 @@ def source_reader(kind: str, object_type):
     return None, None
 
 
-def _source(ctx, kind: str, shape):
+def source_of(ctx, kind: str, shape):
     """What 'shape' is made by: itself, or what the aliases and enriches it is follow to. (shape, None) or (None, why)."""
     from .reference import REFERENCE_TYPES
 
@@ -293,7 +341,7 @@ def uses(ctx, shape, names) -> dict:
     config = config if isinstance(config, dict) else {}
     answers: dict = {}
 
-    made_by, why = _source(ctx, kind, shape)
+    made_by, why = source_of(ctx, kind, shape)
     made_config = made_by.config if made_by is not None and isinstance(made_by.config, dict) else {}
     object_type = made_config.get("type") if made_by is not None else config.get("type")
     accepted = factory.accepted_object_type_parameters(kind, object_type) or {}

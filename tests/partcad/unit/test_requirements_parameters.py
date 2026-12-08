@@ -225,6 +225,10 @@ def test_a_package_requiring_parameters_is_refused_by_the_schema_and_its_paragra
         jsonschema.validate(instance=config, schema=get_partcad_schema())
     config["requirements"] = {"parameters": "Every part is adjustable."}
     jsonschema.validate(instance=config, schema=get_partcad_schema())
+    # A name on its own is a parameter required of the package, which has none.
+    config["requirements"] = {"parameters": "width"}
+    with pytest.raises(jsonschema.exceptions.ValidationError):
+        jsonschema.validate(instance=config, schema=get_partcad_schema())
 
 
 # --- verdicts -------------------------------------------------------------------
@@ -352,6 +356,10 @@ def test_pc_test_fails_an_object_whose_parameters_are_not(ctx, name):
         ("box(width, 1, 1)", True),
         ("result = params.width", True),
         ("result = params['width']", True),
+        ("result = params.get('width', 10)", True),
+        ("result = getattr(params, 'width')", True),
+        ("label = 'width'", False),  # the text, not the parameter
+        ("print('width is set')", False),
         ("width = 10", False),  # handed over, and never looked at again
         ("width: float = 10", False),
         ("del width", False),
@@ -380,6 +388,8 @@ def test_a_python_script_that_does_not_parse_says_so():
         ("// cube(width);\ncube(1);", False),
         ("/* width */ cube(1);", False),
         ('echo("width");', False),
+        ('echo("http://x"); cylinder(r=width, h=1);', True),  # no comment starts in a string
+        ('echo("/* not a comment"); cube(width);', True),
         ("cube(widths);", False),
     ],
 )
@@ -391,6 +401,8 @@ def test_a_javascript_model_reads_a_parameter_it_mentions_outside_a_comment():
     assert parameter_use.javascript_reads("return cube({size: params.width});", "width")
     assert parameter_use.javascript_reads('const w = params["width"];', "width")
     assert not parameter_use.javascript_reads("// params.width\nreturn cube();", "width")
+    assert parameter_use.javascript_reads('const u = "http://x"; return cube({size: params.width});', "width")
+    assert parameter_use.javascript_reads("const t = `${params.width} mm`;", "width")
 
 
 def test_a_template_reads_a_parameter_by_the_name_it_is_rendered_with():
@@ -430,6 +442,39 @@ def test_an_expression_of_the_declaration_uses_what_it_names():
     )
     assert parameter_use.expression_use(config, "len") is None
     assert parameter_use.expression_use(config, "unused") is None
+
+
+def test_an_expression_reads_a_parameter_by_its_whole_name_as_it_is_evaluated():
+    """'%wall-height%' is the parameter 'wall-height', which as Python would be 'wall' minus 'height'."""
+    declared = {"parameters": {"wall-height": {"type": "float"}, "wall": {"type": "float"}}}
+    assert parameter_use.expression_use({**declared, "cuboid": [1, 1, "%wall-height%"]}, "wall-height")
+    assert parameter_use.expression_use({**declared, "cuboid": [1, 1, "%wall-height: value * 2%"]}, "wall-height")
+    assert parameter_use.expression_use({**declared, "cuboid": [1, 1, "%wall-height%"]}, "wall") is None
+    # Where no parameter is called that, it is the arithmetic it looks like.
+    assert parameter_use.expression_use({"cuboid": [1, 1, "%wall-height%"]}, "wall")
+
+
+def test_a_string_default_is_compared_as_it_is_written():
+    """A string parameter's '10' is the text, which the requirement '10' -- read as the number -- is too."""
+    required, _ = requirements._parameter_requirement("size", {"default": "10", "enum": ["10", "12"]})
+    assert requirements.parameter_mismatches(required, {"type": "string", "default": "10", "enum": ["10", "12"]}) == []
+    other, _ = requirements._parameter_requirement("size", {"default": "010"})
+    assert requirements.parameter_mismatches(other, {"type": "string", "default": "10"}) == [
+        "it defaults to 10, and has to default to 010"
+    ]
+
+
+def test_a_range_required_of_a_parameter_that_is_not_a_number_fails():
+    required, _ = requirements._parameter_requirement("style", {"min": 5})
+    assert requirements.parameter_mismatches(required, {"type": "string", "default": "a", "min": 5}) == [
+        "it is a string, and only an int or a float parameter has the min required of it"
+    ]
+
+
+def test_a_bound_excludes_only_a_number():
+    assert requirements._parameter_requirement("width", {"min": "!0"})[1] is None
+    _, error = requirements._parameter_requirement("width", {"min": "!wide"})
+    assert error is not None and "not a number" in error
 
 
 def test_a_script_that_does_not_parse_cannot_say(tmp_path):

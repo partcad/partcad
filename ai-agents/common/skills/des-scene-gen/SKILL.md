@@ -566,8 +566,9 @@ pc --no-ansi add scene assy <scene>.assy
 
 Declare a new scene only. For one `partcad.yaml` declares already, skip `pc add
 scene`: it writes a whole new declaration over the old one, and the scene's
-`requirements:` go with it. Rewrite its `.assy`, and change its declaration in
-place.
+`requirements:` go with it. Change an `assy` scene by rewriting its `.assy`, and
+a `walls` one, which has no file, in its declaration as in §4; either way, change
+the declaration in place.
 
 Then complete the declaration in `partcad.yaml`: the `desc`, the world, and what
 the scene is required to be — beside whatever it requires already, which stays

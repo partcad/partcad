@@ -255,6 +255,9 @@ suite('The Requirements tab', () => {
                     note: { default: 'null' },
                     thread: { enum: ['M3, coarse', 'M4'] },
                     plain: { default: 'oak', enum: ['plain', 'oak'], min: '>=1' },
+                    item: { default: '- oak' },
+                    key: { default: 'oak:' },
+                    marker: { default: '---' },
                 },
             },
         });
@@ -263,6 +266,10 @@ suite('The Requirements tab', () => {
         assert.strictEqual(prefill(typed, { requirement: 'param', name: 'size' }).enum, '"8", "10", "yes"');
         assert.strictEqual(prefill(typed, { requirement: 'param', name: 'note' }).default, '"null"');
         assert.strictEqual(prefill(typed, { requirement: 'param', name: 'thread' }).enum, '["M3, coarse", M4]');
+        // Nor as a list, a mapping or no document at all: '- oak' unquoted is the list ['oak'].
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'item' }).default, '"- oak"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'key' }).default, '"oak:"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'marker' }).default, '"---"');
         const plain = prefill(typed, { requirement: 'param', name: 'plain' });
         assert.deepStrictEqual([plain.default, plain.enum, plain.min], ['oak', 'plain, oak', '>=1']);
         // Required with nothing more said: there, and an Edit offered.

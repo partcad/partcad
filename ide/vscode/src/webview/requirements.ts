@@ -346,6 +346,12 @@ function namesAsRecord(value: unknown): Record<string, unknown> {
 // that did not need it reads back as the same string.
 const READS_AS_OTHER = /^(?:~|null|true|false|yes|no|on|off|[-+]?\.?\d.*|[-+]?\.inf|\.nan)$/i;
 
+/**
+ * Text YAML reads as structure rather than as a string: an item of a list ('- oak'), a key ('? x', 'foo:'), a
+ * document marker ('---', '...'), an indicator no word starts with (',', ']', '}'), or a line break.
+ */
+const READS_AS_STRUCTURE = /^(?:[-?:](?:\s|$)|---(?:\s|$)|\.\.\.(?:\s|$)|[,\]}])|:$|[\r\n]/;
+
 /** A string value as a field holds it so that it is read back as that string: quoted where it would not be. */
 function typedText(value: unknown): string {
     if (typeof value !== 'string') {
@@ -355,6 +361,7 @@ function typedText(value: unknown): string {
         value === '' ||
         value.trim() !== value ||
         READS_AS_OTHER.test(value) ||
+        READS_AS_STRUCTURE.test(value) ||
         /^['"[{&*!|%@`#]/.test(value) ||
         /: | #/.test(value);
     return quoted ? JSON.stringify(value) : value;

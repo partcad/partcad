@@ -246,8 +246,8 @@ prose; the IDE shows both as the part's Requirements tab:
 - **`parameters:`** is for what the user asked to be able to *set* — "any
   width from 300 to 900 mm", "in plain or oak". Name each one, and as much of
   its declaration as the description fixes; `pc qual test` then holds the
-  part's own `parameters:` to it, and fails a parameter the script declares but
-  never reads:
+  part's own `parameters:` to it, and fails a parameter required here that the
+  script never reads (a parameter nothing requires is not asked about):
 
   ```yaml
       parameters:

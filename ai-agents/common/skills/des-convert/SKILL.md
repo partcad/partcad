@@ -37,8 +37,9 @@ those writes a converted copy of what it refers to over its declaration,
 carrying that object's `requirements:`, so any the alias or enrich declares
 itself are removed: where it declares some, say so and ask before converting.
 Converting can also leave an object unable to meet its requirements -- a
-`cadquery` part with parameters becomes a `step` file with none, so every
-parameter it is required to take fails as not declared: say so before converting
+`cadquery` part with parameters becomes a `step` file that keeps its
+`parameters:` and reads none of them, so whether each parameter it is required
+to take is used is no longer known, and each fails: say so before converting
 (§3), and never remove a requirement to make the converted object pass.
 
 ## 1. Work out which case you are in

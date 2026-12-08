@@ -1030,7 +1030,7 @@
             "has_dependencies": { "type": "boolean", "description": "true: some part the package declares draws on another package. false: none may - everything its parts are made of is the package's own (or PartCAD's built-in)." },
             "has_private_dependencies": { "type": "boolean", "description": "true: some part the package declares draws on a package outside //pub. false: none may - whoever gets the package can get everything its parts need from the public index." }
           },
-          "not": { "anyOf": [{ "required": ["parameters"], "properties": { "parameters": { "not": { "type": ["string", "null"] } } } }, { "required": ["ports"] }, { "required": ["interfaces"] }, { "required": ["physics"] }, { "required": ["match"] }] },
+          "not": { "anyOf": [{ "required": ["parameters"], "properties": { "parameters": { "not": { "anyOf": [{ "type": "null" }, { "type": "string", "not": { "pattern": "^[a-zA-Z0-9_/.-]+$" } }] } } } }, { "required": ["ports"] }, { "required": ["interfaces"] }, { "required": ["physics"] }, { "required": ["match"] }] },
           "additionalProperties": { "type": "string", "minLength": 1 }
         }
       ]
