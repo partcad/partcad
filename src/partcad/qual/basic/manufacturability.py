@@ -431,7 +431,29 @@ class ManufacturabilityTest(BasicQualification):
         manufacturers = await self.made_to_order_from(ctx, part, test_ctx, suppliers)
         if manufacturers:
             return self.MADE_TO_ORDER, manufacturers
-        return self.BUILT, "it has no SKU to buy it by, and no manufacturer is routed to it to make it to order"
+        why = "it has no SKU to buy it by, and no manufacturer is routed to it to make it to order"
+        private = await self.private_design(ctx, part)
+        if private:
+            # Where the manufacturers it would have gone to went.
+            why += " (%s, and only a manufacturer that says 'private: true' is sent it)" % private
+        return self.BUILT, why
+
+    async def private_design(self, ctx, part: Part):
+        """What keeps 'part' from a manufacturer that is not private, said as a reason; None if nothing does.
+
+        A part that says 'private: true' is its package's own (see
+        'partcad.privacy'), and so is a print of a design that says it, since
+        the design is what is sent (see 'private_refusal').
+        """
+        from ...plugin_factory_provider_manufacturer import _sent_geometry
+        from ...privacy import is_private
+
+        if is_private(part):
+            return "it is private"
+        sent = await _sent_geometry(ctx, part)
+        if sent is not part and is_private(sent):
+            return "it is printed after '%s:%s', which is private" % (sent.project_name, sent.name)
+        return None
 
     async def test_made_to_order(self, ctx, part: Part, manufacturers: list) -> bool:
         """The verdict on a part bought made to order from 'manufacturers', in the order a cart asks them.
@@ -440,14 +462,7 @@ class ManufacturabilityTest(BasicQualification):
         It is not made here, so its stock is not asked for: the manufacturer
         supplies the material.
 
-        A part that says 'private: true' is its package's own (see
-        'partcad.privacy'), and its CAD model goes only to a manufacturer that
-        says 'private: true' too - a shop of one's own, or one trusted as much.
-        So it fails when it is routed to any that does not, which is any a cart
-        could choose, and before any of them is sent anything. So does a print
-        of a design that says 'private: true', since the design is what is sent.
-
-        Then each manufacturer is asked, by its 'test', whether it would make
+        Each manufacturer is asked, by its 'test', whether it would make
         it, handed what its 'quote' would be (see 'ProviderRequestTest'). The
         first that would is the answer, and the rest are not asked: a cart takes
         the first that has it, and the part's model goes no further than it has
@@ -457,32 +472,11 @@ class ManufacturabilityTest(BasicQualification):
         manufacturer's. And when every one of them would not, it fails with
         what each of them found, and their warnings are said beside it.
         """
-        from ...plugin_factory_provider_manufacturer import _sent_geometry
-        from ...privacy import is_private
-
         names = ", ".join(provider.name for provider in manufacturers)
         self.debug(part, "Bought made to order from: %s" % names)
         failure = await self.tolerance_failure(part)
         if failure:
             return self.failed(part, failure)
-
-        sent = await _sent_geometry(ctx, part)
-        if is_private(part) or is_private(sent):
-            public = [provider.name for provider in manufacturers if (provider.config or {}).get("private") is not True]
-            if public:
-                what = (
-                    "It is private ('private: true')"
-                    if is_private(part)
-                    else "It is printed after '%s:%s', which is private ('private: true')"
-                    % (sent.project_name, sent.name)
-                )
-                return self.failed(
-                    part,
-                    "%s and is routed to %s, which %s not say 'private: true': its CAD model is not to leave for a "
-                    "supplier that is not private too. Mark the supplier 'private: true' if it may have it, or mark "
-                    'the part "build" in Build vs Buy'
-                    % (what, ", ".join(public), "does" if len(public) == 1 else "do"),
-                )
 
         rejections = []
         # What those that would not make it said besides why: how it could be

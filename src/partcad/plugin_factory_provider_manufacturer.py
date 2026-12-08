@@ -128,6 +128,28 @@ async def _sent_geometry(ctx, object):
     return found if found is not None else object
 
 
+def private_refusal(name: str, object, sent, supplier: str):
+    """Why the CAD model of 'name' does not go to 'supplier', which is not private; None if it may.
+
+    'object' is what 'name' is, and 'sent' what goes in its place (see
+    '_sent_geometry'). Either one saying 'private: true' keeps it back: a
+    private part, and a public print of a private design, since the design is
+    what is sent (see 'partcad.privacy').
+    """
+    if is_private(object):
+        return (
+            "'%s' is private ('private: true'), and %s does not say 'private: true': its CAD model is not sent to "
+            "a supplier that is not private too. Mark the supplier 'private: true' if it may have it" % (name, supplier)
+        )
+    if sent is not object and is_private(sent):
+        return (
+            "The design of '%s', '%s:%s', is private ('private: true'), and %s does not say 'private: true': it is "
+            "what would be sent, and it is not sent to a supplier that is not private too. Mark the supplier "
+            "'private: true' if it may have it" % (name, sent.project_name, sent.name, supplier)
+        )
+    return None
+
+
 @telemetry.instrument()
 class PluginFactoryProviderManufacturer(PluginFactoryProvider):
     def __init__(self, ctx, source_project, target_project, config):
@@ -165,7 +187,18 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
         be sent. A part that declares how it is made goes only to one whose
         capabilities name that method (see 'procurement.makes_by'). One whose
         'caps' failed has said nothing it can do.
+
+        Nor does one that is not private make a part that is, or a print of a
+        private design (see 'private_refusal'): it is passed over, as if it
+        were not there, before it is asked anything, and a cart goes to a
+        private one or to none.
         """
+        object = resolve_cart_object(self.ctx, cart_item.name) if cart_item.name else None
+        if object is not None and (self.config or {}).get("private") is not True:
+            why = private_refusal(cart_item.name, object, await _sent_geometry(self.ctx, object), self.plugin.name)
+            if why:
+                pc_logging.debug("Not routing to %s: %s" % (self.name, why))
+                return False
         # TODO(clairbee): add vendor/SKU-based availability check
         caps = await self.plugin.get_caps()
         if not isinstance(caps, dict):
@@ -176,7 +209,7 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
                 "Provider %s takes none of the formats PartCAD writes: %s" % (self.name, caps_formats(caps))
             )
             return False
-        method = manufacturing_method(resolve_cart_object(self.ctx, cart_item.name)) if cart_item.name else None
+        method = manufacturing_method(object) if object is not None else None
         if not makes_by(caps, method):
             pc_logging.debug(
                 "Provider %s does not make parts by %s: it makes them by %s" % (self.name, method, caps_methods(caps))
@@ -216,12 +249,11 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
         """Load the CAD binary into the cart item based on the provider capabilities.
 
         This is where a CAD model is put into anything sent to a manufacturer -
-        a quote, a price, a test - so this is where a private one is kept back:
-        an object that says 'private: true' goes only to a manufacturer that
-        says 'private: true' too (see 'partcad.privacy'). That is asked of the
-        object ordered and of what is sent in its place - a print's design (see
-        '_sent_geometry') - and anything else raises PrivateModelRefused, and
-        nothing is sent.
+        a quote, a price, a test - so this is where a private one is kept back
+        whoever asks: routing passes a manufacturer over for one it may not
+        have (see 'is_part_available'), and a caller that names it all the same
+        gets PrivateModelRefused here, and nothing is sent (see
+        'private_refusal').
         """
         caps = await self.plugin.get_caps()
         # TODO(clairbee): Make the below more generic
@@ -232,20 +264,11 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
             if object is None:
                 pc_logging.error(f"Part or assembly '{cart_item.name}' not found")
                 return
-            if is_private(object) and (self.config or {}).get("private") is not True:
-                raise PrivateModelRefused(
-                    "'%s' is private ('private: true'), and %s does not say 'private: true': its CAD model is not "
-                    "sent to a supplier that is not private too. Mark the supplier 'private: true' if it may have it"
-                    % (cart_item.name, self.plugin.name)
-                )
             sent = await _sent_geometry(self.ctx, object)
-            if sent is not object and is_private(sent) and (self.config or {}).get("private") is not True:
-                raise PrivateModelRefused(
-                    "The design of '%s', '%s:%s', is private ('private: true'), and %s does not say "
-                    "'private: true': it is what would be sent, and it is not sent to a supplier that is not "
-                    "private too. Mark the supplier 'private: true' if it may have it"
-                    % (cart_item.name, sent.project_name, sent.name, self.plugin.name)
-                )
+            if (self.config or {}).get("private") is not True:
+                why = private_refusal(cart_item.name, object, sent, self.plugin.name)
+                if why:
+                    raise PrivateModelRefused(why)
             object = sent
             with tempfile.TemporaryDirectory() as tmp_dir:
                 filepath = os.path.join(tmp_dir, "cart_item.step")

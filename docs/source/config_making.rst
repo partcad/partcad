@@ -910,11 +910,15 @@ command below follows:
   "build", or with no manufacturer routed to it -- still fails for naming none:
   there is nothing to make it from. (A part bought by its ``vendor``/``sku`` may
   name none either: a stock is used only to build.)
-- A part that says ``private: true`` (see :ref:`private-objects`) **fails** when
-  it is routed to any manufacturer that does not say ``private: true`` too,
-  before any of them is sent its CAD model. Mark the provider ``private: true``
-  if it may have it -- a shop of one's own, or one trusted as much -- or mark
-  the part "build".
+- A part that says ``private: true`` (see :ref:`private-objects`) is routed
+  only to manufacturers that say ``private: true`` too, and so is a print of a
+  design that says it, since the design is what is sent. Every other
+  manufacturer is passed over, as if it were not there: it is not asked to
+  test, quote or price it, and is sent nothing. With no private manufacturer,
+  the part is made here. Mark the provider
+  ``private: true`` if it may have it -- a shop of one's own, or one trusted as
+  much. Anything that asks a manufacturer that is not private for its CAD model
+  all the same is refused before the model is written.
 
 The `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_ package is
 such a manufacturer, with a ``test`` of its own: it measures each part's STEP
@@ -1432,9 +1436,9 @@ Providers are declared in ``partcad.yaml`` using the following syntax:
         <param name>: <value>
 
 ``private: true`` says that a ``manufacturer`` may be sent the CAD model of a
-part that is ``private: true`` itself: a part like that, bought made to order,
-fails ``pc qual test`` while it is routed to any manufacturer that does not say
-so (see :ref:`made-to-order`). ``abstract: true`` says that a provider is only
+part that is ``private: true`` itself, or printed after a design that is: a part
+like that is routed to no manufacturer that does not say so (see
+:ref:`made-to-order`). ``abstract: true`` says that a provider is only
 there to be enriched, and is never routed to itself.
 
 ``enrich`` providers are just references to other providers with some parameters

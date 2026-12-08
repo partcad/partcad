@@ -320,15 +320,44 @@ def test_it_still_has_to_say_how_precisely_it_is_made(ctx, asked):
     assert asked == []
 
 
-def test_a_private_part_fails_when_a_manufacturer_it_goes_to_is_not_private(ctx, asked):
-    verdict, said = _verdict(ctx, "secret")
-    assert verdict is False
-    kind, message = said[-1]
-    assert kind == "failed"
-    assert "private" in message
-    assert PRINTER in message and FARM in message and VAULT not in message
-    # Nobody is sent its model.
+@pytest.mark.parametrize("name", ["secret", "print_of_secret"])
+def test_a_private_design_is_routed_only_to_a_private_manufacturer(ctx, name):
+    """The printer and the farm print it too, and are passed over: they do not say 'private: true'."""
+    assert _routed(ctx, name) == [VAULT]
+
+
+@pytest.mark.parametrize("name", ["secret", "print_of_secret"])
+def test_a_private_design_is_tested_by_the_private_manufacturer_alone(ctx, asked, name):
+    verdict, said = _verdict(ctx, name)
+    assert verdict is True
+    assert said[-1] == ("passed", "%s would make it" % VAULT)
+    # Nobody else is sent its model.
+    assert [provider for provider, _parts in asked] == [VAULT]
+
+
+@pytest.mark.parametrize(
+    "name, why",
+    [
+        ("secret", "it is private"),
+        ("print_of_secret", "it is printed after '//:secret', which is private"),
+    ],
+)
+def test_a_private_design_with_no_private_manufacturer_is_made_here(ctx, asked, monkeypatch, name, why):
+    """Not a failure: the manufacturers that are not private are not there for it, so it is built, and says why."""
+    loaded = procurement.loaded_manufacturer_names
+    monkeypatch.setattr(procurement, "loaded_manufacturer_names", lambda ctx: [n for n in loaded(ctx) if n != VAULT])
+    assert _routed(ctx, name) == []
+    how, detail = asyncio.run(manufacturability.ManufacturabilityTest().procured_as(ctx, _part(ctx, name), {}))
+    assert how == manufacturability.ManufacturabilityTest.BUILT
+    assert "no manufacturer is routed to it to make it to order (%s, and only a manufacturer" % why in detail
+    verdict, _said = _verdict(ctx, name)
+    assert verdict is True
     assert asked == []
+
+
+def test_a_public_part_is_not_held_back_from_a_private_manufacturer(ctx):
+    """'private: true' on a manufacturer says what it may have, not that it has nothing else."""
+    assert VAULT in _routed(ctx, "knob")
 
 
 def test_a_private_part_goes_to_a_private_manufacturer(ctx):
@@ -339,7 +368,7 @@ def test_a_private_part_goes_to_a_private_manufacturer(ctx):
 
 
 def test_a_private_part_s_model_is_not_written_for_a_manufacturer_that_is_not_private(ctx, rendered):
-    """Whatever asks for it: 'load' is how a model gets into a test, a quote or a price, so it is kept back there."""
+    """Whoever names that manufacturer all the same: 'load' is how a model gets into a test, a quote or a price."""
     item = _item(ctx, "secret")
     with pytest.raises(PrivateModelRefused, match=r"'//:secret' is private .* //:farm does not say 'private: true'"):
         asyncio.run(ctx.get_provider(FARM).load(item))
@@ -370,26 +399,14 @@ def test_a_private_design_is_written_for_a_private_manufacturer(ctx):
     assert item.binary
 
 
-def test_a_print_of_a_private_design_fails_when_a_manufacturer_it_goes_to_is_not_private(ctx, asked):
-    verdict, said = _verdict(ctx, "print_of_secret")
-    assert verdict is False
-    kind, message = said[-1]
-    assert kind == "failed"
-    assert "It is printed after '//:secret', which is private" in message
-    assert PRINTER in message and FARM in message and VAULT not in message
-    assert asked == []
-
-
 def test_a_private_part_is_quoted_only_by_a_private_manufacturer(ctx):
-    """As the Supply tab asks every one of them: the others say why they would not quote, and are sent nothing."""
+    """As the Supply tab asks: the manufacturers that are not private are not among its suppliers at all."""
     from partcad_service_json_rpc.core import operations
 
     quoted = asyncio.run(operations._supply_quote_async(pc, ctx, "//:secret", qos=None, recursive=False))
     options = {option["name"]: option for option in quoted["items"][0]["suppliers"]}
+    assert list(options) == [VAULT]
     assert options[VAULT]["price"] == 1.0
-    for name in (PRINTER, FARM):
-        assert "is private ('private: true')" in options[name]["error"]
-        assert "price" not in options[name]
 
 
 def test_the_stock_of_a_part_tested_on_its_own_is_chosen_for_in_that_part_s_tree(ctx, monkeypatch):
