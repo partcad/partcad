@@ -2134,8 +2134,15 @@ def qual_run(session, params):
 
     ``subtypes`` limits the run to the checks of those subtypes of qualification
     (``basic``, ``topology``, ``sim``, ``other``), all of them when absent.
+
+    ``bvb`` is the user's Build vs Buy choices, every object's (see
+    'partcad_utils.garage'): which of the parts a manufacturer makes to order
+    are bought from it, and so tested by it (see 'ManufacturabilityTest'). A
+    client that sends none has every such part bought, the default.
     """
     import asyncio
+
+    from partcad import build_plan
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -2170,20 +2177,25 @@ def qual_run(session, params):
                 return None
             packages = [target for target, _, _ in targets]
 
-        asyncio.run(
-            _test_async(
-                ctx,
-                pc,
-                packages,
-                params.get("filter"),
-                _object_kind(params),
-                object_name,
-                bool(params.get("fast_only")),
-                named=bool(object_name) and not recursive,
-                subtypes=subtypes,
-                impl_params=_impl_params(params),
+        # For this request alone, and every task it starts (see 'build_plan.use_choices').
+        token = build_plan.use_choices(params.get("bvb"))
+        try:
+            asyncio.run(
+                _test_async(
+                    ctx,
+                    pc,
+                    packages,
+                    params.get("filter"),
+                    _object_kind(params),
+                    object_name,
+                    bool(params.get("fast_only")),
+                    named=bool(object_name) and not recursive,
+                    subtypes=subtypes,
+                    impl_params=_impl_params(params),
+                )
             )
-        )
+        finally:
+            build_plan.reset_choices(token)
     return None
 
 
@@ -6669,7 +6681,14 @@ async def _item_suppliers(pc, ctx, cart_item, cart):
     # names, though nothing else names a supplier for it.
     via_alias = any(name != cart_item.name for name, _record in getattr(cart_item, "offers", None) or [])
     if not getattr(cart_item, "suppliers", None) and not await project.get_suppliers_async() and not via_alias:
-        return []
+        # And a part made to order by whichever manufacturer a loaded package
+        # declares, though its own names none (see 'procurement.manufacturer_candidates').
+        from partcad import procurement
+        from partcad.plugin_provider_data_cart import resolve_cart_object
+
+        obj = resolve_cart_object(ctx, cart_item.name)
+        if not (procurement.can_be_made_to_order(obj, ctx) and procurement.loaded_manufacturer_names(ctx)):
+            return []
     return await ctx.find_part_suppliers(cart_item, cart)
 
 
@@ -6914,6 +6933,10 @@ def supply_quote_cart(session, params):
                     # every quote says (see 'plugin_provider.with_currency').
                     currency = quote.result.get("currency")
                     pc.logging.info(f"\t\t{supplier}: {cart_id}: {price_label(price, currency)}")
+                    # What the price is of, where the supplier says: the
+                    # parts alone, before shipping and tax, say.
+                    if quote.result.get("message"):
+                        pc.logging.info(f"\t\t\t{quote.result['message']}")
                 else:
                     pc.logging.info("No provider found:")
 

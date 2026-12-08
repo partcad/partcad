@@ -2,6 +2,8 @@
 Making and buying
 #################
 
+.. _manufacturing-methods:
+
 =====================
 Manufacturing methods
 =====================
@@ -345,8 +347,13 @@ arrived at is not a subtractive part -- what makes it one is that it is what is
 left of a piece that existed first -- so a declaration naming no stock has not
 said what the method means.
 
-A part genuinely made from no stock is a part made some other way: bought
-(``vendor``/``sku``), ``additive``, or ``forming``.
+A part genuinely made from no stock is a part made some other way:
+``additive``, or ``forming``. And a stock is used only to *build*: a part that
+is bought may leave ``source`` out, whether by its ``vendor``/``sku`` from a
+supplier that carries it, or made to order from a manufacturer that cuts it
+from its own stock (see :ref:`made-to-order`). The check fails a part naming
+none only when it is built here -- marked "build" in Build vs Buy, an SKU no
+supplier carries, or nobody to buy it from at all -- and says which.
 
 .. _subtractive-machines:
 
@@ -629,14 +636,19 @@ flat piece was put through a brake, so it names two things instead:
         instructions: bends;include=BEND_UP,BEND_DOWN   # the sketch that says how
       tolerance: 0.1
 
-- ``source`` -- **required.** The part that goes into the brake: the flat blank.
+- ``source`` -- **required** of a part built here. A part that is bought may
+  leave it and ``instructions`` out: by its ``vendor``/``sku`` nothing of it is
+  bent here, and made to order the manufacturer cuts and bends it from its own
+  sheet (see :ref:`made-to-order`).
+  The part that goes into the brake: the flat blank.
   It is a reference, resolved against this package like every other reference a
   part makes, and it points at a **part** rather than at a drawing because it is
   one. It has a thickness, a material, a tolerance, and a manufacturing method of
   its own.
 
-- ``instructions`` -- **required.** The sketch that says where the bends are and
-  what each of them is. It is a reference to a :ref:`sketch <sketches>`, so it
+- ``instructions`` -- **required** of a part built here, as ``source`` is. The
+  sketch that says where the bends are and what each of them is. It is a
+  reference to a :ref:`sketch <sketches>`, so it
   may carry parameters: a drawing that holds the outline *and* the bend lines is
   read as bends alone with ``;include=BEND_UP,BEND_DOWN``, which is what the
   DXF layer parameters are for.
@@ -815,7 +827,8 @@ Parts that are made
 A part with manufacturing instructions -- a ``manufacturing:`` section naming a
 method -- is **made**, and whoever builds the assembly is taken at their word
 that they can make it: PartCAD has the instructions, and for now assumes the
-capabilities to follow them. So nobody is asked to supply such a part. What has
+capabilities to follow them. So nobody is asked to supply such a part, unless a
+manufacturer makes it to order (see :ref:`made-to-order`). What has
 to be procured is what it is made *from*: the ``source:`` of its
 ``manufacturing:`` section, which is procured by the same rule in turn -- a
 bracket bent from a blank that is cut from a sheet is procured as the sheet. A
@@ -844,7 +857,78 @@ stock (see :ref:`additive`).
 A part that has manufacturing instructions **and** a ``vendor`` and an ``sku``
 can be had either way. It is tried as bought first: ``pc qual test`` asks for a
 supplier, and only if no supplier confirms it does it check that the part can be
-made instead. The bills of materials and the cart list it as bought.
+made instead -- unless it is marked "build" in Build vs Buy (see
+:ref:`dt-manufacturing-bvb`), and then it is tested as made. The bills of
+materials and the cart follow the same choice: bought, it is listed as itself;
+marked "build", as the stock it is made from.
+
+.. _made-to-order:
+
+Made to order
+^^^^^^^^^^^^^
+
+A made part with nothing to order it by can still be bought: **made to order**,
+by a ``manufacturer`` provider that takes its CAD model (see :ref:`providers`).
+It is routed to every manufacturer that makes parts by its manufacturing
+method, works its material, colour and finish, and takes a format PartCAD writes
+(STEP): first those its package names under
+``suppliers:``, in their order, and then every other manufacturer a package the
+context has loaded declares. ``suppliers:`` loads a provider and gives it a
+priority; it does not keep the others out. A provider declared
+``abstract: true`` is one others enrich, and is never routed to itself.
+
+Such a part can be built or bought, and is **bought** until somebody marks it
+"build" in Build vs Buy (see :ref:`dt-manufacturing-bvb`), whose choices every
+command below follows:
+
+- **The bills of materials** and **pc supply** list it as itself, bought from
+  the manufacturer, rather than the stock it is made from; it is not among the
+  parts to manufacture. Marked "build", it is listed as its stock, as a part
+  with an ``sku`` and manufacturing instructions is.
+- **pc qual test** (``-f manufacturability``) asks the manufacturers whether
+  they would make it, by their ``test`` (see :ref:`providers`), in the order a
+  cart asks them. The first that would is the verdict, and the rest are not
+  asked. One that has no ``test`` has nothing against the part, which passes.
+  One that cannot be asked -- unreachable, failing or waiting for a login --
+  fails it: a manufacturability test cannot succeed without the manufacturer's.
+  When none would make it, it fails with what each found, and what they warned
+  of besides -- how it could be made instead -- is said beside it.
+  The part still has to say how precisely it is made (a tolerance); its stock is
+  not procured, since the manufacturer supplies the material. ``pc qual test``
+  reads the Build vs Buy choices saved on the machine it runs on, as
+  ``pc instructions`` does, and a part marked "build" for the object being
+  tested is tested as made here instead.
+- **It may name no stock.** A ``subtractive`` part may leave out its ``source``,
+  and a ``sheet_metal`` part its ``source`` and ``instructions``: the
+  manufacturer cuts and bends it from its own sheet, from the CAD model. The
+  check of its method (``manufacturability-subtractive``,
+  ``manufacturability-sheet-metal``) then *depends on* the ``manufacturability``
+  check: it passes only if that one does -- the manufacturer would make it --
+  and runs it for the part even when ``-f`` did not ask for it, reporting what it
+  found in its own name. What such a part does name is checked as before, and a
+  subtractive part is still held to being a solid. A part made here -- marked
+  "build", or with no manufacturer routed to it -- still fails for naming none:
+  there is nothing to make it from. (A part bought by its ``vendor``/``sku`` may
+  name none either: a stock is used only to build.)
+- A part that says ``private: true`` (see :ref:`private-objects`) is routed
+  only to manufacturers that say ``private: true`` too, and so is a print of a
+  design that says it, since the design is what is sent. Every other
+  manufacturer is passed over, as if it were not there: it is not asked to
+  test, quote or price it, and is sent nothing. With no private manufacturer,
+  the part is made here. Mark the provider
+  ``private: true`` if it may have it -- a shop of one's own, or one trusted as
+  much. Anything that asks a manufacturer that is not private for its CAD model
+  all the same is refused before the model is written.
+
+The `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_ package is
+such a manufacturer, with a ``test`` of its own: it measures each part's STEP
+model as a sheet -- its thickness, outline, holes and bends -- and holds it to
+the catalogue and specifications SendCutSend publishes.
+
+Which manufacturers are loaded, what the user chose and what a manufacturer
+answers are none of them part of the shape, so a verdict on a part bought made
+to order is not kept in the test cache. A manufacturer's answers are kept for as
+long as it is loaded, as its capabilities are.
 
 Note that ``count_per_sku`` is a property of how the part is packaged for sale,
 not of the CAD model. If the same part is sold by several vendors in different
@@ -1334,6 +1418,8 @@ Providers are declared in ``partcad.yaml`` using the following syntax:
     <provider name>:
       type: <store|manufacturer|enrich>
       desc: <(optional) textual description>
+      private: <(optional) true for a manufacturer a private part may be sent to>
+      abstract: <(optional) true for a provider only meant to be enriched>
       # ... type-specific options ...
       parameters:  # (optional)
         <param name>:
@@ -1348,6 +1434,12 @@ Providers are declared in ``partcad.yaml`` using the following syntax:
       source: <provider name, or /path/to:provider-name>
       with:
         <param name>: <value>
+
+``private: true`` says that a ``manufacturer`` may be sent the CAD model of a
+part that is ``private: true`` itself, or printed after a design that is: a part
+like that is routed to no manufacturer that does not say so (see
+:ref:`made-to-order`). ``abstract: true`` says that a provider is only
+there to be enriched, and is never routed to itself.
 
 ``enrich`` providers are just references to other providers with some parameters
 modified to specific values. ``with:`` sets any of the parameters the source
@@ -1487,14 +1579,40 @@ Store
     - `output["price"]`: the total price of the cart
     - `output["currency"]`: what the price is in, an ISO 4217 code (see "What a quote is in" above)
     - `output["cartId"]`: the id of the cart (to be used for the order later)
+    - `output["message"]`: (optional) what the price is of, printed beside it -- "the parts alone: shipping and
+      tax are added when it is ordered", say
 
   - `request["api"] == "order"`
 
-    Order the specific quote.
-    Order API does not need to be implemented as there is no infrastructure
-    for payments yet.
+    Order a quote: what ``pc supply order`` asks (see :ref:`supply-order`). It is always asked twice, and the
+    first time orders nothing:
 
-    - `request["cartId"]`: the id of the cart to be purchased
+    - `request["cartId"]`: the id of the cart its `"quote"` answered
+    - `request["dryRun"]`: `true` the first time: work out what ordering the quote would come to *now* --
+      delivered and taxed, everything that would be charged -- order nothing, and answer `output["total"]`.
+      ``pc supply order`` prints it and asks the person whether to order.
+    - `request["maxTotal"]`: set the second time, once they have agreed: the total they agreed to. Order the
+      quote for no more than that; if it would now come to more, order nothing and fail.
+    - `request["currency"]`: set with `maxTotal`: the currency the total was agreed in, an ISO 4217 code. Order
+      nothing and fail if the order would be charged in another.
+    - `output["total"]`: what the order comes to (the dry run) or what it was ordered for. A number, finite and not
+      below zero. Once ordered it is **required**: an order is held to the total agreed, and an answer that does
+      not say what it was ordered for cannot be.
+    - `output["currency"]`: what the total is in, an ISO 4217 code. For a dry run, without it, the provider's
+      ``currency`` parameter; a dry run in neither is not offered to anybody to agree to. Once ordered it is
+      **required**, with nothing to fall back on: the configuration says what a provider quotes in, not what it
+      took an order in.
+    - `output["orderId"]`: (once ordered, **required**) the provider's own id of the order. An answer without
+      one is not reported as an order.
+    - `output["url"]`, `output["message"]`: (optional) where to follow the order, and a line saying what it is
+      -- to where, paid with what -- printed beside the total
+
+    A provider must order nothing when it is handed neither `dryRun` nor `maxTotal`, and fail rather than answer
+    something it cannot stand by. A dry run that fails orders nothing. An order that fails, or answers nothing, or
+    answers without an `orderId`, a `total` or a `currency`, for more than `maxTotal` or in another currency, is
+    reported as one that *may* have been placed, and the person is told to check with the provider before
+    ordering again: ``pc supply order`` cannot know how far the provider got. ``examples/provider_store`` and the `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_
+    provider implement it.
 
 Manufacturer
 ------------
@@ -1518,7 +1636,41 @@ Manufacturer
                 "finishes": [{"name": "none"}]
             }
         }
-    - `output["format"]`: the list of supported formats (e.g. `["step"]`)
+    - `output["formats"]`: the list of supported formats (e.g. `["step"]`). A
+      manufacturer is sent the part's CAD model in STEP, so one that does not
+      list `"step"` is not routed anything. (`output["format"]`, which this page
+      used to say, is read too.)
+    - `output["methods"]`: the manufacturing methods it makes parts by (e.g.
+      `["additive"]`, or `["subtractive", "sheet_metal"]`; see
+      :ref:`manufacturing-methods`). A part that declares a method is made to
+      order (see :ref:`made-to-order`) only by a manufacturer that lists it.
+    - `output["apis"]`: (optional) the optional APIs it answers, of which there
+      is one: `"test"`. A manufacturer that does not list it is never asked it.
+
+  - `request["api"] == "test"`
+
+    Whether it would make the parts in the cart: what ``pc qual test -f
+    manufacturability`` asks of every part bought from it (see
+    :ref:`made-to-order`). Optional: only asked of a provider whose capabilities
+    list it under `output["apis"]`, and a provider that does not has nothing
+    against any part.
+
+    - `request`: exactly what `"quote"` is handed, below, the CAD model of the
+      part included -- so that what it checks is what it would be sent to make
+    - `output["passed"]`: whether it would make them. When absent, whether it
+      found no `"error"` below.
+    - `output["findings"]`: (optional) what it found, each
+      `{"severity": "error"|"warning"|"info", "message": "..."}`. Errors are
+      reported as why it would not make the part, and its warnings beside the
+      failure when no manufacturer would. Of a part it would make, a warning
+      makes the test's verdict a warning, and notes alone are reported at the
+      `INFO` level beside a pass.
+    - `output["login"]`: (optional) set instead, to what to do, when it needs a
+      login before it can test anything. The test then fails, as it does when
+      the script fails or cannot reach the manufacturer: a manufacturability
+      test cannot succeed without the manufacturer's.
+
+    Its answers are kept for as long as the provider is loaded, one per request.
 
   - `request["api"] == "quote"`
 
@@ -1529,15 +1681,16 @@ Manufacturer
     - `request["cart"]["parts"]`: the dictionary of parts
     - `request["cart"]["parts"][<id>]["format"]`: the format of the binary (e.g. `"step"`)
     - `request["cart"]["parts"][<id>]["binary"]`: the geometry data
+    - `request["cart"]["parts"][<id>]["material"]`, `["color"]`, `["finish"]`: what it is made of, as the part
+      declares them (references, e.g. `"//pub/std/manufacturing/material/metal:al-6061-t6"`)
+    - `request["cart"]["parts"][<id>]["manufacturing"]`: how it is made, for a part that says (see
+      :ref:`manufacturing-methods`): `{"method": "sheet_metal"}`, and for a printed part how it is printed as well
     - `request["user"]`: the ``user`` section of the user's configuration, with the addresses to ship and bill to
     - `output["price"]`: the total price of the cart
     - `output["currency"]`: what the price is in, an ISO 4217 code (see "What a quote is in" above)
     - `output["cartId"]`: the id of the cart (to be used for the order later)
+    - `output["message"]`: (optional) as a store's
 
   - `request["api"] == "order"`
 
-    Order the specific quote.
-    Order API does not need to be implemented as there is no infrastructure
-    for payments yet.
-
-    - `request["cartId"]`: the id of the cart to be purchased
+    Order a quote, as a store's `"order"` does (above): a dry run first, then for at most the total agreed to.

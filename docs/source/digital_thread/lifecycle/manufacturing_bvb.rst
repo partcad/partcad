@@ -26,6 +26,10 @@ switch.
   says why -- a part with a ``vendor:`` and no ``manufacturing:`` cannot be
   made here, and one with a ``manufacturing:`` and no supplier cannot be
   bought.
+- A part with a ``manufacturing:`` can be bought too, **made to order**, when a
+  manufacturer takes its CAD model and works its material (see
+  :ref:`made-to-order`): it is then bought from that manufacturer until you
+  switch it to **Build**.
 - A line that can be neither is marked **Incomplete**. That is the useful
   failure of this tab: it is where a part nobody can obtain shows itself,
   before anybody orders anything.
@@ -51,7 +55,10 @@ files:
   line you buy as itself;
 - ``pc supply find``, ``pc supply quote`` and the **Buy** tab look for and quote
   what you buy, and never what you build: a part you make is quoted as the
-  stock it is cut from.
+  stock it is cut from;
+- ``pc qual test`` tests a line you build as made here, from its stock, and a
+  line you buy as bought -- by its SKU, or made to order by the manufacturers
+  that would make it, who are asked whether they would.
 
 Where nothing has been chosen, a line that can be either is **bought**. A line
 that can only be one of the two is that one, whatever a file says: a choice
@@ -77,6 +84,7 @@ them is:
   pc instructions robot                     # the steps for what you chose to build
   pc bom robot                              # what has to be procured, given those choices
   pc supply quote :robot                    # what that costs: only what you chose to buy
+  pc qual test -f manufacturability robot   # whether it can be had, as you chose to have it
 
 Agent skills
 ============

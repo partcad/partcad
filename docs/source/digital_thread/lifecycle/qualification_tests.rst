@@ -191,7 +191,7 @@ Anything but a part, and a part made by any other method.
 When it fails
 ^^^^^^^^^^^^^
 
-* ``The subtractive declaration states no 'source'``: name the stock the part is cut from under ``manufacturing: source:``.
+* ``The subtractive declaration states no 'source', and it is built here: ...``: name the stock the part is cut from under ``manufacturing: source:`` - or have it bought. A stock is used only to build, so a part that is bought may name none: one bought by its SKU passes, and one bought made to order from a manufacturer that cuts it from its own stock makes this check depend on ``manufacturability``: it runs that check for the part, even where ``-f`` did not ask for it, and fails with what it found if no manufacturer would make it (``... finds it is not made: ...``). The sentence says why it is built here: marked "build" in Build vs Buy, an SKU no supplier carries, or nobody to buy it from at all.
 * ``The subtractive declaration says ...``: a ``cnc:``, ``laser:``, ``drill:`` or ``cut:`` section has a key it does not take, or a value it cannot read; the sentence names it.
 * ``It does not fit the stock '...': ... mm3 of it is outside``: make the stock larger, or place it so that it encloses the part.
 * ``The stock '...' is the same solid as the part, so nothing is cut from it``: ``source:`` names the part itself, or a copy of it; name the blank instead.
@@ -234,7 +234,7 @@ Anything but a part, and a part made by any other method.
 When it fails
 ^^^^^^^^^^^^^
 
-* ``The sheet metal declaration states no 'source'`` (or ``'instructions'``): name the flat blank and the sketch of the bend lines.
+* ``The sheet metal declaration states no 'source' (or 'instructions'), and it is built here: ...``: name the flat blank and the sketch of the bend lines - or have it bought. A part that is bought may name neither: by its SKU, or made to order from a manufacturer that cuts and bends it from its own sheet, and then this check depends on ``manufacturability``, as ``manufacturability-subtractive`` does.
 * ``... is not flat on the bottom`` (or ``top``): ``source:`` has to be the flat blank, not the bent part.
 * ``... draws no bend lines``: the sketch has to draw each bend as a line; a layer can be picked with parameters (``bends;include=BEND_UP,BEND_DOWN``).
 * ``The bend drawn by the ... cannot be made: ...``: annotate the line with an ``angle`` above 0 and below 360 degrees, a ``radius`` above 0 (a bend, not a fold), and a ``direction`` of ``up`` or ``down``.

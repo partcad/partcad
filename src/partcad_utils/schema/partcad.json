@@ -2619,12 +2619,12 @@
                     "source": {
                       "type": "string",
                       "minLength": 1,
-                      "description": "The part that goes into the process, for a method that works on one rather than on stock. Required by 'sheet_metal', where it is the flat piece that is bent -- itself manufactured, and expected to be cut by a subtractive process that gives it its outline and its holes. Required by 'subtractive', where it is the stock the part is cut out of. Optional for 'additive', where it is the design -- the solid the designer had in mind, which is what is printed and, unless the part names a 'visual:' of its own, what a picture of it draws -- rather than anything that goes into the printer; and for 'forming', where it is the mold's cavity, drawn the same way. A part whose geometry is what its machine makes needs no 'type:' of its own: a print or a molding that names one, or a cut that names its stock and its 'instructions:'. It is then kept as '<name>.brep' once 'pc cam --materialize' writes it, or as a 'step' or 'sdf' file where 'type:' says so, and made on demand until then. A reference, resolved against this package like any other."
+                      "description": "The part that goes into the process, for a method that works on one rather than on stock. Named by 'sheet_metal', where it is the flat piece that is bent -- itself manufactured, and expected to be cut by a subtractive process that gives it its outline and its holes; and by 'subtractive', where it is the stock the part is cut out of. 'pc qual test' fails a part of either that is built here and names none. A stock is used only to build, so a part that is bought may name none: by its SKU, or made to order from a manufacturer that would make it, which makes it from its own. Optional for 'additive', where it is the design -- the solid the designer had in mind, which is what is printed and, unless the part names a 'visual:' of its own, what a picture of it draws -- rather than anything that goes into the printer; and for 'forming', where it is the mold's cavity, drawn the same way. A part whose geometry is what its machine makes needs no 'type:' of its own: a print or a molding that names one, or a cut that names its stock and its 'instructions:'. It is then kept as '<name>.brep' once 'pc cam --materialize' writes it, or as a 'step' or 'sdf' file where 'type:' says so, and made on demand until then. A reference, resolved against this package like any other."
                     },
                     "instructions": {
                       "type": "string",
                       "minLength": 1,
-                      "description": "The sketch that says how the process is carried out. Required by 'sheet_metal', where it holds one line per bend, each annotated with its angle, its inner radius and its direction. A reference to a sketch, which may carry parameters -- 'bends;include=BEND_UP,BEND_DOWN' reads the bend layers of a drawing that also holds the outline. For 'subtractive', the drawing (or the part) the machine goes round instead of the part's own geometry, which a part that names it then needs none of."
+                      "description": "The sketch that says how the process is carried out. Named by 'sheet_metal', where it holds one line per bend, each annotated with its angle, its inner radius and its direction -- and, like its 'source', left out only by a part that is bought: by its SKU, or made to order from a manufacturer that would make it. A reference to a sketch, which may carry parameters -- 'bends;include=BEND_UP,BEND_DOWN' reads the bend layers of a drawing that also holds the outline. For 'subtractive', the drawing (or the part) the machine goes round instead of the part's own geometry, which a part that names it then needs none of."
                     },
                     "cnc": { "$ref": "#/definitions/subtractive-cnc" },
                     "drill": { "$ref": "#/definitions/subtractive-drill" },
@@ -2651,14 +2651,6 @@
                   "required":["method"],
                   "additionalProperties": false,
                   "allOf": [
-                    {
-                      "if": { "properties": { "method": { "const": "subtractive" } }, "required": ["method"] },
-                      "then": { "required": ["source"] }
-                    },
-                    {
-                      "if": { "properties": { "method": { "const": "sheet_metal" } }, "required": ["method"] },
-                      "then": { "required": ["source", "instructions"] }
-                    },
                     {
                       "description": "A machine and a job describe taking material away. Only 'subtractive' does that, so the keys that say how it is cut are refused everywhere else rather than accepted and never read.",
                       "if": {

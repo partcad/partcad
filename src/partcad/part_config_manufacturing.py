@@ -34,6 +34,12 @@ _METHOD_MAP: dict[str, int] = {
 
 _METHOD_NAMES: dict[int, str] = {value: name for name, value in _METHOD_MAP.items()}
 
+
+def method_name(method) -> str | None:
+    """The name 'method' is declared by ('additive', 'subtractive', ...), or None for no method or one unknown."""
+    return _METHOD_NAMES.get(method)
+
+
 # What a sheet metal part has to say beyond naming the method, and what each of
 # them is.
 #
@@ -54,6 +60,11 @@ _METHOD_NAMES: dict[int, str] = {value: name for name, value in _METHOD_MAP.item
 #
 # Both are references, resolved against the package the part is declared in like
 # every other reference a part makes.
+#
+# Required of a part built here. One that is bought may leave both out: by its
+# SKU nothing of it is bent here, and made to order the manufacturer cuts and
+# bends it from its own sheet, which is what
+# 'qual/basic/manufacturability_bought.py' lets the check accept.
 SHEET_METAL_REQUIRED = ("source", "instructions")
 
 # What a subtractive part has to say beyond naming the method.
@@ -65,8 +76,11 @@ SHEET_METAL_REQUIRED = ("source", "instructions")
 # required for that reason and not for symmetry with 'sheet_metal': the check
 # has something to check because the declaration has something to claim.
 #
-# A part that is genuinely made from no stock is a part made some other way: it
-# is bought (`vendor`/`sku`), or it is `additive`, or `forming`.
+# A part that is genuinely made from no stock is a part made some other way:
+# `additive`, or `forming`. A stock is used only to build, so a part that is
+# bought may name none: by its SKU (`vendor`/`sku`), or made to order from a
+# manufacturer that cuts it from its own stock (see
+# 'qual/basic/manufacturability_bought.py').
 SUBTRACTIVE_REQUIRED = ("source",)
 
 # What an `additive` part may say beyond naming the method, and what each is.

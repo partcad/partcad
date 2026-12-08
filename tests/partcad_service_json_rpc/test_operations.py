@@ -2080,8 +2080,23 @@ def install_fake_tests(monkeypatch, checks=()):
                 "for_shape": lambda quals, shape, subtypes=None, prefix=None: list(quals),
             },
             "partcad.qual.qualification": {"Qualification": FakeTestBase},
+            # The Build vs Buy choices a run is handed are its own while it runs.
+            "partcad.build_plan": {"use_choices": _use_choices, "reset_choices": _reset_choices},
         },
     )
+
+
+# What the fake 'build_plan' was handed, in order: ("use", bvb) and ("reset", token).
+BVB_CALLS = []
+
+
+def _use_choices(bvb):
+    BVB_CALLS.append(("use", bvb))
+    return len(BVB_CALLS)
+
+
+def _reset_choices(token):
+    BVB_CALLS.append(("reset", token))
 
 
 class RecordingCheck:
@@ -5259,6 +5274,20 @@ def test_a_qual_run_of_no_subtype_is_every_subtype(monkeypatch):
     operations.qual_run(session, {})
 
     assert root.tested_subtypes is None
+
+
+def test_a_qual_run_tests_with_the_build_vs_buy_choices_it_was_handed(monkeypatch):
+    """What a part made to order is bought as is the client's choice, sent with the request."""
+    install_fake_tests(monkeypatch)
+    monkeypatch.setattr(sys.modules[__name__], "BVB_CALLS", [])
+    session, _ = make_session()
+    session.partcad_ctx.projects["//"].add("parts", FakeObject("widget"))
+    bvb = {"//:kit": {"//:kit/0": "build"}}
+
+    operations.qual_run(session, {"bvb": bvb})
+
+    # Used for the run, and put back after it.
+    assert BVB_CALLS == [("use", bvb), ("reset", 1)]
 
 
 def test_a_qual_run_of_an_unknown_subtype_is_a_usage_error(monkeypatch):
