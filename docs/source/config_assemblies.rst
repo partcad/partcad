@@ -348,6 +348,9 @@ parts can be obtained and its connection instructions followed -- is what
 The optional ``offset`` parameter specifies the location of the assembly using an OCCT Location object.
 See "Implementation Detail" for more information on the OCCT Location object.
 
+An assembly's declaration has no ``location:``; it is reported as an unexpected property and ignored. To move
+everything an ``.assy`` file holds, put ``location:`` at the top of that file.
+
 Here is an example of an assembly definition:
 
 .. code-block:: yaml

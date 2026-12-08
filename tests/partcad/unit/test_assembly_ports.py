@@ -602,3 +602,43 @@ def test_a_key_that_is_not_text_is_reported_rather_than_raised(monkeypatch):
     )
     assert assembly_ports.parse_entry("odd", {"port": "handle", 1: 2, "spin": 3}, "here") is None
     assert any("'odd' says 1, spin" in error for error in errors)
+
+
+def test_a_location_on_an_assembly_declaration_moves_neither_its_ports_nor_a_connection():
+    """'location:' is not a key of an assembly's declaration (the schema says so).
+
+    It used to be read anyway: it moved the ports the deep walk draws, and not
+    the connections made to them, so a part landed away from the port it was
+    connected to.
+    """
+    from partcad.interface import port_location
+
+    ctx = pc.init("tests/partcad/unit/data/assembly_declared_location/partcad.yaml")
+    rig = ctx._get_assembly(":rig")
+    asyncio.run(rig.do_instantiate())
+    probe = next(child for child in rig.children if child.name == "probe")
+    landed = probe.location * port_location(probe.item.with_ports.get_ports()["q"])
+
+    drawn = {
+        port.name: port.location.translation
+        for port in asyncio.run(shape_ports.ports_async(rig, ctx, deep=True))
+        if port.name in ("reactor:well", "reactor:core:p")
+    }
+    assert set(drawn) == {"reactor:well", "reactor:core:p"}
+    for translation in drawn.values():
+        assert tuple(translation) == pytest.approx(tuple(landed.translation), abs=1e-6)
+    assert ctx._get_assembly(":reactor")._root_location() is None
+
+
+def test_a_location_on_an_assembly_declaration_is_warned_about(monkeypatch):
+    from partcad import logging as pc_logging
+    from partcad.assembly import Assembly
+
+    warnings = []
+    monkeypatch.setattr(pc_logging, "warning", lambda message, *args: warnings.append(message % args))
+    assert Assembly("pkg", {"name": "reactor", "location": [[0, 0, 15], [0, 1, 0], 20]}).location is None
+    assert any("reactor: 'location:' is not a key of an assembly's declaration" in w for w in warnings)
+
+    warnings.clear()
+    Assembly("pkg", {"name": "reactor"})
+    assert warnings == []

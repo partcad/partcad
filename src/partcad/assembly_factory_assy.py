@@ -549,7 +549,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         exactly as they were resolved, since all of them move together.
 
         Not composed onto the assembly's own location instead: that one is
-        re-stamped from the declaration every time a payload is materialized (see
+        stamped on every payload that is materialized (see
         'Assembly.get_cache_metadata'), including on a cache hit, where nothing has
         read this file at all.
 

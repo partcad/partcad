@@ -160,7 +160,12 @@ class Assembly(Shape):
     def __init__(self, project_name: str, config: dict = {}):
         super().__init__(project_name, config)
 
-        self.location = config.get("location")
+        self.location = None
+        if "location" in config:
+            pc_logging.warning(
+                "%s: 'location:' is not a key of an assembly's declaration and is ignored; "
+                "to move everything an ASSY file holds, put 'location:' at its top" % self.name
+            )
         self.kind = "assembly"
 
         # self.children contains all child parts and assemblies before they turn into 'self.shape'
