@@ -25,6 +25,8 @@ import json
 import math
 import re
 
+from partcad_utils.parameters import parameter_value
+
 from . import logging as pc_logging
 from . import route_path, sandbox_versions, shape_envelope, wrapper
 from .part_factory import PartFactory
@@ -59,11 +61,7 @@ def _reads_route(value) -> bool:
 def route_of(config) -> str:
     """The route a routed part was given - a digest, or the JSON - or '' when
     it was given none."""
-    parameters = config.get("parameters") or {}
-    declared = parameters.get(ROUTE_PARAMETER)
-    if isinstance(declared, dict):
-        return declared.get("default") or ""
-    return declared or ""
+    return parameter_value((config.get("parameters") or {}).get(ROUTE_PARAMETER)) or ""
 
 
 class PartFactoryRouted(SketchProfile, PartFactory):

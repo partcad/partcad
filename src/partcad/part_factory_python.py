@@ -132,7 +132,7 @@ class PartFactoryPython(PartFactoryHomogen, PartFactoryFile):
 
     def is_routed(self) -> bool:
         """Whether this part was given a route, and the script's result is held to one solid (D9)."""
-        route = ((self.config.get("parameters") or {}).get(ROUTE_PARAMETER) or {}).get("default")
+        route = parameter_value((self.config.get("parameters") or {}).get(ROUTE_PARAMETER))
         return isinstance(route, str) and bool(route.strip())
 
     async def instantiate(self, part):
