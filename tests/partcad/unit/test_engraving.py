@@ -254,6 +254,16 @@ PACKAGE = {
         "etched": {"type": "stl", "manufacturing": {"method": "etching", "source": "blank", "diameter": 0.3}},
         "engraved_from_nothing": {"type": "stl", "manufacturing": {"method": "engraving", "depth": 0.4}},
         "etched_too_deep": {"type": "stl", "manufacturing": {"method": "etching", "source": "blank", "depth": 1}},
+        # 'engraved' as it is spelled out: the same section, read the same way.
+        "engraved_spelled_out": {
+            "type": "stl",
+            "manufacturing": {
+                "method": "subtractive",
+                "source": "blank",
+                "depth": 0.4,
+                "cnc": {"diameter": 0.5, "operation": "engrave"},
+            },
+        },
     },
 }
 
@@ -311,6 +321,16 @@ def test_the_check_says_what_is_wrong_in_the_parts_own_words(ctx, monkeypatch, c
     assert expected in caplog.text
 
 
+def test_a_verdict_is_kept_under_the_word_the_part_says(ctx):
+    """A failure names the method as the part wrote it, so one kept for 'engraving' is not read back for 'subtractive'."""
+    check = ManufacturabilitySubtractiveTest()
+    engraved, spelled_out = (ctx.get_part("//test:" + name) for name in ("engraved", "engraved_spelled_out"))
+    assert PartConfiguration.get_manufacturing_data(engraved).machines.keys() == (
+        PartConfiguration.get_manufacturing_data(spelled_out).machines.keys()
+    )
+    assert asyncio.run(check.cache_key_suffix(ctx, engraved)) != asyncio.run(check.cache_key_suffix(ctx, spelled_out))
+
+
 #
 # The instruction book
 #
@@ -327,6 +347,20 @@ def test_the_instructions_say_engraved_and_etched():
         "Etched 0.001 in deep into `blank`.",
         "Make it on a CNC router or mill, working along -Z; operation engrave, cutter diameter 0.3 mm, depth 0.025 mm.",
     ]
+
+
+@pytest.mark.parametrize(
+    "method, router",
+    [
+        (ENGRAVING, {"diameter": 0.5, "depth": None}),
+        ("subtractive", {"diameter": 0.5, "operation": "engrave", "depth": None}),
+    ],
+)
+def test_the_instructions_keep_a_shared_setting_the_router_leaves_empty(method, router):
+    """An empty key outranks nothing, in the book as in the program ('MachineConfig.job_options')."""
+    data = _read(method=method, source="blank", depth="0.4 mm", cnc=router)
+    assert data.machine_error is None
+    assert "depth 0.4 mm" in describe(data)[1]
 
 
 #

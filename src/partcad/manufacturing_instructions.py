@@ -143,9 +143,10 @@ def _machine_lines(data: PartConfigManufacturing, kind: str) -> list:
         if machine.tool_axis:
             sentence += ", working along %s" % machine.tool_axis
         # Shared settings first, the machine's own over them: the same layering
-        # 'cam.declared_config' applies when it writes the program.
+        # 'cam.declared_config' applies when it writes the program, where a key
+        # the machine left empty ('MachineConfig.job_options') outranks nothing.
         options = dict(data.job)
-        options.update(machine.options)
+        options.update({key: value for key, value in machine.options.items() if value is not None})
         settings = _settings(options)
         lines.append(sentence + ("; %s." % settings if settings else "."))
     if machine.options.get("desc"):

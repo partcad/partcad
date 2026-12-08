@@ -105,6 +105,9 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
                 for kind in manufacturing_data.machine_choices()
             ),
             "error:%s" % (manufacturing_data.machine_error or ""),
+            # The word the part is declared with, which a failure is reported
+            # in: 'subtractive' and 'engraving' can be read as one section.
+            "method:%s" % manufacturing_data.method_name,
         ]
         return ".subtractive=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
@@ -118,8 +121,10 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
     async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
         """The three questions, in the order that makes the report readable.
 
-        What the declaration failed to say, then what it said that cannot be
-        read, then what the geometry shows -- so a part naming no stock is told
+        What the declaration said that cannot be read, then what it failed to
+        say, then what the geometry shows -- so a declaration that contradicts
+        itself is told so however the part is had (bought by its SKU too: the
+        section is wrong whoever follows it), a part naming no stock is told
         that rather than being handed a verdict about a shape, and nothing is
         built for a declaration that was never going to be measured.
         """
@@ -129,11 +134,19 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
 
         manufacturing_data = PartConfiguration.get_manufacturing_data(shape)
 
+        if manufacturing_data.machine_error:
+            # Reported here rather than raised while the package loads: a part
+            # whose machine subsection is wrong is still a part, and everything
+            # that is not about making it goes on working. Named in the part's
+            # own words ('method_name'): an etching that says how deep is told
+            # so as an etching.
+            return self.failed(
+                shape, "The %s declaration says %s", manufacturing_data.method_name, manufacturing_data.machine_error
+            )
+
         missing = manufacturing_data.missing_fields()
         bought = False
         if missing:
-            # Named in the part's own words: an engraving that names no stock is
-            # told so as an engraving ('method_name').
             verdict = await stock_left_out(
                 self,
                 tests_to_run,
@@ -147,14 +160,6 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
             if verdict is not None:
                 return verdict
             bought = True
-
-        if manufacturing_data.machine_error:
-            # Reported here rather than raised while the package loads: a part
-            # whose machine subsection is wrong is still a part, and everything
-            # that is not about making it goes on working.
-            return self.failed(
-                shape, "The %s declaration says %s", manufacturing_data.method_name, manufacturing_data.machine_error
-            )
 
         # The manufacturability analysis runs in a sandbox (see
         # manufacturability_analysis), so this module needs no CAD library.
