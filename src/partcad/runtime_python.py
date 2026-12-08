@@ -810,7 +810,7 @@ class PythonRuntime(runtime.Runtime):
                     pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
                     stderr = ""
                 else:
-                    pc_logging.error("Error in %s: %s" % (cmd, stderr))
+                    runtime.log_failure_output(cmd, stderr, returncode)
 
             # TODO(clairbee): remove the below when a better troubleshooting mechanism is introduced
             # f = open("/tmp/log", "w")
@@ -940,7 +940,7 @@ class PythonRuntime(runtime.Runtime):
                     pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
                     stderr = ""
                 else:
-                    pc_logging.error("Error in %s: %s" % (cmd, stderr))
+                    runtime.log_failure_output(cmd, stderr, returncode)
 
             # TODO(clairbee): remove the below when a better troubleshooting mechanism is introduced
             # f = open("/tmp/log", "w")

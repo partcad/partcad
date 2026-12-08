@@ -21,7 +21,7 @@ from partcad_utils import container_service, containers
 
 from . import logging as pc_logging
 from . import sandbox_lock
-from .process_crash import describe_exit_code, describe_termination, faulted_after_answering
+from .process_crash import describe_exit_code, describe_termination, faulted_after_answering, native_fault
 from .process_output import answer as stdout_of
 from .process_output import decode as decode_output
 from .process_output import loggable
@@ -160,6 +160,22 @@ def kill_process_tree(p, from_thread=False, owner=None) -> None:
     for child in children:
         with contextlib.suppress(Exception):
             child.kill()
+
+
+def log_failure_output(cmd, stderr, returncode) -> None:
+    """Log what a sandbox command that failed wrote to standard error.
+
+    As an error, except from a process that died of a fault in native code: its
+    caller may yet recover -- an exact projection is drawn again the polygonal
+    way (see 'output.projection_fallback') -- and an error logged here would
+    fail the command although its file was written, as 'pc render' exits on any
+    error logged. What it said is handed back with the crash, and a caller that
+    does not recover reports that as the error, as every factory does.
+    """
+    if native_fault(returncode):
+        pc_logging.warning("Error in %s: %s" % (cmd, stderr))
+    else:
+        pc_logging.error("Error in %s: %s" % (cmd, stderr))
 
 
 def stdin_bytes(stdin) -> bytes:
@@ -791,7 +807,7 @@ class Runtime:
                     pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
                     stderr = ""
                 else:
-                    pc_logging.error("Error in %s: %s" % (cmd, stderr))
+                    log_failure_output(cmd, stderr, returncode)
             else:
                 stderr = ""
 

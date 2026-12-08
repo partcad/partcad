@@ -4134,12 +4134,19 @@ class Project(project_config.Configuration):
         """
         return edit_lock.editing(self.config_path, self.ctx.user_config.internal_state_dir)
 
-    def _write_edited(self, config, yaml, text: typing.Optional[str] = None) -> None:
+    def _write_edited(
+        self, config, yaml, text: typing.Optional[str] = None, only_over: typing.Optional[str] = None
+    ) -> bool:
         """Replace this package's 'partcad.yaml' with 'config', once the new one is written in full beside it.
 
         Opening the file for writing would empty the package's declaration
         before the dump, and a dump that fails then leaves nothing. 'text' is
         'config' dumped already, when the caller has read it back first.
+
+        With 'only_over', the file is replaced only if it still reads as that
+        once the new one is written beside it, and False is returned when it
+        does not: what a file is put back with after a failure is written over
+        the failure's own last write and nothing else (see 'restored_on_failure').
         """
         target = os.path.realpath(self.config_path)
         temporary = "%s.%d.%d.tmp" % (target, os.getpid(), threading.get_ident())
@@ -4167,6 +4174,15 @@ class Project(project_config.Configuration):
                     fp.write(text)
             with contextlib.suppress(OSError):
                 shutil.copymode(target, temporary)
+            if only_over is not None:
+                try:
+                    with open(target, encoding="utf-8") as fp:
+                        unchanged = fp.read() == only_over
+                except OSError:
+                    unchanged = False
+                if not unchanged:
+                    os.remove(temporary)
+                    return False
             os.replace(temporary, target)
         except BaseException:
             with contextlib.suppress(OSError):
@@ -4174,6 +4190,7 @@ class Project(project_config.Configuration):
             raise
         for guard in noting:
             guard.written.append(text)
+        return True
 
     @_one_edit_at_a_time
     def edit_package_declaration(self, edit, what: str = "the change", keys=None, read_back=None):
@@ -4659,6 +4676,12 @@ class Project(project_config.Configuration):
         change. That is a change saved since its last write, and also one saved
         before any of its writes, which read the file as it was then and wrote
         the change back with its own.
+
+        The file is read once more just before it is put back, after what puts
+        it back is written beside it, so a change saved while that is written is
+        left too. One saved between that read and the replace is still lost: no
+        file system PartCAD runs on replaces a file only if it reads as expected,
+        so that window is narrowed, not closed.
         """
         try:
             with open(self.config_path, encoding="utf-8") as fp:
@@ -4679,9 +4702,10 @@ class Project(project_config.Configuration):
                             now = fp.read()
                     except OSError:
                         now = None
-                    if now == written[-1] and not guard.overtaken:
-                        self._write_edited(None, None, before)
-                    elif now != before:
+                    restored = (
+                        now == written[-1] and not guard.overtaken and self._write_edited(None, None, before, now)
+                    )
+                    if not restored and now != before:
                         pc_logging.warning(
                             "'%s' changed while a conversion that failed was writing it, so it is left as it is"
                             " rather than put back as it was before the conversion: check what the conversion left"

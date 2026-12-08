@@ -343,6 +343,33 @@ def test_a_failure_after_a_change_saved_between_its_writes_leaves_the_change(tmp
     assert "is left as it is" in caplog.text
 
 
+def test_a_change_saved_as_the_file_is_put_back_is_left(tmp_path, monkeypatch, caplog):
+    """Saved after the restore looked at the file and before it replaced it: the file is read once more first."""
+    import shutil
+
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    saved = "parts:\n  cube:\n    type: step\n  ball:\n    type: cadquery\n"
+    copymode = shutil.copymode
+
+    def saving_meanwhile(source, destination, **kwargs):
+        # The restore writes the file it puts back beside it, then replaces:
+        # an editor saving in between is a save the restore must not replace.
+        if failed:
+            (tmp_path / "partcad.yaml").write_text(saved)
+        return copymode(source, destination, **kwargs)
+
+    failed = False
+    monkeypatch.setattr(shutil, "copymode", saving_meanwhile)
+    with pytest.raises(RuntimeError):
+        with project.restored_on_failure():
+            project.replace_object_declaration("part", "cube", {"type": "step"})
+            failed = True
+            raise RuntimeError("the render failed")
+    assert (tmp_path / "partcad.yaml").read_text() == saved
+    assert "is left as it is" in caplog.text
+    assert not list(tmp_path.glob("partcad.yaml.*.tmp"))
+
+
 def test_a_failure_after_several_writes_of_its_own_puts_the_file_back(tmp_path):
     """An alias is made a copy first, then converted: two writes, each over the one before, and both taken back."""
     project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
