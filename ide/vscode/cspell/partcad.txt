@@ -124,6 +124,7 @@ engrave
 enrich
 enum
 erp
+exact
 exclude
 executable
 exploded
@@ -321,6 +322,7 @@ poc
 pocket
 pointcloud
 poissons
+polygonal
 port
 ports
 position
@@ -332,6 +334,7 @@ private
 profile
 progressive
 project
+projection
 properties
 provide
 providers
