@@ -315,7 +315,7 @@ declares ``qual: sim:`` exactly as a part or an assembly does, and ``pc qual tes
 Agent skills
 ============
 
-``/pc:gen-scene``
+``/pc:des-scene-gen``
   Lays out a scene from a description. Every object is a basic part (see
   :ref:`basic_parts`) unless it needs more detail, is placed with ``location:``
   and is ``fixed: true`` unless it is mobile. The scene stands on a bottom

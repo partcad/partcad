@@ -210,20 +210,20 @@ Tooling for AI agents doing mechanical design. See :doc:`/ai_agents/mcp`.
 - Agent Skills any ``SKILL.md``-aware coding agent can load (``ai-agents/`` in the repository), installed by
   ``pc init``, and distributed as the ``pc`` plugin for Claude Code (see :ref:`claude-plugin`)
 
-  - Generate a part, an assembly or a 2D sketch (``/pc:gen``, ``/pc:gen-part``, ``/pc:gen-assembly``,
-    ``/pc:gen-sketch``): the agent settles every dimension on a sketch it measures and iterates, authors the CAD
+  - Generate a part, an assembly or a 2D sketch (``/pc:des-gen``, ``/pc:des-part-gen``, ``/pc:des-assy-gen``,
+    ``/pc:des-sketch-gen``): the agent settles every dimension on a sketch it measures and iterates, authors the CAD
     script from those numbers, and validates it by rendering it and measuring its projections
-  - Lay out a scene (``/pc:gen-scene``): a room on its floor plan, a building with solid walls, doors and windows, a
+  - Lay out a scene (``/pc:des-scene-gen``): a room on its floor plan, a building with solid walls, doors and windows, a
     workcell or a world to simulate in, with every object a ``basic`` primitive unless it needs more detail, placed
     by ``location:`` and fixed to the world unless it is mobile
-  - Make a landscape at a real place (``/pc:gen-landscape``): the terrain from a public elevation model, and the
+  - Make a landscape at a real place (``/pc:des-landscape-gen``): the terrain from a public elevation model, and the
     roads, buildings, fences, trees and signs from OpenStreetMap, as a scene to test objects in
-  - Describe an existing object (``/pc:describe``), search the catalog (``/pc:search``), add interfaces
-    (``/pc:add-interfaces``)
-  - Validate an object against its ``requirements:`` (``/pc:validate``): ``pc qual test`` for the ports,
+  - Describe an existing object (``/pc:des-describe``), search the catalog (``/pc:des-search``), add interfaces
+    (``/pc:des-interfaces-add``)
+  - Validate an object against its ``requirements:`` (``/pc:qual-test``): ``pc qual test`` for the ports,
     interfaces and physics it measures, and the agent's judgement of every feature from simulations,
     renders, the bill of materials and the assembly instructions
-  - Set a project up (``/pc:init``, ``/pc:setup``)
+  - Set a project up (``/pc:sys-init``, ``/pc:sys-setup``)
 
 - An MCP server (``pc mcp``) any MCP client can drive PartCAD through: list, inspect, render (as an image),
   test and export objects, and every other daemon method behind one ``execute`` tool. It is in the MCP

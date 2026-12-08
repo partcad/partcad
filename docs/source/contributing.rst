@@ -550,7 +550,7 @@ are downloaded Poetry will also install current package in editable mode, and yo
 
 .. code-block::
 
-  Installing the current project: partcad (0.10.50)
+  Installing the current project: partcad (0.10.60)
 
 .. warning::
 
@@ -1156,7 +1156,7 @@ one that matches a path wins**, and the two orders are not the same -- ``.github
 the first rule there. What matters is the shape of that list: every rule that names a *directory* comes before
 every rule that matches by *extension*.
 
-So a Markdown file belongs to whatever directory claims it first. ``ai-agents/common/skills/render/SKILL.md``
+So a Markdown file belongs to whatever directory claims it first. ``ai-agents/common/skills/des-render/SKILL.md``
 is the plugin -- and, since ``src/partcad/ai_agents`` symlinks it into the wheel, the wheel -- rather than prose
 about either, and ``examples/feature_render/README.md`` is what ``pc render -r`` wrote and
 what the ``Examples (PartCAD)`` job compares against a fresh render; neither is documentation.

@@ -249,7 +249,10 @@ asked about on every show (`requirements.check`, a declaration read) and verifie
 `pc req test`. Its forms and row buttons are `pc req add` and `pc req remove`: the webview posts `editRequirement`,
 the host runs `partcad.requirementsEdit` (`requirements.add` / `requirements.remove`) and answers
 `requirementEdited`, and the tab then checks the model again. A form's fields are sent as typed (`text: true`) and
-read by the daemon as `partcad.yaml` is read, so no value is parsed in TypeScript; a row is addressed by the
+read by the daemon as `partcad.yaml` is read, so no value is parsed in TypeScript -- prose apart: a feature's sentence
+is sent with `text: false`, and a parameter's `desc` is left as typed by the daemon (`_typed_requirement`) -- and a
+parameter's **Enum** is only split at its commas into the values it lists, each still read by the daemon; a row is
+addressed by the
 `address` its check carries, never by parsing its label. The Basic, Topology and Other tabs are `qual.report`, each asking for its own `subtypes` (the
 host's `QUAL_TEST_TABS`), listed and then run by the same tests and cache as `pc qual test`, beside the text of
 `partcad/qual/catalog.py`, which is also what the documentation lists the tests with -- edit a test's text there,
@@ -381,7 +384,20 @@ the geometry on the stage clipped to the box - WebGL by the renderer's own plane
 WebGPU by the group the model sits in, which says it is a `ClippingGroup` (three's own is in its WebGPU build only)
 - with what the clip opens drawn as an unlit back face of each mesh's colour, so a part reads as solid; the painter
 cannot clip, and the panel says so. Let go, the daemon is asked as before, and the preview ends when its show is on
-the stage (or the ask fails). A view drawn without perspective is drawn by an orthographic copy of the orbit camera (`matchOrthographic`), never
+the stage (or the ask fails). Let go again before that, and the daemon drops the older ask itself -- answered
+`-32800` while still queued, its cut killed if it is running (`core/lanes.py`) -- which `showSection` answers the
+panel as done rather than as a failure: the panel is waiting for the newer one. What PartCAD could not cut is drawn
+whole and the show says which (`uncut`, `KEY_UNCUT`); the panel says it under the sliders (`uncutNote` in
+`section.ts`), in place of the note that would say nothing. **An analysis tab is the one place a section is not a show again**: its result is the
+solver's mesh, which PartCAD cuts from the cells `cae_support` keeps inside the GLB (`cae.analyze` with `section`
+and `inline`, in the sandbox by `partcad/wrappers/wrapper_cae_section.py`), without solving again, by the box and
+the runner the 3D view's cut is made by (`partcad/wrappers/section_box.py`, `partcad/section_cuts.py`), and the
+daemon remembers each part's last three cuts in memory. So `AnalysisView` keeps a section per tab
+and a cut per run and section, `MeshView` in `cae.ts` holds the whole result and the cut side by side and clips the
+whole one (its own `ClippingGroup`, from `surface.ts`) while a slider moves and until the cut comes back, one cut
+of a run out at a time. A result without the cells - an implementation writing its own surface - is cut hollow,
+and previewed and noted so (`CaeData.solid`); a picture, or a model PartCAD cannot read, offers no sliders and
+says why (`uncutReason`). A view drawn without perspective is drawn by an orthographic copy of the orbit camera (`matchOrthographic`), never
 by moving the controls onto another camera: navigation, Fit and the SpaceMouse go on moving and reading the
 perspective one, so nothing about them has two versions. The panel starts folded, and the screenshot script drives
 Animate, Opacity and Reset by the ids the 3D tab's panel keeps (`animate-checkbox`, `opacity-slider`,
@@ -619,9 +635,23 @@ Four things about it are load-bearing:
   it (`releaseTemplate`); `disposeMaterial` leaves a texture marked `cached` alone. A primitive whose CMF set says
   a finish (`extras.partcadFinish`, also written by `_with_looks`) keeps it in `userData` beside its colour, and is
   still drawn with the viewer's Phong material -- set as `finish.ts` says, to agree with a shaded `pc render`'s
-  `finished_light`: shininess `2 / r^4 - 2` (three's 30 at the default 0.5), the specular colour the dielectric's
-  0.04 blended into the colour by the metalness, the diffuse colour times `1 - metallic`, and the room's
-  reflection - the rig's lights evaluated along the mirrored view direction. Not `MeshStandardMaterial`: a different
+  `finished_light`: shininess `2 / r^4 - 2` (three's 30 at the default 0.5), the specular colour what a dielectric
+  reflects head on (`dielectricF0`: `((n - 1) / (n + 1))^2` times the specular strength, the 0.04 of the defaults)
+  blended into the colour by the metalness, three's `specularStrength` the share reflected at a glance
+  (`(1 - metallic) * specular + metallic`), the diffuse colour times `(1 - metallic) * (1 - transmission)`, the
+  emission as three's `emissive` (linear, times its strength), and the room's reflection - the rig's lights
+  evaluated along the mirrored view direction. `extras.partcadFinish` says the roughness and metallic always and the
+  specular, ior, transmission and emission only where they are said; `parseFinish` fills in the defaults, and
+  `finishKey` (`appearance.ts`) adds to a material's key only what differs from them, so a finish that says no more
+  than before shares the material it did. What a face lets through is a blend, not a refraction (`transmissionBlend`):
+  `CustomBlending` with `SrcAlphaFactor` and `ConstantColorFactor`, the constant `(1 - opacity) + opacity *
+  transmission * (1 - metallic) * colour` - not `ConstantAlphaFactor`, which three's WebGPU backend maps to the whole
+  constant colour - and the alpha left alone; the painter multiplies, then adds, over the pane's own background
+  (`background.ts`), since a multiply over a transparent pixel is the tint itself and painted clear glass white. WebGPU
+  blends into a linear target before tone mapping, so it differs from WebGL there, and the render test leaves
+  transmission out. What a clear face adds over nothing - a highlight, a glow - is lost on WebGPU: three's output pass
+  unpremultiplies before it tone maps, and a pixel of alpha 0 comes out empty; WebGL tone maps in the shader and keeps
+  it. Not `MeshStandardMaterial`: a different
   lighting model would make a finished face of the default roughness look unlike an unfinished one beside it. That
   last term is one formula given to each renderer its own way, and **all three have to keep agreeing**: WebGL by a
   shader patch (`ROOM_REFLECTION`, `onBeforeCompile`), WebGPU by a lighting model of its own (`finishNode.ts`, loaded
@@ -629,8 +659,8 @@ Four things about it are load-bearing:
   the extension host's tests cannot load), the painter per triangle (`painter.ts`, `roomFresnel`, `blinnPhong`).
   Under WebGPU a finished material reads its own values through `materialReference`, not uniform nodes made per
   material: three builds one program for every material whose nodes look alike and keeps the first one's nodes, so
-  per-material uniforms drew every finish as the first. Below 100% on the Opacity slider a finish is drawn plain
-  (`setFinishShown`, a change of values and never of program). A primitive with no finish is drawn exactly as
+  per-material uniforms drew every finish as the first. Below 100% on the Opacity slider a finish is drawn plain, with no
+  glow and nothing let through (`setFinishShown`, a change of values and never of program). A primitive with no finish is drawn exactly as
   before. **A set chosen in the CMF tab** ("Show in 3D", `choice.ts`) is drawn as it always is and everything else
   faint, by swapping in a faded material per material (`Geometry.fadedMaterial`) and back; the Opacity slider goes on
   setting the swapped-out ones meanwhile. A set's faces are found by the mesh `extras.partcadSets` PartCAD writes for
@@ -1470,7 +1500,7 @@ since the editor lowercases the directory it installs into), `.devcontainer/devc
 `ide/standalone/tests/` asserts on it, and `src/test/suite/extension.test.ts` activates the extension by it.
 `ide/vscode-shim/package.json` depends on it. Those are the places to change together if it ever moves again,
 along with the install instructions in `README.md`, `docs/source/installation.rst` and
-`ai-agents/common/skills/setup/SKILL.md`.
+`ai-agents/common/skills/sys-setup/SKILL.md`.
 
 ## Commit
 

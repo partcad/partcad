@@ -37,6 +37,7 @@ import traceback
 from typing import Callable, Optional
 
 from ..core.cancellation import CancelToken, cancelled_response
+from ..core.lanes import SUPERSEDED, lane_of
 from ..rpc.dispatcher import INTERNAL_ERROR
 
 _logger = logging.getLogger(__name__)
@@ -62,11 +63,13 @@ class Job:
     it -- after the answer, or once it is known there will be none.
     """
 
-    __slots__ = ("request", "token", "sink", "_respond", "_on_finish", "_finished", "_lock")
+    __slots__ = ("request", "token", "sink", "lane", "_respond", "_on_finish", "_finished", "_lock")
 
     def __init__(self, request, sink, respond: Callable[[dict], None], on_finish: Callable[["Job"], None]):
         self.request = request
         self.token = CancelToken()
+        # Which of its client's requests a newer one makes stale (see 'core.lanes').
+        self.lane = lane_of(request)
         self.sink = sink
         self._respond = respond
         self._on_finish = on_finish
@@ -91,10 +94,11 @@ class Job:
     def drop(self, why: Optional[str] = None) -> bool:
         """Cancel it; if it had not started, answer it with ``why`` (unless None) and finish it.
 
-        True when it had not started. A running request is only flagged, and is
-        finished by whoever is running it.
+        True when it had not started. A running request is flagged, and what of
+        it can be stopped is (see ``core.cancellation``); it is finished, and
+        answered with ``why``, by whoever is running it.
         """
-        if not self.token.cancel():
+        if not self.token.cancel(why):
             return False
         owed, request_id = request_id_of(self.request)
         if owed and why is not None:
@@ -117,8 +121,15 @@ class Requests:
         self._by_id: dict = {}
 
     def track(self, job: Job) -> None:
+        """Track 'job', and cancel what of this connection's it makes stale (see ``core.lanes``).
+
+        Called before 'job' is queued: a stale request still waiting is answered
+        and never runs, and one running is stopped where it can be, so that
+        'job' is what runs next.
+        """
         owed, request_id = request_id_of(job.request)
         with self._cond:
+            stale = [other for other in self._jobs if job.lane is not None and other.lane == job.lane]
             self._jobs.add(job)
             if owed:
                 try:
@@ -127,6 +138,8 @@ class Requests:
                     # An id JSON-RPC does not allow (an object, an array): it is
                     # still answered, it just cannot be cancelled.
                     pass
+        for other in stale:
+            other.drop(SUPERSEDED)
 
     def untrack(self, job: Job) -> None:
         owed, request_id = request_id_of(job.request)

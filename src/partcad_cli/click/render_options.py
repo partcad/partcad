@@ -16,7 +16,7 @@ words as a projection of an object a package declares:
   stands. The two algorithms draw one geometry as different shapes and
   different numbers of them -- one arc where the other has several short ones,
   an arc where the other has a run of short lines -- which is why measuring a
-  drawing means drawing it both ways (see the `gen-sketch` skill).
+  drawing means drawing it both ways (see the `des-sketch-gen` skill).
 
 and, for `pc adhoc render` only, the `pc render` options that mean something
 for a file with a throwaway package around it:

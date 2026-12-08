@@ -323,6 +323,18 @@ def format_parameterized_name(base: str, parameters: dict) -> str:
     return base + ";" + ",".join("%s=%s" % (name, _name_value(inherited[name])) for name in sorted(inherited))
 
 
+def canonical_instance_name(name: str) -> str:
+    """'name' with its parameter values in the order 'format_parameterized_name' writes them.
+
+    '//pkg:spacer;width=20,length=10' and '//pkg:spacer;length=10,width=20' are
+    one instance, and this is the one spelling of it: for a map keyed by
+    instance names typed by hand, such as the Build vs Buy choices the client
+    sends (see 'partcad_utils.garage'). A name without parameters is itself.
+    """
+    base, values = parse_parameterized_name(name)
+    return format_parameterized_name(base, values) if values else base
+
+
 def _name_value(value) -> str:
     """One parameter value as an instance's name spells it: a list as its items joined by commas.
 

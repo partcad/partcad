@@ -16,8 +16,10 @@
 #
 # Each face is in the colour of its triangle's material, stated in the part's
 # CMF section in glTF's own terms (convention 'gltf': the material's name, its
-# display, its roughness and metallic), or in PartCAD's own where PartCAD wrote
-# the file (the references 'export_gltf' keeps in the material's 'extras').
+# display, its roughness and metallic, and its emission, index, specular strength
+# and transmission where its 'KHR_materials_*' extensions say them), or in
+# PartCAD's own where PartCAD wrote the file (the references 'export_gltf' keeps
+# in the material's 'extras').
 
 import os
 import sys
@@ -39,8 +41,9 @@ import wrapper_common
 # before is produced again -- and with any change to what 'gltf_document',
 # 'meshopt_decode' or 'mesh_brep' read or build, whose output this is. 2: read
 # by PartCAD's own reader rather than OCCT's, a body per piece, and the
-# materials' colours.
-CACHE_VERSION = 2
+# materials' colours. 3: and their emission, index, specular strength and
+# transmission.
+CACHE_VERSION = 3
 
 CONVENTION = "gltf"
 
@@ -56,6 +59,23 @@ def srgb(channel: float) -> int:
     return int(round(value * 255))
 
 
+def optics_of(material) -> dict:
+    """How a glTF material says it is lit beyond its colour and finish, as a CMF set keeps it.
+
+    Its specular strength, index and transmission as its extensions say them,
+    and its emission in sRGB bytes with its strength, as a colour's is stated.
+    """
+    optics = {
+        name: getattr(material, name, None)
+        for name in ("specular", "ior", "transmission")
+        if getattr(material, name, None) is not None
+    }
+    emission = getattr(material, "emission", None)
+    if emission is not None:
+        optics["emission"] = tuple(srgb(channel) for channel in emission[:3]) + (float(emission[3]),)
+    return optics
+
+
 def cmf_set_of(material):
     """What a glTF material states, as a CMF set in the terms it was stated in; None if it states nothing."""
     import cmf_section
@@ -65,6 +85,7 @@ def cmf_set_of(material):
     rgba = None
     if material.rgba is not None:
         rgba = tuple(srgb(channel) for channel in material.rgba[:3]) + (round(float(material.rgba[3]), 6),)
+    optics = optics_of(material)
     references = material.extras.get(_EXTRAS_KEY)
     if isinstance(references, dict):
         said = {key: references.get(key) for key in ("color", "material", "finish")}
@@ -76,6 +97,7 @@ def cmf_set_of(material):
                 roughness=material.roughness,
                 metallic=material.metallic,
                 origin=cmf_capture.PARTCAD,
+                **optics,
             )
     # What glTF calls an appearance is its material, by name; one with no name
     # is the colour it draws, as a 3MF's is, and one with neither says nothing.
@@ -89,7 +111,23 @@ def cmf_set_of(material):
         metallic=material.metallic,
         # The part's 'cmfConvention', if it names one, is applied by the core.
         origin="raw:" + CONVENTION,
+        **optics,
     )
+
+
+def _off_the_solid(cmf_set):
+    """'cmf_set' without the material it names, which is its solid's to say, and still lit as the file says.
+
+    A material is a solid's, so faces that disagree on one name none; but the
+    index and the transmission are what the file says of the faces' own
+    material, and stay with them where their solid says no material of its own.
+    """
+    import cmf_section
+
+    kept = cmf_set.without(("material",))
+    values = {name: getattr(kept, name) for name in kept.__slots__}
+    values.update(ior=cmf_set.ior, transmission=cmf_set.transmission)
+    return cmf_section.CmfSet(**values)
 
 
 def _merged(document, mesh_index, stretch):
@@ -219,7 +257,7 @@ def read(path):
             counts = {material_index: int(np.sum(of_faces == material_index)) for material_index in present}
             commonest = max(present, key=lambda material_index: (counts[material_index], -material_index))
             said = sets[commonest]
-            cmf_capture._note(body.shape, said if agreed is not None else said.without(("material",)), 0)
+            cmf_capture._note(body.shape, said if agreed is not None else _off_the_solid(said), 0)
             others = [material_index for material_index in present if material_index != commonest]
         else:
             # Some faces are in no set, and must not take on the body's.
@@ -232,7 +270,7 @@ def read(path):
             builder.MakeCompound(faces)
             for face_index in np.nonzero(of_faces == material_index)[0]:
                 builder.Add(faces, body.faces[face_index])
-            cmf_capture._note(faces, sets[material_index].without(("material",)), 0)
+            cmf_capture._note(faces, _off_the_solid(sets[material_index]), 0)
     section = cmf_capture.section_for(shape)
 
     warnings = gltf_document.warnings_of(document.dropped)

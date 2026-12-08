@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""`landscape.py`, the helper the `gen-landscape` skill ships beside its `SKILL.md`.
+"""`landscape.py`, the helper the `des-landscape-gen` skill ships beside its `SKILL.md`.
 
 What an agent cannot check for itself is whether a number the helper hands it is
 right: a height a few centimetres off still looks like a height, and an object
@@ -30,7 +30,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-HELPER = Path(__file__).resolve().parents[3] / "ai-agents" / "common" / "skills" / "gen-landscape" / "landscape.py"
+HELPER = Path(__file__).resolve().parents[3] / "ai-agents" / "common" / "skills" / "des-landscape-gen" / "landscape.py"
 
 
 @pytest.fixture(scope="module")

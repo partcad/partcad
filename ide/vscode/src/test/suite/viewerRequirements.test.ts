@@ -100,6 +100,12 @@ function check(section: string, name: string, passed: boolean | null): Requireme
 /** What the object's own declaration holds, as 'requirements.check' says it: what the forms are filled from. */
 const SECTION = {
     features: { stands: 'Does not tip over', pretty: 'Looks good' },
+    parameters: {
+        width: { desc: 'How wide it is, in mm', type: 'float', min: 300, max: '>=900' },
+        finish: { enum: ['plain', 'oak'], default: 'plain' },
+        holes: { default: [10, 20] },
+        angle: null,
+    },
     ports: { top: { direction: [0, 0, -1], sketch: 'm3' } },
     interfaces: { m3: { left: { position: [0, 0, '>=5'] } }, m4: [null, [0, 0, 1], null] },
     physics: { mass: '>0,<=0.05', centerOfMass: [null, null, '<5'], inertia: { ixx: '>0' } },
@@ -191,6 +197,105 @@ suite('The Requirements tab', () => {
         );
     });
 
+    test('the parameters are a measured section of their own, before the ports', () => {
+        const groups = groupChecks([
+            check('ports', 'top', true),
+            check('parameters', 'width', false),
+            check('physics', 'mass', true),
+        ]);
+
+        assert.deepStrictEqual(
+            groups.map((group) => group.heading),
+            ['Parameters', 'Ports', 'Physics'],
+        );
+    });
+
+    test('a parameter is drawn with what it is for under its name', () => {
+        const root = new FakeElement('div');
+        new RequirementsView(root as unknown as HTMLElement).show(
+            data({
+                requirements: [
+                    {
+                        ...check('parameters', 'width', false),
+                        requirement: 'float, min 300',
+                        detail: 'it is not used: its script, shelf.py, never reads it',
+                        desc: 'How wide it is, in mm',
+                    },
+                ],
+            }),
+            false,
+        );
+
+        const [desc] = find(root, 'requirement-desc');
+        assert.strictEqual(desc.textContent, 'How wide it is, in mm');
+        assert.strictEqual(find(root, 'name')[0].title, 'How wide it is, in mm');
+    });
+
+    test('a parameter requirement is filled from the declaration and sent as typed, its description as prose', () => {
+        const part = editable({ parameter_names: ['width', 'depth'] });
+        assert.deepStrictEqual(prefill(part, { requirement: 'param', name: 'width' }), {
+            name: 'width',
+            desc: 'How wide it is, in mm',
+            type: 'float',
+            min: '300',
+            max: '>=900',
+            default: '',
+            enum: '',
+        });
+        assert.strictEqual(prefill(part, { requirement: 'param', name: 'finish' }).enum, 'plain, oak');
+        assert.strictEqual(prefill(part, { requirement: 'param', name: 'holes' }).default, '[10, 20]');
+        // Filled so that saving the form unchanged writes back what was there: a
+        // comparison in a list quoted (`[10, >0]` is not a list), and a string
+        // that would read back as a number, a boolean or no value quoted too.
+        const typed = editable({
+            section: {
+                parameters: {
+                    holes: { default: [10, '>0', 'M3'] },
+                    size: { default: '8', enum: ['8', '10', 'yes'] },
+                    note: { default: 'null' },
+                    thread: { enum: ['M3, coarse', 'M4'] },
+                    plain: { default: 'oak', enum: ['plain', 'oak'], min: '>=1' },
+                    item: { default: '- oak' },
+                    key: { default: 'oak:' },
+                    marker: { default: '---' },
+                },
+            },
+        });
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'holes' }).default, '[10, ">0", M3]');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'size' }).default, '"8"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'size' }).enum, '"8", "10", "yes"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'note' }).default, '"null"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'thread' }).enum, '["M3, coarse", M4]');
+        // Nor as a list, a mapping or no document at all: '- oak' unquoted is the list ['oak'].
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'item' }).default, '"- oak"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'key' }).default, '"oak:"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'marker' }).default, '"---"');
+        const plain = prefill(typed, { requirement: 'param', name: 'plain' });
+        assert.deepStrictEqual([plain.default, plain.enum, plain.min], ['oak', 'plain, oak', '>=1']);
+        // Required with nothing more said: there, and an Edit offered.
+        assert.strictEqual(writtenAt(part, { requirement: 'param', name: 'angle' }), null);
+        assert.strictEqual(writtenAt(part, { requirement: 'param', name: 'depth' }), undefined);
+        assert.match(formFields('param', part, false)[0].placeholder ?? '', /width, depth/);
+
+        assert.deepStrictEqual(
+            editFrom('param', { name: 'depth', min: ' <=150 ', max: '', enum: 'a, b,', desc: ' Deep ' }, part),
+            {
+                op: 'add',
+                requirement: 'param',
+                name: 'depth',
+                text: true,
+                replace: false,
+                value: { min: '<=150', enum: ['a', 'b'], desc: 'Deep' },
+            },
+        );
+        // A list typed as YAML writes one is sent for the daemon to read as one.
+        assert.deepStrictEqual((editFrom('param', { name: 'holes', enum: '[1, 2]' }, part) as RequirementEdit).value, {
+            enum: '[1, 2]',
+        });
+        // Nothing said: declared and used, that is all.
+        assert.strictEqual((editFrom('param', { name: 'angle' }, part) as RequirementEdit).value, null);
+    });
+
     test('a match with another object is a measured section of its own, after the physics', () => {
         const groups = groupChecks([
             check('match', 'mass of :bracket', false),
@@ -237,8 +342,8 @@ suite('The Requirements tab', () => {
             bannersOf(pretty).map((banner) => banner.label),
             ['LLM'],
         );
-        assert.strictEqual(bannersOf(pretty)[0].title, 'Validate using /pc-validate');
-        assert.strictEqual(LLM_HINT, 'Validate using /pc-validate');
+        assert.strictEqual(bannersOf(pretty)[0].title, 'Validate using /pc-qual-test');
+        assert.strictEqual(LLM_HINT, 'Validate using /pc-qual-test');
     });
 
     test('a feature lists the analysis scenarios that demonstrate it, after the simulations and before the LLM', () => {
@@ -454,7 +559,7 @@ suite('The Requirements tab', () => {
             find(root, 'requirements-add')[0]
                 .children.slice(1)
                 .map((button) => button.textContent),
-            ['Feature', 'Port', 'Interface', 'Physics', 'Match', 'Specified'],
+            ['Feature', 'Parameter', 'Port', 'Interface', 'Physics', 'Match', 'Specified'],
         );
         // Each check that is one requirement can be edited and removed; the one that is not, neither.
         const rows = find(root, 'requirement');

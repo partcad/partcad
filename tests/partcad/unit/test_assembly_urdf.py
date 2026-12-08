@@ -1001,7 +1001,7 @@ def test_a_compound_import_refuses_a_part_name_in_use(tmp_path):
     source.write_text("<robot name='cube'><link name='a'/></robot>")
 
     project = pc.Context(str(root)).get_project("//produce_part_stl")
-    with pytest.raises(ValueError, match="already has a part named 'cube'"):
+    with pytest.raises(ValueError, match="already declares the part 'cube'"):
         import_assy_action(project, "urdf", str(source), {}, compound=True)
 
 
@@ -1011,7 +1011,7 @@ def test_import_refuses_to_overwrite_an_existing_assembly(tmp_path):
     project = pc.Context(str(root)).get_project("//produce_assembly_urdf")
     source = root / "produce_assembly_urdf" / "robot.urdf"
 
-    with pytest.raises(ValueError, match="already has an assembly named 'robot'"):
+    with pytest.raises(ValueError, match="already declares the assembly 'robot'.*--replace"):
         import_assy_action(project, "urdf", str(source), {})
 
 

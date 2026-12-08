@@ -48,3 +48,11 @@ FILE_PART_FACTORIES: Tuple[str, ...] = (
     "gltf",
     "threejs",
 )
+
+#: The sketch types ``pc add sketch`` declares by name rather than from a file:
+#: their PATH is what the sketch is called, which the daemon's ``add.object``
+#: writes as the declaration's name (``Project.extension_for`` has no extension
+#: for them). A client that resolves every ``path`` it sends -- the MCP server's
+#: ``execute`` -- leaves these alone, or the name would arrive as a file
+#: somewhere in the workspace.
+SKETCHES_BY_NAME: Tuple[str, ...] = ("basic",)

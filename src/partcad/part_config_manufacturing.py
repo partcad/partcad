@@ -11,6 +11,8 @@ import json
 import math
 import re
 
+from partcad_utils.parameters import parameter_value
+
 from . import cam as pc_cam
 from . import logging as pc_logging
 
@@ -404,10 +406,7 @@ def parameter_values(final_config: dict) -> dict:
     """The value of each parameter of an object, by name, as it was instantiated."""
     values = {}
     for name, declaration in (final_config.get("parameters") or {}).items():
-        if isinstance(declaration, dict):
-            values[name] = declaration.get("default")
-        else:
-            values[name] = declaration
+        values[name] = parameter_value(declaration)
     return values
 
 

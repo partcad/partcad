@@ -27,12 +27,21 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 
 import partcad as pc
-from partcad import runtime, shape_envelope, shape_gltf, shape_visible
+from partcad import runtime, section_cuts, shape_envelope, shape_gltf, shape_visible
 
 sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
 import ocp_serialize  # noqa: E402
+import section_box  # noqa: E402
 import wrapper_section  # noqa: E402
 import wrapper_visible  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def no_cuts_kept():
+    section_cuts.forget()
+    yield
+    section_cuts.forget()
+
 
 CAM_DIR = os.path.join(os.path.dirname(os.path.abspath(pc.__file__)), "builtin", "cam")
 BOTTOM = (b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN)
@@ -156,10 +165,10 @@ def test_a_cut_opens_the_inside_and_draws_the_cut(plate_print):
         ocp_serialize.KEY_BREP: ocp_serialize.compressed_brep(plate_print),
     }
 
-    answer = wrapper_visible.process({"tree": node, "section": {"x": [-100.0, 0.3]}})
+    answer = section_box.answer(wrapper_visible.process, {"tree": node, "section": {"x": [-100.0, 0.3]}})
 
     assert answer["success"] and answer["errors"] == []
-    cut = ocp_serialize.shape_from_payload(answer["tree"][ocp_serialize.KEY_BREP])
+    cut = ocp_serialize.shape_from_payload(answer["cut"][ocp_serialize.KEY_BREP])
     # Half the print, and more of it drawn than of the whole print's outside:
     # the infill the cut exposes.
     assert answer["kept"] > whole
@@ -167,7 +176,7 @@ def test_a_cut_opens_the_inside_and_draws_the_cut(plate_print):
     # The faces the cut leaves, on its plane, facing out of what is kept.
     assert sum(1 for normal in _normals(cut) if normal == (1.0, 0.0, 0.0)) > 25
     # What the node says about itself is the object's, not the cut's.
-    assert answer["tree"]["name"] == "//demo:print"
+    assert answer["cut"]["name"] == "//demo:print"
 
 
 def test_a_cut_across_the_layers_opens_the_infill_from_above(plate_print):
@@ -177,7 +186,7 @@ def test_a_cut_across_the_layers_opens_the_infill_from_above(plate_print):
     answer = wrapper_visible.process({"tree": node, "section": {"z": [0.0, 2.55]}})
 
     assert answer["kept"] > whole / 2
-    cut = ocp_serialize.shape_from_payload(answer["tree"][ocp_serialize.KEY_BREP])
+    cut = ocp_serialize.shape_from_payload(answer["cut"][ocp_serialize.KEY_BREP])
     tops = [normal for normal in _normals(cut) if normal == (0.0, 0.0, 1.0)]
     # The top of what is left is the cut: every prism of the layer it cut through.
     assert len(tops) > 5
@@ -204,18 +213,18 @@ def test_a_shape_that_is_not_a_print_is_cut_as_any_shape_is():
     cut = wrapper_section.section_tree(node, section, errors, keep_empty=False)
 
     assert seen["kept"] == 0 and seen["dropped"] == 0 and errors == []
-    assert ocp_serialize.payload_digest(seen["tree"][ocp_serialize.KEY_BREP]) == ocp_serialize.payload_digest(
+    assert ocp_serialize.payload_digest(seen["cut"][ocp_serialize.KEY_BREP]) == ocp_serialize.payload_digest(
         cut[ocp_serialize.KEY_BREP]
     )
     # Uncut, it is handed back as it came.
     whole = wrapper_visible.process({"tree": node, "section": None})
-    assert whole["tree"][ocp_serialize.KEY_BREP] is node[ocp_serialize.KEY_BREP]
+    assert whole["cut"][ocp_serialize.KEY_BREP] is node[ocp_serialize.KEY_BREP]
 
 
 def test_a_node_the_box_misses_is_left_with_no_geometry(plate_print):
     node = {"name": "p", ocp_serialize.KEY_BREP: ocp_serialize.compressed_brep(plate_print)}
     answer = wrapper_visible.process({"tree": {"name": "a", "assembly": [node]}, "section": {"x": [100.0, 200.0]}})
-    assert ocp_serialize.KEY_BREP not in answer["tree"]["assembly"][0]
+    assert ocp_serialize.KEY_BREP not in answer["cut"]["assembly"][0]
 
 
 #
@@ -238,7 +247,7 @@ class InProcessSandbox:
         request = ocp_serialize.deserialize_raw(runtime.stdin_bytes(stdin))
         self.requests.append((name, request))
         assert name == "wrapper_visible.py"
-        return 0, ocp_serialize.serialize(wrapper_visible.process(request), share=True), ""
+        return 0, ocp_serialize.serialize(section_box.answer(wrapper_visible.process, request), share=True), ""
 
 
 class SandboxContext:
@@ -274,23 +283,23 @@ def test_a_tree_and_a_context_are_required():
 def test_the_gltf_form_strips_instead_of_cutting_only_when_asked(monkeypatch):
     calls = []
 
-    async def visible(ctx, tree, section=None, cacheable=True):
+    async def visible(ctx, tree, section=None, cacheable=True, owner=None):
         calls.append(("visible", section))
-        return tree
+        return section_cuts.Cut({"success": True, "cut": tree, "errors": []})
 
-    async def section_async(ctx, tree, section, cacheable=True, keep_empty=True):
+    async def section_async(ctx, tree, section, cacheable=True, keep_empty=True, owner=None):
         calls.append(("section", section))
-        return tree
+        return section_cuts.Cut({"success": True, "cut": tree, "errors": []})
 
     async def tessellate(ctx, tree, missing, tolerance, angular_tolerance):
         calls.append(("tessellate", tolerance, angular_tolerance))
         return {digest: b"glb" for digest in missing}, {}, {}
 
-    monkeypatch.setattr(shape_visible, "visible_async", visible)
+    monkeypatch.setattr(shape_visible, "cut_async", visible)
     monkeypatch.setattr(shape_gltf, "_tessellate_async", tessellate)
     from partcad import shape_section
 
-    monkeypatch.setattr(shape_section, "section_async", section_async)
+    monkeypatch.setattr(shape_section, "cut_async", section_async)
     box = ocp_serialize.compressed_brep(b3d.Box(10, 10, 10).wrapped)
     tree = {"name": "b", shape_envelope.KEY_BREP: box}
 
@@ -304,3 +313,40 @@ def test_the_gltf_form_strips_instead_of_cutting_only_when_asked(monkeypatch):
 
     assert [call[0] for call in calls] == ["section", "tessellate", "visible", "tessellate", "visible", "tessellate"]
     assert calls[2] == ("visible", {"x": [0, 1]}) and calls[4] == ("visible", None)
+
+
+class DiskCache:
+    """What 'cache_artifacts' keeps of a wrapper's answers, as a dict."""
+
+    def __init__(self, monkeypatch):
+        self.kept = {}
+
+        async def restore(cache, artifact):
+            return self.kept.get(artifact.get()) if artifact is not None else None
+
+        async def store(cache, artifact, response):
+            if artifact is not None:
+                self.kept[artifact.get()] = response
+            return True
+
+        monkeypatch.setattr(shape_visible.cache_artifacts, "restore_response_async", restore)
+        monkeypatch.setattr(shape_visible.cache_artifacts, "store_response_async", store)
+
+
+def test_a_whole_print_is_kept_on_disk_and_a_cut_of_it_only_in_memory(plate_print, monkeypatch):
+    disk = DiskCache(monkeypatch)
+    sandbox = InProcessSandbox()
+    context = SandboxContext(sandbox)
+    context.cache_artifacts = object()
+    tree = {"name": "//demo:print", shape_envelope.KEY_BREP: ocp_serialize.compressed_brep(plate_print)}
+
+    asyncio.run(shape_visible.visible_async(context, tree, None))
+    asyncio.run(shape_visible.visible_async(context, tree, {"z": [0, 2.55]}))
+    assert len(disk.kept) == 1 and len(sandbox.requests) == 2
+
+    # Another process: nothing in memory, the whole print read back from disk.
+    section_cuts.forget()
+    shown = asyncio.run(shape_visible.visible_async(context, tree, None))
+    assert shown["name"] == "//demo:print" and len(sandbox.requests) == 2
+    asyncio.run(shape_visible.visible_async(context, tree, {"z": [0, 2.55]}))
+    assert len(sandbox.requests) == 3

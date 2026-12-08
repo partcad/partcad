@@ -497,6 +497,14 @@
                   "oneOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/expression" }],
                   "description": "Coefficient of sliding friction, dimensionless. The same number SDFormat states as '<friction><ode><mu>', URDF as '<gazebo><mu1>' and MJCF as the first 'friction' component; a part made of this material gets it unless it states a 'friction' of its own"
                 },
+                "ior": {
+                  "oneOf": [{ "type": "number", "minimum": 1 }, { "$ref": "#/definitions/expression" }],
+                  "description": "The refractive index n_D, at the sodium line (589 nm) near room temperature, as a datasheet states it (ISO 489, ASTM D542): polycarbonate is about 1.586, acrylic 1.49, water 1.333. The substance's, whatever pigment a part is made in, and what the surface of a part made of it is drawn reflecting head on: ((n - 1) / (n + 1))^2, the 0.04 of 1.5 that a part whose material states none is drawn with. A metal states none: its index is complex, and its reflection the colour of its metal"
+                },
+                "transmission": {
+                  "oneOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "$ref": "#/definitions/expression" }],
+                  "description": "How much of the light falling on the substance as it comes - natural, unpigmented - goes through it, from 0 to 1: the datasheet's luminous transmittance (ISO 13468-1, ASTM D1003) as a fraction, 0.89 for a clear polycarbonate. Stated only for a substance that comes clear; one that states none is opaque. A part made of it that states no colour of its own is drawn letting that much through; one in a colour of its own is drawn as that colour is, opaque unless the colour says how clear it is"
+                },
                 "tags": {
                   "oneOf": [
                     { "type": "string", "minLength": 1 },
@@ -540,9 +548,9 @@
                     { "type": "string", "minLength": 1, "description": "What the colour is drawn in: any CSS colour ('#C91A09', 'rgb(201 26 9)', 'oklch(52% 0.19 33)', 'firebrick'), or a colour declaration whose display it takes" },
                     {
                       "type": "object",
-                      "description": "An image the colour's surfaces are drawn with: a texture, laid on every face in copies 'size' apart",
+                      "description": "The long form: what the colour is drawn in, or the image its surfaces are drawn with (a texture, laid on every face in copies 'size' apart), and how else a surface in it is lit - the light it gives off and the light it lets through",
                       "properties": {
-                        "image": { "type": "string", "pattern": "\\.([pP][nN][gG]|[jJ][pP][eE]?[gG])$", "description": "A PNG or a JPEG file in the package, relative to its 'partcad.yaml'" },
+                        "image": { "type": "string", "pattern": "\\.([pP][nN][gG]|[jJ][pP][eE]?[gG])$", "description": "A PNG or a JPEG file in the package, relative to its 'partcad.yaml', its surfaces are drawn with" },
                         "size": {
                           "description": "How much of a surface one copy of the image covers, in millimetres: its width, its height in proportion, or [width, height]. 100 mm across if unset",
                           "oneOf": [
@@ -550,9 +558,14 @@
                             { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 2, "maxItems": 2 }
                           ]
                         },
-                        "color": { "type": "string", "minLength": 1, "description": "What the colour is drawn as where an image cannot be - a line of a drawing, a swatch: any CSS colour. The image's mean colour if unset" }
+                        "color": { "type": "string", "minLength": 1, "description": "What the colour is drawn in: any CSS colour or, where no 'image' is named, a colour declaration whose display it takes. With an image, what it is drawn as where an image cannot be - a line of a drawing, a swatch - and the image's mean colour if unset" },
+                        "emission": {
+                          "description": "The light a surface in this colour gives off, as a lit indicator, a screen or a glow-in-the-dark pigment does: a strength from 0 (none, the default) in the colour's own display - 1 is that colour at full brightness, more is brighter - or a CSS colour it glows in at a strength of 1",
+                          "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "minLength": 1 }]
+                        },
+                        "transmission": { "type": "number", "minimum": 0, "maximum": 1, "description": "How much of the light falling on a surface in this colour goes through it, from 0 (opaque, the default: a pigment hides what it colours) to 1 (clear). A clear or a tinted colour says how clear it is; a part in it is drawn letting that much through" }
                       },
-                      "required": ["image"],
+                      "anyOf": [{ "required": ["image"] }, { "required": ["color"] }],
                       "additionalProperties": false
                     }
                   ]
@@ -592,7 +605,8 @@
                   "description": "How the finish looks in a 3D view. A hint, not a claim",
                   "properties": {
                     "roughness": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 is a mirror, 1 is matte" },
-                    "metallic": { "type": "number", "minimum": 0, "maximum": 1 }
+                    "metallic": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 is no metal, 1 is a metal, whose reflection is the colour of its surface" },
+                    "specular": { "type": "number", "minimum": 0, "maximum": 1, "description": "How strong the specular reflection of what is no metal of the surface is, from 0 (none) to 1 (the default: what the refractive index of its material makes it, 0.04 head on at 1.5). glTF's KHR_materials_specular 'specularFactor'" }
                   },
                   "additionalProperties": false
                 }
@@ -974,7 +988,7 @@
       "description": "The fluid that fills this scene, as a reference to a material ('//pub/std/manufacturing/material/fluid:water', or ':brine' for one this package catalogues). Its 'density' and 'viscosity' are what a simulation of the scene drags and buoys what moves through it with. Absent is vacuum, which is what every engine assumes"
     },
     "requirements": {
-      "description": "What this object is required to be, written before the design is: the features it has to have, in words, and the ports, interfaces and physical properties it has to have, and how closely its volume and mass have to match another object's, which 'pc qual test' checks against the model (the 'requirements' test). Any part of a port, an interface or a physical property may be null, and most of it should be: null is no requirement. A required value is a constant (a number, a string or a boolean) or a comparison ('>0', '>=1', '<10', '<=1', '!0'), and several are joined with commas: constants are alternatives ('1,2,4'), comparisons all have to hold ('>0,<=1'). A paragraph, a list of paragraphs, or a mapping of headings to paragraphs is also accepted and read as features, which is the shape this section had before it had structure.",
+      "description": "What this object is required to be, written before the design is: the features it has to have, in words, and the parameters it has to take, the ports, interfaces and physical properties it has to have, and how closely its volume and mass have to match another object's, which 'pc qual test' checks against the model (the 'requirements' test). Any part of a port, an interface or a physical property may be null, and most of it should be: null is no requirement. A required value is a constant (a number, a string or a boolean) or a comparison ('>0', '>=1', '<10', '<=1', '!0'), and several are joined with commas: constants are alternatives ('1,2,4'), comparisons all have to hold ('>0,<=1'). A paragraph, a list of paragraphs, or a mapping of headings to paragraphs is also accepted and read as features, which is the shape this section had before it had structure.",
       "oneOf": [
         { "type": "string", "minLength": 1 },
         { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
@@ -982,6 +996,7 @@
           "type": "object",
           "properties": {
             "features": { "$ref": "#/definitions/requirement-features" },
+            "parameters": { "$ref": "#/definitions/requirement-parameters" },
             "ports": { "$ref": "#/definitions/requirement-ports" },
             "interfaces": { "$ref": "#/definitions/requirement-interfaces" },
             "physics": { "$ref": "#/definitions/requirement-physics" },
@@ -1015,14 +1030,62 @@
             "has_dependencies": { "type": "boolean", "description": "true: some part the package declares draws on another package. false: none may - everything its parts are made of is the package's own (or PartCAD's built-in)." },
             "has_private_dependencies": { "type": "boolean", "description": "true: some part the package declares draws on a package outside //pub. false: none may - whoever gets the package can get everything its parts need from the public index." }
           },
-          "not": { "anyOf": [{ "required": ["ports"] }, { "required": ["interfaces"] }, { "required": ["physics"] }, { "required": ["match"] }] },
+          "not": { "anyOf": [{ "required": ["parameters"], "properties": { "parameters": { "not": { "anyOf": [{ "type": "null" }, { "type": "string", "not": { "pattern": "^[a-zA-Z0-9_/.-]+$" } }] } } } }, { "required": ["ports"] }, { "required": ["interfaces"] }, { "required": ["physics"] }, { "required": ["match"] }] },
           "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      ]
+    },
+    "requirement-parameters": {
+      "description": "The parameters this object has to take, by name: each one has to be declared under the object's 'parameters:' and used by its design -- read by its script or its template ('param_<name>'), worked out into an expression of its declaration, or acted on by PartCAD itself (an object-type parameter such as 'material' or 'tolerance'). Null requires only that; otherwise what its declaration has to say. A name, or a list of names, requires each of them. A sentence here (anything that is not a name) is read as the feature 'parameters', which is what it was before the section had structure",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "string", "pattern": "^[a-zA-Z0-9_/./-]+$" }, "minItems": 1, "uniqueItems": true },
+        {
+          "type": "object",
+          "patternProperties": {
+            "^[a-zA-Z0-9_/./-]+$": { "$ref": "#/definitions/requirement-parameter" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "requirement-parameter": {
+      "description": "What one required parameter's declaration has to say. Each field is a required value held to the field of the same name in the declaration: 'min: 10' is a range starting at 10 exactly, and 'min: \"<=10\"' one that reaches down to 10, or further (an absent 'min' or 'max' takes any value below or above). 'enum' is the values its 'enum' has to be, in any order. 'desc' says what the parameter is for, in the words of whoever asked, and is not checked",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "properties": {
+            "desc": { "type": ["string", "null"], "maxLength": 1000 },
+            "type": {
+              "description": "The type it has to be declared as: string, int, bool, float or array; several with commas are alternatives ('int,float'), and '!' one is any other",
+              "type": ["string", "null"]
+            },
+            "min": { "$ref": "#/definitions/requirement-value", "description": "What its 'min' has to be: a number, or comparisons ('<=10': it reaches down to 10, or further)" },
+            "max": { "$ref": "#/definitions/requirement-value", "description": "What its 'max' has to be: a number, or comparisons ('>=100': it reaches up to 100, or further)" },
+            "default": {
+              "description": "What it has to default to: a required value, or a list of them for an 'array' parameter",
+              "oneOf": [
+                { "$ref": "#/definitions/requirement-value" },
+                { "type": "array", "items": { "type": ["number", "string", "boolean"] } }
+              ]
+            },
+            "enum": {
+              "description": "The values its 'enum' has to be, in any order",
+              "type": ["array", "null"],
+              "items": { "type": ["number", "string", "boolean"] },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
     "requirement-features": {
       "type": ["object", "null"],
-      "description": "The features this object has to have: a name for each, and a sentence saying what it is. A 'qual: sim:' entry may name the one it demonstrates ('feature:'); the rest are judged by whoever reads the evidence -- see the '/pc:validate' skill",
+      "description": "The features this object has to have: a name for each, and a sentence saying what it is. A 'qual: sim:' entry may name the one it demonstrates ('feature:'); the rest are judged by whoever reads the evidence -- see the '/pc:qual-test' skill",
       "patternProperties": {
         "^[a-zA-Z0-9_/.%-]+$": { "type": ["string", "null"] }
       },

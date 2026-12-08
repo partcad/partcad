@@ -26,6 +26,7 @@ import os
 
 import rich_click as click
 
+from .impl_params import impl_param_option, impl_param_params
 from .parameters import param_option, param_params
 from .service import run
 
@@ -85,13 +86,16 @@ def analysis_options(command):
     Applied in reverse because click reverses the parameters it collected, which
     is what makes them read in this order in '--help'.
     """
+    command = impl_param_option(command)
     command = param_option(command)
     for option in reversed(_OPTIONS):
         command = option(command)
     return command
 
 
-def analysis_command(cli_ctx, analysis, package, filter_name, implementation, output_dir, as_json, params, object):
+def analysis_command(
+    cli_ctx, analysis, package, filter_name, implementation, output_dir, as_json, params, object, impl_params=()
+):
     """Run the scenarios of one analysis on the daemon and let it report.
 
     The findings are printed by the daemon through PartCAD logging, exactly as
@@ -109,6 +113,7 @@ def analysis_command(cli_ctx, analysis, package, filter_name, implementation, ou
             "object": object,
             "scenario": filter_name,
             **param_params(params),
+            **impl_param_params(impl_params),
             "implementation": implementation,
             # Resolved to absolute so the model lands in the user's working
             # directory rather than the daemon's, which is somewhere else.

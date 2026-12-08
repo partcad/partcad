@@ -50,7 +50,8 @@ The PartCAD extension for Visual Studio Code is the primary graphical interface 
 workbench with an Explorer view for browsing packages and an Inspector view for viewing objects and editing
 their parameters. Install it from the
 `VS Code marketplace <https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-official>`_. See
-the :doc:`tutorial </tutorial>` for a step-by-step walkthrough.
+the :doc:`how-to guides </howto/index>` for each job done in it, and the :doc:`tutorials </tutorials/index>`
+for a whole product built in it.
 
 Opening a package runs the code its parts are written in, so in a folder Visual Studio Code has not been told
 to trust (Restricted Mode) the extension starts nothing: it asks for trust, the Explorer says why it is empty,
@@ -81,7 +82,11 @@ Objects
   ``.ipt``, CATIA V5 ``.CATPart``, ACIS/ShapeManager ``.sat``/``.sab``/``.smt``/``.smb`` and Creo View
   ``.pvz``; see :ref:`cad-files`), or an OpenUSD stage (``.usd``, ``.usda``, ``.usdc``, ``.usdz``). The file dialog offers every extension of the type, in either case. It
   adds the part the way ``pc add part`` does (see :doc:`/cli`): nothing is read until the part is built, and
-  one of the native formats that does not read into a whole solid fails then.
+  one of the native formats that does not read into a whole solid fails then. A name the package declares
+  already -- a part, or an object of another kind -- is not replaced without asking: the extension says what
+  has the name and replaces it only if you choose **Replace**, as ``pc add --replace`` would (see
+  :ref:`replacing a declaration <pc-add-replace>`). A file started from a template for an object that is not
+  added is left where it is, and the extension says so.
 - **Import** a part, assembly, scene, or sketch from an existing file.
 - **Display** (inspect) a part, assembly, scene, sketch, or interface in the ``Digital Thread``; parts can
   also be opened for display and editing together, or their source edited directly.
@@ -127,10 +132,15 @@ Digital Thread
 ==============
 
 Displaying an object opens the ``Digital Thread``, which is a strip of tabs over that one object rather than
-a bare canvas: groups of tabs, each with tabs of its own -- **Design**, **Analysis**, **Manufacturing** and
-**Qualification**, followed by **Operations**, which has nothing in it yet and is always disabled. Design
-is always the first (see :doc:`/digital_thread/introduction` for what each group is for):
+a bare canvas: groups of tabs, each with tabs of its own -- **Requirements**, **Design**, **Analysis**,
+**Manufacturing**, **Qualification** and **Operations** (see :doc:`/digital_thread/introduction` for what each
+group is for). The Digital Thread opens on Design:
 
+- **Requirements** — what the object was asked to be, which is read before what it is, so it is in front of
+  Design: each port, interface and physical property required with a mark for whether the object meets it, and
+  the features, each with what validates it -- a simulation, an analysis scenario, or an agent reading it
+  (``/pc:qual-test``). For any object that can declare requirements, so that one declaring none yet is where
+  the first is added (see :doc:`/digital_thread/lifecycle/requirements`).
 - **Design** — the object itself, three ways, and what it is in, in tabs of its own:
 
   - **3D** — the shape, tessellated by PartCAD and drawn here, to turn and zoom. Always present.
@@ -208,6 +218,15 @@ is always the first (see :doc:`/digital_thread/introduction` for what each group
 
   Qualification is always enabled, for its Basic tab; Simulation is disabled for anything that declares no
   simulation.
+- **Operations** — what has become of the object since, as the ``pc ops`` commands answer it, for every object
+  whose package is known and for a package itself:
+
+  - **Revisions** — its revisions, newest first, and what is on disk and staged; a row compared side by side
+    with another state, **Stage all**, and **New revision…** (``pc ops rev``).
+  - **Dependencies** — for a package, what it declares, with **Add dependency…**, **Update** and **Remove**, and
+    what it uses without declaring; for an object, the objects it names (``pc ops deps``).
+  - **Used By** — what refers to it, how and how many times (``pc ops used-by``).
+  - **Impact** — what a change, not yet committed or since a revision, reaches (``pc ops impact``).
 
 Every group always shows all of its tabs and disables the ones that do not apply, and a group none of whose
 tabs apply is disabled itself, and says why when the mouse is over it. Design and its 3D tab are always enabled,
@@ -260,7 +279,10 @@ out; it stays out, or folded, on every tab at once. From the top:
   moving an end inwards cuts that much off from that side, and the three together keep a box. The cut is made by
   PartCAD, on the exact geometry, before it is drawn -- the 3D view is shown again cut, and the 2D and Draft tabs
   draw the cut object -- so it is a section of the solid and not a clipping of the picture. It is one section for
-  the 3D, 2D and Draft tabs, kept for as long as the object is on screen;
+  the 3D, 2D and Draft tabs, kept for as long as the object is on screen. An analysis tab has a section of its
+  own, and there it is the result that PartCAD cuts: the solver's mesh, with its faces inside the part coloured
+  by the values there, without solving again -- or, for a solver that keeps only the outside of the part, that
+  outside, cut hollow;
 - **Animate**, **Auto-fit** and **Opacity**. Animate turns the 3D view's model on its own, and is on from the start
   wherever the view has a graphics card to draw with; Auto-fit is explained below; Opacity makes the model
   see-through.
@@ -271,7 +293,7 @@ back to the front. The same object shown again after an edit is fitted too while
 by default; untick it while you are zoomed in on a detail, and a save leaves the view exactly where you put it.
 
 What does not apply on a tab is disabled, and says why: a drawing package lays its views out itself, an
-analysis's result is the solver's mesh rather than geometry PartCAD cuts, and a picture does not animate. On the
+analysis result that is a picture has nothing to cut, and a picture does not animate. On the
 Simulation tab the viewpoint is where the plugin takes its pictures from, so choosing one runs the simulation
 again with its pictures taken from there.
 
@@ -333,6 +355,11 @@ machine whose solver is elsewhere is one choice away from an answer rather than 
 runs it afresh. The model is drawn
 according to the format the implementation chose: a 3D result is turned and zoomed, a 2D one is panned and
 zoomed as a picture. Any findings are listed under it; a scenario with nothing to report gets the whole pane.
+A 3D result can be cut with the **section** sliders, to see what the inside of the part is doing: while one is
+dragged the model is clipped where it is, and once it is let go PartCAD cuts the result the solver wrote and draws
+the faces of the cut in the colours of the values there. The scenario is not solved again for it. A solver that
+writes only the outside of the part is cut hollow -- its shell, the inside of its walls in their own colours --
+and the note under the sliders says so.
 
 .. _partcad-terminal:
 
@@ -416,7 +443,7 @@ Two things help while you type, and neither waits for a build:
   build123d script, the matching completion inserts the ``pc.get_part_cadquery``
   or ``pc.get_part_build123d`` call that fetches it, with the same package, name
   and parameters. Find the object in the tree, and let the completion spell it.
-  See the :doc:`tutorial </tutorial>`.
+  See :ref:`howto-assembly`.
 
 For a change that is easier made by drawing than by typing, the next section is
 the way out of the editor and back.

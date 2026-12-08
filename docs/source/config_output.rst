@@ -872,6 +872,38 @@ parameter handed to the script:
       extension: glb          # required: PartCAD has no default to guess at
       mesh_size: 2.0          # a parameter of this implementation
 
+Each such field declares a parameter, with its value as the default and its
+type read off that value. To say more about one -- what it is, its bounds, the
+values it may take -- declare it under ``parameters:`` instead, in the long form
+a part's parameters take. PartCAD keeps ``parameters:`` for itself and hands the
+script each declaration's ``default`` under the parameter's name, so a script
+reads ``mesh_size`` either way:
+
+.. code-block:: yaml
+
+  cae:
+    fea:
+      path: solve_fea.py
+      extension: glb
+      parameters:
+        mesh_size:
+          type: float
+          default: 2.0
+          min: 0.1
+          desc: The element size, in millimetres
+        element:
+          type: string
+          default: tet10
+          enum: [tet4, tet10]
+
+Both forms are read from the implementing package alone: what a package using
+it writes in its own ``cae:`` section is a value for a parameter, not a
+declaration of one. ``pc cae params`` lists the declarations, ``pc cae info``
+describes the implementation whole, and ``-I``/``--impl-param`` is checked
+against them (see :ref:`pc cae <cae-params>`). A simulation engine's
+``simulation:`` file type declares its parameters the same two ways, which
+``pc sim params`` and ``pc sim info`` list.
+
 Three things are different from ``export:`` and ``render:``, and all three
 follow from an analysis not being a file type of the object:
 
@@ -888,7 +920,10 @@ follow from an analysis not being a file type of the object:
   behalf would put a name on a file whose contents are something else.
 * **The implementation reports findings.** Beside ``success`` it returns
   ``findings``, a JSON array of what it has to say about the part. An empty one
-  is a pass, and is what the analysis checks of ``pc qual test`` require.
+  is a pass, and is what the analysis checks of ``pc qual test`` require. What
+  it has to say that is no finding -- the peak stress of a run that found
+  nothing -- goes in ``notes``, which PartCAD logs as ``INFO``; ``warnings``
+  are logged as ``WARNING``, and are for what the reader has to look at.
 
 The file it writes is named after the analysis and the scenario as well as the
 object -- ``bracket.fea.loaded.glb`` -- because a part has as many results as it
@@ -961,6 +996,30 @@ crosses a stop of the colour ramp or the top or bottom of its scale, so that the
 colour a viewer blends across a triangle is the colour of the value there: a
 region past the top of the scale is drawn in the top colour all the way out to
 where the field crosses it.
+
+A result can also be **cut**: the Digital Thread's section sliders, on an analysis
+tab, show the inside of the part. PartCAD does not solve again for that, and it
+does not ask the implementation. It cuts the result itself, in its own process,
+from the volume the result keeps beside its surface. ``cae_support`` keeps it
+whenever the triangles it draws are what ``outer_triangles()`` returned, so an
+implementation built on it needs no change. One that writes its glTF some other
+way can be cut by writing the same, under ``extras.partcad`` of its one
+primitive:
+
+* ``field`` -- ``{low, high}``, the scale the colours are drawn on, which a cut
+  is drawn on too;
+* ``volume`` -- ``{values, cells, corners, points}``: the index of an accessor
+  holding the value at every position (float), the index of one holding the
+  corners of every cell (unsigned int, ``corners`` per cell, which is 4, 5, 6
+  or 8, in gmsh's order), and how many positions -- the first ones -- the
+  cells index. Those two accessors are the file's last two, behind the last two
+  buffer views, so that PartCAD can send a result without them, the cut being
+  made where the file is.
+
+A result without them -- any other glTF, or an STL -- is cut as the surface it
+is: clipped to the box with everything a point of it carries, colours and
+texture included, and drawn hollow, the inside of its own walls showing where
+the cut face would be. A cut result says what it was cut to, under ``section``.
 
 .. _cam-section:
 

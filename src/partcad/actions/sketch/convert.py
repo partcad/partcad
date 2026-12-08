@@ -1,3 +1,4 @@
+import copy
 import shutil
 from pathlib import Path
 from typing import Optional
@@ -50,16 +51,26 @@ DRAWN_READING = {
 
 
 def converted_declaration(
-    own: dict, sketch_type: str, path: str, manufacturable: bool, reading: Optional[dict] = None
+    own: dict,
+    sketch_type: str,
+    path: str,
+    manufacturable: bool,
+    reading: Optional[dict] = None,
+    requirements=None,
 ) -> dict:
     """The declaration of a sketch converted into a 'sketch_type' file at 'path', from its 'own' declaration.
 
     'reading' is how the new file is read, where it is not read the way a file
-    of its type is by default.
+    of its type is by default. 'requirements' are what the sketch was required
+    to be where its own declaration says nothing of it -- for an alias or an
+    enrich, those of what it refers to, as 'pc convert' of a part does: a
+    requirement is not what a sketch is made of, so converting one keeps them.
     """
     declaration = {"type": sketch_type, "path": path}
     declaration.update(reading or {})
-    declaration.update({key: own[key] for key in DESCRIBING_KEYS if key in own})
+    declaration.update({key: copy.deepcopy(own[key]) for key in DESCRIBING_KEYS if key in own})
+    if "requirements" not in declaration and requirements is not None:
+        declaration["requirements"] = copy.deepcopy(requirements)
     declaration["manufacturable"] = manufacturable
     return declaration
 
@@ -166,6 +177,7 @@ def convert_sketch_action(
         project, sketch_config, sketch_name
     )
     source_type = sketch_config.get("type")
+    requirements = sketch_config.get("requirements")
 
     source_ext = SKETCH_EXTENSION_MAPPING.get(source_type, source_type)
     if "path" in sketch_config:
@@ -206,7 +218,9 @@ def convert_sketch_action(
                     config_path = output_path.name
 
             reading = {key: sketch_config[key] for key in READING_KEYS.get(source_type, ()) if key in sketch_config}
-            new_config = converted_declaration(own, source_type, str(config_path), manufacturable, reading)
+            new_config = converted_declaration(
+                own, source_type, str(config_path), manufacturable, reading, requirements
+            )
             project.set_sketch_config(sketch_name, new_config)
             pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")
 
@@ -241,7 +255,7 @@ def convert_sketch_action(
                     config_path = final_output_path.name
 
             new_config = converted_declaration(
-                own, target_format, str(config_path), manufacturable, DRAWN_READING.get(target_format)
+                own, target_format, str(config_path), manufacturable, DRAWN_READING.get(target_format), requirements
             )
             project.set_sketch_config(sketch_name, new_config)
             pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")

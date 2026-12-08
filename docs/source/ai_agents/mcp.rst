@@ -187,7 +187,7 @@ as well as ``GEMINI.md``:
     "context": { "fileName": ["AGENTS.md", "GEMINI.md"] }
   }
 
-Its server prompts become slash commands, so ``/pc-gen-part a bracket with two M4 holes`` runs the skill.
+Its server prompts become slash commands, so ``/pc-des-part-gen a bracket with two M4 holes`` runs the skill.
 
 Zed
 ===
@@ -378,7 +378,8 @@ its compound, rather than as the tree of what it places (see :ref:`part-compound
      - ``pc ops deps add``, ``remove``, ``update``
      - Declare a dependency of a package (a git one pinned to the tip of the branch it tracks), take one out
        (naming what still uses it), or move tracked ones to the tip of their branches (``all`` for the whole
-       workspace). Ask the user first.
+       workspace). A dependency of that name declared already is refused unless ``replace``, which is
+       ``--replace``. Ask the user first.
    * - ``ops_used_by``
      - ``pc ops used-by --json``
      - What uses an object, or a package: the packages declaring it a dependency (with the revision each pins and
@@ -416,7 +417,14 @@ its compound, rather than as the tree of what it places (see :ref:`part-compound
 ``execute`` takes a method name and its parameters as ``pc`` sends them; the workspace's context is added for
 it. It refuses the few methods that act on something that is not the agent's: resetting, stopping or
 reconfiguring the daemon every client of the workspace shares, and changing the user's own settings
-(``list_methods`` marks them). A healthcheck that fixes the host is refused too.
+(``list_methods`` marks them). A healthcheck that fixes the host is refused too. ``add.object`` and
+``import.object`` -- ``pc add`` and ``pc import`` -- refuse a name the package declares already, saying what has
+it, with ``code: exists`` in the error's data; ``replace: true`` in the parameters replaces it, as ``--replace``
+does, and is for when the user has agreed to. A name another declaration's ``aliases:`` asks for is refused with
+no ``code``, and with ``replace: true`` too: replacing it would change that other object, so there is nothing
+to ask the user. So is a declaration whose name only a template in ``partcad.yaml`` spells, which the user
+changes by editing the file. A ``basic`` sketch's ``path`` is its name, and ``execute`` hands it on as it is
+rather than as a file in the workspace.
 
 ``login`` is the one tool that does more than ask the daemon, because what it does has to happen on this
 machine: what works is saved in the user's ``~/.partcad/config.yaml``, as ``pc login`` saves it, and its result
@@ -438,7 +446,7 @@ the three they show:
 
 * **a prompt**, ``pc-<name>``, with one optional argument, ``request``, which takes the place of the
   ``$ARGUMENTS`` the skill is written around. This is what a client offers as a slash command --
-  ``/pc-gen-part`` in Gemini CLI, ``/partcad:pc-gen-part`` in OpenCode, ``/mcp__partcad__pc-gen-part`` in Claude
+  ``/pc-des-part-gen`` in Gemini CLI, ``/partcad:pc-des-part-gen`` in OpenCode, ``/mcp__partcad__pc-des-part-gen`` in Claude
   Code and Devin Desktop.
 
   Claude Code splits what is typed after the command on spaces and hands the words to the prompt's arguments
@@ -452,11 +460,11 @@ the three they show:
   Gemini CLI gets the opposite treatment: it hands what is typed after a command only to arguments a prompt
   *requires*, all of it when one is, so it is told the request is required. Every other client is told of one
   optional argument: Visual Studio Code, for one, asks for each argument in a box of its own and would not
-  run ``/pc-setup`` until something was typed into it.
+  run ``/pc-sys-setup`` until something was typed into it.
 * **the** ``skill`` **tool**, which every client has: ``skill`` with a ``name`` returns that skill, and
   without one lists them all. The server's instructions tell the agent to read the skill for a kind of work
-  before doing it, and this is also how it follows a skill that names another (``/pc-gen-sketch`` from
-  ``/pc-gen-part``).
+  before doing it, and this is also how it follows a skill that names another (``/pc-des-sketch-gen`` from
+  ``/pc-des-part-gen``).
 * **a resource**, ``partcad://skills/<name>``, for a client that attaches resources as context.
 
 All three are the same text: the ``SKILL.md`` with its references renamed as everywhere outside the Claude
@@ -476,7 +484,7 @@ by logging -- ``pc list`` prints a table -- so for ``list_objects``, ``info``, `
 A failure is a result with ``ok`` false and the error in it, never a protocol error: an object that does not
 build, a qualification test that fails, a daemon that cannot be reached, a path outside the workspace. Only a malformed tool
 call is refused by the protocol. An exception PartCAD did not expect also carries ``partcad_defect``: its signature,
-for ``known_issues`` (see ``/pc:report-issue`` in :doc:`/ai_agents/skills`). A write a read-only file system refused
+for ``known_issues`` (see ``/pc:sys-issue-report`` in :doc:`/ai_agents/skills`). A write a read-only file system refused
 is not one, though it arrives the same way: it carries ``read_only`` instead, which says the folder is mounted so and,
 in PartCAD's image, that Docker's MCP gateway does that to a folder ``MCP_GATEWAY_DOCKER_BIND_ALLOW_WRITABLE_PATHS``
 does not name. A workspace that is read-only from the start is in the server's instructions too, with the tools that

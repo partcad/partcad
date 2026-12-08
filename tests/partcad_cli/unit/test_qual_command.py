@@ -119,3 +119,20 @@ def test_a_setting_that_is_not_key_value_is_refused(monkeypatch):
     result = CliRunner().invoke(cli, ["--no-ansi", "qual", "add", "--set", "nonsense", "bracket", "x"])
     assert result.exit_code != 0
     assert calls == []
+
+
+def test_qual_test_sends_the_implementation_parameters(monkeypatch):
+    """'-I' reaches the analysis checks; '-i' stays '--interface'."""
+    calls = _calls(monkeypatch, test)
+    result = CliRunner().invoke(cli, ["--no-ansi", "qual", "test", "-f", "fea", "-I", "fea.mesh_size=0.02", ":b"])
+    assert result.exit_code == 0, result.output
+    ((method, params),) = calls
+    assert method == "qual.run"
+    assert params["impl_params"] == ["fea.mesh_size=0.02"]
+
+
+def test_implementation_parameters_are_refused_for_the_simulations_alone(monkeypatch):
+    calls = _calls(monkeypatch, test)
+    result = CliRunner().invoke(cli, ["--no-ansi", "qual", "test", "--simulation", "-I", "mesh_size=1", "-S", "s"])
+    assert result.exit_code == 2
+    assert calls == []

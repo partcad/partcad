@@ -225,7 +225,7 @@ def _shared_values(tmp_path, overrides):
         caller.parameter_config[key] = values
     project = pc.Context(str(tmp_path), user_config=caller).get_project("//")
     declared = project.get_part_config("b")["parameters"]
-    return {name: declared[name]["default"] for name in ("holes", "finish")}
+    return {name: declared[name]["value"] for name in ("holes", "finish")}
 
 
 @pytest.mark.parametrize(

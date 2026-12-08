@@ -106,6 +106,11 @@ pressure exactly the inlet force over the bore's area, and the part's own
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:qual-test``
   Runs every scenario as part of giving each requirement a verdict, and reports
   one that names a ``feature:`` as evidence for that feature.
+
+``/pc:cae-add``
+  Writes a ``cfd:`` scenario from the conditions you state -- the inlet, the
+  outlet, the fluid and the limits -- runs it, and reads the result against its
+  limits. It asks for each condition it is not given rather than guessing one.

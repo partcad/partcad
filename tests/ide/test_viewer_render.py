@@ -16,8 +16,9 @@ A sphere is drawn with the view's own materials under the view's own light rig, 
 a real Chromium-family browser (SwiftShader where there is no GPU), into a
 floating point target before tone mapping, and each sampled pixel is compared with
 what `finished_light` says it is at that point. Rough and smooth, metal and not,
-drawn with an image, and switched off as the Opacity slider below 100% switches
-it - and with no finish at all, which holds the harness itself to three's Phong.
+of a weaker specular and a denser index, glowing, drawn with an image, and
+switched off as the Opacity slider below 100% switches it - and with no finish
+at all, which holds the harness itself to three's Phong.
 
 **Off unless asked for**: `PC_TEST_IDE_RENDER=1`. It needs the extension's
 `node_modules` (`npm ci` in `ide/vscode`), `npx` to fetch the pinned esbuild that
@@ -71,7 +72,15 @@ CASES = [
     {"color": COPPER, "finish": {"roughness": 0.3, "metallic": 1.0}, "plain": True},
     {"color": COPPER, "finish": {"roughness": 0.3, "metallic": 1.0}, "textured": True},
     {"color": RED, "finish": {"roughness": 0.15, "metallic": 0.5}, "textured": True},
+    # How strong the specular is and what the index is: a weaker and a denser dielectric, and a half metal.
+    {"color": SLATE, "finish": {"roughness": 0.2, "metallic": 0.0, "specular": 0.3}},
+    {"color": SLATE, "finish": {"roughness": 0.2, "metallic": 0.0, "ior": 2.4}},
+    {"color": RED, "finish": {"roughness": 0.15, "metallic": 0.5, "specular": 0.2, "ior": 1.33}},
+    # And the light it gives off, added.
+    {"color": SLATE, "finish": {"roughness": 0.5, "metallic": 0.0, "emission": {"color": 0x30FF40, "strength": 0.6}}},
 ]
+# What a face lets through is not among them: it is a blend with what is behind
+# it, which this harness - one sphere, read before tone mapping - has nothing of.
 
 # How far a pixel may be from 'finished_light': float arithmetic in a shader
 # against numpy's, and a sphere of triangles against a sphere. Measured at
@@ -240,7 +249,7 @@ def _evaluate(url: str, expression: str):
                     return message["result"]["result"].get("value")
 
                 deadline = time.monotonic() + 60
-                while await evaluate("typeof run === 'function' && typeof surface === 'function'") is not True:
+                while await evaluate("typeof run === 'function' && typeof glass === 'function'") is not True:
                     if time.monotonic() > deadline:
                         raise RuntimeError("the page did not load its bundle")
                     await asyncio.sleep(0.2)
@@ -276,9 +285,16 @@ def _expected(case, points, eye):
         finish = case["finish"]
         roughness = np.full(len(p), finish["roughness"])
         metallic = np.full(len(p), finish["metallic"])
-        lit = raster_scene.finished_light(p, n, eye, 1.0, albedo, roughness, metallic, irradiance)
+        specular = np.full(len(p), finish.get("specular", raster_scene.DEFAULT_SPECULAR))
+        ior = np.full(len(p), finish.get("ior", raster_scene.DEFAULT_IOR))
+        lit = raster_scene.finished_light(p, n, eye, 1.0, albedo, roughness, metallic, irradiance, specular, ior)
+        glow = np.zeros(3)
+        if "emission" in finish:
+            e = finish["emission"]["color"]
+            rgb = np.array([(e >> 16) & 255, (e >> 8) & 255, e & 255]) / 255.0
+            glow = raster_scene.srgb_to_linear(rgb) * finish["emission"]["strength"]
         # A one-pixel image of the colour is that colour, as '_textured' tints a metal by it.
-        return albedo * lit[0][:, None] + lit[1]
+        return albedo * lit[0][:, None] + lit[1] + glow
     return albedo * (irradiance / np.pi)[:, None] + raster_scene.specular(p, n, eye, 1.0)[:, None]
 
 
@@ -319,3 +335,21 @@ def test_a_window_without_webgl_draws_with_webgpu_even_where_it_cannot_present(b
     assert answer["backend"] == "webgpu"
     red, green, blue, alpha = answer["centre"]
     assert alpha == 255 and red > 150 and green < 40 and blue < 40, "the box is not where it was drawn: %s" % answer
+
+
+def test_clear_glass_with_nothing_behind_it_is_painted_over_the_pane_s_background(browser):
+    """The painter, with nothing behind a clear face: what it lets through is the pane's background.
+
+    It multiplies what is behind a clear face by what the face lets through,
+    then adds the face's own light. On a transparent canvas, a multiply over a
+    pixel with nothing in it is the tint itself, opaque, so clear glass with
+    nothing behind it used to be painted white over a dark editor. Each frame
+    now starts from the pane's own background ('background.ts'): on a page of a
+    dark grey, a box of clear white glass with no specular and no diffuse colour
+    is that grey.
+    """
+    answer = _evaluate(browser, "glass()")
+    print("glass: %s" % json.dumps(answer))
+    red, green, blue, alpha = answer["centre"]
+    assert alpha == 255, "the frame does not start from the background: %s" % answer
+    assert all(20 <= channel <= 60 for channel in (red, green, blue)), "the glass is not clear: %s" % answer

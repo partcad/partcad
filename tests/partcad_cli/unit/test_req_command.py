@@ -10,6 +10,7 @@ The daemon's side -- what is written, and what is refused -- is pinned in
 not reached: the request is caught where it would leave.
 """
 
+import copy
 import io
 import re
 
@@ -48,6 +49,39 @@ def _words(output: str) -> str:
     "args, requirement, name, value",
     [
         (["feature", "bracket", "mount", "Takes an M3 screw"], "feature", "mount", "Takes an M3 screw"),
+        (["param", "bracket", "width"], "param", "width", None),
+        (
+            [
+                "param",
+                "bracket",
+                "width",
+                "--type",
+                "float",
+                "--min",
+                "<=30",
+                "--max",
+                "90",
+                "--desc",
+                "10",
+            ],
+            "param",
+            "width",
+            # A description is prose, sent as it was typed, however it reads as YAML.
+            {"desc": "10", "type": "float", "min": "<=30", "max": 90},
+        ),
+        (
+            ["param", "bracket", "style", "--enum", "plain", "--enum", "oak", "--default", "plain"],
+            "param",
+            "style",
+            {"default": "plain", "enum": ["plain", "oak"]},
+        ),
+        # '--default' repeated is the list an array defaults to.
+        (
+            ["param", "bracket", "holes", "--default", "10", "--default", ">0"],
+            "param",
+            "holes",
+            {"default": [10, ">0"]},
+        ),
         (["port", "bracket", "top"], "port", "top", None),
         (
             ["port", "bracket", "top", "--direction", "0", "0", "-1", "--angle", "90", "--boundary", "m3"],
@@ -158,6 +192,7 @@ def test_stdin_and_options_that_say_the_same_are_refused(monkeypatch):
         (["interface", "bracket", "mount", "--instance", "left"], "interface", {"instances": ["left"]}),
         (["match", "bracket", ":old", "--weight"], "match", {"amounts": ["mass"]}),
         (["has", "bracket", "material"], "has", {}),
+        (["param", "bracket", "width"], "param", {"name": "width"}),
     ],
 )
 def test_remove_and_rm_ask_the_same(monkeypatch, args, requirement, extra):
@@ -243,3 +278,46 @@ def test_qual_add_refuses_nothing_itself_and_says_replace(monkeypatch):
     assert params["replace"] is True
     # '>5' typed on the command line is the text, not an empty folded block.
     assert params["entry"] == {"limit": ">5"}
+
+
+def test_a_parameter_from_stdin_and_options_both_is_refused(monkeypatch):
+    calls = _calls(monkeypatch)
+    result = _invoke("add", "param", "bracket", "width", "--min", "1", "--stdin", stdin="{max: 2}")
+    assert result.exit_code == 2
+    assert "use one" in _words(result.output)
+    assert calls == []
+
+
+def test_a_parameter_from_stdin_is_read_as_yaml(monkeypatch):
+    calls = _calls(monkeypatch)
+    result = _invoke("add", "param", "bracket", "width", "--stdin", stdin="{min: '<=30', enum: [1, 2]}\n")
+    assert result.exit_code == 0, result.output
+    ((_, params),) = calls
+    assert params["value"] == {"min": "<=30", "enum": [1, 2]}
+
+
+def test_list_of_the_parameters_alone(monkeypatch):
+    answer = copy.deepcopy(ANSWER)
+    answer["declared"]["parameters"] = {"width": {"min": "<=30"}}
+    _calls(monkeypatch, req_list, answer)
+    result = _invoke("list", "bracket", "--kind", "param")
+    assert result.exit_code == 0, result.output
+    assert yaml.safe_load(result.output)["requirements"] == {"parameters": {"width": {"min": "<=30"}}}
+
+
+def test_a_sentence_under_parameters_is_listed_as_the_feature_it_is(monkeypatch):
+    """Before the section named parameters, a paragraph under that heading was a feature, and it still is."""
+    answer = copy.deepcopy(ANSWER)
+    answer["declared"]["parameters"] = "The width is adjustable."
+    _calls(monkeypatch, req_list, answer)
+    as_param = _invoke("list", "bracket", "--kind", "param")
+    assert as_param.exit_code == 0, as_param.output
+    assert "parameters" not in (yaml.safe_load(as_param.output)["requirements"] or {})
+    _calls(monkeypatch, req_list, answer)
+    as_feature = _invoke("list", "bracket", "--kind", "feature")
+    assert yaml.safe_load(as_feature.output)["requirements"]["parameters"] == "The width is adjustable."
+    # A name there is a parameter, written the short way.
+    answer["declared"]["parameters"] = "width"
+    _calls(monkeypatch, req_list, answer)
+    named = _invoke("list", "bracket", "--kind", "param")
+    assert yaml.safe_load(named.output)["requirements"] == {"parameters": "width"}

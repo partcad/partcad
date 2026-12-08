@@ -76,7 +76,7 @@ def test_assembly_params_get():
     primitive = ctx._get_assembly(":primitive_parametrized", {"offset": 12.0})
     assert primitive is not None
     assert asyncio.run(primitive.get_wrapped(ctx)) is not None
-    assert primitive.config["parameters"]["offset"]["default"] == 12.0
+    assert primitive.config["parameters"]["offset"]["value"] == 12.0
 
 
 def test_assembly_user_config_params_get():
@@ -88,7 +88,7 @@ def test_assembly_user_config_params_get():
     primitive = ctx._get_assembly(":primitive_parametrized")
     assert primitive is not None
     assert asyncio.run(primitive.get_wrapped(ctx)) is not None
-    assert primitive.config["parameters"]["offset"]["default"] == 21.0
+    assert primitive.config["parameters"]["offset"]["value"] == 21.0
 
 
 def test_assembly_example_assy_logo_bom():

@@ -20,6 +20,11 @@ one value for every object of the package that declares it -- and the rule that
 every declaration of one name in a package agrees about it: PartCAD refuses a
 package that breaks it as it loads the package, and 'pc lint' and the editor
 report it where it is written (see 'shared_parameter_problems').
+
+And so is the difference between what a parameter is declared to default to and
+the value it is built with: 'default' is what the package says, and 'value' is
+what this object is made with -- the default until a reference, an enrich, the
+package or the user's configuration gives it another (see 'parameter_value').
 """
 
 import copy
@@ -85,7 +90,84 @@ def normalize_parameters(parameters: dict) -> dict:
         elif isinstance(param_value, dict) and "type" not in param_value:
             param_value["type"] = "float"
 
+        declaration = parameters[param_name]
+        if isinstance(declaration, dict) and DEFAULT in declaration and VALUE not in declaration:
+            # Built with its default until something gives it another value.
+            # A declaration normalized again keeps the value it has by then.
+            declaration[VALUE] = copy.deepcopy(declaration[DEFAULT])
+
     return parameters
+
+
+# The value a parameter declares it defaults to, as 'partcad.yaml' writes it.
+DEFAULT = "default"
+
+# The value a parameter is built with. Never written in 'partcad.yaml' (the
+# schema has no such key): 'normalize_parameters' starts it at the default, and
+# a reference ('desk;length=60'), an enrich's 'with:', the package's value of a
+# shared parameter and the user's overrides ('--extra-param',
+# '~/.partcad/config.yaml') each set it in turn, leaving the default as declared.
+VALUE = "value"
+
+
+def parameter_value(declaration):
+    """The value a parameter is built with: its 'value', or for a declaration never normalized, its 'default'.
+
+    A declaration made in code rather than read from 'partcad.yaml' may have
+    gone nowhere near 'normalize_parameters', and its default is then the only
+    value it has; one that is not a dictionary at all is the value itself. None
+    where a declaration has neither (an object-type parameter such as
+    'material', which nothing gave a value).
+    """
+    if not isinstance(declaration, dict):
+        return declaration
+    if VALUE in declaration:
+        return declaration[VALUE]
+    return declaration.get(DEFAULT)
+
+
+def has_value(declaration) -> bool:
+    """Whether 'parameter_value' has a value to give for 'declaration', rather than None for want of one."""
+    return not isinstance(declaration, dict) or VALUE in declaration or DEFAULT in declaration
+
+
+def as_declared(parameters):
+    """A parameter section as 'partcad.yaml' holds it: a copy, with no 'value' in any declaration of it.
+
+    What is written back into a package -- by 'pc convert', by an edit -- is
+    what the package declares, not what this process built an object with: an
+    override from the user's configuration is theirs, not the package's.
+    """
+    if not isinstance(parameters, dict):
+        return copy.deepcopy(parameters)
+    return {
+        name: (
+            {key: copy.deepcopy(item) for key, item in declaration.items() if key != VALUE}
+            if isinstance(declaration, dict)
+            else copy.deepcopy(declaration)
+        )
+        for name, declaration in parameters.items()
+    }
+
+
+def as_built(parameters):
+    """A parameter section as an object is built with it: each declaration with its 'value' in the place of 'default'.
+
+    What a cache keys a shape on. Two objects built with the same values are one
+    shape whatever each declares it defaults to -- 'bracket;width=20', and a
+    'bracket' declared to default to 20 -- and a key over this is the one a
+    shape had before there was a 'value' to tell them apart, when an override
+    was written over the default.
+    """
+    if not isinstance(parameters, dict):
+        return parameters
+    built = {}
+    for name, declaration in parameters.items():
+        if isinstance(declaration, dict) and VALUE in declaration:
+            declaration = {key: item for key, item in declaration.items() if key != VALUE}
+            declaration[DEFAULT] = parameters[name][VALUE]
+        built[name] = declaration
+    return built
 
 
 # The types a parameter is declared as, which a value is read as (see
@@ -95,6 +177,22 @@ VALUE_TYPES = ("string", "int", "bool", "float", "array")
 
 # The two of them that are quantities, and so may be bounded.
 NUMERIC_TYPES = ("int", "float")
+
+# A parameter's name, as a declaration may write one ('shape-parameter' in the
+# schema): what tells a requirements 'parameters:' that names one from the
+# paragraph of prose the free-form section could hold under that heading.
+PARAMETER_NAME = re.compile(r"^[a-zA-Z0-9_/.-]+$")
+
+
+def is_prose(value) -> bool:
+    """Whether a requirements 'parameters:' value is prose -- a heading of the free-form section -- rather than names.
+
+    Here rather than with the requirements, because both ends read it: PartCAD
+    as it parses the section, and 'pc req list' as it says which kind each part
+    of it is.
+    """
+    return isinstance(value, str) and PARAMETER_NAME.match(value.strip()) is None
+
 
 # What a numeric parameter states its range in, both ends included.
 BOUNDS = ("min", "max")
@@ -545,8 +643,11 @@ def parameter_declarations(sections: Mapping) -> dict:
 
 
 def comparable(declaration: dict) -> dict:
-    """What shared declarations of one name have to agree on: everything but 'SHARED_MAY_DIFFER'."""
-    return {key: value for key, value in declaration.items() if key not in SHARED_MAY_DIFFER}
+    """What shared declarations of one name have to agree on: everything but 'SHARED_MAY_DIFFER', and the value.
+
+    The value is not declared: it is what each copy is built with (see 'VALUE').
+    """
+    return {key: value for key, value in declaration.items() if key not in SHARED_MAY_DIFFER and key != VALUE}
 
 
 def differences(first: dict, second: dict, ignore=()) -> list:

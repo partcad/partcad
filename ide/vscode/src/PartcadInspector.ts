@@ -494,7 +494,7 @@ export function inspectorState(shown: Shown, reply: InspectorReply | undefined):
     const declared = item.config?.parameters ?? {};
     const parameters: Record<string, unknown> = {};
     for (const [name, spec] of Object.entries(declared)) {
-        const value = reply?.values?.[name] ?? params[name] ?? spec.default ?? null;
+        const value = reply?.values?.[name] ?? params[name] ?? spec.value ?? spec.default ?? null;
         parameters[name] = { ...spec, value };
     }
     return {

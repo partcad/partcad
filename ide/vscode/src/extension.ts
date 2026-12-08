@@ -9,6 +9,7 @@
 
 import * as vscode from 'vscode';
 import { PartcadBackend, restartBackend, terminalText } from './common/backend';
+import { declare } from './common/declare';
 import { registerLogger, traceError, traceInfo, traceLog, traceVerbose } from './common/log/logging';
 import {
     checkIfConfigurationChanged,
@@ -59,6 +60,50 @@ let currentItemName: string = '//';
 let currentItemPackage: string = '//';
 let currentItemParams: { [id: string]: string } = {};
 let itemToSelectOnRestart: string | undefined = undefined;
+
+/**
+ * Run one of the `partcad.add*Real` commands, asking before it replaces a declaration of the same name.
+ *
+ * The service refuses a name the package declares already, and says what has
+ * it (see `common/declare.ts`); this turns that into a modal "Replace?" and
+ * reports any other failure. False when nothing was declared, so the caller
+ * neither opens the file as the new object nor reloads the package. `created`
+ * is a file the caller has just written from a template for the object. When
+ * the object was refused, or the user declined to replace one, it is left where
+ * it is and the user is told so: by then the file is the user's, who may have
+ * opened and saved it while the answer was on screen, and no check before a
+ * delete can rule out a save landing between the two.
+ */
+async function declareObject(
+    command: string,
+    args: { [key: string]: unknown },
+    created?: vscode.Uri,
+): Promise<boolean> {
+    const declared = await declare(
+        (replace) => Promise.resolve(vscode.commands.executeCommand(command, { ...args, replace })),
+        {
+            confirmReplace: async (message) =>
+                (await vscode.window.showWarningMessage(
+                    message.replace(/: say '--replace' to replace it$/, '.'),
+                    {
+                        modal: true,
+                        detail: 'Replacing it changes what its name means for everything that uses it.',
+                    },
+                    'Replace',
+                )) === 'Replace',
+            reportFailure: (message) => vscode.window.showErrorMessage(`PartCAD: ${message}`),
+        },
+    );
+    // Said only where nothing was added: a request that got no answer may have
+    // declared the object, whose file it then is.
+    if (declared === 'refused' && created) {
+        void vscode.window.showInformationMessage(
+            `PartCAD: ${vscode.workspace.asRelativePath(created)} was written from a template for the object that ` +
+                'was not added. It is left where it is: rename it and add it again, or delete it.',
+        );
+    }
+    return declared === 'declared';
+}
 
 // Which packages this workspace has already had installed, keyed by the config
 // file the install ran against, so that opening the same directory again is not
@@ -814,6 +859,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 return;
             }
 
+            let created: vscode.Uri | undefined = undefined;
             try {
                 await vscode.workspace.fs.stat(uri);
             } catch {
@@ -830,15 +876,24 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
 
                     const wsedit = new vscode.WorkspaceEdit();
                     wsedit.createFile(uri, { ignoreIfExists: false, contents: exampleContents });
-                    await vscode.workspace.applyEdit(wsedit);
+                    if (await vscode.workspace.applyEdit(wsedit)) {
+                        created = uri;
+                    }
                 }
             }
 
-            await vscode.commands.executeCommand('partcad.addPartReal', {
-                kind: choice.kind,
-                path: uri.fsPath,
-                packageName: packageName,
-            });
+            const declared = await declareObject(
+                'partcad.addPartReal',
+                {
+                    kind: choice.kind,
+                    path: uri.fsPath,
+                    packageName: packageName,
+                },
+                created,
+            );
+            if (!declared) {
+                return;
+            }
             itemToSelectOnRestart = uri.fsPath;
 
             await vscode.commands.executeCommand('vscode.open', uri);
@@ -911,13 +966,21 @@ connect:
 `),
             });
 
-            await vscode.workspace.applyEdit(wsedit);
+            // Only a file this wrote is taken away again if nothing is declared.
+            const created = (await vscode.workspace.applyEdit(wsedit)) ? uri : undefined;
 
-            await vscode.commands.executeCommand('partcad.addAssemblyReal', {
-                kind: 'assy',
-                path: uri.fsPath,
-                packageName: packageName,
-            });
+            const declared = await declareObject(
+                'partcad.addAssemblyReal',
+                {
+                    kind: 'assy',
+                    path: uri.fsPath,
+                    packageName: packageName,
+                },
+                created,
+            );
+            if (!declared) {
+                return;
+            }
             itemToSelectOnRestart = uri.fsPath;
 
             await vscode.commands.executeCommand('vscode.open', uri);
@@ -983,13 +1046,21 @@ location: [[100, 0, 0], [0, 0, 1], 0]
 `),
             });
 
-            await vscode.workspace.applyEdit(wsedit);
+            // Only a file this wrote is taken away again if nothing is declared.
+            const created = (await vscode.workspace.applyEdit(wsedit)) ? uri : undefined;
 
-            await vscode.commands.executeCommand('partcad.addSceneReal', {
-                kind: 'assy',
-                path: uri.fsPath,
-                packageName: packageName,
-            });
+            const declared = await declareObject(
+                'partcad.addSceneReal',
+                {
+                    kind: 'assy',
+                    path: uri.fsPath,
+                    packageName: packageName,
+                },
+                created,
+            );
+            if (!declared) {
+                return;
+            }
             itemToSelectOnRestart = uri.fsPath;
 
             await vscode.commands.executeCommand('vscode.open', uri);

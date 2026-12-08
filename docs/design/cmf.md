@@ -67,7 +67,7 @@ structure and differ only in their own facts:
 | Field | Meaning |
 | --- | --- |
 | `desc`, `url` | What it is. |
-| `display` | How to draw it. A **hint**, never a claim. A colour: any CSS colour notation (`#c91a09`, `rgb(201 26 9)`, `hsl(…)`, `oklch(…)`, `color(display-p3 …)`, `firebrick`), the reference of another colour whose display it takes, or an image to draw its surfaces with, `{image, size, color}` ([section 9.1](#91-textures)). A material: the substance's look as it comes. A finish: `{roughness, metallic}`, from 0 to 1, for a 3D view. |
+| `display` | How to draw it. A **hint**, never a claim. A colour: any CSS colour notation (`#c91a09`, `rgb(201 26 9)`, `hsl(…)`, `oklch(…)`, `color(display-p3 …)`, `firebrick`), the reference of another colour whose display it takes, or an image to draw its surfaces with, `{image, size, color}` ([section 9.1](#91-textures)); its long form also says the light it gives off, `emission` (a strength, or a CSS colour), and how much light it lets through, `transmission` ([section 3.1](#31-light)). A material: the substance's look as it comes. A finish: `{roughness, metallic, specular}`, from 0 to 1, for a 3D view. |
 | `manufacturable` | Whether the declaration is a **claim** that this can be sourced or made as declared. True unless stated. |
 | `ids` | What other systems call it: a vendor's number, a standard's code, another CAD tool's library name (`{ldraw: 71, bricklink: 86}`). What converters match against ([section 7](#7-conventions-and-converters)). |
 | `parameters` | A declaration may be parametric. Its string fields name parameters in PartCAD's own expression syntax (`%color%`, see `partcad.expr`), not Jinja2's, because `partcad.yaml` is rendered as a template before any reference gives a value. |
@@ -78,6 +78,10 @@ A **material** also states its physical facts (density, friction, viscosity) and
 surface (`color:`): an unpainted aluminium part that states no colour is that colour, and counts as specified. A
 **finish** names its process and surface specification through `ids` (`{vdi3400: "27"}`, `{spi: "B-2"}`,
 `{moldtech: "MT-11010"}`). A part that states no finish is **as produced**, implied: nothing has to be declared for it.
+
+A **material** also states how light goes through it, as optical facts rather than hints: its refractive index
+(`ior`, from 1) and how much of the light it lets through (`transmission`, from 0 to 1) - see
+[section 3.1](#31-light).
 
 **A texture is a colour's display.** An image on a surface - wood grain, a fabric - is how a colour is drawn, in the
 long form of its `display` ([section 9.1](#91-textures)). It is no CMF component of its own and no parameter: `texture`
@@ -97,6 +101,34 @@ without claiming anything. It ships with PartCAD rather than in the public index
 or CSS colour, and for a source's colour nothing claims - and a reference PartCAD writes has to resolve in any context,
 in the version of PartCAD that wrote it. Colour standards are licensed or trademarked, and a package that uses one
 declares it itself, as each vendor declares its own colours.
+
+### 3.1 Light
+
+A surface is lit by more than its colour, its roughness and its metalness. Four more values say the rest, each where
+it belongs and each optional; a declaration that says none of them is drawn exactly as before.
+
+| Value | Said by | Meaning |
+| --- | --- | --- |
+| `specular` | a finish's `display` | How strong the specular reflection of what is no metal of the surface is, 0 to 1 (glTF's `KHR_materials_specular`): 0 a surface that reflects nothing, 1 (the default) what the index makes it. A finish's because a coat or a polish changes it and the substance does not. |
+| `ior` | a material | The substance's refractive index, from 1 (glTF's `KHR_materials_ior`): 1.5 (the default) is glass and most plastics, 1.33 water, 2.4 diamond. With the specular strength it makes the share of the light the surface reflects head on, `((n - 1) / (n + 1))^2 * specular`, which is 0.04 at the defaults - the number every finish was drawn with. A metal has none: its reflection is its colour. |
+| `transmission` | a material, and a colour's long-form `display` | How much of the light that is not reflected goes through the surface rather than into it, 0 to 1 (glTF's `KHR_materials_transmission`): what is behind it shows through it, tinted by its colour. A metal lets nothing through, whatever is said. |
+| `emission` | a colour's long-form `display` | The light the surface gives off, added to what it reflects: a strength from 0, in the colour itself (`emission: 2`; 0 is none), or a CSS colour it glows in at a strength of 1 (`emission: "#7CFF5A"`) - glTF's `emissiveFactor` and `KHR_materials_emissive_strength`. |
+
+Which value a face is drawn with follows from what a part says (`cmf.look_of`):
+
+- **The index is always the material's.** A colour cannot change what a substance refracts.
+- **A colour a part states is a pigment.** It hides what its material lets through: a red polycarbonate part is opaque
+  red unless the colour itself says it is clear (`transmission`) - as a tinted, transparent colour does, the way a
+  LEGO trans-red does.
+- **A part that states no colour is drawn as its material comes**: in the look of the colour the material claims,
+  and letting through what the material does where that colour says nothing of it. Clear polycarbonate is clear.
+- **The specular strength is the finish's**, and a part with no finish has the default.
+- **The emission is the colour's.** A material glows only as the colour it claims does: an LED's lens glows because
+  of the colour it is in.
+
+A material's `ior` and `transmission` are numbers like its density: they may be computed from its parameters
+(`ior: "%round(1.3330 - 0.0001 * (temperature - 20), 4)%"`), and the schema holds them to their ranges: an `ior`
+below 1 refuses the material, as a negative density does.
 
 ## 4. Names and references
 
@@ -177,9 +209,14 @@ set     := i32 color, i32 material, i32 finish, i32 origin   string indices, -1 
            u8 flags                                          1 colour, 2 roughness, 4 metallic present
 runs(x) := u32 count of x, u32 k, k × (u32 length, i32 set)  in TopExp::MapShapes order; -1 for none
            [looks]                                           optional: the sets drawn with an image
+           [optics]                                          optional: the sets lit beyond colour and finish
 looks   := b"PCTX", u16 k, k × look, u16 j, j × image
 look    := i32 set, i32 name, i32 image, f64 width, f64 height   name a string index; mm a copy covers
 image   := u32 len, bytes                                    PNG or JPEG, each once
+optics  := b"PCOP", u16 k, k × optic
+optic   := i32 set, u8 flags, u8 specular, u8 transmission,  0..255 for 0..1
+           f32 ior, u8 r, u8 g, u8 b, f32 strength           the emission, sRGB
+flags   := 1 specular, 2 ior, 4 transmission, 8 emission present
 ```
 
 `looks` comes after everything a reader that knows no textures reads, so such a reader - an earlier PartCAD - reads every
@@ -187,6 +224,11 @@ set, with the colour it is drawn as where no image can be, and stops. The image 
 named by it: a payload is drawn in a sandbox, a remote one included, and sent to the IDE, and wherever it goes its image
 has to go too. That costs a copy of the image per distinct payload drawn with it - which is why an image is held to
 16 MB and a few hundred kilobytes is what one should be - and nothing per placement, since a payload is shared.
+
+`optics` comes after `looks` for the same reason: a set's specular strength, index, transmission and emission
+([section 3.1](#31-light)) are in a trailer of their own, so a reader that knows only textures reads them and stops,
+and one that knows neither stops before both. A section that says none of them is the bytes it was, and so is a
+set's digest: a payload's cache key moves only where a set says one of them.
 
 Sub-shapes are addressed by their index in `TopExp::MapShapes` order, which is stable through PartCAD's codec
 (verified for a box, a boolean result and a compound of three solids) and through `wrapper_common.solidify`, which
@@ -250,10 +292,14 @@ not resolve where the file is read is what an unclaimed name is - a colour drawn
 or finish left for the parameters - and is not looked up under `ids.step` by its value.
 `usd` is the `usd` part type's: a face's look named as its USD material is (`displayColor` where none is bound), with
 the colour, and the roughness and metalness, the stage says, which a part type states beside its designations
-(`wrapper_part_type`) and which are drawn where no finish claims the name. The `gltf` reader (`wrapper_import_gltf`)
+(`wrapper_part_type`, which takes a specular strength, an index, a transmission and an emission too) and which are
+drawn where no finish claims the name; it reads none of the rest of a USD material's light yet (`emissiveColor`,
+`ior`). The `gltf` reader (`wrapper_import_gltf`)
 states a primitive's material as glTF does: its name as the colour (a nameless one as the `#RRGGBB` it draws), its
-linear base colour as sRGB, its roughness and metallic as the finish's display, and only what the material states - a
-textured material with no factor states no colour, and glTF's defaults of 1 are not stated for it. A material
+linear base colour as sRGB, its roughness and metallic as the finish's display, its `emissiveFactor` and the
+`KHR_materials_emissive_strength`, `_ior`, `_specular` and `_transmission` it uses, and only what the material states - a
+textured material with no factor states no colour, and glTF's defaults of 1 are not stated for it; an extension it uses
+says its own default where it says nothing more, as glTF reads it. A material
 PartCAD's glTF export wrote is read as the references under its `extras.partcad`, in sets of origin `raw:partcad`, as
 the STEP attribute is. The set covering most of a solid is the solid's (a material is a solid's, so the faces' agreed
 one is said of it), and faces in another say theirs, so a part exported to glTF reads back with the sets it had.
@@ -323,15 +369,16 @@ the exports (STEP through XCAF, glTF, 3MF, URDF; the formats with no CMF warn), 
 columns and per-primitive colours, and the "Materials" callout (the 3D and 2D tabs, `pc render --with-materials`): one
 name per cluster of a material - its faces that touch or are closer than the user's `materialClusterDistance` - found
 by `material_clusters.py` among the wrappers, from a face's solid's material, else its own set's; and in the 3D view a
-finish's roughness and metallic, lit as a shaded drawing lights them on every renderer, and an item or a set of the CMF
-tab singled out. **Open:** what the "Exports" item lists as open, and `pc ide view` of a declaration.
+finish's roughness and metallic, lit as a shaded drawing lights them on every renderer, with the specular strength,
+index, transmission and emission of [section 3.1](#31-light), and an item or a set of the CMF tab singled out. **Open:** what the "Exports" item lists as open, and `pc ide view` of a declaration.
 
 CMF is always shown as its three components in the order colour, material, finish: each by its declaration's name, with
 a swatch of its display where the medium allows, marked when it is display-only or unspecified, and with its origin
 where there is room.
 
 - **CLI:** `pc list colors`, `pc list materials`, `pc list finishes` list name, display, display-only mark and
-  description alike; `pc info` of a part gains a CMF section.
+  description alike, and after them how each is lit where it says so (`(ior 1.586, transmission 0.89)`,
+  `cmf.look_words`); `pc info` of a part gains a CMF section, and of a declaration says its `Ior` and `Transmission`.
 - **IDE explorer:** colours, materials and finishes appear beside the other objects, after them, in that order - the
   daemon's package contents carry `colors`, `materials` and `finishes`, read off the declarations as `pc list` reads
   them, with nothing of another package loaded to list them. A row says the display as written and marks one that is
@@ -340,13 +387,15 @@ where there is room.
   panel. There is nothing for PartCAD to draw, so the extension makes that show itself, with no object in it, and the
   tab asks the daemon by the declaration's kind (`cmf.info`), which is the one thing that finds a declaration: its name
   is no object's. It says the name, a swatch of the display (a material's colour claim; a finish's roughness and
-  metallic instead), the description, whether it is a claim or display-only, the canonical reference (an alias
+  metallic instead, and a row for the light it says, [section 3.1](#31-light)), the description, whether it is a claim
+  or display-only, the canonical reference (an alias
   resolved), the `ids`, the aliases, a parametric declaration's parameters, and the rest of what `pc info` says of it.
   The next object shown goes back to the Design tab that was open before the declaration.
 - **IDE Digital Thread:** a CMF sub-tab under Design, beside 3D, 2D and Draft (`pc ide view --design-cmf`), drawn from
   `cmf.info`: for a part its one item, for an assembly or a scene every part it holds and every sub-assembly in it
   bought whole - the items the `cmf` check judges, once each with their count - each with its sets (colour, material,
-  finish, each by name with a swatch and a display-only mark, then faces, solids and origin), what is unspecified, and
+  finish, each by name with a swatch and a display-only mark, then how it is lit beyond that - specular, index,
+  transmission, emission, where said - then faces, solids and origin), what is unspecified, and
   what keeps it from being specified in the check's own words; the incomplete ones first, and above them what an
   assembly sets itself. The daemon orders and judges them, by `partcad.qual.basic.cmf`; the tab draws. It builds what it
   reports on, as `pc qual test` does, which the 3D view beside it has done already. The BOM and Build vs Buy views get Color,
@@ -355,22 +404,35 @@ where there is room.
   (`partcad.cmf.own_info`, marked `declared`) - nothing is built to fill a column. The 3D view keeps each primitive's
   own colour: a primitive whose glb gives it a material is drawn in that colour, with the viewer's own material and so
   its shading, the Opacity slider and the flicker, and one with none keeps its node's colour as before.
-  - **Finishes.** The faces whose set says a roughness or a metalness are a primitive per look, written by PartCAD
-    (`wrapper_gltf._with_looks`, as the faces of an image are), with a material saying the finish as glTF does
-    (`metallicFactor`, `roughnessFactor`) and again as `extras.partcadFinish`, the defaults (roughness 0.5, no metal)
-    filled in for what it leaves unsaid; a face with a finish and no colour has a null `partcadColor` and is drawn in
-    its node's colour. The viewer draws such a primitive as `finished_light` draws it (`finish.ts`), still with its
-    Phong material: the shininess from the roughness, the specular colour the dielectric's 0.04 blended into the
-    colour by the metalness (into the image's colour at each point, on a face drawn with one), the diffuse colour
-    times `1 - metallic`, and the room's reflection - every light of the rig evaluated along the mirrored view
-    direction. Three's Phong material has no such term, so each renderer is given it its own way from the one
-    formula: WebGL a patch to the Phong shader (`onBeforeCompile`), WebGPU a lighting model of its own
-    (`finishNode.ts`; its node materials drop shader patches), the canvas painter the same arithmetic per triangle
-    with the lights it draws with (`painter.ts`). Rendered through WebGL and through WebGPU, it agrees with
-    `finished_light` to within a fraction of a percent. A primitive with no finish is drawn as before.
+  - **Finishes.** The faces whose set says a roughness, a metalness or any value of [section 3.1](#31-light) are a
+    primitive per look, written by PartCAD (`wrapper_gltf._with_looks`, as the faces of an image are), with a
+    material saying the finish as glTF does (`metallicFactor`, `roughnessFactor`, `emissiveFactor` and the
+    `KHR_materials_*` extensions) and again as `extras.partcadFinish`: the roughness and metallic always, their
+    defaults (roughness 0.5, no metal) filled in, and the specular strength, index, transmission and emission
+    (`{color: "#RRGGBB", strength}`) only where they are said, which the viewer gives their own defaults. A face with a
+    finish and no colour has a null `partcadColor` and is drawn in its node's colour. The viewer draws such a primitive
+    as `finished_light` draws it (`finish.ts`), still with its Phong material: the shininess from the roughness, the
+    specular colour what a dielectric reflects head on (`((n - 1) / (n + 1))^2` times the specular strength, the 0.04
+    of the defaults) blended into the colour by the metalness (into the image's colour at each point, on a face drawn
+    with one), the share it reflects at a glance the specular strength where it is no metal (three's
+    `specularStrength`), the diffuse colour times `(1 - metallic) * (1 - transmission)`, the emission added (three's
+    `emissive`, linear, times its strength), and the room's reflection - every light of the rig evaluated along the
+    mirrored view direction. Three's Phong material has no such term, nor a specular strength that dims the share
+    reflected at a glance, so each renderer is given them its own way from the one formula: WebGL a patch to the
+    Phong shader (`onBeforeCompile`), WebGPU a lighting model of its own (`finishNode.ts`; its node materials drop
+    shader patches), the canvas painter the same arithmetic per triangle with the lights it draws with
+    (`painter.ts`). Rendered through WebGL and through WebGPU, it agrees with `finished_light` to within a fraction
+    of a percent, at every specular strength and index the test draws and with a glow. What a surface lets through
+    is a blend rather than a refraction: what is behind it, times `(1 - opacity) + opacity * transmission *
+    (1 - metallic) * colour`, a constant blend colour (the canvas painter multiplies, then adds, over the pane's own
+    background, which it paints first). WebGPU blends into a linear target before tone mapping and WebGL after it,
+    so what shows through differs slightly between the two, and the test leaves transmission out. What a clear face
+    adds over nothing, a highlight or a glow, is lost on WebGPU, whose output pass empties a pixel of alpha 0 as it
+    unpremultiplies it before tone mapping; WebGL keeps it. A primitive with no finish is drawn as before.
   - **Opacity.** Below 100% on the slider a finished face is drawn as the plain material of its colour, on every
-    renderer: the slider is for seeing into a model, and a half-clear metal is black where the inside should show. The
-    switch is a change of values (`setFinishShown`), never of program. A colour that is see-through of itself
+    renderer, with neither its glow nor what it lets through: the slider is for seeing into a model, and a half-clear
+    metal is black where the inside should show. The switch is a change of values (`setFinishShown`), never of
+    program. A colour that is see-through of itself
     (`#RRGGBBAA`, glass) keeps its finish at 100%.
   - **Singling out a set.** The CMF tab's "Show in 3D", on an item and on each of its sets, opens the 3D view with
     that singled out (`choice.ts`): what was chosen is drawn as it always is and everything else faint (12% opaque,
@@ -394,9 +456,10 @@ where there is room.
 - **Shaded drawings** (`pc render --style shaded`, PNG, JPEG and video, `raster_scene`): a face whose set says a
   finish's roughness or metalness is lit as a metallic-roughness surface - its highlight as sharp as it is smooth
   (Blinn-Phong, shininess `2 / r^4 - 2`, which is three's 30 at the default 0.5), tinted by its colour as far as it is
-  metal, its diffuse light what is no metal of it, and the room's light reflected - `finished_light`. A face whose set
-  says neither is lit with three's Phong material as before, and a drawing with no finish anywhere is the same bytes
-  it was.
+  metal, as strong as its specular strength and index make it, its diffuse light what is no metal of it and is not let
+  through, its emission added, and the room's light reflected - `finished_light`; what is behind a face that lets light
+  through shows through it as it does in the IDE. A face whose set says none of it is lit with three's Phong material
+  as before, and a drawing with no finish anywhere is the same bytes it was.
 - **glTF:** the faces of one colour are one mesh with that colour's material, so a part of one colour is still one
   primitive; the IDE draws each such primitive in its own colour (above). Where a section addresses faces or solids
   one by one, the glb the IDE draws has a mesh per set instead, each saying its sets, and the faces of a finish have
@@ -419,7 +482,9 @@ where there is room.
     The reader takes the attribute where it still describes the product - its face and solid counts, and every face in
     the colour the file draws it in - and reads the file by value, saying so, where another tool has changed it.
   - **glTF**: a material per set, named after its colour, material and finish, the display as a linear
-    `baseColorFactor`, the finish's roughness and metallic, the references under `extras.partcad`. OCCT's writer makes
+    `baseColorFactor`, the finish's roughness and metallic, the emission as a linear `emissiveFactor` (with
+    `KHR_materials_emissive_strength` where it is not 1), `KHR_materials_specular`, `_ior` and `_transmission` where
+    they are said (and in `extensionsUsed`), the references under `extras.partcad`. OCCT's writer makes
     a material of a colour only, and one of two sets drawn alike, so each set is handed to it in a made-up colour that
     numbers it and given its own material afterwards.
   - **3MF** (`cmf_3mf`): a `<basematerials>` base per set, its name and its display (`#RRGGBBAA`), the object's
@@ -542,6 +607,18 @@ SHALL NOT be a field of a declaration or a reserved parameter.
 **Requirement: the built-in colour.** `//builtin/color` SHALL declare the parametric display-only `rgba`, and SHALL
 NOT declare any colour standard.
 
+**Requirement: light.** A finish's display MAY say `specular` (0 to 1); a material MAY say `ior` (from 1) and
+`transmission` (0 to 1), each a number or an expression of its parameters; a colour's long-form display MAY say
+`transmission` and `emission` (a strength from 0, or a CSS colour). A face SHALL be lit with its material's index, its
+finish's specular strength, and its colour's transmission and emission - and where the part states no colour, its
+material's colour's, and its material's transmission where that colour says none. Where none of them is said, a
+face SHALL be drawn, cached and written exactly as before.
+- *Scenario:* a part of `material: :pc` (`ior: 1.586`, `transmission: 0.89`) and no colour → its faces are clear; the
+  same part with `color: :red` → opaque red, still with the index 1.586.
+- *Scenario:* a colour `{color: "#30FF40", emission: 2}` → a part in it glows green at a strength of 2, in a shaded
+  `pc render` and in the 3D view, and its glTF export says `emissiveFactor` and `KHR_materials_emissive_strength`.
+- *Scenario:* a material with `ior: 0.5` → refused, and the reason said.
+
 ### 11.2 Names
 
 **Requirement: names as specifications write them.** A CMF declaration's name SHALL be any text without leading or
@@ -659,7 +736,8 @@ gives it, with the viewer's own material, and a primitive with no material in it
 - *Scenario:* an assembly exported to STEP → a product per part and assembly, named, one product of a part placed
   twice; a material with its density.
 - *Scenario:* a part in three sets exported to glTF → three materials, named after their declarations, linear factors,
-  the finish's roughness and metallic.
+  the finish's roughness and metallic, and each one's emission, index, specular strength and transmission where it
+  says them; read back by the `gltf` part type, the same.
 - *Scenario:* the same part exported to 3MF and read back as a mesh part → its faces in their colours.
 - *Scenario:* a part in two colours exported to URDF → two visuals, one per colour.
 - *Scenario:* a coloured part exported to STL → one warning that the CMF is not in the file; an uncoloured one →
@@ -699,3 +777,5 @@ gives it, with the viewer's own material, and a primitive with no material in it
 | `//builtin/color:rgba` shipped with PartCAD; LEGO in partcad-ldraw and its examples | decided |
 | Textures: a colour's display as an image, drawn by a shaded `pc render`, a video and the IDE's 3D view | built |
 | Textures in the exports | open |
+| Light: a finish's specular strength, a material's index and transmission, a colour's emission and transmission - drawn, carried in the section, read from and written to glTF | built |
+| Light read from USD (`emissiveColor`, `ior`) and written to the other exports (3MF, STEP) | open |
