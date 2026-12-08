@@ -375,6 +375,239 @@ def test_a_gltf_read_as_an_assembly_gives_each_part_its_image_laid_as_the_file_l
     assert _maps_alike(section.uvs, [uv for uv in whole.uvs if uv.points[0][0] < 3000.0])
 
 
+# A closed cube whose texture coordinates are where each corner is: (s, t) an
+# affine function of its position in the mesh, so that every point of every face
+# has one right place on the image, in whichever frame it is found.
+
+
+def _st(x, y, z):
+    """glTF's (s, t) of a point of the cube's mesh, in metres."""
+    return 0.2 + 0.5 * x + 0.1 * z, 0.1 + 0.3 * y + 0.2 * z
+
+
+def _place(point, offset=(0.0, 0.0, 0.0)):
+    """Where a point of the cube, in PartCAD's mm, Z up, is on the image ('(u, v)'), its copy moved by 'offset' mm."""
+    x, y, z = (value - moved for value, moved in zip(point, offset))
+    s, t = _st(x / 1000.0, z / 1000.0, -y / 1000.0)
+    return s, 1.0 - t
+
+
+def _cube_glb(translations) -> bytes:
+    """A 1 m textured cube, closed, drawn by a node at each of 'translations' (glTF's metres)."""
+    import numpy as np
+
+    sides = [
+        [(0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)],
+        [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)],
+        [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)],
+        [(0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)],
+        [(0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)],
+        [(1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)],
+    ]
+    positions = np.array([corner for side in sides for corner in side], "<f4")
+    texcoords = np.array([_st(*corner) for corner in positions.tolist()], "<f4")
+    indices = np.array([[4 * i, 4 * i + 1, 4 * i + 2, 4 * i, 4 * i + 2, 4 * i + 3] for i in range(6)], "<u2")
+    indices = indices.reshape(-1)
+    image = _atlas()
+    binary = positions.tobytes() + texcoords.tobytes() + indices.tobytes()
+    binary += b"\0" * (-len(binary) % 4)
+    image_at = len(binary)
+    binary += image
+    views = [(0, positions.nbytes), (positions.nbytes, texcoords.nbytes)]
+    views.append((positions.nbytes + texcoords.nbytes, indices.nbytes))
+    document = {
+        "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": list(range(len(translations)))}],
+        "nodes": [{"mesh": 0, "translation": list(moved)} for moved in translations],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}]}],
+        "materials": [{"name": "skin", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+        "textures": [{"source": 0}],
+        "images": [{"bufferView": 3, "mimeType": "image/png"}],
+        "buffers": [{"byteLength": len(binary) + (-len(binary) % 4)}],
+        "bufferViews": [{"buffer": 0, "byteOffset": start, "byteLength": length} for start, length in views]
+        + [{"buffer": 0, "byteOffset": image_at, "byteLength": len(image)}],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 24, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 1]},
+            {"bufferView": 1, "componentType": 5126, "count": 24, "type": "VEC2"},
+            {"bufferView": 2, "componentType": 5123, "count": 36, "type": "SCALAR"},
+        ],
+    }
+    return _glb(document, binary)
+
+
+def _offset_of(point):
+    """The copy a point of a cube placed at x = 0 or x = 3 m is of: its offset, in mm."""
+    return (3000.0, 0.0, 0.0) if point[0] > 2000.0 else (0.0, 0.0, 0.0)
+
+
+def _laid_right(maps):
+    """Whether every corner of every map is where the cube's coordinates put it."""
+    corners = [
+        (point, place) for uv_map in maps if uv_map is not None for point, place in zip(uv_map.points, uv_map.uvs)
+    ]
+    assert corners
+    return all(place == pytest.approx(_place(point, _offset_of(point)), abs=1e-5) for point, place in corners)
+
+
+def _placed(shape, maps):
+    """'maps', in the frame of 'shape' unplaced, where 'shape' puts them: moved by its root's location."""
+    return [uv_map.moved(_root_matrix(shape)) if uv_map is not None else None for uv_map in maps]
+
+
+def _cube_part(tmp_path, translations):
+    """The cube's envelope, its set in PartCAD's terms as the core makes it."""
+    import ocp_serialize
+
+    (tmp_path / "cube.glb").write_bytes(_cube_glb(translations))
+    shape, section, _warnings = wrapper_import_gltf.read(str(tmp_path / "cube.glb"))
+    (only,) = section.sets
+    values = {name: getattr(only, name) for name in CmfSet.__slots__}
+    values.update(color=cmf.rgba_reference((128, 128, 64, 1.0), "skin"), rgba=(128, 128, 64, 1.0), origin="source:gltf")
+    section = Section([CmfSet(**values)], section.default, section.solids, section.faces, section.uvs)
+    return shape, section, ocp_serialize.encode_shape(shape, cmf=section)
+
+
+@pytest.mark.parametrize("translations", [[(3, 0, 0)], [(0, 0, 0), (3, 0, 0)]], ids=["moved", "twice"])
+def test_a_closed_textured_mesh_is_laid_right_wherever_its_nodes_put_it(tmp_path, translations):
+    """One copy moved, the part's root placed with it; or two copies of one body in one part."""
+    shape, section, _envelope = _cube_part(tmp_path, translations)
+    if len(translations) == 1:
+        # One body, which the reader places - turned to Z up and moved - by its root.
+        assert not shape.Location().IsIdentity()
+    assert len(section.uvs) == 12 * len(translations)
+    # In the part's unplaced frame, where a section has them: placed as the part is, each where its copy is.
+    assert _laid_right(_placed(shape, section.uvs))
+
+
+@pytest.mark.parametrize("translations", [[(3, 0, 0)], [(0, 0, 0), (3, 0, 0)]], ids=["moved", "twice"])
+def test_the_ide_and_a_shaded_picture_lay_each_copy_right(tmp_path, translations):
+    import appearance
+    import ocp_serialize
+    import raster_scene
+    import wrapper_gltf
+
+    _shape, _section, envelope = _cube_part(tmp_path, translations)
+    answer = wrapper_gltf.process({"shapes": [{"digest": "d", "brep": envelope["brep"]}], "tolerance": 0.1})
+    document, binary = _glb_document(answer["geometry"]["d"])
+    (primitive,) = [p for m in document["meshes"] for p in m["primitives"] if "TEXCOORD_0" in p["attributes"]]
+    positions = _accessor(document, binary, primitive["attributes"]["POSITION"], 3)
+    texcoords = _accessor(document, binary, primitive["attributes"]["TEXCOORD_0"], 2)
+    for position, texcoord in zip(positions.tolist(), texcoords.tolist()):
+        point = (position[0] * 1000.0, -position[2] * 1000.0, position[1] * 1000.0)
+        u, v = _place(point, _offset_of(point))
+        assert texcoord == pytest.approx([u, 1.0 - v], abs=1e-5)
+
+    whole, tree = ocp_serialize.decode_tree(envelope)
+    ((_color, _sided, group, texture),) = appearance.split_by_look(tree, whole)
+    points, _normals, corners, uv = raster_scene.textured_triangles(group, 1.0, texture, 1e9)
+    for triangle, laid in zip(corners, uv):
+        for index, place in zip(triangle, laid):
+            point = points[index]
+            assert place == pytest.approx(_place(point, _offset_of(point)), abs=1e-5)
+
+
+@pytest.mark.parametrize("translations", [[(3, 0, 0)], [(0, 0, 0), (3, 0, 0)]], ids=["moved", "twice"])
+def test_each_export_lays_each_copy_right(tmp_path, translations):
+    import step_cmf
+
+    _shape, _section, envelope = _cube_part(tmp_path, translations)
+    out = tmp_path / "out"
+    out.mkdir()
+    _export("export_obj.py", out / "cube.obj", envelope)
+    found, section, _warnings = wrapper_obj.read(str(out / "cube.obj"))
+    assert _laid_right(_placed(found, section.uvs)), "obj"
+    for name, binary in (("cube.glb", True), ("cube.gltf", False)):
+        _export("export_gltf.py", out / name, envelope, binary=binary)
+        found, section, _warnings = wrapper_import_gltf.read(str(out / name))
+        assert _laid_right(_placed(found, section.uvs)), name
+    _export("export_step.py", out / "cube.step", envelope)
+    found, section = step_cmf.read(str(out / "cube.step"))
+    assert _laid_right(_placed(found, section.uvs)), "step"
+
+
+def _root_matrix(shape):
+    trsf = shape.Location().Transformation()
+    return [[trsf.Value(row, column) for column in range(1, 5)] for row in range(1, 4)]
+
+
+def test_a_3mf_export_lays_each_copy_right(tmp_path):
+    import cmf_3mf
+    import wrapper_export
+
+    _shape, _section, envelope = _cube_part(tmp_path, [(3, 0, 0)])
+    request = wrapper_export.decode({"wrapped": envelope})
+    whole = request["wrapped"]
+    path = tmp_path / "cube.3mf"
+    _cadquery_3mf(path, whole)
+    textures = __import__("cmf_export").triangle_textures(whole, request["shape_tree"])
+    assert cmf_3mf.finish(str(path), cmf_3mf.triangle_sets(whole, request["shape_tree"]), textures)
+    material = "{http://schemas.microsoft.com/3dmanufacturing/material/2015/02}"
+    core = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
+    with zipfile.ZipFile(path) as package:
+        model = ET.fromstring(package.read("3D/3dmodel.model"))
+    (group,) = model.iter(material + "texture2dgroup")
+    places = [(float(c.get("u")), float(c.get("v"))) for c in group.iter(material + "tex2coord")]
+    vertices = [(float(v.get("x")), float(v.get("y")), float(v.get("z"))) for v in model.iter(core + "vertex")]
+    for triangle in model.iter(core + "triangle"):
+        for corner, place in (("v1", "p1"), ("v2", "p2"), ("v3", "p3")):
+            point = vertices[int(triangle.get(corner))]
+            assert places[int(triangle.get(place))] == pytest.approx(_place(point, (3000.0, 0.0, 0.0)), abs=1e-5)
+
+
+def test_a_gltf_image_the_file_does_not_have_leaves_the_faces_read(tmp_path):
+    document, binary = _glb_document(_textured_glb())
+    document["textures"] = [{"source": 5}]
+    (tmp_path / "broken.glb").write_bytes(_glb(document, binary))
+    shape, section, warnings = wrapper_import_gltf.read(str(tmp_path / "broken.glb"))
+    assert shape is not None and section.uvs == []
+    assert [warning for warning in warnings if "images that are not there" in warning]
+
+
+@pytest.mark.parametrize(
+    "faces",
+    ["f 1/0 2/0 3/0 4/0\n", "f 1/1 2/2 3/9 4/4\n", "vt not a number\nf 1/5 2/2 3/3 4/4\n"],
+    ids=["zero", "beyond", "unsaid"],
+)
+def test_texture_coordinates_that_name_nothing_leave_the_face_unlaid_not_unread(tmp_path, faces):
+    shape, section, _warnings = _square(tmp_path, obj=SQUARE.split("usemtl skin\n")[0] + "usemtl skin\n" + faces)
+    assert shape is not None
+    assert section.uvs == []
+
+
+def test_a_concave_quad_is_laid_flat_or_cut_never_by_its_folded_patch(tmp_path):
+    import numpy as np
+
+    concave = """mtllib atlas.mtl
+v 0 0 0
+v 20 0 0
+v 20 20 0
+v 15 5 0
+vt 0 0
+vt 1 0
+vt 1 1
+vt 0 1
+usemtl skin
+f 1/1 2/2 3/3 4/4
+"""
+    _shape, section, _warnings = _square(tmp_path, obj=concave)
+    # Laid with a perspective: two triangles, each by its own corners.
+    assert len(section.uvs) == 2 and all(len(uv.points) == 3 for uv in section.uvs)
+    flat = concave.replace("vt 0 1", "vt 0.75 0.25")
+    _shape, section, _warnings = _square(tmp_path, obj=flat.replace("vt 1 1", "vt 1 1"))
+    (laid,) = section.uvs
+    assert len(laid.points) == 3
+    inside = np.array([[12.0, 4.0, 0.0], [18.0, 10.0, 0.0], [16.0, 3.0, 0.0]])
+    assert np.allclose(texture_mapping.mapped_uv(inside, [laid], [0, 0, 0]), inside[:, :2] / 20.0)
+
+
+def test_an_image_scaled_by_one_value_keeps_its_height():
+    import mtl_map
+
+    assert mtl_map.parse(["-s", "2", "tex.png"]).scale == (2.0, 1.0)
+    assert mtl_map.parse(["-s", "2", "3", "1", "tex.png"]).scale == (2.0, 3.0)
+
+
 # --------------------------------------------------------------------------- #
 # Through the core: a package's claim                                          #
 # --------------------------------------------------------------------------- #

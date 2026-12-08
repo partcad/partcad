@@ -698,8 +698,11 @@ def _moved_uvs(section, before, after):
     dropped, and its face laid by the box.
     """
     import cmf_section
+    from OCP.TopLoc import TopLoc_Location
 
-    old, new = _vertex_points(before), _vertex_points(after)
+    # In the frame a map is in: the geometry's own, its root's location left out.
+    old = _vertex_points(before.Located(TopLoc_Location()))
+    new = _vertex_points(after.Located(TopLoc_Location()))
     if old == new:
         return section
     if len(old) != len(new):

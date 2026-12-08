@@ -83,8 +83,8 @@ def parse(values) -> MapStatement:
             if option == "-o":
                 offset[: min(2, len(numbers))] = numbers[:2]
             elif option == "-s":
-                # One value scales every axis alike.
-                scale = [numbers[0], numbers[1] if len(numbers) > 1 else numbers[0]]
+                # A value left out is 1, as Blender's reader and tinyobjloader have it.
+                scale = [numbers[0], numbers[1] if len(numbers) > 1 else 1.0]
             else:
                 skipped.append(option)
         else:
