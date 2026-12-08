@@ -786,6 +786,33 @@ def _unexpected_keys(error) -> list:
     return unexpected
 
 
+def _declared_branch(error):
+    """The sub-errors of the one form of a declaration its ``type:`` selects, or None.
+
+    A part or assembly declaration is a `oneOf` of a path string, an object of a
+    built-in type (``properties.type.enum``) and an object of a plugin's type
+    (``type`` matching a pattern). An object whose ``type`` is a built-in one is
+    that second form and no other, so what is wrong with it is what that form
+    says -- not what the plugin form says about a ``type`` it was never meant to
+    take, which is what ``best_match`` prefers.
+    """
+    if error.validator not in ("anyOf", "oneOf") or not error.context:
+        return None
+    instance = error.instance
+    if not isinstance(instance, dict) or not isinstance(instance.get("type"), str):
+        return None
+    branches = [
+        index
+        for index, branch in enumerate(error.validator_value)
+        if isinstance(branch, dict)
+        and instance["type"] in (((branch.get("properties") or {}).get("type") or {}).get("enum") or [])
+    ]
+    if len(branches) != 1:
+        return None
+    found = [sub for sub in error.context if sub.relative_schema_path and sub.relative_schema_path[0] == branches[0]]
+    return found or None
+
+
 def _most_specific(error):
     """Descend into a failed anyOf/oneOf for the most informative sub-error.
 
@@ -802,6 +829,9 @@ def _most_specific(error):
     the wording `pc lint` printed for a `partcad.yaml` before this checker
     reported it, and the wording the schema's own error messages are written to.
     """
+    declared = _declared_branch(error)
+    if declared:
+        return jsonschema.exceptions.best_match(declared) or declared[0]
     return jsonschema.exceptions.best_match([error]) or error
 
 
@@ -848,7 +878,13 @@ def _validate_schema(data, schema, root_node, masked) -> list:
     validator_class = jsonschema.validators.validator_for(schema)
     diagnostics = []
 
-    for error in validator_class(schema).iter_errors(data):
+    pending = list(validator_class(schema).iter_errors(data))
+    while pending:
+        error = pending.pop(0)
+        declared = _declared_branch(error)
+        if declared:
+            pending[:0] = declared
+            continue
         path = list(error.absolute_path)
         node = _resolve(root_node, path) if root_node is not None else None
 

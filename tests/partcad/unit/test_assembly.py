@@ -152,8 +152,8 @@ def test_the_root_nodes_own_placement_moves_what_it_holds():
     """It has no node of its own to carry one, so every item it holds moves.
 
     Composed onto each item rather than onto the assembly's own location, which is
-    re-stamped from the declaration on every materialization - including a cache
-    hit, where nothing has read the file at all.
+    stamped on every payload that is materialized - including on a cache hit,
+    where nothing has read the file at all.
     """
     ctx = pc.init("tests/partcad/unit/data/assembly_ports/partcad.yaml")
     rooted = ctx._get_assembly(":rooted")

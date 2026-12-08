@@ -160,9 +160,9 @@ Feature: `pc lint` command
       """
     When I run "pc lint"
     Then the command should exit with a status code of "1"
-    # Same anyOf part schema: a bad parameter 'type' surfaces as the parameter
-    # object failing its schemas, not as a bare enum error.
-    And STDOUT should contain "partcad.yaml:4:5: {'type': 'cadquery', 'parameters': {'length': {'type': 'nonsense'}}} is not valid under any of the given schemas"
+    # 'cadquery' is a built-in type, so the linter narrows the anyOf part schema
+    # to that branch and reports the bad enum at the parameter's 'type:' value.
+    And STDOUT should contain "partcad.yaml:7:15: 'nonsense' is not one of ['string', 'int', 'bool', 'float', 'array']"
 
   @success
   Scenario: Fully valid configuration with deeply nested parameters

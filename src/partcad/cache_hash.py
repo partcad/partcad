@@ -134,7 +134,11 @@ from . import logging as pc_logging
 #      write different frames key the same geometry alike. An assembly's tree
 #      names its payloads by that digest, and so does every tessellation and
 #      every request keyed by content; under 16 they were named by the frame.
-VERSION = 17
+#  18: a declaration-level 'location:' on an assembly is ignored; the link
+#      that places it in its parent says where it goes. An entry written
+#      under 17 may hold the placement that key gave, and would go on being
+#      served with it.
+VERSION = 18
 
 # What the version contributes to a hash. Namespaced so that it cannot be
 # confused with the data hashed after it.
