@@ -344,6 +344,15 @@ KEY_EXTRA_DETAILS = "extraDetails"
 # '{"machine": "fff", "settings": {"infill": "40%"}}', the machine and the
 # settings tried in place of what the part states. Absent from every other show.
 KEY_CAM = "cam"
+# On a show message: how the object says it is seen -- what a scene says it
+# stands against and what lights it, as 'partcad.scene_look.facts()' resolved
+# it: '{"background": "#20232A", "lighting": {"studio": 0, "ambient":
+# "#404040", "lights": [...]}}', each key only when the scene states it.
+# Absent for an object that says nothing about it, which is everything but such
+# a scene: the viewer then sees it as its own settings say, and where they say
+# nothing as PartCAD's defaults ('scene_look.defaults()') do. A viewer that does
+# not know the key draws as it always did.
+KEY_LOOK = "look"
 
 # The tabs whose pane is a list of what the object declares, one of which is
 # selected and run: its simulations, and its scenarios of each analysis.

@@ -19,7 +19,7 @@ import * as WEBGPU from 'three/webgpu';
 import { DEFAULT_IOR, DEFAULT_SPECULAR, Finish, applyFinish, setFinishShown } from '../../../ide/vscode/src/webview/finish';
 import { finishedNodeMaterial } from '../../../ide/vscode/src/webview/finishNode';
 import { CanvasPainter } from '../../../ide/vscode/src/webview/painter';
-import { createSurface } from '../../../ide/vscode/src/webview/surface';
+import { Surface, createSurface } from '../../../ide/vscode/src/webview/surface';
 
 // 'ROOM_LIGHT' and 'STAGE_INTENSITY' of 'scene.ts', and the rig 'frame()' places
 // for an object of radius 1.
@@ -38,7 +38,14 @@ interface Case {
 
 /** A case's finish, the rest as a finish that says no more is read ('parseFinish'). */
 function finishOf(c: Case): Finish | undefined {
-    return c.finish && { specular: DEFAULT_SPECULAR, ior: DEFAULT_IOR, transmission: 0, ...c.finish };
+    return (
+        c.finish && {
+            specular: DEFAULT_SPECULAR,
+            ior: DEFAULT_IOR,
+            transmission: 0,
+            ...c.finish,
+        }
+    );
 }
 
 function stage() {
@@ -77,7 +84,9 @@ function samples(camera: THREE.Camera, pixels: Float32Array, rowsDown: boolean) 
     const found: { p: number[]; rgb: number[] }[] = [];
     for (let y = STEP / 2; y < SIZE; y += STEP) {
         for (let x = STEP / 2; x < SIZE; x += STEP) {
-            const far = new THREE.Vector3(((x + 0.5) / SIZE) * 2 - 1, ((y + 0.5) / SIZE) * 2 - 1, 0.5).unproject(camera);
+            const far = new THREE.Vector3(((x + 0.5) / SIZE) * 2 - 1, ((y + 0.5) / SIZE) * 2 - 1, 0.5).unproject(
+                camera,
+            );
             const ray = far.sub(camera.position).normalize();
             const along = camera.position.dot(ray);
             const disc = along * along - (camera.position.lengthSq() - 1);
@@ -88,7 +97,10 @@ function samples(camera: THREE.Camera, pixels: Float32Array, rowsDown: boolean) 
             const point = camera.position.clone().addScaledVector(ray, -along - Math.sqrt(disc));
             const row = rowsDown ? SIZE - 1 - y : y;
             const i = (row * SIZE + x) * 4;
-            found.push({ p: point.toArray(), rgb: [pixels[i], pixels[i + 1], pixels[i + 2]] });
+            found.push({
+                p: point.toArray(),
+                rgb: [pixels[i], pixels[i + 1], pixels[i + 2]],
+            });
         }
     }
     return found;
@@ -99,9 +111,13 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
     const geometry = new THREE.SphereGeometry(1, 256, 128);
     const drawn: { eye: number[]; samples: { p: number[]; rgb: number[] }[] }[] = [];
     if (backend === 'webgl') {
-        const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') });
+        const renderer = new THREE.WebGLRenderer({
+            canvas: document.createElement('canvas'),
+        });
         renderer.toneMapping = THREE.NoToneMapping;
-        const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.FloatType });
+        const target = new THREE.WebGLRenderTarget(SIZE, SIZE, {
+            type: THREE.FloatType,
+        });
         for (const c of cases) {
             const material = new THREE.MeshPhongMaterial(
                 c.textured ? { color: 0xffffff, map: pixelOf(c.color) } : { color: c.color },
@@ -122,18 +138,26 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
             const pixels = new Float32Array(SIZE * SIZE * 4);
             renderer.readRenderTargetPixels(target, 0, 0, SIZE, SIZE, pixels);
             scene.remove(mesh);
-            drawn.push({ eye: camera.position.toArray(), samples: samples(camera, pixels, false) });
+            drawn.push({
+                eye: camera.position.toArray(),
+                samples: samples(camera, pixels, false),
+            });
         }
         return { backend, drawn };
     }
-    const renderer = new WEBGPU.WebGPURenderer({ canvas: document.createElement('canvas') } as never);
+    const renderer = new WEBGPU.WebGPURenderer({
+        canvas: document.createElement('canvas'),
+    } as never);
     try {
         await renderer.init();
     } catch (error) {
         return { backend, unavailable: String(error) };
     }
     if (!(renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
-        return { backend, unavailable: 'three fell back to WebGL 2: this browser has no WebGPU adapter' };
+        return {
+            backend,
+            unavailable: 'three fell back to WebGL 2: this browser has no WebGPU adapter',
+        };
     }
     renderer.toneMapping = THREE.NoToneMapping;
     const target = new WEBGPU.RenderTarget(SIZE, SIZE, { type: THREE.FloatType });
@@ -154,9 +178,28 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
         const pixels = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, SIZE, SIZE)) as Float32Array;
         scene.remove(mesh);
         // A WebGPU texture's rows run top to bottom.
-        drawn.push({ eye: camera.position.toArray(), samples: samples(camera, pixels, true) });
+        drawn.push({
+            eye: camera.position.toArray(),
+            samples: samples(camera, pixels, true),
+        });
     }
     return { backend, drawn };
+}
+
+/** A pane as a window with no WebGL gets one: WebGPU, on or off the screen, else the painter ('surface()'). */
+async function withoutWebGL(): Promise<Surface> {
+    const real = HTMLCanvasElement.prototype.getContext;
+    const blocked = (kind: string) => kind === 'webgl' || kind === 'webgl2' || kind === 'experimental-webgl';
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+        return blocked(kind) ? null : (real as (...args: unknown[]) => unknown).call(this, kind, ...rest);
+    } as typeof real;
+    try {
+        return await createSurface('the test', {
+            toneMapping: THREE.NeutralToneMapping,
+        });
+    } finally {
+        HTMLCanvasElement.prototype.getContext = real;
+    }
 }
 
 /**
@@ -166,17 +209,7 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
  * SwiftShader cannot - else the painter.
  */
 async function surface() {
-    const real = HTMLCanvasElement.prototype.getContext;
-    const blocked = (kind: string) => kind === 'webgl' || kind === 'webgl2' || kind === 'experimental-webgl';
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
-        return blocked(kind) ? null : (real as (...args: unknown[]) => unknown).call(this, kind, ...rest);
-    } as typeof real;
-    let drawn;
-    try {
-        drawn = await createSurface('the test', { toneMapping: THREE.NeutralToneMapping });
-    } finally {
-        HTMLCanvasElement.prototype.getContext = real;
-    }
+    const drawn = await withoutWebGL();
     document.body.appendChild(drawn.domElement);
     // Odd, so that a row of the frame is no multiple of 256 bytes.
     drawn.setSize(301, 203);
@@ -199,7 +232,12 @@ async function surface() {
         centre = Array.from(context.getImageData(150, 101, 1, 1).data);
     }
     drawn.dispose();
-    return { backend: drawn.backend, readsBack: drawn.readsBack === true, onCpu: drawn.onCpu === true, centre };
+    return {
+        backend: drawn.backend,
+        readsBack: drawn.readsBack === true,
+        onCpu: drawn.onCpu === true,
+        centre,
+    };
 }
 
 /** The middle of 'canvas', drawn into a transparent probe of its size: '[r, g, b, a]', 0-255. */
@@ -225,7 +263,13 @@ function glass() {
     camera.position.set(1.5, 1.5, 3);
     camera.lookAt(0, 0, 0);
     const material = new THREE.MeshPhongMaterial({ color: 0xffffff });
-    applyFinish(material, 0xffffff, { roughness: 1, metallic: 0, specular: 0, ior: 1.5, transmission: 1 });
+    applyFinish(material, 0xffffff, {
+        roughness: 1,
+        metallic: 0,
+        specular: 0,
+        ior: 1.5,
+        transmission: 1,
+    });
     scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
     document.body.style.background = 'rgb(30, 30, 30)';
     try {
@@ -239,6 +283,86 @@ function glass() {
     }
 }
 
+/** A box of clear white glass - no specular, no diffuse colour - giving off 'glow' (0xRRGGBB, or none). */
+function glassBox(backend: Surface['backend'], glow: number | undefined) {
+    const { scene, rig } = stage();
+    const camera = new THREE.PerspectiveCamera(50, 301 / 203, 0.1, 10);
+    camera.position.set(1.5, 1.5, 3);
+    camera.lookAt(0, 0, 0);
+    const finish: Finish = {
+        roughness: 1,
+        metallic: 0,
+        specular: 0,
+        ior: 1.5,
+        transmission: 1,
+        ...(glow === undefined ? {} : { emission: { color: glow, strength: 1 } }),
+    };
+    let material: THREE.Material;
+    if (backend === 'webgpu') {
+        material = finishedNodeMaterial({ color: 0xffffff }, 0xffffff, finish, 0xffffff, rig);
+    } else {
+        const phong = new THREE.MeshPhongMaterial({ color: 0xffffff });
+        applyFinish(phong, 0xffffff, finish);
+        material = phong;
+    }
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+    return { scene, camera };
+}
+
+/**
+ * The middle of a box of clear glass, with nothing behind it but the pane's
+ * background, as a window with no WebGL draws it: plain, and giving off a grey
+ * glow. 'unset' is the glowing box drawn as the pane drew before it had a
+ * background - WebGPU, cleared to nothing - for the log: three's output pass
+ * divides a pixel's colour by its alpha before it tone maps, so what a clear
+ * face adds where nothing is behind it, alpha 0, did not reach the screen.
+ */
+async function glassOnTheSurface(background: [number, number, number], glow: number) {
+    const drawn = await withoutWebGL();
+    document.body.appendChild(drawn.domElement);
+    drawn.setSize(301, 203);
+    drawn.setBackground(background);
+    const centres: number[][] = [];
+    for (const box of [glassBox(drawn.backend, undefined), glassBox(drawn.backend, glow)]) {
+        let centre = [0, 0, 0, 0];
+        // Twice past the first frame that shows: the offscreen surface shows a frame once it has read it back.
+        for (let attempt = 0, shown = 0; attempt < 50 && shown < 2; attempt++) {
+            drawn.render(box.scene, box.camera);
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            centre = middleOf(drawn.domElement as HTMLCanvasElement, 301, 203);
+            shown += centre[3] === 0 ? 0 : 1;
+        }
+        centres.push(centre);
+    }
+    drawn.dispose();
+    drawn.domElement.remove();
+    let unset: number[] | undefined;
+    if (drawn.backend === 'webgpu') {
+        const renderer = new WEBGPU.WebGPURenderer({
+            canvas: document.createElement('canvas'),
+        } as never);
+        await renderer.init();
+        renderer.toneMapping = THREE.NeutralToneMapping;
+        const target = new WEBGPU.RenderTarget(301, 203, {
+            type: THREE.UnsignedByteType,
+            depthBuffer: true,
+        });
+        renderer.setOutputRenderTarget(target);
+        renderer.setClearColor(0x000000, 0);
+        const box = glassBox('webgpu', glow);
+        renderer.render(box.scene, box.camera);
+        unset = Array.from((await renderer.readRenderTargetPixelsAsync(target, 150, 101, 1, 1)) as Uint8Array);
+        renderer.dispose();
+    }
+    return {
+        backend: drawn.backend,
+        plain: centres[0],
+        glowing: centres[1],
+        unset,
+    };
+}
+
 (window as unknown as { run: typeof run; surface: typeof surface }).run = run;
 (window as unknown as { surface: typeof surface }).surface = surface;
 (window as unknown as { glass: typeof glass }).glass = glass;
+(window as unknown as { glassOnTheSurface: typeof glassOnTheSurface }).glassOnTheSurface = glassOnTheSurface;

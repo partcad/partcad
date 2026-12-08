@@ -65,6 +65,7 @@ import {
 } from './cameraView';
 import { el, empty, placeholder } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
+import { LOOK_CHANGED } from './look';
 import { ANALYSIS_LABELS, AnalysisTabId, CaeData, CaeFinding } from './messages';
 import { Bounds } from './section';
 import { Navigable, onScreen, spaceMouse } from './spacemouse';
@@ -75,6 +76,7 @@ import {
     boxesOf,
     createSurface,
     disposeBoxes,
+    lookOf,
     softwareNotice,
     trianglesOf,
 } from './surface';
@@ -219,6 +221,12 @@ class MeshView {
         // have lost its last frame (see the 3D view's 'invalidate').
         surface.domElement.addEventListener('webglcontextrestored', this.invalidate);
         document.addEventListener('visibilitychange', this.invalidate);
+        // Against the background the 3D view draws anything but a scene against
+        // - the user's setting, else PartCAD's - and again when that changes. Its
+        // light is its own (see 'AMBIENT_INTENSITY'): a result's colours are the
+        // answer, and only what they are seen against is a matter of taste.
+        this.lookAgain();
+        window.addEventListener(LOOK_CHANGED, this.lookAgain);
 
         // A result is turned with the SpaceMouse as the 3D tab's model is, while
         // its tab is on screen, and "Fit" frames it the way it was first shown.
@@ -599,6 +607,11 @@ class MeshView {
         this.onViewChange?.();
     }
 
+    private readonly lookAgain = (): void => {
+        this.surface?.setBackground(lookOf(undefined).background);
+        this.dirty = true;
+    };
+
     private start(): void {
         if (this.frameRequest !== undefined || this.disposed) {
             return;
@@ -664,6 +677,7 @@ class MeshView {
         }
         this.observer?.disconnect();
         document.removeEventListener('visibilitychange', this.invalidate);
+        window.removeEventListener(LOOK_CHANGED, this.lookAgain);
         if (this.navigable !== undefined) {
             spaceMouse.detach(this.navigable);
             this.navigable = undefined;

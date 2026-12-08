@@ -81,3 +81,28 @@ export function panelBackground(): Rgb | undefined {
         opaqueRgb(root.getPropertyValue('--vscode-editor-background'))
     );
 }
+
+/**
+ * '[red, green, blue]' of any opaque CSS colour as this page reads it - a name,
+ * 'hsl()', whatever the browser knows - or undefined. A 2D canvas takes a CSS
+ * colour as its fill style and gives back its own spelling of it, '#rrggbb'
+ * for an opaque one; what it cannot read it ignores, which leaves the fill
+ * style as it was.
+ */
+export function pageRgb(css: string): Rgb | undefined {
+    if (typeof document === 'undefined') {
+        return undefined;
+    }
+    const context = document.createElement('canvas').getContext('2d');
+    if (context === null) {
+        return undefined;
+    }
+    const sentinel = '#010203';
+    context.fillStyle = sentinel;
+    context.fillStyle = css;
+    const read = String(context.fillStyle);
+    if (read === sentinel && opaqueRgb(css)?.join() !== '1,2,3') {
+        return undefined;
+    }
+    return opaqueRgb(read);
+}

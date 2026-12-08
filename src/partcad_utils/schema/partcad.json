@@ -982,6 +982,51 @@
       "minItems": 3,
       "maxItems": 3
     },
+    "scene-color": {
+      "description": "A colour: any CSS colour ('#20232A', 'rgb(32 35 42)', 'slategray'), a colour declaration by reference (':wall-white', '//pub/std/...:ral-9010'), or [red, green, blue] from 0 to 1 as SDFormat and MuJoCo write one. Opaque",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 3, "maxItems": 4 }
+      ]
+    },
+    "scene-background": {
+      "$ref": "#/definitions/scene-color",
+      "description": "The colour this scene is seen against, in the 3D view and in every picture of it (SDFormat's '<background>'). Absent is the viewer's: the IDE's setting, else PartCAD's '#1F1F1F'; a picture's file type's own. Opaque: what would show through it is not the scene's to say"
+    },
+    "scene-vector": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "scene-light": {
+      "type": "object",
+      "description": "A light of the scene's own (SDFormat's and MuJoCo's '<light>'). Positions are mm and directions vectors in the scene's frame, Z up; it does not dim with distance",
+      "properties": {
+        "type": { "type": "string", "enum": ["directional", "point", "spot"], "default": "point", "description": "directional: from infinitely far, along 'direction'. point: from 'position', every way. spot: from 'position', along 'direction', in a cone of 'angle'" },
+        "color": { "$ref": "#/definitions/scene-color", "description": "The colour of its light; white by default" },
+        "intensity": { "type": "number", "minimum": 0, "default": 1, "description": "How strong it is: 1 draws a face turned squarely to it in that face's own colour" },
+        "position": { "$ref": "#/definitions/scene-vector", "description": "Where it shines from, [x, y, z] in mm (point and spot)" },
+        "direction": { "$ref": "#/definitions/scene-vector", "description": "Which way it shines, [x, y, z]; straight down, [0, 0, -1], by default (directional and spot)" },
+        "range": { "type": "number", "exclusiveMinimum": 0, "description": "How far it reaches, in mm; unlimited by default (point and spot)" },
+        "angle": { "type": "number", "exclusiveMinimum": 0, "maximum": 90, "default": 45, "description": "The cone, in degrees from its axis to its edge (spot; MuJoCo's 'cutoff')" },
+        "penumbra": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "How much of the cone, from its edge in, the light fades over (spot)" }
+      },
+      "additionalProperties": false
+    },
+    "scene-lighting": {
+      "type": "object",
+      "description": "What lights this scene, in the 3D view and in every shaded picture of it. Whatever it leaves out is the viewer's: the IDE's settings, else PartCAD's (the studio at 1, no ambient light, no lights of the scene's own)",
+      "properties": {
+        "studio": {
+          "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "boolean" }],
+          "description": "How strongly PartCAD's own lights light the scene - the rig the 3D view has always been lit by (MuJoCo's headlight): 1 as always, 0 or false off, anything else scales it"
+        },
+        "ambient": { "$ref": "#/definitions/scene-color", "description": "Light falling on every face alike, as a colour (SDFormat's '<ambient>'): a face under '#808080' alone is drawn in its own colour seen in that grey" },
+        "lights": { "type": ["array", "null"], "items": { "$ref": "#/definitions/scene-light" }, "description": "Lights of the scene's own, beside the studio's" }
+      },
+      "additionalProperties": false
+    },
     "scene-medium": {
       "type": "string",
       "minLength": 1,
@@ -1290,6 +1335,11 @@
               "type": "boolean",
               "default": false,
               "description": "Whether what this implementation writes is a picture of an object - what it looks like - so that every part with a 'visual:' is drawn as that visual. The implementing package's word, read from its own declaration of the file type and from no other layer, and only in a 'render:' section: PartCAD's own SVG, PNG and JPEG and its videos say it; its DXF, every export, and a file type another package implements without saying it draw each part as it is"
+            },
+            "look": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether what this implementation draws is a picture to be seen against a scene's background: true, and a scene that states a 'background:' has the picture drawn on it wherever this file type's own 'background' is left unset; the scene's colour is handed to the implementation as 'look: {background: \"#RRGGBB\"}'. Read as 'visuals' is, from the implementing package's own declaration and only in a 'render:' section: PartCAD's own PNG and JPEG (shaded) and its videos say it"
             },
             "filter": {
               "$ref": "#/definitions/link-filter",
@@ -3072,6 +3122,8 @@
                 },
                 "gravity": { "$ref": "#/definitions/scene-gravity" },
                 "medium": { "$ref": "#/definitions/scene-medium" },
+                "background": { "$ref": "#/definitions/scene-background" },
+                "lighting": { "$ref": "#/definitions/scene-lighting" },
                 "interference": { "$ref": "#/definitions/check-interference" },
                 "connectivity": { "$ref": "#/definitions/check-connectivity" },
                 "timeout": {
@@ -3116,6 +3168,8 @@
                 "manufacturable": { "type": "boolean", "default": false },
                 "gravity": { "$ref": "#/definitions/scene-gravity" },
                 "medium": { "$ref": "#/definitions/scene-medium" },
+                "background": { "$ref": "#/definitions/scene-background" },
+                "lighting": { "$ref": "#/definitions/scene-lighting" },
                 "interference": { "$ref": "#/definitions/check-interference" },
                 "connectivity": { "$ref": "#/definitions/check-connectivity" },
                 "timeout": {

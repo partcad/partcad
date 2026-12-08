@@ -249,7 +249,9 @@ def _evaluate(url: str, expression: str):
                     return message["result"]["result"].get("value")
 
                 deadline = time.monotonic() + 60
-                while await evaluate("typeof run === 'function' && typeof glass === 'function'") is not True:
+                while (
+                    await evaluate("typeof run === 'function' && typeof glassOnTheSurface === 'function'") is not True
+                ):
                     if time.monotonic() > deadline:
                         raise RuntimeError("the page did not load its bundle")
                     await asyncio.sleep(0.2)
@@ -353,3 +355,25 @@ def test_clear_glass_with_nothing_behind_it_is_painted_over_the_pane_s_backgroun
     red, green, blue, alpha = answer["centre"]
     assert alpha == 255, "the frame does not start from the background: %s" % answer
     assert all(20 <= channel <= 60 for channel in (red, green, blue)), "the glass is not clear: %s" % answer
+
+
+def test_clear_glass_adds_its_light_to_the_pane_s_background_on_every_backend(browser):
+    """A window with no WebGL: clear glass in front of the pane's background is that background, plus its own light.
+
+    Every pane now draws its background into the frame, opaque
+    ('Surface.setBackground'), rather than leaving the page to show through. On
+    WebGPU that is what lets a clear face's light reach the screen at all:
+    three's output pass divides a pixel's colour by its alpha before it tone
+    maps, so the light a clear face adds over a pixel with nothing in it, alpha 0,
+    was lost ('unset', logged). The background is cleared to what the tone
+    mapping turns back into it ('untoneMapped'), so a box of clear glass with no
+    specular is drawn as the background, byte for byte give or take; one giving
+    off a grey glow is a brighter grey.
+    """
+    answer = _evaluate(browser, "glassOnTheSurface([30, 30, 30], 0x404040)")
+    print("glass on the surface: %s" % json.dumps(answer))
+    plain, glowing = answer["plain"], answer["glowing"]
+    assert plain[3] == 255 and glowing[3] == 255, "the frame is not opaque: %s" % answer
+    assert all(abs(channel - 30) <= 3 for channel in plain[:3]), "clear glass is not the background: %s" % answer
+    assert all(channel >= 50 for channel in glowing[:3]), "the glass's own light is lost: %s" % answer
+    assert max(glowing[:3]) - min(glowing[:3]) <= 3, "a grey glow is not grey: %s" % answer

@@ -13,6 +13,7 @@
 // anyway. So the renderer asks ('fetchTab') and the host answers ('tabData').
 //
 
+import type { LookSettings } from './look';
 import type { SpaceMouseSettings } from './spacemouse';
 
 /**
@@ -482,6 +483,13 @@ export interface ShowMessage {
      * part - the CAM tab's drawing - as the request that asked for it said it.
      */
     cam?: CamRequest | null;
+    /**
+     * How the object says it is seen - a scene's 'background:' and 'lighting:',
+     * each only where it states it - or absent for an object that says nothing
+     * about it. Read by 'sceneLookOf' and laid over the user's settings and
+     * PartCAD's defaults ('look.ts').
+     */
+    look?: unknown;
     /** The object itself, as the root node of its tree, or null when it is empty. */
     object: ShowNode | null;
     /**
@@ -494,6 +502,8 @@ export interface ShowMessage {
     config?: {
         viewer?: {
             performanceDebug?: boolean;
+            /** The 'partcad.viewer.*' settings of the 3D view's look. */
+            look?: LookSettings;
         };
     };
 }
@@ -558,6 +568,7 @@ export interface UpdateConfigMessage {
     config: {
         viewer: {
             performanceDebug: boolean;
+            look?: LookSettings;
         };
     };
 }

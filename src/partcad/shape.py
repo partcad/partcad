@@ -37,7 +37,7 @@ from . import output
 from . import physics as pc_physics
 from . import render_overlay
 from . import runtime as pc_runtime
-from . import sandbox_versions, scene_world, shape_ports, shape_section, source_key
+from . import sandbox_versions, scene_look, scene_world, shape_ports, shape_section, source_key
 from . import surface as pc_surface
 from . import sync_threads, wrapper, wrapper_container
 from .cache_hash import CacheHash
@@ -212,6 +212,9 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
     {
         "aliases",
         "author",
+        # How a scene is seen -- what it stands against -- not what it is (see
+        # 'partcad.scene_look'), like 'lighting' below.
+        "background",
         "cache",
         "cache_dependencies_ignore",
         "category",
@@ -236,6 +239,8 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         "images",
         "label",
         "license",
+        # What lights a scene, for the reason 'background' is above.
+        "lighting",
         "manufacturable",
         "manufacturing",
         # A shape's own name is not what it is made of: two parts alike but for
@@ -1771,6 +1776,17 @@ class Shape(ShapeConfiguration):
         """
         return None
 
+    def look_facts(self, ctx) -> Optional[dict]:
+        """How this shape says it is seen, or None: nothing, unless it is a scene.
+
+        What it stands against and what lights it are a scene's to say (see
+        'partcad.scene_look'); a part, a sketch or an assembly is seen however
+        the viewer, or the file type a picture of it is drawn as, sees things.
+        'Scene' overrides this. Asked of every shape, as 'world_facts()' is, so
+        that the viewer and '_output_request()' have one question to ask.
+        """
+        return None
+
     async def get_cached_properties_async(self, ctx):
         """What the cache recorded beside this shape's geometry, or None.
 
@@ -2152,10 +2168,24 @@ class Shape(ShapeConfiguration):
                     extra_details=drawn.extra_details,
                     cam=cam,
                     uncut=uncut,
+                    look=self._look_for_viewer(ctx) if cam is None else None,
                 )
         if made is not None:
             return {"stats": made.get("stats") or {}}
         return None
+
+    def _look_for_viewer(self, ctx) -> Optional[dict]:
+        """How the viewer is to see this shape, as far as it says (see 'look_facts()'), or None.
+
+        A declaration that cannot be made sense of is said, and the shape is
+        still shown - as the viewer sees things - rather than not at all: a
+        show is how somebody looks at what they are writing.
+        """
+        try:
+            return self.look_facts(ctx)
+        except scene_look.LookError as e:
+            pc_logging.error("%s" % e)
+            return None
 
     def show(self, ctx=None, tab=None, scenario=None, section=None, extra_details=None, detail=None, cam=None):
         return asyncio.run(
@@ -2521,6 +2551,15 @@ class Shape(ShapeConfiguration):
             from . import cmf as pc_cmf
 
             request[output.CMF_KEY] = pc_cmf.export_facts(ctx, obj, self.project_name)
+        # What a scene says it is seen against, for a picture whose file type
+        # draws one (see 'output.LOOK_KEY'): its background, and only when it
+        # states one, so that every other picture is the request it always was.
+        # A background that is no colour raises, as a world that is no world
+        # does above: a picture on some other colour is not the one asked for.
+        if getattr(impl, "look", False):
+            look = self.look_facts(ctx) or {}
+            if look.get(scene_look.BACKGROUND_KEY) is not None:
+                request[output.LOOK_KEY] = {scene_look.BACKGROUND_KEY: look[scene_look.BACKGROUND_KEY]}
         return request
 
     async def _overlay_ports_async(self, ctx, overlay, cache):
@@ -3312,9 +3351,10 @@ class Shape(ShapeConfiguration):
             request = await subject._output_request(
                 ctx, obj, impl, kwargs, overlay=effective_overlay, ports=ports, prices=prices
             )
-        except scene_world.WorldError as e:
+        except (scene_world.WorldError, scene_look.LookError) as e:
             # What a scene states about its world, stated wrongly: a gravity that
-            # is not a vector, a medium nothing answers to. The declaration's
+            # is not a vector, a medium nothing answers to, a background that is
+            # no colour. The declaration's
             # mistake rather than the implementation's, reported the way a bad
             # filter is above and with nothing written. Raised again, unlike the
             # filter: a caller that converts a scene in place reads back the file

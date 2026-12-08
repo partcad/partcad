@@ -37,12 +37,20 @@
 // does not change while the window is open, and asking again would put the same
 // failure in the log once per analysis.
 //
+// And whichever it is, a pane draws its background into the frame, opaque
+// ('setBackground'): the colour 'look.ts' resolves, rather than a transparent
+// canvas the browser lays over the editor. Each backend has to be told it its own
+// way, because each writes the colour it is given through a different part of
+// the pipeline - see 'setBackground'.
+//
 
 import * as THREE from 'three';
 
 import { DEFAULT_COLOR } from './appearance';
+import { Rgb, pageRgb, panelBackground } from './background';
 import { el } from './dom';
 import { noWebGL, reportError } from './host';
+import { Look, LookSettings, SceneLook, linearOf, resolveLook, untoneMapped } from './look';
 import { CanvasPainter } from './painter';
 import { copyPixels } from './readback';
 
@@ -73,6 +81,29 @@ export interface Surface {
      * group in the scene instead, and the painter does not clip at all.
      */
     setClippingPlanes?(planes: THREE.Plane[]): void;
+    /**
+     * Draw every frame against 'rgb' (sRGB bytes), opaque, as it is on the
+     * screen: what is behind the model is then part of the frame, not of the
+     * page, and a see-through face adds its light to it on every backend.
+     */
+    setBackground(rgb: Rgb): void;
+}
+
+/** What the user set the panes' look to, as the extension host last said ('partcad.viewer.*'). */
+export function lookSettings(): LookSettings | undefined {
+    return (window as unknown as { partcadConfig?: { viewer?: { look?: LookSettings } } }).partcadConfig?.viewer?.look;
+}
+
+/**
+ * How a pane sees what it shows: 'scene' (what a scene says, or undefined for
+ * anything else) over the user's settings over PartCAD's ('look.ts'), read with
+ * the page's own colours and its own reading of CSS. A setting it cannot read is
+ * said on the console, once per reading.
+ */
+export function lookOf(scene: SceneLook | undefined): Look {
+    return resolveLook(scene, lookSettings(), panelBackground, pageRgb, (message) =>
+        console.warn(`[Digital Thread] ${message}`),
+    );
 }
 
 /** Why there is no WebGL, in three's words, for the notice that says so. */
@@ -139,8 +170,7 @@ function webglSurface(options: SurfaceOptions): Surface | undefined {
         return undefined;
     }
     renderer.setPixelRatio(window.devicePixelRatio);
-    // The panel's background is the editor's, so the canvas stays transparent and
-    // the viewer follows the user's colour theme rather than fighting it.
+    // Transparent until the pane says what to draw against ('setBackground').
     renderer.setClearColor(0x000000, 0);
     renderer.toneMapping = options.toneMapping ?? THREE.NoToneMapping;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -158,7 +188,25 @@ function webglSurface(options: SurfaceOptions): Surface | undefined {
         setClippingPlanes: (planes) => {
             renderer.clippingPlanes = planes;
         },
+        // WebGL writes a clear colour as it is, in the canvas's colour space and
+        // untouched by tone mapping, which it applies in each material's shader.
+        setBackground: (rgb) => renderer.setClearColor(new THREE.Color(`rgb(${rgb.join(', ')})`), 1),
     };
+}
+
+/**
+ * Clear a WebGPU renderer's frames with 'rgb', so that it comes out as 'rgb'.
+ *
+ * three's WebGPU renderer draws into a frame of linear light and only then
+ * tone maps it and writes it in sRGB, in one pass over the whole frame - the
+ * colour it was cleared with included, which WebGL leaves alone. So it is
+ * cleared with what that pass turns into 'rgb' ('untoneMapped'), not with 'rgb'.
+ */
+function clearWebGPU(renderer: WebGPURenderer, rgb: Rgb): void {
+    const linear = linearOf(rgb);
+    const cleared =
+        renderer.toneMapping === THREE.NeutralToneMapping ? untoneMapped(linear, renderer.toneMappingExposure) : linear;
+    renderer.setClearColor(new THREE.Color().setRGB(...cleared, THREE.LinearSRGBColorSpace), 1);
 }
 
 /**
@@ -374,6 +422,7 @@ async function webgpuSurface(what: string, options: SurfaceOptions): Promise<Sur
                 void gpuRenderer.setAnimationLoop(null);
                 gpuRenderer.dispose();
             },
+            setBackground: (rgb) => clearWebGPU(gpuRenderer, rgb),
         };
     } catch (error: unknown) {
         // Reported, and not fatal: the canvas is still there to draw with.
@@ -489,6 +538,7 @@ async function offscreenSurface(
                 target.dispose();
                 renderer.dispose();
             },
+            setBackground: (rgb) => clearWebGPU(renderer, rgb),
         };
     } catch (error: unknown) {
         offscreenRefused = true;
@@ -508,6 +558,9 @@ function softwareSurface(): Surface {
         setSize: (width, height) => painter.setSize(width, height),
         render: (scene, camera) => painter.render(scene, camera),
         dispose: () => undefined,
+        setBackground: (rgb) => {
+            painter.background = rgb;
+        },
     };
 }
 

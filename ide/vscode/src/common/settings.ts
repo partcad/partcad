@@ -95,6 +95,27 @@ export function getViewerPerformanceDebugFromSetting(namespace: string, scope?: 
     return config.get<boolean>('viewer.performanceDebug') ?? false;
 }
 
+/**
+ * What the user set the 3D view's look to - 'partcad.viewer.background',
+ * '.studioLighting' and '.ambientLight' - as the renderer reads them
+ * ('LookSettings' in 'webview/look.ts'): each empty, or null, unless set.
+ */
+export interface ViewerLookSettings {
+    background: string;
+    studioLighting: number | null;
+    ambientLight: string;
+}
+
+export function getViewerLookFromSetting(namespace: string, scope?: ConfigurationScope): ViewerLookSettings {
+    const config = getConfiguration(namespace, scope);
+    const studio = config.get<number | null>('viewer.studioLighting');
+    return {
+        background: config.get<string>('viewer.background') ?? '',
+        studioLighting: typeof studio === 'number' ? studio : null,
+        ambientLight: config.get<string>('viewer.ambientLight') ?? '',
+    };
+}
+
 export function checkIfConfigurationChanged(e: ConfigurationChangeEvent, namespace: string): boolean {
     const settings = [
         `${namespace}.servicePath`,

@@ -127,6 +127,7 @@ import { el, empty, placeholder } from './dom';
 import { geometryCache } from './geometryCache';
 import { HeldForShow } from './held';
 import { LabelBoxes, Labels, renderOptions } from './labels';
+import { LOOK_CHANGED } from './look';
 import {
     askComments as askHostComments,
     copyText,
@@ -4080,6 +4081,8 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
         }
     } else if (message.type === 'updateConfig') {
         (window as any).partcadConfig = message.config;
+        // A setting of the look may be what changed: every pane looks again.
+        window.dispatchEvent(new Event(LOOK_CHANGED));
         if (!message.config?.viewer?.performanceDebug) {
             // Clear diagnostic state when disabled
             delete (window as any).pcNodeTriangleCounts;

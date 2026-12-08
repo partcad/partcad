@@ -394,9 +394,21 @@ def is_document_format(format_name: str, section_obj) -> bool:
 # hides it from every implementation - including the ones packages write.
 # 'packageFiles' is the implementation's too: which of its fields name files of
 # the object's package (see 'Implementation.package_files'), and so is
-# 'visuals': whether what it writes is a picture (see VISUALS_KEY).
+# 'visuals': whether what it writes is a picture (see VISUALS_KEY), and 'look':
+# whether that picture is drawn against what a scene says it is seen against
+# (see LOOK_KEY).
 IMPLEMENTATION_KEYS = frozenset(
-    {"path", "package", "pythonRequirements", "pythonVersion", "dockerImage", "container", "packageFiles", "visuals"}
+    {
+        "path",
+        "package",
+        "pythonRequirements",
+        "pythonVersion",
+        "dockerImage",
+        "container",
+        "packageFiles",
+        "visuals",
+        "look",
+    }
 )
 OUTPUT_KEYS = frozenset({"extension", "prefix", "exclude", "output_dir"})
 # What a reader is told about the declaration, and not the implementation:
@@ -518,6 +530,28 @@ CMF_KEY = "cmf"
 # twin, 'wrapper_export.WORLD_KEY', is spelled out there because a wrapper runs
 # in a sandbox and cannot import this.
 WORLD_KEY = "world"
+
+# The request key a scene's look travels to a picture under: what it says it is
+# seen against ('Scene.look_facts()', 'partcad.scene_look').
+#
+# Asked for by the file type's declaration saying 'look: true', which is the
+# implementing package's word, read from its own declaration and from no other
+# layer, as 'visuals' is ('Implementation.look'), and only in a 'render:'
+# section: it is a fact about what the script draws - '//builtin/render' says it
+# of its PNG, its JPEG and its videos - and not an option of one run. Reserved,
+# so the declaration itself is never handed to the script.
+#
+# What is handed is the scene's background, '{"background": "#RRGGBB"}', and
+# only for a scene that states one: the picture is drawn on it wherever the
+# file type's own configuration (the package's, the shape's, the command
+# line's) leaves 'background' unset. Every other request goes without the key,
+# so a picture of anything else is asked the question it always was and keeps
+# the cached answer it had. A scene's lighting is the 3D view's to draw and is
+# not sent: a picture lit by the scene's lights is a change of its own, and
+# sending what nothing reads would only move cached answers.
+#
+# Its twin is 'LOOK_KEY' in 'builtin/render/render_raster.py'.
+LOOK_KEY = "look"
 
 # The request key that says whether this file has to come out the same every
 # time it is produced, from the same object.
@@ -847,6 +881,21 @@ class Implementation:
             return False
         try:
             return as_flag(self._declared(VISUALS_KEY), VISUALS_KEY)
+        except ValueError as e:
+            pc_logging.error("The '%s' file type: %s" % (self.format_name, e))
+            return False
+
+    @property
+    def look(self) -> bool:
+        """Whether this file type is handed what a scene says it is seen against: see LOOK_KEY.
+
+        Read as 'visuals' is, from the implementing package's own declaration,
+        and taken as 'false' - reported - when it is no boolean.
+        """
+        if self.section != RENDER:
+            return False
+        try:
+            return as_flag(self._declared(LOOK_KEY), LOOK_KEY)
         except ValueError as e:
             pc_logging.error("The '%s' file type: %s" % (self.format_name, e))
             return False

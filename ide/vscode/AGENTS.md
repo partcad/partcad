@@ -663,12 +663,15 @@ Four things about it are load-bearing:
   than before shares the material it did. What a face lets through is a blend, not a refraction (`transmissionBlend`):
   `CustomBlending` with `SrcAlphaFactor` and `ConstantColorFactor`, the constant `(1 - opacity) + opacity *
   transmission * (1 - metallic) * colour` - not `ConstantAlphaFactor`, which three's WebGPU backend maps to the whole
-  constant colour - and the alpha left alone; the painter multiplies, then adds, over the pane's own background
-  (`background.ts`), since a multiply over a transparent pixel is the tint itself and painted clear glass white. WebGPU
-  blends into a linear target before tone mapping, so it differs from WebGL there, and the render test leaves
-  transmission out. What a clear face adds over nothing - a highlight, a glow - is lost on WebGPU: three's output pass
-  unpremultiplies before it tone maps, and a pixel of alpha 0 comes out empty; WebGL tone maps in the shader and keeps
-  it. Not `MeshStandardMaterial`: a different
+  constant colour - and the alpha left alone. Every pane draws its background into the frame, opaque
+  (`Surface.setBackground`, from `look.ts`), rather than leaving the page to show through: the painter multiplies, then
+  adds, over it, since a multiply over a transparent pixel is the tint itself and painted clear glass white; and on
+  WebGPU it is what lets a clear face's light reach the screen at all, since three's output pass unpremultiplies before
+  it tone maps and a pixel of alpha 0 - glass with nothing behind it - came out empty. WebGPU clears to the colour the
+  Neutral tone mapping turns back into the background (`untoneMapped`), WebGL clears to it untouched (its clear colour
+  is not tone mapped), and the browser render test checks both the background and a glow over it. WebGPU blends into a
+  linear target before tone mapping, so what shows through differs from WebGL there, and the finish render test leaves
+  transmission out. Not `MeshStandardMaterial`: a different
   lighting model would make a finished face of the default roughness look unlike an unfinished one beside it. That
   last term is one formula given to each renderer its own way, and **all three have to keep agreeing**: WebGL by a
   shader patch (`ROOM_REFLECTION`, `onBeforeCompile`), WebGPU by a lighting model of its own (`finishNode.ts`, loaded

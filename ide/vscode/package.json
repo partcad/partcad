@@ -470,6 +470,25 @@
             "default": false,
             "description": "Enable performance debugging: triangle counts in tree, metrics display (top-right), and console logs. Shows part geometry complexity and rendering performance.",
             "type": "boolean"
+          },
+          "partcad.viewer.background": {
+            "default": "",
+            "markdownDescription": "The colour the Digital Thread's 3D view is drawn against: a CSS colour (`#20232A`, `slategray`), or `editor` for the editor's own background from the colour theme. Empty uses PartCAD's, `#1F1F1F`. A scene that states a `background:` is drawn against its own.",
+            "type": "string"
+          },
+          "partcad.viewer.studioLighting": {
+            "default": null,
+            "markdownDescription": "How strongly PartCAD's own lights light the 3D view: `1` as they always have, `0` off, anything else scales them. Empty uses PartCAD's, `1`. A scene that states `lighting: studio:` is lit as it says.",
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "partcad.viewer.ambientLight": {
+            "default": "",
+            "markdownDescription": "Light falling on every face of the 3D view alike, as a CSS colour, on top of PartCAD's own lights: a face under `#404040` alone is drawn in its own colour seen in that grey. Empty uses PartCAD's, none. A scene that states `lighting: ambient:` is lit as it says.",
+            "type": "string"
           }
         }
       }

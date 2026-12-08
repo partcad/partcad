@@ -82,6 +82,7 @@ async def show(
     extra_details=None,
     cam=None,
     uncut=None,
+    look=None,
 ):
     """Display one shape tree in the IDE's Digital Thread.
 
@@ -109,6 +110,11 @@ async def show(
     machine and settings it is the product of, for the CAM tab
     ('protocol.KEY_CAM'): see 'cam_view'. Both are passed on as they are, so
     that the viewer knows what is on screen.
+
+    'look' is how the object says it is seen - what a scene says it stands
+    against and what lights it ('partcad.scene_look.facts()') - or None for
+    an object that says nothing about it, which the viewer sees as its
+    settings, and PartCAD's defaults, say ('protocol.KEY_LOOK').
 
     Never raises: a show is a side effect of browsing a package, and neither a
     missing IDE nor a shape that will not tessellate should fail the command
@@ -145,6 +151,7 @@ async def show(
             extra_details=extra_details,
             cam=cam,
             **({"uncut": uncut} if uncut else {}),
+            **({"look": look} if look else {}),
         )
         return True
     except client.ViewerNotAvailable as e:
