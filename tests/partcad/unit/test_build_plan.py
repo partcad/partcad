@@ -359,7 +359,11 @@ def test_manufacturable_false_is_inherited_from_the_package_and_overridden_by_a_
 def test_a_part_whose_instructions_do_not_hold_up_cannot_be_built():
     import partcad as pc
 
-    ctx = pc.init("examples")
+    # A context of its own: in the one 'pc.init' shares, a package another
+    # test loaded may declare a manufacturer that cuts panels, and the panel
+    # would then be bought from it, made to order (see
+    # 'procurement.manufacturers_async'), rather than missing.
+    ctx = pc.Context("examples")
 
     # Made by a CNC router, and saying nothing about how precisely: the test
     # refuses it with exactly this sentence.

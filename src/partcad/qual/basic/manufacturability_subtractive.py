@@ -23,12 +23,19 @@ Two questions:
   remove material, so a part that is not a subset of its stock cannot be made
   from it however good the machine is.
 
-`source:` is **required**, the way `sheet_metal`'s two fields are, and for the
-same reason: subtraction is defined by what it starts from. A shape somebody
-arrived at is not a subtractive part -- what makes it one is that it is what is
-left of a piece that existed first -- so a declaration naming no stock has not
-said what the method means. A part genuinely made from no stock is a part made
-some other way: bought, `additive`, or `forming`.
+`source:` is **required** of a part made here, the way `sheet_metal`'s two
+fields are, and for the same reason: subtraction is defined by what it starts
+from. A shape somebody arrived at is not a subtractive part -- what makes it one
+is that it is what is left of a piece that existed first -- so a declaration
+naming no stock has not said what the method means. A part genuinely made from
+no stock is a part made some other way: bought, `additive`, or `forming`.
+
+A stock is used only to build, so a part that is bought may leave it out (see
+`manufacturability_bought`). One bought by its SKU passes: nothing of it is cut
+here. One bought made to order is cut by the manufacturer from its own stock,
+and may when the manufacturer would make it - the `manufacturability` check's
+verdict, which this one asks for then; the part is still held to being a solid,
+and there is no stock to fit it in.
 """
 
 import hashlib
@@ -37,6 +44,7 @@ from ...part import Part
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import METHOD_SUBTRACTIVE
 from ..qualification import BasicQualification, Qualification
+from .manufacturability_bought import stock_left_out
 from .manufacturability_reference import reference_key, resolve_reference
 
 # How much of the part may lie outside its stock and still count as inside it,
@@ -49,6 +57,12 @@ from .manufacturability_reference import reference_key, resolve_reference
 # fit misses by a feature -- a boss, a flange, a hole in the wrong place -- and
 # that is many orders of magnitude larger than this.
 OUTSIDE_FRACTION = 1e-6
+
+# What a part that is built here and names no stock is told to do.
+SUBTRACTIVE_ADVICE = (
+    "Name what it is cut from, or have it bought: by its SKU, or made to order from a manufacturer that cuts it "
+    "from its own"
+)
 
 
 class ManufacturabilitySubtractiveTest(BasicQualification):
@@ -77,6 +91,10 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
             return ""
 
         declared = [
+            # The rule for a part that names no stock: it may when it is bought,
+            # by its SKU or made to order from a manufacturer that would make
+            # it. A verdict reached under a rule before is not read back.
+            "stock-rule:3",
             await reference_key(ctx, shape, manufacturing_data.source, "part"),
             # Every alternative, because every one of them is a claim this check
             # and its siblings answer for: deleting one of two machines has to
@@ -112,12 +130,23 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
         manufacturing_data = PartConfiguration.get_manufacturing_data(shape)
 
         missing = manufacturing_data.missing_fields()
+        bought = False
         if missing:
-            return self.failed(
+            # Named in the part's own words: an engraving that names no stock is
+            # told so as an engraving ('method_name').
+            verdict = await stock_left_out(
+                self,
+                tests_to_run,
+                ctx,
                 shape,
-                "The %s declaration states no %s"
-                % (manufacturing_data.method_name, " and no ".join("'%s'" % field for field in missing)),
+                test_ctx,
+                manufacturing_data.method_name,
+                missing,
+                SUBTRACTIVE_ADVICE,
             )
+            if verdict is not None:
+                return verdict
+            bought = True
 
         if manufacturing_data.machine_error:
             # Reported here rather than raised while the package loads: a part
@@ -136,6 +165,10 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
             return self.failed(shape, "Failed to get the shape")
         if await free_bounds_count(ctx, envelope) != 0:
             return self.failed(shape, "The shape is not solid")
+        if bought:
+            # Made to order: cut from the manufacturer's own stock, which
+            # nothing here names.
+            return self.TEST_PASSED
 
         return await self.fits_the_stock(ctx, shape, envelope, manufacturing_data.source)
 

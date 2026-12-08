@@ -11,6 +11,69 @@ from partcad.utils import resolve_resource_path
 FILE_BASED_SKETCHES = ["dxf", "svg"]
 SHALLOW_COPY_SKETCH_TYPES = ["alias", "enrich"]
 
+# What a sketch's declaration says of the sketch rather than of how its type
+# reads it: kept when the sketch is converted. The rest -- the file and where
+# it is fetched from, a DXF's layers and units, an SVG's reading options, the
+# shapes of a 'basic' sketch, what an alias points at -- is the old type's.
+DESCRIBING_KEYS = (
+    "desc",
+    "comments",
+    "url",
+    "qual",
+    "images",
+    "private",
+    "unless",
+    "tolerance",
+    "render",
+    "export",
+    "manufacturing",
+    "requirements",
+)
+
+
+# How each type of file is read, by the keys of its declaration that say so.
+# Carried with the file when a file is copied as it is -- an alias of an SVG
+# sketch is made an SVG sketch of its own by copying its source's file, and
+# that file is only the same sketch read the way its source read it.
+READING_KEYS = {
+    "svg": ("use-wires", "use-faces", "ignore-visibility", "flip-y", "origin"),
+    "dxf": ("include", "exclude", "units"),
+}
+
+# How a file PartCAD drew is read, of the types that would otherwise be read
+# another way. An SVG it draws has its page placed around the sketch where the
+# sketch is, so the file's own coordinates are the sketch's: read from the
+# page's corner instead, as an SVG is by default, it would move (see
+# 'sketch_factory_svg.ORIGINS').
+DRAWN_READING = {
+    "svg": {"origin": "drawing"},
+}
+
+
+def converted_declaration(
+    own: dict,
+    sketch_type: str,
+    path: str,
+    manufacturable: bool,
+    reading: Optional[dict] = None,
+    requirements=None,
+) -> dict:
+    """The declaration of a sketch converted into a 'sketch_type' file at 'path', from its 'own' declaration.
+
+    'reading' is how the new file is read, where it is not read the way a file
+    of its type is by default. 'requirements' are what the sketch was required
+    to be where its own declaration says nothing of it -- for an alias or an
+    enrich, those of what it refers to, as 'pc convert' of a part does: a
+    requirement is not what a sketch is made of, so converting one keeps them.
+    """
+    declaration = {"type": sketch_type, "path": path}
+    declaration.update(reading or {})
+    declaration.update({key: copy.deepcopy(own[key]) for key in DESCRIBING_KEYS if key in own})
+    if "requirements" not in declaration and requirements is not None:
+        declaration["requirements"] = copy.deepcopy(requirements)
+    declaration["manufacturable"] = manufacturable
+    return declaration
+
 
 def parse_parameters_from_source(source_value: str) -> tuple[str, dict]:
     """Extract parameters from the source name string."""
@@ -71,18 +134,6 @@ def get_final_base_sketch_config(project: Project, sketch_config: dict, sketch_n
     return sketch_config, project, sketch_name
 
 
-def _declaration(sketch_type: str, path, requirements) -> dict:
-    """What a converted sketch is declared as: its new file, and what it was required to be.
-
-    A requirement is not what a sketch is made of, so converting one keeps them -- the ones of what was resolved,
-    as `pc convert` of a part does: a sketch's own, or for an alias or an enrich those of what it refers to.
-    """
-    config = {"type": sketch_type, "path": str(path), "manufacturable": True}
-    if requirements is not None:
-        config["requirements"] = copy.deepcopy(requirements)
-    return config
-
-
 def convert_sketch_action(
     project: Project,
     object_name: str,
@@ -111,6 +162,9 @@ def convert_sketch_action(
 
     sketch_config = sketch.config
     sketch_type = sketch_config.get("type")
+    own = dict(sketch_config)
+    # Whether it is a product stays what it is, its own declaration's or its package's.
+    manufacturable = bool(own.get("manufacturable", project.declared_default("sketch", "manufacturable")))
 
     if "source" not in sketch_config and not target_format:
         raise ValueError(f"Sketch '{sketch_name}' requires '-t' (target format) to be specified.")
@@ -134,69 +188,78 @@ def convert_sketch_action(
     if source_type in FILE_BASED_SKETCHES and not source_path.exists():
         raise FileNotFoundError(f"Source sketch file '{source_path}' does not exist.")
 
-    intermediate_type = source_type
-    output_ext = SKETCH_EXTENSION_MAPPING.get(target_format or intermediate_type, intermediate_type)
-    if output_dir:
-        output_path = Path(output_dir) / f"{sketch_name}.{output_ext}"
-    else:
-        output_path = Path(project.path) / f"{sketch_name}.{output_ext}"
-
-    converted_path = source_path
-    new_config = None
-
-    if sketch_type != source_type:
-        if output_path.exists() and source_path.samefile(output_path):
-            pc_logging.warning(f"Skipping conversion: source and target paths are identical ({source_path}).")
+    # A conversion that fails leaves the declaration as it was, not half rewritten.
+    with project.restored_on_failure():
+        intermediate_type = source_type
+        output_ext = SKETCH_EXTENSION_MAPPING.get(target_format or intermediate_type, intermediate_type)
+        if output_dir:
+            output_path = Path(output_dir) / f"{sketch_name}.{output_ext}"
         else:
-            pc_logging.info(f"Converting sketch '{sketch_name}': {sketch_type} -> {source_type} ({output_path})")
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source_path, output_path)
-        converted_path = output_path
+            output_path = Path(project.path) / f"{sketch_name}.{output_ext}"
 
-        try:
-            config_path = output_path.relative_to(project.path)
-        except ValueError:
-            if output_dir:
-                config_path = Path("/") / output_path.relative_to(output_dir)
+        converted_path = source_path
+        new_config = None
+
+        if sketch_type != source_type:
+            if output_path.exists() and source_path.samefile(output_path):
+                pc_logging.warning(f"Skipping conversion: source and target paths are identical ({source_path}).")
             else:
-                config_path = output_path.name
+                pc_logging.info(f"Converting sketch '{sketch_name}': {sketch_type} -> {source_type} ({output_path})")
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source_path, output_path)
+            converted_path = output_path
 
-        new_config = _declaration(source_type, config_path, requirements)
-        project.set_sketch_config(sketch_name, new_config)
-        pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")
+            try:
+                config_path = output_path.relative_to(project.path)
+            except ValueError:
+                if output_dir:
+                    config_path = Path("/") / output_path.relative_to(output_dir)
+                else:
+                    config_path = output_path.name
 
-    if target_format and target_format != source_type:
-        final_output_path = (
-            Path(output_dir or project.path)
-            / f"{sketch_name}.{SKETCH_EXTENSION_MAPPING.get(target_format, target_format)}"
-        )
-        pc_logging.info(
-            f"Converting sketch '{sketch_name}': '{source_type}' -> '{target_format}' ({final_output_path})"
-        )
-        with pc_logging.Process("Convert", sketch_name):
-            project.render(
-                sketches=[sketch_name],
-                interfaces=[],
-                parts=[],
-                assemblies=[],
-                format=target_format,
-                output_dir=str(final_output_path.parent),
+            reading = {key: sketch_config[key] for key in READING_KEYS.get(source_type, ()) if key in sketch_config}
+            new_config = converted_declaration(
+                own, source_type, str(config_path), manufacturable, reading, requirements
             )
-        if not final_output_path.exists():
-            raise RuntimeError(f"Conversion failed: output file '{final_output_path}' was not created.")
+            project.set_sketch_config(sketch_name, new_config)
+            pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")
 
-        try:
-            config_path = final_output_path.relative_to(project.path)
-        except ValueError:
-            if output_dir:
-                config_path = Path("/") / final_output_path.relative_to(output_dir)
-            else:
-                config_path = final_output_path.name
+        if target_format and target_format != source_type:
+            final_output_path = (
+                Path(output_dir or project.path)
+                / f"{sketch_name}.{SKETCH_EXTENSION_MAPPING.get(target_format, target_format)}"
+            )
+            pc_logging.info(
+                f"Converting sketch '{sketch_name}': '{source_type}' -> '{target_format}' ({final_output_path})"
+            )
+            with pc_logging.Process("Convert", sketch_name):
+                # Drawn as a drawing rather than as a picture of one: at its own
+                # size -- an SVG is otherwise fitted into 512 millimetres, which
+                # is what its reader then takes it to measure -- and with the
+                # exact projection, which is the same on every machine.
+                options = {"reproducible": True}
+                if target_format == "svg":
+                    options["scale"] = 1.0
+                project.get_sketch(sketch_name).render(
+                    project.ctx, target_format, project=project, filepath=str(final_output_path), **options
+                )
+            if not final_output_path.exists():
+                raise RuntimeError(f"Conversion failed: output file '{final_output_path}' was not created.")
 
-        new_config = _declaration(target_format, config_path, requirements)
-        project.set_sketch_config(sketch_name, new_config)
-        pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")
+            try:
+                config_path = final_output_path.relative_to(project.path)
+            except ValueError:
+                if output_dir:
+                    config_path = Path("/") / final_output_path.relative_to(output_dir)
+                else:
+                    config_path = final_output_path.name
 
-        return final_output_path, new_config
+            new_config = converted_declaration(
+                own, target_format, str(config_path), manufacturable, DRAWN_READING.get(target_format), requirements
+            )
+            project.set_sketch_config(sketch_name, new_config)
+            pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")
 
-    return converted_path, new_config
+            return final_output_path, new_config
+
+        return converted_path, new_config

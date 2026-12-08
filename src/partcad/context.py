@@ -1802,6 +1802,15 @@ class Context:
                     part_suppliers.setdefault(supplier, extra)
         for supplier, extra in own_suppliers.items():
             part_suppliers.setdefault(supplier, extra)
+        if not getattr(part_item, "offers", None):
+            # Nothing to order it by: a part that is made can be made to order,
+            # by any manufacturer a loaded package declares, after the ones
+            # named above. 'suppliers:' gives a provider its priority; it does
+            # not keep the others out (see 'procurement.manufacturer_candidates').
+            obj = resolve_cart_object(self, part_item.name)
+            if procurement.can_be_made_to_order(obj, self):
+                for supplier in procurement.loaded_manufacturer_names(self):
+                    part_suppliers.setdefault(supplier, {})
         if len(part_suppliers) == 0:
             if getattr(part_item, "optional", False):
                 pc_logging.debug("No suppliers found for %s in %s" % (part_name, project_name))
@@ -1823,7 +1832,14 @@ class Context:
                 continue
             if cart and cart.qos is not None and not provider.is_qos_available(cart.qos):
                 continue
-            found = await self.offer_at(provider, part_item, cart, price=cheapest)
+            try:
+                found = await self.offer_at(provider, part_item, cart, price=cheapest)
+            except Exception as e:  # pylint: disable=broad-except
+                # One whose sandbox will not start, or whose capabilities it
+                # cannot read, is one not asked - not the end of asking the
+                # others. A cancelled request is no Exception, and still ends it.
+                pc_logging.debug("Not asking %s about %s: %s" % (provider.name, part_item.name, e))
+                continue
             if found is None:
                 continue
 

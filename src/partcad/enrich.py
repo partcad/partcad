@@ -105,6 +105,7 @@ ENRICH_IGNORED_PROPERTIES = frozenset(
         "exclude",
         "flip-y",
         "ignore-visibility",
+        "origin",
         # Two different things under one name: how a sketch merges its edges
         # into wires, and how precisely a 'step' part has to be made. An enrich
         # answers for neither - what it points at is what gets built, and what

@@ -1519,7 +1519,10 @@ export interface TreeNode {
     /** The link's name inside the parent assembly. */
     link?: string | null;
     desc?: string | null;
-    /** It declares a vendor and an SKU, or an alias of it that is loaded does (see 'offers'). */
+    /**
+     * It declares a vendor and an SKU, or an alias of it that is loaded does (see 'offers'), or a
+     * manufacturer makes it to order from its CAD model (see 'manufacturers').
+     */
     buy: boolean;
     /** It declares how it is made (a part) or has links to put together (an assembly). */
     build: boolean;
@@ -1532,6 +1535,13 @@ export interface TreeNode {
      * Absent for a part that names its own, and from a daemon too old to say.
      */
     offers?: Offer[] | null;
+    /**
+     * The manufacturers that make it to order from its CAD model, by provider name, in the order a cart
+     * asks them (see 'partcad.procurement.manufacturers_async'): a part that is made, names no vendor and
+     * SKU, and is bought from one of these unless it is built. Absent when there are none, and from a
+     * daemon too old to say.
+     */
+    manufacturers?: string[] | null;
     /** The material reference, as written. */
     material?: string | null;
     /** Its own colour, material and finish, as a bill of materials line says them (see 'BomItem.cmf'). */

@@ -87,7 +87,10 @@ docs:
     supplied below, and the method is read off each solid. Seven are
     `subtractive`, each cut from a bought billet `stock.py` derives from the
     solid it holds; `AeroFrame_Cap` is `forming`, because milling a bent 3 mm
-    strip throws away 97.2% of its block. The figures are in the YAML.
+    strip throws away 97.2% of its block. The figures are in the YAML. All eight
+    are bought from the example's machine shop, made to order from their STEP
+    models, until one is marked "build" in Build vs Buy: then it is made here,
+    as it says it is.
 
     ### What makes the third one manufacturable
 
@@ -184,10 +187,12 @@ docs:
     pc ide view AeroAssembly_assy_example/AeroFrame_Plate_stock
     pc ide view AeroAssembly_assy_example/AeroFrame_Plate
 
-    # that this part is what is left of the stock it names
+    # that this part can be had: the shop makes it to order, which is how it
+    # is bought unless it is marked "build" in Build vs Buy - and then, that
+    # it is what is left of the stock it names
     pc qual test -f manufacturability AeroAssembly_assy_example/AeroFrame_Plate
 
-    # what a part is cut from, and what that costs: the cart holds the billet
+    # what that costs: the cart holds the part, made to order by the shop
     pc supply quote AeroAssembly_assy_example/AeroFrame_Plate#1
     ```
 
@@ -198,12 +203,18 @@ docs:
 # they are cut from are catalogue items - plate sawn to size - and so they are
 # bought, from a stockist of the example's own (see 'metalStore' below).
 #
-# The stockist is listed first, and the order matters: a cart takes each item
-# from the first supplier that says it has it, and the only items in a cart for
-# these parts are the billets (a made part is not bought; what it is made from
-# is). A manufacturer is asked only whether it works the material, so the shop
-# would say it has a billet too, and the cart would be priced for milling a
-# block nobody needs milled.
+# The parts are bought from the shop as they are, made to order: a part with
+# manufacturing instructions and no SKU is sent, as its STEP model, to a
+# manufacturer that takes one and works its material (see "Made to order" in
+# the documentation), and that is how it is bought until somebody marks it
+# "build" in Build vs Buy. A part marked so is made here instead, and then what
+# a cart holds for it is the billet it is cut from.
+#
+# The stockist is listed first for those, and the order matters: a cart takes
+# each item from the first supplier that says it has it, and a manufacturer is
+# asked only whether it works the material, so the shop would say it has a
+# billet too, and the cart would be priced for milling a block nobody needs
+# milled.
 suppliers:
   metalStore:
   machineShop:
@@ -216,7 +227,9 @@ providers:
       real supplier's API, exactly as the pseudo 3D printer in
       'examples/provider_manufacturer' is: it answers the one question
       'pc qual test' asks of a supplier - can you make this - out of a table rather
-      than over the wire.
+      than over the wire. It has no 'test' of its own, so what it is asked is
+      whether it works the material and takes STEP; the printer there has one,
+      and checks each part against its build volume.
   metalStore:
     type: store
     desc: >-
@@ -571,7 +584,9 @@ parts:
   # billets of the two halves' matching parts are one SKU, and 'metalStore'
   # carries the four. Without them a billet could not be had, and a part cut
   # from something that cannot be had cannot be made: 'pc qual test' holds every
-  # part a manufacturable assembly is made of to that, through its stock.
+  # part a manufacturable assembly makes to that, through its stock - every
+  # part marked "build" in Build vs Buy. One bought from the shop, made to
+  # order, is cut from the shop's own metal.
   AeroAssembly_assy_example/AeroFrameAssembly_solid1_stock:
     type: build123d
     path: stock.py
@@ -725,7 +740,8 @@ assemblies:
   # what 'pc qual test' then holds it to: every item connected rather than placed
   # (see 'partcad.test.connectivity'), no shared volume anywhere as a failure
   # rather than a note, instructions that resolve, and eight parts that a
-  # supplier will make, seven of them out of billets a supplier sells. The
+  # supplier will make - the shop, to order, or here for one marked "build",
+  # out of a billet a supplier sells for the seven that are milled. The
   # 'assy' manufacturing method comes with the type: an ASSY is put together by
   # following its own instructions, which is what 'pc render -t pdf' writes out.
   AeroAssembly_assy_example/AeroAssembly_connected:

@@ -15,9 +15,10 @@ everything that asks either question gets the same answer:
 * **The tree** (`tree_async`): the object as its line items - every link of an
   assembly, every sub-assembly's links in turn, the stock a part is made from
   and that stock's stock - with what each one *can* be: bought (it declares a
-  vendor and an SKU), built (it carries manufacturing instructions, or links to
-  put together), both, or neither. No geometry is built for it, so it is as
-  cheap as a bill of materials. The IDE's Build vs Buy table is drawn from it,
+  vendor and an SKU, or a manufacturer makes it to order from its CAD model -
+  see 'procurement.manufacturers_async'), built (it carries manufacturing
+  instructions, or links to put together), both, or neither. No geometry is
+  built for it, so it is as cheap as a bill of materials. The IDE's Build vs Buy table is drawn from it,
   and the IDE works out the rows and their counts itself, as the user toggles.
 
 * **The plan** (`plan`): what has to be done, in the order it has to be done
@@ -53,6 +54,7 @@ because it recounts on every toggle without a round trip. The rule is written
 in both places in the same words; change it in both.
 """
 
+import contextvars
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -295,6 +297,14 @@ async def _assembly_node_async(ctx, assembly, node_id, link, parent_name, index,
 
 async def _part_node_async(ctx, part, node_id, link, index, depth, forced=False) -> dict:
     index.objects[node_id] = part
+    if procurement.is_made(part):
+        # The packages of its suppliers, loaded before anything is read of how
+        # it is bought: asking who makes it to order loads them below, and an
+        # alias one of them publishes would then be seen by the next link to
+        # this part and not by this one.
+        project = ctx.get_project(part.project_name)
+        if project is not None:
+            procurement.load_suppliers(ctx, await project.get_suppliers_async())
     offers = procurement.offers(part, ctx)
     bought = bool(offers)
     # What one of it is ordered by: its own record, or the alias of it with the
@@ -302,6 +312,11 @@ async def _part_node_async(ctx, part, node_id, link, index, depth, forced=False)
     # number it actually orders.
     store = procurement.store_record(part, ctx)
     made = procurement.is_made(part)
+    # Or bought made to order: the manufacturers that take its CAD model and
+    # work its material (see 'procurement.manufacturers_async'). Asking that
+    # runs each provider's 'caps' once, which is what keeps this tree from
+    # being answered wholly offline.
+    manufacturers = [provider.name for provider in await procurement.manufacturers_async(ctx, part)]
     problems = _part_problems(part, made, bought)
     if made:
         tolerance = await _tolerance_problem(part)
@@ -314,7 +329,7 @@ async def _part_node_async(ctx, part, node_id, link, index, depth, forced=False)
         "kind": ITEM_PART,
         "link": link,
         "desc": getattr(part, "desc", None),
-        "buy": bought,
+        "buy": bought or bool(manufacturers),
         "build": made and not problems,
         "manufacturable": manufacturable,
         "problems": problems,
@@ -324,6 +339,9 @@ async def _part_node_async(ctx, part, node_id, link, index, depth, forced=False)
         "cmf": cmf.own_info(ctx, part),
         "source": _source(part),
     }
+    if manufacturers:
+        # Who it is bought from when it is bought, in the order a cart asks.
+        node["manufacturers"] = manufacturers
     own = "%s:%s" % (part.project_name, part.name)
     if offers and offers[0][0] != own:
         # Bought through aliases of it, which a row can say: each is an SKU of
@@ -379,6 +397,42 @@ def is_missing(node: dict) -> bool:
     if node.get("missing") or node.get("manufacturable") is False:
         return True
     return not node.get("buy") and not node.get("build")
+
+
+#
+# The choices of whoever asked
+#
+
+# The Build vs Buy choices of whoever asked for the work in progress, as
+# 'partcad_utils.garage.load_all_bvb' gives them: '{object: {line item:
+# choice}}', one entry per object they browsed. A client sends them with the
+# request that needs them, because a daemon can be somebody else's (see
+# 'partcad_utils.garage'), and the daemon sets them here for that request
+# alone ('use_choices'): a context variable, so that no other request sees
+# them, and every task the request starts does.
+_choices: contextvars.ContextVar = contextvars.ContextVar("partcad_build_plan_choices", default=None)
+
+
+def use_choices(bvb: Optional[dict]):
+    """Make 'bvb' the choices of the work this call is part of; returns what 'reset_choices' takes."""
+    return _choices.set(dict(bvb) if isinstance(bvb, dict) else None)
+
+
+def reset_choices(token) -> None:
+    _choices.reset(token)
+
+
+def choice_for(root: str, name: str) -> Optional[str]:
+    """What the user chose for the line item 'name' of the object 'root', or None where they chose nothing.
+
+    'root' is the object they browsed - the assembly being tested, or the part
+    on its own - since a choice is made for one object's tree (see
+    'partcad_utils.garage'): a bracket can be built for one assembly and
+    bought for another.
+    """
+    choices = (_choices.get() or {}).get(root)
+    chosen = choices.get(name) if isinstance(choices, dict) else None
+    return chosen if chosen in CHOICES else None
 
 
 def effective_choice(node: dict, choices: Optional[dict] = None) -> str:

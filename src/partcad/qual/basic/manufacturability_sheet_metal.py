@@ -24,6 +24,13 @@ Two questions, and each of them is about one of those:
   says which; so each of them carries an angle, an inner radius and a direction,
   and a line that carries none of that is a bend nobody can make.
 
+A blank is used only to build, so a part that is bought may name neither (see
+`manufacturability_bought`). One bought by its SKU passes: nothing of it is
+bent here. One bought made to order is cut from the manufacturer's own sheet and
+bent on its own brake, from the part's CAD model, and may when the manufacturer
+would make it - the `manufacturability` check's verdict, which this one asks for
+then; what such a part does name is still held to the questions above.
+
 What this does not check is the geometry of the part itself against those
 instructions. Whether the bends produce the shape the part declares is a
 question for the day PartCAD bends the blank itself; until then the part is what
@@ -38,6 +45,7 @@ from ...part import Part
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import METHOD_SHEET_METAL
 from ..qualification import BasicQualification, Qualification
+from .manufacturability_bought import stock_left_out
 from .manufacturability_reference import resolve_reference
 
 # The annotation keys a bend line has to carry, and what each has to be.
@@ -49,6 +57,12 @@ from .manufacturability_reference import resolve_reference
 KEY_ANGLE = "angle"
 KEY_RADIUS = "radius"
 KEY_DIRECTION = "direction"
+
+# What a part that is built here and names no blank or no bends is told to do.
+SHEET_METAL_ADVICE = (
+    "Name the blank it is bent from and the bends, or have it bought: by its SKU, or made to order from a "
+    "manufacturer that makes it from its own"
+)
 
 # Which way the metal goes, as the drawing may spell it. Case-insensitive
 # because a layer called 'BEND_UP' and an annotation of 'up' are the same word
@@ -200,7 +214,10 @@ class ManufacturabilitySheetMetalTest(BasicQualification):
             # has stay valid.
             return ""
 
-        declared = []
+        # The rule for a part that names neither: it may when it is bought, by
+        # its SKU or made to order (see 'manufacturability_bought'). A verdict
+        # reached under a rule before is not read back.
+        declared = ["blank-rule:3"]
         for kind, reference in (
             ("part", manufacturing_data.source),
             ("sketch", manufacturing_data.instructions),
@@ -234,18 +251,22 @@ class ManufacturabilitySheetMetalTest(BasicQualification):
 
         missing = manufacturing_data.missing_fields()
         if missing:
-            return self.failed(
-                shape,
-                "The sheet metal declaration states no %s" % " and no ".join("'%s'" % field for field in missing),
+            verdict = await stock_left_out(
+                self, tests_to_run, ctx, shape, test_ctx, "sheet metal", missing, SHEET_METAL_ADVICE
             )
+            if verdict is not None:
+                return verdict
 
         failed = False
         # Both questions are asked, even when the first of them fails: a package
         # that got the blank and the bend lines wrong should learn both in one
         # run, which is the rule the rest of the manufacturability checks follow.
-        if not await self.blank_is_flat(ctx, shape, manufacturing_data.source):
+        # Of a part bought made to order, only what it names.
+        if manufacturing_data.source and not await self.blank_is_flat(ctx, shape, manufacturing_data.source):
             failed = True
-        if not await self.bends_are_stated(ctx, shape, manufacturing_data.instructions):
+        if manufacturing_data.instructions and not await self.bends_are_stated(
+            ctx, shape, manufacturing_data.instructions
+        ):
             failed = True
 
         if failed:

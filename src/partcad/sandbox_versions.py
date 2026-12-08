@@ -124,7 +124,6 @@ DRACOPY = "DracoPy==2.2.0"
 SVGLIB = "svglib==1.5.1"
 REPORTLAB = "reportlab==4.4.3"
 RLPYCAIRO = "rlpycairo==0.3.0"
-SVGPATHTOOLS = "svgpathtools==1.7.2"
 EZDXF = "ezdxf==1.4.4"
 
 # What decodes the image a colour is drawn with (a texture, see

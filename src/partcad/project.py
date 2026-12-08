@@ -346,6 +346,27 @@ def _one_edit_at_a_time(method):
     return locked
 
 
+class _Restoring:
+    """A 'Project.restored_on_failure' guard: the file as it opened, and what each write under it wrote.
+
+    'overtaken' is that something else changed the file while it was open: a
+    write found the file other than the guard last knew it -- as it opened,
+    or as its last write left it -- and so wrote that change back with its
+    own. Putting the file back as it opened would then lose the change.
+    """
+
+    def __init__(self, before):
+        self.thread = threading.get_ident()
+        self.before = before
+        self.written = []
+        self.overtaken = False
+
+    def replacing(self, found) -> None:
+        """A write under this guard is about to replace 'found', the file as it is now."""
+        if found != (self.written[-1] if self.written else self.before):
+            self.overtaken = True
+
+
 def _as_read(value):
     """A string of a comment, written so that PartCAD reads it back as that string.
 
@@ -696,6 +717,8 @@ class Project(project_config.Configuration):
 
         # Protect the critical sections from access in different threads
         self.lock = threading.Lock()
+        # The 'restored_on_failure' guards open on this package (see '_Restoring').
+        self._restoring = []
 
         # Objects this package declares but could not instantiate, as
         # {kind: {name: reason}}. They are kept rather than dropped so that the
@@ -1704,6 +1727,18 @@ class Project(project_config.Configuration):
                 configs[name] = config
         return list(configs.items())
 
+    def known_declarations(self, kind: str) -> list:
+        """The '(name, declaration)' of every object of a kind this package is known to declare, as written.
+
+        'known_object_configs' without the objects made so far: a made object
+        reports the configuration it was made from, and for an 'enrich' that is
+        the configuration of what it enriches - its type, and whatever else
+        that says about itself, an 'abstract: true' included. What the package
+        wrote is what is asked here (see 'procurement.loaded_manufacturer_names').
+        Nothing is enumerated or fetched to answer.
+        """
+        return list((self._object_configs.get(kind) or {}).items())
+
     def known_object_count(self, kind: str) -> int:
         """A number that changes whenever 'known_object_configs(kind)' gains an entry, and is cheap to ask."""
         try:
@@ -2345,46 +2380,9 @@ class Project(project_config.Configuration):
     def get_sketch_config(self, sketch_name):
         return self.object_config("sketch", sketch_name)
 
-    @_one_edit_at_a_time
     def set_sketch_config(self, sketch_name, sketch_config):
-        """
-        Save the updated sketch configuration to the project configuration file.
-        """
-        self._refuse_if_not_written_to("the sketch '%s'" % sketch_name)
-        if "name" in sketch_config:
-            del sketch_config["name"]
-        if "orig_name" in sketch_config:
-            del sketch_config["orig_name"]
-        if isinstance(sketch_config.get("parameters"), dict):
-            # What it is declared with, not what this process built it with.
-            sketch_config["parameters"] = pc_parameters.as_declared(sketch_config["parameters"])
-
-        if "offset" in sketch_config and isinstance(sketch_config["offset"], list):
-            sketch_config["offset"] = ruamel.yaml.comments.CommentedSeq(sketch_config["offset"])
-            sketch_config["offset"].fa.set_flow_style()
-
-        yaml = round_trip_yaml.editor()
-
-        with self.lock:
-            try:
-                with open(self.config_path, encoding="utf-8") as fp:
-                    package_config = yaml.load(fp)
-
-                if "sketches" in package_config:
-                    sketches = package_config["sketches"]
-                    sketches[sketch_name] = sketch_config
-                else:
-                    package_config["sketches"] = {sketch_name: sketch_config}
-
-                with open(self.config_path, "w", encoding="utf-8") as fp:
-                    yaml.dump(package_config, fp)
-
-            except (IOError, OSError) as e:
-                pc_logging.error(f"Failed to update sketch configuration: {e}")
-                raise
-            except Exception as e:
-                pc_logging.error(f"Unexpected error updating sketch configuration: {e}")
-                raise
+        """Write 'sketch_config' as the sketch's declaration: see 'replace_object_declaration'."""
+        self.replace_object_declaration("sketch", sketch_name, sketch_config)
 
     def get_part_config(self, part_name):
         return self.object_config("part", part_name)
@@ -4084,7 +4082,12 @@ class Project(project_config.Configuration):
             config_section = {}
         if name in config_section:
             pc_logging.info("Replacing the %s '%s' of '%s'" % (kind or section, name, self.name))
-        config_section[name] = obj
+        # A declaration added again is changed into the new one rather than
+        # written over: what it says already stays as it is written, comments
+        # and all (see 'partcad.yaml_edit').
+        from . import yaml_edit
+
+        yaml_edit.replace_entry(config_section, name, obj)
         config[section] = config_section
 
         with open(self.config_path, "w", encoding="utf-8") as fp:
@@ -4143,15 +4146,38 @@ class Project(project_config.Configuration):
         """
         return edit_lock.editing(self.config_path, self.ctx.user_config.internal_state_dir)
 
-    def _write_edited(self, config, yaml, text: typing.Optional[str] = None) -> None:
+    def _write_edited(
+        self, config, yaml, text: typing.Optional[str] = None, only_over: typing.Optional[str] = None
+    ) -> bool:
         """Replace this package's 'partcad.yaml' with 'config', once the new one is written in full beside it.
 
         Opening the file for writing would empty the package's declaration
         before the dump, and a dump that fails then leaves nothing. 'text' is
         'config' dumped already, when the caller has read it back first.
+
+        With 'only_over', the file is replaced only if it still reads as that
+        once the new one is written beside it, and False is returned when it
+        does not: what a file is put back with after a failure is written over
+        the failure's own last write and nothing else (see 'restored_on_failure').
         """
         target = os.path.realpath(self.config_path)
         temporary = "%s.%d.%d.tmp" % (target, os.getpid(), threading.get_ident())
+        noting = [guard for guard in getattr(self, "_restoring", ()) if guard.thread == threading.get_ident()]
+        if text is None and noting:
+            dumped = io.StringIO()
+            yaml.dump(config, dumped)
+            text = dumped.getvalue()
+        if noting:
+            # What this write replaces, which a guard has to have known: what
+            # the read-modify-write read was the file as it is, and a change
+            # saved since the guard last knew it is in what is written now.
+            try:
+                with open(target, encoding="utf-8") as fp:
+                    replaced = fp.read()
+            except OSError:
+                replaced = None
+            for guard in noting:
+                guard.replacing(replaced)
         try:
             with open(temporary, "w", encoding="utf-8") as fp:
                 if text is None:
@@ -4160,11 +4186,23 @@ class Project(project_config.Configuration):
                     fp.write(text)
             with contextlib.suppress(OSError):
                 shutil.copymode(target, temporary)
+            if only_over is not None:
+                try:
+                    with open(target, encoding="utf-8") as fp:
+                        unchanged = fp.read() == only_over
+                except OSError:
+                    unchanged = False
+                if not unchanged:
+                    os.remove(temporary)
+                    return False
             os.replace(temporary, target)
         except BaseException:
             with contextlib.suppress(OSError):
                 os.remove(temporary)
             raise
+        for guard in noting:
+            guard.written.append(text)
+        return True
 
     @_one_edit_at_a_time
     def edit_package_declaration(self, edit, what: str = "the change", keys=None, read_back=None):
@@ -4316,7 +4354,10 @@ class Project(project_config.Configuration):
                     "'%s: %s: %s' is declared already: say '--replace' to replace it"
                     % (qual_config.SECTION, subtype, name)
                 )
-            entries[name] = entry
+            # Replaced in place, so that what is said the same way keeps its comments.
+            from . import yaml_edit
+
+            yaml_edit.replace_entry(entries, name, entry)
 
         try:
             self.edit_object_declaration(kind, object_name, add, "its qualification", keys=(qual_config.SECTION,))
@@ -4631,59 +4672,179 @@ class Project(project_config.Configuration):
             replace=replace,
         )
 
-    @_one_edit_at_a_time
-    def set_part_config(self, part_name, part_config):
-        self._refuse_if_not_written_to("the part '%s'" % part_name)
-        if "name" in part_config:
-            del part_config["name"]
-        if "orig_name" in part_config:
-            del part_config["orig_name"]
-        if isinstance(part_config.get("parameters"), dict):
-            # What it is declared with, not what this process built it with.
-            part_config["parameters"] = pc_parameters.as_declared(part_config["parameters"])
+    @contextlib.contextmanager
+    def restored_on_failure(self):
+        """Put this package's 'partcad.yaml' back as it was when what is done inside raises.
 
-        if "offset" in part_config and isinstance(part_config["offset"], list):
-            part_config["offset"] = ruamel.yaml.comments.CommentedSeq(part_config["offset"])
-            part_config["offset"].fa.set_flow_style()
+        What a conversion is done in: it writes the object's declaration more
+        than once on the way (an alias is first made a copy of what it points
+        at), and one that fails half way should not leave the object as neither.
+        The files it wrote beside it are left; nothing reads them.
 
-        yaml = round_trip_yaml.editor()
-        with open(self.config_path, encoding="utf-8") as fp:
-            package_config = yaml.load(fp)
-            fp.close()
+        Only what it wrote is taken back. One that fails before writing has
+        nothing to take back, and a file changed by anything else while it ran
+        -- saved from an editor while it rendered -- is left as it is, with a
+        warning saying so: putting the file back as it was would lose that
+        change. That is a change saved since its last write, and also one saved
+        before any of its writes, which read the file as it was then and wrote
+        the change back with its own.
 
-        if "parts" in package_config:
-            parts = package_config["parts"]
-            parts[part_name] = part_config
+        The file is read once more just before it is put back, after what puts
+        it back is written beside it, so a change saved while that is written is
+        left too. One saved between that read and the replace is still lost: no
+        file system PartCAD runs on replaces a file only if it reads as expected,
+        so that window is narrowed, not closed.
+        """
+        try:
+            with open(self.config_path, encoding="utf-8") as fp:
+                before = fp.read()
+        except OSError:
+            before = None
+        guard = _Restoring(before)
+        self._restoring.append(guard)
+        try:
+            yield
+        except BaseException:
+            self._restoring.remove(guard)
+            written = guard.written
+            if before is not None and written:
+                with self._editing():
+                    try:
+                        with open(self.config_path, encoding="utf-8") as fp:
+                            now = fp.read()
+                    except OSError:
+                        now = None
+                    restored = (
+                        now == written[-1] and not guard.overtaken and self._write_edited(None, None, before, now)
+                    )
+                    if not restored and now != before:
+                        pc_logging.warning(
+                            "'%s' changed while a conversion that failed was writing it, so it is left as it is"
+                            " rather than put back as it was before the conversion: check what the conversion left"
+                            " in it" % self.config_path
+                        )
+            raise
         else:
-            package_config["parts"] = {part_name: part_config}
+            self._restoring.remove(guard)
 
-        with open(self.config_path, "w", encoding="utf-8") as fp:
-            yaml.dump(package_config, fp)
-            fp.close()
+    def set_part_config(self, part_name, part_config):
+        """Write 'part_config' as the part's declaration: see 'replace_object_declaration'."""
+        self.replace_object_declaration("part", part_name, part_config)
 
     @_one_edit_at_a_time
     def update_part_config(self, part_name, part_config_update: dict[str, typing.Any]):
-        self._refuse_if_not_written_to("the part '%s'" % part_name)
+        """Set the keys of 'part_config_update' in the part's declaration, and delete those it sets to None.
+
+        Every other key, and every comment, stays as it is written (see
+        'partcad.yaml_edit').
+        """
+        from . import yaml_edit
+
         pc_logging.debug("Updating part config: %s: %s" % (part_name, part_config_update))
-        yaml = round_trip_yaml.editor()
-        with open(self.config_path, encoding="utf-8") as fp:
-            config = yaml.load(fp)
-            fp.close()
+        config, yaml = self._load_to_edit("the part '%s'" % part_name)
+        parts = config.get("parts") if isinstance(config, dict) else None
+        declaration = parts.get(part_name) if isinstance(parts, dict) else None
+        if not isinstance(declaration, dict):
+            return
+        self._refuse_shared(config, "part", part_name, declaration, part_config_update)
+        for key, value in part_config_update.items():
+            if value is not None:
+                yaml_edit.set_value(declaration, key, value)
+            elif key in declaration:
+                yaml_edit.delete(declaration, key)
+        self._write_edited(config, yaml)
 
-        if "parts" in config:
-            parts = config["parts"]
-            if part_name in parts:
-                part_config = parts[part_name]
-                for key, value in part_config_update.items():
-                    if value is not None:
-                        part_config[key] = value
-                    else:
-                        if key in part_config:
-                            del part_config[key]
+    def _refuse_shared(self, config, kind: str, object_name: str, declaration, keys) -> None:
+        """Refuse, with ValueError, to change what 'declaration' shares with another one through a YAML anchor."""
+        shared = _shared_by_alias(config, declaration, keys or ())
+        if shared is not None:
+            raise ValueError(
+                "The %s '%s' shares %s with another declaration through a YAML anchor or a merge key, so writing"
+                " it would change both: write it by hand" % (kind, object_name, shared)
+            )
 
-                with open(self.config_path, "w", encoding="utf-8") as fp:
-                    yaml.dump(config, fp)
-                    fp.close()
+    def declared_default(self, kind: str, key: str):
+        """What a declaration of a 'kind' in this package is read as saying of 'key' when it says nothing.
+
+        Only the keys normalizing a declaration adds to it are answered; None
+        for any other. 'manufacturable' is what the package says of what it
+        produces, and a scene is no product unless it says so.
+        """
+        if key == "manufacturable":
+            return False if kind == "scene" else bool(self.is_manufacturable)
+        return None
+
+    def _as_declared(self, kind: str, written, declaration: dict) -> dict:
+        """'declaration', as normalized, in the terms of the declaration 'written' that it replaces.
+
+        What PartCAD derives is left out (the name, the reference an alias
+        resolved to), and so is a value normalizing filled in -- 'manufacturable'
+        as the package says it -- unless 'written' states it. A parameter that
+        means what it was written as is that very value, so it is left as
+        written; any other is written in the shortest form that reads back as
+        it ('serialize.compact_parameter').
+        """
+        from partcad_utils.parameters import normalize_parameters
+
+        from . import serialize, yaml_edit
+
+        written = written if isinstance(written, dict) else {}
+        result = {key: value for key, value in declaration.items() if key not in serialize.DERIVED_KEYS}
+        for key in ("manufacturable",):
+            if key in result and key not in written and yaml_edit.equal(result[key], self.declared_default(kind, key)):
+                del result[key]
+        parameters = result.get("parameters")
+        if isinstance(parameters, dict) and kind != "interface":
+            # What it is declared with, not what this process built it with: an
+            # override from the user's configuration is theirs, not the package's.
+            parameters = pc_parameters.as_declared(parameters)
+            old = written.get("parameters") if isinstance(written.get("parameters"), dict) else {}
+            compacted = {}
+            for name, value in parameters.items():
+                if name in old:
+                    probe_old, probe_new = {"p": copy.deepcopy(old[name])}, {"p": copy.deepcopy(value)}
+                    normalize_parameters(probe_old)
+                    normalize_parameters(probe_new)
+                    if yaml_edit.equal(probe_old, probe_new):
+                        compacted[name] = old[name]
+                        continue
+                compacted[name] = serialize.compact_parameter(value)
+            result["parameters"] = compacted
+        if isinstance(result.get("offset"), list):
+            offset = ruamel.yaml.comments.CommentedSeq(result["offset"])
+            offset.fa.set_flow_style()
+            result["offset"] = offset
+        return result
+
+    @_one_edit_at_a_time
+    def replace_object_declaration(self, kind: str, object_name: str, declaration: dict, what=None) -> None:
+        """Make the declaration of the 'kind' 'object_name' in this package's 'partcad.yaml' say 'declaration'.
+
+        What a conversion writes an object's new declaration with. 'declaration'
+        may be a normalized one: what normalizing added is not written
+        ('_as_declared'). The declaration already in the file is changed into it
+        in place rather than written over (see 'partcad.yaml_edit'): a key that
+        says the same is left as written, comments and quoting included, and so
+        is everything else in the file. Refused, with ValueError, for a package
+        that is not written to, a template (see '_load_to_edit'), and a
+        declaration that shares what would change with another one through a
+        YAML anchor.
+        """
+        from . import yaml_edit
+
+        section = OBJECT_KIND_SECTIONS.get(kind)
+        if section is None:
+            raise ValueError("A %s has no declaration of its own to write" % kind)
+        config, yaml = self._load_to_edit(what or "the %s '%s'" % (kind, object_name))
+        declarations = config.get(section)
+        if not isinstance(declarations, dict):
+            declarations = ruamel.yaml.comments.CommentedMap()
+            config[section] = declarations
+        written = declarations.get(object_name)
+        if isinstance(written, dict):
+            self._refuse_shared(config, kind, object_name, written, set(written) | set(declaration))
+        yaml_edit.replace_entry(declarations, object_name, self._as_declared(kind, written, declaration))
+        self._write_edited(config, yaml)
 
     async def _run_test_async(
         self,

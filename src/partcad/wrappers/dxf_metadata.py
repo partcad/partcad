@@ -87,6 +87,45 @@ def _point(value) -> list:
     return [float(value[0]), float(value[1]), float(value[2]) if len(value) > 2 else 0.0]
 
 
+# What group code 370 -- an entity's or a layer's line weight -- says when it is
+# not a weight: defer to the layer, to the block reference, or to the drawing's
+# default. Spelled out, as 'line_weights' spells them, rather than taken from
+# ezdxf's constants, for the reason '_UNITS' gives.
+_BYLAYER = -1
+_BYBLOCK = -2
+_DEFAULT = -3
+
+
+def layer_lineweight(document, name):
+    """The line weight the layer 'name' states, in hundredths of a millimetre, or None.
+
+    None for a layer that states none -- its weight is the drawing's default --
+    and for one the layer table does not declare.
+    """
+    try:
+        layer = document.layers.get(name)
+    except Exception:
+        return None
+    value = layer.dxf.get("lineweight", _DEFAULT) if layer is not None else _DEFAULT
+    return value if isinstance(value, int) and value >= 0 else None
+
+
+def lineweight_of(entity, document):
+    """The line weight 'entity' is drawn at, in hundredths of a millimetre, or None where none is stated.
+
+    An entity states its own (group code 370), or says 'BYLAYER' -- which is
+    what it says when it says nothing -- and is drawn at its layer's. 'BYBLOCK'
+    is its block reference's, which 'dxf_drawing.explode_blocks' writes onto it
+    as it explodes the reference; one still saying it is outside any block,
+    and has nothing to take a weight from. 'DEFAULT' is no weight: a line drawn
+    at whatever the drawing's default is where it is plotted.
+    """
+    value = entity.dxf.get("lineweight", _BYLAYER)
+    if value == _BYLAYER:
+        return layer_lineweight(document, getattr(entity.dxf, "layer", "") or "")
+    return value if isinstance(value, int) and value >= 0 else None
+
+
 def _tag_value(code: int, value):
     """One XDATA tag's value, as the Python type its group code declares."""
     if code == _STRING:
@@ -244,6 +283,11 @@ def annotations_of(document, include=None, exclude=None, origins=None) -> list:
             "points": _points(entity),
             "metadata": metadata_of(entity),
         }
+        # The weight it is drawn at, in millimetres, where the drawing states
+        # one: what 'line_weights' carries to a renderer, said of the element.
+        weight = lineweight_of(entity, document)
+        if weight is not None:
+            record["lineweight"] = weight / 100.0
         if origin is not None:
             record["handle"] = origin.get("source")
             record["references"] = list(origin.get("references") or [])
@@ -376,7 +420,8 @@ def describe(document, include=None, exclude=None) -> dict:
       APPID, so this is the list of names an annotation could have been written
       by, and an empty one is a drawing that carries no XDATA at all.
     * ``layers`` - **every** layer the drawing declares, whether or not this
-      sketch reads it, with how many elements are on each and of which types.
+      sketch reads it, with how many elements are on each and of which types,
+      and the line weight it states (``lineweight``, in millimetres) if any.
       That is the difference between a layer filter that selected nothing and a
       layer that is not in the file - between a typo and an empty layer - which
       is otherwise invisible: both produce a sketch with nothing in it.
@@ -398,6 +443,11 @@ def describe(document, include=None, exclude=None) -> dict:
             "elements": 0,
             "types": {},
         }
+        # In millimetres, and only where the layer states one: most layers
+        # leave it to the drawing's default.
+        weight = layer_lineweight(document, name)
+        if weight is not None:
+            layers[name]["lineweight"] = weight / 100.0
 
     total = 0
     for entity in document.modelspace():

@@ -204,7 +204,7 @@ class SketchFactoryDxf(SketchFactoryPython):
 
                 if result.get("warning"):
                     # Not an error - the sketch was produced - but not silent
-                    # either: it says the drawing did not close into a face,
+                    # either: it says some of the drawing's lines bound no face,
                     # which is what a drawing of bend lines is meant to do and
                     # what an outline with a gap in it is not, or that a block
                     # reference could not be followed and drew nothing.

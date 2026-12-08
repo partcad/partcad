@@ -40,6 +40,7 @@ export const PART_TYPE_CHOICES: PartTypeChoice[] = [
     { label: '3MF', kind: '3mf', extensions: ['3mf'] },
     { label: 'OBJ', kind: 'obj', extensions: ['obj'] },
     { label: 'glTF', kind: 'gltf', extensions: ['gltf', 'glb'] },
+    { label: 'three.js JSON', kind: 'threejs', extensions: ['json'] },
     { label: 'FreeCAD', kind: 'fcstd', extensions: ['FCStd'] },
     { label: 'Autodesk Fusion', kind: 'f3d', extensions: ['f3d'] },
     { label: 'SolidWorks', kind: 'sldprt', extensions: ['SLDPRT'] },

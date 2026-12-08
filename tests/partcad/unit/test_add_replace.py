@@ -71,6 +71,21 @@ def test_replace_replaces_the_part(tmp_path):
     assert _declared(package)["parts"] == {"bracket": {"type": "stl"}}
 
 
+def test_replacing_a_part_an_alias_shares_leaves_the_alias_as_it_was(tmp_path):
+    """A declaration written into in place would be written into every alias of it as well."""
+    package = _package(
+        tmp_path, "parts:\n  bracket: &shared\n    type: step\n    path: bracket.step\n  copy: *shared\n"
+    )
+    _stl(package / "bracket.step")
+    stl = _stl(package / "bracket.stl")
+
+    assert _project(package).add_part("stl", str(stl), replace=True) is True
+
+    declared = _declared(package)["parts"]
+    assert declared["bracket"] == {"type": "stl"}
+    assert declared["copy"] == {"type": "step", "path": "bracket.step"}
+
+
 def test_an_object_of_another_kind_is_in_the_way_too(tmp_path, caplog):
     package = _package(tmp_path, "assemblies:\n  bracket:\n    type: assy\n")
     stl = _stl(package / "bracket.stl")

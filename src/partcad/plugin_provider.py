@@ -18,6 +18,15 @@ from .plugin_provider_data_cart import *
 from .plugin_request_provider_caps import ProviderRequestCaps
 from .plugin_request_provider_order import ProviderRequestOrder
 from .plugin_request_provider_quote import ProviderRequestQuote
+from .plugin_request_provider_test import ProviderRequestTest
+
+
+class ProviderTestError(Exception):
+    """A manufacturer could not be asked to test a part: it did not answer, or it needs a login first.
+
+    Not a verdict about the part, and not one to pass it on: a manufacturability
+    test that could not be asked has not succeeded (see 'ManufacturabilityTest').
+    """
 
 
 @telemetry.instrument()
@@ -47,6 +56,14 @@ class Provider(Plugin):
         raise NotImplementedError()
 
     async def query_order(self, request: ProviderRequestOrder):
+        raise NotImplementedError()
+
+    async def query_test(self, request: ProviderRequestTest) -> dict:
+        """Whether this provider would make what 'request' asks for, as '{"passed": ..., "findings": [...]}'.
+
+        Raises ProviderTestError when it cannot be asked. Only a manufacturer
+        answers it (see 'PluginFactoryProviderManufacturer.query_test').
+        """
         raise NotImplementedError()
 
 

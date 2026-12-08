@@ -132,10 +132,10 @@ def test_an_obj_file_with_a_byte_utf_8_cannot_decode_still_reads(tmp_path):
     path = tmp_path / "triangle.obj"
     path.write_bytes("# Dreieck, Größe 1\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n".encode("latin-1"))
 
-    compound = wrapper_obj.process(str(path))
+    shape, _warnings = wrapper_obj.process(str(path))
 
     faces = TopTools_IndexedMapOfShape()
-    TopExp.MapShapes_s(compound, TopAbs_FACE, faces)
+    TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
     assert faces.Extent() == 1
 
 

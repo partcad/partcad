@@ -300,7 +300,14 @@ class PluginFactoryPython(PluginFactoryFile):
                 plugin.error("Exception while deserializing %s: %s" % (plugin.name, e))
                 return None
 
-            if "exception" in result:
+            if result is None:
+                # The script ended with 'output = None': not an answer, and not
+                # an exception it raised either. Said here, so that whoever
+                # reports the missing answer has something to point to.
+                plugin.error("%s: answered nothing to '%s'" % (plugin.name, script_name))
+                return None
+
+            if isinstance(result, dict) and "exception" in result:
                 plugin.error("%s: %s" % (plugin.name, result["exception"]))
                 return None
 

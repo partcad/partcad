@@ -20,6 +20,8 @@ PartCAD has an ever-growing list of ways to define the part model:
   - `STL <https://en.wikipedia.org/wiki/STL_(file_format)>`_
   - `3MF <https://en.wikipedia.org/wiki/3D_Manufacturing_Format>`_
   - `OBJ <https://en.wikipedia.org/wiki/Wavefront_.obj_file>`_
+  - `glTF <https://www.khronos.org/gltf/>`_
+  - `three.js JSON <https://threejs.org/>`_
 
 - Scripts
 
@@ -42,7 +44,7 @@ Parts are declared in ``partcad.yaml`` using the following syntax:
   parts:
     <part name>:
       type: <basic|scad|cadquery|build123d|chili3d|sdf|extrude|sweep|boolean
-             |step|brep|iges|stl|3mf|obj|gltf|fcstd|f3d|sldprt|ipt|catpart|sat|pvz|usd
+             |step|brep|iges|stl|3mf|obj|gltf|threejs|fcstd|f3d|sldprt|ipt|catpart|sat|pvz|usd
              |heightmap|pointcloud|voxels
              |kicad|compound|wall|alias|enrich|:<partType declared by this package>
              |<package>:<partType declared by that package>>
@@ -503,7 +505,7 @@ Define parts with CAD files using the following syntax:
 
   parts:
     <part name>:
-      type: <step|brep|iges|stl|3mf|obj|gltf|fcstd|f3d|sldprt|ipt|catpart|sat|pvz|usd|heightmap|pointcloud|voxels>
+      type: <step|brep|iges|stl|3mf|obj|gltf|threejs|fcstd|f3d|sldprt|ipt|catpart|sat|pvz|usd|heightmap|pointcloud|voxels>
       binary: <(stl only) use the binary format>
 
 .. list-table::
@@ -533,6 +535,9 @@ Define parts with CAD files using the following syntax:
    * - ``gltf``
      - glTF: a ``.gltf`` with its buffers, or a ``.glb`` (see :ref:`gltf-files`)
      - ``<name>.gltf``, or ``<name>.glb`` where that is the file there is
+   * - ``threejs``
+     - three.js JSON: the JSON model, a ``BufferGeometry``, or an ``Object`` (see below)
+     - ``<name>.json``
    * - ``fcstd``
      - FreeCAD document
      - ``<name>.FCStd``
@@ -585,6 +590,22 @@ download it on demand.
 
 ``gltf`` reads every mesh a `glTF <https://www.khronos.org/gltf/>`_ file draws,
 including the compressed glTF made for the web -- see :ref:`gltf-files`.
+
+``obj`` and ``threejs`` make their triangles into bodies the way ``gltf`` does
+(see :ref:`gltf-files`): a solid for every piece of the mesh that closes, and a
+surface, with a warning, for every piece that does not. An OBJ face of more than
+three corners is cut into triangles, and one that bounds nothing -- its corners
+at one place or on one line -- is left out and counted. ``threejs`` reads the three
+forms of three.js' JSON: the JSON model of format 3, which is what ``pc export -t
+threejs`` writes; a ``BufferGeometry``; and an ``Object``, which is what the
+three.js editor saves, with every mesh placed by the objects above it and an
+instanced mesh once per instance. As with ``gltf``, two closed meshes that touch
+are two solids, and a body drawn as several meshes that close only together is
+one. A position stored as normalized integers (a quantized mesh) is read as
+three.js reads it. A geometry three.js makes from parameters (a ``BoxGeometry``)
+is not stored in the file and is not read, nor is a ``BatchedMesh``, nor are
+points and lines; each is reported. Neither format has units: a coordinate is
+read as the millimetres it says.
 
 A CAD application's own file -- ``fcstd`` to ``pvz`` in the table -- is read
 without the application that wrote it, and the part is what the file shows: the

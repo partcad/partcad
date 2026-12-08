@@ -9,6 +9,8 @@
 
 import * as vscode from 'vscode';
 import { isCancellation } from './common/cancellation';
+import { traceError } from './common/log/logging';
+import { ConvertKind, asConvertible, isConvertKind, typeOptions, whyNotConvertible } from './conversions';
 import * as utils from './utils';
 
 type ItemData = {
@@ -17,6 +19,8 @@ type ItemData = {
     itemPath: string | undefined;
     config?: {
         type?: string;
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        item_path?: string;
         parameters?: Record<string, Record<string, unknown>>;
         desc?: string;
         display?: string;
@@ -36,11 +40,19 @@ const STATE_REPLY_MS = 3000;
 
 /** The kinds of item that can be inspected, and how each is shown. */
 const KINDS = {
-    sketch: { command: 'partcad.showSketch', progress: 'Inspecting the sketch...' },
-    interface: { command: 'partcad.showInterface', progress: 'Inspecting the interface...' },
-    part: { command: 'partcad.showPart', progress: 'Inspecting the part...' },
-    assembly: { command: 'partcad.showAssembly', progress: 'Inspecting the assembly...' },
-    scene: { command: 'partcad.showScene', progress: 'Inspecting the scene...' },
+    sketch: { command: 'partcad.showSketch', inspect: 'partcad.inspectSketch', progress: 'Inspecting the sketch...' },
+    interface: {
+        command: 'partcad.showInterface',
+        inspect: 'partcad.inspectInterface',
+        progress: 'Inspecting the interface...',
+    },
+    part: { command: 'partcad.showPart', inspect: 'partcad.inspectPart', progress: 'Inspecting the part...' },
+    assembly: {
+        command: 'partcad.showAssembly',
+        inspect: 'partcad.inspectAssembly',
+        progress: 'Inspecting the assembly...',
+    },
+    scene: { command: 'partcad.showScene', inspect: 'partcad.inspectScene', progress: 'Inspecting the scene...' },
 } as const;
 
 type ItemKind = keyof typeof KINDS;
@@ -183,7 +195,12 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
         this.shown = { kind, item, params: { ...(params as Record<string, unknown>) } };
 
         if (this.shownPackage !== packageName || this.shownItem !== itemName) {
-            await this._view?.webview.postMessage({ type: kind, obj: item, params });
+            await this._view?.webview.postMessage({
+                type: kind,
+                obj: item,
+                params,
+                typeChange: isConvertKind(kind) ? typeChange(kind, item) : undefined,
+            });
         }
         this.shownPackage = packageName;
         this.shownItem = itemName;
@@ -284,7 +301,63 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
             if (message.action === 'command') {
                 vscode.commands.executeCommand(message.command, ...message.params);
             }
+            if (message.action === 'changeType' && isConvertKind(message.kind)) {
+                void this.changeType(message.kind, message.obj, message.to);
+            }
         });
+    }
+
+    /**
+     * An object's type changed, picked from the Inspector's list or from the
+     * Explorer's "Convert to" menu: convert it, and show it again as it is
+     * afterwards if it is the object on screen.
+     *
+     * The list is put back to the type the object has when nothing was
+     * converted -- declined, refused, or failed -- which is the webview's to do,
+     * since it moved and disabled it. It is told which object that is about,
+     * because by then it may be showing another one.
+     */
+    public async changeType(kind: ConvertKind, item: ItemData, to: string): Promise<void> {
+        let converted: ItemData | undefined;
+        try {
+            converted = await vscode.commands.executeCommand<ItemData | undefined>(
+                'partcad.changeType',
+                { ...item, kind },
+                to,
+            );
+        } catch (e) {
+            // 'convertObject' reports what it can; this is anything else, and
+            // nobody awaits this to see it.
+            traceError(`PartCAD: changing the type of ${item.pkg}:${item.name} to ${to} failed: ${e}`);
+        }
+        // Only if it is still the object on screen: the user may have moved on
+        // while it was being converted, and taking the view back would be
+        // showing them something they did not ask for.
+        const onScreen =
+            this.shown?.kind === kind && this.shown.item.pkg === item.pkg && this.shown.item.name === item.name;
+        if (converted === undefined) {
+            if (onScreen) {
+                // The type the Inspector shows, not the one this conversion
+                // started from: another one, finished meanwhile, may have
+                // changed it.
+                await this._view?.webview.postMessage({
+                    type: 'typeUnchanged',
+                    kind,
+                    pkg: item.pkg,
+                    name: item.name,
+                    value: this.shown?.item.config?.type ?? item.config?.type,
+                });
+            }
+            return;
+        }
+        if (!onScreen) {
+            return;
+        }
+        // Forgotten, so that the details are drawn again with the new type
+        // rather than skipped as the object already on screen.
+        this.shownPackage = '';
+        this.shownItem = '';
+        await vscode.commands.executeCommand(KINDS[kind].inspect, converted, {});
     }
 
     /**
@@ -375,6 +448,24 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
 			</body>
 			</html>`;
     }
+}
+
+/**
+ * What the Inspector's type row offers a part, a sketch or an assembly: the
+ * types to choose from, or why it cannot be changed here. Undefined for one
+ * shown by name, with no declaration to go by (the Digital Thread asking for
+ * one it shows).
+ */
+function typeChange(kind: ConvertKind, item: ItemData): { options: string[] } | { reason: string } | undefined {
+    if (item.config === undefined) {
+        return undefined;
+    }
+    const object = asConvertible(kind, item);
+    const reason = whyNotConvertible(
+        object,
+        (file) => vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file)) !== undefined,
+    );
+    return reason === undefined && object.type ? { options: typeOptions(kind, object.type) } : { reason: reason ?? '' };
 }
 
 function getNonce() {

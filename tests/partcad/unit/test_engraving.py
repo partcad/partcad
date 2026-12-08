@@ -377,6 +377,9 @@ def _lint(manufacturing, typed=True):
         ("method: engraving\nsource: blank\ncnc:\n  diameter: 0.5\n  depth: 0.4", True),
         ("method: engraving\nsource: blank\ndepth: 0.4\noperation: engrave", True),
         ("method: etching\nsource: blank\ncnc:\n  diameter: 0.3", True),
+        # No stock, as for any cut: one that is bought names none, and it is 'pc qual test',
+        # not the schema, that fails one built here.
+        ("method: etching\ndiameter: 0.3", True),
         # No geometry of its own: what the router leaves of the blank.
         ("method: etching\nsource: blank\ninstructions: logo\ndiameter: 0.3", False),
         ("method: engraving\nsource: blank\ninstructions: logo\ndepth: 0.4", False),
@@ -391,7 +394,6 @@ def test_the_schema_takes_an_engraving_and_an_etching(manufacturing, typed):
     [
         ("method: engraving\nsource: blank\ndiameter: 0.5", "'depth' is a required property"),
         ("method: engraving\nsource: blank\ncnc:\n  diameter: 0.5", "'depth' is a required property"),
-        ("method: etching\ndiameter: 0.3", "'source' is a required property"),
         ("method: etching\nsource: blank\ndepth: 1", "False schema does not allow 1"),
         ("method: etching\nsource: blank\ncnc:\n  depth: 1", "False schema does not allow 1"),
         ("method: engraving\nsource: blank\ndepth: 1\nlaser:\n  kerf: 0.1", "False schema does not allow"),

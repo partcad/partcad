@@ -25,6 +25,8 @@ import sys
 
 import rich_click as click
 
+from partcad_utils import garage
+
 from ... import fast_only, object_kind
 from ...exclude import exclude_option, exclude_params
 from ...impl_params import impl_param_option, impl_param_params
@@ -211,6 +213,13 @@ def cli(
             "assembly": assembly,
             "scene": scene,
             "object": object,
+            # The Build vs Buy choices, which decide whether a part a
+            # manufacturer makes to order is tested as bought from it: saved
+            # by the client that made them, on this machine (see
+            # 'partcad_utils.garage'), and keyed by the fully qualified names
+            # only the daemon resolves - so all of them go, as 'pc instructions'
+            # sends them.
+            "bvb": garage.load_all_bvb(),
             **param_params(params),
             **impl_param_params(impl_params),
             **exclude_params(exclude),

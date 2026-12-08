@@ -99,6 +99,7 @@ dm
 docker
 docs
 dof
+drawing
 drill
 dropped
 duplicates
@@ -125,6 +126,7 @@ enrich
 enum
 erp
 etching
+exact
 exclude
 executable
 exploded
@@ -290,12 +292,14 @@ optimize
 options
 or
 orientation
+origin
 other
 outlet
 output
 own
 package
 packages
+page
 param
 parameters
 params
@@ -320,6 +324,7 @@ poc
 pocket
 pointcloud
 poissons
+polygonal
 port
 ports
 position
@@ -331,6 +336,7 @@ private
 profile
 progressive
 project
+projection
 properties
 provide
 providers

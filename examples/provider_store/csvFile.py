@@ -1,6 +1,7 @@
 import csv
 from datetime import datetime, timedelta, timezone
 import sys
+import urllib.parse
 
 NOW = datetime.now(timezone.utc)
 
@@ -17,6 +18,24 @@ def load():
                 int(row["count"]),
                 float(row["price"]),
             )
+
+
+def cart_id(lines):
+    """The id of a quote: every line of it, as 'vendor:sku:count;...'."""
+    return ";".join(
+        "%s:%s:%d" % (urllib.parse.quote(vendor, safe=""), urllib.parse.quote(sku, safe=""), count)
+        for vendor, sku, count in lines
+    )
+
+
+def read_cart_id(text):
+    lines = []
+    for line in (text or "").split(";"):
+        fields = line.split(":")
+        if len(fields) != 3 or not fields[2].isdigit():
+            raise Exception("%s is not the id of a quote from this store" % text)
+        lines.append((urllib.parse.unquote(fields[0]), urllib.parse.unquote(fields[1]), int(fields[2])))
+    return lines
 
 
 if not "request" in globals():
@@ -67,13 +86,60 @@ elif __name__ == "quote":
         "qos": request["cart"]["qos"],
         "price": price,
         "expire": (NOW + timedelta(hours=1)).timestamp(),
-        "cartId": "123456",
+        # What to order, so that 'order' needs nothing else: a real store
+        # would answer the id of a cart it keeps.
+        "cartId": cart_id([(line["vendor"], line["sku"], line["count"]) for line in request["cart"]["skus"]]),
         "etaMin": (NOW + timedelta(hours=1)).timestamp(),
         "etaMax": (NOW + timedelta(hours=2)).timestamp(),
     }
 
 elif __name__ == "order":
-    raise Exception("Not implemented")
+    # Asked twice by 'pc supply order': first with 'dryRun', for what the
+    # order comes to now, ordering nothing; then, once the person has agreed to
+    # that, with 'maxTotal', to order it for no more than that. This shelf
+    # takes nothing off the shelf: it is an example.
+    load()
+
+    # As 'pc supply order' spells it back: 'usd' configured is USD agreed.
+    currency = str(request["parameters"]["currency"]).strip().upper()
+    if request.get("maxTotal") is not None and request.get("currency") != currency:
+        # The total was agreed in one currency; a cap in another is no cap.
+        raise Exception(
+            "The total was agreed in %s, and this shelf sells in %s: nothing was ordered"
+            % (request.get("currency"), currency)
+        )
+
+    # The same SKU on two lines is one pile on the shelf, taken from twice.
+    wanted = {}
+    lines = read_cart_id(request["cartId"])
+    for vendor, sku, items in lines:
+        wanted[(vendor, sku)] = wanted.get((vendor, sku), 0) + items
+    total = 0.0
+    for (vendor, sku), items in wanted.items():
+        if (vendor, sku) not in stock or stock[(vendor, sku)][0] < items:
+            raise Exception("Not enough stock of %s %s now: nothing was ordered" % (vendor, sku))
+        total += stock[(vendor, sku)][1] * float(items)
+    total = round(total, 2)
+    what = ", ".join("%d of %s %s" % (items, vendor, sku) for vendor, sku, items in lines)
+
+    if request.get("dryRun"):
+        output = {
+            "dryRun": True,
+            "total": total,
+            "currency": currency,
+            "message": "%s, picked up from the garage" % what,
+        }
+    elif request.get("maxTotal") is None:
+        raise Exception("Nothing is ordered without a total somebody agreed to pay ('maxTotal')")
+    elif total > float(request["maxTotal"]):
+        raise Exception("It comes to %.2f now, more than the %.2f agreed to: nothing was ordered" % (total, request["maxTotal"]))
+    else:
+        output = {
+            "orderId": "garage-%s" % NOW.strftime("%Y%m%d%H%M%S"),
+            "total": total,
+            "currency": currency,
+            "message": "%s: to be picked up from the garage" % what,
+        }
 
 else:
     raise Exception("Unknown API: {}".format(__name__))

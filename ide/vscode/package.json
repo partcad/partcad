@@ -4,7 +4,7 @@
   "description": "Build system and package manager for CAD files, and assembly modeling framework",
   "markdown": "github",
   "icon": "resources/logo_128x128.png",
-  "version": "0.10.60",
+  "version": "0.10.62",
   "serverInfo": {
     "name": "PartCAD",
     "module": "partcad"
@@ -743,6 +743,72 @@
         "enablement": "!partcad.editingExternally"
       },
       {
+        "command": "partcad.convertTo.step",
+        "category": "PartCAD",
+        "title": "STEP",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.convertTo.brep",
+        "category": "PartCAD",
+        "title": "BREP",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.convertTo.iges",
+        "category": "PartCAD",
+        "title": "IGES",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.convertTo.stl",
+        "category": "PartCAD",
+        "title": "STL",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.convertTo.3mf",
+        "category": "PartCAD",
+        "title": "3MF",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.convertTo.obj",
+        "category": "PartCAD",
+        "title": "OBJ",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.convertTo.gltf",
+        "category": "PartCAD",
+        "title": "glTF",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.convertTo.threejs",
+        "category": "PartCAD",
+        "title": "three.js JSON",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.convertTo.svg",
+        "category": "PartCAD",
+        "title": "SVG",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.convertTo.dxf",
+        "category": "PartCAD",
+        "title": "DXF",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.convertTo.assy",
+        "category": "PartCAD",
+        "title": "ASSY",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
         "command": "partcad.exportToSTL",
         "category": "PartCAD",
         "group": "Export",
@@ -865,7 +931,7 @@
       },
       {
         "id": "partcad.submenu.convert",
-        "label": "Convert",
+        "label": "Convert to",
         "icon": "$(compare-changes)"
       },
       {
@@ -932,36 +998,82 @@
           "group": "additional_commands"
         }
       ],
+      "commandPalette": [
+        {
+          "command": "partcad.convertTo.step",
+          "when": "false"
+        },
+        {
+          "command": "partcad.convertTo.brep",
+          "when": "false"
+        },
+        {
+          "command": "partcad.convertTo.iges",
+          "when": "false"
+        },
+        {
+          "command": "partcad.convertTo.stl",
+          "when": "false"
+        },
+        {
+          "command": "partcad.convertTo.3mf",
+          "when": "false"
+        },
+        {
+          "command": "partcad.convertTo.obj",
+          "when": "false"
+        },
+        {
+          "command": "partcad.convertTo.gltf",
+          "when": "false"
+        },
+        {
+          "command": "partcad.convertTo.threejs",
+          "when": "false"
+        },
+        {
+          "command": "partcad.convertTo.svg",
+          "when": "false"
+        },
+        {
+          "command": "partcad.convertTo.dxf",
+          "when": "false"
+        },
+        {
+          "command": "partcad.convertTo.assy",
+          "when": "false"
+        }
+      ],
       "view/item/context": [
         {
           "command": "partcad.inspectSketch",
           "group": "navigation",
-          "when": "view == partcadExplorer && (viewItem == sketch || viewItem == sketchWithCode || viewItem == sketchDrawing || viewItem == sketchScript)"
+          "when": "view == partcadExplorer && (viewItem =~ /^sketch(;|$)/ || viewItem =~ /^sketchWithCode(;|$)/ || viewItem =~ /^sketchDrawing(;|$)/ || viewItem =~ /^sketchScript(;|$)/)"
         },
         {
           "command": "partcad.inspectInterface",
           "group": "navigation",
-          "when": "view == partcadExplorer && (viewItem == interface || viewItem == interfaceWithCode)"
+          "when": "view == partcadExplorer && (viewItem =~ /^interface(;|$)/ || viewItem =~ /^interfaceWithCode(;|$)/)"
         },
         {
           "command": "partcad.inspectCmf",
           "group": "navigation",
-          "when": "view == partcadExplorer && viewItem == cmf"
+          "when": "view == partcadExplorer && viewItem =~ /^cmf(;|$)/"
         },
         {
           "command": "partcad.inspectPart",
           "group": "navigation",
-          "when": "view == partcadExplorer && (viewItem == part || viewItem == partWithAI || viewItem == partWithCode || viewItem == partKicad || viewItem == partDrawing)"
+          "when": "view == partcadExplorer && (viewItem =~ /^part(;|$)/ || viewItem =~ /^partWithAI(;|$)/ || viewItem =~ /^partWithCode(;|$)/ || viewItem =~ /^partKicad(;|$)/ || viewItem =~ /^partDrawing(;|$)/)"
         },
         {
           "command": "partcad.inspectAssembly",
           "group": "navigation",
-          "when": "view == partcadExplorer && (viewItem == assembly || viewItem == assemblyWithCode || viewItem == assemblyDrawing)"
+          "when": "view == partcadExplorer && (viewItem =~ /^assembly(;|$)/ || viewItem =~ /^assemblyWithCode(;|$)/ || viewItem =~ /^assemblyDrawing(;|$)/)"
         },
         {
           "command": "partcad.inspectScene",
           "group": "navigation",
-          "when": "view == partcadExplorer && (viewItem == scene || viewItem == sceneWithCode || viewItem == sceneWorld || viewItem == sceneMjcf)"
+          "when": "view == partcadExplorer && (viewItem =~ /^scene(;|$)/ || viewItem =~ /^sceneWithCode(;|$)/ || viewItem =~ /^sceneWorld(;|$)/ || viewItem =~ /^sceneMjcf(;|$)/)"
         },
         {
           "command": "partcad.test",
@@ -970,36 +1082,36 @@
         {
           "command": "partcad.inspectSource",
           "group": "inline",
-          "when": "view == partcadExplorer && (viewItem == partWithAI || viewItem == partWithCode || viewItem == assemblyWithCode || viewItem == sceneWithCode || viewItem == sceneWorld || viewItem == sceneMjcf || viewItem == packageWithCode || viewItem == interfaceWithCode)"
+          "when": "view == partcadExplorer && (viewItem =~ /^partWithAI(;|$)/ || viewItem =~ /^partWithCode(;|$)/ || viewItem =~ /^assemblyWithCode(;|$)/ || viewItem =~ /^sceneWithCode(;|$)/ || viewItem =~ /^sceneWorld(;|$)/ || viewItem =~ /^sceneMjcf(;|$)/ || viewItem =~ /^packageWithCode(;|$)/ || viewItem =~ /^interfaceWithCode(;|$)/)"
         },
         {
           "command": "partcad.inspectSource",
           "group": "navigation",
-          "when": "view == partcadExplorer && (viewItem == partWithAI || viewItem == partWithCode || viewItem == assemblyWithCode || viewItem == sceneWithCode || viewItem == sceneWorld || viewItem == sceneMjcf || viewItem == packageWithCode)"
+          "when": "view == partcadExplorer && (viewItem =~ /^partWithAI(;|$)/ || viewItem =~ /^partWithCode(;|$)/ || viewItem =~ /^assemblyWithCode(;|$)/ || viewItem =~ /^sceneWithCode(;|$)/ || viewItem =~ /^sceneWorld(;|$)/ || viewItem =~ /^sceneMjcf(;|$)/ || viewItem =~ /^packageWithCode(;|$)/)"
         },
         {
           "submenu": "partcad.submenu.addItem",
-          "when": "view == partcadExplorer && (viewItem == package || viewItem == packageWithCode)",
+          "when": "view == partcadExplorer && (viewItem =~ /^package(;|$)/ || viewItem =~ /^packageWithCode(;|$)/)",
           "group": "additional_commands"
         },
         {
           "submenu": "partcad.submenu.import",
-          "when": "view == partcadExplorer && (viewItem == package || viewItem == packageWithCode)",
+          "when": "view == partcadExplorer && (viewItem =~ /^package(;|$)/ || viewItem =~ /^packageWithCode(;|$)/)",
           "group": "additional_commands"
         },
         {
           "submenu": "partcad.submenu.convert",
-          "when": "view == partcadExplorer && (viewItem == part || viewItem == partWithAI || viewItem == partWithCode || viewItem == partKicad || viewItem == partDrawing)",
+          "when": "view == partcadExplorer && viewItem =~ /;convertTo:/",
           "group": "additional_commands"
         },
         {
           "submenu": "partcad.submenu.export",
-          "when": "view == partcadExplorer && (viewItem == part || viewItem == partWithAI || viewItem == partWithCode || viewItem == partKicad || viewItem == partDrawing || viewItem == assembly || viewItem == assemblyWithCode || viewItem == assemblyDrawing || viewItem == scene || viewItem == sceneWithCode || viewItem == sceneWorld || viewItem == sceneMjcf)",
+          "when": "view == partcadExplorer && (viewItem =~ /^part(;|$)/ || viewItem =~ /^partWithAI(;|$)/ || viewItem =~ /^partWithCode(;|$)/ || viewItem =~ /^partKicad(;|$)/ || viewItem =~ /^partDrawing(;|$)/ || viewItem =~ /^assembly(;|$)/ || viewItem =~ /^assemblyWithCode(;|$)/ || viewItem =~ /^assemblyDrawing(;|$)/ || viewItem =~ /^scene(;|$)/ || viewItem =~ /^sceneWithCode(;|$)/ || viewItem =~ /^sceneWorld(;|$)/ || viewItem =~ /^sceneMjcf(;|$)/)",
           "group": "additional_commands"
         },
         {
           "submenu": "partcad.submenu.openWith",
-          "when": "view == partcadExplorer && (viewItem == part || viewItem == partWithAI || viewItem == partWithCode || viewItem == partKicad || viewItem == partDrawing || viewItem == assembly || viewItem == assemblyWithCode || viewItem == assemblyDrawing || viewItem == sceneWorld || viewItem == sceneMjcf || viewItem == sketchDrawing || viewItem == sketchWithCode || viewItem == sketchScript)",
+          "when": "view == partcadExplorer && (viewItem =~ /^part(;|$)/ || viewItem =~ /^partWithAI(;|$)/ || viewItem =~ /^partWithCode(;|$)/ || viewItem =~ /^partKicad(;|$)/ || viewItem =~ /^partDrawing(;|$)/ || viewItem =~ /^assembly(;|$)/ || viewItem =~ /^assemblyWithCode(;|$)/ || viewItem =~ /^assemblyDrawing(;|$)/ || viewItem =~ /^sceneWorld(;|$)/ || viewItem =~ /^sceneMjcf(;|$)/ || viewItem =~ /^sketchDrawing(;|$)/ || viewItem =~ /^sketchWithCode(;|$)/ || viewItem =~ /^sketchScript(;|$)/)",
           "group": "additional_commands"
         }
       ],
@@ -1079,6 +1191,52 @@
           "when": "partcad.packageLoaded && view == partcadExplorer"
         }
       ],
+      "partcad.submenu.convert": [
+        {
+          "command": "partcad.convertTo.step",
+          "when": "view == partcadExplorer && viewItem =~ /;convertTo:step(;|$)/"
+        },
+        {
+          "command": "partcad.convertTo.brep",
+          "when": "view == partcadExplorer && viewItem =~ /;convertTo:brep(;|$)/"
+        },
+        {
+          "command": "partcad.convertTo.iges",
+          "when": "view == partcadExplorer && viewItem =~ /;convertTo:iges(;|$)/"
+        },
+        {
+          "command": "partcad.convertTo.stl",
+          "when": "view == partcadExplorer && viewItem =~ /;convertTo:stl(;|$)/"
+        },
+        {
+          "command": "partcad.convertTo.3mf",
+          "when": "view == partcadExplorer && viewItem =~ /;convertTo:3mf(;|$)/"
+        },
+        {
+          "command": "partcad.convertTo.obj",
+          "when": "view == partcadExplorer && viewItem =~ /;convertTo:obj(;|$)/"
+        },
+        {
+          "command": "partcad.convertTo.gltf",
+          "when": "view == partcadExplorer && viewItem =~ /;convertTo:gltf(;|$)/"
+        },
+        {
+          "command": "partcad.convertTo.threejs",
+          "when": "view == partcadExplorer && viewItem =~ /;convertTo:threejs(;|$)/"
+        },
+        {
+          "command": "partcad.convertTo.svg",
+          "when": "view == partcadExplorer && viewItem =~ /;convertTo:svg(;|$)/"
+        },
+        {
+          "command": "partcad.convertTo.dxf",
+          "when": "view == partcadExplorer && viewItem =~ /;convertTo:dxf(;|$)/"
+        },
+        {
+          "command": "partcad.convertTo.assy",
+          "when": "view == partcadExplorer && viewItem =~ /;convertTo:assy(;|$)/"
+        }
+      ],
       "partcad.submenu.export": [
         {
           "command": "partcad.exportToSVG",
@@ -1124,31 +1282,31 @@
       "partcad.submenu.openWith": [
         {
           "command": "partcad.openInFreeCAD",
-          "when": "view == partcadExplorer && viewItem != sceneWorld && viewItem != sceneMjcf && viewItem != sketchDrawing && viewItem != sketchWithCode && viewItem != sketchScript"
+          "when": "view == partcadExplorer && !(viewItem =~ /^sceneWorld(;|$)/) && !(viewItem =~ /^sceneMjcf(;|$)/) && !(viewItem =~ /^sketchDrawing(;|$)/) && !(viewItem =~ /^sketchWithCode(;|$)/) && !(viewItem =~ /^sketchScript(;|$)/)"
         },
         {
           "command": "partcad.openInGazebo",
-          "when": "view == partcadExplorer && viewItem == sceneWorld"
+          "when": "view == partcadExplorer && viewItem =~ /^sceneWorld(;|$)/"
         },
         {
           "command": "partcad.openInMuJoCo",
-          "when": "view == partcadExplorer && viewItem == sceneMjcf"
+          "when": "view == partcadExplorer && viewItem =~ /^sceneMjcf(;|$)/"
         },
         {
           "command": "partcad.openInKiCad",
-          "when": "view == partcadExplorer && viewItem == partKicad"
+          "when": "view == partcadExplorer && viewItem =~ /^partKicad(;|$)/"
         },
         {
           "command": "partcad.openInBlender",
-          "when": "view == partcadExplorer && viewItem != sceneWorld && viewItem != sceneMjcf && viewItem != sketchDrawing && viewItem != sketchWithCode && viewItem != sketchScript"
+          "when": "view == partcadExplorer && !(viewItem =~ /^sceneWorld(;|$)/) && !(viewItem =~ /^sceneMjcf(;|$)/) && !(viewItem =~ /^sketchDrawing(;|$)/) && !(viewItem =~ /^sketchWithCode(;|$)/) && !(viewItem =~ /^sketchScript(;|$)/)"
         },
         {
           "command": "partcad.openInSolidCraft",
-          "when": "view == partcadExplorer && viewItem != sceneWorld && viewItem != sceneMjcf && viewItem != sketchDrawing && viewItem != sketchWithCode && viewItem != sketchScript"
+          "when": "view == partcadExplorer && !(viewItem =~ /^sceneWorld(;|$)/) && !(viewItem =~ /^sceneMjcf(;|$)/) && !(viewItem =~ /^sketchDrawing(;|$)/) && !(viewItem =~ /^sketchWithCode(;|$)/) && !(viewItem =~ /^sketchScript(;|$)/)"
         },
         {
           "command": "partcad.openInCADCraft",
-          "when": "view == partcadExplorer && (viewItem == sketchDrawing || viewItem == sketchWithCode || viewItem == sketchScript || viewItem == partDrawing || viewItem == assemblyDrawing)"
+          "when": "view == partcadExplorer && (viewItem =~ /^sketchDrawing(;|$)/ || viewItem =~ /^sketchWithCode(;|$)/ || viewItem =~ /^sketchScript(;|$)/ || viewItem =~ /^partDrawing(;|$)/ || viewItem =~ /^assemblyDrawing(;|$)/)"
         }
       ]
     },

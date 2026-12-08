@@ -3,12 +3,12 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The built-in 'obj' part type: an OBJ mesh read into OCCT faces ('wrapper_obj').
+"""The built-in 'obj' part type: an OBJ mesh read into OCCT solids and shells ('wrapper_obj').
 
 What is read ('parse') and what is made of it ('build') are tested here, in
-this process, on files the tests write; and the two cases that used to end the
-sandbox or put a face in the wrong place are also tested through PartCAD, the
-way a package declaring an 'obj' part reads it.
+this process, on files the tests write; and the cases that used to end the
+sandbox, put a face in the wrong place or read a closed mesh as loose faces are
+also tested through PartCAD, the way a package declaring an 'obj' part reads it.
 """
 
 import asyncio
@@ -19,7 +19,7 @@ import sys
 import pytest
 from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
-from OCP.TopAbs import TopAbs_FACE
+from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
 from OCP.TopExp import TopExp
 from OCP.TopTools import TopTools_IndexedMapOfShape
 
@@ -53,6 +53,18 @@ def _area(shape):
     props = GProp_GProps()
     BRepGProp.SurfaceProperties_s(shape, props)
     return props.Mass()
+
+
+def _volume(shape):
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape, props)
+    return props.Mass()
+
+
+def _built(text):
+    """'(shape, skipped, dropped, bodies)' of the OBJ file 'text'."""
+    bodies, skipped, dropped = wrapper_obj.build(*_parse(text))
+    return wrapper_obj.shape_of(bodies), skipped, dropped, bodies
 
 
 TRIANGLE = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
@@ -179,21 +191,22 @@ def test_malformed_lines_are_named(text, message):
 # --- Building faces --------------------------------------------------------
 
 
-def test_a_planar_polygon_stays_one_face():
-    vertices, faces = _parse("v 0 0 0\nv 2 0 0\nv 2 1 0\nv 1 2 0\nv 0 1 0\nf 1 2 3 4 5\n")
-    compound, skipped = wrapper_obj.build(vertices, faces)
-    assert skipped == 0
-    assert _faces(compound) == 1
-    assert _area(compound) == pytest.approx(3.0)
+def test_a_planar_polygon_is_cut_into_triangles_that_cover_it():
+    shape, skipped, dropped, bodies = _built("v 0 0 0\nv 2 0 0\nv 2 1 0\nv 1 2 0\nv 0 1 0\nf 1 2 3 4 5\n")
+    assert (skipped, dropped) == (0, 0)
+    assert _faces(shape) == 3
+    assert _area(shape) == pytest.approx(3.0)
+    # One open piece: a surface, not a solid.
+    assert [body.closed for body in bodies] == [False]
+    assert shape.ShapeType() == TopAbs_SHELL
 
 
 def test_a_non_planar_quad_becomes_two_triangles():
-    vertices, faces = _parse(NON_PLANAR_QUAD)
-    compound, skipped = wrapper_obj.build(vertices, faces)
+    shape, skipped, _, _ = _built(NON_PLANAR_QUAD)
     assert skipped == 0
-    assert _faces(compound) == 2
+    assert _faces(shape) == 2
     # Fan from vertex 1: (0,0,0) (1,0,0) (1,1,1), and (0,0,0) (1,1,1) (0,1,0).
-    assert _area(compound) == pytest.approx(2 * (2**0.5 / 2))
+    assert _area(shape) == pytest.approx(2 * (2**0.5 / 2))
 
 
 # An L, listed from the corner beside its notch, with one corner lifted off
@@ -246,9 +259,8 @@ def test_a_polygon_crossing_itself_is_left_out_and_counted():
     # A bow tie, lifted at one corner so that it is not planar either.
     vertices, faces = _parse("v 0 0 0\nv 1 1 0\nv 1 0 0.5\nv 0 1 0\nf 1 2 3 4\n")
     assert wrapper_obj.triangles([vertices[i] for i in faces[0]]) is None
-    compound, skipped = wrapper_obj.build(vertices, faces)
-    assert skipped == 1
-    assert _faces(compound) == 0
+    bodies, skipped, dropped = wrapper_obj.build(vertices, faces)
+    assert (bodies, skipped, dropped) == ([], 1, 0)
 
 
 def test_a_polygon_whose_projection_crosses_itself_has_no_triangles():
@@ -259,18 +271,99 @@ def test_a_polygon_whose_projection_crosses_itself_has_no_triangles():
 
 def test_a_concave_non_planar_polygon_builds_inside_its_outline():
     text = "".join("v %g %g %g\n" % point for point in CONCAVE) + "f 1 2 3 4 5 6\n"
-    vertices, faces = _parse(text)
-    compound, skipped = wrapper_obj.build(vertices, faces)
+    shape, skipped, _, _ = _built(text)
     assert skipped == 0
-    assert _faces(compound) == 4
+    assert _faces(shape) == 4
 
 
-def test_a_face_occt_cannot_make_is_left_out_and_counted():
-    # All three corners the same point: OCCT makes no wire of it, let alone a face.
-    vertices, faces = _parse("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 1 1\nf 1 2 3\n")
-    compound, skipped = wrapper_obj.build(vertices, faces)
-    assert skipped == 1
-    assert _faces(compound) == 1
+def test_a_polygon_that_bounds_nothing_is_left_out_and_counted():
+    # All three corners the same point, and two at one place and one apart.
+    shape, skipped, dropped, _ = _built("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 0\nf 1 1 1\nf 1 4 2\nf 1 2 3\n")
+    assert (skipped, dropped) == (2, 0)
+    assert _faces(shape) == 1
+
+
+def test_a_triangle_with_its_corners_on_one_line_is_dropped_and_counted():
+    shape, skipped, dropped, _ = _built("v 0 0 0\nv 1 0 0\nv 2 0 0\nv 0 1 0\nf 1 2 3\nf 1 2 4\n")
+    assert (skipped, dropped) == (0, 1)
+    assert _faces(shape) == 1
+
+
+def test_a_quad_written_with_a_corner_twice_is_the_triangle():
+    # How some exporters write a triangle in a file of quads.
+    shape, skipped, _, _ = _built("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3 3\n")
+    assert skipped == 0
+    assert _faces(shape) == 1
+    assert _area(shape) == pytest.approx(0.5)
+
+
+# --- Solids ----------------------------------------------------------------
+
+# A unit cube of quads, two of them listed the other way round: the faces are
+# turned to agree, and to point out of it.
+CUBE = """v 0 0 0
+v 1 0 0
+v 1 1 0
+v 0 1 0
+v 0 0 1
+v 1 0 1
+v 1 1 1
+v 0 1 1
+f 1 4 3 2
+f 5 6 7 8
+f 1 2 6 5
+f 6 7 3 2
+f 3 4 8 7
+f 4 1 5 8
+"""
+
+
+def _moved(text, dx):
+    """The cube 'text' moved 'dx' along X, its faces naming the vertices it has after the first cube's 8."""
+    lines = []
+    for line in text.splitlines():
+        fields = line.split()
+        if fields and fields[0] == "v":
+            lines.append("v %g %s %s" % (float(fields[1]) + dx, fields[2], fields[3]))
+        elif fields and fields[0] == "f":
+            lines.append("f " + " ".join(str(int(index) + 8) for index in fields[1:]))
+        else:
+            lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
+def test_a_closed_mesh_of_polygons_is_one_solid():
+    shape, skipped, dropped, bodies = _built(CUBE)
+    assert (skipped, dropped) == (0, 0)
+    assert [body.closed for body in bodies] == [True]
+    assert shape.ShapeType() == TopAbs_SOLID
+    assert _faces(shape) == 12
+    assert _volume(shape) == pytest.approx(1.0)
+
+
+def test_two_closed_pieces_are_two_solids():
+    shape, _, _, bodies = _built(CUBE + _moved(CUBE, 3))
+    assert [body.closed for body in bodies] == [True, True]
+    found = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(shape, TopAbs_SOLID, found)
+    assert found.Extent() == 2
+    assert _volume(shape) == pytest.approx(2.0)
+
+
+def test_a_mesh_with_a_hole_in_it_is_a_shell_and_said_so(tmp_path):
+    path = tmp_path / "open.obj"
+    # The cube without its top.
+    path.write_text("\n".join(line for line in CUBE.splitlines() if line != "f 5 6 7 8") + "\n")
+    shape, warnings = wrapper_obj.process(str(path))
+    assert shape.ShapeType() == TopAbs_SHELL
+    assert any("are read as surfaces, not solids" in warning for warning in warnings), warnings
+
+
+def test_a_file_with_nothing_that_bounds_anything_is_refused(tmp_path):
+    path = tmp_path / "empty.obj"
+    path.write_text("v 0 0 0\nv 1 0 0\nf 1 2 2\n")
+    with pytest.raises(wrapper_obj.ObjError, match="no face that bounds anything"):
+        wrapper_obj.process(str(path))
 
 
 # --- Through PartCAD -------------------------------------------------------
@@ -295,3 +388,11 @@ def test_negative_index_through_partcad(tmp_path):
     """'-1' at the end of the file used to be read as the vertex before the last."""
     wrapped = _part(tmp_path, "v 0 0 7\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf -3 -2 -1\n")
     assert wrapped["metadata"]["measurements"]["bbox"] == pytest.approx([0, 0, 0, 1, 1, 0])
+
+
+def test_a_closed_mesh_through_partcad_is_a_solid(tmp_path):
+    """It used to be twelve loose faces: "is not a solid: it holds no solid"."""
+    measurements = _part(tmp_path, CUBE)["metadata"]["measurements"]
+    assert measurements["solids"] == 1
+    assert measurements["freeShells"] == 0
+    assert measurements["volume"] == pytest.approx(1.0)

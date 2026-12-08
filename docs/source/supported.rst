@@ -68,6 +68,7 @@ Using CAD files:
 - OBJ
 - glTF (``.gltf`` with its buffers, or ``.glb``), compressed web assets included: Draco, meshoptimizer
   (``EXT_meshopt_compression``, ``KHR_meshopt_compression``), quantized and GPU-instanced meshes
+- three.js JSON: the JSON model, a ``BufferGeometry``, or an ``Object`` as the three.js editor saves it
 - FreeCAD (``.FCStd``)
 - Autodesk Fusion (``.f3d``)
 - SolidWorks parts (``.SLDPRT``)

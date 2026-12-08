@@ -22,90 +22,105 @@ import pyexpat  # noqa: F401
 
 import build123d as b3d
 
-from OCP.ShapeExtend import ShapeExtend_WireData
-from OCP.ShapeFix import (
-    ShapeFix_Shape,
-)
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
-from OCP.BOPAlgo import BOPAlgo_Operation
-from OCP.TopTools import TopTools_ListOfShape
-
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
-from OCP.TopoDS import TopoDS
-
 sys.path.append(os.path.dirname(__file__))
+import line_weights
+import ocp_serialize
+import svg_reading
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
-# before is produced again.
-CACHE_VERSION = 1
+# before is produced again. 2: the line weights a drawing PartCAD made states
+# are recorded beside the geometry. 3: an element under a flip, a turn or a
+# skew is where it is drawn, and the outlines of a drawing are joined across
+# elements into faces with holes and wires (see 'svg_reading'). 4: lines that
+# touch or cross are one group, and a group encloses what its outer boundary
+# does, the DXF reader's rule (see 'outlines'). 5: the weights of the elements read
+# only, and an edge told from another as the DXF reader does it (see 'line_weights').
+CACHE_VERSION = 5
+
+
+def weighed(shape_list):
+    """The edges of the paths drawn at a stated line weight, by weight, for 'line_weights.section'.
+
+    The weight is what the path's layer says under 'line_weights.MARKER', which
+    the importer hands over as the path's label. Nothing else is read as one --
+    not a stroke width, which is how a line is painted and is in every SVG
+    whether its author thought of a weight or not.
+    """
+    sources = {}
+    for imported in shape_list:
+        try:
+            weight = float(imported.label)
+        except (TypeError, ValueError):
+            continue
+        if weight >= 0:
+            sources.setdefault(weight, []).extend(edge.wrapped for edge in imported.edges())
+    return sorted(sources.items())
 
 
 def process(path, request):
     try:
+        # Every element where it is drawn: see 'svg_reading'.
+        svg_reading.install()
         shape_list = b3d.import_svg(
             request["path"],
             flip_y=request["flip_y"],
             ignore_visibility=request["ignore_visibility"],
+            # 'page' is build123d's own default, the page's lower left corner
+            # at (0, 0); no alignment at all keeps the file's coordinates (see
+            # 'sketch_factory_svg.ORIGINS'). Absent from a request made before
+            # there was a choice, which meant the page.
+            align=None if request.get("origin") == "drawing" else b3d.Align.MIN,
+            # The label of an imported path is its layer's line weight, where
+            # PartCAD drew one (see 'weighed'); nothing else reads the labels.
+            label_by=line_weights.MARKER,
         )
 
+        # What a filled element is, ocpsvg made a face of; what an unfilled
+        # one draws, it handed over as wires. 'use-wires' reads the drawing as
+        # its lines alone -- the outlines of the filled elements among them --
+        # and 'use-faces' as its filled elements alone; neither, or both, is
+        # each as it is drawn.
         use_wires = request["use_wires"]
         use_faces = request["use_faces"]
-
+        wires = []
         faces = []
-        if use_wires or not use_faces:
-            wires = shape_list.wires()
+        read = []
+        for imported in shape_list:
+            if isinstance(imported, b3d.Face):
+                if use_faces or not use_wires:
+                    faces.append(imported.wrapped)
+                else:
+                    wires.extend(wire.wrapped for wire in imported.wires())
+                read.append(imported)
+            elif use_wires or not use_faces:
+                # Unwrap the build123d shapes: only raw OCP shapes may cross the pipe
+                wires.append(imported.wrapped)
+                read.append(imported)
+        shape, warning = svg_reading.sketch(wires, faces)
 
-            wire_merger = ShapeExtend_WireData()
-            for wire in wires:
-                wire_merger.Add(wire.wrapped)
-            wire = wire_merger.Wire()
-
-            wire_fixer = ShapeFix_Shape(wire)
-            wire_fixer.Perform()
-            fixed_wire_shape = wire_fixer.Shape()
-            wire = TopoDS.Wire_s(fixed_wire_shape)
-
-            face_builder = BRepBuilderAPI_MakeFace(wire, True)
-            face_builder.Build()
-            if not face_builder.IsDone():
-                raise ValueError(f"Cannot build face(s): {face_builder.Error()}")
-
-            face = face_builder.Face()
-
-            face_fixer = ShapeFix_Shape(face)
-            face_fixer.Perform()
-            fixed_face_shape = face_fixer.Shape()
-            face = TopoDS.Face_s(fixed_face_shape)
-
-            faces.append(face)
-
-        if use_faces or not use_wires:
-            # Unwrap the build123d faces: only raw OCP shapes may cross the pipe
-            faces.extend([imported_face.wrapped for imported_face in shape_list.faces()])
-
-        if len(faces) == 1:
-            shape = faces[0]
-        else:
-            # TODO(clairbee): verify this branch
-            shapes = TopTools_ListOfShape()
-            for face in faces:
-                shapes.Append(face)
-            face_fuser = BRepAlgoAPI_Fuse()
-            face_fuser.SetArguments(shapes)
-            face_fuser.SetOperation(BOPAlgo_Operation.BOPAlgo_FUSE)
-            # face_fuser.SetRunParallel(True)
-            face_fuser.Build()
-            if face_fuser.IsDone():
-                shape = face_fuser.Shape()
-            else:
-                shape = None
+        # Which edges were drawn at which line weight, for a drawing that says
+        # (see 'line_weights'): an SVG PartCAD drew from a sketch that stated
+        # them, so that a DXF drawn from this one states them again. Of the
+        # elements read only: one left out says nothing of the edges that are
+        # in, even an edge it lies along.
+        sources = weighed(read)
+        if shape is not None and sources:
+            weights = line_weights.section(shape, sources)
+            if weights:
+                shape = ocp_serialize.encode_shape(
+                    shape,
+                    name=request.get("name"),
+                    label=request.get("label"),
+                    metadata={line_weights.KEY: weights},
+                )
 
         return {
             "success": True,
             "exception": None,
             "shape": shape,
+            "warning": warning,
         }
 
     except Exception as e:

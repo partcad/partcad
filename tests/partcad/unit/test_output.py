@@ -250,7 +250,6 @@ def test_builtin_requirements_match_the_pinned_cad_stack():
         "svglib": sandbox_versions.SVGLIB,
         "reportlab": sandbox_versions.REPORTLAB,
         "rlpycairo": sandbox_versions.RLPYCAIRO,
-        "svgpathtools": sandbox_versions.SVGPATHTOOLS,
         "ezdxf": sandbox_versions.EZDXF,
         "pillow": sandbox_versions.PILLOW,
         "urdf-parser-py": sandbox_versions.URDF_PARSER_PY,
@@ -1384,10 +1383,9 @@ def test_the_dxf_renderer_writes_fixed_metadata_only_when_asked():
     """
     script = os.path.join(output.BUILTIN_PATHS[output.BUILTIN_PACKAGES[output.RENDER]], "render_dxf.py")
     tree = ast.parse(open(script).read(), filename=script)
-    convert = next(
-        node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "convert_svg_to_dxf"
-    )
-    assert ast.literal_eval(convert.args.defaults[-1]) is False
+    drawing = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "DrawingDXF")
+    init = next(node for node in drawing.body if isinstance(node, ast.FunctionDef) and node.name == "__init__")
+    assert ast.literal_eval(init.args.defaults[-1]) is False
 
 
 def test_a_request_names_a_file_of_its_package_only_where_there_is_one(tmp_path):

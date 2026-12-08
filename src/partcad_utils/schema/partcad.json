@@ -1281,6 +1281,11 @@
               "default": false,
               "description": "Whether this file has to come out byte-for-byte the same every time it is written from the same object. Set to true for a drawing that is kept in a repository, so that a diff answers whether it changed: the built-in 2D projections then go through OpenCASCADE's exact hidden-line algorithm rather than the polygonal one, every number is rounded to the precision the file type claims, and a DXF gets fixed header metadata instead of the clock and a fresh pair of GUIDs. Off by default because the exact projection is much the slower of the two on a large assembly. Unlike the other fields here it is also handed to the implementation, so an implementation another package supplies reads it and means the same thing by it"
             },
+            "projection": {
+              "type": "string",
+              "enum": ["exact", "polygonal"],
+              "description": "Which of OpenCASCADE's hidden-line algorithms a 2D projection goes through. 'exact' works from the surfaces and keeps every circle, arc and curve (a DXF writes them as CIRCLE, ARC, ELLIPSE and SPLINE); 'polygonal' draws the edges of a triangulation of them, which is much faster on a large assembly. Unset, 'reproducible' decides: exact when it is true. The built-in 'dxf' is drawn 'exact' unless this says otherwise. The exact algorithm can crash on a large model (an OpenCASCADE bug); PartCAD then draws the file again the polygonal way and warns that it did"
+            },
             "visuals": {
               "type": "boolean",
               "default": false,
@@ -2476,7 +2481,7 @@
                     "sweep", "stl", "step", "scad", "3mf", "enrich", "alias", "brep",
                     "obj", "gltf", "kicad", "compound", "fcstd", "wall", "iges", "f3d",
                     "sldprt", "ipt", "catpart", "sat", "pvz", "usd", "heightmap", "dem", "pointcloud",
-                    "e57", "voxels", "boolean"
+                    "e57", "voxels", "boolean", "threejs"
                   ]
                 },
                 "aliases": {
@@ -2620,12 +2625,12 @@
                     "source": {
                       "type": "string",
                       "minLength": 1,
-                      "description": "The part that goes into the process, for a method that works on one rather than on stock. Required by 'sheet_metal', where it is the flat piece that is bent -- itself manufactured, and expected to be cut by a subtractive process that gives it its outline and its holes. Required by 'subtractive', 'engraving' and 'etching', where it is the stock the part is cut out of. Optional for 'additive', where it is the design -- the solid the designer had in mind, which is what is printed and, unless the part names a 'visual:' of its own, what a picture of it draws -- rather than anything that goes into the printer; and for 'forming', where it is the mold's cavity, drawn the same way. A part whose geometry is what its machine makes needs no 'type:' of its own: a print or a molding that names one, or a cut that names its stock and its 'instructions:'. It is then kept as '<name>.brep' once 'pc cam --materialize' writes it, or as a 'step' or 'sdf' file where 'type:' says so, and made on demand until then. A reference, resolved against this package like any other."
+                      "description": "The part that goes into the process, for a method that works on one rather than on stock. Named by 'sheet_metal', where it is the flat piece that is bent -- itself manufactured, and expected to be cut by a subtractive process that gives it its outline and its holes; and by 'subtractive' -- and 'engraving' and 'etching', which are 'subtractive' -- where it is the stock the part is cut out of. 'pc qual test' fails a part of either that is built here and names none. A stock is used only to build, so a part that is bought may name none: by its SKU, or made to order from a manufacturer that would make it, which makes it from its own. Optional for 'additive', where it is the design -- the solid the designer had in mind, which is what is printed and, unless the part names a 'visual:' of its own, what a picture of it draws -- rather than anything that goes into the printer; and for 'forming', where it is the mold's cavity, drawn the same way. A part whose geometry is what its machine makes needs no 'type:' of its own: a print or a molding that names one, or a cut that names its stock and its 'instructions:'. It is then kept as '<name>.brep' once 'pc cam --materialize' writes it, or as a 'step' or 'sdf' file where 'type:' says so, and made on demand until then. A reference, resolved against this package like any other."
                     },
                     "instructions": {
                       "type": "string",
                       "minLength": 1,
-                      "description": "The sketch that says how the process is carried out. Required by 'sheet_metal', where it holds one line per bend, each annotated with its angle, its inner radius and its direction. A reference to a sketch, which may carry parameters -- 'bends;include=BEND_UP,BEND_DOWN' reads the bend layers of a drawing that also holds the outline. For 'subtractive', the drawing (or the part) the machine goes round instead of the part's own geometry, which a part that names it then needs none of; for 'engraving' and 'etching', the lines engraved into the stock."
+                      "description": "The sketch that says how the process is carried out. Named by 'sheet_metal', where it holds one line per bend, each annotated with its angle, its inner radius and its direction -- and, like its 'source', left out only by a part that is bought: by its SKU, or made to order from a manufacturer that would make it. A reference to a sketch, which may carry parameters -- 'bends;include=BEND_UP,BEND_DOWN' reads the bend layers of a drawing that also holds the outline. For 'subtractive', the drawing (or the part) the machine goes round instead of the part's own geometry, which a part that names it then needs none of; for 'engraving' and 'etching', the lines engraved into the stock."
                     },
                     "cnc": { "$ref": "#/definitions/subtractive-cnc" },
                     "drill": { "$ref": "#/definitions/subtractive-drill" },
@@ -2652,14 +2657,6 @@
                   "required":["method"],
                   "additionalProperties": false,
                   "allOf": [
-                    {
-                      "if": { "properties": { "method": { "enum": ["subtractive", "engraving", "etching"] } }, "required": ["method"] },
-                      "then": { "required": ["source"] }
-                    },
-                    {
-                      "if": { "properties": { "method": { "const": "sheet_metal" } }, "required": ["method"] },
-                      "then": { "required": ["source", "instructions"] }
-                    },
                     {
                       "description": "A machine and a job describe taking material away. Only 'subtractive' does that -- and 'engraving' and 'etching', which are 'subtractive' -- so the keys that say how it is cut are refused everywhere else rather than accepted and never read.",
                       "if": {
@@ -3194,10 +3191,24 @@
                 "type": "string",
                 "enum": ["auto", "unitless", "mm", "cm", "dm", "m", "dam", "hm", "km", "Gm", "um", "nm", "angstrom", "in", "ft", "yd", "mi", "mil", "uin", "us-in", "us-ft", "us-yd", "us-mi", "au", "ly", "pc"]
               },
-              "use-wires": { "type": "boolean", "default": false },
-              "use-faces": { "type": "boolean", "default": false },
+              "use-wires": {
+                "description": "Read an SVG drawing as its outlines alone ('svg' only): the filled elements' outlines are joined with the rest, and what closes becomes a face with the outlines inside it as its holes",
+                "type": "boolean",
+                "default": false
+              },
+              "use-faces": {
+                "description": "Read an SVG drawing as its filled elements alone ('svg' only), leaving out what the unfilled ones draw",
+                "type": "boolean",
+                "default": false
+              },
               "ignore-visibility": { "type": "boolean", "default": false },
-              "flip-y": { "type": "boolean", "default": false },
+              "flip-y": { "type": "boolean", "default": true },
+              "origin": {
+                "description": "Where an SVG drawing's (0, 0) is ('svg' only): 'page', the default, puts the lower left corner of its page there, wherever the file says the page is; 'drawing' keeps the file's own coordinates, so that what was drawn at (20, 30) is read at (20, 30). A sketch converted into SVG says 'drawing', since its file records where the sketch was.",
+                "type": "string",
+                "enum": ["page", "drawing"],
+                "default": "page"
+              },
               "requirements": { "$ref": "#/definitions/requirements" },
               "source": { "type": "string", "minLength": 1 },
               "package": { "type": "string", "minLength": 1 },

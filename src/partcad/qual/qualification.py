@@ -78,6 +78,18 @@ _MAX_REASONS_BYTES = 64 * 1024
 _report: contextvars.ContextVar = contextvars.ContextVar("partcad.qual.report", default=None)
 
 
+# Whether what a check says is kept from the log: set while a check works out
+# the verdict of another it depends on (see 'Qualification.verdict_of'). That
+# check is not one this run reports, unless it asked for it as well and reports
+# it there, so what it says reaches the reader once, in the words of the check
+# that depended on it. Still noted for a report and kept with its verdict.
+_quiet: contextvars.ContextVar = contextvars.ContextVar("partcad.qual.quiet", default=False)
+
+# The checks being worked out for the ones that depend on them, as (name, shape),
+# so that two checks depending on each other fail rather than wait for ever.
+_depending: contextvars.ContextVar = contextvars.ContextVar("partcad.qual.depending", default=())
+
+
 def semaphore_wrapper(f):
     async def wrapper(*args, **kwargs):
         return await _gate.run(Qualification.MAX_CONCURRENT_TESTS, f, *args, **kwargs)
@@ -104,6 +116,14 @@ class Qualification(ABC):
     # the reason for it going away. See 'CaeTest.test()', which is the one test
     # that can reach that state.
     NOT_CACHEABLE = "not_cacheable"
+
+    # A list a caller puts on 'test_ctx' to learn which of the verdicts it asked
+    # for were not kept ('NOT_CACHEABLE'): an assembly's walk, whose verdict is
+    # reached from them and so is not kept either. A list, because every check
+    # works on a copy of 'test_ctx' of its own ('test_cached',
+    # 'test_log_wrapper') and a copy shares it, where a flag set on the copy
+    # never reaches whoever made it.
+    NOT_KEPT = "not_kept"
 
     # A key the caller sets on 'test_ctx' to say the object was asked about on
     # its own, by name -- 'pc qual test <object>' -- rather than reached by walking a
@@ -277,6 +297,11 @@ class Qualification(ABC):
 
         if is_cacheable and not test_ctx.get(self.NOT_CACHEABLE):
             await ctx.cache_tests.write_data_async(shape.hash, {cache_key: self._record(result, reasons)})
+        if test_ctx.get(self.NOT_CACHEABLE):
+            # Said to whoever asked, through the copies (see 'NOT_KEPT').
+            not_kept = test_ctx.get(self.NOT_KEPT)
+            if isinstance(not_kept, list):
+                not_kept.append(f"{shape.project_name}:{shape.name}")
         return result
 
     @classmethod
@@ -368,6 +393,59 @@ class Qualification(ABC):
     async def test(self, tests_to_run: list["Qualification"], ctx, shape, test_ctx: dict = {}) -> bool:
         raise NotImplementedError("This method should be overridden")
 
+    def dependency(self, name: str, tests_to_run: list["Qualification"]) -> "Qualification":
+        """The check called 'name', which this one depends on: the one this run has, or the built-in one.
+
+        A check depends on another when its verdict on an object turns on the
+        other's verdict on the same object - a part that names no stock is cut
+        from the manufacturer's own, and whether it is cut at all is what the
+        'manufacturability' check finds (see 'manufacturability_bought').
+        Asked whether or not the run asked for it: '-f' says which verdicts to
+        report, not which questions it takes to reach them.
+        """
+        from .registry import builtin
+
+        for test in list(tests_to_run or []) + builtin(Qualification.MAX_CONCURRENT_TESTS):
+            if test.name == name:
+                return test
+        raise ValueError("%s depends on the check '%s', which there is not" % (self.name, name))
+
+    async def verdict_of(
+        self, dependency: "Qualification", tests_to_run: list["Qualification"], ctx, shape, test_ctx: dict
+    ) -> tuple[bool, list]:
+        """The verdict of 'dependency' on 'shape', worked out for this check, and what it said, as (level, text).
+
+        Through its cache like any verdict, and quietly: it is reported by this
+        check, in its own words, and by itself only where the run asked for it
+        too. 'level' is what 'partcad.qual.report' collects: 'error', 'warning',
+        'info', 'passed', 'skipped' or 'not-applicable'.
+        """
+        key = (dependency.name, id(shape))
+        chain = _depending.get()
+        if key in chain:
+            raise RuntimeError(
+                "%s and %s depend on each other for %s:%s"
+                % (self.name, dependency.name, shape.project_name, shape.name)
+            )
+        own_ctx = dict(test_ctx)
+        # Its own to decide: whether this check's verdict can be kept is not
+        # whether the one it depends on can.
+        own_ctx.pop(self.NOT_CACHEABLE, None)
+        own_ctx.pop("log_wrapper", None)
+        notes = []
+        tokens = (
+            _quiet.set(True),
+            _report.set((dependency, shape, notes)),
+            _depending.set(chain + (key,)),
+        )
+        try:
+            verdict = await dependency.test_cached(tests_to_run, ctx, shape, own_ctx)
+        finally:
+            _depending.reset(tokens[2])
+            _report.reset(tokens[1])
+            _quiet.reset(tokens[0])
+        return verdict, notes
+
     async def test_log_wrapper(self, tests_to_run: list["Qualification"], ctx, shape, test_ctx: dict = {}) -> bool:
         test_ctx = copy.copy(test_ctx)
         test_ctx["log_wrapper"] = True
@@ -400,7 +478,8 @@ class Qualification(ABC):
         here, so that a pass is not mistaken for a clean bill of health.
         """
         message = self._log_message_prepare(*args)
-        pc_logging.info(f"Qualification: {shape.project_name}:{shape.name}: {self.name}{message}")
+        if not _quiet.get():
+            pc_logging.info(f"Qualification: {shape.project_name}:{shape.name}: {self.name}{message}")
         self._note(shape, "info", message)
 
     def warned(self, shape, *args) -> bool:
@@ -420,7 +499,8 @@ class Qualification(ABC):
         same reason: a red build over them would say something untrue.
         """
         message = self._log_message_prepare(*args)
-        pc_logging.warning(f"Qualification: {shape.project_name}:{shape.name}: {self.name}{message}")
+        if not _quiet.get():
+            pc_logging.warning(f"Qualification: {shape.project_name}:{shape.name}: {self.name}{message}")
         self._note(shape, "warning", message)
         # Kept with the verdict, a pass as it is, and said again when it is read
         # back (see '_replay_async'): the finding is the point of such a check,
@@ -439,7 +519,10 @@ class Qualification(ABC):
         a failure read back from the cache can say it again.
         """
         message = self._log_message_prepare(*args)
-        pc_logging.error(f"Qualification failed: {shape.project_name}:{shape.name}: {self.name}{message}")
+        if _quiet.get():
+            pc_logging.debug(f"Qualification failed: {shape.project_name}:{shape.name}: {self.name}{message}")
+        else:
+            pc_logging.error(f"Qualification failed: {shape.project_name}:{shape.name}: {self.name}{message}")
         self._note(shape, "error", message)
         collecting = _reasons.get()
         if collecting is not None and collecting[0] is self and collecting[1] is shape and message:
@@ -474,7 +557,8 @@ class Qualification(ABC):
         and nothing that changes it changes the cache key.
         """
         message = self._log_message_prepare(*args)
-        pc_logging.warning(f"Qualification skipped: {shape.project_name}:{shape.name}: {self.name}{message}")
+        if not _quiet.get():
+            pc_logging.warning(f"Qualification skipped: {shape.project_name}:{shape.name}: {self.name}{message}")
         self._note(shape, "skipped", message)
         return self.TEST_PASSED
 
