@@ -315,6 +315,45 @@ def test_a_failure_after_a_change_saved_over_what_it_wrote_leaves_the_change(tmp
     assert "is left as it is" in caplog.text
 
 
+def test_a_failure_after_a_change_saved_before_it_first_wrote_leaves_the_change(tmp_path, caplog):
+    """Saved before the conversion's first write, the change is in what it wrote.
+
+    So the file is the conversion's last write, and putting back the file as
+    it was before the conversion would lose the change with it.
+    """
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    with pytest.raises(RuntimeError):
+        with project.restored_on_failure():
+            (tmp_path / "partcad.yaml").write_text("parts:\n  cube:\n    type: cadquery\n  ball:\n    type: cadquery\n")
+            project.replace_object_declaration("part", "cube", {"type": "step"})
+            raise RuntimeError("the render failed")
+    assert (tmp_path / "partcad.yaml").read_text() == "parts:\n  cube:\n    type: step\n  ball:\n    type: cadquery\n"
+    assert "is left as it is" in caplog.text
+
+
+def test_a_failure_after_a_change_saved_between_its_writes_leaves_the_change(tmp_path, caplog):
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    with pytest.raises(RuntimeError):
+        with project.restored_on_failure():
+            project.replace_object_declaration("part", "cube", {"type": "stl"})
+            (tmp_path / "partcad.yaml").write_text("parts:\n  cube:\n    type: stl\n  ball:\n    type: cadquery\n")
+            project.replace_object_declaration("part", "cube", {"type": "step"})
+            raise RuntimeError("the render failed")
+    assert (tmp_path / "partcad.yaml").read_text() == "parts:\n  cube:\n    type: step\n  ball:\n    type: cadquery\n"
+    assert "is left as it is" in caplog.text
+
+
+def test_a_failure_after_several_writes_of_its_own_puts_the_file_back(tmp_path):
+    """An alias is made a copy first, then converted: two writes, each over the one before, and both taken back."""
+    project = _package(tmp_path, "parts:\n  cube:\n    type: cadquery\n")
+    with pytest.raises(RuntimeError):
+        with project.restored_on_failure():
+            project.replace_object_declaration("part", "cube", {"type": "stl"})
+            project.replace_object_declaration("part", "cube", {"type": "step"})
+            raise RuntimeError("the render failed")
+    assert (tmp_path / "partcad.yaml").read_text() == "parts:\n  cube:\n    type: cadquery\n"
+
+
 # --- Conversions keep whether the object is a product -----------------------------
 
 

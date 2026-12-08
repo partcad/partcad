@@ -163,6 +163,10 @@ suite('Changing a type: converting', () => {
         const result = await convertObject(CUBE, 'step', context);
 
         assert.strictEqual(result?.config?.type, 'step');
+        // Nor the file it named: the conversion wrote the object to a file of
+        // its own, and the Inspector opens what this names beside the viewer.
+        assert.strictEqual(result?.itemPath, undefined);
+        assert.strictEqual(result?.config?.item_path, undefined);
         assert.deepStrictEqual(recorded.failed, [
             "Converted 'cube' to STEP, but could not read // again: it did not load (the PartCAD output says why)",
         ]);

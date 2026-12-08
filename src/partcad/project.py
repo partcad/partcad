@@ -346,6 +346,27 @@ def _one_edit_at_a_time(method):
     return locked
 
 
+class _Restoring:
+    """A 'Project.restored_on_failure' guard: the file as it opened, and what each write under it wrote.
+
+    'overtaken' is that something else changed the file while it was open: a
+    write found the file other than the guard last knew it -- as it opened,
+    or as its last write left it -- and so wrote that change back with its
+    own. Putting the file back as it opened would then lose the change.
+    """
+
+    def __init__(self, before):
+        self.thread = threading.get_ident()
+        self.before = before
+        self.written = []
+        self.overtaken = False
+
+    def replacing(self, found) -> None:
+        """A write under this guard is about to replace 'found', the file as it is now."""
+        if found != (self.written[-1] if self.written else self.before):
+            self.overtaken = True
+
+
 def _as_read(value):
     """A string of a comment, written so that PartCAD reads it back as that string.
 
@@ -696,7 +717,7 @@ class Project(project_config.Configuration):
 
         # Protect the critical sections from access in different threads
         self.lock = threading.Lock()
-        # The 'restored_on_failure' guards open on this package: (thread, what each write of that thread wrote).
+        # The 'restored_on_failure' guards open on this package (see '_Restoring').
         self._restoring = []
 
         # Objects this package declares but could not instantiate, as
@@ -4122,11 +4143,22 @@ class Project(project_config.Configuration):
         """
         target = os.path.realpath(self.config_path)
         temporary = "%s.%d.%d.tmp" % (target, os.getpid(), threading.get_ident())
-        noting = [written for thread, written in getattr(self, "_restoring", ()) if thread == threading.get_ident()]
+        noting = [guard for guard in getattr(self, "_restoring", ()) if guard.thread == threading.get_ident()]
         if text is None and noting:
             dumped = io.StringIO()
             yaml.dump(config, dumped)
             text = dumped.getvalue()
+        if noting:
+            # What this write replaces, which a guard has to have known: what
+            # the read-modify-write read was the file as it is, and a change
+            # saved since the guard last knew it is in what is written now.
+            try:
+                with open(target, encoding="utf-8") as fp:
+                    replaced = fp.read()
+            except OSError:
+                replaced = None
+            for guard in noting:
+                guard.replacing(replaced)
         try:
             with open(temporary, "w", encoding="utf-8") as fp:
                 if text is None:
@@ -4140,8 +4172,8 @@ class Project(project_config.Configuration):
             with contextlib.suppress(OSError):
                 os.remove(temporary)
             raise
-        for written in noting:
-            written.append(text)
+        for guard in noting:
+            guard.written.append(text)
 
     @_one_edit_at_a_time
     def edit_package_declaration(self, edit, what: str = "the change", keys=None, read_back=None):
@@ -4621,22 +4653,25 @@ class Project(project_config.Configuration):
         The files it wrote beside it are left; nothing reads them.
 
         Only what it wrote is taken back. One that fails before writing has
-        nothing to take back, and a file changed since it last wrote it -- saved
-        from an editor while it rendered -- is left as it is, with a warning
-        saying so: putting the file back as it was would lose that change.
+        nothing to take back, and a file changed by anything else while it ran
+        -- saved from an editor while it rendered -- is left as it is, with a
+        warning saying so: putting the file back as it was would lose that
+        change. That is a change saved since its last write, and also one saved
+        before any of its writes, which read the file as it was then and wrote
+        the change back with its own.
         """
         try:
             with open(self.config_path, encoding="utf-8") as fp:
                 before = fp.read()
         except OSError:
             before = None
-        guard = (threading.get_ident(), [])
+        guard = _Restoring(before)
         self._restoring.append(guard)
         try:
             yield
         except BaseException:
             self._restoring.remove(guard)
-            written = guard[1]
+            written = guard.written
             if before is not None and written:
                 with self._editing():
                     try:
@@ -4644,7 +4679,7 @@ class Project(project_config.Configuration):
                             now = fp.read()
                     except OSError:
                         now = None
-                    if now == written[-1]:
+                    if now == written[-1] and not guard.overtaken:
                         self._write_edited(None, None, before)
                     elif now != before:
                         pc_logging.warning(

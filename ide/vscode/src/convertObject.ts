@@ -168,8 +168,12 @@ export async function convertObject(
     }
     // The type is the one thing known to have changed when the package was not
     // listed again -- the row the Explorer has is the one from before the
-    // conversion -- or when it was and no longer declares the object.
-    const changed = { ...object, config: { ...object.config, type: to } };
+    // conversion -- or when it was and no longer declares the object. Its file
+    // is not known: the conversion wrote the object to a file of its own, and
+    // the one the row names, which the Inspector would open beside the viewer,
+    // is the file it was converted from.
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- `item_path` is the daemon's spelling of the field.
+    const changed = { ...object, itemPath: undefined, config: { ...object.config, type: to, item_path: undefined } };
     if (unread !== undefined) {
         await ui.error(
             `Converted '${object.name}' to ${typeLabel(to)}, but could not read ${object.pkg} again: ${unread}`,
