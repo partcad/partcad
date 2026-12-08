@@ -629,20 +629,26 @@ fillet can work on. Each polygon is one face wherever it can be:
   inside it, since no one surface through it would meet its neighbours' faces
   along straight edges; so does a quad that folds over itself (a dart);
 - a polygon that crosses itself, or that bounds nothing, is left out, and
-  counted in a warning.
+  counted in a warning;
+- a planar polygon of more than four corners that is drawn with an image and
+  whose texture coordinates lay it with a perspective, rather than flat, becomes
+  triangles too, so that each is laid where the file lays it (see
+  :ref:`cmf-texture-coordinates`).
 
 A file of triangles only is read as fast as a glTF of them. A line ending in ``\``
-goes on on the next one. Groups and objects (``g``, ``o``), texture coordinates,
-normals and smoothing groups are not read.
+goes on on the next one. Groups and objects (``g``, ``o``), normals and
+smoothing groups are not read; texture coordinates (``vt``) are, where a face's
+material is drawn with an image.
 
 **Colours.** Each face is in the colour of the material it is drawn in
 (``usemtl``), as the material library the file names (``mtllib``) declares it,
 stated in the part's CMF in OBJ's own terms for the ``obj`` convention to
 convert -- see :ref:`cmf-sources`, which also says how a package claims a
 material's name as a colour, a material or a finish, and what of a library is
-not read. The library is part of what the part is read from: change it, and
-the part is read again; ``pc import part`` copies it into the package with the
-file. An OBJ export of a part writes a library beside the file (see
+not read. The image a material's colour is drawn with (``map_Kd``) is laid on
+each face as the file's texture coordinates say. The library and its images are
+part of what the part is read from: change one, and the part is read again;
+``pc import part`` copies them into the package with the file. An OBJ export of a part writes a library beside the file (see
 :ref:`cmf-exports`), which reads back as the colours, materials and finishes
 the part had.
 
@@ -958,8 +964,9 @@ part's CMF in glTF's own terms -- the material's name, its base colour, its
 roughness and metallic -- for the ``gltf`` convention to convert, and a package
 claims a material by its name with ``ids: {gltf: <name>}``. A material PartCAD's
 own export wrote is read as the references it keeps, so a part exported to glTF
-and read back is in the colours, material and finish it had. See
-:ref:`cmf-sources`.
+and read back is in the colours, material and finish it had. A material's base
+colour image (``baseColorTexture``) is laid on each face as the file's texture
+coordinates say (see :ref:`cmf-texture-coordinates`). See :ref:`cmf-sources`.
 
 **Compressed web assets.** glTF made for delivery over the web is usually made
 smaller by the tools that prepare it -- ``gltfpack``, ``gltf-transform``, the

@@ -73,11 +73,14 @@ A part's CMF travels with its geometry, inside its BREP, so whatever draws the p
 PNG and JPEG drawings colour each face as its CMF says, and the glTF a part is shown with carries a material per
 colour, which the Digital Thread's 3D view draws each face in. A colour drawn with an image travels the same way, image
 and all: a shaded picture, a video and the 3D view draw the image on each face it colours, and a drawing of lines draws
-those faces' edges in the colour the image stands for.
+those faces' edges in the colour the image stands for. An image the part's own file brought -- an OBJ's or a glTF's,
+with the place on it of each corner of each face -- is laid where that file puts it (see
+:ref:`cmf-texture-coordinates`).
 
 And so does what it is exported into: a STEP file has its colours, its materials and PartCAD's references on every
-face and solid, and reads back as the part it was; a glTF has a material per set, a 3MF a base material per set, a
-URDF a visual per set. A format with no room for CMF, such as STL, says that it dropped it. See :ref:`cmf-exports`.
+face and solid, and reads back as the part it was; a glTF has a material per set, a 3MF a base material per set, an
+OBJ a material per set in a library beside it, each with the image a set is drawn with, laid as it is drawn; a URDF a
+visual per set. A format with no room for CMF, such as STL, says that it dropped it. See :ref:`cmf-exports`.
 
 In the UI
 =========

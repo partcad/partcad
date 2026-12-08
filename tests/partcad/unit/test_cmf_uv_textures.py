@@ -1,0 +1,741 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""An image a file lays on its faces itself, laid as the file lays it (docs/design/cmf.md, section 9.1).
+
+Pinned here: where a face is on its image ('cmf_section.UvMap'), as three
+corners and four lay it; how the section carries the maps and what an earlier
+reader of it sees; that the readers that bring one - OBJ's 'vt' and 'map_Kd', a
+glTF's 'TEXCOORD_0' and 'baseColorTexture' - say each face's; that everything
+that draws an image lays it so - the glTF the IDE is shown and a shaded picture
+- while a package claiming the name lays its own image by the box; that the
+maps move with the faces; and that the exports that carry an image (OBJ, glTF,
+3MF, STEP) write it so, and read back so where PartCAD reads them.
+"""
+
+import asyncio
+import base64
+import io
+import json
+import locale
+import os
+import struct
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+
+import pytest
+import yaml
+
+import partcad as pc
+from partcad import cmf, output
+
+WRAPPERS = os.path.join(os.path.dirname(pc.__file__), "wrappers")
+RENDER = output.BUILTIN_PATHS[output.BUILTIN_PACKAGES[output.RENDER]]
+EXPORT = os.path.join(os.path.dirname(pc.__file__), "builtin", "export")
+for directory in (WRAPPERS, RENDER):
+    if directory not in sys.path:
+        sys.path.append(directory)
+
+import cmf_section  # noqa: E402
+import texture_mapping  # noqa: E402
+from cmf_section import NONE, CmfSet, Section, Texture, UvMap  # noqa: E402
+
+# The four quarters of the image, as it is seen: red at the top left, green at
+# the top right, blue at the bottom left, yellow at the bottom right.
+RED, GREEN, BLUE, YELLOW = (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)
+
+
+@pytest.fixture(autouse=True)
+def _locale_put_back():
+    """lib3mf, under build123d's Mesher, sets the process's locale to "C" and leaves it there (see test_cmf_sources)."""
+    found = locale.setlocale(locale.LC_ALL)
+    yield
+    locale.setlocale(locale.LC_ALL, found)
+
+
+def _atlas() -> bytes:
+    from PIL import Image
+
+    image = Image.new("RGB", (64, 64))
+    for x in range(64):
+        for y in range(64):
+            top, left = y < 32, x < 32
+            image.putpixel((x, y), RED if top and left else GREEN if top else BLUE if left else YELLOW)
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+def _module(name, path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+wrapper_obj = _module("wrapper_obj_uv", os.path.join(WRAPPERS, "wrapper_obj.py"))
+wrapper_import_gltf = _module("wrapper_import_gltf_uv", os.path.join(WRAPPERS, "wrapper_import_gltf.py"))
+
+# A 10 mm square on the XY plane, laid on the image's bottom left quarter (blue).
+SQUARE = """mtllib atlas.mtl
+v 0 0 0
+v 10 0 0
+v 10 10 0
+v 0 10 0
+vt 0 0
+vt 0.5 0
+vt 0.5 0.5
+vt 0 0.5
+usemtl skin
+f 1/1 2/2 3/3 4/4
+"""
+LIBRARY = "newmtl skin\nKd 1 1 1\nmap_Kd atlas.png\n"
+
+
+def _square(tmp_path, obj=SQUARE, library=LIBRARY):
+    (tmp_path / "atlas.png").write_bytes(_atlas())
+    (tmp_path / "atlas.mtl").write_text(library)
+    (tmp_path / "square.obj").write_text(obj)
+    return wrapper_obj.read(str(tmp_path / "square.obj"))
+
+
+# --------------------------------------------------------------------------- #
+# Where a face is on its image                                                 #
+# --------------------------------------------------------------------------- #
+
+
+def test_three_corners_lay_their_plane_by_one_affine_map():
+    import numpy as np
+
+    triangle = UvMap([(0, 0, 0), (10, 0, 0), (0, 10, 0)], [(0, 0), (1, 0), (0, 1)])
+    laid = texture_mapping.mapped_uv([[5, 5, 0], [2, 3, 0], [20, 0, 0]], [triangle], [0, 0, 0])
+    assert np.allclose(laid, [[0.5, 0.5], [0.2, 0.3], [2.0, 0.0]])
+
+
+@pytest.mark.parametrize(
+    "corners",
+    [
+        # A quad that is not planar, as an 'obj' part makes its bilinear face.
+        [(0, 0, 0), (10, 0, 0), (10, 10, 5), (0, 10, 0)],
+        # A planar quad laid as no parallelogram: a trapezoid with a square image.
+        [(0, 0, 0), (10, 0, 0), (7, 5, 0), (3, 5, 0)],
+    ],
+)
+def test_four_corners_lay_the_bilinear_patch_they_span(corners):
+    import numpy as np
+
+    quad = UvMap(corners, [(0, 0), (2, 0), (2, 3), (0, 3)])
+    points = np.array(corners, dtype=float)
+    s, t = 0.3, 0.7
+    on = (1 - s) * (1 - t) * points[0] + s * (1 - t) * points[1] + s * t * points[2] + (1 - s) * t * points[3]
+    assert np.allclose(texture_mapping.mapped_uv([on], [quad], [0]), [[2 * s, 3 * t]], atol=1e-9)
+
+
+def test_a_triangle_with_no_map_is_laid_by_the_box():
+    import numpy as np
+
+    points = np.array([[0, 0, 0], [10, 0, 0], [0, 10, 0], [10, 10, 0]], dtype=float)
+    corners = np.array([[0, 1, 2], [1, 3, 2]])
+    laid = UvMap([(0, 0, 0), (10, 0, 0), (0, 10, 0)], [(0.5, 0.5), (1, 0.5), (0.5, 1)])
+    uv = texture_mapping.laid_uv(points, corners, [0, -1], [laid], 100.0, 100.0)
+    assert np.allclose(uv[0], [[0.5, 0.5], [1, 0.5], [0.5, 1]])
+    assert np.allclose(uv[1], texture_mapping.box_uv(points, corners[1:], 100.0, 100.0)[0])
+
+
+def test_gltf_texture_coordinates_run_down_the_image_and_back():
+    import numpy as np
+
+    uv = np.array([[0.25, 0.75], [0.0, 0.0]])
+    assert np.allclose(texture_mapping.gltf_texcoords(uv), [[0.25, 0.25], [0.0, 1.0]])
+    assert np.allclose(texture_mapping.from_gltf_texcoords(texture_mapping.gltf_texcoords(uv)), uv)
+
+
+# --------------------------------------------------------------------------- #
+# In the section                                                               #
+# --------------------------------------------------------------------------- #
+
+
+def _laid_set():
+    return CmfSet(color="skin", rgba=(128, 128, 64, 1.0), texture=Texture(_atlas(), "atlas.png", laid=cmf_section.UV))
+
+
+TRIANGLE = UvMap([(0, 0, 0), (10, 0, 0), (0, 10, 0)], [(0, 0), (0.5, 0), (0, 0.5)])
+
+
+def test_a_section_carries_where_each_face_is_on_its_image():
+    section = Section([_laid_set()], 0, [], [], [TRIANGLE, None, TRIANGLE])
+    again = cmf_section.decode(cmf_section.encode(section))
+    assert again == section
+    assert again.sets[0].texture.laid == cmf_section.UV
+    assert again.uv_map(0) == TRIANGLE and again.uv_map(1) is None
+    assert again.summary()["sets"][0]["texture"]["laid"] == "uv"
+
+
+def test_an_earlier_reader_lays_the_image_by_its_size():
+    """It stops before the trailer of maps, and reads a texture as every texture was: laid by the box."""
+    data = cmf_section.encode(Section([_laid_set()], 0, [], [], [TRIANGLE]))
+    earlier = cmf_section.decode(data[: data.index(cmf_section.UVS_MAGIC)])
+    assert earlier.sets[0].texture.laid == cmf_section.BOX
+    assert earlier.uvs == []
+
+
+def test_a_box_laid_texture_keys_as_it_did():
+    image = _atlas()
+    assert Texture(image, "a.png", 10, 20).key() == (Texture(image).digest, 10.0, 20.0)
+    assert Texture(image, laid=cmf_section.UV).key() != Texture(image).key()
+
+
+def test_a_map_nothing_lays_is_dropped():
+    """A face drawn in an image of a declaration's, or in none, has nothing to lay by the file's map."""
+    declared = CmfSet(color="//src:wood", rgba=(1, 2, 3, 1.0), texture=Texture(_atlas(), "wood.png", 30, 30))
+    assert Section([declared], 0, [], [], [TRIANGLE]).compacted().uvs == []
+    assert Section([CmfSet(color="red", rgba=(255, 0, 0, 1.0))], 0, [], [], [TRIANGLE]).compacted().uvs == []
+    assert Section([_laid_set()], 0, [], [], [TRIANGLE]).compacted().uvs == [TRIANGLE]
+
+
+# --------------------------------------------------------------------------- #
+# Read from an OBJ                                                             #
+# --------------------------------------------------------------------------- #
+
+
+def test_an_obj_lays_its_image_by_its_texture_coordinates(tmp_path):
+    _shape, section, warnings = _square(tmp_path)
+    assert not [warning for warning in warnings if "image" in warning]
+    (only,) = section.sets
+    assert (only.color, only.texture.laid, only.texture.name) == ("skin", cmf_section.UV, "atlas.png")
+    (laid,) = section.uvs
+    assert sorted(zip(laid.points, laid.uvs)) == [
+        ((0.0, 0.0, 0.0), (0.0, 0.0)),
+        ((0.0, 10.0, 0.0), (0.0, 0.5)),
+        ((10.0, 0.0, 0.0), (0.5, 0.0)),
+        ((10.0, 10.0, 0.0), (0.5, 0.5)),
+    ]
+
+
+def test_an_image_s_offset_and_scale_move_the_coordinates(tmp_path):
+    _shape, section, _warnings = _square(tmp_path, library="newmtl skin\nmap_Kd -s 2 4 1 -o 0.5 0 0 atlas.png\n")
+    (laid,) = section.uvs
+    assert dict(zip(laid.points, laid.uvs))[(10.0, 10.0, 0.0)] == (1.5, 2.0)
+
+
+def test_a_planar_polygon_laid_with_a_perspective_is_cut_into_triangles(tmp_path):
+    """Three corners cannot lay it as the file does; each triangle is laid by its own."""
+    pentagon = """mtllib atlas.mtl
+v 0 0 0
+v 10 0 0
+v 12 6 0
+v 5 10 0
+v -2 6 0
+vt 0 0
+vt 1 0
+vt 1 0.7
+vt 0.5 1
+vt 0 0.3
+usemtl skin
+f 1/1 2/2 3/3 4/4 5/5
+"""
+    shape, section, _warnings = _square(tmp_path, obj=pentagon)
+    assert len(section.uvs) == 3 and all(uv is not None and len(uv.points) == 3 for uv in section.uvs)
+    # Laid flat, it stays one face.
+    flat = pentagon.replace("vt 1 0.7", "vt 1.2 0.6").replace("vt 0.5 1", "vt 0.5 1").replace("vt 0 0.3", "vt -0.2 0.6")
+    _shape, section, _warnings = _square(tmp_path, obj=flat)
+    assert len(section.uvs) == 1 and len(section.uvs[0].points) == 3
+
+
+def test_a_face_the_file_gives_no_coordinates_is_laid_by_the_box(tmp_path):
+    _shape, section, _warnings = _square(tmp_path, obj=SQUARE + "v 0 0 5\nf 1 2 5\n")
+    assert sum(uv is not None for uv in section.uvs) == 1
+    assert None in section.uvs
+
+
+@pytest.mark.parametrize(
+    "library, said",
+    [
+        ("newmtl skin\nmap_Kd ../outside.png\n", "an image outside the directory the OBJ file is in"),
+        ("newmtl skin\nmap_Kd missing.png\n", "an image that is not there"),
+        ("newmtl skin\nmap_Kd atlas.mtl\n", "an image that is neither a PNG nor a JPEG"),
+        ("newmtl skin\nmap_Kd -clamp on atlas.png\n", "how the image is laid (map_Kd -clamp)"),
+    ],
+)
+def test_what_keeps_an_image_from_being_drawn_as_stated_is_said(tmp_path, library, said):
+    (tmp_path.parent / "outside.png").write_bytes(_atlas())
+    _shape, _section, warnings = _square(tmp_path, library=library)
+    assert [warning for warning in warnings if said in warning], warnings
+
+
+def test_an_obj_s_images_are_its_companions(tmp_path):
+    from partcad.part_factory_obj import obj_companions
+
+    _square(tmp_path)
+    (tmp_path / "atlas.mtl").write_text(LIBRARY + "newmtl other\nmap_Kd -s 2 2 textures/grain map.jpg\nbump b.png\n")
+    (tmp_path / "textures").mkdir()
+    (tmp_path / "textures" / "grain map.jpg").write_bytes(b"\xff\xd8\xff")
+    assert obj_companions(tmp_path / "square.obj") == ["atlas.mtl", "atlas.png", "textures/grain map.jpg"]
+
+
+# --------------------------------------------------------------------------- #
+# Read from a glTF                                                             #
+# --------------------------------------------------------------------------- #
+
+
+def _glb(document, binary) -> bytes:
+    text = json.dumps(document).encode()
+    text += b" " * (-len(text) % 4)
+    binary += b"\0" * (-len(binary) % 4)
+    chunks = struct.pack("<I", len(text)) + b"JSON" + text + struct.pack("<I", len(binary)) + b"BIN\0" + binary
+    return b"glTF" + struct.pack("<II", 2, 12 + len(chunks)) + chunks
+
+
+def _textured_glb(transform=None) -> bytes:
+    """A 1 m square laid on the image's bottom left quarter, drawn twice: by two nodes, 3 m apart."""
+    import numpy as np
+
+    positions = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], "<f4")
+    texcoords = np.array([[0, 1], [0.5, 1], [0.5, 0.5], [0, 0.5]], "<f4")
+    indices = np.array([0, 1, 2, 0, 2, 3], "<u2")
+    image = _atlas()
+    binary = positions.tobytes() + texcoords.tobytes() + indices.tobytes()
+    binary += b"\0" * (-len(binary) % 4)
+    image_at = len(binary)
+    binary += image
+    info = {"index": 0}
+    if transform is not None:
+        info["extensions"] = {"KHR_texture_transform": transform}
+    document = {
+        "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": [0, 1]}],
+        "nodes": [{"mesh": 0}, {"mesh": 0, "translation": [3, 0, 0]}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}]}],
+        "materials": [{"name": "skin", "pbrMetallicRoughness": {"baseColorTexture": info}}],
+        "textures": [{"source": 0}],
+        "images": [{"bufferView": 3, "mimeType": "image/png"}],
+        "buffers": [{"byteLength": len(binary) + (-len(binary) % 4)}],
+        "bufferViews": [
+            {"buffer": 0, "byteOffset": 0, "byteLength": 48},
+            {"buffer": 0, "byteOffset": 48, "byteLength": 32},
+            {"buffer": 0, "byteOffset": 80, "byteLength": 12},
+            {"buffer": 0, "byteOffset": image_at, "byteLength": len(image)},
+        ],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+            {"bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC2"},
+            {"bufferView": 2, "componentType": 5123, "count": 6, "type": "SCALAR"},
+        ],
+    }
+    return _glb(document, binary)
+
+
+def test_a_gltf_lays_its_base_colour_image_by_its_texture_coordinates(tmp_path):
+    (tmp_path / "square.glb").write_bytes(_textured_glb())
+    _shape, section, _warnings = wrapper_import_gltf.read(str(tmp_path / "square.glb"))
+    (only,) = section.sets
+    assert (only.color, only.texture.laid) == ("skin", cmf_section.UV)
+    # Two triangles a copy, each copy's laid where its node put it.
+    assert len(section.uvs) == 4
+    for laid in section.uvs:
+        for (x, _y, z), (u, v) in zip(laid.points, laid.uvs):
+            assert (u, v) == pytest.approx(((x % 3000.0) / 2000.0, z / 2000.0))
+
+
+def test_a_gltf_s_texture_transform_lays_its_coordinates(tmp_path):
+    (tmp_path / "square.glb").write_bytes(_textured_glb({"offset": [0.5, 0.0], "scale": [2.0, 2.0]}))
+    _shape, section, _warnings = wrapper_import_gltf.read(str(tmp_path / "square.glb"))
+    for laid in section.uvs:
+        for (x, _y, z), (u, v) in zip(laid.points, laid.uvs):
+            # (s, t) scaled by 2 and moved 0.5 across; 'v' is 1 - t.
+            assert (u, v) == pytest.approx(((x % 3000.0) / 1000.0 + 0.5, 1.0 - 2.0 * (1.0 - z / 2000.0)))
+
+
+def test_a_gltf_read_as_an_assembly_gives_each_part_its_image_laid_as_the_file_lays_it(tmp_path):
+    """Each mesh's '.glb' carries the image and its coordinates, the transform applied: the part reads them back."""
+    sys.path.append(os.path.join(os.path.dirname(pc.__file__), "builtin", "import"))
+    import import_gltf
+
+    (tmp_path / "square.glb").write_bytes(_textured_glb({"offset": [0.5, 0.0], "scale": [2.0, 2.0]}))
+    out = tmp_path / "parts"
+    result = import_gltf.process(None, {"source_file": str(tmp_path / "square.glb"), "output_folder": str(out)})
+
+    def files(node):
+        if node["type"] == "part":
+            return {node["part_file"]}
+        return {path for link in node["links"] for path in files(link)}
+
+    (part_file,) = files(result["root"])
+    document, _binary = _glb_document(open(part_file, "rb").read())
+    assert "KHR_texture_transform" not in json.dumps(document)
+    _shape, section, _warnings = wrapper_import_gltf.read(part_file)
+    _shape, whole, _warnings = wrapper_import_gltf.read(str(tmp_path / "square.glb"))
+    # One copy of the mesh, where the part is: the first copy of the scene's.
+    assert _maps_alike(section.uvs, [uv for uv in whole.uvs if uv.points[0][0] < 3000.0])
+
+
+# --------------------------------------------------------------------------- #
+# Through the core: a package's claim                                          #
+# --------------------------------------------------------------------------- #
+
+
+def _obj_part(tmp_path, **declared):
+    _square(tmp_path)
+    package = {"name": "//src", "parts": {"square": {"type": "obj", "path": "square.obj"}}}
+    package.update(declared)
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(package))
+    ctx = pc.Context(str(tmp_path))
+    part = ctx.get_part("//src:square")
+    wrapped = asyncio.run(part.get_wrapped(ctx))
+    assert wrapped is not None, part.errors
+    return ctx, part, wrapped
+
+
+def test_a_file_s_image_is_drawn_elsewhere_as_its_mean_colour(tmp_path):
+    _ctx, part, _wrapped = _obj_part(tmp_path)
+    (found,) = cmf.summary_of(part)["sets"]
+    assert found["texture"]["laid"] == "uv"
+    # The mean of red, green, blue and yellow; the file's white 'Kd' tints nothing.
+    assert found["display"] == "#808040FF"
+    assert found["color"] == "//builtin/color:rgba;color=808040FF,name=skin"
+
+
+def test_a_package_claiming_the_name_lays_its_own_image_by_the_box(tmp_path):
+    (tmp_path / "wood.png").write_bytes(_atlas())
+    _ctx, part, wrapped = _obj_part(
+        tmp_path, colors={"wood": {"display": {"image": "wood.png", "size": 30}, "ids": {"obj": "skin"}}}
+    )
+    (found,) = cmf.summary_of(part)["sets"]
+    assert found["color"] == "//src:wood"
+    assert "laid" not in found["texture"] and found["texture"]["size"] == [30.0, 30.0]
+    import ocp_serialize
+
+    assert ocp_serialize.cmf_of_payload(wrapped["brep"]).uvs == []
+
+
+# --------------------------------------------------------------------------- #
+# Drawn                                                                        #
+# --------------------------------------------------------------------------- #
+
+
+def _glb_document(glb):
+    length = struct.unpack("<I", glb[12:16])[0]
+    return json.loads(glb[20 : 20 + length]), glb[20 + length + 8 :]
+
+
+def _accessor(document, binary, index, width):
+    import numpy as np
+
+    accessor = document["accessors"][index]
+    view = document["bufferViews"][accessor["bufferView"]]
+    start = view["byteOffset"] + accessor.get("byteOffset", 0)
+    return np.frombuffer(binary[start : start + view["byteLength"]], "<f4").reshape(-1, width)
+
+
+def _square_envelope(tmp_path, converted=False):
+    """The square's envelope; 'converted', its set in PartCAD's terms, as the core makes it for an export."""
+    import ocp_serialize
+
+    shape, section, _warnings = _square(tmp_path)
+    if converted:
+        (only,) = section.sets
+        values = {name: getattr(only, name) for name in CmfSet.__slots__}
+        values.update(color=cmf.rgba_reference((128, 128, 64, 1.0), "skin"), rgba=(128, 128, 64, 1.0))
+        values.update(origin="source:obj")
+        section = Section([CmfSet(**values)], section.default, section.solids, section.faces, section.uvs)
+    return ocp_serialize.encode_shape(shape, cmf=section)
+
+
+def test_the_ide_is_shown_the_image_laid_as_the_file_lays_it(tmp_path):
+    import numpy as np
+    import wrapper_gltf
+
+    envelope = _square_envelope(tmp_path)
+    answer = wrapper_gltf.process({"shapes": [{"digest": "d", "brep": envelope["brep"]}], "tolerance": 0.1})
+    document, binary = _glb_document(answer["geometry"]["d"])
+    (primitive,) = [p for m in document["meshes"] for p in m["primitives"] if "TEXCOORD_0" in p["attributes"]]
+    positions = _accessor(document, binary, primitive["attributes"]["POSITION"], 3)
+    texcoords = _accessor(document, binary, primitive["attributes"]["TEXCOORD_0"], 2)
+    # glTF's (x, z, -y) m: the square's corner at (10, 10) mm is the middle of
+    # the image, and its corner at the origin the image's bottom left (t = 1).
+    for position, texcoord in zip(positions, texcoords):
+        x, y = position[0] * 1000.0, -position[2] * 1000.0
+        assert texcoord == pytest.approx([x / 20.0, 1.0 - y / 20.0], abs=1e-6)
+    assert np.isclose(texcoords[:, 1].max(), 1.0)
+
+
+def test_a_shaded_picture_lays_the_image_as_the_file_lays_it(tmp_path):
+    """Seen from above, the square is the image's bottom left quarter: blue all over."""
+    import appearance
+    import numpy as np
+    import ocp_serialize
+    import raster_scene
+
+    whole, tree = ocp_serialize.decode_tree(_square_envelope(tmp_path))
+    scene = raster_scene.Scene(appearance.split_by_look(tree, whole), 64)
+    camera = raster_scene.Camera(
+        direction=(0, 0, 1), up=(0, 1, 0), distance=raster_scene.frame_distance(scene.sphere, 1.0), fov=0, height=12
+    )
+    picture = raster_scene.draw(scene, camera, np.eye(3), 64, 64).astype(int)
+    for row, column in ((20, 20), (32, 32), (44, 44), (20, 44), (44, 20)):
+        red, green, blue = picture[row, column]
+        assert blue > 150 and red < 120 and green < 120, (row, column, picture[row, column])
+
+
+def test_the_maps_move_with_the_faces_when_finishing_moves_them(tmp_path):
+    """An 'offset' bakes the move into the geometry; each face is laid where it was laid."""
+    import wrapper_common
+    import wrapper_transform
+
+    shape, section, _warnings = _square(tmp_path)
+    moved = wrapper_transform.relocate(shape, [[100, 0, 0], [0, 0, 1], 90])
+    carried = wrapper_common.carried_cmf(section, shape, moved)
+    (laid,) = carried.uvs
+    places = dict(zip((tuple(round(c, 6) for c in p) for p in laid.points), laid.uvs))
+    # The corner that was at (10, 10, 0), turned a quarter about Z and moved.
+    assert places[(90.0, 10.0, 0.0)] == (0.5, 0.5)
+
+
+# --------------------------------------------------------------------------- #
+# Exported                                                                     #
+# --------------------------------------------------------------------------- #
+
+
+def _export(script, path, envelope, **parameters):
+    import wrapper_export
+
+    request = {"wrapped": envelope, "shape_name": "square", "tolerance": 0.5, "angularTolerance": 0.5}
+    request.update(parameters)
+    result = wrapper_export.run(os.path.join(EXPORT, script), str(path), request)
+    assert result["success"], result
+    return result
+
+
+def _maps_alike(one, other):
+    """Whether two lists of maps lay the same places on the same corners, whatever order each lists them in."""
+
+    def corners(maps):
+        found = {}
+        for uv_map in maps:
+            for point, place in zip(uv_map.points, uv_map.uvs):
+                found[tuple(round(value, 3) for value in point)] = tuple(round(value, 4) for value in place)
+        return found
+
+    return corners([m for m in one if m is not None]) == corners([m for m in other if m is not None])
+
+
+def test_an_obj_export_writes_the_image_and_lays_it_with_vt(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    result = _export("export_obj.py", out / "square.obj", _square_envelope(tmp_path))
+    assert result["files"] == ["square_atlas.png", "square.mtl"]
+    assert (out / "square_atlas.png").read_bytes() == _atlas()
+    library = (out / "square.mtl").read_text()
+    assert "map_Kd square_atlas.png" in library and "Kd 1.000000 1.000000 1.000000" in library
+    text = (out / "square.obj").read_text()
+    assert "vt 0.500000 0.500000" in text
+    _shape, section, warnings = wrapper_obj.read(str(out / "square.obj"))
+    assert not [warning for warning in warnings if "image" in warning]
+    _original, original, _w = wrapper_obj.read(str(tmp_path / "square.obj"))
+    assert _maps_alike(section.uvs, original.uvs)
+
+
+@pytest.mark.parametrize("binary", [True, False])
+def test_a_gltf_export_writes_the_image_and_lays_it_with_texcoord(tmp_path, binary):
+    out = tmp_path / "out"
+    out.mkdir()
+    path = out / ("square.glb" if binary else "square.gltf")
+    _export("export_gltf.py", path, _square_envelope(tmp_path), binary=binary)
+    if binary:
+        document, _binary = _glb_document(path.read_bytes())
+    else:
+        document = json.loads(path.read_text())
+        assert (out / document["buffers"][0]["uri"]).is_file()
+    (material,) = [m for m in document["materials"] if "baseColorTexture" in m["pbrMetallicRoughness"]]
+    assert material["pbrMetallicRoughness"]["baseColorFactor"] == [1.0, 1.0, 1.0, 1.0]
+    assert document["images"][0]["mimeType"] == "image/png"
+    _shape, section, _warnings = wrapper_import_gltf.read(str(path))
+    _original, original, _w = wrapper_obj.read(str(tmp_path / "square.obj"))
+    assert _maps_alike(section.uvs, original.uvs)
+    assert {cmf_set.texture.digest for cmf_set in section.sets} == {Texture(_atlas()).digest}
+
+
+def _cadquery_3mf(path, shape):
+    """CadQuery's writer's 3MF of 'shape': 'test_cmf_exports._cadquery_3mf', since the exporter's layer is not this one's."""
+    exports = _module("test_cmf_exports_3mf", os.path.join(os.path.dirname(__file__), "test_cmf_exports.py"))
+    exports._cadquery_3mf(path, shape)
+
+
+def _placed_twice(tmp_path):
+    """An assembly of the square placed twice: where it is, and turned a quarter about Z and moved 100 mm along X."""
+    import ocp_serialize
+
+    square = dict(_square_envelope(tmp_path, converted=True), name="//src:square", label="square")
+    return ocp_serialize.encode_assembly(
+        [
+            dict(square, location=[[0, 0, 0], [0, 0, 1], 0], label="pair/one"),
+            dict(square, location=[[100, 0, 0], [0, 0, 1], 90], label="pair/two"),
+        ],
+        name="//src:pair",
+        label="pair",
+    )
+
+
+def _corners_of(maps):
+    return {
+        tuple(round(value, 3) for value in point): tuple(round(value, 4) for value in place)
+        for uv_map in maps
+        if uv_map is not None
+        for point, place in zip(uv_map.points, uv_map.uvs)
+    }
+
+
+@pytest.mark.parametrize("binary", [True, False])
+def test_a_gltf_export_lays_each_placement_of_a_part_where_it_is(tmp_path, binary):
+    out = tmp_path / "out"
+    out.mkdir()
+    path = out / ("pair.glb" if binary else "pair.gltf")
+    _export("export_gltf.py", path, _placed_twice(tmp_path), binary=binary)
+    _shape, section, _warnings = wrapper_import_gltf.read(str(path))
+    corners = _corners_of(section.uvs)
+    # The first where the square is; the second turned, (x, y) at (100 - y, x): its
+    # corner (10, 10) at (90, 10), (10, 0) at (100, 10) and (0, 10) at (90, 0).
+    assert corners[(10.0, 10.0, 0.0)] == (0.5, 0.5) and corners[(0.0, 0.0, 0.0)] == (0.0, 0.0)
+    assert corners[(90.0, 10.0, 0.0)] == (0.5, 0.5) and corners[(100.0, 0.0, 0.0)] == (0.0, 0.0)
+    assert corners[(100.0, 10.0, 0.0)] == (0.5, 0.0) and corners[(90.0, 0.0, 0.0)] == (0.0, 0.5)
+
+
+def test_an_obj_and_a_step_export_lay_each_placement_of_a_part_where_it_is(tmp_path):
+    import step_cmf
+
+    out = tmp_path / "out"
+    out.mkdir()
+    _export("export_obj.py", out / "pair.obj", _placed_twice(tmp_path))
+    _shape, section, _warnings = wrapper_obj.read(str(out / "pair.obj"))
+    corners = _corners_of(section.uvs)
+    assert corners[(90.0, 10.0, 0.0)] == (0.5, 0.5) and corners[(10.0, 10.0, 0.0)] == (0.5, 0.5)
+    _export("export_step.py", out / "pair.step", _placed_twice(tmp_path))
+    _shape, section = step_cmf.read(str(out / "pair.step"))
+    corners = _corners_of(section.uvs)
+    assert corners[(90.0, 10.0, 0.0)] == (0.5, 0.5) and corners[(10.0, 10.0, 0.0)] == (0.5, 0.5)
+
+
+def test_a_gltf_export_of_a_lit_image_says_the_extensions_it_uses(tmp_path):
+    import ocp_serialize
+
+    shape, section, _warnings = _square(tmp_path)
+    (only,) = section.sets
+    values = {name: getattr(only, name) for name in CmfSet.__slots__}
+    values.update(color=cmf.rgba_reference((128, 128, 64, 1.0), "skin"), rgba=(128, 128, 64, 1.0), ior=1.4)
+    lit = Section([CmfSet(**values)], section.default, section.solids, section.faces, section.uvs)
+    path = tmp_path / "lit.glb"
+    _export("export_gltf.py", path, ocp_serialize.encode_shape(shape, cmf=lit), binary=True)
+    document, _binary = _glb_document(path.read_bytes())
+    (material,) = document["materials"]
+    assert material["extensions"]["KHR_materials_ior"] == {"ior": 1.4}
+    assert "KHR_materials_ior" in document["extensionsUsed"]
+
+
+def test_a_3mf_export_draws_the_image_as_a_texture_group(tmp_path):
+    import cmf_3mf
+    import cmf_export
+    import wrapper_export
+
+    out = tmp_path / "out"
+    out.mkdir()
+    request = wrapper_export.decode({"wrapped": _square_envelope(tmp_path, converted=True)})
+    whole = request["wrapped"]
+    _cadquery_3mf(out / "square.3mf", whole)
+    per_triangle = cmf_3mf.triangle_sets(whole, request["shape_tree"])
+    textures = cmf_export.triangle_textures(whole, request["shape_tree"])
+    assert cmf_3mf.finish(str(out / "square.3mf"), per_triangle, textures)
+    with zipfile.ZipFile(out / "square.3mf") as package:
+        names = package.namelist()
+        (image,) = [name for name in names if name.startswith("3D/Texture/")]
+        assert package.read(image) == _atlas()
+        model = ET.fromstring(package.read("3D/3dmodel.model"))
+        relationships = package.read("3D/_rels/3dmodel.model.rels").decode()
+        types = package.read("[Content_Types].xml").decode()
+    assert "/" + image in relationships and "3dtexture" in relationships
+    assert 'Extension="png"' in types
+    material = "{http://schemas.microsoft.com/3dmanufacturing/material/2015/02}"
+    core = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
+    (texture,) = model.iter(material + "texture2d")
+    assert texture.get("path") == "/" + image
+    (group,) = model.iter(material + "texture2dgroup")
+    places = [(float(c.get("u")), float(c.get("v"))) for c in group.iter(material + "tex2coord")]
+    vertices = [(float(v.get("x")), float(v.get("y"))) for v in model.iter(core + "vertex")]
+    triangles = list(model.iter(core + "triangle"))
+    assert triangles and all(triangle.get("pid") == group.get("id") for triangle in triangles)
+    for triangle in triangles:
+        for corner, place in (("v1", "p1"), ("v2", "p2"), ("v3", "p3")):
+            x, y = vertices[int(triangle.get(corner))]
+            assert places[int(triangle.get(place))] == pytest.approx((x / 20.0, y / 20.0), abs=1e-5)
+    # lib3mf - what build123d reads a 3MF with, and so PartCAD - still reads it.
+    import cmf_capture
+
+    shape, _section = cmf_capture.read_mesh(str(out / "square.3mf"))
+    assert shape is not None
+
+
+def test_a_step_export_carries_the_file_s_image_and_where_each_face_is_on_it(tmp_path):
+    import step_cmf
+
+    out = tmp_path / "out"
+    out.mkdir()
+    _export("export_step.py", out / "square.step", _square_envelope(tmp_path, converted=True))
+    _shape, original, _w = wrapper_obj.read(str(tmp_path / "square.obj"))
+    _shape, section = step_cmf.read(str(out / "square.step"))
+    (laid,) = [cmf_set for cmf_set in section.sets if cmf_set.texture is not None]
+    assert (laid.texture.laid, laid.texture.digest, laid.texture.name) == (
+        cmf_section.UV,
+        Texture(_atlas()).digest,
+        "atlas.png",
+    )
+    assert _maps_alike(section.uvs, original.uvs)
+
+
+def test_an_obj_part_exported_to_step_reads_back_laid_as_it_was(tmp_path):
+    _ctx, part, _wrapped = _obj_part(tmp_path)
+    config = yaml.safe_load((tmp_path / "partcad.yaml").read_text())
+    config["parts"]["again"] = {
+        "type": "step",
+        "path": "out/square.step",
+        "parameters": {"cmfConvention": {"type": "string", "default": "partcad"}},
+    }
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(config))
+    ctx = pc.Context(str(tmp_path))
+    square = ctx.get_part("//src:square")
+    asyncio.run(square.render_async(ctx, "step", filepath=str(tmp_path / "out" / "square.step")))
+    again = ctx.get_part("//src:again")
+    wrapped = asyncio.run(again.get_wrapped(ctx))
+    assert wrapped is not None, again.errors
+    import ocp_serialize
+
+    def sets(part):
+        # Where each came from is the file it was read from last.
+        return [{k: v for k, v in entry.items() if k != "origin"} for entry in cmf.summary_of(part)["sets"]]
+
+    assert sets(again) == sets(square)
+    _shape, original, _w = wrapper_obj.read(str(tmp_path / "square.obj"))
+    assert _maps_alike(ocp_serialize.cmf_of_payload(wrapped["brep"]).uvs, original.uvs)
+
+
+def test_an_image_in_the_step_attribute_that_is_no_image_is_not_read():
+    text = (
+        '{"partcad":1,"sets":[{"color":"//c:x","display":"#808040FF","image":0}],'
+        '"images":[{"data":"%s"}],"faces":[[1,0]],"solids":[]}' % base64.b64encode(b"not an image").decode()
+    )
+    import step_cmf
+
+    data = json.loads(text)
+    assert step_cmf._images_of(data) == [None]
+
+
+def test_a_section_with_no_map_is_the_bytes_it_was():
+    """A section with no image a file lays has no trailer of maps: a payload written before is the same payload."""
+    plain = Section([CmfSet(color="red", rgba=(255, 0, 0, 1.0))], 0)
+    assert cmf_section.UVS_MAGIC not in cmf_section.encode(plain)
+    assert cmf_section.decode(cmf_section.encode(plain)) == plain
+    assert NONE == -1

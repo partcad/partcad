@@ -217,13 +217,22 @@ export function cmfCells(info: CmfInfo | null | undefined, component: CmfCompone
     return cells;
 }
 
-/** What a colour drawn with an image is drawn with, in words; '' for one that is not. */
+/**
+ * What a colour drawn with an image is drawn with, in words; '' for one that is not.
+ *
+ * An image a declaration names is laid in copies of a size; one the part's file brought and lays on its faces itself
+ * ('laid: "uv"', docs/design/cmf.md, section 9.1) is laid where the file puts it, and its size is not what it is.
+ */
 export function textureLook(texture: CmfTexture | undefined): string {
     if (texture === undefined) {
         return '';
     }
+    const image = texture.image ?? texture.digest.slice(0, 12);
+    if (texture.laid === 'uv') {
+        return `Drawn with the image ${image}, laid as the file lays it`;
+    }
     const [width, height] = texture.size;
-    return `Drawn with the image ${texture.image ?? texture.digest.slice(0, 12)}, ${width} x ${height} mm a copy`;
+    return `Drawn with the image ${image}, ${width} x ${height} mm a copy`;
 }
 
 /**

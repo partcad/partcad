@@ -33,10 +33,15 @@ PARTCAD = "raw:partcad"
 # and how deep in what the script showed it was said. One list per process,
 # which is one part: a wrapper builds one script.
 _noted = []
+# Where on its image a face is, as '(face, cmf_section.UvMap)': what a reader of
+# a file that lays its images itself noted (see 'note_uv'), the map in the
+# frame of the face as it was noted.
+_noted_uvs = []
 
 
 def reset():
     del _noted[:]
+    del _noted_uvs[:]
 
 
 def _wrapped(shape):
@@ -66,6 +71,17 @@ def _note(shape, cmf_set, depth=0):
     if shape is None or cmf_set is None:
         return
     _noted.append((shape, cmf_set, depth))
+
+
+def note_uv(face, uv_map):
+    """Note where on its image 'face' is ('cmf_section.UvMap', in the face's frame as it is now).
+
+    Said of the face wherever the part puts it, as a set is ('section_for'),
+    its corners moved with it; only what an image the file lays draws is kept
+    ('cmf_section.Section.compacted').
+    """
+    if face is not None and uv_map is not None:
+        _noted_uvs.append((face, uv_map))
 
 
 def set_cmf(shape, color=None, material=None, finish=None):
@@ -265,11 +281,45 @@ def section_for(shape):
 
     if not face_sets and not solid_sets:
         return None
-    return ocp_serialize.cmf_section_for(
+    section = ocp_serialize.cmf_section_for(
         shape,
         faces={faces.FindKey(index): cmf_set for index, cmf_set in face_sets.items()},
         solids={solids.FindKey(index): cmf_set for index, cmf_set in solid_sets.items()},
     )
+    if section is not None and _noted_uvs:
+        section.uvs = _placed_uvs(faces, face_definitions, face_places)
+    return section
+
+
+def _matrix(location):
+    """A 'TopLoc_Location' as the 3 x 4 rows of its rotation and translation."""
+    trsf = location.Transformation()
+    return [[trsf.Value(row, column) for column in range(1, 5)] for row in range(1, 4)]
+
+
+def _placed_uvs(faces, definitions, places):
+    """'section.uvs' of what 'note_uv' noted: a map per face of 'faces', moved to where the face is, or None."""
+    from OCP.TopLoc import TopLoc_Location
+
+    uvs = [None] * faces.Extent()
+    moved = {}
+    for noted, uv_map in _noted_uvs:
+        definition = noted.Located(TopLoc_Location())
+        if not definitions.Contains(definition):
+            continue
+        noted_at = noted.Location()
+        for index in places[definitions.FindIndex(definition) - 1]:
+            placed_at = faces.FindKey(index).Location()
+            if placed_at.IsEqual(noted_at):
+                uvs[index - 1] = uv_map
+                continue
+            # Where the part put the face, from where it was when noted.
+            relative = placed_at.Multiplied(noted_at.Inverted())
+            key = (id(uv_map), index)
+            if key not in moved:
+                moved[key] = uv_map.moved(_matrix(relative))
+            uvs[index - 1] = moved[key]
+    return uvs if any(uv is not None for uv in uvs) else []
 
 
 def _off_the_solid(cmf_set):
@@ -292,6 +342,24 @@ def _is_drawn(cmf_set) -> bool:
     return cmf_set.rgba is not None or cmf_set.texture is not None
 
 
+def _laid_by_file(cmf_set) -> bool:
+    """Whether a set's image is one the file lays on each face itself."""
+    import cmf_section
+
+    return cmf_set is not None and cmf_set.texture is not None and cmf_set.texture.laid == cmf_section.UV
+
+
+def _note_face_uvs(body, of_faces, uv_maps, sets, set_of):
+    """Note the map of each face of 'body' whose material's image the file lays (see 'note_bodies')."""
+    for face, material_index, uv_map in zip(body.faces, of_faces.tolist(), uv_maps):
+        if uv_map is None or material_index < 0:
+            continue
+        if material_index not in sets:
+            sets[material_index] = set_of(material_index)
+        if _laid_by_file(sets[material_index]):
+            note_uv(face, uv_map)
+
+
 def note_bodies(colored, set_of):
     """Note each mesh body's faces in the CMF set of the material they are drawn in.
 
@@ -300,6 +368,11 @@ def note_bodies(colored, set_of):
     array of numbers, negative for none. 'set_of(number)' is the CMF set of
     material 'number', or None where it states nothing; it is asked once a
     material. What the glTF and the OBJ readers both do with what they read.
+
+    An entry may carry a third item, where on its image each face is: a
+    'cmf_section.UvMap' or None per face, in the same order. A face's map is
+    noted ('note_uv') where its set's image is one the file lays
+    ('cmf_section.Texture.laid'); with no such image a map has nothing to lay.
 
     A body all of whose faces are in one set is noted in it. Otherwise the
     commonest set is the body's, as a part PartCAD made states it, and the
@@ -320,7 +393,10 @@ def note_bodies(colored, set_of):
 
     sets = {}
     builder = BRep_Builder()
-    for body, of_faces in colored:
+    for entry in colored:
+        body, of_faces = entry[0], entry[1]
+        if len(entry) > 2 and entry[2] is not None:
+            _note_face_uvs(body, of_faces, entry[2], sets, set_of)
         present = []
         for material_index in np.unique(of_faces).tolist():
             if material_index < 0:

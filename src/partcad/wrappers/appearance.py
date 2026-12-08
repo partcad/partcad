@@ -341,7 +341,7 @@ def _placed_leaves(tree, memo, looks=False, finishes=False):
         stated = _stated_one_sided(node)
         one_sided = one_sided if stated is None else stated
         if ocp_serialize.is_shape_object(node):
-            node_looks = _node_looks(node, color, memo, finishes) if looks else None
+            node_looks = _node_looks(node, color, memo, finishes, laid=True) if looks else None
             plain = (None, None) if finishes else (None,)
             if node_looks is None:
                 pieces = [((face_color,) + plain, piece) for face_color, piece in _pieces(node, color, memo)]
@@ -705,10 +705,42 @@ def payload_looks(section, color=None, piece=False, finishes=False):
     return None
 
 
-def _node_looks(node, color, memo, finishes=False):
+def laid_looks(looks, shape, section):
+    """'looks' ('payload_looks' of 'section') with each image the file lays handed the faces of 'shape' to lay it by.
+
+    An image a file lays itself ('cmf_section.Texture.laid') is laid face by
+    face as the section's 'uvs' say: each such texture of 'looks' is replaced by
+    a copy carrying the 'texture_mapping.Layout' of 'shape' - the payload's
+    shape, whose faces the section addresses - which whatever draws it asks of
+    each face it meets ('texture_mapping.uv_of'). Every other look is as it was;
+    so is everything where the section says no face's map. Reaches OCP.
+    """
+    if looks is None or section is None or not section.uvs:
+        return looks
+    import cmf_section
+    import texture_mapping
+
+    layout = texture_mapping.Layout().add(shape, section.uvs)
+    if not layout:
+        return looks
+
+    def laid(look):
+        texture = look[1]
+        if texture is None or texture.laid != cmf_section.UV:
+            return look
+        return (look[0], texture.with_layout(layout)) + tuple(look[2:])
+
+    if looks[0] == WHOLE:
+        return WHOLE, laid(looks[1])
+    return FACES, [laid(look) for look in looks[1]]
+
+
+def _node_looks(node, color, memo, finishes=False, laid=False):
     """'payload_looks' of a shape node, read off its section only where its summary says it draws an image.
 
     Or, with 'finishes', where it says how any of it is lit beyond its colour.
+    With 'laid', the images the file lays are handed the node's faces to lay
+    them by ('laid_looks'), which decodes nothing but reaches OCP.
     """
     if not ocp_serialize.is_shape_object(node) or not (_textured(node) or (finishes and _finished(node))):
         return None
@@ -721,7 +753,17 @@ def _node_looks(node, color, memo, finishes=False):
         section = ocp_serialize.cmf_of_payload(payload)
         if memo is not None:
             memo[memo_key] = section
-    return payload_looks(section, color, piece=node.get(ocp_serialize.KEY_CHILD) is not None, finishes=finishes)
+    piece = node.get(ocp_serialize.KEY_CHILD) is not None
+    looks = payload_looks(section, color, piece=piece, finishes=finishes)
+    if not laid or piece or looks is None or section is None or not section.uvs:
+        return looks
+    laid_key = ("laid", key, color, finishes)
+    if memo is not None and laid_key in memo:
+        return memo[laid_key]
+    looks = laid_looks(looks, node[ocp_serialize.KEY_SHAPE], section)
+    if memo is not None:
+        memo[laid_key] = looks
+    return looks
 
 
 def looks_of(tree, warnings=None, memo=None, finishes=False):
@@ -790,11 +832,27 @@ def split_by_look(tree, whole, warnings=None, finishes=False):
     for leaf in _placed_leaves(tree, memo, looks=True, finishes=finishes):
         color, one_sided, shape, rest = leaf[0], leaf[1], leaf[2], leaf[3:]
         key = (look_key((color,) + tuple(rest)), bool(one_sided))
+        if key in groups:
+            groups[key] = (color, _with_both_layouts(groups[key][1], rest), groups[key][2])
         groups.setdefault(key, (color, rest, []))[2].append(shape)
     return [
         (color, one_sided, ocp_serialize.compound_of(shapes)) + tuple(rest)
         for (_key, one_sided), (color, rest, shapes) in groups.items()
     ]
+
+
+def _with_both_layouts(rest, other):
+    """A group's '(texture, ...)' laying the faces of both 'rest' and 'other', which are one look.
+
+    The parts drawn with one image the file lays each say where their own
+    faces are on it ('laid_looks'); a group of them lays each face as its own
+    part says.
+    """
+    texture, more = rest[0], getattr(other[0], "layout", None) if other and other[0] is not None else None
+    if texture is None or not more or texture.layout is more:
+        return rest
+    merged = more if texture.layout is None else texture.layout.merged(more)
+    return (texture.with_layout(merged),) + tuple(rest[1:])
 
 
 def faces_by_look(shape, looks, look):
