@@ -287,7 +287,11 @@ def section_for(shape):
         solids={solids.FindKey(index): cmf_set for index, cmf_set in solid_sets.items()},
     )
     if section is not None and _noted_uvs:
-        section.uvs = _placed_uvs(faces, face_definitions, face_places)
+        # In the frame of the part's own geometry, unplaced: the faces of
+        # 'shape' as they are under its root, whatever location the root has -
+        # which a tree's placement of the part replaces (see 'cmf_section.UvMap').
+        unplaced = mapped(shape.Located(TopLoc_Location()), TopAbs_FACE)
+        section.uvs = _placed_uvs(unplaced, face_definitions, face_places)
     return section
 
 
@@ -298,7 +302,12 @@ def _matrix(location):
 
 
 def _placed_uvs(faces, definitions, places):
-    """'section.uvs' of what 'note_uv' noted: a map per face of 'faces', moved to where the face is, or None."""
+    """'section.uvs' of what 'note_uv' noted: a map per face of 'faces', moved to where the face is, or None.
+
+    'faces' are the part's own faces, unplaced (its root's location left
+    out), in 'TopExp::MapShapes' order; 'definitions' and 'places' say which of
+    them each noted face is, every placement of it within the part.
+    """
     from OCP.TopLoc import TopLoc_Location
 
     uvs = [None] * faces.Extent()

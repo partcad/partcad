@@ -228,11 +228,16 @@ class Layout:
     """Which 'cmf_section.UvMap' each face of the shapes an image is drawn on is laid by.
 
     Built from a payload's shape and its section's 'uvs' ('add'), which are in
-    'TopExp::MapShapes' order of that shape; asked of a face of it wherever it
-    has since been put ('of'), which is how a drawing that gathered a part's
-    faces by look finds each face's map again. A face is found by what it is
-    (its 'TShape'), not by where it is: a payload's faces are its own, and the
-    maps are in the payload's frame, as the face is before anything places it.
+    'TopExp::MapShapes' order of that shape and in its unplaced frame (see
+    'cmf_section.UvMap'); asked of a face of it wherever a drawing has since
+    gathered it ('of'), which is how a drawing that gathered a part's faces by
+    look finds each face's map again. A face is found by what it is and where
+    it is within the part (its 'TShape' and its location under the root): a
+    mesh a file draws twice in one part is two faces of one 'TShape', each laid
+    where it is. A face is found as it is under the root - in the unplaced
+    frame, its map as it is - and as the shape has it, its root's location
+    included, its map moved there with it: a drawing meets either, and lays
+    each in the frame it meets it in.
     """
 
     def __init__(self) -> None:
@@ -244,6 +249,11 @@ class Layout:
     def __bool__(self) -> bool:
         return bool(self._maps)
 
+    def _put(self, face, uv_map) -> None:
+        if not self._faces.Contains(face):
+            self._faces.Add(face)
+            self._maps.append(uv_map)
+
     def add(self, shape, uvs) -> "Layout":
         """This layout, with the maps 'uvs' gives the faces of 'shape' (a 'UvMap' or None per face)."""
         from OCP.TopAbs import TopAbs_FACE
@@ -251,18 +261,26 @@ class Layout:
         from OCP.TopLoc import TopLoc_Location
         from OCP.TopTools import TopTools_IndexedMapOfShape
 
-        faces = TopTools_IndexedMapOfShape()
-        TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
-        if faces.Extent() != len(uvs):
-            # Written for other geometry: it says nothing true of this one.
-            return self
+        root = shape.Location()
+        unplaced = shape.Located(TopLoc_Location())
+        found = []
+        for of in (unplaced, shape) if not root.IsIdentity() else (unplaced,):
+            faces = TopTools_IndexedMapOfShape()
+            TopExp.MapShapes_s(of, TopAbs_FACE, faces)
+            if faces.Extent() != len(uvs):
+                # Written for other geometry: it says nothing true of this one.
+                return self
+            found.append(faces)
+        matrix = None
+        if not root.IsIdentity():
+            trsf = root.Transformation()
+            matrix = [[trsf.Value(row, column) for column in range(1, 5)] for row in range(1, 4)]
         for index, uv_map in enumerate(uvs):
             if uv_map is None:
                 continue
-            face = faces.FindKey(index + 1).Located(TopLoc_Location())
-            if not self._faces.Contains(face):
-                self._faces.Add(face)
-                self._maps.append(uv_map)
+            self._put(found[0].FindKey(index + 1), uv_map)
+            if matrix is not None:
+                self._put(found[1].FindKey(index + 1), uv_map.moved(matrix))
         return self
 
     def merged(self, other) -> "Layout":
@@ -272,17 +290,12 @@ class Layout:
         merged = Layout()
         for layout in (self, other):
             for index in range(1, layout._faces.Extent() + 1):
-                face = layout._faces.FindKey(index)
-                if not merged._faces.Contains(face):
-                    merged._faces.Add(face)
-                    merged._maps.append(layout._maps[index - 1])
+                merged._put(layout._faces.FindKey(index), layout._maps[index - 1])
         return merged
 
     def of(self, face):
         """The map 'face' is laid by, or None where it has none."""
-        from OCP.TopLoc import TopLoc_Location
-
-        index = self._faces.FindIndex(face.Located(TopLoc_Location()))
+        index = self._faces.FindIndex(face)
         return self._maps[index - 1] if index > 0 else None
 
     def owners(self, faces):

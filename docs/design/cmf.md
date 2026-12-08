@@ -220,8 +220,8 @@ optic   := i32 set, u8 flags, u8 specular, u8 transmission,  0..255 for 0..1
 flags   := 1 specular, 2 ior, 4 transmission, 8 emission present
 uvs     := b"PCUV", u16 j, j × i32 set                       sets whose image the file lays (Texture.laid)
            u32 faces, u32 k, k × uvmap                       faces: how many the shape has
-uvmap   := u32 face, u8 n, n × (f64 x, f64 y, f64 z,         n is 3 or 4: the face's corners, in the shape's frame,
-           f32 u, f32 v)                                     each with its place on the image (u across, v up)
+uvmap   := u32 face, u8 n, n × (f64 x, f64 y, f64 z,         n is 3 or 4: the face's corners, in the shape's frame
+           f32 u, f32 v)                                     unplaced, each with its place (u across, v up)
 ```
 
 `looks` comes after everything a reader that knows no textures reads, so such a reader - an earlier PartCAD - reads every
@@ -617,18 +617,25 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
   planar polygon its file lays flat, by three of its corners farthest apart. Four lay a quad as the bilinear patch
   through them is parametrized, `(s, t)` found by Gauss-Newton from the patch's middle (`mapped_uv`): exactly how an
   `obj` part makes a quad that is not planar its face, and what a planar quad laid as no parallelogram needs - a
-  trapezoid with a square image is laid smoothly, rather than with the kink two triangles would put across it. A planar
-  polygon of more corners laid with a perspective (no one affine map within a hundred-thousandth of its extent) is cut
-  into triangles as the reader builds it, each laid by its own; that is the one change to a part's faces an image makes,
+  trapezoid with a square image is laid smoothly, rather than with the kink two triangles would put across it. A concave
+  quad folds its bilinear patch over itself, and is laid as a larger polygon is: flat, by three corners, where its file
+  lays it flat. A planar polygon of more corners, or a concave quad, laid with a perspective (no one affine map within a
+  hundred-thousandth of its extent) is cut into triangles as the reader builds it, each laid by its own; that is the one change to a part's faces an image makes,
   and only where the image is drawn. A face of such a material that the file gives no coordinates is laid by the box.
   The map is a fact of the face, not of the set: a set is the image, and a part's faces lay it each its own way.
   Position-based rather than by the face's surface parameters, so that it holds through anything that keeps a face
-  where it is - a STEP file, a copy, a mesher's choice of nodes - and moves with what moves it: the corners are placed
-  with a face wherever a reader put it (`cmf_capture.note_uv`, by placement), finishing's `offset` and `scale` move each
-  corner to where the vertex it is now is (`wrapper_common.carried_cmf`), and a drawing lays it in the part's own frame,
-  as box mapping. What draws a face finds its map by the face (`texture_mapping.Layout`, keyed by its `TShape`): the
-  faces a look gathers come from the payload's shape, and the texture of each look is handed a copy that knows the
-  payload's faces (`appearance.laid_looks`; looks of several parts drawn with one image merge theirs). Nothing in a
+  where it is - a STEP file, a copy, a mesher's choice of nodes - and moves with what moves it. The corners are in the
+  part's own frame, *unplaced*: the payload's shape with its root's location left out, which is the frame every
+  placement of it in a tree is made from, since a node's location replaces its root's (`decode_tree`). A reader's
+  placements within the part move them with each face (`cmf_capture.note_uv`; a glTF that draws one mesh twice has
+  each copy's faces laid where that copy is), finishing's `offset` and `scale` move each corner to where the vertex it
+  is now is (`wrapper_common.carried_cmf`), and STEP's attribute says them in the product's own frame and its reader
+  puts them back in the part's. What draws a face finds its map by the face (`texture_mapping.Layout`, keyed by its
+  `TShape` and its location under the root, so that two copies of one mesh in a part are two faces): the faces a look
+  gathers come from the payload's shape, and the texture of each look is handed a copy that knows the payload's faces
+  (`appearance.laid_looks`; looks of several parts drawn with one image merge theirs), as they are unplaced and as the
+  shape has them, its root's location included - a drawing meets either, and lays each in the frame it meets it in.
+  The exports lay each triangle in the part's unplaced frame, from where they wrote it (`cmf_export.triangle_textures`). Nothing in a
   package can state one: a colour declaration's image is laid by the box, and a package that claims a file's name for
   a colour of its own draws it so, by the box, and the file's maps are dropped (`Section.compacted`).
 - **What it is drawn as elsewhere.** A file's image is drawn as it is, wherever only a colour can be in its mean colour
