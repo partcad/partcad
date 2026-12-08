@@ -249,7 +249,7 @@ def _evaluate(url: str, expression: str):
                     return message["result"]["result"].get("value")
 
                 deadline = time.monotonic() + 60
-                while await evaluate("typeof run === 'function' && typeof surface === 'function'") is not True:
+                while await evaluate("typeof run === 'function' && typeof glass === 'function'") is not True:
                     if time.monotonic() > deadline:
                         raise RuntimeError("the page did not load its bundle")
                     await asyncio.sleep(0.2)
@@ -335,3 +335,21 @@ def test_a_window_without_webgl_draws_with_webgpu_even_where_it_cannot_present(b
     assert answer["backend"] == "webgpu"
     red, green, blue, alpha = answer["centre"]
     assert alpha == 255 and red > 150 and green < 40 and blue < 40, "the box is not where it was drawn: %s" % answer
+
+
+def test_clear_glass_with_nothing_behind_it_is_painted_over_the_pane_s_background(browser):
+    """The painter, with nothing behind a clear face: what it lets through is the pane's background.
+
+    It multiplies what is behind a clear face by what the face lets through,
+    then adds the face's own light. On a transparent canvas, a multiply over a
+    pixel with nothing in it is the tint itself, opaque, so clear glass with
+    nothing behind it used to be painted white over a dark editor. Each frame
+    now starts from the pane's own background ('background.ts'): on a page of a
+    dark grey, a box of clear white glass with no specular and no diffuse colour
+    is that grey.
+    """
+    answer = _evaluate(browser, "glass()")
+    print("glass: %s" % json.dumps(answer))
+    red, green, blue, alpha = answer["centre"]
+    assert alpha == 255, "the frame does not start from the background: %s" % answer
+    assert all(20 <= channel <= 60 for channel in (red, green, blue)), "the glass is not clear: %s" % answer
