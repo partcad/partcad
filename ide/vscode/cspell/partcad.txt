@@ -120,9 +120,11 @@ endraw
 endset
 endwith
 engrave
+engraving
 enrich
 enum
 erp
+etching
 exclude
 executable
 exploded
