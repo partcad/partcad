@@ -1682,8 +1682,8 @@ at all).
   a `connect:`, and every reader of the tree had to know to ignore. A `links:` list *inside* the file is still a
   node of its own: it is addressable by `name` from a `map:`, and what it holds belongs to it. `location:` on
   the root is composed onto every item the file holds rather than onto the assembly's own placement, because
-  that one is re-stamped from the declaration on every materialization — including a cache hit, where nothing
-  has read the file at all.
+  that one is stamped on every payload that is materialized — including on a cache hit, where nothing has read
+  the file at all.
 
 - **A view of an assembly is an assembly** (`./src/partcad/assembly_filter.py`). Two things show part of one
   rather than the whole of it -- an instruction book's "the sub-assembly so far", and
