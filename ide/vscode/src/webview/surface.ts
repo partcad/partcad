@@ -161,6 +161,24 @@ function webglSurface(options: SurfaceOptions): Surface | undefined {
     };
 }
 
+/**
+ * A group three's WebGPU renderer clips what it holds by: what a view puts its
+ * model in, so that a section slider being moved can clip it on every GPU.
+ *
+ * Three's 'ClippingGroup' is in its WebGPU build only, which this file cannot
+ * import (see 'finishNode.ts'), and the renderer knows one by what it says it is
+ * - 'isClippingGroup', and the four fields below - so a group saying so is one.
+ * WebGL ignores all of it and clips by the renderer's own planes instead
+ * ('Surface.setClippingPlanes'); the painter clips nothing.
+ */
+export class ClippingGroup extends THREE.Group {
+    public readonly isClippingGroup = true;
+    public enabled = false;
+    public clippingPlanes: THREE.Plane[] = [];
+    public clipIntersection = false;
+    public clipShadows = false;
+}
+
 /** Whether a WebGPU renderer has drawn the probe in this window, which then need not be drawn again. */
 let webgpuProven = false;
 

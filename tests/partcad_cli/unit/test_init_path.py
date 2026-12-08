@@ -32,7 +32,7 @@ def test_a_directory_is_where_the_package_is_created(tmp_path, monkeypatch):
     run("-p", str(there), "init", "--agents", "cursor")
 
     assert (there / "partcad.yaml").is_file()
-    assert (there / ".cursor" / "skills" / "pc-init" / "SKILL.md").is_file()
+    assert (there / ".cursor" / "skills" / "pc-sys-init" / "SKILL.md").is_file()
     assert list(here.iterdir()) == []
 
 
@@ -60,5 +60,5 @@ def test_skills_only_goes_where_p_says(tmp_path, monkeypatch):
 
     run("-p", str(there), "init", "--skills-only", "--agents", "kiro", "--no-mcp")
 
-    assert (there / ".kiro" / "skills" / "pc-init" / "SKILL.md").is_file()
+    assert (there / ".kiro" / "skills" / "pc-sys-init" / "SKILL.md").is_file()
     assert list(here.iterdir()) == []

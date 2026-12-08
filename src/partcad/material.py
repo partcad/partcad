@@ -96,6 +96,8 @@ NUMBERS = {
     "yieldStrength": {"exclusiveMinimum": 0},
     "thermalConductivity": {"exclusiveMinimum": 0},
     "mu": {"minimum": 0},
+    "ior": {"minimum": 1},
+    "transmission": {"minimum": 0, "maximum": 1},
 }
 
 _RANGE_WORDS = {
@@ -247,6 +249,37 @@ class Material(cmf.Declaration):
         return None if value is None else float(value)
 
     @property
+    def ior(self) -> typing.Optional[float]:
+        """The refractive index, dimensionless, or None if the package did not state one.
+
+        n_D, at the sodium line (589 nm), near room temperature: what a
+        datasheet states (ISO 489, ASTM D542) - 1.586 for polycarbonate, 1.49
+        for acrylic, 1.333 for water. It is the substance's, whatever pigment a
+        part is made in, and it is what a part made of it is drawn with: how
+        much light its surface reflects head on, ((n - 1) / (n + 1))^2 - the
+        0.04 of 1.5, which is what a surface whose material states none
+        reflects. A metal's index is a complex number, and its reflection the
+        colour of its metal ('metallic' of a finish), so a metal states none.
+        """
+        value = self.config.get("ior")
+        return None if value is None else float(value)
+
+    @property
+    def transmission(self) -> typing.Optional[float]:
+        """How much of the light falling on the substance as it comes goes through it, 0 to 1, or None if not stated.
+
+        The datasheet's luminous transmittance (ISO 13468-1, ASTM D1003) of its
+        natural, unpigmented grade, as a fraction: 0.89 for a clear
+        polycarbonate. Stated only for a substance that comes clear; one that
+        states none is opaque. It is how a part made of it that states no
+        colour of its own is drawn (see 'cmf.look_of'): a colour is a pigment,
+        and a part in one is that colour's - opaque unless the colour says how
+        clear it is.
+        """
+        value = self.config.get("transmission")
+        return None if value is None else float(value)
+
+    @property
     def is_fluid(self) -> bool:
         """Whether this is a fluid: a substance that states a viscosity.
 
@@ -359,6 +392,10 @@ class Material(cmf.Declaration):
             info["Thermal conductivity"] = "%g W/(m*K)" % self.thermal_conductivity
         if self.mu is not None:
             info["Mu"] = "%g" % self.mu
+        if self.ior is not None:
+            info["Ior"] = "%g" % self.ior
+        if self.transmission is not None:
+            info["Transmission"] = "%g" % self.transmission
         if self.tags:
             info["Tags"] = ", ".join(self.tags)
         if self.url:

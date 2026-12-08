@@ -318,7 +318,7 @@ and so may a package (see below).
 Requirements are written before the design is, from the point of view of
 whoever asked for it, and they are what the design is judged against: by
 ``pc qual test``, by the simulations that name them, and by whoever reads the
-evidence -- a person, or an AI agent running ``/pc:validate``. The PartCAD
+evidence -- a person, or an AI agent running ``/pc:qual-test``. The PartCAD
 extension for Visual Studio Code shows them on a tab of their own, in front of
 the others, with a mark beside each that ``pc qual test`` checks.
 
@@ -335,6 +335,15 @@ manufacturing, say -- but those are not part of this section.
         features:
           mounting: Four M3 clearance holes on a 40 mm square, reachable from the top
           shelf-load: Holds a 2 kg shelf at its free end without visible bending
+        parameters:
+          width:
+            desc: Bought in widths from 30 to 90 mm
+            type: float
+            min: "<=30"       # it has to reach down to 30 mm
+            max: ">=90"       # and up to 90 mm
+          finish:
+            enum: [plain, oak]  # exactly these
+          angle: null         # declared and used, and nothing more
         ports:
           top: [null, [0, 0, 1], null]
         interfaces:
@@ -358,7 +367,42 @@ manufacturing, say -- but those are not part of this section.
   (``feature:``, see :doc:`/digital_thread/lifecycle/simulation`); every feature, demonstrated or not, is
   for whoever reads the evidence to judge -- the renders, the simulations, the
   bill of materials and the assembly instructions. That is what the
-  ``/pc:validate`` agent skill does.
+  ``/pc:qual-test`` agent skill does.
+
+``parameters``
+  The parameters the object has to take: each one declared in its own
+  ``parameters:`` (see :ref:`parameters`), and *used* by its design. A parameter
+  the design never reads is a promise nobody keeps -- the width a customer was
+  told they could set, handed to a script that ignores it -- and fails as "not
+  used". Whether it is used is found out without building anything:
+
+  * a CadQuery, build123d or SDF script, of a part or a sketch, uses it where it
+    reads the name -- anywhere but where it assigns it, which is how the value
+    is handed over -- or an attribute or a string by that name
+    (``params.width``, ``params["width"]``). An OpenSCAD model the same way,
+    other than where it is assigned or defaulted; a JavaScript one where it
+    names it at all;
+  * an ASSY file, and any other declaration rendered as a template, uses it
+    where it names ``param_<name>``;
+  * any object uses one that a ``%...%`` expression in its declaration is worked
+    out from;
+  * a parameter every object of its type has -- the CMF ones (``color``,
+    ``material``, ``finish``), a homogeneous part's ``tolerance``, an
+    assembly's ``exploded`` -- is one PartCAD acts on itself, and is used.
+
+  An alias and an enrich are asked about what they are of. An object made by
+  nothing PartCAD reads -- a STEP file, a mesh, a type a plugin supplies -- cannot
+  be asked, and fails as "not known". An instance (``bracket;width=40``) is held
+  to what its object declares.
+
+  Each entry may also say what the declaration has to be, by the keys a
+  declaration has: ``type`` (``float``, ``int``, ``string``, ``bool`` or
+  ``array``), ``min`` and ``max``, ``default``, and ``enum`` -- each a required
+  value as below, so ``min: "<=30"`` requires that its range reaches down to 30 or further, ``min:
+  30`` that its ``min`` is 30, and an absent ``min`` takes any value below; an
+  ``enum`` is the list of values it has to take, in any order. ``desc`` says what
+  the parameter is for, and is shown beside it rather than checked. ``null`` is
+  "declared and used", and so is a list of names, or one name.
 
 ``ports``
   The ports the object has to have, by name, and as much of where each one is
@@ -541,7 +585,10 @@ Earlier spellings
 
 The section used to be free-form text, and that is still read -- as features: a
 paragraph is the feature ``general``, a list is one feature per item, and a key
-of the mapping that is not one of the five above is a feature named after it.
+of the mapping that is not one of the sections above is a feature named after it.
+That includes ``parameters`` when what is under it is a sentence rather than
+names: a paragraph headed ``parameters:`` is the feature ``parameters``, as it was
+before the key had a meaning.
 
 .. code-block:: yaml
 
@@ -558,8 +605,8 @@ of the mapping that is not one of the five above is a feature named after it.
 to provide, in words, and the yes-or-no ``has_color``, ``has_material``,
 ``has_finish`` and ``has_weight`` (``has_mass``), which of a package are said of
 **every part it declares** -- as of an assembly they are said of every part in it.
-Ports, interfaces, physical properties and ``match`` are properties of one
-object's geometry, and are required of the objects themselves; written on a
+Parameters, ports, interfaces, physical properties and ``match`` are properties
+of one object, and are required of the objects themselves; written on a
 package, each is reported as a requirement that cannot be read. The Digital
 Thread shows a package's requirements on its Requirements tab when the package
 is selected in the Package Explorer, and checks the yes-or-no ones there.
@@ -728,6 +775,19 @@ package where the original object is declared. This allows for the same parametr
 
 The short form ``<param name>: <default value>`` may be used whenever the type
 can be inferred from the value.
+
+The default is what the package declares, and the *value* is what an object is
+built with: the default, unless something gives it another -- a reference
+(``bracket;width=20``), an ``enrich``'s ``with:``, the package's value of a
+shared parameter, or the user's configuration (``~/.partcad/config.yaml``, or
+``--extra-param``). PartCAD keeps the two apart: a requirement on a parameter's
+``default`` is checked against the declaration, and what ``pc convert`` or
+``pc copy`` writes is the declaration, never what the user's configuration
+built the object with. The one place values become defaults is a copy of an
+instance: ``pc copy bracket wide -p width=20`` declares ``wide`` with ``width``
+defaulting to 20, because the values are what that instance is. The editor and
+the JSON-RPC service show both, as ``default`` and ``value``. ``value`` is never
+written in ``partcad.yaml``.
 
 An ``int`` or a ``float`` parameter may state the range it may take, both ends
 included, in ``min`` and ``max``, and any parameter the values it may take, in

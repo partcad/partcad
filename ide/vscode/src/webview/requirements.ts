@@ -8,16 +8,17 @@
 // What an object was required to be, and how far the model is it. Two halves,
 // because a requirement is one of two kinds of thing:
 //
-//   - what PartCAD can measure - the ports, the interfaces, the physical
-//     properties, how closely the volume, the displacement and the mass
-//     match another object's, and the yes-or-no 'has_' requirements - listed
-//     with a mark beside each: green where 'pc req test' finds the model meets
-//     it, red where it does not;
+//   - what PartCAD can measure - the parameters the design has to declare and
+//     use, the ports, the interfaces, the physical properties, how closely
+//     the volume, the displacement and the mass match another object's, and
+//     the yes-or-no 'has_' requirements - listed with a mark beside each:
+//     green where 'pc req test' finds the model meets it, red where it does
+//     not;
 //   - the features, which are prose, in a table: what each is, and what it is
 //     validated by - the 'qual: sim:' entries that name it, the analysis
 //     scenarios that name it (an entry of a part's 'fea:', 'dynamic:',
 //     'thermal:' or 'cfd:'), and an LLM reading the evidence through the
-//     '/pc:validate' skill.
+//     '/pc:qual-test' skill.
 //
 // And every one of them can be changed here: added (the strip of kinds over the
 // lists), edited and removed (the buttons on its row). That is 'pc req add' and
@@ -49,14 +50,16 @@ import {
 /**
  * What the "LLM" banner says when pointed at.
  *
- * Cursor's spelling of the skill rather than Claude Code's ('/pc:validate'),
+ * Cursor's spelling of the skill rather than Claude Code's ('/pc:qual-test'),
  * because it is the one both editors' users can read as a name: the IDE does not
  * know which agent is open beside it.
  */
-export const LLM_HINT = 'Validate using /pc-validate';
+export const LLM_HINT = 'Validate using /pc-qual-test';
 
 /** The sections PartCAD measures, in the order they are listed, and their headings. */
 export const SECTIONS: [string, string][] = [
+    // What the object has to take: declared, as required, and used by the design.
+    ['parameters', 'Parameters'],
     ['ports', 'Ports'],
     ['interfaces', 'Interfaces'],
     ['physics', 'Physics'],
@@ -71,6 +74,7 @@ export const PROBLEMS = 'Problems';
 /** The kinds of requirement, in the order the strip offers them, and what each is called there. */
 export const KINDS: [RequirementKind, string][] = [
     ['feature', 'Feature'],
+    ['param', 'Parameter'],
     ['port', 'Port'],
     ['interface', 'Interface'],
     ['physics', 'Physics'],
@@ -231,6 +235,12 @@ export function isVector(data: RequirementsData, field: string): boolean {
     return (data.physics_fields ?? {})[field] === 'vector';
 }
 
+/** What the name of a parameter requirement suggests: the parameters the object declares, if it declares any. */
+export function parameterPlaceholder(data: RequirementsData): string {
+    const declared = data.parameter_names ?? [];
+    return declared.length > 0 ? `e.g. ${declared.slice(0, 4).join(', ')}` : 'e.g. width';
+}
+
 /** The fields of the form for one kind of requirement; 'editing' fixes the ones that name it. */
 export function formFields(kind: RequirementKind, data: RequirementsData, editing: boolean): FieldSpec[] {
     const named = (label: string, placeholderText?: string): FieldSpec => ({
@@ -245,6 +255,16 @@ export function formFields(kind: RequirementKind, data: RequirementsData, editin
             return [
                 named('Name', 'e.g. mount'),
                 { key: 'desc', label: 'Description', kind: 'textarea', placeholder: 'What it has to have or do' },
+            ];
+        case 'param':
+            return [
+                named('Parameter', parameterPlaceholder(data)),
+                { key: 'desc', label: 'Description', kind: 'text', placeholder: 'What it is for (not checked)' },
+                { key: 'type', label: 'Type', kind: 'text', placeholder: 'e.g. float, or int,float' },
+                { key: 'min', label: 'Min', kind: 'text', placeholder: 'e.g. 10 exactly, or <=10' },
+                { key: 'max', label: 'Max', kind: 'text', placeholder: 'e.g. 100 exactly, or >=100' },
+                { key: 'default', label: 'Default', kind: 'text', placeholder: 'e.g. 50, or [10, 20] for an array' },
+                { key: 'enum', label: 'Enum', kind: 'text', placeholder: 'the values it takes, e.g. plain, oak' },
             ];
         case 'port':
             return [named('Port'), ...locationFields(), { key: 'sketch', label: 'Boundary sketch', kind: 'text' }];
@@ -309,6 +329,75 @@ function record(value: unknown): Record<string, unknown> {
         : {};
 }
 
+/** A part of the section that may be written as one name or a list of names, as the mapping it means. */
+function namesAsRecord(value: unknown): Record<string, unknown> {
+    if (typeof value === 'string') {
+        return { [value]: null };
+    }
+    if (Array.isArray(value)) {
+        return Object.fromEntries(value.filter((item) => typeof item === 'string').map((item) => [item, null]));
+    }
+    return record(value);
+}
+
+// Text the daemon would read back as something else -- a number, a boolean,
+// no value, a date -- typed into a field on its own (PyYAML's YAML 1.1, see
+// 'config_yaml.scalar'). Broader than YAML is, on purpose: a string quoted
+// that did not need it reads back as the same string.
+const READS_AS_OTHER = /^(?:~|null|true|false|yes|no|on|off|[-+]?\.?\d.*|[-+]?\.inf|\.nan)$/i;
+
+/**
+ * Text YAML reads as structure rather than as a string: an item of a list ('- oak'), a key ('? x', 'foo:'), a
+ * document marker ('---', '...'), an indicator no word starts with (',', ']', '}'), or a line break.
+ */
+const READS_AS_STRUCTURE = /^(?:[-?:](?:\s|$)|---(?:\s|$)|\.\.\.(?:\s|$)|[,\]}])|:$|[\r\n]/;
+
+/** A string value as a field holds it so that it is read back as that string: quoted where it would not be. */
+function typedText(value: unknown): string {
+    if (typeof value !== 'string') {
+        return text(value);
+    }
+    const quoted =
+        value === '' ||
+        value.trim() !== value ||
+        READS_AS_OTHER.test(value) ||
+        READS_AS_STRUCTURE.test(value) ||
+        /^['"[{&*!|%@`#]/.test(value) ||
+        /: | #/.test(value);
+    return quoted ? JSON.stringify(value) : value;
+}
+
+/** An item of a list written on one line, quoted unless it is a word YAML reads as that word there too. */
+function flowItem(value: unknown): string {
+    if (value === null || value === undefined) {
+        return 'null';
+    }
+    if (typeof value !== 'string') {
+        return text(value);
+    }
+    return /^[A-Za-z_][\w./-]*(?: [\w./-]+)*$/.test(value) && !READS_AS_OTHER.test(value)
+        ? value
+        : JSON.stringify(value);
+}
+
+/**
+ * A value of a form as YAML writes it on one line, to be read back as the same value: '[10, ">0"]' for a list
+ * (a comparison in one is quoted, or the list is not one), and a string that reads as something else quoted.
+ */
+function flow(value: unknown): string {
+    if (Array.isArray(value)) {
+        return `[${value.map(flowItem).join(', ')}]`;
+    }
+    return typedText(value);
+}
+
+/** An 'enum' as its field holds it: 'plain, oak', or a list as YAML writes one where an item has a comma in it. */
+function enumText(values: unknown[]): string {
+    return values.some((item) => typeof item === 'string' && item.includes(','))
+        ? flow(values)
+        : values.map(typedText).join(', ');
+}
+
 /** A location requirement as the section holds it - a mapping, or '[position, direction, angle]' - as fields. */
 function locationValues(raw: unknown): Record<string, string> {
     const location = Array.isArray(raw)
@@ -328,6 +417,8 @@ export function writtenAt(data: RequirementsData, address: RequirementAddress): 
     switch (address.requirement) {
         case 'feature':
             return record(section.features)[address.name];
+        case 'param':
+            return namesAsRecord(section.parameters)[address.name];
         case 'port':
             return record(section.ports)[address.name];
         case 'interface': {
@@ -361,6 +452,18 @@ export function prefill(data: RequirementsData, address: RequirementAddress): Re
     switch (address.requirement) {
         case 'feature':
             return { name: address.name, desc: text(raw) };
+        case 'param': {
+            const parameter = record(raw);
+            return {
+                name: address.name,
+                desc: text(parameter.desc),
+                type: text(parameter.type),
+                min: text(parameter.min),
+                max: text(parameter.max),
+                default: flow(parameter.default),
+                enum: Array.isArray(parameter.enum) ? enumText(parameter.enum) : '',
+            };
+        }
         case 'port': {
             const port = record(raw);
             return { name: address.name, ...locationValues(raw), sketch: text(port.sketch) };
@@ -438,6 +541,35 @@ export function editFrom(
             }
             // Prose, not a value: sent as it is.
             return { ...edit, value: desc, text: false };
+        }
+        case 'param': {
+            // Only what was said: an empty field is no requirement on it, and a
+            // form with nothing in it requires that the parameter is declared
+            // and used.
+            const parameter: Record<string, unknown> = {};
+            for (const key of ['type', 'min', 'max', 'default']) {
+                const given = (values[key] ?? '').trim();
+                if (given !== '') {
+                    parameter[key] = given;
+                }
+            }
+            const enumText = (values.enum ?? '').trim();
+            if (enumText !== '') {
+                // A list typed as YAML writes one is read as one; otherwise
+                // each value between commas is one of it.
+                parameter.enum = enumText.startsWith('[')
+                    ? enumText
+                    : enumText
+                          .split(',')
+                          .map((item) => item.trim())
+                          .filter((item) => item !== '');
+            }
+            const desc = (values.desc ?? '').trim();
+            if (desc !== '') {
+                // Prose, which the daemon keeps as it was typed.
+                parameter.desc = desc;
+            }
+            return { ...edit, value: Object.keys(parameter).length > 0 ? parameter : null };
         }
         case 'port': {
             const location = locationOf(values);
@@ -827,7 +959,13 @@ export class RequirementsView {
             cell.title = MARK_TITLE[mark];
             cell.setAttribute('aria-label', MARK_TITLE[mark]);
             row.appendChild(cell);
-            row.appendChild(el('td', 'name', check.name));
+            const name = el('td', 'name', check.name);
+            if (check.desc) {
+                // What it is for, in the words of whoever asked: under its name.
+                name.title = check.desc;
+                name.appendChild(el('div', 'requirement-desc', check.desc));
+            }
+            row.appendChild(name);
             row.appendChild(el('td', undefined, check.requirement));
             row.appendChild(el('td', 'detail', check.detail ?? ''));
             if (editable) {

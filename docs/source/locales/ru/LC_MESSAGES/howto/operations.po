@@ -1,0 +1,167 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ru\n"
+"Language-Team: ru <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/operations.rst:3
+msgid "Operations"
+msgstr "Operations"
+
+#: ../../source/howto/operations.rst:5
+msgid ""
+"What becomes of an object once it exists: what people say about it, and "
+"what changing it reaches. These are the **Operations** tabs of the "
+"Digital Thread and the comments drawn on the 3D view; the skills are "
+"``ops-``. See :doc:`/digital_thread/lifecycle/operations`. Adding a "
+"dependency, which is the **Dependencies** tab, is on :doc:`packages`."
+msgstr ""
+"Что происходит с объектом после того, как он существует: что о нём "
+"говорят люди и чего достигает его изменение. Это вкладки **Operations** "
+"Digital Thread и комментарии, нарисованные в 3D-виде; навыки называются "
+"``ops-``. См. :doc:`/digital_thread/lifecycle/operations`. Добавление "
+"зависимости -- это вкладка **Dependencies** -- описано на странице "
+":doc:`packages`."
+
+#: ../../source/howto/operations.rst:14
+msgid "Act on review comments"
+msgstr "Действуйте по замечаниям рецензентов"
+
+#: ../../source/howto/operations.rst:16
+msgid ""
+"A comment is a thread on a package or on any object in it, about the "
+"whole of it or about one face, edge or part, written into the "
+"``partcad.yaml`` that declares the object -- so it is reviewed, versioned"
+" and merged with the design it is about (see :ref:`comments`)."
+msgstr ""
+"Комментарий -- это обсуждение пакета или любого объекта в нём, обо всём "
+"объекте целиком или об одной грани, ребре или детали, записанное в "
+"``partcad.yaml``, который объявляет объект, -- так что оно рецензируется,"
+" версионируется и сливается вместе с конструкцией, о которой оно (см. "
+":ref:`comments`)."
+
+#: ../../source/howto/operations.rst:20 ../../source/howto/operations.rst:53
+msgid "In the IDE"
+msgstr "В IDE"
+
+#: ../../source/howto/operations.rst:21
+msgid ""
+"Tick **Comments** under the list down the left of the 3D view: every "
+"thread on what is on screen is written in a callout pinned to the face, "
+"edge or part it is about. A click on a face, an edge or a part starts a "
+"thread about it, and a click on a thread answers it. A comment is "
+"Markdown, may have files of the package attached, and is signed with "
+"``git config user.name`` on your machine."
+msgstr ""
+"Отметьте **Comments** под списком слева в 3D-виде: каждое обсуждение "
+"того, что на экране, пишется в выноске, прикреплённой к грани, ребру или "
+"детали, о которых оно. Щелчок по грани, ребру или детали начинает "
+"обсуждение о них, а щелчок по обсуждению отвечает на него. Комментарий --"
+" это Markdown, к нему могут быть приложены файлы пакета, и он "
+"подписывается ``git config user.name`` на вашей машине."
+
+#: ../../source/howto/operations.rst:26 ../../source/howto/operations.rst:62
+msgid "On the command line"
+msgstr "В командной строке"
+
+#: ../../source/howto/operations.rst:35
+msgid ""
+"``--ref`` takes a face or an edge by its index, a link path inside an "
+"assembly, or a CadQuery or build123d selection such as "
+"``'faces(\">Z\")'``."
+msgstr ""
+"``--ref`` принимает грань или ребро по индексу, путь ссылки внутри сборки"
+" или выбор CadQuery или build123d, например ``'faces(\">Z\")'``."
+
+#: ../../source/howto/operations.rst:38 ../../source/howto/operations.rst:76
+msgid "With an agent"
+msgstr "С агентом"
+
+#: ../../source/howto/operations.rst:39
+msgid ""
+"``/pc:ops-comments`` reads the open threads on an object, makes the "
+"change each one asks for, checks it, and answers the thread saying what "
+"was changed -- signed as you, since you are the one it works for, and "
+"saying that an agent made the change."
+msgstr ""
+"``/pc:ops-comments`` читает открытые обсуждения объекта, вносит "
+"изменение, которого просит каждое, проверяет его и отвечает в обсуждении,"
+" говоря, что изменено, -- подписью под вашим именем, поскольку он "
+"работает на вас, и сообщая, что изменение внёс агент."
+
+#: ../../source/howto/operations.rst:47
+msgid "See what a change reaches"
+msgstr "Узнайте, чего достигает изменение"
+
+#: ../../source/howto/operations.rst:49
+msgid ""
+"A part is used by assemblies, an assembly by scenes and by other packages"
+" that pin it. Before a change is committed -- or after, since a revision "
+"-- see everything it reaches, what each of those risks, and whether they "
+"still pass their tests."
+msgstr ""
+"Деталь используется сборками, сборка -- сценами и другими пакетами, "
+"которые на неё ссылаются. До фиксации изменения -- или после, начиная с "
+"ревизии -- посмотрите всё, чего оно достигает, чем рискует каждое из "
+"этого и проходят ли они по-прежнему свои тесты."
+
+#: ../../source/howto/operations.rst:54
+msgid "Display the object, or the package, and open **Operations**:"
+msgstr "Покажите объект или пакет и откройте **Operations**:"
+
+#: ../../source/howto/operations.rst:56
+msgid ""
+"**Impact** -- what a change reaches: not committed, staged, not staged, "
+"or since a revision, and what each object reached risks;"
+msgstr ""
+"**Impact** -- чего достигает изменение: не зафиксированное, добавленное в"
+" индекс, не добавленное или с ревизии, и чем рискует каждый затронутый "
+"объект;"
+
+#: ../../source/howto/operations.rst:58
+msgid "**Used By** -- what refers to it, how and how many times;"
+msgstr "**Used By** -- что на него ссылается, как и сколько раз;"
+
+#: ../../source/howto/operations.rst:59
+msgid ""
+"**Revisions** -- its revisions, newest first, any one compared side by "
+"side with another state; **Stage all** and **New revision…** commit the "
+"change, after the lint and the tests pass."
+msgstr ""
+"**Revisions** -- его ревизии, новейшие первыми, любую можно сравнить "
+"рядом с другим состоянием; **Stage all** и **New revision…** фиксируют "
+"изменение после прохождения линтера и тестов."
+
+#: ../../source/howto/operations.rst:74
+msgid ""
+"See :doc:`/digital_thread/lifecycle/operations` for the states a change "
+"can be compared at."
+msgstr ""
+"Состояния, с которыми можно сравнивать изменение, см. в "
+":doc:`/digital_thread/lifecycle/operations`."
+
+#: ../../source/howto/operations.rst:77
+msgid ""
+"``/pc:ops-impact`` finds what a change reaches, runs the tests of "
+"everything it reached, and says which of them the change breaks -- and "
+"makes a revision of it only when you ask."
+msgstr ""
+"``/pc:ops-impact`` находит, чего достигает изменение, запускает тесты "
+"всего, чего оно достигло, и говорит, какие из них оно ломает, -- и "
+"создаёт ревизию только по вашей просьбе."

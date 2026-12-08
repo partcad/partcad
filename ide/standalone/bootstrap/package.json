@@ -89,7 +89,7 @@
           {
             "id": "example",
             "title": "Start from an example",
-            "description": "Packages that already work, to read and change: parts in CadQuery, build123d and OpenSCAD, and an assembly built out of other packages. The one you pick is copied into your package -- with whatever it uses -- and opened.\n[Open an example](command:partcadIde.openExample)\n[The tutorial](https://partcad.readthedocs.io/en/latest/tutorial.html)",
+            "description": "Packages that already work, to read and change: parts in CadQuery, build123d and OpenSCAD, and an assembly built out of other packages. The one you pick is copied into your package -- with whatever it uses -- and opened.\n[Open an example](command:partcadIde.openExample)\n[The how-to guides](https://partcad.readthedocs.io/en/latest/howto/index.html)",
             "media": {
               "markdown": "media/example.md"
             },
@@ -144,7 +144,7 @@
           {
             "id": "documentation",
             "title": "Where to go next",
-            "description": "The tutorial builds a package from nothing, and the documentation covers the file formats, the part types and the public package index.\n[Read the documentation](https://partcad.readthedocs.io/)\n[Installing PartCAD elsewhere](https://partcad.readthedocs.io/en/latest/installation.html)",
+            "description": "The how-to guides show each job three ways, the tutorials build a product from nothing, and the documentation covers the file formats, the part types and the public package index.\n[Read the documentation](https://partcad.readthedocs.io/)\n[Installing PartCAD elsewhere](https://partcad.readthedocs.io/en/latest/installation.html)",
             "media": {
               "markdown": "media/documentation.md"
             },

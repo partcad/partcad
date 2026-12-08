@@ -235,15 +235,20 @@ def section_for(shape):
 
     face_sets, solid_sets = {}, {}
 
+    def on_a_face(cmf_set):
+        # A face has a colour and a finish; its material is its solid's, and
+        # goes there with its index. One that names none keeps the index and the
+        # transmission its source said of the face: there is nothing to move.
+        return cmf_set.without(("material",)) if cmf_set.material is not None else cmf_set
+
     def say(table, index, cmf_set):
         table[index] = cmf_set.filled_from(table[index]) if index in table else cmf_set
 
     for noted, cmf_set, _depth in sorted(_noted, key=lambda entry: entry[2]):
         kind = noted.ShapeType().name if hasattr(noted, "ShapeType") else ""
         if kind == "TopAbs_FACE":
-            # A face has a colour and a finish; its material is its solid's.
             for index in where(noted, TopAbs_FACE, face_definitions, face_places):
-                say(face_sets, index, cmf_set.without(("material",)))
+                say(face_sets, index, on_a_face(cmf_set))
             if cmf_set.material is not None:
                 material = cmf_set.without(("color", "finish"))
                 for index in range(1, solids.Extent() + 1):
@@ -256,7 +261,7 @@ def section_for(shape):
         if not in_solids:
             # A shell, or a compound of faces: colours its faces.
             for index in where(noted, TopAbs_FACE, face_definitions, face_places):
-                say(face_sets, index, cmf_set.without(("material",)))
+                say(face_sets, index, on_a_face(cmf_set))
 
     if not face_sets and not solid_sets:
         return None

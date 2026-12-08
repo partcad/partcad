@@ -8,6 +8,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+from . import dependency_location
 from . import project as p
 from . import telemetry
 
@@ -18,7 +19,7 @@ class ImportConfiguration:
         self.name = config_obj.get("name")
         if "type" not in config_obj:
             if "url" in config_obj:
-                if config_obj["url"].endswith(".tar.gz"):
+                if dependency_location.is_tarball_url(config_obj["url"]):
                     config_obj["type"] = "tar"
                 else:
                     config_obj["type"] = "git"

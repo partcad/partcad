@@ -71,7 +71,17 @@ def context(ctx, name=None):
 
 
 async def show(
-    ctx, tree, name=None, kind=None, package=None, tab=None, scenario=None, section=None, extra_details=None, cam=None
+    ctx,
+    tree,
+    name=None,
+    kind=None,
+    package=None,
+    tab=None,
+    scenario=None,
+    section=None,
+    extra_details=None,
+    cam=None,
+    uncut=None,
 ):
     """Display one shape tree in the IDE's Digital Thread.
 
@@ -90,7 +100,9 @@ async def show(
     ('partcad_ide_client.protocol.KEY_SCENARIO'), or None for its first.
 
     'section' is the cross-section 'tree' was cut to ('partcad.shape_section'),
-    or None for the whole object; the viewer keeps its sliders by it.
+    or None for the whole object; the viewer keeps its sliders by it. 'uncut'
+    is what of it is drawn whole because it could not be cut, a sentence for
+    each ('partcad_ide_client.protocol.KEY_UNCUT'), which the viewer says.
 
     'extra_details' is what the 3D view's "Extra details" box said when 'tree'
     was drawn ('partcad_ide_client.protocol.KEY_EXTRA_DETAILS'), and 'cam' the
@@ -132,6 +144,7 @@ async def show(
             section=section,
             extra_details=extra_details,
             cam=cam,
+            **({"uncut": uncut} if uncut else {}),
         )
         return True
     except client.ViewerNotAvailable as e:

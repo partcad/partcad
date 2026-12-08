@@ -10,9 +10,9 @@ than of its object (see 'partcad_utils.parameters', which says what that means
 and which declarations a package may not have together). This is where a
 package keeps the value: one declaration dictionary per name -- the *holder* --
 which becomes the declaration in the 'parameters:' of every object that shares
-it. So it is literally one Python object, and whatever reads
-'config["parameters"][name]["default"]' of any of them reads the package's value,
-and whatever writes it writes it for all of them.
+it. So it is literally one Python object, and whatever reads the value of any of
+them ('partcad_utils.parameters.parameter_value') reads the package's value, and
+whatever writes it writes it for all of them.
 
 What the value is is settled when the holder is made, once per package and
 context, from the same places a parameter's value always came from:
@@ -122,6 +122,8 @@ class SharedParameters:
                 sharers.append(object_name)
             made = copy.deepcopy(base)
             made[pc_parameters.SHARED] = True
+            # Its 'value' starts at the default, as every declaration's does.
+            pc_parameters.normalize_parameters({name: made})
             self._resolve(name, made)
             self._holders[name] = made
             return made
@@ -149,12 +151,12 @@ class SharedParameters:
             return
         # Held to the declaration's 'min', 'max' and 'enum' as any other
         # override is ('config.apply_user_parameter_overrides', which passes a
-        # shared parameter over to this): said, and the declared default stands.
+        # shared parameter over to this): said, and the value stays the default.
         outside = pc_parameters.value_problem(holder, value, name, found.source)
         if outside is not None:
             pc_logging.error("The override of the shared parameter '%s' is not used: %s" % (name, outside))
             return
-        holder["default"] = value
+        holder[pc_parameters.VALUE] = value
 
     def bind(self, object_name: str, config) -> None:
         """Make each shared parameter 'config' declares the package's one declaration of it.
@@ -181,10 +183,10 @@ class SharedParameters:
             holder = self.holder(name, declaration, object_name)
             if holder is None or holder is declaration:
                 continue
-            # Not the default: this object's copy may carry an override of its
-            # own by now, and the package's declared defaults were compared
-            # as it loaded.
-            keys = pc_parameters.differences(holder, declaration, ignore=("default",))
+            # Not the default: the package's declared defaults were compared as
+            # it loaded. ('differences' leaves the values out: neither is
+            # declared.)
+            keys = pc_parameters.differences(holder, declaration, ignore=(pc_parameters.DEFAULT,))
             if keys:
                 raise ValueError(
                     "The shared parameter '%s' of '%s' is declared by '%s' differently from the package's (%s): "
@@ -206,15 +208,15 @@ class SharedParameters:
         for name in sorted(names):
             holder = self.holder(name)
             if holder is not None:
-                result[name] = holder.get("default")
+                result[name] = pc_parameters.parameter_value(holder)
         return result
 
 
 def check_instance_value(declaration, value, param_name: str, object_name: str, package_name: str = None) -> None:
     """Raise ``ValueError`` if 'value' is given to one instance for a shared parameter and differs from it.
 
-    'declaration' is the declaration the instance has, whose default is the
-    package's value: the holder, or a copy of it.
+    'declaration' is the declaration the instance has, whose value is the
+    package's: the holder, or a copy of it.
     """
     if not pc_parameters.is_shared(declaration):
         return
@@ -225,7 +227,7 @@ def check_instance_value(declaration, value, param_name: str, object_name: str, 
         object_name,
         item_type=pc_parameters.array_item_type(declaration),
     )
-    if wanted == declaration.get("default"):
+    if wanted == pc_parameters.parameter_value(declaration):
         return
     if package_name is None and ":" in object_name:
         package_name = pc_parameters.package_of(object_name)

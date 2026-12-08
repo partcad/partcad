@@ -26,8 +26,11 @@ import yaml
 from packaging.specifiers import SpecifierSet
 
 from partcad_utils import conda as pc_conda
-from partcad_utils import config_report, parameters, staging
+from partcad_utils import config_report
+from partcad_utils import impl_params as impl_params_mod
+from partcad_utils import parameters, staging
 from partcad_utils.utils import (
+    canonical_instance_name,
     directory_size_mb,
     parse_parameterized_name,
     split_recursive_object,
@@ -144,6 +147,17 @@ def _config_check_targets(ctx, params):
         other_target = ctx.resolve_package_path(other_package)
         if other_target not in targets:
             targets.append(other_target)
+    # 'pc supply find|quote' name any number of objects, each as
+    # 'object[[,material],count]': the package of each is checked too.
+    objects = params.get("objects")
+    for entry in [objects] if isinstance(objects, str) else objects if isinstance(objects, list) else []:
+        if not isinstance(entry, str):
+            continue
+        entry_package = split_resource_path(entry.split("#", 1)[0].split(",", 1)[0])[0]
+        if entry_package:
+            entry_target = ctx.resolve_package_path(entry_package)
+            if entry_target not in targets:
+                targets.append(entry_target)
     return targets, recursive
 
 
@@ -937,45 +951,82 @@ def export_scene(session, params):
 
 # ---- authoring -------------------------------------------------------------
 
+# The 'code' of the data of a refusal to replace what a package declares
+# already: what a client asks the user about -- "replace it?" -- and sends again
+# with 'replace' (the editor extension does; see 'ide/vscode/src/extension.ts').
+EXISTS = "exists"
+
+
+def _replace(params) -> bool:
+    """Whether the request says to replace what is there already: 'replace', false unless given."""
+    return params.get("replace") is True
+
+
+def _already_declared(error, prefix: str = "", **subject) -> JsonRpcError:
+    """The usage error answering 'partcad.exception.AlreadyDeclared' 'error'.
+
+    With the data a client asks the user about -- ``code: "exists"`` and what is
+    in the way -- only where 'replace' would get past it: a name another
+    declaration's 'aliases:' asks for is refused with no question to ask.
+    """
+    data = {"code": EXISTS, **subject} if error.replaceable else None
+    return JsonRpcError(USAGE_ERROR, prefix + str(error), data=data)
+
+
+def _refuse_replacing(project, kind: str, name, params) -> None:
+    """Refuse adding the 'kind' called 'name' to 'project' where it declares that name already, unless 'replace'."""
+    from partcad.project import already_declared
+
+    if name is None:
+        return
+    refused = already_declared([project.declared_conflict(kind, name)])
+    if refused is not None and (not _replace(params) or not refused.replaceable):
+        raise _already_declared(refused, "ERROR: ", kind=kind, name=name, package=project.name)
+
+
+def _add_declared(session, params, kind: str, section: str, process: str, add):
+    """The editor's 'add.<kind>': declare the file 'path' of 'package' as a '<kind>', refused where it would replace.
+
+    'add' is the 'Project' method, called as 'add(kind, path, config,
+    replace=...)'. Answers '{"name": ...}', the name the object is declared
+    under, or a usage error saying why it was not added; it used to answer
+    nothing either way, and to replace a declaration of the same name.
+    """
+    ctx = _ctx(session, params)
+    if ctx is None:
+        # Not 'null': the editor reads that as added, and goes on to open the
+        # file as the new object of a package nothing has loaded.
+        raise JsonRpcError(USAGE_ERROR, "ERROR: No package is loaded, so the %s was not added" % kind)
+    path, package = params["path"], params["package"]
+    project = ctx.get_project(package)
+    if not project:
+        raise JsonRpcError(USAGE_ERROR, "ERROR: Package %s is not found" % package)
+    name = project.object_name_for(section, params["kind"], path)
+    _refuse_replacing(project, kind, name, params)
+    session.emitter.info("Adding the %s %s" % (kind, project.rel_path(path)))
+    try:
+        with session.partcad.logging.Process(process, path):
+            added = add(project)(params["kind"], path, params.get("config") or {}, replace=_replace(params))
+    finally:
+        _invalidate_context(session, params)
+    if not added:
+        raise JsonRpcError(USAGE_ERROR, "ERROR: '%s' was not added to %s; the log says why" % (path, project.name))
+    return {"name": name}
+
 
 def add_part(session, params):
     """Add a part to a package from an existing file."""
-    ctx = _ctx(session, params)
-    if ctx is None:
-        return None
-    kind, path, package = params["kind"], params["path"], params["package"]
-    config = params.get("config", {})
-    session.emitter.info("Adding %s using the file %s" % (kind, path))
-    with session.partcad.logging.Process("AddPart", path):
-        project = ctx.get_project(package)
-        project.add_part(kind, path, config)
-    return None
+    return _add_declared(session, params, "part", "parts", "AddPart", lambda project: project.add_part)
 
 
 def add_assembly(session, params):
     """Add an assembly to a package from an existing file."""
-    ctx = _ctx(session, params)
-    if ctx is None:
-        return None
-    kind, path, package = params["kind"], params["path"], params["package"]
-    session.emitter.info("Adding assembly %s" % path)
-    with session.partcad.logging.Process("AddAssy", path):
-        project = ctx.get_project(package)
-        project.add_assembly(kind, path)
-    return None
+    return _add_declared(session, params, "assembly", "assemblies", "AddAssy", lambda project: project.add_assembly)
 
 
 def add_scene(session, params):
     """Add a scene to a package from an existing file."""
-    ctx = _ctx(session, params)
-    if ctx is None:
-        return None
-    kind, path, package = params["kind"], params["path"], params["package"]
-    session.emitter.info("Adding scene %s" % path)
-    with session.partcad.logging.Process("AddScene", path):
-        project = ctx.get_project(package)
-        project.add_scene(kind, path)
-    return None
+    return _add_declared(session, params, "scene", "scenes", "AddScene", lambda project: project.add_scene)
 
 
 def _invalidate_context(session, params):
@@ -1011,7 +1062,13 @@ _ADD_SECTIONS = {
 
 
 def add_object(session, params):
-    """Add a part, assembly, scene or piece of software to a package.
+    """Add a part, assembly, scene, sketch or piece of software to a package.
+
+    A name the package declares already, of any kind, is refused -- as a usage
+    error whose data's 'code' is 'exists' -- unless the request says
+    ``replace``: true (``pc add ... --replace``). The answer is the name the
+    object is declared under, which is its path in the package without the
+    type's extension ('cad/Bracket_v2'), not the file's stem.
 
     Two forms. Given ``path``, the package is pointed at a file it already has:
     the CLI resolves it to an absolute path (it and the daemon do not share a
@@ -1059,14 +1116,26 @@ def add_object(session, params):
     url = params.get("url")
     if url:
         from partcad.actions.add import add_object_from_url_async
+        from partcad.exception import AlreadyDeclared
 
         section = _ADD_SECTIONS.get(obj_kind)
         if section is None:
             raise JsonRpcError(USAGE_ERROR, "ERROR: '%s' cannot be added from a URL." % obj_kind)
         try:
             name = asyncio.run(
-                add_object_from_url_async(ctx, package_obj, section, url, kind=params.get("kind"), config=config)
+                add_object_from_url_async(
+                    ctx,
+                    package_obj,
+                    section,
+                    url,
+                    kind=params.get("kind"),
+                    config=config,
+                    replace=_replace(params),
+                )
             )
+        except AlreadyDeclared as e:
+            # Refused before anything was fetched: the name is taken.
+            raise _already_declared(e, "ERROR: ", kind=obj_kind) from e
         except Exception as e:  # pylint: disable=broad-except
             # Without the bytes there is no hash, and an unpinned declaration is
             # what fetching it here exists to avoid - so this fails rather than
@@ -1077,32 +1146,43 @@ def add_object(session, params):
         return {"name": name}
 
     path = params["path"]
-    if not Path(path).exists():
+    section = _ADD_SECTIONS.get(obj_kind)
+    if section is None:
+        raise JsonRpcError(USAGE_ERROR, "ERROR: '%s' is not a kind of object 'add.object' adds." % obj_kind)
+    # A 'basic' sketch is no file: 'path' is the name to declare it under
+    # ('pc add sketch basic outline'), which there is nothing to look for or touch.
+    is_file = obj_kind != "sketch" or package_obj.extension_for(section, params.get("kind")) is not None
+    if is_file and not Path(path).exists():
         raise JsonRpcError(USAGE_ERROR, "ERROR: The part file '%s' does not exist." % package_obj.rel_path(path))
+    # The name it will be declared under, asked before anything is written:
+    # what the answer names, and what a declaration already there is.
+    name = package_obj.object_name_for(section, params.get("kind"), path)
+    _refuse_replacing(package_obj, obj_kind, name, params)
+    replace = _replace(params)
 
     try:
         if obj_kind == "part":
             from partcad.actions.part import add_part_action
 
-            added = add_part_action(package_obj, params["kind"], path, config)
+            added = add_part_action(package_obj, params["kind"], path, config, replace=replace)
         elif obj_kind == "software":
             with pc.logging.Process("AddSoftware", package_obj.name):
-                added = package_obj.add_software(path, config)
-        elif obj_kind == "scene":
-            with pc.logging.Process("AddScene", package_obj.name):
-                added = package_obj.add_scene(params["kind"], path, config)
-                if added:
-                    Path(path).touch()
+                added = package_obj.add_software(path, config, replace=replace)
         else:
-            with pc.logging.Process("AddAssy", package_obj.name):
-                added = package_obj.add_assembly(params["kind"], path)
-                if added:
+            method, process = {
+                "scene": ("add_scene", "AddScene"),
+                "sketch": ("add_sketch", "AddSketch"),
+                "assembly": ("add_assembly", "AddAssy"),
+            }[obj_kind]
+            with pc.logging.Process(process, package_obj.name):
+                added = getattr(package_obj, method)(params["kind"], path, config, replace=replace)
+                if added and is_file:
                     Path(path).touch()
     finally:
         _invalidate_context(session, params)
     # Only report a name when the object was actually added, so the CLI does not
     # announce success for a rejected path (e.g. one outside the package).
-    return {"name": Path(path).stem} if added else None
+    return {"name": name} if added else None
 
 
 def import_object(session, params):
@@ -1142,6 +1222,13 @@ def import_object(session, params):
 
     name = Path(source).stem
     config = {"desc": params["desc"]} if params.get("desc") else {}
+    from partcad.exception import AlreadyDeclared
+
+    # 'replace' (`pc import ... --replace`): what the import declares replaces a
+    # declaration of the same name, and what it copies a different file of the
+    # same name. Refused otherwise ('AlreadyDeclared'), with the data
+    # 'add.object' answers with.
+    replace = _replace(params)
 
     try:
         if obj_kind == "part":
@@ -1152,12 +1239,22 @@ def import_object(session, params):
             compound = _compound(pc, params)
             try:
                 import_part_action(
-                    package_obj, part_type, name, source, config, params.get("target_format"), compound=compound
+                    package_obj,
+                    part_type,
+                    name,
+                    source,
+                    config,
+                    params.get("target_format"),
+                    compound=compound,
+                    replace=replace,
                 )
                 pc.logging.info("Successfully imported part: %s" % name)
             except AssemblyNotPart as e:
                 # Nothing was imported, and what to do instead is the message.
                 raise JsonRpcError(USAGE_ERROR, str(e)) from e
+            except AlreadyDeclared as e:
+                # A refusal, said in full; nothing went wrong to trace.
+                raise _already_declared(e, kind=obj_kind) from e
             except Exception as e:  # pylint: disable=broad-except
                 pc.logging.exception("Error importing part '%s' (%s)" % (name, part_type))
                 raise JsonRpcError(USAGE_ERROR, "Error importing part '%s' (%s): %s" % (name, part_type, e)) from e
@@ -1183,7 +1280,9 @@ def import_object(session, params):
                     "(for example 'sim-gazebo:world').",
                 )
             try:
-                name = import_scene_action(package_obj, scene_type, source, config)
+                name = import_scene_action(package_obj, scene_type, source, config, replace=replace)
+            except AlreadyDeclared as e:
+                raise _already_declared(e, kind=obj_kind) from e
             except Exception as e:  # pylint: disable=broad-except
                 pc.logging.exception("Error importing scene")
                 raise JsonRpcError(USAGE_ERROR, "Error importing scene: %s" % e) from e
@@ -1193,7 +1292,11 @@ def import_object(session, params):
 
         compound = _compound(pc, params)
         try:
-            name = import_assy_action(package_obj, params["assembly_type"], source, config, compound=compound)
+            name = import_assy_action(
+                package_obj, params["assembly_type"], source, config, compound=compound, replace=replace
+            )
+        except AlreadyDeclared as e:
+            raise _already_declared(e, kind=obj_kind) from e
         except Exception as e:  # pylint: disable=broad-except
             pc.logging.exception("Error importing assembly")
             raise JsonRpcError(USAGE_ERROR, "Error importing assembly: %s" % e) from e
@@ -1380,6 +1483,7 @@ def info_object(session, params):
                 pc.logging.info("PACKAGE: %s" % name)
             for k, v in project.info().items():
                 pc.logging.info("INFO: %s: %s" % (k, pformat(v)))
+            _report_implementations(pc, project)
         return None
 
     # 'pc info' has no '-r' of its own; '...' is how it is asked for one, which
@@ -1446,6 +1550,39 @@ def info_object(session, params):
             for k, v in obj.info().items():
                 pc.logging.info("INFO: %s: %s" % (k, pformat(v)))
     return None
+
+
+def _report_implementations(pc, project):
+    """The analyses and simulation engines a package implements, each with the parameters it declares.
+
+    What 'pc info -P //pub/feature/cae/calculix' is asked for: the package is
+    a solver, and what a user of it needs to know is what can be tuned. The
+    rest of what each is -- what it runs in, what it reads -- is 'pc cae info'
+    and 'pc sim info', which the line says.
+    """
+    from partcad import implementation_parameters
+
+    config_obj = getattr(project, "config_obj", None) or {}
+    for section_name, command in (("cae", "pc cae info %s -i"), ("simulation", "pc sim info -e")):
+        section = config_obj.get(section_name)
+        if not isinstance(section, dict):
+            continue
+        for format_name, declaration in section.items():
+            if not isinstance(declaration, dict):
+                continue
+            name = "%s:%s" % (project.name, format_name)
+            rows = implementation_parameters.rows(
+                implementation_parameters.declarations(project, format_name, section_name)
+            )
+            said = command
+            if section_name == "cae":
+                # A file type named after an analysis runs it by default; any
+                # other name runs whichever analysis is asked of it.
+                said = command % (format_name if format_name in pc.cae.ANALYSES else "<analysis>")
+            pc.logging.info(
+                "INFO: %s: %s\n('%s %s' says the rest)"
+                % (section_name, implementation_parameters.table(name, rows), said, name)
+            )
 
 
 def _report_declaration(ctx, pc, package, name, kind, heading):
@@ -1862,7 +1999,9 @@ async def _test_package_async(pc, package, coroutine):
         return await coroutine
 
 
-async def _test_async(ctx, pc, packages, filter_prefix, said, object_name, fast_only=False, named=False, subtypes=None):
+async def _test_async(
+    ctx, pc, packages, filter_prefix, said, object_name, fast_only=False, named=False, subtypes=None, impl_params=None
+):
     """Run the checks over what was selected: those of 'subtypes', all of them for none.
 
     ``said`` is the kind a flag named the object as, or None to have each
@@ -1872,6 +2011,9 @@ async def _test_async(ctx, pc, packages, filter_prefix, said, object_name, fast_
     name and no walk below the package -- and reaches the checks as
     ``Qualification.NAMED``. ``...:bolt`` names an object too, but every one of that name
     in a tree, which is a walk and is tested as one.
+
+    ``impl_params`` is ``--impl-param``, by name as written, which reaches the
+    analysis checks as ``Qualification.IMPL_PARAMS``.
     """
     import asyncio
 
@@ -1879,6 +2021,8 @@ async def _test_async(ctx, pc, packages, filter_prefix, said, object_name, fast_
     from partcad.qual.qualification import Qualification
 
     test_ctx = {Qualification.NAMED: True} if named else {}
+    if impl_params:
+        test_ctx[Qualification.IMPL_PARAMS] = dict(impl_params)
     tasks = []
     # The context's configuration -- the caller's -- rather than the daemon's
     # own, which says nothing about how this command was invoked.
@@ -1917,7 +2061,12 @@ async def _test_async(ctx, pc, packages, filter_prefix, said, object_name, fast_
             continue
         if not obj:
             task = prj.test_log_wrapper_async(
-                ctx, tests=tests_to_run, fast_only=fast_only, subtypes=subtypes, prefix=filter_prefix
+                ctx,
+                tests=tests_to_run,
+                fast_only=fast_only,
+                subtypes=subtypes,
+                prefix=filter_prefix,
+                **({"test_ctx": test_ctx} if impl_params else {}),
             )
             tasks.append(_test_package_async(pc, target, task) if len(packages) > 1 else task)
             continue
@@ -2032,9 +2181,30 @@ def qual_run(session, params):
                 bool(params.get("fast_only")),
                 named=bool(object_name) and not recursive,
                 subtypes=subtypes,
+                impl_params=_impl_params(params),
             )
         )
     return None
+
+
+def _impl_params(params):
+    """'--impl-param' of a 'qual.run', as written: a usage error for one that is not '[<analysis>.]<name>=<value>'.
+
+    Not split by analysis here: each analysis check takes its own share (see
+    'partcad.qual.basic.cae'), because 'pc qual test' runs all four.
+    """
+    value = params.get(impl_params_mod.REQUEST_KEY)
+    if not value:
+        return None
+    try:
+        # A list as 'pc' sends it, or a mapping as an agent does: one reading
+        # of both, and then each name checked for its scope.
+        values = parameters.assignments(value)
+        for analysis in impl_params_mod.ANALYSES:
+            impl_params_mod.for_analysis(values, analysis)
+        return values
+    except ValueError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
 
 async def _lint_async(ctx, pc, packages, filter_prefix):
@@ -2989,7 +3159,7 @@ def activate(session, params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.50"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.60"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
@@ -3290,6 +3460,10 @@ def _cmf_rows(ctx, project, kind: str) -> dict:
             if texture is not None:
                 # Drawn with an image, and as that colour where only a colour can be.
                 look += " (image %s)" % texture.name
+            # And lit as it is: what it lets through, gives off and bends light by.
+            words = cmf.look_words(cmf.look_of(ctx, declaration))
+            if words:
+                look += " (%s)" % ", ".join(words)
         made = "" if declaration.manufacturable else " (display only)"
         rows[name] = "%-11s%s%s%s" % (look, " " + desc if desc else "", made, alias)
     return rows
@@ -3666,7 +3840,10 @@ def bom(session, params):
     table is emitted here, through PartCAD logging, the way `pc list` renders its
     own. What is listed is what has to be procured: see
     ``Assembly.get_bom_detailed_async`` and ``part_bom_detailed_async``.
-    ``stop_at_purchasable`` is passed through and no longer changes anything.
+    ``choices`` (or ``bvb``, see ``_choices``) are the user's Build vs Buy
+    choices, which decide what of it is built and so procured as what it is
+    made of (see ``_chosen_builds``). ``stop_at_purchasable`` is passed through
+    and no longer changes anything.
     """
     import asyncio
 
@@ -3714,7 +3891,8 @@ def bom(session, params):
                 return None
             from partcad.assembly import part_bom_detailed_async
 
-            bom_items = asyncio.run(part_bom_detailed_async(ctx, part))
+            build = _chosen_builds(ctx, part, params, path)
+            bom_items = asyncio.run(part_bom_detailed_async(ctx, part, build))
         else:
             assembly = ctx.get_scene(path) if is_scene else ctx.get_assembly(path)
             if assembly is None:
@@ -3726,8 +3904,12 @@ def bom(session, params):
                 pc.logging.error("%s %s is not found" % ("Scene" if is_scene else "Assembly", path))
                 return None
 
+            # A scene has no Build vs Buy table of its own to have chosen in.
+            build = frozenset() if is_scene else _chosen_builds(ctx, assembly, params, path)
             bom_items = asyncio.run(
-                assembly.get_bom_detailed_async(ctx, stop_at_purchasable=bool(params.get("stop_at_purchasable")))
+                assembly.get_bom_detailed_async(
+                    ctx, stop_at_purchasable=bool(params.get("stop_at_purchasable")), build=build
+                )
             )
 
         items = [{"name": name, **entry} for name, entry in sorted(bom_items.items())]
@@ -3828,8 +4010,35 @@ def _choices(params, path) -> dict:
     """
     choices = params.get("choices")
     if not isinstance(choices, dict):
-        choices = (params.get("bvb") or {}).get(path)
+        bvb = params.get("bvb")
+        choices = _canonical_bvb(bvb).get(canonical_instance_name(path)) if isinstance(bvb, dict) else None
     return dict(choices) if isinstance(choices, dict) else {}
+
+
+def _canonical_bvb(bvb) -> dict:
+    """Every object's choices, keyed by the name of the instance each is of (see 'canonical_instance_name')."""
+    if not isinstance(bvb, dict):
+        return {}
+    return {canonical_instance_name(name): choices for name, choices in bvb.items() if isinstance(name, str)}
+
+
+def _chosen_builds(ctx, obj, params, path) -> frozenset:
+    """What the user's Build vs Buy choices for 'path' make built that would be bought.
+
+    The set ``partcad.build_plan.chosen_builds`` answers, from the same tree
+    the IDE's Build vs Buy table and the instruction book are drawn from, so
+    that a bill of materials and a quote cannot disagree with either about
+    what is built. Empty, at no cost, when nothing was chosen to be built.
+    """
+    choices = _choices(params, path)
+    if "build" not in choices.values():
+        return frozenset()
+
+    import asyncio
+
+    from partcad import build_plan
+
+    return asyncio.run(build_plan.chosen_builds_async(ctx, obj, choices))
 
 
 def _flag(params, name, default):
@@ -4136,6 +4345,407 @@ def cae_defaults(session, params):
     return {analysis: config.cae_implementation(analysis) for analysis in pc.cae.ANALYSES}
 
 
+def _cae_target(session, params):
+    """Which analysis implementation a ``cae.info``/``cae.params`` request is about, and why that one.
+
+    The one ``pc cae`` would run: ``implementation`` (``-i``) if it is given,
+    else -- with ``object`` -- the scenario's own ``implementation:`` (the one
+    ``scenario`` names, or the first), else the caller's user configuration
+    option named after the analysis. ``implementation`` may name a package
+    alone, and the file type is then the analysis's own name.
+
+    Returns ``(ctx, analysis, project, format_name, source, shape, scenarios)``
+    -- ``source`` saying which of the three it was, ``shape`` and ``scenarios``
+    None without an object -- or None when the context did not load. A
+    ``USAGE_ERROR`` is an analysis PartCAD does not run, an implementation that
+    cannot be resolved or does not declare the file type, and a part or
+    scenario that is not there.
+    """
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+
+    analysis = params.get("analysis")
+    if analysis not in pc.cae.ANALYSES:
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "Unknown analysis '%s'. PartCAD runs: %s" % (analysis, ", ".join(pc.cae.ANALYSES)),
+        )
+    option = "cae%sImplementation" % analysis.capitalize()
+
+    implementation = params.get("implementation") or None
+    source = "'-i'" if implementation else "the user configuration's '%s'" % option
+    shape = scenarios = None
+    try:
+        if params.get("object"):
+            resolved = _resolve_object(ctx, pc, params)
+            if resolved is None:
+                return None
+            path = _qualified(*resolved)
+            shape = ctx.get_part(path)
+            if shape is None:
+                raise JsonRpcError(USAGE_ERROR, "Part %s is not found" % path)
+            declared = None
+            scenarios = pc.cae.of_shape(shape, analysis)
+            if scenarios:
+                chosen = scenarios[0]
+                if params.get("scenario"):
+                    chosen = pc.cae.choose(scenarios, params["scenario"], path, analysis)
+                # The scenario's own field, not its conditions: a scenario whose
+                # conditions do not parse still says who runs it, and 'cae.info'
+                # reports what is wrong with it in its own entry.
+                declared = chosen.implementation
+                if declared and not implementation:
+                    source = "the 'implementation:' of the scenario '%s'" % chosen.name
+            project, format_name = shape._analysis_implementation(ctx, analysis, implementation, declared=declared)
+        else:
+            # '-p' with no part to give the values to is refused, as everywhere.
+            _assigned_name(params, None)
+            if not implementation:
+                implementation = ctx.user_config.cae_implementation(analysis)
+            implementation = str(implementation).strip()
+            if not implementation:
+                # As the run refuses it ('Shape._analysis_implementation'),
+                # rather than describing the current package's in its place.
+                raise JsonRpcError(
+                    USAGE_ERROR,
+                    "No '%s' implementation is configured: set '%s' in the user configuration, or name one with '-i'"
+                    % (analysis, option),
+                )
+            package, separator, format_name = implementation.rpartition(":")
+            if not separator:
+                package, format_name = format_name, analysis
+            format_name = format_name or analysis
+            project = ctx.get_project(ctx.resolve_package_path(package or "."))
+            if project is None or getattr(project, "broken", False):
+                raise JsonRpcError(USAGE_ERROR, "The package implementing '%s' is not found: %s" % (analysis, package))
+    except pc.cae.CaeConfigError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    except JsonRpcError:
+        raise
+    except Exception as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+
+    from partcad import implementation_parameters
+
+    if not implementation_parameters.declared_in(project, format_name, "cae"):
+        raise JsonRpcError(
+            USAGE_ERROR, "%s declares no '%s' analysis in its 'cae:' section" % (project.name, format_name)
+        )
+    return ctx, analysis, project, format_name, source, shape, scenarios
+
+
+def cae_params(session, params):
+    """The parameters an analysis implementation declares: ``pc cae params``.
+
+    The implementation is the one ``pc cae`` would run (see ``_cae_target``).
+    The answer names it and lists every parameter it declares, in order:
+    ``name``, ``type``, ``default``, ``min``/``max``/``enum`` and ``desc`` where
+    declared, and ``partcad`` on the ones PartCAD reads itself (see
+    ``partcad.implementation_parameters``). The same table is logged unless
+    ``json``.
+    """
+    from partcad import implementation_parameters
+
+    target = _cae_target(session, params)
+    if target is None:
+        return None
+    _ctx_, analysis, project, format_name, _source, _shape, _scenarios = target
+    name = "%s:%s" % (project.name, format_name)
+    rows = implementation_parameters.rows(implementation_parameters.declarations(project, format_name, "cae"))
+    if not params.get("json"):
+        session.partcad.logging.info(implementation_parameters.table(name, rows))
+    return {"analysis": analysis, "implementation": name, "parameters": rows}
+
+
+def cae_info(session, params):
+    """Everything about one analysis: ``pc cae info``.
+
+    Which implementation runs it and why that one (``source``), and what that
+    implementation is (``partcad.implementation_info.describe``): its package,
+    its description, its script and model format, what it reads, what it runs
+    in, and every parameter it declares. With ``object``, the part's scenarios
+    of the analysis too -- each one's description, feature, implementation,
+    conditions as PartCAD hands them over, and its ``params:`` -- and each
+    parameter's ``value`` where the part's package re-tunes it. Logged as
+    ``pc info`` logs an object unless ``json``; a scenario that cannot be read
+    is reported in its entry rather than failing the rest.
+    """
+    from pprint import pformat
+
+    from partcad import implementation_info
+
+    target = _cae_target(session, params)
+    if target is None:
+        return None
+    ctx, analysis, project, format_name, source, shape, scenarios = target
+    pc = session.partcad
+
+    config = None
+    if shape is not None:
+        config, _output_dir = shape._output_getopts(
+            ctx, format_name, "cae", ctx.get_project(shape.project_name), project
+        )
+    described = implementation_info.describe(project, format_name, "cae", config=config)
+    result = {
+        "analysis": analysis,
+        "implementation": described["implementation"],
+        "source": source,
+        "described": described,
+        "object": None,
+        "scenarios": None,
+    }
+    if shape is not None:
+        result["object"] = "%s:%s" % (shape.project_name, shape.name)
+        result["scenarios"] = []
+        for scenario in scenarios or []:
+            entry = {
+                "name": scenario.name,
+                "desc": scenario.desc,
+                "implementation": None,
+                "params": {},
+                "conditions": None,
+                "error": None,
+            }
+            try:
+                conditions = scenario.conditions()
+                entry["implementation"] = conditions.implementation
+                entry["params"] = dict(conditions.params)
+                entry["feature"] = list(conditions.features)
+                entry["conditions"] = conditions.to_data()
+            except pc.cae.CaeConfigError as e:
+                entry["error"] = str(e)
+            result["scenarios"].append(entry)
+
+    if not params.get("json"):
+        pc.logging.info("INFO: Analysis: %s, run by %s (%s)" % (analysis, described["implementation"], source))
+        for line in implementation_info.lines(described):
+            pc.logging.info(line)
+        if shape is not None:
+            pc.logging.info("INFO: Object: %s" % result["object"])
+            if not result["scenarios"]:
+                pc.logging.info("INFO: Scenarios: none; it declares no '%s:' section" % analysis)
+            for entry in result["scenarios"]:
+                pc.logging.info("INFO: Scenario: %s: %s" % (entry["name"], pformat(entry)))
+    return result
+
+
+# The kinds of object that declare simulations ('qual: sim:').
+_SIMULATED_KINDS = ("part", "assembly", "scene")
+
+
+def _sim_target(session, params):
+    """Which simulation engine a ``sim.info``/``sim.params`` request is about, and the object's simulations.
+
+    ``engine`` (``-e``, ``<package>:<name>``) if it is given, resolved against
+    the selected package; else -- with ``object`` -- the plugin the simulation
+    ``simulation`` names (``-f``), or the object's first one, resolved against
+    the object's own package as ``pc qual test --simulation`` resolves it. Returns
+    ``(ctx, impl, source, shape, simulations)``, ``shape`` and ``simulations``
+    None without an object, or None when the context did not load.
+    """
+    from partcad import simulation as pc_simulation
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+
+    engine = params.get("engine") or None
+    if not engine and not params.get("object"):
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "Name a simulation engine ('-e <package>:<name>') or an object that declares a simulation: "
+            "PartCAD has no default engine",
+        )
+    shape = simulations = None
+    source = "'-e'"
+    try:
+        if params.get("object"):
+            resolved = _resolve_object(ctx, pc, params)
+            if resolved is None:
+                return None
+            package, name = resolved
+            path = _qualified(package, name)
+            said = "scene" if params.get("scene") else ("assembly" if params.get("assembly") else None)
+            kind = _kind_of(ctx, package, name, said, _SIMULATED_KINDS)
+            shape = _shape_of_kind(ctx, kind, path) if kind else None
+            if shape is None:
+                raise JsonRpcError(USAGE_ERROR, "%s is not found" % path)
+            simulations = pc_simulation.of_shape(shape)
+            if not engine:
+                chosen = simulations[:1]
+                if params.get("simulation"):
+                    chosen = [each for each in simulations if each.name == params["simulation"]]
+                if not chosen:
+                    raise JsonRpcError(
+                        USAGE_ERROR,
+                        "%s declares no simulation%s ('qual: sim:'). It declares: %s"
+                        % (
+                            path,
+                            " '%s'" % params["simulation"] if params.get("simulation") else "",
+                            ", ".join(each.name for each in simulations) or "none",
+                        ),
+                    )
+                engine = chosen[0].simulation
+                if not engine:
+                    raise JsonRpcError(USAGE_ERROR, "The simulation '%s' names no engine ('path:')" % chosen[0].name)
+                source = "the 'path:' of the simulation '%s'" % chosen[0].name
+                impl = pc_simulation.resolve_plugin(ctx, shape.project_name, engine)
+            else:
+                impl = pc_simulation.resolve_plugin(ctx, ctx.resolve_package_path(params.get("package") or "."), engine)
+        else:
+            _assigned_name(params, None)
+            impl = pc_simulation.resolve_plugin(ctx, ctx.resolve_package_path(params.get("package") or "."), engine)
+    except JsonRpcError:
+        raise
+    except Exception as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    return ctx, impl, source, shape, simulations
+
+
+def _shape_of_kind(ctx, kind, path):
+    """The object of one kind at ``path``, by the context's getter for it."""
+    getter = {
+        "assembly": ctx.get_assembly,
+        "scene": ctx.get_scene,
+        "sketch": ctx.get_sketch,
+        "interface": ctx.get_interface,
+    }.get(kind, ctx.get_part)
+    return getter(path)
+
+
+def sim_params(session, params):
+    """The parameters a simulation engine declares: ``pc sim params``.
+
+    The engine is the one ``-e`` names, or the one an object's simulation does
+    (see ``_sim_target``); the answer is ``cae.params``'s, for it.
+    """
+    from partcad import implementation_parameters
+
+    target = _sim_target(session, params)
+    if target is None:
+        return None
+    _ctx_, impl, _source, _shape, _simulations = target
+    name = "%s:%s" % (impl.project.name, impl.format_name)
+    rows = implementation_parameters.rows(
+        implementation_parameters.declarations(impl.project, impl.format_name, "simulation")
+    )
+    if not params.get("json"):
+        session.partcad.logging.info(implementation_parameters.table(name, rows))
+    return {"engine": name, "parameters": rows}
+
+
+def sim_info(session, params):
+    """Everything about a simulation engine: ``pc sim info``.
+
+    ``cae.info``'s answer for the engine -- which one and why, and what it is --
+    and, with ``object``, every simulation the object declares: its
+    description, feature, scene, offset, engine, validation and ``params:``.
+    """
+    from pprint import pformat
+
+    from partcad import implementation_info
+
+    target = _sim_target(session, params)
+    if target is None:
+        return None
+    _ctx_, impl, source, shape, simulations = target
+    pc = session.partcad
+
+    described = implementation_info.describe(impl.project, impl.format_name, "simulation")
+    result = {
+        "engine": described["implementation"],
+        "source": source,
+        "described": described,
+        "object": None,
+        "simulations": None,
+    }
+    if shape is not None:
+        result["object"] = "%s:%s" % (shape.project_name, shape.name)
+        result["simulations"] = [
+            {
+                "name": each.name,
+                "desc": each.desc,
+                "feature": list(each.features),
+                "scene": each.scene,
+                "offset": each.offset,
+                "engine": each.simulation,
+                "validation": each.validation,
+                "params": dict(each.params or {}),
+            }
+            for each in simulations or []
+        ]
+
+    if not params.get("json"):
+        pc.logging.info("INFO: Engine: %s (%s)" % (described["implementation"], source))
+        for line in implementation_info.lines(described):
+            pc.logging.info(line)
+        if shape is not None:
+            pc.logging.info("INFO: Object: %s" % result["object"])
+            if not result["simulations"]:
+                pc.logging.info("INFO: Simulations: none; it declares no 'qual: sim:'")
+            for entry in result["simulations"]:
+                pc.logging.info("INFO: Simulation: %s: %s" % (entry["name"], pformat(entry)))
+    return result
+
+
+def params_object(session, params):
+    """The parameters an object declares: ``pc params``.
+
+    The object is found as ``pc info`` finds it -- by its name whatever its
+    kind, or of the kind a flag says -- and its ``parameters:`` are listed as
+    ``pc cae params`` lists an implementation's: name, type, default,
+    ``min``/``max``/``enum`` and ``desc`` where declared, and ``shared`` on a
+    package-level one. What ``-p`` and ``<object>;<name>=<value>`` take. The
+    table is logged unless ``json``.
+    """
+    import copy
+
+    from partcad import implementation_parameters
+    from partcad_utils import parameters as pc_parameters
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        return None
+    package, name = resolved
+    path = _qualified(package, name)
+    kind = _kind_of(ctx, package, name, _object_kind(params), _SHAPES)
+    obj = _shape_of_kind(ctx, kind, path) if kind else None
+    if obj is None:
+        raise JsonRpcError(USAGE_ERROR, "Object %s is not found" % path)
+
+    # Resolved first: an alias ('fastener' of a parametric 'bolt') declares
+    # nothing itself, and '-p' on it sets the parameters of what it resolves to.
+    get_final_config = getattr(obj, "get_final_config", None)
+    config = get_final_config() if callable(get_final_config) else None
+    if not isinstance(config, dict) or not config.get("parameters"):
+        config = obj.config or {}
+    written = copy.deepcopy(config.get("parameters") or {})
+    if not isinstance(written, dict):
+        written = {}
+    if kind == "interface":
+        # Only what an interface is built with: its freedom of movement --
+        # 'moveX: null', a range -- is what a connection may still do, and no
+        # value '-p' assigns (see 'partcad.interface_config').
+        from partcad import interface_config
+
+        written = interface_config.construction_parameters(written)
+    declared = pc_parameters.normalize_parameters(written)
+    rows = implementation_parameters.rows(
+        {name: each for name, each in declared.items() if isinstance(each, dict)} if isinstance(declared, dict) else {}
+    )
+    if not params.get("json"):
+        pc.logging.info(implementation_parameters.table(path, rows))
+    return {"object": path, "kind": kind, "parameters": rows}
+
+
 def requirements_check(session, params):
     """What an object is required to be and, with ``verify``, whether the model is it.
 
@@ -4224,10 +4834,12 @@ def _requirements_sections(ctx, package, kind, name, obj) -> dict:
     being the features it is read as.
     ``editable`` is null when 'requirements.add' would write, and otherwise says
     why it would not -- so the IDE offers nothing it would then refuse. And what
-    the forms offer: the physical properties a requirement may name, and the
-    yes-or-no requirements.
+    the forms offer: the physical properties a requirement may name, the
+    yes-or-no requirements, and the parameters the object declares
+    (``parameter_names``), which a parameter requirement is usually about --
+    though one may name a parameter the design does not declare yet.
     """
-    from partcad import requirements_edit
+    from partcad import requirements, requirements_edit
     from partcad.shape_config import final_config
 
     config = getattr(obj, "config", None)
@@ -4253,6 +4865,7 @@ def _requirements_sections(ctx, package, kind, name, obj) -> dict:
         "editable": _requirements_not_editable(ctx, package, kind, _declared_name(name), obj),
         "physics_fields": fields,
         "has_names": requirements_edit.has_names(),
+        "parameter_names": sorted(requirements.declared_parameters(obj)),
     }
 
 
@@ -4274,6 +4887,7 @@ def _package_requirements_sections(project) -> dict:
         "editable": _package_not_editable(project),
         "physics_fields": {},
         "has_names": requirements_edit.has_names(),
+        "parameter_names": [],
         "kinds": list(_PACKAGE_REQUIREMENTS),
     }
 
@@ -4417,11 +5031,22 @@ def _typed(value):
     return config_yaml.scalar(value) if isinstance(value, str) else value
 
 
+def _typed_requirement(requirement, value):
+    """'_typed' of what a form sent for one requirement: every value read as typed, and prose left as it is.
+
+    A parameter's 'desc' says what it is for in words, as a feature's sentence
+    does, and a sentence typed as '10' or 'yes' is still that sentence.
+    """
+    if requirement == "param" and isinstance(value, dict):
+        return {key: item if key == "desc" else _typed(item) for key, item in value.items()}
+    return _typed(value)
+
+
 def requirements_add(session, params):
     """Write one requirement into an object's declaration: ``pc req add``.
 
-    ``requirement`` is its kind -- feature, port, interface, physics, match or
-    has -- and ``name`` what it is called within it (a physical property as
+    ``requirement`` is its kind -- feature, param, port, interface, physics,
+    match or has -- and ``name`` what it is called within it (a physical property as
     ``inertia.ixx``, a match by the object matched, a yes-or-no requirement as
     ``material``). ``value`` is what its place in the section holds, as YAML
     holds it, or each string in it read as YAML reads that text when ``text``
@@ -4440,7 +5065,7 @@ def requirements_add(session, params):
         # A package's own section: its features, and what every part it declares has.
         value = params.get("value")
         if params.get("text"):
-            value = _typed(value)
+            value = _typed_requirement(params.get("requirement"), value)
         edited = _edit_package_requirements(
             session,
             params,
@@ -4467,7 +5092,7 @@ def requirements_add(session, params):
     target = params.get("name")
     value = params.get("value")
     if params.get("text"):
-        value = _typed(value)
+        value = _typed_requirement(params.get("requirement"), value)
     instances = [str(instance) for instance in params.get("instances") or []]
 
     if requirement == "interface" and isinstance(target, str):
@@ -4731,7 +5356,17 @@ def cae_analyze(session, params):
     asks for its bytes to come back as well (an attachment, or base64 for a
     client that reads none: see ``partcad_utils.framing``), which is what the
     IDE's tabs need -- a webview has no file system in reach, so a model it
-    cannot be handed is a model it cannot draw.
+    cannot be handed is a model it cannot draw. What comes back is the model to
+    draw: the whole result, or -- with ``section``, a box as ``inspect.object``
+    takes one -- the result cut to it, from the volume a result drawn through
+    ``cae_support`` keeps, without running the solver again, or as the surface it
+    is, hollow, when it keeps none. ``sectionable`` says whether the model can be
+    cut at all, ``solid`` whether a cut shows the inside of the part, and
+    ``section_error`` why the model sent is whole (see
+    ``partcad.cae.client_model_async``). A glTF, whole or cut, is sent as a ``.glb``
+    holding everything it draws, since a webview may fetch nothing -- not even
+    a ``data:`` URI. The file beside the package is the whole result either
+    way, so a section is refused without ``inline``.
 
     The answer is the one ``qual.simulate`` gives for a part's simulations: an
     entry per scenario under ``analyses``, each carrying ``error`` -- the
@@ -4759,6 +5394,11 @@ def cae_analyze(session, params):
             USAGE_ERROR,
             "Unknown analysis '%s'. PartCAD runs: %s" % (analysis, ", ".join(pc.cae.ANALYSES)),
         )
+    section = _section(params)
+    if section is not None and not params.get("inline"):
+        # The file on disk is the whole result, which is what 'pc cae' names;
+        # a cut is only ever what is sent back.
+        raise JsonRpcError(USAGE_ERROR, "A section cuts the model sent back with the answer: ask with 'inline'")
 
     resolved = _resolve_object(ctx, pc, params)
     if resolved is None:
@@ -4787,26 +5427,59 @@ def cae_analyze(session, params):
         # the command prints.
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
+    # '--impl-param': which of them are for this analysis, as written. Whether
+    # each is one the implementation declares is asked of each scenario's, since
+    # a scenario may name its own (see 'Shape.analyze_async').
+    try:
+        impl_params = impl_params_mod.for_analysis(params.get(impl_params_mod.REQUEST_KEY), analysis, strict=True)
+    except ValueError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+
     entries = []
+    # The whole model of each entry, where it is known already: a section is
+    # cut from the result the run before it sent back.
+    contents = []
     with pc.logging.Process(analysis.upper(), package, object_name):
         for scenario in scenarios:
             # A safe point (see 'cancellation'): between one solver run and the next.
             cancellation.check()
-            entries.append(asyncio.run(_cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params)))
+            run = _cae_run_key(ctx, path, analysis, scenario.name, params)
+            kept = _kept_cae_result(session, run) if section is not None else None
+            if kept is not None:
+                entries.append(kept[0])
+                contents.append(kept[1])
+                continue
+            entries.append(
+                asyncio.run(_cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params))
+            )
+            contents.append(None)
 
-    for entry in entries:
+    for entry, content, scenario in zip(entries, contents, scenarios):
         if entry["error"] is not None:
+            # Nothing on screen to cut any more: the result before it is not this run's.
+            _forget_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params))
             continue
         if params.get("inline"):
             try:
-                with open(entry["filepath"], "rb") as f:
-                    entry["content"] = f.read()
+                if content is None:
+                    with open(entry["filepath"], "rb") as f:
+                        content = f.read()
+                    _keep_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params), entry, content)
             except OSError as e:
+                # Nor is the model kept for it from a run before this one.
+                _forget_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params))
                 # The findings are still worth having: an implementation that
                 # reported them and then failed to leave the model where it said
                 # it would has answered the more important half of the question.
                 pc.logging.warning("Failed to read the %s model back: %s" % (analysis.upper(), e))
                 entry["content"] = None
+            else:
+                # Whole, or cut to the section asked for, and whether it can be
+                # cut at all: what the analysis tab's section sliders are
+                # enabled by (see 'partcad.cae.client_model_async').
+                entry.update(
+                    asyncio.run(pc.cae.client_model_async(ctx, content, entry.get("extension"), section, part=path))
+                )
         if not params.get("json"):
             named = None if entry.get("legacy") else entry["scenario"]
             pc.logging.info(pc.cae.findings_report(path, analysis, entry["findings"], scenario=named))
@@ -4830,13 +5503,80 @@ def cae_analyze(session, params):
         # The one scenario's model where a client written before there were
         # scenarios reads it, which is the whole of what it asked for.
         (entry,) = entries
-        for key in ("implementation", "filepath", "extension", "boundary", "content", "scenario"):
+        for key in (
+            "implementation",
+            "filepath",
+            "extension",
+            "boundary",
+            "content",
+            "scenario",
+            "sectionable",
+            "solid",
+            "section",
+            "section_error",
+        ):
             if key in entry:
                 result[key] = entry[key]
     return result
 
 
-async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params) -> dict:
+# How many scenarios' whole results a session keeps to cut sections from.
+CAE_RESULTS_KEPT = 4
+
+
+def _cae_run_key(ctx, path, analysis, scenario, params):
+    """Which run of a scenario a result is the answer to: whatever 'cae.analyze' runs it with, but its section.
+
+    '--impl-param' among it: a section of a result solved on another mesh is
+    not a section of this one.
+    """
+    import json
+
+    given = impl_params_mod.for_analysis(params.get(impl_params_mod.REQUEST_KEY), analysis)
+    return (
+        id(ctx),
+        path,
+        analysis,
+        scenario,
+        params.get("implementation") or None,
+        params.get("output_dir") or None,
+        json.dumps(given, sort_keys=True, default=str) if given else None,
+    )
+
+
+def _keep_cae_result(session, run, entry, content: bytes) -> None:
+    """Remember the whole model a run sent back, and its entry as the run answered it, as the last of 'run'.
+
+    A section is a view of the result on screen, so it is cut from that one, as
+    it is - not from a run made afresh for it, which is a whole solve again for
+    every slider let go wherever the artifact cache cannot read the result back
+    (a part with ``cache: false``, a cache turned off or emptied), and which may
+    not even be the same result.
+    """
+    with session.cae_results_lock:
+        session.cae_results[run] = (dict(entry), content)
+        session.cae_results.move_to_end(run)
+        while len(session.cae_results) > CAE_RESULTS_KEPT:
+            session.cae_results.popitem(last=False)
+
+
+def _forget_cae_result(session, run) -> None:
+    with session.cae_results_lock:
+        session.cae_results.pop(run, None)
+
+
+def _kept_cae_result(session, run):
+    """The entry and the whole model the last of 'run' sent back, or None when it is not kept."""
+    with session.cae_results_lock:
+        kept = session.cae_results.get(run)
+        if kept is None:
+            return None
+        session.cae_results.move_to_end(run)
+    entry, content = kept
+    return dict(entry), content
+
+
+async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params=None) -> dict:
     """One scenario's run, as its entry of 'cae.analyze': what it produced, or why it produced nothing.
 
     Every failure is said in the log as it is caught, by the report the command,
@@ -4866,6 +5606,8 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params) 
             implementation=params.get("implementation") or None,
             output_dir=params.get("output_dir") or None,
             scenario=scenario.name,
+            # Only when there are any, so that a shape that predates them is asked as it always was.
+            **({"impl_params": impl_params} if impl_params else {}),
         )
     except pc.cae.CaeConfigError as e:
         # The scenario is wrong: the sentence names it, and is what the tab
@@ -5833,6 +6575,10 @@ def supply_quote(session, params):
     Each option is quoted from a cart holding that one line item, rather than
     from one cart per supplier: a cart of the whole assembly comes back as a
     single price for all of it, which cannot say what any one part costs.
+
+    ``choices`` (or ``bvb``, see ``_choices``) are the user's Build vs Buy
+    choices: what they build is not quoted, what it is made of is (see
+    ``ProviderCart.add_object``).
     """
     import asyncio
 
@@ -5856,20 +6602,21 @@ def supply_quote(session, params):
                 qos=params.get("qos") or None,
                 recursive=bool(params.get("recursive")),
                 cheapest=bool(params.get("cheapest")),
+                choices=_choices(params, path),
             )
         )
     result["object"] = path
     return result
 
 
-async def _supply_quote_async(pc, ctx, path, qos, recursive, cheapest=False):
+async def _supply_quote_async(pc, ctx, path, qos, recursive, cheapest=False, choices=None):
     """The body of 'supply_quote', once the request has been made sense of."""
     from partcad.plugin_provider_data_cart import ProviderCart, resolve_cart_object
 
     cart = ProviderCart(qos=qos)
     cart.cheapest = cheapest
     try:
-        await cart.add_object(ctx, path, recursive=recursive)
+        await cart.add_object(ctx, path, recursive=recursive, bvb={path: choices or {}})
     except Exception as e:
         raise JsonRpcError(USAGE_ERROR, "Nothing to supply for %s: %s" % (path, e)) from e
 
@@ -5980,6 +6727,211 @@ async def _supply_option(pc, ctx, cart_item, provider_name, qos):
         }
     )
     return option
+
+
+# How long a client waits on 'supply.find' and 'supply.quote.cart' while they
+# fill the cart and ask the suppliers about it: every supplier is a plugin, run
+# in a sandbox that its first request may have to start (on Windows, minutes of
+# silence), a manufacturer is handed models a CAD wrapper exports, and a store
+# asks a service on the network. Run in the client, none of that was bounded;
+# on the daemon, a client hearing nothing for its default five minutes gave up
+# on a first 'pc supply find' that was merely starting the store's sandbox. A
+# bound on the client's wait only: nothing here stops a supplier that is slow.
+SUPPLY_WINDOW_SECONDS = 900.0
+
+
+def _supply_window(pc, reason):
+    """The window 'supply.find' and 'supply.quote.cart' do their work in (see SUPPLY_WINDOW_SECONDS)."""
+    return pc.logging.Timeout(SUPPLY_WINDOW_SECONDS, "this", None, reason=reason)
+
+
+async def _supply_cart_async(pc, ctx, params, cheapest=False):
+    """The cart 'pc supply find' and 'pc supply quote' fill, from what the request names.
+
+    ``objects`` are the command's ``object[[,material],count]`` arguments, each
+    resolved against the context's current package; ``break_down`` breaks every
+    assembly down to its parts (``-r``: not ``recursive``, which on a request
+    is a walk over the packages below one); ``ignore_missing`` lets a quote go without what
+    nobody supplies. ``bvb`` is every object's Build vs Buy choices, as the
+    client read them on its own machine (see 'partcad_utils.garage'): the cart
+    applies the ones of each object it is filled from, so that what the user
+    builds is not looked for or quoted (see 'ProviderCart.add_object').
+    """
+    from partcad.plugin_provider_data_cart import ProviderCart
+
+    objects = params.get("objects") or []
+    if isinstance(objects, str):
+        objects = [objects]
+    if not objects:
+        raise JsonRpcError(USAGE_ERROR, "Name at least one part, assembly or scene to supply")
+    bvb = params.get("bvb")
+    cart = ProviderCart(
+        qos=params.get("qos") or None,
+        ignore_missing=bool(params.get("ignore_missing")),
+        cheapest=cheapest,
+    )
+    try:
+        await cart.add_objects(
+            ctx,
+            [str(spec) for spec in objects],
+            recursive=bool(params.get("break_down")),
+            bvb=_canonical_bvb(bvb) or None,
+        )
+    except Exception as e:
+        raise JsonRpcError(USAGE_ERROR, "Nothing to supply: %s" % e) from e
+    return cart
+
+
+def supply_find(session, params):
+    """``pc supply find``: who supplies each thing the objects are procured as.
+
+    On the daemon rather than in the client because a provider is a plugin:
+    asking one runs its code, in a sandbox or a container this daemon owns, and
+    a manufacturer is handed the part's model, which a CAD wrapper exports.
+    See ``_supply_cart_async`` for what the cart is filled with. ``provider``
+    asks that one provider alone, as ``--provider`` does. Returns
+    ``{cart item: [provider, ...]}``, and logs the same as the readable
+    listing unless ``json`` is set; None when the provider named is not
+    found or cannot supply a line that has to be had, after saying so.
+    """
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    qos = params.get("qos") or None
+
+    with pc.logging.Process("SupplyFind", "this"), _supply_window(pc, "asking the suppliers"):
+        cart = asyncio.run(_supply_cart_async(pc, ctx, params))
+
+        suppliers = {}
+        provider_name = params.get("provider")
+        if provider_name:
+            provider = ctx.get_provider(provider_name)
+            if not provider:
+                pc.logging.error(f"Provider {provider_name} not found.")
+                return None
+            if not provider.is_qos_available(qos):
+                pc.logging.error(f"Provider {provider.name} cannot provide qos: {qos}.")
+            asyncio.run(provider.load(cart))
+            for part_spec in cart.parts.values():
+                suppliers[str(part_spec)] = []
+                if not asyncio.run(provider.is_part_available(part_spec)):
+                    if part_spec.optional:
+                        pc.logging.info(f"Provider {provider.name} cannot provide {part_spec.name}: left out.")
+                        continue
+                    pc.logging.error(f"Provider {provider.name} cannot provide {part_spec.name}.")
+                    return None
+                suppliers[str(part_spec)].append(provider.name)
+        else:
+            suppliers = asyncio.run(ctx.find_suppliers(cart))
+            pc.logging.debug(f"Suppliers: {suppliers}")
+
+        if not params.get("json"):
+            pc.logging.info("The requested parts are available through the following suppliers:")
+            for spec_str, supplier_list in suppliers.items():
+                suppliers_str = ""
+                for supplier in supplier_list:
+                    suppliers_str += "\n\t\t" + str(supplier)
+                pc.logging.info(f"{spec_str}:{suppliers_str}")
+    return suppliers
+
+
+def _scrubbed_quote(value):
+    """A quote as plain data: every 'ProviderRequestQuote' composed, and no 'binary'.
+
+    What ``pc supply quote --json`` has always printed: the binary is the model
+    a manufacturer was handed, which is no part of a price.
+    """
+    from partcad.plugin_request_provider_quote import ProviderRequestQuote
+
+    if isinstance(value, ProviderRequestQuote):
+        value = value.compose()
+    if isinstance(value, dict):
+        return {key: _scrubbed_quote(item) for key, item in value.items() if key != "binary"}
+    if isinstance(value, (list, tuple)):
+        return [_scrubbed_quote(item) for item in value]
+    return value
+
+
+def supply_quote_cart(session, params):
+    """``pc supply quote``: one quote per supplier, for the cart the objects fill.
+
+    Not ``supply.quote``, which is the IDE's Buy tab and quotes each line item
+    on its own: this one puts the whole cart to the suppliers chosen for its
+    items, a cart per supplier, as an order would be placed - which is what its
+    ``cartId`` is for. On the daemon for the reason 'supply_find' is. Takes
+    what ``_supply_cart_async`` takes, ``provider`` as ``--provider`` and
+    ``cheapest`` as ``--cheapest``.
+
+    Returns ``{"quotes": {supplier: quote}, "leftOut": [{"name", "count"}]}``,
+    the quotes as ``pc supply quote --json`` prints them, and what nobody
+    supplies that the cart may go without. The readable listing is logged
+    unless ``json`` is set. None when the provider named is not found.
+    """
+    from partcad.render_overlay import price_label
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+
+    with pc.logging.Process("SupplyQuote", "this"), _supply_window(pc, "asking the suppliers for quotes"):
+        cart = asyncio.run(_supply_cart_async(pc, ctx, params, cheapest=bool(params.get("cheapest"))))
+        pc.logging.debug("Cart: %s" % str(cart.parts))
+
+        provider_name = params.get("provider")
+        if provider_name:
+            provider = ctx.get_provider(provider_name)
+            if not provider:
+                pc.logging.error(f"Provider {provider_name} not found.")
+                return None
+            preferred_suppliers = asyncio.run(ctx.select_supplier(provider, cart))
+            pc.logging.debug("Selected suppliers: %s" % str(preferred_suppliers))
+        else:
+            suppliers = asyncio.run(ctx.find_suppliers(cart))
+            pc.logging.debug("Suppliers: %s" % str(suppliers))
+            preferred_suppliers = ctx.select_preferred_suppliers(suppliers)
+            pc.logging.debug("Preferred suppliers: %s" % str(preferred_suppliers))
+
+        # What a scene holds, and with 'ignore_missing' anything, is quoted
+        # without what nobody supplies: said here, and not a failure.
+        preferred_suppliers, left_out = ctx.drop_unsupplied_optional(cart, preferred_suppliers)
+        supplier_carts = asyncio.run(ctx.prepare_supplier_carts(preferred_suppliers, cart))
+        quotes = asyncio.run(ctx.supplier_carts_to_quotes(supplier_carts))
+        pc.logging.debug("Quotes: %s" % str(quotes))
+
+        if not params.get("json"):
+            pc.logging.info("The following quotes are received:")
+            for supplier in sorted(quotes.keys(), reverse=True):
+                quote = quotes[supplier]
+                if supplier:
+                    if not quote.result:
+                        pc.logging.info(f"\t\t{supplier}: No quote received")
+                        continue
+                    price = quote.result["price"]
+                    cart_id = quote.result["cartId"]
+                    # In the currency it is in, which PartCAD has made sure
+                    # every quote says (see 'plugin_provider.with_currency').
+                    currency = quote.result.get("currency")
+                    pc.logging.info(f"\t\t{supplier}: {cart_id}: {price_label(price, currency)}")
+                else:
+                    pc.logging.info("No provider found:")
+
+                for part in quote.cart.parts.values():
+                    # Which SKU, where it is not the part's own: an alias's,
+                    # the pack or the store the supplier sells it as.
+                    via = getattr(part, "via", None)
+                    sold_as = f" (as {via}: {part.vendor} {part.sku})" if via else ""
+                    pc.logging.info(f"\t\t\t{part.name}#{part.count}{sold_as}")
+            if left_out:
+                pc.logging.info("Left out, as nobody supplies them:")
+                for name in left_out:
+                    pc.logging.info(f"\t\t\t{name}#{cart.parts[name].count}")
+
+    return {
+        "quotes": _scrubbed_quote(quotes),
+        "leftOut": [{"name": name, "count": cart.parts[name].count} for name in left_out],
+    }
 
 
 # What can be bought, and so priced: see 'supply_prices'.
@@ -6106,7 +7058,7 @@ async def _material_clusters_async(ctx, shape, distance, section=None):
     if tree is None:
         return []
     if section is not None:
-        tree = await shape_section.section_async(ctx, tree, section, cacheable=cacheable)
+        tree = await shape_section.section_async(ctx, tree, section, cacheable=cacheable, owner=shape.section_owner())
     return await measure.material_clusters(ctx, tree, distance, cacheable=cacheable)
 
 

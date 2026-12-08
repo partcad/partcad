@@ -16,6 +16,11 @@ for a command.
 Common options, such as ``-v``/``-q`` (verbosity), ``--no-ansi`` (plain-text logs), ``--offline``,
 ``--threads-max``, and ``-p PATH`` (select the package), apply to every command.
 
+``--no-ansi`` is what a script, a CI job or an AI agent passes to get text it can parse: nothing ``pc`` writes
+under it carries an ANSI escape code -- not the logs, not ``--help``, not a usage error and not ``Aborted.``.
+``PC_NO_ANSI=1`` says the same from the environment, and so does ``NO_COLOR`` set to any non-empty value
+(`no-color.org <https://no-color.org>`_).
+
 ``--devel-index`` is one of those common options, and is worth calling out. The public index (the ``pub``
 dependency, published at `partcad-index <https://github.com/partcad/partcad-index>`_) lives in a repository of
 its own, and a package imports it at ``main``: the branch ``pc init`` has the dependency track and pins to the
@@ -175,8 +180,9 @@ bolt;length=30`` unquoted renders the bolt at its default length and then sets a
     pc render "bolt;length=20" -p length=30       # a value given with -p wins over the name's
     pc render ...:bolt -p length=30               # every bolt from here down, each thirty long
 
-``pc render``, ``pc export``, ``pc qual test``, ``pc qual test --simulation``, ``pc cam``, ``pc cae``, ``pc instructions``, ``pc info``,
-``pc bom`` and ``pc ide view`` take it. A list is written with commas, ``-p include=BEND_UP,BEND_DOWN``, and each
+``pc render``, ``pc export``, ``pc qual test``, ``pc qual test --simulation``, ``pc cam``, ``pc cae`` (``info`` and
+``params`` included), ``pc sim info``, ``pc sim params``, ``pc instructions``, ``pc info``, ``pc params``, ``pc bom`` and
+``pc ide view`` take it. A list is written with commas, ``-p include=BEND_UP,BEND_DOWN``, and each
 value is read as the type its parameter declares. ``-p`` with no object to give the values to is refused.
 
 What either spelling produces is named by its values too -- in the log, in the cache, and in the files it is
@@ -190,8 +196,10 @@ for something else are written as ``_``, so ``room;medium=//pub/std/materials:ai
 ``room_medium_pub_std_materials_air.svg``.
 
 ``--extra-param <object>.<parameter>=<value>``, given before the command, is a different thing: it changes the
-*default* of a parameter wherever the object is used, inside other assemblies included, the way the ``parameters:``
-section of the user configuration does. ``-p`` asks for one instance and leaves the object's defaults alone.
+*value* a parameter is built with wherever the object is used, inside other assemblies included, the way the
+``parameters:`` section of the user configuration does. ``-p`` asks for one instance. Neither changes what the object
+declares its parameters default to: that is the package's, and it is what a requirement on a ``default`` is checked
+against and what ``pc convert`` writes back (see :ref:`parameters`).
 
 .. _fast-only:
 
@@ -499,6 +507,30 @@ Object commands
   it when it is first needed. A fetch that fails adds nothing, because a declaration written without the hash
   is the unpinned one this exists to avoid.
 
+  .. _pc-add-replace:
+
+  A name the package declares already is **refused**, whatever kind of object has it -- a name is one object of a
+  package (see :ref:`object-names`) -- and the message says what has it; nothing is written. ``--replace``
+  replaces it: a declaration of the same kind is written over, and any of another kind is taken out. A name
+  another declaration's ``aliases:`` asks for is refused even then, since replacing it would change that other
+  object -- an alias of an object of the same kind included -- and so is a declaration whose name only a template
+  in ``partcad.yaml`` spells (``"{{ ... }}"`` as the key), which is changed by editing the file. The same holds
+  for ``pc import`` and ``pc ops deps add``, and the daemon refuses as well (a usage error whose data's ``code``
+  is ``exists`` where ``--replace`` would get past it, and ``replace: true`` in the request), so the editor
+  extension -- which asks before it replaces -- and an MCP agent's ``execute`` are held to it too. An import
+  refuses a file it would write over as well, and writes nothing into the package until it has asked about every
+  one. Two things no ``--replace`` gets past: a folder where the import writes a file, and a file a ``.gltf``
+  names beside it (its ``.bin``, its textures) that differs from the one the package has -- another part may name
+  that one too. Rename the companion, in the ``.gltf`` and beside it, or import the file into another package.
+
+  What the command says it added is the name it declared: the path in the package without the type's
+  extension, so ``pc add part stl cad/Bracket_v2.STL`` says ``Part 'cad/Bracket_v2' added``.
+
+  .. code-block:: shell
+
+    pc add part stl bracket.stl              # refused: '//' already declares the part 'bracket'
+    pc add part stl bracket.stl --replace    # parts: {bracket: {type: stl}}
+
   ``pc add part <type> <file>`` takes the part's type first: a script (``cadquery``, ``build123d``,
   ``sdf``, ``scad``, ``chili3d``), a file PartCAD reads itself (``step``, ``brep``, ``stl``, ``3mf``,
   ``obj``, ``gltf`` -- compressed web assets included, see :ref:`gltf-files`), or one of the CAD file formats
@@ -533,6 +565,12 @@ Object commands
   declare it as an assembly of the ``step`` or ``gltf`` type or a scene of that reader's type instead (see
   :ref:`assembly_step`, :ref:`assembly-gltf` and :ref:`scenes`).
 
+  Like ``pc add``, an import refuses a name the package declares already -- the assembly or the scene, or any
+  part it would write -- and a different file at a path it would copy to, before it writes anything;
+  ``--replace`` replaces both (see :ref:`replacing a declaration <pc-add-replace>`). It says the name it declared: ``pc import assembly
+  Arm.step`` writes the assembly ``Arm/arm`` (the file's root product, ``arm``, in a folder named after the
+  file) and says so.
+
   ``pc import assembly --compound`` imports the assembly as **one part** instead: its compound, every item
   in one shape, in the colours and materials each states (see :ref:`part-compound`). A STEP or glTF file is
   that already when it is read as a part, so it is copied and declared as a ``step`` or ``gltf`` part as it
@@ -555,7 +593,7 @@ Object commands
 
   ``pc req list <object>`` prints the section as PartCAD reads it, as YAML -- or JSON with ``--json``;
   ``--yaml`` asks for the default by name. ``--kind`` keeps only the requirements of a kind (``feature``,
-  ``port``, ``interface``, ``physics``, ``match``, ``has``; repeat it for several), and ``--verify`` adds
+  ``param``, ``port``, ``interface``, ``physics``, ``match``, ``has``; repeat it for several), and ``--verify`` adds
   ``checks:``, each requirement with whether the model meets it -- of the instance ``-p <name>=<value>`` says, for
   an object with parameters; what is required is the declaration's, which every instance shares. An alias's
   requirements are its source's, which ``from:`` names. What it prints reads back: any part of it is what
@@ -565,6 +603,9 @@ Object commands
   since each is written differently::
 
     pc req add feature bracket mount "Takes an M3 screw from either side"
+    pc req add param bracket width                             # declared, and used by the design
+    pc req add param bracket width --type float --min '<=30' --max '>=90' --desc "Sold 30 to 90 mm wide"
+    pc req add param bracket finish --enum plain --enum oak --default plain
     pc req add port bracket top --direction 0 0 -1                 # faces down
     pc req add port bracket side --position null null '>=5' --angle 90 --boundary m3-hole
     pc req add interface bracket m3-hole --instance left --instance right
@@ -590,6 +631,12 @@ Object commands
   object of a ``match`` found, before anything is written, and one that is not there is refused; so is a value
   PartCAD could not read, and the file is left as it was. The options of a kind may come anywhere after the
   kind: ``pc req add port --replace bracket top --direction 0 0 -1``.
+
+  A parameter's ``--type``, ``--min``, ``--max`` and ``--default`` are each a value its declaration's field of
+  that name has to be -- ``--min 30`` a range starting at 30 exactly, ``--min '<=30'`` one that reaches down to 30
+  or further -- ``--enum``, repeated, the values its ``enum`` has to list and no others, and ``--default`` repeated
+  the list an ``array`` defaults to. ``--desc`` is what it is for, and is not checked. Whatever is said, ``pc
+  qual test`` also checks that the design uses the parameter.
 
   ``pc req remove <kind> <object> <name>`` (or ``pc req rm``) takes one out: ``--instance`` only that instance
   of an interface, ``--volume``, ``--displacement`` or ``--mass`` only that amount of a match. A feature that a
@@ -628,15 +675,16 @@ Object commands
   followed (``connect``; see "Testing the instructions" in :doc:`/assy`), whether the route a machine would cut
   it with can be produced (``cam``; see :ref:`pc cam <cam>`), whether every scenario of the engineering
   analyses a part asks for comes back clean (``fea``, ``dynamic``, ``thermal`` and ``cfd``; see
-  :ref:`pc cae <cae>`), whether a
+  :ref:`pc cae <cae>`, and :ref:`-I/--impl-param <cae-params>` for tuning their implementations for one run),
+  whether a
   part or an assembly does what its simulations say it does (``qual: sim:``; ``sim``; see ``pc qual test --simulation`` below), and
-  whether the object has the ports, interfaces and physical properties its ``requirements:`` say it has to
-  (``requirements``; see :ref:`requirements`). Those last seven apply only to an object that declares the
+  whether the object has the parameters (declared, in range and used by the design), ports, interfaces and
+  physical properties its ``requirements:`` say it has to (``requirements``; see :ref:`requirements`). Those last seven apply only to an object that declares the
   matching section, so a package that declares none pays nothing for them. Every check is listed, with when it
   applies and what to do when it fails, in :doc:`/digital_thread/lifecycle/qualification_tests`. ``requirements`` fails a
   requirement on something it cannot find out -- a mass with no material to work it out from -- rather than
   passing it, and says, for each requirement not met, what it found instead. The features a section lists are
-  prose, and are for the ``/pc:validate`` agent skill to judge.
+  prose, and are for the ``/pc:qual-test`` agent skill to judge.
 
   ``manufacturability`` answered to the name ``cam`` until :ref:`pc cam <cam>` existed, at which point one word
   was answering two questions -- "can this be made at all" and "here is the program that makes it". They are
@@ -722,6 +770,25 @@ Object commands
   read as the same text is read in ``partcad.yaml`` (a value YAML would refuse or misread there, such as
   ``>5``, is the text itself). A test the object declares under that name already is refused unless
   ``--replace``.
+
+``pc sim info``
+  Show everything about a simulation engine -- the plugin a ``qual: sim:`` simulation names in ``path:`` and
+  ``pc qual test --simulation`` runs it in: its package and what the package says of itself, its script, the
+  format a scene reaches it in (``format:``, ``formatOptions:``), what it runs in, and every parameter it
+  declares. ``-e <package>:<name>`` names the engine; or an object -- a part, ``-a`` an assembly, ``-S`` a scene
+  -- reads it from the object's simulation that ``-f <name>`` names, or from its first, and lists every
+  simulation the object declares besides: its description, feature, scene, offset, engine, validation and
+  ``params:``. ``--json`` prints the answer as a JSON object::
+
+      pc sim info -e //pub/feature/simulate/mujoco:mujoco
+      pc sim info -f sinks :block
+
+``pc sim params``
+  List the parameters a simulation engine declares -- what a simulation's ``params:`` sets -- as
+  ``pc cae params`` lists an analysis implementation's, for the engine ``pc sim info`` would describe and with
+  the same options. A package declares them as an analysis implementation does (see :ref:`cae-section`)::
+
+      pc sim params -e //pub/feature/simulate/mujoco:mujoco
 
 ``pc comment add``
   Write a comment on an object -- or, with no object named, on the package -- into its ``partcad.yaml`` (see
@@ -809,6 +876,16 @@ Object commands
   nothing and a layer that is not in the file both produce a sketch with nothing in it, and this is what
   tells them apart.
 
+``pc params``
+  List the parameters an object declares -- what ``-p <name>=<value>`` and ``<object>;<name>=<value>`` set --
+  one line each: its name, type, default, bounds (``min``/``max``) or allowed values (``enum``) and
+  description, the last three where declared. The object is found as ``pc info`` finds it, by its name whatever
+  its kind, or with ``-i``/``-a``/``-s``/``-S``; ``--json`` prints the list as a JSON object. ``pc info``
+  says everything else about the object::
+
+      pc params :spacer
+      pc params --json //pub/robotics/parts/gobilda:gear-28t
+
 .. _compare:
 
 ``pc compare <reference> <current>``
@@ -884,6 +961,12 @@ Object commands
     contents are left out. Any other sub-assembly is expanded into its own bill of materials, by these same
     rules.
 
+  What is built and what is bought is also what was chosen in the IDE's **Build vs Buy** tab for this object,
+  kept on this machine under ``~/.partcad/garage/default/bvb/`` and sent with the request, as ``pc
+  instructions`` sends it: a part chosen to be built is listed as its stock although it declares an ``sku``,
+  and a sub-assembly chosen to be built as what it is made of although it is sold assembled. Where nothing was
+  chosen, the rules above apply, which is what buying everything that can be bought means.
+
   This is the rule ``pc supply`` fills its cart by, so the two agree on every count. Whether a supplier has
   something today is the supply quote's question; the bill of materials goes by what the model declares, and
   answers offline. Use ``-P`` to name the package the object comes from, ``-p <name>=<value>`` to set
@@ -915,6 +998,9 @@ Object commands
       pc cae dynamic :bracket
       pc cae thermal :heatsink
       pc cae cfd -i //pub/feature/cae/openfoam:cfd :duct
+      pc cae info fea :bracket            # who analyses the bracket, with what, and its scenarios
+      pc cae params fea                   # what the FEA implementation can be tuned with
+      pc cae fea -I mesh_size=0.02 :bracket   # a finer mesh, for this run only
 
   The part declares its boundary conditions in a section named after the analysis, as a map of named
   **scenarios** -- every question of that kind it is asked, each under a name of its own, the way ``qual: sim:``
@@ -963,7 +1049,8 @@ Object commands
   beside the simulations that name it, and which ``pc qual test`` fails when the requirements declare no such
   feature); ``implementation:`` (see below); and ``params:``, the implementation's parameters for this scenario
   alone -- a finer ``mesh_size`` where the load is concentrated, say -- over what its configuration says, and
-  under what ``-p`` says for one run. A scenario cannot be named after any of those keys or after a condition,
+  under what ``-I``/``--impl-param`` says for one run (see below). ``-p`` is not that: it sets the *part's*
+  own parameters, as it does for every command. A scenario cannot be named after any of those keys or after a condition,
   which is what tells a map of scenarios from the one unnamed set of conditions a section used to be. That form
   -- ``fea: {fix: [...], load: {...}}`` -- is still read, as one scenario named ``default`` whose model keeps the
   name it always had, and PartCAD warns once that it is deprecated.
@@ -1018,7 +1105,7 @@ Object commands
   A name under an interface is one of its instances, or one of their **ports**: a gear draws each tooth as a
   port of one instance, so a tooth is loaded by its port's name. That is a whole example, in
   ``examples/feature_simulate_fea``: the gear in a robot arm's knee, under what the worm holds it with at the end
-  of a simulation of the arm -- the scenario the ``/pc:sim-assembly-fea`` skill adds, named after the
+  of a simulation of the arm -- the scenario the ``/pc:cae-fea-from-sim`` skill adds, named after the
   simulation it came from.
 
   Both have to be *read* by the implementation, and one that does not would answer as if they had not been
@@ -1063,6 +1150,48 @@ Object commands
   ships no solver: an implementation is a package like any other, declared in a ``cae:`` section exactly as an
   export or a render implementation is declared in its own (see :ref:`output-files`), and installed as a
   dependency.
+
+  .. _cae-params:
+
+  **Everything about an analysis** is ``pc cae info <analysis>``: which implementation runs it and why that one
+  -- ``-i``, a scenario's own ``implementation:``, or the ``caeFeaImplementation`` option and its siblings --
+  and what that implementation is: its package and what the package says of itself, its script and the model
+  format it writes, what it reads (``reads:``), what it runs in (its Python, its requirements, its image or
+  container), and every parameter it declares. Given a part, it lists the part's scenarios of the analysis
+  too, each with its conditions as PartCAD hands them over and its ``params:``, and adds a ``VALUE`` column to
+  the parameters where the part's package re-tunes one. ``-f <scenario>`` says whose ``implementation:`` to
+  read, and ``--json`` prints the answer as a JSON object::
+
+      pc cae info fea                        # the configured default, described
+      pc cae info fea :bracket               # the solver the bracket's scenarios run under, and the scenarios
+      pc cae info cfd -i //pub/feature/cae/calculix:cfd
+
+  **The implementation's parameters** -- how fine the mesh is, the solver's settings, what counts as a finding
+  -- are the ones its package declares on its file type (see :ref:`cae-section`). ``pc cae params <analysis>``
+  lists them alone, for the same implementation ``pc cae info`` would describe and with the same options.
+  Each line is a parameter's name, its type, its default, its bounds (``min``/``max``) or allowed values
+  (``enum``) and its description, the last three where the package declares them. ``pc info -P <package>``
+  lists them as well, for every analysis and simulation engine a package implements::
+
+      pc cae params fea
+      pc cae params cfd -i //pub/feature/cae/calculix:cfd
+      pc cae params fea -f loaded :bracket    # the solver that scenario names
+      pc info -P //pub/feature/cae/calculix
+
+  The default listed is the implementation's own; a ``cae:`` section of the package being analysed may re-tune
+  it (``pc cae info`` with the part shows what it ends up as), and a scenario's ``params:`` again.
+
+  ``-I``/``--impl-param <name>=<value>`` sets one of them for one run, over all of those, and is repeated for
+  several. It is checked against the declaration before anything is run: a name the implementation does not
+  declare is an error that lists the ones it does, a value is read as the declared type (a short-form
+  parameter whose default is a whole number takes a fraction all the same), and a value outside its
+  ``min``/``max`` or not in its ``enum`` is refused. ``timeout``, the seconds a run may take, is PartCAD's
+  own and always accepted. ``<analysis>.<name>=<value>`` says which analysis a value is for; ``pc cae`` refuses
+  one for another analysis, and ``pc qual test``, which runs all four, gives each of its ``fea``, ``dynamic``,
+  ``thermal`` and ``cfd`` checks only the values for it and the unscoped ones::
+
+      pc cae fea -I mesh_size=0.02 -I safety_factor=2 :bracket
+      pc qual test -f fea -I fea.mesh_size=0.02 :bracket
 
   An analysis that produces no answer is reported the same way by ``pc cae`` and by ``pc qual test``: which
   implementation was asked, what it said, and which platform it did not work on. The remedies differ — install a
@@ -1296,8 +1425,9 @@ Object commands
     pc copy OBJECT_FROM OBJECT_TO
 
   The declaration written is ``OBJECT_FROM`` **as PartCAD read it**, not the text of the ``partcad.yaml`` it came
-  from: rendered (an object a Jinja2 loop declared is what the loop made of it), normalized, with the parameter
-  overrides of the user configuration applied, and with every value that is only what PartCAD would assume
+  from: rendered (an object a Jinja2 loop declared is what the loop made of it), normalized -- with the defaults
+  the package declares, not the values the user configuration or ``--extra-param`` builds it with -- and with
+  every value that is only what PartCAD would assume
   anyway left out -- the package's own ``manufacturable``, a parameter in the long form it is expanded to, a
   ``path`` that is the object's name and its type's extension. The keys are in the order they were declared in.
   A copy refers to what the original referred to and reads the file the original reads: copied into another
@@ -1433,12 +1563,30 @@ Object commands
 ``pc ops deps add``
   Declare a dependency of a package::
 
-    pc ops deps add NAME LOCATION [--track BRANCH] [-P PACKAGE]
+    pc ops deps add NAME LOCATION [--track BRANCH] [--rel-path DIR] [-P PACKAGE] [--replace]
 
-  ``LOCATION`` is a path, a git URL or a tarball URL. A ``git`` dependency is added pinned: tracking the branch
-  the repository calls its default (``--track`` names another), at the commit that branch is at now. Finding that
-  commit needs the repository, and a dependency it cannot be found for is not added. ``pc add dep`` is its old
-  name and still works.
+  ``LOCATION`` is read as one of three things, and written as that ``type:``:
+
+  * a URL -- ``https://``, ``http://``, ``file://`` -- whose path ends in ``.tar.gz`` or ``.tgz`` is a ``tar``
+    dependency. Those are the archives the tarball import unpacks (gzip-compressed tarballs); a URL ending in
+    another archive suffix -- ``.tar.xz``, ``.tar.bz2``, ``.zip``, ... -- is refused rather than handed to git;
+  * any other URL (``https://``, ``ssh://``, ``git://``, ``file://``) and the scp-like spelling
+    ``git@host:org/repo.git`` are a ``git`` dependency;
+  * anything else is a ``local`` path, relative to the package's directory unless it is absolute -- a Windows
+    path with a drive letter (``C:\pkgs\std``, ``C:/pkgs/std``) included. It has to be a PartCAD package
+    already: a directory holding a ``partcad.yaml``, or such a file itself. A path that does not exist, or is not
+    a package, is refused, since every later command in the package would fail on it.
+
+  ``--rel-path`` is the ``relPath:`` of a ``git`` or ``tar`` dependency: the directory within the repository or
+  archive that holds the package.
+
+  A ``git`` dependency is added pinned: tracking the branch the repository calls its default (``--track`` names
+  another), at the commit that branch is at now. Finding that
+  commit needs the repository, and a dependency it cannot be found for is not added.
+
+  A dependency the package declares under ``NAME`` already is refused, saying where it is, unless ``--replace``
+  -- before the repository is asked anything (see :ref:`replacing a declaration <pc-add-replace>`). ``pc add dep`` is its old name and
+  still works.
 
 ``pc ops deps remove``
   Take a dependency out of a package's declaration, naming the objects of it that still use it::
@@ -1659,7 +1807,7 @@ Object commands
   triangulation and draws a curve as a run of short lines, in seconds on a model the exact one takes minutes over.
   Left off, the file type decides. The two draw one geometry as different shapes and different numbers of them,
   which is why a drawing that will be measured is drawn both ways and the two read against each other (the
-  ``gen-sketch`` skill's ``measure.py compare`` does that).
+  ``des-sketch-gen`` skill's ``measure.py compare`` does that).
 
   .. code-block:: shell
 
@@ -1757,7 +1905,9 @@ Object commands
   What is built and what is bought is what was chosen in the IDE's **Build vs Buy** tab for this assembly,
   which keeps the choices on the machine they were made on, in
   ``~/.partcad/garage/default/bvb/<assembly, escaped>.json``. Where nothing was chosen, a line item that can be
-  either is bought, as the bill of materials assumes. The steps and pages come in the very order the IDE's
+  either is bought, as ``pc bom`` assumes too. The book's own bill of materials follows the same choices: its
+  stock is what the parts it says how to make are made from, and nothing inside a sub-assembly that is bought
+  whole is made. The steps and pages come in the very order the IDE's
   **Build** tab lists them in, so a step selected there and a page of the file are the same step.
 
   The file is written by ``pc`` itself, on the machine it runs on, whichever machine the daemon is on.
@@ -2028,6 +2178,12 @@ Workflow commands
   the objects it is made of, and the walk stops at every sub-assembly that is sold assembled: such a
   sub-assembly is ordered as one item instead of being taken apart. Pass ``--recursive`` (``-r``) to walk all
   the way down to the parts regardless, and order those.
+
+  Neither looks for or quotes what the user chose to build, in the IDE's **Build vs Buy** tab for the object asked
+  about (kept on this machine and sent with the request, as ``pc bom`` and ``pc instructions`` send it): a part
+  chosen to be built is procured as the stock it is made from, and an assembly chosen to be built as what it is
+  made of, even when it is sold assembled. Both run on the daemon, like ``pc bom``: a provider is a plugin, and
+  asking one runs its code in a sandbox or a container the daemon owns.
 
   A scene is never ordered as one item -- nobody sells an arrangement -- and what nobody supplies in it, its
   walls and its floor among them, is left out of the quote and listed under "Left out, as nobody supplies them"

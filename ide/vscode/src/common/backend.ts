@@ -658,6 +658,8 @@ class JsonRpcBackend implements PartcadBackend {
                     params: a.params,
                     // eslint-disable-next-line @typescript-eslint/naming-convention
                     stop_at_purchasable: a.stopAtPurchasable,
+                    // The Build vs Buy choices, kept on this machine (see 'garage.ts').
+                    bvb: a.bvb,
                 },
                 a.cancellation,
             ),
@@ -832,7 +834,8 @@ class JsonRpcBackend implements PartcadBackend {
         reg('partcad.supplyQuote', (a) =>
             this.send(
                 'supply.quote',
-                { package: a.pkg, object: a.name, qos: a.qos, recursive: a.recursive },
+                // As for 'bom' above: what the user builds is not quoted.
+                { package: a.pkg, object: a.name, qos: a.qos, recursive: a.recursive, bvb: a.bvb },
                 a.cancellation,
             ),
         );
@@ -856,6 +859,9 @@ class JsonRpcBackend implements PartcadBackend {
                     // The panel has no file system in reach, so the model comes back
                     // as bytes rather than as a path on the daemon's machine.
                     inline: a.inline === true,
+                    // Cut to the analysis tab's section, from the result the daemon
+                    // already has; left out for the whole result.
+                    section: a.section ?? undefined,
                     // The findings are drawn by the panel, so the daemon need not
                     // also print the table it prints for the CLI.
                     json: true,
@@ -999,14 +1005,27 @@ class JsonRpcBackend implements PartcadBackend {
         reg('partcad.exportScene', (type, path, pkg, name, params) =>
             this.send('export.scene', { type, path, package: pkg, name, params }),
         );
+        // Refused where the package declares the name already, unless
+        // `replace` (see `common/declare.ts`, which asks the user).
         reg('partcad.addPartReal', (a) =>
-            this.send('add.part', { kind: a.kind, path: a.path, package: a.packageName, config: a.config }),
+            this.send('add.part', {
+                kind: a.kind,
+                path: a.path,
+                package: a.packageName,
+                config: a.config,
+                replace: a.replace === true,
+            }),
         );
         reg('partcad.addAssemblyReal', (a) =>
-            this.send('add.assembly', { kind: a.kind, path: a.path, package: a.packageName }),
+            this.send('add.assembly', {
+                kind: a.kind,
+                path: a.path,
+                package: a.packageName,
+                replace: a.replace === true,
+            }),
         );
         reg('partcad.addSceneReal', (a) =>
-            this.send('add.scene', { kind: a.kind, path: a.path, package: a.packageName }),
+            this.send('add.scene', { kind: a.kind, path: a.path, package: a.packageName, replace: a.replace === true }),
         );
         reg('partcad.packagePath', (a) => this.send('package.path', { package: a.packageName, callback: a.callback }));
         reg('partcad.inspectFile', (path) => this.send('inspect.file', { path: typeof path === 'string' ? path : '' }));

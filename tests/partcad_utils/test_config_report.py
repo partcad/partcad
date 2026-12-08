@@ -228,3 +228,37 @@ def test_the_configuration_file_is_named_in_one_place(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(home))
 
     assert UserConfig.get_config_path() == str(home / ".partcad" / "config.yaml")
+
+
+def test_the_implementation_options_are_reported_as_they_are_configured(monkeypatch, tmp_path):
+    """'caeFeaImplementation', as the docs, '--help' and the configuration file spell it."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    printed = dict(config_report.resolved_options(UserConfig()))
+    for option in (
+        "caeFeaImplementation",
+        "caeDynamicImplementation",
+        "caeThermalImplementation",
+        "caeCfdImplementation",
+        "camImplementation",
+    ):
+        assert option in printed, option
+    assert not [key for key in printed if key.endswith("_implementation")]
+
+
+def test_the_attributes_spelling_in_the_configuration_file_is_said_to_configure_nothing(monkeypatch, tmp_path):
+    from partcad_utils import logging as pc_logging
+
+    home = tmp_path / "home"
+    (home / ".partcad").mkdir(parents=True)
+    (home / ".partcad" / "config.yaml").write_text("cae_fea_implementation: //mine:fea\n")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("PC_CAE_FEA_IMPLEMENTATION", raising=False)
+    said = []
+    monkeypatch.setattr(pc_logging, "warning", lambda message, *args: said.append(message % args if args else message))
+
+    config = UserConfig()
+
+    assert config.cae_fea_implementation == "//pub/feature/cae/calculix:fea"
+    assert any(
+        "'cae_fea_implementation', which is not an option: the option is 'caeFeaImplementation'" in s for s in said
+    )

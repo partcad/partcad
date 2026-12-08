@@ -9,6 +9,7 @@ from pathlib import Path
 
 import rich_click as click
 
+from ...replacing import replace_option
 from ...service import run
 
 # assembly_type: [file_extensions]
@@ -41,8 +42,15 @@ SUPPORTED_ASSEMBLY_FORMATS_WITH_EXT = {
     type=str,
     default=".",
 )
+@replace_option(
+    "the assembly",
+    help_text=(
+        "Replace what the package declares under the names the import declares, and a different file at a path it "
+        "copies to; without this, either is refused and nothing is imported"
+    ),
+)
 @click.pass_obj
-def cli(cli_ctx, package: str, assembly_file: str, desc: str, compound: bool):
+def cli(cli_ctx, package: str, assembly_file: str, desc: str, compound: bool, replace: bool):
     """
     CLI command to import an assembly from a file.
     Automatically creates multiple parts and an assembly.
@@ -89,8 +97,15 @@ def cli(cli_ctx, package: str, assembly_file: str, desc: str, compound: bool):
     if compound:
         params["compound"] = True
 
+    if replace:
+        params["replace"] = True
+
     result = run(cli_ctx, "import.object", params, span_name="import assembly", needs_context=True)
-    name = (result or {}).get("name", file_path.stem)
+    if not result or not result.get("name"):
+        return
+    # The name it is declared under ('Arm/arm' for 'Arm.step'), which is what
+    # 'pc render' and every other command is given.
+    name = result["name"]
     if compound:
         click.echo(f"Assembly '{file_path.name}' imported successfully as the part '{name}'.")
     else:

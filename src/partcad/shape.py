@@ -21,6 +21,8 @@ import time
 import warnings
 from typing import TYPE_CHECKING, Optional
 
+from partcad_utils import interruption
+from partcad_utils import parameters as pc_parameters
 from partcad_utils import timeouts
 
 from . import cache_artifacts
@@ -28,6 +30,7 @@ from . import cae as pc_cae
 from . import cae_material as pc_cae_material
 from . import cam as pc_cam
 from . import code_version
+from . import implementation_parameters as pc_impl_parameters
 from . import logging as pc_logging
 from . import material as pc_material
 from . import output
@@ -787,6 +790,9 @@ class Shape(ShapeConfiguration):
 
         if self.cacheable:
             cad_config = {key: value for key, value in self.config.items() if key not in _NON_GEOMETRIC_CONFIG_KEYS}
+            if isinstance(cad_config.get("parameters"), dict):
+                # What it is built with, not what it declares it defaults to.
+                cad_config["parameters"] = pc_parameters.as_built(cad_config["parameters"])
             self.hash.add_dict(cad_config)
 
     def set_environment_cache_key(self, environment_cache_key: str) -> None:
@@ -1041,7 +1047,12 @@ class Shape(ShapeConfiguration):
             section=section,
             detail=detail,
             hidden_stripped=hidden_stripped,
+            owner=self.section_owner(),
         )
+
+    def section_owner(self) -> str:
+        """What a cut of this shape is a cut of: its package and name, as an analysis result's is ('section_cuts')."""
+        return "%s:%s" % (self.project_name, self.name)
 
     def prepare(self):
         return asyncio.run(self.prepare_async())
@@ -2030,6 +2041,11 @@ class Shape(ShapeConfiguration):
 
         'section' cuts it by a box first ('shape_section'): what the viewer's
         section sliders ask for, by asking for the object to be shown again.
+        What could not be cut is drawn whole, and the viewer is told which
+        ('partcad_ide_client.protocol.KEY_UNCUT'). A request cancelled while the
+        cut runs stops it, and one cancelled before what it made is shown shows
+        nothing either (``partcad_utils.interruption.Interrupted``, which this
+        raises): a newer request is what is shown.
 
         'extra_details' is the 3D view's "Extra details" box: the object as it
         is, finely, rather than each part drawn as its visual - None for what
@@ -2082,6 +2098,7 @@ class Shape(ShapeConfiguration):
                     section=section,
                     detail=drawn.detail,
                     hidden_stripped=drawn.stripped,
+                    owner=self.section_owner(),
                 )
             else:
                 # TODO(clairbee): consider removing this exception handler permanently
@@ -2099,6 +2116,11 @@ class Shape(ShapeConfiguration):
                     pc_logging.exception(e)
 
             if tree is not None:
+                # What could not be cut rides beside the tree, not in it.
+                uncut = tree.pop(shape_envelope.KEY_UNCUT, None)
+                # Superseded or cancelled since it was cut: not shown over what
+                # the newer request shows, should that one fail before it does.
+                interruption.check()
                 await viewer.show(
                     ctx,
                     tree,
@@ -2110,6 +2132,7 @@ class Shape(ShapeConfiguration):
                     section=section,
                     extra_details=drawn.extra_details,
                     cam=cam,
+                    uncut=uncut,
                 )
         if made is not None:
             return {"stats": made.get("stats") or {}}
@@ -3206,7 +3229,9 @@ class Shape(ShapeConfiguration):
         # are found on the subject itself, uncut - a port is where it is whether
         # or not the solid around it is drawn.
         if section is not None:
-            obj = await shape_section.section_async(ctx, obj, section, cacheable=self.artifacts_cacheable())
+            obj = await shape_section.section_async(
+                ctx, obj, section, cacheable=self.artifacts_cacheable(), owner=self.section_owner()
+            )
 
         effective_overlay = render_overlay.effective(overlay, impl)
         ports = None
@@ -3274,8 +3299,7 @@ class Shape(ShapeConfiguration):
         # An implementation may report what it could not represent in the target
         # format without that being a failure (URDF, for one, cannot hold
         # everything a PartCAD assembly knows).
-        for warning in result.get("warnings") or []:
-            pc_logging.warning("%s:%s: %s" % (self.project_name, self.name, warning))
+        output.report_messages(result, "%s:%s" % (self.project_name, self.name))
 
         # Properties PartCAD holds that the target format has no way to state.
         # Not a warning - the file is correct, it just says less than the package
@@ -3757,7 +3781,11 @@ class Shape(ShapeConfiguration):
                 implementation = ctx.user_config.cae_implementation(analysis)
         implementation = str(implementation).strip()
         if not implementation:
-            raise Exception("No '%s' implementation is configured" % analysis)
+            raise Exception(
+                "No '%s' implementation is configured: set 'cae%sImplementation' in the user configuration "
+                "(or PC_CAE_%s_IMPLEMENTATION), or name one with '-i'"
+                % (analysis, analysis.capitalize(), analysis.upper())
+            )
 
         package, separator, format_name = implementation.rpartition(":")
         if not separator:
@@ -3840,6 +3868,7 @@ class Shape(ShapeConfiguration):
         filepath=None,
         output_dir=None,
         scenario: Optional[str] = None,
+        impl_params: Optional[dict] = None,
         **kwargs,
     ) -> dict:
         """Run one scenario of one CAE analysis on this shape and report what it found.
@@ -3860,6 +3889,12 @@ class Shape(ShapeConfiguration):
                 fea -f'. None is the only one it declares, and is refused for a
                 section that declares several -- which one is meant is the
                 caller's to say (see 'partcad.cae.choose').
+            impl_params: The implementation's parameters as this run gives
+                them -- '--impl-param', by name, each value as written -- checked
+                against what the implementation declares (an unknown name, a
+                value of the wrong type or out of bounds is a 'CaeConfigError')
+                and then over everything else, 'kwargs' included. See
+                'partcad.implementation_parameters'.
             kwargs: Analysis parameters, overriding what the configuration and
                 the scenario's own 'params:' say.
 
@@ -3898,6 +3933,17 @@ class Shape(ShapeConfiguration):
         options_project, format_name = self._analysis_implementation(
             ctx, analysis, implementation, declared=config.implementation
         )
+        if impl_params:
+            # Checked against the implementation that will run, which is only
+            # known now: a scenario may name its own. Refused before anything
+            # is asked, as the part's own section is when it is wrong.
+            kwargs.update(
+                pc_impl_parameters.check(
+                    pc_impl_parameters.declarations(options_project, format_name),
+                    impl_params,
+                    "%s:%s" % (options_project.name, format_name),
+                )
+            )
 
         try:
             result = await self._analysis_run_async(
@@ -4095,8 +4141,7 @@ class Shape(ShapeConfiguration):
                 "%s produced no model for %s:%s: %s was not written"
                 % (analysis.upper(), self.project_name, self.name, final_filepath)
             )
-        for warning in result.get("warnings") or []:
-            pc_logging.warning("%s:%s: %s" % (self.project_name, self.name, warning))
+        output.report_messages(result, "%s:%s" % (self.project_name, self.name))
 
         return {
             "object": "%s:%s" % (self.project_name, self.name),
@@ -4105,6 +4150,9 @@ class Shape(ShapeConfiguration):
             "filepath": final_filepath,
             "extension": os.path.splitext(final_filepath)[1].lstrip("."),
             "findings": pc_cae.normalize_findings(result.get("findings")),
+            # What it said beside them, already logged: the summary of the
+            # numbers, for a client that shows the run rather than the log.
+            "notes": output.messages(result, output.NOTES_KEY),
             # Without the sketches: they are geometry for the sandbox, and a
             # client -- the CLI's '--json', the IDE's tab -- is told where each
             # condition landed, not handed a BREP of every port outline.
@@ -4548,8 +4596,7 @@ class Shape(ShapeConfiguration):
             # it to a machine opens it -- so a path to nothing is worse than a
             # refusal. Sound only because the path was cleared above.
             raise Exception("The route for %s:%s was not written: %s" % (self.project_name, self.name, final_filepath))
-        for warning in result.get("warnings") or []:
-            pc_logging.warning("%s:%s: %s" % (self.project_name, self.name, warning))
+        output.report_messages(result, "%s:%s" % (self.project_name, self.name))
 
         return {
             "object": "%s:%s" % (self.project_name, self.name),
@@ -4562,6 +4609,7 @@ class Shape(ShapeConfiguration):
             # PartCAD deciding that on their behalf (see 'cam.route_report').
             "stats": result.get("stats") or {},
             "warnings": list(result.get("warnings") or []),
+            "notes": output.messages(result, output.NOTES_KEY),
             # What the machine makes by following the route, where it was
             # asked for (see 'materialize_async').
             **{key: result[key] for key in pc_cam.PRODUCT_KEYS if result.get(key) is not None},

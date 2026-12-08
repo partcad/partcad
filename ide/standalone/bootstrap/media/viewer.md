@@ -16,5 +16,5 @@ a container -- rather than showing an empty canvas.
 ### Documentation
 
 * [The workbench, view by view](https://partcad.readthedocs.io/en/latest/tools_vscode.html)
-* [Tutorial: inspect the part](https://partcad.readthedocs.io/en/latest/tutorial.html)
+* [How to look at an object](https://partcad.readthedocs.io/en/latest/howto/design.html#look-at-an-object-and-describe-it)
 * [When the 3D view stays empty](https://partcad.readthedocs.io/en/latest/troubleshooting.html)

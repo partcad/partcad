@@ -346,6 +346,15 @@ def test_what_cannot_be_measured_or_tested_says_why_rather_than_failing():
         (ops.rev_diff, {"to": "v1:2"}, "'v1:2' is not a revision: it contains ':'"),
         (ops.deps_add, {"location": "lib"}, "No dependency is named"),
         (ops.deps_add, {"name": "std"}, "No location is given for std"),
+        (ops.deps_add, {"name": "std", "location": "lib", "relPath": 3}, "relPath is a directory, given as a string"),
+        (ops.deps_add, {"name": "std", "location": "lib", "relPath": 0}, "relPath is a directory, given as a string"),
+        (
+            ops.deps_add,
+            {"name": "std", "location": "lib", "relPath": False},
+            "relPath is a directory, given as a string",
+        ),
+        (ops.deps_add, {"name": "std", "location": "lib", "relPath": []}, "relPath is a directory, given as a string"),
+        (ops.deps_add, {"name": "std", "location": "lib", "relPath": {}}, "relPath is a directory, given as a string"),
         (ops.deps_update, {"names": "std"}, "'names' is a list of dependency names"),
     ],
 )
@@ -356,6 +365,27 @@ def test_a_parameter_that_cannot_be_what_it_names_is_refused_in_words_that_say_s
     assert str(refused.value) == said
 
 
+def test_a_local_dependency_that_is_no_package_is_not_added(session):
+    with pytest.raises(JsonRpcError) as refused:
+        ops.deps_add(session, {"package": "//", "name": "bad", "location": "../nothere"})
+
+    assert str(refused.value) == "bad was not added to //"
+    assert "bad" not in (yaml.safe_load((session.root / "partcad.yaml").read_text()).get("dependencies") or {})
+
+
+def test_a_dependency_is_added_with_the_rel_path_it_is_given(session, monkeypatch):
+    from partcad.project import Project
+
+    seen = []
+    monkeypatch.setattr(
+        Project,
+        "add_import",
+        lambda self, name, location, track=None, rel_path=None, replace=False: seen.append(rel_path) or True,
+    )
+    ops.deps_add(session, {"package": "//", "name": "std", "location": "https://x/std.tgz", "relPath": "pkg"})
+    assert seen == ["pkg"]
+
+
 def test_a_dependency_the_package_did_not_take_or_give_up_is_refused(session, monkeypatch):
     from partcad.project import Project
 
@@ -363,7 +393,9 @@ def test_a_dependency_the_package_did_not_take_or_give_up_is_refused(session, mo
     config["dependencies"] = {"near": {"type": "local", "path": "lib"}}
     _write(session.root / "partcad.yaml", config)
     session.partcad_ctx.reload_packages(["//"])
-    monkeypatch.setattr(Project, "add_import", lambda self, name, location, track=None: False)
+    monkeypatch.setattr(
+        Project, "add_import", lambda self, name, location, track=None, rel_path=None, replace=False: False
+    )
     monkeypatch.setattr(Project, "remove_import", lambda self, name: False)
 
     with pytest.raises(JsonRpcError) as added:

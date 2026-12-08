@@ -46,12 +46,17 @@ without importing anything of PartCAD's (docs/design/cmf.md, section 7):
     }
 
 where a set is '{"color": ..., "material": ..., "finish": ..., "rgba": [r, g,
-b, a], "roughness": r, "metallic": m}', every key optional: the source's own
-designations, which the core converts by the convention's 'ids' (see
-'partcad.cmf_conventions'); the colour to draw a face in when nothing claims
-its designation ('rgba', 0-255 and an alpha from 0 to 1); and how rough and
-how metallic the source says its surface looks, each from 0 to 1, for where
-nothing claims a finish ('roughness', 'metallic').
+b, a], "roughness": r, "metallic": m, "specular": s, "ior": n,
+"transmission": t, "emission": [r, g, b, strength]}', every key optional: the
+source's own designations, which the core converts by the convention's 'ids'
+(see 'partcad.cmf_conventions'); the colour to draw a face in when nothing
+claims its designation ('rgba', 0-255 and an alpha from 0 to 1); how rough and
+how metallic the source says its surface looks and how strong its specular
+reflection is, each from 0 to 1, for where nothing claims a finish
+('roughness', 'metallic', 'specular'); and how it is lit beyond that, for
+where nothing claims a colour or a material: its refractive index (from 1),
+how much light it lets through (0 to 1) and the light it gives off (0-255 and
+a strength from 0).
 
 A script that reads files beyond the one it is handed ('request["path"]') - the
 layers a stage composes, the textures it names - may say which, so that the part
@@ -86,8 +91,9 @@ import wrapper_common
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 2: a script's 'output["cmf"]' is carried. 3: a
 # NaN alpha in it is dropped rather than drawn opaque. 4: its 'roughness' and
-# 'metallic' are carried.
-CACHE_VERSION = 4
+# 'metallic' are carried. 5: and its 'specular', 'ior', 'transmission' and
+# 'emission'.
+CACHE_VERSION = 5
 
 
 def _rgba(value):
@@ -108,7 +114,7 @@ def _rgba(value):
 
 
 def _fraction(value):
-    """A number from 0 to 1 of a script's 'roughness' or 'metallic', or None if it is not one."""
+    """A number from 0 to 1 of a script's 'roughness', 'metallic', 'specular' or 'transmission', or None if not one."""
     if isinstance(value, bool):
         return None
     try:
@@ -118,6 +124,25 @@ def _fraction(value):
     if value != value:  # NaN
         return None
     return max(0.0, min(1.0, value))
+
+
+def _ior(value):
+    """A script's 'ior', from 1, or None if it is not one."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or value < 1.0:
+        return None
+    return float(value)
+
+
+def _emission(value):
+    """A script's 'emission', '[r, g, b, strength]' (0-255, and from 0), as a set keeps it; None if it is not one."""
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        return None
+    if any(isinstance(channel, bool) or not isinstance(channel, (int, float)) for channel in value):
+        return None
+    if any(channel != channel for channel in value) or value[3] <= 0:
+        return None
+    red, green, blue = (int(round(max(0.0, min(255.0, float(channel))))) for channel in value[:3])
+    return red, green, blue, float(value[3])
 
 
 def _section(stated, shape):
@@ -165,6 +190,10 @@ def _section(stated, shape):
                 rgba=rgba,
                 roughness=_fraction(entry.get("roughness")),
                 metallic=_fraction(entry.get("metallic")),
+                specular=_fraction(entry.get("specular")),
+                ior=_ior(entry.get("ior")),
+                transmission=_fraction(entry.get("transmission")),
+                emission=_emission(entry.get("emission")),
             )
             result.append(
                 palette.index_of(cmf_set) if any(cmf_set.has(c) for c in cmf_section.COMPONENTS) else cmf_section.NONE

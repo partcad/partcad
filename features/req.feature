@@ -97,3 +97,33 @@ Feature: `pc req` command
     When I run "pc --no-ansi req rm feature bracket mount"
     Then the command should exit with a status code of "0"
     And a file named "partcad.yaml" should not contain "requirements:"
+
+  @success @pc-req-add @pc-req-test
+  Scenario: `pc req add param` requires a parameter, and `pc req test` fails one nothing is shown to use
+    # 'length' is what the cylinder's height is worked out from; nothing names
+    # 'spare', and a basic part is made from its declaration alone.
+    Given a file named "partcad.yaml" with content
+      """
+      parts:
+        spacer:
+          type: basic
+          parameters:
+            length: {type: float, min: 1, max: 50, default: 10}
+            spare: {type: float, default: 1}
+          cylinder: {radius: 4, height: "%length%"}
+      """
+    When I run "pc --no-ansi req add param spacer length --type float --min "<=5" --max ">=40" --desc "How long it is""
+    Then the command should exit with a status code of "0"
+    And a file named "partcad.yaml" should contain "desc: How long it is"
+    And a file named "partcad.yaml" should contain "max: '>=40'"
+    When I run "pc --no-ansi req test spacer"
+    Then the command should exit with a status code of "0"
+    When I run "pc --no-ansi req add param spacer spare"
+    Then the command should exit with a status code of "0"
+    When I run "pc --no-ansi req test spacer 2>&1"
+    Then the command should exit with a status code of "1"
+    And STDOUT should contain "parameters: spare: declared and used: not known whether it is used"
+    When I run "pc --no-ansi req rm param spacer spare"
+    Then the command should exit with a status code of "0"
+    When I run "pc --no-ansi req test spacer"
+    Then the command should exit with a status code of "0"

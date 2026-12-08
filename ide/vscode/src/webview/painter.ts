@@ -19,9 +19,14 @@
 // 32 at 65,000). Projecting is a fifth of the canvas time or less.
 //
 // A face with a finish is lit as 'finish.ts' says - its diffuse light, a
-// highlight from each light, and the room it reflects - by this painter's own
-// lights and in its own arithmetic ('finished'): flat, one colour per triangle,
-// like everything it draws.
+// highlight from each light, the room it reflects and the light it gives off -
+// by this painter's own lights and in its own arithmetic ('finished'): flat, one
+// colour per triangle, like everything it draws. One that lets light through is
+// filled twice, as the GPU renderers blend it ('transmissionBlend'): what is
+// behind it multiplied by what it lets through, then its own colour added. So
+// there is always something behind it: each frame starts from the pane's own
+// background ('panelBackground'), not from a transparent canvas, over which a
+// multiply is the tint itself and clear glass is painted white.
 //
 // What it does not do is what a painter's algorithm cannot: two triangles that
 // cross are drawn one over the other whole, and a long thin one can be sorted
@@ -32,7 +37,8 @@
 import * as THREE from 'three';
 import { Projector, RenderableFace, RenderableLine } from 'three/examples/jsm/renderers/Projector.js';
 
-import { FinishState, blinnPhong, roomFresnel, shownFinish } from './finish';
+import { panelBackground } from './background';
+import { FinishState, blinnPhong, f0Of, roomFresnel, shownFinish, transmissionBlend } from './finish';
 
 /**
  * How far each triangle is grown on screen, in pixels, before it is filled.
@@ -67,6 +73,8 @@ export class CanvasPainter {
     private readonly term = new THREE.Color();
     private readonly fresnel = new THREE.Color();
     private readonly room = new THREE.Color();
+    private readonly f0 = new THREE.Color();
+    private readonly through = new THREE.Color();
     private readonly points = [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()];
 
     setPixelRatio(ratio: number): void {
@@ -84,9 +92,18 @@ export class CanvasPainter {
     render(scene: THREE.Scene, camera: THREE.Camera): void {
         const context = this.context;
         context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-        // Transparent, like the GPU renderers' canvas: the panel's background is
-        // the editor's.
-        context.clearRect(0, 0, this.width, this.height);
+        // The pane's own background, opaque, so that a face letting light through
+        // has something behind it to tint. Transparent, like the GPU renderers'
+        // canvas, only where the page says no colour.
+        const behind = panelBackground();
+        if (behind !== undefined) {
+            context.globalAlpha = 1;
+            context.globalCompositeOperation = 'source-over';
+            context.fillStyle = `rgb(${behind[0]}, ${behind[1]}, ${behind[2]})`;
+            context.fillRect(0, 0, this.width, this.height);
+        } else {
+            context.clearRect(0, 0, this.width, this.height);
+        }
 
         // Far to near: 'sortElements' is what makes this a painter's algorithm.
         const data = this.projector.projectScene(scene, camera, true, true);
@@ -131,6 +148,7 @@ export class CanvasPainter {
         grow(a, b, c);
 
         const color = this.lit;
+        let through: THREE.Color | undefined;
         if ((material as unknown as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
             // Unlit: a port's boundary is the colour it was given, whichever way
             // it faces.
@@ -138,6 +156,7 @@ export class CanvasPainter {
         } else {
             const finish = shownFinish(material);
             if (finish !== undefined) {
+                through = transmissionBlend(finish.finish, finish.alpha, finish.tint, this.through);
                 this.finished(face, lights, finish, color);
             } else {
                 this.normal.copy(face.normalModel).normalize();
@@ -150,7 +169,9 @@ export class CanvasPainter {
                 );
             }
             if (material.emissive) {
-                color.add(material.emissive);
+                color.r += material.emissive.r * material.emissiveIntensity;
+                color.g += material.emissive.g * material.emissiveIntensity;
+                color.b += material.emissive.b * material.emissiveIntensity;
             }
         }
         if (material.vertexColors && Number.isFinite(face.color.r)) {
@@ -164,13 +185,26 @@ export class CanvasPainter {
         }
 
         const context = this.context;
-        context.globalAlpha = material.transparent ? material.opacity : 1;
-        context.fillStyle = style(color);
         context.beginPath();
         context.moveTo(a.x, a.y);
         context.lineTo(b.x, b.y);
         context.lineTo(c.x, c.y);
         context.closePath();
+        if (through !== undefined) {
+            // 'alpha * face + behind * through': behind multiplied, then the face added.
+            context.globalAlpha = 1;
+            context.globalCompositeOperation = 'multiply';
+            context.fillStyle = rawStyle(through);
+            context.fill();
+            context.globalCompositeOperation = 'lighter';
+            context.globalAlpha = material.opacity;
+            context.fillStyle = style(color);
+            context.fill();
+            context.globalCompositeOperation = 'source-over';
+            return;
+        }
+        context.globalAlpha = material.transparent ? material.opacity : 1;
+        context.fillStyle = style(color);
         context.fill();
     }
 
@@ -222,9 +256,9 @@ export class CanvasPainter {
      * Phong arithmetic times pi, as 'shade' is.
      *
      * The light falling on it times its diffuse colour; for each directional
-     * light, the Blinn-Phong highlight of its specular colour and shininess; and
-     * the room it mirrors - 'shade' of the mirrored view direction - by
-     * 'roomFresnel'. All from the colour it is drawn as where an image cannot be
+     * light, the Blinn-Phong highlight of its reflectance, specular strength and
+     * shininess; and the room it mirrors - 'shade' of the mirrored view
+     * direction - by 'roomFresnel'. The light it gives off is added by 'face'. All from the colour it is drawn as where an image cannot be
      * ('FinishState.flat'), since an image is one flat colour here. Lit from the
      * side it is seen from, as the GPU renderers light a two-sided face.
      */
@@ -242,6 +276,7 @@ export class CanvasPainter {
             normal.negate();
         }
         this.shade(normal, lights, into).multiply(look.color);
+        const f0 = f0Of(look, this.f0);
         for (const light of lights) {
             const directional = light as THREE.DirectionalLight;
             if (!directional.isDirectionalLight) {
@@ -254,7 +289,14 @@ export class CanvasPainter {
                 continue;
             }
             const half = this.half.addVectors(toward, view).normalize();
-            blinnPhong(look.specular, look.shininess, normal.dot(half), Math.max(0, view.dot(half)), this.term);
+            blinnPhong(
+                f0,
+                look.shininess,
+                normal.dot(half),
+                Math.max(0, view.dot(half)),
+                this.term,
+                look.specularStrength,
+            );
             this.term.multiply(light.color).multiplyScalar(Math.PI * light.intensity * dotNL);
             into.add(this.term);
         }
@@ -263,7 +305,7 @@ export class CanvasPainter {
             .copy(normal)
             .multiplyScalar(2 * dotNV)
             .sub(view);
-        roomFresnel(look.specular, dotNV, finish.finish.roughness, this.fresnel);
+        roomFresnel(f0, dotNV, finish.finish.roughness, this.fresnel, look.specularStrength);
         into.add(this.shade(mirrored, lights, this.room).multiply(this.fresnel));
     }
 
@@ -302,6 +344,12 @@ const clamped = new THREE.Color();
 function style(color: THREE.Color): string {
     clamped.setRGB(Math.min(1, color.r), Math.min(1, color.g), Math.min(1, color.b));
     return clamped.getStyle();
+}
+
+/** A colour as a canvas takes it, as it is: a factor a blend multiplies the picture by, already in its terms. */
+function rawStyle(color: THREE.Color): string {
+    const channel = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255);
+    return `rgb(${channel(color.r)}, ${channel(color.g)}, ${channel(color.b)})`;
 }
 
 /** Move each corner of a triangle away from its centre by 'OVERDRAW' pixels. */

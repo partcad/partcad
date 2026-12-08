@@ -12,6 +12,8 @@ import os
 import sys
 import typing
 
+from partcad_utils.parameters import has_value, parameter_value
+
 from . import locality
 from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, telemetry, wrapper
@@ -217,9 +219,9 @@ class PluginFactoryPython(PluginFactoryFile):
             request["parameters"] = {}
             if "parameters" in self.config:
                 for param_name, param in self.config["parameters"].items():
-                    # Check if this parameter has a value set
-                    if "default" in param:
-                        request["parameters"][param_name] = param["default"]
+                    # Only a parameter with a value: an object-type one nothing set stays out.
+                    if has_value(param):
+                        request["parameters"][param_name] = parameter_value(param)
 
             # TODO(clairbee): Add support for patching. Copy files or drop runpy
             # patch = {}

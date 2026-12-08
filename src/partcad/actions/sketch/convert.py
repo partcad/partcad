@@ -1,3 +1,4 @@
+import copy
 import shutil
 from pathlib import Path
 from typing import Optional
@@ -70,6 +71,18 @@ def get_final_base_sketch_config(project: Project, sketch_config: dict, sketch_n
     return sketch_config, project, sketch_name
 
 
+def _declaration(sketch_type: str, path, requirements) -> dict:
+    """What a converted sketch is declared as: its new file, and what it was required to be.
+
+    A requirement is not what a sketch is made of, so converting one keeps them -- the ones of what was resolved,
+    as `pc convert` of a part does: a sketch's own, or for an alias or an enrich those of what it refers to.
+    """
+    config = {"type": sketch_type, "path": str(path), "manufacturable": True}
+    if requirements is not None:
+        config["requirements"] = copy.deepcopy(requirements)
+    return config
+
+
 def convert_sketch_action(
     project: Project,
     object_name: str,
@@ -110,6 +123,7 @@ def convert_sketch_action(
         project, sketch_config, sketch_name
     )
     source_type = sketch_config.get("type")
+    requirements = sketch_config.get("requirements")
 
     source_ext = SKETCH_EXTENSION_MAPPING.get(source_type, source_type)
     if "path" in sketch_config:
@@ -147,11 +161,7 @@ def convert_sketch_action(
             else:
                 config_path = output_path.name
 
-        new_config = {
-            "type": source_type,
-            "path": str(config_path),
-            "manufacturable": True,
-        }
+        new_config = _declaration(source_type, config_path, requirements)
         project.set_sketch_config(sketch_name, new_config)
         pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")
 
@@ -183,11 +193,7 @@ def convert_sketch_action(
             else:
                 config_path = final_output_path.name
 
-        new_config = {
-            "type": target_format,
-            "path": str(config_path),
-            "manufacturable": True,
-        }
+        new_config = _declaration(target_format, config_path, requirements)
         project.set_sketch_config(sketch_name, new_config)
         pc_logging.debug(f"Final config for sketch '{sketch_name}': {new_config}")
 

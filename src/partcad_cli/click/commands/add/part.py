@@ -13,6 +13,7 @@ from partcad_client import object_types
 from partcad_utils import part_kinds
 from partcad_utils.utils import looks_like_url
 
+from ...replacing import replace_option
 from ...service import run
 
 # TODO-93: @alexanderilyin: Make this optional and detect the kind from the PATH
@@ -36,10 +37,11 @@ PART_KINDS = [
     required=False,
     show_envvar=True,
 )
+@replace_option("the part")
 @click.argument("kind", type=click.Choice(PART_KINDS))
 @click.argument("path", type=str)  # help="Path to the file, or a URL to fetch it from"
 @click.pass_context
-def cli(click_ctx: click.Context, desc: str | None, kind: str, path: str):
+def cli(click_ctx: click.Context, desc: str | None, replace: bool, kind: str, path: str):
     """
     CLI command to add a part to the project without copying.
 
@@ -65,6 +67,8 @@ def cli(click_ctx: click.Context, desc: str | None, kind: str, path: str):
         params["package"] = package
     if desc:
         params["desc"] = desc
+    if replace:
+        params["replace"] = True
 
     result = run(cli_ctx, "add.object", params, span_name="add part", needs_context=True)
     # No result means the daemon rejected the file (e.g. outside the package) and

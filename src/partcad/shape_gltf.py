@@ -166,6 +166,10 @@ def angular_tolerance_for(detail=None) -> float:
 # holds (see 'runtime_python.base_requirements').
 _DEPENDENCIES = (sandbox_versions.BUILD123D, sandbox_versions.OCP)
 
+# Why a tree cut by a section is drawn whole when the section keeps nothing of
+# it (see 'shape_envelope.KEY_UNCUT'); an analysis result says the same.
+NOTHING_INSIDE = "nothing of it lies inside this section"
+
 # What a stored tessellation is: one entry per shape, keyed by its geometry,
 # rather than one per tree. Part of the question an entry answers, so that a
 # change to what an entry holds is a change of key, and never two layouts read
@@ -289,7 +293,7 @@ def bucketed(tolerance: float) -> float:
 
 
 async def in_form_async(
-    ctx, tree, form, cacheable: bool = True, section=None, detail=None, hidden_stripped: bool = False
+    ctx, tree, form, cacheable: bool = True, section=None, detail=None, hidden_stripped: bool = False, owner=None
 ):
     """'tree' with its geometry in 'form', whatever form it arrived in.
 
@@ -301,8 +305,10 @@ async def in_form_async(
     tessellation is then never remembered (see 'convert_async').
 
     'section' cuts the geometry by a box first (see 'shape_section'), in a
-    sandbox of its own and cached as its own answer, and the glTF form is then
-    the cut tree tessellated a shape at a time (see 'convert_async').
+    sandbox of its own, and the glTF form is then the cut tree tessellated a
+    shape at a time (see 'convert_async'). 'owner' names the object it is a cut
+    of - its package and name - for taking turns and for remembering the cut
+    ('section_cuts'); the tree's name when not given.
 
     'detail' is the level of detail the glTF form is tessellated at (DETAILS;
     None is 'low'), and means nothing to the BREP form, which is exact.
@@ -318,12 +324,12 @@ async def in_form_async(
     if form == shape_envelope.FORM_BREP:
         if section is None:
             return tree
-        return await shape_section.section_async(ctx, tree, section, cacheable=cacheable)
+        return await shape_section.section_async(ctx, tree, section, cacheable=cacheable, owner=owner)
     shape_envelope.geometry_key(form)
     if tree is None:
         return None
     return await convert_async(
-        ctx, tree, cacheable=cacheable, section=section, detail=detail, hidden_stripped=hidden_stripped
+        ctx, tree, cacheable=cacheable, section=section, detail=detail, hidden_stripped=hidden_stripped, owner=owner
     )
 
 
@@ -336,6 +342,7 @@ async def convert_async(
     section=None,
     detail=None,
     hidden_stripped: bool = False,
+    owner=None,
 ):
     """'tree' with its geometry tessellated into glTF, one copy per distinct shape.
 
@@ -370,19 +377,27 @@ async def convert_async(
     tessellated every time.
 
     'section', a box from 'shape_section.normalize', cuts the tree first, by
-    'shape_section.section_async' - which caches the cut as it caches any - and
-    what is tessellated is the cut tree's shapes, by the same rule: a cut cannot
-    be made a shape at a time, since a box in the root's frame cuts each
-    placement of a shape differently, but what it leaves are shapes like any
-    other, and a part the box misses keeps its geometry, its digest and so its
-    entry. A node the box takes all of is left with no geometry at all. The
-    tolerance is still the whole tree's: what the nodes record about their size
-    is the object's and not the cut's, so a cut is drawn as finely as the object
-    it was cut from.
+    'shape_section.cut_async', as a cut of 'owner' ('section_cuts': one at a
+    time for an object, remembered in memory and never on disk). What is
+    tessellated is the cut tree's shapes: a cut cannot be made a shape at a
+    time, since a box in the root's frame cuts each placement of a shape
+    differently, but a part the box misses keeps its geometry, its digest and so
+    its entry. A shape the cut made is tessellated as any is, and its glTF is
+    kept with the cut, in memory, rather than on disk: every release of a slider
+    makes new ones. A node the box takes all of is left with no geometry at all.
+    The tolerance is still the whole tree's: what the nodes record about their
+    size is the object's and not the cut's, so a cut is drawn as finely as the
+    object it was cut from.
+
+    What could not be cut is drawn whole - a node the cut could not be made in,
+    or the whole tree when the cut itself failed - and the root says so, a
+    sentence for each, under 'shape_envelope.KEY_UNCUT', for the viewer to tell
+    whoever is looking ('Shape.show_async'). A cut is a view of an object that
+    is there either way, as an analysis result's is ('cae.client_model_async').
 
     'hidden_stripped' takes the faces nobody can see out of every print in the
     tree once it is cut, and before it is tessellated (see 'shape_visible'):
-    cut and stripped in one sandbox, and cached as one answer. Only the nodes
+    cut and stripped in one sandbox, as one answer. Only the nodes
     whose geometry is a print's deposit change; the rest are what the cut left.
     Which nodes those are is read off their geometry alone -- prisms, one height
     to another -- so a caller asks for it only for a tree that is a print's
@@ -401,14 +416,37 @@ async def convert_async(
     tolerance = tolerance_for(tree, detail) if tolerance is None else float(tolerance)
     angular_tolerance = angular_tolerance_for(detail) if angular_tolerance is None else float(angular_tolerance)
 
-    if hidden_stripped:
-        from . import shape_visible
+    cut, uncut = None, []
+    if hidden_stripped or section:
+        from . import shape_section, shape_visible
 
-        tree = await shape_visible.visible_async(ctx, tree, section, cacheable=cacheable)
-    elif section:
-        from . import shape_section
-
-        tree = await shape_section.section_async(ctx, tree, section, cacheable=cacheable, keep_empty=False)
+        section = shape_section.normalize(section)
+        try:
+            if hidden_stripped:
+                cut = await shape_visible.cut_async(ctx, tree, section, cacheable=cacheable, owner=owner)
+            else:
+                cut = await shape_section.cut_async(
+                    ctx, tree, section, cacheable=cacheable, keep_empty=False, owner=owner
+                )
+        except Exception as e:
+            if not section:
+                raise
+            # Drawn whole, and said so: the object is there whether or not it
+            # could be cut. An interrupted cut is not this: it is no Exception,
+            # and nobody is waiting for the drawing.
+            pc_logging.error("Failed to cut %s to %s: %s" % (tree.get("name") or "a shape tree", section, e))
+            uncut = ["the cut failed: %s" % _last_line(str(e))]
+        if cut is not None and section and not _holds_geometry(cut.cut):
+            # A box that misses all of it leaves nothing to draw. Drawn whole,
+            # and said so, as an analysis result is: the sliders have gone past
+            # the object, which is not a failure to report.
+            cut, uncut = None, [NOTHING_INSIDE]
+        elif cut is not None:
+            # Shared with everyone the cut is handed to: read, never changed.
+            tree = cut.cut
+            uncut = list(cut.errors)
+            for reason in uncut:
+                pc_logging.warning("Shown uncut, because it could not be cut: %s" % reason)
 
     shapes = _Shapes()
     converted = shapes.convert(tree)
@@ -424,6 +462,16 @@ async def convert_async(
             question={"entries": GEOMETRY_ENTRIES, "tolerance": tolerance, "angularTolerance": angular_tolerance},
         )
     geometry, nothing = _restored(await cache_artifacts.restore_entries_async(cache, artifact, list(payloads)))
+    # What a cut made, tessellated when it was last drawn at these tolerances:
+    # kept with the cut, and gone when it goes.
+    drawn = None
+    if cut is not None and section:
+        drawn = cut.drawn.setdefault(("gltf", tolerance, angular_tolerance), ({}, {}))
+        for digest in payloads:
+            if digest in drawn[0]:
+                geometry.setdefault(digest, drawn[0][digest])
+            elif digest in drawn[1]:
+                nothing.setdefault(digest, drawn[1][digest])
     from_cache = len(geometry) + len(nothing)
 
     missing = {
@@ -436,9 +484,16 @@ async def convert_async(
         # machine. A shape that would not tessellate is tried again next time,
         # alone, because why it failed may be this sandbox's doing rather than
         # the geometry's - and everything else in the tree is a hit regardless.
-        entries = {digest: _entry(payload) for digest, payload in tessellated.items()}
-        entries.update({digest: _nothing_entry(reason) for digest, reason in empty.items()})
-        await cache_artifacts.store_entries_async(cache, artifact, entries)
+        # A cut tree's are remembered with the cut and not on disk: most of what
+        # is missing from a cut is what the cut made, which no other drawing of
+        # anything will ever ask for.
+        if drawn is not None:
+            drawn[0].update(tessellated)
+            drawn[1].update(empty)
+        else:
+            entries = {digest: _entry(payload) for digest, payload in tessellated.items()}
+            entries.update({digest: _nothing_entry(reason) for digest, reason in empty.items()})
+            await cache_artifacts.store_entries_async(cache, artifact, entries)
         geometry.update(tessellated)
         nothing.update(empty)
         nothing.update(failed)
@@ -456,6 +511,8 @@ async def convert_async(
         # A lone shape with nothing to draw: there is no tree left to show, and
         # why was reported just above.
         raise Exception("The tessellation of %s produced no shape tree" % (tree.get("name") or "a shape"))
+    if uncut:
+        converted[shape_envelope.KEY_UNCUT] = uncut
 
     if from_cache:
         pc_logging.debug(
@@ -463,6 +520,21 @@ async def convert_async(
             % (tree.get("name") or "a shape tree", from_cache, len(payloads))
         )
     return converted
+
+
+def _holds_geometry(node) -> bool:
+    """Whether any node of 'node' still has geometry."""
+    if not isinstance(node, dict):
+        return False
+    if node.get(shape_envelope.KEY_BREP):
+        return True
+    return any(_holds_geometry(child) for child in node.get(shape_envelope.KEY_ASSEMBLY) or [])
+
+
+def _last_line(text: str) -> str:
+    """The last line of 'text' with anything on it: what a traceback says went wrong."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[-1] if lines else text
 
 
 def _entry(payload) -> bytes:

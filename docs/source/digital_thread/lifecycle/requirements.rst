@@ -22,6 +22,14 @@ which are checked two ways:
         features:                       # prose: a name and a sentence each
           mounting: Four M3 clearance holes on a 40 mm square, reachable from the top
           shelf-load: Holds a 2 kg shelf at its free end without visible bending
+        parameters:                     # declared, used, and in range
+          width:
+            desc: Bought in widths from 30 to 90 mm
+            type: float
+            min: "<=30"                 # it has to reach down to 30 mm
+            max: ">=90"                 # and up to 90 mm
+          finish:
+            enum: [plain, oak]
         ports:                          # measured
           top: [null, [0, 0, -1], null] # faces down, anywhere
         interfaces:
@@ -38,7 +46,31 @@ which are checked two ways:
   What the object has to have or do, in the words of whoever asked. A feature is
   a sentence, not a number, and no program can measure it: it is judged from
   evidence -- a simulation that names it, a view in which it can be seen, a line
-  of the bill of materials -- by a person or by the ``/pc:validate`` agent skill.
+  of the bill of materials -- by a person or by the ``/pc:qual-test`` agent skill.
+
+``parameters``
+  What the person who asked will set: a parameter the object has to declare in
+  its ``parameters:``, and that its design has to *use*. A parameter nothing
+  reads is a knob that turns nothing -- a width a customer was promised they could
+  set, handed to a script that never looks at it -- so it fails as "not used",
+  naming the script that never reads it. PartCAD finds out without building
+  anything: the script of a CadQuery, build123d or SDF part or sketch reads it
+  where it names it other than to assign it, an OpenSCAD model the same way, an
+  ASSY file or another template where it names ``param_<name>``, and any object
+  where a ``%...%`` expression in its declaration is worked out from it. A
+  parameter the object's type gives it (``color``, ``material``, ``tolerance``,
+  an assembly's ``exploded``) is one PartCAD acts on itself, and is used. An
+  object made by nothing PartCAD reads -- a STEP file, a mesh -- cannot be asked,
+  and the requirement fails as "not known".
+
+  An entry may also say what the declaration has to be: its ``type``, its
+  ``min`` and ``max``, its ``default``, its ``enum``, each a value as above
+  (``min: "<=30"`` -- its range has to reach down to 30) or a constant it has to equal.
+  It is the declaration that is checked, whatever the object is built with: an
+  instance (``bracket;width=20``), an ``enrich`` or the user's own override of a
+  parameter gives it another value, and leaves what it defaults to as declared.
+  A ``desc`` says what the parameter is for, and is shown beside it. ``null``
+  is "declared and used", and nothing more.
 
 ``ports``, ``interfaces`` and ``physics``
   What PartCAD can measure: a port that has to be there and face a given way,
@@ -73,7 +105,7 @@ Writing requirements first
 Requirements written after the design describe the design, and then everything
 meets them. They are worth having when they are written first, from the
 description, in its own terms -- "four M3 holes on a 40 mm square" rather than
-"the holes in sketch 3". The ``/pc:gen-part`` and ``/pc:gen-assembly`` agent
+"the holes in sketch 3". The ``/pc:des-part-gen`` and ``/pc:des-assy-gen`` agent
 skills do exactly that before they model anything; written by hand, the same
 order holds.
 
@@ -89,12 +121,12 @@ first requirement is added -- though what is opened when an object is shown is
 still Design. It is the one tab with no strip of its own -- there is nothing to
 divide it into, because a requirement is one thing either met or not.
 
-It lists every port, interface and physical property required, each with a green
+It lists every parameter, port, interface and physical property required, each with a green
 or a red mark from the same check ``pc qual test`` runs, and then a table of the
 features. Each feature carries its description and a banner per thing that
 validates it: one for every simulation that names it with ``feature:``, one for
 every analysis scenario that does (**FEA: loaded**), and an **LLM** banner --
-"Validate using /pc-validate" -- since a sentence is for an agent or a person to
+"Validate using /pc-qual-test" -- since a sentence is for an agent or a person to
 judge and for no program to measure.
 
 .. image:: /images/dt-requirements.png
@@ -103,7 +135,7 @@ judge and for no program to measure.
   :alt: The Requirements tab: the measured requirements with their marks, and the features with what validates each
 
 Every requirement can be changed there. The strip over the lists -- **Feature**,
-**Port**, **Interface**, **Physics**, **Match**, **Specified** -- opens a form to
+**Parameter**, **Port**, **Interface**, **Physics**, **Match**, **Specified** -- opens a form to
 add one of that kind, and each row has **Edit** and **Remove**. They are ``pc req
 add`` and ``pc req remove``, by the same daemon methods, so the tab writes
 exactly what the command line would and refuses what it would refuse, in the
@@ -124,17 +156,19 @@ On the command line
   on standard input (see :ref:`pc-req`)::
 
     pc req add physics bracket mass --value '<0.05'
+    pc req add param bracket width --type float --min '<=30' --max '>=90'
     pc req add has bracket private_dependencies --not
     pc req list bracket
 
 - ``pc req test`` -- ``pc qual test --basic --filter requirements`` -- runs the
   ``requirements`` check alone, and ``pc qual test`` runs it with all the others
   (see :ref:`test-requirements`):
-  every measured requirement, with what was found instead of each one not met. A
+  every measured requirement, with what was found instead of each one not met --
+  a parameter not declared, declared otherwise, or never read by the script. A
   value PartCAD cannot find out -- a mass with no density to work it out from --
   fails as "not known" rather than passing.
 - ``pc qual test --simulation`` runs every simulation, including those that name a feature.
-- ``/pc:validate`` gathers the rest of the evidence -- renders from every angle
+- ``/pc:qual-test`` gathers the rest of the evidence -- renders from every angle
   that matters, the bill of materials and the assembly instructions -- and gives
   each requirement a verdict. See :doc:`/digital_thread/lifecycle/qualification`.
 
@@ -145,13 +179,22 @@ that is malformed before anything is built.
 Agent skills
 ============
 
-``/pc:gen-part`` and ``/pc:gen-assembly``
+The requirements are the requirements *for* the design, not a record of it, and no skill changes one it did
+not introduce itself (see :ref:`skills-requirements`). The generating skills add what a description asks for
+beside whatever an object already requires; every other requirement -- a person's, or one written in an
+earlier task -- is left as it is written, and a design that does not meet it is reported, never re-required.
+
+``/pc:des-part-gen`` and ``/pc:des-assy-gen``
   Write the ``requirements:`` down first, from the description and in its own
   terms, and only then model anything. This is the order that makes requirements
   worth having, and it is the reason to generate from a description rather than
   to describe what was generated.
 
-``/pc:validate``
+``/pc:req-add``
+  Writes the requirements of an object that already exists, in terms of what it
+  is for rather than how it is modelled now, and only those you agree to.
+
+``/pc:qual-test``
   Gives every requirement a verdict -- met, not met, or "cannot tell" -- and
   names the evidence for each. It is the only one of the skills that judges the
   ``features:`` half, because a sentence is what an agent or a person can read

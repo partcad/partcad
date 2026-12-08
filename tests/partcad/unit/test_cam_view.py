@@ -279,6 +279,26 @@ def test_saving_writes_the_settings_and_keeps_the_rest_of_the_file(package):
     assert {c["key"]: c["value"] for c in cam_view.settings(ctx, again)["controls"]}["walls"] == 3
 
 
+def test_saving_keeps_a_null_spelled_as_it_was(package):
+    # A check switched off with 'null' stays written that way: 'ruamel' alone
+    # wrote it back as an empty value, which reads as a line left unfinished.
+    text = PACKAGE.replace(
+        "        infill: 20%   # sparse, to see inside\n",
+        "        infill: 20%   # sparse, to see inside\n"
+        "    cae:\n"
+        "      fea:\n"
+        "        max_displacement: null   # strength first\n"
+        "        safety_factor: ~\n"
+        "        mesh_size:\n",
+    )
+    (package / "partcad.yaml").write_text(text)
+    ctx = pc.Context(str(package))
+
+    cam_view.save_settings(ctx, ctx.get_part("//camdemo:print"), values={"infill": "50%"})
+
+    assert (package / "partcad.yaml").read_text() == text.replace("infill: 20%", "infill: 50%")
+
+
 def test_a_setting_the_machine_does_not_take_is_refused_and_nothing_is_written(package):
     ctx = pc.Context(str(package))
     part = ctx.get_part("//camdemo:print")
