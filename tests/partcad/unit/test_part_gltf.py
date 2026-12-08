@@ -442,7 +442,7 @@ def test_importing_a_glb_as_an_assembly_writes_its_parts_and_an_assy(tmp_path):
     project_dir, project = _package(tmp_path)
     name = import_assy_action(project, "gltf", str(DATA / "scene.glb"), {})
 
-    assert name == "root"
+    assert name == "scene/root"
     folder = project_dir / "scene"
     assert sorted(path.name for path in folder.iterdir()) == [
         "cube.glb",

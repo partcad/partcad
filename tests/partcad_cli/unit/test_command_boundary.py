@@ -126,7 +126,6 @@ IN_PROCESS_DAEMON_CALLS = {
 # command that needs the package graph or a CAD wrapper is written as a thin
 # client from the start.
 NOT_YET_MIGRATED = {
-    "add/sketch.py": "not migrated yet; still builds the sketch through an in-process context",
     "supply/caps.py": "not migrated yet; still drives providers in-process",
     "supply/order.py": "not migrated yet; still drives providers in-process",
 }

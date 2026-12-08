@@ -6367,11 +6367,19 @@ def test_adhoc_convert_asks_a_sketch_for_no_compound(monkeypatch, tmp_path):
 def test_an_assembly_imported_as_its_compound_is_said_to_be_a_part(monkeypatch, tmp_path):
     imported = []
 
-    def import_assy_action(project, assembly_type, source, config, compound=False):
+    def import_assy_action(project, assembly_type, source, config, compound=False, replace=False):
         imported.append((assembly_type, source, compound))
         return "robot"
 
-    install_fake_partcad_modules(monkeypatch, {"partcad.actions.assembly": {"import_assy_action": import_assy_action}})
+    install_fake_partcad_modules(
+        monkeypatch,
+        {
+            "partcad.actions.assembly": {"import_assy_action": import_assy_action},
+            # What 'import_object' catches a refusal as, imported before it
+            # dispatches: without it this test needs the real one loaded first.
+            "partcad.exception": {"AlreadyDeclared": _AlreadyDeclared},
+        },
+    )
     session, _ = make_session()
     source = tmp_path / "robot.urdf"
     source.write_text("<robot name='robot'/>")
@@ -6389,10 +6397,14 @@ class _AssemblyNotPart(ValueError):
     """Stands in for 'partcad.assembly_file.AssemblyNotPart'."""
 
 
+class _AlreadyDeclared(ValueError):
+    """Stands in for 'partcad.exception.AlreadyDeclared'."""
+
+
 def _part_import(monkeypatch, tmp_path, error=None):
     imported = []
 
-    def import_part_action(project, part_type, name, source, config, target_format=None, compound=False):
+    def import_part_action(project, part_type, name, source, config, target_format=None, compound=False, replace=False):
         imported.append((part_type, name, target_format, compound))
         if error is not None:
             raise error
@@ -6402,6 +6414,7 @@ def _part_import(monkeypatch, tmp_path, error=None):
         {
             "partcad.actions.part": {"import_part_action": import_part_action},
             "partcad.assembly_file": {"AssemblyNotPart": _AssemblyNotPart},
+            "partcad.exception": {"AlreadyDeclared": _AlreadyDeclared},
         },
     )
     source = tmp_path / "AeroAssembly.step"

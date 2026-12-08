@@ -31,17 +31,20 @@ that say the same thing share one pair of interfaces.
 """
 
 import asyncio
+import contextlib
 import os
 from pathlib import Path
 
 import ruamel.yaml
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
+from partcad_utils import object_names
+
 from ... import logging as pc_logging
 from ... import requirements as pc_requirements
 from ...assembly import Assembly, AssemblyChild
 from ...geom import Location
-from ...project import Project
+from ...project import REPLACE_HINT, Project, already_declared
 from ...utils import resolve_resource_path
 
 SUPPORTED_FORMATS = ("assy", "urdf")
@@ -448,6 +451,195 @@ SECTION_KINDS = {
     "interfaces": "interface",
 }
 
+# Every kind of object a name is one of, by the section that declares it: what
+# 'guard_replacing' can take out of a section 'SECTION_KINDS' does not write.
+KINDS_BY_SECTION = {section: kind for kind, section in object_names.SECTIONS.items()}
+
+
+def on_disk(project: Project, strict: bool = False) -> dict:
+    """'partcad.yaml' as it is on disk, rendered as loading renders it: see 'Project.config_on_disk'."""
+    return project.config_on_disk(strict=strict)
+
+
+def guard_replacing(project: Project, sections: dict, replace: bool, what: str, refusals=()) -> dict:
+    """'sections' as 'apply_config' is to write them, refused where they would replace a declaration.
+
+    An import writes what it read as declarations of the package, and every one
+    of those used to replace whatever had its name without a word. Without
+    'replace', 'AlreadyDeclared' names each declaration in the way (see
+    'Project.declared_conflict'), with 'refusals' -- what else the caller found
+    in the way, such as files; with it, the declarations of another kind that
+    have one of the names are taken out too, since a name is one object of a
+    package whatever its kind, and only a name an alias asks for, or one whose
+    key only a template spells ('Project.replacing'), is refused. Two of the
+    import's own declarations under one name are refused either way: no
+    replacing makes one object of them. 'what' is what is imported, for the
+    message. Asked of the file as it is on disk, so call it under the edit lock
+    that the write is made under.
+    """
+    # Strict: a file that cannot be read is no file to say "nothing is in the
+    # way" of, and the write reads it anew rather than what was loaded.
+    config = on_disk(project, strict=True)
+    written = project.written_on_disk(strict=True)
+    refusals = list(refusals)
+    removals: dict = {}
+    planned: dict = {}
+    for section, entries in sections.items():
+        kind = SECTION_KINDS.get(section) or KINDS_BY_SECTION.get(section)
+        for name, entry in (entries or {}).items():
+            if entry is None or kind is None:
+                continue
+            if name in planned and planned[name] != kind:
+                refusals.append(
+                    "it would declare both %s and %s named '%s', and a name means one object of a package "
+                    "whatever its kind" % (object_names.describe(planned[name]), object_names.describe(kind), name)
+                )
+                continue
+            planned[name] = kind
+            conflict = project.declared_conflict(kind, name, config, written)
+            if conflict is None:
+                continue
+            if not replace or not conflict.endswith(REPLACE_HINT):
+                refusals.append(conflict)
+                continue
+            taken_out, why = project.replacing(kind, name, config, written)
+            if why is not None:
+                refusals.append(why)
+                continue
+            for _, other_section in taken_out:
+                removals.setdefault(other_section, {})[name] = None
+    refused = already_declared(refusals, "Not importing %s" % what)
+    if refused is not None and (not replace or not refused.replaceable):
+        raise refused
+    if not removals:
+        return sections
+    merged = {section: dict(entries or {}) for section, entries in sections.items()}
+    for section, entries in removals.items():
+        merged.setdefault(section, {}).update(entries)
+    return merged
+
+
+@contextlib.contextmanager
+def standing_in(project: Project, kind: str, name: str, declaration: dict):
+    """'declaration' as the '<kind>' 'name' of 'project' for the length of the body, in memory only.
+
+    How an import reads a file through the object type that reads it -- the
+    URDF as an assembly, a world as a scene -- wherever the file lies, without
+    writing it into 'partcad.yaml'. What the package had under the name, its
+    declaration and what was built from it, is set aside for the body and put
+    back after it: a package that declares the name already (an import with
+    'replace') would otherwise hand the converter the object it built before,
+    of another type and from another file.
+
+    So are the parts under the name ('<name>/<link>'), which reading the file
+    materializes as it goes ('Project.materialize_part_by_config'): one the
+    package built from an earlier import would be handed back for the new
+    file's link of the same name, and one the reading made would stay in the
+    package whether or not the import is written.
+    """
+    known = project.object_configs(kind)
+    built = {"assembly": project.assemblies, "scene": project.scenes}[kind]
+    replaced = known.get(name)
+    replaced_object = built.pop(name, None)
+    parts = project.objects("part")
+    part_configs = project.object_configs("part")
+    prefix = name + "/"
+    set_aside = {key: parts.pop(key) for key in [key for key in parts if key.startswith(prefix)]}
+    declared_parts = {key: part_configs.pop(key) for key in [key for key in part_configs if key.startswith(prefix)]}
+    known[name] = declaration
+    try:
+        yield
+    finally:
+        # Whatever happened, the package must not be left declaring an object
+        # that 'partcad.yaml' knows nothing about.
+        known.pop(name, None)
+        built.pop(name, None)
+        if replaced is not None:
+            known[name] = replaced
+        if replaced_object is not None:
+            built[name] = replaced_object
+        for key in [key for key in parts if key.startswith(prefix)]:
+            parts.pop(key, None)
+        for key in [key for key in part_configs if key.startswith(prefix)]:
+            part_configs.pop(key, None)
+        parts.update(set_aside)
+        part_configs.update(declared_parts)
+
+
+def import_converted(project: Project, convert, replace: bool, what: str, stand_in=None) -> dict:
+    """Run 'convert(out_dir)' into a folder of PartCAD's own, and only then into the package.
+
+    What the URDF and the scene imports share. A converter writes files -- a
+    mesh per link, the '.assy' -- and returns the declarations that name them;
+    run in the package, it wrote over the package's own files before anything
+    could say the import was refused. So it writes into a staging folder, and
+    under the edit lock every declaration it returns and every file it wrote is
+    asked about first (see 'guard_replacing'): a refused import changes nothing
+    in the package, and with 'replace' the files are copied over the package's
+    and the declarations written. Returns the sections as 'convert' gave them,
+    their paths the package's. 'stand_in' is what the conversion runs inside
+    (see 'standing_in'), and is left before anything is written.
+    """
+    import shutil
+    import tempfile
+
+    root = Path(project.config_dir).resolve()
+    staging_root = Path(project.ctx.user_config.internal_state_dir) / "import"
+    staging_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="convert-", dir=staging_root) as staging:
+        staging = Path(staging).resolve()
+        with stand_in if stand_in is not None else contextlib.nullcontext():
+            sections = convert(staging)
+        # A converter names its files relative to the package, which is where
+        # it is used to writing them: the one it could not -- a file in no
+        # package, here the staging folder -- it named in full.
+        for entries in sections.values():
+            for entry in (entries or {}).values():
+                path = entry.get("path") if isinstance(entry, dict) else None
+                if isinstance(path, str) and Path(path).is_absolute() and Path(path).resolve().is_relative_to(staging):
+                    entry["path"] = Path(path).resolve().relative_to(staging).as_posix()
+        written = sorted(path for path in staging.rglob("*") if path.is_file())
+        with project._editing():
+            if not Path(project.config_path).is_file():
+                # Asked before a file is copied: the declarations have nowhere
+                # to go, and the files would be left behind declared by nothing.
+                raise ValueError("Not importing %s: '%s' has no 'partcad.yaml' to declare it in" % (what, project.name))
+            different = []
+            for path in written:
+                relative = path.relative_to(staging)
+                target = root / relative
+                # A folder where a file goes is no file to replace, and neither
+                # is a file where a folder of them goes.
+                blocking = next(
+                    (
+                        root / ancestor
+                        for ancestor in reversed(relative.parents)
+                        if str(ancestor) != "." and (root / ancestor).exists() and not (root / ancestor).is_dir()
+                    ),
+                    None,
+                )
+                if blocking is not None:
+                    different.append(
+                        "'%s' is a file in the package, where the import writes a folder"
+                        % blocking.relative_to(root).as_posix()
+                    )
+                elif target.is_dir():
+                    different.append(
+                        "'%s' is a folder in the package, where the import writes a file" % relative.as_posix()
+                    )
+                elif target.exists() and target.read_bytes() != path.read_bytes():
+                    different.append(
+                        "'%s' is in the package already and is a different file: %s"
+                        % (relative.as_posix(), REPLACE_HINT)
+                    )
+            merged = guard_replacing(project, sections, replace, what, refusals=different)
+            for path in written:
+                target = root / path.relative_to(staging)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, target)
+            apply_config(project, merged)
+    return sections
+
 
 def apply_config(project: Project, sections: dict) -> None:
     """Merge the generated sections into the package's 'partcad.yaml'."""
@@ -490,15 +682,22 @@ def _write_config(project: Project, sections: dict):
         if not entries:
             continue
         existing = config.get(section)
+        # Made here, or emptied here: either way not a section to leave behind.
+        removed = existing is None
         if existing is None:
             config[section] = CommentedMap()
             existing = config[section]
         for name, entry in entries.items():
             if entry is None:
-                existing.pop(name, None)
+                removed = existing.pop(name, None) is not None or removed
                 continue
             _keep_requirements(existing.get(name), entry)
             existing[name] = entry
+        if removed and not existing:
+            # A section a removal emptied, or one made only to remove from,
+            # goes, as 'Project.add_object_config' takes one out: an import
+            # replacing the one sketch of a package leaves no 'sketches: {}'.
+            del config[section]
 
     # Through a temporary file in the same directory: opening the real one for
     # writing truncates the user's package configuration before the dump runs,
@@ -521,11 +720,23 @@ def _refresh_config(project: Project, config, sections: dict) -> None:
         "scene": project.scenes,
         "part": project.parts,
         "interface": project.interfaces,
+        "sketch": project.sketches,
+        "software": project.software,
     }
     for section, entries in sections.items():
-        kind = SECTION_KINDS[section]
+        # Every kind a name can be taken from: an import with 'replace' takes
+        # a sketch or a piece of software out as surely as a part.
+        kind = SECTION_KINDS.get(section) or KINDS_BY_SECTION[section]
         known = project._object_configs.get(kind)
         for name, entry in entries.items():
+            # The objects the old declaration's 'aliases:' made go with it:
+            # they stand for what it was, and the new one makes its own.
+            old = known.get(name) if known is not None else None
+            for alias in (old.get("aliases") or []) if isinstance(old, dict) else []:
+                if isinstance(alias, str):
+                    instantiated[kind].pop(alias, None)
+                    project._implicit_aliases.get(kind, set()).discard(alias)
+            project._alias_index.pop(kind, None)
             if known is not None and entry is None:
                 known.pop(name, None)
             elif known is not None:

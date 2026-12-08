@@ -348,7 +348,7 @@ def test_the_example_imports_as_its_mechanism(project):
     """examples/feature_import/Arm.step: what the import writes is what the example holds."""
     project, root = project
     name = import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
-    assert name == "arm"
+    assert name == "Arm/arm"
 
     for written in ("arm.assy", "links/ground.assy", "links/upper_arm.assy", "links/fixed.assy", "links/bolts.assy"):
         assert yaml.safe_load((root / "Arm" / written).read_text()) == yaml.safe_load(
@@ -395,7 +395,7 @@ def test_importing_the_file_again_writes_over_what_it_wrote(project):
     project, root = project
     import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
     project = Context(str(root)).get_project("")
-    assert import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}) == "arm"
+    assert import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}, replace=True) == "Arm/arm"
 
 
 def test_importing_a_changed_file_again_updates_what_it_declares(project):
@@ -414,7 +414,7 @@ def test_importing_a_changed_file_again_updates_what_it_declares(project):
     )
 
     project = Context(str(root)).get_project("")
-    assert import_assy_action(project, "step", str(source), {}) == "arm"
+    assert import_assy_action(project, "step", str(source), {}, replace=True) == "Arm/arm"
     config = yaml.safe_load((root / "partcad.yaml").read_text())
     assert "'another arm'" in config["assemblies"]["Arm/links/ground"]["desc"]
     assert "'another arm'" in config["interfaces"]["Arm/pair-socket"]["desc"]
@@ -449,7 +449,7 @@ def test_importing_a_changed_file_again_updates_the_ranges_of_a_pair_bounded_fre
     for move, turn in (("2.", "1.5"), ("1.", "1.")):
         source.write_text(cylindrical(move, turn), encoding="latin-1")
         project = Context(str(root)).get_project("")
-        assert import_assy_action(project, "step", str(source), {}) == "arm"
+        assert import_assy_action(project, "step", str(source), {}, replace=move != "2.") == "Arm/arm"
         written = yaml.safe_load((root / "partcad.yaml").read_text())["interfaces"]["Arm/pairs/shoulder"]
         assert written["parameters"] == project.config_obj["interfaces"]["Arm/pairs/shoulder"]["parameters"]
         ranges[move, turn] = {
@@ -477,7 +477,7 @@ def test_an_interface_added_to_a_link_the_import_wrote_is_not_its(project):
 
     project = Context(str(root)).get_project("")
     with pytest.raises(ValueError, match="an interface named 'Arm/pair-socket' that is not one this file's"):
-        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}, replace=True)
     assert (root / "partcad.yaml").read_bytes() == config
 
 
@@ -531,7 +531,7 @@ def test_a_link_file_no_import_wrote_is_not_written_over(project):
     with pytest.raises(
         ValueError, match="the assembly 'Arm/links/ground' is declared at '.*ground.assy', which is not"
     ):
-        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}, replace=True)
     assert ground.read_text() == "links: []\n"
     assert (root / "partcad.yaml").read_text() == before
 
@@ -548,7 +548,7 @@ def test_a_link_file_another_declaration_names_is_not_written_over(project):
 
     project = Context(str(root)).get_project("")
     with pytest.raises(ValueError, match="the file of the link 'Arm/links/ground', is the file of the assembly 'mine'"):
-        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}, replace=True)
     assert ground.read_text() == written
     assert yaml.safe_load((root / "partcad.yaml").read_text()) == config
 
@@ -593,7 +593,7 @@ def test_a_refused_import_writes_nothing_into_the_package(project):
 
     project = Context(str(root)).get_project("")
     with pytest.raises(ValueError, match="The mechanism cannot be imported"):
-        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}, replace=True)
     assert {path: path.read_bytes() for path in root.rglob("*") if path.is_file()} == before
 
 
@@ -620,7 +620,7 @@ def test_a_link_file_a_software_object_names_in_short_is_not_written_over(projec
 
     project = Context(str(root)).get_project("")
     with pytest.raises(ValueError, match="is the file of the software 'fixture' too"):
-        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}, replace=True)
     assert ground.read_text() == written
 
 
@@ -636,7 +636,7 @@ def test_a_link_file_a_template_spells_is_not_written_over(project):
     project = Context(str(root)).get_project("")
     assert project.config_obj["software"]["fixture"]["path"] == "Arm/links/ground.assy"
     with pytest.raises(ValueError, match="is the file of the software 'fixture' too"):
-        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}, replace=True)
     assert ground.read_text() == written
 
 
@@ -652,7 +652,7 @@ def test_a_root_package_is_read_as_loading_renders_it(tmp_path):
     )
     project = Context(str(tmp_path)).get_project("")
     assert project.config_obj["software"]["fixture"]["path"] == "fixture.bin"
-    assert import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}) == "arm"
+    assert import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}) == "Arm/arm"
 
 
 @pytest.mark.parametrize(
@@ -680,7 +680,7 @@ def test_an_interface_the_last_import_declared_and_this_one_does_not_is_removed(
         path.write_text("".join(lines))
 
     project = Context(str(root)).get_project("")
-    assert import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}) == "arm"
+    assert import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}, replace=True) == "Arm/arm"
     written = yaml.safe_load((root / "partcad.yaml").read_text())
     assert ("Arm/pairs/old" not in written["interfaces"]) == removed
     assert ("Arm/pairs/old" not in project.config_obj["interfaces"]) == removed
@@ -733,7 +733,7 @@ def test_a_link_that_cannot_be_put_back_is_named(project, monkeypatch):
     monkeypatch.setattr(pc_logging, "warning", lambda message, *args: warnings.append(message))
     project = Context(str(root)).get_project("")
     with pytest.raises(OSError, match="the disk is full"):
-        import_assy_action(project, "step", str(source), {})
+        import_assy_action(project, "step", str(source), {}, replace=True)
     for name in ("ground", "upper_arm", "fixed", "bolts"):
         assert any(
             "%s.assy' could not be put back as it was (read-only)" % name in warning for warning in warnings
@@ -779,7 +779,7 @@ def test_a_failed_import_leaves_nothing_in_the_way_of_the_next(project, monkeypa
 
     monkeypatch.setattr(convert, "_write_config", write_config)
     project = Context(str(root)).get_project("")
-    assert import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}) == "arm"
+    assert import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}, replace=True) == "Arm/arm"
 
 
 @pytest.mark.parametrize("again", [False, True], ids=["imported first", "imported again"])
@@ -800,7 +800,7 @@ def test_an_import_that_fails_before_partcad_yaml_declares_it_puts_everything_ba
 
     monkeypatch.setattr(convert, "_write_config", fail)
     with pytest.raises(OSError, match="the disk is full"):
-        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}, replace=True)
     assert {path: path.read_bytes() for path in root.rglob("*") if path.is_file()} == before
 
 
@@ -833,7 +833,7 @@ def test_a_failed_import_again_puts_back_what_the_last_one_wrote(project, monkey
     monkeypatch.setattr(convert, "_write_config", fail)
     project = Context(str(root)).get_project("")
     with pytest.raises(OSError, match="the disk is full"):
-        import_assy_action(project, "step", str(source), {})
+        import_assy_action(project, "step", str(source), {}, replace=True)
     assert sorted((root / "Arm" / "links").glob("*.assy")) == links
     assert {path: path.read_bytes() for path in links} == before
     assert (root / "partcad.yaml").read_bytes() == config
@@ -869,7 +869,7 @@ def test_the_top_level_assembly_is_written_with_the_declarations_or_not_at_all(p
     monkeypatch.setattr(import_assy, "open", locked, raising=False)
     project = Context(str(root)).get_project("")
     with pytest.raises(OSError, match="the file is locked"):
-        import_assy_action(project, "step", str(source), {})
+        import_assy_action(project, "step", str(source), {}, replace=True)
     assert {path: path.read_bytes() for path in kept} == before
 
 
@@ -938,7 +938,7 @@ def test_an_import_interrupted_as_partcad_yaml_is_replaced_by_the_same_bytes_kee
     monkeypatch.setattr(pc_logging, "warning", lambda message, *args: warnings.append(message))
     project = Context(str(root)).get_project("")
     with pytest.raises(KeyboardInterrupt):
-        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {})
+        import_assy_action(project, "step", str(EXAMPLES_DIR / "Arm.step"), {}, replace=True)
     assert replaced == [True]
     assert ground.read_text() == written
     told = [warning for warning in warnings if "cannot be told" in warning]
