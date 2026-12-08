@@ -2355,6 +2355,9 @@ class Project(project_config.Configuration):
             del sketch_config["name"]
         if "orig_name" in sketch_config:
             del sketch_config["orig_name"]
+        if isinstance(sketch_config.get("parameters"), dict):
+            # What it is declared with, not what this process built it with.
+            sketch_config["parameters"] = pc_parameters.as_declared(sketch_config["parameters"])
 
         if "offset" in sketch_config and isinstance(sketch_config["offset"], list):
             sketch_config["offset"] = ruamel.yaml.comments.CommentedSeq(sketch_config["offset"])
@@ -4635,6 +4638,9 @@ class Project(project_config.Configuration):
             del part_config["name"]
         if "orig_name" in part_config:
             del part_config["orig_name"]
+        if isinstance(part_config.get("parameters"), dict):
+            # What it is declared with, not what this process built it with.
+            part_config["parameters"] = pc_parameters.as_declared(part_config["parameters"])
 
         if "offset" in part_config and isinstance(part_config["offset"], list):
             part_config["offset"] = ruamel.yaml.comments.CommentedSeq(part_config["offset"])
@@ -5846,18 +5852,22 @@ class Project(project_config.Configuration):
                 columns += [config["desc"]]
 
             if "parameters" in config:
+                # The values the picture beside them was made with: an enrich's
+                # 'with:', and what an alias is named with ('cube;width=20'), are
+                # what that object is, whatever the object it points at defaults to.
                 parameters = "Parameters:<br/><ul>\n"
                 for param_name, param in config["parameters"].items():
+                    built_with = pc_parameters.parameter_value(param)
                     if "enum" in param:
                         value = "<ul>\n"
                         for enum_value in param["enum"]:
-                            if enum_value == param["default"]:
+                            if enum_value == built_with:
                                 value += "<li><b>%s</b></li>\n" % enum_value
                             else:
                                 value += "<li>%s</li>" % enum_value
                         value += "</ul>\n"
                     else:
-                        value = param["default"]
+                        value = built_with
                     parameters += "<li>%s: %s</li>\n" % (param_name, value)
                 parameters += "</ul>\n"
                 columns += [parameters]

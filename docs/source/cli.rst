@@ -196,8 +196,10 @@ for something else are written as ``_``, so ``room;medium=//pub/std/materials:ai
 ``room_medium_pub_std_materials_air.svg``.
 
 ``--extra-param <object>.<parameter>=<value>``, given before the command, is a different thing: it changes the
-*default* of a parameter wherever the object is used, inside other assemblies included, the way the ``parameters:``
-section of the user configuration does. ``-p`` asks for one instance and leaves the object's defaults alone.
+*value* a parameter is built with wherever the object is used, inside other assemblies included, the way the
+``parameters:`` section of the user configuration does. ``-p`` asks for one instance. Neither changes what the object
+declares its parameters default to: that is the package's, and it is what a requirement on a ``default`` is checked
+against and what ``pc convert`` writes back (see :ref:`parameters`).
 
 .. _fast-only:
 
@@ -1423,8 +1425,9 @@ Object commands
     pc copy OBJECT_FROM OBJECT_TO
 
   The declaration written is ``OBJECT_FROM`` **as PartCAD read it**, not the text of the ``partcad.yaml`` it came
-  from: rendered (an object a Jinja2 loop declared is what the loop made of it), normalized, with the parameter
-  overrides of the user configuration applied, and with every value that is only what PartCAD would assume
+  from: rendered (an object a Jinja2 loop declared is what the loop made of it), normalized -- with the defaults
+  the package declares, not the values the user configuration or ``--extra-param`` builds it with -- and with
+  every value that is only what PartCAD would assume
   anyway left out -- the package's own ``manufacturable``, a parameter in the long form it is expanded to, a
   ``path`` that is the object's name and its type's extension. The keys are in the order they were declared in.
   A copy refers to what the original referred to and reads the file the original reads: copied into another

@@ -48,6 +48,7 @@ import re
 import sys
 import typing
 
+from partcad_utils.parameters import parameter_value
 from partcad_utils.utils import RESERVED_IN_NAMES, escape_name, format_parameterized_name, parse_parameterized_name
 
 from . import cmf_texture
@@ -417,7 +418,7 @@ def with_parameters(config: dict, values: dict, object_name: str) -> dict:
     instance = copy.deepcopy(config)
     parameters = instance.get("parameters") or {}
     apply_parameter_values(parameters, values, object_name)
-    context = {name: declared.get("default") for name, declared in parameters.items() if isinstance(declared, dict)}
+    context = {name: parameter_value(declared) for name, declared in parameters.items() if isinstance(declared, dict)}
     for key, value in list(instance.items()):
         if key != "parameters":
             instance[key] = _masked(expr.resolve(_masked(value, True), context, object_name), False)
@@ -834,7 +835,7 @@ def source_cmf_drops(value) -> typing.Optional[tuple]:
 def _parameter_value(config, name: str):
     """The value an object states for the parameter 'name', or None.
 
-    Its declaration's default - which is where the values a reference names it
+    Its declaration's value - which is where the values a reference names it
     with land - or, for an 'enrich' or an 'alias', the value the instance it
     resolves to is named with ('source_resolved'): what such an object fixes
     is in that name, and nowhere in a 'parameters:' of its own.
@@ -843,8 +844,7 @@ def _parameter_value(config, name: str):
         return None
     parameters = config.get("parameters")
     if isinstance(parameters, dict) and name in parameters:
-        declared = parameters[name]
-        return declared.get("default") if isinstance(declared, dict) else declared
+        return parameter_value(parameters[name])
     resolved = config.get("source_resolved")
     if isinstance(resolved, str) and ";" in resolved:
         _, values = parse_parameterized_name(resolved)

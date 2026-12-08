@@ -200,18 +200,21 @@
                 // updated to, so after "Update" every field went back to its
                 // default while the viewer showed the updated object.
                 const applied = message.params && paramName in message.params;
+                // The value the object is built with: the default, unless the
+                // user's configuration or a reference gave it another.
+                const current = "value" in param ? param["value"] : param["default"];
                 if (applied) {
                   value = message.params[paramName];
-                } else if ("default" in param) {
+                } else if ("value" in param || "default" in param) {
                   if (param["type"] === "float") {
-                    let num = parseFloat(param["default"]);
+                    let num = parseFloat(current);
                     if (Number.isInteger(num)) {
                       value = num.toFixed(1);
                     } else {
                       value = num.toString();
                     }
                   } else {
-                    value = param["default"];
+                    value = current;
                   }
                 }
                 if ("enum" in param || param["type"] === "bool") {

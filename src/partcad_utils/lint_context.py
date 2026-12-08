@@ -32,7 +32,7 @@ import copy
 import os
 
 from . import __version__, assy_lint, config_template, config_yaml, pcignore, template_render
-from .parameters import array_item_type, coerce_parameter_value, normalize_parameters
+from .parameters import array_item_type, coerce_parameter_value, normalize_parameters, parameter_value
 
 # How far up from the file the search for a package declaring it goes. A
 # package's own directory is where it is normally declared; an ancestor package
@@ -217,7 +217,7 @@ def _template_params(name: str, declaration: dict, overrides: dict = None) -> di
         declared = normalize_parameters(declared)
         for param_name, param in declared.items():
             if isinstance(param, dict):
-                params["param_" + str(param_name)] = param.get("default")
+                params["param_" + str(param_name)] = parameter_value(param)
         for param_name, value in (overrides or {}).items():
             param = declared.get(param_name)
             if not isinstance(param, dict):

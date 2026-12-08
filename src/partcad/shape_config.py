@@ -15,7 +15,7 @@ import string
 import typing
 
 from partcad.shape_config_store import ShapeConfigStore
-from partcad_utils.parameters import as_list
+from partcad_utils.parameters import as_list, has_value, parameter_value
 
 from . import logging as pc_logging
 from . import tolerance_inspect
@@ -168,10 +168,10 @@ def object_type_parameter(config: dict, accepted: dict, name: str, kind: str = "
 
     parameters = (config or {}).get("parameters") or {}
     declared = parameters.get(name) if isinstance(parameters, dict) else None
-    if not isinstance(declared, dict) or "default" not in declared:
+    if not isinstance(declared, dict) or not has_value(declared):
         return fallback
 
-    value = declared["default"]
+    value = parameter_value(declared)
     if isinstance(default, float):
         # Before 'float()' rather than after: by then 'True' is an ordinary 1.0
         # and nothing can tell it from a number somebody wrote. Said here, of
@@ -317,9 +317,9 @@ class ShapeConfiguration:
             return value
 
         declared = (config.get("parameters") or {}).get(property)
-        if not isinstance(declared, dict) or "default" not in declared:
+        if not isinstance(declared, dict) or not has_value(declared):
             return None
-        return declared["default"]
+        return parameter_value(declared)
 
     async def get_tolerance(self):
         """How precisely this object has to be made, or None if it cannot say.

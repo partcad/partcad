@@ -21,7 +21,9 @@ import time
 import warnings
 from typing import TYPE_CHECKING, Optional
 
-from partcad_utils import interruption, timeouts
+from partcad_utils import interruption
+from partcad_utils import parameters as pc_parameters
+from partcad_utils import timeouts
 
 from . import cache_artifacts
 from . import cae as pc_cae
@@ -788,6 +790,9 @@ class Shape(ShapeConfiguration):
 
         if self.cacheable:
             cad_config = {key: value for key, value in self.config.items() if key not in _NON_GEOMETRIC_CONFIG_KEYS}
+            if isinstance(cad_config.get("parameters"), dict):
+                # What it is built with, not what it declares it defaults to.
+                cad_config["parameters"] = pc_parameters.as_built(cad_config["parameters"])
             self.hash.add_dict(cad_config)
 
     def set_environment_cache_key(self, environment_cache_key: str) -> None:

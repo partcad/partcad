@@ -1302,7 +1302,7 @@ def test_a_package_that_resolves_no_instances_is_asked_for_none_by_the_warm_up(t
 
     part = asyncio.run(repo.get_part_async("widget;width=3", quiet=True))
 
-    assert part is not None and part.config["parameters"]["width"]["default"] == 3.0
+    assert part is not None and part.config["parameters"]["width"]["value"] == 3.0
     assert stopped == []
     assert not any(";" in key for key in fake.keys)
 
@@ -1339,7 +1339,7 @@ def test_a_repository_that_does_not_resolve_instances_is_never_asked_for_one(tmp
 
     assert part is not None
     assert not any(";" in key for key in fake.keys)
-    assert part.config["parameters"]["width"]["default"] == 3.0
+    assert part.config["parameters"]["width"]["value"] == 3.0
 
 
 def test_an_instance_the_repository_has_no_answer_for_does_not_exist(tmp_path):
