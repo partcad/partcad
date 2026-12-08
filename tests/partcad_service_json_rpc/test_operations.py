@@ -2445,6 +2445,44 @@ def test_a_listing_is_of_the_partcad_yaml_as_it_is_now():
     assert [part.get("parameters") for part in items["parts"]] == [{"width": {}}]
 
 
+def test_a_listing_of_a_package_below_the_root_reads_that_package_again():
+    """'list.all' checks the package it lists, whichever one that is, not the current one.
+
+    For a listing 'name' is a package, where to the editor's other methods it
+    is an object -- so a package name, having no ':', named no package at all,
+    and what was checked was the current package and what that declares. A
+    package below it that it does not declare was listed from the
+    'partcad.yaml' read first, while the conversion that followed, which names
+    that package, converted the edited declaration.
+    """
+    session, seen = make_session()
+    ctx = session.partcad_ctx
+    ctx.projects["//child"] = FakeProject(name="//child")
+    ctx.projects["//child"].add("parts", FakeObject("cube", config={"name": "cube", "type": "cadquery"}))
+    edited = FakeProject(name="//child")
+    edited.add("parts", FakeObject("cube", config={"name": "cube", "type": "cadquery", "parameters": {"width": {}}}))
+
+    asked = []
+
+    def reload_changed_packages(packages=None, recursive=False):
+        asked.append((packages, recursive))
+        if "//child" in (packages or ()):
+            ctx.projects["//child"] = edited
+            return ["//child"]
+        return []
+
+    ctx.reload_changed_packages = reload_changed_packages
+
+    operations.list_all(session, {"name": "//child"})
+
+    # The package listed, before it was listed: what the conversion of one of
+    # its objects checks too.
+    assert asked[0] == (["//child"], False)
+    (items,) = [payload for event, payload in seen if event == events.ITEMS]
+    assert items["name"] == "//child"
+    assert [part.get("parameters") for part in items["parts"]] == [{"width": {}}]
+
+
 def test_a_listing_of_a_partcad_yaml_that_no_longer_parses_lists_nothing_and_says_why():
     """Reported as the listing's failure, as a package that does not load is, and nothing is listed."""
     import yaml

@@ -3267,14 +3267,21 @@ def list_all(session, params):
     if session.partcad is None:
         session.emitter.error("Loading the package content while PartCAD is not loaded")
         return None
+    name = params.get("name", "//")
     try:
         # Through '_ctx', as every operation on a context goes: a
         # 'partcad.yaml' edited since it was read is read again before it is
         # listed. The editor lists a package to find out what it declares now
         # -- whether an object may still be converted, before converting it --
         # and the conversion that follows does go through '_ctx'.
-        _ctx(session, params)
-        _load_package_contents(session, params.get("name", "//"))
+        #
+        # As 'package': here 'name' is the package listed, where to the
+        # editor's other methods it is an object, and a package name, having
+        # no ':', names no package to '_config_check_targets'. The current
+        # package was checked in its place, and a package below it that it
+        # does not declare was listed from the file as it was first read.
+        _ctx(session, {**params, "package": name})
+        _load_package_contents(session, name)
     except session.partcad.exception.NeedsUpdateException:
         session.emitter.signal(events.NEEDS_UPDATE)
     except JsonRpcError as e:
