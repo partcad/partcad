@@ -496,7 +496,12 @@ class Document:
         for key, index in (primitive.get("attributes") or {}).items():
             if not key.startswith("TEXCOORD_") or not key[len("TEXCOORD_") :].isdigit():
                 continue
-            values = self.accessor(index)
+            try:
+                values = self.accessor(index)
+            except GltfError:
+                # What lays an image, not what the shape is: the faces are read without it.
+                self.dropped["texture coordinates that cannot be read"] += 1
+                continue
             if values.shape == (count, 2):
                 found[int(key[len("TEXCOORD_") :])] = values.astype(np.float64)
         return found
@@ -597,9 +602,9 @@ class Document:
         if not isinstance(texture.get("source"), int):
             self.dropped["images of a kind PartCAD does not draw (WebP, KTX2)"] += 1
             return None
-        item = self._item("images", texture["source"])
-        uri = item.get("uri")
         try:
+            item = self._item("images", texture["source"])
+            uri = item.get("uri")
             if isinstance(uri, str) and uri.startswith("data:"):
                 header, _, payload = uri.partition(",")
                 data = base64.b64decode(payload) if header.endswith(";base64") else unquote_to_bytes(payload)

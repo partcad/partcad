@@ -157,8 +157,9 @@ is a texture atlas, a decal, a label -- made for that model, and meaningful only
 laid as the file lays it, not by the box: every point of a face is where the file's own polygon puts it on the image.
 Three corners lay a face by the one flat map they say, which is exact for a triangle and for a flat polygon its file
 lays flat; four lay a quad as the four-cornered patch through them, which is also how an ``obj`` part makes a quad that
-is not flat its face. A flat polygon of more corners that the file lays with a perspective is cut into triangles, each
-laid by its own. A face of such a material that the file gives no coordinates is laid by the box, at the 100 mm an
+is not flat its face. A flat polygon of more corners, or a concave quad, that the file lays with a perspective is cut
+into triangles, each laid by its own. Texture coordinates that name nothing the file defines leave the face laid by
+the box, and an image that cannot be read leaves the faces in their colour: neither is a reason not to read the part. A face of such a material that the file gives no coordinates is laid by the box, at the 100 mm an
 image covers unless stated.
 
 Nothing has to be declared for it: the image is drawn wherever images are drawn (above), as the colour named after

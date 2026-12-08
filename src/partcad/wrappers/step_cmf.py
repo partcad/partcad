@@ -245,6 +245,7 @@ def section_of(shape, facts, by_partner=False):
 
     faces = mapped(shape, TopAbs_FACE)
     solids = mapped(shape, TopAbs_SOLID)
+    unplaced = mapped(_unlocated_key(shape), TopAbs_FACE)
     face_index = _Index(faces, by_partner)
     # A colour is matched the way the faces are: by placement for the whole
     # file, where a style collected for one instance is that instance's alone.
@@ -296,12 +297,16 @@ def section_of(shape, facts, by_partner=False):
                     for found in index.of(under.FindKey(i)):
                         into[found] = entries[i - 1]
             if table.uvs:
+                # From the product's own frame, where the attribute says them,
+                # to the frame of 'shape' unplaced, where a section has them
+                # (see 'cmf_section.UvMap').
                 under = mapped(definition, TopAbs_FACE)
+                own = mapped(_unlocated_key(definition), TopAbs_FACE)
                 for i in range(1, under.Extent() + 1):
                     if i - 1 < len(table.uvs) and table.uvs[i - 1] is not None:
                         for found in partners.of(under.FindKey(i)):
                             table_uvs[found] = _moved_map(
-                                table.uvs[i - 1], under.FindKey(i).Location(), faces.FindKey(found).Location()
+                                table.uvs[i - 1], own.FindKey(i).Location(), unplaced.FindKey(found).Location()
                             )
 
     if not face_colors and not solid_colors and not solid_materials and not table_faces and not table_solids:

@@ -58,11 +58,12 @@ JPEG beside the file) is carried, and laid on each face as the file lays it:
 the face's corners' texture coordinates ('vt', moved and scaled as the
 statement's '-o' and '-s' say) are the face's 'cmf_section.UvMap' - a
 triangle's three, a quad's four, which lay the image on its bilinear surface
-as on a planar one. A larger planar polygon the file lays flat keeps three of
-them; one it lays otherwise - with a perspective - is cut into triangles, each
-laid by its own, which is the one change to the faces an image makes. A face
-whose corners have no coordinates is laid by the box, as a colour
-declaration's image is ('texture_mapping').
+as on a planar one. A larger planar polygon, or a concave quad, the file lays
+flat keeps three of them; one it lays otherwise - with a perspective - is cut
+into triangles, each laid by its own, which is the one change to the faces an
+image makes. A face whose corners have no coordinates, or name ones the file
+does not define, is laid by the box, as a colour declaration's image is
+('texture_mapping').
 """
 
 import json
@@ -167,11 +168,13 @@ def _vertex_index(token, defined, line_number):
     )
 
 
-def _texcoord_index(token, defined, line_number):
+def _texcoord_index(token, defined):
     """The 0-based texture coordinate a face's 'token' ('v/vt' or 'v/vt/vn') names, or None where it names none.
 
     Counted as a vertex index is ('_vertex_index'): from the first 'vt' of the
-    file, from 1, or back from the last one defined before the face.
+    file, from 1, or back from the last one defined before the face. One that
+    names nothing there is - or is no number - is None too: texture
+    coordinates lay an image, and are no reason to refuse the faces.
     """
     parts = token.split("/")
     if len(parts) < 2 or not parts[1]:
@@ -179,15 +182,12 @@ def _texcoord_index(token, defined, line_number):
     try:
         index = int(parts[1])
     except ValueError:
-        raise ObjError("line %d: '%s' is not a texture coordinate index" % (line_number, token)) from None
+        return None
     if index > 0:
         return index - 1
     if index < 0 and -index <= defined:
         return defined + index
-    raise ObjError(
-        "line %d: a face refers to texture coordinate %d, and only %d are defined before it"
-        % (line_number, index, defined)
-    )
+    return None
 
 
 def logical_lines(lines):
@@ -257,17 +257,17 @@ def parse(lines):
                 )
             faces.append((line_number, [_vertex_index(value, len(vertices), line_number) for value in values]))
             materials.append(material)
-            found = [_texcoord_index(value, len(texcoords), line_number) for value in values]
+            found = [_texcoord_index(value, len(texcoords)) for value in values]
             face_texcoords.append(found if None not in found else None)
         elif keyword == "vt":
             try:
                 numbers = [float(value) for value in values[:2]]
             except ValueError:
-                raise ObjError("line %d: '%s' is not a texture coordinate" % (line_number, text.strip())) from None
-            if not numbers:
-                raise ObjError("line %d: a texture coordinate needs at least u" % line_number)
-            # 'v' is 0 where the file says only 'u', as the specification has it.
-            texcoords.append((numbers[0], numbers[1] if len(numbers) > 1 else 0.0))
+                numbers = []
+            # 'v' is 0 where the file says only 'u', as the specification has
+            # it; one that says no number is kept as none, so that the ones
+            # after it keep their numbers, and lays nothing.
+            texcoords.append((numbers[0], numbers[1] if len(numbers) > 1 else 0.0) if numbers else None)
         elif keyword == "usemtl":
             material = _rest(text) or None
         elif keyword == "mtllib":
@@ -283,11 +283,9 @@ def parse(lines):
                     % (line_number, index + 1, len(vertices))
                 )
     for number, found in enumerate(face_texcoords):
-        if found is not None and any(index >= len(texcoords) for index in found):
-            raise ObjError(
-                "line %d: a face refers to texture coordinate %d, and the file defines only %d"
-                % (faces[number][0], max(found) + 1, len(texcoords))
-            )
+        if found is not None and any(index >= len(texcoords) or texcoords[index] is None for index in found):
+            # A coordinate the file does not define, or does not say: the face lays nothing.
+            face_texcoords[number] = None
     return Obj(vertices, [face for _, face in faces], materials, libraries, texcoords, face_texcoords)
 
 
@@ -534,7 +532,15 @@ def elements(points, corners, source, uvs=None, textured=False):
     if off <= PLANAR_TOLERANCE or off <= NEAR_PLANAR * _size(polygon):
         if _crosses_itself(_projected(polygon)):
             return None
-        laid_flat = not textured or uvs is None or count == 4 or _affine_fit(polygon, uvs) <= AFFINE_TOLERANCE
+        # A convex quad is laid by the bilinear patch through its corners,
+        # whatever its file lays on it; a concave one folds that patch over
+        # itself, and is laid flat, like a larger polygon, or cut.
+        laid_flat = (
+            not textured
+            or uvs is None
+            or (count == 4 and not _folds(polygon, normal))
+            or _affine_fit(polygon, uvs) <= AFFINE_TOLERANCE
+        )
         if laid_flat:
             return [Element(list(corners), source, PLANE, max(PLANAR_TOLERANCE, 2 * off), _listed(uvs))]
     elif count == 4 and not _folds(polygon, normal):
@@ -560,16 +566,16 @@ def _listed(uvs):
 def uv_map(points, element):
     """The 'cmf_section.UvMap' the face made of 'element' is laid by, or None where the file lays nothing on it.
 
-    A triangle by its three corners, a quad - bilinear or planar - by its four,
-    and a larger planar polygon, which the file lays flat ('elements'), by the
-    three of its corners farthest apart.
+    A triangle by its three corners, a quad - bilinear, or planar and convex -
+    by its four, and a larger planar polygon, or a concave quad, which the file
+    lays flat ('elements'), by the three of its corners farthest apart.
     """
     import cmf_section
 
     if element.uvs is None:
         return None
     corners = [points[index] for index in element.corners]
-    if len(corners) <= 4:
+    if len(corners) == 3 or (len(corners) == 4 and not _folds(corners, newell(corners))):
         return cmf_section.UvMap(corners, element.uvs)
     chosen = _spread(corners)
     return cmf_section.UvMap([corners[i] for i in chosen], [element.uvs[i] for i in chosen])
