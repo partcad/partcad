@@ -5449,6 +5449,24 @@ def test_convert_object_reloads_the_package_it_wrote(monkeypatch):
     assert reloaded == [["//"]]
 
 
+@pytest.mark.parametrize("kind", ["part", "sketch"])
+def test_convert_object_reloads_the_package_a_qualified_object_names(monkeypatch, kind):
+    """'//lib:cube' asked of '//app' is converted in '//lib', and '//lib' is what was written.
+
+    Every conversion action goes to the package the object names before it
+    writes. Reloading the package the request was made from left '//lib',
+    beside it rather than under it, holding the declaration it read before.
+    """
+    session, calls, reloaded = _convert_session(monkeypatch)
+    session.partcad_ctx.projects["//app"] = FakeProject(name="//app")
+
+    operations.convert_object(
+        session, {"kind": kind, "object_name": "//lib:cube", "target_format": "step", "package": "//app"}
+    )
+
+    assert reloaded == [["//lib"]]
+
+
 def test_convert_object_reloads_nothing_on_a_dry_run(monkeypatch):
     session, calls, reloaded = _convert_session(monkeypatch)
 

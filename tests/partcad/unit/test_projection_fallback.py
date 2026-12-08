@@ -38,7 +38,8 @@ from partcad.cache import Cache
 # it draws the exact one -- which it does as 'render_svg.exact_projection' says:
 # when asked to, or, asked for neither, when the file is reproducible.
 # 'container' dies as a container reports a segfault (128 plus the signal),
-# 'signal' by a real SIGSEGV, 'exit' by a failure that is no fault.
+# 'signal' by a real SIGSEGV, 'exit' by a failure that is no fault. What 'says'
+# holds is handed back as the file's own warnings, as it was given.
 DRAW = textwrap.dedent("""
     import os
     import signal
@@ -55,7 +56,10 @@ DRAW = textwrap.dedent("""
             os._exit(3 if how == "exit" else 128 + 11)
         with open(path, "w") as f:
             f.write("drawn %s" % projection)
-        return {"success": True, "files": []}
+        result = {"success": True, "files": []}
+        if request.get("says"):
+            result["warnings"] = request["says"]
+        return result
     """)
 
 
@@ -182,6 +186,20 @@ def test_a_reproducible_drawing_that_fell_back_is_told_it_is_not_reproducible(pa
 
     assert _drawing(out) == "drawn polygonal"
     assert any("it is not reproducible" in message for message in _warnings(caplog))
+
+
+def test_a_file_that_fell_back_keeps_a_warning_it_gave_as_one_string(package, caplog):
+    """A file's warnings are one string or a list of them ('output.messages'); the fallback's joins either."""
+    make, sandbox, out, asked = package
+    ctx = make("projection: exact, says: 'the title block was left out'")
+
+    with caplog.at_level(logging.WARNING):
+        _render(ctx, out)
+
+    assert _drawing(out) == "drawn polygonal"
+    warnings = _warnings(caplog)
+    assert any("the title block was left out" in message for message in warnings), warnings
+    assert any("polygonal hidden-line projection" in message for message in warnings), warnings
 
 
 @pytest.mark.skipif(os.name == "nt", reason="a sandbox is killed here by a POSIX signal")

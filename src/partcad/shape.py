@@ -2749,14 +2749,14 @@ class Shape(ShapeConfiguration):
                     ctx, [_Output(impl, script, retry, outputs[0].path, outputs[0].artifact)]
                 )
                 if isinstance(result, dict):
-                    result.setdefault("warnings", [])
-                    result["warnings"].append(
+                    # What the file says already is a string or a list of them.
+                    result[output.WARNINGS_KEY] = output.messages(result, output.WARNINGS_KEY) + [
                         output.projection_fallback_warning(
                             impl.format_name,
                             process_crash.describe_native_fault(exitcode),
                             output.as_flag(outputs[0].request.get(output.REPRODUCIBLE_KEY, False)),
                         )
-                    )
+                    ]
                     result[output.PROJECTION_FALLBACK_KEY] = True
                 return [result]
             if errors and not together:

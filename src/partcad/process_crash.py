@@ -29,7 +29,8 @@ import signal
 # Windows has no signals: a native fault surfaces as a large unsigned status
 # code, and these two are the ones PartCAD's own sandboxes have produced. See
 # https://github.com/CadQuery/cadquery/issues/1564 for the second one, which
-# the Python runtimes deliberately tolerate.
+# the Python runtimes deliberately tolerate from a process that has answered
+# ('faulted_after_answering').
 WINDOWS_FAULTS = {
     3221225477: "EXCEPTION_ACCESS_VIOLATION",
     3221226356: "STATUS_HEAP_CORRUPTION",
@@ -44,6 +45,21 @@ FAULT_SIGNALS = frozenset(
     for name in ("SIGSEGV", "SIGBUS", "SIGILL", "SIGFPE", "SIGABRT", "SIGTRAP")
     if hasattr(signal, name)
 )
+
+
+def faulted_after_answering(returncode, answer) -> bool:
+    """Whether a sandbox's Windows fault is to be read as success: it died having answered.
+
+    Importing cadquery leaves the interpreter to die on its way out on Windows
+    (CadQuery/cadquery#1564), after the wrapper wrote its answer, and that run
+    worked. One that died before it answered did not, and the status is what
+    says how. Read as success too, it was an empty answer with no reason given,
+    and nothing could tell that the CAD kernel had crashed -- an exact
+    projection that falls back on the polygonal one included (see
+    'output.projection_fallback'). A wrapper's standard output is its answer and
+    nothing else: everything that prints goes to standard error.
+    """
+    return returncode in WINDOWS_FAULTS and bool(answer)
 
 
 def killed_by_signal(returncode) -> bool:

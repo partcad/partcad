@@ -8203,6 +8203,10 @@ def convert_object(session, params):
         starting_msg = "Starting sketch conversion: '%s' -> '%s', dry_run=%s" % (object_name, target_format, dry_run)
         done_msg = "Sketch conversion of '%s' completed." % object_name
 
+    # The package written: every conversion goes to the one the object names
+    # before it writes, which for '//lib:cube' asked of '//app' is '//lib'.
+    written = pc.utils.resolve_resource_path(package_obj.name, object_name)[0]
+
     pc.logging.info(starting_msg)
     try:
         action(package_obj, object_name, target_format, output_dir=output_dir, dry_run=dry_run)
@@ -8220,7 +8224,7 @@ def convert_object(session, params):
             # have rewritten the declaration. The editor extension re-reads the
             # package's contents right after this answers, to show the part as
             # it now is.
-            ctx.reload_packages([package_obj.name])
+            ctx.reload_packages([written])
     pc.logging.info(done_msg)
     return None
 

@@ -92,3 +92,17 @@ def test_a_failure_that_said_nothing_still_says_how_it_ended():
 
 def test_a_failure_that_spoke_and_exited_plainly_reads_as_it_did():
     assert process_crash.failure_detail("  boom  ", 1) == "boom (exit code 1)"
+
+
+@pytest.mark.parametrize("code", sorted(process_crash.WINDOWS_FAULTS))
+def test_a_windows_fault_is_forgiven_only_once_the_process_has_answered(code):
+    # Text, or the bytes of a frame (see 'process_output.answer').
+    assert process_crash.faulted_after_answering(code, "answer")
+    assert process_crash.faulted_after_answering(code, b"answer")
+    for nothing in ("", b"", None):
+        assert not process_crash.faulted_after_answering(code, nothing)
+
+
+def test_no_other_ending_is_forgiven_for_having_answered():
+    for code in (0, 1, -signal.SIGSEGV, 128 + signal.SIGSEGV):
+        assert not process_crash.faulted_after_answering(code, "answer")

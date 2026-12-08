@@ -32,6 +32,7 @@ import types
 import psutil
 import pytest
 
+from partcad import process_crash
 from partcad import runtime as pc_runtime
 from partcad import runtime_python, sandbox_lock
 from partcad_utils import container_service
@@ -923,3 +924,47 @@ def test_the_daemon_answers_with_the_death_and_goes_on_answering(python_runtime,
     finally:
         server.stop()
         shutil.rmtree(directory, ignore_errors=True)
+
+
+# --------------------------------------------------------------------------- #
+# A Windows fault on the way out                                               #
+# --------------------------------------------------------------------------- #
+
+
+def _ends_in(python_runtime, monkeypatch, code):
+    """As if the interpreter had ended with 'code', a status only Windows gives, however it really ended."""
+
+    async def ended_async(returncode, stderr):
+        return code, stderr
+
+    monkeypatch.setattr(python_runtime, "_ended_async", ended_async)
+    monkeypatch.setattr(python_runtime, "_ended", lambda returncode, stderr: (code, stderr))
+
+
+@pytest.mark.parametrize("code", sorted(process_crash.WINDOWS_FAULTS))
+def test_a_windows_fault_after_the_answer_is_the_answer(python_runtime, monkeypatch, code):
+    """Importing cadquery leaves the interpreter to die on its way out (CadQuery/cadquery#1564), having answered."""
+    _ends_in(python_runtime, monkeypatch, code)
+
+    exitcode, stdout, stderr = asyncio.run(python_runtime.run_async_onced(["-c", "print('answer')"], ""))
+    assert (exitcode, stdout.strip()) == (0, "answer"), stderr
+    exitcode, stdout, stderr = python_runtime.run_onced(["-c", "print('answer')"], "")
+    assert (exitcode, stdout.strip()) == (0, "answer"), stderr
+
+
+@pytest.mark.parametrize("code", sorted(process_crash.WINDOWS_FAULTS))
+def test_a_windows_fault_before_any_answer_is_the_fault(python_runtime, monkeypatch, code):
+    """A crash in the CAD kernel on Windows, said as one: what an exact projection is drawn again after.
+
+    Read as success, it was an empty answer with no reason given, and nothing
+    downstream could tell that the kernel had crashed.
+    """
+    _ends_in(python_runtime, monkeypatch, code)
+
+    exitcode, stdout, stderr = asyncio.run(python_runtime.run_async_onced(["-c", "pass"], "a request"))
+    assert exitcode == code
+    assert process_crash.native_fault(exitcode)
+    assert process_crash.WINDOWS_FAULTS[code] in stderr
+    exitcode, stdout, stderr = python_runtime.run_onced(["-c", "pass"], "a request")
+    assert exitcode == code
+    assert process_crash.WINDOWS_FAULTS[code] in stderr

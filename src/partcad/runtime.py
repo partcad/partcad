@@ -21,7 +21,7 @@ from partcad_utils import container_service, containers
 
 from . import logging as pc_logging
 from . import sandbox_lock
-from .process_crash import describe_exit_code, describe_termination
+from .process_crash import describe_exit_code, describe_termination, faulted_after_answering
 from .process_output import answer as stdout_of
 from .process_output import decode as decode_output
 from .process_output import loggable
@@ -796,9 +796,9 @@ class Runtime:
                 stderr = ""
 
         # [Temporary Fix] Ignore exit code 3221226356(0xc0000374) and 3221225477(0xc0000005)
-        # This is a known and open issue on Windows related to the cadquery import
-        # For more information, see: https://github.com/CadQuery/cadquery/issues/1564
-        if returncode in [3221226356, 3221225477]:
+        # once the process has answered. This is a known and open issue on Windows related
+        # to the cadquery import: https://github.com/CadQuery/cadquery/issues/1564
+        if faulted_after_answering(returncode, stdout):
             returncode = 0
         else:
             crash = describe_termination(

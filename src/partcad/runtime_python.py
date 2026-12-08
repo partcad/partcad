@@ -18,7 +18,12 @@ import sys
 
 from . import logging as pc_logging
 from . import runtime, sandbox_lock, sandbox_versions, sandbox_zygote, telemetry
-from .process_crash import describe_exit_code, describe_termination, killed_by_signal  # noqa: F401  (re-exported)
+from .process_crash import (  # noqa: F401  (re-exported)
+    describe_exit_code,
+    describe_termination,
+    faulted_after_answering,
+    killed_by_signal,
+)
 from .process_output import answer as stdout_of
 from .process_output import decode as decode_output
 from .process_output import loggable
@@ -816,9 +821,9 @@ class PythonRuntime(runtime.Runtime):
             # f.close()
 
             # [Temporary Fix] Ignore exit code 3221226356(0xc0000374) and 3221225477(0xc0000005)
-            # This is a known and open issue on Windows related to the cadquery import
-            # For more information, see: https://github.com/CadQuery/cadquery/issues/1564
-            exitcode = 0 if returncode in [3221226356, 3221225477] else returncode
+            # once the process has answered. This is a known and open issue on Windows related
+            # to the cadquery import: https://github.com/CadQuery/cadquery/issues/1564
+            exitcode = 0 if faulted_after_answering(returncode, stdout) else returncode
 
             if exitcode != 0:
                 # A negative exit code means the interpreter was killed rather
@@ -946,9 +951,9 @@ class PythonRuntime(runtime.Runtime):
             # f.close()
 
             # [Temporary Fix] Ignore exit code 3221226356(0xc0000374) and 3221225477(0xc0000005)
-            # This is a known and open issue on Windows related to the cadquery import
-            # For more information, see: https://github.com/CadQuery/cadquery/issues/1564
-            exitcode = 0 if returncode in [3221226356, 3221225477] else returncode
+            # once the process has answered. This is a known and open issue on Windows related
+            # to the cadquery import: https://github.com/CadQuery/cadquery/issues/1564
+            exitcode = 0 if faulted_after_answering(returncode, stdout) else returncode
 
             if exitcode != 0:
                 # A negative exit code means the interpreter was killed rather
