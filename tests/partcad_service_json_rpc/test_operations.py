@@ -2411,6 +2411,58 @@ def test_load_package_contents_lists_objects_that_could_not_be_created():
     assert any("could not be loaded" in w for w in warnings)
 
 
+def test_a_listing_is_of_the_partcad_yaml_as_it_is_now():
+    """'list.all' reads a package edited since it was loaded again before listing it, as every operation does.
+
+    The editor lists a package to find out what it declares now: before a
+    conversion, whether the object it was offered for may still be converted
+    -- a script given parameters since may not. Answered from the
+    'partcad.yaml' the warm context read first, the listing said it could, and
+    the conversion that followed, which does go through '_ctx', converted the
+    edited declaration.
+    """
+    session, seen = make_session()
+    ctx = session.partcad_ctx
+    ctx.projects["//"].add("parts", FakeObject("cube", config={"name": "cube", "type": "cadquery"}))
+    edited = FakeProject(name="//")
+    edited.add("parts", FakeObject("cube", config={"name": "cube", "type": "cadquery", "parameters": {"width": {}}}))
+
+    asked = []
+
+    def reload_changed_packages(packages=None, recursive=False):
+        asked.append((packages, recursive))
+        ctx.projects["//"] = edited
+        return ["//"]
+
+    ctx.reload_changed_packages = reload_changed_packages
+
+    operations.list_all(session, {"name": "//"})
+
+    # The package listed, before it was listed (and again for the 'info'
+    # every listing ends with, which goes through '_ctx' itself).
+    assert asked[0] == (["//"], False)
+    (items,) = [payload for event, payload in seen if event == events.ITEMS]
+    assert [part.get("parameters") for part in items["parts"]] == [{"width": {}}]
+
+
+def test_a_listing_of_a_partcad_yaml_that_no_longer_parses_lists_nothing_and_says_why():
+    """Reported as the listing's failure, as a package that does not load is, and nothing is listed."""
+    import yaml
+
+    session, seen = make_session()
+
+    def unparseable(packages=None, recursive=False):
+        yaml.safe_load("parts: [\n")
+
+    session.partcad_ctx.reload_changed_packages = unparseable
+
+    assert operations.list_all(session, {"name": "//"}) is None
+
+    assert [payload for event, payload in seen if event == events.ITEMS] == []
+    errors = [payload for event, payload in seen if event == events.ERROR]
+    assert len(errors) == 1 and "Invalid configuration file" in errors[0], errors
+
+
 def test_load_package_contents_lists_the_packages_software():
     session, seen = make_session()
     project = session.partcad_ctx.projects["//"]

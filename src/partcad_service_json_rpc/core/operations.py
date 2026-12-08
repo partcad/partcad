@@ -3268,9 +3268,22 @@ def list_all(session, params):
         session.emitter.error("Loading the package content while PartCAD is not loaded")
         return None
     try:
+        # Through '_ctx', as every operation on a context goes: a
+        # 'partcad.yaml' edited since it was read is read again before it is
+        # listed. The editor lists a package to find out what it declares now
+        # -- whether an object may still be converted, before converting it --
+        # and the conversion that follows does go through '_ctx'.
+        _ctx(session, params)
         _load_package_contents(session, params.get("name", "//"))
     except session.partcad.exception.NeedsUpdateException:
         session.emitter.signal(events.NEEDS_UPDATE)
+    except JsonRpcError as e:
+        # A configuration that no longer parses, as '_ctx' reports it: with
+        # where, which is what the user has to go and fix.
+        detail = e.data.get("detail") if isinstance(e.data, dict) else None
+        session.emitter.error(
+            "Failed to load package contents: %s" % ("%s: %s" % (e.message, detail) if detail else e.message)
+        )
     except Exception as e:  # pylint: disable=broad-except
         session.emitter.error("Failed to load package contents: %s" % e)
     return None
