@@ -138,6 +138,40 @@ def test_an_instance_is_keyed_as_the_object_declared_with_its_value_is(tmp_path)
     assert ctx.get_part("//test:block;size=30").hash.get() != declared.hash.get()
 
 
+def test_a_plugin_enrich_s_values_are_held_to_their_declarations(tmp_path):
+    """A plugin enrich's 'with:' is checked as a part's is: its type, its range, its 'enum'.
+
+    When it wrote over the default, normalizing the plugin again checked it; a
+    value it sets is checked where it is set.
+    """
+    (tmp_path / "shop.py").write_text("output = {}\n")
+    (tmp_path / "partcad.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "providers": {
+                    "shop": {
+                        "type": "store",
+                        "path": "shop.py",
+                        "parameters": {
+                            "finish": {"type": "string", "default": "plain", "enum": ["plain", "zinc"]},
+                            "size": {"type": "float", "default": 1.0},
+                        },
+                    },
+                    "zinc_shop": {"type": "enrich", "source": "shop", "with": {"finish": "zinc", "size": "2"}},
+                    "gold_shop": {"type": "enrich", "source": "shop", "with": {"finish": "gold"}},
+                }
+            }
+        )
+    )
+    project = pc.Context(str(tmp_path), search_root=False).get_project("//")
+
+    declared = project.get_provider("zinc_shop").config["parameters"]
+    assert (declared["finish"]["default"], declared["finish"]["value"]) == ("plain", "zinc")
+    assert (declared["size"]["default"], declared["size"]["value"]) == (1.0, 2.0)
+    # Not in its 'enum': the provider is not made.
+    assert project.get_provider("gold_shop") is None
+
+
 # --- what is written ---------------------------------------------------------------------------------------------------
 
 
@@ -152,6 +186,39 @@ def test_an_override_is_never_written_into_the_package(tmp_path):
 
     written = yaml.safe_load((tmp_path / "partcad.yaml").read_text())["parts"]["block"]["parameters"]["size"]
     assert written == {"type": "float", "default": 10.0}
+
+
+def test_the_readme_lists_the_values_each_object_is_pictured_with(tmp_path):
+    """An enrich's 'with:' and the values an alias is named with are what that object is.
+
+    The README puts each object's parameters beside its picture, and the picture
+    is built with the values: listing the defaults of the object an enrich points
+    at instead is how 'examples/' READMEs came to say that 'cube_enrich' is 10 wide.
+    """
+    package = copy.deepcopy(PACKAGE)
+    del package["parts"]["block-20"]
+    package["parts"]["tall"] = {"type": "enrich", "source": "block", "with": {"size": 30.0}}
+    package["parts"]["short"] = {"type": "alias", "source": ":block;size=5.0"}
+    package["render"] = {"readme": None, "svg": {"prefix": "./"}}
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "partcad.yaml").write_text(yaml.safe_dump(package))
+    out = tmp_path / "out"
+    out.mkdir()
+    for name in ("block", "tall", "short"):
+        (out / ("%s.svg" % name)).write_text("<svg/>")
+    project = pc.Context(str(tmp_path / "pkg"), search_root=False).get_project("//")
+    # As 'pc render -r' has by the time it writes the README: an enrich and an
+    # alias report what they point at once they are prepared.
+    for name in ("block", "tall", "short"):
+        project.get_part(name).prepare()
+
+    project.render_readme_async(project.config_obj.get("render"), str(out))
+
+    text = (out / "README.md").read_text()
+    listed = {name: text.split("### %s" % name, 1)[1].split("###", 1)[0] for name in ("block", "tall", "short")}
+    assert "<li>size: 10.0</li>" in listed["block"]
+    assert "<li>size: 30.0</li>" in listed["tall"]
+    assert "<li>size: 5.0</li>" in listed["short"]
 
 
 def test_a_copy_declares_what_the_package_does_and_an_instance_s_values_as_its_defaults(tmp_path):

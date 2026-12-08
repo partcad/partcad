@@ -782,9 +782,12 @@ built with: the default, unless something gives it another -- a reference
 shared parameter, or the user's configuration (``~/.partcad/config.yaml``, or
 ``--extra-param``). PartCAD keeps the two apart: a requirement on a parameter's
 ``default`` is checked against the declaration, and what ``pc convert`` or
-``pc copy`` writes is the declaration, never what this machine built the object
-with. The editor and the JSON-RPC service show both, as ``default`` and
-``value``. ``value`` is never written in ``partcad.yaml``.
+``pc copy`` writes is the declaration, never what the user's configuration
+built the object with. The one place values become defaults is a copy of an
+instance: ``pc copy bracket wide -p width=20`` declares ``wide`` with ``width``
+defaulting to 20, because the values are what that instance is. The editor and
+the JSON-RPC service show both, as ``default`` and ``value``. ``value`` is never
+written in ``partcad.yaml``.
 
 An ``int`` or a ``float`` parameter may state the range it may take, both ends
 included, in ``min`` and ``max``, and any parameter the values it may take, in

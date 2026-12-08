@@ -1395,8 +1395,9 @@ Object commands
     pc copy OBJECT_FROM OBJECT_TO
 
   The declaration written is ``OBJECT_FROM`` **as PartCAD read it**, not the text of the ``partcad.yaml`` it came
-  from: rendered (an object a Jinja2 loop declared is what the loop made of it), normalized, with the parameter
-  overrides of the user configuration applied, and with every value that is only what PartCAD would assume
+  from: rendered (an object a Jinja2 loop declared is what the loop made of it), normalized -- with the defaults
+  the package declares, not the values the user configuration or ``--extra-param`` builds it with -- and with
+  every value that is only what PartCAD would assume
   anyway left out -- the package's own ``manufacturable``, a parameter in the long form it is expanded to, a
   ``path`` that is the object's name and its type's extension. The keys are in the order they were declared in.
   A copy refers to what the original referred to and reads the file the original reads: copied into another

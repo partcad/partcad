@@ -11,13 +11,11 @@
 import copy
 import typing
 
-from partcad_utils.parameters import VALUE, is_shared
-
 from . import logging as pc_logging
 from . import telemetry
+from .config import apply_parameter_values
 from .plugin_config import PluginConfiguration
 from .plugin_factory import PluginFactory
-from .shared_parameters import check_instance_value
 
 
 @telemetry.instrument()
@@ -87,15 +85,12 @@ class PluginFactoryEnrich(PluginFactory):
             # objects (see 'partcad.shared_parameters').
             self.target_project.bind_shared_parameters(self.name, augmented_config)
 
-            # Fill in the parameter values using the simplified "with" option
+            # The values 'with' gives, held to their declarations as a part's
+            # are: coerced to the declared type, refused outside the declared
+            # range or 'enum', and refused for a shared parameter unless it is
+            # the package's own value, which one enrich does not set.
             if "with" in config:
-                for param in config["with"]:
-                    declared = augmented_config["parameters"][param]
-                    if is_shared(declared):
-                        # The package's value, which one enrich does not set.
-                        check_instance_value(declared, config["with"][param], param, target_plugin_name)
-                        continue
-                    declared[VALUE] = config["with"][param]
+                apply_parameter_values(augmented_config["parameters"], config["with"], target_plugin_name)
 
             # Recalling normalize to normalize data after replacing target parameters from with key.
             augmented_config = PluginConfiguration.normalize(
