@@ -4,13 +4,13 @@ Feature: `pc convert sketch` command
   Background: Initialize PartCAD sketch project
     Given I am in "/tmp/sandbox/behave" directory
     And I have temporary $HOME in "/tmp/sandbox/home"
-    And I copy file "examples/feature_convert_sketch/svg/cylinder.svg" to "cylinder.svg" inside test workspace
+    And I copy file "examples/feature_convert_sketch/svg/plate.svg" to "plate.svg" inside test workspace
     And a file named "partcad.yaml" with content:
       """
       sketches:
         base:
           type: svg
-          path: cylinder.svg
+          path: plate.svg
         enriched:
           type: enrich
           source: ":base"
@@ -52,7 +52,7 @@ Feature: `pc convert sketch` command
       sketches:
         base:
           type: svg
-          path: cylinder.svg
+          path: plate.svg
 
         enriched:
           type: svg
@@ -73,7 +73,7 @@ Feature: `pc convert sketch` command
       sketches:
         base:
           type: svg
-          path: cylinder.svg
+          path: plate.svg
 
         enriched:
           type: enrich

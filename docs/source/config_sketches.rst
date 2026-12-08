@@ -143,14 +143,31 @@ Such sketches are declared using the following syntax:
       exclude: <(optional) a layer name or a list of layer names not to import>
       units: <(optional) what the numbers are in: auto (default), unitless, mm, in, ...>
 
-The sketch is **every face** the selected layers draw. Each layer's lines, arcs,
-circles, ellipses, splines and polylines are joined end to end into outlines;
-each closed outline becomes a face, with the outlines inside it as its holes. A
-drawing of several outlines -- side by side, or one on each of several layers
--- is a sketch of several faces. A line that does not close bounds nothing, and
-is kept as the **wire** it is, beside the faces: an outline and the bend lines
-across it are a sketch of one face and two lines. Text, dimensions and hatches
-are not geometry and are left out of it.
+.. _sketch-outlines:
+
+The sketch is **every face** the selected layers draw, read the way a person
+reads the drawing. Each layer is read on its own, and its lines, arcs, circles,
+ellipses, splines and polylines are taken together wherever they **touch or
+cross**, whichever entities drew them:
+
+* each such group of lines encloses what its **outer boundary** encloses. Four
+  lines meeting end to end enclose a rectangle, and an outline drawn in pieces
+  that stop where a bend line meets it encloses the whole plate, not the part on
+  one side of the bend;
+* a group inside the area another one encloses is a **hole** in it, a group
+  inside that hole is an island again, and so on: a plate and the circles drawn
+  inside it are a plate with holes;
+* the lines that bound no face -- a bend line across a plate, a line that ends
+  inside the area or sticks out of it, an outline with a gap in it -- are kept
+  as the **wires** they are, beside the faces.
+
+So a drawing of several outlines -- side by side, or one on each of several
+layers -- is a sketch of several faces, outlines drawn across each other are the
+area they cover together, and an outline and the bend lines across it are a
+sketch of one face and two lines. An outline is split into pieces where another
+line meets it, as the drawing draws it. Ends within ``tolerance`` of each other
+(a millionth of a unit by default) are one end, and a line drawn twice is one
+line. Text, dimensions and hatches are not geometry and are left out of it.
 
 **Block references** (``INSERT``, and the grids ``MINSERT`` places) draw what
 the block draws, where the reference puts it: moved, turned, scaled and mirrored
@@ -225,12 +242,14 @@ the declaration said rather than being added to it: a sketch declaring
 that exclusion alone. A reference that sets *both* is refused, the way a
 declaration writing both is.
 
-What the selected layers draw that does not close is imported as the **wires**
+What the selected layers draw that bounds no face is imported as the **wires**
 it is, beside the faces the rest bound. That is what a drawing of bend lines is:
-two parallel lines across a blank are where it is folded, and a line is open by
-nature. PartCAD says so when it happens, because the other way to arrive there
-is an outline with a gap in it, which is a mistake rather than a drawing of
-lines.
+two parallel lines across a blank are where it is folded, and a line encloses
+nothing by nature. PartCAD says so when it happens, because the other way to
+arrive there is an outline with a gap in it, which is a mistake rather than a
+drawing of lines. Lines that close an outline but do not lie in one plane bound
+no face at all, and the whole drawing is then imported as its lines, with a
+warning.
 
 Second, the fields above are the **default** the reference overrides. They go on
 meaning exactly what they always meant, and a sketch that carries neither reads
@@ -378,16 +397,23 @@ sketch is, and read from the page's corner it would move by as much. The line
 weights such a file marks its layers with are read as the sketch's own (see
 :ref:`sketch-line-weights`).
 
-What an SVG draws is read as a DXF's lines are. A **filled** element is the face
-it fills, with its holes. What the **unfilled** elements draw -- lines,
-polylines, rectangles, circles, ellipses and paths -- is joined end to end into
-outlines, whichever elements the pieces come from: PartCAD draws a rectangle as
-four ``<line>`` elements, and an editor often draws an outline and the holes in
-it as paths of their own. Each closed outline becomes a face, with the outlines
-inside it as its holes, and what does not close is kept as the **wire** it is,
-beside the faces, with a warning. Faces that overlap are one region.
+What an SVG draws is read as :ref:`a DXF's lines are <sketch-outlines>`. A
+**filled** element is the face it fills, with its holes. What the **unfilled**
+elements draw -- lines, polylines, rectangles, circles, ellipses and paths -- is
+taken together wherever it touches or crosses, whichever elements the pieces
+come from: PartCAD draws a rectangle as four ``<line>`` elements, and an editor
+often draws an outline and the holes in it as paths of their own. Each group
+encloses what its outer boundary encloses, a group inside another is a hole in
+it, and what bounds no face is kept as the **wire** it is, beside the faces,
+with a warning. Faces that overlap, filled or not, are one region.
 ``use-wires: true`` reads only the outlines -- those of the filled elements
 among them -- and ``use-faces: true`` only the filled elements.
+
+That is also what reading a *picture* of a solid gives, such as the SVG PartCAD
+renders of a part: its lines cross, so they are one group, and the sketch is the
+part's silhouette, with every line drawn inside it kept as a wire. A sketch
+meant to be extruded is better drawn as one: its outline and its holes, and
+nothing else.
 
 Every element is read where the file draws it, under whatever ``transform`` it is
 placed by. The library that reads SVG files for PartCAD (`ocpsvg

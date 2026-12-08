@@ -33,8 +33,10 @@ import wrapper_common
 # before is produced again. 2: the line weights a drawing PartCAD made states
 # are recorded beside the geometry. 3: an element under a flip, a turn or a
 # skew is where it is drawn, and the outlines of a drawing are joined across
-# elements into faces with holes and wires (see 'svg_reading').
-CACHE_VERSION = 3
+# elements into faces with holes and wires (see 'svg_reading'). 4: lines that
+# touch or cross are one group, and a group encloses what its outer boundary
+# does, the DXF reader's rule (see 'outlines').
+CACHE_VERSION = 4
 
 
 def weighed(shape_list):

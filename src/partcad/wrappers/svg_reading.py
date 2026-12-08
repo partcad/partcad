@@ -30,20 +30,20 @@ nothing left to do and can go.
 drawing is seldom one wire: PartCAD draws a rectangle as four '<line>' elements
 and a plate with a hole as five, and an editor draws an outline and the holes
 in it as paths of their own. The wires used to be poured into one and made into
-one face, which kept a single outline and lost everything else. They are now
-joined end to end, across elements, into outlines -- as the lines of a DXF are
-('dxf_drawing.sketch') -- and each closed outline becomes a face, with the
-outlines inside it as its holes; what does not close is kept as the wire it is,
-beside the faces, and said so. A filled element is a face already, as ocpsvg
-makes it.
+one face, which kept a single outline and lost everything else. What the
+unfilled elements draw is now read by the rule the DXF reader follows too
+('outlines'): lines that touch or cross are one group whichever elements drew
+them, each group encloses what its outer boundary does, a group inside another
+is a hole in it, and the lines that bound no face stay wires beside the faces,
+and are said to. A filled element is a face already, as ocpsvg makes it.
 
-Imports OCP, svgelements and ocpsvg, which the sandbox has, and nothing of
-PartCAD's.
+Imports OCP, svgelements and ocpsvg, which the sandbox has, and the wrappers'
+own 'outlines'; nothing else of PartCAD's.
 """
 
 import math
 
-# How far apart two ends of lines may be and still be joined, in the drawing's
+# How far apart two ends of lines may be and still meet, in the drawing's
 # units -- millimetres, for a drawing PartCAD made. svgelements reads lengths
 # through a unit conversion that can leave an end a few nanometres from where
 # it was written, and the end it meets went through the same conversion; a
@@ -127,49 +127,6 @@ def install():
     svg.wires_from_svg_element = wires_from_svg_element
 
 
-def _edges(wires):
-    from OCP.TopAbs import TopAbs_ShapeEnum
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
-
-    for wire in wires:
-        explorer = TopExp_Explorer(wire, TopAbs_ShapeEnum.TopAbs_EDGE)
-        while explorer.More():
-            yield TopoDS.Edge_s(explorer.Current())
-            explorer.Next()
-
-
-def joined(wires, tolerance=JOIN_TOLERANCE):
-    """'wires' joined end to end into as few wires as they make, whichever elements drew them.
-
-    What CadQuery's DXF importer does with the lines of a layer, and what
-    makes the four lines PartCAD draws a rectangle as one closed outline.
-    """
-    from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
-    from OCP.TopTools import TopTools_HSequenceOfShape
-
-    edges = TopTools_HSequenceOfShape()
-    for edge in _edges(wires):
-        edges.Append(edge)
-    if edges.Length() == 0:
-        return []
-    out = TopTools_HSequenceOfShape()
-    ShapeAnalysis_FreeBounds.ConnectEdgesToWires_s(edges, tolerance, False, out)
-    return [_wire(out.Value(index)) for index in range(1, out.Length() + 1)]
-
-
-def _compound(shapes):
-    from OCP.BRep import BRep_Builder
-    from OCP.TopoDS import TopoDS_Compound
-
-    compound = TopoDS_Compound()
-    builder = BRep_Builder()
-    builder.MakeCompound(compound)
-    for shape in shapes:
-        builder.Add(compound, shape)
-    return compound
-
-
 def _fused(faces):
     """Several faces as the one region they cover together, which is what a drawing of them shows.
 
@@ -192,7 +149,9 @@ def _fused(faces):
     fuse.Build()
     if not fuse.IsDone():
         raise ValueError("the faces of the SVG file could not be joined into one region")
-    unify = ShapeUpgrade_UnifySameDomain(fuse.Shape(), True, True, True)
+    # The faces are merged, and the edges left as they were drawn: an edge
+    # merged with the next one along is an edge no line weight is recorded for.
+    unify = ShapeUpgrade_UnifySameDomain(fuse.Shape(), False, True, False)
     unify.Build()
     return unify.Shape()
 
@@ -201,44 +160,42 @@ def sketch(wires, faces):
     """What an SVG draws as a sketch, as '(shape, warning)'.
 
     'wires' are what its unfilled elements draw, and 'faces' what its filled
-    ones are (ocpsvg makes a face of each, with its holes). The wires are joined
-    end to end ('joined'): each closed outline becomes a face, with the
-    outlines inside it as its holes, and what does not close stays a wire beside
-    the faces -- which is said, because the other way to arrive there is an
-    outline with a gap in it. The faces, of both kinds, are one region where
-    they overlap, as they always were.
+    ones are (ocpsvg makes a face of each, with its holes). The wires are read
+    by 'outlines': the faces their lines bound, each with its holes, and the
+    lines that bound none, which stay wires beside the faces -- and are said
+    to, because the other way to arrive there is an outline with a gap in it.
+    Filled faces are one region with whatever they overlap, as they always
+    were.
 
-    A closed outline that still makes no face -- one that is not flat, or that
-    crosses itself -- is the one case where the whole drawing comes back as the
-    wires it draws, as the DXF reader does too.
+    Lines that close an outline but are not flat are the one case where the
+    whole drawing comes back as the wires it draws, as the DXF reader does too.
     """
-    from ocpsvg import svg
-    from OCP.BRep import BRep_Tool
+    import outlines
 
-    outlines = joined(wires)
-    closed = [wire for wire in outlines if BRep_Tool.IsClosed_s(wire)]
-    open_wires = [wire for wire in outlines if not BRep_Tool.IsClosed_s(wire)]
+    faces = list(faces)
     try:
-        bounded = list(svg.faces_from_wire_soup(closed)) if closed else []
-    except Exception as e:
-        if not outlines and not faces:
-            raise ValueError("the SVG file draws nothing")
-        return _compound(list(faces) + outlines), (
+        bounded, loose = outlines.faces_and_wires(outlines.edges_of(wires), JOIN_TOLERANCE)
+    except outlines.NotFlat as e:
+        return outlines.compound(faces + list(wires)), (
             "no face could be built from the outlines of the SVG file (%s); imported the wires it draws instead" % e
         )
 
-    every_face = bounded + list(faces)
-    if not every_face and not open_wires:
+    every_face = bounded + faces
+    if not every_face and not loose:
         raise ValueError("the SVG file draws nothing")
     region = None
     if len(every_face) == 1:
         region = every_face[0]
-    elif every_face:
+    elif faces:
+        # A filled element can overlap anything; what the lines bound cannot
+        # overlap itself, and is handed over as it is.
         region = _fused(every_face)
-    if not open_wires:
+    elif every_face:
+        region = outlines.compound(every_face)
+    if not loose:
         return region, None
-    shapes = ([region] if region is not None else []) + open_wires
-    return _compound(shapes), "%d wire(s) of the SVG file do not close, and were imported as wires%s" % (
-        len(open_wires),
+    shapes = ([region] if region is not None else []) + loose
+    return outlines.compound(shapes), "%d wire(s) of the SVG file bound no face, and were imported as wires%s" % (
+        len(loose),
         " beside the %d face(s) the rest bound" % len(every_face) if every_face else "",
     )

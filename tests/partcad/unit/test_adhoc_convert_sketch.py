@@ -10,7 +10,7 @@ SKETCH_INPUT_FORMATS = ["svg", "dxf", "build123d", "cadquery"]
 SKETCH_OUTPUT_FORMATS = ["svg", "dxf"]
 
 SKETCH_TEST_FILES = {
-    "svg": "cylinder.svg",
+    "svg": "plate.svg",
     "dxf": "t-slot.dxf",
     "build123d": "clock.py",
     "cadquery": "sketch.py",

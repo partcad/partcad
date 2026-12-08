@@ -23,42 +23,52 @@ import pyexpat  # noqa: F401
 # CadQuery's own DXF converters and face builder. Its importer is not called:
 # it reads only what modelspace draws directly, and 'dxf_drawing' says what
 # that misses.
-from cadquery.occ_impl.importers.dxf import DXF_CONVERTERS, _dxf_convert
-from cadquery.occ_impl.shapes import Compound, Face, sortWiresByBuildOrder
+from cadquery.occ_impl.importers.dxf import DXF_CONVERTERS
 
 sys.path.append(os.path.dirname(__file__))
 import dxf_drawing
 import dxf_metadata
 import line_weights
 import ocp_serialize
+import outlines
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 4: the line weights the drawing states are recorded
-# beside the geometry.
-CACHE_VERSION = 4
+# beside the geometry. 5: lines that touch or cross are one group, and a group
+# encloses what its outer boundary does (see 'outlines').
+CACHE_VERSION = 5
 
 
-def _faces(wires):
-    """The faces one layer's closed wires bound, each outline with the holes inside it.
+def _edges(entities):
+    """The edges 'entities' draw, each converted by the converter CadQuery's importer converts it with.
 
-    CadQuery's importer, which this follows, sorts the wires into outlines and
-    the holes inside them and makes a face of each outline.
+    An entity of a kind CadQuery has no converter for -- text, a dimension, a
+    hatch -- is no geometry, and is left out as it always was; one that a
+    converter fails on fails the import, as it always did, rather than leaving
+    a hole in the drawing nobody is told about.
     """
-    return [Face.makeFromWires(wire_set[0], wire_set[1:]) for wire_set in sortWiresByBuildOrder(wires)]
+    edges = []
+    for entity in entities:
+        converter = DXF_CONVERTERS.get(entity.dxftype())
+        if converter is not None:
+            edges.extend(edge.wrapped for edge in converter(entity))
+    return edges
 
 
 def as_sketch(layers, tolerance):
     """What the selected layers draw, as '(shape, warning)': see 'dxf_drawing.sketch'.
 
-    Each layer's entities are joined into wires by CadQuery's own converters;
-    which of them become faces, and what is said about the rest, is decided
-    there.
+    Each layer's entities are converted to edges by CadQuery's own converters;
+    which faces they bound, which of them bound none and what is said about
+    those, is decided there ('outlines'), lines meeting within 'tolerance'.
     """
-    wires = {layer: _dxf_convert(entities, tolerance) for layer, entities in layers.items()}
-    shape, warning = dxf_drawing.sketch(wires, lambda wire: wire.IsClosed(), _faces, Compound.makeCompound)
-    return shape.wrapped, warning
+    return dxf_drawing.sketch(
+        {layer: _edges(entities) for layer, entities in layers.items()},
+        lambda layer_edges: outlines.faces_and_wires(layer_edges, tolerance),
+        outlines.compound,
+    )
 
 
 def weighed(drawing):

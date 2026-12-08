@@ -1,4 +1,8 @@
-desc: This example demonstrates how to define a sketch using an SVG file.
+desc: >
+  This example demonstrates how to define a sketch using an SVG file: a mounting
+  plate, drawn as an editor saves a drawing for a laser cutter. The outline, the
+  holes, the slot and the square hole are elements of their own, and the sketch
+  is what they enclose together -- one face with six holes in it.
 
 docs:
   usage: |
@@ -9,6 +13,7 @@ docs:
 sketches:
   svg_01:
     type: svg
+    desc: A mounting plate with a hole in each corner, a slot and a square hole
     # use-wires: True
 
 render:

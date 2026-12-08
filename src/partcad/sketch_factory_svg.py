@@ -128,7 +128,7 @@ class SketchFactorySvg(SketchFactoryPython):
 
                 if result.get("warning"):
                     # The sketch was produced, but not all of it as faces: lines
-                    # that do not close, which a drawing of bend lines is meant
+                    # that bound no face, which a drawing of bend lines is meant
                     # to have and an outline with a gap in it is not.
                     pc_logging.warning("%s: %s" % (self.path, result["warning"]))
 

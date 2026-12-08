@@ -8,9 +8,10 @@
 'wrappers/svg_reading.py' replaces ocpsvg's 'wires_from_svg_element', which
 applies the transform of a '<rect>' that svgelements could not fold into its
 coordinates twice (and misplaces a skewed circle), and builds the sketch out of
-what the elements draw as the DXF reader does: lines joined end to end across
-elements, closed outlines made faces with the outlines inside them as holes,
-what does not close kept as wires.
+what the elements draw as the DXF reader does ('wrappers/outlines.py'): lines
+that touch or cross are one group whatever element drew them, each group is the
+face its outer boundary encloses, a group inside another is a hole in it, and
+the lines that bound no face are kept as wires.
 
 These run the module in this process with the real kernel, ocpsvg and
 build123d; the trip through the sandbox is 'test_convert_sketch.py''s.
@@ -148,8 +149,52 @@ def test_the_lines_of_a_drawing_are_joined_into_a_face_with_its_holes_and_the_re
     assert _count(shape, "WIRE") == 4
     assert (
         warning
-        == "1 wire(s) of the SVG file do not close, and were imported as wires beside the 1 face(s) the rest bound"
+        == "1 wire(s) of the SVG file bound no face, and were imported as wires beside the 1 face(s) the rest bound"
     )
+
+
+def test_a_line_drawn_across_an_outline_does_not_split_the_face(read):
+    """A flat pattern: its outline drawn as two pieces that meet a bend line drawn across it.
+
+    The outline used to be joined end to end in the order it was drawn, and
+    the first piece took the bend line for its continuation: no outline closed
+    and nothing was a face. Now the lines that touch are one group, the group
+    encloses the plate, and the bend line inside it bounds none of it.
+    """
+    shapes = read(
+        _svg(
+            '<g fill="none" stroke="black">'
+            '<path d="M 20 0 H 0 V 30 H 20"/><path d="M 20 0 H 40 V 30 H 20"/>'
+            '<line x1="20" y1="0" x2="20" y2="30"/><circle cx="10" cy="15" r="3"/>'
+            "</g>",
+            view_box="-1 -1 42 32",
+        )
+    )
+
+    shape, warning = svg_reading.sketch(_wires(shapes), [])
+
+    assert _count(shape, "FACE") == 1
+    assert _area(shape) == pytest.approx(40 * 30 - 3.141592653589793 * 9, abs=1e-6)
+    assert (
+        warning
+        == "1 wire(s) of the SVG file bound no face, and were imported as wires beside the 1 face(s) the rest bound"
+    )
+
+
+def test_an_island_in_a_hole_is_a_face_of_its_own(read):
+    shapes = read(
+        _svg(
+            '<g fill="none" stroke="black"><rect width="100" height="100"/>'
+            '<rect x="20" y="20" width="60" height="60"/><rect x="40" y="40" width="20" height="20"/></g>',
+            view_box="-1 -1 102 102",
+        )
+    )
+
+    shape, warning = svg_reading.sketch(_wires(shapes), [])
+
+    assert _count(shape, "FACE") == 2
+    assert _area(shape) == pytest.approx(100 * 100 - 60 * 60 + 20 * 20)
+    assert warning is None
 
 
 def test_outlines_side_by_side_are_faces_side_by_side(read):
@@ -163,7 +208,8 @@ def test_outlines_side_by_side_are_faces_side_by_side(read):
     assert warning is None
 
 
-def test_outlines_that_overlap_are_one_region(read):
+def test_outlines_that_overlap_are_one_region_and_the_lines_inside_it_are_kept(read):
+    """What two crossing outlines enclose is one face; the two lines drawn across it bound none of it."""
     shapes = read(
         _svg('<g fill="none" stroke="black"><rect width="10" height="10"/><rect x="5" width="10" height="10"/></g>')
     )
@@ -171,7 +217,10 @@ def test_outlines_that_overlap_are_one_region(read):
     shape, warning = svg_reading.sketch(_wires(shapes), [])
 
     assert _count(shape, "FACE") == 1 and _area(shape) == pytest.approx(150)
-    assert warning is None
+    assert (
+        warning
+        == "2 wire(s) of the SVG file bound no face, and were imported as wires beside the 1 face(s) the rest bound"
+    )
 
 
 def test_a_filled_element_is_the_face_it_fills(read):
@@ -190,7 +239,7 @@ def test_lines_that_close_nothing_are_wires_and_said_to_be(read):
 
     # Joined into one wire, where they meet.
     assert _count(shape, "FACE") == 0 and _count(shape, "WIRE") == 1 and _count(shape, "EDGE") == 2
-    assert warning == "1 wire(s) of the SVG file do not close, and were imported as wires"
+    assert warning == "1 wire(s) of the SVG file bound no face, and were imported as wires"
 
 
 def test_a_drawing_of_nothing_is_an_error():

@@ -9,7 +9,7 @@ from partcad.context import Context
 from partcad.shape import SKETCH_EXTENSION_MAPPING
 
 SKETCH_INPUTS = {
-    "cylinder_svg": {"type": "svg", "path": "svg/cylinder.svg"},
+    "plate_svg": {"type": "svg", "path": "svg/plate.svg"},
     "slot_dxf": {"type": "dxf", "path": "dxf/t-slot.dxf"},
     "circle_basic": {"type": "basic"},
     "clock_build123d": {"type": "build123d", "path": "build123d/clock.py"},
@@ -71,15 +71,15 @@ def test_enrich_sketch_conversion(tmp_path: Path):
     project_dir = tmp_path / "enrich_project"
     project_dir.mkdir()
 
-    base_svg = SOURCE_DIR / "svg/cylinder.svg"
-    base_path = project_dir / "cylinder.svg"
+    base_svg = SOURCE_DIR / "svg/plate.svg"
+    base_path = project_dir / "plate.svg"
     base_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(base_svg, base_path)
 
     config_data = {
         "sketches": {
-            "cylinder": {"type": "svg", "path": "cylinder.svg"},
-            "cylinder_enrich": {"type": "enrich", "source": ":cylinder", "with": {}},
+            "plate": {"type": "svg", "path": "plate.svg"},
+            "plate_enrich": {"type": "enrich", "source": ":plate", "with": {}},
         }
     }
 
@@ -92,9 +92,9 @@ def test_enrich_sketch_conversion(tmp_path: Path):
     output_dir = tmp_path / "output_dir"
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    convert_sketch_action(project, "cylinder_enrich", output_dir=output_dir)
+    convert_sketch_action(project, "plate_enrich", output_dir=output_dir)
 
-    expected_file = output_dir / "cylinder_enrich.svg"
+    expected_file = output_dir / "plate_enrich.svg"
     assert expected_file.exists(), f"Enrich sketch conversion failed: {expected_file} not found"
 
 
@@ -103,16 +103,16 @@ def test_alias_sketch_conversion(tmp_path: Path):
     project_dir = tmp_path / "alias_project"
     project_dir.mkdir()
 
-    base_svg = SOURCE_DIR / "svg/cylinder.svg"
-    base_path = project_dir / "cylinder.svg"
+    base_svg = SOURCE_DIR / "svg/plate.svg"
+    base_path = project_dir / "plate.svg"
     base_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(base_svg, base_path)
 
     yaml_path = project_dir / "partcad.yaml"
     config_data = {
         "sketches": {
-            "cylinder": {"type": "svg", "path": "cylinder.svg"},
-            "cylinder_alias": {"type": "alias", "source": ":cylinder"},
+            "plate": {"type": "svg", "path": "plate.svg"},
+            "plate_alias": {"type": "alias", "source": ":plate"},
         }
     }
     with open(yaml_path, "w", encoding="utf-8") as f:
@@ -123,9 +123,9 @@ def test_alias_sketch_conversion(tmp_path: Path):
     output_dir = tmp_path / "output_dir"
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    convert_sketch_action(project, "cylinder_alias", target_format="dxf", output_dir=output_dir)
+    convert_sketch_action(project, "plate_alias", target_format="dxf", output_dir=output_dir)
 
-    expected_file = output_dir / "cylinder_alias.dxf"
+    expected_file = output_dir / "plate_alias.dxf"
     assert expected_file.exists(), f"Alias sketch conversion failed, expected file not found: {expected_file}"
 
 
@@ -135,10 +135,10 @@ def test_sketch_dry_run(tmp_path: Path):
     project_dir = tmp_path / "project"
     project_dir.mkdir()
 
-    source_path = project_dir / "cylinder.svg"
-    shutil.copy2(SOURCE_DIR / "svg/cylinder.svg", source_path)
+    source_path = project_dir / "plate.svg"
+    shutil.copy2(SOURCE_DIR / "svg/plate.svg", source_path)
 
-    config_data = {"sketches": {"cylinder": {"type": "svg", "path": "cylinder.svg"}}}
+    config_data = {"sketches": {"plate": {"type": "svg", "path": "plate.svg"}}}
     yaml.safe_dump(config_data, (project_dir / "partcad.yaml").open("w"))
 
     ctx = Context(str(project_dir))
@@ -146,7 +146,7 @@ def test_sketch_dry_run(tmp_path: Path):
     out = tmp_path / "out"
     out.mkdir()
 
-    convert_sketch_action(project, "cylinder", "dxf", output_dir=str(out), dry_run=True)
+    convert_sketch_action(project, "plate", "dxf", output_dir=str(out), dry_run=True)
     assert not any(out.iterdir()), "Dry-run should not produce output files"
 
 
