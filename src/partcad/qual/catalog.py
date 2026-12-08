@@ -165,8 +165,8 @@ or `along`, `nozzle`, `filament`, `layerHeight`, `lineWidth`, `walls`,
     ),
     "materialize": Entry(
         "Made as it says it is",
-        "a part with `manufacturing: method: additive`, `subtractive` or `forming` that names a `source:` and has "
-        "a geometry of its own",
+        "a part with `manufacturing: method: additive`, `subtractive` (or `engraving` or `etching`, which are "
+        "subtractive) or `forming` that names a `source:` and has a geometry of its own",
         """
 Whether a part is what its machine makes by following its instructions: the
 print its design's route deposits, what a router, a laser, a drill or a saw
