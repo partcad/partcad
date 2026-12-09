@@ -811,3 +811,50 @@ def test_an_obj_part_exported_to_step_reads_back_as_itself(tmp_path):
     assert before[("//builtin/color:rgba;color=CC1A0AFF,name=red_paint", None, None, 0.4, 0.0)] == 4
     # In nothing, not in the red the body would have lent it.
     assert before[(None, None, None, None, None)] == 1
+
+
+# --- What #1016's reader was held to, held to here too --------------------
+
+
+def test_a_polygon_that_bounds_nothing_is_left_out_and_counted():
+    # All three corners the same point, and two at one place and one apart.
+    built = _build("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 0\nf 1 1 1\nf 1 4 2\nf 1 2 3\n")
+    assert built.skipped == 2
+    assert _faces(built.shape) == 1
+
+
+def test_a_triangle_with_its_corners_on_one_line_is_left_out_and_counted():
+    built = _build("v 0 0 0\nv 1 0 0\nv 2 0 0\nv 0 1 0\nf 1 2 3\nf 1 2 4\n")
+    assert built.skipped == 1
+    assert _faces(built.shape) == 1
+
+
+def test_a_quad_written_with_a_corner_twice_is_the_triangle():
+    # How some exporters write a triangle in a file of quads.
+    built = _build("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3 3\n")
+    assert built.skipped == 0
+    assert _faces(built.shape) == 1
+    assert _area(built.shape) == pytest.approx(0.5)
+
+
+def test_two_closed_pieces_are_two_solids():
+    moved = "".join(
+        (
+            "v %g %s %s\n" % (float(line.split()[1]) + 3, *line.split()[2:])
+            if line.startswith("v ")
+            else "f " + " ".join(str(int(index) + 8) for index in line.split()[1:]) + "\n"
+        )
+        for line in CUBE.splitlines()
+        if line.strip()
+    )
+    built = _build(CUBE + moved)
+    assert [body.closed for body in built.bodies] == [True, True]
+    assert _map(built.shape, TopAbs_SOLID).Extent() == 2
+    assert _volume(built.shape) == pytest.approx(2.0)
+
+
+def test_a_file_with_nothing_that_bounds_anything_is_refused(tmp_path):
+    path = tmp_path / "empty.obj"
+    path.write_text("v 0 0 0\nv 1 0 0\nf 1 2 2\n")
+    with pytest.raises(Exception, match="draws no faces"):
+        wrapper_obj.read(str(path))

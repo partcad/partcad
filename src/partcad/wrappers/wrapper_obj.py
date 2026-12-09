@@ -94,7 +94,8 @@ import wrapper_common
 # and is not read is said ('unread_warning'); PartCAD's references in a library
 # PartCAD wrote are read back (MATERIAL_COMMENT). 5: the image a material is
 # drawn with ('map_Kd'), laid by the faces' texture coordinates, and the Phong
-# model's highlight, index, filter and emission ('optics_of').
+# model's highlight, index, filter and emission ('optics_of'). 6: the 'Kd' that
+# image is multiplied by ('texture_of').
 CACHE_VERSION = 6
 
 CONVENTION = "obj"
