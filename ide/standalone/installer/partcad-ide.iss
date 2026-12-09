@@ -339,11 +339,12 @@ begin
 end;
 
 { The form a folder is compared in. The page's field normalises what is put in
-  it (PathExpand), so a folder is compared with what the page started with only
-  after the same normalisation. }
+  it to a full path, so a folder is compared with what the page started with
+  only after the same normalisation: ExpandFileName, the script's way to the
+  expansion Setup applies itself. }
 function NormalDataDir(const Dir: String): String;
 begin
-  Result := RemoveBackslashUnlessRoot(PathExpand(Trim(Dir)));
+  Result := RemoveBackslashUnlessRoot(ExpandFileName(Trim(Dir)));
 end;
 
 { A configured value as PartCAD reads it (absolute_state_dir in
