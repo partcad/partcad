@@ -324,7 +324,12 @@ end;
   after a backslash (\\, \", \/, a space) is itself. An escape YAML would
   refuse, such as \u with too few digits, is kept as it is written. PartCAD
   never writes one -- it writes a path's characters as they are -- but a person
-  editing the file may. }
+  editing the file may.
+
+  Not Chr, whatever its declaration says: Pascal Script truncates its argument
+  to eight bits and maps that through the ANSI code page, so Chr($2028) is "("
+  and Chr($85) is an ellipsis. A code computed here is made a character by
+  WideChar, and the fixed ones are literals. }
 function YamlEscape(const Written: String; At: Integer; var Taken: Integer): String;
 var
   Letter, Hex: String;
@@ -353,38 +358,41 @@ begin
       if Code > $FFFF then
       begin
         Code := Code - $10000;
-        Result := Chr($D800 + (Code shr 10)) + Chr($DC00 + (Code and $3FF));
+        { Two statements, so that the halves are joined as a string rather
+          than added as numbers. }
+        Result := WideChar($D800 + (Code shr 10));
+        Result := Result + WideChar($DC00 + (Code and $3FF));
       end
       else
-        Result := Chr(Code);
+        Result := WideChar(Code);
     end;
   end
   else if Letter = '0' then
-    Result := Chr(0)
+    Result := #0
   else if Letter = 'a' then
-    Result := Chr(7)
+    Result := #7
   else if Letter = 'b' then
-    Result := Chr(8)
+    Result := #8
   else if Letter = 't' then
-    Result := Chr(9)
+    Result := #9
   else if Letter = 'n' then
-    Result := Chr(10)
+    Result := #10
   else if Letter = 'v' then
-    Result := Chr(11)
+    Result := #11
   else if Letter = 'f' then
-    Result := Chr(12)
+    Result := #12
   else if Letter = 'r' then
-    Result := Chr(13)
+    Result := #13
   else if Letter = 'e' then
-    Result := Chr(27)
+    Result := #27
   else if Letter = 'N' then
-    Result := Chr($85)
+    Result := #$85
   else if Letter = '_' then
-    Result := Chr($A0)
+    Result := #$A0
   else if Letter = 'L' then
-    Result := Chr($2028)
+    Result := #$2028
   else if Letter = 'P' then
-    Result := Chr($2029)
+    Result := #$2029
   else
     Result := Letter;
 end;
