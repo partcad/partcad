@@ -2282,7 +2282,10 @@ at all).
   `-I` it used to: `-I` implies `-E`, and `-E` would have made the sandbox ignore PartCAD's own
   `PYTHONHASHSEED=0` along with the user's `PYTHONPATH`. So do not reintroduce `-I`/`-E` on a sandbox command
   the environment already covers, and add anything a sandbox interpreter has to be told through the environment
-  to `PARTCAD_PYTHON_ENV`, where the sweep cannot take it away again.
+  to `PARTCAD_PYTHON_ENV`, where the sweep cannot take it away again. `PYTHONIOENCODING=utf-8` is there for that
+  reason: what PartCAD reads off a child's pipe it decodes as UTF-8 (`process_output`), and a Python child on
+  Windows otherwise prints in the ANSI code page -- where a part's script that printed an arrow died of it.
+  It is the standard streams only; `PYTHONUTF8` would also change what `open()` reads a user's file as.
 
   Below `sandbox_versions.MIN_PYTHON_VERSION_SAFE_PATH` the environment does *not* cover it: `PYTHONSAFEPATH`
   arrived in 3.11 and an older interpreter ignores it, which would leave the directory PartCAD runs from first

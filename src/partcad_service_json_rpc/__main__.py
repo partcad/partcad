@@ -18,7 +18,7 @@ import argparse
 import os
 import sys
 
-from partcad_utils import process_role
+from partcad_utils import process_role, stdio_encoding
 
 from . import __version__, config_restart, debugger
 from .core.session import Session
@@ -190,6 +190,11 @@ def _build_session(args: argparse.Namespace, log_dir: str = None) -> Session:
 
 
 def main(argv=None) -> int:
+    # The daemon's standard streams are its 'daemon.log', and those of a
+    # '--stdio' service are the standard error of the 'pc' that started it,
+    # which writes UTF-8 to anything that is not a terminal: written the same
+    # way here, or two processes would write one stream in two encodings.
+    stdio_encoding.configure()
     args = parse_args(argv)
 
     # Internal: the detached Windows child serves a specific named pipe.

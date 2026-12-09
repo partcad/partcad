@@ -31,7 +31,7 @@ import time
 
 from . import ansi
 from . import logging as _pc_logging
-from . import logging_ansi_terminal
+from . import logging_ansi_terminal, output_lost
 from .logging import ops
 from .logging_remote_server import PC_EVENTS
 
@@ -75,6 +75,38 @@ class _PlainFormatter(logging.Formatter):
         return ansi.strip(super().format(record))
 
 
+class _PlainHandler(logging.StreamHandler):
+    """A ``StreamHandler`` whose failed write ends its output instead of failing every record after it.
+
+    ``StreamHandler`` hands any failure to ``handleError``, which prints a
+    "Logging error" traceback for that record -- and then does it all again for
+    the next one, into the same stream. A record that cannot be *formatted* is
+    still that: the record's fault, and the next one may be fine. A write that
+    fails is the stream's, and is dealt with once (see ``output_lost``).
+    """
+
+    def __init__(self, stream=None):
+        super().__init__(stream)
+        self.lost = None
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if self.lost is not None:
+            return
+        try:
+            message = self.format(record)
+        except Exception:  # noqa: BLE001 -- as StreamHandler does
+            self.handleError(record)
+            return
+        try:
+            self.stream.write(message + self.terminator)
+            self.flush()
+        except RecursionError:
+            raise
+        except Exception as e:  # noqa: BLE001 -- whatever stopped the output, the command goes on
+            self.lost = e
+            output_lost.report(self.stream, e)
+
+
 def init(want_ansi: bool = True, stream=None) -> None:
     """Prepare local rendering of forwarded events.
 
@@ -96,7 +128,7 @@ def init(want_ansi: bool = True, stream=None) -> None:
         # logging_ansi_terminal.init() guards against a second setup itself.
         logging_ansi_terminal.init(stream=stream or sys.stdout)
     elif _plain_handler is None:
-        _plain_handler = logging.StreamHandler(stream or sys.stderr)
+        _plain_handler = _PlainHandler(stream or sys.stderr)
         _plain_handler.setFormatter(plain_formatter())
         logger.addHandler(_plain_handler)
 

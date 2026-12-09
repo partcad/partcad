@@ -142,12 +142,23 @@ def start_daemon(cwd: Optional[str] = None, extra_args=(), replace_different: bo
     # check=False: the returncode is handled below, so that the error can
     # carry what the launcher printed rather than only its exit status.
     #
-    # The launcher is Python, which prints in the locale's encoding - the one
-    # text mode reads it in - and its environment is the daemon's, so it is not
-    # told to print UTF-8. A byte that comes out wrong in a message (a path
-    # under a home directory with a name outside the code page) is no reason
-    # to fail to start it.
-    result = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, errors="replace", check=False)
+    # The launcher writes UTF-8 to a pipe, as 'pc' does, whatever the locale's
+    # encoding (see 'partcad_utils.stdio_encoding'): read as that rather than
+    # in the code page text mode would pick on Windows. And told to, because
+    # it keeps an encoding the user's PYTHONIOENCODING names -- in which a
+    # socket path under a home directory named outside ASCII would come out as
+    # bytes UTF-8 does not read as that path. A byte that comes out wrong in a
+    # message all the same is no reason to fail to start it.
+    result = subprocess.run(
+        argv,
+        cwd=cwd,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
     if result.returncode != 0:
         raise RuntimeError(
             "%s exited with status %d:\n%s" % (" ".join(argv), result.returncode, _launcher_output(result))
