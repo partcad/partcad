@@ -1021,7 +1021,7 @@ each in a process of its own and without the warm caches a daemon keeps, and eac
 ``pc system get internal-state-dir --json`` reports it as ``daemonProblem``.
 
 Sharing a state directory
--------------------------
+=========================
 
 Several users can share one state directory, so that a sandbox or a clone one of them built is not built again
 for the next. Each user's daemons stay their own -- in a directory of theirs inside it, which nobody else can

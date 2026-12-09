@@ -921,7 +921,9 @@ jobs:
             echo "::error::after 'pc system set internal-state-dir ${moved}' the snap's pc resolves '$(state_dir)'"
             exit 1
           fi
-          pc --no-ansi list
+          # A daemon, asked for by name: `pc list` with no subcommand prints its
+          # help and starts nothing.
+          pc --no-ansi daemon start
           if [ ! -d "${moved}/workspaces/$(id -u)" ]; then
             echo "::error::a pc command after 'pc system set internal-state-dir' did not start its daemon in ${moved}"
             ls -laR "${moved}" || true
