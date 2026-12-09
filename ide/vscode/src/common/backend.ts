@@ -1186,6 +1186,21 @@ function utf8Env(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  * characters into the very line this parses; it also routes logging to stderr,
  * leaving stdout to the command's own output.
  */
+/**
+ * `pc` ran and exited with a failure. `exitCode` is its exit status when it
+ * exited (execFile's `code`), and something else -- a string such as `ENOENT`
+ * -- when it never ran.
+ */
+export class CliFailed extends Error {
+    constructor(
+        message: string,
+        public readonly exitCode: number | string | null | undefined,
+        public readonly stderr: string,
+    ) {
+        super(message);
+    }
+}
+
 function runCli(
     cliPath: string | undefined,
     args: string[],
@@ -1215,7 +1230,7 @@ function runCli(
                     return;
                 }
                 if (err && !options?.allowFailure) {
-                    reject(new Error(`pc ${args.join(' ')} failed: ${err.message}: ${stderr}`));
+                    reject(new CliFailed(`pc ${args.join(' ')} failed: ${err.message}: ${stderr}`, err.code, stderr));
                     return;
                 }
                 resolve(stdout);
@@ -1237,6 +1252,37 @@ function runCli(
  * only makes it warm and shared.
  */
 class NoDaemonChannel extends Error {}
+
+/**
+ * The internal state directory is one no daemon can serve from: a socket path
+ * in it would be too long, or this user's directory in it is not theirs alone.
+ * Like `NoDaemonChannel`, a reason to run a service over stdio -- with the same
+ * directory -- rather than none at all; unlike it, a setting the user can fix.
+ */
+class NoDaemonHere extends NoDaemonChannel {}
+
+/**
+ * The exit status of `pc daemon start` when no daemon can serve from the
+ * internal state directory (`partcad_utils.workspace.ENDPOINT_EXIT_STATUS`).
+ */
+export const NO_DAEMON_HERE_EXIT_STATUS = 3;
+
+/**
+ * Why `pc daemon start` said no daemon can serve from here, or undefined for
+ * any other failure -- which is reported, not worked around.
+ *
+ * Exported for the test suite, for the reason `daemonEndpointIn` is.
+ */
+export function noDaemonHereReason(e: unknown): string | undefined {
+    if (!(e instanceof CliFailed) || e.exitCode !== NO_DAEMON_HERE_EXIT_STATUS) {
+        return undefined;
+    }
+    const said = e.stderr
+        .split(/\r?\n/)
+        .map((line) => line.trim().replace(/^Error:\s*/, ''))
+        .filter((line) => line.length > 0);
+    return said[said.length - 1] ?? 'no PartCAD daemon can serve from the internal state directory';
+}
 
 /**
  * The endpoint in `pc daemon start`'s output, or undefined if it printed none.
@@ -1275,7 +1321,16 @@ async function daemonEndpoint(
     env: NodeJS.ProcessEnv,
     outputChannel: vscode.LogOutputChannel,
 ): Promise<string> {
-    const stdout = await runCli(cliPath, [...args, 'daemon', 'start'], cwd, outputChannel, env);
+    let stdout: string;
+    try {
+        stdout = await runCli(cliPath, [...args, 'daemon', 'start'], cwd, outputChannel, env);
+    } catch (e) {
+        const reason = noDaemonHereReason(e);
+        if (reason !== undefined) {
+            throw new NoDaemonHere(reason);
+        }
+        throw e;
+    }
     const endpoint = daemonEndpointIn(stdout);
     if (!endpoint) {
         const said = stdout.trim().split(/\r?\n/)[0];
@@ -1712,7 +1767,11 @@ export async function restartBackend(
             // not get it.
             traceInfo(`PartCAD: ${e.message}; running a dedicated service over stdio instead`);
             writeTerminal(
-                `WARNING: This PartCAD has no daemon to share, so this window runs a service of its own.\r\n` +
+                (e instanceof NoDaemonHere
+                    ? 'WARNING: No PartCAD daemon can serve from the data folder, so this window runs a service of ' +
+                      'its own, which keeps nothing warm. Choose another folder with "PartCAD: Change Data Folder" ' +
+                      'to have one.\r\n'
+                    : `WARNING: This PartCAD has no daemon to share, so this window runs a service of its own.\r\n`) +
                     `WARNING: ${e.message}\r\n`,
             );
             return connectStdio(execPath, args, globalArgs, cwd, env, outputChannel);

@@ -692,10 +692,13 @@ jobs:
       - name: Install snapcraft
         run: sudo snap install snapcraft --classic
 
-      # Never twice, and so never backwards: a version the store already has for
-      # an architecture is left alone, so a re-run of an older release cannot
-      # put stable back on it. Asking the store is allowed to fail the job --
-      # an answer it could not give is not "not uploaded yet".
+      # Never twice, and never backwards: for each architecture, a version the
+      # store already has is left alone, and so is a stable channel that already
+      # carries a newer one -- a re-run of an older release, or of one that
+      # failed half way, cannot put stable back. Asking the store is allowed to
+      # fail the job: an answer it could not give is not "not uploaded yet".
+      # `snapcraft revisions` is the command; `list-revisions` is its old name,
+      # which current snapcraft no longer accepts.
       - name: Upload them to the stable channel
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
@@ -708,10 +711,17 @@ jobs:
           version="$(sed -n 's/^current_version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
             dev-tools/bumpversion.toml)"
           for arch in amd64 arm64; do
-            revisions="$(snapcraft list-revisions partcad --arch "${arch}")"
-            # Rev., Uploaded, Arches, Version, Channels.
+            revisions="$(snapcraft revisions partcad --arch "${arch}")"
+            # Rev., Uploaded, Arches, Version, Channels -- the channels a
+            # revision is released to, marked "*" where it is the current one.
             if awk -v v="${version}" 'NR > 1 && $4 == v { found = 1 } END { exit !found }' <<<"${revisions}"; then
               echo "::notice::partcad ${version} for ${arch} is in the Snap Store already, and is left as it is."
+              continue
+            fi
+            stable="$(awk 'NR > 1 { channels = ""; for (i = 5; i <= NF; i++) channels = channels " " $i;
+                                    if (channels ~ /stable\*/) print $4 }' <<<"${revisions}" | sort -V | tail -n 1)"
+            if [ -n "${stable}" ] && [ "$(printf '%s\n%s\n' "${stable}" "${version}" | sort -V | tail -n 1)" != "${version}" ]; then
+              echo "::notice::stable has partcad ${stable} for ${arch}, which is newer than ${version}; it is left as it is."
               continue
             fi
             snapcraft upload "release/snap/partcad_${version}_${arch}.snap" --release=stable

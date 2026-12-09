@@ -17,6 +17,7 @@ because which of a child's streams survive into the message is exactly the
 thing under test.
 """
 
+import os
 import sys
 
 import pytest
@@ -78,8 +79,11 @@ def test_the_launcher_is_told_the_state_directory(monkeypatch, tmp_path):
         "launcher_argv",
         _launcher("import sys; open(%r, 'w').write('\\n'.join(sys.argv[1:])); print('/s')" % str(record)),
     )
-    client.start_daemon(extra_args=["--offline"], state_dir="/elsewhere/state")
-    assert record.read_text().splitlines()[-3:] == ["--offline", "--internal-state-dir", "/elsewhere/state"]
+    # Absolute on this platform -- a drive on Windows, where "/elsewhere" is not
+    # one -- and short, so that no socket path made from it is too long.
+    state = os.path.abspath(os.path.join(os.sep, "elsewhere", "state"))
+    client.start_daemon(extra_args=["--offline"], state_dir=state)
+    assert record.read_text().splitlines()[-3:] == ["--offline", "--internal-state-dir", state]
 
 
 def test_a_launcher_that_prints_no_endpoint_reports_its_output(monkeypatch):

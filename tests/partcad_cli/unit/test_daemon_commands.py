@@ -24,6 +24,7 @@ from click.testing import CliRunner
 
 from partcad_cli.click.commands.daemon import start as start_command
 from partcad_cli.click.commands.daemon import stop as stop_command
+from partcad_utils.workspace import ENDPOINT_EXIT_STATUS, EndpointError
 
 ENDPOINTS = {
     "posix": "/home/me/.partcad/workspaces/0123456789abcdef/socket",
@@ -41,6 +42,32 @@ def test_start_prints_the_endpoint_it_was_given(monkeypatch, os_name):
     assert result.exit_code == 0
     # Exactly the endpoint and nothing else: whoever reads this connects to it.
     assert result.output.strip() == ENDPOINTS[os_name]
+
+
+def test_start_where_no_daemon_can_serve_says_so_with_its_own_status(monkeypatch):
+    """The editor extension runs a service of its own on this answer and
+    reports any other failure, so the two must not share an exit status."""
+
+    def refused(**_):
+        raise EndpointError("the socket path would be too long")
+
+    monkeypatch.setattr(start_command.client, "start_daemon", refused)
+
+    result = CliRunner().invoke(start_command.cli, [])
+
+    assert result.exit_code == ENDPOINT_EXIT_STATUS
+    assert "No PartCAD daemon can be started: the socket path would be too long" in result.output
+
+
+def test_start_that_fails_otherwise_is_an_ordinary_failure(monkeypatch):
+    def broken(**_):
+        raise RuntimeError("the launcher crashed")
+
+    monkeypatch.setattr(start_command.client, "start_daemon", broken)
+
+    result = CliRunner().invoke(start_command.cli, [])
+
+    assert result.exit_code not in (0, ENDPOINT_EXIT_STATUS)
 
 
 @pytest.mark.parametrize("os_name", ["posix", "nt"])

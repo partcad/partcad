@@ -75,6 +75,25 @@ suite('Where PartCAD keeps its data', () => {
         assert.strictEqual(parseStateDirReport(JSON.stringify({ path: 'relative', origin: 'flag' })), undefined);
     });
 
+    test("pc's answer is read as pc prints it, indented over several lines", () => {
+        // What `pc system get internal-state-dir --json` writes: Python's
+        // `json.dumps(..., indent=2)`, which this reproduces line for line.
+        const printed = JSON.stringify(
+            { path: data, origin: 'env', configured: null, freeBytes: 123456789, daemonProblem: null },
+            null,
+            2,
+        );
+        assert.ok(printed.split('\n').length > 3, 'the test has to be about several lines');
+        assert.deepStrictEqual(parseStateDirReport(`${printed}\n`), { path: data, origin: 'env' });
+        assert.deepStrictEqual(parseStateDirReport(`INFO: something first\r\n${printed.replace(/\n/g, '\r\n')}\r\n`), {
+            path: data,
+            origin: 'env',
+        });
+        // An object nested in the answer is not mistaken for it.
+        const nested = JSON.stringify({ path: data, origin: 'flag', extra: { path: 'x' } }, null, 2);
+        assert.deepStrictEqual(parseStateDirReport(nested), { path: data, origin: 'flag' });
+    });
+
     test('with nothing to say otherwise, it is ~/.partcad', () => {
         assert.strictEqual(
             partcadHome(path.resolve('/home/someone')),

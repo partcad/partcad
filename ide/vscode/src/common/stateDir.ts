@@ -106,27 +106,43 @@ const ORIGINS: readonly string[] = ['flag', 'env', 'config', 'default'];
 /**
  * The answer in `pc system get internal-state-dir --json`'s output, or undefined.
  *
- * One JSON line, `{"path": ..., "origin": ...}`; the last such line wins, so that
- * anything printed before it is passed over rather than misread.
+ * A JSON object, `{"path": ..., "origin": ...}`, which `pc` prints indented over
+ * several lines. It is looked for from the last line that opens one backwards,
+ * each candidate running from that line to the end of the output (or to an
+ * earlier line that closes it), so that anything printed before it is passed
+ * over rather than misread, and the last answer wins.
  */
 export function parseStateDirReport(stdout: string): ResolvedStateDir | undefined {
-    for (const line of stdout.split(/\r?\n/).reverse()) {
-        const text = line.trim();
-        if (!text.startsWith('{')) {
+    const lines = stdout.split(/\r?\n/);
+    for (let start = lines.length - 1; start >= 0; start--) {
+        if (!lines[start].trim().startsWith('{')) {
             continue;
         }
-        try {
-            const parsed = JSON.parse(text) as { path?: unknown; origin?: unknown };
-            if (typeof parsed?.path === 'string' && path.isAbsolute(parsed.path)) {
-                const origin =
-                    typeof parsed.origin === 'string' && ORIGINS.includes(parsed.origin) ? parsed.origin : 'config';
-                return { path: parsed.path, origin: origin as StateDirOrigin };
+        for (let end = lines.length; end > start; end--) {
+            if (!lines[end - 1].trim().endsWith('}')) {
+                continue;
             }
-        } catch {
-            // Not the answer.
+            const answer = stateDirIn(lines.slice(start, end).join('\n'));
+            if (answer) {
+                return answer;
+            }
         }
     }
     return undefined;
+}
+
+function stateDirIn(text: string): ResolvedStateDir | undefined {
+    let parsed: { path?: unknown; origin?: unknown };
+    try {
+        parsed = JSON.parse(text);
+    } catch {
+        return undefined;
+    }
+    if (typeof parsed?.path !== 'string' || !path.isAbsolute(parsed.path)) {
+        return undefined;
+    }
+    const origin = typeof parsed.origin === 'string' && ORIGINS.includes(parsed.origin) ? parsed.origin : 'config';
+    return { path: parsed.path, origin: origin as StateDirOrigin };
 }
 
 /** What the extension falls back to when there is no `pc` to ask. */

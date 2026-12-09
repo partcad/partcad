@@ -188,8 +188,8 @@ architecture runs
 snapcraft upload dist/snap/partcad_<version>_<arch>.snap --release=stable
 ```
 
-unless `snapcraft list-revisions` says the store has that version for that architecture already, so that a re-run of
-an older release cannot move stable backwards.
+unless `snapcraft revisions` says the store has that version for that architecture already, or that stable carries a
+newer one there, so that a re-run of an older release -- or of one that failed half way -- cannot move stable backwards.
 
 Four things have to be done once, by hand, before the first upload can succeed. Until they are, `publish-snap` fails
 on every release, after everything else has been published:

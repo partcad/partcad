@@ -14,7 +14,18 @@ and connects. One implementation of "where is the daemon", in
 import rich_click as click
 
 from partcad_client import client
-from partcad_utils.workspace import EndpointError
+from partcad_utils.workspace import ENDPOINT_EXIT_STATUS, EndpointError
+
+
+class NoDaemonHere(click.ClickException):
+    """No daemon can serve from this internal state directory.
+
+    Exits with the status the launcher uses for the same answer, so that a
+    caller can tell it from a daemon that failed: the editor extension runs a
+    service of its own over stdio on this one, and reports any other.
+    """
+
+    exit_code = ENDPOINT_EXIT_STATUS
 
 
 @click.command(help="Start the PartCAD daemon for this workspace (if needed) and print its endpoint")
@@ -35,8 +46,8 @@ def cli() -> None:
     # client starts a service uses -- the internal state directory among them.
     # One no daemon can serve from is an error here, not a fallback: this
     # command was asked for a daemon, and the caller (the extension) has to
-    # say why there is none.
+    # say why there is none -- and, by the exit status, that it is this.
     try:
         click.echo(client.start_daemon(replace_different=True))
     except EndpointError as e:
-        raise click.ClickException("No PartCAD daemon can be started: %s" % e)
+        raise NoDaemonHere("No PartCAD daemon can be started: %s" % e)

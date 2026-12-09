@@ -279,7 +279,8 @@ end;
 
   The page starts from what is configured: the top-level internalStateDir key in
   the user's PartCAD configuration, read line by line because there is no YAML
-  reader here, and otherwise the default, .partcad in the user's profile. An
+  reader here and resolved the way PartCAD resolves it, and otherwise the
+  default, .partcad in the user's profile. An
   upgrade skips it, the way it skips the destination page: the answer was given
   at the first install, and "pc system set internal-state-dir" changes it any
   time. /INTERNALSTATEDIR= on the command line fills it in, which is what a
@@ -337,6 +338,42 @@ begin
     end;
 end;
 
+{ The form a folder is compared in. The page's field normalises what is put in
+  it (PathExpand), so a folder is compared with what the page started with only
+  after the same normalisation. }
+function NormalDataDir(const Dir: String): String;
+begin
+  Result := RemoveBackslashUnlessRoot(PathExpand(Trim(Dir)));
+end;
+
+{ A configured value as PartCAD reads it (absolute_state_dir in
+  partcad_utils.user_config): "~" is the user's profile, and a relative path is
+  relative to the folder the configuration file is in, .partcad in the profile.
+  Taken as it is written, a relative value would be resolved against Setup's own
+  working directory when the page is filled in, and then saved as a change --
+  on an upgrade too, which skips the page, moving PartCAD's data without anyone
+  asking. }
+function ResolvedDataDir(const Value: String): String;
+var
+  Home: String;
+begin
+  Home := GetEnv('USERPROFILE');
+  Result := Value;
+  if Result = '~' then
+    Result := Home
+  else if (Copy(Result, 1, 2) = '~\') or (Copy(Result, 1, 2) = '~/') then
+    Result := Home + '\' + Copy(Result, 3, MaxInt)
+  else if (Copy(Result, 1, 1) = '\') or (Copy(Result, 1, 1) = '/') then
+  begin
+    { Rooted without a drive, and not a share: on the profile's drive. }
+    if not IsAbsolutePath(Result) then
+      Result := ExtractFileDrive(Home) + Result;
+  end
+  else if not IsAbsolutePath(Result) then
+    Result := Home + '\.partcad\' + Result;
+  Result := NormalDataDir(Result);
+end;
+
 { How much room the chosen folder's drive has, under the field: the sandboxes
   alone take a few gigabytes. Nothing when the drive cannot be asked. }
 procedure DataDirChanged(Sender: TObject);
@@ -378,6 +415,7 @@ begin
   DataDirConfigured := ConfiguredDataDir;
   if DataDirConfigured = '' then
     DataDirConfigured := GetEnv('USERPROFILE') + '\.partcad';
+  DataDirConfigured := ResolvedDataDir(DataDirConfigured);
 
   DataDirPage := CreateInputDirPage(wpSelectDir,
     'PartCAD data folder', 'Where should PartCAD keep its data?',
@@ -422,7 +460,7 @@ begin
   if CurPageID <> DataDirPage.ID then
     Exit;
   Dir := Trim(DataDirPage.Values[0]);
-  if (CompareText(Dir, DataDirConfigured) <> 0) and not IsAbsolutePath(Dir) then
+  if (CompareText(NormalDataDir(Dir), DataDirConfigured) <> 0) and not IsAbsolutePath(Dir) then
   begin
     MsgBox('Choose a full path for the PartCAD data folder, such as D:\PartCAD.', mbError, MB_OK);
     Result := False;
@@ -450,7 +488,7 @@ var
   ResultCode: Integer;
 begin
   Dir := Trim(DataDirPage.Values[0]);
-  if (Dir = '') or ((CompareText(Dir, DataDirConfigured) = 0) and not DataDirAsked) then
+  if (Dir = '') or ((CompareText(NormalDataDir(Dir), DataDirConfigured) = 0) and not DataDirAsked) then
     Exit;
   if ExecAsOriginalUser(PathDirectory(1) + '\pc.exe',
       '--no-ansi system set internal-state-dir ' + QuotedArgument(Dir),

@@ -17,7 +17,9 @@ running daemons watch the file and restart when it changes
 (`partcad_service_json_rpc.config_restart`): a half-written file would be read.
 """
 
+import contextlib
 import os
+import tempfile
 
 import ruamel.yaml
 
@@ -34,11 +36,23 @@ def load() -> tuple:
 
 
 def save(yaml, config) -> str:
-    """Write ``config`` back with the ``yaml`` it was loaded with; return the file's path."""
+    """Write ``config`` back with the ``yaml`` it was loaded with; return the file's path.
+
+    Through a temporary file of this call's own, created ``0600`` (``mkstemp``):
+    the file can hold credentials (`pc login` writes it ``0600`` for that
+    reason), and a shared ``.tmp`` name would let two writers at once publish
+    one another's half-written file.
+    """
     path = UserConfig.get_config_path()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    temporary = path + ".tmp"
-    with open(temporary, "w", encoding="utf-8") as fp:
-        yaml.dump(config, fp)
-    os.replace(temporary, path)
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(dir=directory, prefix=os.path.basename(path) + ".", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as fp:
+            yaml.dump(config, fp)
+        os.replace(temporary, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(temporary)
+        raise
     return path
