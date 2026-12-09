@@ -1,6 +1,6 @@
 ---
 name: mfg-add
-description: Declare how a PartCAD part or sketch is made - its `manufacturing:` section with the method (additive, subtractive, forming), the design or stock it is made from, and the machine with its settings (a printer's `fff:` layer height, walls, top and bottom layers, infill; a router's `cnc:` cutter and feeds; `laser:`, `drill:`, a saw's `cut:`, a mold's `mold:`), plus a package's `cam:` defaults - then write the machine's route with `pc cam` (including `--materialize`), check it with `pc qual test` and show it in Design > CAM and Manufacturing > Build. Use for /pc:mfg-add or when the user asks how a part is made, to make a part 3D printable, machinable or laser-cut, to set infill, walls, layers, cutter or feeds, or to produce G-code or a toolpath. For build or buy use /pc:mfg-bvb, for bought parts and quotes /pc:mfg-buy, for the material and colour /pc:des-cmf.
+description: Declare how a PartCAD part or sketch is made - its `manufacturing:` section with the method (additive, subtractive - or engraving and etching, which are subtractive - forming), the design or stock it is made from, and the machine with its settings (a printer's `fff:` layer height, walls, top and bottom layers, infill; a router's `cnc:` cutter and feeds; `laser:`, `drill:`, a saw's `cut:`, a mold's `mold:`), plus a package's `cam:` defaults - then write the machine's route with `pc cam` (including `--materialize`), check it with `pc qual test` and show it in Design > CAM and Manufacturing > Build. Use for /pc:mfg-add or when the user asks how a part is made, to make a part 3D printable, machinable or laser-cut, to engrave or etch a mark, to set infill, walls, layers, cutter or feeds, or to produce G-code or a toolpath. For build or buy use /pc:mfg-bvb, for bought parts and quotes /pc:mfg-buy, for the material and colour /pc:des-cmf.
 ---
 
 # pc:mfg-add
@@ -45,6 +45,8 @@ volume. Then match what the user said to a method and a machine:
 | --- | --- | --- | --- |
 | printed, 3D printed, FDM | `additive` | the design (optional) | `fff:` |
 | routed, milled, CNC | `subtractive` | the stock (required) | `cnc:`, or none |
+| engraved, a groove along a drawing | `engraving` | the stock (required) | `cnc:`, or none; `depth:` is required, under `manufacturing:` or `cnc:` |
+| etched, a mark 0.001 in deep | `etching` | the stock (required) | `cnc:`, or none |
 | laser cut | `subtractive` | the stock | `laser:` |
 | drilled | `subtractive` | the stock | `drill:` |
 | sawn or cut to length | `subtractive` | the stock | `cut:` |
@@ -120,6 +122,27 @@ A routed part, with the stock it is cut from:
         feed: 2400 mm/min
         speed: 18000 rpm
 ```
+
+An engraved or etched part says so in one word. `engraving` is that routed
+part with `operation: engrave` (the cutter follows the drawing itself, offset by
+nothing) and has to say how deep; `etching` is an engraving 0.001 in deep and
+takes no `depth:`:
+
+```yaml
+  nameplate:                  # no type: it is the stock with the lettering cut in
+    manufacturing:
+      method: engraving       # or etching, with no depth
+      source: blank
+      instructions: lettering # the drawing the cutter follows
+      depth: 0.5 mm
+      cnc:
+        diameter: 0.3 mm
+```
+
+Both are done on the router and nothing else: a `laser:`, `drill:` or `cut:`,
+`kerf`, `power` or `peck`, or an `operation` other than `engrave` is refused,
+and so is an engraving with no `depth:` (it would be cut through). A part cut
+any other way says `method: subtractive`.
 
 A laser takes `kerf` and `power` and has no `diameter`, `depth` or `safe_z`. A
 drill takes `peck` and has no `depth`, `feed` or `operation`. A saw takes

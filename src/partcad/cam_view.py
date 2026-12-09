@@ -50,10 +50,13 @@ from . import shape_envelope, shape_gltf
 from .part_config_manufacturing import (
     FORMERS,
     IMPLIED_TYPE_KEY,
+    MACHINE_CNC,
     MATERIALIZED_METHODS,
     PRINT_DEFAULTS,
     PRINTERS,
+    SHORTHAND_METHODS,
     PartConfigManufacturing,
+    expand_shorthand,
 )
 
 # The methods whose part is what a machine makes by following a route, and so
@@ -62,7 +65,7 @@ MADE_METHODS = MATERIALIZED_METHODS
 
 # The one of them whose product is drawn at the preview's level whatever the
 # "Extra details" box says: a print, every face of which is flat. As
-# 'method_of' answers, spelled as the declaration spells it.
+# 'method_of' answers it.
 PRINTED = "additive"
 
 # The kinds of object the "Extra details" box starts out ticked for.
@@ -93,7 +96,11 @@ def default_extra_details(kind) -> bool:
 
 
 def method_of(shape) -> typing.Optional[str]:
-    """The manufacturing method a part names ('additive', ...), or None for anything else."""
+    """The manufacturing method a part is made by ('additive', ...), or None for anything else.
+
+    As it is read: an 'engraving' or an 'etching' is 'subtractive', which is
+    what it is made by ('part_config_manufacturing.SHORTHAND_METHODS').
+    """
     if getattr(shape, "kind", None) != "part":
         return None
     try:
@@ -101,6 +108,7 @@ def method_of(shape) -> typing.Optional[str]:
     except Exception:  # pylint: disable=broad-except
         config = getattr(shape, "config", None)
     section = config.get("manufacturing") if isinstance(config, dict) else None
+    section, _ = expand_shorthand(section)
     method = section.get("method") if isinstance(section, dict) else None
     return method if isinstance(method, str) else None
 
@@ -266,7 +274,11 @@ def settings(ctx, part) -> dict:
         kind = PRINTERS[0] if method == "additive" else FORMERS[0] if method == "forming" else "cnc"
     section = config.get("manufacturing") or {}
     stated = section.get(kind) if isinstance(section.get(kind), dict) else {}
-    defaults = PRINT_DEFAULTS.get(kind, {})
+    defaults = dict(PRINT_DEFAULTS.get(kind, {}))
+    if kind == MACHINE_CNC and data.shorthand:
+        # What an engraving or an etching tells its router without the part
+        # writing it: taken where the part states nothing, like a printer's.
+        defaults.update(SHORTHAND_METHODS[data.shorthand])
     controls = []
     for control in machine_controls(kind):
         key = control["key"]

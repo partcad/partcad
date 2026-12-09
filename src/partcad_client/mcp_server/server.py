@@ -989,7 +989,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             str,
             Field(
                 description="The repository or provider, as '<package>:<name>', such as "
-                "'//pub/universe/printables:printables_repo'."
+                "'//pub/collection/printables:printables_repo'."
             ),
         ],
         values: Annotated[

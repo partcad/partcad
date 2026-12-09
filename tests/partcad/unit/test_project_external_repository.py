@@ -1778,3 +1778,69 @@ def test_two_projects_with_a_plugin_of_one_name_are_each_answered_by_their_own(t
         for state, path in made:
             shutil.rmtree(path, ignore_errors=True)
             shutil.rmtree(os.path.join(state, "cache", "external", os.path.basename(path)), ignore_errors=True)
+
+
+# --------------------------------------------------------------------------- #
+# A file that did not come says why                                           #
+# --------------------------------------------------------------------------- #
+
+
+def test_a_plugins_reason_for_answering_nothing_is_kept_by_key():
+    """'Repository.get_data' keeps what the wrapper handed back as 'error', and forgets it on an answer."""
+    from partcad.plugin_repository import Repository
+
+    answers = {
+        "files/a.stl": {"result": None, "error": {"kind": "Refused", "message": "a human check"}},
+        "files/b.stl": {"result": "Yg=="},
+        "files/c.stl": {"result": None},
+    }
+
+    async def query_data(key, query=None):
+        return answers[key]
+
+    repository = Repository("test", {})
+    repository.query_data = query_data
+    for key in answers:
+        asyncio.run(repository.get_data(key))
+    assert repository.refusal("files/a.stl") == {"kind": "Refused", "message": "a human check"}
+    assert repository.refusal("files/b.stl") is None
+    assert repository.refusal("files/c.stl") is None
+    answers["files/a.stl"] = {"result": "YQ=="}
+    asyncio.run(repository.get_data("files/a.stl"))
+    assert repository.refusal("files/a.stl") is None
+
+
+def test_a_package_reads_its_plugins_reason_under_its_own_scope():
+    ctx = pc.Context("examples")
+    repo, fake = _make_repo(ctx, {})
+    repo._subfolder = "models"
+    fake.refusal = lambda key: {"kind": "NeedsCredentials", "message": "log in"} if key == "models/files/x" else None
+    assert repo.refusal("files/x") == "log in"
+    assert repo.refusal("files/y") is None
+    # A repository that keeps no reasons is one that gave none.
+    repo._repository = FakeRepository({})
+    assert repo.refusal("files/x") is None
+
+
+def test_a_file_the_plugin_did_not_provide_is_reported_with_its_reason(tmp_path):
+    from partcad import file_factory_plugin
+
+    class Package:
+        def __init__(self, why):
+            self.why = why
+
+        async def get_data_async(self, key):
+            return None
+
+        def refusal(self, key):
+            assert key == "files/556482/tree.stl"
+            return self.why
+
+    said = "printables: tree.stl takes a signed-in Printables user: run 'pc login'"
+    factory = file_factory_plugin.FileFactoryPlugin(None, Package(said), None, {"path": "556482/tree.stl"})
+    with pytest.raises(Exception, match="did not provide the file: 556482/tree.stl: printables: .* run 'pc login'"):
+        asyncio.run(factory.download(str(tmp_path / "tree.stl")))
+    # And as before where the plugin gave no reason.
+    factory = file_factory_plugin.FileFactoryPlugin(None, Package(None), None, {"path": "556482/tree.stl"})
+    with pytest.raises(Exception, match=r"did not provide the file: 556482/tree.stl$"):
+        asyncio.run(factory.download(str(tmp_path / "tree.stl")))

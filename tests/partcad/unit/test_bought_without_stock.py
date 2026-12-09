@@ -172,6 +172,21 @@ def test_a_part_bought_by_its_sku_may_name_no_stock(ctx, asked, caplog):
     assert test_ctx.get(check.NOT_CACHEABLE) is True
 
 
+def test_a_part_bought_by_its_sku_is_still_told_its_declaration_contradicts_itself(ctx, asked, caplog):
+    """The section is wrong whoever follows it: what it says is read before whether it may leave the stock out."""
+    check = ManufacturabilitySubtractiveTest()
+    with caplog.at_level(logging.ERROR):
+        assert _verdict(ctx, check, "sold_etched") is check.TEST_FAILED
+    errors = _said(caplog, logging.ERROR)
+    assert any(
+        "The etching declaration says 'method: etching' is an engraving 0.001 in deep, so it takes no 'depth:'"
+        in message
+        for message in errors
+    ), errors
+    # Nothing it says depends on who supplies it, so nobody was asked.
+    assert asked == []
+
+
 def test_a_part_bought_by_its_sku_may_name_no_blank_and_no_bends(ctx, asked):
     check = ManufacturabilitySheetMetalTest()
     assert _verdict(ctx, check, "sold_bent") is check.TEST_PASSED
