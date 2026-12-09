@@ -326,10 +326,11 @@ end;
   never writes one -- it writes a path's characters as they are -- but a person
   editing the file may.
 
-  Not Chr, whatever its declaration says: Pascal Script truncates its argument
-  to eight bits and maps that through the ANSI code page, so Chr($2028) is "("
-  and Chr($85) is an ellipsis. A code computed here is made a character by
-  WideChar, and the fixed ones are literals. }
+  A computed code is made a character by Chr, which takes a Word in Unicode
+  Inno Setup; a typecast such as WideChar(Code) does not compile in Pascal
+  Script. The Install job in build-ide-standalone.yml reads back a folder with
+  a character past $FFFF in it, which is two Chr calls, so a Chr that
+  truncated would fail it. }
 function YamlEscape(const Written: String; At: Integer; var Taken: Integer): String;
 var
   Letter, Hex: String;
@@ -360,11 +361,11 @@ begin
         Code := Code - $10000;
         { Two statements, so that the halves are joined as a string rather
           than added as numbers. }
-        Result := WideChar($D800 + (Code shr 10));
-        Result := Result + WideChar($DC00 + (Code and $3FF));
+        Result := Chr($D800 + (Code shr 10));
+        Result := Result + Chr($DC00 + (Code and $3FF));
       end
       else
-        Result := WideChar(Code);
+        Result := Chr(Code);
     end;
   end
   else if Letter = '0' then
