@@ -48,6 +48,7 @@ from .part_config_manufacturing import (
     METHOD_ADDITIVE,
     METHOD_SUBTRACTIVE,
     PartConfigManufacturing,
+    expand_shorthand,
 )
 from .part_factory_alias import _SourcePorts
 from .part_factory_brep import PartFactoryBrep
@@ -222,7 +223,9 @@ def _lend_cmf(ctx, project, config) -> None:
 def _hash_declaration(part, config, fmt) -> None:
     """Key the part on what it is made from and how: its key is seeded with neither."""
     data = PartConfigManufacturing(config)
-    section = config.get("manufacturing") or {}
+    # As it is read, so that what an etching implies -- its depth -- is in the
+    # key; every other section is read as it is written, and keyed the same.
+    section, _ = expand_shorthand(config.get("manufacturing") or {})
     part.hash.add_string("manufactured:%s" % fmt)
     part.hash.add_string(json.dumps(section, sort_keys=True, default=str))
     for kind in data.machine_choices():

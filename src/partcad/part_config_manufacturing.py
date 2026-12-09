@@ -34,6 +34,42 @@ _METHOD_MAP: dict[str, int] = {
 
 _METHOD_NAMES: dict[int, str] = {value: name for name, value in _METHOD_MAP.items()}
 
+# Methods a part may name that are a *subtractive* part set up one particular
+# way, under the name people already give that process -- so that a nameplate
+# says `method: engraving` rather than spelling out the router and the
+# operation that do it. Nothing downstream knows these names: a section that
+# says one is read as the `subtractive` section it stands for
+# ('expand_shorthand'), with the router ('cnc:') named and told what the word
+# means, so its route, its checks, what it makes and its cache key are those of
+# a cut -- which is what it is.
+#
+# * `engraving` -- a groove cut along a line to a depth: a router following the
+#   drawing itself, offset by nothing ('operation: engrave'). How deep is the
+#   one thing it has to say: an engraving with no `depth:` would be cut through
+#   its stock, which is a cut and not an engraving, so it is refused rather than
+#   routed (see '_shorthand_error').
+# * `etching` -- an engraving `ETCHING_DEPTH` deep: a mark in the surface rather
+#   than a groove into it. Its depth is what the word means, so it takes none;
+#   a part that wants another depth is an `engraving`.
+#
+# Both are done on a router and on nothing else: a laser cuts through in one
+# pass and never moves in Z, so it has no depth to engrave to, and a drill and
+# a saw follow no line. A part made another way says `method: subtractive`.
+ENGRAVING = "engraving"
+ETCHING = "etching"
+
+# How deep an etching goes, as it is written: a thousandth of an inch.
+ETCHING_DEPTH = "0.001 in"
+
+# What each shorthand says to its router, as the keys of a `cnc:` subsection.
+SHORTHAND_METHODS: dict[str, dict] = {
+    ENGRAVING: {"operation": pc_cam.ENGRAVE},
+    ETCHING: {"operation": pc_cam.ENGRAVE, "depth": ETCHING_DEPTH},
+}
+
+# Every name a part's `method:` may be, in the order a message lists them.
+METHOD_NAMES: tuple = tuple(_METHOD_MAP) + tuple(SHORTHAND_METHODS)
+
 
 def method_name(method) -> str | None:
     """The name 'method' is declared by ('additive', 'subtractive', ...), or None for no method or one unknown."""
@@ -762,6 +798,81 @@ MATERIALIZED_FORMATS = {"brep": ".brep", "step": ".step", "sdf": ".py"}
 MATERIALIZED_METHODS = ("additive", "subtractive", "forming")
 
 
+def expand_shorthand(section):
+    """The `manufacturing:` section a shorthand method stands for, and what is wrong with it.
+
+    Returns '(section, error)'. A section whose `method:` is one of
+    'SHORTHAND_METHODS' comes back as the `subtractive` one it means: the same
+    keys, and a `cnc:` subsection holding what the word says to the router
+    under whatever the part wrote there itself. Anything else -- another
+    method, no method, not a section -- comes back as it is, and so does a
+    `cnc:` that is not a section, for '_read_machine' to say so.
+
+    'error' is why the section cannot be the shorthand it names, or None. It is
+    returned rather than raised, for the reason every other mistake in this
+    section is recorded rather than raised (see 'PartConfigManufacturing'); the
+    section is expanded all the same, so that what reads it still finds a
+    subtractive part to report against.
+    """
+    if not isinstance(section, dict):
+        return section, None
+    written = section.get("method")
+    implied = SHORTHAND_METHODS.get(written) if isinstance(written, str) else None
+    if implied is None:
+        return section, None
+    expanded = dict(section, method=_METHOD_NAMES[METHOD_SUBTRACTIVE])
+    router = section.get(MACHINE_CNC)
+    if router is not None and not isinstance(router, dict):
+        # '_read_machine' says what is wrong with it, about the router itself.
+        return expanded, None
+    # A key the part left empty -- 'depth:' with nothing after it, YAML's null --
+    # says nothing, so it does not take away what the word says either: an
+    # etching whose router says 'depth:' and no more is still 0.001 in deep,
+    # where letting the null through would leave it no depth at all, which is
+    # cut through. '_shorthand_error' reads such a key as unwritten too.
+    said = {key: value for key, value in (router or {}).items() if value is not None or key not in implied}
+    expanded[MACHINE_CNC] = {**implied, **said}
+    return expanded, _shorthand_error(written, section, router or {})
+
+
+def _shorthand_error(written: str, section: dict, router: dict) -> str | None:
+    """Why a section naming a shorthand method says something that method is not; None where it does not."""
+    # The machine first: every other answer here is about a router.
+    others = [kind for kind in ALL_MACHINES if kind != MACHINE_CNC and kind in section]
+    if others:
+        return (
+            "'method: %s' is done on a router ('cnc:'), so it does not take %s; a part cut another way says"
+            " 'method: subtractive'" % (written, ", ".join("'%s:'" % kind for kind in others))
+        )
+    # A key only another machine reads, shared with no machine that reads it.
+    unread = sorted(key for key in section if key in SHARED_JOB_KEYS and key not in machine_keys(MACHINE_CNC))
+    if unread:
+        return "'method: %s' is done on a router ('cnc:'), which does not read %s" % (
+            written,
+            ", ".join("'%s:'" % key for key in unread),
+        )
+    for scope in (section, router):
+        operation = scope.get("operation")
+        if operation is not None and str(operation).strip().lower() != pc_cam.ENGRAVE:
+            return (
+                "'method: %s' follows its drawing ('operation: %s'), so it is not 'operation: %s'; a part cut another"
+                " way says 'method: subtractive'" % (written, pc_cam.ENGRAVE, operation)
+            )
+    depth_written = section.get("depth") is not None or router.get("depth") is not None
+    implied_depth = SHORTHAND_METHODS[written].get("depth")
+    if implied_depth is not None and depth_written:
+        return (
+            "'method: %s' is an engraving %s deep, so it takes no 'depth:'; one of another depth says"
+            " 'method: %s'" % (written, implied_depth, ENGRAVING)
+        )
+    if implied_depth is None and not depth_written:
+        return (
+            "'method: %s' says how deep it goes: write 'depth:' -- without one it would be cut through, which is"
+            " 'method: subtractive' -- or say 'method: %s' for %s" % (written, ETCHING, ETCHING_DEPTH)
+        )
+    return None
+
+
 def implied_type(config) -> dict | None:
     """What a part whose geometry is what its manufacturing makes is, as the keys to add; None otherwise.
 
@@ -790,7 +901,8 @@ def implied_type(config) -> dict | None:
     declared = config.get("type")
     if declared is not None and declared not in MATERIALIZED_FORMATS:
         return None
-    section = config.get("manufacturing")
+    # An engraving or an etching is the cut it stands for, and so is implied as one.
+    section, _ = expand_shorthand(config.get("manufacturing"))
     if not isinstance(section, dict) or section.get("method") not in MATERIALIZED_METHODS:
         return None
     source = section.get("source")
@@ -851,11 +963,17 @@ class PartConfigManufacturing:
         # all is the other case entirely, and gets no machine -- which is what
         # keeps an implementation handed nothing writing what it always wrote.
         self.declared_section = bool(manufacturing_config)
+        # The shorthand the part named -- 'engraving', 'etching' -- or None. It
+        # is read as the subtractive section it stands for, and remembered only
+        # to say things in the part's own words ('method_name').
+        written = manufacturing_config.get("method", None)
+        self.shorthand: str | None = written if isinstance(written, str) and written in SHORTHAND_METHODS else None
+        manufacturing_config, shorthand_error = expand_shorthand(manufacturing_config)
         method_string = manufacturing_config.get("method", None)
         self.method = _METHOD_MAP.get(method_string, METHOD_NONE)
         if self.method == METHOD_NONE and method_string is not None:
             pc_logging.error(
-                f"Unknown manufacturing method '{method_string}'. Supported methods: {list(_METHOD_MAP.keys())}."
+                f"Unknown manufacturing method '{method_string}'. Supported methods: {list(METHOD_NAMES)}."
             )
         self.source = manufacturing_config.get("source", None)
         self.instructions = manufacturing_config.get("instructions", None)
@@ -880,6 +998,17 @@ class PartConfigManufacturing:
             self._read_designed(manufacturing_config, FORMERS, "mold")
         else:
             self._read_machines(manufacturing_config)
+        if shorthand_error:
+            # What the part wrote, before anything read out of what it stands
+            # for: and like any section that cannot be read, it leaves no
+            # machine to fall back on.
+            self.machine_error = shorthand_error
+            self.machines = {}
+
+    @property
+    def method_name(self) -> str:
+        """The method in the part's own words: 'engraving' where it says that, and its name otherwise."""
+        return self.shorthand or self._method_string()
 
     def _read_designed(self, manufacturing_config: dict, kinds: tuple, noun: str) -> None:
         """Which machines a part made from a design could be made in: printers, or molds.

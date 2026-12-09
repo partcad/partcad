@@ -2619,17 +2619,18 @@
                   "properties": {
                     "method": {
                       "type": "string",
-                      "enum": ["additive", "subtractive", "forming", "sheet_metal", "pcbBasic"]
+                      "enum": ["additive", "subtractive", "forming", "sheet_metal", "pcbBasic", "engraving", "etching"],
+                      "description": "How the part is made. 'engraving' and 'etching' are 'subtractive' said in the words of the process: a router ('cnc:') following its drawing itself ('operation: engrave') to a 'depth:' the part states, or, for 'etching', 0.001 in deep. Each is read as exactly that subtractive section, so it takes what a router takes and nothing another machine does."
                     },
                     "source": {
                       "type": "string",
                       "minLength": 1,
-                      "description": "The part that goes into the process, for a method that works on one rather than on stock. Named by 'sheet_metal', where it is the flat piece that is bent -- itself manufactured, and expected to be cut by a subtractive process that gives it its outline and its holes; and by 'subtractive', where it is the stock the part is cut out of. 'pc qual test' fails a part of either that is built here and names none. A stock is used only to build, so a part that is bought may name none: by its SKU, or made to order from a manufacturer that would make it, which makes it from its own. Optional for 'additive', where it is the design -- the solid the designer had in mind, which is what is printed and, unless the part names a 'visual:' of its own, what a picture of it draws -- rather than anything that goes into the printer; and for 'forming', where it is the mold's cavity, drawn the same way. A part whose geometry is what its machine makes needs no 'type:' of its own: a print or a molding that names one, or a cut that names its stock and its 'instructions:'. It is then kept as '<name>.brep' once 'pc cam --materialize' writes it, or as a 'step' or 'sdf' file where 'type:' says so, and made on demand until then. A reference, resolved against this package like any other."
+                      "description": "The part that goes into the process, for a method that works on one rather than on stock. Named by 'sheet_metal', where it is the flat piece that is bent -- itself manufactured, and expected to be cut by a subtractive process that gives it its outline and its holes; and by 'subtractive' -- and 'engraving' and 'etching', which are 'subtractive' -- where it is the stock the part is cut out of. 'pc qual test' fails a part of either that is built here and names none. A stock is used only to build, so a part that is bought may name none: by its SKU, or made to order from a manufacturer that would make it, which makes it from its own. Optional for 'additive', where it is the design -- the solid the designer had in mind, which is what is printed and, unless the part names a 'visual:' of its own, what a picture of it draws -- rather than anything that goes into the printer; and for 'forming', where it is the mold's cavity, drawn the same way. A part whose geometry is what its machine makes needs no 'type:' of its own: a print or a molding that names one, or a cut that names its stock and its 'instructions:'. It is then kept as '<name>.brep' once 'pc cam --materialize' writes it, or as a 'step' or 'sdf' file where 'type:' says so, and made on demand until then. A reference, resolved against this package like any other."
                     },
                     "instructions": {
                       "type": "string",
                       "minLength": 1,
-                      "description": "The sketch that says how the process is carried out. Named by 'sheet_metal', where it holds one line per bend, each annotated with its angle, its inner radius and its direction -- and, like its 'source', left out only by a part that is bought: by its SKU, or made to order from a manufacturer that would make it. A reference to a sketch, which may carry parameters -- 'bends;include=BEND_UP,BEND_DOWN' reads the bend layers of a drawing that also holds the outline. For 'subtractive', the drawing (or the part) the machine goes round instead of the part's own geometry, which a part that names it then needs none of."
+                      "description": "The sketch that says how the process is carried out. Named by 'sheet_metal', where it holds one line per bend, each annotated with its angle, its inner radius and its direction -- and, like its 'source', left out only by a part that is bought: by its SKU, or made to order from a manufacturer that would make it. A reference to a sketch, which may carry parameters -- 'bends;include=BEND_UP,BEND_DOWN' reads the bend layers of a drawing that also holds the outline. For 'subtractive', the drawing (or the part) the machine goes round instead of the part's own geometry, which a part that names it then needs none of; for 'engraving' and 'etching', the lines engraved into the stock."
                     },
                     "cnc": { "$ref": "#/definitions/subtractive-cnc" },
                     "drill": { "$ref": "#/definitions/subtractive-drill" },
@@ -2657,9 +2658,9 @@
                   "additionalProperties": false,
                   "allOf": [
                     {
-                      "description": "A machine and a job describe taking material away. Only 'subtractive' does that, so the keys that say how it is cut are refused everywhere else rather than accepted and never read.",
+                      "description": "A machine and a job describe taking material away. Only 'subtractive' does that -- and 'engraving' and 'etching', which are 'subtractive' -- so the keys that say how it is cut are refused everywhere else rather than accepted and never read.",
                       "if": {
-                        "properties": { "method": { "not": { "const": "subtractive" } } },
+                        "properties": { "method": { "not": { "enum": ["subtractive", "engraving", "etching"] } } },
                         "required": ["method"]
                       },
                       "then": {
@@ -2701,6 +2702,49 @@
                         "required": ["method"]
                       },
                       "then": { "properties": { "mold": false } }
+                    },
+                    {
+                      "description": "An engraving and an etching are done on a router following the drawing itself: no other machine, nothing only another machine reads, and no other operation. A part cut another way says 'method: subtractive'.",
+                      "if": {
+                        "properties": { "method": { "enum": ["engraving", "etching"] } },
+                        "required": ["method"]
+                      },
+                      "then": {
+                        "properties": {
+                          "laser": false,
+                          "drill": false,
+                          "cut": false,
+                          "kerf": false,
+                          "power": false,
+                          "peck": false,
+                          "operation": { "enum": ["engrave"] },
+                          "cnc": { "properties": { "operation": { "enum": ["engrave"] } } }
+                        }
+                      }
+                    },
+                    {
+                      "description": "An engraving says how deep it goes, under 'manufacturing:' or under 'cnc:': without a 'depth:' it would be cut through, which is 'method: subtractive'. Asked of the section where 'cnc:' states none.",
+                      "if": {
+                        "properties": {
+                          "method": { "const": "engraving" },
+                          "cnc": { "not": { "required": ["depth"] } }
+                        },
+                        "required": ["method"]
+                      },
+                      "then": { "required": ["depth"] }
+                    },
+                    {
+                      "description": "An etching is an engraving 0.001 in deep, and takes no 'depth:' of its own: one of another depth says 'method: engraving'.",
+                      "if": {
+                        "properties": { "method": { "const": "etching" } },
+                        "required": ["method"]
+                      },
+                      "then": {
+                        "properties": {
+                          "depth": false,
+                          "cnc": { "properties": { "depth": false } }
+                        }
+                      }
                     }
                   ]
                 },
@@ -2740,7 +2784,7 @@
                   "properties": {
                     "manufacturing": {
                       "required": ["method", "source", "instructions"],
-                      "properties": { "method": { "const": "subtractive" } }
+                      "properties": { "method": { "enum": ["subtractive", "engraving", "etching"] } }
                     }
                   }
                 }
