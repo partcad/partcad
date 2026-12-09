@@ -18,7 +18,7 @@ import argparse
 import os
 import sys
 
-from partcad_utils import stdio_encoding, process_role
+from partcad_utils import process_role, stdio_encoding
 
 from . import __version__, config_restart, debugger
 from .core.session import Session

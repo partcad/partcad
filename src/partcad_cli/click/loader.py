@@ -13,7 +13,7 @@ import rich_click as click
 
 from partcad_utils import ansi
 from partcad_utils import logging as pc_logging
-from partcad_utils import stdio_encoding, output_lost
+from partcad_utils import output_lost, stdio_encoding
 
 NO_ANSI_OPTION = "--no-ansi"
 

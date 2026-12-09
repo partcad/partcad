@@ -29,9 +29,9 @@ import logging
 import sys
 import time
 
-from . import ansi, output_lost
+from . import ansi
 from . import logging as _pc_logging
-from . import logging_ansi_terminal
+from . import logging_ansi_terminal, output_lost
 from .logging import ops
 from .logging_remote_server import PC_EVENTS
 
