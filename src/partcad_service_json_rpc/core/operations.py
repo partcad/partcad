@@ -89,8 +89,11 @@ def _ctx(session, params):
         # 'threadsMax' and ignored the PC_THREADS_MAX or '--threads-max' of every
         # command served afterwards. Re-applied here because this is where every
         # operation on a context passes, after 'context.create' -- which applies
-        # it too -- and another client's request may have run in between.
+        # it too -- and another client's request may have run in between. The
+        # sample a file's fingerprint reads is the process's too, and follows
+        # the same way ('cache_hash.follow').
         session.partcad.sandbox_lock.follow(ctx.user_config)
+        session.partcad.cache_hash.follow(ctx.user_config)
 
         # Every operation on a context comes through here first, whichever
         # client sent it, and requests are dispatched one at a time: this is
@@ -3021,6 +3024,7 @@ def context_create(session, params):
     # enumerating a package): with the slots this caller's 'threadsMax' asks
     # for, not the ones the daemon was started with. See '_ctx'.
     pc.sandbox_lock.follow(user_config)
+    pc.cache_hash.follow(user_config)
 
     # A warm context resolved its package graph -- which dependencies, from
     # which revisions, through which proxy -- against the configuration it was
@@ -8163,7 +8167,7 @@ def copy_object(session, params):
             raise JsonRpcError(USAGE_ERROR, str(e)) from e
     if result.get("written"):
         # Written behind the context's back: what it holds of the package is
-        # what it read before, and a stat may not tell (see 'reload_packages').
+        # what it read before, and a fingerprint may not tell (see 'reload_packages').
         ctx.reload_packages([target_project.name])
     return result
 
@@ -8242,7 +8246,7 @@ def convert_object(session, params):
         if not dry_run:
             # Written behind the context's back, as 'filter.object' and
             # 'copy.object' write: what it holds of the package is what it read
-            # before, and a stat may not tell (see 'reload_packages'). Whatever
+            # before, and a fingerprint may not tell (see 'reload_packages'). Whatever
             # the outcome, because a conversion that fails part-way may already
             # have rewritten the declaration. The editor extension re-reads the
             # package's contents right after this answers, to show the part as

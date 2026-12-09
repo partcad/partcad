@@ -409,17 +409,19 @@ syntax highlighting and their own icon, which is why an ASSY file does not read
 as plain YAML.
 
 **What a save costs is only what changed.** The PartCAD daemon keeps a warm
-context between commands, and at every request it stats the ``partcad.yaml`` of
-the packages that request is about: one whose configuration has changed is
-dropped and read again from disk, together with the packages under it, while
-everything beside it -- the other packages, the sandboxes, whatever they have
-already built -- stays as it is. So a declaration edited here is the declaration
-the next thing you do sees, with nothing to reload by hand and nothing to
-restart. A *script* needs not even that: a built object is cached under a digest
-of the files it was built from, so an edited script is a different question with
-a different answer, and everything built out of that part -- every assembly that
-places it, its bill of materials, its checks -- is asked again while the rest of
-the package is read back from the cache (see :ref:`caching`).
+context between commands, and at every request it compares the ``partcad.yaml``
+of the packages that request is about with what it read: one whose
+configuration has changed is dropped and read again from disk, together with
+the packages under it, while everything beside it -- the other packages, the
+sandboxes, whatever they have already built -- stays as it is. So a declaration
+edited here is the declaration the next thing you do sees, with nothing to
+reload by hand and nothing to restart. An edited *script* is caught the same
+way: the package of every object made from it is read again, and so is the
+package of every assembly placing one of those. A built object is cached under
+a digest of the files it was built from, so an edited script is a different
+question with a different answer, and everything built out of that part -- every
+assembly that places it, its bill of materials, its checks -- is asked again
+while the rest of the package is read back from the cache (see :ref:`caching`).
 
 What a save does **not** do is redraw the panel on its own. Showing the object
 again is the other half of the loop: **Display** in the Explorer, or

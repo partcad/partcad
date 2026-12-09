@@ -80,3 +80,42 @@ Feature: `pc export` command
     And a file named "robot/wrist.step" should be created
     And a file named "partcad.yaml" should not exist
     And STDERR should contain "DONE: Export: //pub/examples/partcad/produce_assembly_urdf:"
+
+  # #1019: the daemon kept the part it had built, and the key it had worked out
+  # from the script before the edit, so the second export wrote the cube as it
+  # was - and exited 0. The edit keeps the script's size, as a one-digit edit
+  # does, which a comparison of size and modification time inside one tick of
+  # the file system's clock could not have seen either.
+  Scenario: `pc export` writes a part as it is after an edit, not as the daemon built it before
+    Given a file named "partcad.yaml" with content:
+      """
+      parts:
+        cube:
+          type: build123d
+      """
+    And a file named "cube.py" with content:
+      """
+      import build123d as bd
+
+      with bd.BuildPart() as result:
+          bd.Box(5, 5, 5)
+
+      if "show_object" in locals():
+          show_object(result.part.wrapped, name="cube")
+      """
+    When I run "pc --no-ansi export -t step -O ./ :cube"
+    Then the command should exit with a status code of "0"
+    And a file named "cube.step" should not contain "(4.5,"
+    When a file named "cube.py" is written with content:
+      """
+      import build123d as bd
+
+      with bd.BuildPart() as result:
+          bd.Box(9, 5, 5)
+
+      if "show_object" in locals():
+          show_object(result.part.wrapped, name="cube")
+      """
+    And I run "pc --no-ansi export -t step -O ./ :cube"
+    Then the command should exit with a status code of "0"
+    And a file named "cube.step" should contain "(4.5,"

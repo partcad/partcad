@@ -301,6 +301,10 @@ class Assembly(Shape):
                 if len(self.children) != 0:
                     return
                 self._wrapped = None  # Invalidate if any
+                # The children are kept, read out of the assembly's file: what
+                # that file is goes on record before it is read, as it does for
+                # a build (see 'CacheHash.note_file').
+                self.hash.note_dependencies()
                 # Detached, not constrained: an assembly does not compute
                 # anything itself, and the constrained pool's slots are for what
                 # does. Assemblies waiting in that pool for the parts they are
