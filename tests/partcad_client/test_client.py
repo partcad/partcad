@@ -802,6 +802,19 @@ def test_a_daemon_another_user_runs_is_refused_before_anything_is_sent(socket_di
         server.close()
 
 
+def test_a_daemon_whose_user_cannot_be_told_is_refused(socket_dir, monkeypatch):
+    from partcad_utils import workspace
+    from partcad_utils.workspace import EndpointError
+
+    monkeypatch.setattr(workspace, "peer_uid", lambda sock: None)
+    server, path = _listening(socket_dir)
+    try:
+        with pytest.raises(EndpointError, match="cannot tell which user runs the PartCAD daemon"):
+            client_module._open_socket(path)
+    finally:
+        server.close()
+
+
 def test_connect_runs_a_one_shot_service_rather_than_talk_to_someone_else_s_daemon(monkeypatch, caplog):
     from partcad_utils.workspace import EndpointError
 

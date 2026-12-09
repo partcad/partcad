@@ -496,9 +496,9 @@ def peer_uid(sock: socket.socket) -> Optional[int]:
     """The effective uid of the process at the other end of a connected AF_UNIX socket.
 
     Asked of the kernel about *this* connection, so it says who answered rather
-    than who owned a path a moment ago. None where this platform does not say
-    (Windows, which has no AF_UNIX daemon here, and anything without either
-    option): the checks of the path still stand there.
+    than who owned a path a moment ago. None where it cannot be told -- a
+    platform with neither option, or a kernel that would not say -- which
+    :func:`peer_problem` refuses.
     """
     try:
         if hasattr(socket, "SO_PEERCRED"):  # Linux: struct ucred {pid_t pid; uid_t uid; gid_t gid;}
@@ -509,8 +509,6 @@ def peer_uid(sock: socket.socket) -> Optional[int]:
             version, uid = struct.unpack_from("=II", creds)
             return uid if version == _XUCRED_VERSION else None
     except (OSError, struct.error):
-        # Nothing a peer controls: the socket is connected, and an option the
-        # kernel lacks is the platform's, not the daemon's.
         return None
     return None
 
@@ -524,10 +522,20 @@ def peer_problem(sock: socket.socket, path: str) -> Optional[str]:
     (:func:`endpoint_problem`), but a directory others can write to can have an
     entry renamed between that check and the connection, and a socket of
     theirs put where this user's was.
+
+    A daemon whose user cannot be told is refused as well: the check of the
+    path alone cannot rule that race out, and what refusing costs is a command
+    run in a one-shot service instead. Linux and macOS -- every POSIX platform
+    PartCAD supports -- always tell.
     """
     uid = peer_uid(sock)
-    if uid is None or uid == os.geteuid():
+    if uid == os.geteuid():
         return None
+    if uid is None:
+        return (
+            "cannot tell which user runs the PartCAD daemon at %s -- this platform does not say who is at the other "
+            "end of a socket -- so nothing is sent to it" % path
+        )
     return (
         "the PartCAD daemon at %s runs as user %d, not as this user (%d), so nothing is sent to it -- another "
         "user can rename what is in the internal state directory; see 'Sharing a state directory' in the "

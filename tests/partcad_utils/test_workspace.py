@@ -444,9 +444,12 @@ def test_peer_uid_says_nothing_where_the_platform_does_not(monkeypatch):
             raise OSError("not supported")
 
     assert workspace.peer_uid(Unanswering()) is None
-    # And a check that cannot be made is left to the path's.
+    # And a daemon whose user cannot be told is refused: the path's checks
+    # alone cannot rule out a socket somebody else put there.
     monkeypatch.setattr(workspace, "peer_uid", lambda sock: None)
-    assert workspace.peer_problem(object(), "/the/socket") is None
+    assert "cannot tell which user runs the PartCAD daemon at /the/socket" in workspace.peer_problem(
+        object(), "/the/socket"
+    )
 
 
 def test_peer_uid_on_a_platform_with_neither_option(monkeypatch):

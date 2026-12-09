@@ -141,7 +141,11 @@ def _connect_socket(executable: str, cwd: Optional[str], extra_args) -> JsonRpcC
         sock.connect(path)
         # Who answered, before anything is sent: see `_peer_uid`.
         uid = _peer_uid(sock)
-        if uid is not None and uid != os.geteuid():
+        if uid is None:
+            # The path's checks alone cannot rule out a socket put there by
+            # someone else, so a daemon whose user cannot be told is refused.
+            raise RuntimeError("cannot tell which user runs the PartCAD daemon at %s, so nothing is sent to it" % path)
+        if uid != os.geteuid():
             raise RuntimeError(
                 "the PartCAD daemon at %s runs as user %d, not as this user (%d), so nothing is sent to it"
                 % (path, uid, os.geteuid())

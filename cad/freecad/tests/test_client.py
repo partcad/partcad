@@ -153,7 +153,7 @@ def test_the_peer_of_a_socket_this_process_made_is_this_user():
 
     one, other = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
-        assert client._peer_uid(one) in (os.geteuid(), None)
+        assert client._peer_uid(one) == os.geteuid()
     finally:
         one.close()
         other.close()
@@ -193,6 +193,10 @@ def test_a_daemon_another_user_runs_is_refused(monkeypatch):
         client._connect_socket("partcad-json-rpc", None, ()).close()  # this user's
         monkeypatch.setattr(client, "_peer_uid", lambda sock: os.geteuid() + 1)
         with pytest.raises(RuntimeError, match="runs as user %d" % (os.geteuid() + 1)):
+            client._connect_socket("partcad-json-rpc", None, ())
+        # Nor one whose user cannot be told.
+        monkeypatch.setattr(client, "_peer_uid", lambda sock: None)
+        with pytest.raises(RuntimeError, match="cannot tell which user"):
             client._connect_socket("partcad-json-rpc", None, ())
     finally:
         server.close()
