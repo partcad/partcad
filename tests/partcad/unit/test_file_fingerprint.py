@@ -332,3 +332,20 @@ def test_a_key_replacing_another_takes_on_what_it_remembers(tmp_path):
     new.inherit_files(old)
 
     assert new.files == old.files
+
+
+def test_a_file_both_keys_remember_is_kept_as_the_replaced_one_remembers_it(tmp_path):
+    """The replaced key took its fingerprint first - before the build read the file - and the oldest is kept."""
+    path = tmp_path / "sizes.txt"
+    path.write_bytes(b"10")
+    old = CacheHash("crate", cache=True)
+    old.note_file(str(path))
+    before = old.files[str(path)]
+
+    path.write_bytes(b"20")
+    new = CacheHash("crate", cache=True)
+    new.note_file(str(path))
+    new.inherit_files(old)
+
+    assert new.files[str(path)] == before
+    assert fingerprint_changed(str(path), new.files[str(path)])

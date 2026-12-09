@@ -146,19 +146,24 @@ def _package(root, reports, script=READER):
 
 def _built(root):
     """A fresh context's crate: (its size, its key, whether it was read back rather than built)."""
-    import ocp_serialize
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
-
     ctx = pc.Context(str(root))
     part = ctx.get_part("//src:crate")
     cached = asyncio.run(part.is_cached_async(ctx))
     envelope = asyncio.run(part.get_wrapped(ctx))
     assert envelope is not None, part.errors
+    return _size(envelope), asyncio.run(part.get_cache_key_async()), cached
+
+
+def _size(envelope) -> float:
+    """The width of the crate an envelope holds."""
+    import ocp_serialize
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+
     box = Bnd_Box()
     BRepBndLib.Add_s(ocp_serialize.decode_shape(envelope), box, False)
     xmin, _, _, xmax, _, _ = box.Get()
-    return round(xmax - xmin, 3), asyncio.run(part.get_cache_key_async()), cached
+    return round(xmax - xmin, 3)
 
 
 def test_a_part_type_that_reports_what_it_read_is_built_again_when_that_changes(tmp_path):
@@ -172,6 +177,45 @@ def test_a_part_type_that_reports_what_it_read_is_built_again_when_that_changes(
     size, second, cached = _built(root)
     assert (size, cached) == (20.0, False) and second != first
     assert _built(root) == (20.0, second, True)
+
+
+def test_a_reported_file_edited_while_the_part_is_built_is_stale_and_not_cached(tmp_path, monkeypatch):
+    """The build read the size before the edit; its key, worked out after the build, is of the size after it.
+
+    Edited once before the build, so that it is built rather than read back,
+    and once more after the script has read it.
+
+    Kept under that key, the crate of the old size would be served for the new
+    one. And remembered as the key reads it, the file would never be found
+    changed since, so a warm context would go on serving that crate as well.
+    """
+    pytest.importorskip("build123d")
+    from partcad.cache_hash import fingerprint_changed
+    from partcad.type_wrapper import TypeWrapperFactory
+
+    root = _package(tmp_path / "pkg", reports=True)
+    assert _built(root)[0] == 10.0  # and the list of what it read is kept
+    sizes = root / "sizes.txt"
+    sizes.write_text("15")
+    record = TypeWrapperFactory.record_reported_async
+
+    async def edited_while_built(self, shape, response):
+        sizes.write_text("20")
+        return await record(self, shape, response)
+
+    monkeypatch.setattr(TypeWrapperFactory, "record_reported_async", edited_while_built)
+    ctx = pc.Context(str(root))
+    part = ctx.get_part("//src:crate")
+    envelope = asyncio.run(part.get_wrapped(ctx))
+    monkeypatch.undo()
+
+    assert _size(envelope) == 15.0
+    path = os.path.normpath(str(sizes))
+    assert fingerprint_changed(path, part.hash.files[path])
+    assert asyncio.run(part.get_cache_key_async()) is None
+    # Built again from the size as it is now, and kept from then on.
+    assert _built(root)[0::2] == (20.0, False)
+    assert _built(root)[0::2] == (20.0, True)
 
 
 def test_a_part_type_that_does_not_is_read_back_from_before(tmp_path):

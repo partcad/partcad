@@ -717,12 +717,15 @@ class CacheHash:
     def inherit_files(self, other: "CacheHash") -> None:
         """Take on what 'other' remembers of its files, for a hash replacing it as some object's key.
 
-        A file both remember is kept as this one remembers it: either was taken
-        before the object was built out of the file, which is what matters.
+        A file both remember is kept as 'other' remembers it. 'other' is the
+        key being replaced, and its fingerprint is the older of the two - the
+        one to keep, as in 'note_file'. A key replacing it after the build
+        (the files a script reported reading, 'TypeWrapperFactory') takes its
+        own when the build is over: kept, a file edited while it was built
+        would be remembered as edited, and never found changed since.
         """
         if other is not self:
-            for filename, fingerprint in other.files.items():
-                self.files.setdefault(filename, fingerprint)
+            self.files.update(other.files)
 
     def note_dependencies(self) -> None:
         """'note_file' of every file in the list this hash depends on.
