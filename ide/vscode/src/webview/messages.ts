@@ -1636,6 +1636,13 @@ export interface CmfTexture {
      * 'cmf_section.Texture.tint'); absent for none.
      */
     tint?: string;
+    /**
+     * The other images the file lays with it, by kind ('normal', 'occlusion', 'emissive', 'metallicRoughness'), each
+     * named as the file names it (see 'cmf_section.Texture.maps'); absent for none.
+     */
+    maps?: Record<string, string>;
+    /** True for one with no colour image of its own: only 'maps', over its colour. */
+    blank?: true;
     /** A small PNG of it, as a 'data:' URL: a declaration's swatch. */
     thumbnail?: string;
 }

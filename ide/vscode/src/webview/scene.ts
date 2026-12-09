@@ -71,9 +71,11 @@ import {
     DEFAULT_COLOR,
     OWN_APPEARANCE,
     OwnAppearance,
+    SurfaceMaps,
     appearanceKey,
     appearanceOf,
     edgeColor,
+    mapTextures,
     ownAppearance,
     primitiveAppearance,
 } from './appearance';
@@ -1290,14 +1292,21 @@ function keepOwnColors(gltf: GLTF): void {
         const material = mesh.material as THREE.Material;
         const own = ownAppearance(material, gltf.parser.associations.get(material)?.materials !== undefined);
         if (own !== undefined) {
-            const { map, ...plain } = own as OwnAppearance & { map?: THREE.Texture };
+            const { map, maps, ...plain } = own as OwnAppearance & { map?: THREE.Texture; maps?: SurfaceMaps };
             mesh.userData[OWN_APPEARANCE] = plain;
-            if (map !== undefined) {
+            if (map !== undefined || maps !== undefined) {
                 // Not in 'userData', which a clone copies through JSON and a
                 // texture does not survive: by the geometry, which every clone
                 // of the template shares. The template's to free, not a show's.
-                map.userData.cached = true;
-                ownTextures.set(mesh.geometry, map);
+                for (const texture of [map, ...mapTextures(maps)]) {
+                    if (texture !== undefined) {
+                        texture.userData.cached = true;
+                    }
+                }
+                ownTextures.set(mesh.geometry, {
+                    ...(map === undefined ? {} : { map }),
+                    ...(maps === undefined ? {} : { maps }),
+                });
             }
         }
     });
@@ -1308,7 +1317,7 @@ function keepOwnColors(gltf: GLTF): void {
  * drawn with one (see 'ownAppearance'), by the primitive's geometry: what every
  * clone of a template shares. Freed with the template ('releaseTemplate').
  */
-const ownTextures = new WeakMap<THREE.BufferGeometry, THREE.Texture>();
+const ownTextures = new WeakMap<THREE.BufferGeometry, { map?: THREE.Texture; maps?: SurfaceMaps }>();
 
 /**
  * The materials a cached shape carries while nothing draws it. Never drawn with:
@@ -1368,9 +1377,13 @@ async function parseTemplate(buffer: ArrayBuffer): Promise<THREE.Group> {
 function releaseOwnTextures(geometries: Iterable<THREE.BufferGeometry>): void {
     const textures = new Set<THREE.Texture>();
     for (const geometry of geometries) {
-        const texture = ownTextures.get(geometry);
-        if (texture !== undefined) {
-            textures.add(texture);
+        const kept = ownTextures.get(geometry);
+        if (kept !== undefined) {
+            for (const texture of [kept.map, ...mapTextures(kept.maps)]) {
+                if (texture !== undefined) {
+                    textures.add(texture);
+                }
+            }
             ownTextures.delete(geometry);
         }
     }
@@ -1885,9 +1898,12 @@ function paint(group: THREE.Object3D, geometry: Geometry, appearance: Appearance
         let material: THREE.Material;
         if ((drawable as THREE.Mesh).isMesh) {
             const own = drawable.userData[OWN_APPEARANCE] as OwnAppearance | undefined;
-            const map = ownTextures.get(drawable.geometry);
+            const kept = ownTextures.get(drawable.geometry);
             material = geometry.faceMaterial(
-                primitiveAppearance(own?.color !== undefined && map !== undefined ? { ...own, map } : own, appearance),
+                primitiveAppearance(
+                    own?.color !== undefined && kept !== undefined ? { ...own, ...kept } : own,
+                    appearance,
+                ),
             );
         } else if ((drawable as THREE.Line).isLine) {
             material = geometry.lineMaterial(appearance);
@@ -1985,6 +2001,13 @@ class Geometry {
             const parameters: THREE.MeshPhongMaterialParameters = {
                 color: albedo,
                 map: appearance.map ?? null,
+                // Its other images, as the file lays them ('SurfaceMaps').
+                normalMap: appearance.maps?.normal ?? null,
+                ...(appearance.maps?.normalScale === undefined
+                    ? {}
+                    : { normalScale: new THREE.Vector2(...appearance.maps.normalScale) }),
+                aoMap: appearance.maps?.occlusion ?? null,
+                emissiveMap: appearance.maps?.emissive ?? null,
                 side: appearance.oneSided ? THREE.FrontSide : this.side,
                 transparent: appearance.opacity < 1,
                 opacity: appearance.opacity,

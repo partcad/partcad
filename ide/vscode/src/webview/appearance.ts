@@ -108,6 +108,11 @@ export interface Appearance {
      */
     readonly tint?: number;
     /**
+     * The other images the file the part was read from lays with its colour's,
+     * where it lays any (see 'SurfaceMaps').
+     */
+    readonly maps?: SurfaceMaps;
+    /**
      * How the faces are lit beyond their colour, where their CMF set says (see
      * 'finish.ts'). Absent for every face that says nothing, which is drawn
      * with the viewer's Phong material as it always was.
@@ -120,6 +125,52 @@ export interface Appearance {
  * finish, for faces whose CMF set says a finish and no colour - which are in
  * whatever colour their node is.
  */
+/**
+ * A face's other images, laid as its colour's is ('cmf_section.Texture.maps'):
+ * what three's Phong material draws of a glTF's normal, occlusion and emissive
+ * textures. A metallic-roughness texture is not among them: the Phong material
+ * has nowhere to put one, and a finished face is drawn by its finish's numbers.
+ */
+export interface SurfaceMaps {
+    /** Which way each point faces, in its tangent space. */
+    readonly normal?: THREE.Texture;
+    /** How far 'normal' bends it, across and up, as the file says (glTF's 'scale'). */
+    readonly normalScale?: readonly [number, number];
+    /** How much of the ambient light reaches each point (its red). */
+    readonly occlusion?: THREE.Texture;
+    /** The light each point gives off: what its emission is multiplied by. */
+    readonly emissive?: THREE.Texture;
+}
+
+/** The 'SurfaceMaps' a glTF material three loaded is drawn with, or undefined for none. */
+export function surfaceMaps(material: THREE.Material): SurfaceMaps | undefined {
+    const standard = material as THREE.Material & {
+        normalMap?: THREE.Texture | null;
+        normalScale?: THREE.Vector2;
+        aoMap?: THREE.Texture | null;
+        emissiveMap?: THREE.Texture | null;
+    };
+    const maps: { -readonly [K in keyof SurfaceMaps]: SurfaceMaps[K] } = {};
+    if (standard.normalMap?.isTexture === true) {
+        maps.normal = standard.normalMap;
+        if (standard.normalScale !== undefined) {
+            maps.normalScale = [standard.normalScale.x, standard.normalScale.y];
+        }
+    }
+    if (standard.aoMap?.isTexture === true) {
+        maps.occlusion = standard.aoMap;
+    }
+    if (standard.emissiveMap?.isTexture === true) {
+        maps.emissive = standard.emissiveMap;
+    }
+    return Object.keys(maps).length > 0 ? maps : undefined;
+}
+
+/** Every texture 'maps' holds. */
+export function mapTextures(maps: SurfaceMaps | undefined): THREE.Texture[] {
+    return maps === undefined ? [] : [maps.normal, maps.occlusion, maps.emissive].filter((t) => t !== undefined);
+}
+
 export type OwnAppearance = Appearance | { readonly color?: undefined; readonly finish: Finish };
 
 /**
@@ -240,20 +291,23 @@ export function ownAppearance(
     // A finish, where PartCAD wrote one ('wrapper_gltf._with_looks').
     const finish = parseFinish(material.userData?.[FINISH_EXTRAS]);
     const finished = finish === undefined ? {} : { finish };
+    // Its other images, where the file lays any.
+    const maps = surfaceMaps(material);
+    const mapped = maps === undefined ? {} : { maps };
     if (map?.isTexture === true) {
         // Drawn with an image, multiplied by the colour under it in the file,
         // and drawn as the colour the file says wherever an image cannot be.
         const flat = parseColor(material.userData?.partcadColor);
         const under = color.getHex(THREE.SRGBColorSpace);
         const tinted = under === 0xffffff ? {} : { tint: under };
-        return { color: flat?.color ?? under, opacity, map, ...tinted, ...finished };
+        return { color: flat?.color ?? under, opacity, map, ...tinted, ...mapped, ...finished };
     }
     if (finish !== undefined && material.userData?.partcadColor === null) {
         // A finish and no colour: the base colour is the file's stand-in for
         // a reader that knows no 'extras', and the face is in its node's.
         return { finish };
     }
-    return { color: color.getHex(THREE.SRGBColorSpace), opacity, ...finished };
+    return { color: color.getHex(THREE.SRGBColorSpace), opacity, ...mapped, ...finished };
 }
 
 /**
@@ -289,7 +343,11 @@ export function appearanceKey(appearance: Appearance): string {
     // One material per image too: two images drawn as one colour are two looks.
     // And one image multiplied by two colours is two looks.
     const mapped = appearance.map === undefined ? key : `${key}:${appearance.map.uuid}`;
-    const looked = appearance.tint === undefined ? mapped : `${mapped}*${appearance.tint.toString(16).padStart(6, '0')}`;
+    const tinted =
+        appearance.tint === undefined ? mapped : `${mapped}*${appearance.tint.toString(16).padStart(6, '0')}`;
+    // And the same with other images is another look again.
+    const others = mapTextures(appearance.maps);
+    const looked = others.length === 0 ? tinted : `${tinted}+${others.map((texture) => texture.uuid).join('+')}`;
     // And one per finish: the same colour drawn rough and drawn polished are two
     // looks, and so are one drawn clear and one drawn glowing.
     const finished = appearance.finish === undefined ? looked : `${looked}~${finishKey(appearance.finish)}`;

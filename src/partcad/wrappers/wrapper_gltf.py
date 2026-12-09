@@ -44,6 +44,7 @@ import pyexpat  # noqa: F401
 sys.path.append(os.path.dirname(__file__))
 import appearance
 import cmf_export
+import cmf_section
 import ocp_serialize
 import texture_mapping
 import wrapper_common
@@ -561,10 +562,13 @@ def _with_looks(glb, groups):
     them, as '_textured_mesh' or '_finished_mesh' made them ready to write. None
     for no groups. Each is one primitive with a material of its own.
 
-    Drawn with an image, its material has the image as its base colour, white
-    under it (glTF multiplies the two), and the image itself is in the file once
-    however many primitives draw with it - the bytes the colour's declaration
-    names, PNG or JPEG, as glTF carries either. Laid on as everything else that
+    Drawn with an image, its material has the image as its base colour, its
+    tint under it (white for none; glTF multiplies the two), and its other maps
+    as glTF's normal, occlusion, emissive and metallic-roughness textures; each
+    image is in the file once however many primitives draw with it - the bytes
+    the colour's declaration or the file names, PNG or JPEG, as glTF carries
+    either. A texture that has only other maps ('cmf_section.Texture.blank') has
+    no base colour texture: its tint is its colour. Laid on as everything else that
     draws one lays it ('texture_mapping'), so that the IDE shows what a shaded
     picture does. The colour drawn as where an image cannot be is in the
     material's 'extras', for a reader that wants it.
@@ -640,6 +644,7 @@ def _with_looks(glb, groups):
         parsed = appearance.parse(color) if color is not None else None
         alpha = parsed[3] if parsed is not None else 1.0
         material = None
+        maps = {}
         if texture is None and finish is None and color is None:
             # Nothing of its own to be drawn as: the node's colour, as OCCT's
             # writer leaves a face nobody coloured - with no material at all.
@@ -655,20 +660,28 @@ def _with_looks(glb, groups):
                     }
                 )
                 sampler = len(samplers) - 1
-            if texture.digest not in image_of:
-                images.append({"bufferView": view(texture.image), "mimeType": texture.mime_type or "image/png"})
-                textures.append({"sampler": sampler, "source": len(images) - 1})
-                image_of[texture.digest] = len(textures) - 1
+
+            def texture_of(image, digest):
+                if digest not in image_of:
+                    mime = cmf_section.image_type(image) or "image/png"
+                    images.append({"bufferView": view(image), "mimeType": mime})
+                    textures.append({"sampler": sampler, "source": len(images) - 1})
+                    image_of[digest] = len(textures) - 1
+                return {"index": image_of[digest]}
+
             name = texture.name or "texture"
             # Multiplied by the colour the file that laid it said beside it,
             # which is what glTF's factor is (white where it said none).
             tint = [_linear(channel) for channel in getattr(texture, "tint", None) or (255, 255, 255)]
-            pbr = {
-                "baseColorFactor": tint + [alpha],
-                "baseColorTexture": {"index": image_of[texture.digest]},
-                "metallicFactor": 0.0,
-                "roughnessFactor": 1.0,
-            }
+            pbr = {"baseColorFactor": tint + [alpha], "metallicFactor": 0.0, "roughnessFactor": 1.0}
+            if not getattr(texture, "blank", False):
+                pbr["baseColorTexture"] = texture_of(texture.image, texture.digest)
+            # Its other images, on the same coordinates ('cmf_section.Texture.maps').
+            for found in getattr(texture, "maps", ()):
+                if found.kind == "metallicRoughness":
+                    pbr["metallicRoughnessTexture"] = texture_of(found.image, found.digest)
+                else:
+                    maps[found.kind + "Texture"] = texture_of(found.image, found.digest)
         else:
             name = "finish" if finish is not None else "color"
             red, green, blue, _ = parsed if parsed is not None else appearance.parse(appearance.DEFAULT_COLOR)
@@ -683,6 +696,7 @@ def _with_looks(glb, groups):
                 extras["partcadFinish"] = _finish_extras(finish)
                 optics = cmf_export.gltf_optics(types.SimpleNamespace(**dict(zip(appearance.FINISH, finish))))
             material = {"name": name, "pbrMetallicRoughness": pbr, "extras": extras}
+            material.update(maps)
             material.update(optics[0])
             if optics[1]:
                 material["extensions"] = optics[1]

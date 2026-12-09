@@ -51,7 +51,8 @@ reader that stops before it lays every image in copies, by its size::
 
     uvs     := b"PCUV", u16 j, j x laid                            sets whose image the faces lay
                u32 faces, u32 k, k x uvmap                         faces: how many the shape has
-    laid    := i32 set, u8 flags, u8 r, u8 g, u8 b                 flags: 1 the image is tinted (r, g, b)
+    laid    := i32 set, u8 flags, u8 r, u8 g, u8 b                 flags: 1 the image is tinted (r, g, b),
+               [u8 m, m x (u8 kind, i32 image)]                    2 it has maps (MAP_KINDS; images: looks')
     uvmap   := u32 face, u8 n, n x (f64 x, f64 y, f64 z, f32 u, f32 v)   n is 3 or 4
 
 How it reads: a face's colour and finish are its set's, else the part's own
@@ -106,7 +107,17 @@ _LOOK = struct.Struct("<iiidd")
 UVS_MAGIC = b"PCUV"
 _LAID = struct.Struct("<iBBBB")
 FLAG_TINT = 1
+FLAG_MAPS = 2
+_MAP = struct.Struct("<Bi")
 _UV_CORNER = struct.Struct("<dddff")
+
+# The images beside a colour's that a file may lay with it, as glTF names them:
+# which way each point of the surface faces ('normal', in its tangent space),
+# how much ambient light reaches it ('occlusion', red), the light it gives off
+# ('emissive', multiplied by the set's emission) and how rough (green) and how
+# metallic (blue) it is ('metallicRoughness', multiplying the set's finish).
+# A map's kind is written as its index here.
+MAP_KINDS = ("normal", "occlusion", "emissive", "metallicRoughness")
 
 # How an image is laid on a surface ('Texture.laid'): in copies 'width' by
 # 'height' millimetres apart, as a box maps it in the part's own frame (BOX),
@@ -120,6 +131,51 @@ IMAGE_SIGNATURES = (
     (b"\x89PNG\r\n\x1a\n", "image/png"),
     (b"\xff\xd8\xff", "image/jpeg"),
 )
+
+
+def _blank_png() -> bytes:
+    """A PNG of one white pixel: the colour image of a texture that has only its other maps."""
+    import zlib
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(b"\x00\xff\xff\xff"))
+        + chunk(b"IEND", b"")
+    )
+
+
+# What a texture with no colour image of its own is drawn with: white, which
+# its tint - the colour the file says - multiplies into that colour.
+BLANK_IMAGE = _blank_png()
+BLANK_DIGEST = hashlib.sha256(BLANK_IMAGE).hexdigest()
+
+
+class ImageMap:
+    """One of a texture's other images ('Texture.maps'): its kind (MAP_KINDS), its bytes and what the file called it."""
+
+    __slots__ = ("kind", "image", "name", "digest")
+
+    def __init__(self, kind, image, name=None, digest=None) -> None:
+        if kind not in MAP_KINDS:
+            raise ValueError("'%s' is not a kind of image a texture lays (%s)" % (kind, ", ".join(MAP_KINDS)))
+        self.kind = kind
+        self.image = bytes(image)
+        self.name = name or None
+        self.digest = digest or hashlib.sha256(self.image).hexdigest()
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, ImageMap) and (self.kind, self.digest) == (other.kind, other.digest)
+
+    def __hash__(self) -> int:
+        return hash((self.kind, self.digest))
+
+    def __repr__(self) -> str:
+        return "ImageMap(%s, %r, %s)" % (self.kind, self.name, self.digest[:12])
 
 
 def image_type(image) -> "str | None":
@@ -158,14 +214,22 @@ class Texture:
     drawn as it is. Only an image a file lays has one; a colour declaration's
     image is its colour.
 
+    'maps' are the other images a file lays with it, on the same coordinates
+    ('ImageMap', one per kind of MAP_KINDS, in that order): a glTF's normal,
+    occlusion, emissive and metallic-roughness textures. A file that lays some
+    and no colour image is laid with BLANK_IMAGE for one ('blank'), which its
+    tint makes the colour the file says. Only an image a file lays has them.
+
     'layout' is no part of what the texture is: it is set only on a copy made to
     draw it ('with_layout'), and says which 'UvMap' each face of the shapes it is
     drawn on is laid by (see 'texture_mapping.Layout').
     """
 
-    __slots__ = ("image", "name", "width", "height", "digest", "laid", "tint", "layout")
+    __slots__ = ("image", "name", "width", "height", "digest", "laid", "tint", "maps", "layout")
 
-    def __init__(self, image, name=None, width=100.0, height=100.0, digest=None, laid=BOX, tint=None) -> None:
+    def __init__(
+        self, image, name=None, width=100.0, height=100.0, digest=None, laid=BOX, tint=None, maps=None
+    ) -> None:
         self.image = bytes(image)
         self.name = name or None
         self.width = float(width)
@@ -175,6 +239,7 @@ class Texture:
         tint = tuple(max(0, min(255, int(channel))) for channel in tint[:3]) if tint is not None else None
         # White multiplies nothing: an image tinted white is the image.
         self.tint = tint if tint != (255, 255, 255) else None
+        self.maps = _maps_of(maps)
         self.layout = None
 
     def key(self) -> tuple:
@@ -183,11 +248,22 @@ class Texture:
         # any other way.
         if self.laid == UV:
             key += (UV,)
-        return key + (self.tint,) if self.tint is not None else key
+        if self.tint is not None:
+            key += (self.tint,)
+        return key + (tuple((found.kind, found.digest) for found in self.maps),) if self.maps else key
+
+    @property
+    def blank(self) -> bool:
+        """Whether it has no colour image of its own: only its other maps, over white ('BLANK_IMAGE')."""
+        return self.digest == BLANK_DIGEST
+
+    def map(self, kind):
+        """Its 'ImageMap' of 'kind', or None."""
+        return next((found for found in self.maps if found.kind == kind), None)
 
     def with_layout(self, layout) -> "Texture":
         """A copy of this texture that draws faces as 'layout' lays them: the same texture, for everything but drawing."""
-        copy = Texture(self.image, self.name, self.width, self.height, self.digest, self.laid, self.tint)
+        copy = Texture(self.image, self.name, self.width, self.height, self.digest, self.laid, self.tint, self.maps)
         copy.layout = layout
         return copy
 
@@ -217,7 +293,23 @@ class Texture:
             result["laid"] = UV
         if self.tint is not None:
             result["tint"] = "#%02X%02X%02X" % self.tint
+        if self.maps:
+            result["maps"] = {found.kind: found.name or found.digest[:12] for found in self.maps}
+        if self.blank:
+            # No image of its own: nothing to name, only its maps to lay.
+            result.pop("image", None)
+            result["blank"] = True
         return {key: value for key, value in result.items() if value is not None}
+
+
+def _maps_of(maps) -> tuple:
+    """'maps' - 'ImageMap's, or '{kind: (bytes, name)}' - as a texture keeps them: one per kind, in MAP_KINDS order."""
+    if not maps:
+        return ()
+    if isinstance(maps, dict):
+        maps = [ImageMap(kind, *value) for kind, value in maps.items()]
+    by_kind = {found.kind: found for found in maps}
+    return tuple(by_kind[kind] for kind in MAP_KINDS if kind in by_kind)
 
 
 def _linear(channel) -> float:
@@ -780,9 +872,10 @@ def encode(section: Section) -> bytes:
         texture = cmf_set.texture
         if texture is None:
             continue
-        if texture.digest not in image_index:
-            image_index[texture.digest] = len(images)
-            images.append(texture.image)
+        for image, digest in [(texture.image, texture.digest)] + [(m.image, m.digest) for m in texture.maps]:
+            if digest not in image_index:
+                image_index[digest] = len(images)
+                images.append(image)
         looks.append(
             _LOOK.pack(set_index, string(texture.name), image_index[texture.digest], texture.width, texture.height)
         )
@@ -837,8 +930,12 @@ def encode(section: Section) -> bytes:
     if laid or uvs:
         out.append(UVS_MAGIC + struct.pack("<H", len(laid)))
         for index in laid:
-            tint = section.sets[index].texture.tint
-            out.append(_LAID.pack(index, FLAG_TINT if tint else 0, *(tint or (0, 0, 0))))
+            texture = section.sets[index].texture
+            flags = (FLAG_TINT if texture.tint else 0) | (FLAG_MAPS if texture.maps else 0)
+            out.append(_LAID.pack(index, flags, *(texture.tint or (0, 0, 0))))
+            if texture.maps:
+                out.append(struct.pack("<B", len(texture.maps)))
+                out.extend(_MAP.pack(MAP_KINDS.index(m.kind), image_index[m.digest]) for m in texture.maps)
         out.append(struct.pack("<II", len(section.uvs), len(uvs)))
         for face, uv in uvs:
             out.append(struct.pack("<IB", face, len(uv.points)))
@@ -895,12 +992,12 @@ def decode(data: bytes) -> Section:
         if len(indices) != total:
             raise ValueError("a CMF section's runs cover %d of %d sub-shapes" % (len(indices), total))
         expanded.append(indices)
+    images = []
     if data[offset : offset + len(LOOKS_MAGIC)] == LOOKS_MAGIC:
         offset += len(LOOKS_MAGIC)
         (count,) = take("<H")
         looks = [take(_LOOK.format) for _ in range(count)]
         (count,) = take("<H")
-        images = []
         for _ in range(count):
             (length,) = take("<I")
             if offset + length > len(data):
@@ -939,6 +1036,15 @@ def decode(data: bytes) -> Section:
             texture.laid = UV
             if flags & FLAG_TINT:
                 texture.tint = (red, green, blue)
+            if flags & FLAG_MAPS:
+                (maps,) = take("<B")
+                found = []
+                for _ in range(maps):
+                    kind, image = take(_MAP.format)
+                    if not (0 <= kind < len(MAP_KINDS) and 0 <= image < len(images)):
+                        raise ValueError("a CMF section lays a map of a kind or an image it does not hold")
+                    found.append(ImageMap(MAP_KINDS[kind], images[image]))
+                texture.maps = _maps_of(found)
         faces, count = take("<II")
         if expanded[1] and faces != len(expanded[1]):
             raise ValueError("a CMF section lays images on %d faces of %d" % (faces, len(expanded[1])))

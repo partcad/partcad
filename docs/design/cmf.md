@@ -220,7 +220,8 @@ optic   := i32 set, u8 flags, u8 specular, u8 transmission,  0..255 for 0..1
 flags   := 1 specular, 2 ior, 4 transmission, 8 emission present
 uvs     := b"PCUV", u16 j, j × laid                          sets whose image the file lays (Texture.laid)
            u32 faces, u32 k, k × uvmap                       faces: how many the shape has
-laid    := i32 set, u8 flags, u8 r, u8 g, u8 b               flags: 1 the image is tinted r, g, b (Texture.tint)
+laid    := i32 set, u8 flags, u8 r, u8 g, u8 b               flags: 1 the image is tinted r, g, b (Texture.tint),
+           [u8 m, m × (u8 kind, i32 image)]                  2 it has other maps (Texture.maps; images: looks')
 uvmap   := u32 face, u8 n, n × (f64 x, f64 y, f64 z,         n is 3 or 4: the face's corners, in the shape's frame
            f32 u, f32 v)                                     unplaced, each with its place (u across, v up)
 ```
@@ -657,6 +658,18 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
   colour an image is linked over - a grey 0.8 whatever the image - and Blender ignores it reading the file back, so
   PartCAD reads such a library as Blender does (`wrapper_obj._written_by_blender`). Blender's glTF writer states no
   factor under an image, so a glTF needs no such rule.
+- **Its other images.** A glTF material's normal, occlusion, emissive and metallic-roughness textures are the
+  texture's `maps` (`ImageMap`, one per kind of `MAP_KINDS`, glTF's names), laid by the same `UvMap`s as its colour
+  image: a face has one place on its images. So a map is read only where the file lays it by the coordinates (and the
+  `KHR_texture_transform`) its colour image is laid by, or the first map's where it has none
+  (`gltf_document.Material.layout`); one laid otherwise is counted and said. A material with maps and no colour image
+  is laid with `BLANK_IMAGE`, one white pixel, which its tint makes its colour (`Texture.blank`: written as no image
+  by every export). The maps are part of the texture's key, are in the section's `PCUV` entry (a flag, a kind and an
+  index into the `PCTX` images each), in `partcad.cmf` (`"maps": {kind: image}`), in the glb the IDE draws and a glTF
+  export (`normalTexture`, `occlusionTexture`, `emissiveTexture`, `metallicRoughnessTexture`), and in the per-mesh
+  `.glb` a glTF assembly import writes. The IDE draws the normal, occlusion and emissive maps with the Phong
+  material's own (`SurfaceMaps`, kept by geometry as the colour image is); the metallic-roughness map has no place
+  in it, and a finished face is drawn by its finish's numbers.
 - **What it is drawn as elsewhere.** A file's image is drawn wherever only a colour can be as its mean colour times its
   tint (`cmf_texture.mean_of`, `Texture.tinted`, in the core) with the opacity the file says - as a colour declaration's
   image is.
@@ -692,7 +705,10 @@ A glTF's `TEXCOORD_n` of a Draco-compressed primitive is read as an uncompressed
 `KHR_draco_mesh_compression` extension names it by, normalised as its accessor says (`GltfDocument._texcoords`).
 
 *Open:* other mappings a package could state (a face's own parameters, cylindrical, a decal placed once); a file's
-other images (normal, occlusion, roughness, emission maps); reading an image from USD.
+other images in a shaded picture (whose light is blended across a triangle, which a normal map needs per pixel), in
+an OBJ (`norm`, `map_Ke`, `map_Pr` and `map_Pm`, read or written) and in a 3MF (which has no place for one); the
+metallic-roughness image drawn in the IDE; a normal map's `scale` and an occlusion map's `strength`, drawn at 1;
+reading an image from USD.
 A finish drawn over an image is drawn as on a face of its tint, the image multiplying its diffuse light, and where it
 is metal its highlights and its reflection are the image's colour times the tint at each point, in a shaded drawing
 and in the IDE alike (`IMAGE_TINT` in `finish.ts`).
@@ -958,4 +974,7 @@ gives it, with the viewer's own material, and a primitive with no material in it
 | Light: a finish's specular strength, a material's index and transmission, a colour's emission and transmission - drawn, carried in the section, read from and written to glTF | built |
 | Light read from an OBJ's Phong model and written back to it, and through STEP (`partcad.cmf`) | built |
 | Images read back from a 3MF: texture groups, and layerings of a base, an image and a tint (`cmf_3mf.read`) | built |
+| A file's tint under its image (`Kd`, `baseColorFactor`), drawn and written by every export that writes the image | built |
+| A glTF's other images (normal, occlusion, emissive, metallic-roughness): carried, drawn in the IDE, through STEP and glTF | built |
+| Other images in a shaded picture, an OBJ and a 3MF; the metallic-roughness image drawn | open |
 | Light read from USD (`emissiveColor`, `ior`) | open |

@@ -30,6 +30,7 @@ import {
     parseColor,
     primitiveAppearance,
     statedOneSided,
+    surfaceMaps,
 } from '../../webview/appearance';
 import { ShowNode } from '../../webview/messages';
 import { walk } from '../../webview/nodes';
@@ -265,6 +266,34 @@ suite('What colour a shape is drawn in', () => {
         assert.strictEqual(appearanceKey(own!), `804020ff:${map.uuid}*ff8040`);
         material.dispose();
         map.dispose();
+    });
+
+    test("a primitive brings the file's other images, laid as its colour's, as another look", () => {
+        // A glTF's normal, occlusion and emissive textures, as three's loader
+        // gives them to the file's own material.
+        const normal = new THREE.Texture();
+        const occlusion = new THREE.Texture();
+        const material = new THREE.MeshStandardMaterial({
+            color: 0x804020,
+            normalMap: normal,
+            normalScale: new THREE.Vector2(1, -1),
+            aoMap: occlusion,
+        });
+        const own = ownAppearance(material, true);
+        assert.deepStrictEqual(own, {
+            color: 0x804020,
+            opacity: 1,
+            maps: { normal, normalScale: [1, -1], occlusion },
+        });
+        assert.deepStrictEqual(surfaceMaps(new THREE.MeshStandardMaterial()), undefined);
+        // The same colour with and without them, or with others, is two looks.
+        const key = appearanceKey(own!);
+        assert.notStrictEqual(key, appearanceKey({ color: 0x804020, opacity: 1 }));
+        assert.notStrictEqual(key, appearanceKey({ color: 0x804020, opacity: 1, maps: { normal } }));
+        assert.strictEqual(key, `804020ff+${normal.uuid}+${occlusion.uuid}`);
+        for (const disposable of [material, normal, occlusion]) {
+            disposable.dispose();
+        }
     });
 
     test('a wall drawn with an image is one-sided and keeps its image', () => {

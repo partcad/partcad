@@ -157,7 +157,9 @@ def _image_files(path, groups) -> dict:
     stem = os.path.splitext(os.path.basename(path))[0]
     for cmf_set, _numbers in groups:
         texture = cmf_set.texture
-        if texture is None or texture.digest in written:
+        if texture is None or texture.digest in written or texture.blank:
+            # A texture of only other maps, which OBJ has no place for here,
+            # is its colour ('Kd').
             continue
         extension = ".jpg" if image_type(texture.image) == "image/jpeg" else ".png"
         base = os.path.splitext(os.path.basename(texture.name or ""))[0] or texture.digest[:12]
