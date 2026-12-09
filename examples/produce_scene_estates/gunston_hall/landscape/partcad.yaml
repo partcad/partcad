@@ -19,6 +19,7 @@ docs:
 
     - AWS Terrain Tiles (Terrarium): Elevation from the AWS Terrain Tiles (Mapzen): SRTM, GMTED, ETOPO1 and NED/3DEP courtesy of the U.S. Geological Survey; EU-DEM produced using Copernicus data and information funded by the European Union; and the other sources listed at the URL (https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
     - OpenStreetMap: © OpenStreetMap contributors, under the Open Database License (ODbL) (https://www.openstreetmap.org/copyright)
+    - The tree is drawn as //pub/collection/openusd/nvidia/assets/vegetation:Scarlet_Oak;prim=/Root/Scarlet_Oak_trunk: NVIDIA Omniverse License Agreement, not an open licence: read it before using what is built
 
 colors:
   asphalt:
@@ -71,6 +72,20 @@ parts:
       color: {type: string, default: ":bark"}
     cylinder: {radius: 200, height: "%height%"}
     offset: [[0, 0, "%height / 2%"], [0, 0, 1], 0]
+    visual: tree-look
+  tree-look:
+    type: alias
+    source: "//pub/collection/openusd/nvidia/assets/vegetation:Scarlet_Oak;prim=/Root/Scarlet_Oak_trunk"
+    desc: "What a tree is drawn as: NVIDIA Omniverse License Agreement, not an open licence: read it before using what is built"
+    private: true
+    manufacturable: false
+    finalized: false
+    parameters:
+      height: {type: float, default: 10000}
+    # The point it stands on to the origin, in its own units, then scaled to the prop's height,
+    # which is how high it reaches above that point.
+    offset: [[0, 0, 0], [0, 0, 1], 0]
+    scale: "%height / 9673.763%"
 
 scenes:
   landscape:

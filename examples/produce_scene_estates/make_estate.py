@@ -23,7 +23,9 @@ What is written, and why it is the way it is:
     landscape.py): the place's elevation and its OpenStreetMap features, less the
     house's own outline, with a level pad graded where the house stands - so
     that the house stands on the ground a millimetre above it, and nothing of
-    the one is inside the other, on ground that is not level;
+    the one is inside the other, on ground that is not level. Its trees are
+    trunks drawn as NVIDIA's Scarlet Oak ('--all-looks'): the furniture is
+    NVIDIA's already, under the same licence;
   * the house's outside ('shell', from shell_template.py): one solid, every face
     painted, with the house's air taken out of it - the footprint inset by the
     shell's thickness, up to the underside of the roof;
@@ -1023,7 +1025,9 @@ def site(estate_dir, offline=False):
     }
     with open(raw, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1)
-    run([sys.executable, LANDSCAPE, "package", raw, "-o", work, "--force", "--site-dir", work])
+    # '--all-looks': the props drawn as NVIDIA's models too - a tree as its
+    # Scarlet Oak - since the furniture is NVIDIA's, under the same licence.
+    run([sys.executable, LANDSCAPE, "package", raw, "-o", work, "--force", "--site-dir", work, "--all-looks"])
     mark_slow(os.path.join(work, "partcad.yaml"))
     print("graded at %s mm; the house stands on it" % fmt(level))
 

@@ -1029,20 +1029,38 @@ def scaled(found, factor):
 # the solid that stands for it - ('cylinder', radius) or ('box', [x, y]) in mm,
 # and None for a box as wide as its look scaled to its height. 'look' is the
 # //pub model it is drawn as: its part, its bounding box in its own units
-# ([xmin, ymin, zmin, xmax, ymax, zmax], Z up), and what its licence is, which
-# a package that draws it inherits; only the openly licensed ones are drawn
-# unless --all-looks says otherwise. Each was built with PartCAD and measured.
+# ([xmin, ymin, zmin, xmax, ymax, zmax], Z up), the point of it that stands on
+# the prop's origin ('base', the centre of its bounding box's bottom unless
+# given), and what its licence is, which a package that draws it inherits;
+# only the openly licensed ones are drawn unless --all-looks says otherwise.
+# Each was built with PartCAD and measured.
 # A look is fetched from somebody else's site only when it is drawn: the part
 # the package declares for it is left out of a run over the whole package (see
 # 'write_yaml').
 PROPS = {
-    # No look of its own: the low-poly tree it was drawn as is on Printables,
-    # which hands a file to nobody but a signed-in user since 2026-12-08.
     "tree": {
         "desc": "A tree, as its trunk: what a robot runs into.",
         "height": 10000.0,
         "body": ("cylinder", 200.0),
         "color": "bark",
+        # NVIDIA's Scarlet Oak, of Omniverse's Vegetation pack, as it stands in
+        # winter: its trunk and limbs ('prim'), 10 m of bark, 8 757 triangles.
+        # In leaf it is 2.2 million - five leafy branches, each placed 54 times
+        # - which a picture of a landscape's hundred trees cannot be drawn with
+        # (one alone takes 7 GB to draw shaded); '--look' draws it whole, for a
+        # landscape of a few. Its trunk, 25 cm across where it meets the
+        # ground, stands at its origin, and its roots reach 34 cm below; its
+        # limbs are not centred on it, so it stands on its trunk ('base')
+        # rather than on the middle of its bounding box. Until 2026-12-08 a
+        # tree was drawn as a low-poly one on Printables, which since hands a
+        # file to nobody but a signed-in user.
+        "look": {
+            "part": "//pub/collection/openusd/nvidia/assets/vegetation:Scarlet_Oak;prim=/Root/Scarlet_Oak_trunk",
+            "bbox": [-2108.9018, -2355.5239, -344.25, 2355.2314, 2187.5706, 9673.7626],
+            "base": [0.0, 0.0, 0.0],
+            "license": "NVIDIA Omniverse License Agreement, not an open licence: read it before using what is built",
+            "open": False,
+        },
     },
     "boulder": {"desc": "A boulder.", "height": 900.0, "body": ("box", [1400.0, 1100.0]), "color": "stone"},
     "sign": {
@@ -1526,7 +1544,10 @@ def package(args):
                 break
             x, y = rng.uniform(min(xs), max(xs)), rng.uniform(min(ys), max(ys))
             if in_area(x, y, wood) and occupancy.free(x, y, 3000.0):
-                trees += add("tree", x, y, rng.uniform(0.8, 1.2) * PROPS["tree"]["height"])
+                # Five sizes, a tenth apart, rather than one for each tree: each
+                # height a prop is drawn at is a build of its look of its own.
+                size = round(rng.uniform(0.8, 1.2), 1)
+                trees += add("tree", x, y, size * PROPS["tree"]["height"])
     for assignment in args.scatter or []:
         kind, _, count = assignment.partition("=")
         if kind not in PROPS:
@@ -2222,6 +2243,7 @@ def write_yaml(path, site, layers, props, looks, args):
         if not look:
             continue
         x0, y0, z0, x1, y1, z1 = look["bbox"]
+        bx, by, bz = look.get("base") or ((x0 + x1) / 2.0, (y0 + y1) / 2.0, z0)
         lines += [
             "  %s-look:" % kind,
             "    type: alias",
@@ -2241,10 +2263,10 @@ def write_yaml(path, site, layers, props, looks, args):
         if look.get("color"):
             lines.append('      color: {type: string, default: ":%s"}' % look["color"])
         lines += [
-            "    # Its base's centre to the origin, in its own units, then scaled to the prop's height.",
-            "    offset: [[%s, %s, %s], [0, 0, 1], 0]"
-            % (fmt(round(-(x0 + x1) / 2.0, 4)), fmt(round(-(y0 + y1) / 2.0, 4)), fmt(round(-z0, 4))),
-            '    scale: "%%height / %s%%"' % fmt(round(z1 - z0, 4)),
+            "    # The point it stands on to the origin, in its own units, then scaled to the prop's height,",
+            "    # which is how high it reaches above that point.",
+            "    offset: [[%s, %s, %s], [0, 0, 1], 0]" % tuple(fmt(round(-v, 4) + 0.0) for v in (bx, by, bz)),
+            '    scale: "%%height / %s%%"' % fmt(round(z1 - bz, 4)),
         ]
     lines += [
         "",
