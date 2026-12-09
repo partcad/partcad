@@ -543,6 +543,9 @@ begin
   if DataDirConfigured = '' then
     DataDirConfigured := PartCADConfigDir;
   DataDirConfigured := ResolvedDataDir(DataDirConfigured);
+  { In the log /LOG= writes, which is where the Windows install job reads back
+    what this script decoded from the configuration. }
+  Log('PartCAD data folder configured: ' + DataDirConfigured);
 
   DataDirPage := CreateInputDirPage(wpSelectDir,
     'PartCAD data folder', 'Where should PartCAD keep its data?',

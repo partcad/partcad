@@ -1421,6 +1421,47 @@ jobs:
             throw "the upgrade removed the PartCAD IDE bootstrap extension instead of replacing it"
           }
 
+      # The data folder page starts from the internalStateDir in PartCAD's
+      # configuration, read by the installer's own line reader, so this checks
+      # that reader on a folder a person could write: UTF-8 without a BOM (as
+      # PartCAD writes it), a non-ASCII character as it is, and YAML escapes for
+      # one inside and one outside the 16-bit range, with a comment after the
+      # value. The installer logs what it decoded. Run as an upgrade, the page
+      # is not shown, so nothing must be saved: the file has to be untouched.
+      # The characters are built from their code points so that this script's
+      # own encoding plays no part.
+      - name: Read a data folder written with escapes
+        shell: pwsh
+        run: |
+          $base = if ($env:HOME) { $env:HOME } else { $env:USERPROFILE }
+          $config = Join-Path $base ".partcad\config.yaml"
+          New-Item -ItemType Directory -Path (Split-Path $config) -Force | Out-Null
+          $saved = if (Test-Path $config) { [System.IO.File]::ReadAllBytes($config) } else { $null }
+
+          $e = [string][char]0xE9
+          $text = 'internalStateDir: "C:/pc-t' + $e + 'st/caf\u00e9/\U0001D538" # written by hand' + "`n"
+          [System.IO.File]::WriteAllText($config, $text, (New-Object System.Text.UTF8Encoding $false))
+          $before = [System.IO.File]::ReadAllBytes($config)
+          $expected = 'C:\pc-t' + $e + 'st\caf' + $e + '\' + [char]::ConvertFromUtf32(0x1D538)
+
+          try {
+            $setup = Get-ChildItem archives -Filter "*setup.exe" | Select-Object -First 1
+            if (-not $setup) { throw "no installer in the artifact" }
+            Start-Process -FilePath $setup.FullName -Wait `
+              -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/LOG=escapes.log"
+            $read = Get-Content escapes.log -Encoding utf8 | Where-Object { $_ -like "*PartCAD data folder*" }
+            $read | ForEach-Object { Write-Host $_ }
+            if (-not ($read | Where-Object { $_.EndsWith("PartCAD data folder configured: " + $expected) })) {
+              throw "the installer did not read the configured data folder as $expected"
+            }
+            $after = [System.IO.File]::ReadAllBytes($config)
+            if ([System.Convert]::ToBase64String($after) -ne [System.Convert]::ToBase64String($before)) {
+              throw "an upgrade that showed no page changed the configuration"
+            }
+          } finally {
+            if ($null -ne $saved) { [System.IO.File]::WriteAllBytes($config, $saved) } else { Remove-Item $config -Force }
+          }
+
       # The same first start as the job above, on the platform where the setup
       # program is the installer: `pc init` in %USERPROFILE%\.partcad\projects\start,
       # and that folder opened as the workspace.
