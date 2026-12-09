@@ -36,7 +36,7 @@ Feature: `pc config` command
           sentryTracesSampleRate: 1.0
       """
     And environment variable "PC_THREADS_MAX" is set to "1234"
-    And environment variable "PC_INTERNAL_STATE_DIR" is set to "/tmp/sandbox/home/.partcad"
+    And environment variable "PC_INTERNAL_STATE_DIR" is set to "$HOME/state-from-env"
     And environment variable "PC_PYTHON_SANDBOX" is set to "pypy"
     And environment variable "PC_FORCE_UPDATE" is set to "false"
     And environment variable "PC_CACHE_FILES" is set to "true"
@@ -54,7 +54,7 @@ Feature: `pc config` command
     When I run "pc config"
     Then the command should exit with a status code of "0"
     And STDOUT should contain "threads_max: 1234"
-    And STDOUT should contain "internal_state_dir: /tmp/sandbox/home/.partcad"
+    And STDOUT should contain "internal_state_dir: $HOME/state-from-env" with path
     And STDOUT should contain "python_sandbox: pypy"
     And STDOUT should contain "force_update: False"
     And STDOUT should contain "cache: True"
@@ -73,7 +73,7 @@ Feature: `pc config` command
   @success @pc-config
   Scenario: Override environment variables with CLI options
     Given environment variable "PC_THREADS_MAX" is set to "1234"
-    And environment variable "PC_INTERNAL_STATE_DIR" is set to "/tmp/sandbox/home/.partcad"
+    And environment variable "PC_INTERNAL_STATE_DIR" is set to "$HOME/state-from-env"
     And environment variable "PC_PYTHON_SANDBOX" is set to "conda"
     And environment variable "PC_FORCE_UPDATE" is set to "false"
     And environment variable "PC_CACHE_FILES" is set to "false"
@@ -88,10 +88,10 @@ Feature: `pc config` command
     And environment variable "PC_TELEMETRY_SENTRY_SHUTDOWN_TIMEOUT" is set to "35"
     And environment variable "PC_TELEMETRY_SENTRY_ATTACH_STACKTRACE" is set to "false"
     And environment variable "PC_TELEMETRY_SENTRY_TRACES_SAMPLE_RATE" is set to "0.65"
-    When I run "pc --threads-max=11 --internal-state-dir=/not/used --python-sandbox=pypy --force-update --cache --cache-max-entry-size=102 --cache-min-entry-size=12 --cache-memory-max-entry-size=102 --cache-memory-double-cache-max-entry-size=102 --cache-dependencies-ignore --telemetry-debug --telemetry-sentry-traces-sample-rate=0.3 --telemetry-sentry-shutdown-timeout=200 config"
+    When I run "pc --threads-max=11 --internal-state-dir=$HOME/state-from-cli --python-sandbox=pypy --force-update --cache --cache-max-entry-size=102 --cache-min-entry-size=12 --cache-memory-max-entry-size=102 --cache-memory-double-cache-max-entry-size=102 --cache-dependencies-ignore --telemetry-debug --telemetry-sentry-traces-sample-rate=0.3 --telemetry-sentry-shutdown-timeout=200 config"
     Then the command should exit with a status code of "0"
     And STDOUT should contain "threads_max: 11"
-    And STDOUT should contain "internal_state_dir: /not/used"
+    And STDOUT should contain "internal_state_dir: $HOME/state-from-cli" with path
     And STDOUT should contain "python_sandbox: pypy"
     And STDOUT should contain "force_update: True"
     And STDOUT should contain "cache: True"
@@ -130,10 +130,10 @@ Feature: `pc config` command
           sentryAttachStacktrace: true
           sentryTracesSampleRate: 0.43
       """
-    When I run "pc --threads-max=1111 --internal-state-dir=/tmp/sandbox/home/.partcad --python-sandbox=pypy --force-update --cache --cache-max-entry-size=102 --cache-min-entry-size=12 --cache-memory-max-entry-size=102 --cache-memory-double-cache-max-entry-size=102 --cache-dependencies-ignore --telemetry-type=sentry --telemetry-debug --telemetry-sentry-traces-sample-rate=0.35 --telemetry-sentry-attach-stacktrace=no --telemetry-sentry-shutdown-timeout=44 config"
+    When I run "pc --threads-max=1111 --internal-state-dir=$HOME/state-from-cli --python-sandbox=pypy --force-update --cache --cache-max-entry-size=102 --cache-min-entry-size=12 --cache-memory-max-entry-size=102 --cache-memory-double-cache-max-entry-size=102 --cache-dependencies-ignore --telemetry-type=sentry --telemetry-debug --telemetry-sentry-traces-sample-rate=0.35 --telemetry-sentry-attach-stacktrace=no --telemetry-sentry-shutdown-timeout=44 config"
     Then the command should exit with a status code of "0"
     And STDOUT should contain "threads_max: 1111"
-    And STDOUT should contain "internal_state_dir: /tmp/sandbox/home/.partcad"
+    And STDOUT should contain "internal_state_dir: $HOME/state-from-cli" with path
     And STDOUT should contain "python_sandbox: pypy"
     And STDOUT should contain "force_update: True"
     And STDOUT should contain "cache: True"
