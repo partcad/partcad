@@ -1,0 +1,76 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+
+import os
+
+from partcad.user_config import user_config
+from partcad_utils.state_dir import shared_with_others
+
+from .tests import HealthCheckReport, HealthCheckTest
+
+# What PartCAD writes into and other users of a shared state directory have to
+# be able to write into too: a clone one of them made is updated by another.
+SHARED_SUBDIRECTORIES = ("git", "tar", "sandbox", "cache")
+
+RECIPE = (
+    "Set the directory up so that what anyone creates in it stays writable for the group, e.g. on Linux: "
+    "'chgrp <group> {path} && chmod 2770 {path} && setfacl -R -d -m g:<group>:rwX {path} && "
+    "setfacl -R -m g:<group>:rwX {path}' (see 'Sharing a state directory' in the installation guide)"
+)
+
+
+class SharedStateDirCheck(HealthCheckTest):
+    """A state directory other users share has to stay writable for all of them.
+
+    PartCAD does not change the permissions of what it writes -- that would take
+    a process-wide umask, which would apply to a user's own files as well -- so a
+    shared state directory works through an inherited ACL (or the setgid bit and
+    a group umask) that the directory is set up with. This finds what this user
+    cannot write to in it, which is how a missing one shows: another user's
+    clone, sandbox or cache that this user's commands then fail to update.
+    """
+
+    def __init__(self):
+        super().__init__(
+            name="SharedStateDir",
+            tags=["disk", "permissions", "shared"],
+            description="check that an internal state directory shared with other users is writable for this one",
+        )
+        self._path = user_config.internal_state_dir
+
+    def auto_fixable(self) -> bool:
+        return False
+
+    def is_applicable(self) -> bool:
+        return os.path.isdir(self._path) and shared_with_others(self._path) is not None
+
+    def test(self) -> HealthCheckReport:
+        blocked = []
+        if not os.access(self._path, os.W_OK | os.X_OK):
+            blocked.append(self._path)
+        for name in SHARED_SUBDIRECTORIES:
+            directory = os.path.join(self._path, name)
+            if not os.path.isdir(directory):
+                continue
+            candidates = [directory]
+            try:
+                candidates += [os.path.join(directory, entry) for entry in sorted(os.listdir(directory))]
+            except OSError:
+                pass
+            for candidate in candidates:
+                if os.path.isdir(candidate) and not os.path.islink(candidate):
+                    if not os.access(candidate, os.W_OK | os.X_OK):
+                        blocked.append(candidate)
+        for path in blocked[:10]:
+            self.findings.append("Not writable by this user, in a shared state directory: %s" % path)
+        if len(blocked) > 10:
+            self.findings.append("... and %d more" % (len(blocked) - 10))
+        if blocked:
+            self.findings.append(RECIPE.format(path=self._path))
+        return HealthCheckReport(self.name, self.findings)
+
+    def fix(self) -> bool:
+        return False

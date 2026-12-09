@@ -66,9 +66,9 @@ grade: stable
 # past the snap's own directories, and PATH would not carry the host's conda or
 # git either.
 #
-# The cost is that classic snaps need a manual review before the Snap Store
-# will publish them; a snap built here installs with
-# `snap install --dangerous --classic` in the meantime.
+# The cost is that a classic snap needs a manual review before the Snap Store
+# publishes it (dev-tools/snap/README.md, "Publishing"); until then a snap built
+# here installs with `snap install --dangerous --classic`.
 confinement: classic
 
 platforms:
@@ -95,21 +95,22 @@ lint:
     - classic
     - library
 
-# PartCAD keeps its cache, its conda sandboxes and its git/tar clones in one
-# state directory, `~/.partcad` by default. A packaged application has no
-# business writing there: snapd hands every snap its own per-user directory,
-# `~/snap/partcad/common`, and creates it before the app starts, so that is where
-# this state goes. It survives refreshes (unlike $SNAP_USER_DATA, which is keyed
-# by revision), and `snap remove --purge` takes it away with the snap.
+# No `environment:` here, and in particular no PC_INTERNAL_STATE_DIR. PartCAD
+# keeps its cache, its sandboxes, its git/tar clones, its daemons' sockets and
+# the Build vs Buy choices in one internal state directory, and the snap finds
+# it the way every other installation does: `--internal-state-dir`, then
+# PC_INTERNAL_STATE_DIR, then `internalStateDir` in ~/.partcad/config.yaml, then
+# ~/.partcad. So the snap, the standalone bundle, a wheel and the IDE on one
+# machine share one cache and one set of daemons, and
+# `pc system set internal-state-dir <dir>` moves all of them at once.
 #
-# What stays in `~/.partcad` is what PartCAD reads from the home directory
-# without consulting this variable: `config.yaml` and the telemetry id. Both are
-# deliberate. One configuration file keeps applying whether PartCAD came from the
-# snap, the standalone bundle, or a wheel; and the telemetry id identifies a
-# user, so an id that moved with the state directory would make one user look
-# like several.
-environment:
-  PC_INTERNAL_STATE_DIR: $SNAP_USER_COMMON
+# It used to set that variable to $SNAP_USER_COMMON (~/snap/partcad/common).
+# That made the snap's `pc` a stranger to every daemon and cache any other
+# PartCAD on the machine had made, and -- the variable outranking the
+# configuration -- deaf to the directory its user had chosen. The price of
+# dropping it is that `snap remove --purge` no longer takes PartCAD's state with
+# it: that lives in the state directory, which outlives any one installation,
+# as it does whichever way PartCAD was installed.
 
 parts:
   partcad:

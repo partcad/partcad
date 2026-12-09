@@ -244,17 +244,17 @@ env:
     {"os": "ubuntu-22.04-arm", "platform": "ubuntu-22.04-arm64"},
     {"os": "macos-15-intel", "platform": "macos-15-x86_64"}]
 
-  # Which architectures the snap is packed for. Both on a deep run and on a push
-  # to "devel"; amd64 alone on a pull request.
+  # Which architectures the snap is packed for. Both on a deep run -- which the
+  # release path is, and a release publishes both -- and on a push to "devel";
+  # amd64 alone on a pull request.
   #
-  # The snap is not published yet -- it is a build artifact of this workflow, and
-  # "deploy.yml" attaches the bundles rather than the snaps -- so what these jobs
-  # prove is that the recipe still wraps a bundle and that the wrapped bundle
-  # still starts. That property does not differ by architecture: the recipe is
-  # one file, the two jobs run it over two payloads whose difference the "Build"
-  # and "Install" jobs above have already exercised, and each is ~45 minutes of
-  # squashing ~875MB. So a pull request packs one and the push that follows the
-  # merge packs both.
+  # Before a release, what these jobs prove is that the recipe still wraps a
+  # bundle and that the wrapped bundle still starts. That property does not
+  # differ by architecture: the recipe is one file, the two jobs run it over two
+  # payloads whose difference the "Build" and "Install" jobs above have already
+  # exercised, and each is ~45 minutes of squashing ~875MB. So a pull request
+  # packs one and the push that follows the merge packs both; the release packs
+  # both again, from the bundles it freezes, for "deploy.yml" to upload.
   SNAP_CORE: >-
     [{"os": "ubuntu-24.04", "arch": "amd64", "bundle": "ubuntu-24.04-x86_64"}]
   SNAP_QUEUE_ONLY: >-
@@ -774,9 +774,10 @@ jobs:
   # than freezing a second time, so what the snap carries is exactly what the
   # archive carries. See "dev-tools/snap/README.md".
   #
-  # Not published anywhere: these are build artifacts, and uploading them to the
-  # Snap Store is deliberately left for later (it needs store credentials, and a
-  # manual review because the snap is classic). "deploy.yml" does not touch them.
+  # On the release path these are what "deploy.yml" publishes: its
+  # "publish-snap" job uploads both to the Snap Store's stable channel, after
+  # the release is approved. Everywhere else they are build artifacts. See
+  # "Publishing" in "dev-tools/snap/README.md" for what the store needs first.
   #
   # One base, two architectures. The base is what a snap runs on, and a core24
   # snap carries its own Ubuntu 24.04 runtime onto whatever distribution the
@@ -787,14 +788,18 @@ jobs:
   snap:
     name: "Snap (${{ matrix.arch }})"
     needs: [set-matrix, build]
-    # Skipped on the release path and in the merge queue, like the examples
-    # below. Nothing downstream consumes these: "deploy.yml" publishes the
-    # wheels and the standalone archives, and a job whose output no release
-    # carries has no business being able to block one.
+    # Run on the release path, where "deploy.yml" calls this workflow, because
+    # that is what it publishes -- and so a snap that no longer builds holds the
+    # release up, on the version tag's rehearsal before it reaches "main". A
+    # call is recognised by `inputs.called` (see the top of this file):
+    # `github.event_name` reads "push" there and `github.ref` the caller's ref.
+    # Skipped in the merge queue, like the examples below: the pull request
+    # packed one, and the push to "devel" after the merge packs both.
     if: >-
       github.event_name == 'pull_request' ||
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/devel')
+      (github.event_name == 'push' && github.ref == 'refs/heads/devel') ||
+      toJSON(inputs.called) != 'null'
     strategy:
       fail-fast: false
       # One architecture on a pull request, both on a push to "devel" and on a
@@ -835,8 +840,8 @@ jobs:
 
       # Installing and running it is the only check that the bundle survives
       # being wrapped: that the apps resolve, that the classic confinement lets
-      # the frozen interpreter start, and that PartCAD writes its state where the
-      # snap directs it rather than into the home directory.
+      # the frozen interpreter start, and that PartCAD writes its state where
+      # PartCAD is configured to, like any other installation of it.
       - name: Install the snap and run it
         run: |
           sudo snap install --dangerous --classic dist/snap/partcad_*_${{ matrix.arch }}.snap
@@ -855,35 +860,77 @@ jobs:
           pc init
           pc list
 
-      # ".snapcraft.yaml" points PC_INTERNAL_STATE_DIR at the per-user
-      # directory snapd gives the snap, so that PartCAD's cache, sandboxes and
-      # git clones do not land in ~/.partcad. Nothing about the commands above
-      # succeeding would show that, so check it from both ends: that snapd
-      # exports the variable, and that PartCAD acted on it. Note that snapd
-      # creates ~/snap/partcad/common for every snap it runs, so its mere
-      # existence proves nothing and is not what is asserted.
-      - name: Check the snap keeps its state in the snap directory
+      # The snap no longer sets PC_INTERNAL_STATE_DIR (".snapcraft.yaml" says
+      # why): PartCAD in it finds its internal state directory the way every
+      # other installation does, so a snap, a bundle and a wheel on one machine
+      # share one cache and one set of daemons, and `pc system set
+      # internal-state-dir` moves all of them. Nothing about the commands above
+      # succeeding would show which directory they used, so this checks it
+      # three ways: that snapd does not export the variable, that the state
+      # those commands made is in ~/.partcad and not in the snap's directory, and
+      # that after `pc system set internal-state-dir` the next command's state --
+      # its daemon's socket included -- goes to the new directory. snapd creates
+      # ~/snap/partcad/common for every snap it runs, so that directory existing
+      # proves nothing and is not what is asserted.
+      - name: Check the snap keeps its state where PartCAD is configured to
         run: |
+          set -euo pipefail
           export PATH="/snap/bin:${PATH}"
+          cd "${HOME}"
+          # The path `pc` prints, and only that: anything else it or snapd
+          # writes to stdout is not a line starting with "/".
+          state_dir() { pc --no-ansi system get internal-state-dir | sed -n '/^\//p' | tail -n 1; }
+
           # `tail -n 1` so that anything snapd chooses to print first cannot be
           # mistaken for the value.
           # shellcheck disable=SC2016  # the expansion has to happen in the snap's shell, not here
-          state_dir="$(echo 'echo "$PC_INTERNAL_STATE_DIR"' | snap run --shell partcad.pc | tail -n 1 || true)"
-          echo "PC_INTERNAL_STATE_DIR as the snap sees it: '${state_dir}'"
-          test "${state_dir}" = "${HOME}/snap/partcad/common" || {
-            echo "::error::the snap does not export PC_INTERNAL_STATE_DIR=${HOME}/snap/partcad/common"
+          exported="$(echo 'echo "${PC_INTERNAL_STATE_DIR-unset}"' | snap run --shell partcad.pc | tail -n 1 || true)"
+          echo "PC_INTERNAL_STATE_DIR as the snap sees it: '${exported}'"
+          if [ "${exported}" != "unset" ]; then
+            echo "::error::the snap exports PC_INTERNAL_STATE_DIR='${exported}'; it must leave the state directory to PartCAD"
             exit 1
-          }
-          # ~/.partcad is still created and still holds the user configuration
-          # and the telemetry id -- that is by design (see dev-tools/snap/README.md).
-          # What must not be there is the state PC_INTERNAL_STATE_DIR redirects.
-          for leftover in cache git tar external sandbox conda; do
-            if [ -e "${HOME}/.partcad/${leftover}" ]; then
-              echo "::error::PartCAD wrote '${leftover}' into ~/.partcad rather than the snap directory"
+          fi
+
+          default="$(state_dir)"
+          echo "Internal state directory: '${default}'"
+          if [ "${default}" != "${HOME}/.partcad" ]; then
+            echo "::error::the snap's pc resolves its state to '${default}', not to ~/.partcad"
+            exit 1
+          fi
+          # `pc init` and `pc list` above cloned the index and started a daemon.
+          found=""
+          for entry in workspaces git cache tar sandbox conda; do
+            if [ -e "${HOME}/.partcad/${entry}" ]; then
+              found="${found} ${entry}"
+            fi
+            if [ -e "${HOME}/snap/partcad/common/${entry}" ]; then
+              echo "::error::PartCAD wrote '${entry}' into ~/snap/partcad/common rather than its state directory"
               exit 1
             fi
           done
-          ls -la "${HOME}/.partcad" "${HOME}/snap/partcad/common" || true
+          if [ -z "${found}" ]; then
+            echo "::error::'pc init' and 'pc list' left none of PartCAD's state in ~/.partcad"
+            ls -la "${HOME}/.partcad" || true
+            exit 1
+          fi
+          echo "In ~/.partcad:${found}"
+
+          moved="$(mktemp -d)/state"
+          pc --no-ansi system set internal-state-dir "${moved}"
+          if [ "$(state_dir)" != "${moved}" ]; then
+            echo "::error::after 'pc system set internal-state-dir ${moved}' the snap's pc resolves '$(state_dir)'"
+            exit 1
+          fi
+          pc --no-ansi list
+          if [ ! -d "${moved}/workspaces/$(id -u)" ]; then
+            echo "::error::a pc command after 'pc system set internal-state-dir' did not start its daemon in ${moved}"
+            ls -laR "${moved}" || true
+            exit 1
+          fi
+          pc --no-ansi daemon stop --all
+          pc --no-ansi system set internal-state-dir --default
+          test "$(state_dir)" = "${HOME}/.partcad"
+          ls -la "${HOME}/.partcad" "${moved}" || true
 
       # A snap does not carry the user's shell environment, so a git outside the
       # standard prefixes is not visible to it. That is accepted: PartCAD

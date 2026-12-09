@@ -36,7 +36,10 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   The lightweight pieces **every** package shares without a CAD-kernel dependency: logging, telemetry, user
   configuration — and the client/daemon rendezvous, `framing` and `workspace` (which socket serves which
-  workspace, and whether anything is answering on it). The rendezvous lives here precisely because neither end
+  workspace, and whether anything is answering on it). A daemon belongs to a user, an internal state directory and
+  a workspace, and lives in `<state dir>/workspaces/<uid>/<hash>/`; the state directory is an argument of every
+  function there, and a client hands the one it resolved to every service it starts (`--internal-state-dir`), so
+  the two ends cannot come to different answers. The rendezvous lives here precisely because neither end
   owns it: a copy on each side is a copy that can disagree, and a disagreement is a client silently starting a
   second daemon.
 
@@ -70,7 +73,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   variable kept on PartCAD's side would be a new one after every reload, and nothing would ever be found in it.
 
   `garage` is the one piece here that only *clients* touch: the user's Build vs Buy choices, one file per
-  object under `~/.partcad/garage/default/bvb/`, written by the IDE and read by `pc instructions`, `pc bom` and
+  object under `<internal state dir>/garage/default/bvb/` (the client's state directory, so that a workload
+  given one of its own keeps its choices there too), written by the IDE and read by `pc instructions`, `pc bom` and
   `pc supply find|quote` (and by the IDE for its Bill of Materials and Buy tabs), and sent to
   the daemon with the request that needs them rather than read by it — a daemon can be remote, and these are
   the decisions of whoever sits at the client. The editor extension has a TypeScript copy of its path and

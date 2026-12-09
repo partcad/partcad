@@ -13,6 +13,7 @@ import { bytesOf } from '../common/framing';
 import { readAllChoices, readChoices, writeChoices } from '../common/garage';
 import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
 import { getViewerPerformanceDebugFromSetting } from '../common/settings';
+import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
 import { NO_AUTHOR, attachmentNames, gitAuthor } from './comments';
 import { WebviewLedger } from './geometryStore';
@@ -612,7 +613,10 @@ export class PartcadViewer implements vscode.Disposable {
                 // The daemon names the object in full; that name, not the one
                 // the viewer was shown under, is what the choices are kept by.
                 const object = data?.object ?? `${target.package}:${target.name}`;
-                post({ data: data ? { ...data, choices: readChoices(object) } : data });
+                // In the internal state directory the backend reported, which
+                // may still be on its way: see 'common/stateDir.ts'.
+                const stateDir = (await resolvedStateDir()).path;
+                post({ data: data ? { ...data, choices: readChoices(object, stateDir) } : data });
                 return;
             }
             if (tab === 'design' || tab === '3d') {
@@ -710,7 +714,7 @@ export class PartcadViewer implements vscode.Disposable {
                 // of: the choices are sent, as 'pc bom' and 'pc supply quote'
                 // send them, every object's, for the daemon to pick the ones of
                 // the name it resolves this one to (see 'common/garage.ts').
-                args.bvb = readAllChoices();
+                args.bvb = readAllChoices((await resolvedStateDir()).path);
             }
             if (analysis) {
                 args.analysis = tab;
@@ -1225,9 +1229,9 @@ export class PartcadViewer implements vscode.Disposable {
     }
 
     /** Keep what the user chose to build and to buy, on this machine. */
-    private saveChoices(object: string, choices: Record<string, 'build' | 'buy'>): void {
+    private async saveChoices(object: string, choices: Record<string, 'build' | 'buy'>): Promise<void> {
         try {
-            writeChoices(object, choices);
+            writeChoices(object, choices, (await resolvedStateDir()).path);
         } catch (error: any) {
             traceError(`Digital Thread: failed to save the Build vs Buy choices: ${error?.message ?? error}`);
             void vscode.window.showErrorMessage(`Could not save the Build vs Buy choices: ${error?.message ?? error}`);
@@ -1460,7 +1464,7 @@ export class PartcadViewer implements vscode.Disposable {
                     }
                 } else if (message.type === 'saveChoices') {
                     if (message.object) {
-                        this.saveChoices(message.object, message.choices ?? {});
+                        void this.saveChoices(message.object, message.choices ?? {});
                     }
                 } else if (message.type === 'fetchFormats') {
                     void this.fetchFormats(message.token ?? 0, message.plugin ?? '');

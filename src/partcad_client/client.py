@@ -35,7 +35,16 @@ from typing import Callable, Optional
 
 from partcad_utils import staging, timeouts
 from partcad_utils.framing import read_message, write_message
-from partcad_utils.workspace import LIVENESS_TIMEOUT, determine_root_path, pid_path, socket_path
+from partcad_utils.workspace import (
+    ENDPOINT_EXIT_STATUS,
+    LIVENESS_TIMEOUT,
+    EndpointError,
+    determine_root_path,
+    endpoint_problem,
+    pid_path,
+    resolved_state_dir,
+    socket_path,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -119,7 +128,97 @@ def launcher_argv() -> list:
     return [sys.executable, "-m", "partcad_service_json_rpc"]
 
 
-def start_daemon(cwd: Optional[str] = None, extra_args=(), replace_different: bool = False) -> str:
+def daemon_args(user_config=None) -> list:
+    """Everything a daemon has to be told to serve the way this client is configured, as launcher flags.
+
+    The client's own globals are applied to its `user_config` and stop there,
+    so without this a daemon started by `pc --python-sandbox pypy ...` would
+    serve with whatever sandbox its own defaults chose -- and one started by
+    `pc --internal-state-dir /x ...` would keep its caches, and its socket, in
+    the directory the daemon resolved for itself. They are read back from
+    `user_config` rather than from the command line, so a value set in the
+    configuration file or the environment travels as well as one typed.
+
+    One list, for every way a client starts a service: :func:`connect` (a
+    daemon, or the one-shot stdio service) and `pc daemon start`, which is what
+    the editor extension runs. `tests/partcad_client/test_daemon_args.py` holds
+    it to the service's parser, so that a setting the service gains is not one
+    a client forgets to hand on.
+
+    What has no flag is handed on as the environment instead -- the telemetry a
+    command line asked for (`UserConfig.telemetry_launch_environment`).
+    """
+    if user_config is None:
+        from partcad_utils.user_config import user_config
+
+    args = []
+    if getattr(user_config, "offline", False):
+        args.append("--offline")
+    if getattr(user_config, "force_update", False):
+        args.append("--force-update")
+    if getattr(user_config, "devel_index", False):
+        args.append("--devel-index")
+    state_dir = getattr(user_config, "internal_state_dir", None)
+    if state_dir:
+        args.extend(["--internal-state-dir", state_dir])
+    # Only a sandbox somebody chose. `python_sandbox` always has a value --
+    # conda where the host has it, venv otherwise -- because that is the
+    # fallback; forwarding it made it a *stated* choice on the daemon, and a
+    # stated sandbox is obeyed, so the daemon never got to prefer Docker.
+    if getattr(user_config, "python_sandbox_declared", False):
+        args.extend(["--python-sandbox", user_config.python_sandbox])
+    javascript_sandbox = getattr(user_config, "javascript_sandbox", None)
+    if javascript_sandbox:
+        args.extend(["--javascript-sandbox", javascript_sandbox])
+    level = logging.getLogger("partcad").getEffectiveLevel()
+    if level <= logging.DEBUG:
+        args.append("--verbose")
+    elif level > logging.INFO:
+        args.append("--quiet")
+    return args
+
+
+def launch_environment(user_config=None) -> dict:
+    """The environment a service this client starts runs in: this one, plus what has no flag."""
+    if user_config is None:
+        from partcad_utils.user_config import user_config
+    env = dict(os.environ)
+    launch = getattr(user_config, "telemetry_launch_environment", None)
+    if launch is not None:
+        env.update(launch())
+    return env
+
+
+def _state_dir_of(extra_args) -> Optional[str]:
+    """The ``--internal-state-dir`` among launcher flags, if there is one."""
+    args = list(extra_args)
+    for index, arg in enumerate(args):
+        if arg == "--internal-state-dir" and index + 1 < len(args):
+            return args[index + 1]
+        if arg.startswith("--internal-state-dir="):
+            return arg.split("=", 1)[1]
+    return None
+
+
+def _launch_args(extra_args, state_dir: Optional[str]) -> tuple:
+    """``extra_args`` (this client's :func:`daemon_args` when None) and the state directory they name.
+
+    The state directory is always among them: it is what says which daemon a
+    launcher finds or starts, and a launcher left to resolve it for itself can
+    come to another answer than the client looking for the daemon did.
+    """
+    args = daemon_args() if extra_args is None else list(extra_args)
+    named = _state_dir_of(args)
+    if state_dir is None:
+        state_dir = named or resolved_state_dir()
+    if named is None:
+        args.extend(["--internal-state-dir", state_dir])
+    return args, state_dir
+
+
+def start_daemon(
+    cwd: Optional[str] = None, extra_args=None, replace_different: bool = False, state_dir: Optional[str] = None
+) -> str:
     r"""Ensure a daemon serves the workspace at ``cwd``; return its endpoint.
 
     An AF_UNIX socket path on POSIX, a ``\\.\pipe\...`` name on Windows: the
@@ -137,7 +236,17 @@ def start_daemon(cwd: Optional[str] = None, extra_args=(), replace_different: bo
     with the request's flags quietly dropped. Off for :func:`connect`, whose
     caller sends its configuration with every request and is served the same by
     any daemon.
+
+    ``extra_args`` are this client's :func:`daemon_args` when left out, and the
+    launcher is always told the state directory (``state_dir``, else the one
+    they name, else this process's). One no daemon can serve from raises
+    :class:`~partcad_utils.workspace.EndpointError`, whether this process
+    finds that out or the launcher does.
     """
+    extra_args, state_dir = _launch_args(extra_args, state_dir)
+    problem = endpoint_problem(state_dir)
+    if problem is not None:
+        raise EndpointError(problem)
     argv = launcher_argv() + ["--socket", *(["--replace-different"] if replace_different else []), *extra_args]
     # check=False: the returncode is handled below, so that the error can
     # carry what the launcher printed rather than only its exit status.
@@ -147,7 +256,11 @@ def start_daemon(cwd: Optional[str] = None, extra_args=(), replace_different: bo
     # told to print UTF-8. A byte that comes out wrong in a message (a path
     # under a home directory with a name outside the code page) is no reason
     # to fail to start it.
-    result = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, errors="replace", check=False)
+    result = subprocess.run(
+        argv, cwd=cwd, capture_output=True, text=True, errors="replace", check=False, env=launch_environment()
+    )
+    if result.returncode == ENDPOINT_EXIT_STATUS:
+        raise EndpointError(_launcher_output(result))
     if result.returncode != 0:
         raise RuntimeError(
             "%s exited with status %d:\n%s" % (" ".join(argv), result.returncode, _launcher_output(result))
@@ -196,7 +309,7 @@ def workspace_root(cwd: Optional[str] = None) -> str:
     return determine_root_path(_launcher_start(cwd))
 
 
-def workspace_endpoint(cwd: Optional[str] = None) -> str:
+def workspace_endpoint(cwd: Optional[str] = None, state_dir: Optional[str] = None) -> str:
     r"""Where the daemon serving the workspace at ``cwd`` listens, or would.
 
     The endpoint :func:`start_daemon` prints, without running the launcher: the
@@ -204,15 +317,19 @@ def workspace_endpoint(cwd: Optional[str] = None) -> str:
     the daemon binds it from -- an AF_UNIX socket path on POSIX, a
     ``\\.\pipe\...`` name on Windows. It says nothing about whether anything is
     listening there.
+
+    ``state_dir`` is the internal state directory the daemon belongs to; left
+    out, this process's (see `partcad_utils.workspace`).
     """
     root = workspace_root(cwd)
+    state_dir = state_dir or resolved_state_dir()
     if os.name == "nt":
         # Here rather than at the top: the pipe half of the rendezvous is of
         # no use to a POSIX client.
         from partcad_utils.win_pipe import pipe_name
 
-        return pipe_name(root)
-    return socket_path(root)
+        return pipe_name(root, state_dir)
+    return socket_path(root, state_dir)
 
 
 class DaemonClient:
@@ -517,7 +634,7 @@ class DaemonClient:
                 pass
 
 
-def _connect_daemon(cwd: Optional[str], extra_args) -> DaemonClient:
+def _connect_daemon(cwd: Optional[str], extra_args, state_dir: str) -> DaemonClient:
     """The daemon serving the workspace at ``cwd``, started first if none answers.
 
     Connecting straight to whatever answers at :func:`workspace_endpoint` is
@@ -539,11 +656,14 @@ def _connect_daemon(cwd: Optional[str], extra_args) -> DaemonClient:
     so a client either reaches it in time to be served or finds nothing and
     starts its successor.
     """
+    problem = endpoint_problem(state_dir)
+    if problem is not None:
+        raise EndpointError(problem)
     try:
-        return _open_endpoint(workspace_endpoint(cwd))
+        return _open_endpoint(workspace_endpoint(cwd, state_dir))
     except (OSError, ValueError) as e:
         _logger.debug("No PartCAD daemon answered for %s (%s); starting one", cwd or "this directory", e)
-    return _open_endpoint(start_daemon(cwd, extra_args))
+    return _open_endpoint(start_daemon(cwd, extra_args, state_dir=state_dir))
 
 
 def _open_endpoint(path: str) -> DaemonClient:
@@ -670,6 +790,7 @@ def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         cwd=cwd,
+        env=launch_environment(),
     )
 
     def closer():
@@ -705,7 +826,7 @@ def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
     )
 
 
-def connect(cwd: Optional[str] = None, extra_args=()) -> DaemonClient:
+def connect(cwd: Optional[str] = None, extra_args=None, state_dir: Optional[str] = None) -> DaemonClient:
     """Connect to the PartCAD service for this workspace.
 
     The shared per-workspace daemon (a warm context) -- an AF_UNIX socket on
@@ -718,9 +839,25 @@ def connect(cwd: Optional[str] = None, extra_args=()) -> DaemonClient:
     it -- but nothing here used it, so every command there paid a cold ``import
     partcad``, a package load and empty caches, and shared nothing with the
     editor.
+
+    Whichever it is, it is started with everything :func:`daemon_args` says
+    -- ``extra_args``, when given, instead -- and always with the internal state
+    directory, ``state_dir`` or this process's: that is the directory the
+    daemon is looked for in, and the one every service started here keeps its
+    caches in. When no daemon can serve from it (a socket path too long, a
+    directory another user owns), the one-shot service is used and the reason
+    is said: nothing is started in another directory instead.
     """
+    extra_args, state_dir = _launch_args(extra_args, state_dir)
     try:
-        return _connect_daemon(cwd, extra_args)
+        return _connect_daemon(cwd, extra_args, state_dir)
+    except EndpointError as e:
+        _logger.warning(
+            "No PartCAD daemon can serve from %s: %s. This command runs in a one-shot service instead, which keeps "
+            "nothing warm between commands.",
+            state_dir,
+            e,
+        )
     except Exception:  # pylint: disable=broad-except
         # Said, if only at debug: a command that quietly stopped using the
         # daemon is slower and serves from a configuration of its own, and

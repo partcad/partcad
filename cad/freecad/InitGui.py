@@ -52,3 +52,14 @@ class PartCADWorkbench(FreeCADGui.Workbench):
 
 FreeCADGui.addWorkbench(PartCADWorkbench())
 FreeCAD.Console.PrintLog("PartCAD: workbench registered from %s\n" % ADDON_DIR)
+
+# Edit > Preferences > PartCAD, where the data folder is chosen. Registered at
+# start-up rather than when the workbench is first activated, so that it is
+# there before anything has been started with the wrong folder. A failure costs
+# the page, never the workbench.
+try:
+    from partcad_freecad.gui import preferences
+
+    FreeCADGui.addPreferencePage(preferences.PreferencePage, "PartCAD")
+except Exception as error:  # pylint: disable=broad-except
+    FreeCAD.Console.PrintWarning("PartCAD: no preference page: %s\n" % error)

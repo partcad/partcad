@@ -19,10 +19,13 @@ be remote, where "upgrade PartCAD" would mean upgrading somebody else's
 installation.
 
 This command owns the daemon handling the upgrade needs, because the upgrader
-deliberately has none. **Every** daemon running on this machine executes the files
-about to be replaced, so every one of them is asked to stop and waited for -- but
-only once a newer version has been found, so a no-op `pc upgrade` never costs
-anybody their warm context. Doing that from a client is what makes it simple: one
+deliberately has none. Every daemon of this user's in the internal state
+directory that applies executes the files about to be replaced, so every one of
+them is asked to stop and waited for -- but only once a newer version has been
+found, so a no-op `pc upgrade` never costs anybody their warm context. Daemons
+another workload started under another state directory are found only by naming
+it (`pc --internal-state-dir <dir> daemon stop --all`); until then they run the
+previous version, which the side-by-side install below keeps intact. Doing that from a client is what makes it simple: one
 process, acting on the machine it runs on, rather than daemons trying to police
 each other.
 
@@ -79,7 +82,7 @@ def cli(check: bool, to_version: str) -> None:
 
 
 def _stop_local_daemons() -> None:
-    """Stop every daemon running on this machine and wait for them to be gone.
+    """Stop this user's daemons in the state directory that applies, and wait for them to be gone.
 
     Run just before the new version is written, because each one is executing
     files that are about to be replaced. Waiting is the point: an
@@ -91,7 +94,11 @@ def _stop_local_daemons() -> None:
     """
     from partcad_client import daemon
 
-    running = daemon.live_daemon_dirs()
+    # Those of releases that kept them in `~/.partcad/workspaces` too: the one
+    # being replaced may be one of them. Daemons another workload started under
+    # another state directory are its own to stop (`pc --internal-state-dir
+    # <dir> daemon stop --all`), and run the previous version until then.
+    running = daemon.live_daemon_dirs(include_legacy=True)
     if not running:
         return
     click.echo("Stopping %d running PartCAD daemon(s)..." % len(running))

@@ -214,11 +214,18 @@ def test_upgrade_installs_only_after_the_real_daemons_are_gone(click_runner: Ite
     # A short HOME under /tmp keeps the AF_UNIX socket path under ~108 chars.
     home = tempfile.mkdtemp(prefix="pch", dir="/tmp")
     monkeypatch.setenv("HOME", home)
-    # Two workspaces, so "all local daemons" is more than "this one".
+    state = os.path.join(home, "state")
+    # Two workspaces, so "all local daemons" is more than "this one" -- one in
+    # the state directory the command is given, and one where a release from
+    # before it was honoured kept its daemons, which runs the files being
+    # replaced just the same.
     socks = []
     servers = []
-    for name in ("aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb"):
-        wdir = os.path.join(daemon.workspaces_dir(), name)
+    for parent, name in (
+        (daemon.user_workspaces_dir(state), "aaaaaaaaaaaaaaaa"),
+        (daemon.legacy_workspaces_dir(), "bbbbbbbbbbbbbbbb"),
+    ):
+        wdir = os.path.join(parent, name)
         os.makedirs(wdir, exist_ok=True)
         sock = os.path.join(wdir, "socket")
         server = SocketServer(Session(), build_registry())
@@ -243,7 +250,7 @@ def test_upgrade_installs_only_after_the_real_daemons_are_gone(click_runner: Ite
 
     try:
         assert all(daemon.is_alive(s) for s in socks)
-        result = click_runner.invoke(cli, ["--no-ansi", "upgrade"])
+        result = click_runner.invoke(cli, ["--no-ansi", "--internal-state-dir", state, "upgrade"])
         assert result.exit_code == 0, result.output
         assert observed["alive_at_install"] == []
     finally:

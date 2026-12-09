@@ -30,6 +30,8 @@ from partcad_utils.workspace import (
     determine_root_path,
     is_listening,
     pid_path,
+    prepare_user_dir,
+    resolved_state_dir,
     socket_path,
     workspace_dir,
 )
@@ -59,8 +61,15 @@ def ensure_daemon(
     liveness_timeout: float = LIVENESS_TIMEOUT,
     daemon_argv=(),
     replace_different: bool = False,
+    state_dir: Optional[str] = None,
 ) -> str:
     """Ensure a daemon serves the workspace and return (and print) its endpoint.
+
+    ``state_dir`` is the internal state directory the daemon belongs to, and
+    every path of it -- socket, lock, pid, logs -- is under its `workspaces/`
+    (see `partcad_utils.workspace`). Left out, the one this process resolved.
+    One that cannot serve a daemon raises
+    `partcad_utils.workspace.EndpointError`, and nothing is started.
 
     On POSIX, starts a detached daemon on a Unix socket when none is alive; on
     Windows, a named-pipe daemon. ``build_session`` is a callable taking the
@@ -81,6 +90,10 @@ def ensure_daemon(
     start``).
     """
     root = root_path or determine_root_path()
+    state_dir = state_dir or resolved_state_dir()
+    # Before anything is created or bound: the directory has to be this
+    # user's and private, and the socket path has to fit.
+    prepare_user_dir(state_dir)
 
     # Windows first: everything below is POSIX-only (fcntl in _flock,
     # socket.AF_UNIX), so it must not run here -- it used to raise
@@ -103,7 +116,7 @@ def ensure_daemon(
 
         from .win_pipe import spawn_pipe_daemon
 
-        pipe = pipe_name(root)
+        pipe = pipe_name(root, state_dir)
         if replace_different and is_pipe_alive(pipe, liveness_timeout):
             if _settings_differ(lambda params: _pipe_ask(pipe, params, liveness_timeout), daemon_argv):
                 # It stops offering the pipe on its own loop, a moment after
@@ -116,7 +129,7 @@ def ensure_daemon(
                         "answering after %ss; run 'pc daemon stop' and try again" % (pipe, START_TIMEOUT)
                     )
         if not is_pipe_alive(pipe, liveness_timeout):
-            process = spawn_pipe_daemon(root, daemon_argv)
+            process = spawn_pipe_daemon(root, state_dir, daemon_argv)
             # Wait for it to answer before saying where it is. The POSIX branch
             # below binds and listens in *this* process, so the socket is there
             # the moment it is printed and a client that arrives early simply
@@ -124,13 +137,13 @@ def ensure_daemon(
             # pipe once it is ready, and connecting to a pipe that does not
             # exist yet fails outright rather than waiting. Printing first
             # therefore handed every client a name it could not connect to.
-            _wait_for_pipe(pipe, liveness_timeout, process, root)
+            _wait_for_pipe(pipe, liveness_timeout, process, workspace_dir(root, state_dir))
         print(pipe, flush=True)
         return pipe
 
-    sock = socket_path(root)
+    sock = socket_path(root, state_dir)
     wdir = os.path.dirname(sock)
-    os.makedirs(wdir, exist_ok=True)
+    os.makedirs(wdir, mode=0o700, exist_ok=True)
     with contextlib.suppress(OSError):
         os.chmod(wdir, 0o700)
 
@@ -232,7 +245,7 @@ def _wait_until(predicate: Callable[[], bool], timeout: float) -> bool:
     return True
 
 
-def _wait_for_pipe(pipe: str, liveness_timeout: float, process=None, root: Optional[str] = None) -> None:
+def _wait_for_pipe(pipe: str, liveness_timeout: float, process=None, wdir: Optional[str] = None) -> None:
     """Return once the named-pipe daemon answers; raise if it is not going to.
 
     ``process`` is the daemon just spawned, when there is one to watch. One that
@@ -255,7 +268,7 @@ def _wait_for_pipe(pipe: str, liveness_timeout: float, process=None, root: Optio
             # leaves too, and that one serves just as well.
             if is_pipe_alive(pipe, liveness_timeout):
                 return
-            log = os.path.join(workspace_dir(root), "daemon.log") if root else "its daemon.log"
+            log = os.path.join(wdir, "daemon.log") if wdir else "its daemon.log"
             raise RuntimeError(
                 "the PartCAD daemon exited with status %s before it served %s; see %s" % (status, pipe, log)
             )

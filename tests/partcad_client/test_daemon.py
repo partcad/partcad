@@ -83,17 +83,33 @@ class FakeDaemon:
 
 @pytest.fixture
 def home(monkeypatch):
-    """A short HOME under /tmp, so AF_UNIX paths stay under the ~108-char limit."""
+    """A short HOME under /tmp, so AF_UNIX paths stay under the ~108-char limit.
+
+    Its `.partcad` is this process's internal state directory too: that is where
+    a client looks for daemons now (`partcad_utils.workspace`), and the
+    configuration resolved it once, from the `HOME` the tests started with.
+    """
+    from partcad_utils.user_config import user_config
+
     path = tempfile.mkdtemp(prefix="pch", dir="/tmp")
     monkeypatch.setenv("HOME", path)
+    monkeypatch.setattr(user_config, "internal_state_dir", os.path.join(path, ".partcad"))
     try:
         yield pathlib.Path(path)
     finally:
         shutil.rmtree(path, ignore_errors=True)
 
 
-def _workspace(index: int) -> str:
-    return os.path.join(daemon.workspaces_dir(), "%016x" % index)
+def _state_dir() -> str:
+    return daemon.resolved_state_dir()
+
+
+def _workspace(index: int, state_dir: str = None) -> str:
+    return os.path.join(daemon.user_workspaces_dir(state_dir or _state_dir()), "%016x" % index)
+
+
+def _legacy_workspace(index: int) -> str:
+    return os.path.join(daemon.legacy_workspaces_dir(), "%016x" % index)
 
 
 # ---------------------------------------------------------------------------
@@ -142,7 +158,7 @@ def test_wait_until_stopped_ignores_a_stale_pid_file(home):
 def test_stop_daemon_waits_for_the_daemon_to_be_gone(home, monkeypatch):
     root = "/some/root"
     monkeypatch.setattr(daemon, "determine_root_path", lambda *a, **kw: root)
-    fake = FakeDaemon(os.path.dirname(daemon.socket_path(root)))
+    fake = FakeDaemon(os.path.dirname(daemon.socket_path(root, _state_dir())))
     try:
         assert daemon.stop_daemon(root, wait=10.0) is True
         assert daemon.is_alive(fake.path) is False
@@ -204,6 +220,41 @@ def test_stop_all_daemons_reports_only_the_ones_that_went(home):
 
 def test_stop_all_daemons_is_a_no_op_without_daemons(home):
     assert daemon.stop_all_daemons(timeout=1.0) == []
+
+
+def test_stop_daemon_looks_in_the_state_directory_it_is_given(home, monkeypatch):
+    root = "/some/root"
+    other = os.path.join(str(home), "other")
+    fake = FakeDaemon(os.path.dirname(daemon.socket_path(root, other)))
+    try:
+        assert daemon.stop_daemon(root) is False
+        assert daemon.is_alive(fake.path) is True
+        assert daemon.stop_daemon(root, wait=10.0, state_dir=other) is True
+    finally:
+        fake.stop()
+
+
+def test_all_is_the_daemons_of_one_state_directory(home):
+    """`--all` is this user's daemons where the state directory says, not every one on the machine."""
+    here = FakeDaemon(_workspace(0))
+    elsewhere = FakeDaemon(_workspace(1, os.path.join(str(home), "other")))
+    try:
+        assert daemon.stop_all_daemons(timeout=10.0) == [here.wdir]
+        assert daemon.is_alive(elsewhere.path) is True
+    finally:
+        here.stop()
+        elsewhere.stop()
+
+
+def test_all_includes_the_daemons_older_releases_kept_in_the_home_directory(home):
+    """Until no release that kept them in `~/.partcad/workspaces/<hash>` can still be running."""
+    legacy = FakeDaemon(_legacy_workspace(7))
+    try:
+        assert daemon.live_daemon_dirs() == []
+        assert daemon.live_daemon_dirs(include_legacy=True) == [legacy.wdir]
+        assert daemon.stop_all_daemons(timeout=10.0) == [legacy.wdir]
+    finally:
+        legacy.stop()
 
 
 def test_the_addressing_is_the_one_from_partcad_utils():

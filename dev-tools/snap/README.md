@@ -5,13 +5,15 @@ and the [standalone bundle](../pyinstaller/README.md). It is not a third *build*
 PyInstaller bundle the standalone archives ship, so there is one frozen artifact and one answer to the question of what
 was released.
 
-**Not published yet.** CI builds these snaps and uploads them as workflow artifacts; nothing puts them on the Snap
-Store or on a GitHub release, so `snap install partcad` does not work today. Publishing needs store credentials and,
-because the snap is classic, a manual store review — see [Publishing](#publishing) for the step that is missing.
+**Published by the release, once the store is set up.** CI builds these snaps on every release and `deploy.yml`
+uploads both architectures to the Snap Store's stable channel after the release is approved. The first upload needs
+four things done once, by hand, on the store's side — the name, the classic confinement review, the `pc` alias and
+the credentials — and until they are, `snap install partcad` does not work and the upload fails the release's
+`publish-snap` job. See [Publishing](#publishing).
 
 | | wheels | standalone bundle | snap |
 | --- | --- | --- | --- |
-| Install | `pip install -U partcad` | `curl -fsSL .../install.sh \| sh` | `snap install --classic partcad`, once published |
+| Install | `pip install -U partcad` | `curl -fsSL .../install.sh \| sh` | `snap install --classic partcad` |
 | Needs Python | yes, 3.10-3.14 | no | no |
 | Platforms | Linux, macOS, Windows | one build per supported OS version | linux amd64 and arm64 |
 | Carries a conda | no | yes | yes, from the bundle |
@@ -94,8 +96,8 @@ connects to. Strict confinement would cut all of that off at the snap's own dire
 What it does not buy back is the host's `conda` and `git` — see the section on those below. Classic confinement is
 about reaching the user's *files*, not about inheriting the user's shell.
 
-The price is a manual review before the Snap Store will publish it, which is one of the two reasons nothing is
-published yet. A locally built or CI-built `.snap` installs with `--dangerous --classic` in the meantime.
+The price is a manual review before the Snap Store will publish it — see [Publishing](#publishing). A locally built
+or CI-built `.snap` installs with `--dangerous --classic` without one.
 
 For the same reason, snapcraft's `classic` and `library` linters are switched off in `.snapcraft.yaml`, and its
 `enable-patchelf` build attribute is deliberately left unset: PyInstaller's shared libraries find each other through
@@ -104,25 +106,35 @@ comments in `.snapcraft.yaml` say the same at the point where it matters.
 
 ## Where it keeps its state
 
-PartCAD normally keeps its cache, its conda sandboxes and its git/tar clones in `~/.partcad`. A packaged application
-has no business writing there, so `.snapcraft.yaml` sets `PC_INTERNAL_STATE_DIR` to `$SNAP_USER_COMMON` —
-`~/snap/partcad/common`, which snapd creates before the app starts. It survives refreshes (unlike `$SNAP_USER_DATA`,
-which is keyed by revision), and `snap remove --purge` takes it away with the snap.
+Where every other installation of PartCAD keeps it. PartCAD keeps its cache, its conda sandboxes, its git/tar clones,
+its daemons' sockets and the Build vs Buy choices in one *internal state directory*, and finds it the same way
+whichever way it was installed: `pc --internal-state-dir <dir>` (which is how an editor passes its own setting), then
+`PC_INTERNAL_STATE_DIR`, then `internalStateDir` in `~/.partcad/config.yaml`, then `~/.partcad`. Move it with
 
-The CI job checks this from both ends, because nothing about `pc version` succeeding would show that the variable took
-effect, and snapd creates `~/snap/partcad/common` for every snap it runs whether the app uses it or not: it asserts
-that snapd exports the variable, and that none of `cache`, `git`, `tar`, `external`, `sandbox` appeared in
-`~/.partcad`.
+```bash
+pc system set internal-state-dir /data/partcad     # pc system set internal-state-dir --default undoes it
+```
 
-The user *configuration* file is deliberately not moved with it. PartCAD reads `~/.partcad/config.yaml` from the home
-directory directly, without consulting `PC_INTERNAL_STATE_DIR`, so one configuration keeps applying across the snap,
-the standalone bundle and the wheels. Redirecting that too would need a change in `partcad_utils`, not here.
+The snap used to set `PC_INTERNAL_STATE_DIR` to `$SNAP_USER_COMMON` (`~/snap/partcad/common`), and does not any more.
+A snap, a standalone bundle and a wheel on one machine are one user's PartCAD: with the variable, the snap's `pc` could
+see none of the daemons and none of the cache the others had made, and — the variable outranking the configuration —
+it ignored the directory its user had chosen. What the change costs is that `snap remove --purge` no longer takes
+PartCAD's state with it: that lives in the state directory, which outlives any one installation, as it does for the
+others. Remove that directory by hand for nothing to be left behind.
 
-The telemetry id stays there too, and for a stronger reason: it identifies a user, so an id that moved with the state
-directory would make one machine look like several. `UserConfig.get_generated_id_path()` is the single definition of
-where it lives — it used to be derived independently by the writer and by `pc system telemetry info`/`clear`, which
-agreed only for as long as nothing set `PC_INTERNAL_STATE_DIR`. This snap was the first thing that did, which is how
-the split was found; `tests/partcad/unit/test_telemetry_id_path.py` pins it.
+The CI job checks all of it, because nothing about `pc version` succeeding would show which directory was used, and
+snapd creates `~/snap/partcad/common` for every snap it runs whether the app uses it or not: it asserts that snapd
+does not export the variable, that `pc init` and `pc list` left their state in `~/.partcad` and none in the snap's
+directory, and that after `pc system set internal-state-dir <dir>` the next command's daemon starts in
+`<dir>/workspaces/<uid>/`.
+
+The user *configuration* file and the telemetry id never move with the state directory. One configuration keeps
+applying across the snap, the standalone bundle and the wheels, and it is what names the state directory in the first
+place. The telemetry id identifies a user, so an id that moved with the state directory would make one machine look
+like several. `UserConfig.get_generated_id_path()` is the single definition of where it lives — it used to be derived
+independently by the writer and by `pc system telemetry info`/`clear`, which agreed only for as long as nothing set
+`PC_INTERNAL_STATE_DIR`. This snap was the first thing that did, which is how the split was found;
+`tests/partcad/unit/test_telemetry_id_path.py` pins it.
 
 ## The host's conda and git are not found, and that is fine
 
@@ -133,8 +145,8 @@ For conda that no longer costs anything, and this section used to say it did. Th
 the bundle carries its own conda (see the standalone README), and a payload inside the snap is visible to it whatever
 the user's shell says — so `pythonSandbox` defaults to `conda` here as everywhere else and CAD scripts get their
 sandbox. The CI job asserts exactly that. What the snap still does not get is the user's *own* conda, and with it the
-package cache they have already filled: it builds its sandbox from scratch the first time, into
-`~/snap/partcad/common`.
+package cache they have already filled: it builds its sandbox from scratch the first time, into the internal state
+directory — or finds the one a standalone bundle or the IDE on the same machine already built there.
 
 git is accepted rather than worked around: git dependencies are cloned through `libgit2` as everywhere else, and what
 the snap cannot see is the user's git configuration. `pc healthcheck` reports it missing, and the CI job runs the
@@ -157,18 +169,40 @@ produced, then installs each and runs it. Taking the `ubuntu-24.04` bundle rathe
 is what keeps the payload and the `core24` runtime on the same libraries; a bundle frozen against a newer glibc than
 the base provides would install and then fail to start, and the "install and run" step is what would catch it.
 
-The job is skipped on the release path and in the merge queue. Nothing downstream consumes its output, and a job whose
-artifacts no release carries has no business being able to block one.
+A pull request packs amd64; a push to `devel` packs both. The job runs on the release path too — `deploy.yml` calls
+this workflow — because what it packs there is what the release publishes, so a snap that no longer builds holds the
+release up, and does so on the version tag's rehearsal, before anything reaches `main`. It is skipped in the merge
+queue.
 
 <a name="publishing"></a>
 
 ## Publishing
 
-Not wired up. It needs a `SNAPCRAFT_STORE_CREDENTIALS` secret and, because the snap is classic, a manual review by the
-Snap Store before the first upload is accepted. Once both exist, the step to add to the `snap` job is:
+`deploy.yml` publishes in two jobs. `check-snap` runs on the version tag's rehearsal and on `main`: it downloads both
+`partcad-snap-<arch>` artifacts and checks that `partcad_<version>_amd64.snap` and `partcad_<version>_arm64.snap` are
+there, of the version being released, and match their checksums. `publish-snap` runs on `main` only, after
+`publish-to-pypi` — and through it the maintainer who approves the release, as `publish-image` does — and for each
+architecture runs
 
 ```bash
 snapcraft upload dist/snap/partcad_<version>_<arch>.snap --release=stable
 ```
 
-Until then `deploy.yml` deliberately does not download, check for, or upload these artifacts.
+unless `snapcraft list-revisions` says the store has that version for that architecture already, so that a re-run of
+an older release cannot move stable backwards.
+
+Four things have to be done once, by hand, before the first upload can succeed. Until they are, `publish-snap` fails
+on every release, after everything else has been published:
+
+1. **Register the name**: `snapcraft register partcad`, from the Snap Store account that is to own it.
+2. **Ask for classic confinement**: a post in the [store-requests](https://forum.snapcraft.io/c/store-requests)
+   category of the Snapcraft forum, saying why PartCAD needs it (the [Confinement](#confinement) section above is the
+   argument). The store accepts no upload of a classic snap until a reviewer has granted it.
+3. **Ask for the `pc` alias** in the same place, so that `snap install partcad` gives `pc` and not only `partcad.pc`
+   (see [Commands](#commands)).
+4. **Give CI the credentials**: export them with
+   `snapcraft export-login --snaps=partcad --acls=package_access,package_push,package_update,package_release credentials.txt`,
+   and store the file's contents as the `SNAPCRAFT_STORE_CREDENTIALS` secret of a `snap-store` environment in the
+   repository settings, whose deployment branches are restricted to `main`. An environment's secrets reach only the
+   jobs that enter it, which is why the rehearsal never sees this one. Exported credentials expire (`--expires` says
+   when); repeat this step when the upload starts failing to authenticate, and delete the file.

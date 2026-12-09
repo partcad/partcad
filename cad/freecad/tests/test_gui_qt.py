@@ -321,3 +321,24 @@ def test_a_failure_on_the_worker_thread_reaches_the_caller(app):  # pylint: disa
 
     with pytest.raises(RuntimeError, match="closed the connection"):
         run_busy(None, "PartCAD", "...", work)
+
+
+def test_the_preference_page_keeps_an_absolute_data_folder_and_refuses_a_relative_one(app, tmp_path, monkeypatch):
+    from partcad_freecad import settings
+    from partcad_freecad.gui import preferences
+
+    monkeypatch.setattr(settings, "_fallback_path", lambda: str(tmp_path / "freecad-addon.json"))
+    warnings = []
+    monkeypatch.setattr(preferences.QtWidgets.QMessageBox, "warning", lambda *args: warnings.append(args[-1]))
+    page = preferences.PreferencePage()
+    page.loadSettings()
+    assert page.data_folder.text() == ""
+
+    page.data_folder.setText(str(tmp_path / "data"))
+    page.saveSettings()
+    assert settings.service_args() == ["--internal-state-dir", str(tmp_path / "data")]
+
+    page.data_folder.setText("relative/data")
+    page.saveSettings()
+    assert warnings and "not an absolute path" in warnings[0]
+    assert settings.internal_state_dir() == str(tmp_path / "data")

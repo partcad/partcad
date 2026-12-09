@@ -194,6 +194,12 @@ class Session:
                 user_config.force_update = to_bool(settings["forceUpdate"])
             if "develIndex" in settings:
                 user_config.devel_index = to_bool(settings["develIndex"])
+            # The launcher applied it already, before it computed where the
+            # daemon lives (`__main__.apply_state_dir`); said again here for a
+            # session built from settings alone, so that the caches and the
+            # socket are never in two different directories.
+            if settings.get("internalStateDir"):
+                user_config.apply("internal_state_dir", settings["internalStateDir"])
 
             logging.basicConfig()
             logging.getLogger("partcad").propagate = False

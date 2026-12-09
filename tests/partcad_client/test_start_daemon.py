@@ -22,6 +22,7 @@ import sys
 import pytest
 
 from partcad_client import client
+from partcad_utils.workspace import ENDPOINT_EXIT_STATUS, EndpointError
 
 
 def _launcher(script: str):
@@ -49,9 +50,36 @@ def test_a_launcher_that_fails_reports_what_it_printed(monkeypatch):
 def test_a_launcher_that_fails_silently_says_so(monkeypatch):
     # Nothing to report is worth reporting: it rules out reading past the end of
     # a message for a reason that was never there.
-    monkeypatch.setattr(client, "launcher_argv", _launcher("raise SystemExit(3)"))
-    with pytest.raises(RuntimeError, match=r"exited with status 3:\n\(no output\)"):
+    monkeypatch.setattr(client, "launcher_argv", _launcher("raise SystemExit(4)"))
+    with pytest.raises(RuntimeError, match=r"exited with status 4:\n\(no output\)"):
         client.start_daemon()
+
+
+def test_a_launcher_that_cannot_serve_from_the_state_directory_says_why(monkeypatch):
+    # Its own exit status, so that a client can tell "no daemon can live there"
+    # -- which it reports and works around without one -- from any other failure.
+    monkeypatch.setattr(
+        client,
+        "launcher_argv",
+        _launcher(
+            "import sys; sys.stderr.write('the directory is too long\\n'); raise SystemExit(%d)" % ENDPOINT_EXIT_STATUS
+        ),
+    )
+    with pytest.raises(EndpointError, match="the directory is too long"):
+        client.start_daemon()
+
+
+def test_the_launcher_is_told_the_state_directory(monkeypatch, tmp_path):
+    # Always, and the one the client looks for the daemon in: a launcher left to
+    # resolve it for itself can come to another answer.
+    record = tmp_path / "argv"
+    monkeypatch.setattr(
+        client,
+        "launcher_argv",
+        _launcher("import sys; open(%r, 'w').write('\\n'.join(sys.argv[1:])); print('/s')" % str(record)),
+    )
+    client.start_daemon(extra_args=["--offline"], state_dir="/elsewhere/state")
+    assert record.read_text().splitlines()[-3:] == ["--offline", "--internal-state-dir", "/elsewhere/state"]
 
 
 def test_a_launcher_that_prints_no_endpoint_reports_its_output(monkeypatch):

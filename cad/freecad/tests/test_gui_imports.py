@@ -74,7 +74,10 @@ def test_the_qt_shim_imports(stub_qt):
 
 
 def test_every_gui_module_imports(stub_qt):
-    from partcad_freecad.gui import controller, dialog, explorer, worker  # noqa: F401
+    from partcad_freecad.gui import controller, dialog, explorer, preferences, worker  # noqa: F401
+
+    # The three names FreeCAD's addPreferencePage looks for.
+    assert {"loadSettings", "saveSettings"} <= set(dir(preferences.PreferencePage))
 
     assert explorer.ExplorerDock.OBJECT_NAME == "PartCADExplorer"
 

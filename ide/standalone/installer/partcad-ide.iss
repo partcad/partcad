@@ -13,6 +13,12 @@
 ; administrator account and wants it in Program Files. That is the same choice
 ; the editors this one is built from offer, and the reason the registry entries
 ; below use HKA: they follow the installation into HKCU or HKLM.
+;
+; It also asks where PartCAD keeps its data -- the "PartCAD data folder" page,
+; PartCAD's internal state directory -- and saves the answer with the `pc` it
+; installs. A silent install names it on the command line instead:
+;
+;   partcad-ide-<version>-windows-x86_64-setup.exe /VERYSILENT /INTERNALSTATEDIR=D:\PartCAD
 
 #ifndef Version
   #define Version "0.0.0"
@@ -266,6 +272,200 @@ begin
   RegWriteExpandStringValue(PathRootKey, PathSubKey, 'Path', Paths);
 end;
 
+{ The "PartCAD data folder" page: PartCAD's internal state directory, where it
+  keeps the CAD sandboxes, caches, git clones, daemon sockets and the Build vs
+  Buy choices. Not the editor's own data folder, %USERPROFILE%\.partcad-ide,
+  which this installer leaves alone.
+
+  The page starts from what is configured: the top-level internalStateDir key in
+  the user's PartCAD configuration, read line by line because there is no YAML
+  reader here, and otherwise the default, .partcad in the user's profile. An
+  upgrade skips it, the way it skips the destination page: the answer was given
+  at the first install, and "pc system set internal-state-dir" changes it any
+  time. /INTERNALSTATEDIR= on the command line fills it in, which is what a
+  silent install has instead of the page.
+
+  The answer is saved by the pc.exe this installs, after the files are in
+  place, and only when it says something new -- a changed folder, or one named
+  on the command line. Saved through pc rather than written into the file here:
+  pc checks the folder can be used, stops the daemons still running in the old
+  one, and knows the file's format. }
+var
+  DataDirPage: TInputDirWizardPage;
+  DataDirSpace: TNewStaticText;
+  DataDirConfigured: String;
+  DataDirAsked: Boolean;
+
+function IsAbsolutePath(const Path: String): Boolean;
+begin
+  Result := ((Length(Path) >= 3) and (Path[2] = ':') and ((Path[3] = '\') or (Path[3] = '/')))
+    or (Copy(Path, 1, 2) = '\\');
+end;
+
+function ConfiguredDataDir: String;
+var
+  Lines: TArrayOfString;
+  I, Hash: Integer;
+  Key, Value: String;
+begin
+  Result := '';
+  Key := 'internalStateDir:';
+  if not LoadStringsFromFile(GetEnv('USERPROFILE') + '\.partcad\config.yaml', Lines) then
+    Exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if Copy(Lines[I], 1, Length(Key)) = Key then
+    begin
+      Value := Trim(Copy(Lines[I], Length(Key) + 1, MaxInt));
+      if (Length(Value) >= 2) and (Value[1] = '"') and (Value[Length(Value)] = '"') then
+      begin
+        Value := Copy(Value, 2, Length(Value) - 2);
+        StringChangeEx(Value, '\\', '\', True);
+      end
+      else if (Length(Value) >= 2) and (Value[1] = '''') and (Value[Length(Value)] = '''') then
+      begin
+        Value := Copy(Value, 2, Length(Value) - 2);
+        StringChangeEx(Value, '''''', '''', True);
+      end
+      else
+      begin
+        Hash := Pos(' #', Value);
+        if Hash > 0 then
+          Value := Trim(Copy(Value, 1, Hash - 1));
+      end;
+      Result := Value;
+      Exit;
+    end;
+end;
+
+{ How much room the chosen folder's drive has, under the field: the sandboxes
+  alone take a few gigabytes. Nothing when the drive cannot be asked. }
+procedure DataDirChanged(Sender: TObject);
+var
+  Drive: String;
+  Free, Total, Gigabytes: Int64;
+begin
+  Drive := ExtractFileDrive(Trim(DataDirPage.Values[0]));
+  if (Drive <> '') and GetSpaceOnDisk64(AddBackslash(Drive), Free, Total) then
+  begin
+    Gigabytes := Free div 1000000000;
+    DataDirSpace.Caption := IntToStr(Gigabytes) + ' GB free on ' + Drive + '.';
+    if Gigabytes < 5 then
+      DataDirSpace.Caption := DataDirSpace.Caption +
+        ' That is little: a single CAD sandbox takes a few gigabytes.';
+  end
+  else
+    DataDirSpace.Caption := '';
+end;
+
+{ A relative /INTERNALSTATEDIR= would be resolved against whatever directory
+  pc.exe happens to start in, so it is refused before anything is installed. }
+function InitializeSetup: Boolean;
+var
+  Dir: String;
+begin
+  Result := True;
+  Dir := ExpandConstant('{param:INTERNALSTATEDIR|}');
+  if (Dir <> '') and not IsAbsolutePath(Dir) then
+  begin
+    SuppressibleMsgBox('/INTERNALSTATEDIR needs a full path, such as D:\PartCAD, and "' + Dir +
+      '" is not one.', mbCriticalError, MB_OK, IDOK);
+    Result := False;
+  end;
+end;
+
+procedure InitializeWizard;
+begin
+  DataDirConfigured := ConfiguredDataDir;
+  if DataDirConfigured = '' then
+    DataDirConfigured := GetEnv('USERPROFILE') + '\.partcad';
+
+  DataDirPage := CreateInputDirPage(wpSelectDir,
+    'PartCAD data folder', 'Where should PartCAD keep its data?',
+    'PartCAD keeps its CAD sandboxes, caches and git clones, and your Build vs Buy choices, ' +
+    'in this folder. It can grow to tens of gigabytes, so choose a drive with room for it.' + #13#10#13#10 +
+    'Every PartCAD you run uses it unless told otherwise. To change it later, run ' +
+    '"pc system set internal-state-dir <folder>".',
+    False, '');
+  DataDirPage.Add('');
+  DataDirAsked := ExpandConstant('{param:INTERNALSTATEDIR|}') <> '';
+  if DataDirAsked then
+    DataDirPage.Values[0] := ExpandConstant('{param:INTERNALSTATEDIR|}')
+  else
+    DataDirPage.Values[0] := DataDirConfigured;
+
+  DataDirSpace := TNewStaticText.Create(DataDirPage);
+  DataDirSpace.Parent := DataDirPage.Surface;
+  DataDirSpace.Left := DataDirPage.Edits[0].Left;
+  DataDirSpace.Top := DataDirPage.Edits[0].Top + DataDirPage.Edits[0].Height + ScaleY(8);
+  DataDirSpace.Width := DataDirPage.SurfaceWidth - DataDirSpace.Left;
+  DataDirSpace.AutoSize := False;
+  DataDirSpace.WordWrap := True;
+  DataDirSpace.Height := ScaleY(32);
+  DataDirPage.Edits[0].OnChange := @DataDirChanged;
+  DataDirChanged(nil);
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = DataDirPage.ID) and (WizardForm.PrevAppDir <> '');
+end;
+
+{ A folder typed rather than browsed to can be relative; it is refused for the
+  same reason as on the command line. What the page started with is let
+  through whatever it is: it is what PartCAD already uses, and keeping it
+  changes nothing. }
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Dir: String;
+begin
+  Result := True;
+  if CurPageID <> DataDirPage.ID then
+    Exit;
+  Dir := Trim(DataDirPage.Values[0]);
+  if (CompareText(Dir, DataDirConfigured) <> 0) and not IsAbsolutePath(Dir) then
+  begin
+    MsgBox('Choose a full path for the PartCAD data folder, such as D:\PartCAD.', mbError, MB_OK);
+    Result := False;
+  end;
+end;
+
+{ One command line argument, quoted. A backslash right before the closing quote
+  would escape it -- a quoted D:\ reads as D: followed by a quote and whatever
+  comes after -- so a trailing one is doubled, which reads back as one. }
+function QuotedArgument(const Value: String): String;
+begin
+  Result := Value;
+  if (Result <> '') and (Result[Length(Result)] = '\') then
+    Result := Result + '\';
+  Result := '"' + Result + '"';
+end;
+
+{ Run as the user who started Setup, not as the administrator an "all users"
+  install may be elevated to: the folder is that user's setting. A failure
+  leaves the installation in place and says how to try again; a silent install
+  only logs it. }
+procedure ApplyDataDir;
+var
+  Dir: String;
+  ResultCode: Integer;
+begin
+  Dir := Trim(DataDirPage.Values[0]);
+  if (Dir = '') or ((CompareText(Dir, DataDirConfigured) = 0) and not DataDirAsked) then
+    Exit;
+  if ExecAsOriginalUser(PathDirectory(1) + '\pc.exe',
+      '--no-ansi system set internal-state-dir ' + QuotedArgument(Dir),
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
+  begin
+    Log('PartCAD data folder set to ' + Dir);
+    Exit;
+  end;
+  Log('Could not set the PartCAD data folder to ' + Dir + ' (exit code ' + IntToStr(ResultCode) + ')');
+  if not WizardSilent then
+    MsgBox('{#AppName} is installed, but PartCAD could not use ' + Dir + ' as its data folder.' + #13#10#13#10 +
+      'To see why, and to try again, run this in a new terminal:' + #13#10#13#10 +
+      '    pc system set internal-state-dir "' + Dir + '"', mbError, MB_OK);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if (CurStep = ssPostInstall) and WizardIsTaskSelected('addtopath') then
@@ -273,6 +473,8 @@ begin
     AddToPath(PathDirectory(0));
     AddToPath(PathDirectory(1));
   end;
+  if CurStep = ssPostInstall then
+    ApplyDataDir;
 end;
 
 { Stops what runs out of the PartCAD command line tools this application
@@ -284,12 +486,16 @@ end;
   running, so an uninstall that found one left the application's directory
   behind, and said nothing about why.
 
-  Asked first: `pc daemon stop --all` tells every daemon to stop and waits for
-  each to exit, which is what `pc upgrade` does before it replaces an
-  installation. Whatever is still running out of this directory after that is
-  ended -- and only that: a PartCAD that some other installation is running is
-  not this installation's to stop. A daemon's state is under %USERPROFILE%\.partcad,
-  outside this directory, so ending one loses nothing the next one needs.
+  Asked first: `pc daemon stop --all` tells every daemon this user has in the
+  configured PartCAD data folder (the internal state directory) to stop and
+  waits for each to exit, which is what `pc upgrade` does before it replaces an
+  installation. A daemon started with another data folder -- by an editor
+  configured with one, say -- is not among them, and neither is one another
+  user started. So whatever is still running out of this directory after that
+  is ended -- and only that: a PartCAD that some other installation is running
+  is not this installation's to stop. A daemon's state is in its data folder,
+  outside this directory, so ending one loses nothing the next one needs; and
+  the uninstaller leaves that folder, and the configuration naming it, alone.
 
   Ended until nothing is left, rather than once. A daemon is started by a
   short-lived launcher, and a launcher the extension started just before the

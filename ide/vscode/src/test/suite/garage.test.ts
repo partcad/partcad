@@ -3,8 +3,9 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The garage: where the Build vs Buy choices are kept, and the file name each
-// object's choices go under - which the CLI has to arrive at too, from Python.
+// The garage: where the Build vs Buy choices are kept - in the internal state
+// directory - and the file name each object's choices go under, which the CLI
+// has to arrive at too, from Python.
 //
 
 // The keys below are PartCAD object names ('//pkg:arm', ':gear'), which no
@@ -17,8 +18,10 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { bvbPath, escapeName, readAllChoices, readChoices, writeChoices } from '../../common/garage';
+import { fallbackStateDir, partcadHome, resolvedStateDir, setStateDirResolution } from '../../common/stateDir';
 
 suite('The garage', () => {
+    // An internal state directory, as the backend reports one.
     let home: string;
 
     setup(() => {
@@ -36,11 +39,34 @@ suite('The garage', () => {
         assert.strictEqual(escapeName("//pkg:a b*(x)!'~_.-é"), '%2F%2Fpkg%3Aa%20b%2A%28x%29%21%27~_.-%C3%A9');
     });
 
-    test('the choices are kept under ~/.partcad/garage/default/bvb', () => {
+    test('the choices are kept under <internal state dir>/garage/default/bvb', () => {
         assert.strictEqual(
             bvbPath('//pkg:arm', home),
-            path.join(home, '.partcad', 'garage', 'default', 'bvb', '%2F%2Fpkg%3Aarm.json'),
+            path.join(home, 'garage', 'default', 'bvb', '%2F%2Fpkg%3Aarm.json'),
         );
+    });
+
+    test('with the default internal state directory that is ~/.partcad/garage/default/bvb, as it always was', () => {
+        const user = path.resolve('/home/someone');
+        assert.strictEqual(
+            bvbPath('//pkg:arm', partcadHome(user)),
+            path.join(user, '.partcad', 'garage', 'default', 'bvb', '%2F%2Fpkg%3Aarm.json'),
+        );
+    });
+
+    test('unless told otherwise, the directory is the one the backend reported', async () => {
+        setStateDirResolution(Promise.resolve({ path: home, origin: 'config' }));
+        try {
+            assert.strictEqual((await resolvedStateDir()).path, home);
+            writeChoices('//pkg:arm', { '//pkg:bracket': 'buy' });
+            assert.ok(fs.existsSync(path.join(home, 'garage', 'default', 'bvb', '%2F%2Fpkg%3Aarm.json')));
+            assert.deepStrictEqual(readChoices('//pkg:arm'), { '//pkg:bracket': 'buy' });
+            assert.deepStrictEqual(Object.keys(readAllChoices()), ['//pkg:arm']);
+        } finally {
+            // Back to what a window that has not started a backend knows.
+            setStateDirResolution(undefined);
+        }
+        assert.deepStrictEqual(await resolvedStateDir(), fallbackStateDir());
     });
 
     test('what is written is read back, with the object it is for', () => {

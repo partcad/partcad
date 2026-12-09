@@ -292,6 +292,19 @@ the bundled copy — see
 instead: the extension owns that bundle, and upgrading it from underneath would leave a copy the extension does
 not know about.
 
+### Where PartCAD keeps its data
+
+PartCAD keeps its sandboxes, caches, git clones, your Build vs Buy choices and its background processes in one
+folder, `~/.partcad` unless you choose another. The sandboxes and caches can grow to tens of gigabytes, so the
+first time the extension starts PartCAD with that default it tells you how much room is left there and offers to
+move it. **PartCAD: Change Data Folder…** does the same at any time. Either way the folder becomes the default
+for every PartCAD tool you run - the `pc` command line included, as `pc system set internal-state-dir` would make
+it.
+
+The `partcad.internalStateDir` setting overrides that default for VS Code alone, or, set in a workspace's
+settings, for that workspace alone, which then gets storage and a background process of its own. It has to be an
+absolute path.
+
 ## More documentation
 
 To learn more about PartCAD, for how-to guides and for tutorials,

@@ -285,7 +285,8 @@ for trust, and starts nothing until it has it -- "Workspace trust" in `../vscode
 | --- | --- | --- | --- |
 | The application | `~/.local/share/partcad/<version>-ide` | `/Applications/PartCAD IDE.app` | wherever the .zip was unpacked |
 | Settings, state, extensions the user installs | `~/.partcad-ide` | `~/.partcad-ide` | `%USERPROFILE%\.partcad-ide` |
-| PartCAD's own cache and configuration | `~/.partcad` | `~/.partcad` | `%USERPROFILE%\.partcad` |
+| PartCAD's configuration | `~/.partcad` | `~/.partcad` | `%USERPROFILE%\.partcad` |
+| PartCAD's sandboxes, caches, git clones, Build vs Buy choices (its internal state directory) | `~/.partcad`, or the directory `install.sh --internal-state-dir` set | the same | `%USERPROFILE%\.partcad`, or the installer's "PartCAD data folder" |
 | The package the IDE starts in | `~/.partcad/projects/start` | `~/.partcad/projects/start` | `%USERPROFILE%\.partcad\projects\start` |
 
 `~/.partcad-ide` is what keeps this IDE from sharing anything with a Visual Studio Code or VSCodium on the same
@@ -324,6 +325,17 @@ in the Explorer context menu for files and folders, and -- on by default -- `PAT
 `bin` and for the command line tools inside the application, so `partcad-ide` and `pc` work in a new terminal.
 Uninstalling removes all of it, including the `PATH` entries. `%USERPROFILE%\.partcad-ide` is left alone, the
 way `install.sh` leaves `~/.partcad`.
+
+After the destination it asks for the **PartCAD data folder**: PartCAD's internal state directory, where its
+sandboxes, caches, git clones and the Build vs Buy choices go -- tens of GB, given time -- and which
+`install.sh --internal-state-dir` sets on the other two systems. The page starts from `internalStateDir` in
+`%USERPROFILE%\.partcad\config.yaml`, or from `%USERPROFILE%\.partcad`, shows the free space on the drive chosen,
+and is skipped on an upgrade, like the destination page. A silent install names it instead:
+`setup.exe /VERYSILENT /INTERNALSTATEDIR=D:\PartCAD` (a full path; a relative one is refused before anything is
+installed). When the answer is new, the installed `pc.exe system set internal-state-dir` saves it, run as the user
+who started Setup rather than an administrator it was elevated to; a failure leaves the installation in place and
+says how to retry. Uninstalling stops the daemons in that folder (`pc daemon stop --all`) and leaves the folder,
+and the configuration naming it, alone.
 
 **Every file has to fit under `MAX_PATH` once installed** -- 259 characters, and 247 for a directory -- and
 nothing in the installer can lift that. Setup is not marked long-path aware, so Windows holds it to the limit

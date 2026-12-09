@@ -7,10 +7,17 @@
 // machine.
 //
 // So far that is one decision - which lines of an object's Build vs Buy table
-// are built and which are bought - in one file per object:
+// are built and which are bought - in one file per object, in PartCAD's
+// internal state directory (`~/.partcad` unless something says otherwise; see
+// `stateDir.ts`):
 //
-//     ~/.partcad/garage/default/bvb/<escaped object name>.json
+//     <internal state dir>/garage/default/bvb/<escaped object name>.json
 //     {"object": "//package:name", "choices": {"//package:part": "build", ...}}
+//
+// Every function below takes that directory, and defaults to the one the
+// running backend reported. A caller that may run before the backend has said
+// -- the viewer, answering a tab -- asks `resolvedStateDir()` first and passes
+// what it gets.
 //
 // On the client, and never on the daemon. It is a decision about how *this*
 // person gets hold of the thing - whether they own a CNC router, whether they
@@ -25,25 +32,15 @@
 //
 
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
+
+import { internalStateDir } from './stateDir';
 
 export type Choices = Record<string, 'build' | 'buy'>;
 
-/**
- * Where PartCAD keeps its per-user state: `~/.partcad`.
- *
- * `$HOME` first, as `UserConfig.get_config_dir()` reads it, so that the CLI and
- * the extension agree on a machine where the two differ (a `HOME` pointed
- * somewhere on purpose, which is what every PartCAD test does).
- */
-export function partcadHome(home: string = process.env.HOME || os.homedir()): string {
-    return path.join(home, '.partcad');
-}
-
-/** The directory the Build vs Buy choices are kept in. */
-export function bvbDirectory(home?: string): string {
-    return path.join(partcadHome(home), 'garage', 'default', 'bvb');
+/** The directory the Build vs Buy choices are kept in, in an internal state directory. */
+export function bvbDirectory(stateDir: string = internalStateDir()): string {
+    return path.join(stateDir, 'garage', 'default', 'bvb');
 }
 
 /**
@@ -62,8 +59,8 @@ export function escapeName(name: string): string {
 }
 
 /** The file one object's choices are kept in. */
-export function bvbPath(object: string, home?: string): string {
-    return path.join(bvbDirectory(home), `${escapeName(object)}.json`);
+export function bvbPath(object: string, stateDir?: string): string {
+    return path.join(bvbDirectory(stateDir), `${escapeName(object)}.json`);
 }
 
 /**
@@ -73,9 +70,9 @@ export function bvbPath(object: string, home?: string): string {
  * file that cannot be read or parsed is treated the same way: the defaults are a
  * table the user can work from, and an error over a preference is not.
  */
-export function readChoices(object: string, home?: string): Choices {
+export function readChoices(object: string, stateDir?: string): Choices {
     try {
-        return cleanChoices(JSON.parse(fs.readFileSync(bvbPath(object, home), 'utf8')));
+        return cleanChoices(JSON.parse(fs.readFileSync(bvbPath(object, stateDir), 'utf8')));
     } catch {
         return {};
     }
@@ -104,11 +101,12 @@ function cleanChoices(parsed: unknown): Choices {
  * daemon resolves the object to is the key, and it picks. A file that cannot be
  * read is skipped, as one with no choices would be.
  */
-export function readAllChoices(home?: string): Record<string, Choices> {
+export function readAllChoices(stateDir?: string): Record<string, Choices> {
+    const directory = bvbDirectory(stateDir);
     const found: Record<string, Choices> = {};
     let entries: string[];
     try {
-        entries = fs.readdirSync(bvbDirectory(home)).sort();
+        entries = fs.readdirSync(directory).sort();
     } catch {
         return found;
     }
@@ -117,7 +115,7 @@ export function readAllChoices(home?: string): Record<string, Choices> {
             continue;
         }
         try {
-            const parsed = JSON.parse(fs.readFileSync(path.join(bvbDirectory(home), entry), 'utf8')) as unknown;
+            const parsed = JSON.parse(fs.readFileSync(path.join(directory, entry), 'utf8')) as unknown;
             const object = (parsed as { object?: unknown })?.object;
             if (typeof object === 'string') {
                 found[object] = cleanChoices(parsed);
@@ -135,8 +133,8 @@ export function readAllChoices(home?: string): Record<string, Choices> {
  * Written beside the target and renamed over it, so that a reader - the CLI,
  * another window - never sees half a file.
  */
-export function writeChoices(object: string, choices: Choices, home?: string): void {
-    const file = bvbPath(object, home);
+export function writeChoices(object: string, choices: Choices, stateDir?: string): void {
+    const file = bvbPath(object, stateDir);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const temporary = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(temporary, JSON.stringify({ object, choices }, null, 2) + '\n', 'utf8');

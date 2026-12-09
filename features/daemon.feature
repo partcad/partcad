@@ -145,3 +145,35 @@ Feature: `pc daemon` commands
     And STDERR should contain "Root Package"
     When I run "pc --no-ansi daemon stop"
     Then the command should exit with a status code of "0"
+
+  @pc-daemon @success @skip-windows
+  Scenario: Each internal state directory has daemons of its own
+    # A daemon belongs to a state directory as much as to a workspace: one started
+    # for another directory is another daemon, and `--all` stops the ones of the
+    # directory it is given and no others.
+    When I run "pc --no-ansi --internal-state-dir $HOME/one daemon start"
+    Then the command should exit with a status code of "0"
+    And STDOUT should contain "$HOME/one/workspaces" with path
+    When I run "pc --no-ansi --internal-state-dir $HOME/two daemon start"
+    Then the command should exit with a status code of "0"
+    And STDOUT should contain "$HOME/two/workspaces" with path
+    When I run "pc --no-ansi --internal-state-dir $HOME/one daemon stop --all"
+    Then the command should exit with a status code of "0"
+    And STDOUT should contain "Stopped 1 of 1"
+    When I run "pc --no-ansi --internal-state-dir $HOME/two daemon stop"
+    Then the command should exit with a status code of "0"
+    And STDOUT should contain "PartCAD daemon stopped"
+
+  @pc-daemon @success @skip-windows
+  Scenario: The default internal state directory is where daemons start
+    When I run "pc --no-ansi system set internal-state-dir $HOME/data"
+    Then the command should exit with a status code of "0"
+    When I run "pc --no-ansi system get internal-state-dir --json"
+    Then the command should exit with a status code of "0"
+    And STDOUT should match the regex "origin.: .config"
+    When I run "pc --no-ansi daemon start"
+    Then the command should exit with a status code of "0"
+    And STDOUT should contain "$HOME/data/workspaces" with path
+    When I run "pc --no-ansi daemon stop"
+    Then the command should exit with a status code of "0"
+    And STDOUT should contain "PartCAD daemon stopped"

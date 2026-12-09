@@ -27,6 +27,7 @@ from partcad_service_json_rpc import daemon
 from partcad_service_json_rpc.core.session import Session
 from partcad_service_json_rpc.rpc.methods import build_registry
 from partcad_service_json_rpc.transport.socket_server import SocketServer
+from partcad_utils.workspace import EndpointError
 
 if not hasattr(socket, "AF_UNIX"):
     pytest.skip("AF_UNIX not available on this platform", allow_module_level=True)
@@ -90,9 +91,9 @@ def test_ensure_daemon_keeps_a_daemon_too_busy_to_answer(monkeypatch, capsys):
     import tempfile
 
     home = tempfile.mkdtemp(prefix="pch", dir="/tmp")
-    monkeypatch.setenv("HOME", home)
+    state = os.path.join(home, ".partcad")
     root = "/some/root"
-    sock = daemon.socket_path(root)
+    sock = daemon.socket_path(root, state)
     os.makedirs(os.path.dirname(sock), exist_ok=True)
     busy = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     busy.bind(sock)
@@ -100,7 +101,7 @@ def test_ensure_daemon_keeps_a_daemon_too_busy_to_answer(monkeypatch, capsys):
     started = []
     monkeypatch.setattr(daemon, "_serve_detached", lambda *args: started.append(args))
     try:
-        returned = daemon.ensure_daemon(lambda: Session(), root_path=root, liveness_timeout=0.2)
+        returned = daemon.ensure_daemon(lambda: Session(), root_path=root, liveness_timeout=0.2, state_dir=state)
         assert returned == sock
         assert capsys.readouterr().out.strip() == sock
         assert started == []
@@ -110,6 +111,15 @@ def test_ensure_daemon_keeps_a_daemon_too_busy_to_answer(monkeypatch, capsys):
         shutil.rmtree(home, ignore_errors=True)
 
 
+def test_ensure_daemon_starts_nothing_where_no_daemon_can_serve(monkeypatch):
+    """A state directory no daemon can live in is refused, not replaced by another."""
+    started = []
+    monkeypatch.setattr(daemon, "_serve_detached", lambda *args: started.append(args))
+    with pytest.raises(EndpointError, match="too long"):
+        daemon.ensure_daemon(lambda: Session(), root_path="/some/root", state_dir="/" + "x" * 120)
+    assert started == []
+
+
 def test_ensure_daemon_returns_existing_socket_when_alive(monkeypatch, capsys):
     # A short HOME under /tmp keeps the AF_UNIX socket path under ~108 chars
     # (pytest's tmp_path is far too deep once the workspace subdirs are added).
@@ -117,13 +127,13 @@ def test_ensure_daemon_returns_existing_socket_when_alive(monkeypatch, capsys):
     import tempfile
 
     home = tempfile.mkdtemp(prefix="pch", dir="/tmp")
-    monkeypatch.setenv("HOME", home)
+    state = os.path.join(home, ".partcad")
     root = "/some/root"
-    sock = daemon.socket_path(root)
+    sock = daemon.socket_path(root, state)
     os.makedirs(os.path.dirname(sock), exist_ok=True)
     server = _serve(sock, build_registry())
     try:
-        returned = daemon.ensure_daemon(lambda: Session(), root_path=root)
+        returned = daemon.ensure_daemon(lambda: Session(), root_path=root, state_dir=state)
         assert returned == sock
         assert capsys.readouterr().out.strip() == sock  # path printed to stdout
     finally:

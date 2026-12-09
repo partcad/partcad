@@ -12,6 +12,7 @@ import rich_click as click
 import partcad as pc
 from partcad.user_config import user_config
 from partcad_utils import conda as pc_conda
+from partcad_utils import state_dir
 
 
 @click.option(
@@ -32,9 +33,16 @@ from partcad_utils import conda as pc_conda
     default=False,
     help="Remove the filesystem caches only.",
 )
+@click.option(
+    "--yes",
+    is_flag=True,
+    default=False,
+    help="Do not ask before resetting an internal state directory other users share.",
+)
 @click.command(help="Reset all internal states maintained by PartCAD")
 @click.pass_obj
-def cli(cli_ctx, repo_only: bool, sandbox_only: bool, cache_only: bool) -> None:
+def cli(cli_ctx, repo_only: bool, sandbox_only: bool, cache_only: bool, yes: bool) -> None:
+    state_dir.confirm_reset(user_config.internal_state_dir, yes)
     with pc.telemetry.set_context(cli_ctx.otel_context):
         with pc.logging.Process("Reset", "global"):
             if repo_only or not (cache_only or sandbox_only):

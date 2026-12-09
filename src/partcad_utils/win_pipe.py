@@ -18,9 +18,10 @@ byte-compiles (and imports) on POSIX.
 
 import asyncio
 import hashlib
+import os
 
 from . import framing
-from .workspace import LIVENESS_METHOD
+from .workspace import LIVENESS_METHOD, user_component, workspace_hash
 
 _HEADER_SEP = b"\r\n\r\n"
 STOP_METHOD = "daemon.stop"
@@ -29,12 +30,30 @@ PIPE_PREFIX = r"\\.\pipe"
 PIPE_BASENAME_PREFIX = "partcad-"
 
 
-def pipe_hash(root_path: str) -> str:
-    return hashlib.sha256(root_path.encode("utf-8")).hexdigest()[:16]
+def owner_hash(state_dir: str) -> str:
+    """Whose daemons a pipe's name says it is among: this user's, in ``state_dir``.
+
+    Pipes have one namespace for the whole machine, so the name carries what
+    the directory carries on POSIX (`partcad_utils.workspace`): two users, or
+    two state directories, never share a pipe for the same workspace.
+    """
+    owner = "%s\0%s" % (user_component(), os.path.normcase(os.path.normpath(state_dir)))
+    return hashlib.sha256(owner.encode("utf-8")).hexdigest()[:16]
 
 
-def pipe_name(root_path: str) -> str:
-    return "%s\\%s%s" % (PIPE_PREFIX, PIPE_BASENAME_PREFIX, pipe_hash(root_path))
+def pipe_basename_prefix(state_dir: str) -> str:
+    """What the name of every pipe of this user's daemons in ``state_dir`` starts with."""
+    return "%s%s-" % (PIPE_BASENAME_PREFIX, owner_hash(state_dir))
+
+
+def pipe_name(root_path: str, state_dir: str) -> str:
+    return "%s\\%s%s" % (PIPE_PREFIX, pipe_basename_prefix(state_dir), workspace_hash(root_path))
+
+
+def is_legacy_pipe_basename(name: str) -> bool:
+    """A pipe named by a release from before the state directory was part of the name."""
+    suffix = name[len(PIPE_BASENAME_PREFIX) :]
+    return name.startswith(PIPE_BASENAME_PREFIX) and len(suffix) == 16 and all(c in "0123456789abcdef" for c in suffix)
 
 
 def is_pipe_alive(name: str, timeout: float = 1.0) -> bool:

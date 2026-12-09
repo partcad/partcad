@@ -84,23 +84,115 @@ def test_workspace_hash_is_deterministic_and_16_hex():
     assert workspace.workspace_hash("/other") != h
 
 
-def test_socket_path_lives_under_partcad_workspaces(monkeypatch, tmp_path):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    p = workspace.socket_path("/some/root")
-    expected = os.path.join(str(tmp_path), ".partcad", "workspaces", workspace.workspace_hash("/some/root"), "socket")
+def test_socket_path_lives_under_the_state_directory_and_the_user(tmp_path):
+    p = workspace.socket_path("/some/root", str(tmp_path))
+    expected = os.path.join(
+        str(tmp_path), "workspaces", str(os.getuid()), workspace.workspace_hash("/some/root"), "socket"
+    )
     assert p == expected
 
 
-def test_workspace_dir_is_under_workspaces_dir(monkeypatch, tmp_path):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    assert workspace.workspace_dir("/some/root").startswith(workspace.workspaces_dir() + os.sep)
+def test_workspace_dir_is_under_the_user_s_workspaces_dir(tmp_path):
+    state = str(tmp_path)
+    assert workspace.workspace_dir("/some/root", state).startswith(workspace.user_workspaces_dir(state) + os.sep)
+    assert workspace.user_workspaces_dir(state).startswith(workspace.workspaces_dir(state) + os.sep)
 
 
-def test_pid_path_sits_beside_the_socket(monkeypatch, tmp_path):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    wdir = workspace.workspace_dir("/some/root")
+def test_two_state_directories_are_two_daemons_for_one_workspace(tmp_path):
+    one = workspace.socket_path("/some/root", str(tmp_path / "one"))
+    two = workspace.socket_path("/some/root", str(tmp_path / "two"))
+    assert one != two
+
+
+def test_pid_path_sits_beside_the_socket(tmp_path):
+    wdir = workspace.workspace_dir("/some/root", str(tmp_path))
     assert workspace.pid_path(wdir) == os.path.join(wdir, "pid")
-    assert os.path.dirname(workspace.socket_path("/some/root")) == wdir
+    assert os.path.dirname(workspace.socket_path("/some/root", str(tmp_path))) == wdir
+
+
+def test_the_legacy_directory_is_the_one_older_releases_used(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert workspace.legacy_workspaces_dir() == os.path.join(str(tmp_path), ".partcad", "workspaces")
+
+
+# ---------------------------------------------------------------------------
+# Whether a daemon can serve from a state directory
+# ---------------------------------------------------------------------------
+
+
+def test_a_relative_state_directory_is_refused():
+    assert "not an absolute path" in workspace.endpoint_problem("relative/state")
+
+
+def test_a_socket_path_that_does_not_fit_is_refused_and_one_that_does_is_not():
+    # The limit, exactly: the longest state directory whose socket path still
+    # fits, and one byte more.
+    tail = len(workspace.socket_path("/", "/s")) - len("/s")
+    longest = "/" + "x" * (workspace.SUN_PATH_MAX - 1 - tail - 1)
+    assert len(workspace.socket_path("/", longest)) == workspace.SUN_PATH_MAX - 1
+    assert workspace.endpoint_problem(longest) is None
+    assert "too long" in workspace.endpoint_problem(longest + "x")
+
+
+def test_the_user_s_directory_is_created_private(socket_dir):
+    path = workspace.prepare_user_dir(str(socket_dir / "state"))
+    assert path == workspace.user_workspaces_dir(str(socket_dir / "state"))
+    assert os.stat(path).st_mode & 0o777 == 0o700
+    # A state directory of one user's own: nobody else has anything to do in it.
+    assert os.stat(workspace.workspaces_dir(str(socket_dir / "state"))).st_mode & 0o777 == 0o700
+
+
+def test_in_a_shared_state_directory_the_workspaces_directory_is_sticky(socket_dir):
+    import stat
+
+    state = socket_dir / "state"
+    state.mkdir()
+    os.chmod(state, 0o2777)
+    workspace.prepare_user_dir(str(state))
+    mode = os.stat(workspace.workspaces_dir(str(state))).st_mode
+    # Every user can make a directory of their own, and nobody can move another's.
+    assert mode & 0o777 == 0o777
+    assert mode & stat.S_ISVTX
+
+
+def test_a_directory_of_this_user_s_that_is_only_readable_is_closed_not_refused(socket_dir):
+    state = str(socket_dir / "state")
+    path = workspace.user_workspaces_dir(state)
+    os.makedirs(path, mode=0o755)
+    os.chmod(path, 0o755)
+    assert workspace.endpoint_problem(state) is None
+    workspace.prepare_user_dir(state)
+    assert os.stat(path).st_mode & 0o777 == 0o700
+
+
+def test_a_directory_others_can_write_to_is_refused(socket_dir):
+    state = str(socket_dir / "state")
+    path = workspace.user_workspaces_dir(state)
+    os.makedirs(path)
+    os.chmod(path, 0o777)
+    assert "written to by other users" in workspace.endpoint_problem(state)
+
+
+def test_a_symbolic_link_is_refused(socket_dir):
+    state = socket_dir / "state"
+    target = socket_dir / "somewhere"
+    target.mkdir(mode=0o700)
+    (state / "workspaces").mkdir(parents=True)
+    os.symlink(str(target), workspace.user_workspaces_dir(str(state)))
+    assert "symbolic link" in workspace.endpoint_problem(str(state))
+    with pytest.raises(workspace.EndpointError):
+        workspace.prepare_user_dir(str(state))
+
+
+def test_a_directory_another_user_owns_is_refused(socket_dir, monkeypatch):
+    state = str(socket_dir / "state")
+    os.makedirs(workspace.user_workspaces_dir(state), mode=0o700)
+    # Pretend to be someone else: what is checked is the owner against this
+    # user, and changing the owner for real needs root.
+    other = os.getuid() + 1
+    monkeypatch.setattr(workspace.os, "getuid", lambda: other)
+    monkeypatch.setattr(workspace, "user_component", lambda: str(other - 1))
+    assert "belongs to user" in workspace.endpoint_problem(state)
 
 
 def test_determine_root_path_walks_up_to_the_topmost_partcad_yaml(tmp_path):

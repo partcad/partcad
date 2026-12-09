@@ -83,6 +83,17 @@ user without asking for administrator rights, into ``%LOCALAPPDATA%\PartCAD IDE`
 ``partcad-ide`` and ``pc`` on your ``PATH``. Uninstall it from "Apps & features" like any other
 application.
 
+It also asks for the **PartCAD data folder**: where PartCAD keeps its sandboxes, caches, git clones and
+your Build vs Buy choices, which can grow to tens of gigabytes (see :ref:`state-directory`). It offers the
+folder already configured, or ``%USERPROFILE%\.partcad``, and shows how much room the drive has; an upgrade
+does not ask again. A silent install names it on the command line, as a full path:
+
+.. code-block:: doscon
+
+  > partcad-ide-<version>-windows-x86_64-setup.exe /VERYSILENT /INTERNALSTATEDIR=D:\PartCAD
+
+Uninstalling leaves that folder, and the setting naming it, where they are.
+
 The installer is not signed, so SmartScreen shows a warning: choose "More info", then "Run anyway".
 
 ``partcad-ide-<version>-windows-x86_64.zip`` is published next to it, for unpacking somewhere and running
@@ -188,9 +199,10 @@ Pylance is not among them: it is proprietary and licensed for use only with Micr
 Open-source type checking for Python is included in its place.
 
 The IDE keeps its settings, its state and any extension you install in ``~/.partcad-ide``, so it shares
-nothing with a Visual Studio Code or VSCodium on the same machine. PartCAD's own cache and configuration
-stay in ``~/.partcad``, shared with the command line tools, so a package installed in a terminal is
-there in the IDE.
+nothing with a Visual Studio Code or VSCodium on the same machine. PartCAD's own configuration stays in
+``~/.partcad``, and its caches in its :ref:`state directory <state-directory>` -- ``~/.partcad`` too,
+unless you chose another -- both shared with the command line tools, so a package installed in a terminal
+is there in the IDE.
 
 On macOS, a ``.dmg`` is published as well -- ``partcad-ide-<version>-macos-arm64.dmg`` for Apple silicon
 and ``partcad-ide-<version>-macos-x86_64.dmg`` for Intel: open it and drag the application to
@@ -281,20 +293,22 @@ arm64. It is the same bundle as the ``ubuntu-24.04`` archives above, so everythi
 here too -- what it carries, what it still expects from the machine, the bundled OpenSCAD. What the snap adds
 is the packaging: snapd installs it, keeps it up to date, and removes it cleanly.
 
-.. note::
-
-  **The snap is not published yet.** It is built by CI, but it is not on the Snap Store and it is not attached
-  to GitHub releases, so ``snap install partcad`` does not work today. Publishing needs Snap Store credentials
-  and, because the snap is classic, a manual store review; both are still to come.
-
-  To try it now, download the ``partcad-snap-amd64`` (or ``partcad-snap-arm64``) artifact from a run of the
-  ``Standalone`` workflow on GitHub, unzip it, and install the ``.snap`` inside as below.
-
 .. code-block:: shell
 
-  $ sudo snap install --dangerous --classic partcad_<version>_amd64.snap
-  $ sudo snap alias partcad.pc pc
+  $ sudo snap install --classic partcad
   $ pc version
+
+.. note::
+
+  Every release uploads the snap to the Snap Store, which publishes a classic snap only once a person there
+  has reviewed it. If ``snap install partcad`` finds nothing yet, download the ``partcad-snap-amd64`` (or
+  ``partcad-snap-arm64``) artifact from a run of the ``Standalone`` workflow on GitHub, unzip it, and install
+  the ``.snap`` inside:
+
+  .. code-block:: shell
+
+    $ sudo snap install --dangerous --classic partcad_<version>_amd64.snap
+    $ sudo snap alias partcad.pc pc
 
 Two flags need explaining:
 
@@ -302,26 +316,22 @@ Two flags need explaining:
   anywhere on disk, clones git repositories, builds sandboxes and runs CAD scripts in them, and serves
   a daemon over a socket that the Visual Studio Code extension connects to. A strictly confined snap could do
   none of that.
-* ``--dangerous`` says the package is not signed by the Snap Store, which a downloaded file is not. It stops
-  being necessary once the snap is published.
+* ``--dangerous``, for a file you downloaded, says the package is not signed by the Snap Store.
 
 ``snap alias`` is there because a snap only gives the bare command name to the app named after the snap
-itself. Without it, the commands are ``partcad``, ``partcad.pc`` and ``partcad.json-rpc``.
+itself. Without it, the commands are ``partcad``, ``partcad.pc`` and ``partcad.json-rpc``. The Snap Store
+gives the snap that alias itself once it has granted it.
 
 Where it keeps its state
 ------------------------
 
-Everywhere else, PartCAD keeps its cache, its sandboxes and its git clones in ``~/.partcad``. The snap
-does not write them there. It sets ``PC_INTERNAL_STATE_DIR`` to the per-user directory snapd gives it, so all
-of that lives in ``~/snap/partcad/common`` instead, and ``sudo snap remove --purge partcad`` takes it away
-with the snap.
+Where every other installation of PartCAD keeps it: in its :ref:`state directory <state-directory>`,
+``~/.partcad`` unless you chose another. The snap, the standalone bundle and a wheel on one machine share
+it, with its sandboxes, caches and daemons, and ``pc system set internal-state-dir <dir>`` moves it for all
+of them.
 
-Your configuration file is the exception, on purpose: ``~/.partcad/config.yaml`` is read from the home
-directory as usual, so one configuration keeps applying whether you installed PartCAD from the snap, the
-standalone bundle, or a wheel.
-
-The telemetry id is kept next to it, for the same reason in reverse: it identifies you, and an id that moved
-with the state directory would count one machine as several.
+Earlier snaps kept it in ``~/snap/partcad/common`` instead. Nothing there is used any more; delete that
+directory to get the space back.
 
 conda and git
 -------------
@@ -346,11 +356,14 @@ still cloned, through ``libgit2`` as everywhere else; what the snap cannot see i
 If you need your own git configuration, or want the snap to share the conda package cache you already have,
 use the :ref:`standalone bundle <standalone-cli>` or the wheels, which run with your own environment.
 
-To remove the snap, including its data:
+To remove the snap:
 
 .. code-block:: shell
 
   $ sudo snap remove --purge partcad
+
+That leaves PartCAD's state directory and ``~/.partcad/config.yaml``, as uninstalling any other PartCAD
+does: delete them too to leave nothing behind, unless another PartCAD on the machine uses them.
 
 
 macOS
@@ -401,6 +414,10 @@ Options go after ``sh -s --``:
   $ curl -fsSL https://raw.githubusercontent.com/partcad/partcad/main/install.sh | \
       sh -s -- --install-dir /opt/partcad --bin-dir /usr/local/bin
 
+  # Sandboxes and caches on a bigger disk than the home directory's
+  $ curl -fsSL https://raw.githubusercontent.com/partcad/partcad/main/install.sh | \
+      sh -s -- --internal-state-dir /data/partcad
+
   # What else is there
   $ curl -fsSL https://raw.githubusercontent.com/partcad/partcad/main/install.sh | sh -s -- --help
 
@@ -417,10 +434,20 @@ Option                         Environment variable             Default
 ``--app-dir <dir>``            ``PARTCAD_APP_DIR``              macOS, with ``--ide``: ``/Applications``
                                                                 when it is writable, ``~/Applications``
                                                                 otherwise
+``--internal-state-dir <dir>`` ``PARTCAD_INTERNAL_STATE_DIR``   left as configured: ``~/.partcad``, unless
+                                                                you chose another
 ============================== ================================ ==========================================
 
 Installing several versions side by side is fine: each one unpacks into its own directory, and the
 last install wins the ``pc`` and ``partcad`` links. Installing an already installed version replaces it.
+
+``--internal-state-dir`` chooses where PartCAD keeps its sandboxes, caches, git clones and Build vs Buy
+choices -- tens of gigabytes, given time -- for every PartCAD of yours, not only the one being installed
+(see :ref:`state-directory`). A relative path or one starting with ``~`` is taken from where you ran the
+installer. The ``pc`` just installed saves it, with ``pc system set internal-state-dir``, and the install
+fails, saying why, if it cannot be used. Without the option nothing is changed, and the installer ends by
+saying which directory PartCAD will use and how much room is left there -- with a warning when that is less
+than 5 GB.
 
 Upgrade and uninstall
 =====================
@@ -432,8 +459,10 @@ Upgrading is installing again: re-run the same command.
   $ curl -fsSL https://raw.githubusercontent.com/partcad/partcad/main/install.sh | sh -s -- --uninstall
 
 Uninstalling removes the bundle and the two links, and only the links that point at the bundle, so a
-``pc`` installed from a wheel is left alone. The PartCAD cache and configuration in ``~/.partcad`` are kept;
-delete that directory as well to leave nothing behind.
+``pc`` installed from a wheel is left alone. First it stops your PartCAD daemons running from it, in the
+state directory PartCAD is configured with; pass ``--internal-state-dir <dir>`` as well for daemons started
+with another. PartCAD's caches in its :ref:`state directory <state-directory>` and its configuration in
+``~/.partcad`` are kept, and the uninstaller says where they are: delete them as well to leave nothing behind.
 
 Installing a development build
 ==============================
@@ -530,8 +559,9 @@ your conda has the channels you configured and a package cache holding the gigab
 from, and taking ours instead would strand that cache and download all of it again. Nothing needs to be
 configured either way; ``pc healthcheck`` says which conda was found.
 
-By default the bundled conda keeps its package cache in ``~/.partcad/conda``, beside the sandboxes it creates
-in ``~/.partcad/sandbox``. Deleting ``~/.partcad`` removes both, ``pc system status`` reports their size and
+By default the bundled conda keeps its package cache in ``conda`` in PartCAD's :ref:`state directory
+<state-directory>` (``~/.partcad/conda``, unless you chose another), beside the sandboxes it creates in
+``sandbox``. Deleting the state directory removes both, ``pc system status`` reports their size and
 ``pc system reset`` clears them, and the next command rebuilds them.
 
 The exception is ``MAMBA_ROOT_PREFIX``: if you already have that set -- because you run micromamba yourself --
@@ -598,7 +628,13 @@ getting tested on Linux, macOS and Windows.
   No Python on the machine, or no interest in maintaining a Python environment?
   Install the :ref:`standalone command line tools <standalone-cli>` instead. They are
   the same tools, shipped with their own interpreter. There is also a
-  :ref:`snap package <snap-package>` for Linux, not published yet.
+  :ref:`snap package <snap-package>` for Linux.
+
+.. note::
+
+  PartCAD keeps its sandboxes and caches in ``~/.partcad``, and they grow to tens of gigabytes. To put them
+  on another drive, run ``pc system set internal-state-dir <dir>`` once; every PartCAD of yours uses that
+  directory from then on (see :ref:`state-directory`).
 
 .. note::
 
@@ -918,3 +954,95 @@ The ``Mod`` folder is ``~/Library/Preferences/FreeCAD/Mod/`` on macOS and ``%APP
 Windows. No Python setup is needed: the add-on drives the standalone ``partcad-json-rpc`` service, using an
 existing standalone installation if there is one and offering to download a bundle if there is not. See
 ``cad/freecad/README.md`` for what it does and which environment variables it reads.
+
+It uses PartCAD's :ref:`state directory <state-directory>` like everything else. To give it one of its own,
+set **Data folder** in **Edit > Preferences > PartCAD** to an absolute path; leave it empty for the default.
+
+
+.. _state-directory:
+
+============================
+Where PartCAD keeps its data
+============================
+
+PartCAD keeps what it builds and downloads in one directory, its *internal state directory*: the CAD
+sandboxes and the conda package cache they are built from, its caches, the git and tar clones of the
+packages it imports, the sockets of its daemons, and your Build vs Buy choices. Given time that is tens of
+gigabytes, so it belongs on a drive with room. It is ``~/.partcad`` (``%USERPROFILE%\.partcad`` on Windows)
+unless you choose another, and every PartCAD of yours -- the IDE, the command line tools, the snap, a wheel,
+the FreeCAD add-on -- uses the same one, so they share their sandboxes and daemons.
+
+Choose it as you install:
+
+* ``install.sh --internal-state-dir <dir>``, or ``PARTCAD_INTERNAL_STATE_DIR`` (see :ref:`standalone-cli`);
+* the Windows installer's "PartCAD data folder" page, or ``/INTERNALSTATEDIR=<dir>`` for a silent install
+  (see :ref:`partcad-ide`);
+
+or at any time after, whichever way PartCAD was installed:
+
+.. code-block:: shell
+
+  $ pc system set internal-state-dir /data/partcad
+  $ pc system get internal-state-dir
+  /data/partcad
+  $ pc system set internal-state-dir --default        # back to ~/.partcad
+
+``pc system set internal-state-dir`` creates the directory, checks it can write there, warns when the drive
+has less than 5 GB free, stops your PartCAD daemons running in the old directory, and saves the new one as
+``internalStateDir`` in ``~/.partcad/config.yaml``. It copies your Build vs Buy choices over, unless the new
+directory has choices of its own, and moves nothing else: sandboxes are built again and dependencies fetched
+again as they are next used, and the old directory is left for you to delete
+(``pc --internal-state-dir <old> system reset``).
+
+Which directory a command uses is decided in this order:
+
+#. ``pc --internal-state-dir <dir>``, which is also how an editor or add-on passes a setting of its own on --
+   the IDE's and Visual Studio Code's ``partcad.internalStateDir``, the FreeCAD add-on's "Data folder";
+#. the ``PC_INTERNAL_STATE_DIR`` environment variable;
+#. ``internalStateDir`` in ``~/.partcad/config.yaml``;
+#. ``~/.partcad``.
+
+``pc system get internal-state-dir --json`` says which of those it was.
+
+Two things stay in ``~/.partcad`` whichever directory is chosen: ``config.yaml``, because it is what names the
+directory, and the telemetry id, because it identifies you, and an id that moved with the directory would
+count you as several people.
+
+A daemon serves one workspace, for one user, out of one state directory. So two editors given two
+directories for the same folder run a daemon each, with caches of their own -- which is how different kinds of
+work on one machine can be kept on different drives, or under different quotas. ``pc daemon stop --all`` stops
+your daemons in the directory it resolves; name another with ``--internal-state-dir``. Uninstalling PartCAD,
+whichever way it was installed, leaves the state directory and ``~/.partcad/config.yaml`` where they are.
+
+A daemon's socket is in ``<dir>/workspaces/<user id>/``, and a socket's path has a length limit: 107 bytes on
+Linux and 103 on macOS. That leaves a state directory about 65 characters on Linux and 60 on macOS. In one that
+is longer, or where that ``<user id>`` directory is not yours alone, no daemon is started -- commands still run,
+each in a process of its own and without the warm caches a daemon keeps, and each says why;
+``pc system get internal-state-dir --json`` reports it as ``daemonProblem``.
+
+Sharing a state directory
+-------------------------
+
+Several users can share one state directory, so that a sandbox or a clone one of them built is not built again
+for the next. Each user's daemons stay their own -- in a directory of theirs inside it, which nobody else can
+enter -- so what is shared is the caches. Two things to know first:
+
+* **Everything in it is readable by everyone sharing it**, including clones of private repositories one of them
+  fetched with their own credentials. Share a state directory only among people who may see each other's
+  dependencies.
+* **PartCAD does not change the permissions of what it writes.** The directory has to be set up so that what
+  anyone creates in it stays writable for the others -- with an inherited ACL. On Linux, for a group ``cad``:
+
+  .. code-block:: shell
+
+    $ sudo mkdir /srv/partcad && sudo chgrp cad /srv/partcad && sudo chmod 2770 /srv/partcad
+    $ sudo setfacl -d -m g:cad:rwX /srv/partcad
+    $ pc system set internal-state-dir /srv/partcad     # each user, once
+
+  On macOS, the same with an inherited access control entry:
+  ``sudo chmod +a "group:cad allow list,add_file,search,add_subdirectory,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity,file_inherit,directory_inherit" /srv/partcad``.
+  On Windows, a folder whose permissions grant the group modify rights is inherited by what is created in it.
+
+``pc healthcheck --filters shared`` checks a shared state directory for what this user cannot write to.
+``pc system reset`` and ``pc daemon reset`` empty it for everybody, so in a shared directory they ask first,
+and refuse in a script unless given ``--yes``.

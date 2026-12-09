@@ -98,6 +98,8 @@ class Bridge:
         self._connect = connect or (lambda: _client.connect(cwd=self.root))
         self._user_config = user_config
         self._conn = None
+        # The connection the telemetry summary was last sent on (see `_context`).
+        self._telemetry_told = None
         # The daemon serves one request at a time anyway (its socket server
         # holds a lock across connections), and a DaemonClient matches a
         # response to the one request it has in flight -- so two tool calls the
@@ -184,8 +186,17 @@ class Bridge:
         """
         params = {"url": self.url, "userConfig": self._config()}
         for attempt in (1, 2):
+            # The telemetry summary once per connection, on its first request:
+            # a daemon started with other telemetry settings says so then (see
+            # `pc`'s `service.run`), and saying it on every tool call would bury
+            # each result's log under the same warning.
+            telemetry = getattr(self._loaded_config(), "telemetry_config", None)
+            first = telemetry is not None and conn is not self._telemetry_told
+            request = dict(params, telemetry=telemetry.summary()) if first else params
             try:
-                return conn, conn.call("context.create", params, on_event=on_event)["context"]
+                context = conn.call("context.create", request, on_event=on_event)["context"]
+                self._telemetry_told = conn
+                return conn, context
             except _client.DaemonError as e:
                 raise CallFailed(str(e), outcome, e.code, e.data) from e
             except _client.DaemonStalled as e:

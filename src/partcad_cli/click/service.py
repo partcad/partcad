@@ -10,7 +10,8 @@ This is the seam the CLI migration turns on: a command's body calls
 doing the work in-process. ``run`` ensures the workspace daemon, brackets the
 call in a client-side telemetry span (reported directly by the CLI now that
 ``partcad_utils.telemetry`` is cheaply importable — no telemetry crosses the RPC
-boundary), streams the operation's forwarded log events into the shared local
+boundary, only a summary of the settings, so that a daemon reporting with other
+ones can say so), streams the operation's forwarded log events into the shared local
 renderer, and returns the result.
 """
 
@@ -88,9 +89,18 @@ def run(cli_ctx, method: str, params: dict = None, span_name: str = None, needs_
                 # '--force-update', '--offline', the 'PC_*' environment, the
                 # config file) would otherwise be ignored the moment a daemon
                 # was already running.
+                #
+                # Telemetry is the exception: a daemon sets it up once, when it
+                # starts, and a request cannot change it. Its summary is sent so
+                # that a daemon started with other settings warns, and says how
+                # to get one started with these ('_check_telemetry').
                 result = conn.call(
                     "context.create",
-                    {"url": url, "userConfig": _user_config.to_dict()},
+                    {
+                        "url": url,
+                        "userConfig": _user_config.to_dict(),
+                        "telemetry": _user_config.telemetry_config.summary(),
+                    },
                     on_event=_on_event,
                 )
                 call_params["context"] = result.get("context")

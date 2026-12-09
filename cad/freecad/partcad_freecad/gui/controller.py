@@ -123,6 +123,15 @@ class Controller:
                 return None
             create = True
 
+        # Before anything is downloaded or started: a data folder that cannot be
+        # used is the user's to fix, and starting PartCAD without it would put
+        # their data somewhere they did not choose.
+        try:
+            extra_args = settings.service_args()
+        except settings.StateDirNotAbsolute as error:
+            QtWidgets.QMessageBox.warning(parent, "PartCAD", str(error))
+            return None
+
         executable = self.executable(parent)
         if not executable:
             return None
@@ -131,7 +140,7 @@ class Controller:
         # failure, leave a service that never loaded in place of the working one
         # -- with the explorer still showing the old tree and the Refresh/Import
         # commands still enabled, because they only test `service is not None`.
-        service = PartCadService(executable, path, log=log.log)
+        service = PartCadService(executable, path, log=log.log, extra_args=extra_args)
 
         def work(progress):
             progress("Starting the PartCAD service...")
