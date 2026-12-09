@@ -317,6 +317,31 @@ begin
   Result := RemoveBackslashUnlessRoot(Result) + '\.partcad';
 end;
 
+{ lstrcpynW copies at most MaxLength - 1 characters, and a terminator, into
+  Dest's own characters: Pascal Script hands an external function a String
+  parameter as a pointer to its characters, and a var parameter as a pointer
+  to the variable. }
+procedure CopyCharacters(Dest: String; var Source: Integer; MaxLength: Integer);
+  external 'lstrcpynW@kernel32.dll stdcall';
+
+{ The character whose UTF-16 code unit is Code, 0 to $FFFF.
+
+  Not Chr, whatever its declaration says: Pascal Script truncates its argument
+  to eight bits and maps that through the ANSI code page, which is how the
+  Install job in build-ide-standalone.yml once read U+1D538, written
+  \U0001D538, back as "58". A typecast such as WideChar(Code) does not compile.
+  So the code unit is laid out in memory instead, as the low word of an
+  Integer, which comes first and is followed by a zero word, and Windows copies
+  that character and its terminator into a string. }
+function CodeUnit(Code: Integer): String;
+var
+  Source: Integer;
+begin
+  Source := Code;
+  SetLength(Result, 1);
+  CopyCharacters(Result, Source, 2);
+end;
+
 { The text a double-quoted YAML escape stands for, the one whose backslash is
   Written[At], and in Taken how many characters it is written with. \x, \u and
   \U carry a code point in hexadecimal, made a surrogate pair past $FFFF; the
@@ -326,11 +351,9 @@ end;
   never writes one -- it writes a path's characters as they are -- but a person
   editing the file may.
 
-  A computed code is made a character by Chr, which takes a Word in Unicode
-  Inno Setup; a typecast such as WideChar(Code) does not compile in Pascal
-  Script. The Install job in build-ide-standalone.yml reads back a folder with
-  a character past $FFFF in it, which is two Chr calls, so a Chr that
-  truncated would fail it. }
+  Every character an escape stands for is made by CodeUnit, the named ones
+  too, so that none of them depends on how Pascal Script stores a character
+  literal past #$7F. }
 function YamlEscape(const Written: String; At: Integer; var Taken: Integer): String;
 var
   Letter, Hex: String;
@@ -339,63 +362,60 @@ begin
   Letter := Copy(Written, At + 1, 1);
   Taken := 2;
   Digits := 0;
+  Code := -1;
   if Letter = 'x' then
     Digits := 2
   else if Letter = 'u' then
     Digits := 4
   else if Letter = 'U' then
-    Digits := 8;
+    Digits := 8
+  else if Letter = '0' then
+    Code := 0
+  else if Letter = 'a' then
+    Code := 7
+  else if Letter = 'b' then
+    Code := 8
+  else if Letter = 't' then
+    Code := 9
+  else if Letter = 'n' then
+    Code := 10
+  else if Letter = 'v' then
+    Code := 11
+  else if Letter = 'f' then
+    Code := 12
+  else if Letter = 'r' then
+    Code := 13
+  else if Letter = 'e' then
+    Code := 27
+  else if Letter = 'N' then
+    Code := $85
+  else if Letter = '_' then
+    Code := $A0
+  else if Letter = 'L' then
+    Code := $2028
+  else if Letter = 'P' then
+    Code := $2029;
   if Digits > 0 then
   begin
     Hex := Copy(Written, At + 2, Digits);
-    Code := -1;
     if Length(Hex) = Digits then
       Code := StrToIntDef('$' + Hex, -1);
     if (Code < 0) or (Code > $10FFFF) then
-      Result := '\' + Letter
-    else
     begin
-      Taken := 2 + Digits;
-      if Code > $FFFF then
-      begin
-        Code := Code - $10000;
-        { Two statements, so that the halves are joined as a string rather
-          than added as numbers. }
-        Result := Chr($D800 + (Code shr 10));
-        Result := Result + Chr($DC00 + (Code and $3FF));
-      end
-      else
-        Result := Chr(Code);
+      Result := '\' + Letter;
+      Exit;
     end;
+    Taken := 2 + Digits;
+  end;
+  if Code < 0 then
+    Result := Letter
+  else if Code > $FFFF then
+  begin
+    Code := Code - $10000;
+    Result := CodeUnit($D800 + (Code shr 10)) + CodeUnit($DC00 + (Code and $3FF));
   end
-  else if Letter = '0' then
-    Result := #0
-  else if Letter = 'a' then
-    Result := #7
-  else if Letter = 'b' then
-    Result := #8
-  else if Letter = 't' then
-    Result := #9
-  else if Letter = 'n' then
-    Result := #10
-  else if Letter = 'v' then
-    Result := #11
-  else if Letter = 'f' then
-    Result := #12
-  else if Letter = 'r' then
-    Result := #13
-  else if Letter = 'e' then
-    Result := #27
-  else if Letter = 'N' then
-    Result := #$85
-  else if Letter = '_' then
-    Result := #$A0
-  else if Letter = 'L' then
-    Result := #$2028
-  else if Letter = 'P' then
-    Result := #$2029
   else
-    Result := Letter;
+    Result := CodeUnit(Code);
 end;
 
 { The scalar a YAML value starts with. A quoted one runs to its closing quote,

@@ -1425,8 +1425,8 @@ jobs:
       # configuration, read by the installer's own line reader, so this checks
       # that reader on a folder a person could write: UTF-8 without a BOM (as
       # PartCAD writes it), a non-ASCII character as it is, and YAML escapes for
-      # one inside and one outside the 16-bit range, with a comment after the
-      # value. The installer logs what it decoded. Run as an upgrade, the page
+      # one inside and one outside the 16-bit range and for a named one (\_, a
+      # no-break space), with a comment after the value. The installer logs what it decoded. Run as an upgrade, the page
       # is not shown, so nothing must be saved: the file has to be untouched.
       # The characters are built from their code points so that this script's
       # own encoding plays no part.
@@ -1439,10 +1439,10 @@ jobs:
           $saved = if (Test-Path $config) { [System.IO.File]::ReadAllBytes($config) } else { $null }
 
           $e = [string][char]0xE9
-          $text = 'internalStateDir: "C:/pc-t' + $e + 'st/caf\u00e9/\U0001D538" # written by hand' + "`n"
+          $text = 'internalStateDir: "C:/pc-t' + $e + 'st/caf\u00e9\_1/\U0001D538" # written by hand' + "`n"
           [System.IO.File]::WriteAllText($config, $text, (New-Object System.Text.UTF8Encoding $false))
           $before = [System.IO.File]::ReadAllBytes($config)
-          $expected = 'C:\pc-t' + $e + 'st\caf' + $e + '\' + [char]::ConvertFromUtf32(0x1D538)
+          $expected = 'C:\pc-t' + $e + 'st\caf' + $e + [char]0xA0 + '1\' + [char]::ConvertFromUtf32(0x1D538)
 
           try {
             $setup = Get-ChildItem archives -Filter "*setup.exe" | Select-Object -First 1
