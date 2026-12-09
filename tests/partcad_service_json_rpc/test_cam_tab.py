@@ -174,7 +174,12 @@ def test_settings_put_back_are_read_back_within_one_tick_of_the_save(session, pa
     The file was last written a while before the Save, so the Save is seen; the
     Save and putting it back land in one tick, so to a stat the file put back is
     the file saved, and the package went on reading the settings that were
-    refused. The clock here moves once, as the Save writes, and then stands.
+    refused. A 'partcad.yaml' is fingerprinted by its content now, which sees
+    that - but one bigger than 'FINGERPRINT_WHOLE_MAX' still by its status and
+    a sample, which an edit in the middle can leave as they were. So the
+    fingerprint here is that status, with a clock that moves once, as the Save
+    writes, and then stands: the package is reloaded because the Save says so,
+    not because the file looks different.
     """
     import partcad.context
     import partcad.project_local
@@ -194,8 +199,8 @@ def test_settings_put_back_are_read_back_within_one_tick_of_the_save(session, pa
         tick[0] += 1
         return save(self, *args, **kwargs)
 
-    monkeypatch.setattr(partcad.context, "file_stat", stamped)
-    monkeypatch.setattr(partcad.project_local, "file_stat", stamped)
+    monkeypatch.setattr(partcad.context, "file_fingerprint", stamped)
+    monkeypatch.setattr(partcad.project_local, "file_fingerprint", stamped)
     monkeypatch.setattr(Project, "set_machine_settings", saved_a_tick_later)
     (package / "print.brep").write_text("an old print")
 

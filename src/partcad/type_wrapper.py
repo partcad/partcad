@@ -358,7 +358,9 @@ class TypeWrapperFactory:
         found = await self.ctx.cache_shapes.read_data_async(self._declared_key, [discovered_dependencies.KEY])
         listed = discovered_dependencies.parse(found.get(discovered_dependencies.KEY))
         if listed:
+            previous = shape.hash
             shape.hash = discovered_dependencies.keyed_on(self._declared_key, listed, self._discovered_base_dir())
+            shape.hash.inherit_files(previous)
 
     async def _record_discovered(self, shape, reported) -> None:
         """Keep the files a build of 'shape' reported reading, and key it on them from now on.
@@ -372,7 +374,13 @@ class TypeWrapperFactory:
         await self.ctx.cache_shapes.write_data_async(
             self._declared_key, {discovered_dependencies.KEY: discovered_dependencies.serialize(listed)}
         )
+        # The files it reported are noted as they are keyed on, after the build
+        # read them, not before ('CacheHash.note_file'): nobody knew them
+        # before. An edit landing during the build is missed until the next
+        # one, exactly as the key misses it.
+        previous = shape.hash
         shape.hash = discovered_dependencies.keyed_on(self._declared_key, listed, base_dir)
+        shape.hash.inherit_files(previous)
 
     def _type_versions(self):
         type_project = self.ctx.get_project(self.type_package)
@@ -623,6 +631,6 @@ class TypeWrapperFactory:
             # key that leaves those files out would be served after one of them
             # changed. Not cached, then, and so built again.
             pc_logging.warning("%s: what it is read from could not be told, so it is not cached" % shape.name)
-            shape.hash = CacheHash(shape.hash.name)
+            shape.hash = CacheHash(shape.hash.name, files=shape.hash.files)
         else:
             await self._record_discovered(shape, response.get("dependencies") or [])

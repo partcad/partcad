@@ -8163,7 +8163,7 @@ def copy_object(session, params):
             raise JsonRpcError(USAGE_ERROR, str(e)) from e
     if result.get("written"):
         # Written behind the context's back: what it holds of the package is
-        # what it read before, and a stat may not tell (see 'reload_packages').
+        # what it read before, and a fingerprint may not tell (see 'reload_packages').
         ctx.reload_packages([target_project.name])
     return result
 
@@ -8242,7 +8242,7 @@ def convert_object(session, params):
         if not dry_run:
             # Written behind the context's back, as 'filter.object' and
             # 'copy.object' write: what it holds of the package is what it read
-            # before, and a stat may not tell (see 'reload_packages'). Whatever
+            # before, and a fingerprint may not tell (see 'reload_packages'). Whatever
             # the outcome, because a conversion that fails part-way may already
             # have rewritten the declaration. The editor extension re-reads the
             # package's contents right after this answers, to show the part as

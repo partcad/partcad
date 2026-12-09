@@ -25,11 +25,11 @@ from . import project_factory_external as rfe
 from . import project_factory_git as rfg
 from . import project_factory_local as rfl
 from . import project_factory_tar as rft
-from . import runtime, runtime_javascript_all, runtime_python_all, sandbox_versions
+from . import runtime, runtime_javascript_all, runtime_python_all, sandbox_versions, stale_objects
 from . import tags as pc_tags
 from . import telemetry
 from .cache import Cache
-from .cache_hash import file_stat
+from .cache_hash import file_fingerprint
 from .cache_shape import ShapeCache
 from .mating import Mating
 from .part import Part
@@ -566,13 +566,14 @@ class Context:
         return sum(project.object_count_known(kind) for project in list(self.projects.values()))
 
     def reload_changed_packages(self, packages=None, recursive=False) -> list[str]:
-        """Reload the packages whose 'partcad.yaml' changed since it was read.
+        """Reload the packages whose 'partcad.yaml', or a file their objects were made from, changed since.
 
         A context reads each package's configuration once and keeps it, with
-        every object created from it, for as long as it lives - which is the
-        whole of one command for most contexts, and indefinitely for the ones a
-        daemon keeps warm between commands. The daemon calls this as a command
-        comes in, so that an edited configuration is what that command sees.
+        every object created from it and whatever it worked out of them, for as
+        long as it lives - which is the whole of one command for most contexts,
+        and indefinitely for the ones a daemon keeps warm between commands. The
+        daemon calls this as a command comes in, so that an edited configuration,
+        or an edited part, is what that command sees.
 
         Which packages are checked: 'packages', the ones the command is about,
         and every package they declare as a dependency, transitively - with
@@ -580,14 +581,23 @@ class Context:
         of them. A package something reaches without declaring it is not
         checked, and may be answered from the configuration read before.
 
-        Whether a configuration changed is its modification time and size: a stat, no
-        read. The packages in 'packages' are stated every time: a file edited a moment
+        A package is checked by its 'partcad.yaml', and by the files every object
+        it has made something of was made from ('partcad.stale_objects'), each
+        compared by its 'file_fingerprint' - the content of a small file, a sample
+        and the status of a big one. An object made out of others is stale with
+        them, in whichever package they are, and so is one made out of an object
+        of a package being reloaded; a package holding a stale object is reloaded
+        as if its configuration had changed. An object nothing was made of yet is
+        not looked at: it holds nothing to be stale.
+
+        The packages in 'packages' are checked every time: a file edited a moment
         ago is what the next command about that package has to see, and an editor or an
         agent runs that command within seconds of saving - inside any interval, which
         then answered silently from the file as it was. What they declare, and with
-        'recursive' everything underneath them, is stated at most once per
+        'recursive' everything underneath them, is checked at most once per
         'CONFIG_CHECK_INTERVAL' seconds per package, so that a burst of commands over a
-        large tree does not stat the same files over and over. A changed package is
+        large tree does not read the same files over and over - except for what an
+        object checked was made out of, which is checked with it. A changed package is
         dropped together with every package underneath it, and is loaded again from disk
         the next time something asks for it. Nothing else is: the packages beside it,
         the sandboxes, and whatever the other packages have built stay as they are. The
@@ -602,15 +612,17 @@ class Context:
             targets = set() if packages is None else set(packages)
             now = time.monotonic()
             changed = []
+            checked = []
             for name in names:
                 project = self.projects.get(name)
-                if project is None or not hasattr(project, "config_stat"):
+                if project is None or not hasattr(project, "config_fingerprint"):
                     continue
                 checked_at = self._config_checked_at.get(name)
                 if name not in targets and checked_at is not None and now - checked_at < CONFIG_CHECK_INTERVAL:
                     continue
                 self._config_checked_at[name] = now
-                if file_stat(project.config_path) != project.config_stat:
+                checked.append(name)
+                if file_fingerprint(project.config_path) != project.config_fingerprint:
                     changed.append(name)
 
             # A root that is not loaded - the last reload of it failed, and
@@ -621,19 +633,32 @@ class Context:
                 changed.append(consts.ROOT if self.root is None else self.root.name)
             elif self.root.name in changed:
                 root_changed = True
-            if not changed:
+
+            # What the objects of the packages checked were made of. Not when
+            # the root is reloaded, which reloads every package anyway.
+            stale = [] if root_changed else stale_objects.stale_packages(self.projects, checked, changed, _is_within)
+            if self.root is not None and self.root.name in stale:
+                root_changed = True
+            if not changed and not stale:
                 return []
 
-            dropped = self._drop_packages(changed, root_changed)
+            dropped = self._drop_packages(changed + stale, root_changed)
 
-        pc_logging.info("Reloaded the packages whose configuration changed: %s" % ", ".join(sorted(changed)))
+        if changed:
+            pc_logging.info("Reloaded the packages whose configuration changed: %s" % ", ".join(sorted(changed)))
+        if stale:
+            # A file one of their objects was made from, or an object of a
+            # package reloaded above: see 'stale_objects'.
+            pc_logging.info(
+                "Reloaded the packages whose objects were made from what has changed: %s" % ", ".join(stale)
+            )
         return dropped
 
     def reload_all_packages(self) -> list[str]:
         """Forget every loaded package, and load the root again from disk.
 
-        'reload_changed_packages' for a caller that knows better than a stat
-        whether anything changed, and that needs every import resolved anew
+        'reload_changed_packages' for a caller that knows better than a
+        fingerprint whether anything changed, and that needs every import resolved anew
         rather than only the ones below a changed file: 'pc update', which has
         just rewritten the pins in some 'partcad.yaml' files and then has every
         dependency fetched again - including those a warm context loaded long
@@ -645,15 +670,18 @@ class Context:
             return self._drop_packages([consts.ROOT if self.root is None else self.root.name], True)
 
     def reload_packages(self, packages: list[str]) -> list[str]:
-        """Forget 'packages' and everything under them, to be loaded again from disk, whatever a stat says.
+        """Forget 'packages' and everything under them, to be loaded again from disk, whatever a fingerprint says.
 
         'reload_changed_packages' for a caller that has just written those
-        packages' 'partcad.yaml' itself, and so knows they changed: a stat may
-        not. A file's time moves in ticks -- about 16 ms on Windows -- so two
-        writes of one size inside a tick leave it looking exactly as it did
-        after the first: the CAM tab's Save and the declaration it puts back
-        when making the part fails, which left the package reading what was
-        refused. A root among them is loaded again at once, as there.
+        packages' 'partcad.yaml' itself, and so knows they changed: a
+        fingerprint may not. A file's time moves in ticks -- about 16 ms on
+        Windows -- so two writes of one size inside a tick leave its status
+        exactly as it was after the first: the CAM tab's Save and the
+        declaration it puts back when making the part fails, which left the
+        package reading what was refused. A 'partcad.yaml' is compared by its
+        content now, which sees that, but one over 'FINGERPRINT_WHOLE_MAX' by
+        its status and its two ends, which an edit in the middle can leave as
+        they were. A root among them is loaded again at once, as there.
 
         Returns the names of the packages dropped.
         """
@@ -673,7 +701,9 @@ class Context:
                 dropped = [name for name in self.projects if any(_is_within(name, top) for top in changed)]
 
             for name in dropped:
-                self.projects.pop(name, None)
+                # Whatever was made out of its objects, in a package that is
+                # not reloaded with it, is stale now (see 'stale_objects').
+                stale_objects.supersede(self.projects.pop(name, None))
                 self._config_checked_at.pop(name, None)
             # And the other names they answered to.
             for alias, target in list(self.project_aliases.items()):
@@ -724,7 +754,7 @@ class Context:
                 continue
             seen.add(name)
             project = self.projects.get(name)
-            if project is None or not hasattr(project, "config_stat"):
+            if project is None or not hasattr(project, "config_fingerprint"):
                 # Not loaded, so it will be read from disk when it is - or not
                 # read from a file at all: a plugin-backed package, whose
                 # repository reports its children, and which is not asked here

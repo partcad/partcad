@@ -18,7 +18,7 @@ from . import logging as pc_logging
 from . import project_factory as pf
 from . import telemetry
 from .cache import Cache
-from .cache_hash import file_stat
+from .cache_hash import file_fingerprint
 from .project import Project
 from .project_external_repository import ProjectExternalRepository
 from .utils import resolve_resource_path
@@ -139,25 +139,28 @@ def declared_cache_version(ctx, parent: Project, plugin_ref: str) -> int:
     lookup, the root's included, reading 0 from a plugin that states a version.
 
     For the same reason a failure to locate the script is not remembered: there
-    is nothing to stat, so the entry could never expire, and the first caller
+    is nothing to fingerprint, so the entry could never expire, and the first caller
     that happened not to see the package would settle the answer for the rest.
     """
     with _declared_versions_lock:
         known = _declared_versions.setdefault(ctx, {})
         entry = known.get(plugin_ref)
     if entry is not None:
-        path, stat, version = entry
-        if file_stat(path) != stat:
-            version = _read_declared_cache_version(path)
-        else:
+        path, fingerprint, version = entry
+        now = file_fingerprint(path)
+        if now == fingerprint:
             return version
+        fingerprint = now
     else:
         path = _locate_plugin_script(ctx, parent, plugin_ref)
         if path is None:
             return 0
-        version = _read_declared_cache_version(path)
+        fingerprint = file_fingerprint(path)
+    # Read after its fingerprint is taken: an edit in between is then seen as a
+    # change the next time, rather than remembered as the script that was read.
+    version = _read_declared_cache_version(path)
     with _declared_versions_lock:
-        known[plugin_ref] = (path, file_stat(path), version)
+        known[plugin_ref] = (path, fingerprint, version)
     return version
 
 
