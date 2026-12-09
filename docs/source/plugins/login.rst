@@ -127,11 +127,11 @@ copy -- whatever the plugin said in ``instructions``, and the command that hands
 
 .. code-block:: text
 
-  $ pc login --agent //pub/universe/printables:printables_repo
+  $ pc login --agent //pub/collection/printables:printables_repo
   Logging in to Printables needs a person to sign in, and this run has nobody to open a browser for.
   ...
   Hand them over with:
-    pc login --agent //pub/universe/printables:printables_repo --set token=<token>
+    pc login --agent //pub/collection/printables:printables_repo --set token=<token>
 
 and exits with status 3: not logged in, and not failed either. The agent asks its user for what is listed and
 runs that command; ``--set`` answers the plugin's ``open_browser`` with the values -- in either mode, when they
