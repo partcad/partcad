@@ -110,3 +110,27 @@ def test_the_endpoint_is_the_first_line_the_launcher_prints(monkeypatch):
         client, "launcher_argv", _launcher("import os; print('\\n' + os.environ['PC_TEST_ENDPOINT'] + '\\n')")
     )
     assert client.start_daemon() == r"\\.\pipe\partcad-0123"
+
+
+def test_a_state_directory_named_with_an_equals_sign_is_the_one_used(monkeypatch, tmp_path):
+    # `--internal-state-dir=<dir>` is one argument: the launcher is not told a
+    # second, different directory after it.
+    record = tmp_path / "argv"
+    monkeypatch.setattr(
+        client,
+        "launcher_argv",
+        _launcher("import sys; open(%r, 'w').write('\\n'.join(sys.argv[1:])); print('/s')" % str(record)),
+    )
+    state = os.path.abspath(os.path.join(os.sep, "elsewhere", "state"))
+    client.start_daemon(extra_args=["--internal-state-dir=" + state])
+    argv = record.read_text().splitlines()
+    assert argv[-1] == "--internal-state-dir=" + state
+    assert "--internal-state-dir" not in argv
+
+
+def test_a_state_directory_no_daemon_can_serve_from_starts_nothing(monkeypatch):
+    # Found out here, before a launcher is run at all.
+    monkeypatch.setattr(client, "endpoint_problem", lambda state_dir: "the socket path would be too long")
+    monkeypatch.setattr(client, "launcher_argv", lambda: pytest.fail("a launcher was started"))
+    with pytest.raises(EndpointError, match="the socket path would be too long"):
+        client.start_daemon(state_dir=os.path.abspath(os.path.join(os.sep, "elsewhere", "state")))

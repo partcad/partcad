@@ -84,3 +84,9 @@ def test_keys_only_one_side_knows_are_not_differences():
     # A client of another release may send fewer keys, or more.
     assert telemetry_differences({"type": "none", "new": 1}, {"type": "none"}) == []
     assert telemetry_differences({"type": "none"}, {"type": "sentry", "old": 2}) == ["type"]
+
+
+def test_a_summary_that_is_not_a_mapping_has_no_differences():
+    # What a daemon of another release answers with may not be one at all.
+    assert telemetry_differences({"type": "none"}, None) == []
+    assert telemetry_differences(["type"], {"type": "none"}) == []

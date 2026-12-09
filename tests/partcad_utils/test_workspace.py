@@ -184,6 +184,55 @@ def test_a_symbolic_link_is_refused(socket_dir):
         workspace.prepare_user_dir(str(state))
 
 
+def test_a_directory_that_cannot_be_read_is_refused(socket_dir, monkeypatch):
+    state = str(socket_dir / "state")
+    path = workspace.user_workspaces_dir(state)
+    lstat = os.lstat
+
+    def refuse(target, *args, **kwargs):
+        if os.fspath(target) == path:
+            raise PermissionError(13, "Permission denied", path)
+        return lstat(target, *args, **kwargs)
+
+    monkeypatch.setattr(workspace.os, "lstat", refuse)
+    assert "cannot be read" in workspace.endpoint_problem(state)
+
+
+def test_a_shared_workspaces_directory_that_lost_its_sticky_bit_gets_it_back(socket_dir):
+    import stat
+
+    state = socket_dir / "state"
+    shared = state / "workspaces"
+    shared.mkdir(parents=True)
+    os.chmod(shared, 0o777)
+    workspace.prepare_user_dir(str(state))
+    assert os.stat(shared).st_mode & stat.S_ISVTX
+
+
+def test_a_daemon_directory_that_cannot_be_created_is_refused(socket_dir, monkeypatch):
+    state = str(socket_dir / "state")
+    path = workspace.user_workspaces_dir(state)
+    mkdir = os.mkdir
+
+    def refuse(target, *args, **kwargs):
+        if os.fspath(target) == path:
+            raise PermissionError(13, "Permission denied", path)
+        return mkdir(target, *args, **kwargs)
+
+    monkeypatch.setattr(workspace.os, "mkdir", refuse)
+    with pytest.raises(workspace.EndpointError, match="cannot create the daemon directory"):
+        workspace.prepare_user_dir(state)
+
+
+def test_a_daemon_directory_that_changed_under_it_is_refused(socket_dir, monkeypatch):
+    # Checked again once it exists: between the first look and the directory
+    # being made, another process can have put something else there.
+    answers = iter([None, "the daemon directory is not a directory"])
+    monkeypatch.setattr(workspace, "_user_dir_problem", lambda path: next(answers))
+    with pytest.raises(workspace.EndpointError, match="is not a directory"):
+        workspace.prepare_user_dir(str(socket_dir / "state"))
+
+
 def test_a_directory_another_user_owns_is_refused(socket_dir, monkeypatch):
     state = str(socket_dir / "state")
     os.makedirs(workspace.user_workspaces_dir(state), mode=0o700)
