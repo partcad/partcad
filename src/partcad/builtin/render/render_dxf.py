@@ -37,8 +37,9 @@ import render_svg
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 3: curves are written as curves, and the layers of
-# the drawing as layers.
-CACHE_VERSION = 3
+# the drawing as layers. 4: a node's location composes onto its geometry's
+# root location rather than replacing it ('ocp_serialize.placed').
+CACHE_VERSION = 4
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
 # by 'render_svg.draw()'. A literal, because it is read without running this.

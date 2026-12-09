@@ -47,7 +47,10 @@ import wrapper_common
 # and in those, how each set is lit (roughness, metalness, specular strength,
 # index, transmission, emission), and an image a file laid itself, with where
 # each face is on it.
-CACHE_VERSION = 4
+# 4: the tint and the other images of an image a file lays, in
+# 'partcad.cmf'. 5: a node's location composes onto its geometry's root
+# location rather than replacing it ('ocp_serialize.placed').
+CACHE_VERSION = 5
 
 # The request key the core puts what it resolved of the CMF declarations the
 # shapes name under, when this file type declares 'cmf: true' (see
@@ -113,10 +116,10 @@ def write_tree(path, tree, facts=None, warnings=None, **options):
             )
             face_uvs = cmf_export.face_uv_maps(cmf_export.Leaf(node, None, []), memo, definition)
             label = writer.part(definition, _name(node, "part"), face_sets, solid_sets, key, face_uvs)
-            # Where 'ocp_serialize.decode_tree' puts it: at the node's location
-            # where it has one, else where its geometry already is.
-            packed = node.get(ocp_serialize.KEY_LOCATION)
-            return label, _toploc(packed) if packed is not None else shape.Location()
+            # Where 'ocp_serialize.decode_tree' puts it: the node's location
+            # composed onto the root location of its geometry, which the
+            # product is written without.
+            return label, ocp_serialize.node_location(node, shape)
         label = writer.assembly(_name(node, "assembly"))
         for child in node.get(ocp_serialize.KEY_ASSEMBLY) or []:
             if not isinstance(child, dict):

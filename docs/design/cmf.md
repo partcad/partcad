@@ -610,7 +610,8 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
   set - the image's bytes, its name, its size - beside the set's display colour, and the CMF section carries it
   ([section 6](#6-storage-inside-the-brep)). The summary says `texture: {image, digest, size}` of a set, which is what an
   assembly's and a drawing's keys cover: an image redrawn is another picture under the same names.
-- **How it is laid.** Box mapping in the part's own frame, one rule for everything that draws one
+- **How it is laid.** Box mapping in the part's own frame - its geometry unplaced, its root's location left out, as
+  below - one rule for everything that draws one
   (`wrappers/texture_mapping.py`): each triangle is seen along the axis its face looks along most, from the side it
   faces, and the image laid on it upright, not mirrored, in copies `size` apart from the part's origin. A face's own
   parameters were rejected - they are millimetres on a plane, radians around a cylinder and 0 to 1 on a B-spline, so one
@@ -635,16 +636,21 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
   The map is a fact of the face, not of the set: a set is the image, and a part's faces lay it each its own way.
   Position-based rather than by the face's surface parameters, so that it holds through anything that keeps a face
   where it is - a STEP file, a copy, a mesher's choice of nodes - and moves with what moves it. The corners are in the
-  part's own frame, *unplaced*: the payload's shape with its root's location left out, which is the frame every
-  placement of it in a tree is made from, since a node's location replaces its root's (`decode_tree`). A reader's
+  part's own frame, *unplaced*: the payload's shape with its root's location left out. A part is placed from there by
+  its root's location (a glTF reader's turn to Z up, a script's `Pos(...)`) and then by every node's, each composed
+  onto the one before ([section 9.2](#92-where-a-node-puts-its-part)), so the unplaced frame is the one frame the
+  part's faces are in wherever it is. A reader's
   placements within the part move them with each face (`cmf_capture.note_uv`; a glTF that draws one mesh twice has
   each copy's faces laid where that copy is), finishing's `offset` and `scale` move each corner to where the vertex it
   is now is (`wrapper_common.carried_cmf`), and STEP's attribute says them in the product's own frame and its reader
   puts them back in the part's. What draws a face finds its map by the face (`texture_mapping.Layout`, keyed by its
   `TShape` and its location under the root, so that two copies of one mesh in a part are two faces): the faces a look
-  gathers come from the payload's shape, and the texture of each look is handed a copy that knows the payload's faces
-  (`appearance.laid_looks`; looks of several parts drawn with one image merge theirs), as they are unplaced and as the
-  shape has them, its root's location included - a drawing meets either, and lays each in the frame it meets it in.
+  gathers come from the payload's shape unplaced, a compound of them put back at the root's location
+  (`appearance.faces_by_look`), and the texture of each look is handed a copy that knows the payload's faces
+  (`appearance.laid_looks`; looks of several parts drawn with one image merge theirs). Whatever draws one - a shaded
+  picture (`raster_scene.textured_triangles`), the IDE's glTF (`wrapper_gltf._placed_triangles`) - takes each piece's
+  location off, lays the image on its faces as they are under it, and puts it back, so a drawing meets a part's faces
+  unplaced and only unplaced, whether they were gathered or the part is drawn whole.
   The exports lay each triangle in the part's unplaced frame, from where they wrote it (`cmf_export.triangle_textures`). Nothing in a
   package can state one: a colour declaration's image is laid by the box, and a package that claims a file's name for
   a colour of its own draws it so, by the box, and the file's maps are dropped (`Section.compacted`).
@@ -713,6 +719,37 @@ reading an image from USD.
 A finish drawn over an image is drawn as on a face of its tint, the image multiplying its diffuse light, and where it
 is metal its highlights and its reflection are the image's colour times the tint at each point, in a shaded drawing
 and in the IDE alike (`IMAGE_TINT` in `finish.ts`).
+
+### 9.2 Where a node puts its part
+
+**Built.**
+
+A payload's shape keeps the location it was written with, its *root's location*: a build123d script's
+`Pos(10, 0, 0) * Box(...)`, a CadQuery `located()`, a glTF of one closed body, which its reader returns moved by the
+file's node and turned from Y up to Z up (`wrapper_import_gltf.read`), a STEP product placed in its file. A node's
+`location` - an assembly's link, a sub-assembly, a port's sketch, a measurement taken in a port's frame - is
+**composed onto it**: the node's first, then the root's, OCCT's `Moved` (`ocp_serialize.placed`, and
+`ocp_serialize.node_location` for a writer that states a placement rather than moving a shape). A part on its own sits
+where its geometry says; an assembly placing it at the identity leaves it there; placed anywhere else, it is moved from
+there. Every reader of a tree follows it: `decode_tree` and so every wrapper handed `wrapped`, a drawing whole and face
+by face (`appearance`), the exports (`cmf_export.Leaf`, the STEP writer's placements), a drawing's callouts, the IDE
+(the node's glTF is the payload's shape, root location and all, placed by the node's location - `scene.ts`), the sizes,
+weights and boxes the core composes down a tree (`shape_gltf.size_of`, `physics`, `measure.in_frame`), a section cut,
+an interference check and the kinematic exporters.
+
+It was not one rule. Whatever decoded a tree put a node's location *in place of* the root's (`Located`), which is
+what build123d's `Shape.locate()` did when assemblies were compounds built in the core; whatever read the tree as data
+composed them. A part with a root location of its own was then in one place drawn whole, exported, or measured in the
+sandbox, and in another drawn face by face, in the IDE, or measured in the core; an assembly placing it at the identity
+moved it; and a glTF part placed in an assembly lost its turn to Z up and lay on its back. Composing is what every
+reader of the tree as data already did, what `shape_envelope.placed` says a placement is, and what keeps a part's
+declared ports - written where its geometry is drawn - on its geometry; replacing is right only for a root location
+that is the identity, which is the one case where the two agree. The importers that place a part by a node of their
+own (`wrapper_import_assy`) write its geometry with the placement baked out, so nothing is placed twice.
+
+A lone part with a root location of its own is turned to glTF's Y up as it is placed, not in its own frame: build123d's
+`export_gltf` multiplies the turn onto the shape's location on the right, so `export_gltf` hands it a compound at the
+identity holding the part.
 
 ## 10. LEGO, end to end
 
@@ -972,6 +1009,7 @@ gives it, with the viewer's own material, and a primitive with no material in it
 | Textures: a colour's display as an image, drawn by a shaded `pc render`, a video and the IDE's 3D view | built |
 | Textures in the exports: OBJ (`vt`, `map_Kd`), glTF (`TEXCOORD_0`, `baseColorTexture`), 3MF (texture groups) | built |
 | Images a file lays itself (OBJ `map_Kd`, glTF `baseColorTexture`), laid by its faces' coordinates in every drawing and export, and through STEP | built |
+| One rule for where a node puts a part with a root location of its own - composed onto it, everywhere ([section 9.2](#92-where-a-node-puts-its-part)) | built |
 | Light: a finish's specular strength, a material's index and transmission, a colour's emission and transmission - drawn, carried in the section, read from and written to glTF | built |
 | Light read from an OBJ's Phong model and written back to it, and through STEP (`partcad.cmf`) | built |
 | Images read back from a 3MF: texture groups, and layerings of a base, an image and a tint (`cmf_3mf.read`) | built |

@@ -86,13 +86,13 @@ class Leaf:
         return self.shape.Located(TopLoc_Location())
 
     def location(self):
-        """Where the node is in its parent, as 'ocp_serialize.decode_tree' puts it there.
+        """Where the node's unplaced geometry is in its parent, as 'ocp_serialize.decode_tree' puts it there.
 
-        At its own location where it has one, which replaces whatever location
-        its geometry carried; where it already was otherwise.
+        Its own location composed onto the root location its geometry carries
+        ('ocp_serialize.node_location'); that root location alone where it has
+        none.
         """
-        packed = self.node.get(ocp_serialize.KEY_LOCATION)
-        return ocp_serialize.toploc_from_packed(packed) if packed is not None else self.shape.Location()
+        return ocp_serialize.node_location(self.node, self.shape)
 
     def placed(self, shape=None):
         """'shape' (by default the node's unplaced geometry, or any of its faces) placed where it is in the whole.

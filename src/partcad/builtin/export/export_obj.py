@@ -48,7 +48,10 @@ from utils_ocp import tessellate
 # 3: writes it, in a material library beside the file. 4: and the specular
 # exponent and strength, emission, index and filter of each set, and its image
 # with the texture coordinates that lay it.
-CACHE_VERSION = 5
+# 5: the tint under an image ('Kd'), and an image laid on a part beside
+# one with none ('_texcoords'). 6: a node's location composes onto its
+# geometry's root location rather than replacing it ('ocp_serialize.placed').
+CACHE_VERSION = 6
 
 # How this implementation meshes what it is handed, so that the files of one
 # object written together can share one decoding of it and one mesh (see

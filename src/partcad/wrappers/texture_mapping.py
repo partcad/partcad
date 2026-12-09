@@ -234,10 +234,14 @@ class Layout:
     look finds each face's map again. A face is found by what it is and where
     it is within the part (its 'TShape' and its location under the root): a
     mesh a file draws twice in one part is two faces of one 'TShape', each laid
-    where it is. A face is found as it is under the root - in the unplaced
-    frame, its map as it is - and as the shape has it, its root's location
-    included, its map moved there with it: a drawing meets either, and lays
-    each in the frame it meets it in.
+    where it is.
+
+    In the unplaced frame only, and that is what whatever draws an image meets:
+    a piece a drawing draws is a node's geometry, or a compound of its faces
+    gathered unplaced ('appearance.faces_by_look'), placed - its root's location
+    and every placement above it - by its own location; and a drawer takes that
+    location off to lay the image, and puts it back to draw it ('raster_scene',
+    'wrapper_gltf._placed_triangles').
     """
 
     def __init__(self) -> None:
@@ -255,32 +259,20 @@ class Layout:
             self._maps.append(uv_map)
 
     def add(self, shape, uvs) -> "Layout":
-        """This layout, with the maps 'uvs' gives the faces of 'shape' (a 'UvMap' or None per face)."""
+        """This layout, with the maps 'uvs' gives the faces of 'shape' (a 'UvMap' or None per face), unplaced."""
         from OCP.TopAbs import TopAbs_FACE
         from OCP.TopExp import TopExp
         from OCP.TopLoc import TopLoc_Location
         from OCP.TopTools import TopTools_IndexedMapOfShape
 
-        root = shape.Location()
-        unplaced = shape.Located(TopLoc_Location())
-        found = []
-        for of in (unplaced, shape) if not root.IsIdentity() else (unplaced,):
-            faces = TopTools_IndexedMapOfShape()
-            TopExp.MapShapes_s(of, TopAbs_FACE, faces)
-            if faces.Extent() != len(uvs):
-                # Written for other geometry: it says nothing true of this one.
-                return self
-            found.append(faces)
-        matrix = None
-        if not root.IsIdentity():
-            trsf = root.Transformation()
-            matrix = [[trsf.Value(row, column) for column in range(1, 5)] for row in range(1, 4)]
+        faces = TopTools_IndexedMapOfShape()
+        TopExp.MapShapes_s(shape.Located(TopLoc_Location()), TopAbs_FACE, faces)
+        if faces.Extent() != len(uvs):
+            # Written for other geometry: it says nothing true of this one.
+            return self
         for index, uv_map in enumerate(uvs):
-            if uv_map is None:
-                continue
-            self._put(found[0].FindKey(index + 1), uv_map)
-            if matrix is not None:
-                self._put(found[1].FindKey(index + 1), uv_map.moved(matrix))
+            if uv_map is not None:
+                self._put(faces.FindKey(index + 1), uv_map)
         return self
 
     def merged(self, other) -> "Layout":

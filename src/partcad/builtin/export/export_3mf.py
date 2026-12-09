@@ -35,7 +35,11 @@ import wrapper_common
 # before is produced again. 2: base materials per CMF set, and the package's
 # parts typed so that lib3mf reads it. 3: a set's finish as its base's display
 # properties. 4: a set's image, as a texture group its triangles name.
-CACHE_VERSION = 5
+# 5: a tinted image, or one on a triangle in another base material, as a
+# '<m:multiproperties>' layering its base, the image and the tint.
+# 6: a node's location composes onto its geometry's root location rather
+# than replacing it ('ocp_serialize.placed').
+CACHE_VERSION = 6
 
 # How this implementation meshes what it is handed, so that the files of one
 # object written together can share one decoding of it and one mesh (see
