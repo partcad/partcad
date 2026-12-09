@@ -28,7 +28,8 @@ are a mesh with 'TEXCOORD_0' - laid in the part's own frame, by the box or as
 the file the part was read from laid it, as the IDE draws it
 ('wrapper_gltf._textured_mesh') - drawn by a node per placement of the part, and
 a material whose 'baseColorTexture' is the image, embedded once (in the binary
-buffer), over a white base colour that glTF multiplies it by.
+buffer), over the base colour glTF multiplies it by: white, or the tint the file
+the part was read from said ('cmf_section.Texture.tint').
 """
 
 import json
@@ -46,7 +47,7 @@ import build123d as b3d
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 2: a material per CMF set. 3: a set drawn with an
 # image is written with it ('_with_images').
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 
 # Declares no TESSELLATION (see 'wrapper_export.TESSELLATION_NAME'), though it
 # meshes the way the STL and 3MF exporters do: build123d turns the shape to
@@ -186,6 +187,7 @@ def _with_images(meta, binary, textured, tolerance, angular_tolerance):
     frame, and drawn by a node per placement; each image is in the binary
     buffer once, as a buffer view, whatever file the rest is.
     """
+    import cmf_export
     import numpy as np
     import wrapper_gltf
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
@@ -258,8 +260,10 @@ def _with_images(meta, binary, textured, tolerance, angular_tolerance):
             material = material_of(cmf_set)
             pbr = material["pbrMetallicRoughness"]
             alpha = float(cmf_set.rgba[3]) if cmf_set.rgba is not None else 1.0
-            # The image is the colour: glTF multiplies it by the factor.
-            pbr["baseColorFactor"] = [1.0, 1.0, 1.0, round(alpha, 6)]
+            # The image is the colour, and glTF multiplies it by the factor:
+            # by the tint it was laid with, or by nothing.
+            tint = [round(cmf_export.linear(channel), 6) for channel in texture.tint or (255, 255, 255)]
+            pbr["baseColorFactor"] = tint + [round(alpha, 6)]
             pbr["baseColorTexture"] = {"index": image_of[texture.digest]}
             materials.append(material)
             position, normal, texcoord, indices = mesh

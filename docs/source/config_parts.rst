@@ -1006,7 +1006,9 @@ carry: its materials (``KHR_materials_*``), textures (``KHR_texture_transform``,
 ``KHR_texture_basisu``, ``EXT_texture_webp``, ``EXT_texture_avif``) and lights.
 
 **What is not read.** Points and lines, animations, morph targets, nodes
-``KHR_node_visibility`` hides, cameras and lights, textures and vertex colours.
+``KHR_node_visibility`` hides, cameras and lights, vertex colours, and every
+image of a material but its base colour's (its normal, occlusion,
+metallic-roughness and emissive maps).
 A skinned mesh is read as it is bound, not in any pose a skeleton would put it
 in. Each of these is reported once, as a warning, when the file has it.
 

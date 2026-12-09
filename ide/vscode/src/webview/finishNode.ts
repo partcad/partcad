@@ -112,6 +112,9 @@ const PROPERTIES: Record<FinishUniform, string> = {
     specularStrength: 'partcadSpecularStrength',
 };
 
+/** Where it keeps what an image is multiplied by ('FinishState.mapTint'), which never changes. */
+const MAP_TINT = 'partcadMapTint';
+
 function property(name: FinishUniform): NodeAny {
     return (materialReference as NodeAny)(PROPERTIES[name], 'float');
 }
@@ -199,7 +202,8 @@ class FinishedPhongNodeMaterial extends (MeshPhongNodeMaterial as NodeAny) {
         if (self.map?.isTexture === true) {
             // Tinted by the image's colour where it is metal: 'IMAGE_TINT' in 'finish.ts'.
             const image = (materialReference as NodeAny)('map', 'texture').rgb;
-            (specularColor as NodeAny).addAssign(image.sub(1).mul(property('mapMetal')));
+            const tint = (materialReference as NodeAny)(MAP_TINT, 'color');
+            (specularColor as NodeAny).addAssign(image.sub(1).mul(tint).mul(property('mapMetal')));
         }
     }
 }
@@ -219,7 +223,7 @@ export function finishedNodeMaterial(
 ): THREE.MeshPhongMaterial {
     const material = new FinishedPhongNodeMaterial(parameters, rigUniforms(rig)) as unknown as THREE.MeshPhongMaterial;
     const values = material as unknown as Record<string, number>;
-    prepareFinish(material, albedo, finish, flat, (name, value) => {
+    const state = prepareFinish(material, albedo, finish, flat, (name, value) => {
         const key = PROPERTIES[name];
         values[key] = value;
         return {
@@ -231,5 +235,6 @@ export function finishedNodeMaterial(
             },
         };
     });
+    (material as unknown as Record<string, THREE.Color>)[MAP_TINT] = state.mapTint;
     return material;
 }

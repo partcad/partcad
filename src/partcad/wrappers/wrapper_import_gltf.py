@@ -49,7 +49,7 @@ import wrapper_common
 # no colour, rather than its commonest ('cmf_capture.note_bodies'). 5: the
 # image a material's base colour is drawn with, laid by the faces' texture
 # coordinates.
-CACHE_VERSION = 5
+CACHE_VERSION = 6
 
 CONVENTION = "gltf"
 
@@ -94,8 +94,10 @@ def cmf_set_of(material):
     optics = optics_of(material)
     texture = None
     if getattr(material, "image", None) is not None:
-        # Laid on each face as the file lays it, by its texture coordinates.
-        texture = cmf_section.Texture(material.image.data, material.image.name, laid=cmf_section.UV)
+        # Laid on each face as the file lays it, by its texture coordinates,
+        # and multiplied by the factor beside it, as glTF says it is.
+        tint = rgba[:3] if rgba is not None else None
+        texture = cmf_section.Texture(material.image.data, material.image.name, laid=cmf_section.UV, tint=tint)
     references = material.extras.get(_EXTRAS_KEY)
     if isinstance(references, dict):
         said = {key: references.get(key) for key in ("color", "material", "finish")}

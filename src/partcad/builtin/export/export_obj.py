@@ -25,7 +25,8 @@ light through as well - the index 'Ni' and the filter 'Tf'.
 
 A set drawn with an image is written with it: the image beside the file
 ('<file>_<image>', reported in 'files'), the material's 'map_Kd' naming it over
-a white 'Kd' (which OBJ multiplies it by), and a texture coordinate ('vt') per
+a 'Kd' OBJ multiplies it by (white, or the tint the file the part was read from
+said: 'cmf_section.Texture.tint'), and a texture coordinate ('vt') per
 corner of each of its triangles, laid as every drawing lays it
 ('cmf_export.TriangleTextures'): by the box, or as the file the part was read
 from laid it.
@@ -47,7 +48,7 @@ from utils_ocp import tessellate
 # 3: writes it, in a material library beside the file. 4: and the specular
 # exponent and strength, emission, index and filter of each set, and its image
 # with the texture coordinates that lay it.
-CACHE_VERSION = 4
+CACHE_VERSION = 5
 
 # How this implementation meshes what it is handed, so that the files of one
 # object written together can share one decoding of it and one mesh (see
@@ -124,7 +125,7 @@ def _light(cmf_set) -> list:
 
 
 def _library(materials, images=None) -> str:
-    """The text of the material library of '[(name, set), ...]'; 'images' names each texture's file, by its key."""
+    """The text of the material library of '[(name, set), ...]'; 'images' names each texture's file, by its digest."""
     lines = ["# Material library written by PartCAD"]
     for name, cmf_set in materials:
         lines.append("")
@@ -132,12 +133,13 @@ def _library(materials, images=None) -> str:
         references = {key: getattr(cmf_set, key) for key in ("color", "material", "finish") if getattr(cmf_set, key)}
         if references:
             lines.append("# %s %s" % (MATERIAL_COMMENT, json.dumps(references, sort_keys=True, ensure_ascii=False)))
-        image = (images or {}).get(cmf_set.texture.key()) if cmf_set.texture is not None else None
+        image = (images or {}).get(cmf_set.texture.digest) if cmf_set.texture is not None else None
         if cmf_set.rgba is not None:
             red, green, blue, alpha = cmf_set.rgba
             if image is not None:
-                # The image is the colour: OBJ multiplies it by 'Kd'.
-                red = green = blue = 255
+                # The image is the colour, and OBJ multiplies it by 'Kd': by
+                # the tint it was laid with, or by nothing.
+                red, green, blue = cmf_set.texture.tint or (255, 255, 255)
             lines.append("Kd %.6f %.6f %.6f" % (red / 255.0, green / 255.0, blue / 255.0))
             if alpha < 1:
                 lines.append("d %.6f" % alpha)
@@ -148,14 +150,14 @@ def _library(materials, images=None) -> str:
 
 
 def _image_files(path, groups) -> dict:
-    """'{texture key: file name}': each image the sets of 'groups' draw with, written beside 'path', once each."""
+    """'{digest: file name}': each image the sets of 'groups' draw with, written beside 'path', once each."""
     from cmf_section import image_type
 
     written, taken = {}, set()
     stem = os.path.splitext(os.path.basename(path))[0]
     for cmf_set, _numbers in groups:
         texture = cmf_set.texture
-        if texture is None or texture.key() in written:
+        if texture is None or texture.digest in written:
             continue
         extension = ".jpg" if image_type(texture.image) == "image/jpeg" else ".png"
         base = os.path.splitext(os.path.basename(texture.name or ""))[0] or texture.digest[:12]
@@ -168,7 +170,7 @@ def _image_files(path, groups) -> dict:
         taken.add(name)
         with open(os.path.join(os.path.dirname(path), name), "wb") as f:
             f.write(texture.image)
-        written[texture.key()] = name
+        written[texture.digest] = name
     return written
 
 

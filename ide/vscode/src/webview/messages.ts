@@ -1631,6 +1631,11 @@ export interface CmfTexture {
      * of 'size' (see 'cmf_section.Texture.laid'); absent for one laid in copies.
      */
     laid?: 'uv';
+    /**
+     * The colour the file that laid it multiplies it by, "#RRGGBB" (see
+     * 'cmf_section.Texture.tint'); absent for none.
+     */
+    tint?: string;
     /** A small PNG of it, as a 'data:' URL: a declaration's swatch. */
     thumbnail?: string;
 }

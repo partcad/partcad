@@ -35,7 +35,7 @@ import wrapper_common
 # before is produced again. 2: base materials per CMF set, and the package's
 # parts typed so that lib3mf reads it. 3: a set's finish as its base's display
 # properties. 4: a set's image, as a texture group its triangles name.
-CACHE_VERSION = 4
+CACHE_VERSION = 5
 
 # How this implementation meshes what it is handed, so that the files of one
 # object written together can share one decoding of it and one mesh (see

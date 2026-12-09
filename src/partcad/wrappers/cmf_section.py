@@ -49,8 +49,9 @@ are on it (see 'UvMap', 'Texture.laid'). Which sets' images are laid that way,
 and where on its image each face is, are a third trailer, after the second; a
 reader that stops before it lays every image in copies, by its size::
 
-    uvs     := b"PCUV", u16 j, j x i32 set                         sets whose image the faces lay
+    uvs     := b"PCUV", u16 j, j x laid                            sets whose image the faces lay
                u32 faces, u32 k, k x uvmap                         faces: how many the shape has
+    laid    := i32 set, u8 flags, u8 r, u8 g, u8 b                 flags: 1 the image is tinted (r, g, b)
     uvmap   := u32 face, u8 n, n x (f64 x, f64 y, f64 z, f32 u, f32 v)   n is 3 or 4
 
 How it reads: a face's colour and finish are its set's, else the part's own
@@ -100,9 +101,11 @@ OPTICS = ("roughness", "metallic", "specular", "ior", "transmission", "emission"
 LOOKS_MAGIC = b"PCTX"
 _LOOK = struct.Struct("<iiidd")
 
-# What starts the trailer of the images the faces lay themselves, and how each
-# corner of a face's 'UvMap' is written.
+# What starts the trailer of the images the faces lay themselves, how each set
+# whose image they lay is written, and how each corner of a face's 'UvMap' is.
 UVS_MAGIC = b"PCUV"
+_LAID = struct.Struct("<iBBBB")
+FLAG_TINT = 1
 _UV_CORNER = struct.Struct("<dddff")
 
 # How an image is laid on a surface ('Texture.laid'): in copies 'width' by
@@ -149,33 +152,50 @@ class Texture:
     face such an image draws and the file gave no coordinates to is laid by the
     box, at the size, as every other image is.
 
+    'tint' is the colour a file multiplies its image by - an OBJ's 'Kd' beside
+    its 'map_Kd', a glTF's 'baseColorFactor' beside its 'baseColorTexture' - as
+    '(red, green, blue)', sRGB from 0 to 255, or None for none: the image is
+    drawn as it is. Only an image a file lays has one; a colour declaration's
+    image is its colour.
+
     'layout' is no part of what the texture is: it is set only on a copy made to
     draw it ('with_layout'), and says which 'UvMap' each face of the shapes it is
     drawn on is laid by (see 'texture_mapping.Layout').
     """
 
-    __slots__ = ("image", "name", "width", "height", "digest", "laid", "layout")
+    __slots__ = ("image", "name", "width", "height", "digest", "laid", "tint", "layout")
 
-    def __init__(self, image, name=None, width=100.0, height=100.0, digest=None, laid=BOX) -> None:
+    def __init__(self, image, name=None, width=100.0, height=100.0, digest=None, laid=BOX, tint=None) -> None:
         self.image = bytes(image)
         self.name = name or None
         self.width = float(width)
         self.height = float(height)
         self.digest = digest or hashlib.sha256(self.image).hexdigest()
         self.laid = UV if laid == UV else BOX
+        tint = tuple(max(0, min(255, int(channel))) for channel in tint[:3]) if tint is not None else None
+        # White multiplies nothing: an image tinted white is the image.
+        self.tint = tint if tint != (255, 255, 255) else None
         self.layout = None
 
     def key(self) -> tuple:
         key = (self.digest, self.width, self.height)
         # One laid by the box is keyed as it was before an image could be laid
         # any other way.
-        return key + (UV,) if self.laid == UV else key
+        if self.laid == UV:
+            key += (UV,)
+        return key + (self.tint,) if self.tint is not None else key
 
     def with_layout(self, layout) -> "Texture":
         """A copy of this texture that draws faces as 'layout' lays them: the same texture, for everything but drawing."""
-        copy = Texture(self.image, self.name, self.width, self.height, self.digest, self.laid)
+        copy = Texture(self.image, self.name, self.width, self.height, self.digest, self.laid, self.tint)
         copy.layout = layout
         return copy
+
+    def tinted(self, rgb):
+        """'rgb' ('(red, green, blue)' sRGB bytes) as this texture's tint multiplies it: in linear light, as a renderer does."""
+        if self.tint is None:
+            return tuple(rgb)
+        return tuple(_srgb_byte(_linear(channel) * _linear(by)) for channel, by in zip(rgb, self.tint))
 
     def __eq__(self, other) -> bool:
         return isinstance(other, Texture) and self.key() == other.key()
@@ -195,7 +215,22 @@ class Texture:
         result = {"image": self.name, "digest": self.digest, "size": [self.width, self.height]}
         if self.laid == UV:
             result["laid"] = UV
+        if self.tint is not None:
+            result["tint"] = "#%02X%02X%02X" % self.tint
         return {key: value for key, value in result.items() if value is not None}
+
+
+def _linear(channel) -> float:
+    """An sRGB byte as the linear value it stands for (IEC 61966-2-1)."""
+    value = channel / 255.0
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def _srgb_byte(value) -> int:
+    """A linear value from 0 to 1 as the sRGB byte it is: the inverse of '_linear'."""
+    value = max(0.0, min(1.0, value))
+    encoded = value * 12.92 if value <= 0.0031308 else 1.055 * value ** (1 / 2.4) - 0.055
+    return int(round(encoded * 255))
 
 
 class UvMap:
@@ -801,7 +836,9 @@ def encode(section: Section) -> bytes:
     uvs = [(index, uv) for index, uv in enumerate(section.uvs) if uv is not None]
     if laid or uvs:
         out.append(UVS_MAGIC + struct.pack("<H", len(laid)))
-        out.extend(struct.pack("<i", index) for index in laid)
+        for index in laid:
+            tint = section.sets[index].texture.tint
+            out.append(_LAID.pack(index, FLAG_TINT if tint else 0, *(tint or (0, 0, 0))))
         out.append(struct.pack("<II", len(section.uvs), len(uvs)))
         for face, uv in uvs:
             out.append(struct.pack("<IB", face, len(uv.points)))
@@ -895,10 +932,13 @@ def decode(data: bytes) -> Section:
         offset += len(UVS_MAGIC)
         (count,) = take("<H")
         for _ in range(count):
-            (set_index,) = take("<i")
+            set_index, flags, red, green, blue = take(_LAID.format)
             if not 0 <= set_index < len(sets) or sets[set_index].texture is None:
                 raise ValueError("a CMF section lays the image of a set that has none")
-            sets[set_index].texture.laid = UV
+            texture = sets[set_index].texture
+            texture.laid = UV
+            if flags & FLAG_TINT:
+                texture.tint = (red, green, blue)
         faces, count = take("<II")
         if expanded[1] and faces != len(expanded[1]):
             raise ValueError("a CMF section lays images on %d faces of %d" % (faces, len(expanded[1])))

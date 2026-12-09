@@ -95,7 +95,7 @@ import wrapper_common
 # PartCAD wrote are read back (MATERIAL_COMMENT). 5: the image a material is
 # drawn with ('map_Kd'), laid by the faces' texture coordinates, and the Phong
 # model's highlight, index, filter and emission ('optics_of').
-CACHE_VERSION = 5
+CACHE_VERSION = 6
 
 CONVENTION = "obj"
 
@@ -908,7 +908,9 @@ class Material:
     'index' ('Ni'), 'filter' ('Tf', the mean of its three) and 'illum', the
     illumination model, which says which of them its surface is lit with (see
     'optics_of'). 'image' is 'map_Kd' (an 'mtl_map.MapStatement'), and
-    'image_data' its bytes, read beside the library ('materials').
+    'image_data' its bytes, read beside the library ('materials'); 'tints'
+    whether its 'Kd' multiplies that image, as the format says it does (see
+    'parse_library' for the library where it does not).
     """
 
     __slots__ = (
@@ -925,6 +927,7 @@ class Material:
         "illum",
         "image",
         "image_data",
+        "tints",
         "directory",
         "references",
         "unread",
@@ -944,6 +947,7 @@ class Material:
         self.illum = None
         self.image = None
         self.image_data = None
+        self.tints = True
         # The directory the library is in, which its images are named from.
         self.directory = None
         # PartCAD's references, where PartCAD wrote the library (see
@@ -1001,6 +1005,19 @@ def _numbers(values, count):
     return found if len(found) == count else None
 
 
+def _written_by_blender(lines) -> bool:
+    """Whether a material library's 'lines' begin with the comment Blender writes at the top of one ("# Blender ...")."""
+    for line in lines:
+        text = line.strip()
+        if not text:
+            continue
+        if not text.startswith("#"):
+            return False
+        if text[1:].split()[:1] == ["Blender"]:
+            return True
+    return False
+
+
 def parse_library(lines):
     """The materials ('Material', by name) a material library's ('.mtl') 'lines' state.
 
@@ -1015,6 +1032,11 @@ def parse_library(lines):
     not read. What else a material states that changes how it looks is noted
     in its 'unread' (see UNREAD), and the references PartCAD wrote in a comment
     after its 'newmtl' are its 'references' (see MATERIAL_COMMENT).
+
+    'Kd' multiplies 'map_Kd', as the format says, but in a library Blender
+    wrote (a comment at its top says so): Blender writes the value of a base
+    colour an image is linked over, which it ignores reading it back - a grey
+    0.8 whatever the image - so such a library is read as Blender reads it.
     """
     lines = list(lines)
     comments = _material_comments(lines)
@@ -1086,6 +1108,9 @@ def parse_library(lines):
             owner = material
         if owner is not None and owner.references is None:
             owner.references = references
+    if _written_by_blender(lines):
+        for material in materials.values():
+            material.tints = False
     return materials
 
 
@@ -1315,12 +1340,19 @@ def _note_unread_optics(material):
 
 
 def texture_of(material):
-    """The 'cmf_section.Texture' a material's colour is drawn with ('map_Kd'), laid as the file lays it; or None."""
+    """The 'cmf_section.Texture' a material's colour is drawn with ('map_Kd'), laid as the file lays it; or None.
+
+    Tinted by the material's 'Kd', which the format multiplies the image by -
+    where the library's 'Kd' does ('Material.tints').
+    """
     import cmf_section
 
     if material is None or material.image_data is None:
         return None
-    return cmf_section.Texture(material.image_data, material.image.name, laid=cmf_section.UV)
+    tint = None
+    if material.diffuse is not None and material.tints:
+        tint = tuple(_byte(channel) for channel in material.diffuse)
+    return cmf_section.Texture(material.image_data, material.image.name, laid=cmf_section.UV, tint=tint)
 
 
 def cmf_set_of(name, material):

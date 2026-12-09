@@ -251,6 +251,22 @@ suite('What colour a shape is drawn in', () => {
         }
     });
 
+    test('a primitive whose file multiplied its image by a colour brings that colour as its tint', () => {
+        // An OBJ's 'Kd' or a glTF's 'baseColorFactor' beside the image, which
+        // 'wrapper_gltf._with_looks' writes as the factor under it.
+        const map = new THREE.Texture();
+        const material = new THREE.MeshStandardMaterial({ color: 0xff8040, map });
+        material.userData.partcadColor = '#804020';
+
+        const own = ownAppearance(material, true);
+        assert.deepStrictEqual(own, { color: 0x804020, opacity: 1, map, tint: 0xff8040 });
+        // The same image under another colour, or under none, is another look.
+        assert.notStrictEqual(appearanceKey(own!), appearanceKey({ color: 0x804020, opacity: 1, map }));
+        assert.strictEqual(appearanceKey(own!), `804020ff:${map.uuid}*ff8040`);
+        material.dispose();
+        map.dispose();
+    });
+
     test('a wall drawn with an image is one-sided and keeps its image', () => {
         // Wallpaper: the image is the face's, and which side it is seen from is the
         // wall's - and a material of its own, for each of the two.

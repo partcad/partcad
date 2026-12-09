@@ -472,29 +472,38 @@ class Document:
                 continue
             if primitive.get("targets"):
                 self.dropped["morph targets"] += len(primitive["targets"])
-            positions, indices = self._vertices(primitive)
+            positions, indices, decoded = self._vertices(primitive)
             if positions is None:
                 continue
             triangles = _triangles(indices, mode)
             if triangles.size and (triangles.max() >= len(positions) or triangles.min() < 0):
                 raise GltfError("mesh %d has a triangle with a vertex it does not have" % mesh_index)
             material = primitive.get("material")
-            texcoords = self._texcoords(primitive, len(positions))
+            texcoords = self._texcoords(primitive, len(positions), decoded)
             found.append(Primitive(positions, triangles, material if isinstance(material, int) else None, texcoords))
         self._meshes[mesh_index] = found
         return found
 
-    def _texcoords(self, primitive, count):
+    def _texcoords(self, primitive, count, decoded=None):
         """'{n: (count, 2) array}' of a primitive's 'TEXCOORD_n' that have a value per vertex.
 
-        A primitive Draco compressed is read without them: what it decodes to
-        is its positions and its triangles.
+        Of a primitive Draco compressed ('decoded', what DracoPy decoded it
+        to), each one the extension names by its attribute's id is Draco's, in
+        the order of the vertices it decoded; one it does not name is read
+        from its accessor, as glTF has it.
         """
-        if isinstance((primitive.get("extensions") or {}).get(DRACO), dict):
-            return {}
+        draco = (primitive.get("extensions") or {}).get(DRACO)
+        compressed = (draco.get("attributes") or {}) if isinstance(draco, dict) and decoded is not None else {}
         found = {}
         for key, index in (primitive.get("attributes") or {}).items():
             if not key.startswith("TEXCOORD_") or not key[len("TEXCOORD_") :].isdigit():
+                continue
+            if key in compressed:
+                values = self._draco_attribute(decoded, compressed[key], index)
+                if values is None:
+                    self.dropped["texture coordinates that cannot be read"] += 1
+                elif values.shape == (count, 2):
+                    found[int(key[len("TEXCOORD_") :])] = values
                 continue
             try:
                 values = self.accessor(index)
@@ -507,7 +516,11 @@ class Document:
         return found
 
     def _vertices(self, primitive):
-        """'(positions, indices)' of a primitive: as its accessors say, or as Draco decodes them."""
+        """'(positions, indices, decoded)' of a primitive: as its accessors say, or as Draco decodes them.
+
+        'decoded' is what DracoPy decoded the primitive to, for its other
+        attributes ('_texcoords'), or None where it was not.
+        """
         attributes = primitive.get("attributes") or {}
         draco = (primitive.get("extensions") or {}).get(DRACO)
         if isinstance(draco, dict):
@@ -517,7 +530,7 @@ class Document:
                 return decoded
         if "POSITION" not in attributes:
             self.dropped["primitives with no positions"] += 1
-            return None, None
+            return None, None, None
         positions = self.accessor(attributes["POSITION"]).astype(np.float64)
         if positions.shape[1] != 3:
             raise GltfError("a primitive's positions are not 3D vectors")
@@ -525,10 +538,34 @@ class Document:
             indices = self.accessor(primitive["indices"]).reshape(-1).astype(np.int64)
         else:
             indices = np.arange(len(positions), dtype=np.int64)
-        return positions, indices
+        return positions, indices, None
+
+    def _draco_attribute(self, decoded, unique_id, index):
+        """The values of the attribute Draco decoded under 'unique_id', as its accessor 'index' says to read them; None for none.
+
+        A quantized one is integers, which the accessor's 'normalized' says
+        stand for fractions, as an uncompressed accessor's would.
+        """
+        getter = getattr(decoded, "get_attribute_by_unique_id", None)
+        try:
+            attribute = getter(int(unique_id)) if getter is not None else None
+        except Exception:  # pylint: disable=broad-except
+            attribute = None
+        data = attribute.get("data") if isinstance(attribute, dict) else None
+        if data is None:
+            return None
+        values = np.asarray(data)
+        values = values.reshape(len(values), -1)
+        try:
+            normalized = bool(self._item("accessors", index).get("normalized"))
+        except GltfError:
+            normalized = False
+        if normalized and values.dtype.kind in "iu":
+            return _normalized(values)
+        return values.astype(np.float64)
 
     def _draco(self, draco, fallback):
-        """'(positions, indices)' Draco decodes a primitive to; None to read the uncompressed copy beside it."""
+        """'(positions, indices, decoded)' Draco decodes a primitive to; None to read the uncompressed copy beside it."""
         try:
             import DracoPy
         except ImportError:
@@ -547,9 +584,9 @@ class Document:
         if faces is None:
             # A point cloud, which is what Draco makes of a primitive of points.
             self.dropped["point primitives"] += 1
-            return np.zeros((0, 3)), np.zeros(0, np.int64)
+            return np.zeros((0, 3)), np.zeros(0, np.int64), None
         positions = np.asarray(decoded.points, dtype=np.float64).reshape(-1, 3)
-        return positions, np.asarray(faces, dtype=np.int64).reshape(-1)
+        return positions, np.asarray(faces, dtype=np.int64).reshape(-1), decoded
 
     # -- Materials ---------------------------------------------------------
 

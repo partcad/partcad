@@ -392,6 +392,12 @@ export interface FinishState {
      */
     readonly mapMetal: { value: number };
     /**
+     * What an image is multiplied by, where the face is drawn with one: the
+     * albedo, linear - white, or the tint of the file that laid it - so that
+     * where it is metal, its specular colour is the image times that too.
+     */
+    readonly mapTint: THREE.Color;
+    /**
      * What the face reflects at a glance ('PhongLook.specularStrength'), which
      * three's Phong shader reads from a specular map and is given here: the
      * finish's while it is shown, 1 while the face is drawn plain.
@@ -440,6 +446,7 @@ export function prepareFinish(
         roughness: uniform('roughness', finish.roughness),
         strength: uniform('strength', 1),
         mapMetal: uniform('mapMetal', mapMetalOf(finished, finish)),
+        mapTint: new THREE.Color().setHex(albedo, THREE.SRGBColorSpace),
         specularStrength: uniform('specularStrength', finished.specularStrength),
     };
     states.set(material, state);
@@ -518,6 +525,7 @@ export const ROOM_REFLECTION = /* glsl */ `
 uniform float partcadRoughness;
 uniform float partcadRoomStrength;
 uniform float partcadMapMetal;
+uniform vec3 partcadMapTint;
 uniform float partcadSpecularStrength;
 
 vec3 partcadRoomReflection( const in vec3 surfacePosition, const in vec3 surfaceNormal, const in vec3 viewDir, const in vec3 f0, const in float edge ) {
@@ -563,12 +571,13 @@ vec3 partcadRoomReflection( const in vec3 surfacePosition, const in vec3 surface
  * from a specular map and otherwise leaves at 1 ('PhongLook.specularStrength');
  * and what tints its specular colour by its image, where it is drawn with one:
  * 'map_fragment' has left the image's colour at this point in
- * 'sampledDiffuseColor', and the specular colour was blended into white.
+ * 'sampledDiffuseColor', and the specular colour was blended into the albedo,
+ * which is what the image is multiplied by ('FinishState.mapTint').
  */
 export const IMAGE_TINT = /* glsl */ `
 material.specularStrength *= partcadSpecularStrength;
 #ifdef USE_MAP
-	material.specularColor += partcadMapMetal * ( sampledDiffuseColor.rgb - 1.0 );
+	material.specularColor += partcadMapMetal * partcadMapTint * ( sampledDiffuseColor.rgb - 1.0 );
 #endif
 `;
 
@@ -613,6 +622,7 @@ export function applyFinish(
             shader.uniforms.partcadRoughness = state.roughness;
             shader.uniforms.partcadRoomStrength = state.strength;
             shader.uniforms.partcadMapMetal = state.mapMetal;
+            shader.uniforms.partcadMapTint = { value: state.mapTint };
             shader.uniforms.partcadSpecularStrength = state.specularStrength;
             shader.fragmentShader = patched;
         }

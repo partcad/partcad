@@ -261,16 +261,15 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
                 unmatched.extend((kind, name) for kind in pc_cmf.KINDS)
         rgba, texture = cmf_set.rgba, cmf_set.texture
         if texture is not None and texture.laid == cmf_section.UV:
-            # The file's own image is drawn as it is: wherever only a colour can
-            # be, as the image's mean colour - as a colour declaration's image is
-            # - with the opacity the file said, and not tinted by the factor it
-            # may have said beside it ('Kd', 'baseColorFactor'), which the image
-            # is not drawn with either.
+            # The file's own image is drawn as the file draws it, multiplied by
+            # the factor it said beside it ('Kd', 'baseColorFactor'): wherever
+            # only a colour can be, as the mean colour of that - as a colour
+            # declaration's image is - with the opacity the file said.
             from . import cmf_texture
 
             mean = cmf_texture.mean_of(texture.image)
             if mean is not None:
-                rgba = tuple(mean[:3]) + ((rgba[3] if rgba is not None else 1.0),)
+                rgba = texture.tinted(mean[:3]) + ((rgba[3] if rgba is not None else 1.0),)
         # The rest of how the source draws it - the light it gives off and lets
         # through, its index - is the source's own unless a declaration claiming
         # its name says otherwise, as its finish's roughness is below.

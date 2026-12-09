@@ -495,7 +495,8 @@ def read_mesh(path, convention="3mf"):
             os.remove(copy)
     for index, mesh in enumerate(meshed):
         bases = per_triangle[index][2] if per_triangle is not None else []
-        if len(set(bases)) > 1:
+        laid = per_triangle[index][3] if per_triangle is not None else []
+        if len(set(bases)) > 1 or any(image is not None for image in laid):
             _note_triangles(mesh.wrapped, per_triangle[index], origin)
         else:
             note_build123d(mesh, origin=origin)
@@ -517,9 +518,12 @@ def _note_triangles(shape, read, origin):
     """Note each face of 'shape' - a mesh read a face per triangle - in the base material its triangle is in.
 
     'read' is what 'cmf_3mf.read' says of the object: its vertices, its
-    triangles and the base each is in. A face is found by its corners, since
-    the reader's sewing keeps the triangles but not their order; one whose
-    triangle is in no base, or that is not found, is left unnoted.
+    triangles, the base each is in, and the image each is drawn with. A face is
+    found by its corners, since the reader's sewing keeps the triangles but not
+    their order; one whose triangle is in no base and drawn with no image, or
+    that is not found, is left unnoted. One drawn with an image is in it, laid
+    where the file puts each corner on it ('note_uv'), over its base - in white
+    where it is in none, which the image is then drawn as it is over.
     """
     import cmf_section
     from OCP.BRep import BRep_Tool
@@ -528,13 +532,17 @@ def _note_triangles(shape, read, origin):
     from OCP.TopoDS import TopoDS
     from OCP.TopTools import TopTools_IndexedMapOfShape
 
-    vertices, triangles, bases = read
+    vertices, triangles, bases, laid = read
     by_corners = {}
-    for triangle, base in zip(triangles, bases):
+    for triangle, base, image in zip(triangles, bases, laid):
         try:
-            by_corners[_corners([vertices[i] for i in triangle])] = base
+            points = [vertices[i] for i in triangle]
         except IndexError:
             continue
+        places = None
+        if image is not None:
+            places = {_corners([point]): place for point, place in zip(points, image[1])}
+        by_corners[_corners(points)] = (base, image[0] if image is not None else None, places)
     faces = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
     for index in range(1, faces.Extent() + 1):
@@ -545,14 +553,23 @@ def _note_triangles(shape, read, origin):
         for corner in range(1, corners.Extent() + 1):
             point = BRep_Tool.Pnt_s(TopoDS.Vertex_s(corners.FindKey(corner)))
             points.append((point.X(), point.Y(), point.Z()))
-        base = by_corners.get(_corners(points)) if len(points) == 3 else None
-        if base is None:
+        found = by_corners.get(_corners(points)) if len(points) == 3 else None
+        if found is None or found[:2] == (None, None):
             continue
-        _name, rgba, roughness, metallic = base
+        base, texture, places = found
+        _name, rgba, roughness, metallic = base if base is not None else (None, None, None, None)
         _note(
             face,
             cmf_section.CmfSet(
-                color="#%02X%02X%02X" % rgba[:3], rgba=rgba, roughness=roughness, metallic=metallic, origin=origin
+                color="#%02X%02X%02X" % (rgba[:3] if rgba is not None else (255, 255, 255)),
+                rgba=rgba,
+                roughness=roughness,
+                metallic=metallic,
+                texture=texture,
+                origin=origin,
             ),
             1,
         )
+        uvs = [places.get(_corners([point])) for point in points] if texture is not None else [None]
+        if None not in uvs:
+            note_uv(face, cmf_section.UvMap(points, uvs))

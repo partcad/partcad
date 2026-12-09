@@ -152,7 +152,8 @@ An image the file lays itself
 -----------------------------
 
 A file a part is read from may bring an image of its own and say where on it each corner of each face is: an OBJ's
-``map_Kd`` with its texture coordinates (``vt``), a glTF's ``baseColorTexture`` with its ``TEXCOORD_0``. Such an image
+``map_Kd`` with its texture coordinates (``vt``), a glTF's ``baseColorTexture`` with its ``TEXCOORD_0``, a 3MF's
+``<m:texture2d>`` with the ``<m:tex2coord>`` of a ``<m:texture2dgroup>`` each triangle names. Such an image
 is a texture atlas, a decal, a label -- made for that model, and meaningful only where its maker put it -- so it is
 laid as the file lays it, not by the box: every point of a face is where the file's own polygon puts it on the image.
 Three corners lay a face by the one flat map they say, which is exact for a triangle and for a flat polygon its file
@@ -163,9 +164,12 @@ the box, and an image that cannot be read leaves the faces in their colour: neit
 image covers unless stated.
 
 Nothing has to be declared for it: the image is drawn wherever images are drawn (above), as the colour named after
-the file's material -- in its mean colour where an image cannot be, with the opacity the file says. The colour the
-file states beside it (``Kd``, ``baseColorFactor``), which those formats multiply the image by, is not: the image is
-drawn as it is. A package that claims the material's name for a colour of its own (``ids: {obj: <name>}``) draws it as
+the file's material -- in its mean colour where an image cannot be, with the opacity the file says. It is multiplied
+by the colour the file states beside it (``Kd``, ``baseColorFactor``), as those formats say, in the IDE, in a shaded
+picture and in that mean colour alike, and every export that writes the image writes that colour under it. A material
+library Blender wrote (a ``# Blender`` comment at its top) is the exception, read as Blender reads it: Blender writes
+the base colour an image is linked over as ``Kd`` -- a grey 0.8 whatever the image -- and ignores it when it reads one
+back. A package that claims the material's name for a colour of its own (``ids: {obj: <name>}``) draws it as
 that colour says instead -- with that colour's image, laid by the box -- since claiming a name is saying what it is.
 
 Where each face is on the image travels with the part: wherever ``offset`` or ``scale`` moves it, through a STEP file
@@ -502,7 +506,10 @@ The CAD applications' files (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, ``catpart`
 
 ``3mf`` and other meshes
   Each object of a 3MF in the display colour of its base material, and each triangle that names a base material of
-  its own in that one's.
+  its own in that one's. A triangle that names a texture group of the Materials and Properties Extension is drawn
+  with its image, laid where the group puts each corner (see :ref:`cmf-texture-coordinates`): over its object's base
+  material, or over the one a ``<m:multiproperties>`` layers it on, multiplied by a colour that layering multiplies it
+  by, and in white where it is in none. An image the package does not have is dropped, and the faces are read.
 
 ``gltf``
   Each face in the material of its triangle's primitive, as glTF states it, under the ``gltf`` convention: the
@@ -694,7 +701,9 @@ What the exports write
   Extension's ``<m:pbmetallic>``), with the roughness and metalness of each that states them. PartCAD's own mesh reader
   reads it back, triangle by triangle. A set drawn with an image is drawn with it, as that extension draws one: the
   image in the package, a ``<m:texture2d>`` naming it and a ``<m:texture2dgroup>`` of the places on it each corner of
-  each triangle is, laid as PartCAD draws it. The rest of how a set is lit has no place in a 3MF: a base material
+  each triangle is, laid as PartCAD draws it -- named by a triangle itself where it is in its object's base material
+  and its image is not tinted, and otherwise by a ``<m:multiproperties>`` that layers its base material, the image
+  (``mix``) and the tint (``multiply``). PartCAD reads all of it back. The rest of how a set is lit has no place in a 3MF: a base material
   group has one kind of display properties, and ``<m:pbmetallic>`` is its roughness and metalness; the specular
   workflow (``<m:pbspecular>``) is the alternative to it rather than a strength beside it; ``<m:translucent>`` says
   how much light a material absorbs per millimetre, which a share of light a surface lets through is not without a
