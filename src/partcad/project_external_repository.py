@@ -38,7 +38,10 @@ def _credentials_as_set(values: dict) -> dict:
     empty token is the plugin's own default, and asks as nobody. The name is
     asked before anything in the value is read: a session a plugin keeps as a
     mapping is set or not as a whole, and what is in it is no more part of the
-    key than a token's value is.
+    key than a token's value is. Below a parameter that is not one, names are
+    asked in lists as well as in mappings, as 'pc config' asks them
+    ('config_report._parameter_value'): an account kept as '{name, token}' in
+    an array parameter keys on its name and on whether its token is set.
     """
     keyed = {}
     for name, value in values.items():
@@ -46,10 +49,19 @@ def _credentials_as_set(values: dict) -> dict:
             if value in (None, ""):
                 continue
             value = _CREDENTIAL_SET
-        elif isinstance(value, dict):
-            value = _credentials_as_set(value)
+        else:
+            value = _credentials_in(value)
         keyed[name] = value
     return keyed
+
+
+def _credentials_in(value):
+    """A value that is not a credential, with the credentials in it as whether they are set."""
+    if isinstance(value, dict):
+        return _credentials_as_set(value)
+    if isinstance(value, (list, tuple)):
+        return [_credentials_in(item) for item in value]
+    return value
 
 
 # What a package's metadata calls the list of object kinds it holds. See
