@@ -293,6 +293,15 @@ def test_a_credential_is_part_of_the_cache_key_by_whether_it_is_set_and_not_by_w
         said = repo._plugin_overrides()
         assert "renewed-token" not in said and "package-wide-secret" not in said
         assert json.loads(said) == {"token": "<set>", "formats": "stl", "": {"session": "<set>"}}
+
+        # A credential kept as a mapping is set or not as a whole: a renewed session is not a new key.
+        overrides.pop("//site")
+        overrides["//site:site_repo"] = {"session": {"id": "first-session", "expires": 1}}
+        assert asked("signed-in-again") == (True, ["signed-in-again"])
+        overrides["//site:site_repo"] = {"session": {"id": "renewed-session", "expires": 2}}
+        assert asked("unasked") == (False, ["signed-in-again"])
+        repo = ProjectExternalRepository(ctx, "//ext", "/tmp/ext", plugin_ref="//site:site_repo", cache=cache)
+        assert json.loads(repo._plugin_overrides()) == {"session": "<set>"}
     finally:
         for backend in cache.backends:
             if isinstance(backend, FilesCacheBackend):

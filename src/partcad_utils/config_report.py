@@ -220,15 +220,38 @@ def _parameters(value):
 
 
 def _without_credentials(values: dict) -> dict:
+    """'parameters' as it is kept - object name -> {parameter: value} - with every credential scrubbed.
+
+    The first level is objects, and an object is kept whatever it is called:
+    a part may be named 'hex_key', and its overrides are settings. An entry
+    there that is not an object's parameters is not the shape of an override,
+    and is read as a parameter of its own.
+    """
     reported = {}
     for name, value in values.items():
         if isinstance(value, dict):
-            reported[name] = _without_credentials(value)
-        elif is_credential_parameter(name) and value not in (None, ""):
-            reported[name] = SCRUBBED
+            reported[name] = {parameter: _parameter_value(parameter, item) for parameter, item in value.items()}
         else:
-            reported[name] = value
+            reported[name] = _parameter_value(name, value)
     return reported
+
+
+def _parameter_value(name, value):
+    """A parameter's value as reported: a credential's whole value scrubbed, whatever its shape.
+
+    The name is asked first. A session a plugin keeps as a mapping is the
+    session, and reading into it first is what printed its 'id' (nothing called
+    'id' is a credential). Below a parameter that is not one, names are still
+    asked, in mappings and in lists alike: an account kept as '{name, token}'
+    has its token scrubbed and its name printed.
+    """
+    if is_credential_parameter(name) and value not in (None, ""):
+        return SCRUBBED
+    if isinstance(value, dict):
+        return {key: _parameter_value(key, item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_parameter_value(None, item) for item in value]
+    return value
 
 
 def _fields_only(value):

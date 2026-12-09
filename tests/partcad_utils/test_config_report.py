@@ -310,6 +310,44 @@ def test_what_pc_login_saved_is_scrubbed_from_the_parameters_and_nothing_else_is
     assert SECRET not in str(printed)
 
 
+def test_a_credential_kept_as_a_mapping_is_scrubbed_whole_and_an_object_is_kept_whatever_its_name(
+    monkeypatch, tmp_path
+):
+    """A credential is scrubbed by its name before anything in it is read.
+
+    A session kept as a mapping printed its 'id' when the report read into the
+    mapping first, since nothing called 'id' is a credential. An account kept in
+    a list has its token scrubbed too. And the first level is objects, not
+    parameters: a part named 'hex_key' is not a credential, and neither are its
+    overrides.
+    """
+    home = tmp_path / "home"
+    (home / ".partcad").mkdir(parents=True)
+    (home / ".partcad" / "config.yaml").write_text(
+        "parameters:\n"
+        '  "//pub/collection/grabcad:grabcad_repo":\n'
+        "    session:\n"
+        "      id: %(s)s\n"
+        "      expires: 1700000000\n"
+        '  "//my/fasteners:hex_key":\n'
+        "    width: 5\n"
+        '  "//pub/collection/example:example_repo":\n'
+        "    accounts:\n"
+        "      - name: ann\n"
+        "        token: %(s)s\n" % {"s": SECRET}
+    )
+    monkeypatch.setenv("HOME", str(home))
+
+    printed = dict(config_report.resolved_options(UserConfig()))
+
+    assert printed["parameter_config"] == {
+        "//pub/collection/grabcad:grabcad_repo": {"session": config_report.SCRUBBED},
+        "//my/fasteners:hex_key": {"width": 5},
+        "//pub/collection/example:example_repo": {"accounts": [{"name": "ann", "token": config_report.SCRUBBED}]},
+    }
+    assert SECRET not in str(printed)
+
+
 def test_a_parameter_is_a_credential_when_its_last_word_says_so():
     """The names the plugins in the index sign in with, and the settings beside them.
 

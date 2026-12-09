@@ -35,16 +35,19 @@ def _credentials_as_set(values: dict) -> dict:
     """'values' with each credential in it, at any depth, as whether it is set.
 
     One that is set to nothing is left out, as if it were not overridden: an
-    empty token is the plugin's own default, and asks as nobody.
+    empty token is the plugin's own default, and asks as nobody. The name is
+    asked before anything in the value is read: a session a plugin keeps as a
+    mapping is set or not as a whole, and what is in it is no more part of the
+    key than a token's value is.
     """
     keyed = {}
     for name, value in values.items():
-        if isinstance(value, dict):
-            value = _credentials_as_set(value)
-        elif is_credential_parameter(name):
+        if is_credential_parameter(name):
             if value in (None, ""):
                 continue
             value = _CREDENTIAL_SET
+        elif isinstance(value, dict):
+            value = _credentials_as_set(value)
         keyed[name] = value
     return keyed
 
