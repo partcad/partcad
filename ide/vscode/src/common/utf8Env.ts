@@ -14,7 +14,7 @@
 // description with an umlaut in it arrived as mojibake, and a byte the code
 // page has no character for killed the decoder and took the findings with it.
 // `pc` reads its own end as UTF-8 as well (see `_lint_files`), and writes UTF-8
-// to a pipe on its own (`partcad_utils.output_encoding`); this is the other half
+// to a pipe on its own (`partcad_utils.stdio_encoding`); this is the other half
 // of the same agreement, and it covers every `pc` this runs -- including a `pc`
 // older than that, which is exactly the one "Update PartCAD" runs.
 //

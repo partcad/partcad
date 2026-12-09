@@ -15,10 +15,11 @@ import io
 import re
 
 import pytest
+import rich_click as click
 import yaml
 from click.testing import CliRunner
 
-from partcad_cli.click import service
+from partcad_cli.click import requirement_args, service
 from partcad_cli.click.command import cli
 from partcad_cli.click.commands.qual import add as qual_add
 from partcad_cli.click.commands.qual import test as qual_test
@@ -321,3 +322,10 @@ def test_a_sentence_under_parameters_is_listed_as_the_feature_it_is(monkeypatch)
     _calls(monkeypatch, req_list, answer)
     named = _invoke("list", "bracket", "--kind", "param")
     assert yaml.safe_load(named.output)["requirements"] == {"parameters": "width"}
+
+
+def test_a_requirement_piped_in_that_is_not_utf_8_is_refused_saying_so(monkeypatch):
+    """A pipe is read as UTF-8 (partcad_utils.stdio_encoding); a byte a code page wrote is not stored as something else."""
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(b"value: \xb1 0.1\n"), encoding="utf-8"))
+    with pytest.raises(click.BadParameter, match="standard input is not UTF-8 text"):
+        requirement_args.read_stdin(as_json=False)

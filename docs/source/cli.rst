@@ -32,6 +32,15 @@ PowerShell ``[Console]::OutputEncoding = [Text.Encoding]::UTF8``), or ask ``pc``
 ``PYTHONIOENCODING`` (``set PYTHONIOENCODING=cp437``; ``chcp`` says which), and it writes ``?`` for whatever the
 code page lacks instead of failing.
 
+What is piped *into* ``pc`` is read as UTF-8 the same way -- a requirement for ``pc req add --stdin``, a traceback
+for ``pc system issue draft --traceback -`` -- and a byte that is not UTF-8 is refused with a message rather than
+read as something else. A file saved in a code page (by an older Notepad, say) is read if ``PYTHONIOENCODING``
+names it: ``set PYTHONIOENCODING=cp1252``.
+
+When ``pc`` cannot write its output it exits with status 1, whatever the command did. A reader that stopped
+reading -- ``pc list parts | head`` -- is not reported, since there is nobody left to tell; anything else, such
+as a full disk, is said once on standard error.
+
 ``--devel-index`` is one of those common options, and is worth calling out. The public index (the ``pub``
 dependency, published at `partcad-index <https://github.com/partcad/partcad-index>`_) lives in a repository of
 its own, and a package imports it at ``main``: the branch ``pc init`` has the dependency track and pins to the

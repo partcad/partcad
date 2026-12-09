@@ -13,7 +13,7 @@ import rich_click as click
 
 from partcad_utils import ansi
 from partcad_utils import logging as pc_logging
-from partcad_utils import output_encoding
+from partcad_utils import stdio_encoding, output_lost
 
 NO_ANSI_OPTION = "--no-ansi"
 
@@ -54,8 +54,10 @@ class Loader(click.RichGroup):
         # Before anything is written, and '--help' is written while click parses:
         # a pipe on Windows is in the ANSI code page otherwise, which has no code
         # for the banner's block characters, nor for most of what a user's
-        # package can be called (see 'partcad_utils.output_encoding').
-        output_encoding.configure()
+        # package can be called (see 'partcad_utils.stdio_encoding').
+        stdio_encoding.configure()
+        # What an earlier command in this process lost is not this one's.
+        output_lost.reset()
         plain = plain_output_requested(sys.argv[1:] if args is None else args)
         if plain:
             # 'color=False' makes every 'click.echo' of this command and of its
@@ -66,6 +68,20 @@ class Loader(click.RichGroup):
         before, self._plain = self._plain, plain
         try:
             return super().main(args, prog_name, complete_var, standalone_mode, **extra)
+        except SystemExit as e:
+            # A command that could not write what it had to say did not succeed,
+            # whatever its own work came to (see 'partcad_utils.output_lost').
+            if e.code in (0, None) and output_lost.lost() is not None:
+                raise SystemExit(1) from None
+            raise
+        except OSError as e:
+            # click ends a write of its own into a closed pipe with a quiet exit 1,
+            # but knows a closed pipe only as EPIPE, and Windows says EINVAL too.
+            if not output_lost.is_broken_pipe(e):
+                raise
+            output_lost.pacify(sys.stdout)
+            output_lost.pacify(sys.stderr)
+            raise SystemExit(1) from None
         finally:
             self._plain = before
 

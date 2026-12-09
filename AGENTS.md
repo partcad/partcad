@@ -69,15 +69,23 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   (`partcad.section_cuts`). It is here because the daemon reloads `partcad` in place, modules and all: a context
   variable kept on PartCAD's side would be a new one after every reload, and nothing would ever be found in it.
 
-  `output_encoding` is how both ends set up their standard streams as they start -- `pc` in `Loader.main`, before
+  `stdio_encoding` is how both ends set up their standard streams as they start -- `pc` in `Loader.main`, before
   click parses (`--help` is written while it does), and `partcad-json-rpc` in `main`: a stream that is not a
   terminal is written as UTF-8, which is what Python's UTF-8 mode does and what Python 3.15 makes the default.
   On Windows it was otherwise the ANSI code page, which has no code for the banner of `pc --help`, nor for most
   of what a package can be called: help died with `UnicodeEncodeError`, the ANSI log renderer's thread died on the
   first such log line and took every later one with it, and `--no-ansi` logs said `\u2192` for an arrow. A
-  terminal, and an encoding `PYTHONIOENCODING` names, keep theirs and write `?` for what they lack. It is here
-  because the two ends write one stream between them -- a `--stdio` service's standard error is that of the
-  `pc` that started it.
+  terminal, and an encoding `PYTHONIOENCODING` names, keep theirs and write `?` for what they lack. Standard input
+  gets the same answer the other way round: a pipe is read as UTF-8, strictly, so that a requirement piped to
+  `pc req add --stdin` is not stored as mojibake, and a byte that is not UTF-8 is refused where it is read
+  (`not_utf8` is the one wording). It is here because the two ends write one stream between them -- a `--stdio`
+  service's standard error is that of the `pc` that started it.
+
+  `output_lost` is what a log renderer does when a write fails: it stops writing and goes on running, says so
+  once on standard error unless the reader has simply gone (`pc list | head`), points a standard stream that
+  failed at the null device, and `Loader.main` turns the command's successful exit into 1. The ANSI renderer
+  writes from a thread of its own, and nothing caught its failures: its thread died with a traceback, every
+  later line was lost, and the command exited 0.
 
   `garage` is the one piece here that only *clients* touch: the user's Build vs Buy choices, one file per
   object under `~/.partcad/garage/default/bvb/`, written by the IDE and read by `pc instructions`, `pc bom` and
@@ -439,7 +447,7 @@ Note that
 `--no-ansi` routes those logs to **stderr** (plain `logging`), whereas the default ANSI renderer writes to
 **stdout** — so capture both streams (`2>&1`) when parsing. The flag is global and goes before the subcommand:
 `poetry run pc --no-ansi info`. Both streams are UTF-8 whenever they are not a terminal, on Windows as well
-(`partcad_utils.output_encoding`), so decode what you capture as UTF-8 and pin no `PYTHONIOENCODING` for it.
+(`partcad_utils.stdio_encoding`), so decode what you capture as UTF-8 and pin no `PYTHONIOENCODING` for it.
 
 Note that `poetry.toml` sets `in-project = true`, so the virtualenv lives at `./.venv` inside the bind-mounted
 workspace and is shared between host and container. Running `poetry` on the host after running it in the

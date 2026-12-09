@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""`pc` redirected to a pipe or a file writes UTF-8, whatever the code page -- Windows included.
+"""`pc` on a pipe or a file writes and reads UTF-8, whatever the code page -- Windows included.
 
 Python writes a standard stream that is not a console in the locale's encoding,
 and on Windows that is the ANSI code page (cp1252 on GitHub's runners), which
@@ -19,14 +19,18 @@ to fail in three ways, one per way it writes:
 * standard error, which escapes what it cannot encode, wrote `\\u2192` for an
   arrow: every `--no-ansi` log line and every usage error.
 
+And what was piped in was read in the code page: UTF-8 text came in as
+mojibake, and was passed on as that.
+
 Each case runs the real `pc` in a subprocess whose standard streams are set up
-as Windows sets up a pipe's -- cp1252, strict on standard output, escaping on
-standard error -- by a launcher that does so before `pc` is imported. So the
+as Windows sets up a pipe's -- cp1252, strict on standard input and output,
+escaping on standard error -- by a launcher that does so before `pc` is imported. So the
 cases fail without the fix on Linux and macOS too, rather than only where the
 code page is the default; on Windows the launcher changes nothing. What comes
-back is read as bytes, and has to be UTF-8. See `partcad_utils.output_encoding`.
+back is read as bytes, and has to be UTF-8. See `partcad_utils.stdio_encoding`.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -38,6 +42,7 @@ from partcad_utils import ansi
 # What a Windows pipe is, as the interpreter starts.
 LAUNCHER = (
     "import sys\n"
+    "sys.stdin.reconfigure(encoding='cp1252', errors='strict')\n"
     "sys.stdout.reconfigure(encoding='cp1252', errors='strict')\n"
     "sys.stderr.reconfigure(encoding='cp1252', errors='backslashreplace')\n"
     "from partcad_cli.click.command import cli\n"
@@ -62,9 +67,10 @@ def _environment(**extra) -> dict:
     return env
 
 
-def _run(args, cwd, env=None, argv=None) -> subprocess.CompletedProcess:
+def _run(args, cwd, env=None, argv=None, stdin: bytes = b"") -> subprocess.CompletedProcess:
     return subprocess.run(
         (argv or [sys.executable, "-c", LAUNCHER]) + list(args),
+        input=stdin,
         capture_output=True,
         env=env or _environment(),
         cwd=cwd,
@@ -171,3 +177,32 @@ def test_what_the_daemon_says(tmp_path) -> None:
             assert "Too thin " + MARKER in _text(commented.stdout), _says(commented)
     finally:
         _run(["--no-ansi", "daemon", "stop"], tmp_path)
+
+
+def test_what_is_piped_in_is_read_as_utf_8(tmp_path) -> None:
+    """An agent pipes a traceback into `pc system issue draft`, in UTF-8: it is drafted as it was written.
+
+    Read in the code page it was drafted as mojibake -- `\u2264` as three
+    characters -- and filed on GitHub like that.
+    """
+    traceback = "tolerance \u2264 0.1 mm " + MARKER
+    result = _run(
+        ["--no-ansi", "system", "issue", "draft", "--error", "boom", "--traceback", "-"],
+        tmp_path,
+        stdin=(traceback + "\n").encode("utf-8"),
+    )
+    assert result.returncode == 0, _says(result)
+    assert traceback in json.loads(result.stdout)["body"], _says(result)
+
+
+def test_what_is_piped_in_and_is_not_utf_8_is_refused_saying_so(tmp_path) -> None:
+    """A byte a code page wrote (0xb1, cp1252's '\u00b1') is not turned into something else and filed."""
+    result = _run(
+        ["--no-ansi", "system", "issue", "draft", "--error", "boom", "--traceback", "-"],
+        tmp_path,
+        stdin=b"tolerance \xb1 0.1 mm\n",
+    )
+    assert result.returncode == 2, _says(result)
+    said = _text(result.stderr)
+    assert "standard input is not UTF-8 text" in said, _says(result)
+    assert "Traceback" not in said, _says(result)

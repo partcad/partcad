@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""What a PartCAD process writes its standard output and error in: UTF-8 wherever nobody reads them as a terminal.
+"""What a PartCAD process writes and reads its standard streams in: UTF-8 wherever they are not a terminal.
 
 Python picks the encoding of ``sys.stdout`` and ``sys.stderr`` as it starts. A
 Windows console gets UTF-8 (Python writes to one through the console's own
@@ -65,8 +65,18 @@ rather than raise:
 
 Only the encoding is changed, on the stream objects themselves, so every
 reference taken before -- a logging handler, rich-click's console -- writes
-through the new one. Standard input is left alone: what ``pc`` reads from a
-pipe is decoded where it is read (``pc lint --stdin``).
+through the new one.
+
+Standard input is the same question the other way round, and gets the same
+answer: a pipe is read as UTF-8, because what is on it was written by another
+program -- an agent, an editor, a script -- and they write UTF-8. Read in the
+code page, a requirement piped to ``pc req add --stdin`` with ``≤ 0.1 mm``
+in it was stored as mojibake, and so was a traceback piped to ``pc system issue
+draft --traceback -``. It is read strictly, unlike what is written: what ``pc``
+reads there is data it parses and passes on, and a byte that is not UTF-8 is
+refused where it is read, saying so, rather than turned into a replacement
+character that is then stored. A terminal, and an encoding ``PYTHONIOENCODING``
+names, keep theirs, as they do for output.
 
 Both ends call this, as they start: ``pc`` (``partcad_cli.click.loader``), and
 ``partcad-json-rpc``, whose standard streams are the daemon's ``daemon.log`` or,
@@ -81,13 +91,16 @@ from typing import Mapping, Optional, Tuple
 
 UTF8 = "utf-8"
 
-# The error handlers Python's UTF-8 mode gives the two streams: standard output
-# carries a file name the OS handed over undecodable back out as the bytes it
-# was, and standard error escapes rather than fails, as it always has.
+# The error handlers Python's UTF-8 mode gives the two output streams: standard
+# output carries a file name the OS handed over undecodable back out as the
+# bytes it was, and standard error escapes rather than fails, as it always has.
 UTF8_ERRORS = {"stdout": "surrogateescape", "stderr": "backslashreplace"}
 
 # What a stream that keeps its encoding writes for a character it cannot hold.
 REPLACE = "replace"
+
+# What standard input does with a byte that is not UTF-8 (see the docstring).
+INPUT_ERRORS = "strict"
 
 
 def _named(environ: Mapping[str, str]) -> Tuple[Optional[str], Optional[str]]:
@@ -109,6 +122,13 @@ def _is_utf8(encoding: str) -> bool:
         return False
 
 
+def _same_codec(one: str, other: str) -> bool:
+    try:
+        return codecs.lookup(one).name == codecs.lookup(other).name
+    except LookupError:
+        return False
+
+
 def _isatty(stream) -> bool:
     try:
         return stream.isatty()
@@ -116,22 +136,43 @@ def _isatty(stream) -> bool:
         return False
 
 
-def configure_stream(stream, utf8_errors: str, environ: Optional[Mapping[str, str]] = None) -> None:
-    """Make ``stream`` write UTF-8 unless a terminal or ``PYTHONIOENCODING`` decides its encoding.
+def _decide(stream, environ: Optional[Mapping[str, str]]):
+    """What may be done to ``stream``: None to leave it alone, else (reconfigure, kept, errors named).
 
-    ``utf8_errors`` is the error handler it gets when it is switched to UTF-8
-    (see ``UTF8_ERRORS``). A stream that is not a ``TextIOWrapper`` -- a test's
-    capture, ``None`` under ``pythonw``, an embedding's own object -- is
-    somebody else's to set up, and is left as it is.
+    A stream that is not a ``TextIOWrapper`` -- a test's capture, ``None`` under
+    ``pythonw``, an embedding's own object -- is somebody else's to set up, and
+    one in UTF-8 already needs nothing. ``kept`` says a terminal or
+    ``PYTHONIOENCODING`` decides its encoding.
     """
     environ = os.environ if environ is None else environ
     encoding = getattr(stream, "encoding", None)
     reconfigure = getattr(stream, "reconfigure", None)
     if not encoding or reconfigure is None or _is_utf8(encoding):
-        return
+        return None
     named_encoding, named_errors = _named(environ)
+    if named_encoding and not _same_codec(named_encoding, encoding):
+        # The variable names some other encoding than the one this stream has,
+        # so it was not what chose it: it was set after the interpreter started.
+        # PartCAD sets it itself, for the processes it starts, as 'partcad' is
+        # imported (see 'partcad.python_env'), and a process that imports it
+        # before it gets here must not take PartCAD's own word for the user's.
+        named_encoding = named_errors = None
+    return reconfigure, bool(named_encoding) or _isatty(stream), named_errors
+
+
+def configure_stream(stream, utf8_errors: str, environ: Optional[Mapping[str, str]] = None) -> None:
+    """Make output ``stream`` write UTF-8 unless a terminal or ``PYTHONIOENCODING`` decides its encoding.
+
+    ``utf8_errors`` is the error handler it gets when it is switched to UTF-8
+    (see ``UTF8_ERRORS``); one that keeps its encoding writes ``?`` for what it
+    cannot hold rather than raise.
+    """
+    decided = _decide(stream, environ)
+    if decided is None:
+        return
+    reconfigure, kept, named_errors = decided
     try:
-        if named_encoding or _isatty(stream):
+        if kept:
             if not named_errors and stream.errors == "strict":
                 reconfigure(errors=REPLACE)
             return
@@ -142,7 +183,36 @@ def configure_stream(stream, utf8_errors: str, environ: Optional[Mapping[str, st
         pass
 
 
+def configure_input(stream, environ: Optional[Mapping[str, str]] = None) -> None:
+    """Make input ``stream`` read UTF-8, strictly, unless a terminal or ``PYTHONIOENCODING`` decides its encoding."""
+    decided = _decide(stream, environ)
+    if decided is None:
+        return
+    reconfigure, kept, named_errors = decided
+    if kept:
+        return
+    try:
+        reconfigure(encoding=UTF8, errors=named_errors or INPUT_ERRORS)
+    except ValueError:
+        # Something has been read from it already, and it is read on as it was.
+        pass
+
+
+def not_utf8(error: UnicodeDecodeError) -> str:
+    """What a command says when what was piped into it is not UTF-8, and what to do about it.
+
+    One wording for every reader. A file a code page wrote -- what an older
+    Notepad saved -- is read if the user says which: Python's own variable,
+    which ``_decide`` keeps.
+    """
+    return (
+        "standard input is not UTF-8 text (%s); if it is in another encoding, name it with "
+        "PYTHONIOENCODING, e.g. PYTHONIOENCODING=cp1252" % error
+    )
+
+
 def configure(environ: Optional[Mapping[str, str]] = None) -> None:
-    """Set up ``sys.stdout`` and ``sys.stderr`` as the module docstring says. Idempotent."""
+    """Set up ``sys.stdin``, ``sys.stdout`` and ``sys.stderr`` as the module docstring says. Idempotent."""
+    configure_input(getattr(sys, "stdin", None), environ)
     for name, errors in UTF8_ERRORS.items():
         configure_stream(getattr(sys, name, None), errors, environ)
