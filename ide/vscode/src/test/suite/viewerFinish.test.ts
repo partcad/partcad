@@ -164,9 +164,9 @@ suite('How a finish is drawn', () => {
         // Phong material sets its specular colour and before any light reads it,
         // and the reflection added once every light of three's has been.
         assert.ok(patched.indexOf(DECLARATION_ANCHOR) < patched.indexOf('vec3 partcadRoomReflection('));
-        assert.ok(patched.indexOf(TINT_ANCHOR) < patched.indexOf('partcadMapMetal * ( sampledDiffuseColor'));
+        assert.ok(patched.indexOf(TINT_ANCHOR) < patched.indexOf('partcadMapMetal * partcadMapTint * ( sampledDiffuseColor'));
         assert.ok(
-            patched.indexOf('partcadMapMetal * ( sampledDiffuseColor') < patched.indexOf('lights_fragment_begin'),
+            patched.indexOf('partcadMapMetal * partcadMapTint * ( sampledDiffuseColor') < patched.indexOf('lights_fragment_begin'),
         );
         assert.ok(patched.indexOf(ADDITION_ANCHOR) < patched.indexOf('+= partcadRoomReflection('));
         assert.strictEqual(withRoomReflection('void main() {}'), undefined);
@@ -277,12 +277,42 @@ suite('How a finish is drawn', () => {
         assert.ok(material.specular.equals(new THREE.Color(1, 1, 1)));
         // The painter, which draws no image: the finish on the flat colour.
         assert.ok(state.flat.specular.equals(new THREE.Color(0x781478)));
+        // White multiplies the image by nothing.
+        assert.strictEqual(state.mapTint.getHex(), 0xffffff);
         // And with no image, the two are one.
         const bare = new THREE.MeshPhongMaterial();
         assert.strictEqual(prepareFinish(bare, 0x781478, finishOf(0.3, 1)).flat.specular.getHex(), 0x781478);
         material.map?.dispose();
         material.dispose();
         bare.dispose();
+    });
+
+    test('a face drawn with an image its file tinted is that colour under it, metal as the image times it', () => {
+        // An OBJ's 'Kd' or a glTF's 'baseColorFactor' beside the image: the
+        // albedo the image is multiplied by, on the GPU and in its specular.
+        const material = new THREE.MeshPhongMaterial({ map: new THREE.Texture() });
+        const tint = 0xff8040;
+        const state = applyFinish(material, tint, finishOf(0.3, 1), 0x781478);
+        assert.ok(material.specular.equals(new THREE.Color(tint)));
+        assert.ok(state.mapTint.equals(new THREE.Color(tint)));
+        const shader = {
+            fragmentShader: THREE.ShaderLib.phong.fragmentShader,
+            uniforms: {} as Record<string, THREE.IUniform>,
+        };
+        material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, undefined as never);
+        assert.strictEqual(shader.uniforms.partcadMapTint.value, state.mapTint);
+        // So where it is metal its specular colour is (tint + metal x tint x
+        // (image - 1)): the image times the tint, as the render draws it.
+        // (three's 'Color.sub' stops at 0, so channel by channel.)
+        const image = [0.5, 0.25, 1];
+        const metal = shader.uniforms.partcadMapMetal.value as number;
+        const tinted = state.mapTint.toArray();
+        material.specular.toArray().forEach((channel, i) => {
+            const drawn = channel + metal * tinted[i] * (image[i] - 1);
+            close(drawn, tinted[i] * image[i], `channel ${i}`);
+        });
+        material.map?.dispose();
+        material.dispose();
     });
 
     test('the room and a highlight are what the shaded render works out', () => {

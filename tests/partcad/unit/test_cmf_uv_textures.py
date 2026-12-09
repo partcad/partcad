@@ -972,3 +972,346 @@ def test_a_section_with_no_map_is_the_bytes_it_was():
     assert cmf_section.UVS_MAGIC not in cmf_section.encode(plain)
     assert cmf_section.decode(cmf_section.encode(plain)) == plain
     assert NONE == -1
+
+
+# --------------------------------------------------------------------------- #
+# Multiplied by the colour the file says beside it                             #
+# --------------------------------------------------------------------------- #
+
+# An OBJ's 'Kd' beside its 'map_Kd': the image is drawn multiplied by it.
+TINTED = "newmtl skin\nKd 1 0.5 0.25\nmap_Kd atlas.png\n"
+TINT = (255, 128, 64)
+
+
+def test_a_section_carries_what_a_file_multiplies_its_image_by():
+    tinted = CmfSet(color="skin", rgba=TINT + (1.0,), texture=Texture(_atlas(), "atlas.png", laid="uv", tint=TINT))
+    section = Section([tinted], 0, [], [], [TRIANGLE])
+    again = cmf_section.decode(cmf_section.encode(section))
+    assert again.sets[0].texture.tint == TINT
+    assert again.summary()["sets"][0]["texture"]["tint"] == "#FF8040"
+    # The same image under another colour, or under none, is another texture.
+    assert again.sets[0].texture != Texture(_atlas(), laid="uv")
+    # White multiplies nothing: it is no tint.
+    assert Texture(_atlas(), laid="uv", tint=(255, 255, 255)).tint is None
+    assert Texture(_atlas(), laid="uv", tint=(255, 255, 255)) == Texture(_atlas(), laid="uv")
+
+
+def test_a_tint_multiplies_in_linear_light():
+    texture = Texture(_atlas(), laid="uv", tint=(255, 128, 0))
+    red, green, blue = texture.tinted((128, 255, 200))
+    # White and black multiply as they must; a half is less than half in sRGB.
+    assert (red, blue) == (128, 0)
+    assert green == 128
+    assert texture.tinted((128, 128, 128))[1] < 128 // 2 + 10
+
+
+def test_an_obj_s_kd_beside_its_image_is_its_tint(tmp_path):
+    _shape, section, _warnings = _square(tmp_path, library=TINTED)
+    (only,) = section.sets
+    assert only.texture.tint == TINT
+    # A white 'Kd', or none, tints nothing.
+    _shape, white, _warnings = _square(tmp_path)
+    assert white.sets[0].texture.tint is None
+
+
+def test_a_gltf_s_base_colour_factor_beside_its_image_is_its_tint(tmp_path):
+    glb = _textured_glb()
+    document, binary = _glb_document(glb)
+    document["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"] = [1.0, 0.2158605, 0.0512695, 1.0]
+    (tmp_path / "square.glb").write_bytes(_glb(document, bytes(binary)))
+    _shape, section, _warnings = wrapper_import_gltf.read(str(tmp_path / "square.glb"))
+    (only,) = section.sets
+    assert only.texture.tint == TINT
+
+
+def test_a_tinted_image_is_drawn_elsewhere_as_its_mean_so_multiplied(tmp_path):
+    (tmp_path / "atlas.png").write_bytes(_atlas())
+    _ctx, part, _wrapped = _obj_part(tmp_path)
+    (tmp_path / "atlas.mtl").write_text(TINTED)
+    ctx = pc.Context(str(tmp_path))
+    part = ctx.get_part("//src:square")
+    assert asyncio.run(part.get_wrapped(ctx)) is not None, part.errors
+    (found,) = cmf.summary_of(part)["sets"]
+    assert found["texture"]["tint"] == "#FF8040"
+    red, green, blue = Texture(_atlas(), tint=TINT).tinted((128, 128, 64))
+    assert found["display"] == "#%02X%02X%02XFF" % (red, green, blue)
+
+
+def _tinted_envelope(tmp_path):
+    """The square's envelope with the tinted library, its set in PartCAD's terms."""
+    import ocp_serialize
+
+    shape, section, _warnings = _square(tmp_path, library=TINTED)
+    (only,) = section.sets
+    values = {name: getattr(only, name) for name in CmfSet.__slots__}
+    values.update(color=cmf.rgba_reference((128, 61, 4, 1.0), "skin"), rgba=(128, 61, 4, 1.0), origin="source:obj")
+    section = Section([CmfSet(**values)], section.default, section.solids, section.faces, section.uvs)
+    return ocp_serialize.encode_shape(shape, cmf=section)
+
+
+def test_the_ide_and_a_shaded_picture_multiply_the_image_by_its_tint(tmp_path):
+    import appearance
+    import numpy as np
+    import ocp_serialize
+    import raster_scene
+    import wrapper_gltf
+
+    envelope = _tinted_envelope(tmp_path)
+    answer = wrapper_gltf.process({"shapes": [{"digest": "d", "brep": envelope["brep"]}], "tolerance": 0.1})
+    document, _binary = _glb_document(answer["geometry"]["d"])
+    (material,) = [m for m in document["materials"] if "baseColorTexture" in m["pbrMetallicRoughness"]]
+    factor = material["pbrMetallicRoughness"]["baseColorFactor"]
+    assert factor == pytest.approx([1.0, 0.2158605, 0.0512695, 1.0], abs=1e-6)
+
+    # Seen from above, the square is the image's blue quarter times the tint,
+    # whose blue is a quarter: dark, and no longer blue at all.
+    whole, tree = ocp_serialize.decode_tree(envelope)
+    scene = raster_scene.Scene(appearance.split_by_look(tree, whole), 64)
+    camera = raster_scene.Camera(
+        direction=(0, 0, 1), up=(0, 1, 0), distance=raster_scene.frame_distance(scene.sphere, 1.0), fov=0, height=12
+    )
+    picture = raster_scene.draw(scene, camera, np.eye(3), 64, 64).astype(int)
+    untinted = raster_scene.draw(
+        raster_scene.Scene(
+            appearance.split_by_look(*reversed(ocp_serialize.decode_tree(_square_envelope(tmp_path)))), 64
+        ),
+        camera,
+        np.eye(3),
+        64,
+        64,
+    ).astype(int)
+    assert picture[32, 32][2] < untinted[32, 32][2] - 60
+
+
+def test_the_exports_write_the_tint_under_the_image(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    envelope = _tinted_envelope(tmp_path)
+    _export("export_obj.py", out / "square.obj", envelope)
+    assert "Kd 1.000000 0.501961 0.250980" in (out / "square.mtl").read_text()
+    _shape, section, _warnings = wrapper_obj.read(str(out / "square.obj"))
+    assert section.sets[0].texture.tint == TINT
+
+    _export("export_gltf.py", out / "square.glb", envelope, binary=True)
+    document, _binary = _glb_document((out / "square.glb").read_bytes())
+    (material,) = [m for m in document["materials"] if "baseColorTexture" in m["pbrMetallicRoughness"]]
+    assert material["pbrMetallicRoughness"]["baseColorFactor"] == pytest.approx(
+        [1.0, 0.2158605, 0.0512695, 1.0], abs=1e-6
+    )
+    _shape, section, _warnings = wrapper_import_gltf.read(str(out / "square.glb"))
+    assert section.sets[0].texture.tint == TINT
+
+    import step_cmf
+
+    _export("export_step.py", out / "square.step", envelope)
+    _shape, section = step_cmf.read(str(out / "square.step"))
+    (laid,) = [cmf_set for cmf_set in section.sets if cmf_set.texture is not None]
+    assert laid.texture.tint == TINT
+
+
+def test_a_3mf_export_multiplies_the_image_by_its_tint(tmp_path):
+    import cmf_3mf
+    import cmf_export
+    import wrapper_export
+
+    out = tmp_path / "out"
+    out.mkdir()
+    request = wrapper_export.decode({"wrapped": _tinted_envelope(tmp_path)})
+    whole = request["wrapped"]
+    _cadquery_3mf(out / "square.3mf", whole)
+    per_triangle = cmf_3mf.triangle_sets(whole, request["shape_tree"])
+    textures = cmf_export.triangle_textures(whole, request["shape_tree"])
+    assert cmf_3mf.finish(str(out / "square.3mf"), per_triangle, textures)
+    with zipfile.ZipFile(out / "square.3mf") as package:
+        model = ET.fromstring(package.read("3D/3dmodel.model"))
+    material = "{http://schemas.microsoft.com/3dmanufacturing/material/2015/02}"
+    core = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
+    resources = list(model.find(core + "resources"))
+    (group,) = model.iter(material + "texture2dgroup")
+    (colors,) = model.iter(material + "colorgroup")
+    (multi,) = model.iter(material + "multiproperties")
+    assert [color.get("color") for color in colors] == ["#FF8040FF"]
+    (bases,) = model.iter(core + "basematerials")
+    # The base, the image over it, and the tint multiplying both.
+    assert multi.get("pids") == "%s %s %s" % (bases.get("id"), group.get("id"), colors.get("id"))
+    assert multi.get("blendmethods") == "mix multiply"
+    # A layer per place on the image, each over the one base and of the one colour.
+    places = list(group.iter(material + "tex2coord"))
+    assert [m.get("pindices") for m in multi] == ["0 %d 0" % i for i in range(len(places))]
+    # Each defined before what names it, and all before the object.
+    order = [resources.index(element) for element in (bases, group, colors, multi)]
+    assert order == sorted(order) and order[-1] < resources.index(model.find(".//" + core + "object"))
+    assert all(t.get("pid") == multi.get("id") for t in model.iter(core + "triangle"))
+    import cmf_capture
+
+    # Read back: the image, its tint, and each face where it was on it.
+    shape, section = cmf_capture.read_mesh(str(out / "square.3mf"))
+    assert shape is not None
+    (laid,) = {cmf_set.texture for cmf_set in section.sets}
+    assert (laid.laid, laid.tint, laid.digest) == (cmf_section.UV, TINT, Texture(_atlas()).digest)
+    _original, original, _w = wrapper_obj.read(str(tmp_path / "square.obj"))
+    assert _maps_alike(section.uvs, original.uvs)
+
+
+def test_a_library_blender_wrote_is_read_as_blender_reads_it(tmp_path):
+    """Blender writes the base colour beneath a linked image as 'Kd' - grey, whatever the image - and ignores it reading."""
+    blender = "# Blender 4.2.0 MTL File: 'None'\n# www.blender.org\n\nnewmtl skin\nKd 0.800000 0.800000 0.800000\n"
+    _shape, section, _warnings = _square(tmp_path, library=blender + "map_Kd atlas.png\n")
+    assert section.sets[0].texture.tint is None
+    # Its colour is still its colour where it has no image.
+    assert wrapper_obj.parse_library(blender.splitlines())["skin"].diffuse == (0.8, 0.8, 0.8)
+    # A comment anywhere else, or another writer's, is not Blender's.
+    later = "newmtl skin\n# Blender\nKd 1 0.5 0.25\nmap_Kd atlas.png\n"
+    _shape, section, _warnings = _square(tmp_path, library=later)
+    assert section.sets[0].texture.tint == TINT
+
+
+# --------------------------------------------------------------------------- #
+# Read back from a 3MF another tool wrote                                       #
+# --------------------------------------------------------------------------- #
+
+_CONTENT_TYPES = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>'
+    '<Default Extension="png" ContentType="image/png"/></Types>'
+)
+_RELS = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Target="/3D/3dmodel.model" Id="rel0" '
+    'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'
+)
+
+
+def _textured_3mf(path, triangles, resources, object_pid=""):
+    """A 3MF of the 10 mm square, two triangles, each written as 'triangles' says, with 'resources' before the object."""
+    model = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
+        'xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02" requiredextensions="m">'
+        "<resources>%s"
+        '<object id="9" type="model"%s><mesh><vertices>'
+        '<vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="10" y="10" z="0"/>'
+        '<vertex x="0" y="10" z="0"/></vertices><triangles>%s</triangles></mesh></object>'
+        '</resources><build><item objectid="9"/></build></model>'
+    ) % (resources, object_pid, "".join(triangles))
+    with zipfile.ZipFile(path, "w") as package:
+        package.writestr("[Content_Types].xml", _CONTENT_TYPES)
+        package.writestr("_rels/.rels", _RELS)
+        package.writestr("3D/3dmodel.model", model)
+        package.writestr("3D/Texture/atlas.png", _atlas())
+        package.writestr(
+            "3D/_rels/3dmodel.model.rels",
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Target="/3D/Texture/atlas.png" Id="tex0" '
+            'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dtexture"/></Relationships>',
+        )
+
+
+# The bottom left quarter of the image, as the OBJ square lays it (v up).
+_PLACES = (
+    '<m:texture2d id="1" path="/3D/Texture/atlas.png" contenttype="image/png"/>'
+    '<m:texture2dgroup id="2" texid="1"><m:tex2coord u="0" v="0"/><m:tex2coord u="0.5" v="0"/>'
+    '<m:tex2coord u="0.5" v="0.5"/><m:tex2coord u="0" v="0.5"/></m:texture2dgroup>'
+)
+
+
+def test_a_3mf_s_texture_group_is_read_as_its_image_laid_as_it_lays_it(tmp_path):
+    import cmf_capture
+
+    _textured_3mf(
+        tmp_path / "square.3mf",
+        [
+            '<triangle v1="0" v2="1" v3="2" pid="2" p1="0" p2="1" p3="2"/>',
+            '<triangle v1="0" v2="2" v3="3" pid="2" p1="0" p2="2" p3="3"/>',
+        ],
+        _PLACES,
+    )
+    _shape, section = cmf_capture.read_mesh(str(tmp_path / "square.3mf"))
+    (only,) = {cmf_set for cmf_set in section.sets}
+    # In no base material: white, which the image is drawn as it is over.
+    assert (only.color, only.rgba, only.texture.name, only.texture.tint) == ("#FFFFFF", None, "atlas.png", None)
+    _original, original, _w = _square(tmp_path)
+    assert _maps_alike(section.uvs, original.uvs)
+
+
+def test_a_3mf_s_layers_give_a_face_its_base_its_image_and_its_tint(tmp_path):
+    import cmf_3mf
+
+    resources = (
+        '<basematerials id="3"><base name="paint" displaycolor="#336699FF"/><base name="skin" displaycolor="#808040FF"/>'
+        "</basematerials>" + _PLACES + '<m:colorgroup id="4"><m:color color="#FF8040FF"/></m:colorgroup>'
+        '<m:multiproperties id="5" pids="3 2 4" blendmethods="mix multiply">'
+        '<m:multi pindices="1 0 0"/><m:multi pindices="1 1 0"/><m:multi pindices="1 2 0"/><m:multi pindices="1 3 0"/>'
+        "</m:multiproperties>"
+    )
+    _textured_3mf(
+        tmp_path / "square.3mf",
+        [
+            '<triangle v1="0" v2="1" v3="2" pid="5" p1="0" p2="1" p3="2"/>',
+            # No places of its own: in its object's base, and no image.
+            '<triangle v1="0" v2="2" v3="3"/>',
+        ],
+        resources,
+        object_pid=' pid="3" pindex="0"',
+    )
+    ((_vertices, _triangles, bases, laid),) = cmf_3mf.read(str(tmp_path / "square.3mf"))
+    assert [base[0] for base in bases] == ["skin", "paint"]
+    texture, places = laid[0]
+    assert (texture.tint, places) == (TINT, ((0.0, 0.0), (0.5, 0.0), (0.5, 0.5)))
+    assert laid[1] is None
+
+
+@pytest.mark.parametrize(
+    "places",
+    [
+        # An image the package does not have.
+        _PLACES.replace("/3D/Texture/atlas.png", "/3D/Texture/gone.png"),
+        # Places that are not there.
+        _PLACES.replace('<m:tex2coord u="0" v="0.5"/>', ""),
+    ],
+)
+def test_a_3mf_image_that_cannot_be_laid_leaves_the_faces_read(tmp_path, places):
+    import cmf_capture
+
+    _textured_3mf(
+        tmp_path / "square.3mf",
+        [
+            '<triangle v1="0" v2="1" v3="2" pid="2" p1="0" p2="1" p3="2"/>',
+            '<triangle v1="0" v2="2" v3="3" pid="2" p1="0" p2="2" p3="3"/>',
+        ],
+        places,
+    )
+    shape, section = cmf_capture.read_mesh(str(tmp_path / "square.3mf"))
+    assert shape is not None
+    # Only a triangle whose image and places are all there is laid; a file
+    # with no image left says nothing of how it looks.
+    laid = [uv_map for uv_map in (section.uvs if section is not None else []) if uv_map is not None]
+    assert len(laid) == (0 if "gone" in places else 1)
+
+
+def test_a_3mf_part_drawn_with_an_image_is_drawn_elsewhere_as_its_mean(tmp_path):
+    _textured_3mf(
+        tmp_path / "square.3mf",
+        [
+            '<triangle v1="0" v2="1" v3="2" pid="2" p1="0" p2="1" p3="2"/>',
+            '<triangle v1="0" v2="2" v3="3" pid="2" p1="0" p2="2" p3="3"/>',
+        ],
+        _PLACES,
+    )
+    package = {"name": "//src", "parts": {"square": {"type": "3mf", "path": "square.3mf"}}}
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(package))
+    ctx = pc.Context(str(tmp_path))
+    part = ctx.get_part("//src:square")
+    wrapped = asyncio.run(part.get_wrapped(ctx))
+    assert wrapped is not None, part.errors
+    (found,) = cmf.summary_of(part)["sets"]
+    assert found["texture"]["laid"] == "uv"
+    assert found["display"] == "#808040FF"
+    import ocp_serialize
+
+    _original, original, _w = _square(tmp_path)
+    assert _maps_alike(ocp_serialize.cmf_of_payload(wrapped["brep"]).uvs, original.uvs)

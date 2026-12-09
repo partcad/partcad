@@ -2099,14 +2099,15 @@ class Geometry {
      * its diffuse colour, specular colour and strength, shininess and emissive
      * colour from the finish, the room's reflection added, and blended with what
      * is behind it as far as it lets light through. On an image, the image is
-     * its colour, white under it, as the render takes it.
+     * its colour, multiplied by its tint (white where it has none), as the
+     * render takes it.
      */
     faceMaterial(appearance: Appearance): THREE.Material {
         const key = appearanceKey(appearance);
         let material = this.faces.get(key);
         if (material === undefined) {
-            // White under an image: three multiplies the two.
-            const albedo = appearance.map === undefined ? appearance.color : 0xffffff;
+            // Under an image, what the file multiplied it by: three multiplies the two.
+            const albedo = appearance.map === undefined ? appearance.color : (appearance.tint ?? 0xffffff);
             const parameters: THREE.MeshPhongMaterialParameters = {
                 color: albedo,
                 map: appearance.map ?? null,

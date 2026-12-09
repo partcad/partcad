@@ -40,8 +40,14 @@ Properties Extension draws one: the image is a part of the package
 and a '<m:texture2dgroup>' of it holds a '<m:tex2coord>' per place on it a
 corner of a triangle is - laid as every drawing lays it
 ('cmf_export.TriangleTextures'), 'v' up the image as 3MF has it - which each of
-its triangles names by its own 'pid' and 'p1', 'p2', 'p3'. Its base material
-stays the object's to name: what it is drawn as where no image can be.
+its triangles names by its own 'pid' and 'p1', 'p2', 'p3' where it is in its
+object's base material: what it is drawn as where no image can be. A triangle
+in another base, or drawn with an image the file the part was read from
+multiplied by a colour ('cmf_section.Texture.tint'), names a
+'<m:multiproperties>' instead, which layers its base material, the image over
+it ('mix') and a '<m:colorgroup>' of that colour ('multiply'), a '<m:multi>'
+per base and place. 'read' reads either back, and 'cmf_capture' lays each face
+so, as the file the part was first read from did.
 
 The rest of how a set is lit has no place here. The extension's display
 properties are one kind per group - '<m:pbmetallic>', which the roughness and
@@ -287,9 +293,15 @@ def _with_texture_relationships(data, added):
 def _textured(root, textures) -> dict:
     """Draw the triangles of 'root' (a model part) 'textures' gives an image with it: '{package part name: bytes}' of each image.
 
-    A '<m:texture2d>' per image and a '<m:texture2dgroup>' of its places, each
-    triangle drawn with it naming its group and its corners' places. Nothing
-    where the triangles are not the ones 'textures' was counted on.
+    A '<m:texture2d>' per image and a '<m:texture2dgroup>' of its places. A
+    triangle in its object's base material, drawn with an untinted image, names
+    its group and its corners' places - what a reader that knows textures and
+    not layers draws. Any other names a '<m:multiproperties>' layering its base
+    material, the image over it ('mix': the base shows where the image is clear)
+    and, where it is tinted, a '<m:colorgroup>' of the tint ('multiply'), a
+    '<m:multi>' per base and place: so its base material - what it is drawn as
+    where no image can be, and its name - is still said of it. Nothing where the
+    triangles are not the ones 'textures' was counted on.
     """
     import numpy as np
     from cmf_section import image_type
@@ -305,47 +317,101 @@ def _textured(root, textures) -> dict:
             (float(vertex.get("x", 0)), float(vertex.get("y", 0)), float(vertex.get("z", 0)))
             for vertex in mesh.iterfind("%s/%s" % (_tag("vertices"), _tag("vertex")))
         ]
-        objects.append((vertices, triangles.findall(_tag("triangle"))))
-    if sum(len(triangles) for _vertices, triangles in objects) != len(textures.texture):
+        objects.append((element, vertices, triangles.findall(_tag("triangle"))))
+    if sum(len(triangles) for _element, _vertices, triangles in objects) != len(textures.texture):
         return {}
     corners = []
-    for vertices, triangles in objects:
+    for _element, vertices, triangles in objects:
         for triangle in triangles:
             corners.append([vertices[int(triangle.get(key, 0))] for key in ("v1", "v2", "v3")])
     uvs = textures.uvs(np.asarray(corners, dtype=np.float64).reshape(-1, 3, 3))
     ids = [int(value) for value in (element.get("id") for element in resources) if value and value.isdigit()]
     next_id = max(ids, default=0) + 1
-    added, groups = {}, {}
+    # Every resource made here goes after those already there and before the
+    # first object: a resource is defined before anything that names it.
+    at = next((i for i, element in enumerate(resources) if element.tag == _tag("object")), len(resources))
+
+    def define(element):
+        nonlocal at, next_id
+        element.set("id", str(next_id))
+        next_id += 1
+        resources.insert(at, element)
+        at += 1
+        return element.get("id")
+
+    added, groups, written, layered = {}, {}, {}, {}
     for number, image in enumerate(textures.textures):
         if not any(index == number for index in textures.texture):
             continue
         extension = "jpg" if image_type(image.image) == "image/jpeg" else "png"
         name = "%s/%s.%s" % (TEXTURE_DIRECTORY, image.digest[:16], extension)
         added[name] = image.image
-        texture_id, group_id = str(next_id), str(next_id + 1)
-        next_id += 2
-        texture = ElementTree.Element(
-            _material_tag("texture2d"),
-            {"id": texture_id, "path": "/" + name, "contenttype": _IMAGE_TYPES[extension]},
-        )
-        group = ElementTree.Element(_material_tag("texture2dgroup"), {"id": group_id, "texid": texture_id})
-        # Before everything that names them: a resource is defined before it is used.
-        resources.insert(0, group)
-        resources.insert(0, texture)
-        groups[number] = (group_id, group, {})
-    triangles = [triangle for _vertices, found in objects for triangle in found]
-    for triangle, number, laid in zip(triangles, textures.texture, uvs):
+        if name not in written:
+            written[name] = define(
+                ElementTree.Element(
+                    _material_tag("texture2d"), {"path": "/" + name, "contenttype": _IMAGE_TYPES[extension]}
+                )
+            )
+        group = ElementTree.Element(_material_tag("texture2dgroup"), {"texid": written[name]})
+        group_id = define(group)
+        colors_id = None
+        if getattr(image, "tint", None) is not None:
+            colors = ElementTree.Element(_material_tag("colorgroup"))
+            ElementTree.SubElement(colors, _material_tag("color"), {"color": "#%02X%02X%02XFF" % image.tint})
+            colors_id = define(colors)
+        groups[number] = (group_id, group, {}, colors_id)
+
+    def place(number, u, v):
+        _group_id, group, places, _colors_id = groups[number]
+        key = (round(float(u), 6), round(float(v), 6))
+        if key not in places:
+            places[key] = len(places)
+            ElementTree.SubElement(group, _material_tag("tex2coord"), {"u": "%g" % key[0], "v": "%g" % key[1]})
+        return places[key]
+
+    def layer(number, base_pid, base_index, index):
+        """The '<m:multi>' of base 'base_index' of 'base_pid' under place 'index' of image 'number': its index."""
+        group_id, _group, _places, colors_id = groups[number]
+        key = (number, base_pid)
+        if key not in layered:
+            pids = ([base_pid] if base_pid is not None else []) + [group_id]
+            blends = ["mix"] if base_pid is not None else []
+            if colors_id is not None:
+                pids.append(colors_id)
+                blends.append("multiply")
+            said = {"pids": " ".join(pids)}
+            if blends:
+                said["blendmethods"] = " ".join(blends)
+            multi = ElementTree.Element(_material_tag("multiproperties"), said)
+            layered[key] = (define(multi), multi, {})
+        multi_id, multi, entries = layered[key]
+        indices = ([base_index] if base_pid is not None else []) + [str(index)]
+        if colors_id is not None:
+            indices.append("0")
+        entry = " ".join(indices)
+        if entry not in entries:
+            entries[entry] = len(entries)
+            ElementTree.SubElement(multi, _material_tag("multi"), {"pindices": entry})
+        return multi_id, entries[entry]
+
+    triangles = [(element, triangle) for element, _vertices, found in objects for triangle in found]
+    for (element, triangle), number, laid in zip(triangles, textures.texture, uvs):
         if number < 0 or number not in groups or np.isnan(laid).any():
             continue
-        group_id, group, places = groups[number]
-        indices = []
-        for u, v in laid:
-            key = (round(float(u), 6), round(float(v), 6))
-            if key not in places:
-                places[key] = len(places)
-                ElementTree.SubElement(group, _material_tag("tex2coord"), {"u": "%g" % key[0], "v": "%g" % key[1]})
-            indices.append(places[key])
-        triangle.set("pid", group_id)
+        indices = [place(number, u, v) for u, v in laid]
+        own = triangle.get("p1") if triangle.get("pid") is not None else None
+        base_pid = triangle.get("pid") or element.get("pid")
+        base_index = own if own is not None else element.get("pindex")
+        if base_index is None:
+            base_pid = None
+        if own is None and groups[number][3] is None:
+            # In its object's base, untinted: the image itself, as a reader
+            # that knows textures and not layers reads it.
+            pid = groups[number][0]
+        else:
+            layers = [layer(number, base_pid, base_index, index) for index in indices]
+            pid, indices = layers[0][0], [entry for _pid, entry in layers]
+        triangle.set("pid", pid)
         for key, index in zip(("p1", "p2", "p3"), indices):
             triangle.set(key, str(index))
     return added
@@ -376,6 +442,77 @@ def _renumbered(root) -> bool:
     return True
 
 
+def _serialized(root, data) -> bytes:
+    """'root', a model part read from 'data' and changed, as the bytes of a model part that says what it requires.
+
+    Written with the prefixes 'data' declared, so that its 'requiredextensions'
+    - which names extensions by prefix - names them still; and without an
+    extension nothing in it uses any longer, whose namespace ElementTree does
+    not declare, and which lib3mf would refuse as a prefix that names nothing.
+    """
+    import re
+
+    declared = {}
+    for _event, (prefix, uri) in ElementTree.iterparse(io.BytesIO(data), events=("start-ns",)):
+        declared.setdefault(prefix, uri)
+    for prefix, uri in declared.items():
+        if prefix and not re.match(r"ns\d+$", prefix):
+            ElementTree.register_namespace(prefix, uri)
+    used = set()
+    for element in root.iter():
+        for name in [element.tag] + list(element.attrib):
+            if isinstance(name, str) and name.startswith("{"):
+                used.add(name[1 : name.index("}")])
+    required = root.get("requiredextensions")
+    if required is not None:
+        kept = [prefix for prefix in required.split() if prefix not in declared or declared[prefix] in used]
+        if kept:
+            root.set("requiredextensions", " ".join(kept))
+        else:
+            del root.attrib["requiredextensions"]
+    try:
+        return ElementTree.tostring(root, xml_declaration=True, encoding="utf-8")
+    finally:
+        # This module's own prefixes, as 'finish' writes them.
+        ElementTree.register_namespace("", CORE)
+        ElementTree.register_namespace("m", MATERIAL)
+
+
+def _missing_textures_dropped(root, present) -> bool:
+    """Whether 'root' (a model part) had a '<m:texture2d>' whose image is not among the package's parts 'present', which it now has not.
+
+    lib3mf refuses such a file whole ('Invalid texture'), and the faces are
+    worth more than an image nobody can see. The texture goes, and so does every
+    property group drawing with it - its '<m:texture2dgroup>' and a
+    '<m:multiproperties>' layering one - and every triangle and object naming
+    one of those names nothing: it is in its object's property, or in none.
+    """
+    resources = root.find(_tag("resources"))
+    if resources is None:
+        return False
+    dropped = {
+        texture.get("id")
+        for texture in resources.findall(_material_tag("texture2d"))
+        if (texture.get("path") or "").lstrip("/") not in present
+    }
+    if not dropped:
+        return False
+    for group in resources.findall(_material_tag("texture2dgroup")):
+        if group.get("texid") in dropped:
+            dropped.add(group.get("id"))
+    for multi in resources.findall(_material_tag("multiproperties")):
+        if dropped & set((multi.get("pids") or "").split()):
+            dropped.add(multi.get("id"))
+    for element in list(resources):
+        if element.tag != _tag("object") and element.get("id") in dropped:
+            resources.remove(element)
+    for element in root.iter():
+        if element.get("pid") in dropped:
+            for key in ("pid", "pindex", "p1", "p2", "p3"):
+                element.attrib.pop(key, None)
+    return True
+
+
 def _colour_groups_as_bases(root) -> bool:
     """Whether 'root' (a model part) had a colour group of the materials extension, which is now a base material group.
 
@@ -387,13 +524,20 @@ def _colour_groups_as_bases(root) -> bool:
     alike by an object's 'pindex' and a triangle's 'p1', so each colour group
     becomes a '<basematerials>' of the same id in the same place, with a '<base>'
     displaying each of its colours, and whatever named the one names the other.
+    A colour group a '<m:multiproperties>' layers is left as it is: a layer of
+    colour is no material, and a second material in a layering is no layering.
     """
     resources = root.find(_tag("resources"))
     if resources is None:
         return False
+    layered = {
+        pid
+        for multi in resources.findall(_material_tag("multiproperties"))
+        for pid in (multi.get("pids") or "").split()
+    }
     changed = False
     for position, group in enumerate(list(resources)):
-        if group.tag != "{%s}colorgroup" % MATERIAL:
+        if group.tag != "{%s}colorgroup" % MATERIAL or group.get("id") in layered:
             continue
         bases = ElementTree.Element(_tag("basematerials"), {"id": group.get("id", "")})
         for index, colour in enumerate(group.findall("{%s}color" % MATERIAL)):
@@ -412,8 +556,9 @@ def readable_copy(path):
 
     What it changes is what lib3mf is known to refuse in a file another tool
     wrote: its colour groups (see '_colour_groups_as_bases'), a resource
-    numbered 0 (see '_renumbered') and relationships typed only by an
-    'Override' (see '_content_types'). The copy is a temporary file, the
+    numbered 0 (see '_renumbered'), relationships typed only by an 'Override'
+    (see '_content_types') and a texture whose image the package does not have
+    (see '_missing_textures_dropped'). The copy is a temporary file, the
     caller's to delete; the file at 'path' is left as it is.
     """
     import tempfile
@@ -424,6 +569,7 @@ def readable_copy(path):
     except (zipfile.BadZipFile, OSError):
         return None
     replaced = {}
+    present = {info.filename for info, _data in members}
     for info, data in members:
         try:
             if info.filename == CONTENT_TYPES:
@@ -434,8 +580,8 @@ def readable_copy(path):
                 ElementTree.register_namespace("", CORE)
                 ElementTree.register_namespace("m", MATERIAL)
                 root = ElementTree.fromstring(data)
-                if _colour_groups_as_bases(root) | _renumbered(root):
-                    replaced[info.filename] = ElementTree.tostring(root, xml_declaration=True, encoding="utf-8")
+                if _missing_textures_dropped(root, present) | _colour_groups_as_bases(root) | _renumbered(root):
+                    replaced[info.filename] = _serialized(root, data)
         except ElementTree.ParseError:
             return None
     if not replaced:
@@ -507,14 +653,20 @@ def _fraction(text):
 
 
 def read(path):
-    """'[(vertices, triangles, bases), ...]' for every mesh object of the 3MF at 'path', in document order.
+    """'[(vertices, triangles, bases, laid), ...]' for every mesh object of the 3MF at 'path', in document order.
 
     'vertices' are '(x, y, z)' as the file states them, 'triangles' the vertex
     indices of each, and 'bases' the '(name, rgba, roughness, metalness)' each
     triangle is in - its own property, else its object's - or None where it is
     in none, or in UNSPECIFIED. The roughness and metalness are its base's
     display properties' ('<m:pbmetallic>'), each None where they state none.
-    None for a file that is not a 3MF this can read.
+    'laid' is, per triangle, None or '(texture, places)': the image it is drawn
+    with ('cmf_section.Texture', laid as the file lays it) and where on it each
+    of its three corners is, '(u, v)' with 'v' up the image - from a
+    '<m:texture2dgroup>' it names, or one a '<m:multiproperties>' it names
+    layers over its base material ('mix') and under a colour that multiplies it
+    ('multiply': the texture's tint). None for a file that is not a 3MF this can
+    read.
     """
     import appearance
     import cmf_export
@@ -525,12 +677,11 @@ def read(path):
             if MODEL in names:
                 names = [MODEL]
             root = ElementTree.fromstring(source.read(names[0])) if names else None
+            resources = root.find(_tag("resources")) if root is not None else None
+            images = _images(source, resources) if resources is not None else {}
     except (zipfile.BadZipFile, ElementTree.ParseError, OSError, KeyError):
         return None
-    if root is None:
-        return None
-    resources = root.find(_tag("resources"))
-    if resources is None:
+    if root is None or resources is None:
         return None
     looks = {}
     for group in resources.findall(_material_tag("pbmetallicdisplayproperties")):
@@ -548,6 +699,26 @@ def read(path):
             look = said[index] if index < len(said) else (None, None)
             entries.append(None if name == cmf_export.UNSPECIFIED or rgba is None else (name, rgba) + look)
         groups[group.get("id")] = entries
+    places = {
+        group.get("id"): (
+            group.get("texid"),
+            [(_number_of(c.get("u")), _number_of(c.get("v"))) for c in group.findall(_material_tag("tex2coord"))],
+        )
+        for group in resources.findall(_material_tag("texture2dgroup"))
+    }
+    colors = {
+        group.get("id"): [appearance.parse(c.get("color") or "") for c in group.findall(_material_tag("color"))]
+        for group in resources.findall(_material_tag("colorgroup"))
+    }
+    layers = {
+        multi.get("id"): (
+            (multi.get("pids") or "").split(),
+            (multi.get("blendmethods") or "").split(),
+            [(entry.get("pindices") or "").split() for entry in multi.findall(_material_tag("multi"))],
+        )
+        for multi in resources.findall(_material_tag("multiproperties"))
+    }
+    textures = {}
 
     def base(pid, index):
         entries = groups.get(pid)
@@ -555,6 +726,59 @@ def read(path):
             return entries[int(index)] if entries is not None and index is not None else None
         except (ValueError, IndexError):
             return None
+
+    def entry(items, index):
+        try:
+            return items[int(index)] if index is not None and int(index) >= 0 else None
+        except (ValueError, IndexError):
+            return None
+
+    def texture(texid, tint):
+        if images.get(texid) is None:
+            return None
+        if (texid, tint) not in textures:
+            import cmf_section
+
+            data, name = images[texid]
+            textures[texid, tint] = cmf_section.Texture(data, name, laid=cmf_section.UV, tint=tint)
+        return textures[texid, tint]
+
+    def drawn(pid, indices, default):
+        """'(base, laid)' of a triangle naming property 'pid' at 'indices' (one per corner)."""
+        if pid in groups:
+            return base(pid, indices[0]), None
+        if pid in places:
+            texid, coordinates = places[pid]
+            corners = [entry(coordinates, index) for index in indices]
+            found = texture(texid, None)
+            if found is None or None in corners or any(None in corner for corner in corners):
+                return default, None
+            return default, (found, tuple(corners))
+        if pid in layers:
+            pids, blends, entries = layers[pid]
+            corners = [entry(entries, index) for index in indices]
+            if None in corners or any(len(corner) != len(pids) for corner in corners):
+                return default, None
+            under, laid_by, tint = default, None, None
+            for depth, layer in enumerate(pids):
+                blend = blends[depth - 1] if 0 < depth <= len(blends) else "mix"
+                if layer in groups and depth == 0:
+                    under = base(layer, corners[0][depth])
+                elif layer in places and laid_by is None:
+                    laid_by = (places[layer], [corner[depth] for corner in corners])
+                elif layer in colors and blend == "multiply" and laid_by is not None:
+                    color = entry(colors[layer], corners[0][depth])
+                    tint = tuple(color[:3]) if color is not None else None
+            if laid_by is None:
+                return under, None
+            (texid, coordinates), at = laid_by
+            found = texture(texid, tint)
+            spots = [entry(coordinates, index) for index in at]
+            if found is None or None in spots or any(None in spot for spot in spots):
+                return under, None
+            return under, (found, tuple(spots))
+        # A property of a kind not read here: in nothing, as it always was.
+        return None, None
 
     found = []
     for element in resources.findall(_tag("object")):
@@ -566,10 +790,46 @@ def read(path):
             for vertex in mesh.iterfind("%s/%s" % (_tag("vertices"), _tag("vertex")))
         ]
         default = base(element.get("pid"), element.get("pindex"))
-        triangles, bases = [], []
+        triangles, bases, laid = [], [], []
         for triangle in mesh.iterfind("%s/%s" % (_tag("triangles"), _tag("triangle"))):
             triangles.append(tuple(int(triangle.get(key, 0)) for key in ("v1", "v2", "v3")))
             pid = triangle.get("pid") or element.get("pid")
-            bases.append(base(pid, triangle.get("p1")) if triangle.get("p1") is not None else default)
-        found.append((vertices, triangles, bases))
+            first = triangle.get("p1")
+            if first is None:
+                bases.append(default)
+                laid.append(None)
+                continue
+            # A corner that says no place of its own is at the first's.
+            indices = [first, triangle.get("p2") or first, triangle.get("p3") or first]
+            said, image = drawn(pid, indices, default)
+            bases.append(said)
+            laid.append(image)
+        found.append((vertices, triangles, bases, laid))
+    return found
+
+
+def _number_of(text):
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+# The largest image a 3MF's '<m:texture2d>' is read from, as an OBJ's or a
+# glTF's is held to ('wrapper_obj.MAX_IMAGE_BYTES').
+MAX_IMAGE_BYTES = 16 * 1024 * 1024
+
+
+def _images(source, resources) -> dict:
+    """'{texture2d id: (bytes, name)}' of each '<m:texture2d>' whose image the package 'source' holds, as PNG or JPEG."""
+    from cmf_section import image_type
+
+    found = {}
+    names = set(source.namelist())
+    for texture in resources.findall(_material_tag("texture2d")):
+        name = (texture.get("path") or "").lstrip("/")
+        data = None
+        if name in names and source.getinfo(name).file_size <= MAX_IMAGE_BYTES:
+            data = source.read(name)
+        found[texture.get("id")] = (data, os.path.basename(name)) if data and image_type(data) else None
     return found

@@ -218,8 +218,9 @@ optics  := b"PCOP", u16 k, k × optic
 optic   := i32 set, u8 flags, u8 specular, u8 transmission,  0..255 for 0..1
            f32 ior, u8 r, u8 g, u8 b, f32 strength           the emission, sRGB
 flags   := 1 specular, 2 ior, 4 transmission, 8 emission present
-uvs     := b"PCUV", u16 j, j × i32 set                       sets whose image the file lays (Texture.laid)
+uvs     := b"PCUV", u16 j, j × laid                          sets whose image the file lays (Texture.laid)
            u32 faces, u32 k, k × uvmap                       faces: how many the shape has
+laid    := i32 set, u8 flags, u8 r, u8 g, u8 b               flags: 1 the image is tinted r, g, b (Texture.tint)
 uvmap   := u32 face, u8 n, n × (f64 x, f64 y, f64 z,         n is 3 or 4: the face's corners, in the shape's frame
            f32 u, f32 v)                                     unplaced, each with its place (u across, v up)
 ```
@@ -542,8 +543,8 @@ where there is room.
     numbers it and given its own material afterwards. A set drawn with an image is not handed to it at all: PartCAD
     writes the faces of each such set of a part as a mesh of its own, in the part's frame, with `TEXCOORD_0` laid as
     the IDE draws it (`wrapper_gltf._textured_mesh`), and a node per placement of the part; its material's
-    `baseColorTexture` is the image, embedded once in the binary buffer (the `.bin` of a `.gltf`), over a white
-    `baseColorFactor` that keeps the set's alpha (`export_gltf._with_images`).
+    `baseColorTexture` is the image, embedded once in the binary buffer (the `.bin` of a `.gltf`), over a
+    `baseColorFactor` of its tint (white where it has none) that keeps the set's alpha (`export_gltf._with_images`).
   - **3MF** (`cmf_3mf`): a `<basematerials>` base per set, its name and its display (`#RRGGBBAA`), the object's
     `pid`/`pindex` its commonest and each other triangle's `pid`/`p1`, counted off the mesh CadQuery's writer writes;
     faces left uncoloured in a coloured object are in a base named `unspecified`, which the reader reads as nothing.
@@ -553,8 +554,14 @@ where there is room.
     drawn with it as that extension draws one: the image a part of the package (`3D/Texture/<digest>.png`, typed by a
     `Default` and related to the model), a `<m:texture2d>` naming it, and a `<m:texture2dgroup>` of a `<m:tex2coord>`
     per place on it a triangle's corner is - laid as every drawing lays it (`cmf_export.TriangleTextures`), `v` up the
-    image as 3MF has it - which each of its triangles names (`pid`, `p1`-`p3`); the object's base materials stay what
-    it is drawn as where no image can be. The rest of how a set is lit is not written, and cannot be without inventing:
+    image as 3MF has it - which a triangle in its object's base material, drawn with an untinted image, names itself
+    (`pid`, `p1`-`p3`), the base being what it is drawn as where no image can be. Any other names a
+    `<m:multiproperties>` layering its base material, the texture group over it (`mix`) and, for a tinted image, a
+    `<m:colorgroup>` of the tint (`multiply`), a `<m:multi>` per base and place - so every triangle's base is still
+    said. The reader reads both back (`cmf_3mf.read`, `cmf_capture._note_triangles`), and a file another tool wrote the
+    same way, a triangle in no base drawn over white; a texture whose image the package lacks, which lib3mf refuses
+    whole, is dropped from the copy it reads (`cmf_3mf._missing_textures_dropped`). The rest of how a set is lit is not
+    written, and cannot be without inventing:
     a base material group names one kind of display properties, and `<m:pbmetallic>` is the roughness and metalness;
     `<m:pbspecular>` is the specular-glossiness workflow, the alternative to it rather than a strength beside it;
     `<m:translucent>` says an attenuation per millimetre and an index per channel, and a share of light a surface lets
@@ -569,8 +576,9 @@ where there is room.
     specular strength times what the index reflects head on, `Ke` of the emission, `Ni` and `Tf` of the index and the
     transmission under `illum 5`, or `7` where it lets light through), and the references in a `# partcad.cmf {...}`
     comment after its `newmtl`, which the `obj` reader reads back. A set drawn with an image is written with it: the
-    image beside the file (`<file>_<image>`, reported in `files`), its material's `map_Kd` naming it over a white `Kd`
-    (OBJ multiplies one by the other), and a `vt` per place on it a triangle's corner is, laid as every drawing lays it.
+    image beside the file (`<file>_<image>`, reported in `files`), its material's `map_Kd` naming it over a `Kd` of its
+    tint, white where it has none (OBJ multiplies one by the other), and a `vt` per place on it a triangle's corner is,
+    laid as every drawing lays it.
     A part with no CMF is the bytes it was.
   - **URDF**: a `<visual>` per set of a part whose faces are in several (a mesh each, collision still one); one visual,
     as before, otherwise.
@@ -579,8 +587,8 @@ where there is room.
     aspects; OCCT writes a material per product only, and reads a multi-solid product's onto its first solid); finishes
     in a STEP form other tools read (only in `partcad.cmf`); instance overrides (SHUO), which PartCAD has no use for
     since it writes colour on definitions; references read back from a 3MF (base names: the `3mf` convention matches
-    the display value) - a glTF's (`extras`) are read back, see [section 7](#7-conventions-and-converters); an image
-    read back from a 3MF (its texture groups are written, not read); the CMF section after the BREP of a `.brep` export; and **MJCF**, which
+    the display value) - a glTF's (`extras`) are read back, see [section 7](#7-conventions-and-converters); the CMF
+    section after the BREP of a `.brep` export; and **MJCF**, which
     `partcad/partcad-sim-mujoco` writes - `cmf_export.groups` is what a geom per set would be made of.
 - **Documentation:** `docs/source/digital_thread/lifecycle/design_cmf.rst` explains the model;
   `docs/source/config_cmf.rst` is the configuration reference for the three sections; the parts and assemblies
@@ -639,11 +647,20 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
   The exports lay each triangle in the part's unplaced frame, from where they wrote it (`cmf_export.triangle_textures`). Nothing in a
   package can state one: a colour declaration's image is laid by the box, and a package that claims a file's name for
   a colour of its own draws it so, by the box, and the file's maps are dropped (`Section.compacted`).
-- **What it is drawn as elsewhere.** A file's image is drawn as it is, wherever only a colour can be in its mean colour
-  (`cmf_texture.mean_of`, in the core) with the opacity the file says - as a colour declaration's image is. The colour the
-  file states beside it (`Kd`, `baseColorFactor`), which those formats multiply the image by, tints neither: Blender, the
-  commonest writer of both, states a grey `Kd` whatever the image, and an image drawn darker than its maker saw it is the
-  worse surprise.
+- **Its tint.** The colour the file states beside the image (`Kd`, `baseColorFactor`) multiplies it, as both formats
+  say and as three's loaders draw it: `Texture.tint`, sRGB bytes, None for white (which multiplies nothing, so an image
+  under white is the texture it was). It is part of the texture's key - one image under two colours is two looks - and
+  travels in the section's `PCUV` trailer (a flag and three bytes beside each set whose image a file lays), in
+  `partcad.cmf` as the set's `"tint"`, and into every export under the image (OBJ's `Kd`, glTF's `baseColorFactor`, a
+  3MF's `multiply`). A shaded picture multiplies the image by it in linear light (`raster_scene._read_image`), the IDE
+  by the glb's factor (`Appearance.tint`, its finish's metal tint the image times it: `FinishState.mapTint`). One
+  exception, by the writer: a material library Blender wrote (a `# Blender` comment at its top) states as `Kd` the base
+  colour an image is linked over - a grey 0.8 whatever the image - and Blender ignores it reading the file back, so
+  PartCAD reads such a library as Blender does (`wrapper_obj._written_by_blender`). Blender's glTF writer states no
+  factor under an image, so a glTF needs no such rule.
+- **What it is drawn as elsewhere.** A file's image is drawn wherever only a colour can be as its mean colour times its
+  tint (`cmf_texture.mean_of`, `Texture.tinted`, in the core) with the opacity the file says - as a colour declaration's
+  image is.
 - **The shaded renderer** (`raster_scene.py`) tessellates a textured piece in its own frame, lays the image on it, and
   moves it into place; the light is blended across a triangle as on any face, and the image read per pixel between its
   four nearest pixels, at most 1024 pixels a side. Pillow decodes it: a PNG and a JPEG have it through reportlab, and the
@@ -653,7 +670,8 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
   tiles - is laid with it on its front and still culled from behind, frame by frame.
 - **The glTF the IDE draws** (`wrapper_gltf._with_looks`): the faces drawn with an image are a primitive of their own
   per image, written by PartCAD - positions, normals, `TEXCOORD_0` and indices - with the image embedded once and a
-  material whose base colour texture it is, white under it, the colour in `extras.partcadColor`; the rest of the payload
+  material whose base colour texture it is, its tint under it (white where it has none), the colour in
+  `extras.partcadColor`; the rest of the payload
   goes through OCCT's writer as before, unless the section addresses faces or solids one by one, when PartCAD writes
   all of it, a mesh per set ([section 9](#9-presentation)). The viewer keeps the file's image when it replaces the file's material with its
   own (`scene.ts`, by the primitive's geometry, which every clone shares: `userData` is copied through JSON and a texture
@@ -671,12 +689,14 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
   `partcad.cmf`, so a part read from an OBJ or a glTF and exported to STEP reads back laid as it was; a declaration's
   image comes back with its reference.
 
-*Open:* other mappings a package could state (a face's own parameters, cylindrical, a decal placed once); the tint a file
-states beside its image (`Kd`, `baseColorFactor`); a file's other images (normal, occlusion, roughness, emission maps)
-and a glTF's `TEXCOORD` of a Draco-compressed primitive; an image read back from a 3MF; reading an image from USD. A
-finish drawn over an image is drawn as on a white face, the image multiplying its diffuse light, and where it is metal
-its highlights and its reflection are the image's colour at each point, in a shaded drawing and in the IDE alike
-(`IMAGE_TINT` in `finish.ts`).
+A glTF's `TEXCOORD_n` of a Draco-compressed primitive is read as an uncompressed one's: by the unique id its
+`KHR_draco_mesh_compression` extension names it by, normalised as its accessor says (`GltfDocument._texcoords`).
+
+*Open:* other mappings a package could state (a face's own parameters, cylindrical, a decal placed once); a file's
+other images (normal, occlusion, roughness, emission maps); reading an image from USD.
+A finish drawn over an image is drawn as on a face of its tint, the image multiplying its diffuse light, and where it
+is metal its highlights and its reflection are the image's colour times the tint at each point, in a shaded drawing
+and in the IDE alike (`IMAGE_TINT` in `finish.ts`).
 
 ## 10. LEGO, end to end
 
@@ -938,4 +958,5 @@ gives it, with the viewer's own material, and a primitive with no material in it
 | Images a file lays itself (OBJ `map_Kd`, glTF `baseColorTexture`), laid by its faces' coordinates in every drawing and export, and through STEP | built |
 | Light: a finish's specular strength, a material's index and transmission, a colour's emission and transmission - drawn, carried in the section, read from and written to glTF | built |
 | Light read from an OBJ's Phong model and written back to it, and through STEP (`partcad.cmf`) | built |
-| Light read from USD (`emissiveColor`, `ior`); images read back from a 3MF | open |
+| Images read back from a 3MF: texture groups, and layerings of a base, an image and a tint (`cmf_3mf.read`) | built |
+| Light read from USD (`emissiveColor`, `ior`) | open |

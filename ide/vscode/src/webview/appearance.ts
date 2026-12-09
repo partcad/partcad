@@ -37,8 +37,11 @@
 // 'docs/source/config_cmf.rst') - and a primitive whose faces are in one arrives
 // with that image as its material's base colour texture, laid on by PartCAD
 // ('wrapper_gltf._with_looks'; the same box mapping a shaded 'pc render'
-// draws with). Such a primitive brings its image as well as its colour: the
-// viewer's own material draws it with the image ('map'), white under it, and
+// draws with, or the file's own where the part was read from one that laid it).
+// Such a primitive brings its image as well as its colour: the viewer's own
+// material draws it with the image ('map'), multiplied by the base colour factor
+// beside it - white, or the colour the file the part was read from multiplied
+// the image by ('tint': an OBJ's 'Kd', a glTF's 'baseColorFactor') - and
 // 'color' is then what it is drawn as wherever an image cannot be - the colour
 // its declaration says, or the image's mean, which the file carries in the
 // material's 'extras' as 'partcadColor'. A wallpapered wall is one-sided and
@@ -98,6 +101,12 @@ export interface Appearance {
      * 'color' is then what they are drawn as where an image cannot be.
      */
     readonly map?: THREE.Texture;
+    /**
+     * What 'map' is multiplied by, 0xRRGGBB in sRGB, where the file the part was
+     * read from multiplied its image by a colour; absent for white, which
+     * multiplies nothing.
+     */
+    readonly tint?: number;
     /**
      * How the faces are lit beyond their colour, where their CMF set says (see
      * 'finish.ts'). Absent for every face that says nothing, which is drawn
@@ -232,10 +241,12 @@ export function ownAppearance(
     const finish = parseFinish(material.userData?.[FINISH_EXTRAS]);
     const finished = finish === undefined ? {} : { finish };
     if (map?.isTexture === true) {
-        // Drawn with an image: white under it in the file, and drawn as the
-        // colour the file says wherever an image cannot be.
+        // Drawn with an image, multiplied by the colour under it in the file,
+        // and drawn as the colour the file says wherever an image cannot be.
         const flat = parseColor(material.userData?.partcadColor);
-        return { color: flat?.color ?? color.getHex(THREE.SRGBColorSpace), opacity, map, ...finished };
+        const under = color.getHex(THREE.SRGBColorSpace);
+        const tinted = under === 0xffffff ? {} : { tint: under };
+        return { color: flat?.color ?? under, opacity, map, ...tinted, ...finished };
     }
     if (finish !== undefined && material.userData?.partcadColor === null) {
         // A finish and no colour: the base colour is the file's stand-in for
@@ -276,7 +287,9 @@ export function appearanceKey(appearance: Appearance): string {
     const alpha = Math.round(Math.min(1, Math.max(0, appearance.opacity)) * 255);
     const key = appearance.color.toString(16).padStart(6, '0') + alpha.toString(16).padStart(2, '0');
     // One material per image too: two images drawn as one colour are two looks.
-    const looked = appearance.map === undefined ? key : `${key}:${appearance.map.uuid}`;
+    // And one image multiplied by two colours is two looks.
+    const mapped = appearance.map === undefined ? key : `${key}:${appearance.map.uuid}`;
+    const looked = appearance.tint === undefined ? mapped : `${mapped}*${appearance.tint.toString(16).padStart(6, '0')}`;
     // And one per finish: the same colour drawn rough and drawn polished are two
     // looks, and so are one drawn clear and one drawn glowing.
     const finished = appearance.finish === undefined ? looked : `${looked}~${finishKey(appearance.finish)}`;

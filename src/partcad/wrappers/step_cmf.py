@@ -503,8 +503,9 @@ def encode_table(face_sets, solid_sets, face_uvs=None):
     with what the file called it, and a set drawn with one names it. Where
     each face is on it is 'face_uvs' (a 'cmf_section.UvMap' or None per face),
     under "uvs" as '[face, [[x, y, z, u, v], ...]]', the corners in the
-    product's own frame. An image a declaration says is the declaration's, and
-    comes back with its reference.
+    product's own frame; and the colour the file multiplied it by, under
+    "tint" in the set, '#RRGGBB'. An image a declaration says is the
+    declaration's, and comes back with its reference.
     """
     import base64
 
@@ -537,6 +538,8 @@ def encode_table(face_sets, solid_sets, face_uvs=None):
             image = image_of(cmf_set.texture)
             if image is not None:
                 entry["image"] = image
+                if cmf_set.texture.tint is not None:
+                    entry["tint"] = "#%02X%02X%02X" % cmf_set.texture.tint
         if cmf_set.rgba is not None:
             entry["display"] = cmf_export.hex_rgba(cmf_set.rgba)
         if not entry:
@@ -657,7 +660,11 @@ def decode_table(text, definition, drawn):
 
     def texture_of(found):
         image = found.get("image")
-        return images[image] if isinstance(image, int) and 0 <= image < len(images) else None
+        texture = images[image] if isinstance(image, int) and 0 <= image < len(images) else None
+        tint = _tint_of(found.get("tint"))
+        if texture is None or tint is None:
+            return texture
+        return cmf_section.Texture(texture.image, texture.name, digest=texture.digest, laid=texture.laid, tint=tint)
 
     if len(faces) != len(drawn) or len(solids) != solid_map.Extent():
         return None, "it describes %d faces and %d solids, and the product has %d and %d" % (
@@ -714,6 +721,16 @@ def decode_table(text, definition, drawn):
             )
         )
     return Table(definition, result_faces, result_solids, uvs), None
+
+
+def _tint_of(value):
+    """A set's "tint" ('#RRGGBB', see 'encode_table') as '(red, green, blue)' bytes; None for none, or one not so written."""
+    if not isinstance(value, str) or len(value) != 7 or not value.startswith("#"):
+        return None
+    try:
+        return tuple(int(value[i : i + 2], 16) for i in (1, 3, 5))
+    except ValueError:
+        return None
 
 
 def _display_of(rgba) -> str:

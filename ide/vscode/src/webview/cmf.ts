@@ -229,7 +229,8 @@ export function textureLook(texture: CmfTexture | undefined): string {
     }
     const image = texture.image ?? texture.digest.slice(0, 12);
     if (texture.laid === 'uv') {
-        return `Drawn with the image ${image}, laid as the file lays it`;
+        const tinted = texture.tint === undefined ? '' : `, multiplied by ${texture.tint}`;
+        return `Drawn with the image ${image}, laid as the file lays it${tinted}`;
     }
     const [width, height] = texture.size;
     return `Drawn with the image ${image}, ${width} x ${height} mm a copy`;

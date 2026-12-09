@@ -517,7 +517,9 @@ def textured_triangles(shape, tolerance, texture, longest):
 def _read_image(texture, warnings):
     """The image 'texture' is drawn with as (H, W, 3) linear colours, or None where it cannot be read.
 
-    No larger than MAX_TEXTURE a side. None, said in 'warnings', where Pillow
+    Multiplied by its tint, in linear light, where the file that laid it said
+    one ('cmf_section.Texture.tint'). No larger than MAX_TEXTURE a side. None,
+    said in 'warnings', where Pillow
     is not in this sandbox or the image will not decode: the faces are then
     drawn in the colour the texture's set carries beside it.
     """
@@ -541,7 +543,11 @@ def _read_image(texture, warnings):
         if warnings is not None:
             warnings.append("'%s' will not decode (%s); drawn in its colour" % (texture.name or "a texture", e))
         return None
-    return srgb_to_linear(pixels).astype(np.float32)
+    linear = srgb_to_linear(pixels)
+    tint = getattr(texture, "tint", None)
+    if tint is not None:
+        linear = linear * srgb_to_linear(np.asarray(tint, dtype=np.float64) / 255.0)
+    return linear.astype(np.float32)
 
 
 def free_edges(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
@@ -877,12 +883,14 @@ class Scene:
             rgb, alpha = parsed
             index = None
             if texture is not None:
-                if texture.digest not in read:
+                # One image, tinted two ways, is two images to draw.
+                key = (texture.digest, getattr(texture, "tint", None))
+                if key not in read:
                     image = _read_image(texture, warnings)
                     if image is not None:
                         images.append(image)
-                    read[texture.digest] = len(images) - 1 if image is not None else None
-                index = read[texture.digest]
+                    read[key] = len(images) - 1 if image is not None else None
+                index = read[key]
             if index is not None:
                 p, n, c, uv = textured_triangles(shape, tolerance, texture, MAX_EDGE * self.radius)
             else:

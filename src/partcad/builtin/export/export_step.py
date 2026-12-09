@@ -47,7 +47,7 @@ import wrapper_common
 # and in those, how each set is lit (roughness, metalness, specular strength,
 # index, transmission, emission), and an image a file laid itself, with where
 # each face is on it.
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 
 # The request key the core puts what it resolved of the CMF declarations the
 # shapes name under, when this file type declares 'cmf: true' (see

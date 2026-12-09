@@ -57,7 +57,7 @@ import wrapper_common
 # per set ('_split_by_set'), so the glTF of either is not what it was.
 # 3: an image is laid with 't' from 0 to 1 down one copy ('1 - v', not '-v'),
 # and an image a file lays itself as its faces' maps say.
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 
 # The roughness and metalness of a finish that says only one of the two: what
 # a shaded 'pc render' draws it with ('raster_scene.DEFAULT_ROUGHNESS', and no
@@ -662,8 +662,11 @@ def _with_looks(glb, groups):
                 textures.append({"sampler": sampler, "source": len(images) - 1})
                 image_of[texture.digest] = len(textures) - 1
             name = texture.name or "texture"
+            # Multiplied by the colour the file that laid it said beside it,
+            # which is what glTF's factor is (white where it said none).
+            tint = [_linear(channel) for channel in getattr(texture, "tint", None) or (255, 255, 255)]
             pbr = {
-                "baseColorFactor": [1.0, 1.0, 1.0, alpha],
+                "baseColorFactor": tint + [alpha],
                 "baseColorTexture": {"index": image_of[texture.digest]},
                 "metallicFactor": 0.0,
                 "roughnessFactor": 1.0,
