@@ -29,7 +29,7 @@ TESSELLATION = ("relative", "tolerance", "angularTolerance")
 
 def process(path, request):
     try:
-        from OCP.BRepMesh import BRepMesh_IncrementalMesh
+        import instances
         from OCP.StlAPI import StlAPI_Writer
 
         obj = request["wrapped"]
@@ -37,13 +37,8 @@ def process(path, request):
         angular_tolerance = request.get("angularTolerance", 0.1)
         ascii = request.get("ascii", False)
 
-        BRepMesh_IncrementalMesh(
-            obj,
-            theLinDeflection=tolerance,
-            isRelative=True,
-            theAngDeflection=angular_tolerance,
-            isInParallel=True,
-        )
+        # Each part once, however many times the assembly places it.
+        instances.mesh(obj, tolerance, angular_tolerance, relative=True)
 
         writer = StlAPI_Writer()
         writer.ASCIIMode = ascii

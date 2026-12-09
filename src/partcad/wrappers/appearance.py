@@ -348,7 +348,12 @@ def _placed_leaves(tree, memo, looks=False, finishes=False):
             elif node_looks[0] == WHOLE:
                 pieces = [(node_looks[1], node[ocp_serialize.KEY_SHAPE])]
             else:
-                pieces = faces_by_look(node[ocp_serialize.KEY_SHAPE], node_looks[1], (color,) + plain)
+                pieces = _shared_pieces(
+                    node,
+                    memo,
+                    ("looks", finishes, look_key((color,) + plain)),
+                    lambda: faces_by_look(node[ocp_serialize.KEY_SHAPE], node_looks[1], (color,) + plain),
+                )
             for look, piece in pieces:
                 shape = placed(piece, node.get(ocp_serialize.KEY_LOCATION))
                 for packed in reversed(above):
@@ -610,8 +615,36 @@ def _pieces(node, color, memo):
     by one, which is nearly always; otherwise its faces gathered by colour, a
     compound per colour, each face where it is in the geometry. A face the
     section leaves uncoloured is in 'color', the node's.
+
+    The compounds are made once per payload and colour and handed to every node
+    carrying that payload (see '_shared_pieces'), so that every placement of a
+    part is still the same piece, meshed once (see 'instances').
     """
-    return faces_by_color(node[ocp_serialize.KEY_SHAPE], face_colors(node, memo), color)
+    colors = face_colors(node, memo)
+    if colors is None:
+        return [(color, node[ocp_serialize.KEY_SHAPE])]
+    return _shared_pieces(
+        node, memo, ("pieces", color), lambda: faces_by_color(node[ocp_serialize.KEY_SHAPE], colors, color)
+    )
+
+
+def _shared_pieces(node, memo, kind, make):
+    """'make()', made once for every node carrying the payload 'node' carries, and remembered in 'memo' under 'kind'.
+
+    The nodes carrying one payload share its 'TShape' ('ocp_serialize'), so the
+    compounds of its faces one node is split into are as true of every other,
+    and handing each the same ones keeps every placement of a part one piece:
+    made again, each placement's compounds would be pieces of their own, and
+    every placement of the part would be meshed again.
+    """
+    if memo is None:
+        return make()
+    payload = node[ocp_serialize.KEY_BREP]
+    # And which piece of the payload the node is, where it is one (KEY_CHILD).
+    key = (kind, node.get(ocp_serialize.KEY_CHILD), payload if isinstance(payload, (str, bytes)) else bytes(payload))
+    if key not in memo:
+        memo[key] = make()
+    return memo[key]
 
 
 def faces_by_color(shape, colors, color):

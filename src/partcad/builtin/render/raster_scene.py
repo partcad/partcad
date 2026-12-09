@@ -270,15 +270,18 @@ def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
     face keeps its own points, so the normals of two faces meeting at an edge do
     not blend - a box has sharp edges, as it does in the IDE, where every face of
     the glTF is a primitive of its own.
+
+    A part placed many times is meshed once. Each distinct piece of 'shape'
+    ('instances.pieces') is copied, meshed and read once, in its own frame, and
+    its triangles are moved to every place it is in: a wood of a hundred trees
+    of five sizes meshes five trees. A shape in which nothing repeats is meshed
+    whole, as it always was.
     """
-    from OCP.BRep import BRep_Tool
+    import instances
     from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
-    from OCP.BRepLib import BRepLib_ToolTriangulatedShape
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
+    from OCP.TopAbs import TopAbs_REVERSED
+    from OCP.TopoDS import TopoDS_Iterator
 
     # A copy, with the geometry and without whatever mesh the shape carries:
     # the files of one object written together may share a decoding (see
@@ -286,8 +289,59 @@ def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
     # one asked for. Meshed in place, this picture would come out depending on
     # what else was written beside it, and what was written after it would find
     # this picture's mesh on its faces.
-    shape = BRepBuilderAPI_Copy(shape, True, False).Shape()
-    BRepMesh_IncrementalMesh(shape, tolerance, False, angular_tolerance, True)
+    found = instances.pieces(shape)
+    if not found.repeats:
+        shape = BRepBuilderAPI_Copy(shape, True, False).Shape()
+        BRepMesh_IncrementalMesh(shape, tolerance, False, angular_tolerance, True)
+        points, normals, corners = _read_triangles(shape)
+    else:
+        # The pieces are copied together: a copy of the shape itself would be
+        # a copy of every placement, each meshed again.
+        copies = BRepBuilderAPI_Copy(instances.compound_of(found.shapes), True, False).Shape()
+        BRepMesh_IncrementalMesh(copies, tolerance, False, angular_tolerance, True)
+        read = []
+        iterator = TopoDS_Iterator(copies)
+        while iterator.More():
+            read.append(_read_triangles(iterator.Value()))
+            iterator.Next()
+        points, normals, corners = [], [], []
+        offset = 0
+        for index, location, orientation in found.placed:
+            nodes, directions, indices = read[index]
+            if not len(indices):
+                continue
+            if not location.IsIdentity():
+                matrix = _matrix(location)
+                nodes = nodes @ matrix[:, :3].T + matrix[:, 3]
+                directions = directions @ matrix[:, :3].T
+            if orientation == TopAbs_REVERSED:
+                # Every face of it turned round, as a reversed face is.
+                directions = -directions
+                indices = indices[:, [0, 2, 1]]
+            points.append(nodes)
+            normals.append(directions)
+            corners.append(indices + offset)
+            offset += len(nodes)
+        if points:
+            points, normals, corners = np.concatenate(points), np.concatenate(normals), np.concatenate(corners)
+        else:
+            points, normals, corners = np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+
+    if not len(points):
+        return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+    lengths = np.linalg.norm(normals, axis=1, keepdims=True)
+    normals = normals / np.where(lengths > 0, lengths, 1.0)
+    return points, normals, corners
+
+
+def _read_triangles(shape):
+    """The triangulation 'shape' carries, as 'triangles' answers it, its normals not yet of unit length."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepLib import BRepLib_ToolTriangulatedShape
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS
 
     points, normals, corners = [], [], []
     offset = 0
@@ -319,10 +373,7 @@ def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
 
     if not points:
         return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
-    normals = np.concatenate(normals)
-    lengths = np.linalg.norm(normals, axis=1, keepdims=True)
-    normals = normals / np.where(lengths > 0, lengths, 1.0)
-    return np.concatenate(points), normals, np.concatenate(corners)
+    return np.concatenate(points), np.concatenate(normals), np.concatenate(corners)
 
 
 def refine(points, normals, corners, longest):
@@ -383,6 +434,7 @@ def textured_triangles(shape, tolerance, texture, longest):
     import texture_mapping
     from OCP.TopLoc import TopLoc_Location
     from OCP.TopoDS import TopoDS_Iterator
+    from OCP.TopTools import TopTools_IndexedMapOfShape
 
     pieces = []
     iterator = TopoDS_Iterator(shape)
@@ -393,13 +445,25 @@ def textured_triangles(shape, tolerance, texture, longest):
         pieces = [shape]
     points, normals, corners, uvs = [], [], [], []
     offset = 0
+    # Each piece laid with the image once, however many places it is in: the
+    # placements of one part share its 'TShape' (see 'instances').
+    distinct = TopTools_IndexedMapOfShape()
+    laid = {}
     for piece in pieces:
         location = piece.Location()
-        p, n, c = triangles(piece.Located(TopLoc_Location()), tolerance)
-        if not len(c):
+        unplaced = piece.Located(TopLoc_Location())
+        key = (distinct.Add(unplaced), piece.Orientation())
+        if key not in laid:
+            p, n, c = triangles(unplaced, tolerance)
+            if len(c):
+                p, n, c = refine(p, n, c, longest)
+                laid[key] = (p, n, c, texture_mapping.box_uv(p, c, texture.width, texture.height))
+            else:
+                laid[key] = None
+        if laid[key] is None:
             continue
-        p, n, c = refine(p, n, c, longest)
-        uvs.append(texture_mapping.box_uv(p, c, texture.width, texture.height))
+        p, n, c, uv = laid[key]
+        uvs.append(uv)
         if not location.IsIdentity():
             matrix = _matrix(location)
             p = p @ matrix[:, :3].T + matrix[:, 3]

@@ -2017,8 +2017,8 @@ at all).
   **The BREP form gets the same sharing where it is decoded** (`ocp_serialize._shared_shape`, used by
   `decode_shape`, `decode_tree` and `decode`): every node of one decoding that carries the same payload gets the
   same `TShape`, each in a `TopoDS_Shape` handle of its own placed where its node says. That is OCCT's own
-  instancing, and it is what makes a big drawing affordable: meshing and hidden-line removal work per `TShape`,
-  so the LEGO castle (731 placements of 9 bricks) is meshed as nine bricks. Its `pc render` took 3.4 GB and
+  instancing, and it is what makes a big drawing affordable: a triangulation is kept per `TShape`, so the LEGO
+  castle (731 placements of 9 bricks) holds nine of them. Its `pc render` took 3.4 GB and
   104 s decoded a node at a time, and 1.4 GB and 57 s shared; the car, 6.0 GB and 141 s against 1.7 GB and
   57 s. The exact (`reproducible`) algorithm keeps its data per placement and barely moves (3.0 to 2.9 GB on
   `f1/tub`). Keyed by the payload's content, never by object identity. The rule it implies is part of the
@@ -2029,6 +2029,20 @@ at all).
   (39 of 218,112 for partcad-ldraw-examples' `castle-front.png`, none for the other 32 pictures there or for
   anything under `examples/`). `wrapper_interference.py` still decodes a node at a time, on purpose: it takes
   booleans between placements, and between two placements of one `TShape` that is a change of its own to make.
+
+  **OCCT's mesher does not see that sharing, so nothing meshes a shape with it directly**
+  (`src/partcad/wrappers/instances.py`). `BRepMesh_IncrementalMesh` over a compound meshes every placement again,
+  into the face they share -- a thousand placements of a sphere take 15 s where one takes 0.07 s -- and
+  `BRepBuilderAPI_Copy` of a compound makes a part of every placement. `instances.pieces` says what a shape is made
+  of: each largest piece of it that holds no repeat, and every place each piece is in, in the order its faces are
+  met. `instances.mesh` meshes each piece once, where it has no location, and is what the glTF, the polygonal
+  drawing, STL and `utils_ocp.tessellate` mesh with; the shaded picture (`raster_scene.triangles`) copies, meshes
+  and reads each piece once and moves its triangles to every place it is in. A shape in which nothing repeats is
+  meshed whole, as before, so a picture of one part is the picture it was. A placement turned against its part is
+  drawn with the part's own triangles turned: OCCT meshes a turned part a little differently, and before, every
+  placement was meshed into the one face at once and the picture came from whichever finished last.
+  `appearance` keeps that sharing too: the compounds a part whose faces are coloured one by one is split into are
+  made once per payload and handed to every node carrying it.
 
   **The sketches the ports are drawn with come with the representation** (`./src/partcad/port_sketches.py`), on
   the root node, keyed by the reference the ports already name. A port is a coordinate frame and is drawn as a
