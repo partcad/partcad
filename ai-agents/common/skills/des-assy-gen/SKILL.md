@@ -296,10 +296,11 @@ Leave out what nobody asked for: a requirement you invented is a design decision
 written where nobody will question it.
 
 Do not add a `manufacturing:` section: `assy` is the only method an assembly has
-and it comes with the type. (`additive`/`subtractive`/`forming`/`sheet_metal`
-are ways of making a *part* and mean nothing here.) Marking it manufacturable
-instead makes `pc qual test` require that every part in it can be bought or made from
-a declared supplier — only do that when that is true.
+and it comes with the type. (`additive`/`subtractive`/`forming`/`sheet_metal`,
+and `engraving`/`etching`, are ways of making a *part* and mean nothing here.)
+Marking it manufacturable instead makes `pc qual test` require that every part in
+it can be bought or made from a declared supplier — only do that when that is
+true.
 
 ## 4. Group what repeats into sub-assemblies
 

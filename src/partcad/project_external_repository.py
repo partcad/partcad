@@ -319,6 +319,21 @@ class ProjectExternalRepository(ProjectPlugin):
                     return self._request_cache.setdefault(scoped, cached)
         return _MISSING
 
+    def refusal(self, key: str) -> typing.Optional[str]:
+        """Why the plugin answered 'key' with nothing in this process, as the plugin said it, or None.
+
+        A model site that refused a file, or wants a login, says so through its
+        toolkit ('plugin_models.serve'), and the plugin hands that back beside
+        its answer: this is it, for whoever reports the nothing (see
+        'FileFactoryPlugin'). None where the plugin said nothing, or was not
+        asked here.
+        """
+        refusal = getattr(self._repository, "refusal", None)
+        if not callable(refusal):
+            return None
+        said = refusal(self._scope(key))
+        return said.get("message") if isinstance(said, dict) else None
+
     def _repository_for(self, scoped: str):
         """The repository to ask for 'scoped', or None, having said why.
 

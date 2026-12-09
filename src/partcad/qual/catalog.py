@@ -165,8 +165,8 @@ or `along`, `nozzle`, `filament`, `layerHeight`, `lineWidth`, `walls`,
     ),
     "materialize": Entry(
         "Made as it says it is",
-        "a part with `manufacturing: method: additive`, `subtractive` or `forming` that names a `source:` and has "
-        "a geometry of its own",
+        "a part with `manufacturing: method: additive`, `subtractive` (or `engraving` or `etching`, which are "
+        "subtractive) or `forming` that names a `source:` and has a geometry of its own",
         """
 Whether a part is what its machine makes by following its instructions: the
 print its design's route deposits, what a router, a laser, a drill or a saw
@@ -213,12 +213,13 @@ the part's `tolerance`.
     ),
     "manufacturability-subtractive": Entry(
         "Subtractive: cut from its stock",
-        "a part with `manufacturing: method: subtractive`",
+        "a part with `manufacturing: method: subtractive`, or `engraving` or `etching`, which are subtractive",
         """
-Whether a part to be cut out of stock can be: the stock is named, the machine
-sections can be read, the part is a closed solid, and it lies inside its stock
+Whether a part to be cut out of stock can be: the machine sections can be
+read, the stock is named, the part is a closed solid, and it lies inside its stock
 with material to take away. Cutting removes material and never adds it, so a
-part that sticks out of its stock cannot be cut from it.
+part that sticks out of its stock cannot be cut from it. An engraved or etched
+part is cut from its stock like any other, and is checked the same way.
 
 ### When it does not apply
 
@@ -226,19 +227,28 @@ Anything but a part, and a part made by any other method.
 
 ### When it fails
 
-- `The subtractive declaration states no 'source', and it is built here: ...`:
-  name the stock the part is cut from under `manufacturing: source:` - or have
-  it bought. A stock is used only to build, so a part that is bought may name
-  none: one bought by its SKU passes, and one bought made to order from a
-  manufacturer that cuts it from its own stock makes this check depend on
+- `The subtractive declaration says ...`: asked first, and of a part however
+  it is had, bought included: a `cnc:`, `laser:`, `drill:` or `cut:` section
+  has a key it does not take, or a value it cannot read; the sentence names it.
+- `The engraving declaration says ...`, `The etching declaration says ...`:
+  asked first too, and either the part says something its method is not -- an
+  engraving with no `depth:`, an etching with one, a machine other than `cnc:`,
+  an `operation:` other than `engrave` -- which is corrected as the sentence
+  says, or by saying `method: subtractive` for a cut of another kind; or its
+  `cnc:` is not a section, or has a key it does not take or a value it cannot
+  read, as for a subtractive part, and the sentence names it.
+- `The subtractive declaration states no 'source', and it is built here: ...`
+  (`The engraving declaration ...` or `The etching declaration ...` for a part
+  that says so): name the stock the part is cut from under
+  `manufacturing: source:` - or have it bought. A stock is used only to build,
+  so a part that is bought may name none: one bought by its SKU passes this
+  question, and one bought made to order from a manufacturer that cuts it from
+  its own stock makes this check depend on
   `manufacturability`: it runs that check for the part, even where `-f` did not
   ask for it, and fails with what it found if no manufacturer would make it
   (`... finds it is not made: ...`). The sentence says why it is built here:
   marked "build" in Build vs Buy, an SKU no supplier carries, or nobody to buy
   it from at all.
-- `The subtractive declaration says ...`: a `cnc:`, `laser:`, `drill:` or `cut:`
-  section has a key it does not take, or a value it cannot read; the sentence
-  names it.
 - `It does not fit the stock '...': ... mm3 of it is outside`: make the stock
   larger, or place it so that it encloses the part.
 - `The stock '...' is the same solid as the part, so nothing is cut from it`:

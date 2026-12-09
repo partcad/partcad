@@ -998,6 +998,25 @@ at all).
   lets a package say "this 4x4 of the standard's is cut off a store's 8 ft. one". And a reference answers
   `get_tolerance()` with its source's, since it has nothing of its own to state one in.
 
+- **`engraving` and `etching` are `subtractive`, said in the words of the process** (`part_config_manufacturing.py`:
+  `SHORTHAND_METHODS`, `expand_shorthand`): neither is a method of its own. `expand_shorthand` turns a section naming
+  one into the `subtractive` section it stands for -- `cnc:` named, `operation: engrave` in it, and for `etching`
+  `depth: 0.001 in` (`ETCHING_DEPTH`) -- with what the part wrote under `cnc:` over that, and every reader of a
+  part's method goes through it: `PartConfigManufacturing` (which keeps the word in `shorthand` and `method_name`,
+  only to speak in the part's own words -- the instruction book's "Engraved into ...", the subtractive check's "The
+  etching declaration says ..."), `implied_type`, `cam_view.method_of`, and the manufactured part's cache key
+  (`_hash_declaration` hashes the expanded section, so an etching's depth is in its key, while every other section
+  comes back as the same object and hashes as it always did). A new reader of a raw `method:` string has to go
+  through it too, or it will not know an engraving is a cut. Because the router is named by the word, it is
+  `declared`: routed by `pc cam` over a package, and listed in the instructions, without a `cnc:` written.
+
+  What the word says, the part cannot contradict, and `_shorthand_error` records it as the `machine_error` -- so
+  `pc cam`, `--materialize` and the CAM tab refuse it, not only `pc qual test`: an engraving with no `depth:` (it
+  would be cut through its stock, which is a cut and not an engraving -- the reason a sketch has to state one), an
+  etching with one, any machine but `cnc:` (a laser never moves in Z; a drill and a saw follow no line), a shared
+  key only those read (`kerf`, `power`, `peck`), and an `operation:` other than `engrave`. The schema says the same
+  as `if`/`then`s on the method, so `pc lint` agrees. A sketch's section has no `method:`, so it has neither word.
+
 - **A made part is procured as its stock** (`procurement.py`): a part with a `manufacturing:` method is made, and
   the user is taken at their word that they can make it -- so no supplier is asked for it. `procured_as` is the
   one rule: bought -> itself; made -> the `source:` of its `manufacturing:` section, followed down the chain; made

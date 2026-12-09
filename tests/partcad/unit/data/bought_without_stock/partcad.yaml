@@ -107,6 +107,16 @@ parts:
     sku: DISC-3
     manufacturing:
       method: subtractive
+  sold_etched:
+    desc: Sold by an SKU, and etched - to a depth of its own, which an etching does not have
+    type: extrude
+    sketch: circle
+    depth: 3
+    vendor: acme
+    sku: DISC-3
+    manufacturing:
+      method: etching
+      depth: 1
   sold_bent:
     desc: Sold by an SKU, and bent by whoever sells it
     type: extrude

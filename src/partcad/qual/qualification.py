@@ -290,7 +290,18 @@ class Qualification(ABC):
 
         token = _reasons.set((self, shape, []))
         try:
-            result = await self.test(tests_to_run, ctx, shape, test_ctx)
+            try:
+                result = await self.test(tests_to_run, ctx, shape, test_ctx)
+            except Exception as e:  # pylint: disable=broad-except
+                # A check that raised is that check failing for that object,
+                # and nothing more. Raised, it ends every check still running
+                # beside it: a package-wide run gathers them all at once, so
+                # one model site refusing one file used to fail 'pc qual test
+                # -r' over every example. Not kept, because what raised may not
+                # raise again. An interruption is a 'BaseException', and is not
+                # caught here: a cancelled run still stops.
+                test_ctx[self.NOT_CACHEABLE] = True
+                result = self.failed(shape, "the %s check could not be run: %s" % (self.name, e))
             reasons = _reasons.get()[2]
         finally:
             _reasons.reset(token)

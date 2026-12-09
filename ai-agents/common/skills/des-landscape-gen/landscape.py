@@ -1032,19 +1032,17 @@ def scaled(found, factor):
 # ([xmin, ymin, zmin, xmax, ymax, zmax], Z up), and what its licence is, which
 # a package that draws it inherits; only the openly licensed ones are drawn
 # unless --all-looks says otherwise. Each was built with PartCAD and measured.
+# A look is fetched from somebody else's site only when it is drawn: the part
+# the package declares for it is left out of a run over the whole package (see
+# 'write_yaml').
 PROPS = {
+    # No look of its own: the low-poly tree it was drawn as is on Printables,
+    # which hands a file to nobody but a signed-in user since 2026-12-08.
     "tree": {
-        "desc": "A tree, as its trunk: what a robot runs into. Drawn whole.",
+        "desc": "A tree, as its trunk: what a robot runs into.",
         "height": 10000.0,
         "body": ("cylinder", 200.0),
         "color": "bark",
-        "look": {
-            "part": "//pub/collection/printables/models:556482",
-            "bbox": [-7.2735, -9.9299, -0.3052, 7.1888, 9.8549, 20.2080],
-            "license": "CC-BY-SA, 'Low poly tree' on Printables (printables.com/model/556482)",
-            "color": "foliage",
-            "open": True,
-        },
     },
     "boulder": {"desc": "A boulder.", "height": 900.0, "body": ("box", [1400.0, 1100.0]), "color": "stone"},
     "sign": {
@@ -2231,6 +2229,12 @@ def write_yaml(path, site, layers, props, looks, args):
             "    desc: %s" % yaml_string("What a %s is drawn as: %s" % (kind, look["license"])),
             "    private: true",
             "    manufacturable: false",
+            # What a prop is drawn as, and nothing else: built when a picture
+            # draws the prop, and never by a test or a render of the whole
+            # package, which would fetch it from a model site that can refuse
+            # it - as Printables did, failing every check of a CI run. A visual
+            # that cannot be had is drawn as the prop's own solid.
+            "    finalized: false",
             "    parameters:",
             "      height: {type: float, default: %s}" % fmt(PROPS[kind]["height"]),
         ]

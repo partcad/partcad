@@ -19,20 +19,19 @@ docs:
 
     - AWS Terrain Tiles (Terrarium): Elevation from the AWS Terrain Tiles (Mapzen): SRTM, GMTED, ETOPO1 and NED/3DEP courtesy of the U.S. Geological Survey; EU-DEM produced using Copernicus data and information funded by the European Union; and the other sources listed at the URL (https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
     - OpenStreetMap: © OpenStreetMap contributors, under the Open Database License (ODbL) (https://www.openstreetmap.org/copyright)
-    - The tree is drawn as //pub/collection/printables/models:556482: CC-BY-SA, 'Low poly tree' on Printables (printables.com/model/556482)
 
 colors:
   asphalt:
     desc: "A road."
     display: "#4A4A4F"
     manufacturable: false
+  bark:
+    desc: "A tree's trunk."
+    display: "#6B4A2F"
+    manufacturable: false
   building:
     desc: "A building."
     display: "#C9B8A0"
-    manufacturable: false
-  foliage:
-    desc: "A tree's leaves."
-    display: "#4E7D3A"
     manufacturable: false
   gravel:
     desc: "A path."
@@ -61,25 +60,13 @@ parts:
         desc: Every layer, or one of them alone.
   tree:
     type: basic
-    desc: "A tree, as its trunk: what a robot runs into. Drawn whole. Its origin is the centre of its base."
+    desc: "A tree, as its trunk: what a robot runs into. Its origin is the centre of its base."
     manufacturable: false
     parameters:
       height: {type: float, default: 10000, desc: How high it is in mm.}
+      color: {type: string, default: ":bark"}
     cylinder: {radius: 200, height: "%height%"}
     offset: [[0, 0, "%height / 2%"], [0, 0, 1], 0]
-    visual: tree-look
-  tree-look:
-    type: alias
-    source: "//pub/collection/printables/models:556482"
-    desc: "What a tree is drawn as: CC-BY-SA, 'Low poly tree' on Printables (printables.com/model/556482)"
-    private: true
-    manufacturable: false
-    parameters:
-      height: {type: float, default: 10000}
-      color: {type: string, default: ":foliage"}
-    # Its base's centre to the origin, in its own units, then scaled to the prop's height.
-    offset: [[0.042, 0.037, 0.305], [0, 0, 1], 0]
-    scale: "%height / 20.513%"
 
 scenes:
   landscape:
