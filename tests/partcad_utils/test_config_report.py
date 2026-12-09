@@ -84,6 +84,10 @@ def test_every_word_the_pattern_knows_is_scrubbed():
         "PC_SOMETHING_CREDENTIALS",
         "PC_SOMETHING_AUTH",
         "PC_AUTH_SOMETHING",
+        "PC_SOMETHING_SESSION",
+        "PC_SOMETHING_SESSIONS",
+        "PC_SOMETHING_COOKIE",
+        "PC_SOMETHING_COOKIES",
     ):
         assert _env(**{name: SECRET}) == {name: config_report.SCRUBBED}, name
 
@@ -262,3 +266,98 @@ def test_the_attributes_spelling_in_the_configuration_file_is_said_to_configure_
     assert any(
         "'cae_fea_implementation', which is not an option: the option is 'caeFeaImplementation'" in s for s in said
     )
+
+
+# ---- the parameters section --------------------------------------------------
+
+
+def test_what_pc_login_saved_is_scrubbed_from_the_parameters_and_nothing_else_is(monkeypatch, tmp_path):
+    """'pc login' keeps a plugin's credentials as the user's overrides of its
+    parameters, so this is where a token is in the configuration. Which object
+    has which overrides is still the report: a part's size, a plugin's formats,
+    and an account's name are settings."""
+    home = tmp_path / "home"
+    (home / ".partcad").mkdir(parents=True)
+    (home / ".partcad" / "config.yaml").write_text(
+        "parameters:\n"
+        '  "//pub/collection/printables:printables_repo":\n'
+        "    token: %(s)s\n"
+        "    formats: stl,3mf\n"
+        '  "//pub/collection/cults3d:cults3d_repo":\n'
+        "    nick: ann\n"
+        "    api_key: %(s)s\n"
+        '  "//pub/collection/grabcad":\n'
+        "    session: %(s)s\n"
+        '  "//pub/collection/sketchfab:sketchfab_repo":\n'
+        '    oauth_token: ""\n'
+        "    max_faces: 100000\n"
+        '  "//my/keyway:shaft":\n'
+        "    key_width: 5\n" % {"s": SECRET}
+    )
+    monkeypatch.setenv("HOME", str(home))
+
+    printed = dict(config_report.resolved_options(UserConfig()))
+
+    assert printed["parameter_config"] == {
+        "//pub/collection/printables:printables_repo": {"token": config_report.SCRUBBED, "formats": "stl,3mf"},
+        "//pub/collection/cults3d:cults3d_repo": {"nick": "ann", "api_key": config_report.SCRUBBED},
+        # Set for the package as a whole ('shared: true'), and scrubbed there too.
+        "//pub/collection/grabcad": {"session": config_report.SCRUBBED},
+        # Set to nothing is no secret, and is why the plugin says nobody is logged in.
+        "//pub/collection/sketchfab:sketchfab_repo": {"oauth_token": "", "max_faces": 100000},
+        "//my/keyway:shaft": {"key_width": 5},
+    }
+    assert SECRET not in str(printed)
+
+
+def test_a_credential_kept_as_a_mapping_is_scrubbed_whole_and_an_object_is_kept_whatever_its_name(
+    monkeypatch, tmp_path
+):
+    """A credential is scrubbed by its name before anything in it is read.
+
+    A session kept as a mapping printed its 'id' when the report read into the
+    mapping first, since nothing called 'id' is a credential. An account kept in
+    a list has its token scrubbed too. And the first level is objects, not
+    parameters: a part named 'hex_key' is not a credential, and neither are its
+    overrides.
+    """
+    home = tmp_path / "home"
+    (home / ".partcad").mkdir(parents=True)
+    (home / ".partcad" / "config.yaml").write_text(
+        "parameters:\n"
+        '  "//pub/collection/grabcad:grabcad_repo":\n'
+        "    session:\n"
+        "      id: %(s)s\n"
+        "      expires: 1700000000\n"
+        '  "//my/fasteners:hex_key":\n'
+        "    width: 5\n"
+        '  "//pub/collection/example:example_repo":\n'
+        "    accounts:\n"
+        "      - name: ann\n"
+        "        token: %(s)s\n" % {"s": SECRET}
+    )
+    monkeypatch.setenv("HOME", str(home))
+
+    printed = dict(config_report.resolved_options(UserConfig()))
+
+    assert printed["parameter_config"] == {
+        "//pub/collection/grabcad:grabcad_repo": {"session": config_report.SCRUBBED},
+        "//my/fasteners:hex_key": {"width": 5},
+        "//pub/collection/example:example_repo": {"accounts": [{"name": "ann", "token": config_report.SCRUBBED}]},
+    }
+    assert SECRET not in str(printed)
+
+
+def test_a_parameter_is_a_credential_when_its_last_word_says_so():
+    """The names the plugins in the index sign in with, and the settings beside them.
+
+    Plugin authors choose these names, not PartCAD, so the rule is the word the
+    name ends in: what a parameter holds is its last word.
+    """
+    credentials = ("token", "oauth_token", "access_token", "api_key", "apiKey", "API_KEY", "session", "cookie")
+    credentials += ("password", "passwd", "client_secret", "credentials", "auth", "x-api-key")
+    settings = ("formats", "source", "nick", "client_id", "redirect_uri", "max_faces", "file", "key_width")
+    settings += ("token_url", "keyboard", "monkey", "sessionless", "", None, 7)
+
+    assert [name for name in credentials if not config_report.is_credential_parameter(name)] == []
+    assert [name for name in settings if config_report.is_credential_parameter(name)] == []
