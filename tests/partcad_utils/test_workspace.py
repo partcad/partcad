@@ -487,7 +487,7 @@ def test_a_directory_renamed_after_the_check_does_not_redirect_a_write(socket_di
         os.makedirs(wdir)
         os.symlink(str(victim), os.path.join(wdir, "pid"))
 
-        fd = directory.open("pid", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+        fd = directory.open_fd("pid", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
         with open(fd, "w") as f:
             f.write("4242")
     finally:
@@ -507,7 +507,7 @@ def test_a_link_in_the_daemon_directory_is_not_followed(socket_dir):
     os.symlink(str(victim), os.path.join(wdir, "daemon.log"))
     try:
         with pytest.raises(OSError) as raised:
-            directory.open("daemon.log", os.O_WRONLY | os.O_APPEND | os.O_CREAT)
+            directory.open_fd("daemon.log", os.O_WRONLY | os.O_APPEND | os.O_CREAT)
         assert raised.value.errno in (errno.ELOOP, errno.EMLINK, errno.EFTYPE if hasattr(errno, "EFTYPE") else 0)
         directory.unlink("daemon.log")
         assert not os.path.lexists(os.path.join(wdir, "daemon.log"))

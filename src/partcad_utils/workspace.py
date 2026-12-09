@@ -340,7 +340,7 @@ class DaemonDir:
     def file(self, name: str) -> AnchoredFile:
         return AnchoredFile(self.fd, name, os.path.join(self.path, name))
 
-    def open(self, name: str, flags: int, mode: int = 0o600) -> int:
+    def open_fd(self, name: str, flags: int, mode: int = 0o600) -> int:
         """``os.open`` of ``name`` in this directory; a symbolic link there is refused (ELOOP)."""
         return os.open(name, flags | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0), mode, dir_fd=self.fd)
 

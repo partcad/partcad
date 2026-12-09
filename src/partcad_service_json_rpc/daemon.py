@@ -46,7 +46,7 @@ from .transport.socket_server import SocketServer
 def _flock(directory: DaemonDir):
     import fcntl
 
-    fd = directory.open("lock", os.O_CREAT | os.O_RDWR)
+    fd = directory.open_fd("lock", os.O_CREAT | os.O_RDWR)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
@@ -356,7 +356,7 @@ def _serve_detached(
 def _redirect_std_fds(directory: DaemonDir) -> None:
     with open(os.devnull, "rb") as devnull:
         os.dup2(devnull.fileno(), sys.stdin.fileno())
-    log = directory.open("daemon.log", os.O_WRONLY | os.O_APPEND | os.O_CREAT)
+    log = directory.open_fd("daemon.log", os.O_WRONLY | os.O_APPEND | os.O_CREAT)
     os.dup2(log, sys.stdout.fileno())
     os.dup2(log, sys.stderr.fileno())
     os.close(log)
@@ -364,7 +364,7 @@ def _redirect_std_fds(directory: DaemonDir) -> None:
 
 def _write_pid(directory: DaemonDir) -> None:
     with contextlib.suppress(OSError):
-        fd = directory.open("pid", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+        fd = directory.open_fd("pid", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
         with open(fd, "w", encoding="utf-8") as f:
             f.write(str(os.getpid()))
 
@@ -378,7 +378,7 @@ def _cleanup(directory: DaemonDir) -> None:
     that is actually serving.
     """
     with contextlib.suppress(OSError, ValueError):
-        with open(directory.open("pid", os.O_RDONLY), encoding="utf-8") as f:
+        with open(directory.open_fd("pid", os.O_RDONLY), encoding="utf-8") as f:
             if int(f.read().strip()) != os.getpid():
                 return
         directory.unlink("pid")
