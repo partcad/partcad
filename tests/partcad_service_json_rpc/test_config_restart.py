@@ -295,16 +295,20 @@ def test_the_old_daemon_leaves_the_new_ones_socket_alone(socket_dir):
 
 
 def test_the_old_daemon_leaves_the_new_ones_pid_file_alone(tmp_path):
-    from partcad_utils.workspace import pid_path
+    from partcad_utils.workspace import DaemonDir, pid_path
 
     pid_file = pathlib.Path(pid_path(str(tmp_path)))
-    pid_file.write_text(str(os.getpid() + 1))
-    daemon._cleanup(str(tmp_path))
-    assert pid_file.exists()
+    directory = DaemonDir(os.open(str(tmp_path), os.O_RDONLY), str(tmp_path))
+    try:
+        pid_file.write_text(str(os.getpid() + 1))
+        daemon._cleanup(directory)
+        assert pid_file.exists()
 
-    pid_file.write_text(str(os.getpid()))
-    daemon._cleanup(str(tmp_path))
-    assert not pid_file.exists()
+        pid_file.write_text(str(os.getpid()))
+        daemon._cleanup(directory)
+        assert not pid_file.exists()
+    finally:
+        directory.close()
 
 
 # ---- what a restart is for --------------------------------------------------

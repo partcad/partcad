@@ -47,7 +47,12 @@ def cli() -> None:
     # One no daemon can serve from is an error here, not a fallback: this
     # command was asked for a daemon, and the caller (the extension) has to
     # say why there is none -- and, by the exit status, that it is this.
+    #
+    # And the endpoint is checked to be this user's daemon before it is handed
+    # on (`client.verify_endpoint`), since the extension cannot ask that itself.
     try:
-        click.echo(client.start_daemon(replace_different=True))
+        endpoint = client.start_daemon(replace_different=True)
+        client.verify_endpoint(endpoint)
+        click.echo(endpoint)
     except EndpointError as e:
         raise NoDaemonHere("No PartCAD daemon can be started: %s" % e)

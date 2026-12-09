@@ -41,7 +41,10 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   function there, and a client hands the one it resolved to every service it starts (`--internal-state-dir`), so
   the two ends cannot come to different answers. The rendezvous lives here precisely because neither end
   owns it: a copy on each side is a copy that can disagree, and a disagreement is a client silently starting a
-  second daemon.
+  second daemon. A state directory can be shared by several users, so a checked path is never trusted for long:
+  one others can write to has to be sticky, the daemon writes its lock, pid file and logs only through a
+  descriptor of its directory it opened without following a link and checked (`open_daemon_dir`), and a client
+  asks the kernel who answered on the socket before it sends anything (`peer_problem`).
 
   `framing` is also how a file crosses: as raw bytes after the message (an *attachment*) to a client that says it
   reads them, and as base64 to any other, under the same key -- so a reader takes both (`framing.as_bytes`). The

@@ -27,9 +27,10 @@ from typing import Callable, Optional
 
 from partcad_utils.workspace import (
     LIVENESS_TIMEOUT,
+    DaemonDir,
     determine_root_path,
     is_listening,
-    pid_path,
+    open_daemon_dir,
     prepare_user_dir,
     resolved_state_dir,
     socket_path,
@@ -42,10 +43,10 @@ from .transport.socket_server import SocketServer
 
 
 @contextlib.contextmanager
-def _flock(lock_path: str):
+def _flock(directory: DaemonDir):
     import fcntl
 
-    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    fd = directory.open("lock", os.O_CREAT | os.O_RDWR)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
@@ -142,12 +143,28 @@ def ensure_daemon(
         return pipe
 
     sock = socket_path(root, state_dir)
-    wdir = os.path.dirname(sock)
-    os.makedirs(wdir, mode=0o700, exist_ok=True)
-    with contextlib.suppress(OSError):
-        os.chmod(wdir, 0o700)
+    # Everything written in it from here on -- the lock, and in the daemon the
+    # pid file and the logs -- goes through this descriptor of a directory
+    # that was checked, not through its path (`open_daemon_dir`).
+    directory = open_daemon_dir(state_dir, os.path.dirname(sock))
+    try:
+        return _ensure_socket_daemon(directory, sock, build_session, liveness_timeout, daemon_argv, replace_different)
+    finally:
+        # The launcher's copy. The daemon, a fork, has its own, and never
+        # returns here (it leaves through `sys.exit`).
+        directory.close()
 
-    with _flock(os.path.join(wdir, "lock")):
+
+def _ensure_socket_daemon(
+    directory: DaemonDir,
+    sock: str,
+    build_session: Callable,
+    liveness_timeout: float,
+    daemon_argv,
+    replace_different: bool,
+) -> str:
+    """The POSIX half of :func:`ensure_daemon`, in the daemon directory it opened."""
+    with _flock(directory):
         # Listening is enough, answering is not required: a daemon serves one
         # request at a time, so a busy one - or one still building its session
         # behind a socket it has already bound - does not answer a probe in
@@ -165,17 +182,23 @@ def ensure_daemon(
         ):
             print(sock, flush=True)
             return sock
-        if os.path.exists(sock):
-            with contextlib.suppress(OSError):
-                os.unlink(sock)
+        with contextlib.suppress(OSError):
+            directory.unlink(os.path.basename(sock))
 
         server_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        server_sock.bind(sock)
-        os.chmod(sock, 0o600)
+        # Created `0600` rather than `chmod`-ed afterwards: a `chmod` of the
+        # path follows whatever is at it by then. A bind has no descriptor to
+        # be relative to, so the socket is bound by path; the directory it is
+        # in is this user's and nobody else's (`open_daemon_dir`).
+        umask = os.umask(0o177)
+        try:
+            server_sock.bind(sock)
+        finally:
+            os.umask(umask)
         server_sock.listen(64)
         print(sock, flush=True)
 
-    _serve_detached(server_sock, sock, wdir, build_session, daemon_argv)
+    _serve_detached(server_sock, sock, directory, build_session, daemon_argv)
     return sock
 
 
@@ -278,9 +301,13 @@ def _wait_for_pipe(pipe: str, liveness_timeout: float, process=None, wdir: Optio
 
 
 def _serve_detached(
-    server_sock: socket.socket, sock: str, wdir: str, build_session: Callable, launch_settings=()
+    server_sock: socket.socket, sock: str, directory: DaemonDir, build_session: Callable, launch_settings=()
 ) -> None:
-    """Double-fork; the launcher returns, the detached grandchild serves."""
+    """Double-fork; the launcher returns, the detached grandchild serves.
+
+    ``build_session`` is handed ``directory``, which is where the daemon's own
+    log file goes.
+    """
     if os.fork() > 0:
         # Launcher: hand the socket path back to whoever invoked us and exit
         # the ensure step (main() will return). The grandchild keeps the socket.
@@ -293,12 +320,12 @@ def _serve_detached(
 
     # Grandchild = daemon.
     os.chdir("/")
-    _redirect_std_fds(os.path.join(wdir, "daemon.log"))
-    _write_pid(wdir)
+    _redirect_std_fds(directory)
+    _write_pid(directory)
 
-    session = build_session(wdir)
+    session = build_session(directory)
     server = SocketServer(
-        session, build_registry(), on_shutdown=lambda: _cleanup(wdir), launch_settings=launch_settings
+        session, build_registry(), on_shutdown=lambda: _cleanup(directory), launch_settings=launch_settings
     )
 
     def _terminate(_signum, _frame):
@@ -316,7 +343,7 @@ def _serve_detached(
     finally:
         if watcher is not None:
             watcher.stop()
-        _cleanup(wdir)
+        _cleanup(directory)
         # Exit through the interpreter rather than os._exit(): the daemon has
         # done its own cleanup above, and everything else that wants to run at
         # shutdown -- buffered writers, atexit handlers registered by whatever
@@ -326,21 +353,23 @@ def _serve_detached(
         sys.exit(0)
 
 
-def _redirect_std_fds(log_path: str) -> None:
+def _redirect_std_fds(directory: DaemonDir) -> None:
     with open(os.devnull, "rb") as devnull:
         os.dup2(devnull.fileno(), sys.stdin.fileno())
-    log = open(log_path, "ab", buffering=0)
-    os.dup2(log.fileno(), sys.stdout.fileno())
-    os.dup2(log.fileno(), sys.stderr.fileno())
+    log = directory.open("daemon.log", os.O_WRONLY | os.O_APPEND | os.O_CREAT)
+    os.dup2(log, sys.stdout.fileno())
+    os.dup2(log, sys.stderr.fileno())
+    os.close(log)
 
 
-def _write_pid(wdir: str) -> None:
+def _write_pid(directory: DaemonDir) -> None:
     with contextlib.suppress(OSError):
-        with open(pid_path(wdir), "w", encoding="utf-8") as f:
+        fd = directory.open("pid", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+        with open(fd, "w", encoding="utf-8") as f:
             f.write(str(os.getpid()))
 
 
-def _cleanup(wdir: str) -> None:
+def _cleanup(directory: DaemonDir) -> None:
     """Remove the pid file, if it is still this daemon's.
 
     After a restart it need not be: the daemon that replaced this one wrote its
@@ -348,9 +377,8 @@ def _cleanup(wdir: str) -> None:
     removing that would leave `pc daemon stop` unable to wait for the daemon
     that is actually serving.
     """
-    path = pid_path(wdir)
     with contextlib.suppress(OSError, ValueError):
-        with open(path, encoding="utf-8") as f:
+        with open(directory.open("pid", os.O_RDONLY), encoding="utf-8") as f:
             if int(f.read().strip()) != os.getpid():
                 return
-        os.unlink(path)
+        directory.unlink("pid")

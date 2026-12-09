@@ -134,3 +134,66 @@ def test_params_are_serialized_as_json():
 
     body = _requests(outgoing)[0]
     assert json.loads(json.dumps(body))["params"]["params"] == {"width": 2.5}
+
+
+# ---------------------------------------------------------------------------
+# Who answered on the daemon's socket, asked of the kernel before anything is
+# sent: the workbench's copy of `partcad_utils.workspace.peer_uid`.
+# ---------------------------------------------------------------------------
+
+_unix_only = pytest.mark.skipif(not hasattr(__import__("socket"), "AF_UNIX"), reason="AF_UNIX sockets")
+
+
+@_unix_only
+def test_the_peer_of_a_socket_this_process_made_is_this_user():
+    import os
+    import socket
+
+    from partcad_freecad import client
+
+    one, other = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        assert client._peer_uid(one) in (os.geteuid(), None)
+    finally:
+        one.close()
+        other.close()
+
+
+def test_a_peer_the_platform_cannot_name_is_none(monkeypatch):
+    import socket
+
+    from partcad_freecad import client
+
+    class Unanswering:
+        def getsockopt(self, *args):
+            raise OSError("not supported")
+
+    assert client._peer_uid(Unanswering()) is None
+    monkeypatch.delattr(socket, "SO_PEERCRED", raising=False)
+    monkeypatch.setattr(client.sys, "platform", "sunos5")
+    assert client._peer_uid(Unanswering()) is None
+
+
+@_unix_only
+def test_a_daemon_another_user_runs_is_refused(monkeypatch):
+    import os
+    import shutil
+    import socket
+    import tempfile
+
+    from partcad_freecad import client
+
+    directory = tempfile.mkdtemp(prefix="pcf", dir="/tmp")
+    path = os.path.join(directory, "socket")
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(path)
+    server.listen(4)
+    monkeypatch.setattr(client, "start_daemon", lambda executable, cwd, extra_args: path)
+    try:
+        client._connect_socket("partcad-json-rpc", None, ()).close()  # this user's
+        monkeypatch.setattr(client, "_peer_uid", lambda sock: os.geteuid() + 1)
+        with pytest.raises(RuntimeError, match="runs as user %d" % (os.geteuid() + 1)):
+            client._connect_socket("partcad-json-rpc", None, ())
+    finally:
+        server.close()
+        shutil.rmtree(directory, ignore_errors=True)

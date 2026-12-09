@@ -139,3 +139,79 @@ def test_ensure_daemon_returns_existing_socket_when_alive(monkeypatch, capsys):
     finally:
         server.stop()
         shutil.rmtree(home, ignore_errors=True)
+
+
+# ---- what the daemon writes, through the descriptor of its directory ---------
+
+
+@pytest.fixture
+def directory(tmp_path):
+    from partcad_utils.workspace import DaemonDir
+
+    opened = DaemonDir(os.open(str(tmp_path), os.O_RDONLY), str(tmp_path))
+    yield opened
+    opened.close()
+
+
+def test_the_pid_file_is_written_through_the_directory(directory, tmp_path):
+    daemon._write_pid(directory)
+    assert (tmp_path / "pid").read_text() == str(os.getpid())
+
+
+def test_a_pid_file_that_is_a_link_is_not_written_through(directory, tmp_path):
+    victim = tmp_path.parent / ("%s-victim" % tmp_path.name)
+    victim.write_text("precious")
+    os.symlink(str(victim), str(tmp_path / "pid"))
+    daemon._write_pid(directory)  # refused, and not fatal: the pid file only helps a waiter
+    assert victim.read_text() == "precious"
+    # Nor is the link removed as if it were this daemon's pid file.
+    daemon._cleanup(directory)
+    assert os.path.islink(str(tmp_path / "pid"))
+
+
+def test_the_daemon_s_output_goes_to_daemon_log_in_its_directory(directory, tmp_path, monkeypatch):
+    import sys
+
+    class Stream:
+        def __init__(self, fd):
+            self.fd = fd
+
+        def fileno(self):
+            return self.fd
+
+    # Under pytest the standard streams are captured and have no descriptors;
+    # what is checked is which ones would be replaced, with what.
+    for index, name in enumerate(("stdin", "stdout", "stderr")):
+        monkeypatch.setattr(sys, name, Stream(1000 + index))
+    duplicated = []
+    monkeypatch.setattr(daemon.os, "dup2", lambda fd, fd2: duplicated.append(fd2))
+    daemon._redirect_std_fds(directory)
+    assert (tmp_path / "daemon.log").exists()
+    assert duplicated == [1000, 1001, 1002]
+
+
+def test_the_socket_is_bound_private_without_a_chmod(monkeypatch):
+    """A `chmod` of the socket's path follows whatever is at it by then; the mode is set by the umask instead."""
+    home = tempfile.mkdtemp(prefix="pch", dir="/tmp")
+    state = os.path.join(home, ".partcad")
+    root = "/some/root"
+    started = []
+    monkeypatch.setattr(daemon, "_serve_detached", lambda *args: started.append(args))
+    chmod = os.chmod
+
+    def no_chmod_of_the_socket(path, *args, **kwargs):
+        if os.fspath(path).endswith("socket"):
+            pytest.fail("chmod(%r)" % (path,))
+        return chmod(path, *args, **kwargs)
+
+    monkeypatch.setattr(daemon.os, "chmod", no_chmod_of_the_socket)
+    try:
+        sock = daemon.ensure_daemon(lambda directory: Session(), root_path=root, state_dir=state)
+        assert os.stat(sock).st_mode & 0o777 == 0o600
+        server_sock, _, directory = started[0][:3]
+        server_sock.close()
+        # The launcher's copy of the directory is closed once it returns.
+        with pytest.raises(OSError):
+            os.fstat(directory.fd)
+    finally:
+        shutil.rmtree(home, ignore_errors=True)

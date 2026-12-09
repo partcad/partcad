@@ -1016,16 +1016,17 @@ whichever way it was installed, leaves the state directory and ``~/.partcad/conf
 
 A daemon's socket is in ``<dir>/workspaces/<user id>/``, and a socket's path has a length limit: 107 bytes on
 Linux and 103 on macOS. That leaves a state directory about 65 characters on Linux and 60 on macOS. In one that
-is longer, or where that ``<user id>`` directory is not yours alone, no daemon is started -- commands still run,
-each in a process of its own and without the warm caches a daemon keeps, and each says why;
-``pc system get internal-state-dir --json`` reports it as ``daemonProblem``.
+is longer, where that ``<user id>`` directory is not yours alone, or in one other users can write to that is not
+sticky (see below), no daemon is started -- commands still run, each in a process of its own and without the
+warm caches a daemon keeps, and each says why; ``pc system get internal-state-dir --json`` reports it as
+``daemonProblem``. A command also refuses a daemon that turns out to run as another user, whatever its path.
 
 Sharing a state directory
 =========================
 
 Several users can share one state directory, so that a sandbox or a clone one of them built is not built again
 for the next. Each user's daemons stay their own -- in a directory of theirs inside it, which nobody else can
-enter -- so what is shared is the caches. Two things to know first:
+enter -- so what is shared is the caches. Three things to know first:
 
 * **Everything in it is readable by everyone sharing it**, including clones of private repositories one of them
   fetched with their own credentials. Share a state directory only among people who may see each other's
@@ -1035,13 +1036,19 @@ enter -- so what is shared is the caches. Two things to know first:
 
   .. code-block:: shell
 
-    $ sudo mkdir /srv/partcad && sudo chgrp cad /srv/partcad && sudo chmod 2770 /srv/partcad
+    $ sudo mkdir /srv/partcad && sudo chgrp cad /srv/partcad && sudo chmod 3770 /srv/partcad
     $ sudo setfacl -d -m g:cad:rwX /srv/partcad
     $ pc system set internal-state-dir /srv/partcad     # each user, once
 
   On macOS, the same with an inherited access control entry:
   ``sudo chmod +a "group:cad allow list,add_file,search,add_subdirectory,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity,file_inherit,directory_inherit" /srv/partcad``.
   On Windows, a folder whose permissions grant the group modify rights is inherited by what is created in it.
+* **It has to be sticky** -- the ``1`` of ``3770``, ``chmod +t`` on its own. Without it anyone who can write to
+  the directory can rename what is in it, and put a directory of their own where another user's daemon is looked
+  for. No daemon is started in a directory others can write to that is not sticky; one you own is made sticky
+  the first time a daemon starts in it. What sticky stops is renaming and removing what somebody else created
+  directly in it: ``pc system reset`` empties ``git/`` or ``tar/`` rather than removing it when another user made
+  it, and what is *inside* them stays writable for everyone.
 
 ``pc healthcheck --filters shared`` checks a shared state directory for what this user cannot write to.
 ``pc system reset`` and ``pc daemon reset`` empty it for everybody, so in a shared directory they ask first,

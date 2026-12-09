@@ -19,6 +19,7 @@ that file — they are transport events, not log lines.
 """
 
 import logging
+import os
 from logging.handlers import RotatingFileHandler
 
 from . import timeouts
@@ -139,6 +140,66 @@ class _ForwardHandler(logging.Handler):
             self.handleError(record)
 
 
+class AnchoredRotatingFileHandler(RotatingFileHandler):
+    """A ``RotatingFileHandler`` whose files are reached through a directory descriptor.
+
+    For the daemon's ``partcad.log`` (`partcad_utils.workspace.AnchoredFile`):
+    opened, renamed and removed relative to the descriptor of a directory that
+    was checked, and never through a symbolic link, so that a directory renamed
+    afterwards cannot point this process's writes at another file. The path is
+    kept as ``baseFilename``, for what says where the log is.
+    """
+
+    def __init__(self, anchored, maxBytes: int = 0, backupCount: int = 0):
+        # `delay`: the base class would open the path itself. And not `_name`,
+        # which is `logging.Handler`'s own.
+        super().__init__(anchored.path, maxBytes=maxBytes, backupCount=backupCount, delay=True)
+        self._anchor_fd = anchored.dir_fd
+        self._anchor_name = anchored.name
+
+    def _open(self):
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        fd = os.open(self._anchor_name, flags, 0o600, dir_fd=self._anchor_fd)
+        return open(fd, "a", encoding=self.encoding, errors=self.errors)
+
+    def _exists(self, name: str) -> bool:
+        try:
+            os.stat(name, dir_fd=self._anchor_fd, follow_symlinks=False)
+        except OSError:
+            return False
+        return True
+
+    def shouldRollover(self, record) -> bool:
+        if self.stream is None:
+            self.stream = self._open()
+        if self.maxBytes > 0:
+            position = self.stream.tell()
+            if position and position + len("%s\n" % self.format(record)) >= self.maxBytes:
+                return True
+        return False
+
+    def doRollover(self) -> None:
+        if self.stream:
+            self.stream.close()
+            self.stream = None
+        fd = self._anchor_fd
+        names = [self._anchor_name] + ["%s.%d" % (self._anchor_name, index) for index in range(1, self.backupCount + 1)]
+        for index in range(self.backupCount - 1, -1, -1):
+            source, destination = names[index], names[index + 1]
+            if self._exists(source):
+                if self._exists(destination):
+                    os.remove(destination, dir_fd=fd)
+                os.rename(source, destination, src_dir_fd=fd, dst_dir_fd=fd)
+        if not self.delay:  # pragma: no cover - constructed delayed; `emit` reopens
+            self.stream = self._open()
+
+
+def _file_handler_for(log_file) -> RotatingFileHandler:
+    if isinstance(log_file, str):
+        return RotatingFileHandler(log_file, maxBytes=FILE_MAX_BYTES, backupCount=FILE_BACKUP_COUNT)
+    return AnchoredRotatingFileHandler(log_file, maxBytes=FILE_MAX_BYTES, backupCount=FILE_BACKUP_COUNT)
+
+
 class _PcEventFilter(logging.Filter):
     """Keeps the pc_event control records out of the rotating file."""
 
@@ -156,7 +217,9 @@ def init(hook, log_file: str = None, file_level: int = logging.DEBUG) -> None:
 
     ``hook`` is any callable taking one structured event dict. ``log_file``, if
     given, receives every real log record (not pc_event markers) at
-    ``file_level`` regardless of what the client requested.
+    ``file_level`` regardless of what the client requested: a path, or a
+    `partcad_utils.workspace.AnchoredFile` reached through a directory
+    descriptor (:class:`AnchoredRotatingFileHandler`).
     """
     global _forward_handler, _file_handler, _saved_handlers
 
@@ -174,7 +237,7 @@ def init(hook, log_file: str = None, file_level: int = logging.DEBUG) -> None:
         _forward_handler.set_hook(hook)
 
     if log_file is not None and _file_handler is None:
-        _file_handler = RotatingFileHandler(log_file, maxBytes=FILE_MAX_BYTES, backupCount=FILE_BACKUP_COUNT)
+        _file_handler = _file_handler_for(log_file)
         _file_handler.setLevel(file_level)
         _file_handler.addFilter(_PcEventFilter())
         _file_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))

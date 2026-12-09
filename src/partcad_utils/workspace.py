@@ -30,7 +30,10 @@ directory where one of them can reach, replace or impersonate another's daemon:
 it is created private (`0700`) and owned by its user, and both ends refuse one
 that is not, or that others can write to (:func:`endpoint_problem`) -- there is
 no falling back to another directory, since that would be a daemon somewhere
-nobody asked for.
+nobody asked for. Checking a path is not checking what answers on it, though --
+a directory can be renamed between the check and the connection -- so a client
+also asks the kernel who is at the other end of the connection it made
+(:func:`peer_problem`).
 
 Root discovery replicates PartCAD's ``Context`` walk-up deliberately, so the hot
 path -- a CLI command that only needs to find and connect to a live daemon --
@@ -42,8 +45,9 @@ import hashlib
 import os
 import socket
 import stat
+import struct
 import sys
-from typing import Optional
+from typing import NamedTuple, Optional
 
 from . import pcignore
 from .framing import read_message, write_message
@@ -172,7 +176,47 @@ def endpoint_problem(state_dir: str) -> Optional[str]:
             "most %d bytes here, and this one would have %d; choose a shorter one "
             "('pc system set internal-state-dir <dir>')" % (state_dir, SUN_PATH_MAX - 1, length)
         )
+    # Ones of this user's are made sticky by the launcher (`prepare_user_dir`).
+    for directory in (state_dir, workspaces_dir(state_dir)):
+        problem = _unsticky_problem(directory, own_is_fixable=True)
+        if problem is not None:
+            return problem
     return _user_dir_problem(user_workspaces_dir(state_dir))
+
+
+def _unsticky_problem(path: str, own_is_fixable: bool) -> Optional[str]:
+    """Why others can rename what is in ``path``, or None if they cannot.
+
+    A directory others can write to and that is not sticky is one in which any
+    of them can rename an entry -- `workspaces/`, or this user's directory in it
+    -- and put one of their own in its place. The sticky bit leaves that to the
+    entry's owner (and the directory's). With ``own_is_fixable``, a directory of
+    this user's is no problem: the launcher sets the bit on it.
+    """
+    try:
+        info = os.stat(path)
+    except OSError:
+        # Not there yet, or not readable: the launcher creates the one, and
+        # the user directory's own check reports the other.
+        return None
+    if not stat.S_ISDIR(info.st_mode) or not info.st_mode & 0o022 or info.st_mode & stat.S_ISVTX:
+        return None
+    if own_is_fixable and info.st_uid == os.getuid():
+        return None
+    return (
+        "%s can be written to by other users and is not sticky (mode %o), so any of them can rename what is in it, "
+        "this user's daemon directory included; run 'chmod +t %s' -- a shared state directory is set up with "
+        "'chmod 3770' (see 'Sharing a state directory' in the installation guide)"
+        % (path, stat.S_IMODE(info.st_mode), path)
+    )
+
+
+def _make_sticky(path: str) -> None:
+    """Set the sticky bit on ``path`` if it is this user's and others can write to it."""
+    with contextlib.suppress(OSError):
+        info = os.stat(path)
+        if info.st_uid == os.getuid() and info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX:
+            os.chmod(path, stat.S_IMODE(info.st_mode) | stat.S_ISVTX)
 
 
 def _user_dir_problem(path: str) -> Optional[str]:
@@ -211,8 +255,16 @@ def prepare_user_dir(state_dir: str) -> str:
     created with the state directory's own group and other permissions, plus
     the sticky bit when those let others write -- so nobody can rename another
     user's directory out of the way -- and private (`0700`) otherwise. The
-    user's own directory is always `0700`: `chmod` after `mkdir`, since a umask
-    or an inherited ACL can leave a new directory more open than asked for.
+    state directory gets the sticky bit too when it is this user's and others
+    can write to it, so that `workspaces/` cannot be renamed either; one that
+    still is not sticky afterwards is refused. The user's own directory is
+    always `0700`: `chmod` after `mkdir`, since a umask or an inherited ACL can
+    leave a new directory more open than asked for.
+
+    What is only checked here is what a path names *now*. Whoever created
+    `workspaces/` can still rename what is in it, so the daemon opens its files
+    through a descriptor of its own directory it has checked (`open_daemon_dir`),
+    and a client asks who answered on the socket (:func:`peer_problem`).
     """
     problem = endpoint_problem(state_dir)
     if problem is not None:
@@ -223,6 +275,7 @@ def prepare_user_dir(state_dir: str) -> str:
         path = user_workspaces_dir(state_dir)
         os.makedirs(path, exist_ok=True)
         return path
+    _make_sticky(state_dir)
     try:
         os.mkdir(shared, 0o700)
     except FileExistsError:
@@ -233,10 +286,11 @@ def prepare_user_dir(state_dir: str) -> str:
         if mode & 0o022:
             mode |= stat.S_ISVTX
         os.chmod(shared, mode)
-    with contextlib.suppress(OSError):
-        info = os.stat(shared)
-        if info.st_uid == os.getuid() and info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX:
-            os.chmod(shared, stat.S_IMODE(info.st_mode) | stat.S_ISVTX)
+    _make_sticky(shared)
+    for directory in (state_dir, shared):
+        problem = _unsticky_problem(directory, own_is_fixable=False)
+        if problem is not None:
+            raise EndpointError(problem)
     path = user_workspaces_dir(state_dir)
     try:
         os.mkdir(path, 0o700)
@@ -258,6 +312,110 @@ def prepare_user_dir(state_dir: str) -> str:
     if problem is not None:
         raise EndpointError(problem)
     return path
+
+
+class AnchoredFile(NamedTuple):
+    """A file named relative to a directory descriptor, and the path it is shown as."""
+
+    dir_fd: int
+    name: str
+    path: str
+
+
+class DaemonDir:
+    """A daemon's directory, as a descriptor it was opened and checked through.
+
+    What the launcher and the daemon write there -- the lock, the pid file, the
+    logs -- is opened relative to the descriptor and never through a symbolic
+    link, so a directory renamed after the check cannot send those writes
+    somewhere else: a `pid` link to a file of this user's, truncated by the
+    daemon, is what a path checked once and opened later allowed. ``path`` is
+    what it is called in messages, and what an AF_UNIX socket is bound to.
+    """
+
+    def __init__(self, fd: int, path: str):
+        self.fd = fd
+        self.path = path
+
+    def file(self, name: str) -> AnchoredFile:
+        return AnchoredFile(self.fd, name, os.path.join(self.path, name))
+
+    def open(self, name: str, flags: int, mode: int = 0o600) -> int:
+        """``os.open`` of ``name`` in this directory; a symbolic link there is refused (ELOOP)."""
+        return os.open(name, flags | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0), mode, dir_fd=self.fd)
+
+    def unlink(self, name: str) -> None:
+        os.unlink(name, dir_fd=self.fd)
+
+    def close(self) -> None:
+        with contextlib.suppress(OSError):
+            os.close(self.fd)
+
+
+_DIRECTORY_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
+
+
+def open_daemon_dir(state_dir: str, wdir: str) -> DaemonDir:
+    """Open the daemon directory ``wdir`` in ``state_dir``, creating it, one checked step at a time.
+
+    The state directory is opened as named (it may be a link somebody set up),
+    and everything below it -- `workspaces/`, this user's directory, the
+    workspace's -- relative to the one above, without following a link. This
+    user's directory and the workspace's have to be this user's and not
+    writable by others, checked on the descriptor (``fstat``) rather than on a
+    path: whatever happens to the names afterwards, the descriptor is the
+    directory that was checked. Raises :class:`EndpointError`; POSIX only.
+    """
+    relative = os.path.relpath(wdir, state_dir)
+    parts = relative.split(os.sep)
+    if relative.startswith(os.pardir) or len(parts) != 3:
+        raise EndpointError("the daemon directory %s is not in the internal state directory %s" % (wdir, state_dir))
+    try:
+        fd = os.open(state_dir, _DIRECTORY_FLAGS)
+    except OSError as e:
+        raise EndpointError("the internal state directory %s cannot be opened: %s" % (state_dir, e)) from e
+    path = state_dir
+    try:
+        for index, name in enumerate(parts):
+            path = os.path.join(path, name)
+            if index == len(parts) - 1:
+                # The workspace's own, which the launcher creates; the two
+                # above it `prepare_user_dir` has made already.
+                with contextlib.suppress(FileExistsError):
+                    os.mkdir(name, 0o700, dir_fd=fd)
+            try:
+                child = os.open(name, _DIRECTORY_FLAGS | os.O_NOFOLLOW, dir_fd=fd)
+            except OSError as e:
+                raise EndpointError(
+                    "the daemon directory %s cannot be opened (a symbolic link is refused): %s" % (path, e)
+                ) from e
+            os.close(fd)
+            fd = child
+            if index > 0:
+                _check_own_directory(fd, path)
+    except BaseException:
+        os.close(fd)
+        raise
+    return DaemonDir(fd, wdir)
+
+
+def _check_own_directory(fd: int, path: str) -> None:
+    """Refuse the directory open at ``fd`` unless it is this user's and nobody else can write to it."""
+    info = os.fstat(fd)
+    if info.st_uid != os.getuid():
+        raise EndpointError(
+            "the daemon directory %s belongs to user %d, not to this user (%d); a daemon there would be someone "
+            "else's -- remove it, or use another internal state directory" % (path, info.st_uid, os.getuid())
+        )
+    if info.st_mode & 0o077:
+        # Closed rather than refused, as `prepare_user_dir` does, but on the
+        # descriptor: the directory checked is the one changed.
+        with contextlib.suppress(OSError):
+            os.fchmod(fd, 0o700)
+        if os.fstat(fd).st_mode & 0o022:
+            raise EndpointError(
+                "the daemon directory %s can be written to by other users; run 'chmod 700 %s'" % (path, path)
+            )
 
 
 def pid_path(wdir: str) -> str:
@@ -287,6 +445,58 @@ def is_alive(path: str, timeout: float = LIVENESS_TIMEOUT) -> bool:
     finally:
         with contextlib.suppress(OSError):
             client.close()
+
+
+# `<sys/un.h>` on macOS and the BSDs: the socket level and option that return a
+# `struct xucred` for the peer of a connected AF_UNIX socket. Python names
+# neither. `xucred` starts with `u_int cr_version` (0) and `uid_t cr_uid`.
+_SOL_LOCAL = 0
+_LOCAL_PEERCRED = 0x001
+_XUCRED_VERSION = 0
+_XUCRED_SIZE = 128  # more than any platform's `struct xucred`; the kernel copies what it has
+
+
+def peer_uid(sock: socket.socket) -> Optional[int]:
+    """The effective uid of the process at the other end of a connected AF_UNIX socket.
+
+    Asked of the kernel about *this* connection, so it says who answered rather
+    than who owned a path a moment ago. None where this platform does not say
+    (Windows, which has no AF_UNIX daemon here, and anything without either
+    option): the checks of the path still stand there.
+    """
+    try:
+        if hasattr(socket, "SO_PEERCRED"):  # Linux: struct ucred {pid_t pid; uid_t uid; gid_t gid;}
+            creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+            return struct.unpack("3i", creds)[1]
+        if sys.platform == "darwin" or "bsd" in sys.platform:  # pragma: no cover - macOS and the BSDs
+            creds = sock.getsockopt(_SOL_LOCAL, _LOCAL_PEERCRED, _XUCRED_SIZE)
+            version, uid = struct.unpack_from("=II", creds)
+            return uid if version == _XUCRED_VERSION else None
+    except (OSError, struct.error):
+        # Nothing a peer controls: the socket is connected, and an option the
+        # kernel lacks is the platform's, not the daemon's.
+        return None
+    return None
+
+
+def peer_problem(sock: socket.socket, path: str) -> Optional[str]:
+    """Why the daemon at the other end of ``sock`` is not to be talked to, or None if it is.
+
+    A daemon run by another user is someone else's: whatever it would be sent
+    -- a workspace's configuration, credentials among it -- would be theirs.
+    The path it was reached by was checked before connecting
+    (:func:`endpoint_problem`), but a directory others can write to can have an
+    entry renamed between that check and the connection, and a socket of
+    theirs put where this user's was.
+    """
+    uid = peer_uid(sock)
+    if uid is None or uid == os.geteuid():
+        return None
+    return (
+        "the PartCAD daemon at %s runs as user %d, not as this user (%d), so nothing is sent to it -- another "
+        "user can rename what is in the internal state directory; see 'Sharing a state directory' in the "
+        "installation guide" % (path, uid, os.geteuid())
+    )
 
 
 def is_listening(path: str, timeout: float = LIVENESS_TIMEOUT) -> bool:

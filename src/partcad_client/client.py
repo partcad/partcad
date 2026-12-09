@@ -33,6 +33,7 @@ import threading
 import time
 from typing import Callable, Optional
 
+from partcad_client.daemon import state_dir_flag
 from partcad_utils import staging, timeouts
 from partcad_utils.framing import read_message, write_message
 from partcad_utils.workspace import (
@@ -41,6 +42,7 @@ from partcad_utils.workspace import (
     EndpointError,
     determine_root_path,
     endpoint_problem,
+    peer_problem,
     pid_path,
     resolved_state_dir,
     socket_path,
@@ -191,13 +193,7 @@ def launch_environment(user_config=None) -> dict:
 
 def _state_dir_of(extra_args) -> Optional[str]:
     """The ``--internal-state-dir`` among launcher flags, if there is one."""
-    args = list(extra_args)
-    for index, arg in enumerate(args):
-        if arg == "--internal-state-dir" and index + 1 < len(args):
-            return args[index + 1]
-        if arg.startswith("--internal-state-dir="):
-            return arg.split("=", 1)[1]
-    return None
+    return state_dir_flag(extra_args)
 
 
 def _launch_args(extra_args, state_dir: Optional[str]) -> tuple:
@@ -676,6 +672,24 @@ def _open_endpoint(path: str) -> DaemonClient:
     return _open_socket(path)
 
 
+def verify_endpoint(path: str) -> None:
+    """Raise :class:`~partcad_utils.workspace.EndpointError` if the daemon at ``path`` is not this user's.
+
+    For a caller that hands the endpoint on rather than connecting to it -- `pc
+    daemon start`, whose output the editor extension connects to, and Node has no
+    way to ask who is at the other end of a socket. It narrows the window rather
+    than closing it: the endpoint is checked here, and connected to there.
+    Nothing to check on a named pipe, or on a socket nobody takes the connection
+    on (the caller will find that out for itself).
+    """
+    if path.startswith(_PIPE_PREFIX):
+        return
+    try:
+        _open_socket(path).close()
+    except OSError:
+        pass
+
+
 def _open_socket(path: str) -> DaemonClient:
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
@@ -684,6 +698,12 @@ def _open_socket(path: str) -> DaemonClient:
         # replaces, so it is the launcher this client then has to ask.
         sock.settimeout(LIVENESS_TIMEOUT)
         sock.connect(path)
+        # Who answered, not who owned the path when it was checked: between
+        # the two, a directory others can write to can have an entry renamed
+        # and a socket of theirs put in its place. Before anything is sent.
+        problem = peer_problem(sock, path)
+        if problem is not None:
+            raise EndpointError(problem)
         timeout = idle_timeout()
         # 'None', not the 0 that means "no bound" here: 'settimeout(0)' does not
         # make a socket wait forever, it makes it *non-blocking*, and the first

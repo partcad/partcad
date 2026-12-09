@@ -15,7 +15,6 @@ CLI is.
 """
 
 import argparse
-import os
 import sys
 
 from partcad_utils import process_role
@@ -153,7 +152,7 @@ def parse_host_port(address: str) -> tuple[str, int]:
     return "127.0.0.1", int(address)
 
 
-def _build_session(args: argparse.Namespace, log_dir: str = None) -> Session:
+def _build_session(args: argparse.Namespace, log_dir=None) -> Session:
     # A process that builds the session is one that serves: every channel below
     # -- the socket daemon (in the detached grandchild, where this is called),
     # the Windows pipe child, stdio and HTTP -- comes through here, and the
@@ -196,9 +195,11 @@ def _build_session(args: argparse.Namespace, log_dir: str = None) -> Session:
     debugger.attach_from_env()
 
     session = Session(settings=build_settings(args))
-    # The per-workspace daemon keeps a rotating log file next to its socket; the
-    # foreground channels (stdio/HTTP) stream to the client without a file.
-    log_file = os.path.join(log_dir, "partcad.log") if log_dir else None
+    # The per-workspace daemon keeps a rotating log file next to its socket --
+    # opened through the descriptor of its directory, which is what `log_dir`
+    # is (`partcad_utils.workspace.DaemonDir`); the foreground channels
+    # (stdio/HTTP) stream to the client without a file.
+    log_file = log_dir.file("partcad.log") if log_dir else None
     session.start_remote_log(log_file=log_file)
     return session
 
@@ -260,7 +261,7 @@ def main(argv=None) -> int:
         args.internal_state_dir = state_dir
     try:
         daemon.ensure_daemon(
-            lambda wdir: _build_session(args, wdir),
+            lambda directory: _build_session(args, directory),
             daemon_argv=settings_argv(args),
             replace_different=args.replace_different,
             state_dir=state_dir,

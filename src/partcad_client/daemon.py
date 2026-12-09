@@ -25,18 +25,29 @@ runs on.
 "All" is all of *this user's* daemons in *one* internal state directory -- the
 one that applies, unless another is named -- since that is where they are
 (`partcad_utils.workspace`): a daemon another workload started under another
-state directory is its business, and is stopped by naming that directory
-(`pc --internal-state-dir <dir> daemon stop --all`). Daemons of releases that
-kept them in `~/.partcad/workspaces/<hash>` are stopped too, for as long as such
-a release can still be running.
+state directory is its business, and `pc daemon stop --all` stops it only when
+that directory is named (`pc --internal-state-dir <dir> daemon stop --all`).
+Daemons of releases that kept them in `~/.partcad/workspaces/<hash>` are stopped
+too, for as long as such a release can still be running.
+
+An update is the one caller for which that is not enough: it replaces the files
+*every* daemon of this installation runs from, whichever directory it was
+started in. So :func:`daemon_state_dirs` also reads the process table for this
+user's daemons and the state directory each was started with -- every launched
+daemon carries it on its command line (`partcad_client.client.daemon_args`) --
+and a caller stops the daemons of each directory through that directory, the
+same way as any other. Nothing is recorded anywhere for it: the process table
+is the list of what is running, and it cannot go stale.
 """
 
 import contextlib
 import glob
+import logging
+import ntpath
 import os
 import socket
 import time
-from typing import Callable, List, Optional
+from typing import Callable, Iterable, List, Optional, Sequence
 
 from partcad_utils.framing import read_message, write_message
 from partcad_utils.workspace import (
@@ -57,12 +68,14 @@ from partcad_utils.workspace import (
 __all__ = [
     "LIVENESS_TIMEOUT",
     "STOP_TIMEOUT",
+    "daemon_state_dirs",
     "determine_root_path",
     "is_alive",
     "legacy_workspaces_dir",
     "live_daemon_dirs",
     "resolved_state_dir",
     "socket_path",
+    "state_dir_flag",
     "stop_all_daemons",
     "stop_daemon",
     "user_workspaces_dir",
@@ -71,6 +84,8 @@ __all__ = [
     "workspace_hash",
     "workspaces_dir",
 ]
+
+_logger = logging.getLogger("partcad")
 
 # How long to wait for a daemon that acknowledged `daemon.stop` to actually be
 # gone. Generous on purpose: the caller that waits is an update about to replace
@@ -266,6 +281,127 @@ def stop_all_daemons(
         ):
             stopped.append(wdir)
     return stopped
+
+
+# What a PartCAD service is started as: its executable, wherever an install put
+# it (a bundle, a snap, a virtual environment's `bin/`, a console script run by
+# its interpreter), or its module run with `python -m`. `--socket` is a daemon
+# on POSIX (the launcher forks into it and the fork keeps its command line),
+# `--serve-pipe` the separate process a Windows daemon is.
+SERVICE_EXECUTABLE = "partcad-json-rpc"
+SERVICE_MODULE = "partcad_service_json_rpc"
+_DAEMON_FLAGS = ("--socket", "--serve-pipe")
+
+
+def state_dir_flag(argv: Sequence[str]) -> Optional[str]:
+    """The ``--internal-state-dir`` a command line names, if it names one."""
+    args = list(argv)
+    for index, arg in enumerate(args):
+        if arg == "--internal-state-dir" and index + 1 < len(args):
+            return args[index + 1]
+        if arg.startswith("--internal-state-dir="):
+            return arg.split("=", 1)[1]
+    return None
+
+
+def _is_service_daemon(argv: Sequence[str]) -> bool:
+    """Whether a command line is a PartCAD daemon (or the launcher about to become one)."""
+    args = list(argv)
+    if not args or not any(flag in args for flag in _DAEMON_FLAGS):
+        return False
+    # Either separator, whatever this platform's is.
+    names = [ntpath.basename(arg).lower() for arg in args[:2]]
+    executables = (SERVICE_EXECUTABLE, SERVICE_EXECUTABLE + ".exe")
+    if names[0] in executables:
+        return True
+    if not names[0].startswith("python"):
+        return False
+    # A console script, run by the interpreter its first line (or, on Windows,
+    # its launcher) names; or the module.
+    return (len(names) > 1 and names[1] in executables) or any(
+        arg == "-m" and args[index + 1] == SERVICE_MODULE for index, arg in enumerate(args[:-1])
+    )
+
+
+def _process_state_dir(process) -> Optional[str]:
+    """The state directory the daemon ``process`` serves from, if it said.
+
+    The flag first, which is how every client of this release starts one; then
+    ``PC_INTERNAL_STATE_DIR`` in its environment, for a launcher somebody ran by
+    hand. A daemon that said neither resolved its own from this user's
+    configuration, which is the directory this process resolves too.
+    """
+    argv = process.info.get("cmdline") or []
+    named = state_dir_flag(argv) or (_ask(process, "environ") or {}).get("PC_INTERNAL_STATE_DIR")
+    if not named:
+        return None
+    named = os.path.expanduser(named)
+    if not os.path.isabs(named):
+        # Relative to the daemon's working directory, not to ours.
+        cwd = _ask(process, "cwd")
+        if not cwd:
+            return None
+        named = os.path.join(cwd, named)
+    return os.path.normpath(named)
+
+
+def _ask(process, what: str):
+    """``process.<what>()``, or None where the process (or the platform) will not say."""
+    try:
+        return getattr(process, what)()
+    except Exception:  # psutil.Error -- gone, or not ours to read -- or a platform without it
+        return None
+
+
+def _own_processes() -> Iterable:
+    """This user's processes, each with ``info["cmdline"]`` filled in."""
+    import psutil
+
+    if os.name != "nt":
+        uid = os.getuid()
+        attrs = ["pid", "cmdline", "uids"]
+
+        def mine(info) -> bool:
+            return info.get("uids") is not None and info["uids"].real == uid
+
+    else:  # pragma: no cover - Windows only
+        me = psutil.Process().username()
+        attrs = ["pid", "cmdline", "username"]
+
+        def mine(info) -> bool:
+            return info.get("username") == me
+
+    for process in psutil.process_iter(attrs):
+        if mine(process.info):
+            yield process
+
+
+def daemon_state_dirs() -> List[str]:
+    """Every internal state directory a daemon of this user's may be serving from.
+
+    This process's own first -- the one that applies, and the one a daemon that
+    said nothing about it resolved too -- then each other one a running daemon
+    of this user's was started with, in the order the process table lists them,
+    each once. Read from the process table, so it is what is running now: a
+    directory nothing runs in is not named, and nothing has to be cleaned up
+    after a daemon that died.
+
+    What an update needs, since it replaces the files every one of them runs
+    from (`partcad_cli.click.commands.upgrade`).
+    """
+    found = [os.path.normpath(resolved_state_dir())]
+    try:
+        for process in _own_processes():
+            if not _is_service_daemon(process.info.get("cmdline") or []):
+                continue
+            state_dir = _process_state_dir(process)
+            if state_dir and state_dir not in found:
+                found.append(state_dir)
+    except Exception as e:  # pragma: no cover - a process table psutil cannot read
+        # Not fatal: the directory that applies is still there, and stopping
+        # what is in it is what every release before this one did.
+        _logger.warning("Could not read the process table for PartCAD daemons: %s", e)
+    return found
 
 
 def stop_pipe_daemon(name: str, timeout: float = LIVENESS_TIMEOUT) -> bool:  # pragma: no cover - Windows only

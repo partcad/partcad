@@ -111,3 +111,19 @@ def test_an_unreadable_subdirectory_is_still_checked_itself(state, monkeypatch):
     findings = SharedStateDirCheck().test().findings
 
     assert "Not writable by this user, in a shared state directory: %s" % sandbox in findings
+
+
+def test_a_shared_directory_that_is_not_sticky_is_reported(state):
+    os.chmod(state, 0o2775)
+    findings = SharedStateDirCheck().test().findings
+    assert findings == [
+        "Other users can write to %s and it is not sticky (mode 2775), so any of them can rename what is in it, "
+        "and no daemon is started there: 'chmod +t %s'" % (state, state)
+    ]
+
+    os.chmod(state, 0o3775)
+    assert SharedStateDirCheck().test().findings == []
+
+
+def test_the_recipe_makes_the_directory_sticky():
+    assert "chmod 3770" in shared_state_dir.RECIPE

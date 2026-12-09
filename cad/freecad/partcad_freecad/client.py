@@ -17,7 +17,9 @@ Mirrors ``partcad_client.client`` (a thin client that does not import
 import io
 import os
 import socket
+import struct
 import subprocess
+import sys
 import threading
 from typing import Callable, Optional
 
@@ -95,6 +97,28 @@ def start_daemon(executable: str, cwd: Optional[str] = None, extra_args=()) -> s
     return path
 
 
+def _peer_uid(sock: socket.socket) -> Optional[int]:
+    """The effective uid of the process at the other end of a connected AF_UNIX socket, where the platform says.
+
+    A copy of `partcad_utils.workspace.peer_uid`, which FreeCAD's Python cannot
+    import: in a state directory other users can write to, a socket of theirs
+    can be put where this user's daemon was looked for, and the kernel's answer
+    about the connection is the one that cannot be raced.
+    """
+    try:
+        if hasattr(socket, "SO_PEERCRED"):  # Linux: struct ucred {pid_t pid; uid_t uid; gid_t gid;}
+            creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+            return struct.unpack("3i", creds)[1]
+        if sys.platform == "darwin" or "bsd" in sys.platform:  # pragma: no cover - macOS and the BSDs
+            # SOL_LOCAL, LOCAL_PEERCRED: struct xucred {u_int cr_version; uid_t cr_uid; ...}
+            creds = sock.getsockopt(0, 0x001, 128)
+            version, uid = struct.unpack_from("=II", creds)
+            return uid if version == 0 else None
+    except (OSError, struct.error):
+        return None
+    return None
+
+
 def _connect_socket(executable: str, cwd: Optional[str], extra_args) -> JsonRpcClient:
     path = start_daemon(executable, cwd, extra_args)
     if path.startswith("\\\\.\\pipe\\"):  # Windows named pipe  # pragma: no cover - Windows only
@@ -113,7 +137,18 @@ def _connect_socket(executable: str, cwd: Optional[str], extra_args) -> JsonRpcC
     # minutes (cloning a repository, building a sandbox, running a CAD script),
     # and a read deadline would abort them mid-flight.
     sock.settimeout(CONNECT_TIMEOUT)
-    sock.connect(path)
+    try:
+        sock.connect(path)
+        # Who answered, before anything is sent: see `_peer_uid`.
+        uid = _peer_uid(sock)
+        if uid is not None and uid != os.geteuid():
+            raise RuntimeError(
+                "the PartCAD daemon at %s runs as user %d, not as this user (%d), so nothing is sent to it"
+                % (path, uid, os.geteuid())
+            )
+    except BaseException:
+        sock.close()
+        raise
     sock.settimeout(None)
     stream = sock.makefile("rwb")
 

@@ -51,7 +51,7 @@ def cli(cli_ctx, repo_only: bool, sandbox_only: bool, cache_only: bool, yes: boo
                     cache_dir = os.path.join(user_config.internal_state_dir, import_type)
                     if os.path.exists(cache_dir):
                         with pc.logging.Action("Repos", import_type):
-                            shutil.rmtree(cache_dir)
+                            state_dir.remove_or_empty(cache_dir)
                             pc.logging.info(f"Removed cached {import_type} dependencies: '{cache_dir}'")
 
             if sandbox_only or not (repo_only or cache_only):
@@ -72,7 +72,7 @@ def cli(cli_ctx, repo_only: bool, sandbox_only: bool, cache_only: bool, yes: boo
                 conda_dir = os.path.join(user_config.internal_state_dir, pc_conda.ROOT_PREFIX_SUBDIR)
                 if os.path.exists(conda_dir):
                     with pc.logging.Action("Sandbox", "conda"):
-                        shutil.rmtree(conda_dir)
+                        state_dir.remove_or_empty(conda_dir)
                         pc.logging.info(f"Removed the conda package cache: '{conda_dir}'")
 
             if cache_only or not (repo_only or sandbox_only):

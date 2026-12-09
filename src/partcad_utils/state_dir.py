@@ -125,6 +125,28 @@ def shared_with_others(path: str) -> Optional[str]:
     return None
 
 
+def remove_or_empty(directory: str) -> None:
+    """Remove ``directory`` -- or, where it is not this user's to remove, everything in it.
+
+    For what a reset removes from the top of a state directory (`git/`, `tar/`,
+    the bundled conda's package cache). One other users share is sticky (see
+    'Sharing a state directory' in the installation guide, and
+    `partcad_utils.workspace`), so only whoever created `git/` can remove `git/`
+    itself, while what is in it anyone sharing the directory can. Emptied, it is
+    as reset as it would be gone.
+    """
+    import contextlib
+
+    for entry in os.listdir(directory):
+        path = os.path.join(directory, entry)
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        else:
+            os.unlink(path)
+    with contextlib.suppress(OSError):
+        os.rmdir(directory)
+
+
 def confirm_reset(path: str, yes: bool) -> None:
     """Ask before a reset empties a state directory other users share; refuse unasked where nobody can answer.
 

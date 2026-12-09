@@ -2586,6 +2586,8 @@ def daemon_reset(session, params):
     """
     import shutil
 
+    from partcad_utils import state_dir
+
     pc = session.ensure_partcad()
     user_config = pc.user_config
     repo_only = params.get("repo_only", False)
@@ -2598,7 +2600,9 @@ def daemon_reset(session, params):
                 cache_dir = os.path.join(user_config.internal_state_dir, import_type)
                 if os.path.exists(cache_dir):
                     with pc.logging.Action("Repos", import_type):
-                        shutil.rmtree(cache_dir)
+                        # Emptied where it is not this user's to remove: a
+                        # shared state directory is sticky.
+                        state_dir.remove_or_empty(cache_dir)
                         pc.logging.info("Removed cached %s dependencies: '%s'" % (import_type, cache_dir))
 
         if sandbox_only or not (repo_only or cache_only):
@@ -2618,7 +2622,7 @@ def daemon_reset(session, params):
             conda_dir = os.path.join(user_config.internal_state_dir, pc_conda.ROOT_PREFIX_SUBDIR)
             if os.path.exists(conda_dir):
                 with pc.logging.Action("Sandbox", "conda"):
-                    shutil.rmtree(conda_dir)
+                    state_dir.remove_or_empty(conda_dir)
                     pc.logging.info("Removed the conda package cache: '%s'" % conda_dir)
 
         if cache_only or not (repo_only or sandbox_only):

@@ -16,6 +16,7 @@ import os
 import pathlib
 import shutil
 import socket
+import sys
 import tempfile
 import threading
 
@@ -153,6 +154,55 @@ def test_in_a_shared_state_directory_the_workspaces_directory_is_sticky(socket_d
     # Every user can make a directory of their own, and nobody can move another's.
     assert mode & 0o777 == 0o777
     assert mode & stat.S_ISVTX
+    # Nor `workspaces/` itself: the state directory, this user's, is made sticky too.
+    assert os.stat(state).st_mode & stat.S_ISVTX
+
+
+def test_a_shared_state_directory_of_another_user_s_has_to_be_sticky(socket_dir, monkeypatch):
+    state = socket_dir / "state"
+    state.mkdir()
+    os.chmod(state, 0o2777)
+    # Pretend to be someone else: the directory is then another user's, which
+    # this one cannot set the bit on.
+    other = os.getuid() + 1
+    monkeypatch.setattr(workspace.os, "getuid", lambda: other)
+    problem = workspace.endpoint_problem(str(state))
+    assert "%s can be written to by other users and is not sticky (mode 2777)" % state in problem
+    assert "chmod 3770" in problem
+    with pytest.raises(workspace.EndpointError, match="is not sticky"):
+        workspace.prepare_user_dir(str(state))
+
+    os.chmod(state, 0o3777)
+    assert "is not sticky" not in (workspace.endpoint_problem(str(state)) or "")
+
+
+def test_a_shared_workspaces_directory_of_another_user_s_has_to_be_sticky(socket_dir, monkeypatch):
+    state = socket_dir / "state"
+    shared = state / "workspaces"
+    shared.mkdir(parents=True)
+    os.chmod(state, 0o3777)
+    os.chmod(shared, 0o777)
+    other = os.getuid() + 1
+    monkeypatch.setattr(workspace.os, "getuid", lambda: other)
+    assert "%s can be written to by other users and is not sticky" % shared in workspace.endpoint_problem(str(state))
+
+
+def test_a_state_directory_that_cannot_be_made_sticky_is_refused(socket_dir, monkeypatch):
+    state = socket_dir / "state"
+    state.mkdir()
+    os.chmod(state, 0o777)
+    # This user's, so no problem yet: the launcher is to set the bit.
+    assert workspace.endpoint_problem(str(state)) is None
+    chmod = os.chmod
+
+    def refuse(target, *args, **kwargs):
+        if os.fspath(target) == str(state):
+            raise PermissionError(1, "Operation not permitted", str(state))
+        return chmod(target, *args, **kwargs)
+
+    monkeypatch.setattr(workspace.os, "chmod", refuse)
+    with pytest.raises(workspace.EndpointError, match="is not sticky"):
+        workspace.prepare_user_dir(str(state))
 
 
 def test_a_directory_of_this_user_s_that_is_only_readable_is_closed_not_refused(socket_dir):
@@ -320,3 +370,147 @@ def test_a_busy_daemon_is_listening_though_it_does_not_answer(socket_dir):
         assert workspace.is_listening(path, timeout=0.2) is True
     finally:
         busy.close()
+
+
+# ---------------------------------------------------------------------------
+# Who is at the other end of a connection, asked of the kernel.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(not hasattr(socket, "SO_PEERCRED") and sys.platform != "darwin", reason="no peer credentials here")
+def test_peer_uid_is_this_user_for_a_socket_this_process_made():
+    one, other = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        assert workspace.peer_uid(one) == os.geteuid()
+        assert workspace.peer_problem(one, "/the/socket") is None
+    finally:
+        one.close()
+        other.close()
+
+
+def test_peer_uid_says_nothing_where_the_platform_does_not(monkeypatch):
+    class Unanswering:
+        def getsockopt(self, *args):
+            raise OSError("not supported")
+
+    assert workspace.peer_uid(Unanswering()) is None
+    # And a check that cannot be made is left to the path's.
+    monkeypatch.setattr(workspace, "peer_uid", lambda sock: None)
+    assert workspace.peer_problem(object(), "/the/socket") is None
+
+
+def test_peer_uid_on_a_platform_with_neither_option(monkeypatch):
+    monkeypatch.delattr(socket, "SO_PEERCRED", raising=False)
+    monkeypatch.setattr(workspace.sys, "platform", "sunos5")
+    assert workspace.peer_uid(object()) is None
+
+
+def test_a_daemon_another_user_runs_is_named_as_such(monkeypatch):
+    monkeypatch.setattr(workspace, "peer_uid", lambda sock: os.geteuid() + 1)
+    problem = workspace.peer_problem(object(), "/the/socket")
+    assert "/the/socket runs as user %d, not as this user (%d)" % (os.geteuid() + 1, os.geteuid()) in problem
+
+
+# ---------------------------------------------------------------------------
+# The daemon's directory, opened and checked once, and written through that.
+# ---------------------------------------------------------------------------
+
+
+def _daemon_dir(socket_dir):
+    state = str(socket_dir / "state")
+    workspace.prepare_user_dir(state)
+    return state, workspace.workspace_dir("/some/root", state)
+
+
+def test_open_daemon_dir_creates_the_workspace_s_directory_private(socket_dir):
+    state, wdir = _daemon_dir(socket_dir)
+    directory = workspace.open_daemon_dir(state, wdir)
+    try:
+        assert directory.path == wdir
+        assert os.stat(wdir).st_mode & 0o777 == 0o700
+        assert os.path.samestat(os.fstat(directory.fd), os.stat(wdir))
+        assert directory.file("partcad.log") == (directory.fd, "partcad.log", os.path.join(wdir, "partcad.log"))
+    finally:
+        directory.close()
+
+
+def test_open_daemon_dir_closes_a_directory_of_this_user_s_that_others_could_write(socket_dir):
+    state, wdir = _daemon_dir(socket_dir)
+    os.makedirs(wdir)
+    os.chmod(wdir, 0o777)
+    workspace.open_daemon_dir(state, wdir).close()
+    assert os.stat(wdir).st_mode & 0o777 == 0o700
+
+
+def test_open_daemon_dir_refuses_one_it_cannot_close(socket_dir, monkeypatch):
+    state, wdir = _daemon_dir(socket_dir)
+    os.makedirs(wdir)
+    os.chmod(wdir, 0o777)
+    monkeypatch.setattr(workspace.os, "fchmod", lambda fd, mode: None)
+    with pytest.raises(workspace.EndpointError, match="can be written to by other users"):
+        workspace.open_daemon_dir(state, wdir)
+
+
+def test_open_daemon_dir_refuses_a_symbolic_link(socket_dir):
+    state, wdir = _daemon_dir(socket_dir)
+    elsewhere = socket_dir / "elsewhere"
+    elsewhere.mkdir(mode=0o700)
+    os.symlink(str(elsewhere), wdir)
+    with pytest.raises(workspace.EndpointError, match="a symbolic link is refused"):
+        workspace.open_daemon_dir(state, wdir)
+
+
+def test_open_daemon_dir_refuses_another_user_s_directory(socket_dir, monkeypatch):
+    state, wdir = _daemon_dir(socket_dir)
+    other = os.getuid() + 1
+    monkeypatch.setattr(workspace.os, "getuid", lambda: other)
+    with pytest.raises(workspace.EndpointError, match="belongs to user"):
+        workspace.open_daemon_dir(state, wdir)
+
+
+def test_open_daemon_dir_refuses_what_is_not_a_daemon_directory(socket_dir):
+    state = str(socket_dir / "state")
+    with pytest.raises(workspace.EndpointError, match="is not in the internal state directory"):
+        workspace.open_daemon_dir(state, str(socket_dir / "elsewhere" / "a" / "b"))
+    with pytest.raises(workspace.EndpointError, match="cannot be opened"):
+        workspace.open_daemon_dir(state, workspace.workspace_dir("/some/root", state))
+
+
+def test_a_directory_renamed_after_the_check_does_not_redirect_a_write(socket_dir):
+    """The attack: `workspaces/` renamed away, a tree put in its place, `pid` a link to a file of this user's."""
+    state, wdir = _daemon_dir(socket_dir)
+    directory = workspace.open_daemon_dir(state, wdir)
+    victim = socket_dir / "victim"
+    victim.write_text("precious")
+    try:
+        os.rename(os.path.join(state, "workspaces"), os.path.join(state, "moved"))
+        os.makedirs(wdir)
+        os.symlink(str(victim), os.path.join(wdir, "pid"))
+
+        fd = directory.open("pid", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+        with open(fd, "w") as f:
+            f.write("4242")
+    finally:
+        directory.close()
+    assert victim.read_text() == "precious"
+    moved = os.path.join(state, "moved", os.path.relpath(wdir, os.path.join(state, "workspaces")))
+    assert pathlib.Path(moved, "pid").read_text() == "4242"
+
+
+def test_a_link_in_the_daemon_directory_is_not_followed(socket_dir):
+    import errno
+
+    state, wdir = _daemon_dir(socket_dir)
+    directory = workspace.open_daemon_dir(state, wdir)
+    victim = socket_dir / "victim"
+    victim.write_text("precious")
+    os.symlink(str(victim), os.path.join(wdir, "daemon.log"))
+    try:
+        with pytest.raises(OSError) as raised:
+            directory.open("daemon.log", os.O_WRONLY | os.O_APPEND | os.O_CREAT)
+        assert raised.value.errno in (errno.ELOOP, errno.EMLINK, errno.EFTYPE if hasattr(errno, "EFTYPE") else 0)
+        directory.unlink("daemon.log")
+        assert not os.path.lexists(os.path.join(wdir, "daemon.log"))
+    finally:
+        directory.close()
+    assert victim.read_text() == "precious"

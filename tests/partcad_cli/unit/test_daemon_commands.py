@@ -133,3 +133,19 @@ def test_stop_all_does_not_count_a_daemon_it_was_not_asked_about(monkeypatch):
 
     assert result.exit_code != 0
     assert "Stopped 1 of 2 PartCAD daemon(s)" in result.output
+
+
+def test_start_does_not_hand_on_another_user_s_daemon(monkeypatch):
+    """The editor extension connects to what this prints and cannot ask who answers, so this asks first."""
+
+    def not_ours(path):
+        raise EndpointError("the PartCAD daemon at %s runs as user 4242, not as this user" % path)
+
+    monkeypatch.setattr(start_command.client, "start_daemon", lambda **_: ENDPOINTS["posix"])
+    monkeypatch.setattr(start_command.client, "verify_endpoint", not_ours)
+
+    result = CliRunner().invoke(start_command.cli, [])
+
+    assert result.exit_code == ENDPOINT_EXIT_STATUS
+    assert ENDPOINTS["posix"] + "\n" not in result.output
+    assert "runs as user 4242" in result.output

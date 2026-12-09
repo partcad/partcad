@@ -5,6 +5,7 @@
 #
 
 import os
+import stat
 
 from partcad.user_config import user_config
 from partcad_utils.state_dir import shared_with_others
@@ -17,8 +18,16 @@ SHARED_SUBDIRECTORIES = ("git", "tar", "sandbox", "cache")
 
 RECIPE = (
     "Set the directory up so that what anyone creates in it stays writable for the group, e.g. on Linux: "
-    "'chgrp <group> {path} && chmod 2770 {path} && setfacl -R -d -m g:<group>:rwX {path} && "
+    "'chgrp <group> {path} && chmod 3770 {path} && setfacl -R -d -m g:<group>:rwX {path} && "
     "setfacl -R -m g:<group>:rwX {path}' (see 'Sharing a state directory' in the installation guide)"
+)
+
+# The `1` of `3770`: without it, anyone who can write to the directory can
+# rename what is in it -- `workspaces/`, and with it where every user's daemon
+# is looked for. A daemon refuses to start in one (`partcad_utils.workspace`).
+NOT_STICKY = (
+    "Other users can write to {path} and it is not sticky (mode {mode:o}), so any of them can rename what is in it, "
+    "and no daemon is started there: 'chmod +t {path}'"
 )
 
 
@@ -48,6 +57,12 @@ class SharedStateDirCheck(HealthCheckTest):
         return os.path.isdir(self._path) and shared_with_others(self._path) is not None
 
     def test(self) -> HealthCheckReport:
+        try:
+            mode = os.stat(self._path).st_mode
+        except OSError:
+            mode = 0
+        if mode & 0o022 and not mode & stat.S_ISVTX:
+            self.findings.append(NOT_STICKY.format(path=self._path, mode=stat.S_IMODE(mode)))
         blocked = []
         if not os.access(self._path, os.W_OK | os.X_OK):
             blocked.append(self._path)

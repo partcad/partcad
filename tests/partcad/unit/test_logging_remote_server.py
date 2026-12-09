@@ -16,6 +16,8 @@ import logging
 import re
 import time
 
+import pytest
+
 import partcad_utils.logging as pc_logging
 import partcad_utils.logging_remote_server as remote_server
 
@@ -207,3 +209,77 @@ def test_in_process_a_timeout_window_is_nothing():
         pass
 
     assert events == []
+
+
+# ---- the daemon's own log file, reached through its directory's descriptor ----
+
+
+def _anchored(tmp_path):
+    import os
+
+    from partcad_utils.workspace import AnchoredFile
+
+    fd = os.open(str(tmp_path), os.O_RDONLY)
+    return fd, AnchoredFile(fd, "partcad.log", str(tmp_path / "partcad.log"))
+
+
+def test_an_anchored_log_file_is_written_through_its_directory(tmp_path):
+    import os
+
+    events, hook = _collector()
+    fd, anchored = _anchored(tmp_path)
+    try:
+        remote_server.init(hook, log_file=anchored, file_level=logging.DEBUG)
+        assert isinstance(remote_server._file_handler, remote_server.AnchoredRotatingFileHandler)
+        # Where it is said to be is the path, for whatever reports it.
+        assert remote_server._file_handler.baseFilename == str(tmp_path / "partcad.log")
+        # The directory renamed away after it was opened: the file goes on
+        # being written in the directory that was opened, not at the path.
+        os.rename(str(tmp_path), str(tmp_path) + "-moved")
+        tmp_path.mkdir()
+        pc_logging.info("written through the descriptor")
+        remote_server.fini()
+    finally:
+        os.close(fd)
+    assert not (tmp_path / "partcad.log").exists()
+    assert (
+        "written through the descriptor" in (tmp_path.parent / (tmp_path.name + "-moved") / "partcad.log").read_text()
+    )
+
+
+def test_an_anchored_log_file_rotates_in_its_directory(tmp_path):
+    import os
+
+    fd, anchored = _anchored(tmp_path)
+    handler = remote_server.AnchoredRotatingFileHandler(anchored, maxBytes=64, backupCount=2)
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    try:
+        for index in range(12):
+            handler.emit(
+                logging.LogRecord("partcad", logging.INFO, __file__, 1, "line %02d %s" % (index, "x" * 20), None, None)
+            )
+    finally:
+        handler.close()
+        os.close(fd)
+    names = sorted(path.name for path in tmp_path.iterdir())
+    assert names == ["partcad.log", "partcad.log.1", "partcad.log.2"]
+    assert "line 11" in (tmp_path / "partcad.log").read_text()
+
+
+def test_an_anchored_log_file_does_not_follow_a_link(tmp_path):
+    import os
+
+    victim = tmp_path / "victim"
+    victim.write_text("precious")
+    directory = tmp_path / "logs"
+    directory.mkdir()
+    os.symlink(str(victim), str(directory / "partcad.log"))
+    fd, anchored = _anchored(directory)
+    handler = remote_server.AnchoredRotatingFileHandler(anchored)
+    try:
+        with pytest.raises(OSError):
+            handler._open()
+    finally:
+        handler.close()
+        os.close(fd)
+    assert victim.read_text() == "precious"

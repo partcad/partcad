@@ -38,9 +38,14 @@ letter as well as its spirit — `selfupdate` lives in the deliberately cheap `p
 command never imports the heavy `partcad`.
 
 `pc upgrade` owns the daemon handling the upgrade needs, because `selfupdate` deliberately has none. Every
-daemon on this machine is executing the files about to be replaced, so it stops **all** of them and waits
-(`daemon.stop_all_daemons()`) through the `before_install` hook — after a newer version is confirmed, before
-anything is written, so a no-op upgrade costs nobody their warm context. Doing that from a client is what keeps
+daemon of this user's is executing the files about to be replaced, whichever internal state directory it was
+started in, so it stops **all** of them and waits through the `before_install` hook — after a newer version is
+confirmed, before anything is written, so a no-op upgrade costs nobody their warm context. It finds them where
+they are: `daemon.daemon_state_dirs()` is the state directory that applies plus every one the process table says a
+daemon of this user's was started with (`--internal-state-dir`, which every launched daemon carries), and
+`daemon.stop_all_daemons(state_dir=...)` stops each directory's through that directory. Nothing records them; the
+process table is the list of what runs, and cannot go stale. `pc daemon stop --all` stays scoped to one state
+directory. Doing that from a client is what keeps
 it simple: one process acting on its own machine, rather than daemons policing each other. A survivor is
 reported rather than fatal, because the new version is installed beside the old one and the old one is not
 removed until the command exits. The VS Code extension's "Update PartCAD" runs `pc upgrade`, so the two cannot
