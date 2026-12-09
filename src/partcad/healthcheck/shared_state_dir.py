@@ -61,7 +61,9 @@ class SharedStateDirCheck(HealthCheckTest):
             mode = os.stat(self._path).st_mode
         except OSError:
             mode = 0
-        if mode & 0o022 and not mode & stat.S_ISVTX:
+        # Not on Windows, which has no sticky bit and reports every directory
+        # it can write as mode 777 -- and serves its daemons on named pipes.
+        if os.name != "nt" and mode & 0o022 and not mode & stat.S_ISVTX:
             self.findings.append(NOT_STICKY.format(path=self._path, mode=stat.S_IMODE(mode)))
         blocked = []
         if not os.access(self._path, os.W_OK | os.X_OK):

@@ -688,10 +688,11 @@ def verify_endpoint(path: str) -> None:
     daemon start`, whose output the editor extension connects to, and Node has no
     way to ask who is at the other end of a socket. It narrows the window rather
     than closing it: the endpoint is checked here, and connected to there.
-    Nothing to check on a named pipe, or on a socket nobody takes the connection
-    on (the caller will find that out for itself).
+    Nothing to check on a named pipe, on a platform with no AF_UNIX sockets, or
+    on a socket nobody takes the connection on (the caller will find that out
+    for itself).
     """
-    if path.startswith(_PIPE_PREFIX):
+    if path.startswith(_PIPE_PREFIX) or not hasattr(socket, "AF_UNIX"):
         return
     try:
         _open_socket(path).close()

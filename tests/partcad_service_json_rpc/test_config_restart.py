@@ -294,6 +294,7 @@ def test_the_old_daemon_leaves_the_new_ones_socket_alone(socket_dir):
         successor.close()
 
 
+@needs_unix
 def test_the_old_daemon_leaves_the_new_ones_pid_file_alone(tmp_path):
     from partcad_utils.workspace import DaemonDir, pid_path
 

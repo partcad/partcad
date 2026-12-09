@@ -14,6 +14,7 @@ file, but never the pc_event control records.
 
 import io
 import logging
+import os
 import re
 import time
 
@@ -233,6 +234,11 @@ def test_in_process_a_timeout_window_is_nothing():
 # ---- the daemon's own log file, reached through its directory's descriptor ----
 
 
+# What reaches a file through a directory's descriptor -- the socket daemon's
+# `partcad.log` -- has no `dir_fd` to reach it with on Windows.
+needs_dir_fd = pytest.mark.skipif(os.open not in os.supports_dir_fd, reason="no dir_fd on this platform")
+
+
 def _anchored(tmp_path):
     import os
 
@@ -242,6 +248,7 @@ def _anchored(tmp_path):
     return fd, AnchoredFile(fd, "partcad.log", str(tmp_path / "partcad.log"))
 
 
+@needs_dir_fd
 def test_an_anchored_log_file_is_written_through_its_directory(tmp_path):
     import os
 
@@ -266,6 +273,7 @@ def test_an_anchored_log_file_is_written_through_its_directory(tmp_path):
     )
 
 
+@needs_dir_fd
 def test_an_anchored_log_file_is_utf_8_whatever_the_locale(tmp_path, monkeypatch):
     """The daemon's own log, as `test_the_rotating_file_is_utf_8_whatever_the_locale` holds the path's."""
     import os
@@ -282,6 +290,7 @@ def test_an_anchored_log_file_is_utf_8_whatever_the_locale(tmp_path, monkeypatch
     assert "Bracket Иван→✓" in (tmp_path / "partcad.log").read_text(encoding="utf-8")
 
 
+@needs_dir_fd
 def test_an_anchored_log_file_rotates_in_its_directory(tmp_path):
     import os
 
@@ -301,6 +310,7 @@ def test_an_anchored_log_file_rotates_in_its_directory(tmp_path):
     assert "line 11" in (tmp_path / "partcad.log").read_text()
 
 
+@needs_dir_fd
 def test_an_anchored_log_file_does_not_follow_a_link(tmp_path):
     import os
 

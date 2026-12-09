@@ -815,6 +815,12 @@ def test_a_daemon_whose_user_cannot_be_told_is_refused(socket_dir, monkeypatch):
         server.close()
 
 
+def test_verify_endpoint_has_nothing_to_check_without_af_unix(monkeypatch):
+    """Windows' Python has no AF_UNIX: what `pc daemon start` prints there is a pipe, and there is nothing to ask."""
+    monkeypatch.delattr(socket, "AF_UNIX")
+    client_module.verify_endpoint("/run/partcad/socket")
+
+
 def test_connect_runs_a_one_shot_service_rather_than_talk_to_someone_else_s_daemon(monkeypatch, caplog):
     from partcad_utils.workspace import EndpointError
 

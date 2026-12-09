@@ -113,6 +113,7 @@ def test_an_unreadable_subdirectory_is_still_checked_itself(state, monkeypatch):
     assert "Not writable by this user, in a shared state directory: %s" % sandbox in findings
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the sticky bit is a POSIX permission")
 def test_a_shared_directory_that_is_not_sticky_is_reported(state):
     os.chmod(state, 0o2775)
     findings = SharedStateDirCheck().test().findings
@@ -122,6 +123,13 @@ def test_a_shared_directory_that_is_not_sticky_is_reported(state):
     ]
 
     os.chmod(state, 0o3775)
+    assert SharedStateDirCheck().test().findings == []
+
+
+def test_windows_is_not_asked_for_a_sticky_bit(state, monkeypatch):
+    """It has none, and reports every directory it can write to as mode 777."""
+    os.chmod(state, 0o777)
+    monkeypatch.setattr(os, "name", "nt")
     assert SharedStateDirCheck().test().findings == []
 
 
