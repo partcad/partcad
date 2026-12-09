@@ -199,6 +199,11 @@ def _unsticky_problem(path: str, own_is_fixable: bool) -> Optional[str]:
         # Not there yet, or not readable: the launcher creates the one, and
         # the user directory's own check reports the other.
         return None
+    return _unsticky_problem_of(info, path, own_is_fixable)
+
+
+def _unsticky_problem_of(info: os.stat_result, path: str, own_is_fixable: bool) -> Optional[str]:
+    """:func:`_unsticky_problem` of a directory already looked at (``info``, of ``path``)."""
     if not stat.S_ISDIR(info.st_mode) or not info.st_mode & 0o022 or info.st_mode & stat.S_ISVTX:
         return None
     if own_is_fixable and info.st_uid == os.getuid():
@@ -211,12 +216,12 @@ def _unsticky_problem(path: str, own_is_fixable: bool) -> Optional[str]:
     )
 
 
-def _make_sticky(path: str) -> None:
-    """Set the sticky bit on ``path`` if it is this user's and others can write to it."""
+def _make_sticky(fd: int) -> None:
+    """Set the sticky bit on the directory open at ``fd`` if it is this user's and others can write to it."""
     with contextlib.suppress(OSError):
-        info = os.stat(path)
+        info = os.fstat(fd)
         if info.st_uid == os.getuid() and info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX:
-            os.chmod(path, stat.S_IMODE(info.st_mode) | stat.S_ISVTX)
+            os.fchmod(fd, stat.S_IMODE(info.st_mode) | stat.S_ISVTX)
 
 
 def _user_dir_problem(path: str) -> Optional[str]:
@@ -261,57 +266,96 @@ def prepare_user_dir(state_dir: str) -> str:
     always `0700`: `chmod` after `mkdir`, since a umask or an inherited ACL can
     leave a new directory more open than asked for.
 
-    What is only checked here is what a path names *now*. Whoever created
-    `workspaces/` can still rename what is in it, so the daemon opens its files
-    through a descriptor of its own directory it has checked (`open_daemon_dir`),
-    and a client asks who answered on the socket (:func:`peer_problem`).
+    Whoever created `workspaces/` can still rename what is in it, so nothing
+    here is done to a path once it has been looked at: each directory is
+    opened without following a link and changed through that descriptor. The
+    daemon opens its files the same way (`open_daemon_dir`), and a client asks
+    who answered on the socket (:func:`peer_problem`).
     """
     problem = endpoint_problem(state_dir)
     if problem is not None:
         raise EndpointError(problem)
     os.makedirs(state_dir, exist_ok=True)
     shared = workspaces_dir(state_dir)
+    path = user_workspaces_dir(state_dir)
     if os.name == "nt":  # pragma: no cover - exercised only on Windows
-        path = user_workspaces_dir(state_dir)
         os.makedirs(path, exist_ok=True)
         return path
-    _make_sticky(state_dir)
+    # Every change below is made through a descriptor of a directory opened
+    # without following a link (`fchmod`, `mkdir` relative to it), never
+    # through a path: between two steps, whoever owns `workspaces/` can
+    # rename it and put a tree of their own in its place, and a `chmod` of a
+    # path follows whatever link that tree has where the directory was.
+    state_fd = _open_directory(state_dir)
     try:
-        os.mkdir(shared, 0o700)
-    except FileExistsError:
-        pass
-    else:
-        parent = stat.S_IMODE(os.stat(state_dir).st_mode)
-        mode = parent & 0o2777 if parent & 0o022 else 0o700
-        if mode & 0o022:
-            mode |= stat.S_ISVTX
-        os.chmod(shared, mode)
-    _make_sticky(shared)
-    for directory in (state_dir, shared):
-        problem = _unsticky_problem(directory, own_is_fixable=False)
-        if problem is not None:
-            raise EndpointError(problem)
-    path = user_workspaces_dir(state_dir)
+        _make_sticky(state_fd)
+        shared_fd = _make_child_dir(state_fd, os.path.basename(shared), shared, 0o700)
+        try:
+            if shared_fd.created:
+                parent = stat.S_IMODE(os.fstat(state_fd).st_mode)
+                mode = parent & 0o2777 if parent & 0o022 else 0o700
+                if mode & 0o022:
+                    mode |= stat.S_ISVTX
+                # Not fatal: one that is not this user's after all is
+                # judged by the sticky check below.
+                with contextlib.suppress(OSError):
+                    os.fchmod(shared_fd.fd, mode)
+            _make_sticky(shared_fd.fd)
+            for fd, directory in ((state_fd, state_dir), (shared_fd.fd, shared)):
+                problem = _unsticky_problem_of(os.fstat(fd), directory, own_is_fixable=False)
+                if problem is not None:
+                    raise EndpointError(problem)
+            user = _make_child_dir(shared_fd.fd, os.path.basename(path), path, 0o700)
+            try:
+                # This user's and private, checked -- and, when only too
+                # open, closed -- on the descriptor: an `os.makedirs`
+                # somewhere with the default umask is all it takes.
+                _check_own_directory(user.fd, path)
+            finally:
+                os.close(user.fd)
+        finally:
+            os.close(shared_fd.fd)
+    finally:
+        os.close(state_fd)
+    return path
+
+
+class _ChildDir(NamedTuple):
+    fd: int
+    created: bool
+
+
+def _open_directory(path: str) -> int:
+    """A descriptor of the directory ``path`` -- a state directory, which may be a link somebody set up."""
     try:
-        os.mkdir(path, 0o700)
+        return os.open(path, _DIRECTORY_FLAGS)
+    except OSError as e:
+        raise EndpointError("the internal state directory %s cannot be opened: %s" % (path, e)) from e
+
+
+def _open_child_dir(parent_fd: int, name: str, path: str) -> int:
+    """A descriptor of the directory ``name`` in the one open at ``parent_fd``; never through a link."""
+    try:
+        return os.open(name, _DIRECTORY_FLAGS | os.O_NOFOLLOW, dir_fd=parent_fd)
+    except OSError as e:
+        raise EndpointError(
+            "the daemon directory %s cannot be opened (a symbolic link is refused): %s" % (path, e)
+        ) from e
+
+
+def _make_child_dir(parent_fd: int, name: str, path: str, mode: int) -> _ChildDir:
+    """:func:`_open_child_dir`, created first (with ``mode``) when it is not there."""
+    try:
+        os.mkdir(name, mode, dir_fd=parent_fd)
     except FileExistsError:
-        pass
+        created = False
     except OSError as e:
         raise EndpointError(
             "cannot create the daemon directory %s: %s; the internal state directory has to be writable" % (path, e)
         ) from e
     else:
-        os.chmod(path, 0o700)
-    # A directory of this user's that is only too open is closed, not refused:
-    # an `os.makedirs` somewhere with the default umask is all it takes.
-    with contextlib.suppress(OSError):
-        info = os.lstat(path)
-        if stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and info.st_mode & 0o077:
-            os.chmod(path, 0o700)
-    problem = _user_dir_problem(path)
-    if problem is not None:
-        raise EndpointError(problem)
-    return path
+        created = True
+    return _ChildDir(_open_child_dir(parent_fd, name, path), created)
 
 
 class AnchoredFile(NamedTuple):
@@ -370,10 +414,7 @@ def open_daemon_dir(state_dir: str, wdir: str) -> DaemonDir:
     parts = relative.split(os.sep)
     if relative.startswith(os.pardir) or len(parts) != 3:
         raise EndpointError("the daemon directory %s is not in the internal state directory %s" % (wdir, state_dir))
-    try:
-        fd = os.open(state_dir, _DIRECTORY_FLAGS)
-    except OSError as e:
-        raise EndpointError("the internal state directory %s cannot be opened: %s" % (state_dir, e)) from e
+    fd = _open_directory(state_dir)
     path = state_dir
     try:
         for index, name in enumerate(parts):
@@ -381,14 +422,9 @@ def open_daemon_dir(state_dir: str, wdir: str) -> DaemonDir:
             if index == len(parts) - 1:
                 # The workspace's own, which the launcher creates; the two
                 # above it `prepare_user_dir` has made already.
-                with contextlib.suppress(FileExistsError):
-                    os.mkdir(name, 0o700, dir_fd=fd)
-            try:
-                child = os.open(name, _DIRECTORY_FLAGS | os.O_NOFOLLOW, dir_fd=fd)
-            except OSError as e:
-                raise EndpointError(
-                    "the daemon directory %s cannot be opened (a symbolic link is refused): %s" % (path, e)
-                ) from e
+                child = _make_child_dir(fd, name, path, 0o700).fd
+            else:
+                child = _open_child_dir(fd, name, path)
             os.close(fd)
             fd = child
             if index > 0:

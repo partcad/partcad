@@ -193,14 +193,14 @@ def test_a_state_directory_that_cannot_be_made_sticky_is_refused(socket_dir, mon
     os.chmod(state, 0o777)
     # This user's, so no problem yet: the launcher is to set the bit.
     assert workspace.endpoint_problem(str(state)) is None
-    chmod = os.chmod
+    fchmod = os.fchmod
 
-    def refuse(target, *args, **kwargs):
-        if os.fspath(target) == str(state):
+    def refuse(fd, mode):
+        if os.path.samestat(os.fstat(fd), os.stat(state)):
             raise PermissionError(1, "Operation not permitted", str(state))
-        return chmod(target, *args, **kwargs)
+        return fchmod(fd, mode)
 
-    monkeypatch.setattr(workspace.os, "chmod", refuse)
+    monkeypatch.setattr(workspace.os, "fchmod", refuse)
     with pytest.raises(workspace.EndpointError, match="is not sticky"):
         workspace.prepare_user_dir(str(state))
 
@@ -261,12 +261,12 @@ def test_a_shared_workspaces_directory_that_lost_its_sticky_bit_gets_it_back(soc
 
 def test_a_daemon_directory_that_cannot_be_created_is_refused(socket_dir, monkeypatch):
     state = str(socket_dir / "state")
-    path = workspace.user_workspaces_dir(state)
     mkdir = os.mkdir
 
     def refuse(target, *args, **kwargs):
-        if os.fspath(target) == path:
-            raise PermissionError(13, "Permission denied", path)
+        # Made relative to the descriptor of `workspaces/`, by its name.
+        if os.fspath(target) == workspace.user_component() and kwargs.get("dir_fd") is not None:
+            raise PermissionError(13, "Permission denied", target)
         return mkdir(target, *args, **kwargs)
 
     monkeypatch.setattr(workspace.os, "mkdir", refuse)
@@ -274,13 +274,63 @@ def test_a_daemon_directory_that_cannot_be_created_is_refused(socket_dir, monkey
         workspace.prepare_user_dir(state)
 
 
+def _swap_around_creating_the_user_s_directory(socket_dir, monkeypatch, replace, after=False):
+    """Run ``replace(state)`` just before (or after) the launcher creates this user's directory: a race, lost on purpose."""
+    state = socket_dir / "state"
+    mkdir = os.mkdir
+
+    def racing(target, *args, **kwargs):
+        ours = os.fspath(target) in (workspace.user_component(), workspace.user_workspaces_dir(str(state)))
+        if ours and not after:
+            replace(state)
+        result = mkdir(target, *args, **kwargs)
+        if ours and after:
+            replace(state)
+        return result
+
+    monkeypatch.setattr(workspace.os, "mkdir", racing)
+    return str(state)
+
+
 def test_a_daemon_directory_that_changed_under_it_is_refused(socket_dir, monkeypatch):
-    # Checked again once it exists: between the first look and the directory
-    # being made, another process can have put something else there.
-    answers = iter([None, "the daemon directory is not a directory"])
-    monkeypatch.setattr(workspace, "_user_dir_problem", lambda path: next(answers))
-    with pytest.raises(workspace.EndpointError, match="is not a directory"):
-        workspace.prepare_user_dir(str(socket_dir / "state"))
+    """Between the first look and the directory being made, a link to a file of this user's was put there."""
+    victim = socket_dir / "victim"
+    victim.write_text("precious")
+    os.chmod(victim, 0o644)
+
+    def link(state):
+        os.symlink(str(victim), str(state / "workspaces" / workspace.user_component()))
+
+    state = _swap_around_creating_the_user_s_directory(socket_dir, monkeypatch, link)
+    with pytest.raises(workspace.EndpointError, match="a symbolic link is refused"):
+        workspace.prepare_user_dir(state)
+    # Refused without anything done through the link.
+    assert os.stat(victim).st_mode & 0o7777 == 0o644
+    assert victim.read_text() == "precious"
+
+
+def test_a_workspaces_directory_replaced_during_setup_does_not_redirect_a_chmod(socket_dir, monkeypatch):
+    """`workspaces/` renamed away, between this user's directory being made and its mode set, and a tree put
+    in its place whose `<uid>` is a link to a file of this user's.
+
+    The directories are made and closed through descriptors of the ones that
+    were opened, so the setup goes on in the directory that was renamed, and the
+    file the link points at keeps its mode.
+    """
+    victim = socket_dir / "victim"
+    victim.write_text("precious")
+    os.chmod(victim, 0o644)
+
+    def replace(state):
+        os.rename(str(state / "workspaces"), str(state / "moved"))
+        (state / "workspaces").mkdir()
+        os.symlink(str(victim), str(state / "workspaces" / workspace.user_component()))
+
+    state = _swap_around_creating_the_user_s_directory(socket_dir, monkeypatch, replace, after=True)
+    workspace.prepare_user_dir(state)
+    assert os.stat(victim).st_mode & 0o7777 == 0o644
+    moved = os.path.join(state, "moved", workspace.user_component())
+    assert os.stat(moved).st_mode & 0o777 == 0o700
 
 
 def test_a_directory_another_user_owns_is_refused(socket_dir, monkeypatch):
