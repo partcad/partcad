@@ -212,10 +212,11 @@ def _texcoords(f, vertices, triangles, textures):
     if not textured:
         return {}
     points = np.asarray(vertices, dtype=np.float64)
-    corners = np.asarray([triangles[number] for number in textured], dtype=np.int64)
-    uvs = textures.uvs(points[corners])
+    # Every triangle's corners: 'uvs' answers per triangle, by its number.
+    uvs = textures.uvs(points[np.asarray(triangles, dtype=np.int64).reshape(-1, 3)])
     places, found = {}, {}
-    for number, laid in zip(textured, uvs):
+    for number in textured:
+        laid = uvs[number]
         numbers = []
         for u, v in laid:
             key = (round(float(u), 6), round(float(v), 6))
