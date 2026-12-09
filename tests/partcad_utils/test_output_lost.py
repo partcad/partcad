@@ -153,3 +153,24 @@ def test_the_first_failure_is_the_one_kept_and_reset_forgets_it(capsys):
     assert capsys.readouterr().err.count("could not write its output") == 1
     output_lost.reset()
     assert output_lost.lost() is None
+
+
+def test_a_standard_error_that_fails_too_is_pointed_at_the_null_device(monkeypatch):
+    """Left as it is, what its write buffered fails again at the interpreter's exit, which then exits 120, not 1."""
+    pointed = []
+    fake_os = types.SimpleNamespace(
+        O_WRONLY=0,
+        devnull="nul",
+        open=lambda *args: 99,
+        close=lambda descriptor: None,
+        dup2=lambda *a: pointed.append(a),
+    )
+    monkeypatch.setattr(output_lost, "os", fake_os)
+
+    class FailingStderr(_Failing):
+        def fileno(self):
+            return 2
+
+    monkeypatch.setattr("sys.stderr", FailingStderr(OSError(errno.ENOSPC, "No space left on device")))
+    output_lost.report(io.StringIO(), OSError(errno.ENOSPC, "No space left on device"))
+    assert pointed == [(99, 2)]

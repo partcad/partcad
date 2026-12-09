@@ -133,11 +133,26 @@ def test_configure_sets_up_all_three_standard_streams_and_can_run_twice(monkeypa
         assert (stderr.encoding, stderr.errors) == ("utf-8", "backslashreplace")
 
 
-def _input(data: bytes, encoding="cp1252", tty=False) -> io.TextIOWrapper:
+def _input(data: bytes, encoding="cp1252", tty=False, errors="strict") -> io.TextIOWrapper:
     buffer = _Buffer(tty)
     buffer.write(data)
     buffer.seek(0)
-    return io.TextIOWrapper(buffer, encoding=encoding)
+    return io.TextIOWrapper(buffer, encoding=encoding, errors=errors)
+
+
+def test_a_pipe_in_that_is_utf_8_already_is_still_read_strictly():
+    """UTF-8 mode and the C locale give standard input 'surrogateescape', which let a stray byte in as a surrogate."""
+    stream = _input(b"\xb1 0.1 mm", encoding="utf-8", errors="surrogateescape")
+    stdio_encoding.configure_input(stream, environ={})
+    assert (stream.encoding, stream.errors) == ("utf-8", "strict")
+    with pytest.raises(UnicodeDecodeError):
+        stream.read()
+
+
+def test_a_terminal_in_utf_8_mode_is_read_as_it_was():
+    stream = _input("\u2264".encode("utf-8"), encoding="utf-8", errors="surrogateescape", tty=True)
+    stdio_encoding.configure_input(stream, environ={})
+    assert (stream.encoding, stream.errors) == ("utf-8", "surrogateescape")
 
 
 def test_a_pipe_in_is_read_as_utf_8_and_strictly():

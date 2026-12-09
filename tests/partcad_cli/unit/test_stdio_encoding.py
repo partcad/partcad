@@ -39,15 +39,25 @@ import pytest
 
 from partcad_utils import ansi
 
-# What a Windows pipe is, as the interpreter starts.
-LAUNCHER = (
-    "import sys\n"
-    "sys.stdin.reconfigure(encoding='cp1252', errors='strict')\n"
-    "sys.stdout.reconfigure(encoding='cp1252', errors='strict')\n"
-    "sys.stderr.reconfigure(encoding='cp1252', errors='backslashreplace')\n"
-    "from partcad_cli.click.command import cli\n"
-    "cli.main(prog_name='pc')\n"
-)
+# How standard input is set up as the interpreter starts: what Windows gives a
+# pipe, and what UTF-8 mode and the C locale give it.
+WINDOWS_PIPE = ("cp1252", "strict")
+UTF8_MODE = ("utf-8", "surrogateescape")
+
+
+def _launcher(stdin=WINDOWS_PIPE) -> str:
+    """`pc`, with standard output and error set up as a Windows pipe's, and standard input as ``stdin``."""
+    return (
+        "import sys\n"
+        "sys.stdin.reconfigure(encoding=%r, errors=%r)\n"
+        "sys.stdout.reconfigure(encoding='cp1252', errors='strict')\n"
+        "sys.stderr.reconfigure(encoding='cp1252', errors='backslashreplace')\n"
+        "from partcad_cli.click.command import cli\n"
+        "cli.main(prog_name='pc')\n"
+    ) % stdin
+
+
+LAUNCHER = _launcher()
 
 BANNER = "██████╗  █████╗"
 
@@ -195,11 +205,19 @@ def test_what_is_piped_in_is_read_as_utf_8(tmp_path) -> None:
     assert traceback in json.loads(result.stdout)["body"], _says(result)
 
 
-def test_what_is_piped_in_and_is_not_utf_8_is_refused_saying_so(tmp_path) -> None:
-    """A byte a code page wrote (0xb1, cp1252's '\u00b1') is not turned into something else and filed."""
+@pytest.mark.parametrize("stdin", [WINDOWS_PIPE, UTF8_MODE], ids=["windows-pipe", "utf-8-mode"])
+def test_what_is_piped_in_and_is_not_utf_8_is_refused_saying_so(tmp_path, stdin) -> None:
+    """A byte a code page wrote (0xb1, cp1252's '\u00b1') is refused before anything is sent, not passed on.
+
+    `pc req add --stdin` reads `sys.stdin` itself. In UTF-8 mode and the C locale
+    that is UTF-8 already, but with 'surrogateescape', which let the byte in as a
+    lone surrogate. (`click.get_text_stream`, which `pc system issue` reads with,
+    wraps it strictly of its own accord.)
+    """
     result = _run(
-        ["--no-ansi", "system", "issue", "draft", "--error", "boom", "--traceback", "-"],
+        ["--no-ansi", "req", "add", "param", "bracket", "length", "--stdin"],
         tmp_path,
+        argv=[sys.executable, "-c", _launcher(stdin)],
         stdin=b"tolerance \xb1 0.1 mm\n",
     )
     assert result.returncode == 2, _says(result)

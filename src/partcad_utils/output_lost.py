@@ -105,7 +105,10 @@ def _say(stream, error: BaseException) -> None:
         )
         where.flush()
     except Exception:  # noqa: BLE001 -- reporting a failure must never be one
-        pass
+        # Standard error has failed as well. Left as it is, the bytes the write
+        # buffered fail again as the interpreter flushes it on the way out, and
+        # the exit status becomes 120 rather than the 1 this is for.
+        pacify(where)
 
 
 def lost() -> Optional[BaseException]:

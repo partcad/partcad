@@ -184,15 +184,29 @@ def configure_stream(stream, utf8_errors: str, environ: Optional[Mapping[str, st
 
 
 def configure_input(stream, environ: Optional[Mapping[str, str]] = None) -> None:
-    """Make input ``stream`` read UTF-8, strictly, unless a terminal or ``PYTHONIOENCODING`` decides its encoding."""
-    decided = _decide(stream, environ)
-    if decided is None:
+    """Make input ``stream`` read UTF-8, strictly, unless it is a terminal; ``PYTHONIOENCODING`` may name another encoding.
+
+    Strictly even where it is UTF-8 already, which is why this does not share
+    ``_decide``'s "UTF-8 needs nothing": in Python's UTF-8 mode and in the C
+    locale, standard input is UTF-8 with ``surrogateescape``, which turns a byte
+    that is not UTF-8 into a lone surrogate instead of refusing it -- and the
+    surrogate is then passed on, or fails far from where it came in.
+    """
+    environ = os.environ if environ is None else environ
+    encoding = getattr(stream, "encoding", None)
+    reconfigure = getattr(stream, "reconfigure", None)
+    if not encoding or reconfigure is None or _isatty(stream):
         return
-    reconfigure, kept, named_errors = decided
-    if kept:
+    named_encoding, named_errors = _named(environ)
+    if named_encoding and not _same_codec(named_encoding, encoding):
+        # Set after this stream was made, so not what chose it (see '_decide').
+        named_encoding = named_errors = None
+    wanted = encoding if named_encoding else UTF8
+    errors = named_errors or INPUT_ERRORS
+    if _same_codec(wanted, encoding) and stream.errors == errors:
         return
     try:
-        reconfigure(encoding=UTF8, errors=named_errors or INPUT_ERRORS)
+        reconfigure(encoding=wanted, errors=errors)
     except ValueError:
         # Something has been read from it already, and it is read on as it was.
         pass

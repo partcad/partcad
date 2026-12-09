@@ -144,10 +144,20 @@ def start_daemon(cwd: Optional[str] = None, extra_args=(), replace_different: bo
     #
     # The launcher writes UTF-8 to a pipe, as 'pc' does, whatever the locale's
     # encoding (see 'partcad_utils.stdio_encoding'): read as that rather than
-    # in the code page text mode would pick on Windows. A byte that comes out
-    # wrong in a message all the same is no reason to fail to start it.
+    # in the code page text mode would pick on Windows. And told to, because
+    # it keeps an encoding the user's PYTHONIOENCODING names -- in which a
+    # socket path under a home directory named outside ASCII would come out as
+    # bytes UTF-8 does not read as that path. A byte that comes out wrong in a
+    # message all the same is no reason to fail to start it.
     result = subprocess.run(
-        argv, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
+        argv,
+        cwd=cwd,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     )
     if result.returncode != 0:
         raise RuntimeError(
