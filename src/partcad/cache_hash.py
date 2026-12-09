@@ -295,16 +295,48 @@ def file_identity(f):
     return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, changed)
 
 
-# How much of a file 'file_fingerprint' reads: all of one no bigger than
-# FINGERPRINT_WHOLE_MAX, and the first and the last FINGERPRINT_SAMPLE bytes of
-# a bigger one - the same amount, so that no file costs more to fingerprint
-# than one at the threshold does.
-FINGERPRINT_WHOLE_MAX = 100 * 1024
-FINGERPRINT_SAMPLE = FINGERPRINT_WHOLE_MAX // 2
+# How much of a file 'file_fingerprint' reads, when nobody says: the first and
+# the last this many bytes of a big file, and all of one no bigger than twice
+# this, which is the same amount - so that no file costs more to fingerprint
+# than one at the threshold does. 'fileFingerprintSampleSize' in the user's
+# configuration says otherwise; see 'follow'.
+_sample_size = None
 
 
-def file_fingerprint(filename: str):
-    """What the file at 'filename' is now, to tell later whether it changed: two are compared with '=='.
+def fingerprint_sample_size() -> int:
+    """How many bytes from each end of a big file 'file_fingerprint' reads, unless it is told."""
+    global _sample_size
+    if _sample_size is None:
+        from .user_config import user_config
+
+        _sample_size = _configured_sample_size(user_config)
+    return _sample_size
+
+
+def _configured_sample_size(config) -> int:
+    from .user_config import FILE_FINGERPRINT_SAMPLE_SIZE, positive_int_or
+
+    return positive_int_or(getattr(config, "file_fingerprint_sample_size", None), FILE_FINGERPRINT_SAMPLE_SIZE)
+
+
+def follow(config) -> None:
+    """Fingerprint files from now on as 'config' says ('fileFingerprintSampleSize').
+
+    The size is the process's, and a daemon's process outlives every
+    configuration it serves; like the sandbox slots ('sandbox_lock.follow'),
+    it is set again for each request from the configuration that request
+    carries. Nothing has to be fingerprinted again when it moves: every
+    fingerprint says what it was taken with, and is compared with one taken
+    the same way ('fingerprint_changed'), so a file is not taken for changed
+    because the setting was, nor two clients that disagree about it for each
+    other's edits.
+    """
+    global _sample_size
+    _sample_size = _configured_sample_size(config)
+
+
+def file_fingerprint(filename: str, sample: int = None):
+    """What the file at 'filename' is now, to tell later whether it changed ('fingerprint_changed').
 
     None for a file that is not there (or cannot be read), so that one appearing
     later is a change as well. Taken of every file a warm context has read
@@ -313,10 +345,14 @@ def file_fingerprint(filename: str):
     'Context.reload_changed_packages'). One rule for all of them, so that no
     kind of file can come to be trusted on less than the others.
 
-    A file of up to FINGERPRINT_WHOLE_MAX bytes - every 'partcad.yaml' and
-    nearly every script - is fingerprinted by a digest of all of its content,
-    and by nothing else. So any edit to it shows, whatever it does to the size
-    and however soon after the last one it lands: two writes inside one tick of
+    'sample' is how many bytes from each end of a big file to read,
+    'fingerprint_sample_size()' unless it is given - 64 KiB unless the user's
+    configuration says otherwise ('fileFingerprintSampleSize').
+
+    A file of up to twice 'sample' bytes - every 'partcad.yaml' and nearly
+    every script - is fingerprinted by a digest of all of its content, and by
+    nothing else. So any edit to it shows, whatever it does to the size and
+    however soon after the last one it lands: two writes inside one tick of
     the file system's clock (about 16 ms on Windows, two seconds on FAT) leave
     its size and modification time exactly as they were, which is all that was
     compared before. And a file saved without a change, or touched, is not a
@@ -324,22 +360,27 @@ def file_fingerprint(filename: str):
 
     A bigger one is fingerprinted by its identity ('file_identity': which file,
     its size, when it was written and changed) and by a digest of its first and
-    its last FINGERPRINT_SAMPLE bytes, so that a STEP file of hundreds of
-    megabytes costs what one of 100 KiB does. This is asked of every such file
-    on every command; a cache key, which is worked out once per change, covers
-    the whole content instead (see '_DIGEST' above). The identity shows every
-    write the clock can tell apart, and the sample the ones it cannot that touch
-    either end - which a tool regenerating the file nearly always does. What
-    neither shows is an edit of the same length confined to the middle, inside
-    one tick of the clock after the write before it.
+    its last 'sample' bytes, so that a STEP file of hundreds of megabytes costs
+    what one at the threshold does. This is asked of every such file on every
+    command; a cache key, which is worked out once per change, covers the whole
+    content instead (see '_DIGEST' above). The identity shows every write the
+    clock can tell apart, and the sample the ones it cannot that touch either
+    end - which a tool regenerating the file nearly always does. What neither
+    shows is an edit of the same length confined to the middle, inside one tick
+    of the clock after the write before it.
+
+    Every fingerprint begins with how it was taken and the 'sample' it was
+    taken with, which is what 'fingerprint_changed' takes the next one with.
 
     The size and the bytes are taken through one open handle, so that they are
     of one file even when it is replaced while being read.
     """
+    if sample is None:
+        sample = fingerprint_sample_size()
     try:
         with open(filename, "rb") as f:
-            if os.fstat(f.fileno()).st_size <= FINGERPRINT_WHOLE_MAX:
-                return ("whole", _DIGEST(f.read()).digest())
+            if os.fstat(f.fileno()).st_size <= 2 * sample:
+                return ("whole", sample, _DIGEST(f.read()).digest())
             identity = file_identity(f)
             if identity is None:
                 # No change time to be had here (see '_WINDOWS_CREATION_CTIME'):
@@ -348,14 +389,34 @@ def file_fingerprint(filename: str):
                 stat = os.fstat(f.fileno())
                 identity = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
             hasher = _DIGEST()
-            hasher.update(f.read(FINGERPRINT_SAMPLE))
-            f.seek(-FINGERPRINT_SAMPLE, os.SEEK_END)
-            hasher.update(f.read(FINGERPRINT_SAMPLE))
-            return ("sampled", identity, hasher.digest())
+            hasher.update(f.read(sample))
+            f.seek(-sample, os.SEEK_END)
+            hasher.update(f.read(sample))
+            return ("sampled", sample, identity, hasher.digest())
     except OSError:
         # Including a file that shrank below the sample between the two reads:
         # None now, and whatever it is next time, which is a change.
         return None
+
+
+def fingerprint_changed(filename: str, recorded) -> bool:
+    """Whether the file at 'filename' is no longer what 'recorded', its 'file_fingerprint' from before, says.
+
+    It is fingerprinted again with the sample 'recorded' was taken with, not
+    with the one configured now: the two would differ for every file bigger
+    than twice the smaller of them, and a setting moved - or a daemon serving
+    two clients that set it differently - would then reload everything such a
+    file was read for, on every command, without anything having changed.
+    """
+    return file_fingerprint(filename, fingerprint_sample(recorded)) != recorded
+
+
+def fingerprint_sample(recorded):
+    """The sample 'recorded', a 'file_fingerprint', was taken with; None for one that says none (a missing file)."""
+    sample = recorded[1] if isinstance(recorded, tuple) and len(recorded) > 1 else None
+    if isinstance(sample, int) and not isinstance(sample, bool) and sample >= 1:
+        return sample
+    return None
 
 
 def _now_ns() -> int:

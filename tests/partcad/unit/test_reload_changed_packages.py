@@ -18,6 +18,7 @@ and keeps the rest.
 import asyncio
 import os
 import shutil
+import types
 
 import pytest
 
@@ -165,6 +166,25 @@ def test_a_file_saved_unchanged_reloads_nothing(ctx, workspace):
         os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000_000))
 
     assert ctx.reload_changed_packages() == []
+
+
+def test_a_sample_size_moved_between_commands_reloads_nothing(ctx, workspace, monkeypatch):
+    """A daemon follows each request's 'fileFingerprintSampleSize', and two clients may set it differently.
+
+    What was fingerprinted under one size is compared under that size, or every
+    file bigger than twice the smaller one would look edited - here every
+    'partcad.yaml' - and be reloaded on every command that alternated.
+    """
+    from partcad import cache_hash
+
+    monkeypatch.setattr(cache_hash, "_sample_size", cache_hash.fingerprint_sample_size())
+    _key(_part(ctx, "//left:a"))
+
+    cache_hash.follow(types.SimpleNamespace(file_fingerprint_sample_size=1))
+
+    assert ctx.reload_changed_packages(["//left"]) == []
+    _rewrite_in_one_tick(workspace / "left" / "a.step", "a", "b")
+    assert sorted(ctx.reload_changed_packages(["//left"])) == ["//left", "//left/deep"]
 
 
 def test_a_configuration_rewritten_to_the_same_size_in_one_tick_is_seen(ctx, workspace):

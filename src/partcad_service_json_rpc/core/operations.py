@@ -89,8 +89,11 @@ def _ctx(session, params):
         # 'threadsMax' and ignored the PC_THREADS_MAX or '--threads-max' of every
         # command served afterwards. Re-applied here because this is where every
         # operation on a context passes, after 'context.create' -- which applies
-        # it too -- and another client's request may have run in between.
+        # it too -- and another client's request may have run in between. The
+        # sample a file's fingerprint reads is the process's too, and follows
+        # the same way ('cache_hash.follow').
         session.partcad.sandbox_lock.follow(ctx.user_config)
+        session.partcad.cache_hash.follow(ctx.user_config)
 
         # Every operation on a context comes through here first, whichever
         # client sent it, and requests are dispatched one at a time: this is
@@ -3021,6 +3024,7 @@ def context_create(session, params):
     # enumerating a package): with the slots this caller's 'threadsMax' asks
     # for, not the ones the daemon was started with. See '_ctx'.
     pc.sandbox_lock.follow(user_config)
+    pc.cache_hash.follow(user_config)
 
     # A warm context resolved its package graph -- which dependencies, from
     # which revisions, through which proxy -- against the configuration it was

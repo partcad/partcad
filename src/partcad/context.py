@@ -29,7 +29,7 @@ from . import runtime, runtime_javascript_all, runtime_python_all, sandbox_versi
 from . import tags as pc_tags
 from . import telemetry
 from .cache import Cache
-from .cache_hash import file_fingerprint
+from .cache_hash import fingerprint_changed
 from .cache_shape import ShapeCache
 from .mating import Mating
 from .part import Part
@@ -622,7 +622,7 @@ class Context:
                     continue
                 self._config_checked_at[name] = now
                 checked.append(name)
-                if file_fingerprint(project.config_path) != project.config_fingerprint:
+                if fingerprint_changed(project.config_path, project.config_fingerprint):
                     changed.append(name)
 
             # A root that is not loaded - the last reload of it failed, and
@@ -679,9 +679,10 @@ class Context:
         exactly as it was after the first: the CAM tab's Save and the
         declaration it puts back when making the part fails, which left the
         package reading what was refused. A 'partcad.yaml' is compared by its
-        content now, which sees that, but one over 'FINGERPRINT_WHOLE_MAX' by
-        its status and its two ends, which an edit in the middle can leave as
-        they were. A root among them is loaded again at once, as there.
+        content now, which sees that, but one over twice the sample size
+        ('fileFingerprintSampleSize') by its status and its two ends, which an
+        edit in the middle can leave as they were. A root among them is loaded
+        again at once, as there.
 
         Returns the names of the packages dropped.
         """

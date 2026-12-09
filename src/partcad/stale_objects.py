@@ -39,7 +39,7 @@ about every object a command's packages have made, on every command.
 
 import typing
 
-from .cache_hash import file_fingerprint
+from .cache_hash import file_fingerprint, fingerprint_sample
 
 # The kinds of object a package creates that are shapes, and so can be made out
 # of files and of each other (see 'project.LAZY_OBJECT_KINDS').
@@ -88,10 +88,12 @@ class _Pass:
         # dropped already.
         self.packages = set()
 
-    def _fingerprint(self, path: str):
-        if path not in self._fingerprints:
-            self._fingerprints[path] = file_fingerprint(path)
-        return self._fingerprints[path]
+    def _changed(self, path: str, recorded) -> bool:
+        """'fingerprint_changed', with each file fingerprinted once per sample size for the whole walk."""
+        key = (path, fingerprint_sample(recorded))
+        if key not in self._fingerprints:
+            self._fingerprints[key] = file_fingerprint(*key)
+        return self._fingerprints[key] != recorded
 
     def dropped(self, package: typing.Optional[str]) -> bool:
         """Whether 'package' is being reloaded already, or is underneath one that is."""
@@ -114,7 +116,7 @@ class _Pass:
             verdict = True
         else:
             files = getattr(getattr(shape, "hash", None), "files", None) or {}
-            changed = any(self._fingerprint(path) != fingerprint for path, fingerprint in list(files.items()))
+            changed = any(self._changed(path, fingerprint) for path, fingerprint in list(files.items()))
             verdict = changed or any(sources)
             if verdict and package is not None:
                 self.packages.add(package)
