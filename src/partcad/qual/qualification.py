@@ -90,6 +90,15 @@ _quiet: contextvars.ContextVar = contextvars.ContextVar("partcad.qual.quiet", de
 _depending: contextvars.ContextVar = contextvars.ContextVar("partcad.qual.depending", default=())
 
 
+class DependencyCycle(RuntimeError):
+    """Two checks that depend on each other: a defect in the checks, and in no object they are asked about.
+
+    Every object would meet it, so it is not one object's check failing (see
+    'Qualification.test_cached'), and it ends the run, as it always did. It
+    reaches the top without a verdict, so none built on it is kept.
+    """
+
+
 def semaphore_wrapper(f):
     async def wrapper(*args, **kwargs):
         return await _gate.run(Qualification.MAX_CONCURRENT_TESTS, f, *args, **kwargs)
@@ -292,6 +301,8 @@ class Qualification(ABC):
         try:
             try:
                 result = await self.test(tests_to_run, ctx, shape, test_ctx)
+            except DependencyCycle:
+                raise
             except Exception as e:  # pylint: disable=broad-except
                 # A check that raised is that check failing for that object,
                 # and nothing more. Raised, it ends every check still running
@@ -301,7 +312,7 @@ class Qualification(ABC):
                 # raise again. An interruption is a 'BaseException', and is not
                 # caught here: a cancelled run still stops.
                 test_ctx[self.NOT_CACHEABLE] = True
-                result = self.failed(shape, "the %s check could not be run: %s" % (self.name, e))
+                result = self.failed(shape, "the check could not be run: %s" % e)
             reasons = _reasons.get()[2]
         finally:
             _reasons.reset(token)
@@ -434,7 +445,7 @@ class Qualification(ABC):
         key = (dependency.name, id(shape))
         chain = _depending.get()
         if key in chain:
-            raise RuntimeError(
+            raise DependencyCycle(
                 "%s and %s depend on each other for %s:%s"
                 % (self.name, dependency.name, shape.project_name, shape.name)
             )

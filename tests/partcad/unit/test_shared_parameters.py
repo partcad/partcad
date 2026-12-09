@@ -322,7 +322,11 @@ def test_a_parametrized_instance_cannot_set_a_shared_parameter(tmp_path):
 
 
 def test_the_repository_cache_key_follows_the_shared_value(tmp_path):
-    """Logging in through the store changes what the repository answers, and so its cache key."""
+    """Logging in through the store changes what the repository answers, and so its cache key.
+
+    By whether the token is set, and not by what it is: a renewed token is the
+    same login ('_plugin_overrides').
+    """
     (tmp_path / "partcad.yaml").write_text(SITE)
     for script in ("site_repo", "site_store"):
         (tmp_path / ("%s.py" % script)).write_text("")
@@ -338,7 +342,9 @@ def test_the_repository_cache_key_follows_the_shared_value(tmp_path):
     for_the_package = key({"//": {"token": "abc"}})
     assert before != through_the_store
     assert through_the_store == for_the_package, "one value, however it was set"
-    assert key({"//": {"token": "other"}}) != for_the_package
+    assert key({"//": {"token": "other"}}) == for_the_package, "a renewed token, the same login"
+    assert "abc" not in for_the_package
+    assert key({"//": {"token": ""}}) == before, "set to nothing, not set"
 
 
 # ---- nothing shared, nothing changed ---------------------------------------

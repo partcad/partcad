@@ -254,6 +254,60 @@ def test_the_users_overrides_of_the_plugin_are_part_of_the_cache_key(monkeypatch
                 shutil.rmtree(backend.cache_dir, ignore_errors=True)
 
 
+def test_a_credential_is_part_of_the_cache_key_by_whether_it_is_set_and_not_by_what_it_is(monkeypatch):
+    """A new token - Printables' last minutes - is answered from what the one before it fetched.
+
+    The file a site hands over is the same whichever token asked for it, and
+    keyed on the token's value, every 'pc login' would fetch everything again.
+    Logging in, logging out and a preference still count.
+    """
+    from partcad import project_external_repository as per
+
+    ctx = pc.Context("examples")
+    cache = Cache("external/test_credentials_%s" % uuid.uuid4().hex, ctx.user_config)
+    overrides = {}
+    monkeypatch.setattr(per, "parameter_overrides", lambda user_config=None: overrides)
+    try:
+
+        def asked(name):
+            """Whether the plugin was asked, for a package answering 'name' if it is."""
+            repo = ProjectExternalRepository(ctx, "//ext", "/tmp/ext", plugin_ref="//site:site_repo", cache=cache)
+            repo._repository = FakeRepository({"objects/part": {name: {"type": "step"}}})
+            names = repo.object_names("part")
+            return bool(repo._repository.keys), names
+
+        assert asked("anonymous") == (True, ["anonymous"])
+        # Set to nothing is not set: the plugin asks as nobody.
+        overrides["//site:site_repo"] = {"token": ""}
+        assert asked("unasked") == (False, ["anonymous"])
+        overrides["//site:site_repo"] = {"token": "first-token"}
+        assert asked("signed-in") == (True, ["signed-in"])
+        overrides["//site:site_repo"] = {"token": "renewed-token"}
+        assert asked("unasked") == (False, ["signed-in"])
+        overrides["//site:site_repo"] = {"token": "renewed-token", "formats": "stl"}
+        assert asked("stl") == (True, ["stl"])
+
+        # And the key says nothing of the token, wherever it was set.
+        overrides["//site"] = {"session": "package-wide-secret"}
+        repo = ProjectExternalRepository(ctx, "//ext", "/tmp/ext", plugin_ref="//site:site_repo", cache=cache)
+        said = repo._plugin_overrides()
+        assert "renewed-token" not in said and "package-wide-secret" not in said
+        assert json.loads(said) == {"token": "<set>", "formats": "stl", "": {"session": "<set>"}}
+
+        # A credential kept as a mapping is set or not as a whole: a renewed session is not a new key.
+        overrides.pop("//site")
+        overrides["//site:site_repo"] = {"session": {"id": "first-session", "expires": 1}}
+        assert asked("signed-in-again") == (True, ["signed-in-again"])
+        overrides["//site:site_repo"] = {"session": {"id": "renewed-session", "expires": 2}}
+        assert asked("unasked") == (False, ["signed-in-again"])
+        repo = ProjectExternalRepository(ctx, "//ext", "/tmp/ext", plugin_ref="//site:site_repo", cache=cache)
+        assert json.loads(repo._plugin_overrides()) == {"session": "<set>"}
+    finally:
+        for backend in cache.backends:
+            if isinstance(backend, FilesCacheBackend):
+                shutil.rmtree(backend.cache_dir, ignore_errors=True)
+
+
 def test_a_package_that_says_persist_false_keeps_its_answers_for_the_process_only():
     """Its plugin's answers are not written to disk, nor read from it; its metadata is, since it says so."""
     ctx = pc.Context("examples")
