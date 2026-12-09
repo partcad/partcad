@@ -204,8 +204,9 @@ class UvMap:
     'points' are the corners of the polygon the face was made of - three or
     four '(x, y, z)', in millimetres, in the frame of the part's own geometry,
     unplaced: its shape with its root's location left out ('Located' at the
-    identity), which is the frame every placement of it in a tree is made from
-    (a node's location replaces its root's) - and 'uvs' where each is on the
+    identity), the frame a drawing lays an image in whatever places the part -
+    its root's location, and every node's composed onto it
+    ('ocp_serialize.placed') - and 'uvs' where each is on the
     image, '(u, v)': 'u' across it from its
     left edge, 'v' up it from its bottom edge, in images (0 to 1 across one; the
     image repeats beyond). OBJ's 'vt' is that; a glTF's 'TEXCOORD_0' is

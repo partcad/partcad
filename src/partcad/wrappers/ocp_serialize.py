@@ -225,10 +225,17 @@ KEY_BREP_REF = "brepRef"
 _REFERENCE_COST = 64 + 16
 # Optional on a shape/assembly object: the placement, as the packed
 # [[tx,ty,tz], [ax,ay,az], angle] form, applied when the object is decoded.
+# It is where the node's frame sits in its parent's, and it *composes* onto
+# whatever location the node's geometry already carries - the root location
+# a payload's shape was written with, which a part script's 'Pos(...) * Box()'
+# or a glTF reader turning Y up to Z up leaves there. So a part sits where its
+# geometry says on its own, and an assembly placing it at the identity leaves
+# it there (see 'placed', the one place the rule is applied).
 KEY_LOCATION = "location"
 # On a shape object of a tree 'decode_tree()' hands back, and never on one that
-# travels: the shape's own geometry, decoded, in its own frame - KEY_LOCATION
-# beside it still says where it sits in its parent. Put there beside KEY_BREP
+# travels: the shape's own geometry, decoded, as its payload has it, its root
+# location included - KEY_LOCATION beside it still says where that sits in its
+# parent ('placed'). Put there beside KEY_BREP
 # rather than in place of it, so what reads a node as an envelope (decoding it
 # again, or keying a mesh by its payload) reads it as it always did.
 KEY_SHAPE = "shape"
@@ -845,11 +852,49 @@ def toploc_from_packed(packed):
     return TopLoc_Location(trsf)
 
 
-def _apply_location(shape, packed):
-    """Place 'shape' at the packed location, if one is carried; else return it as is."""
+def placed(shape, packed):
+    """'shape' where a node carrying the packed location 'packed' puts it in the node's parent.
+
+    The one rule for what a node's location (KEY_LOCATION) does to its
+    geometry: it is composed onto the location the geometry already has -
+    OCCT's 'Moved', the node's location first, then the shape's own - and never
+    put in place of it. A payload's shape keeps the root location it was
+    written with (a part script's 'Pos(10, 0, 0) * Box(...)', a glTF reader's
+    turn of Y up to Z up and the move of the file's node), so a part drawn on
+    its own and a part placed in an assembly at the identity are where their
+    geometry says, and a part placed anywhere else is moved from there.
+
+    It used to be put in place of it ('Located'), and only here: whatever
+    reads the same tree as data - the IDE, which places a node's glTF by the
+    node's location; the measurements, the weights and the sizes composed down
+    a tree in the core; a section cut; an interference check - composed it. A
+    part with a root location of its own was then one place in a drawing or an
+    export and another in the IDE, and a glTF part placed in an assembly lost
+    its turn to Z up, which none of them could have meant.
+
+    'packed' None is no location: 'shape' as it is. An assembly node's compound
+    has no location of its own, so for one this is its location either way.
+    Every walker that places a node itself rather than decoding it goes through
+    this ('appearance', 'cmf_export', the exporters, the renderers), so that it
+    cannot come to disagree with 'decode_tree'.
+    """
     if packed is None:
         return shape
-    return shape.Located(toploc_from_packed(packed))
+    return shape.Moved(toploc_from_packed(packed))
+
+
+def node_location(node, shape):
+    """The 'TopLoc_Location' a shape node's geometry 'shape' sits at in its parent: 'placed' as a location.
+
+    What a writer that states a placement rather than moving a shape needs
+    (a STEP product placed in an assembly, a part's unplaced faces put back):
+    the node's location composed with the root location of 'shape', or the
+    latter alone where the node has none.
+    """
+    packed = node.get(KEY_LOCATION) if isinstance(node, dict) else None
+    if packed is None:
+        return shape.Location()
+    return toploc_from_packed(packed).Multiplied(shape.Location())
 
 
 def _shared_shape(payload, shared, child=None):
@@ -915,7 +960,8 @@ def decode_shape(obj):
     TopoDS_Compound of its children (recursively). An optional "location" field
     carried by either kind is applied here - the core builds the assembly tree
     with locations as plain data and never places geometry itself, so this is
-    where a child's placement becomes an actual TopLoc. name/label are metadata.
+    where a child's placement becomes an actual TopLoc, composed onto the root
+    location its geometry was written with ('placed'). name/label are metadata.
 
     Nodes that carry the same payload share one 'TShape' (see '_shared_shape'),
     so an implementation must not modify a shape it is handed in place: with
@@ -927,10 +973,10 @@ def decode_shape(obj):
 
 def _decode_shape(obj, shared):
     if is_shape_object(obj):
-        return _apply_location(_shared_shape(obj[KEY_BREP], shared, obj.get(KEY_CHILD)), obj.get(KEY_LOCATION))
+        return placed(_shared_shape(obj[KEY_BREP], shared, obj.get(KEY_CHILD)), obj.get(KEY_LOCATION))
     if is_assembly_object(obj):
         compound = compound_of(_decode_shape(child, shared) for child in obj[KEY_ASSEMBLY])
-        return _apply_location(compound, obj.get(KEY_LOCATION))
+        return placed(compound, obj.get(KEY_LOCATION))
     raise ValueError("Not a shape or assembly object: %r" % (list(obj) if isinstance(obj, dict) else type(obj)))
 
 
@@ -966,13 +1012,13 @@ def _decode_tree(obj, shared):
         own = _shared_shape(obj[KEY_BREP], shared, obj.get(KEY_CHILD))
         node = dict(obj)
         node[KEY_SHAPE] = own
-        return _apply_location(own, obj.get(KEY_LOCATION)), node
+        return placed(own, obj.get(KEY_LOCATION)), node
     if is_assembly_object(obj):
         decoded = [_decode_tree(child, shared) for child in obj[KEY_ASSEMBLY]]
         node = dict(obj)
         node[KEY_ASSEMBLY] = [child for _shape, child in decoded]
         compound = compound_of(shape for shape, _child in decoded)
-        return _apply_location(compound, obj.get(KEY_LOCATION)), node
+        return placed(compound, obj.get(KEY_LOCATION)), node
     raise ValueError("Not a shape or assembly object: %r" % (list(obj) if isinstance(obj, dict) else type(obj)))
 
 

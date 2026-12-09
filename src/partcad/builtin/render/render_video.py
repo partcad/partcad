@@ -58,7 +58,9 @@ import wrapper_common
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again.
-CACHE_VERSION = 1
+# 2: a node's location composes onto its geometry's root location rather
+# than replacing it ('ocp_serialize.placed').
+CACHE_VERSION = 2
 
 # The size a video is when nothing says: the vertical 9:16 every short-video
 # feed plays full screen. 'size' names the others ('render_raster.SIZES').

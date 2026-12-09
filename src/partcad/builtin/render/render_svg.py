@@ -42,7 +42,9 @@ import wrapper_common
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 5: a colour too light to see on white is drawn
 # darker (see 'legible').
-CACHE_VERSION = 5
+# 6: a node's location composes onto its geometry's root location rather
+# than replacing it ('ocp_serialize.placed').
+CACHE_VERSION = 6
 
 # How this implementation meshes what it is handed, for the files of one
 # object to share a decoding and a mesh when they are written together (see
@@ -423,10 +425,7 @@ def _components(request):
         """Add the callouts at and under 'node', and answer the box of what it holds, placed."""
         price = prices.get(node.get("name"))
         if ocp_serialize.is_shape_object(node):
-            shape = node[ocp_serialize.KEY_SHAPE]
-            packed = node.get(ocp_serialize.KEY_LOCATION)
-            if packed is not None:
-                shape = shape.Located(ocp_serialize.toploc_from_packed(packed))
+            shape = ocp_serialize.placed(node[ocp_serialize.KEY_SHAPE], node.get(ocp_serialize.KEY_LOCATION))
             for location in reversed(above):
                 shape = shape.Moved(ocp_serialize.toploc_from_packed(location))
             try:

@@ -47,7 +47,10 @@ from utils_ocp import tessellate
 # 3: writes it, in a material library beside the file. 4: and the specular
 # exponent and strength, emission, index and filter of each set, and its image
 # with the texture coordinates that lay it.
-CACHE_VERSION = 4
+# 5: a node's location composes onto its geometry's root location rather
+# than replacing it ('ocp_serialize.placed'), and an image is laid on a part
+# beside one with none ('_texcoords').
+CACHE_VERSION = 5
 
 # How this implementation meshes what it is handed, so that the files of one
 # object written together can share one decoding of it and one mesh (see
@@ -208,10 +211,12 @@ def _texcoords(f, vertices, triangles, textures):
     if not textured:
         return {}
     points = np.asarray(vertices, dtype=np.float64)
-    corners = np.asarray([triangles[number] for number in textured], dtype=np.int64)
-    uvs = textures.uvs(points[corners])
+    # Every triangle, as 'TriangleTextures' numbers them: a textured part beside
+    # one with no image is a mesh of which only some triangles are laid.
+    uvs = textures.uvs(points[np.asarray(triangles, dtype=np.int64)])
     places, found = {}, {}
-    for number, laid in zip(textured, uvs):
+    for number in textured:
+        laid = uvs[number]
         numbers = []
         for u, v in laid:
             key = (round(float(u), 6), round(float(v), 6))

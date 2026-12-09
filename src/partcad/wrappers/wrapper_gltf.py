@@ -57,7 +57,9 @@ import wrapper_common
 # per set ('_split_by_set'), so the glTF of either is not what it was.
 # 3: an image is laid with 't' from 0 to 1 down one copy ('1 - v', not '-v'),
 # and an image a file lays itself as its faces' maps say.
-CACHE_VERSION = 3
+# 4: an image is laid on a part's faces as they are under its root's location
+# ('_placed_triangles'), whether the faces are gathered or the part is drawn whole.
+CACHE_VERSION = 4
 
 # The roughness and metalness of a finish that says only one of the two: what
 # a shaded 'pc render' draws it with ('raster_scene.DEFAULT_ROUGHNESS', and no
@@ -472,20 +474,50 @@ def _face_triangles(shape, faces=False):
     return found + (np.concatenate(owners), met) if faces else found
 
 
+def _placed_triangles(shape, faces=False):
+    """'_face_triangles' of 'shape' with its location taken off, and that location: '(found, matrix or None)'.
+
+    What a piece an image is laid on is tessellated as, here as in a shaded
+    picture ('raster_scene'): its faces as they are under its location - the
+    part's own frame, unplaced, where the image is laid ('texture_mapping') -
+    moved into place afterwards ('_moved').
+    """
+    from OCP.TopLoc import TopLoc_Location
+
+    location = shape.Location()
+    found = _face_triangles(shape.Located(TopLoc_Location()), faces=faces)
+    if location.IsIdentity():
+        return found, None
+    trsf = location.Transformation()
+    return found, [[trsf.Value(row, column) for column in range(1, 5)] for row in range(1, 4)]
+
+
+def _moved(points, normals, matrix):
+    """'(points, normals)' moved by a 3 x 4 'matrix' of a rigid placement, or as they are for None."""
+    import numpy as np
+
+    if matrix is None:
+        return points, normals
+    matrix = np.asarray(matrix, dtype=np.float64)
+    return points @ matrix[:, :3].T + matrix[:, 3], normals @ matrix[:, :3].T
+
+
 def _textured_mesh(shape, texture):
     """The triangles of 'shape' with the image laid on them: '(positions, normals, texcoords, indices)'.
 
     In glTF's frame, as '_segments' writes lines: metres, Y up. A point shared
     by triangles that lie on different sides of the image's box is one vertex
     per side (see 'texture_mapping.box_uv'), and one vertex otherwise. An image
-    the file lays is laid on each face as its map says ('texture_mapping.uv_of').
+    the file lays is laid on each face as its map says ('texture_mapping.uv_of'),
+    on the faces as they are under the shape's location ('_placed_triangles').
     """
     import numpy as np
 
-    points, normals, corners, owner, faces = _face_triangles(shape, faces=True)
+    (points, normals, corners, owner, faces), matrix = _placed_triangles(shape, faces=True)
     if not len(corners):
         return None
     uv = texture_mapping.gltf_texcoords(texture_mapping.uv_of(texture, points, corners, faces, owner))
+    points, normals = _moved(points, normals, matrix)
     keys = np.concatenate([corners.reshape(-1, 1).astype(np.float64), uv.reshape(-1, 2)], axis=1)
     unique, inverse = np.unique(keys, axis=0, return_inverse=True)
     point_index = unique[:, 0].astype(np.int64)
@@ -510,9 +542,10 @@ def _finished_mesh(shape):
     """
     import numpy as np
 
-    points, normals, corners = _face_triangles(shape)
+    (points, normals, corners), matrix = _placed_triangles(shape)
     if not len(corners):
         return None
+    points, normals = _moved(points, normals, matrix)
     position = np.stack([points[:, 0], points[:, 2], -points[:, 1]], axis=1) / 1000.0
     normal = np.stack([normals[:, 0], normals[:, 2], -normals[:, 1]], axis=1)
     return position.astype("<f4"), normal.astype("<f4"), None, corners.astype("<u4").reshape(-1)
@@ -876,8 +909,11 @@ def _split_by_set(shape, colors, looks, sets):
     from OCP.TopExp import TopExp
     from OCP.TopTools import TopTools_IndexedMapOfShape
 
+    # Gathered as 'appearance.faces_by_look' gathers them: unplaced, each group
+    # put back at the shape's root location, which '_placed_triangles' takes off.
+    unplaced, root = appearance.root_frame(shape)
     faces = TopTools_IndexedMapOfShape()
-    TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
+    TopExp.MapShapes_s(unplaced, TopAbs_FACE, faces)
     face_looks = looks[1] if looks is not None and looks[0] == appearance.FACES else None
     groups = {}
     for index in range(faces.Extent()):
@@ -893,7 +929,7 @@ def _split_by_set(shape, colors, looks, sets):
         )
         groups.setdefault(key, [(color, texture, finish, sets[index]), []])[1].append(faces.FindKey(index + 1))
     return [
-        (color, texture, finish, ocp_serialize.compound_of(members), face_sets)
+        (color, texture, finish, appearance.gathered(members, root), face_sets)
         for (color, texture, finish, face_sets), members in groups.values()
     ]
 

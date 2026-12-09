@@ -46,7 +46,10 @@ import build123d as b3d
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 2: a material per CMF set. 3: a set drawn with an
 # image is written with it ('_with_images').
-CACHE_VERSION = 3
+# 4: a node's location composes onto its geometry's root location rather
+# than replacing it ('ocp_serialize.placed'), and a part with a root location
+# of its own is turned to Y up as it is placed (see 'process').
+CACHE_VERSION = 4
 
 # Declares no TESSELLATION (see 'wrapper_export.TESSELLATION_NAME'), though it
 # meshes the way the STL and 3MF exporters do: build123d turns the shape to
@@ -424,6 +427,18 @@ def process(path, request):
             # Compound.cast carries the full lookup table (vertex through compound)
             # that Shape.cast used to have, and is what build123d's own import_step
             # uses.
+            #
+            # A shape with a root location of its own - a part drawn on its own,
+            # 'Pos(...) * Box(...)', a glTF read with its Y up turned to Z up - is
+            # handed over inside a compound at the identity: build123d turns Z up
+            # to Y up by multiplying the shape's location by the turn on the
+            # *right* (in the shape's own frame), which is right only for a
+            # location that neither turns nor moves along Y or Z. A compound of
+            # an assembly is at the identity already.
+            if not obj.Location().IsIdentity():
+                import ocp_serialize
+
+                obj = ocp_serialize.compound_of([obj])
             obj, sets, textured = b3d.Compound.cast(obj), None, None
         else:
             obj, sets, textured = pieces
