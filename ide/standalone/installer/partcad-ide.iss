@@ -317,13 +317,85 @@ begin
   Result := RemoveBackslashUnlessRoot(Result) + '\.partcad';
 end;
 
+{ The text a double-quoted YAML escape stands for, the one whose backslash is
+  Written[At], and in Taken how many characters it is written with. \x, \u and
+  \U carry a code point in hexadecimal, made a surrogate pair past $FFFF; the
+  letters YAML names are their control and space characters; anything else
+  after a backslash (\\, \", \/, a space) is itself. An escape YAML would
+  refuse, such as \u with too few digits, is kept as it is written. PartCAD
+  never writes one -- it writes a path's characters as they are -- but a person
+  editing the file may. }
+function YamlEscape(const Written: String; At: Integer; var Taken: Integer): String;
+var
+  Letter, Hex: String;
+  Digits, Code: Integer;
+begin
+  Letter := Copy(Written, At + 1, 1);
+  Taken := 2;
+  Digits := 0;
+  if Letter = 'x' then
+    Digits := 2
+  else if Letter = 'u' then
+    Digits := 4
+  else if Letter = 'U' then
+    Digits := 8;
+  if Digits > 0 then
+  begin
+    Hex := Copy(Written, At + 2, Digits);
+    Code := -1;
+    if Length(Hex) = Digits then
+      Code := StrToIntDef('$' + Hex, -1);
+    if (Code < 0) or (Code > $10FFFF) then
+      Result := '\' + Letter
+    else
+    begin
+      Taken := 2 + Digits;
+      if Code > $FFFF then
+      begin
+        Code := Code - $10000;
+        Result := Chr($D800 + (Code shr 10)) + Chr($DC00 + (Code and $3FF));
+      end
+      else
+        Result := Chr(Code);
+    end;
+  end
+  else if Letter = '0' then
+    Result := Chr(0)
+  else if Letter = 'a' then
+    Result := Chr(7)
+  else if Letter = 'b' then
+    Result := Chr(8)
+  else if Letter = 't' then
+    Result := Chr(9)
+  else if Letter = 'n' then
+    Result := Chr(10)
+  else if Letter = 'v' then
+    Result := Chr(11)
+  else if Letter = 'f' then
+    Result := Chr(12)
+  else if Letter = 'r' then
+    Result := Chr(13)
+  else if Letter = 'e' then
+    Result := Chr(27)
+  else if Letter = 'N' then
+    Result := Chr($85)
+  else if Letter = '_' then
+    Result := Chr($A0)
+  else if Letter = 'L' then
+    Result := Chr($2028)
+  else if Letter = 'P' then
+    Result := Chr($2029)
+  else
+    Result := Letter;
+end;
+
 { The scalar a YAML value starts with. A quoted one runs to its closing quote,
   with whatever comment follows it left out -- 'cache' # data is cache -- and
-  its escapes undone: a backslash before any character in double quotes, a
-  doubled quote in single ones. A plain one runs to a comment. }
+  its escapes undone: YamlEscape's in double quotes, a doubled quote in single
+  ones. A plain one runs to a comment. }
 function YamlScalar(const Written: String): String;
 var
-  I: Integer;
+  I, Taken: Integer;
   Quote: String;
 begin
   Result := '';
@@ -335,8 +407,8 @@ begin
     begin
       if (Quote = '"') and (Written[I] = '\') and (I < Length(Written)) then
       begin
-        Result := Result + Written[I + 1];
-        I := I + 2;
+        Result := Result + YamlEscape(Written, I, Taken);
+        I := I + Taken;
       end
       else if Copy(Written, I, 1) = Quote then
       begin
