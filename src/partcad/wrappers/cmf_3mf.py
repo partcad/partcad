@@ -341,7 +341,9 @@ def _textured(root, textures) -> dict:
 
     added, groups, written, layered = {}, {}, {}, {}
     for number, image in enumerate(textures.textures):
-        if not any(index == number for index in textures.texture):
+        if not any(index == number for index in textures.texture) or getattr(image, "blank", False):
+            # A texture of only other maps, which a 3MF has no place for, is
+            # drawn as its base material.
             continue
         extension = "jpg" if image_type(image.image) == "image/jpeg" else "png"
         name = "%s/%s.%s" % (TEXTURE_DIRECTORY, image.digest[:16], extension)

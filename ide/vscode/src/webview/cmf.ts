@@ -217,6 +217,14 @@ export function cmfCells(info: CmfInfo | null | undefined, component: CmfCompone
     return cells;
 }
 
+/** What each kind of a texture's other images is called where it is said. */
+const MAP_NAMES: Record<string, string> = {
+    normal: 'normal',
+    occlusion: 'occlusion',
+    emissive: 'emissive',
+    metallicRoughness: 'metallic-roughness',
+};
+
 /**
  * What a colour drawn with an image is drawn with, in words; '' for one that is not.
  *
@@ -229,8 +237,14 @@ export function textureLook(texture: CmfTexture | undefined): string {
     }
     const image = texture.image ?? texture.digest.slice(0, 12);
     if (texture.laid === 'uv') {
+        const kinds = Object.keys(texture.maps ?? {}).map((kind) => MAP_NAMES[kind] ?? kind);
+        const others = kinds.length === 0 ? '' : `${kinds.join(', ')} image${kinds.length === 1 ? '' : 's'}`;
+        if (texture.blank === true) {
+            return `Drawn in its colour, with its ${others}, laid as the file lays them`;
+        }
         const tinted = texture.tint === undefined ? '' : `, multiplied by ${texture.tint}`;
-        return `Drawn with the image ${image}, laid as the file lays it${tinted}`;
+        const mapped = others === '' ? '' : `, with its ${others}`;
+        return `Drawn with the image ${image}, laid as the file lays it${tinted}${mapped}`;
     }
     const [width, height] = texture.size;
     return `Drawn with the image ${image}, ${width} x ${height} mm a copy`;

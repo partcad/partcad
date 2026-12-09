@@ -12,8 +12,8 @@ sub-assembly, a node that only draws a mesh is a part placed where the node puts
 it, and a node that does neither is left out.
 
 Each distinct mesh is written out as a '.glb' of its own, holding that mesh and
-its materials - with the image a material's base colour is drawn with and the
-texture coordinates that lay it, as 'KHR_texture_transform' lays them - and
+its materials - with the images a material is drawn with and the texture
+coordinates that lay them, as 'KHR_texture_transform' lays them - and
 nothing else, and is read by the 'gltf' part type - so a part
 of a glTF assembly is read exactly as a glTF part is, colours and all, and a
 mesh the scene draws a hundred times is one file and one part placed a hundred
@@ -42,8 +42,9 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 # Raise with any change to what this produces (see 'partcad.code_version'),
 # including to what 'gltf_document' reads. 2: a mesh's materials keep their
 # emission, index, specular strength and transmission. 3: and the image a
-# material's base colour is drawn with, with the coordinates that lay it.
-CACHE_VERSION = 3
+# material's base colour is drawn with, with the coordinates that lay it. 4:
+# and its other images (normal, occlusion, emissive, metallic-roughness).
+CACHE_VERSION = 4
 
 # How many digits a placement is rounded to: a nanometre at millimetre scale,
 # which is finer than a float32 vertex of a glTF can tell apart.
@@ -146,7 +147,8 @@ class PartFiles:
             indices = add(primitive.triangles.reshape(-1).astype("<u4"), _ELEMENT_ARRAY_BUFFER, _UNSIGNED_INT, "SCALAR")
             entry = {"attributes": {"POSITION": position}, "indices": indices}
             if primitive.material is not None:
-                image = self.document.material(primitive.material).image
+                read = self.document.material(primitive.material)
+                image = read.layout
                 found = primitive.texcoords.get(image.texcoord) if image is not None else None
                 if found is not None:
                     # Laid as the file lays them, so the part's file needs no transform.
@@ -156,7 +158,8 @@ class PartFiles:
                 if primitive.material not in written:
                     written[primitive.material] = len(materials)
                     material = self._material(primitive.material)
-                    if image is not None:
+
+                    def texture_of(image):
                         if image.data not in textures:
                             # Each image once, a texture of it naming it.
                             offset = len(binary)
@@ -168,8 +171,19 @@ class PartFiles:
                                 said["name"] = image.name
                             images.append(said)
                             textures[image.data] = len(images) - 1
-                        pbr = material.setdefault("pbrMetallicRoughness", {})
-                        pbr["baseColorTexture"] = {"index": textures[image.data]}
+                        return {"index": textures[image.data]}
+
+                    pbr = material.setdefault("pbrMetallicRoughness", {})
+                    if read.image is not None:
+                        pbr["baseColorTexture"] = texture_of(read.image)
+                    # Its other images, on the same coordinates (see 'gltf_document.Material.maps').
+                    for kind, other in read.maps.items():
+                        if kind == "metallicRoughness":
+                            pbr["metallicRoughnessTexture"] = texture_of(other)
+                        else:
+                            material[kind + "Texture"] = texture_of(other)
+                    if not pbr:
+                        del material["pbrMetallicRoughness"]
                     materials.append(material)
                 entry["material"] = written[primitive.material]
             out.append(entry)

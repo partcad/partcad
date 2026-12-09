@@ -1315,3 +1315,136 @@ def test_a_3mf_part_drawn_with_an_image_is_drawn_elsewhere_as_its_mean(tmp_path)
 
     _original, original, _w = _square(tmp_path)
     assert _maps_alike(ocp_serialize.cmf_of_payload(wrapped["brep"]).uvs, original.uvs)
+
+
+# --------------------------------------------------------------------------- #
+# A file's other images, laid with its colour's                                #
+# --------------------------------------------------------------------------- #
+
+
+def _mapped_glb(base=True, factor=None, occlusion_texcoord=0):
+    """The textured square, its material with a normal and an occlusion texture besides (the atlas, as each)."""
+    document, binary = _glb_document(_textured_glb())
+    material = document["materials"][0]
+    if not base:
+        del material["pbrMetallicRoughness"]["baseColorTexture"]
+    if factor is not None:
+        material["pbrMetallicRoughness"]["baseColorFactor"] = factor
+    material["normalTexture"] = {"index": 0}
+    material["occlusionTexture"] = {"index": 0, "texCoord": occlusion_texcoord}
+    return _glb(document, bytes(binary))
+
+
+def test_a_section_carries_a_texture_s_other_maps():
+    image = _atlas()
+    texture = Texture(image, "atlas.png", laid="uv", maps={"normal": (image, "n.png"), "emissive": (image, None)})
+    assert [found.kind for found in texture.maps] == ["normal", "emissive"]
+    section = Section([CmfSet(color="skin", rgba=(1, 2, 3, 1.0), texture=texture)], 0, [], [], [TRIANGLE])
+    again = cmf_section.decode(cmf_section.encode(section))
+    assert again.sets[0].texture.maps == texture.maps
+    assert again.summary()["sets"][0]["texture"]["maps"] == {"normal": Texture(image).digest[:12]} | {
+        "emissive": Texture(image).digest[:12]
+    }
+    # Maps are part of what the texture is.
+    assert Texture(image, laid="uv") != texture
+    with pytest.raises(ValueError):
+        cmf_section.ImageMap("bump", image)
+
+
+def test_a_gltf_material_s_other_images_are_laid_with_its_colour_s(tmp_path):
+    (tmp_path / "square.glb").write_bytes(_mapped_glb())
+    _shape, section, _warnings = wrapper_import_gltf.read(str(tmp_path / "square.glb"))
+    (only,) = section.sets
+    assert [found.kind for found in only.texture.maps] == ["normal", "occlusion"]
+    assert not only.texture.blank
+
+
+def test_an_image_laid_by_other_coordinates_is_not_carried_and_is_said(tmp_path):
+    (tmp_path / "square.glb").write_bytes(_mapped_glb(occlusion_texcoord=1))
+    _shape, section, warnings = wrapper_import_gltf.read(str(tmp_path / "square.glb"))
+    assert [found.kind for found in section.sets[0].texture.maps] == ["normal"]
+    assert any("laid otherwise" in warning for warning in warnings), warnings
+
+
+def test_a_material_with_other_images_and_no_colour_image_is_its_colour_over_white(tmp_path):
+    (tmp_path / "square.glb").write_bytes(_mapped_glb(base=False, factor=[1.0, 0.2158605, 0.0512695, 1.0]))
+    _shape, section, _warnings = wrapper_import_gltf.read(str(tmp_path / "square.glb"))
+    (only,) = section.sets
+    assert only.texture.blank and only.texture.tint == TINT
+    assert [found.kind for found in only.texture.maps] == ["normal", "occlusion"]
+    # Laid all the same, by the coordinates its maps are laid by.
+    assert len([uv_map for uv_map in section.uvs if uv_map is not None]) == 4
+    assert "image" not in section.summary()["sets"][0]["texture"]
+
+
+def _mapped_envelope(tmp_path, base=True):
+    import ocp_serialize
+
+    (tmp_path / "square.glb").write_bytes(_mapped_glb(base=base, factor=[1.0, 0.2158605, 0.0512695, 1.0]))
+    shape, section, _warnings = wrapper_import_gltf.read(str(tmp_path / "square.glb"))
+    (only,) = section.sets
+    values = {name: getattr(only, name) for name in CmfSet.__slots__}
+    values.update(color=cmf.rgba_reference((128, 61, 4, 1.0), "skin"), rgba=(128, 61, 4, 1.0), origin="source:gltf")
+    section = Section([CmfSet(**values)], section.default, section.solids, section.faces, section.uvs)
+    return ocp_serialize.encode_shape(shape, cmf=section)
+
+
+@pytest.mark.parametrize("base", [True, False])
+def test_the_ide_is_shown_a_texture_s_other_maps(tmp_path, base):
+    import wrapper_gltf
+
+    envelope = _mapped_envelope(tmp_path, base=base)
+    answer = wrapper_gltf.process({"shapes": [{"digest": "d", "brep": envelope["brep"]}], "tolerance": 0.1})
+    document, _binary = _glb_document(answer["geometry"]["d"])
+    (material,) = [m for m in document["materials"] if "normalTexture" in m]
+    assert "occlusionTexture" in material
+    assert ("baseColorTexture" in material["pbrMetallicRoughness"]) is base
+    # One image, whatever it is drawn as: the atlas is all three.
+    assert len(document["images"]) == 1
+    (primitive,) = [p for m in document["meshes"] for p in m["primitives"] if "TEXCOORD_0" in p["attributes"]]
+    assert primitive["material"] == document["materials"].index(material)
+
+
+def test_the_exports_carry_a_texture_s_other_maps(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    envelope = _mapped_envelope(tmp_path)
+    _export("export_gltf.py", out / "square.glb", envelope, binary=True)
+    document, _binary = _glb_document((out / "square.glb").read_bytes())
+    (material,) = [m for m in document["materials"] if "normalTexture" in m]
+    assert "occlusionTexture" in material
+    _shape, section, _warnings = wrapper_import_gltf.read(str(out / "square.glb"))
+    assert [found.kind for found in section.sets[0].texture.maps] == ["normal", "occlusion"]
+
+    import step_cmf
+
+    _export("export_step.py", out / "square.step", envelope)
+    _shape, section = step_cmf.read(str(out / "square.step"))
+    (laid,) = [cmf_set for cmf_set in section.sets if cmf_set.texture is not None]
+    assert [found.kind for found in laid.texture.maps] == ["normal", "occlusion"]
+    assert laid.texture.tint == TINT
+
+
+def test_a_texture_of_only_other_maps_writes_no_image_where_maps_have_no_place(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    envelope = _mapped_envelope(tmp_path, base=False)
+    result = _export("export_obj.py", out / "square.obj", envelope)
+    # Its colour, and no image file: OBJ is not given its maps here.
+    assert result["files"] == ["square.mtl"]
+    assert "map_Kd" not in (out / "square.mtl").read_text()
+
+
+@pytest.mark.parametrize("base", [True, False])
+def test_a_gltf_read_as_an_assembly_gives_each_part_its_other_maps(tmp_path, base):
+    sys.path.append(os.path.join(os.path.dirname(pc.__file__), "builtin", "import"))
+    import import_gltf
+
+    (tmp_path / "square.glb").write_bytes(_mapped_glb(base=base, factor=[1.0, 0.2158605, 0.0512695, 1.0]))
+    out = tmp_path / "parts"
+    result = import_gltf.process(None, {"source_file": str(tmp_path / "square.glb"), "output_folder": str(out)})
+    (part_file,) = {link["part_file"] for link in result["root"]["links"]} or {result["root"]["part_file"]}
+    _shape, section, _warnings = wrapper_import_gltf.read(part_file)
+    (only,) = section.sets
+    assert [found.kind for found in only.texture.maps] == ["normal", "occlusion"]
+    assert only.texture.blank is not base

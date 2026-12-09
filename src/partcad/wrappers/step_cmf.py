@@ -503,9 +503,10 @@ def encode_table(face_sets, solid_sets, face_uvs=None):
     with what the file called it, and a set drawn with one names it. Where
     each face is on it is 'face_uvs' (a 'cmf_section.UvMap' or None per face),
     under "uvs" as '[face, [[x, y, z, u, v], ...]]', the corners in the
-    product's own frame; and the colour the file multiplied it by, under
-    "tint" in the set, '#RRGGBB'. An image a declaration says is the
-    declaration's, and comes back with its reference.
+    product's own frame; the colour the file multiplied it by, under "tint" in
+    the set, '#RRGGBB'; and the other images it laid with it, under "maps" in
+    the set, '{kind: image}' ('cmf_section.Texture.maps'). An image a
+    declaration says is the declaration's, and comes back with its reference.
     """
     import base64
 
@@ -520,13 +521,16 @@ def encode_table(face_sets, solid_sets, face_uvs=None):
     def image_of(texture):
         if texture is None or texture.laid != cmf_section.UV:
             return None
-        if texture.digest not in image_index:
-            image_index[texture.digest] = len(images)
-            entry = {"data": base64.b64encode(texture.image).decode("ascii")}
-            if texture.name:
-                entry["name"] = texture.name
+        return stored(texture.image, texture.digest, texture.name)
+
+    def stored(image, digest, name):
+        if digest not in image_index:
+            image_index[digest] = len(images)
+            entry = {"data": base64.b64encode(image).decode("ascii")}
+            if name:
+                entry["name"] = name
             images.append(entry)
-        return image_index[texture.digest]
+        return image_index[digest]
 
     def of(cmf_set):
         if cmf_set is None:
@@ -540,6 +544,10 @@ def encode_table(face_sets, solid_sets, face_uvs=None):
                 entry["image"] = image
                 if cmf_set.texture.tint is not None:
                     entry["tint"] = "#%02X%02X%02X" % cmf_set.texture.tint
+                if cmf_set.texture.maps:
+                    entry["maps"] = {
+                        found.kind: stored(found.image, found.digest, found.name) for found in cmf_set.texture.maps
+                    }
         if cmf_set.rgba is not None:
             entry["display"] = cmf_export.hex_rgba(cmf_set.rgba)
         if not entry:
@@ -662,9 +670,17 @@ def decode_table(text, definition, drawn):
         image = found.get("image")
         texture = images[image] if isinstance(image, int) and 0 <= image < len(images) else None
         tint = _tint_of(found.get("tint"))
-        if texture is None or tint is None:
+        said = found.get("maps") if isinstance(found.get("maps"), dict) else {}
+        maps = [
+            cmf_section.ImageMap(kind, images[index].image, images[index].name)
+            for kind, index in said.items()
+            if kind in cmf_section.MAP_KINDS and isinstance(index, int) and 0 <= index < len(images) and images[index]
+        ]
+        if texture is None or (tint is None and not maps):
             return texture
-        return cmf_section.Texture(texture.image, texture.name, digest=texture.digest, laid=texture.laid, tint=tint)
+        return cmf_section.Texture(
+            texture.image, texture.name, digest=texture.digest, laid=texture.laid, tint=tint, maps=maps
+        )
 
     if len(faces) != len(drawn) or len(solids) != solid_map.Extent():
         return None, "it describes %d faces and %d solids, and the product has %d and %d" % (

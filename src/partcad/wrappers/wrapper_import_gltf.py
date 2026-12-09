@@ -93,11 +93,20 @@ def cmf_set_of(material):
         rgba = tuple(srgb(channel) for channel in material.rgba[:3]) + (round(float(material.rgba[3]), 6),)
     optics = optics_of(material)
     texture = None
-    if getattr(material, "image", None) is not None:
+    image, maps = getattr(material, "image", None), getattr(material, "maps", None) or {}
+    if image is not None or maps:
         # Laid on each face as the file lays it, by its texture coordinates,
-        # and multiplied by the factor beside it, as glTF says it is.
+        # and multiplied by the factor beside it, as glTF says it is - with its
+        # other images, over white where it has those and no colour image.
         tint = rgba[:3] if rgba is not None else None
-        texture = cmf_section.Texture(material.image.data, material.image.name, laid=cmf_section.UV, tint=tint)
+        data, name = (image.data, image.name) if image is not None else (cmf_section.BLANK_IMAGE, None)
+        texture = cmf_section.Texture(
+            data,
+            name,
+            laid=cmf_section.UV,
+            tint=tint,
+            maps={kind: (found.data, found.name) for kind, found in maps.items()},
+        )
     references = material.extras.get(_EXTRAS_KEY)
     if isinstance(references, dict):
         said = {key: references.get(key) for key in ("color", "material", "finish")}
@@ -151,7 +160,7 @@ def _merged(document, mesh_index, stretch):
         triangles.append(primitive.triangles + offset)
         materials.append(np.full(len(primitive.triangles), -1 if primitive.material is None else primitive.material))
         offset += len(primitive.positions)
-        image = document.material(primitive.material).image if primitive.material is not None else None
+        image = document.material(primitive.material).layout if primitive.material is not None else None
         found = primitive.texcoords.get(image.texcoord) if image is not None else None
         if found is None:
             places.append(np.full((len(primitive.positions), 2), np.nan))

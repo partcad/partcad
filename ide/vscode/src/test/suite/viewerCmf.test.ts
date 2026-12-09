@@ -239,6 +239,20 @@ suite('CMF in the Digital Thread', () => {
             textureLook({ image: 'atlas.png', digest: 'ab'.repeat(32), size: [100, 100], laid: 'uv', tint: '#FF8040' }),
             'Drawn with the image atlas.png, laid as the file lays it, multiplied by #FF8040',
         );
+        assert.strictEqual(
+            textureLook({
+                image: 'atlas.png',
+                digest: 'ab'.repeat(32),
+                size: [100, 100],
+                laid: 'uv',
+                maps: { normal: 'n.png', metallicRoughness: 'mr.png' },
+            }),
+            'Drawn with the image atlas.png, laid as the file lays it, with its normal, metallic-roughness images',
+        );
+        assert.strictEqual(
+            textureLook({ digest: 'ab'.repeat(32), size: [100, 100], laid: 'uv', blank: true, maps: { normal: 'n' } }),
+            'Drawn in its colour, with its normal image, laid as the file lays them',
+        );
     });
 
     test('a material painted on one face and bare on another says how clear it comes, whichever is first', () => {

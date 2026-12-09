@@ -164,9 +164,12 @@ suite('How a finish is drawn', () => {
         // Phong material sets its specular colour and before any light reads it,
         // and the reflection added once every light of three's has been.
         assert.ok(patched.indexOf(DECLARATION_ANCHOR) < patched.indexOf('vec3 partcadRoomReflection('));
-        assert.ok(patched.indexOf(TINT_ANCHOR) < patched.indexOf('partcadMapMetal * partcadMapTint * ( sampledDiffuseColor'));
         assert.ok(
-            patched.indexOf('partcadMapMetal * partcadMapTint * ( sampledDiffuseColor') < patched.indexOf('lights_fragment_begin'),
+            patched.indexOf(TINT_ANCHOR) < patched.indexOf('partcadMapMetal * partcadMapTint * ( sampledDiffuseColor'),
+        );
+        assert.ok(
+            patched.indexOf('partcadMapMetal * partcadMapTint * ( sampledDiffuseColor') <
+                patched.indexOf('lights_fragment_begin'),
         );
         assert.ok(patched.indexOf(ADDITION_ANCHOR) < patched.indexOf('+= partcadRoomReflection('));
         assert.strictEqual(withRoomReflection('void main() {}'), undefined);

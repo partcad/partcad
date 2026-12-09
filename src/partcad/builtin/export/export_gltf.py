@@ -29,7 +29,10 @@ the file the part was read from laid it, as the IDE draws it
 ('wrapper_gltf._textured_mesh') - drawn by a node per placement of the part, and
 a material whose 'baseColorTexture' is the image, embedded once (in the binary
 buffer), over the base colour glTF multiplies it by: white, or the tint the file
-the part was read from said ('cmf_section.Texture.tint').
+the part was read from said ('cmf_section.Texture.tint'); and whose normal,
+occlusion, emissive and metallic-roughness textures are the other images that
+file laid with it ('cmf_section.Texture.maps') - with no base colour texture
+where it laid only those.
 """
 
 import json
@@ -188,6 +191,7 @@ def _with_images(meta, binary, textured, tolerance, angular_tolerance):
     buffer once, as a buffer view, whatever file the rest is.
     """
     import cmf_export
+    import cmf_section
     import numpy as np
     import wrapper_gltf
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
@@ -245,18 +249,17 @@ def _with_images(meta, binary, textured, tolerance, angular_tolerance):
                     }
                 )
                 sampler = len(samplers) - 1
-            if texture.digest not in image_of:
-                images.append(
-                    {
-                        "bufferView": view(texture.image),
-                        "mimeType": texture.mime_type or "image/png",
-                        "name": texture.name,
-                    }
-                    if texture.name
-                    else {"bufferView": view(texture.image), "mimeType": texture.mime_type or "image/png"}
-                )
-                textures.append({"sampler": sampler, "source": len(images) - 1})
-                image_of[texture.digest] = len(textures) - 1
+
+            def texture_of(image, digest, name):
+                if digest not in image_of:
+                    said = {"bufferView": view(image), "mimeType": cmf_section.image_type(image) or "image/png"}
+                    if name:
+                        said["name"] = name
+                    images.append(said)
+                    textures.append({"sampler": sampler, "source": len(images) - 1})
+                    image_of[digest] = len(textures) - 1
+                return {"index": image_of[digest]}
+
             material = material_of(cmf_set)
             pbr = material["pbrMetallicRoughness"]
             alpha = float(cmf_set.rgba[3]) if cmf_set.rgba is not None else 1.0
@@ -264,7 +267,14 @@ def _with_images(meta, binary, textured, tolerance, angular_tolerance):
             # by the tint it was laid with, or by nothing.
             tint = [round(cmf_export.linear(channel), 6) for channel in texture.tint or (255, 255, 255)]
             pbr["baseColorFactor"] = tint + [round(alpha, 6)]
-            pbr["baseColorTexture"] = {"index": image_of[texture.digest]}
+            if not texture.blank:
+                pbr["baseColorTexture"] = texture_of(texture.image, texture.digest, texture.name)
+            # Its other images, on the same coordinates ('cmf_section.Texture.maps').
+            for found in texture.maps:
+                if found.kind == "metallicRoughness":
+                    pbr["metallicRoughnessTexture"] = texture_of(found.image, found.digest, found.name)
+                else:
+                    material[found.kind + "Texture"] = texture_of(found.image, found.digest, found.name)
             materials.append(material)
             position, normal, texcoord, indices = mesh
             primitive = {

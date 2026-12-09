@@ -966,7 +966,9 @@ claims a material by its name with ``ids: {gltf: <name>}``. A material PartCAD's
 own export wrote is read as the references it keeps, so a part exported to glTF
 and read back is in the colours, material and finish it had. A material's base
 colour image (``baseColorTexture``) is laid on each face as the file's texture
-coordinates say (see :ref:`cmf-texture-coordinates`). See :ref:`cmf-sources`.
+coordinates say (see :ref:`cmf-texture-coordinates`), and so are its normal,
+occlusion, emissive and metallic-roughness images where the same coordinates lay
+them. See :ref:`cmf-sources`.
 
 **Compressed web assets.** glTF made for delivery over the web is usually made
 smaller by the tools that prepare it -- ``gltfpack``, ``gltf-transform``, the
@@ -1006,9 +1008,8 @@ carry: its materials (``KHR_materials_*``), textures (``KHR_texture_transform``,
 ``KHR_texture_basisu``, ``EXT_texture_webp``, ``EXT_texture_avif``) and lights.
 
 **What is not read.** Points and lines, animations, morph targets, nodes
-``KHR_node_visibility`` hides, cameras and lights, vertex colours, and every
-image of a material but its base colour's (its normal, occlusion,
-metallic-roughness and emissive maps).
+``KHR_node_visibility`` hides, cameras and lights, vertex colours, and an image
+of a material laid by other texture coordinates than its others.
 A skinned mesh is read as it is bound, not in any pose a skeleton would put it
 in. Each of these is reported once, as a warning, when the file has it.
 

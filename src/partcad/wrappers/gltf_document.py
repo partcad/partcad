@@ -212,6 +212,15 @@ class Primitive:
         self.texcoords = texcoords or {}
 
 
+def _laid_alike(one, other) -> bool:
+    """Whether two 'Image's are laid by one set of texture coordinates, transformed alike."""
+    if one.texcoord != other.texcoord:
+        return False
+    if one.transform is None or other.transform is None:
+        return one.transform is None and other.transform is None
+    return bool(np.allclose(one.transform, other.transform))
+
+
 class Image:
     """The image a material's base colour is drawn with, as 'Document.material' reads it.
 
@@ -251,6 +260,7 @@ class Material:
         "transmission",
         "emission",
         "image",
+        "maps",
     )
 
     def __init__(
@@ -273,6 +283,16 @@ class Material:
         self.emission = emission
         # The image its base colour is drawn with ('Image'), or None.
         self.image = None
+        # Its other images ('Image', by 'cmf_section.MAP_KINDS'): those laid as
+        # its base colour's is, or as the first of them where it has none.
+        self.maps = {}
+
+    @property
+    def layout(self):
+        """The 'Image' whose texture coordinates lay its images: its base colour's, else its first other map's; or None."""
+        if self.image is not None:
+            return self.image
+        return next(iter(self.maps.values()), None)
 
 
 class Node:
@@ -621,6 +641,24 @@ class Document:
         info = pbr.get("baseColorTexture") if isinstance(pbr, dict) else None
         if isinstance(info, dict):
             found.image = self.image(info)
+        # Its other images, where they are laid as its base colour's: a face
+        # has one place on its images, and every image it is drawn with is laid
+        # by it.
+        others = (
+            ("normal", item.get("normalTexture")),
+            ("occlusion", item.get("occlusionTexture")),
+            ("emissive", item.get("emissiveTexture")),
+            ("metallicRoughness", pbr.get("metallicRoughnessTexture") if isinstance(pbr, dict) else None),
+        )
+        for kind, info in others:
+            image = self.image(info) if isinstance(info, dict) else None
+            if image is None:
+                continue
+            layout = found.layout
+            if layout is not None and not _laid_alike(layout, image):
+                self.dropped["images laid otherwise than the material's base colour image"] += 1
+                continue
+            found.maps[kind] = image
         self._materials[index] = found
         return found
 
