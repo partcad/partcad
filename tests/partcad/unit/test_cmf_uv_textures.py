@@ -1448,3 +1448,28 @@ def test_a_gltf_read_as_an_assembly_gives_each_part_its_other_maps(tmp_path, bas
     (only,) = section.sets
     assert [found.kind for found in only.texture.maps] == ["normal", "occlusion"]
     assert only.texture.blank is not base
+
+
+def test_an_obj_export_of_a_textured_part_beside_an_untextured_one(tmp_path):
+    """The coordinates are worked out for every triangle, and written for the textured ones."""
+    import ocp_serialize
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+    from OCP.TopoDS import TopoDS_Compound
+
+    shape, section, _warnings = _square(tmp_path)
+    box = BRepPrimAPI_MakeBox(gp_Pnt(20, 0, 0), 5, 5, 5).Shape()
+    both = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(both)
+    builder.Add(both, shape)
+    builder.Add(both, box)
+    faces = section.faces + [-1] * 6
+    beside = Section(section.sets, -1, list(section.solids) + [-1], faces, list(section.uvs) + [None] * 6)
+    out = tmp_path / "out"
+    out.mkdir()
+    _export("export_obj.py", out / "both.obj", ocp_serialize.encode_shape(both, cmf=beside))
+    _shape, again, _warnings = wrapper_obj.read(str(out / "both.obj"))
+    _original, original, _w = wrapper_obj.read(str(tmp_path / "square.obj"))
+    assert _maps_alike(again.uvs, original.uvs)
