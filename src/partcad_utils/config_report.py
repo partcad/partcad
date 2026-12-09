@@ -58,6 +58,13 @@ PERSONAL_OPTIONS = ("location",)
 # answer on a machine that has never configured any of it.
 PII_OPTION = "pii_config"
 
+# The 'parameters' section: the user's overrides of objects' parameters, by
+# object, and what 'pc login' saves a plugin's credentials as. Reported in full
+# but for the credentials among them (see 'is_credential_parameter'): which
+# object has which overrides is what somebody asking "why is my part this size"
+# needs to read, and a token is not.
+PARAMETERS_OPTION = "parameter_config"
+
 # The fields of a 'git.auth' entry that are credentials, by their configuration
 # names. The entry itself is reported -- which hosts have credentials configured
 # is exactly what somebody debugging a private dependency needs to see, and it
@@ -87,15 +94,41 @@ ENV_PREFIX = "PC_"
 # 'user_config.py', and `pc config` prints whichever is in effect. Scrubbing it
 # here would hide, from the report people paste into a bug, the one telemetry
 # setting that says where their reports went.
-AUTH_KEY_PATTERN = re.compile(
-    r"(?:^|_)(?:TOKENS?|SECRETS?|PASSWORDS?|PASSWD|KEYS?|CREDENTIALS?|AUTH)(?:_|$)",
-    re.IGNORECASE,
-)
+#
+# A session and a cookie are among them: either one is a login, to whoever
+# holds it, and both are what a website's sign-in leaves behind.
+AUTH_WORDS = r"TOKENS?|SECRETS?|PASSWORDS?|PASSWD|KEYS?|CREDENTIALS?|AUTH|SESSIONS?|COOKIES?"
+AUTH_KEY_PATTERN = re.compile(r"(?:^|_)(?:%s)(?:_|$)" % AUTH_WORDS, re.IGNORECASE)
 
 
 def is_auth_key(name: str) -> bool:
     """Whether an environment variable's name says its value authenticates."""
     return bool(AUTH_KEY_PATTERN.search(name))
+
+
+# The same words, for the parameters of the objects in the 'parameters' section
+# of the configuration file - which is where 'pc login' keeps what a plugin
+# signs in with ('save_parameter_overrides'): Printables' 'token', Cults3D's
+# 'api_key', GrabCAD's 'session'. Those names are the plugins' authors', not
+# PartCAD's, so this is a rule about spelling rather than a list - and a
+# stricter one than the environment's: the word has to *end* the name. What a
+# parameter holds is its last word, so a 'token' and an 'api_key' are
+# credentials, and a part's 'key_width' or a plugin's 'token_url' are not. A
+# name in camelCase ('apiKey') is read as its words.
+CREDENTIAL_PARAMETER_PATTERN = re.compile(r"(?:^|_)(?:%s)$" % AUTH_WORDS, re.IGNORECASE)
+
+
+def is_credential_parameter(name) -> bool:
+    """Whether a parameter's name says its value is a credential (see CREDENTIAL_PARAMETER_PATTERN).
+
+    Asked by these reports, which print such a value as scrubbed, and by the
+    cache of a package a repository plugin serves, which is keyed on whether
+    one is set and not on what it is ('ProjectExternalRepository').
+    """
+    if not isinstance(name, str):
+        return False
+    words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).replace("-", "_")
+    return bool(CREDENTIAL_PARAMETER_PATTERN.search(words))
 
 
 # The variables that set a PERSONAL_OPTIONS option, scrubbed like a credential.
@@ -142,6 +175,8 @@ def option_value(key, value):
         return _git_auth(value)
     if key == PII_OPTION:
         return _fields_only(value)
+    if key == PARAMETERS_OPTION:
+        return _parameters(value)
     return value
 
 
@@ -166,6 +201,33 @@ def _git_auth(value):
             field: (SCRUBBED if field in SECRET_GIT_AUTH_FIELDS else field_value)
             for field, field_value in entry.items()
         }
+    return reported
+
+
+def _parameters(value):
+    """The 'parameters' section with every credential in it scrubbed, at any depth.
+
+    Plain data, like '_git_auth', for the same reason. A credential that is set
+    to nothing is reported as it is, an empty string: an empty value is no
+    secret, and it is the answer to "why does the plugin say I am not logged in".
+    """
+    try:
+        entries = dict(value.to_dict() if hasattr(value, "to_dict") else value)
+    except Exception:  # pylint: disable=broad-except  # pragma: no cover
+        # A shape nothing here recognizes is one nothing here can redact.
+        return SCRUBBED
+    return _without_credentials(entries)
+
+
+def _without_credentials(values: dict) -> dict:
+    reported = {}
+    for name, value in values.items():
+        if isinstance(value, dict):
+            reported[name] = _without_credentials(value)
+        elif is_credential_parameter(name) and value not in (None, ""):
+            reported[name] = SCRUBBED
+        else:
+            reported[name] = value
     return reported
 
 

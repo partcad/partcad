@@ -318,14 +318,17 @@ Host commands
     file, the ``PC_*`` environment and the command line already applied. The same report as ``pc config``,
     beside the two below so that "what is this machine doing" is one command with three answers. An option
     whose value is a secret says only whether it is set; a ``git.auth`` entry keeps its host, username and
-    key path and loses its password and passphrase; and the ``user`` section is reported as which of its
-    fields are configured, never as the name and addresses in them.
+    key path and loses its password and passphrase; the ``parameters`` section keeps every override and loses
+    the values of the credentials among them -- what ``pc login`` saves, a parameter whose name ends in
+    ``token``, ``key``, ``secret``, ``password``, ``session``, ``cookie`` and the like -- and the ``user``
+    section is reported as which of its fields are configured, never as the name and addresses in them.
   - ``pc system status env`` — Dump the ``PC_*`` environment variables this ``pc`` process was started with.
     Not the same thing as the report above: the configuration says what an option resolved to, this says what
     the environment asked for, and they disagree whenever a command-line option won or a value was rejected.
     A variable whose name says its value authenticates — ``PC_REMOTE_SANDBOX_TOKEN``, or anything else with
-    ``TOKEN``, ``KEY``, ``SECRET``, ``PASSWORD``, ``CREDENTIAL`` or ``AUTH`` between the underscores of its
-    name — is listed but printed as ``<scrubbed>``, so the report stays something you can paste into a bug.
+    ``TOKEN``, ``KEY``, ``SECRET``, ``PASSWORD``, ``CREDENTIAL``, ``AUTH``, ``SESSION`` or ``COOKIE`` between
+    the underscores of its name — is listed but printed as ``<scrubbed>``, so the report stays something you can
+    paste into a bug.
   - ``pc system reset`` — Reset all internal state maintained by PartCAD, for example to clear a corrupted
     cache.
   - ``pc system prune`` — Remove the containers and images PartCAD created for the ``docker`` sandbox.

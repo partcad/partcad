@@ -13,6 +13,8 @@ import threading
 import typing
 import urllib.parse
 
+from partcad_utils.config_report import is_credential_parameter
+
 from . import logging as pc_logging
 from . import tags as pc_tags
 from .cache_hash import CacheHash
@@ -23,6 +25,29 @@ from .utils import parse_parameterized_name
 
 # Distinguishes "no cached value" from a cached value of None.
 _MISSING = object()
+
+# What a credential among the overrides of a plugin's parameters is keyed as,
+# once it is set (see '_plugin_overrides').
+_CREDENTIAL_SET = "<set>"
+
+
+def _credentials_as_set(values: dict) -> dict:
+    """'values' with each credential in it, at any depth, as whether it is set.
+
+    One that is set to nothing is left out, as if it were not overridden: an
+    empty token is the plugin's own default, and asks as nobody.
+    """
+    keyed = {}
+    for name, value in values.items():
+        if isinstance(value, dict):
+            value = _credentials_as_set(value)
+        elif is_credential_parameter(name):
+            if value in (None, ""):
+                continue
+            value = _CREDENTIAL_SET
+        keyed[name] = value
+    return keyed
+
 
 # What a package's metadata calls the list of object kinds it holds. See
 # '_served_kinds()'.
@@ -689,7 +714,16 @@ class ProjectExternalRepository(ProjectPlugin):
         a model available, and a preference ('formats', 'source') picks another
         one outright. Keyed on the scoped key alone, an answer given before the
         user logged in, or changed their mind, would be served forever after.
-        Hashed with the rest, so no credential is written anywhere by it.
+
+        A credential counts by whether it is set, and not by what it is
+        ('config_report.is_credential_parameter'). It is what lets the plugin
+        ask, and not what it is answered: the file a model site hands over is
+        the same whichever token it was asked with. And a token can be renewed
+        every few minutes (Printables'), so keyed on its value, every 'pc
+        login' would have PartCAD fetch again everything it had fetched with
+        the one before. Nothing the plugin answers with nothing is kept
+        ('_fetch_async'), so a refusal under an expired token is not served
+        under the next one either.
 
         The overrides only, and not the plugin's declared parameters: those
         are what the package declares, which changes with the package and its
@@ -714,10 +748,16 @@ class ProjectExternalRepository(ProjectPlugin):
         shared = getattr(package, "shared_parameters", None)
         if shared is not None:
             for name, value in shared.values_for(repository_name).items():
+                if is_credential_parameter(name) and value == (shared.holder(name) or {}).get("default"):
+                    # The package's own default for a credential, which is
+                    # nobody's login: as if it were not set.
+                    values.pop(name, None)
+                    continue
                 values[name] = value
         elif overrides.get(package_name):
             # Not loaded: what is set for the package as a whole, at least.
             values[""] = overrides[package_name]
+        values = _credentials_as_set(values)
         return json.dumps(values, sort_keys=True, default=str) if values else ""
 
     async def _read_cache(self, scoped_key: str):
