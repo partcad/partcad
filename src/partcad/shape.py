@@ -767,6 +767,16 @@ class Shape(ShapeConfiguration):
         # cache it. See 'get_metadata_async()'.
         self._metadata = None
 
+        # The shapes this one is made out of, as its key takes theirs in
+        # ('add_cache_key_of', 'take_cache_key_from'); an assembly's children
+        # besides. Kept so that a context kept warm can tell this one is stale
+        # when one of them is (see 'partcad.stale_objects').
+        self.made_from = []
+        # Set once the package this shape was created in has been reloaded
+        # from disk ('Context._drop_packages'): what the package declares now
+        # is another object, and whatever was made out of this one is stale.
+        self.superseded = False
+
         # Set by the factory (see ShapeFactory.prepare_async): everything that has
         # to happen before this shape's cache key means anything - 'fileFrom'
         # downloads and cross-package references - without building the shape.
@@ -1272,6 +1282,7 @@ class Shape(ShapeConfiguration):
         of something that does - which leaves this shape's content unaccounted
         for: the caller must not cache it either.
         """
+        self.made_from.append(source)
         await source.prepare_async()
         key = await source.get_cache_key_async()
         if key is None:
@@ -1299,6 +1310,7 @@ class Shape(ShapeConfiguration):
         moment there is a key to take, and still before anything asks this
         shape for its own (see the alias factories' 'prepare_async').
         """
+        self.made_from.append(source)
         source_key = await source.get_cache_key_async()
         if source_key is None:
             # Nothing to share: what this points at is not cached either.
@@ -1314,7 +1326,9 @@ class Shape(ShapeConfiguration):
         # 'source.hash' carries everything the source is keyed on by now - the
         # call above is what hashed the files it depends on - so continuing it
         # is the source's key with this shape's own contribution after it.
-        self.hash = CacheHash(f"{self.project_name}:{self.name}", hasher=source.hash.hasher, cache=True)
+        self.hash = CacheHash(
+            f"{self.project_name}:{self.name}", hasher=source.hash.hasher, cache=True, files=self.hash.files
+        )
         self.hash.add_dict(transform)
         # The move or the scale is done by a wrapper (see 'get_wrapped'), whose
         # version is part of what this entry is.
@@ -1446,6 +1460,11 @@ class Shape(ShapeConfiguration):
             # it (see 'Cache.write_data_async'): something built in milliseconds
             # costs about as much to fetch from a tier as to build again.
             build_started = time.perf_counter()
+            # What the files it is built from are, before the build reads them:
+            # the key notes them as it is worked out, but a shape that is not
+            # cached never asks for its key, and is kept in memory all the same
+            # (see 'CacheHash.note_file').
+            self.hash.note_dependencies()
             shape = await self.get_shape(ctx)
 
             # Normalize whatever the factory produced into a BREP envelope so

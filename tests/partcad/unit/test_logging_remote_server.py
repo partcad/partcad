@@ -12,6 +12,7 @@ the JSON-RPC notification channel. It also tees real log records into a rotating
 file, but never the pc_event control records.
 """
 
+import io
 import logging
 import re
 import time
@@ -95,6 +96,24 @@ def test_rotating_file_receives_logs_but_not_pc_events(tmp_path):
     # The pc_event control records are not real log lines; they must not pollute
     # the persistent file.
     assert "process_start" not in content
+
+
+def test_the_rotating_file_is_utf_8_whatever_the_locale(tmp_path, monkeypatch):
+    """Opened in the locale's encoding, which is a code page on Windows, a record with a character it lacks was lost.
+
+    What the file would be opened in without an encoding of its own is made a
+    code page here, as Windows makes it, so that this fails without the fix on
+    every platform.
+    """
+    monkeypatch.setattr(io, "text_encoding", lambda encoding, stacklevel=2: encoding or "cp1252")
+    events, hook = _collector()
+    log_file = tmp_path / "partcad.log"
+    remote_server.init(hook, log_file=str(log_file), file_level=logging.DEBUG)
+
+    pc_logging.info("Bracket Иван→✓")
+
+    remote_server.fini()
+    assert "Bracket Иван→✓" in log_file.read_text(encoding="utf-8")
 
 
 def test_a_record_is_forwarded_with_the_time_it_was_made():
@@ -245,6 +264,22 @@ def test_an_anchored_log_file_is_written_through_its_directory(tmp_path):
     assert (
         "written through the descriptor" in (tmp_path.parent / (tmp_path.name + "-moved") / "partcad.log").read_text()
     )
+
+
+def test_an_anchored_log_file_is_utf_8_whatever_the_locale(tmp_path, monkeypatch):
+    """The daemon's own log, as `test_the_rotating_file_is_utf_8_whatever_the_locale` holds the path's."""
+    import os
+
+    monkeypatch.setattr(io, "text_encoding", lambda encoding, stacklevel=2: encoding or "cp1252")
+    events, hook = _collector()
+    fd, anchored = _anchored(tmp_path)
+    try:
+        remote_server.init(hook, log_file=anchored, file_level=logging.DEBUG)
+        pc_logging.info("Bracket Иван→✓")
+        remote_server.fini()
+    finally:
+        os.close(fd)
+    assert "Bracket Иван→✓" in (tmp_path / "partcad.log").read_text(encoding="utf-8")
 
 
 def test_an_anchored_log_file_rotates_in_its_directory(tmp_path):

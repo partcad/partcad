@@ -208,9 +208,31 @@ is written to one.
 
 The daemon keeps packages loaded between commands. Before each command it
 compares the ``partcad.yaml`` of the packages the command is about, and of every
-package they declare as a dependency, with what it read, by modification time
-and size, and reloads a package that changed together with the packages
-underneath it. The packages the command is about are compared before every
-command, so an edit you just saved is what the next command sees; the packages
-they depend on, and in a recursive command the packages underneath them, at
-most once every 15 seconds.
+package they declare as a dependency, with what it read, and reloads a package
+that changed together with the packages underneath it. It does the same for a
+package any of whose objects was made from a file that has changed since -- a
+script, a STEP file, anything a part was read from -- and for every package
+holding something made out of such an object, so that an assembly placing an
+edited part is made again too. The packages the command is about are compared
+before every command, so an edit you just saved is what the next command sees;
+the packages they depend on, and in a recursive command the packages underneath
+them, at most once every 15 seconds.
+
+A file of up to 128 KiB is compared by all of its content, so that any edit is
+seen however quickly it follows the last one, and a file saved again unchanged
+is not a change. A bigger one is compared by its size, the times it was written
+and changed, and its first and last 64 KiB, so that a STEP file of hundreds of
+megabytes is not read whole before every command. The one edit that can go
+unseen is one that keeps the size of such a file, touches only its middle, and
+lands within one tick of the file system's clock (about 16 ms on Windows) of the
+write before it. ``fileFingerprintSampleSize`` (``PC_FILE_FINGERPRINT_SAMPLE_SIZE``)
+sets how much is read from each end, in bytes; a file of up to twice that much
+is read whole:
+
+.. code-block:: yaml
+
+    # ~/.partcad/config.yaml
+    fileFingerprintSampleSize: 262144  # 256 KiB; files of up to 512 KiB are read whole
+
+This is only how a change is noticed. What an object is cached under is a digest
+of all of every file it was made from, whatever this is set to.

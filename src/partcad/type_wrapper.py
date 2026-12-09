@@ -51,7 +51,7 @@ from partcad_utils.parameters import parameter_value
 from . import code_version, discovered_dependencies
 from . import logging as pc_logging
 from . import output, request_paths, sandbox_versions, shape_envelope, wrapper, wrapper_container
-from .cache_hash import CacheHash
+from .cache_hash import CacheHash, fingerprint_changed
 from .process_crash import describe_exit_code
 from .runtime import SandboxUnavailable
 from .runtime_python import environment_requirements
@@ -358,7 +358,9 @@ class TypeWrapperFactory:
         found = await self.ctx.cache_shapes.read_data_async(self._declared_key, [discovered_dependencies.KEY])
         listed = discovered_dependencies.parse(found.get(discovered_dependencies.KEY))
         if listed:
+            previous = shape.hash
             shape.hash = discovered_dependencies.keyed_on(self._declared_key, listed, self._discovered_base_dir())
+            shape.hash.inherit_files(previous)
 
     async def _record_discovered(self, shape, reported) -> None:
         """Keep the files a build of 'shape' reported reading, and key it on them from now on.
@@ -372,7 +374,25 @@ class TypeWrapperFactory:
         await self.ctx.cache_shapes.write_data_async(
             self._declared_key, {discovered_dependencies.KEY: discovered_dependencies.serialize(listed)}
         )
+        # A file the key had before the build - the object's own, and those the
+        # last build reported ('_key_on_discovered') - is remembered as it was
+        # then ('inherit_files'). One it did not have is noted now, after the
+        # build read it: nobody knew of it before, and an edit landing during
+        # the build is missed until the next one, exactly as the key misses it.
+        previous = shape.hash
         shape.hash = discovered_dependencies.keyed_on(self._declared_key, listed, base_dir)
+        shape.hash.inherit_files(previous)
+        # And one of those edited since the build began was read by it in one
+        # state and is keyed on in the other: kept, what was built from the
+        # file before the edit would be served for the file after it. It is
+        # not kept, then; and it is stale, so the next command builds it again.
+        # Checked after the key is worked out, so that an edit between the two
+        # is not missed either.
+        if any(fingerprint_changed(path, previous.files[path]) for path in shape.hash.files if path in previous.files):
+            pc_logging.info(
+                "%s: a file it is made from changed while it was being built, so it is not cached" % shape.name
+            )
+            shape.hash = CacheHash(shape.hash.name, files=shape.hash.files)
 
     def _type_versions(self):
         type_project = self.ctx.get_project(self.type_package)
@@ -623,6 +643,6 @@ class TypeWrapperFactory:
             # key that leaves those files out would be served after one of them
             # changed. Not cached, then, and so built again.
             pc_logging.warning("%s: what it is read from could not be told, so it is not cached" % shape.name)
-            shape.hash = CacheHash(shape.hash.name)
+            shape.hash = CacheHash(shape.hash.name, files=shape.hash.files)
         else:
             await self._record_discovered(shape, response.get("dependencies") or [])

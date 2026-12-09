@@ -309,6 +309,26 @@ Both halves of this split are enforced by `tests/unit/test_command_boundary.py`,
 method name a command sends exists in the daemon's registry. The in-process and unmigrated lists live at the
 top of that file; update them there when a command intentionally moves.
 
+## What a command writes, and in what encoding
+
+Everything `pc` writes goes through `sys.stdout` and `sys.stderr` -- `click.echo`, rich-click's help and error
+panels, the two log renderers, a `sys.stdout.write` of a command's own -- and `Loader.main` sets those up before
+click parses anything, with `partcad_utils.stdio_encoding`: UTF-8 whenever they are not a terminal, so a pipe on
+Windows is not in the ANSI code page. A terminal keeps what it has. So a command prints a user's data as it is,
+with no `.encode`, no `errors=` and no escaping into ASCII of its own to stay safe, and should not add any: one
+place decides, for every command. `tests/partcad_cli/unit/test_stdio_encoding.py` runs the real `pc` with the streams a
+Windows pipe gets, for help, log lines in both renderers, usage errors, what the daemon sends and what is piped in.
+
+Standard input is set up there too: a pipe is read as UTF-8, strictly. A command reading text from it catches
+`UnicodeDecodeError` and raises `click.BadParameter(stdio_encoding.not_utf8(e))`, as `pc req add --stdin` and
+`pc system issue ... -` do, so the user is told what to do about a file a code page wrote rather than shown a
+traceback. A command that reads bytes (`pc lint --stdin`) decodes them itself.
+
+A command does not deal with its output failing to be written, either. A write into a closed pipe of a command's
+own ends in a quiet exit 1 (click does that, and `Loader.main` adds Windows' spelling of it, `EINVAL`), and the
+log renderers report what they could not write to `partcad_utils.output_lost`, after which `Loader.main` exits 1
+rather than 0. `tests/partcad_cli/unit/test_output_lost.py` runs the real `pc` into a closed pipe and a full disk.
+
 ## Setup
 
 All commands on this page run **inside the dev container**, not on the host — see "Where commands run" in the

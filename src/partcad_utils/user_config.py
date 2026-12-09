@@ -501,6 +501,7 @@ OPTION_KEYS = (
     "cacheS3MinBuildTime",
     "cacheDependenciesIgnore",
     "cacheBypass",
+    "fileFingerprintSampleSize",
     "pythonSandbox",
     "pythonSandboxZygote",
     "remoteSandbox",
@@ -621,6 +622,29 @@ DEFAULT_CAM_IMPLEMENTATION = "//builtin/cam:gcode"
 # raised all the same: the floor is about how much PartCAD does at once, not
 # about whether it finishes.
 THREADS_MAX_MINIMUM = 4
+
+# How many bytes from each end of a file are read to tell whether it changed,
+# and half of the largest file read whole for it ('fileFingerprintSampleSize',
+# read by 'partcad.cache_hash.file_fingerprint').
+FILE_FINGERPRINT_SAMPLE_SIZE = 64 * 1024
+
+
+def positive_int_or(value, default):
+    """'value' as a whole number above nought, or 'default' if it is not one.
+
+    Read the way '_positive_seconds' reads a duration: text from the
+    environment that is a number is one, and a boolean is not, although Python
+    would count it as one. A fraction is not a count of bytes either.
+    """
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(number) or number < 1 or number != int(number):
+        return default
+    return int(number)
 
 
 def cpu_cores() -> int:
@@ -1025,6 +1049,7 @@ class UserConfig(vyper.Vyper):
         self.set_default("cacheS3MinBuildTime", 0.05)
         self.set_default("cacheDependenciesIgnore", False)
         self.set_default("cacheBypass", False)
+        self.set_default("fileFingerprintSampleSize", FILE_FINGERPRINT_SAMPLE_SIZE)
 
         # Whether the *user* said which sandbox to use, as opposed to PartCAD
         # picking one below. Captured before the default is set, because
@@ -1353,6 +1378,30 @@ class UserConfig(vyper.Vyper):
         # default: False
         self.bind_env("cacheBypass", "PC_CACHE_BYPASS")
         self.cache_bypass = self.get_bool("cacheBypass")
+
+        # option: fileFingerprintSampleSize
+        # description: how a file PartCAD has read something from is compared,
+        #              before each command a daemon serves, with what it was:
+        #              a file of up to twice this many bytes by a digest of all
+        #              of it, a bigger one by its size, its times and a digest
+        #              of this many bytes from its start and from its end
+        #              (partcad.cache_hash.file_fingerprint). Larger costs more
+        #              reading per command and sees more of an edit that keeps
+        #              a big file's size, inside one tick of the file system's
+        #              clock; it is not what a cache key is worked out from,
+        #              which is always the whole content.
+        # values: >=1 bytes; anything else is the default
+        # default: 64*1024 (64KiB, so files of up to 128KiB are read whole)
+        self.bind_env("fileFingerprintSampleSize", "PC_FILE_FINGERPRINT_SAMPLE_SIZE")
+        sample = self.get("fileFingerprintSampleSize")
+        self.file_fingerprint_sample_size = positive_int_or(sample, None)
+        if self.file_fingerprint_sample_size is None:
+            pc_logging.warning_once(
+                ("fileFingerprintSampleSize", repr(sample)),
+                "fileFingerprintSampleSize %r is not a whole number of bytes above nought; using %d instead"
+                % (sample, FILE_FINGERPRINT_SAMPLE_SIZE),
+            )
+            self.file_fingerprint_sample_size = FILE_FINGERPRINT_SAMPLE_SIZE
 
         # option: pythonSandbox
         # description: sandboxing environment for invoking python scripts

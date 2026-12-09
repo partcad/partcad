@@ -21,6 +21,7 @@ that file — they are transport events, not log lines.
 import logging
 import os
 from logging.handlers import RotatingFileHandler
+from typing import Optional
 
 from . import timeouts
 from .logging import ops, release_held_warnings
@@ -150,10 +151,10 @@ class AnchoredRotatingFileHandler(RotatingFileHandler):
     kept as ``baseFilename``, for what says where the log is.
     """
 
-    def __init__(self, anchored, maxBytes: int = 0, backupCount: int = 0):
+    def __init__(self, anchored, maxBytes: int = 0, backupCount: int = 0, encoding: Optional[str] = None):
         # `delay`: the base class would open the path itself. And not `_name`,
         # which is `logging.Handler`'s own.
-        super().__init__(anchored.path, maxBytes=maxBytes, backupCount=backupCount, delay=True)
+        super().__init__(anchored.path, maxBytes=maxBytes, backupCount=backupCount, encoding=encoding, delay=True)
         self._anchor_fd = anchored.dir_fd
         self._anchor_name = anchored.name
 
@@ -195,9 +196,15 @@ class AnchoredRotatingFileHandler(RotatingFileHandler):
 
 
 def _file_handler_for(log_file) -> RotatingFileHandler:
+    # UTF-8 rather than the locale's encoding, which on Windows is a code page:
+    # a record with a character it lacks -- a path under a home directory, a
+    # part's description -- was dropped from the file, and a "Logging error"
+    # traceback written to the daemon's standard error in its place.
     if isinstance(log_file, str):
-        return RotatingFileHandler(log_file, maxBytes=FILE_MAX_BYTES, backupCount=FILE_BACKUP_COUNT)
-    return AnchoredRotatingFileHandler(log_file, maxBytes=FILE_MAX_BYTES, backupCount=FILE_BACKUP_COUNT)
+        return RotatingFileHandler(log_file, maxBytes=FILE_MAX_BYTES, backupCount=FILE_BACKUP_COUNT, encoding="utf-8")
+    return AnchoredRotatingFileHandler(
+        log_file, maxBytes=FILE_MAX_BYTES, backupCount=FILE_BACKUP_COUNT, encoding="utf-8"
+    )
 
 
 class _PcEventFilter(logging.Filter):

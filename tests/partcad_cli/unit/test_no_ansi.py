@@ -53,12 +53,12 @@ PLAIN_WAYS = {
 
 
 def _environment(**extra) -> dict:
-    env = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "PC_NO_ANSI", "FORCE_COLOR")}
-    # The output is read back as UTF-8 (see '_run'), so it is written as UTF-8.
-    # On Windows a pipe otherwise gets the ANSI code page, and the banner of
-    # the root help -- block characters cp1252 has no code for -- ends the run
-    # in a UnicodeEncodeError before it says anything this test is about.
-    env["PYTHONIOENCODING"] = "utf-8"
+    # No encoding is pinned: `pc` writes UTF-8 to a pipe on its own, on Windows
+    # too, where the pipe would otherwise be in the ANSI code page and the root
+    # help's banner would fail it (see 'test_stdio_encoding.py'). The output is
+    # read back as UTF-8 (see '_run').
+    removed = ("NO_COLOR", "PC_NO_ANSI", "FORCE_COLOR", "PYTHONIOENCODING", "PYTHONUTF8")
+    env = {k: v for k, v in os.environ.items() if k not in removed}
     env.update(extra)
     return env
 

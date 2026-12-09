@@ -25,6 +25,7 @@ import * as vscode from 'vscode';
 
 import { traceError, traceInfo } from './log/logging';
 import { getServiceDownloadRepositoryFromSetting, getServicePathFromSetting } from './settings';
+import { utf8Env } from './utf8Env';
 
 const EXE = process.platform === 'win32' ? 'partcad-json-rpc.exe' : 'partcad-json-rpc';
 
@@ -635,7 +636,10 @@ export async function updateServiceBundle(
 
     const cli = cliBeside(execPath);
     if (cli) {
-        const env = { ...process.env };
+        // The `pc` this runs is the one installed, which is older than whatever
+        // it is about to install and may be older than the `pc` that writes
+        // UTF-8 to a pipe by itself (see `utf8Env`).
+        const env = utf8Env();
         const repo = getServiceDownloadRepositoryFromSetting(serverId);
         if (repo) {
             // The same override install.sh and `pc upgrade` read.
@@ -699,11 +703,16 @@ function runStreaming(
         outputChannel.appendLine(`> ${cmd} ${args.join(' ')}`);
         const proc = cp.spawn(cmd, args, options ?? {});
         let stdout = '';
-        proc.stdout?.on('data', (d: Buffer) => {
-            stdout += d.toString();
-            outputChannel.append(d.toString());
+        // Decoded as a stream rather than chunk by chunk: a character UTF-8 writes
+        // as several bytes can be split between two chunks, and each half decoded
+        // on its own is a replacement character.
+        proc.stdout?.setEncoding('utf8');
+        proc.stderr?.setEncoding('utf8');
+        proc.stdout?.on('data', (d: string) => {
+            stdout += d;
+            outputChannel.append(d);
         });
-        proc.stderr?.on('data', (d: Buffer) => outputChannel.append(d.toString()));
+        proc.stderr?.on('data', (d: string) => outputChannel.append(d));
         proc.on('error', reject);
         proc.on('close', (code) =>
             code === 0 ? resolve(stdout) : reject(new Error(`${path.basename(cmd)} exited with ${code}`)),

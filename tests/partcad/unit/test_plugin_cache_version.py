@@ -49,11 +49,11 @@ def _forget_previous_answers():
 
 
 def _rewrite(path, body):
-    """Rewrite a script so that its stat really differs.
+    """Rewrite a script, and move its modification time on as well.
 
-    The guard is 'cache_hash.file_stat' - modification time and size - and a
-    test that rewrote a file within the same filesystem timestamp tick and to
-    the same length would be testing that nothing was noticed.
+    The guard is 'cache_hash.file_fingerprint', which sees the content of a
+    script this small whatever its status says; the time is moved too so that
+    these tests say nothing about which of the two it went by.
     """
     path.write_text(body)
     st = path.stat()

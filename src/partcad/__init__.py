@@ -5,7 +5,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
-__version__: str = "0.10.66"
+__version__: str = "0.10.68"
 
 # Must come before anything that spawns a process: everything PartCAD executes
 # in a Python sandbox inherits this environment, so this is where the sandbox
@@ -116,6 +116,10 @@ from . import compare  # noqa: F401
 # each request through it ('sandbox_lock.follow'), and should not depend on the
 # runtimes having imported it first.
 from . import sandbox_lock  # noqa: F401
+
+# And 'partcad.cache_hash', for the same reason: the daemon sets the sample a
+# file's fingerprint reads for each request through it ('cache_hash.follow').
+from . import cache_hash  # noqa: F401
 from .ai_agents import install_agent_skills
 from .assembly import Assembly
 from .assembly_connect import ConnectHold, ConnectHow

@@ -35,6 +35,7 @@ import { identity, INSTANTIATE_METHOD, pendingSubassemblies, requestParams } fro
 import { cliBeside, ensureServiceExecutable, locateCommand, resolveServicePath, ServiceResolution } from './provision';
 import { writeTerminal } from '../terminal';
 import { refreshToolsPath } from './terminalPath';
+import { utf8Env } from './utf8Env';
 import { initInvocation } from './workspaceFolderEnv';
 import { getDevelIndexFromSetting, getInternalStateDirFromSetting, getServiceChannelFromSetting } from './settings';
 import {
@@ -1153,30 +1154,6 @@ function serviceEnv(develIndex: boolean | undefined): NodeJS.ProcessEnv {
         env.PC_DEVEL_INDEX = develIndex ? 'true' : 'false';
     }
     return env;
-}
-
-/**
- * The environment a `pc` invocation runs in: the caller's, with the child's
- * text encoding pinned to UTF-8.
- *
- * What travels between the two processes is UTF-8 either way -- Node writes a
- * string to a pipe as UTF-8 and decodes what comes back the same way -- but
- * Python chooses the encoding of its own streams from the locale, which is
- * UTF-8 on Linux and macOS and the ANSI code page on Windows. So a `pc lint
- * --stdin` there was handed an editor buffer it decoded with cp1252: a
- * description with an umlaut in it arrived as mojibake, and a byte the code
- * page has no character for killed the decoder and took the findings with it.
- * `pc` reads its own end as UTF-8 as well (see `_lint_files`); this is the
- * other half of the same agreement, and covers every `pc` this runs.
- */
-function utf8Env(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-    return {
-        ...(env ?? process.env),
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        PYTHONUTF8: '1',
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        PYTHONIOENCODING: 'utf-8',
-    };
 }
 
 /**

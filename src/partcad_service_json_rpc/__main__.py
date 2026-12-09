@@ -17,7 +17,7 @@ CLI is.
 import argparse
 import sys
 
-from partcad_utils import process_role
+from partcad_utils import process_role, stdio_encoding
 
 from . import __version__, config_restart, debugger
 from .core.session import Session
@@ -224,6 +224,11 @@ def apply_state_dir(args: argparse.Namespace) -> str:
 
 
 def main(argv=None) -> int:
+    # The daemon's standard streams are its 'daemon.log', and those of a
+    # '--stdio' service are the standard error of the 'pc' that started it,
+    # which writes UTF-8 to anything that is not a terminal: written the same
+    # way here, or two processes would write one stream in two encodings.
+    stdio_encoding.configure()
     args = parse_args(argv)
     state_dir = apply_state_dir(args)
 
