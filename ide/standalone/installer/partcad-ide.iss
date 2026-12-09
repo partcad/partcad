@@ -280,7 +280,7 @@ end;
   The page starts from what is configured: the top-level internalStateDir key in
   the user's PartCAD configuration, read line by line because there is no YAML
   reader here and resolved the way PartCAD resolves it, and otherwise the
-  default, .partcad in the user's profile. An
+  default, the folder that configuration is in. An
   upgrade skips it, the way it skips the destination page: the answer was given
   at the first install, and "pc system set internal-state-dir" changes it any
   time. /INTERNALSTATEDIR= on the command line fills it in, which is what a
@@ -303,37 +303,82 @@ begin
     or (Copy(Path, 1, 2) = '\\');
 end;
 
+{ The folder PartCAD keeps its configuration in (UserConfig.get_config_dir):
+  .partcad in HOME when that is set, as a Git for Windows or MSYS2 user often
+  has it, and in the user's profile otherwise. A configuration read from
+  anywhere else is one PartCAD does not read, and saving the page's answer
+  would then change a setting nobody asked to change. "~" is not this folder's
+  parent: Python expands it to the profile whatever HOME says. }
+function PartCADConfigDir: String;
+begin
+  Result := GetEnv('HOME');
+  if Result = '' then
+    Result := GetEnv('USERPROFILE');
+  Result := RemoveBackslashUnlessRoot(Result) + '\.partcad';
+end;
+
+{ The scalar a YAML value starts with. A quoted one runs to its closing quote,
+  with whatever comment follows it left out -- 'cache' # data is cache -- and
+  its escapes undone: a backslash before any character in double quotes, a
+  doubled quote in single ones. A plain one runs to a comment. }
+function YamlScalar(const Written: String): String;
+var
+  I: Integer;
+  Quote: String;
+begin
+  Result := '';
+  Quote := Copy(Written, 1, 1);
+  if (Quote = '"') or (Quote = '''') then
+  begin
+    I := 2;
+    while I <= Length(Written) do
+    begin
+      if (Quote = '"') and (Written[I] = '\') and (I < Length(Written)) then
+      begin
+        Result := Result + Written[I + 1];
+        I := I + 2;
+      end
+      else if Copy(Written, I, 1) = Quote then
+      begin
+        if (Quote = '''') and (Copy(Written, I + 1, 1) = '''') then
+        begin
+          Result := Result + '''';
+          I := I + 2;
+        end
+        else
+          Exit;
+      end
+      else
+      begin
+        Result := Result + Written[I];
+        I := I + 1;
+      end;
+    end;
+  end
+  else if Quote <> '#' then
+  begin
+    I := Pos(' #', Written);
+    if I > 0 then
+      Result := Trim(Copy(Written, 1, I - 1))
+    else
+      Result := Written;
+  end;
+end;
+
 function ConfiguredDataDir: String;
 var
   Lines: TArrayOfString;
-  I, Hash: Integer;
-  Key, Value: String;
+  I: Integer;
+  Key: String;
 begin
   Result := '';
   Key := 'internalStateDir:';
-  if not LoadStringsFromFile(GetEnv('USERPROFILE') + '\.partcad\config.yaml', Lines) then
+  if not LoadStringsFromFile(PartCADConfigDir + '\config.yaml', Lines) then
     Exit;
   for I := 0 to GetArrayLength(Lines) - 1 do
     if Copy(Lines[I], 1, Length(Key)) = Key then
     begin
-      Value := Trim(Copy(Lines[I], Length(Key) + 1, MaxInt));
-      if (Length(Value) >= 2) and (Value[1] = '"') and (Value[Length(Value)] = '"') then
-      begin
-        Value := Copy(Value, 2, Length(Value) - 2);
-        StringChangeEx(Value, '\\', '\', True);
-      end
-      else if (Length(Value) >= 2) and (Value[1] = '''') and (Value[Length(Value)] = '''') then
-      begin
-        Value := Copy(Value, 2, Length(Value) - 2);
-        StringChangeEx(Value, '''''', '''', True);
-      end
-      else
-      begin
-        Hash := Pos(' #', Value);
-        if Hash > 0 then
-          Value := Trim(Copy(Value, 1, Hash - 1));
-      end;
-      Result := Value;
+      Result := YamlScalar(Trim(Copy(Lines[I], Length(Key) + 1, MaxInt)));
       Exit;
     end;
 end;
@@ -349,7 +394,7 @@ end;
 
 { A configured value as PartCAD reads it (absolute_state_dir in
   partcad_utils.user_config): "~" is the user's profile, and a relative path is
-  relative to the folder the configuration file is in, .partcad in the profile.
+  relative to the folder the configuration file is in, PartCADConfigDir.
   Taken as it is written, a relative value would be resolved against Setup's own
   working directory when the page is filled in, and then saved as a change --
   on an upgrade too, which skips the page, moving PartCAD's data without anyone
@@ -366,12 +411,13 @@ begin
     Result := Home + '\' + Copy(Result, 3, MaxInt)
   else if (Copy(Result, 1, 1) = '\') or (Copy(Result, 1, 1) = '/') then
   begin
-    { Rooted without a drive, and not a share: on the profile's drive. }
+    { Rooted without a drive, and not a share: on the configuration's drive,
+      which is what joining it to that folder gives. }
     if not IsAbsolutePath(Result) then
-      Result := ExtractFileDrive(Home) + Result;
+      Result := ExtractFileDrive(PartCADConfigDir) + Result;
   end
   else if not IsAbsolutePath(Result) then
-    Result := Home + '\.partcad\' + Result;
+    Result := PartCADConfigDir + '\' + Result;
   Result := NormalDataDir(Result);
 end;
 
@@ -415,7 +461,7 @@ procedure InitializeWizard;
 begin
   DataDirConfigured := ConfiguredDataDir;
   if DataDirConfigured = '' then
-    DataDirConfigured := GetEnv('USERPROFILE') + '\.partcad';
+    DataDirConfigured := PartCADConfigDir;
   DataDirConfigured := ResolvedDataDir(DataDirConfigured);
 
   DataDirPage := CreateInputDirPage(wpSelectDir,
