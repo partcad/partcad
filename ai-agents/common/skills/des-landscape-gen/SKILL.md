@@ -193,11 +193,14 @@ and scaled to the prop's height. `landscape.py props` lists them:
 
 | Prop | Drawn as | Licence |
 |---|---|---|
-| `tree` | `//pub/collection/printables/models:556482`, a low-poly tree | CC-BY-SA |
 | `cone` | `//pub/collection/openusd/nvidia/assets/simready:trafficcone_a01` | NVIDIA Omniverse licence: `--all-looks` |
 | `bollard` | `//pub/collection/openusd/nvidia/assets/archvis-residential:CircularBollard` | NVIDIA Omniverse licence: `--all-looks` |
 
-The rest are drawn as themselves until a model is found for them. To find one:
+The rest are drawn as themselves until a model is found for them - a tree as
+its trunk. (It was drawn as Printables' low-poly tree, 556482, until Printables
+stopped handing any file to somebody not signed in; with a Printables login,
+`--look tree=//pub/collection/printables/models:556482` draws it so again.) To
+find one:
 
 ```sh
 pc --no-ansi search parts -P '//pub/collection/openusd/nvidia/assets...' -k bench
@@ -211,6 +214,11 @@ lamp post's arm, a bench's seat, a sign's plate): name the file that is the whol
 thing, `<number>;file=<name>`, or pass it by. Leave out what takes minutes to
 build: a scanned rock or a Moana Island element is millions of triangles. Then
 `--look bench=<part>` measures it with `pc info` and draws every bench as it.
+
+The part a look is declared as says `finalized: false`: it is fetched from
+somebody else's site only when a picture draws the prop, and never by a test or
+a render of the whole package, which a site that refuses it would fail. A look
+that cannot be had is drawn as the prop's own solid.
 
 Every look carries its licence into the package's `docs:`, beside the data's
 attributions. A `//pub` collection asks for its own terms before it fetches:

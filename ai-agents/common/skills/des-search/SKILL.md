@@ -87,7 +87,7 @@ or add it to their project.
 ## 6. Model sites, and logging in to them
 
 Some packages are served by a plugin for a model site (Thingiverse, MakerWorld,
-GrabCAD, Printables, Cults3D: `//pub/universe/<site>/models`). Nothing in them
+GrabCAD, Printables, Cults3D, Sketchfab: `//pub/collection/<site>/models`). Nothing in them
 is listed, so `pc search` asks the site itself, and each match is a name to use
 as it is - `763622;file=1234567`, the file and all. `--limit N` caps how many
 come back from each such package. A name's `format=` (`stl`, `step`, ...) or
