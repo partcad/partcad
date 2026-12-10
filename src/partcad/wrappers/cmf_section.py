@@ -1047,7 +1047,9 @@ def decode(data: bytes) -> Section:
                     found.append(ImageMap(MAP_KINDS[kind], images[image]))
                 texture.maps = _maps_of(found)
         faces, count = take("<II")
-        if expanded[1] and faces != len(expanded[1]):
+        # Nought is no face laid by coordinates - an image a file lays and no
+        # coordinates to lay it by, which is box-mapped - whatever the faces.
+        if faces and expanded[1] and faces != len(expanded[1]):
             raise ValueError("a CMF section lays images on %d faces of %d" % (faces, len(expanded[1])))
         uvs = [None] * faces
         for _ in range(count):

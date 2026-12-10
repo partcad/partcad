@@ -147,6 +147,10 @@ MAX_TEXTURE = 1024
 # frame takes - about a hundred bytes per candidate - whatever is being drawn.
 CHUNK = 1 << 20
 
+# How many pixels of faces whose texture has other maps are lit at once
+# ('_mapped_light'), which takes far more memory per pixel than rasterizing.
+MAPPED_CHUNK = 1 << 16
+
 # How much nearer than a face a line has to be to be drawn over it, as a fraction
 # of the distance to the camera: a line lying on a face is exactly as far as the
 # face is, and without this which of the two wins is a toss of the rounding.
@@ -1620,15 +1624,20 @@ def _textured(colors, covered, owner, planes, width, scene, light, eye=None, fro
     metal = np.einsum("pc,pcd->pd", weights, light[2][triangle]) if len(light) > 2 else None
     mapped = np.nonzero(scene.map_set[triangle] >= 0)[0] if eye is not None and scene.map_sets else []
     if len(mapped):
-        found_diffuse, found_specular, found_metal = _mapped_light(
-            scene, triangle[mapped], weights[mapped], uv[mapped], eye, front
-        )
         diffuse_light = diffuse_light.astype(np.float64)
-        diffuse_light[mapped] = found_diffuse
         specular_light = specular_light.astype(np.float64)
-        specular_light[mapped] = found_specular
         metal = np.zeros((len(chosen), 3)) if metal is None else metal.astype(np.float64)
-        metal[mapped] = found_metal
+        # So many pixels at a time: lighting one takes a few hundred bytes for
+        # each light, which a 4K frame covered in mapped faces would otherwise
+        # take for every pixel at once.
+        for start in range(0, len(mapped), MAPPED_CHUNK):
+            some = mapped[start : start + MAPPED_CHUNK]
+            found_diffuse, found_specular, found_metal = _mapped_light(
+                scene, triangle[some], weights[some], uv[some], eye, front
+            )
+            diffuse_light[some] = found_diffuse
+            specular_light[some] = found_specular
+            metal[some] = found_metal
     shaded = albedo * diffuse_light + specular_light
     if metal is not None:
         flat = np.einsum("pc,pcd->pd", weights, scene.albedo[scene.corners[triangle]].astype(np.float32))

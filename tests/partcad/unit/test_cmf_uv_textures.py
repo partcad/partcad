@@ -109,6 +109,19 @@ def _square(tmp_path, obj=SQUARE, library=LIBRARY):
 # --------------------------------------------------------------------------- #
 
 
+def test_an_image_a_file_lays_with_no_coordinates_is_carried_and_read_back(tmp_path):
+    """'map_Kd' and no 'vt': the faces are box-mapped, and the section that says so is one the core can read."""
+    import cmf_section
+
+    obj = "mtllib atlas.mtl\nv 0 0 0\nv 10 0 0\nv 10 10 0\nv 0 10 0\nusemtl skin\nf 1 2 3 4\n"
+    _shape, section, _warnings = _square(tmp_path, obj=obj)
+    (only,) = section.sets
+    assert only.texture is not None and section.faces and not section.uvs
+    back = cmf_section.decode(cmf_section.encode(section))
+    assert back.uvs == [] and back.faces == section.faces
+    assert back.sets[0].texture.digest == only.texture.digest
+
+
 def test_three_corners_lay_their_plane_by_one_affine_map():
     import numpy as np
 
@@ -787,6 +800,8 @@ def test_a_gltf_export_writes_the_image_and_lays_it_with_texcoord(tmp_path, bina
         assert (out / document["buffers"][0]["uri"]).is_file()
     (material,) = [m for m in document["materials"] if "baseColorTexture" in m["pbrMetallicRoughness"]]
     assert material["pbrMetallicRoughness"]["baseColorFactor"] == [1.0, 1.0, 1.0, 1.0]
+    # No metal: glTF's default for a factor left out is a metal.
+    assert material["pbrMetallicRoughness"]["metallicFactor"] == 0.0
     assert document["images"][0]["mimeType"] == "image/png"
     _shape, section, _warnings = wrapper_import_gltf.read(str(path))
     _original, original, _w = wrapper_obj.read(str(tmp_path / "square.obj"))
@@ -1265,6 +1280,45 @@ def test_a_3mf_s_layers_give_a_face_its_base_its_image_and_its_tint(tmp_path):
     assert laid[1] is None
 
 
+def test_a_3mf_whose_object_is_in_a_colour_group_a_layering_layers_is_read(tmp_path):
+    """lib3mf refuses an object in a colour group; one that a layering layers too is read, the layering on a copy of it."""
+    import cmf_3mf
+    import cmf_capture
+
+    resources = (
+        _PLACES + '<m:colorgroup id="4"><m:color color="#FF8040FF"/></m:colorgroup>'
+        '<m:multiproperties id="5" pids="2 4" blendmethods="multiply">'
+        '<m:multi pindices="0 0"/><m:multi pindices="1 0"/><m:multi pindices="2 0"/><m:multi pindices="3 0"/>'
+        "</m:multiproperties>"
+    )
+    path = tmp_path / "square.3mf"
+    _textured_3mf(
+        path,
+        [
+            '<triangle v1="0" v2="1" v3="2" pid="5" p1="0" p2="1" p3="2"/>',
+            # In the object's colour: the layered group.
+            '<triangle v1="0" v2="2" v3="3"/>',
+        ],
+        resources,
+        object_pid=' pid="4" pindex="0"',
+    )
+    copy = cmf_3mf.readable_copy(str(path))
+    try:
+        with zipfile.ZipFile(copy) as package:
+            model = ET.fromstring(package.read([n for n in package.namelist() if n.endswith(".model")][0]))
+    finally:
+        os.unlink(copy)
+    material = "{%s}" % cmf_3mf.MATERIAL
+    (multi,) = model.iter(material + "multiproperties")
+    (layer,) = model.iter(material + "colorgroup")
+    assert multi.get("pids") == "2 %s" % layer.get("id") and layer.get("id") != "4"
+    assert [bases.get("id") for bases in model.iter("{%s}basematerials" % cmf_3mf.CORE)] == ["4"]
+
+    shape, section = cmf_capture.read_mesh(str(path))
+    colours = {section.face_set(index).color for index in range(len(section.faces))}
+    assert "#FF8040" in colours
+
+
 @pytest.mark.parametrize(
     "places",
     [
@@ -1615,6 +1669,17 @@ def test_a_flat_normal_map_draws_the_face_as_it_is_without_one(tmp_path):
     without = _mapped_picture(tmp_path, finish=metal)
     flat = _mapped_picture(tmp_path, "norm flat.png\n", [("flat.png", (128, 128, 255))], finish=metal)
     assert np.abs(flat - without).mean() < 2.0
+
+
+def test_mapped_pixels_lit_a_few_at_a_time_are_lit_as_all_at_once(tmp_path, monkeypatch):
+    import numpy as np
+    import raster_scene
+
+    said, images = "norm tilt.png\n", [("tilt.png", (230, 128, 200))]
+    metal = {"metallic": 0.8, "roughness": 0.3}
+    whole = _mapped_picture(tmp_path, said, images, finish=metal)
+    monkeypatch.setattr(raster_scene, "MAPPED_CHUNK", 7)
+    assert np.array_equal(_mapped_picture(tmp_path, said, images, finish=metal), whole)
 
 
 def test_a_normal_map_turns_the_light_on_the_face(tmp_path):

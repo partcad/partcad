@@ -46,7 +46,7 @@ default, under the name UNSPECIFIED, which the 3MF reader reads back as nothing.
 Plain Python until a function needs a shape's faces, and then OCP.
 """
 
-import urllib.parse
+import re
 
 import appearance
 import cmf_section
@@ -526,6 +526,17 @@ def gltf_extensions_used(materials) -> list:
 # sandbox that cannot import the core; a test holds the two to each other.
 _RGBA = "//builtin/color:rgba"
 
+# The characters a name escapes, and only their escapes are read back: a name
+# holding '%41' is somebody's text, and decoding every escape would change it.
+# A copy of 'partcad_utils.utils.RESERVED_IN_NAMES', held to it by a test.
+_RESERVED_IN_NAMES = ":;,=#%*?[]"
+_ESCAPE = re.compile("%(" + "|".join("%02X" % ord(c) for c in _RESERVED_IN_NAMES) + ")", re.IGNORECASE)
+
+
+def _unescaped(text: str) -> str:
+    """'text' with the escapes of the reserved characters decoded, as 'partcad_utils.utils.unescape_name' does."""
+    return _ESCAPE.sub(lambda match: chr(int(match.group(1), 16)), text) if "%" in text else text
+
 
 def _parameters(text) -> dict:
     """The parameters after a reference's ';', as 'partcad_utils.utils.parse_parameterized_name' reads them.
@@ -543,7 +554,7 @@ def _parameters(text) -> dict:
         name, _, value = pair.partition("=")
         values[name] = value
         last = name
-    return {name: urllib.parse.unquote(value) for name, value in values.items()}
+    return {name: _unescaped(value) for name, value in values.items()}
 
 
 def reference_name(reference) -> str:
@@ -565,7 +576,7 @@ def reference_name(reference) -> str:
             if parsed is not None:
                 return hex_of(parsed)
     name = text.rpartition(":")[2].split(";")[0]
-    return urllib.parse.unquote(name) or text
+    return _unescaped(name) or text
 
 
 def display_name(cmf_set) -> str:

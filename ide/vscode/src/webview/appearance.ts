@@ -182,6 +182,22 @@ export function mapTextures(maps: SurfaceMaps | undefined): THREE.Texture[] {
         : [maps.normal, maps.occlusion, maps.emissive, maps.metallicRoughness].filter((t) => t !== undefined);
 }
 
+/** Each map of 'maps' as 'slot=uuid', a normal map with its scale: what tells two appearances' maps apart. */
+function mapSlots(maps: SurfaceMaps | undefined): string[] {
+    if (maps === undefined) {
+        return [];
+    }
+    const slots: string[] = [];
+    for (const slot of ['normal', 'occlusion', 'emissive', 'metallicRoughness'] as const) {
+        const texture = maps[slot];
+        if (texture !== undefined) {
+            const scale = slot === 'normal' && maps.normalScale !== undefined ? `@${maps.normalScale.join(',')}` : '';
+            slots.push(`${slot}=${texture.uuid}${scale}`);
+        }
+    }
+    return slots;
+}
+
 export type OwnAppearance = Appearance | { readonly color?: undefined; readonly finish: Finish };
 
 /**
@@ -356,9 +372,11 @@ export function appearanceKey(appearance: Appearance): string {
     const mapped = appearance.map === undefined ? key : `${key}:${appearance.map.uuid}`;
     const tinted =
         appearance.tint === undefined ? mapped : `${mapped}*${appearance.tint.toString(16).padStart(6, '0')}`;
-    // And the same with other images is another look again.
-    const others = mapTextures(appearance.maps);
-    const looked = others.length === 0 ? tinted : `${tinted}+${others.map((texture) => texture.uuid).join('+')}`;
+    // And the same with other images is another look again - each by the slot it
+    // is in, since one image may be one face's normal map and another's occlusion,
+    // and a normal map by how far it bends the face.
+    const others = mapSlots(appearance.maps);
+    const looked = others.length === 0 ? tinted : `${tinted}+${others.join('+')}`;
     // And one per finish: the same colour drawn rough and drawn polished are two
     // looks, and so are one drawn clear and one drawn glowing.
     const finished = appearance.finish === undefined ? looked : `${looked}~${finishKey(appearance.finish)}`;

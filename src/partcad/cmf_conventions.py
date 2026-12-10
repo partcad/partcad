@@ -257,12 +257,14 @@ class _Index:
         return self.found.get((kind, convention.key(value)))
 
 
-def convert(ctx, shape, section, convention_name: typing.Optional[str]):
+def convert(ctx, shape, section, convention_name: typing.Optional[str], drops=()):
     """'section' with every set still in its source's terms converted into PartCAD's.
 
     'convention_name' is the part's 'cmfConvention', None for the one each set's
     reader stated ('raw:<convention>'). What nothing claims is reported once,
-    for the whole part.
+    for the whole part. 'drops' is what of the source the part's 'sourceCmf'
+    drops after this: a finish it drops is not held to the declaration
+    claiming its name, since it is not drawn.
     """
     import cmf_section
 
@@ -375,7 +377,7 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
             finish = pc_cmf.lookup(ctx, "finish", values["finish"], package, quiet=True)
             # What the source states of it, said to be otherwise by the
             # declaration claiming its name, is one of the two being wrong.
-            found = finish_disagreements(cmf_set, finish)
+            found = finish_disagreements(cmf_set, finish) if "finish" not in drops else []
             if found:
                 disagreements.append((_stated_as(cmf_set), values["finish"], found))
             declared = getattr(finish, "roughness", None)

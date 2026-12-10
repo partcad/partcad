@@ -629,13 +629,28 @@ def pieces(made):
     return list(found.values()), edges
 
 
+def _fan(points, corners):
+    """Six times the signed volume of the cone from the origin to a polygon, cut into triangles from its first corner."""
+    a = points[corners[0]]
+    return sum(_dot(a, _cross3(points[b], points[c])) for b, c in zip(corners[1:-1], corners[2:]))
+
+
 def _signed_volume(points, made, piece):
+    """The volume 'piece' bounds as its faces run - negative when they face in - as its faces are built.
+
+    A polygon that is planar is the same cut into triangles from any corner. A
+    quad that is not is built on its bilinear surface, which halves the
+    tetrahedron its corners span, and so is the mean of the two ways to cut it
+    in two: either one alone can be out by more than a thin piece's volume,
+    and turn it inside out.
+    """
     total = 0.0
     for number in piece:
-        corners = made[number].corners
-        a = points[corners[0]]
-        for b, c in zip(corners[1:-1], corners[2:]):
-            total += _dot(a, _cross3(points[b], points[c]))
+        corners = list(made[number].corners)
+        if len(corners) == 4:
+            total += (_fan(points, corners) + _fan(points, corners[1:] + corners[:1])) / 2.0
+        else:
+            total += _fan(points, corners)
     return total / 6.0
 
 

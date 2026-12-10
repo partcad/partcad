@@ -296,7 +296,16 @@ suite('What colour a shape is drawn in', () => {
         const key = appearanceKey(own!);
         assert.notStrictEqual(key, appearanceKey({ color: 0x804020, opacity: 1 }));
         assert.notStrictEqual(key, appearanceKey({ color: 0x804020, opacity: 1, maps: { normal } }));
-        assert.strictEqual(key, `804020ff+${normal.uuid}+${occlusion.uuid}`);
+        assert.strictEqual(key, `804020ff+normal=${normal.uuid}@1,-1+occlusion=${occlusion.uuid}`);
+        // One image in two slots is two looks, and so is one normal map bending a face two ways.
+        assert.notStrictEqual(
+            appearanceKey({ color: 0x804020, opacity: 1, maps: { normal } }),
+            appearanceKey({ color: 0x804020, opacity: 1, maps: { occlusion: normal } }),
+        );
+        assert.notStrictEqual(
+            appearanceKey({ color: 0x804020, opacity: 1, maps: { normal, normalScale: [1, 1] } }),
+            appearanceKey({ color: 0x804020, opacity: 1, maps: { normal, normalScale: [2, 2] } }),
+        );
         for (const disposable of [material, normal, occlusion]) {
             disposable.dispose();
         }

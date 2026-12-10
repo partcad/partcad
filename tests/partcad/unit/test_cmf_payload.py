@@ -698,6 +698,19 @@ def test_a_source_s_finish_values_that_its_declaration_says_otherwise_are_an_err
     assert caplog.records[-1].levelno == logging.ERROR
 
 
+def test_a_source_s_finish_the_part_drops_is_not_held_to_its_declaration(tmp_path, caplog):
+    part = _stl(finish=":satin")
+    part["parameters"]["sourceCmf"] = {"type": "array", "default": ["finish"]}
+    ctx = _package(tmp_path, {"box": part}, files={"box.stl": ""}, finishes=SATIN_SOURCED)
+    raw = Section([CmfSet(finish="Satin", roughness=0.9, metallic=0.0, origin="raw:gltf")], 0)
+
+    with caplog.at_level(logging.ERROR):
+        applied, _ = _applied(ctx, raw)
+
+    assert _disagreements(caplog) == []
+    assert _section_of(applied).own().roughness == pytest.approx(0.6)
+
+
 def test_a_face_that_names_no_finish_is_held_to_the_part_s_finish(tmp_path, caplog):
     faces = Section(
         [

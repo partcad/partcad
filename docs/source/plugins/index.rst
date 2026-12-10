@@ -119,4 +119,5 @@ where both are declared ``container:`` wins.
 environment that produced it. A script whose behaviour changes says so with a module-level
 ``CACHE_VERSION``, read without running the script. What a part type, a sketch type or a repository plugin builds
 is keyed on a number of PartCAD's beside it, which PartCAD raises when what it gives such code -- the request, and
-the modules of its own a script imports -- changes what the code builds.
+the modules of its own a script imports -- changes what the code builds. A repository plugin's cached answers are
+kept under both numbers too, so raising either asks the plugin again.

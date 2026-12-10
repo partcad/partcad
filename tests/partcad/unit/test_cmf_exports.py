@@ -623,6 +623,14 @@ def test_the_exporters_copy_of_the_display_only_colour_is_the_core_s():
     from partcad import cmf
 
     assert cmf_export._RGBA == cmf.RGBA
+    # And of what a name escapes: only those escapes are read back, as the core reads them.
+    from partcad_utils import utils
+
+    assert cmf_export._RESERVED_IN_NAMES == utils.RESERVED_IN_NAMES
+    for name in ("paint%41", "PA12%2C glass filled", "50%25 grey", "a%3Ab"):
+        assert cmf_export._unescaped(name) == utils.unescape_name(name)
+    assert cmf_export.reference_name(cmf.rgba_reference((1, 2, 3, 1.0), name="paint%41")) == "paint%41"
+    assert cmf_export.reference_name("//src:paint%41") == "paint%41"
     assert cmf_export.reference_name(cmf.rgba_reference((201, 26, 9, 1.0))) == "#C91A09"
     assert cmf_export.display_name(CmfSet(rgba=(1, 2, 3, 0.5))) == "#01020380"
     assert cmf_export.display_name(CmfSet()) == cmf_export.UNSPECIFIED

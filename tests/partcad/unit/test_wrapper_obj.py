@@ -402,6 +402,35 @@ def test_a_closed_mesh_with_a_non_planar_quad_is_the_solid_its_bilinear_face_bou
     assert _volume(shape) == pytest.approx(1.125)
 
 
+# A slab of the unit square 0.1 thick whose bottom and top are both twisted,
+# z = x y and z = x y + 0.1: the two ways to cut either into triangles enclose
+# more between them (1/6) than the slab does, so a shell whose top is cut the
+# one way and bottom the other would be measured inside out.
+TWISTED_SLAB = """v 0 0 0
+v 1 0 0
+v 1 1 1
+v 0 1 0
+v 0 0 0.1
+v 1 0 0.1
+v 1 1 1.1
+v 0 1 0.1
+f 1 4 3 2
+%s
+f 1 2 6 5
+f 2 3 7 6
+f 3 4 8 7
+f 4 1 5 8
+"""
+
+
+@pytest.mark.parametrize("top", ["f 5 6 7 8", "f 6 7 8 5"])
+def test_a_closed_mesh_of_twisted_quads_is_turned_outward_whichever_corner_they_start_at(top):
+    shape = _build(TWISTED_SLAB % top).shape
+    assert shape.ShapeType() == TopAbs_SOLID
+    assert _valid(shape)
+    assert _volume(shape) == pytest.approx(0.1, rel=1e-3)
+
+
 def test_an_open_mesh_is_a_shell_and_says_so():
     built = _build("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 2 0 0.5\nv 2 1 0\nf 1 2 3 4\nf 2 5 6 3\n")
     assert built.shape.ShapeType() == TopAbs_SHELL
@@ -693,6 +722,35 @@ def test_the_material_libraries_are_the_files_companions(tmp_path):
         "# mtllib commented.mtl\nmtllib colours.mtl\nv 0 0 0\n  mtllib more colours.mtl\nmtllib ../outside.mtl gone.mtl\n"
     )
     assert obj_companions(tmp_path / "box.obj") == ["colours.mtl", "more colours.mtl"]
+
+
+def test_a_material_library_statement_continued_on_the_next_line_names_both(tmp_path):
+    """As the reader joins it ('wrapper_obj.logical_lines'): a trailing backslash goes on, its comment first taken off."""
+    (tmp_path / "a.mtl").write_text(LIBRARY)
+    (tmp_path / "b.mtl").write_text(LIBRARY)
+    (tmp_path / "box.obj").write_text("mtllib a.mtl \\\n  b.mtl # both\nv 0 0 0\n")
+    assert obj_companions(tmp_path / "box.obj") == ["a.mtl", "b.mtl"]
+    # The reader names the same two.
+    (library,) = wrapper_obj.parse(["mtllib a.mtl \\", "  b.mtl # both"]).libraries
+    assert library.split() == ["a.mtl", "b.mtl"]
+
+
+def test_a_companion_that_leads_out_of_the_obj_s_directory_is_none(tmp_path):
+    """A link inside, to a file outside: 'pc import' would copy what it leads to into the package."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.png").write_bytes(b"not for the package")
+    (outside / "secret.mtl").write_text(LIBRARY)
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "colours.mtl").write_text(LIBRARY + "map_Kd albedo.png\n")
+    try:
+        (source / "albedo.png").symlink_to(outside / "secret.png")
+        (source / "linked.mtl").symlink_to(outside / "secret.mtl")
+    except (OSError, NotImplementedError):
+        pytest.skip("this file system makes no symbolic links")
+    (source / "box.obj").write_text("mtllib colours.mtl\nmtllib linked.mtl\nv 0 0 0\n")
+    assert obj_companions(source / "box.obj") == ["colours.mtl"]
 
 
 def test_importing_an_obj_brings_its_material_library(tmp_path):

@@ -1201,7 +1201,7 @@ def apply_declared(ctx, shape, envelope, recorded: dict):
             # out of a shared cache (see 'shape_envelope.brep_plain').
             brep, section = cmf_section.split(shape_envelope.brep_plain(key))
             if section is not None and any(cmf_conventions.is_raw(entry.origin) for entry in section.sets):
-                section = cmf_conventions.convert(ctx, shape, section, convention)
+                section = cmf_conventions.convert(ctx, shape, section, convention, drops)
             section = (section or cmf_section.Section()).without(drops)
             for found in cmf_conventions.inherited_disagreements(ctx, section, declared, shape.project_name):
                 if found not in disagreements:

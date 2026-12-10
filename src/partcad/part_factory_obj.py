@@ -29,7 +29,9 @@ def _library_names(source_path) -> list:
     Found without reading the file line by line - it is read here, in the core,
     for what to key the part on, and a scan is hundreds of megabytes - by
     looking for the keyword where it starts a line. A statement continued on
-    the next line ('\\') is read as far as its first.
+    the next line ('\\') is read on, as the reader joins it
+    ('wrapper_obj.logical_lines'): its comment taken off, then a trailing
+    backslash joining the next line with a space.
     """
     names = []
     try:
@@ -43,7 +45,7 @@ def _library_names(source_path) -> list:
                     end = data.find(b"\n", position)
                     end = len(data) if end < 0 else end
                     if not data[start:position].strip():
-                        text = data[position:end].split(b"#", 1)[0].decode("utf-8", errors="replace").rstrip("\\ \t\r")
+                        text, end = _statement(data, position, end)
                         fields = text.split(None, 1)
                         if fields and fields[0] == "mtllib" and len(fields) > 1 and fields[1].strip() not in names:
                             names.append(fields[1].strip())
@@ -53,9 +55,39 @@ def _library_names(source_path) -> list:
     return names
 
 
+def _statement(data, position, end):
+    """'(text, end)': the statement starting at 'position' of the line ending at 'end', its continued lines joined."""
+    text = ""
+    line = data[position:end]
+    while True:
+        part = line.split(b"#", 1)[0].decode("utf-8", errors="replace").rstrip()
+        if not part.endswith("\\") or end >= len(data):
+            return text + part.rstrip("\\"), end
+        text += part[:-1] + " "
+        start = end + 1
+        end = data.find(b"\n", start)
+        end = len(data) if end < 0 else end
+        line = data[start:end]
+
+
 def _inside(relative) -> bool:
-    """Whether a path a file names beside itself stays at or below it."""
+    """Whether a path a file names beside itself stays at or below it, as it is written."""
     return not (os.path.isabs(relative) or relative.startswith(("/", "\\")) or ".." in Path(relative).parts)
+
+
+def _really_inside(root: Path, relative) -> bool:
+    """Whether 'relative' is a file at or below 'root' once every link on the way is followed.
+
+    What is written can stay inside and still lead out: 'albedo.png' may be a
+    link to a file anywhere, and 'pc import' copies what a link leads to.
+    The reader holds an image to the same ('wrapper_obj', 'realpath').
+    """
+    try:
+        found = (root / relative).resolve(strict=True)
+        found.relative_to(root.resolve(strict=True))
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return found.is_file()
 
 
 def _images_named(library) -> list:
@@ -88,8 +120,8 @@ def obj_companions(source_path) -> list:
     writers mean it, and each word of it otherwise, as the specification has
     it - which is how 'wrapper_obj' reads it, too; each library's images
     ('mtl_map.IMAGE_KEYWORDS') are named from the library's own directory.
-    Only what sits at or below the OBJ file: a copy must land inside the
-    package it is imported into.
+    Only what sits at or below the OBJ file, links followed: a copy must land
+    inside the package it is imported into, and be what the file there is.
     """
     source_path = Path(source_path)
     found = []
@@ -98,11 +130,11 @@ def obj_companions(source_path) -> list:
         for relative in candidates:
             if not _inside(relative):
                 continue
-            if (source_path.parent / relative).is_file() and relative not in found:
+            if _really_inside(source_path.parent, relative) and relative not in found:
                 found.append(relative)
                 for image in _images_named(source_path.parent / relative):
                     beside = os.path.normpath(os.path.join(os.path.dirname(relative), image)).replace(os.sep, "/")
-                    if _inside(beside) and (source_path.parent / beside).is_file() and beside not in found:
+                    if _inside(beside) and _really_inside(source_path.parent, beside) and beside not in found:
                         found.append(beside)
     return found
 

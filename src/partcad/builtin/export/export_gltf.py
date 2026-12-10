@@ -54,7 +54,9 @@ import build123d as b3d
 # 5: a node's location composes onto its geometry's root location rather
 # than replacing it ('ocp_serialize.placed'), and a part with a root location
 # of its own is turned to Y up as it is placed (see 'process').
-CACHE_VERSION = 5
+# 6: an image says no metal where it says no metalness, rather than glTF's
+# default of a metal.
+CACHE_VERSION = 6
 
 # Declares no TESSELLATION (see 'wrapper_export.TESSELLATION_NAME'), though it
 # meshes the way the STL and 3MF exporters do: build123d turns the shape to
@@ -279,6 +281,12 @@ def _with_images(meta, binary, textured, tolerance, angular_tolerance):
                     pbr["metallicRoughnessTexture"] = texture_of(found.image, found.digest, found.name)
                 else:
                     material[found.kind + "Texture"] = texture_of(found.image, found.digest, found.name)
+            # A material glTF leaves 'metallicFactor' out of is a metal (its
+            # default is 1): one that says no metalness is none, as the IDE's glb
+            # writes it - unless an image says how metallic each point is, which
+            # that default lets it say ('wrapper_gltf').
+            if "metallicFactor" not in pbr and "metallicRoughnessTexture" not in pbr:
+                pbr["metallicFactor"] = 0.0
             materials.append(material)
             position, normal, texcoord, indices = mesh
             primitive = {

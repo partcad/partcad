@@ -449,8 +449,18 @@ def request_for(ctx, subject, look, parameters=None):
 
 @pytest.fixture(autouse=True)
 def nothing_configured(monkeypatch):
-    """This machine's configuration says nothing about the look, whatever the one running the tests says."""
-    monkeypatch.setattr(pc.user_config, "look", None, raising=False)
+    """This machine's configuration says nothing about the look, whatever the one running the tests says.
+
+    Both configurations a test here meets: PartCAD's, and the one a 'Context'
+    made with none is given, which is another ('Context.__init__').
+    """
+    import inspect
+
+    from partcad.context import Context
+
+    default = inspect.signature(Context.__init__).parameters["user_config"].default
+    for config in (pc.user_config, default):
+        monkeypatch.setattr(config, "look", None, raising=False)
 
 
 def test_a_picture_that_takes_a_look_is_handed_the_scene_s_background_and_lighting(tmp_path):

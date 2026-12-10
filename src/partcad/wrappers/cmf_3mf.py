@@ -528,19 +528,33 @@ def _colour_groups_as_bases(root) -> bool:
     displaying each of its colours, and whatever named the one names the other.
     A colour group a '<m:multiproperties>' layers is left as it is: a layer of
     colour is no material, and a second material in a layering is no layering.
+    One that is layered and named by an object or a triangle as well is both:
+    the layering is given a copy of it under an id of its own, placed where it
+    is, and the group itself becomes base materials.
     """
     resources = root.find(_tag("resources"))
     if resources is None:
         return False
-    layered = {
-        pid
-        for multi in resources.findall(_material_tag("multiproperties"))
-        for pid in (multi.get("pids") or "").split()
-    }
+    multis = resources.findall(_material_tag("multiproperties"))
+    layered = {pid for multi in multis for pid in (multi.get("pids") or "").split()}
+    named = {element.get("pid") for element in root.iter() if element.tag != _material_tag("multiproperties")}
+    numbers = [int(element.get("id")) for element in resources if (element.get("id") or "").isdigit()]
+    fresh = max(numbers, default=0) + 1
     changed = False
-    for position, group in enumerate(list(resources)):
-        if group.tag != "{%s}colorgroup" % MATERIAL or group.get("id") in layered:
+    for group in list(resources):
+        if group.tag != "{%s}colorgroup" % MATERIAL:
             continue
+        if group.get("id") in layered:
+            if group.get("id") not in named:
+                continue
+            copy = ElementTree.Element(group.tag, dict(group.attrib, id=str(fresh)))
+            copy.extend(list(group))
+            resources.insert(list(resources).index(group), copy)
+            for multi in multis:
+                pids = (multi.get("pids") or "").split()
+                multi.set("pids", " ".join(str(fresh) if pid == group.get("id") else pid for pid in pids))
+            fresh += 1
+        position = list(resources).index(group)
         bases = ElementTree.Element(_tag("basematerials"), {"id": group.get("id", "")})
         for index, colour in enumerate(group.findall("{%s}color" % MATERIAL)):
             ElementTree.SubElement(
