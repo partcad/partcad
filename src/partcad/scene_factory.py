@@ -34,6 +34,7 @@ from .assembly_connect import ConnectHow
 from .assembly_factory_alias import AssemblyFactoryAlias
 from .assembly_factory_assy import AssemblyFactoryAssy
 from .assembly_factory_enrich import AssemblyFactoryEnrich
+from .enrich import resolve_source_again
 from .scene import Scene
 
 
@@ -95,11 +96,43 @@ class SceneFactoryAssy(SceneFactoryMixin, AssemblyFactoryAssy):
         return ConnectHow(None, where="%s: connect %s" % (self.name, name))
 
 
-@telemetry.instrument()
-class SceneFactoryAlias(SceneFactoryMixin, AssemblyFactoryAlias):
-    pass
+class SceneReference:
+    """What makes a scene that refers to another - an alias, an enrich - seen as that one is.
+
+    Its configuration cannot say it: an alias's is its own declaration and
+    nothing of its source's, and an enrich's is its source's with its own laid
+    over it, which keeps the keys and loses whose they were - a colour named by
+    reference, ':wall', is one of the package that wrote it. So the scene asks
+    this instead (see 'Scene.look_facts()'): which scene it points at, to answer
+    for its own declaration, and what the reference states itself.
+    """
+
+    def declared(self) -> dict:
+        """The reference's declaration as it was written."""
+        return self.config
+
+    def look_reference(self) -> tuple:
+        return self.get_source_object(self.source), self.declared()
 
 
 @telemetry.instrument()
-class SceneFactoryEnrich(SceneFactoryMixin, AssemblyFactoryEnrich):
-    pass
+class SceneFactoryAlias(SceneReference, SceneFactoryMixin, AssemblyFactoryAlias):
+    def __init__(self, ctx, source_project, target_project, config):
+        super().__init__(ctx, source_project, target_project, config)
+        self.assembly.look_reference = self.look_reference
+
+
+@telemetry.instrument()
+class SceneFactoryEnrich(SceneReference, SceneFactoryMixin, AssemblyFactoryEnrich):
+    def __init__(self, ctx, source_project, target_project, config):
+        super().__init__(ctx, source_project, target_project, config)
+        self.assembly.look_reference = self.look_reference
+
+    def declared(self) -> dict:
+        return self.enrich_declaration
+
+    def look_reference(self) -> tuple:
+        # The instance the user's own parameter overrides now name, as for its
+        # ports (see 'AssemblyFactoryEnrich.find_ports_source').
+        resolve_source_again(self, self.enrich_declaration, "source_assembly_name")
+        return super().look_reference()

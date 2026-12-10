@@ -18,6 +18,7 @@ import * as WEBGPU from 'three/webgpu';
 
 import { DEFAULT_IOR, DEFAULT_SPECULAR, Finish, applyFinish, setFinishShown } from '../../../ide/vscode/src/webview/finish';
 import { finishedNodeMaterial } from '../../../ide/vscode/src/webview/finishNode';
+import { pageRgb } from '../../../ide/vscode/src/webview/background';
 import { CanvasPainter } from '../../../ide/vscode/src/webview/painter';
 import { Surface, createSurface } from '../../../ide/vscode/src/webview/surface';
 
@@ -318,14 +319,20 @@ function glassBox(backend: Surface['backend'], glow: number | undefined) {
  * face adds where nothing is behind it, alpha 0, did not reach the screen.
  */
 async function glassOnTheSurface(background: [number, number, number], glow: number) {
-    const drawn = await withoutWebGL();
-    document.body.appendChild(drawn.domElement);
-    drawn.setSize(301, 203);
-    drawn.setBackground(background);
     const centres: number[][] = [];
-    for (const box of [glassBox(drawn.backend, undefined), glassBox(drawn.backend, glow)]) {
+    let backend: Surface['backend'] | undefined;
+    // A surface of its own for each box: the offscreen surface shows a frame
+    // once it has read it back, and until then the one before it - opaque now
+    // that it has a background - would pass for the frame waited on.
+    for (const giving of [undefined, glow]) {
+        const drawn = await withoutWebGL();
+        document.body.appendChild(drawn.domElement);
+        drawn.setSize(301, 203);
+        drawn.setBackground(background);
+        backend = drawn.backend;
+        const box = glassBox(drawn.backend, giving);
         let centre = [0, 0, 0, 0];
-        // Twice past the first frame that shows: the offscreen surface shows a frame once it has read it back.
+        // Twice past the first frame that shows, which on a new surface is this box's.
         for (let attempt = 0, shown = 0; attempt < 50 && shown < 2; attempt++) {
             drawn.render(box.scene, box.camera);
             await new Promise((resolve) => setTimeout(resolve, 200));
@@ -333,11 +340,11 @@ async function glassOnTheSurface(background: [number, number, number], glow: num
             shown += centre[3] === 0 ? 0 : 1;
         }
         centres.push(centre);
+        drawn.dispose();
+        drawn.domElement.remove();
     }
-    drawn.dispose();
-    drawn.domElement.remove();
     let unset: number[] | undefined;
-    if (drawn.backend === 'webgpu') {
+    if (backend === 'webgpu') {
         const renderer = new WEBGPU.WebGPURenderer({
             canvas: document.createElement('canvas'),
         } as never);
@@ -355,7 +362,7 @@ async function glassOnTheSurface(background: [number, number, number], glow: num
         renderer.dispose();
     }
     return {
-        backend: drawn.backend,
+        backend,
         plain: centres[0],
         glowing: centres[1],
         unset,
@@ -366,3 +373,4 @@ async function glassOnTheSurface(background: [number, number, number], glow: num
 (window as unknown as { surface: typeof surface }).surface = surface;
 (window as unknown as { glass: typeof glass }).glass = glass;
 (window as unknown as { glassOnTheSurface: typeof glassOnTheSurface }).glassOnTheSurface = glassOnTheSurface;
+(window as unknown as { pageRgb: typeof pageRgb }).pageRgb = pageRgb;

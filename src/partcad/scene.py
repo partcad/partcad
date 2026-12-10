@@ -48,6 +48,10 @@ from .assembly import Assembly
 @telemetry.instrument()
 class Scene(Assembly):
     path: typing.Optional[str] = None
+    # Set by the factory of a scene that refers to another - an alias, an
+    # enrich - to what 'look_facts()' asks of it: the scene it points at, or
+    # None, and what it declares itself (see 'scene_factory.SceneReference').
+    look_reference: typing.Optional[typing.Callable[[], tuple]] = None
 
     def __init__(self, project_name: str, config: typing.Optional[dict] = None):
         # A fresh dictionary rather than a shared default: 'ShapeConfiguration'
@@ -114,10 +118,21 @@ class Scene(Assembly):
         See 'scene_look.facts()' for the shape of it. Colours a scene names by
         reference are resolved against its own package, as its medium is.
 
+        A scene that refers to another - an alias, an enrich - is seen as that
+        one is, under what it states itself (see 'scene_look.layered()'): the
+        one it points at answers for its own declaration, so a colour it names
+        by reference is the one its own package catalogues, whichever package
+        the reference is in.
+
         Raises:
             scene_look.LookError: what is declared cannot be made sense of.
         """
-        return scene_look.facts(self.config, self._where(), ctx, self.project_name)
+        where = self._where()
+        if self.look_reference is None:
+            return scene_look.facts(self.config, where, ctx, self.project_name)
+        source, declaration = self.look_reference()
+        inherited = source.look_facts(ctx) if source is not None else None
+        return scene_look.layered(inherited, scene_look.facts(declaration, where, ctx, self.project_name))
 
     def shape_info(self, ctx):
         """'pc info' of an assembly, plus the world - what it is filled with, its gravity - and how it is seen.

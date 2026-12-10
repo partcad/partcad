@@ -207,6 +207,12 @@ of its own. The VS Code extension lets its user set each of these otherwise
 (``partcad.viewer.background``, ``.studioLighting`` and ``.ambientLight``, see
 :doc:`/tools_vscode`), and a scene that states one states it over the setting.
 
+A scene that is an ``alias`` or an ``enrich`` of another is seen as that one is,
+under whichever of the two keys it states itself -- a ``lighting:`` of its own
+replaces the other's whole. A colour either names by reference is the one its
+own package catalogues: ``:wall`` in the scene being referred to is that
+package's ``wall``, whichever package refers to it.
+
 The Digital Thread's 3D view draws all of it, on every graphics backend. A file
 ``pc render`` writes takes the background: a shaded PNG or JPEG of the scene and
 its videos are drawn on it, unless the file type's own ``background`` -- the

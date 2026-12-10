@@ -324,6 +324,18 @@ def facts(config: dict, where: str, ctx=None, project_name=None) -> typing.Optio
     return look or None
 
 
+def layered(inherited: typing.Optional[dict], own: typing.Optional[dict]) -> typing.Optional[dict]:
+    """What a scene that refers to another is seen as: 'own' over 'inherited', key by key.
+
+    Both are what 'facts()' answers. Key by key, as an enrich lays its own
+    declaration over its source's (see 'adopt_source_config'): a reference that
+    states 'lighting:' is lit as it says, and not partly as the scene it points
+    at is.
+    """
+    look = {**(inherited or {}), **(own or {})}
+    return look or None
+
+
 def resolved(look: typing.Optional[dict]) -> dict:
     """'look' (what 'facts()' answers, or None) with what it leaves unsaid taken from PartCAD's defaults."""
     result = defaults()

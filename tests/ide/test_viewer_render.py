@@ -377,3 +377,24 @@ def test_clear_glass_adds_its_light_to_the_pane_s_background_on_every_backend(br
     assert all(abs(channel - 30) <= 3 for channel in plain[:3]), "clear glass is not the background: %s" % answer
     assert all(channel >= 50 for channel in glowing[:3]), "the glass's own light is lost: %s" % answer
     assert max(glowing[:3]) - min(glowing[:3]) <= 3, "a grey glow is not grey: %s" % answer
+
+
+@pytest.mark.parametrize(
+    "css, rgb",
+    [
+        ("slategray", [112, 128, 144]),
+        ("hsl(220 13% 15%)", [33, 37, 43]),
+        # Spelt by the canvas in a space of their own, so read off a pixel drawn in them.
+        ("lab(29% 39 20)", [124, 35, 40]),
+        ("color-mix(in srgb, red 50%, blue)", [128, 0, 128]),
+        ("lab(29% 39 20 / 0.5)", None),
+        ("no-such-colour", None),
+    ],
+)
+def test_a_colour_setting_is_read_whatever_css_it_is_written_in(browser, css, rgb):
+    """'partcad.viewer.background' and '.ambientLight' are any opaque CSS colour, as the page draws it (see 'pageRgb')."""
+    answer = _evaluate(browser, "pageRgb(%s) ?? null" % json.dumps(css))
+    if rgb is None:
+        assert answer is None
+    else:
+        assert answer is not None and all(abs(got - want) <= 2 for got, want in zip(answer, rgb)), answer

@@ -178,18 +178,21 @@ export function resolveLook(
     parse: (css: string) => Rgb | undefined = opaqueRgb,
     warn: (message: string) => void = () => undefined,
 ): Look {
-    const setting = (name: string, value: string | undefined): Rgb | undefined => {
-        const text = (value ?? '').trim();
-        if (text === '') {
+    // A setting that is no string is unset: the host sends only strings, and
+    // the page is drawn whatever reaches it.
+    const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+    const setting = (name: string, value: unknown): Rgb | undefined => {
+        const written = text(value);
+        if (written === '') {
             return undefined;
         }
-        const rgb = opaqueRgb(text) ?? parse(text);
+        const rgb = opaqueRgb(written) ?? parse(written);
         if (rgb === undefined) {
-            warn(`partcad.viewer.${name} is '${text}', which is no opaque colour; PartCAD's is used instead`);
+            warn(`partcad.viewer.${name} is '${written}', which is no opaque colour; PartCAD's is used instead`);
         }
         return rgb;
     };
-    const backgroundSetting = (settings?.background ?? '').trim();
+    const backgroundSetting = text(settings?.background);
     const background =
         (scene?.background !== undefined ? opaqueRgb(scene.background) : undefined) ??
         (backgroundSetting.toLowerCase() === EDITOR_BACKGROUND ? editor() : setting('background', backgroundSetting)) ??

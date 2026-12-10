@@ -108,11 +108,15 @@ export interface ViewerLookSettings {
 
 export function getViewerLookFromSetting(namespace: string, scope?: ConfigurationScope): ViewerLookSettings {
     const config = getConfiguration(namespace, scope);
-    const studio = config.get<number | null>('viewer.studioLighting');
+    // Each as the type it is declared as, else as unset: 'settings.json' may
+    // say anything, and the 3D view reads these as it draws.
+    const studio = config.get<unknown>('viewer.studioLighting');
+    const background = config.get<unknown>('viewer.background');
+    const ambientLight = config.get<unknown>('viewer.ambientLight');
     return {
-        background: config.get<string>('viewer.background') ?? '',
+        background: typeof background === 'string' ? background : '',
         studioLighting: typeof studio === 'number' ? studio : null,
-        ambientLight: config.get<string>('viewer.ambientLight') ?? '',
+        ambientLight: typeof ambientLight === 'string' ? ambientLight : '',
     };
 }
 

@@ -102,6 +102,7 @@
 
 import { AnalysisView, CaeListState, analysisGroupHint, analysisTabSpecs, isAnalysed, uncutReason } from './analysis';
 import { AssemblyView } from './assembly';
+import { panelBackground } from './background';
 import { renderBom } from './bom';
 import { BuildView } from './build';
 import { BvbResult, BvbView, THUMBNAIL_SIZE, visibleRows } from './bvb';
@@ -4031,6 +4032,23 @@ async function answerState(token: number): Promise<void> {
     }
     sendState(reply);
 }
+
+// A change of colour theme restyles this page in place - VS Code sets the
+// theme's variables on its root again, and its kind on the body - and a view
+// drawn against the editor's background ('partcad.viewer.background' set to
+// 'editor') would go on being drawn against the old one until something else
+// made it look again. Said only when that background did change: the body's
+// classes change for other reasons too.
+let themedBackground = panelBackground()?.join();
+const themeWatch = new MutationObserver(() => {
+    const now = panelBackground()?.join();
+    if (now !== themedBackground) {
+        themedBackground = now;
+        window.dispatchEvent(new Event(LOOK_CHANGED));
+    }
+});
+themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+themeWatch.observe(document.body, { attributes: true, attributeFilter: ['style', 'class'] });
 
 window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
     const message = event.data;

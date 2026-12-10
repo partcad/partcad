@@ -106,6 +106,49 @@ def test_a_background_may_name_a_catalogued_colour(tmp_path):
     assert ctx.get_scene("//sim:bench").look_facts(ctx) == {"background": "#D9D4C7"}
 
 
+def referring_packages(tmp_path):
+    """'//sim/a:base', seen against the 'wall' of '//sim/a', and scenes of '//sim' - which has a 'wall' of its own - referring to it."""
+    root = tmp_path / "workspace"
+    (root / "a").mkdir(parents=True)
+    (root / "a" / "empty.assy").write_text("links:\n  []\n", encoding="utf-8")
+    (root / "a" / "partcad.yaml").write_text(
+        "colors:\n  wall:\n    display: '#D9D4C7'\n"
+        "scenes:\n  base:\n    type: assy\n    path: empty.assy\n"
+        "    background: ':wall'\n    lighting: {studio: 0.5, ambient: ':wall'}\n",
+        encoding="utf-8",
+    )
+    (root / "partcad.yaml").write_text(
+        "name: //sim\n"
+        "dependencies:\n  a:\n    type: local\n    path: a\n"
+        "colors:\n  wall:\n    display: '#000080'\n"
+        "scenes:\n"
+        "  copy:\n    type: alias\n    source: //sim/a:base\n"
+        "  enriched:\n    type: enrich\n    source: //sim/a:base\n"
+        "  restated:\n    type: enrich\n    source: //sim/a:base\n    background: ':wall'\n"
+        "  relit:\n    type: alias\n    source: //sim/a:base\n    lighting: {studio: 0}\n",
+        encoding="utf-8",
+    )
+    return pc.Context(str(root))
+
+
+SOURCE_LOOK = {"background": "#D9D4C7", "lighting": {"studio": 0.5, "ambient": "#D9D4C7"}}
+
+
+@pytest.mark.parametrize("name", ["copy", "enriched"])
+def test_a_scene_that_refers_to_another_is_seen_as_that_one_is(tmp_path, name):
+    """Its colours named by reference the ones of the package that named them, not of the one referring to it."""
+    ctx = referring_packages(tmp_path)
+    assert ctx.get_scene("//sim:%s" % name).look_facts(ctx) == SOURCE_LOOK
+
+
+def test_a_reference_is_seen_as_it_says_itself_over_what_it_refers_to(tmp_path):
+    ctx = referring_packages(tmp_path)
+    # Its own ':wall' is its own package's.
+    assert ctx.get_scene("//sim:restated").look_facts(ctx) == {**SOURCE_LOOK, "background": "#000080"}
+    # Key by key, as an enrich's declaration is laid over its source's: lit as it says, and only so.
+    assert ctx.get_scene("//sim:relit").look_facts(ctx) == {"background": "#D9D4C7", "lighting": {"studio": 0.0}}
+
+
 def test_lighting_states_only_what_it_says():
     """So whatever it leaves unsaid is the viewer's to fill in, from its settings or PartCAD's defaults."""
     assert facts({"lighting": {"studio": 0.5}}) == {"lighting": {"studio": 0.5}}
@@ -354,6 +397,8 @@ def test_the_look_travels_to_the_ide_under_its_own_key(monkeypatch):
     monkeypatch.setattr(viewer, "_client", lambda: Client())
     tree = {"name": "//sim:bench", "label": "bench", "gltf": "x"}
 
+    # 'show' remembers what it last showed, to keep the camera on a show of it again.
+    monkeypatch.setattr(viewer, "_previously_displayed", None)
     asyncio.run(viewer.show(object(), tree, name="bench", look={"background": "#20232A"}))
     asyncio.run(viewer.show(object(), tree, name="bench"))
 
@@ -390,6 +435,31 @@ def test_a_scene_that_states_no_background_sends_nothing(tmp_path, declared):
     """So a picture of it is the request it always was, and keeps the cached answer it had."""
     ctx = package(tmp_path, {"bench": declared})
     assert output.LOOK_KEY not in request_for(ctx, ctx.get_scene("//sim:bench"), look=True)
+
+
+def test_a_picture_of_a_scene_s_compound_is_handed_the_scene_s_background(tmp_path):
+    """'compound: true' draws the scene as one part, and a picture of that is still a picture of the scene."""
+    from partcad import assembly_compound
+
+    ctx = package(tmp_path, {"bench": "background: '#20232A'"})
+    compound = assembly_compound.view(ctx.get_scene("//sim:bench"))
+
+    assert compound is not ctx.get_scene("//sim:bench")
+    assert request_for(ctx, compound, look=True)[output.LOOK_KEY] == {"background": "#20232A"}
+
+
+@pytest.mark.parametrize(
+    "export_, render_, look",
+    [
+        ({"look": True}, {"look": False}, False),
+        ({"look": True}, {}, True),
+        ({}, {"look": True}, True),
+    ],
+)
+def test_a_file_type_s_own_section_says_whether_it_takes_a_look_false_included(export_, render_, look):
+    """The 'export:' declaration of a file type is a fallback for what its 'render:' one leaves unsaid, and only that."""
+    project = types.SimpleNamespace(config_obj={"export": {"png": export_}, "render": {"png": render_}})
+    assert output.Implementation(output.RENDER, "png", {}, project).look is look
 
 
 def test_a_file_type_that_takes_no_look_is_not_handed_one(tmp_path):

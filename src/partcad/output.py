@@ -981,7 +981,9 @@ class Implementation:
         options: the layers below this one are the built-in defaults and the
         layers above are callers, and neither is describing the environment this
         script needs. The file type is looked up in both sections, owning
-        section last, which is the order the options themselves are layered in.
+        section last, which is the order the options themselves are layered in:
+        what the owning section states wins, 'false' included, and only what it
+        leaves unsaid is the other section's.
         """
         if self.project is None:
             return None
@@ -989,7 +991,9 @@ class Implementation:
         for section_name in config_sections(self.section):
             section_obj = self.project.config_obj.get(section_name)
             if isinstance(section_obj, dict):
-                value = normalize(section_obj.get(self.format_name)).get(key) or value
+                stated = normalize(section_obj.get(self.format_name)).get(key)
+                if stated is not None:
+                    value = stated
         return value
 
     def python_version(self) -> str:

@@ -99,6 +99,14 @@ suite('How the 3D view is seen', () => {
         assert.deepStrictEqual(said, []);
     });
 
+    test('a setting that is no string is no setting, rather than the end of the show', () => {
+        // What 'settings.json' may say: the host reads only strings, and the page draws whatever reaches it.
+        const settings = { background: 42, studioLighting: 'bright', ambientLight: true } as unknown as Parameters<
+            typeof resolveLook
+        >[1];
+        assert.deepStrictEqual(resolveLook(undefined, settings), resolveLook(undefined, undefined));
+    });
+
     test("a show's look keeps what has the shape it says and drops the rest", () => {
         assert.strictEqual(sceneLookOf(undefined), undefined);
         assert.strictEqual(sceneLookOf('#20232A'), undefined);
