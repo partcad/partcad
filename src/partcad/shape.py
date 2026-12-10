@@ -3995,7 +3995,12 @@ class Shape(ShapeConfiguration):
                 the scenario's own 'params:' say.
 
         Returns:
-            The model file that was written and the findings, as plain data.
+            The model file that was written, the findings, what the
+            implementation measured, and -- when the scenario states a
+            'validation:' -- what the validation made of it, as plain data.
+            The validation is judged here, after the run and outside its
+            cached answer, so that editing one judges the last solve again
+            without solving again (see 'partcad.cae.validate').
 
         Raises:
             partcad.cae.CaeConfigError: the object declares no boundary
@@ -4069,6 +4074,14 @@ class Shape(ShapeConfiguration):
             ) from e
         result["scenario"] = chosen.name
         result["desc"] = chosen.desc
+        result[pc_cae.VALIDATION] = pc_cae.validate(
+            analysis,
+            config.validation,
+            pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY)),
+            what,
+            "%s:%s" % (options_project.name, format_name),
+            scenario=None if chosen.legacy else chosen.name,
+        )
         return result
 
     async def _analysis_run_async(
@@ -4246,6 +4259,9 @@ class Shape(ShapeConfiguration):
             "filepath": final_filepath,
             "extension": os.path.splitext(final_filepath)[1].lstrip("."),
             "findings": pc_cae.normalize_findings(result.get("findings")),
+            # The numbers it worked out, by name: what a scenario's
+            # 'validation:' reads (see 'partcad.cae.MEASUREMENTS').
+            pc_cae.MEASUREMENTS_KEY: pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY)),
             # What it said beside them, already logged: the summary of the
             # numbers, for a client that shows the run rather than the log.
             "notes": output.messages(result, output.NOTES_KEY),

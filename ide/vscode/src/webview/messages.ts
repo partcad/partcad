@@ -1310,6 +1310,20 @@ export interface CaeFinding {
 }
 
 /**
+ * What a scenario's 'validation:' made of a run: 'partcad.cae.validate'.
+ *
+ * 'holds' is the verdict, false whenever none was reached; 'problem' says why
+ * none was - an expression that raised, or read a measurement the
+ * implementation does not make ('missing').
+ */
+export interface CaeValidation {
+    expression: string;
+    holds: boolean;
+    problem?: string | null;
+    missing?: string | null;
+}
+
+/**
  * What one scenario of 'pc cae <analysis>' produced - 'fea', 'dynamic',
  * 'thermal' or 'cfd' - as an entry of what 'cae.analyze' returns. The shape is
  * the same whichever ran.
@@ -1341,8 +1355,22 @@ export interface CaeData {
     filepath?: string | null;
     extension?: string | null;
     content?: Uint8Array | null;
-    /** Empty when the analysis found nothing to report, which is a pass. */
+    /**
+     * Empty when the analysis found nothing to report, which is a pass for a
+     * scenario that states no 'validation:'. A validation that does not hold is
+     * listed here too, as an 'error' whose 'where' is 'validation'.
+     */
     findings: CaeFinding[];
+    /** What the implementation measured, by name ('partcad.cae.MEASUREMENTS'); absent from an older daemon. */
+    measurements?: Record<string, unknown>;
+    /** What the scenario's 'validation:' made of them, or null when it states none. */
+    validation?: CaeValidation | null;
+    /**
+     * The scenario's verdict, by the rule 'pc qual test' judges it by: its
+     * validation where it states one, its findings where it does not. Absent
+     * from an older daemon, which judged by the findings alone.
+     */
+    ok?: boolean;
     /** Why this scenario produced nothing, or null when it ran. */
     error?: string | null;
     /**
@@ -1378,6 +1406,8 @@ export interface CaeScenario {
     features?: string[];
     /** The section is in the form it had before it had scenarios, and this is it, named 'default'. */
     legacy?: boolean;
+    /** What the answer has to be ('validation:'), or null to judge it by its findings. */
+    validation?: string | null;
 }
 
 /**
@@ -1836,9 +1866,11 @@ export interface RequirementFeature {
     /**
      * The analysis scenarios that demonstrate it ('feature:' on an entry of a
      * part's 'fea:', 'dynamic:', 'thermal:' or 'cfd:'), in the order declared.
-     * Absent from a daemon from before analyses had scenarios.
+     * Absent from a daemon from before analyses had scenarios. 'validation' is
+     * the limit the scenario holds the part to ('validation:'), or null when it
+     * states none; absent from a daemon from before scenarios stated one.
      */
-    analyses?: { analysis: string; name: string }[];
+    analyses?: { analysis: string; name: string; validation?: string | null }[];
 }
 
 /** The 'requirements' tab's data: 'partcad.requirements.Report.to_dict()'. */

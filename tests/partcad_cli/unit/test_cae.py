@@ -158,6 +158,16 @@ def test_json_tags_each_finding_with_its_scenario(analysed):
     assert [finding["scenario"] for finding in json.loads(result.output)] == ["loaded", "dropped"]
 
 
+def test_the_daemon_s_verdict_is_the_exit_status(analysed):
+    """Under a 'validation:' the implementation's findings do not decide, and the daemon says which way it went."""
+    # A validation that held, over a finding of the implementation's own.
+    analysed.result = {"findings": [{"message": "safety factor"}], "ok": True}
+    assert _invoke("fea", ":bracket").exit_code == 0
+    # One that did not hold, with nothing found.
+    analysed.result = {"findings": [], "ok": False}
+    assert _invoke("fea", ":bracket").exit_code == 1
+
+
 def test_a_scenario_that_did_not_run_fails_the_command(analysed):
     """The daemon has said why; this says how many, and stops."""
     analysed.result = {"findings": [], "total": 3, "failed": 1}

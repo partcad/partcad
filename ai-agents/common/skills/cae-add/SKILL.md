@@ -151,9 +151,34 @@ down.
 
 ## 5. Set the limits
 
-A scenario passes when the implementation reports no **finding**, and what
-counts as a finding is set by the implementation's parameters. Set the limits
-from the user's requirement, not from the result. Three places, each overriding the one before: the package's
+Set the limits from the user's requirement, not from the result, and put them
+on the scenario as its `validation:`: a Python expression over what the
+implementation measured, true when the part is what it has to be. A scenario
+that states one is judged by it alone; the implementation's findings are still
+reported, and do not decide.
+
+```yaml
+    fea:
+      hung-kilo:
+        feature: carries-a-kilo     # the requirement it demonstrates, if there is one
+        fix: [root]
+        load:
+          tip: 1 kg
+        validation: peak_von_mises <= 40 and peak_displacement <= 0.5 and reaction >= 9.5
+```
+
+For `fea` the names are `peak_von_mises` (MPa), `peak_displacement` (mm) and
+`reaction` (N, the total force the fixtures hold the part with -- a lower bound
+on it proves the load landed); `pc --no-ansi cae info fea 2>&1` lists them, and
+any an implementation measures under names of its own are read the same way.
+The names and units are PartCAD's, so the expression means the same under `-i`.
+A run that says the implementation **did not measure** a name it reads means
+that implementation predates measurements: fall back to its parameters (below)
+and say so in the report.
+
+Without a `validation:`, a scenario passes when the implementation reports no
+**finding**, and what counts as a finding is set by the implementation's
+parameters. Three places, each overriding the one before: the package's
 `cae: <analysis>:`, the part's `cae: <analysis>:`, and the scenario's `params:`.
 `null` switches a check off.
 
@@ -193,20 +218,26 @@ Options: `-f` one scenario by name (otherwise every one), `-i <package>:<type>`
 another implementation for this run, `-O <dir>` where the model goes (it must
 exist; otherwise beside the package, as `<part>.<analysis>.<scenario>.glb`),
 `-P` the package, `-p name=value` the part's own `parameters:` (not the
-implementation's). Exit status is 1 on any finding or a scenario that did not
-run. The first run fetches the implementation and builds its sandbox: minutes.
+implementation's). Exit status is 1 when a scenario fails -- its `validation:`
+does not hold, or, stating none, it has any finding -- or did not run. The first
+run fetches the implementation and builds its sandbox: minutes.
 
-Read three things in the log:
+Read four things in the log:
 
 - the measurement, logged as a warning even when it passes:
   `Peak von Mises stress 5.95 MPa (15% of the allowable 40 MPa), peak displacement 1.04 mm`;
 - the findings, or `... found nothing to report`;
+- with a `validation:`, whether it holds, the expression, and every measurement
+  it was judged on, each with its unit;
 - every other warning: a condition that reached no surface did nothing, and the
-  analysis then answered another question.
+  analysis then answered another question -- a validation does not catch that
+  unless it bounds something the missing condition would have moved.
 
 `--json` prints a list, each finding with `severity`, `message`, `where` and
-`scenario`; `[]` is a pass. A pass says nothing about conditions the scenario
-does not state. A failure is a finding about the design: report it, and change
+`scenario`; a `validation:` that does not hold is one of them, with `where:
+validation`. The exit status is the verdict: without a validation `[]` is a
+pass, and with one a finding of the implementation's own does not fail it. A
+pass says nothing about conditions the scenario does not state. A failure is a finding about the design: report it, and change
 neither the limit nor the conditions to make it pass unless the user asks.
 `pc --no-ansi qual test -f <analysis> :<part> 2>&1` runs every scenario as a
 check, which is what `/pc:qual-test` does.
@@ -225,5 +256,6 @@ Elsewhere, give the path of the model file.
 ## 8. Report
 
 The scenario as written, with whose conditions they were; the limits and where
-they are set; what it measured against the allowable; the findings, verbatim;
-and every warning that bears on whether the answer means anything.
+they are set -- its `validation:`, or the implementation's parameters; what it
+measured against them; the findings, verbatim; and every warning that bears on
+whether the answer means anything.

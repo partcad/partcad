@@ -16,7 +16,9 @@ terms whoever asked for the design thinks in:
                 name the feature it demonstrates (``feature:``), and so can a
                 scenario of an engineering analysis (``fea: <name>:``, see
                 'partcad.cae') -- "carries a full shelf" is demonstrated by the
-                stress analysis under one. Everything else is for a reader -- a
+                stress analysis under one, and such a scenario's ``validation:``
+                is the number the feature is held to ("peak_von_mises <= 120").
+                Everything else is for a reader -- a
                 person, or an LLM running ``/pc:qual-test`` -- to judge against
                 the renders, the bill of materials and the instructions.
     parameters  the parameters the object has to take, by name, and as much of
@@ -1396,7 +1398,12 @@ def _feature_references(shape, declaration: typing.Optional[Declaration], report
         for scenario in scenarios:
             for feature in scenario.features:
                 if feature in features:
-                    report.analyses.setdefault(feature, []).append({"analysis": analysis, "name": scenario.name})
+                    # With the limit it holds the part to, where it states one:
+                    # what a reader of the feature wants beside it, and the one
+                    # place the requirement and the number it is held to meet.
+                    report.analyses.setdefault(feature, []).append(
+                        {"analysis": analysis, "name": scenario.name, "validation": scenario.validation}
+                    )
                     continue
                 report.checks.append(
                     Check(

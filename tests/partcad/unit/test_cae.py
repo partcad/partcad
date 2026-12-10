@@ -883,6 +883,7 @@ def test_what_a_scenario_says_about_itself():
         "implementation": "calculix:fea",
         "features": ["carries-a-shelf"],
         "legacy": False,
+        "validation": None,
     }
     config = scenario.conditions()
     assert config.name == "loaded"
@@ -1009,3 +1010,159 @@ def test_the_schema_refuses_what_the_reader_refuses():
     # A name that is not one.
     assert not _valid({"a b": {"fix": ["m3-screw"]}})
     assert not _valid({})
+
+
+# ---- what the answer has to be: 'validation:' --------------------------------
+
+LIMITED = {
+    "loaded": {
+        "fix": ["m3-screw"],
+        "load": {"hook": "5 kg"},
+        "validation": "peak_von_mises <= 120 and peak_displacement <= 0.5",
+    }
+}
+
+MEASURED = {"peak_von_mises": 58.28, "peak_displacement": 0.1655, "reaction": 49.0}
+
+CALCULIX = "//pub/feature/cae/calculix:fea"
+
+
+def _judged(expression, measurements=MEASURED, analysis=cae.FEA):
+    return cae.validate(analysis, expression, measurements, "//p:bracket", CALCULIX, scenario="loaded")
+
+
+def test_a_scenario_says_what_its_answer_has_to_be():
+    (scenario,) = cae.declared(cae.FEA, LIMITED)
+    assert scenario.validation == LIMITED["loaded"]["validation"]
+    assert scenario.to_dict()["validation"] == LIMITED["loaded"]["validation"]
+    assert scenario.conditions().validation == LIMITED["loaded"]["validation"]
+
+
+def test_a_validation_is_never_sent_to_the_implementation():
+    """Not a condition, and in no cached answer's key: editing one judges the last solve without solving again."""
+    data = cae.declared(cae.FEA, LIMITED)[0].conditions().to_data()
+    assert "validation" not in json.dumps(data)
+
+
+def test_a_scenario_with_no_validation_has_none():
+    (scenario,) = cae.declared(cae.FEA, {"loaded": {"fix": ["m3-screw"]}})
+    assert scenario.validation is None
+    assert scenario.conditions().validation is None
+    assert cae.validate(cae.FEA, None, MEASURED, "//p:bracket", CALCULIX) is None
+
+
+@pytest.mark.parametrize("validation", ["peak_von_mises <=", "", 120, ["peak_von_mises <= 120"]])
+def test_a_validation_that_is_not_an_expression_is_refused_before_anything_is_solved(validation):
+    scenario = cae.declared(cae.FEA, {"loaded": {"fix": ["m3-screw"], "validation": validation}})[0]
+    with pytest.raises(CaeConfigError, match=r"'fea: loaded: validation:' is not a Python expression"):
+        scenario.conditions()
+
+
+def test_no_scenario_can_be_called_validation():
+    """A section holding 'validation:' is a scenario's keys, written one level too high."""
+    assert "validation" in cae.section_keys(cae.FEA)
+    (legacy,) = cae.declared(cae.FEA, {"fix": ["m3-screw"], "validation": "reaction > 0"})
+    assert legacy.legacy and legacy.validation == "reaction > 0"
+
+
+def test_a_validation_holds_or_does_not_over_what_was_measured():
+    held = _judged("peak_von_mises <= 120 and peak_displacement <= 0.5 and reaction >= 45")
+    assert held == {
+        "expression": "peak_von_mises <= 120 and peak_displacement <= 0.5 and reaction >= 45",
+        "holds": True,
+        "problem": None,
+        "missing": None,
+    }
+    broken = _judged("peak_von_mises <= 50")
+    assert broken["holds"] is False and broken["problem"] is None
+
+
+def test_every_measurement_is_also_one_mapping():
+    """A name of the implementation's own that is not a Python name is read through 'measurements'."""
+    measured = dict(MEASURED, **{"first-mode": 813.25, "frequencies": [813.25, 813.27, 4877.7]})
+    assert _judged('measurements["first-mode"] > 800', measured)["holds"] is True
+    # Read the way an expression over several values is naturally written, which
+    # only works because the names are globals (see 'partcad.validation').
+    assert _judged("all(f > 800 for f in frequencies)", measured)["holds"] is True
+
+
+def test_a_measurement_the_implementation_did_not_make_is_said_so_and_what_it_did_measure():
+    judged = _judged("reaction >= 95", {"peak_von_mises": 58.28, "peak_displacement": 0.1655})
+    assert judged["holds"] is False
+    assert judged["missing"] == "reaction"
+    assert judged["problem"] == (
+        "//p:bracket: the 'validation' of FEA 'loaded' reads 'reaction' (N), which %s did not measure: "
+        "it measured peak_displacement, peak_von_mises" % CALCULIX
+    )
+
+
+def test_an_implementation_that_measures_nothing_is_told_what_to_measure():
+    """One written before there were measurements, which reported its peaks only as a sentence."""
+    judged = _judged("peak_von_mises <= 120", {})
+    assert judged["missing"] == "peak_von_mises"
+    assert "it reported no measurements at all" in judged["problem"]
+    assert "'measurements' beside its findings" in judged["problem"]
+    assert "peak_von_mises in MPa, peak_displacement in mm, reaction in N" in judged["problem"]
+
+
+def test_a_validation_that_raises_is_a_verdict_with_its_reason():
+    judged = _judged("peak_von_mises / 0 < 1")
+    assert judged["holds"] is False
+    assert judged["missing"] is None
+    assert "could not be evaluated: ZeroDivisionError" in judged["problem"]
+    # What a validation may call is the simulation's list, and nothing more.
+    assert "could not be evaluated: NameError" in _judged("__import__('os') is None")["problem"]
+    assert _judged("__import__('os') is None")["missing"] is None
+
+
+def test_the_verdict_is_the_validation_where_there_is_one_and_the_findings_where_there_is_not():
+    finding = {"message": "The part does not reach the safety factor of 1.50"}
+    assert cae.judge({"findings": []}) is True
+    assert cae.judge({"findings": [finding]}) is False
+    assert cae.judge({"findings": [finding], "validation": {"holds": True}}) is True
+    assert cae.judge({"findings": [], "validation": {"holds": False}}) is False
+    assert cae.judge({"findings": [], "validation": None}) is True
+
+
+def test_a_validation_that_does_not_hold_is_a_finding_and_one_that_holds_is_not():
+    assert cae.validation_finding(None) is None
+    assert cae.validation_finding(_judged("peak_von_mises <= 120")) is None
+    assert cae.validation_finding(_judged("peak_von_mises <=\n 50")) == {
+        "severity": "error",
+        "message": "The 'validation' does not hold: peak_von_mises <= 50",
+        "where": "validation",
+    }
+    missing = _judged("reaction >= 95", {})
+    assert cae.validation_finding(missing)["message"] == missing["problem"]
+
+
+def test_the_report_quotes_the_claim_and_every_number_in_its_unit():
+    measured = dict(MEASURED, solver="ccx 2.21")
+    report = cae.validation_report(
+        "//p:bracket", cae.FEA, _judged("peak_von_mises <= 50", measured), measured, CALCULIX, "loaded"
+    )
+    assert report.splitlines() == [
+        "//p:bracket: FEA 'loaded' ran, and its 'validation' does not hold",
+        "\tvalidation:",
+        "\t\tpeak_von_mises <= 50",
+        "\tmeasured by %s:" % CALCULIX,
+        "\t\tpeak_von_mises: 58.28 MPa",
+        "\t\tpeak_displacement: 0.1655 mm",
+        "\t\treaction: 49 N",
+        '\t\tsolver: "ccx 2.21"',
+    ]
+    held = cae.validation_report("//p:bracket", cae.FEA, _judged("reaction > 0", {}), {}, CALCULIX)
+    assert held.splitlines()[-1] == "\t%s measured nothing" % CALCULIX
+
+
+def test_measurements_are_a_mapping_or_nothing():
+    assert cae.normalize_measurements(None) == {}
+    assert cae.normalize_measurements("Peak von Mises stress 58.3 MPa") == {}
+    assert cae.normalize_measurements({"peak_von_mises": 58.3, 1: 2}) == {"peak_von_mises": 58.3, "1": 2}
+
+
+def test_the_schema_takes_a_validation_and_refuses_a_scenario_named_after_it():
+    assert _valid({"loaded": dict(LIMITED["loaded"])})
+    assert _valid({"bolted-down": {"fix": ["m3-screw"], "validation": "len(frequencies) > 0"}}, "dynamic")
+    assert not _valid({"loaded": dict(LIMITED["loaded"], validation=120)})
+    assert not _valid({"validation": {"fix": ["m3-screw"]}})

@@ -69,6 +69,10 @@ Feature: `pc cae` command
                 - anchor
               load:
                 anchor: 10 kg
+              # What the answer has to be, over what the implementation
+              # measured: the load it was handed arrived, and the peak stress
+              # stays under 30 MPa.
+              validation: reaction >= 95 and peak_von_mises <= 30
       cae:
         fea:
           path: solve.py
@@ -108,7 +112,14 @@ Feature: `pc cae` command
               model.write("mesh_size=%s\n" % request.get("mesh_size"))
               for record in boundary:
                   model.write("port=%s/%s\n" % (record.get("interface"), record.get("instance") or ""))
-          return {"success": True, "exception": None, "findings": []}
+          # What it measured, under PartCAD's names and in its units: the
+          # fixtures hold the part with the whole of what it carries, and a
+          # peak stress that rises as the mesh is refined, the way one at a
+          # sharp corner does -- which is what lets '-I' move it.
+          loads = request.get("load") or {}
+          reaction = sum(value for instances in loads.values() for value in instances.values())
+          measurements = {"reaction": reaction, "peak_von_mises": 1.0 / float(request.get("mesh_size"))}
+          return {"success": True, "exception": None, "findings": [], "measurements": measurements}
       """
     When I run "pc --no-ansi cae fea :bracket"
     # No findings is a pass, and a pass exits 0 so the command can gate a script.
@@ -120,6 +131,11 @@ Feature: `pc cae` command
     And a file named "bracket.fea.doubled.txt" should be created
     And STDERR should contain "FEA 'loaded' found nothing to report"
     And STDERR should contain "FEA 'doubled' found nothing to report"
+    # The scenario that says what its answer has to be is judged by that, and
+    # says so with the numbers it was judged on.
+    And STDERR should contain "FEA 'doubled' ran, and its 'validation' holds"
+    And STDERR should contain "reaction: 98 N"
+    And STDERR should contain "peak_von_mises: 20 MPa"
     # Which analysis the implementation was run for: the file type is called
     # `fea` here too, but what decides this is the command that was run.
     And a file named "bracket.fea.loaded.txt" should contain "analysis=fea"
@@ -146,6 +162,12 @@ Feature: `pc cae` command
     When I run "pc --no-ansi cae fea -f loaded -I mesh_size=0.02 :bracket"
     Then the command should exit with a status code of "0"
     And a file named "bracket.fea.loaded.txt" should contain "mesh_size=0.02"
+    # On the finer mesh the peak is 50 MPa, past the 30 the scenario holds the
+    # part to: the answer is "no" with nothing found, and the validation that
+    # does not hold is listed among the findings '--json' prints.
+    When I run "pc --no-ansi cae fea -f doubled -I mesh_size=0.02 --json :bracket"
+    Then the command should exit with a status code of "1"
+    And STDOUT should contain "The 'validation' does not hold: reaction >= 95 and peak_von_mises <= 30"
     # The same part, asked the other question. It declares no `cfd:` section, so
     # there is nothing to analyse and saying so is the answer.
     When I run "pc --no-ansi cae cfd :bracket"

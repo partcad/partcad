@@ -4566,9 +4566,11 @@ def cae_info(session, params):
     Which implementation runs it and why that one (``source``), and what that
     implementation is (``partcad.implementation_info.describe``): its package,
     its description, its script and model format, what it reads, what it runs
-    in, and every parameter it declares. With ``object``, the part's scenarios
+    in, and every parameter it declares -- and ``measurements``, the names a
+    scenario's ``validation:`` reads, with the unit of each (see
+    ``partcad.cae.MEASUREMENTS``). With ``object``, the part's scenarios
     of the analysis too -- each one's description, feature, implementation,
-    conditions as PartCAD hands them over, and its ``params:`` -- and each
+    validation, conditions as PartCAD hands them over, and its ``params:`` -- and each
     parameter's ``value`` where the part's package re-tunes it. Logged as
     ``pc info`` logs an object unless ``json``; a scenario that cannot be read
     is reported in its entry rather than failing the rest.
@@ -4596,6 +4598,11 @@ def cae_info(session, params):
         "described": described,
         "object": None,
         "scenarios": None,
+        # The names a scenario's 'validation:' reads, in PartCAD's units: what
+        # somebody writing one asks this for.
+        "measurements": {
+            name: {"unit": unit, "desc": desc} for name, (unit, desc) in pc.cae.MEASUREMENTS.get(analysis, {}).items()
+        },
     }
     if shape is not None:
         result["object"] = "%s:%s" % (shape.project_name, shape.name)
@@ -4606,6 +4613,7 @@ def cae_info(session, params):
                 "desc": scenario.desc,
                 "implementation": None,
                 "params": {},
+                "validation": None,
                 "conditions": None,
                 "error": None,
             }
@@ -4614,6 +4622,7 @@ def cae_info(session, params):
                 entry["implementation"] = conditions.implementation
                 entry["params"] = dict(conditions.params)
                 entry["feature"] = list(conditions.features)
+                entry["validation"] = conditions.validation
                 entry["conditions"] = conditions.to_data()
             except pc.cae.CaeConfigError as e:
                 entry["error"] = str(e)
@@ -4623,6 +4632,11 @@ def cae_info(session, params):
         pc.logging.info("INFO: Analysis: %s, run by %s (%s)" % (analysis, described["implementation"], source))
         for line in implementation_info.lines(described):
             pc.logging.info(line)
+        for name, measurement in result["measurements"].items():
+            pc.logging.info(
+                "INFO: Measurement a 'validation:' reads: %s, in %s: %s"
+                % (name, measurement["unit"], measurement["desc"])
+            )
         if shape is not None:
             pc.logging.info("INFO: Object: %s" % result["object"])
             if not result["scenarios"]:
@@ -5477,6 +5491,13 @@ def cae_analyze(session, params):
     --json`` prints. One scenario's failure is that entry's and does not stop
     the next: somebody fixing one wants to know about the others now.
 
+    Each entry carries what its implementation ``measurements`` and, where the
+    scenario states a ``validation:``, what that made of them (see
+    ``partcad.cae.validate``) -- a validation that does not hold is listed among
+    the findings too -- and ``ok``, the scenario's verdict by the rule
+    ``pc qual test`` judges it by (``partcad.cae.judge``). The answer's ``ok`` is
+    every entry's.
+
     What is refused as a ``USAGE_ERROR`` is what leaves nothing to run: an
     analysis PartCAD does not run, a part that is not there, a part that
     declares no such section or one that cannot be read, and a ``scenario`` the
@@ -5584,6 +5605,17 @@ def cae_analyze(session, params):
         if not params.get("json"):
             named = None if entry.get("legacy") else entry["scenario"]
             pc.logging.info(pc.cae.findings_report(path, analysis, entry["findings"], scenario=named))
+            if entry.get(pc.cae.VALIDATION):
+                pc.logging.info(
+                    pc.cae.validation_report(
+                        path,
+                        analysis,
+                        entry[pc.cae.VALIDATION],
+                        entry.get(pc.cae.MEASUREMENTS_KEY) or {},
+                        entry.get("implementation") or "the implementation",
+                        scenario=named,
+                    )
+                )
             pc.logging.info("%s model: %s" % (pc.cae.titled(analysis, named), entry["filepath"]))
 
     failed = [entry for entry in entries if entry["error"] is not None]
@@ -5596,9 +5628,11 @@ def cae_analyze(session, params):
         "total": len(entries),
         "failed": len(failed),
         # What the CLI exits non-zero on, said once here rather than derived
-        # from the list by every caller: a finding is what the user asked
-        # about, so a run that produced one is a run whose answer is "no".
-        "ok": not failed and not findings,
+        # from the list by every caller: each scenario's verdict, which is its
+        # 'validation:' where it states one and its findings where it does not
+        # (see 'partcad.cae.judge') -- a finding is what the user asked about,
+        # unless the part said what it is held to instead.
+        "ok": not failed and all(entry["ok"] for entry in entries),
     }
     if len(entries) == 1:
         # The one scenario's model where a client written before there were
@@ -5608,6 +5642,8 @@ def cae_analyze(session, params):
             "implementation",
             "filepath",
             "extension",
+            "measurements",
+            "validation",
             "boundary",
             "content",
             "scenario",
@@ -5697,8 +5733,11 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
         "filepath": None,
         "extension": None,
         "findings": [],
+        "measurements": {},
+        "validation": None,
         "boundary": [],
         "error": None,
+        "ok": False,
     }
     try:
         result = await shape.analyze_async(
@@ -5743,8 +5782,18 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
         )
     else:
         entry.update(result)
+        # A validation that does not hold is listed among the findings, where a
+        # reader looks for what to act on: what '--json' prints, and what the
+        # IDE's tab shows under the model.
+        finding = pc.cae.validation_finding(entry.get(pc.cae.VALIDATION))
+        if finding is not None:
+            entry["findings"] = list(entry["findings"]) + [finding]
         entry["legacy"] = scenario.legacy
         entry["error"] = None
+        # This scenario's verdict, said once here by the rule 'pc qual test'
+        # judges it by, so that no client works it out from the findings: under
+        # a 'validation:' the implementation's findings do not decide.
+        entry["ok"] = pc.cae.judge(entry)
         return entry
     pc.logging.error(entry["error"])
     return entry

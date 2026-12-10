@@ -146,13 +146,16 @@ export function bannersOf(feature: RequirementFeature): Banner[] {
         title: `Demonstrated by the simulation '${name}' (pc qual test --simulation)`,
         kind: 'simulation',
     }));
-    for (const { analysis, name } of feature.analyses ?? []) {
+    for (const { analysis, name, validation } of feature.analyses ?? []) {
         // An analysis this extension does not know yet - from a newer PartCAD -
         // is still a banner, under the id it was sent with.
         const label = ANALYSIS_LABELS[analysis as AnalysisTabId] ?? analysis;
+        // The limit the scenario holds the part to, where it states one: the
+        // number this feature is held to, beside the feature.
+        const held = validation ? `, held to: ${validation.split(/\s+/).join(' ')}` : '';
         banners.push({
             label: `${label}: ${name}`,
-            title: `Demonstrated by the ${label} scenario '${name}' (pc cae ${analysis} -f ${name})`,
+            title: `Demonstrated by the ${label} scenario '${name}' (pc cae ${analysis} -f ${name})${held}`,
             kind: 'analysis',
         });
     }

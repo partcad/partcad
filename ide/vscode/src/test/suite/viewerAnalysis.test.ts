@@ -428,6 +428,29 @@ suite('Digital Thread Analysis tabs', () => {
         assert.strictEqual(mark(rows(root)[1]).title, 'Found 2 things');
     });
 
+    test('a scenario that states a validation is marked by it, whatever the implementation found', () => {
+        const { root, view } = pane();
+        view.setScenarios(listed());
+        view.start();
+
+        // Held, with a finding of the implementation's own: a pass, as 'pc qual test' has it.
+        const held = ran('loaded', 1);
+        held.analyses[0].validation = { expression: 'peak_von_mises <= 120', holds: true };
+        view.showRun('loaded', held);
+        assert.strictEqual(mark(rows(root)[0]).textContent, '✓');
+        assert.ok(mark(rows(root)[0]).className.includes('cae-passed'));
+        assert.strictEqual(mark(rows(root)[0]).title, 'Ran, and its validation holds');
+
+        // Not held, with nothing found: a failure.
+        rows(root)[1].fire('click');
+        const broken = ran('dropped');
+        broken.analyses[0].validation = { expression: 'peak_von_mises <= 50', holds: false };
+        view.showRun('dropped', broken);
+        assert.strictEqual(mark(rows(root)[1]).textContent, '✗');
+        assert.ok(mark(rows(root)[1]).className.includes('cae-failed'));
+        assert.strictEqual(mark(rows(root)[1]).title, 'Ran, and its validation does not hold');
+    });
+
     test("a scenario that could not run says why where the model would be, and is marked '!'", () => {
         const { root, view, result } = pane();
         view.setScenarios(listed());

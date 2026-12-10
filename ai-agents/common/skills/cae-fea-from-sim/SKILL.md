@@ -247,7 +247,10 @@ pc --no-ansi cae fea -f <scenario> :<part> 2>&1
 ```
 
 The log carries the peak stress and displacement the implementation measured,
-and the **findings** -- what it wants acted on (an empty list is a pass). Read the
+and the **findings** -- what it wants acted on (an empty list is a pass, for a
+scenario that states no `validation:`; one that states the user's limit as
+`validation: peak_von_mises <= 120` is judged by that instead, as `/pc:cae-add`
+describes -- and only when the user gave you the limit). Read the
 warnings too: a condition that reached no material did nothing, and an analysis
 with a condition doing nothing is answering another question. A port whose
 sketch "lies on no surface" (a gear's tooth, whose sketch is its cross-section

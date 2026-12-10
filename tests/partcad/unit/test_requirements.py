@@ -298,7 +298,7 @@ def test_an_analysis_scenario_names_the_feature_it_demonstrates(ctx):
     """The features list the scenarios that stand behind them, beside the simulations."""
     report = _check(ctx, "part", "plate", verify=False)
     features = {feature["name"]: feature for feature in report.to_dict()["features"]}
-    assert features["holes"]["analyses"] == [{"analysis": "fea", "name": "bolted-down"}]
+    assert features["holes"]["analyses"] == [{"analysis": "fea", "name": "bolted-down", "validation": None}]
     assert features["holes"]["simulations"] == []
     assert features["flat"]["analyses"] == []
     assert features["flat"]["simulations"] == ["on-the-table"]

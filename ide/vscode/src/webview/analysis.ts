@@ -864,6 +864,15 @@ function verdictOf(state: RunState | undefined): Verdict {
     if (state.state === 'failed' || state.entry === undefined || state.entry.error) {
         return { state: 'error', mark: '!', label: 'Could not run' };
     }
+    const validation = state.entry.validation;
+    if (validation) {
+        // The part said what it has to be ('validation:'), and that is the
+        // verdict: the implementation's findings are listed under the model all
+        // the same, and do not decide - what 'pc qual test' judges it by.
+        return validation.holds
+            ? { state: 'passed', mark: '✓', label: 'Ran, and its validation holds' }
+            : { state: 'failed', mark: '✗', label: 'Ran, and its validation does not hold' };
+    }
     const found = state.entry.findings?.length ?? 0;
     if (found > 0) {
         // A finding is what the analysis was asked about, so a run with one is a

@@ -631,10 +631,12 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         params: Parameters = None,
         impl_params: ImplParameters = None,
     ) -> CallToolResult:
-        """Run the scenarios of one analysis of a part, and return each one's model path and findings.
+        """Run the scenarios of one analysis of a part, and return each one's model path, findings and measurements.
 
         `pc cae <analysis> --json`. The model is written beside the package; ok is false when a scenario did not
-        run, each entry's error saying why, and when one found something -- as `pc cae` exits non-zero on either.
+        run, each entry's error saying why, and when one failed -- its 'validation:' did not hold (the entry's
+        validation says why, over its measurements), or, stating none, it found something -- as `pc cae` exits
+        non-zero on either.
         """
         request = {
             "analysis": analysis,
@@ -651,7 +653,8 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             outcome = await call(ctx, "cae.analyze", request)
         except CallFailed as e:
             return report(e.outcome, failure=e)
-        # The daemon's verdict: a finding is the answer "no", as it is to 'pc cae'.
+        # The daemon's verdict, by the rule 'pc cae' exits on: a validation that does not hold, or a finding where
+        # a scenario states none, is the answer "no".
         verdict = outcome.result.get("ok") if isinstance(outcome.result, dict) else None
         return report(outcome, verdict=verdict)
 
@@ -688,8 +691,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     ) -> CallToolResult:
         """Everything about one analysis: who runs it and why, what that implementation is, its parameters.
 
-        `pc cae info --json`. With an object, its scenarios of the analysis too: conditions, parameters, and each
-        parameter's value where the part's package re-tunes it.
+        `pc cae info --json`. measurements: the names a scenario's 'validation:' reads, each with its unit. With an
+        object, its scenarios of the analysis too: conditions, parameters, validation, and each parameter's value
+        where the part's package re-tunes it.
         """
         return await run(ctx, "cae.info", _cae_request(analysis, object, package, scenario, implementation))
 

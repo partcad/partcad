@@ -710,8 +710,16 @@ at all).
   once. `write_glb` colours per point and first cuts the triangles at every stop of the ramp and at its two
   ends (`split_at_levels`): a viewer blends the corners' colours, which is the value's colour only inside one
   straight stretch of the ramp -- a texture would be exact too, but the IDE's painter draws no textures. Coming back, the implementation reports **findings** beside the file it wrote, a JSON array that
-  `pc cae` prints, `pc qual test`'s per-analysis checks fail on, and the IDE lists under the model. `cae.py` imports
-  nothing from `partcad`, which is what lets it be tested without a sandbox.
+  `pc cae` prints, `pc qual test`'s per-analysis checks fail on, and the IDE lists under the model -- and
+  **measurements**, the numbers it worked out by name, under the names and in the units `cae.MEASUREMENTS`
+  gives (for `fea`: `peak_von_mises` MPa, `peak_displacement` mm, `reaction` N). A scenario's `validation:` is a
+  Python expression over those, evaluated by `partcad.validation` (which `qual: sim:` shares) after the run and
+  outside its cached answer, and a scenario that states one is judged by it rather than by the findings:
+  `cae.judge()` is that rule, read by the check, by the daemon's `cae.analyze` (its per-entry `ok`) and so by
+  `pc cae`'s exit status and the IDE's mark. The validation is never sent to the implementation and is in no
+  artifact key, so editing one re-judges without re-solving; it *is* in the check's verdict key. `cae.py` imports
+  nothing from `partcad` but `partcad.validation`, which is the standard library alone -- which is what lets
+  it be tested without a sandbox.
 
   Both checks are gated on the part *declaring* the section -- and then run every scenario of it -- and that
   gate is the whole cost model: a
@@ -878,8 +886,8 @@ at all).
 
   `cam.py` parses and converts (lengths to millimetres, feeds to millimetres per minute, and both at *every*
   layer through `normalize_job()` -- a `2400 mm/min` written by the package is as much PartCAD's to understand
-  as one written on the object). Like `cae.py` it imports nothing from `partcad`, which is what lets it be
-  tested without a sandbox. It requires nothing, on purpose: "a route needs a cutter diameter" is
+  as one written on the object). It imports nothing from `partcad`, which is what lets it be tested without a
+  sandbox, as `cae.py` is. It requires nothing, on purpose: "a route needs a cutter diameter" is
   `//builtin/cam`'s statement about itself, not PartCAD's about a plugin it has never seen.
 
   The section is also the object's **opt-in**, and `Project.routable_shapes_async()` is where that is read:

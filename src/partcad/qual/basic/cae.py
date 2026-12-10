@@ -5,12 +5,18 @@
 #
 """The shared body of the CAE checks `pc qual test` runs: FEA, dynamic FEA, heat transfer and CFD.
 
-A part passes when every scenario it declares for the analysis ran and had **no
-findings**. That is the whole verdict,
-and it is deliberately not a threshold PartCAD holds an opinion about: what
-counts as too much stress or too much drag is the solver's judgement, expressed
-by whether it says anything at all. PartCAD's part of the bargain is to run the
-implementation the user configured and to report what it reported.
+A part passes when every scenario it declares for the analysis ran and was
+what it had to be. What it has to be is the part's to say, when it says it: a
+scenario that states a `validation:` -- `peak_von_mises <= 120 and
+peak_displacement <= 0.5`, over the numbers the implementation measured -- passes
+when that holds, and the implementation's own findings are reported beside it
+without deciding anything. A scenario that states none passes when the
+implementation had **no findings**, which leaves what counts as too much stress
+or too much drag to the solver, expressed by whether it says anything at all.
+Neither is a threshold PartCAD holds an opinion about: the limit is the part's
+or the solver's, and PartCAD's part of the bargain is to run the implementation
+the user configured, to evaluate what the part wrote, and to report both. The
+rule is `partcad.cae.judge()`, which `pc cae` reads too.
 
 Two things bound how expensive this is, and both are the same gate:
 
@@ -131,6 +137,12 @@ class CaeTest(ImplementationTest):
                 continue
             parts.append(json.dumps(config.to_data(), sort_keys=True))
             parts.append(json.dumps(config.params, sort_keys=True, default=str))
+            if config.validation is not None:
+                # The one thing the verdict turns on that the question the
+                # implementation is asked does not carry: tightening a limit
+                # has to judge the part again. Only when there is one, so that a
+                # scenario that states none keeps the key it always had.
+                parts.append("validation:%s" % config.validation)
             try:
                 # The scenario's own 'implementation:' if it declared one,
                 # exactly as 'test()' resolves it -- otherwise the key describes
@@ -166,20 +178,24 @@ class CaeTest(ImplementationTest):
         return ".impl_params=" + hashlib.md5(text.encode()).hexdigest()
 
     async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = None) -> bool:
-        """Run every scenario of the analysis, and pass the shape only if none found anything.
+        """Run every scenario of the analysis, and pass the shape only if each was what it had to be.
 
-        **There is one way to pass: every scenario ran and reported no
-        findings.** Everything else is a failure, and the report says which
-        scenario and which of these it was. A part that declares `fea:` has
-        asked a question, and any answer other than "nothing to report" is
-        something a user has to act on:
+        **There is one way to pass: every scenario ran, and its `validation:`
+        held -- or, for a scenario that states none, it reported no findings.**
+        Everything else is a failure, and the report says which scenario and
+        which of these it was. A part that declares `fea:` has asked a question,
+        and any answer other than "yes" is something a user has to act on:
 
-        * the part declared the section, or the scenario, wrongly;
+        * the part declared the section, or the scenario, wrongly -- a
+          validation that is not a Python expression among it;
         * the implementation could not be resolved -- not a dependency, did not
           load, declares no such file type;
         * the implementation resolved and could not run: no mesher, no solver,
           an unprovisionable sandbox, a crash;
-        * the analysis ran and reported findings.
+        * the analysis ran and its validation did not hold, could not be
+          evaluated, or read a measurement the implementation does not make;
+        * the analysis ran, the scenario states no validation, and the
+          implementation reported findings.
 
         **Not running is not a reason to skip.** A skip says the question does
         not apply here; a plugin that was asked to do something and did not do it
@@ -363,8 +379,49 @@ class CaeTest(ImplementationTest):
             return self._verdict(ctx, shape, impl, report)
 
         findings = (result or {}).get("findings") or []
+        validation = (result or {}).get(pc_cae.VALIDATION)
+        if validation:
+            return self._validated(shape, name, named, result, validation, findings, test_ctx)
         if findings:
             return self.failed(shape, "%s", pc_cae.findings_report(name, self.analysis, findings, scenario=named))
         if named is not None:
             self.debug(shape, "the scenario '%s' found nothing to report", named)
+        return self.TEST_PASSED
+
+    def _validated(self, shape, name: str, named, result: dict, validation: dict, findings: list, test_ctx: dict):
+        """A scenario that states what it has to be: its validation is the verdict, and the findings are said beside it.
+
+        The findings are the implementation's opinion, against thresholds of its
+        own, and the part has replaced that with one of its own -- so they do
+        not fail it. They are still said, as a warning, every time: an
+        implementation can report something a limit on the numbers would not
+        catch (a condition that landed on nothing), and the place to read it is
+        here.
+
+        A validation that read a measurement the implementation does not make is
+        the one verdict here about the implementation rather than about the
+        part, so it is not remembered: upgrading the implementation to one that
+        measures it changes no key, and a remembered failure would outlive its
+        reason -- the rule a solver that is not installed follows.
+        """
+        if validation.get("missing"):
+            test_ctx[self.NOT_CACHEABLE] = True
+        implementation = result.get("implementation") or "the implementation"
+        report = pc_cae.validation_report(
+            name,
+            self.analysis,
+            validation,
+            result.get(pc_cae.MEASUREMENTS_KEY) or {},
+            implementation,
+            scenario=named,
+        )
+        if findings:
+            self.warned(
+                shape,
+                "%s\n\tThese do not decide: the scenario states a 'validation', and is judged by that",
+                pc_cae.findings_report(name, self.analysis, findings, scenario=named),
+            )
+        if not pc_cae.judge(result):
+            return self.failed(shape, "%s", report)
+        self.debug(shape, "%s", report)
         return self.TEST_PASSED
