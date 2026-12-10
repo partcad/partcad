@@ -127,20 +127,35 @@ scenario that states `validation:` holds the part to a limit of its own instead:
 a Python expression over those numbers, the one `qual: sim:` writes over a
 simulation's (`partcad.validation` evaluates both), true when the part is what
 it has to be. So the limit is the part's, beside the load it is for, and the
-solver is neutral: it measures, and the part judges. A scenario with a
-validation passes when the validation holds, whatever the implementation found;
-its findings are still reported, as what the implementation had to say, and do
-not decide (see `judge`). A scenario with none passes when there are no
-findings, as every scenario always has.
+solver is neutral: it measures, and the part judges. A scenario with none
+passes when there are no findings, as every scenario always has.
+
+A scenario with a validation passes when the validation holds **and** the
+implementation found nothing else (see `judge`). What it does not count against
+the part is a finding made by one of the implementation's own thresholds, which
+the validation replaces: such a finding names the parameter that decided it, as
+`limit` (`{"message": "The part moves 0.6 mm ...", "limit":
+"max_displacement"}`), and is reported as what the implementation had to say.
+Every other finding still fails the scenario, because it says the numbers
+cannot be trusted rather than that they are too high -- a port that reached no
+material, a flow that did not settle -- and a limit held against numbers like
+that holds nothing. An implementation that marks none of its findings is
+judged by all of them.
 
 The names a validation reads are PartCAD's, in PartCAD's units, so that an
 expression written against one solver means the same against the next: `-i`
-swaps the implementation and not the question. For `fea:` those are
-`peak_von_mises` in MPa, `peak_displacement` in mm and `reaction` in N -- N, mm
-and MPa being one consistent set, since a newton per square millimetre is a
-megapascal. An implementation may measure more under names of its own, which a
-validation reads the same way; and one that did not measure what an expression
-reads fails that scenario saying so, rather than letting it pass unjudged. A
+swaps the implementation and not the question (`MEASUREMENTS`). For `fea:`
+those are `peak_von_mises` in MPa, `peak_displacement` in mm and `reaction` in N
+-- N, mm and MPa being one consistent set, since a newton per square millimetre
+is a megapascal; for `dynamic:`, `first_frequency` and `frequencies`, the
+lowest few in ascending order, in Hz; for `thermal:`, `peak_temperature` and
+`min_temperature` in degrees Celsius, the unit a part states a temperature in;
+and for `cfd:`, `flow_rate`, `peak_speed`, `mean_speed`, `pressure_drop` and
+`reynolds`, in the SI units every flow solver works in and every one of their
+thresholds is written in. An implementation may measure more under names of its
+own, which a validation reads the same way; and one that did not measure what an
+expression reads fails that scenario saying so, rather than letting it pass
+unjudged. A
 validation is not part of the question the implementation is asked -- it is
 never sent, and changes no cached answer -- so editing one judges the last solve
 afresh without solving again.
@@ -625,19 +640,48 @@ SCENARIO_KEYS = (DESC, FEATURE, IMPLEMENTATION, PARAMS, VALIDATION)
 # out, by name.
 MEASUREMENTS_KEY = "measurements"
 
+# What a finding made by one of the implementation's own thresholds names: the
+# parameter that decided it ('yield_strength', 'max_displacement',
+# 'min_flow_rate'). A scenario that states a 'validation:' has replaced those
+# thresholds with its own, so such a finding does not fail it (see 'judge').
+LIMIT_KEY = "limit"
+
 # The measurements PartCAD names, by analysis: name -> (unit, what it is). An
 # implementation of the analysis reports each one it can, under this name and in
 # this unit, so that a 'validation:' written against one solver reads the same
-# number from the next. The units are the ones PartCAD stores a part in -- a
-# millimetre for a length, a newton for a force -- and a megapascal for a
-# stress, which is a newton per square millimetre and so of the same set. An
-# implementation may report more under names of its own; an analysis with no row
-# here has only those, as a simulation plugin has only its own vocabulary.
+# number from the next. Each is one every implementation PartCAD's index lists
+# for the analysis already works out, or can with a line of solver input: the
+# set is what they have in common, not what any one of them could say.
+#
+# The units are the ones a reader of the analysis thinks in, and the ones its
+# parameters are written in. A structural analysis is in the units PartCAD
+# stores a part in -- a millimetre for a length, a newton for a force -- and a
+# megapascal for a stress, which is a newton per square millimetre and so of
+# the same set. A temperature is in degrees Celsius, as a part states one
+# ('parse_temperature'). A flow is in SI, which every flow solver works in and
+# every flow threshold ('max_velocity', 'min_flow_rate') is written in. An
+# empty unit is a number without one. An implementation may report more under
+# names of its own, which a validation reads the same way.
 MEASUREMENTS = {
     FEA: {
         "peak_von_mises": ("MPa", "the highest von Mises stress anywhere in the part"),
         "peak_displacement": ("mm", "the furthest any point of the part moves"),
         "reaction": ("N", "the magnitude of the total force the fixtures hold the part with"),
+    },
+    DYNAMIC: {
+        "first_frequency": ("Hz", "the lowest natural frequency of the part, held as it is"),
+        "frequencies": ("Hz", "the natural frequencies it found, lowest first: as many as it was asked for"),
+    },
+    THERMAL: {
+        "peak_temperature": ("C", "the highest temperature anywhere in the part"),
+        "min_temperature": ("C", "the lowest temperature anywhere in the part"),
+    },
+    CFD: {
+        "flow_rate": ("m^3/s", "the volume of fluid leaving through the outlets each second"),
+        "peak_speed": ("m/s", "the highest speed of the fluid anywhere"),
+        "mean_speed": ("m/s", "the flow rate over the outlets' area: the speed the fluid leaves at, on average"),
+        "pressure_drop": ("Pa", "the static pressure the flow is driven across, from its inlets to its outlets"),
+        "reynolds": ("", "the Reynolds number at the outlets: laminar below about 2300"),
     },
 }
 
@@ -1434,7 +1478,9 @@ def normalize_measurements(measurements) -> dict:
 
 def _named(analysis: str) -> str:
     """The measurements PartCAD names for an analysis, as a report lists them: 'peak_von_mises in MPa, ...'."""
-    return ", ".join("%s in %s" % (name, unit) for name, (unit, _what) in MEASUREMENTS.get(analysis, {}).items())
+    return ", ".join(
+        "%s in %s" % (name, unit) if unit else name for name, (unit, _what) in MEASUREMENTS.get(analysis, {}).items()
+    )
 
 
 def validate(
@@ -1486,7 +1532,7 @@ def validate(
         problem = "%s reads '%s'%s, which %s did not measure: %s" % (
             label,
             missing,
-            " (%s)" % unit[0] if unit else "",
+            " (%s)" % unit[0] if unit and unit[0] else "",
             implementation,
             measured,
         )
@@ -1496,16 +1542,31 @@ def validate(
 def judge(result: dict) -> bool:
     """Whether one scenario's answer is a pass: the one rule `pc cae`, `pc qual test` and the IDE all read.
 
-    A scenario that states a validation passes when it holds, whatever the
-    implementation found: the part has said what it is held to, and the
-    solver's own thresholds are the solver's opinion. A scenario that states
-    none passes when the implementation found nothing, which is what every
-    scenario was judged by before there were validations.
+    A scenario that states a validation passes when it holds and nothing that
+    `deciding` keeps was found: the part has said what it is held to, so a
+    finding of one of the solver's own thresholds is the solver's opinion -- but
+    a finding that says the run cannot be trusted still is not. A scenario that
+    states none passes when the implementation found nothing, which is what
+    every scenario was judged by before there were validations.
     """
     validation = (result or {}).get(VALIDATION)
+    findings = (result or {}).get("findings") or []
     if validation:
-        return bool(validation.get("holds"))
-    return not (result or {}).get("findings")
+        return bool(validation.get("holds")) and not deciding(findings, validated=True)
+    return not findings
+
+
+def deciding(findings: list, validated: bool) -> list:
+    """The findings a scenario is failed by: every one, or -- `validated` -- all but those of a threshold.
+
+    A finding of a threshold is one that names it (`LIMIT_KEY`): the
+    implementation's limit, which a scenario's own `validation:` replaces. The
+    others say something a limit on the numbers cannot: that a condition landed
+    on nothing, or that the solver did not settle on an answer.
+    """
+    if not validated:
+        return list(findings or [])
+    return [finding for finding in findings or [] if not (isinstance(finding, dict) and finding.get(LIMIT_KEY))]
 
 
 def validation_finding(validation: Optional[dict]) -> Optional[dict]:
@@ -1524,13 +1585,22 @@ def validation_finding(validation: Optional[dict]) -> Optional[dict]:
     }
 
 
+def _number(value) -> bool:
+    """Whether a measured value is a number, which a bool is not, whatever Python thinks."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def _measured(analysis: str, name: str, value) -> str:
-    """One measurement as a report says it: the number, and its unit where PartCAD names one."""
-    unit = MEASUREMENTS.get(analysis, {}).get(name)
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        text = json.dumps(value, default=str)
-        return text if len(text) <= 120 else text[:117] + "..."
-    return "%.4g%s" % (value, " " + unit[0] if unit else "")
+    """One measurement as a report says it: the number -- or the numbers, of a list -- and its unit where PartCAD names one."""
+    unit = (MEASUREMENTS.get(analysis, {}).get(name) or ("",))[0]
+    suffix = " " + unit if unit else ""
+    if _number(value):
+        return "%.4g%s" % (value, suffix)
+    if isinstance(value, (list, tuple)) and value and all(_number(each) for each in value):
+        text = ", ".join("%.4g" % each for each in value)
+        return (text if len(text) <= 120 else text[:117] + "...") + suffix
+    text = json.dumps(value, default=str)
+    return text if len(text) <= 120 else text[:117] + "..."
 
 
 def validation_report(
@@ -1745,8 +1815,15 @@ def titled(analysis: str, scenario: Optional[str]) -> str:
     return analysis.upper() if not scenario else "%s '%s'" % (analysis.upper(), scenario)
 
 
-def findings_report(name: str, analysis: str, findings: list, scenario: Optional[str] = None) -> str:
-    """The findings as `pc cae` prints them: one line each, worst first, under the scenario they are of."""
+def findings_report(
+    name: str, analysis: str, findings: list, scenario: Optional[str] = None, validated: bool = False
+) -> str:
+    """The findings as `pc cae` prints them: one line each, worst first, under the scenario they are of.
+
+    A finding of one of the implementation's thresholds says which (`LIMIT_KEY`),
+    and -- `validated`, when the scenario states a 'validation:' -- that the
+    validation decides in its place.
+    """
     if not findings:
         return "%s: %s found nothing to report" % (name, titled(analysis, scenario))
 
@@ -1760,6 +1837,8 @@ def findings_report(name: str, analysis: str, findings: list, scenario: Optional
         line = "\t%s\t%s" % (severity, finding.get("message", ""))
         if where:
             line += "\t(%s)" % where
+        if finding.get(LIMIT_KEY):
+            line += "\t[limit: %s%s]" % (finding[LIMIT_KEY], ", which the 'validation' replaces" if validated else "")
         lines.append(line)
     lines.append("Total: %d finding(s)" % len(findings))
     return "\n".join(lines)

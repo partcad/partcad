@@ -4634,8 +4634,8 @@ def cae_info(session, params):
             pc.logging.info(line)
         for name, measurement in result["measurements"].items():
             pc.logging.info(
-                "INFO: Measurement a 'validation:' reads: %s, in %s: %s"
-                % (name, measurement["unit"], measurement["desc"])
+                "INFO: Measurement a 'validation:' reads: %s, %s: %s"
+                % (name, "in %s" % measurement["unit"] if measurement["unit"] else "a number", measurement["desc"])
             )
         if shape is not None:
             pc.logging.info("INFO: Object: %s" % result["object"])
@@ -5604,7 +5604,11 @@ def cae_analyze(session, params):
                 )
         if not params.get("json"):
             named = None if entry.get("legacy") else entry["scenario"]
-            pc.logging.info(pc.cae.findings_report(path, analysis, entry["findings"], scenario=named))
+            pc.logging.info(
+                pc.cae.findings_report(
+                    path, analysis, entry["findings"], scenario=named, validated=bool(entry.get(pc.cae.VALIDATION))
+                )
+            )
             if entry.get(pc.cae.VALIDATION):
                 pc.logging.info(
                     pc.cae.validation_report(

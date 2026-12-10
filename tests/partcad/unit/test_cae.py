@@ -1116,12 +1116,64 @@ def test_a_validation_that_raises_is_a_verdict_with_its_reason():
 
 
 def test_the_verdict_is_the_validation_where_there_is_one_and_the_findings_where_there_is_not():
-    finding = {"message": "The part does not reach the safety factor of 1.50"}
+    threshold = {"message": "The part does not reach the safety factor of 1.50", "limit": "safety_factor"}
+    nowhere = {"message": "The port is not near any material, so the condition on it did nothing."}
     assert cae.judge({"findings": []}) is True
-    assert cae.judge({"findings": [finding]}) is False
-    assert cae.judge({"findings": [finding], "validation": {"holds": True}}) is True
+    # With nothing stated, every finding is the answer "no", a threshold's included.
+    assert cae.judge({"findings": [threshold]}) is False
+    assert cae.judge({"findings": [nowhere]}) is False
+    # A validation replaces the implementation's thresholds, and nothing else:
+    # a condition that landed on nothing is a run whose numbers mean nothing.
+    assert cae.judge({"findings": [threshold], "validation": {"holds": True}}) is True
+    assert cae.judge({"findings": [threshold, nowhere], "validation": {"holds": True}}) is False
     assert cae.judge({"findings": [], "validation": {"holds": False}}) is False
     assert cae.judge({"findings": [], "validation": None}) is True
+
+
+def test_only_a_finding_that_names_its_threshold_gives_way_to_a_validation():
+    threshold = {"message": "too far", "limit": "max_displacement"}
+    unsettled = {"message": "The flow did not settle", "limit": ""}
+    findings = [threshold, unsettled, "a bare string", {"message": "no limit"}]
+    assert cae.deciding(findings, validated=False) == findings
+    assert cae.deciding(findings, validated=True) == [unsettled, "a bare string", {"message": "no limit"}]
+    assert cae.deciding(None, validated=True) == []
+
+
+def test_a_threshold_s_finding_says_which_and_that_the_validation_replaces_it():
+    findings = [{"severity": "warning", "message": "The part moves 0.6 mm", "limit": "max_displacement"}]
+    assert cae.findings_report("//p:bracket", cae.FEA, findings, "loaded").splitlines()[1] == (
+        "\tWARNING\tThe part moves 0.6 mm\t[limit: max_displacement]"
+    )
+    assert cae.findings_report("//p:bracket", cae.FEA, findings, "loaded", validated=True).splitlines()[1] == (
+        "\tWARNING\tThe part moves 0.6 mm\t[limit: max_displacement, which the 'validation' replaces]"
+    )
+
+
+def test_every_analysis_names_what_a_validation_of_it_reads():
+    """The names every implementation of the analysis in the index can report: their common ground."""
+    assert set(cae.MEASUREMENTS) == set(cae.ANALYSES)
+    assert {analysis: sorted(names) for analysis, names in cae.MEASUREMENTS.items()} == {
+        cae.FEA: ["peak_displacement", "peak_von_mises", "reaction"],
+        cae.DYNAMIC: ["first_frequency", "frequencies"],
+        cae.THERMAL: ["min_temperature", "peak_temperature"],
+        cae.CFD: ["flow_rate", "mean_speed", "peak_speed", "pressure_drop", "reynolds"],
+    }
+    for analysis, names in cae.MEASUREMENTS.items():
+        for name, (unit, what) in names.items():
+            # Written into an expression as it is.
+            assert name.isidentifier(), name
+            assert isinstance(unit, str) and what, (analysis, name)
+
+
+def test_a_list_and_a_number_without_a_unit_are_said_as_they_are():
+    assert cae._measured(cae.DYNAMIC, "frequencies", [813.25, 813.25, 1650.0]) == "813.2, 813.2, 1650 Hz"
+    assert cae._measured(cae.DYNAMIC, "first_frequency", 813.25) == "813.2 Hz"
+    assert cae._measured(cae.CFD, "reynolds", 1.78) == "1.78"
+    assert cae._measured(cae.CFD, "own", {"a": 1}) == '{"a": 1}'
+    assert cae._named(cae.CFD).endswith("pressure_drop in Pa, reynolds")
+    # A dimensionless one that was not measured says nothing about a unit.
+    judged = cae.validate(cae.CFD, "reynolds < 2300", {}, "//p:pipe", "//pub:cfd", "flowing")
+    assert "reads 'reynolds', which //pub:cfd did not measure" in judged["problem"]
 
 
 def test_a_validation_that_does_not_hold_is_a_finding_and_one_that_holds_is_not():

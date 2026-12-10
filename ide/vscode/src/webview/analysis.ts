@@ -867,11 +867,17 @@ function verdictOf(state: RunState | undefined): Verdict {
     const validation = state.entry.validation;
     if (validation) {
         // The part said what it has to be ('validation:'), and that is the
-        // verdict: the implementation's findings are listed under the model all
-        // the same, and do not decide - what 'pc qual test' judges it by.
-        return validation.holds
-            ? { state: 'passed', mark: '✓', label: 'Ran, and its validation holds' }
-            : { state: 'failed', mark: '✗', label: 'Ran, and its validation does not hold' };
+        // verdict: a finding of one of the implementation's own thresholds is
+        // listed under the model all the same, and does not decide. Any other
+        // finding says the numbers are not to be trusted, and does - which the
+        // daemon has already worked out, as 'ok', by the rule 'pc qual test'
+        // judges by.
+        if (!validation.holds) {
+            return { state: 'failed', mark: '✗', label: 'Ran, and its validation does not hold' };
+        }
+        return state.entry.ok === false
+            ? { state: 'failed', mark: '✗', label: 'Its validation holds, and it found something that is not a limit' }
+            : { state: 'passed', mark: '✓', label: 'Ran, and its validation holds' };
     }
     const found = state.entry.findings?.length ?? 0;
     if (found > 0) {

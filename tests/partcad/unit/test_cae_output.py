@@ -1486,7 +1486,17 @@ def _measured_run(part, monkeypatch, answers):
 
 
 # What CalculiX's own thresholds make of a part that is fine by the limit it states.
-SAFETY_FACTOR = {"message": "The part does not reach the safety factor of 1.50", "severity": "warning"}
+SAFETY_FACTOR = {
+    "message": "The part does not reach the safety factor of 1.50",
+    "severity": "warning",
+    # The implementation's own threshold, which a validation replaces.
+    "limit": "safety_factor",
+}
+NOWHERE = {
+    "message": "The port is not near any material, so the condition on it did nothing.",
+    "severity": "warning",
+    "where": "hook",
+}
 
 
 def test_a_validation_is_judged_after_the_run_and_never_sent(scenarios, monkeypatch):
@@ -1515,7 +1525,7 @@ def test_a_scenario_that_states_no_validation_is_judged_as_it_always_was(scenari
     assert result["measurements"] == {"peak_von_mises": 58.28}
 
 
-def test_a_validation_that_holds_passes_whatever_the_implementation_found(scenarios, monkeypatch, caplog):
+def test_a_validation_that_holds_passes_over_the_implementation_s_own_limits(scenarios, monkeypatch, caplog):
     """The part said what it is held to: the solver's own thresholds are said, and do not decide."""
     part = _bracket(scenarios)
     part.config["fea"]["loaded"]["validation"] = "peak_von_mises <= 200"
@@ -1533,8 +1543,33 @@ def test_a_validation_that_holds_passes_whatever_the_implementation_found(scenar
         assert asyncio.run(CaeTest(cae.FEA).test([], scenarios, part)) is CaeTest.TEST_PASSED
     # Said all the same, every time, beside the verdict it did not decide.
     assert "does not reach the safety factor" in caplog.text
-    assert "These do not decide" in caplog.text
+    assert "These do not decide: they are //cae-test:fea's own limits" in caplog.text
+    assert "[limit: safety_factor, which the 'validation' replaces]" in caplog.text
     assert "ERROR" not in caplog.text
+
+
+def test_a_validation_that_holds_does_not_pass_a_run_whose_numbers_mean_nothing(scenarios, monkeypatch, caplog):
+    """A finding that is not a threshold's says the run is not to be trusted, and fails it beside the validation."""
+    part = _bracket(scenarios)
+    part.config["fea"]["loaded"]["validation"] = "reaction >= 40"
+    part.config["fea"]["finer"]["validation"] = "reaction >= 40"
+    measured = {"reaction": 49.0}
+    _measured_run(
+        part,
+        monkeypatch,
+        {
+            "loaded": {"findings": [NOWHERE, SAFETY_FACTOR], "measurements": measured},
+            "finer": {"measurements": measured},
+        },
+    )
+    with caplog.at_level("WARNING"):
+        assert asyncio.run(CaeTest(cae.FEA).test([], scenarios, part)) is CaeTest.TEST_FAILED
+    failure = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    assert len(failure) == 1
+    # The finding that failed it, and the validation it failed beside, which held.
+    assert "The port is not near any material" in failure[0]
+    assert "FEA 'loaded' ran, and its 'validation' holds" in failure[0]
+    assert "safety factor" not in failure[0]
 
 
 def test_a_validation_that_does_not_hold_fails_the_part_with_the_numbers(scenarios, monkeypatch, caplog):

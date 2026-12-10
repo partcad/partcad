@@ -1305,6 +1305,12 @@ export interface CaeFinding {
     severity?: string | null;
     /** Where in the part it is, in whatever terms the implementation uses. */
     where?: string | null;
+    /**
+     * The implementation's own threshold that decided it ('max_displacement'),
+     * which a scenario's 'validation:' replaces: such a finding does not fail a
+     * scenario that states one. Absent from every other finding.
+     */
+    limit?: string | null;
     /** An implementation may carry anything else it wants to show. */
     [key: string]: unknown;
 }
@@ -1367,8 +1373,9 @@ export interface CaeData {
     validation?: CaeValidation | null;
     /**
      * The scenario's verdict, by the rule 'pc qual test' judges it by: its
-     * validation where it states one, its findings where it does not. Absent
-     * from an older daemon, which judged by the findings alone.
+     * validation where it states one, and every finding but those of the
+     * implementation's own thresholds ('limit'); its findings where it states
+     * none. Absent from an older daemon, which judged by the findings alone.
      */
     ok?: boolean;
     /** Why this scenario produced nothing, or null when it ran. */

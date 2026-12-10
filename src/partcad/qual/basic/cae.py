@@ -389,14 +389,16 @@ class CaeTest(ImplementationTest):
         return self.TEST_PASSED
 
     def _validated(self, shape, name: str, named, result: dict, validation: dict, findings: list, test_ctx: dict):
-        """A scenario that states what it has to be: its validation is the verdict, and the findings are said beside it.
+        """A scenario that states what it has to be: judged by its validation, and by what says the run is not to be trusted.
 
-        The findings are the implementation's opinion, against thresholds of its
-        own, and the part has replaced that with one of its own -- so they do
-        not fail it. They are still said, as a warning, every time: an
-        implementation can report something a limit on the numbers would not
-        catch (a condition that landed on nothing), and the place to read it is
-        here.
+        A finding of one of the implementation's own thresholds -- one that
+        names it, as `limit` -- is the implementation's opinion, and the part
+        has replaced that with one of its own, so it does not fail the part. It
+        is still said, as a warning, every time. Every other finding fails the
+        scenario as it always has, beside the validation, because it says the
+        numbers the validation was judged on are not to be trusted: a condition
+        that landed on nothing, a solver that did not settle (see
+        `partcad.cae.judge`).
 
         A validation that read a measurement the implementation does not make is
         the one verdict here about the implementation rather than about the
@@ -415,12 +417,17 @@ class CaeTest(ImplementationTest):
             implementation,
             scenario=named,
         )
-        if findings:
+        failing = pc_cae.deciding(findings, validated=True)
+        limits = [finding for finding in findings if finding not in failing]
+        if limits:
             self.warned(
                 shape,
-                "%s\n\tThese do not decide: the scenario states a 'validation', and is judged by that",
-                pc_cae.findings_report(name, self.analysis, findings, scenario=named),
+                "%s\n\tThese do not decide: they are %s's own limits, and the scenario states a 'validation' instead",
+                pc_cae.findings_report(name, self.analysis, limits, scenario=named, validated=True),
+                implementation,
             )
+        if failing:
+            report = "%s\n%s" % (pc_cae.findings_report(name, self.analysis, failing, scenario=named), report)
         if not pc_cae.judge(result):
             return self.failed(shape, "%s", report)
         self.debug(shape, "%s", report)

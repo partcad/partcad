@@ -154,8 +154,10 @@ down.
 Set the limits from the user's requirement, not from the result, and put them
 on the scenario as its `validation:`: a Python expression over what the
 implementation measured, true when the part is what it has to be. A scenario
-that states one is judged by it alone; the implementation's findings are still
-reported, and do not decide.
+that states one is judged by it: the findings of the implementation's own
+thresholds (printed with `[limit: <parameter>]`) are still reported, and do not
+decide. Any other finding still fails it -- it says the numbers are not to be
+trusted, such as a condition that reached no surface.
 
 ```yaml
     fea:
@@ -167,10 +169,17 @@ reported, and do not decide.
         validation: peak_von_mises <= 40 and peak_displacement <= 0.5 and reaction >= 9.5
 ```
 
-For `fea` the names are `peak_von_mises` (MPa), `peak_displacement` (mm) and
-`reaction` (N, the total force the fixtures hold the part with -- a lower bound
-on it proves the load landed); `pc --no-ansi cae info fea 2>&1` lists them, and
-any an implementation measures under names of its own are read the same way.
+The names, and the units they are in:
+
+| Analysis | Names |
+| --- | --- |
+| `fea` | `peak_von_mises` (MPa), `peak_displacement` (mm), `reaction` (N, the total force the fixtures hold the part with -- a lower bound on it proves the load landed) |
+| `dynamic` | `first_frequency` (Hz), `frequencies` (Hz, a list, lowest first: `min(frequencies) > 200`) |
+| `thermal` | `peak_temperature`, `min_temperature` (°C) |
+| `cfd` | `flow_rate` (m³/s), `peak_speed`, `mean_speed` (m/s), `pressure_drop` (Pa), `reynolds` |
+
+`pc --no-ansi cae info <analysis> 2>&1` lists them, and any an implementation
+measures under names of its own are read the same way.
 The names and units are PartCAD's, so the expression means the same under `-i`.
 A run that says the implementation **did not measure** a name it reads means
 that implementation predates measurements: fall back to its parameters (below)
@@ -219,7 +228,8 @@ another implementation for this run, `-O <dir>` where the model goes (it must
 exist; otherwise beside the package, as `<part>.<analysis>.<scenario>.glb`),
 `-P` the package, `-p name=value` the part's own `parameters:` (not the
 implementation's). Exit status is 1 when a scenario fails -- its `validation:`
-does not hold, or, stating none, it has any finding -- or did not run. The first
+does not hold or it found something that is not a `[limit: ...]`, or, stating
+none, it has any finding -- or did not run. The first
 run fetches the implementation and builds its sandbox: minutes.
 
 Read four things in the log:
@@ -236,7 +246,8 @@ Read four things in the log:
 `--json` prints a list, each finding with `severity`, `message`, `where` and
 `scenario`; a `validation:` that does not hold is one of them, with `where:
 validation`. The exit status is the verdict: without a validation `[]` is a
-pass, and with one a finding of the implementation's own does not fail it. A
+pass, and with one a finding carrying `limit` -- the implementation's own
+threshold -- does not fail it. A
 pass says nothing about conditions the scenario does not state. A failure is a finding about the design: report it, and change
 neither the limit nor the conditions to make it pass unless the user asks.
 `pc --no-ansi qual test -f <analysis> :<part> 2>&1` runs every scenario as a

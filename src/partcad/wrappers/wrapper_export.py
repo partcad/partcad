@@ -51,12 +51,15 @@ it. It answers with the same dict plus two keys of its own:
               "measurements": {...}}                 # and these are the numbers
 
 'findings' is a JSON array - strings or objects with a 'message' and, optionally,
-a 'severity' and a 'where'. An empty one means the analysis found nothing to
-report, which is what "pc qual test" requires of a part that states no
-'validation:'. 'measurements' maps a name to the number the analysis arrived
-at - for FEA, 'peak_von_mises' in MPa, 'peak_displacement' in mm and 'reaction'
-in N (see 'partcad.cae.MEASUREMENTS') - and is what a scenario's 'validation:'
-is evaluated over; a part that states one is judged by it instead.
+a 'severity', a 'where' and a 'limit': the parameter whose threshold decided it
+('max_displacement'), on a finding made by one. An empty one means the analysis
+found nothing to report, which is what "pc qual test" requires of a part that
+states no 'validation:'. 'measurements' maps a name to the number the analysis
+arrived at - for FEA, 'peak_von_mises' in MPa, 'peak_displacement' in mm and
+'reaction' in N; the other analyses' are in 'partcad.cae.MEASUREMENTS' - and is
+what a scenario's 'validation:' is evaluated over. A part that states one is
+judged by it in place of every finding that names a 'limit', and by every other
+finding still.
 
 A 'cam:' implementation is run through here as well, and is handed the job the
 object declared merged with the file type's own parameters - the tool, the

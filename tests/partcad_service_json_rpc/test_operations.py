@@ -4268,7 +4268,7 @@ class FakeCae:
     validation_report = staticmethod(_real.validation_report)
 
     @staticmethod
-    def findings_report(path, analysis, findings, scenario=None):
+    def findings_report(path, analysis, findings, scenario=None, validated=False):
         return "%s %s%s: %d finding(s)" % (path, analysis, "" if scenario is None else " " + scenario, len(findings))
 
 
@@ -4401,8 +4401,8 @@ def _validated(expression, measurements):
 def test_cae_analyze_judges_a_scenario_by_its_validation_and_lists_one_that_does_not_hold():
     """'ok' is each scenario's verdict by the rule 'pc qual test' judges by, so no client works it out itself."""
     held = _validated("peak_von_mises <= 200", {"peak_von_mises": 180.0})
-    # A finding of the implementation's own, which a validation that holds does not fail over.
-    held["findings"] = [{"message": "The part does not reach the safety factor of 1.50"}]
+    # A finding of the implementation's own threshold, which a validation that holds does not fail over.
+    held["findings"] = [{"message": "The part does not reach the safety factor of 1.50", "limit": "safety_factor"}]
     broken = _validated("peak_von_mises <= 120", {"peak_von_mises": 180.0})
     broken["filepath"] = "/w/bracket.fea.dropped.glb"
     session, part = make_cae_session(
@@ -4429,7 +4429,7 @@ def test_cae_analyze_judges_a_scenario_by_its_validation_and_lists_one_that_does
 
 def test_cae_analyze_passes_a_validation_that_holds_over_the_implementation_s_findings():
     held = _validated("peak_von_mises <= 200", {"peak_von_mises": 180.0})
-    held["findings"] = [{"message": "The part does not reach the safety factor of 1.50"}]
+    held["findings"] = [{"message": "The part does not reach the safety factor of 1.50", "limit": "safety_factor"}]
     session, part = make_cae_session(FakeAnalysablePart("bracket", config=TWO, results={"dropped": held}))
 
     result = operations.cae_analyze(
@@ -4444,6 +4444,20 @@ def test_cae_analyze_passes_a_validation_that_holds_over_the_implementation_s_fi
     # The one it ran is where a client written before scenarios looks for it.
     assert result["validation"]["holds"] is True
     assert result["measurements"] == {"peak_von_mises": 180.0}
+
+
+def test_cae_analyze_fails_a_validation_that_holds_over_a_finding_that_is_not_a_threshold_s():
+    """A port that reached nothing, or a flow that did not settle: numbers no limit can be held against."""
+    held = _validated("peak_von_mises <= 200", {"peak_von_mises": 180.0})
+    held["findings"] = [{"message": "The flow did not settle in 50 iterations"}]
+    session, part = make_cae_session(FakeAnalysablePart("bracket", config=TWO, results={"dropped": held}))
+
+    result = operations.cae_analyze(
+        session, {"package": "//", "object": "bracket", "analysis": "fea", "scenario": "dropped"}
+    )
+
+    assert result["ok"] is False
+    assert result["validation"]["holds"] is True
 
 
 def test_a_scenario_that_did_not_run_is_not_ok():

@@ -451,6 +451,24 @@ suite('Digital Thread Analysis tabs', () => {
         assert.strictEqual(mark(rows(root)[1]).title, 'Ran, and its validation does not hold');
     });
 
+    test('a validation that holds does not pass a run the daemon found something else wrong with', () => {
+        const { root, view } = pane();
+        view.setScenarios(listed());
+        view.start();
+
+        // A condition that landed on nothing: numbers no limit can be held against, which the daemon says ('ok').
+        const nowhere = ran('loaded', 1);
+        nowhere.analyses[0].validation = { expression: 'peak_von_mises <= 120', holds: true };
+        nowhere.analyses[0].ok = false;
+        view.showRun('loaded', nowhere);
+        assert.strictEqual(mark(rows(root)[0]).textContent, '✗');
+        assert.ok(mark(rows(root)[0]).className.includes('cae-failed'));
+        assert.strictEqual(
+            mark(rows(root)[0]).title,
+            'Its validation holds, and it found something that is not a limit',
+        );
+    });
+
     test("a scenario that could not run says why where the model would be, and is marked '!'", () => {
         const { root, view, result } = pane();
         view.setScenarios(listed());
