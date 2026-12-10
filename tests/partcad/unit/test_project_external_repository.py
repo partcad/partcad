@@ -302,6 +302,14 @@ def test_a_credential_is_part_of_the_cache_key_by_whether_it_is_set_and_not_by_w
         assert asked("unasked") == (False, ["signed-in-again"])
         repo = ProjectExternalRepository(ctx, "//ext", "/tmp/ext", plugin_ref="//site:site_repo", cache=cache)
         assert json.loads(repo._plugin_overrides()) == {"session": "<set>"}
+
+        # And one in a list, as an array parameter may hold: its name still counts, its value does not.
+        overrides["//site:site_repo"] = {"accounts": [{"name": "ann", "token": "first"}]}
+        assert asked("ann") == (True, ["ann"])
+        overrides["//site:site_repo"] = {"accounts": [{"name": "ann", "token": "renewed"}]}
+        assert asked("unasked") == (False, ["ann"])
+        overrides["//site:site_repo"] = {"accounts": [{"name": "bob", "token": "renewed"}]}
+        assert asked("bob") == (True, ["bob"])
     finally:
         for backend in cache.backends:
             if isinstance(backend, FilesCacheBackend):

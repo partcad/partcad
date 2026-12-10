@@ -334,7 +334,9 @@ def test_a_credential_kept_as_a_mapping_is_scrubbed_whole_and_an_object_is_kept_
         '  "//pub/collection/example:example_repo":\n'
         "    accounts:\n"
         "      - name: ann\n"
-        "        token: %(s)s\n" % {"s": SECRET}
+        "        token: %(s)s\n"
+        # Not under an object: not the shape of an override, and scrubbed as a parameter of its own.
+        "  token: %(s)s\n" % {"s": SECRET}
     )
     monkeypatch.setenv("HOME", str(home))
 
@@ -344,6 +346,7 @@ def test_a_credential_kept_as_a_mapping_is_scrubbed_whole_and_an_object_is_kept_
         "//pub/collection/grabcad:grabcad_repo": {"session": config_report.SCRUBBED},
         "//my/fasteners:hex_key": {"width": 5},
         "//pub/collection/example:example_repo": {"accounts": [{"name": "ann", "token": config_report.SCRUBBED}]},
+        "token": config_report.SCRUBBED,
     }
     assert SECRET not in str(printed)
 
