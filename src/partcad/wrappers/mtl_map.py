@@ -13,13 +13,24 @@ file, which may have spaces in it (the rest of the line):
 The options that move the image on the surface are read - '-o', which shifts
 where it starts, and '-s', which scales it - since a face's texture coordinates
 are laid by them ('uv * scale + offset', as three.js and Blender read them);
-every other option is skipped with its values, and named in 'skipped' for
-whoever says what was not carried.
+'-imfchan', the channel a map of one number per point is read from
+('channel'), and '-bm', a bump or normal map's strength ('strength'), are kept
+for the maps that use them; every other option is skipped with its values,
+and named in 'skipped' for whoever says what was not carried.
+
+IMAGE_KEYWORDS are the statements whose images PartCAD may read: the colour's
+('map_Kd') and the others a texture lays with it (see 'wrapper_obj').
 
 Plain Python: read both by the 'obj' part type in its sandbox ('wrapper_obj')
 and by the core, which copies and keys a part on the images its libraries name
 ('partcad.part_factory_obj.obj_companions').
 """
+
+# The map statements whose files PartCAD may read, and so copies and keys a
+# part on: the diffuse colour's, a normal map ('norm', or a bump map where
+# Blender wrote the library: 'map_Bump'), the emission's, and the roughness
+# and metalness channels of one image ('map_Pr', 'map_Pm').
+IMAGE_KEYWORDS = ("map_Kd", "norm", "map_Ke", "map_Pr", "map_Pm", "map_Bump", "map_bump", "bump")
 
 # How many values each option takes: a number for a fixed count, and a range
 # '(fewest, most)' for those whose values run on while they are numbers.
@@ -48,15 +59,25 @@ def _number(text):
 
 
 class MapStatement:
-    """A map statement's file ('name', None for none), its offset and scale in 'u' and 'v', and the options skipped."""
+    """A map statement's file ('name', None for none), its offset and scale in 'u' and 'v', and the options skipped.
 
-    __slots__ = ("name", "offset", "scale", "skipped")
+    'channel' is what '-imfchan' says ('r', 'g', 'b', 'm', 'l', 'z'), None
+    where it says nothing; 'strength' what '-bm' does, 1 where it says nothing.
+    """
 
-    def __init__(self, name, offset=(0.0, 0.0), scale=(1.0, 1.0), skipped=()):
+    __slots__ = ("name", "offset", "scale", "skipped", "channel", "strength")
+
+    def __init__(self, name, offset=(0.0, 0.0), scale=(1.0, 1.0), skipped=(), channel=None, strength=1.0):
         self.name = name
         self.offset = offset
         self.scale = scale
         self.skipped = tuple(skipped)
+        self.channel = channel
+        self.strength = strength
+
+    def laid_alike(self, other) -> bool:
+        """Whether 'other' lays its image where this one does: the same offset and scale."""
+        return (self.offset, self.scale) == (other.offset, other.scale)
 
     def laid(self, uv):
         """'(u, v)' of a face's corner as this statement lays the image on it."""
@@ -67,6 +88,7 @@ def parse(values) -> MapStatement:
     """The 'MapStatement' of what follows a map statement's keyword, split on whitespace."""
     values = list(values)
     offset, scale, skipped = [0.0, 0.0], [1.0, 1.0], []
+    channel, strength = None, 1.0
     index = 0
     while index < len(values) and values[index].startswith("-") and values[index].lower() in OPTIONS:
         option = values[index].lower()
@@ -88,9 +110,14 @@ def parse(values) -> MapStatement:
             else:
                 skipped.append(option)
         else:
+            said = values[index : index + count]
             index += count
-            if option not in ("-blendu", "-blendv", "-texres", "-imfchan"):
+            if option == "-imfchan" and said:
+                channel = said[0].lower()
+            elif option == "-bm" and said and _number(said[0]) is not None:
+                strength = _number(said[0])
+            elif option not in ("-blendu", "-blendv", "-texres"):
                 # Those change nothing of how a picture looks; the rest do.
                 skipped.append(option)
     name = " ".join(values[index:]).strip() or None
-    return MapStatement(name, tuple(offset), tuple(scale), skipped)
+    return MapStatement(name, tuple(offset), tuple(scale), skipped, channel, strength)

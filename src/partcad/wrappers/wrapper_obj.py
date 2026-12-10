@@ -95,8 +95,9 @@ import wrapper_common
 # PartCAD wrote are read back (MATERIAL_COMMENT). 5: the image a material is
 # drawn with ('map_Kd'), laid by the faces' texture coordinates, and the Phong
 # model's highlight, index, filter and emission ('optics_of'). 6: the 'Kd' that
-# image is multiplied by ('texture_of').
-CACHE_VERSION = 6
+# image is multiplied by ('texture_of'). 7: its other maps - normal, emissive,
+# metallic-roughness ('_other_maps').
+CACHE_VERSION = 7
 
 CONVENTION = "obj"
 
@@ -911,7 +912,10 @@ class Material:
     'optics_of'). 'image' is 'map_Kd' (an 'mtl_map.MapStatement'), and
     'image_data' its bytes, read beside the library ('materials'); 'tints'
     whether its 'Kd' multiplies that image, as the format says it does (see
-    'parse_library' for the library where it does not).
+    'parse_library' for the library where it does not). 'statements' are its
+    other map statements PartCAD may read, by keyword, of which 'maps' are those
+    it does, by 'cmf_section.MAP_KINDS' (see '_other_maps'), and 'map_data'
+    their images' '(bytes, name)', by kind.
     """
 
     __slots__ = (
@@ -928,6 +932,9 @@ class Material:
         "illum",
         "image",
         "image_data",
+        "statements",
+        "maps",
+        "map_data",
         "tints",
         "directory",
         "references",
@@ -948,6 +955,9 @@ class Material:
         self.illum = None
         self.image = None
         self.image_data = None
+        self.statements = {}
+        self.maps = {}
+        self.map_data = {}
         self.tints = True
         # The directory the library is in, which its images are named from.
         self.directory = None
@@ -970,6 +980,11 @@ class Material:
 # its own for, and is not said.
 IMAGES = ("map_", "bump", "disp", "decal", "refl", "norm")
 DIFFUSE_IMAGE = "map_Kd"
+# The other map statements an image may be read from, as a texture's other
+# maps ('cmf_section.Texture.maps', '_other_maps'); a bump map only where
+# Blender wrote the library.
+OTHER_IMAGES = ("norm", "map_Ke", "map_Pr", "map_Pm", "map_Bump", "map_bump", "bump")
+BUMP_IMAGES = ("map_Bump", "map_bump", "bump")
 
 # The illumination models ('illum') of the specification, by what each lights
 # a surface with. 0 and 1 have no highlight ('Ks' and 'Ns' are not used); 5 and
@@ -1081,6 +1096,10 @@ def parse_library(lines):
             import mtl_map
 
             current.image = mtl_map.parse(values)
+        elif keyword in OTHER_IMAGES:
+            import mtl_map
+
+            current.statements[keyword] = mtl_map.parse(values)
         elif keyword.startswith(IMAGES):
             current.unread.setdefault("images", set()).add(keyword)
         elif keyword in UNREAD:
@@ -1109,10 +1128,68 @@ def parse_library(lines):
             owner = material
         if owner is not None and owner.references is None:
             owner.references = references
-    if _written_by_blender(lines):
-        for material in materials.values():
+    blender = _written_by_blender(lines)
+    for material in materials.values():
+        if blender:
             material.tints = False
+        _other_maps(material, blender)
     return materials
+
+
+def _other_maps(material, blender):
+    """Make 'material.maps' of its other map statements ('statements'), noting in its 'unread' what is not read.
+
+    A normal map is 'norm', the PBR extension's - or, in a library Blender
+    wrote, 'map_Bump', which is how Blender writes one and reads it back (a
+    bump map of heights, which the statement is to any other reader, is not
+    read); its strength ('-bm') is not carried, and one other than 1 is said.
+    The emission's is 'map_Ke'. A roughness and a metalness map are read as
+    the one image glTF has for both ('metallicRoughness'), which is what they
+    are where they name one file, the roughness its green channel and the
+    metalness its blue ('-imfchan g', '-imfchan b'), and not otherwise. Each
+    is laid by its colour image's coordinates, and so is read only where it is
+    laid where that is ('-o', '-s').
+    """
+    said = material.statements
+    if not said:
+        return
+    found, used = {}, set()
+    normal = "norm" if "norm" in said else None
+    if normal is None and blender:
+        normal = next((keyword for keyword in BUMP_IMAGES if keyword in said), None)
+    if normal is not None:
+        found["normal"] = normal
+        if said[normal].strength != 1.0:
+            material.unread.setdefault("a normal map's strength", set()).add("%s -bm" % normal)
+    if "map_Ke" in said:
+        found["emissive"] = "map_Ke"
+    roughness, metalness = said.get("map_Pr"), said.get("map_Pm")
+    if roughness is not None and metalness is not None:
+        if (
+            roughness.name == metalness.name
+            and (roughness.channel, metalness.channel) == ("g", "b")
+            and roughness.laid_alike(metalness)
+        ):
+            found["metallicRoughness"] = "map_Pr"
+            used.add("map_Pm")
+    layout = material.image
+    for kind in [kind for kind in ("normal", "occlusion", "emissive", "metallicRoughness") if kind in found]:
+        keyword = found[kind]
+        statement = said[keyword]
+        if layout is not None and not statement.laid_alike(layout):
+            material.unread.setdefault("an image laid otherwise than its colour image", set()).add(keyword)
+            used.add(keyword)
+            continue
+        if statement.skipped:
+            material.unread.setdefault("how the image is laid", set()).update(
+                "%s %s" % (keyword, option) for option in statement.skipped
+            )
+        layout = layout or statement
+        material.maps[kind] = statement
+        used.add(keyword)
+    for keyword in said:
+        if keyword not in used:
+            material.unread.setdefault("images", set()).add(keyword)
 
 
 def _material_comments(lines):
@@ -1184,6 +1261,8 @@ def materials(path, libraries):
 def read_image(material, base_dir):
     """Read the image 'material' names ('map_Kd') into its 'image_data', or note in its 'unread' why it is not.
 
+    And the images of its other maps ('maps') into its 'map_data', alike.
+
     A PNG or a JPEG - what every drawing and export of PartCAD carries - no
     larger than MAX_IMAGE_BYTES, at or below the OBJ file's own directory 'base_dir':
     an OBJ fetched from a catalog could otherwise name any file this machine
@@ -1191,24 +1270,34 @@ def read_image(material, base_dir):
     options that change more of how it looks than where it lies ('-clamp',
     '-mm', ...) are noted too.
     """
+    statement = material.image
+    if statement is not None:
+        if statement.skipped:
+            material.unread.setdefault("how the image is laid", set()).update(
+                "%s %s" % (DIFFUSE_IMAGE, option) for option in statement.skipped
+            )
+        material.image_data = _image_file(material, statement, DIFFUSE_IMAGE, base_dir)
+    # Its other maps, read alike: each image once, however many maps name it.
+    for kind, other in material.maps.items():
+        keyword = next(key for key, said in material.statements.items() if said is other)
+        data = _image_file(material, other, keyword, base_dir)
+        if data is not None:
+            material.map_data[kind] = (data, other.name)
+
+
+def _image_file(material, statement, keyword, base_dir):
+    """The bytes of the image 'statement' names, or None - noted in 'material.unread' - where it is not read."""
     import cmf_section
 
-    statement = material.image
-    if statement is None:
-        return
-    if statement.skipped:
-        material.unread.setdefault("how the image is laid", set()).update(
-            "%s %s" % (DIFFUSE_IMAGE, option) for option in statement.skipped
-        )
     if not statement.name:
-        return
+        return None
     base = os.path.realpath(base_dir)
     path = os.path.realpath(os.path.join(material.directory or base, statement.name))
     try:
         inside = not os.path.isabs(statement.name) and os.path.commonpath([base, path]) == base
     except ValueError:  # another drive, on Windows
         inside = False
-    reason = None
+    reason = data = None
     if not inside:
         reason = "an image outside the directory the OBJ file is in"
     else:
@@ -1219,13 +1308,12 @@ def read_image(material, base_dir):
                 with open(path, "rb") as file:
                     data = file.read()
                 if cmf_section.image_type(data) is None:
-                    reason = "an image that is neither a PNG nor a JPEG"
-                else:
-                    material.image_data = data
+                    reason, data = "an image that is neither a PNG nor a JPEG", None
         except OSError:
             reason = "an image that is not there"
     if reason is not None:
-        material.unread.setdefault(reason, set()).add("%s %s" % (DIFFUSE_IMAGE, statement.name))
+        material.unread.setdefault(reason, set()).add("%s %s" % (keyword, statement.name))
+    return data
 
 
 def unread_warning(library, names):
@@ -1340,20 +1428,34 @@ def _note_unread_optics(material):
         material.unread.setdefault("an index below 1", set()).add("Ni %g" % material.index)
 
 
+def _layout(material):
+    """The map statement whose image lays a material's images: its colour image's, else its first other map's; or None."""
+    if material.image_data is not None:
+        return material.image
+    import cmf_section
+
+    return next((material.maps[kind] for kind in cmf_section.MAP_KINDS if kind in material.map_data), None)
+
+
 def texture_of(material):
     """The 'cmf_section.Texture' a material's colour is drawn with ('map_Kd'), laid as the file lays it; or None.
 
     Tinted by the material's 'Kd', which the format multiplies the image by -
-    where the library's 'Kd' does ('Material.tints').
+    where the library's 'Kd' does ('Material.tints') - and with its other maps
+    ('map_data'). One with other maps and no colour image is laid over white
+    ('cmf_section.BLANK_IMAGE'), which its 'Kd' makes its colour, whoever
+    wrote the library.
     """
     import cmf_section
 
-    if material is None or material.image_data is None:
+    if material is None or (material.image_data is None and not material.map_data):
         return None
+    blank = material.image_data is None
     tint = None
-    if material.diffuse is not None and material.tints:
+    if material.diffuse is not None and (material.tints or blank):
         tint = tuple(_byte(channel) for channel in material.diffuse)
-    return cmf_section.Texture(material.image_data, material.image.name, laid=cmf_section.UV, tint=tint)
+    data, name = (cmf_section.BLANK_IMAGE, None) if blank else (material.image_data, material.image.name)
+    return cmf_section.Texture(data, name, laid=cmf_section.UV, tint=tint, maps=material.map_data)
 
 
 def cmf_set_of(name, material):
@@ -1432,7 +1534,7 @@ def _face_uvs(obj, library):
     is built as it would be without them.
     """
     textured = [
-        name is not None and library.get(name) is not None and library[name].image_data is not None
+        name is not None and library.get(name) is not None and _layout(library[name]) is not None
         for name in obj.materials
     ]
     if not obj.texcoords or not any(textured):
@@ -1442,7 +1544,7 @@ def _face_uvs(obj, library):
         if found is None or not textured[number]:
             uvs.append(None)
             continue
-        statement = library[obj.materials[number]].image
+        statement = _layout(library[obj.materials[number]])
         uvs.append([statement.laid(obj.texcoords[index]) for index in found])
     return uvs, textured
 

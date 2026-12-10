@@ -29,7 +29,12 @@ a 'Kd' OBJ multiplies it by (white, or the tint the file the part was read from
 said: 'cmf_section.Texture.tint'), and a texture coordinate ('vt') per
 corner of each of its triangles, laid as every drawing lays it
 ('cmf_export.TriangleTextures'): by the box, or as the file the part was read
-from laid it.
+from laid it. Its other maps ('cmf_section.Texture.maps') are written as the
+'obj' reader reads them back: the normal map as 'norm', the emissive as
+'map_Ke', and the metallic-roughness image as 'map_Pr -imfchan g' and 'map_Pm
+-imfchan b' of one file. An occlusion map has no place in a material library,
+and is not written; nor is a colour image a texture of only other maps does
+not have ('blank'), whose colour is its 'Kd'.
 """
 
 import json
@@ -51,7 +56,8 @@ from utils_ocp import tessellate
 # 5: the tint under an image ('Kd'), and an image laid on a part beside
 # one with none ('_texcoords'). 6: a node's location composes onto its
 # geometry's root location rather than replacing it ('ocp_serialize.placed').
-CACHE_VERSION = 6
+# 7: a texture's other maps ('norm', 'map_Ke', 'map_Pr' and 'map_Pm').
+CACHE_VERSION = 7
 
 # How this implementation meshes what it is handed, so that the files of one
 # object written together can share one decoding of it and one mesh (see
@@ -127,6 +133,17 @@ def _light(cmf_set) -> list:
     return lines
 
 
+# How each of a texture's other maps ('cmf_section.Texture.maps') is written,
+# as 'wrapper_obj._other_maps' reads it back: its file in place of '%s'. One
+# image of a metallic-roughness map is its roughness in green and metalness in
+# blue, as glTF packs them, and is two statements, one per channel.
+MAP_STATEMENTS = {
+    "normal": ("norm %s",),
+    "emissive": ("map_Ke %s",),
+    "metallicRoughness": ("map_Pr -imfchan g %s", "map_Pm -imfchan b %s"),
+}
+
+
 def _library(materials, images=None) -> str:
     """The text of the material library of '[(name, set), ...]'; 'images' names each texture's file, by its digest."""
     lines = ["# Material library written by PartCAD"]
@@ -139,9 +156,10 @@ def _library(materials, images=None) -> str:
         image = (images or {}).get(cmf_set.texture.digest) if cmf_set.texture is not None else None
         if cmf_set.rgba is not None:
             red, green, blue, alpha = cmf_set.rgba
-            if image is not None:
+            if image is not None or (cmf_set.texture is not None and cmf_set.texture.blank):
                 # The image is the colour, and OBJ multiplies it by 'Kd': by
-                # the tint it was laid with, or by nothing.
+                # the tint it was laid with, or by nothing; and a texture of
+                # only other maps is the colour it is tinted.
                 red, green, blue = cmf_set.texture.tint or (255, 255, 255)
             lines.append("Kd %.6f %.6f %.6f" % (red / 255.0, green / 255.0, blue / 255.0))
             if alpha < 1:
@@ -149,23 +167,31 @@ def _library(materials, images=None) -> str:
         lines.extend(_light(cmf_set))
         if image is not None:
             lines.append("map_Kd %s" % image)
+        for found in cmf_set.texture.maps if cmf_set.texture is not None else ():
+            named = (images or {}).get(found.digest)
+            if named is None or found.kind not in MAP_STATEMENTS:
+                continue
+            lines.extend(statement % named for statement in MAP_STATEMENTS[found.kind])
     return "\n".join(lines) + "\n"
 
 
 def _image_files(path, groups) -> dict:
-    """'{digest: file name}': each image the sets of 'groups' draw with, written beside 'path', once each."""
+    """'{digest: file name}': each image the sets of 'groups' draw with, written beside 'path', once each.
+
+    Their colour images, and the other maps the 'obj' reader reads back
+    (MAP_STATEMENTS); not the white of a texture of only other maps ('blank'),
+    whose colour is its 'Kd'.
+    """
     from cmf_section import image_type
 
     written, taken = {}, set()
     stem = os.path.splitext(os.path.basename(path))[0]
-    for cmf_set, _numbers in groups:
-        texture = cmf_set.texture
-        if texture is None or texture.digest in written or texture.blank:
-            # A texture of only other maps, which OBJ has no place for here,
-            # is its colour ('Kd').
-            continue
-        extension = ".jpg" if image_type(texture.image) == "image/jpeg" else ".png"
-        base = os.path.splitext(os.path.basename(texture.name or ""))[0] or texture.digest[:12]
+
+    def write(image, digest, name):
+        if digest in written:
+            return
+        extension = ".jpg" if image_type(image) == "image/jpeg" else ".png"
+        base = os.path.splitext(os.path.basename(name or ""))[0] or digest[:12]
         base = "".join(character if character.isalnum() or character in "-_." else "_" for character in base)
         name = "%s_%s%s" % (stem, base, extension)
         number = 1
@@ -174,8 +200,18 @@ def _image_files(path, groups) -> dict:
             name = "%s_%s_%d%s" % (stem, base, number, extension)
         taken.add(name)
         with open(os.path.join(os.path.dirname(path), name), "wb") as f:
-            f.write(texture.image)
-        written[texture.digest] = name
+            f.write(image)
+        written[digest] = name
+
+    for cmf_set, _numbers in groups:
+        texture = cmf_set.texture
+        if texture is None:
+            continue
+        if not texture.blank:
+            write(texture.image, texture.digest, texture.name)
+        for found in texture.maps:
+            if found.kind in MAP_STATEMENTS:
+                write(found.image, found.digest, found.name or found.kind)
     return written
 
 

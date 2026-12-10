@@ -646,7 +646,9 @@ stated in the part's CMF in OBJ's own terms for the ``obj`` convention to
 convert -- see :ref:`cmf-sources`, which also says how a package claims a
 material's name as a colour, a material or a finish, and what of a library is
 not read. The image a material's colour is drawn with (``map_Kd``) is laid on
-each face as the file's texture coordinates say. The library and its images are
+each face as the file's texture coordinates say, and so are its normal, emissive
+and metallic-roughness images (see :ref:`cmf-texture-coordinates`). The library
+and its images are
 part of what the part is read from: change one, and the part is read again;
 ``pc import part`` copies them into the package with the file. An OBJ export of a part writes a library beside the file (see
 :ref:`cmf-exports`), which reads back as the colours, materials and finishes

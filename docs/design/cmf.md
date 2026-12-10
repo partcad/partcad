@@ -653,7 +653,7 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
   unplaced and only unplaced, whether they were gathered or the part is drawn whole.
   The exports lay each triangle in the part's unplaced frame, from where they wrote it (`cmf_export.triangle_textures`). Nothing in a
   package can state one: a colour declaration's image is laid by the box, and a package that claims a file's name for
-  a colour of its own draws it so, by the box, and the file's maps are dropped (`Section.compacted`).
+  a colour of its own draws it so, by the box, and the file's `UvMap`s are dropped (`Section.compacted`).
 - **Its tint.** The colour the file states beside the image (`Kd`, `baseColorFactor`) multiplies it, as both formats
   say and as three's loaders draw it: `Texture.tint`, sRGB bytes, None for white (which multiplies nothing, so an image
   under white is the texture it was). It is part of the texture's key - one image under two colours is two looks - and
@@ -676,7 +676,12 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
   export (`normalTexture`, `occlusionTexture`, `emissiveTexture`, `metallicRoughnessTexture`), and in the per-mesh
   `.glb` a glTF assembly import writes. The IDE draws the normal, occlusion and emissive maps with the Phong
   material's own (`SurfaceMaps`, kept by geometry as the colour image is); the metallic-roughness map has no place
-  in it, and a finished face is drawn by its finish's numbers.
+  in it, and a finished face is drawn by its finish's numbers. An OBJ says them in its material library, read by
+  `wrapper_obj._other_maps` and written by `export_obj.MAP_STATEMENTS`: `norm` the normal map (and `map_Bump` in a
+  library Blender wrote, which is how Blender writes one and reads it back - to any other reader it is a bump map
+  of heights, and is not read); `map_Ke` the emissive; and `map_Pr -imfchan g` with `map_Pm -imfchan b` of one file
+  the metallic-roughness image, glTF's packing of the two, and nothing else, since two files would be an image
+  PartCAD made rather than one the file has. Occlusion has no statement, and is not written.
 - **What it is drawn as elsewhere.** A file's image is drawn wherever only a colour can be as its mean colour times its
   tint (`cmf_texture.mean_of`, `Texture.tinted`, in the core) with the opacity the file says - as a colour declaration's
   image is.
@@ -712,8 +717,8 @@ A glTF's `TEXCOORD_n` of a Draco-compressed primitive is read as an uncompressed
 `KHR_draco_mesh_compression` extension names it by, normalised as its accessor says (`GltfDocument._texcoords`).
 
 *Open:* other mappings a package could state (a face's own parameters, cylindrical, a decal placed once); a file's
-other images in a shaded picture (whose light is blended across a triangle, which a normal map needs per pixel), in
-an OBJ (`norm`, `map_Ke`, `map_Pr` and `map_Pm`, read or written) and in a 3MF (which has no place for one); the
+other images in a shaded picture (whose light is blended across a triangle, which a normal map needs per pixel) and
+in a 3MF (which has no place for one); an OBJ's separate roughness and metalness images, and its occlusion; the
 metallic-roughness image drawn in the IDE; a normal map's `scale` and an occlusion map's `strength`, drawn at 1;
 reading an image from USD.
 A finish drawn over an image is drawn as on a face of its tint, the image multiplying its diffuse light, and where it
@@ -1015,5 +1020,6 @@ gives it, with the viewer's own material, and a primitive with no material in it
 | Images read back from a 3MF: texture groups, and layerings of a base, an image and a tint (`cmf_3mf.read`) | built |
 | A file's tint under its image (`Kd`, `baseColorFactor`), drawn and written by every export that writes the image | built |
 | A glTF's other images (normal, occlusion, emissive, metallic-roughness): carried, drawn in the IDE, through STEP and glTF | built |
-| Other images in a shaded picture, an OBJ and a 3MF; the metallic-roughness image drawn | open |
+| An OBJ's other images (`norm`, `map_Ke`, `map_Pr`/`map_Pm` of one file), read and written | built |
+| Other images in a shaded picture and a 3MF; the metallic-roughness image drawn | open |
 | Light read from USD (`emissiveColor`, `ior`) | open |

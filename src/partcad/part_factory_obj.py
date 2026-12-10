@@ -59,7 +59,7 @@ def _inside(relative) -> bool:
 
 
 def _images_named(library) -> list:
-    """The files the diffuse colour images ('map_Kd') of the material library at 'library' name, as it names them.
+    """The files the images of the material library at 'library' name ('mtl_map.IMAGE_KEYWORDS'), as it names them.
 
     Read as 'wrapper_obj' reads them ('mtl_map'), which is what draws them.
     """
@@ -72,7 +72,7 @@ def _images_named(library) -> list:
         with open(library, "r", encoding="utf-8", errors="replace") as f:
             for line in f:
                 fields = line.split("#", 1)[0].split()
-                if fields and fields[0] == "map_Kd":
+                if fields and fields[0] in mtl_map.IMAGE_KEYWORDS:
                     name = mtl_map.parse(fields[1:]).name
                     if name and name not in names:
                         names.append(name)
@@ -87,8 +87,9 @@ def obj_companions(source_path) -> list:
     'mtllib <name>' is the whole of '<name>' where that is a file, as most
     writers mean it, and each word of it otherwise, as the specification has
     it - which is how 'wrapper_obj' reads it, too; each library's images
-    ('map_Kd') are named from the library's own directory. Only what sits at or
-    below the OBJ file: a copy must land inside the package it is imported into.
+    ('mtl_map.IMAGE_KEYWORDS') are named from the library's own directory.
+    Only what sits at or below the OBJ file: a copy must land inside the
+    package it is imported into.
     """
     source_path = Path(source_path)
     found = []

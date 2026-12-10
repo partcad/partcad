@@ -176,13 +176,16 @@ Where each face is on the image travels with the part: wherever ``offset`` or ``
 PartCAD writes and reads back (``partcad.cmf``, which carries the file's image too), and into the OBJ, glTF and 3MF
 exports, which lay it the same way.
 
-A glTF material's other images -- its normal, occlusion, emissive and metallic-roughness textures -- are laid with
-its colour's, where the file lays them by the same texture coordinates (one laid by others is not read, and the part
-says so); a material with some of them and no colour image is laid by theirs, and drawn in its colour. The IDE's 3D
-view draws the normal, occlusion and emissive images (the emissive one multiplying the face's ``emission``); the
-metallic-roughness image is carried, and a face is drawn by its finish's numbers. They travel through STEP and into
-a glTF export, and are not written to an OBJ or a 3MF, nor drawn by a shaded ``pc render``, which draws the colour
-image alone.
+A material's other images are laid with its colour's, where the file lays them by the same texture coordinates (one
+laid by others is not read, and the part says so); a material with some of them and no colour image is laid by
+theirs, and drawn in its colour. They are a glTF material's normal, occlusion, emissive and metallic-roughness
+textures, and an OBJ material's ``norm`` (or, in a library Blender wrote, its ``map_Bump``, as Blender reads it),
+``map_Ke``, and ``map_Pr`` and ``map_Pm`` where they are the green and blue channels of one file (``-imfchan g``,
+``-imfchan b``), which is how glTF packs the two. The IDE's 3D view draws the normal, occlusion and emissive images
+(the emissive one multiplying the face's ``emission``); the metallic-roughness image is carried, and a face is drawn
+by its finish's numbers. They travel through STEP and into the glTF and OBJ exports -- all but the occlusion image
+into an OBJ, whose material library has no place for one -- and are not written to a 3MF, nor drawn by a shaded
+``pc render``, which draws the colour image alone.
 
 .. _cmf-light:
 

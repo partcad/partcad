@@ -525,11 +525,13 @@ def test_what_a_material_states_and_is_not_read_is_noted():
     library = wrapper_obj.parse_library(RICH.splitlines(keepends=True))
     # The Phong model's statements are read, and not noted; nor is what states
     # nothing ('Ps 0'). The diffuse colour's image ('map_Kd') is read, its
-    # scale with it, and the other images are not.
+    # scale with it; a normal map laid otherwise is not, nor is a bump map of
+    # heights.
     assert library["lacquer"].unread == {"clearcoat": {"Pc", "Pcr"}}
     assert library["steel"].unread == {
         "a colour as spectral": {"Kd spectral"},
-        "images": {"map_bump", "norm"},
+        "images": {"map_bump"},
+        "an image laid otherwise than its colour image": {"norm"},
         "anisotropy": {"aniso"},
     }
     assert library["steel"].diffuse is None
@@ -537,8 +539,8 @@ def test_what_a_material_states_and_is_not_read_is_noted():
     assert (library["steel"].image.name, library["steel"].image.scale) == ("steel.png", (2.0, 2.0))
     assert wrapper_obj.unread_warning(library, ["lacquer", "steel"]) == (
         "the material library states what PartCAD does not carry, and the faces are drawn without it: a colour as"
-        " spectral (Kd spectral) in 'steel'; anisotropy (aniso) in 'steel'; clearcoat (Pc, Pcr) in 'lacquer';"
-        " images (map_bump, norm) in 'steel'"
+        " spectral (Kd spectral) in 'steel'; an image laid otherwise than its colour image (norm) in 'steel';"
+        " anisotropy (aniso) in 'steel'; clearcoat (Pc, Pcr) in 'lacquer'; images (map_bump) in 'steel'"
     )
     # Only what the faces are drawn in is said.
     assert wrapper_obj.unread_warning(library, []) is None
@@ -628,7 +630,12 @@ def test_a_file_whose_materials_state_images_says_they_are_not_drawn(tmp_path):
     (tmp_path / "colours.mtl").write_text(RICH.replace("newmtl steel", "newmtl red_paint"))
     (tmp_path / "box.obj").write_text(TWO_TONE)
     _shape, _section, warnings = wrapper_obj.read(str(tmp_path / "box.obj"))
-    assert [warning for warning in warnings if "images (map_bump, norm) in 'red_paint'" in warning]
+    assert [warning for warning in warnings if "images (map_bump) in 'red_paint'" in warning]
+    assert [
+        warning
+        for warning in warnings
+        if "an image laid otherwise than its colour image (norm) in 'red_paint'" in warning
+    ]
     # The diffuse colour's image would be drawn, and is not there.
     assert [
         warning for warning in warnings if "an image that is not there (map_Kd steel.png) in 'red_paint'" in warning

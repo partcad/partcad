@@ -1425,14 +1425,20 @@ def test_the_exports_carry_a_texture_s_other_maps(tmp_path):
     assert laid.texture.tint == TINT
 
 
-def test_a_texture_of_only_other_maps_writes_no_image_where_maps_have_no_place(tmp_path):
+def test_a_texture_of_only_other_maps_writes_no_colour_image_and_no_occlusion_to_an_obj(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
     envelope = _mapped_envelope(tmp_path, base=False)
     result = _export("export_obj.py", out / "square.obj", envelope)
-    # Its colour, and no image file: OBJ is not given its maps here.
-    assert result["files"] == ["square.mtl"]
-    assert "map_Kd" not in (out / "square.mtl").read_text()
+    # Its colour is its 'Kd'; its normal map is written, and its occlusion
+    # map, which a material library has no place for, is not.
+    library = (out / "square.mtl").read_text()
+    assert "map_Kd" not in library and "norm square_" in library
+    assert sorted(result["files"]) == ["square.mtl", "square_normal.png"]
+    _shape, section, _warnings = wrapper_obj.read(str(out / "square.obj"))
+    (only,) = section.sets
+    assert only.texture.blank and [found.kind for found in only.texture.maps] == ["normal"]
+    assert only.texture.tint == TINT
 
 
 @pytest.mark.parametrize("base", [True, False])
@@ -1473,3 +1479,86 @@ def test_an_obj_export_of_a_textured_part_beside_an_untextured_one(tmp_path):
     _shape, again, _warnings = wrapper_obj.read(str(out / "both.obj"))
     _original, original, _w = wrapper_obj.read(str(tmp_path / "square.obj"))
     assert _maps_alike(again.uvs, original.uvs)
+
+
+# --------------------------------------------------------------------------- #
+# An OBJ's other maps                                                          #
+# --------------------------------------------------------------------------- #
+
+# Each of the other maps an MTL can say, on the atlas's own coordinates.
+OTHER_MAPS = "norm atlas.png\nmap_Ke atlas.png\nKe 1 1 1\n" "map_Pr -imfchan g atlas.png\nmap_Pm -imfchan b atlas.png\n"
+
+
+def _kinds(section):
+    (only,) = section.sets
+    return [found.kind for found in only.texture.maps]
+
+
+def test_an_obj_s_normal_emissive_and_metallic_roughness_images_are_its_other_maps(tmp_path):
+    _shape, section, warnings = _square(tmp_path, library=LIBRARY + OTHER_MAPS)
+    assert _kinds(section) == ["normal", "emissive", "metallicRoughness"]
+    assert not [warning for warning in warnings if "image" in warning], warnings
+    assert len([uv_map for uv_map in section.uvs if uv_map is not None]) == 1
+
+
+@pytest.mark.parametrize(
+    "said, unread",
+    [
+        # Two files, or channels other than glTF's: not one image of both.
+        ("map_Pr -imfchan g atlas.png\nmap_Pm -imfchan b other.png\n", "map_P"),
+        ("map_Pr atlas.png\nmap_Pm atlas.png\n", "map_P"),
+        # Laid somewhere else than the colour image.
+        ("norm -s 2 2 atlas.png\n", "laid otherwise"),
+        # A bump map of heights, from a library nobody says Blender wrote.
+        ("bump atlas.png\n", "bump"),
+    ],
+)
+def test_an_obj_s_map_that_is_not_read_is_said(tmp_path, said, unread):
+    _shape, section, warnings = _square(tmp_path, library=LIBRARY + said)
+    assert _kinds(section) == []
+    assert any(unread in warning for warning in warnings), warnings
+
+
+def test_a_bump_map_blender_wrote_is_its_normal_map(tmp_path):
+    blender = "# Blender 4.2.0 MTL File: 'None'\n# www.blender.org\n\n"
+    _shape, section, _warnings = _square(tmp_path, library=blender + LIBRARY + "map_Bump -bm 1.000000 atlas.png\n")
+    assert _kinds(section) == ["normal"]
+    _shape, section, warnings = _square(tmp_path, library=blender + LIBRARY + "map_Bump -bm 0.5 atlas.png\n")
+    assert _kinds(section) == ["normal"]
+    assert any("normal map's strength" in warning for warning in warnings), warnings
+
+
+def test_an_obj_material_with_other_maps_and_no_colour_image_is_its_colour_over_white(tmp_path):
+    _shape, section, _warnings = _square(tmp_path, library="newmtl skin\nKd 1 0.5 0.25\nnorm atlas.png\n")
+    (only,) = section.sets
+    assert only.texture.blank and only.texture.tint == TINT
+    assert _kinds(section) == ["normal"]
+    assert len([uv_map for uv_map in section.uvs if uv_map is not None]) == 1
+
+
+def test_an_obj_s_other_maps_are_its_companions(tmp_path):
+    from partcad.part_factory_obj import obj_companions
+
+    _square(tmp_path, library=LIBRARY + "norm bumps.png\nmap_Ke glow.png\n")
+    for name in ("bumps.png", "glow.png"):
+        (tmp_path / name).write_bytes(_atlas())
+    assert set(obj_companions(str(tmp_path / "square.obj"))) >= {"atlas.mtl", "atlas.png", "bumps.png", "glow.png"}
+
+
+def test_an_obj_s_other_maps_round_trip_through_an_obj_export(tmp_path):
+    import ocp_serialize
+
+    shape, section, _warnings = _square(tmp_path, library=LIBRARY + OTHER_MAPS)
+    (only,) = section.sets
+    values = {name: getattr(only, name) for name in CmfSet.__slots__}
+    values.update(color=cmf.rgba_reference((128, 128, 64, 1.0), "skin"), rgba=(128, 128, 64, 1.0), origin="source:obj")
+    converted = Section([CmfSet(**values)], section.default, section.solids, section.faces, section.uvs)
+    out = tmp_path / "out"
+    out.mkdir()
+    _export("export_obj.py", out / "square.obj", ocp_serialize.encode_shape(shape, cmf=converted))
+    library = (out / "square.mtl").read_text()
+    for statement in ("norm ", "map_Ke ", "map_Pr -imfchan g ", "map_Pm -imfchan b "):
+        assert statement in library, library
+    _shape, again, warnings = wrapper_obj.read(str(out / "square.obj"))
+    assert _kinds(again) == ["normal", "emissive", "metallicRoughness"]
+    assert not [warning for warning in warnings if "image" in warning], warnings
