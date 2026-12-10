@@ -577,7 +577,10 @@ part of the cache key of every object the plugin serves: the plugin built those
 objects, or said how to build them, so raising it has every one of them built
 again -- which is the whole of what a plugin has to do when it changes what it
 serves. It defaults to ``0`` when the script names none, and a ``0`` is left out
-of every key. A repository with no script of its own - an ``enrich`` one, which
+of every key. Beside it every such object is keyed on a number of PartCAD's,
+which PartCAD raises when what it gives a plugin -- the requests, and the modules
+of its own the plugin's code imports -- changes what the plugin builds: the
+plugin's author does not have to notice that. A repository with no script of its own - an ``enrich`` one, which
 rewrites another repository's answers - has no code to version and stays at
 ``0``.
 

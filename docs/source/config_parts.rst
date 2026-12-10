@@ -1418,7 +1418,9 @@ module-level ``CACHE_VERSION = <int>``, read without running the script. Raise i
 whenever a change to the script changes the parts it builds; an edit that does
 not, a comment or a refactoring, then costs nobody a rebuild. A ``partType``
 served by a repository plugin reports the plugin's version instead (see
-:ref:`packages`). A script that states none keys as if it did not exist.
+:ref:`packages`). A script that states none keys as if it did not exist. Either
+way the part is keyed on a number of PartCAD's as well, which PartCAD raises when
+what it gives the script changes what the script builds.
 
 See ``examples/produce_part_wrapper`` for the whole of the example above.
 
