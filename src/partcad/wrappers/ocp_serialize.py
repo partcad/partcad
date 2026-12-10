@@ -859,12 +859,13 @@ def _shared_shape(payload, shared, child=None):
     was read into. An assembly is mostly repeats -- the LEGO castle is 731
     placements of 9 bricks -- and a placement was never part of the geometry,
     so every node carrying the same payload gets the same 'TShape' placed
-    where that node says. That is what OCCT's own instancing is: whatever is
-    computed on a shape is computed once per 'TShape', not once per placement,
-    so meshing the castle meshes nine bricks rather than 731, and the
-    hidden-line removal of a render works from nine triangulations. Decoded a
-    node at a time, the castle's drawing took 3.4 GB; shared, 1.4 GB, and the
-    picture is the same picture.
+    where that node says. That is what OCCT's own instancing is: what is kept
+    on a shape is kept once per 'TShape', not once per placement, so the castle
+    holds nine triangulations rather than 731. Decoded a node at a time, the
+    castle's drawing took 3.4 GB; shared, 1.4 GB, and the picture is the same
+    picture. OCCT's mesher does not see the sharing, though - it meshes every
+    placement again, into the one face they share - so whatever meshes a shape
+    goes through 'instances', which meshes each distinct piece once.
 
     Keyed by the payload itself, content and not identity -- the nodes arrive
     as separately parsed JSON, so the same geometry is the same text and never

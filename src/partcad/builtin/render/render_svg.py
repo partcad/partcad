@@ -763,14 +763,15 @@ def _project_polygonal(shape, origin, up, look_at):
     different bytes. That second one is why this is not what a caller asking for
     'reproducible' gets.
     """
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    import instances
     from OCP.HLRBRep import HLRBRep_PolyAlgo, HLRBRep_PolyHLRToShape
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopoDS import TopoDS
 
     wrapped = shape.wrapped if hasattr(shape, "wrapped") else shape
-    BRepMesh_IncrementalMesh(wrapped, _deflection(wrapped)).Perform()
+    # Each part once, however many times it is placed.
+    instances.mesh(wrapped, _deflection(wrapped), 0.5, parallel=False)
 
     algo = HLRBRep_PolyAlgo()
     algo.Load(wrapped)
@@ -861,10 +862,11 @@ def _project_polygonal_each(whole, shapes, origin, up, look_at):
     is as fine as every other; the triangulation lives on the faces, which the
     shapes share with it.
     """
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    import instances
     from OCP.HLRBRep import HLRBRep_PolyAlgo, HLRBRep_PolyHLRToShape
 
-    BRepMesh_IncrementalMesh(whole, _deflection(whole)).Perform()
+    # Each part once, however many times it is placed.
+    instances.mesh(whole, _deflection(whole), 0.5, parallel=False)
 
     algo = HLRBRep_PolyAlgo()
     for shape in shapes:

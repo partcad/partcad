@@ -91,12 +91,14 @@ def _mesh(shape, tolerance, angular_tolerance):
     one alone. 'test_shape_gltf.py' holds that arrangement in place - if a
     build123d release ever re-meshed regardless, the triangle count would stop
     responding to the tolerance and nothing else would say so.
+
+    A part placed many times is meshed once ('instances.mesh').
     """
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    import instances
     from OCP.BRepTools import BRepTools
 
     BRepTools.Clean_s(shape)
-    BRepMesh_IncrementalMesh(shape, tolerance, False, angular_tolerance, True)
+    instances.mesh(shape, tolerance, angular_tolerance)
 
 
 # build123d's builder for the document OCCT's glTF writer writes, resolved on

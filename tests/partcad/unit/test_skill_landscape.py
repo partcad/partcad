@@ -377,6 +377,57 @@ def test_a_look_is_drawn_and_never_built_by_a_run_over_the_package(landscape, tm
     assert any(part in line for line in declared["docs"]["usage"].splitlines())
 
 
+def test_with_all_looks_a_tree_is_nvidias_oak_standing_on_its_trunk(landscape, tmp_path):
+    """The oak's trunk is at its origin and its limbs are not centred over it, so it stands on its trunk.
+
+    Its roots reach below that point, under the ground; scaled by how high it
+    reaches above it, the crown's top is the prop's height. A look with no
+    'base' of its own - the bollard - still stands on the centre of its bottom.
+    """
+    (tmp_path / "partcad.yaml").write_text("name: //\n")
+    site = site_json(landscape, tmp_path)
+    out = tmp_path / "place"
+    landscape.package(package_args(site, out, all_looks=True, scatter=["bollard=1"]))
+
+    text = (out / "partcad.yaml").read_text()
+    declared = yaml.safe_load(text)
+    assert declared["parts"]["tree"]["visual"] == "tree-look"
+    look = declared["parts"]["tree-look"]
+    # Its trunk and limbs: in leaf it is millions of triangles, too many to draw a landscape's trees with.
+    assert (
+        look["source"] == "//pub/collection/openusd/nvidia/assets/vegetation:Scarlet_Oak;prim=/Root/Scarlet_Oak_trunk"
+    )
+    assert look["finalized"] is False and "color" not in look["parameters"]
+    assert look["offset"] == [[0, 0, 0], [0, 0, 1], 0]
+    assert look["scale"] == "%height / 9673.763%"
+    bollard = declared["parts"]["bollard-look"]
+    (x, y, z), _, _ = bollard["offset"]
+    assert (x, y) == (0, 0) and z == pytest.approx(-1.193)
+    assert "[-0," not in text and ", -0," not in text, "a centred look is offset by 0, not -0"
+    assert any(
+        "Scarlet_Oak;prim=/Root/Scarlet_Oak_trunk: NVIDIA Omniverse" in line
+        for line in declared["docs"]["usage"].splitlines()
+    )
+
+
+def test_the_trees_of_a_wood_come_in_five_sizes(landscape, tmp_path):
+    """Each height a tree is drawn at is a build of its look: five, rather than one for every tree."""
+    (tmp_path / "partcad.yaml").write_text("name: //\n")
+    site = site_json(landscape, tmp_path)
+    data = json.loads(site.read_text())
+    wood = [[-60000.0, -60000.0], [0.0, -60000.0], [0.0, 0.0], [-60000.0, 0.0]]
+    data["features"]["areas"].append({"kind": "wood", "outline": wood})
+    site.write_text(json.dumps(data))
+    out = tmp_path / "place"
+    landscape.package(package_args(site, out, no_looks=True))
+
+    links = yaml.safe_load((out / "landscape.assy").read_text())["links"]
+    heights = [link["params"]["height"] for link in links if link["part"] == "tree"]
+    assert len(heights) > 10
+    # The one the map has is as tall as the map says; the wood's are 0.8 to 1.2 of a tree, a tenth apart.
+    assert set(heights) - {12000} <= {8000, 9000, 10000, 11000, 12000}
+
+
 def test_every_look_the_helper_knows_is_a_pub_model_measured_and_licensed(landscape):
     """What 'write_yaml' turns into the alias above, for each prop that has a look of its own."""
     for kind, spec in landscape.PROPS.items():

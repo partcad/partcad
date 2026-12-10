@@ -189,18 +189,26 @@ Its options:
 
 A prop is drawn through its `visual:` (see `/pc:des-scene-gen` §3): a model from
 the `//pub` collections, moved so that the centre of its base is at the origin
-and scaled to the prop's height. `landscape.py props` lists them:
+(a tree: the base of its trunk) and scaled to the prop's height. `landscape.py
+props` lists them:
 
 | Prop | Drawn as | Licence |
 |---|---|---|
+| `tree` | `//pub/collection/openusd/nvidia/assets/vegetation:Scarlet_Oak;prim=/Root/Scarlet_Oak_trunk`, its trunk and limbs | NVIDIA Omniverse licence: `--all-looks` |
 | `cone` | `//pub/collection/openusd/nvidia/assets/simready:trafficcone_a01` | NVIDIA Omniverse licence: `--all-looks` |
 | `bollard` | `//pub/collection/openusd/nvidia/assets/archvis-residential:CircularBollard` | NVIDIA Omniverse licence: `--all-looks` |
 
-The rest are drawn as themselves until a model is found for them - a tree as
-its trunk. (It was drawn as Printables' low-poly tree, 556482, until Printables
-stopped handing any file to somebody not signed in; with a Printables login,
+None of them is openly licensed, so by default every prop is drawn as itself -
+a tree as its trunk - and `--all-looks` draws these. A tree is NVIDIA's oak as
+it stands in winter, its roots below the ground: in leaf it is 2.2 million
+triangles, and one alone takes 7 GB to draw shaded, so a landscape of a few
+trees only draws it whole (`--look tree=//pub/collection/openusd/nvidia/assets/vegetation:Scarlet_Oak`).
+The trees of a wood come in five sizes, a tenth apart, since each size is a
+build of its own. (A tree was
+drawn as Printables' low-poly tree, 556482, until Printables stopped handing any
+file to somebody not signed in; with a Printables login,
 `--look tree=//pub/collection/printables/models:556482` draws it so again.) To
-find one:
+find a model for another prop:
 
 ```sh
 pc --no-ansi search parts -P '//pub/collection/openusd/nvidia/assets...' -k bench
