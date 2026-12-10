@@ -894,6 +894,24 @@ def test_the_wrapper_carries_findings_back(wrapper_export, tmp_path):
     assert open(out).read() == "fea"
 
 
+def test_the_wrapper_carries_measurements_back(wrapper_export, tmp_path):
+    """What a 'validation:' is evaluated over crosses the sandbox with the findings.
+
+    The meta-wrapper passes on the keys it names and nothing else, and a run
+    through it is the only way a real implementation's numbers reach PartCAD:
+    without this, every validation reads 'reported no measurements at all'.
+    """
+    script = _script(
+        tmp_path,
+        "def process(path, request):\n"
+        "    open(path, 'w').write('model')\n"
+        "    return {'success': True, 'findings': [], 'measurements': {'peak_von_mises': 20.0, 'reaction': 98}}\n",
+    )
+    result = wrapper_export.process(script, str(tmp_path / "out.frd"), {"analysis": "fea"})
+    assert result["measurements"] == {"peak_von_mises": 20.0, "reaction": 98}
+    assert cae.normalize_measurements(result["measurements"]) == {"peak_von_mises": 20.0, "reaction": 98}
+
+
 def test_no_findings_is_a_pass_and_carries_nothing(wrapper_export, tmp_path):
     """An empty array does not travel: 'normalize_findings' answers [] anyway."""
     script = _script(tmp_path, "def process(path, request):\n    return {'success': True, 'findings': []}\n")

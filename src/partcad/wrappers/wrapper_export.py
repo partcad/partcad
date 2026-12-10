@@ -45,13 +45,18 @@ under that analysis's own keys ('fix' and 'load', 'temperature', ...), and
 'partcad.cae'). Before it runs, 'cae_support.prepare()' imprints every port's
 sketch on the part and puts on each boundary record the faces it covers, so
 the 'wrapped' an implementation is handed is the part with its ports drawn on
-it. It answers with the same dict plus one key of its own:
+it. It answers with the same dict plus two keys of its own:
 
-    output = {"success": True, "findings": [...]}   # wrote the model, and found this
+    output = {"success": True, "findings": [...],    # wrote the model, and found this
+              "measurements": {...}}                 # and these are the numbers
 
 'findings' is a JSON array - strings or objects with a 'message' and, optionally,
 a 'severity' and a 'where'. An empty one means the analysis found nothing to
-report, which is what "pc qual test" requires of a part.
+report, which is what "pc qual test" requires of a part that states no
+'validation:'. 'measurements' maps a name to the number the analysis arrived
+at - for FEA, 'peak_von_mises' in MPa, 'peak_displacement' in mm and 'reaction'
+in N (see 'partcad.cae.MEASUREMENTS') - and is what a scenario's 'validation:'
+is evaluated over; a part that states one is judged by it instead.
 
 A 'cam:' implementation is run through here as well, and is handed the job the
 object declared merged with the file type's own parameters - the tool, the
@@ -458,6 +463,9 @@ def process(script, path, request):
     # verdict and two files would let them disagree - and because the IDE's FEA
     # tab is a webview with no file system, so a finding has to arrive as data.
     # Meaningless for an export or a render implementation, which never set it.
+    # 'measurements' rides with it: the numbers the analysis arrived at, by
+    # name, which a scenario's 'validation:' is judged over (see
+    # 'partcad.cae.validate').
     #
     # 'stats' is the same arrangement for a 'cam:' implementation: what it
     # counted about the route it wrote - how many passes, how far the tool
@@ -488,6 +496,7 @@ def process(script, path, request):
         "notes",
         "unsupported",
         "findings",
+        "measurements",
         "stats",
         "viewport",
         "product",
