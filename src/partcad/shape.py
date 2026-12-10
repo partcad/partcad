@@ -2551,15 +2551,31 @@ class Shape(ShapeConfiguration):
             from . import cmf as pc_cmf
 
             request[output.CMF_KEY] = pc_cmf.export_facts(ctx, obj, self.project_name)
-        # What a scene says it is seen against, for a picture whose file type
-        # draws one (see 'output.LOOK_KEY'): its background, and only when it
-        # states one, so that every other picture is the request it always was.
-        # A background that is no colour raises, as a world that is no world
-        # does above: a picture on some other colour is not the one asked for.
+        # How it is seen, for a picture whose file type draws it so (see
+        # 'output.LOOK_KEY'): what a scene says over what this machine's
+        # configuration says ('scene_look.configured'), field by field, and only
+        # what either says, so that a picture nobody said anything about is the
+        # request it always was. A scene's background or light that cannot be
+        # made sense of raises, as a world that is no world does above: a
+        # picture on some other colour is not the one asked for.
         if getattr(impl, "look", False):
-            look = self.look_facts(ctx) or {}
-            if look.get(scene_look.BACKGROUND_KEY) is not None:
-                request[output.LOOK_KEY] = {scene_look.BACKGROUND_KEY: look[scene_look.BACKGROUND_KEY]}
+            look = scene_look.beneath(self.look_facts(ctx), scene_look.configured(getattr(ctx, "user_config", None)))
+            if look:
+                request[output.LOOK_KEY] = look
+            # And the file type's own 'lighting' - a package's 'render:', a
+            # shape's - which stands over both as its 'background' does: read
+            # here, where a colour it names by reference can be looked up, and
+            # handed on as 'facts()' says a scene's.
+            if request.get(scene_look.LIGHTING_KEY) is not None:
+                where = "%s:%s: '%s: %s'" % (
+                    self.project_name,
+                    self.name,
+                    getattr(impl, "section", output.RENDER),
+                    getattr(impl, "format_name", "?"),
+                )
+                request[scene_look.LIGHTING_KEY] = scene_look.lighting_of(
+                    {scene_look.LIGHTING_KEY: request[scene_look.LIGHTING_KEY]}, where, ctx, self.project_name
+                )
         return request
 
     async def _overlay_ports_async(self, ctx, overlay, cache):

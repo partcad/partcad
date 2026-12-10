@@ -62,7 +62,9 @@ import wrapper_common
 # than replacing it ('ocp_serialize.placed').
 # 3: a face's other images - normal, occlusion, emissive, metallic-roughness -
 # light it pixel by pixel ('raster_scene._mapped_light').
-CACHE_VERSION = 3
+# 4: every frame is lit as its look and its file type's 'lighting' say
+# ('render_raster.lighting_of'), which it was handed before and did not read.
+CACHE_VERSION = 4
 
 # The size a video is when nothing says: the vertical 9:16 every short-video
 # feed plays full screen. 'size' names the others ('render_raster.SIZES').
@@ -82,8 +84,8 @@ STILL_DURATION = 5.0
 # The editor's background, which is what the IDE's 3D view is drawn over: the
 # PartCAD IDE's, VSCodium's own default theme ("Dark Modern"), and what
 # 'partcad.scene_look.DEFAULT_BACKGROUND' says a scene stands against when it
-# says nothing. A video's 'background' when neither the file type nor the scene
-# says one ('render_raster.shaded_background').
+# says nothing. A video's 'background' when neither the file type, the scene
+# nor the configuration's 'look' says one ('render_raster.shaded_background').
 DEFAULT_BACKGROUND = "#1F1F1F"
 
 # Text over the picture: its height as a fraction of the frame's, and the margin

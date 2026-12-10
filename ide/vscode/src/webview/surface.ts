@@ -94,15 +94,36 @@ export function lookSettings(): LookSettings | undefined {
     return (window as unknown as { partcadConfig?: { viewer?: { look?: LookSettings } } }).partcadConfig?.viewer?.look;
 }
 
+/** What PartCAD's configuration says of the look, as the latest show carried it ('configuredLook'). */
+let configuredLook: SceneLook | undefined;
+
+/**
+ * Take what PartCAD's configuration says of the look, as a show carried it
+ * (undefined for nothing): it is about every pane, not about the object, so it
+ * is kept for all of them until a show says otherwise. Whether it changed, so
+ * that the caller can have every pane look again.
+ */
+export function setConfiguredLook(look: SceneLook | undefined): boolean {
+    const changed = JSON.stringify(look ?? null) !== JSON.stringify(configuredLook ?? null);
+    configuredLook = look;
+    return changed;
+}
+
 /**
  * How a pane sees what it shows: 'scene' (what a scene says, or undefined for
- * anything else) over the user's settings over PartCAD's ('look.ts'), read with
- * the page's own colours and its own reading of CSS. A setting it cannot read is
- * said on the console, once per reading.
+ * anything else) over the user's settings over PartCAD's configuration over
+ * PartCAD's defaults ('look.ts'), read with the page's own colours and its own
+ * reading of CSS. A setting it cannot read is said on the console, once per
+ * reading.
  */
 export function lookOf(scene: SceneLook | undefined): Look {
-    return resolveLook(scene, lookSettings(), panelBackground, pageRgb, (message) =>
-        console.warn(`[Digital Thread] ${message}`),
+    return resolveLook(
+        scene,
+        lookSettings(),
+        panelBackground,
+        pageRgb,
+        (message) => console.warn(`[Digital Thread] ${message}`),
+        configuredLook,
     );
 }
 

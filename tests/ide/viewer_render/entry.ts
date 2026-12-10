@@ -18,7 +18,8 @@ import * as WEBGPU from 'three/webgpu';
 
 import { DEFAULT_IOR, DEFAULT_SPECULAR, Finish, applyFinish, setFinishShown } from '../../../ide/vscode/src/webview/finish';
 import { finishedNodeMaterial } from '../../../ide/vscode/src/webview/finishNode';
-import { pageRgb } from '../../../ide/vscode/src/webview/background';
+import { opaqueRgb, pageRgb } from '../../../ide/vscode/src/webview/background';
+import { SceneLight, linearOf } from '../../../ide/vscode/src/webview/look';
 import { CanvasPainter } from '../../../ide/vscode/src/webview/painter';
 import { Surface, createSurface } from '../../../ide/vscode/src/webview/surface';
 
@@ -37,6 +38,15 @@ interface Case {
     textured?: boolean;
     /** The green and blue, 0 to 255, of a one-pixel metallic-roughness image: what the roughness and metalness are scaled by. */
     metalRoughness?: [number, number];
+    /** How it is lit beyond the rig: a look as 'look.ts' resolves one, its lights in the stage's frame (Y up). */
+    look?: CaseLook;
+}
+
+/** A case's lighting: the studio's scale, the ambient colour, and lights of its own, as 'applyLook' takes them. */
+interface CaseLook {
+    studio?: number;
+    ambient?: string;
+    lights?: SceneLight[];
 }
 
 /** A case's finish, the rest as a finish that says no more is read ('parseFinish'). */
@@ -60,13 +70,71 @@ function stage() {
     spot.position.set(2, 4, 2);
     const point = new THREE.PointLight(0xffffff, STAGE, 0, 0);
     point.position.set(-2, 1, -2);
-    scene.add(probe, ambient, spot, spot.target, point, hemisphere, new THREE.PointLight(0xffffff, 1, 0, 0));
+    const middle = new THREE.PointLight(0xffffff, 1, 0, 0);
+    scene.add(probe, ambient, spot, spot.target, point, hemisphere, middle);
     scene.updateMatrixWorld(true);
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
     camera.position.set(1.5, 1.2, 3.5);
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
-    return { scene, camera, rig: { probe, ambient, hemisphere } };
+    // Each light of the studio and its strength at a 'studio' of 1, as 'STUDIO_RIG' in 'scene.ts'.
+    const studio: [THREE.Light, number][] = [probe, spot, point, hemisphere, middle].map((light) => [
+        light,
+        light.intensity,
+    ]);
+    return { scene, camera, rig: { probe, ambient, hemisphere }, studio };
+}
+
+/**
+ * Light 'scene' as a case's look says, as 'applyLook' and 'sceneLight' in
+ * 'scene.ts' light the 3D view: the studio scaled, the ambient light the
+ * studio's white and the look's colour (times pi) added up, and the look's own
+ * lights in their colours at pi times their intensity, with no decay. Undone
+ * by what it answers.
+ */
+function lightAs(lit: ReturnType<typeof stage>, look: CaseLook | undefined): () => void {
+    const studio = look?.studio ?? 1;
+    for (const [light, strength] of lit.studio) {
+        light.intensity = strength * studio;
+    }
+    const ambient = linearOf(opaqueRgb(look?.ambient ?? '#000000') ?? [0, 0, 0]).map(
+        (channel) => (STAGE / 3) * studio + Math.PI * channel,
+    );
+    const strongest = Math.max(...ambient);
+    const unit = strongest > 0 ? ambient.map((channel) => channel / strongest) : [1, 1, 1];
+    lit.rig.ambient.color.setRGB(unit[0], unit[1], unit[2], THREE.LinearSRGBColorSpace);
+    lit.rig.ambient.intensity = strongest;
+    const added: THREE.Object3D[] = [];
+    for (const light of look?.lights ?? []) {
+        const color = new THREE.Color(light.color);
+        const intensity = Math.PI * light.intensity;
+        const reach = light.range ?? 0;
+        let made: THREE.DirectionalLight | THREE.SpotLight | THREE.PointLight;
+        if (light.type === 'directional') {
+            made = new THREE.DirectionalLight(color, intensity);
+            made.position.set(...light.direction!).negate();
+        } else if (light.type === 'spot') {
+            const angle = THREE.MathUtils.degToRad(light.angle ?? 45);
+            made = new THREE.SpotLight(color, intensity, reach, angle, light.penumbra ?? 0, 0);
+            made.position.set(...light.position!);
+        } else {
+            made = new THREE.PointLight(color, intensity, reach, 0);
+            made.position.set(...light.position!);
+        }
+        added.push(made);
+        if (made instanceof THREE.DirectionalLight || made instanceof THREE.SpotLight) {
+            made.target.position.copy(made.position).add(new THREE.Vector3(...(light.direction ?? [0, -1, 0])));
+            added.push(made.target);
+        }
+    }
+    if (added.length) {
+        lit.scene.add(...added);
+    }
+    lit.scene.updateMatrixWorld(true);
+    return () => {
+        lit.scene.remove(...added);
+        lightAs(lit, undefined);
+    };
 }
 
 /** An image of one pixel, in 'color': drawn with it, a face is that colour, as the render takes it. */
@@ -125,7 +193,8 @@ function samples(camera: THREE.Camera, pixels: Float32Array, rowsDown: boolean) 
 }
 
 async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
-    const { scene, camera, rig } = stage();
+    const lit = stage();
+    const { scene, camera, rig } = lit;
     const geometry = new THREE.SphereGeometry(1, 256, 128);
     const drawn: { eye: number[]; samples: { p: number[]; rgb: number[] }[] }[] = [];
     if (backend === 'webgl') {
@@ -144,6 +213,7 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
             }
             const mesh = new THREE.Mesh(geometry, material);
             scene.add(mesh);
+            const unlight = lightAs(lit, c.look);
             renderer.setRenderTarget(target);
             renderer.render(scene, camera);
             // Switched after its program is built: the switch is values, not a program.
@@ -154,6 +224,7 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
             const pixels = new Float32Array(SIZE * SIZE * 4);
             renderer.readRenderTargetPixels(target, 0, 0, SIZE, SIZE, pixels);
             scene.remove(mesh);
+            unlight();
             drawn.push({
                 eye: camera.position.toArray(),
                 samples: samples(camera, pixels, false),
@@ -185,6 +256,7 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
             : new THREE.MeshPhongMaterial(parameters);
         const mesh = new THREE.Mesh(geometry, material);
         scene.add(mesh);
+        const unlight = lightAs(lit, c.look);
         renderer.setRenderTarget(target);
         renderer.render(scene, camera);
         if (c.plain) {
@@ -193,6 +265,7 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
         }
         const pixels = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, SIZE, SIZE)) as Float32Array;
         scene.remove(mesh);
+        unlight();
         // A WebGPU texture's rows run top to bottom.
         drawn.push({
             eye: camera.position.toArray(),

@@ -353,6 +353,16 @@ KEY_CAM = "cam"
 # nothing as PartCAD's defaults ('scene_look.defaults()') do. A viewer that does
 # not know the key draws as it always did.
 KEY_LOOK = "look"
+# On a show message: how the configuration of the PartCAD that showed it says
+# everything is seen -- its 'look' section, as 'partcad.scene_look.configured()'
+# read it: '{"background": "#FFFFFF", "lighting": {"studio": 0.8, "ambient":
+# "#202020"}}', each key only when it is set, and never any lights. The farthest
+# layer but PartCAD's defaults: the viewer lays its own settings over it and the
+# object's 'look' over those. Absent when nothing is configured, which the
+# viewer takes as just that: it keeps the most recent show's, since it is about
+# every pane and not about the object. A viewer that does not know the key draws
+# as it always did.
+KEY_CONFIGURED_LOOK = "configuredLook"
 
 # The tabs whose pane is a list of what the object declares, one of which is
 # selected and run: its simulations, and its scenarios of each analysis.

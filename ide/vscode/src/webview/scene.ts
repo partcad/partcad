@@ -125,6 +125,7 @@ import {
     createSurface,
     disposeBoxes,
     lookOf,
+    setConfiguredLook,
     softwareNotice,
     trianglesOf,
 } from './surface';
@@ -2668,6 +2669,11 @@ export async function showGeometry(message: ShowMessage): Promise<void> {
     // How it is seen: as it says, if it is a scene that says, and otherwise as
     // the settings and PartCAD's defaults say. Its own lights go in its group.
     shownLook = sceneLookOf(message.look);
+    // And what PartCAD's configuration says of every pane's look, which the
+    // other panes look again for when it changed.
+    if (setConfiguredLook(sceneLookOf(message.configuredLook))) {
+        window.dispatchEvent(new Event(LOOK_CHANGED));
+    }
     // Framed on every shape the show carries, whether or not it is switched on:
     // the camera has to stay where it is when an item is unchecked, and a model
     // that reframed itself on every checkbox would be unusable.

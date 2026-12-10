@@ -64,6 +64,26 @@ GOLDENROD = 0xDAA520
 COPPER = 0xB87333
 RED = 0xFF0000
 SLATE = 0x336699
+# A look of the 3D view's: the studio dimmed, a blue-grey ambient light, and a
+# warm sun, a green point light that fades out before it reaches the far side,
+# and a magenta spot with a soft edge.
+LOOK = {
+    "studio": 0.4,
+    "ambient": "#203040",
+    "lights": [
+        {"type": "directional", "color": "#FFE0B0", "intensity": 0.8, "direction": [-0.4, -1.0, -0.6]},
+        {"type": "point", "color": "#40FF60", "intensity": 1.2, "position": [2.0, 0.5, 1.5], "range": 4.0},
+        {
+            "type": "spot",
+            "color": "#FF40C0",
+            "intensity": 1.5,
+            "position": [-1.5, 2.0, 2.5],
+            "direction": [0.5, -0.7, -0.9],
+            "angle": 25.0,
+            "penumbra": 0.5,
+        },
+    ],
+}
 CASES = [
     {"color": GOLDENROD},
     {"color": GOLDENROD, "finish": {"roughness": 0.5, "metallic": 0.0}},
@@ -84,6 +104,15 @@ CASES = [
     {"color": COPPER, "finish": {"roughness": 0.6, "metallic": 1.0}, "metalRoughness": [128, 128]},
     {"color": RED, "finish": {"roughness": 0.5, "metallic": 0.8}, "textured": True, "metalRoughness": [64, 200]},
     {"color": COPPER, "finish": {"roughness": 0.6, "metallic": 1.0}, "metalRoughness": [128, 128], "plain": True},
+    # Lit as a look says - the studio scaled, an ambient colour, lights of the
+    # scene's own in their colours - as the 3D view and a shaded render both
+    # light it ('applyLook' in 'scene.ts', 'raster_scene.Lighting'): with no
+    # finish, a finish, and a metal reflecting them. Positions in the page's
+    # frame, Y up.
+    {"color": GOLDENROD, "look": LOOK},
+    {"color": SLATE, "finish": {"roughness": 0.3, "metallic": 0.0}, "look": LOOK},
+    {"color": COPPER, "finish": {"roughness": 0.4, "metallic": 1.0}, "look": LOOK},
+    {"color": GOLDENROD, "look": {"studio": 0.0, "ambient": "#404040", "lights": [LOOK["lights"][0]]}},
 ]
 # What a face lets through is not among them: it is a blend with what is behind
 # it, which this harness - one sphere, read before tone mapping - has nothing of.
@@ -288,7 +317,21 @@ def _expected(case, points, eye):
     c = case["color"]
     channels = np.array([(c >> 16) & 255, (c >> 8) & 255, c & 255]) / 255.0
     albedo = np.repeat([raster_scene.srgb_to_linear(channels)], len(p), axis=0)
-    irradiance = raster_scene.diffuse(p, n, 1.0)
+    look = case.get("look") or {}
+    lighting = raster_scene.Lighting.of(
+        {
+            **look,
+            # The lights stand in three's frame, as the page places them.
+            "lights": [
+                {
+                    **light,
+                    **{key: to_partcad([light[key]])[0] for key in ("position", "direction") if key in light},
+                }
+                for light in look.get("lights", [])
+            ],
+        }
+    )
+    irradiance = raster_scene.diffuse(p, n, 1.0, lighting)
     if "finish" in case and not case.get("plain"):
         finish = case["finish"]
         roughness = np.full(len(p), finish["roughness"])
@@ -299,15 +342,17 @@ def _expected(case, points, eye):
             roughness, metallic = roughness * green / 255.0, metallic * blue / 255.0
         specular = np.full(len(p), finish.get("specular", raster_scene.DEFAULT_SPECULAR))
         ior = np.full(len(p), finish.get("ior", raster_scene.DEFAULT_IOR))
-        lit = raster_scene.finished_light(p, n, eye, 1.0, albedo, roughness, metallic, irradiance, specular, ior)
+        lit = raster_scene.finished_light(
+            p, n, eye, 1.0, albedo, roughness, metallic, irradiance, specular, ior, None, lighting
+        )
         glow = np.zeros(3)
         if "emission" in finish:
             e = finish["emission"]["color"]
             rgb = np.array([(e >> 16) & 255, (e >> 8) & 255, e & 255]) / 255.0
             glow = raster_scene.srgb_to_linear(rgb) * finish["emission"]["strength"]
         # A one-pixel image of the colour is that colour, as '_textured' tints a metal by it.
-        return albedo * lit[0][:, None] + lit[1] + glow
-    return albedo * (irradiance / np.pi)[:, None] + raster_scene.specular(p, n, eye, 1.0)[:, None]
+        return albedo * lit[0] + lit[1] + glow
+    return albedo * (irradiance / np.pi) + raster_scene.specular(p, n, eye, 1.0, lighting)
 
 
 @pytest.mark.parametrize("backend", ["webgl", "webgpu"])

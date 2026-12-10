@@ -1031,5 +1031,6 @@ gives it, with the viewer's own material, and a primitive with no material in it
 | A glTF's other images (normal, occlusion, emissive, metallic-roughness): carried, drawn in the IDE, through STEP and glTF | built |
 | An OBJ's other images (`norm`, `map_Ke`, `map_Pr`/`map_Pm` of one file), read and written | built |
 | Other images drawn point by point: in a shaded picture (all four) and in the IDE (the metallic-roughness image too) | built |
+| A face's roughness, metalness or specular strength that its finish displays otherwise: an error, the finish's drawn | built |
 | Other images in a 3MF; a metallic-roughness image on a face with no finish | open |
 | Light read from USD (`emissiveColor`, `ior`) | open |

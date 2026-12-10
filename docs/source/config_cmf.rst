@@ -661,6 +661,18 @@ what it is made of at once -- so a colour, a material and a finish declaration m
 only when none does. Nothing claims it as a colour, and the colour it is drawn in keeps its name
 (``//builtin/color:rgba;color=CC1A0AFF,name=red_paint``).
 
+.. _cmf-finish-agreement:
+
+A face in a finish is drawn as the finish's ``display:`` says, and a face that says otherwise is **an error**. That is
+a source stating a roughness, a metalness or a specular strength for a name a finish declaration claims, and a face
+that names no finish but states one of those values while the finish it takes says another -- the part's ``finish``
+parameter, or the finish its source states for the whole part. One of the two is wrong and PartCAD cannot tell which,
+so the error names the part, each face set by what its source calls it, the finish, and both values; the finish's
+are drawn. Values within 0.01 of each other are the same one: a file writes them as 8-bit channels, and an OBJ
+library its roughness as a specular exponent, so a value that went through a file is never exactly the one that came
+in. Make the two agree -- the declaration's ``display:``, or the source -- or, to draw the part's finish over what the
+source states, say ``sourceCmf: [finish]``.
+
 A package declares conventions of its own, each a variation on a builtin one:
 
 .. code-block:: yaml

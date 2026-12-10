@@ -115,8 +115,9 @@ render:
     path: render_png.py
     extension: png
     visuals: true
-    # A shaded picture of a scene that states a 'background:' is drawn on it,
-    # where 'background' below is left unset (see 'output.LOOK_KEY').
+    # A shaded picture is drawn on what a scene states, and on what the
+    # configuration's 'look' says, and lit as they say, where 'background' and
+    # 'lighting' below are left unset (see 'output.LOOK_KEY').
     look: true
     pythonRequirements:
       - svglib==1.5.1
@@ -144,7 +145,14 @@ render:
     #
     #   background    what the object is drawn on: white, '#FFFFFF' (lines are
     #                 drawn on it too). Left unset, a shaded picture of a scene
-    #                 that states a 'background:' is drawn on that instead.
+    #                 that states a 'background:' is drawn on that instead, and
+    #                 of anything else on the configuration's 'look: background'
+    #                 where it says one.
+    #   lighting      what lights a shaded picture, written as a scene's
+    #                 'lighting:' is - 'studio', 'ambient' and 'lights' (see
+    #                 'partcad.scene_look') - over the scene's own and the
+    #                 configuration's 'look: lighting', field by field. Unset,
+    #                 PartCAD's own lights, as the 3D view's.
     #   perspective   the vertical field of view, in degrees: the 3D view's 50.
     #                 0 (or false) draws without perspective, framed the same.
     #   zoom          closer than 'margin' frames the object (above 1), or
@@ -187,7 +195,7 @@ render:
     port_label_size: 0.035
     # JPEG has no alpha channel, so the transparent SVG background is flattened
     # onto some color: white, unless 'background' says another, or the picture
-    # is a shaded one of a scene that states a 'background:' ('look' above).
+    # is a shaded one whose look says one ('look' above).
     quality: 85
     progressive: false
     optimize: false
@@ -264,9 +272,10 @@ render:
   # ones a package most often changes; every other one has the default
   # 'render_video.py' gives it, which is what it says here. A frame is a shaded
   # picture, so 'margin', 'perspective', 'zoom', 'antialias', 'line_weight' and
-  # the viewport are a picture's (see 'png' above); 'background' is the
-  # scene's, when it is a scene that states one, and otherwise the editor's,
-  # '#1F1F1F', rather than a picture's white.
+  # the viewport are a picture's (see 'png' above), and so is 'lighting';
+  # 'background' is the scene's, when it is a scene that states one, else the
+  # configuration's 'look: background', and otherwise the editor's, '#1F1F1F',
+  # rather than a picture's white.
   #
   #   size          where the video is going: 'reels' (1080x1920, the default:
   #                 also 'shorts', 'tiktok', 'story', 'vertical', '9:16'),

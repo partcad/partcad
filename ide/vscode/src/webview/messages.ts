@@ -490,6 +490,12 @@ export interface ShowMessage {
      * PartCAD's defaults ('look.ts').
      */
     look?: unknown;
+    /**
+     * What PartCAD's configuration says of how everything is seen - its 'look'
+     * section, without lights - or absent when it says nothing. Read by
+     * 'sceneLookOf' and laid under the user's settings ('look.ts').
+     */
+    configuredLook?: unknown;
     /** The object itself, as the root node of its tree, or null when it is empty. */
     object: ShowNode | null;
     /**

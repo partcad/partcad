@@ -99,6 +99,65 @@ BUILTIN = {
 }
 
 
+# How a surface looks that its finish says too, and how far what a source or a
+# face states of each may be from what the finish's declaration displays and
+# still be the same: a file writes these as 8-bit channels (a step of 0.004),
+# and an OBJ library as a specular exponent PartCAD turns into a roughness and
+# back ('wrapper_obj.roughness_of_exponent'), so a value that went through a
+# file is never exactly the one that came in.
+FINISH_VALUES = ("roughness", "metallic", "specular")
+FINISH_TOLERANCE = 0.01
+
+
+def finish_disagreements(stated, finish) -> typing.List[typing.Tuple[str, float, float]]:
+    """'[(name, stated, displayed)]' for each of FINISH_VALUES 'stated' says otherwise than 'finish' displays.
+
+    'stated' is anything with those attributes - a 'cmf_section.CmfSet' - and
+    'finish' a finish declaration, or a set its values were read into. What
+    either leaves unsaid disagrees with nothing.
+    """
+    found = []
+    for name in FINISH_VALUES:
+        said = getattr(stated, name, None)
+        displayed = getattr(finish, name, None)
+        if said is None or displayed is None:
+            continue
+        if abs(float(said) - float(displayed)) > FINISH_TOLERANCE:
+            found.append((name, float(said), float(displayed)))
+    return found
+
+
+def say_disagreements(shape, disagreements, remedy: str) -> None:
+    """One error for a part whose faces are drawn otherwise than the finish they are in says.
+
+    'disagreements' is '[(what, finish, [(name, stated, displayed)])]': what
+    states the values (a face set, by what its source calls it), the finish
+    it is in, and what 'finish_disagreements' found. An error, since it is one
+    of the two that is wrong and PartCAD cannot tell which; the finish's values
+    are drawn, which is what declaring it says.
+    """
+    if not disagreements:
+        return
+    said = []
+    for what, finish, values in disagreements:
+        said.append(
+            "%s in %s: %s"
+            % (
+                what,
+                finish,
+                ", ".join("%s %s, which it displays as %s" % (name, _number(a), _number(b)) for name, a, b in values),
+            )
+        )
+    pc_logging.error(
+        "%s:%s: its faces state how they look otherwise than the finish they are in says - %s. The finish's values "
+        "are drawn; %s" % (shape.project_name, shape.name, "; ".join(said), remedy)
+    )
+
+
+def _number(value: float) -> str:
+    return ("%.3f" % value).rstrip("0").rstrip(".") if value != int(value) else "%d" % value
+
+
 def is_raw(origin) -> bool:
     return isinstance(origin, str) and origin.startswith(RAW)
 
@@ -212,6 +271,7 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
     sources = {}
     indices = {}
     unmatched = []
+    disagreements = []
     sets = []
     for cmf_set in section.sets:
         if not is_raw(cmf_set.origin):
@@ -313,6 +373,11 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
             # What the finish's declaration says to draw it as, and the
             # source's own values for what it leaves unsaid.
             finish = pc_cmf.lookup(ctx, "finish", values["finish"], package, quiet=True)
+            # What the source states of it, said to be otherwise by the
+            # declaration claiming its name, is one of the two being wrong.
+            found = finish_disagreements(cmf_set, finish)
+            if found:
+                disagreements.append((_stated_as(cmf_set), values["finish"], found))
             declared = getattr(finish, "roughness", None)
             roughness = declared if declared is not None else roughness
             declared = getattr(finish, "metallic", None)
@@ -335,6 +400,12 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
                 emission=look["emission"],
             )
         )
+    say_disagreements(
+        shape,
+        disagreements,
+        "make them agree - the finish's 'display:', or what the source states - or claim the source's name with "
+        "another finish ('ids:')",
+    )
     if unmatched:
         pc_logging.warning(
             "%s:%s: nothing in scope claims %s of its source (convention '%s'); a colour is drawn as stated and is "
@@ -345,6 +416,50 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str]):
     # changes is what they are in, and only an image the file lays is laid by
     # it ('Section.compacted' keeps the maps of the faces still drawn so).
     return cmf_section.Section(sets, section.default, section.solids, section.faces, section.uvs).compacted()
+
+
+def _stated_as(cmf_set) -> str:
+    """What a set is called where its values are said to be wrong: what its source calls its finish, else its colour."""
+    for name in (cmf_set.finish, cmf_set.color, cmf_set.material):
+        if not isinstance(name, str) or not name.strip():
+            continue
+        if name.startswith(pc_cmf.RGBA + ";"):
+            # A display-only colour: by the name its source gave it, else its value.
+            kept = pc_cmf.rgba_name_of_reference(name)
+            value = pc_cmf.rgba_of_reference(name)
+            return "'%s'" % kept if kept else "the faces in #%02X%02X%02X" % tuple(value[:3])
+        return "'%s'" % name.strip()
+    return "a set of its faces"
+
+
+def inherited_disagreements(ctx, section, declared, package: str) -> list:
+    """What 'say_disagreements' takes, for the sets of 'section' that name no finish and take the one they are in.
+
+    A face set that states a roughness, a metalness or a specular strength and
+    names no finish is completed by the finish it is in: the part's own
+    ('declared', from its 'finish' parameter), or the one its source states for
+    the whole part where it does ('Section.face_set'), which then says those
+    values instead. Each is compared with what that finish displays. A set
+    naming a finish of its own was compared with it as it was claimed
+    ('convert'), and the part's own set is completed as a face set is.
+    """
+    own = section.own()
+    found = []
+    for cmf_set in section.sets:
+        if cmf_set.finish is not None or not any(getattr(cmf_set, name) is not None for name in FINISH_VALUES):
+            continue
+        if own is not None and own.finish is not None and cmf_set is not own:
+            reference = own.finish
+            finish = pc_cmf.lookup(ctx, "finish", reference, package, quiet=True)
+        elif declared is not None and declared.finish is not None:
+            # The part's own set carries what its finish displays ('cmf.declared_set').
+            reference, finish = declared.finish, declared
+        else:
+            continue
+        values = finish_disagreements(cmf_set, finish)
+        if values:
+            found.append((_stated_as(cmf_set), reference, values))
+    return found
 
 
 def _source_name(stated, appearance: bool):

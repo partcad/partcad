@@ -430,6 +430,47 @@ def _seconds_or(value, default):
     return value if math.isfinite(value) and value >= 0 else default
 
 
+# The 'look' section and the variables that set each of its fields, by the
+# field's path in it. Read by hand rather than bound with vyper: binding a
+# variable to a key two levels down makes vyper raise KeyError on reading it
+# whenever the configuration file has the section without that key (see
+# SECTION_PATHS), which is the ordinary way to write one.
+LOOK_OPTION = "look"
+LOOK_ENVIRONMENT = (
+    (("background",), "PC_LOOK_BACKGROUND"),
+    (("lighting", "studio"), "PC_LOOK_LIGHTING_STUDIO"),
+    (("lighting", "ambient"), "PC_LOOK_LIGHTING_AMBIENT"),
+)
+
+
+def look_section(section, environ=None):
+    """The 'look' section as this machine says it: the file's, with each 'PC_LOOK_*' variable set over it.
+
+    A copy, and None where neither says anything. What is not a mapping is kept
+    as it is, for 'partcad.scene_look.configured' to say what is wrong with it;
+    so is every value, the text of a variable included - that is where the
+    grammar is (a scene's own look's).
+    """
+    environ = os.environ if environ is None else environ
+    if section is not None and not isinstance(section, dict):
+        if hasattr(section, "to_dict"):
+            section = section.to_dict()
+        elif not hasattr(section, "items"):
+            return section
+    look = {key: (dict(value) if hasattr(value, "items") else value) for key, value in (section or {}).items()}
+    for path, variable in LOOK_ENVIRONMENT:
+        text = environ.get(variable)
+        if text is None or not text.strip():
+            continue
+        where = look
+        for key in path[:-1]:
+            if not isinstance(where.get(key), dict):
+                where[key] = {}
+            where = where[key]
+        where[path[-1]] = text.strip()
+    return look or None
+
+
 def absolute_state_dir(value, base: str = None) -> str:
     """An internal state directory as the absolute path every process means by it.
 
@@ -558,11 +599,16 @@ OPTION_KEYS = (
 # of an environment-bound key. 'git.clone.timeout' and the 'git.clone.retry.*'
 # pair hang off 'git', which is why 'git' is never read whole -- only
 # 'git.config' and 'git.auth' are.
+#
+# 'look' is here although variables set its fields: they are read by hand
+# rather than bound (see 'look_section'), so nothing makes vyper merge them, and
+# what travels is the section as this process resolved it, variables and all.
 SECTION_PATHS = (
     "git.config",
     "git.auth",
     "parameters",
     "user",
+    LOOK_OPTION,
 )
 
 
@@ -1591,6 +1637,42 @@ class UserConfig(vyper.Vyper):
         # default: hd
         self.bind_env("simulation.videoResolution", "PC_SIMULATION_VIDEO_RESOLUTION")
         self.simulation_video_resolution = self.get("simulation.videoResolution")
+
+        # option: look
+        # description: how what PartCAD draws shaded is seen where nothing
+        #              nearer says: the colour it stands against and what
+        #              lights it, written as a scene writes its own (see
+        #              'partcad.scene_look'):
+        #                look:
+        #                  background: "#FFFFFF"   # any CSS colour, or [r, g, b]
+        #                  lighting:
+        #                    studio: 0.8           # PartCAD's own lights, scaled
+        #                    ambient: "#202020"    # light from everywhere alike
+        #              It is the Digital Thread's 3D view's and a shaded
+        #              picture's or a video's alike ('pc render'), so that the
+        #              two draw one thing one way. Under what is nearer: a
+        #              scene's own look over it everywhere, the 3D view's
+        #              settings ('partcad.viewer.*') over it in the IDE, and a
+        #              file type's own 'background' and 'lighting' (a package's
+        #              'render:', a shape's, '--background') over all of it in
+        #              a render. Each field left unsaid is PartCAD's default
+        #              for what is drawn: the editor's '#1F1F1F' behind the 3D
+        #              view and a video, white behind a picture, the studio at
+        #              1 and no ambient light. A drawing of lines keeps its
+        #              white paper. 'PC_LOOK_BACKGROUND',
+        #              'PC_LOOK_LIGHTING_STUDIO' and 'PC_LOOK_LIGHTING_AMBIENT'
+        #              set a field each over the file. What cannot be made
+        #              sense of is said and left to PartCAD.
+        # values: <dict>
+        # default: unset
+        handed = settings.get(LOOK_OPTION) if settings else None
+        # A caller's section as it resolved it, and not this process's
+        # variables over it: see 'settings' above.
+        self.look = look_section(
+            handed if handed is not None else self.get(LOOK_OPTION), {} if handed is not None else None
+        )
+        if self.look is not None:
+            self.set(LOOK_OPTION, self.look)
 
         # option: telemetry
         # description: Telemetry configuration

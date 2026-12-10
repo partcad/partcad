@@ -1190,6 +1190,9 @@ def apply_declared(ctx, shape, envelope, recorded: dict):
 
     done = {}
     summaries = []
+    # Faces drawn otherwise than the finish they are in says, from every
+    # payload, said once for the part ('cmf_conventions.inherited_disagreements').
+    disagreements = []
 
     def applied(payload):
         key = shape_envelope.brep_bytes(payload)
@@ -1200,6 +1203,9 @@ def apply_declared(ctx, shape, envelope, recorded: dict):
             if section is not None and any(cmf_conventions.is_raw(entry.origin) for entry in section.sets):
                 section = cmf_conventions.convert(ctx, shape, section, convention)
             section = (section or cmf_section.Section()).without(drops)
+            for found in cmf_conventions.inherited_disagreements(ctx, section, declared, shape.project_name):
+                if found not in disagreements:
+                    disagreements.append(found)
             if declared is not None:
                 section = section.completed(declared)
             done[key] = shape_envelope.brep_compressed(cmf_section.join(brep, section))
@@ -1218,6 +1224,12 @@ def apply_declared(ctx, shape, envelope, recorded: dict):
         return node
 
     envelope = walk(envelope)
+    cmf_conventions.say_disagreements(
+        shape,
+        disagreements,
+        "make them agree - the finish's 'display:', or what the source states - or say 'sourceCmf: [finish]' to "
+        "draw the part's finish over what its source states",
+    )
     if not summaries:
         pc_logging.debug("%s:%s: no payload of its own to carry CMF in" % (shape.project_name, shape.name))
         return envelope, recorded

@@ -540,7 +540,8 @@ export const ADDITION_ANCHOR = '#include <lights_fragment_end>';
  *
  * Every light the shader has, evaluated along the mirrored view direction - the
  * irradiance a surface facing that way would receive, which is 'diffuse' of the
- * mirrored direction there. 'surfacePosition', 'surfaceNormal' and 'viewDir' are
+ * mirrored direction there - a scene's directional lights included, as the
+ * WebGPU lighting model and the shaded render have them. 'surfacePosition', 'surfaceNormal' and 'viewDir' are
  * in view space, as three's own light loop has them.
  */
 export const ROOM_REFLECTION = /* glsl */ `
@@ -579,6 +580,14 @@ vec3 partcadRoomReflection( const in vec3 surfacePosition, const in vec3 surface
 		#pragma unroll_loop_end
 	#endif
 	IncidentLight mirroredLight;
+	#if ( NUM_DIR_LIGHTS > 0 )
+		#pragma unroll_loop_start
+		for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
+			getDirectionalLightInfo( directionalLights[ i ], mirroredLight );
+			roomIrradiance += saturate( dot( mirrored, mirroredLight.direction ) ) * mirroredLight.color;
+		}
+		#pragma unroll_loop_end
+	#endif
 	#if ( NUM_POINT_LIGHTS > 0 )
 		#pragma unroll_loop_start
 		for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
