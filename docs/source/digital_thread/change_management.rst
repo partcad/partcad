@@ -129,7 +129,8 @@ Anything new goes beside what is there. Mark what is being replaced as deprecate
 on a new branch, later.
 
 The public index makes one exception to the first point: it supports the newest PartCAD release only, so a
-branch it tracks may raise ``partcad:``, and somebody on an older PartCAD is asked to upgrade (its
+branch it tracks may raise ``partcad:`` to a release that is on PyPI, and somebody on an older PartCAD is asked
+to upgrade (its
 `CONTRIBUTING.md <https://github.com/partcad/partcad-index/blob/devel/CONTRIBUTING.md#which-partcad-the-index-supports>`_
 says why). A library of your own can do the same, or hold its branches to every PartCAD release they supported,
 which is what lets a product stay on an older PartCAD for a while.
