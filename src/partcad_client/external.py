@@ -74,7 +74,13 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from partcad_utils import containers
 from partcad_utils.container_image import expand
-from partcad_utils.workspace import determine_root_path, socket_path
+from partcad_utils.workspace import (
+    EndpointError,
+    determine_root_path,
+    prepare_user_dir,
+    resolved_state_dir,
+    socket_path,
+)
 
 from . import __version__, object_types
 
@@ -1146,8 +1152,9 @@ def _open_in_container(
         # holds the daemon's socket, so that a PartCAD inside the container talks
         # to this workspace's daemon -- and the mounts are fixed when the
         # container is created, which may be long before that daemon starts.
-        with contextlib.suppress(OSError):
-            os.makedirs(_state_dir(root), exist_ok=True)
+        with contextlib.suppress(OSError, EndpointError):
+            prepare_user_dir(resolved_state_dir())
+            os.makedirs(_state_dir(root), mode=0o700, exist_ok=True)
         # The state directory is there for the daemon's socket, which a PartCAD
         # inside the application could use and nothing needs -- unless the file
         # opened is a converted copy, which lives in it.
@@ -1308,7 +1315,7 @@ def _state_dir(root: str) -> str:
     and two ways of spelling one directory is how that would quietly stop being
     true.
     """
-    return os.path.dirname(socket_path(root))
+    return os.path.dirname(socket_path(root, resolved_state_dir()))
 
 
 def _workspace_for(path: str) -> str:

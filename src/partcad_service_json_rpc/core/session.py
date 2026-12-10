@@ -93,14 +93,15 @@ class Session:
 
     # ---- log streaming ------------------------------------------------------
 
-    def start_remote_log(self, log_file: str = None, file_level=None) -> None:
+    def start_remote_log(self, log_file=None, file_level=None) -> None:
         """Forward PartCAD's logs to the connected client as structured events.
 
         Used by the JSON-RPC transports. Log records and process/action markers
         travel over the notification channel (the same reliable path as RPC
         responses, which is what makes this work inside the frozen bundle where
-        the old ANSI pipe did not), and, if ``log_file`` is given, are also teed
-        into a rotating file. ``file_level`` overrides the file verbosity;
+        the old ANSI pipe did not), and, if ``log_file`` is given (a path, or a
+        `partcad_utils.workspace.AnchoredFile`), are also teed into a rotating
+        file. ``file_level`` overrides the file verbosity;
         otherwise it comes from ``user_config`` (default: full detail).
         """
         self._use_remote_log = True
@@ -194,6 +195,12 @@ class Session:
                 user_config.force_update = to_bool(settings["forceUpdate"])
             if "develIndex" in settings:
                 user_config.devel_index = to_bool(settings["develIndex"])
+            # The launcher applied it already, before it computed where the
+            # daemon lives (`__main__.apply_state_dir`); said again here for a
+            # session built from settings alone, so that the caches and the
+            # socket are never in two different directories.
+            if settings.get("internalStateDir"):
+                user_config.apply("internal_state_dir", settings["internalStateDir"])
 
             logging.basicConfig()
             logging.getLogger("partcad").propagate = False

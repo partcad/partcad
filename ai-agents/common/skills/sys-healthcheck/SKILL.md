@@ -61,6 +61,7 @@ things working.
 | `OpenSCAD` | openscad | an `openscad` to build `.scad` parts | installs one: `sudo apt-get install -y openscad` on Linux, `brew install --cask openscad@snapshot` on macOS, a download added to the user's `PATH` on Windows |
 | `PythonVersion` | python | this Python is one PartCAD supports | nothing |
 | `SandboxAvailable` | sandbox, conda, docker, container | somewhere to run CAD scripts; **the one error** | nothing |
+| `SharedStateDir` | disk, permissions, shared | in a state directory other users share, this one can write where they did | nothing; it names the ACL recipe |
 | `StaleGitLocks` | git, lock, cache | lock files in the git cache no process holds | deletes them |
 | `LongPathsEnabledCheck`, `NoDefaultCurrentDirectoryCheck` (Windows) | windows, registry | two registry settings | writes the registry, which needs an administrator |
 
@@ -102,13 +103,20 @@ stopping it is safe, and the next command starts a fresh one:
 
 ```sh
 pc --no-ansi daemon stop 2>&1          # the daemon of this workspace
-pc --no-ansi daemon stop --all 2>&1    # every daemon on this machine, waited for
+pc --no-ansi daemon stop --all 2>&1    # every one of yours in this state directory, waited for
 pc --no-ansi daemon start 2>&1         # start one if needed, print its endpoint
 ```
 
-`daemon start` prints the socket, `~/.partcad/workspaces/<id>/socket`; that
-directory also holds `partcad.log` and `daemon.log`, which are what to read when
-the daemon died or "stopped responding". What each side sees:
+A daemon belongs to one internal state directory (`pc --no-ansi system get
+internal-state-dir 2>&1` prints the one that applies): a command given another
+`--internal-state-dir`, or run with another `PC_INTERNAL_STATE_DIR`, has a
+daemon of its own, and `--all` stops only those of the directory that applies.
+`daemon start` prints the socket, `<state dir>/workspaces/<uid>/<id>/socket`;
+that directory also holds `partcad.log` and `daemon.log`, which are what to read
+when the daemon died or "stopped responding". A warning that no daemon can serve
+from the state directory (a path too long for a socket, a directory another user
+owns) means commands run without one -- correct, but cold every time -- until
+it is fixed as the warning says. What each side sees:
 
 ```sh
 pc --no-ansi daemon status 2>&1          # the daemon's version, state directory and sizes
@@ -132,7 +140,7 @@ of them it does all three.
 | | where | `--repo-only` | `--sandbox-only` | `--cache-only` |
 | --- | --- | --- | --- | --- |
 | `pc daemon reset` | the daemon's machine and state directory; also drops its warm packages | `git/`, `tar/` | `sandbox/*`, `conda/` | `cache/*` |
-| `pc system reset` | this process's state directory (`~/.partcad`, or `--internal-state-dir` / `PC_INTERNAL_STATE_DIR`) | the same | the same | the same |
+| `pc system reset` | this process's state directory (`pc system get internal-state-dir`: `--internal-state-dir`, `PC_INTERNAL_STATE_DIR`, `internalStateDir` in `~/.partcad/config.yaml`, else `~/.partcad`) | the same | the same | the same |
 
 `git/` and `tar/` are the fetched dependencies (fetched again from the network on
 next use), `sandbox/` and `conda/` the Python environments CAD scripts run in
@@ -141,7 +149,10 @@ results (rebuilt as they are asked for). Neither touches `config.yaml`, the
 daemon directories under `workspaces/`, or a package. Prefer `pc daemon reset`:
 `pc system reset` deletes the files under a running daemon without dropping what
 it holds in memory, so follow it with `pc daemon stop`. A daemon on another
-machine is reset only with `pc daemon reset`.
+machine is reset only with `pc daemon reset`. Both ask first when the state
+directory looks shared with other users -- another user owns it, or others can
+write to it -- since it empties theirs too; without a terminal to ask on they
+refuse unless given `--yes`, which only the user can decide to pass.
 
 `pc system prune` removes containers and images, nothing on disk:
 
@@ -172,7 +183,8 @@ it), or a source checkout (update it with `git`). Under `--offline` it skips.
 
 Run `pc --no-ansi upgrade 2>&1` (or `--to-version VERSION`) only when the user
 has said to: it downloads and replaces this installation, and first stops
-**every** PartCAD daemon on this machine, other workspaces' included. It does
+**every** PartCAD daemon of this user in the state directory that applies,
+other workspaces' included. It does
 not update installed agent skills; `AgentSkills` (§3) notices that afterwards.
 `pc update` is unrelated: it moves the pins of a package's dependencies.
 

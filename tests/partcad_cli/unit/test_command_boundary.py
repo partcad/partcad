@@ -95,6 +95,8 @@ IN_PROCESS = {
     "system/set/telemetry/detail.py": "writes the client's own user configuration",
     "system/set/telemetry/env.py": "writes the client's own user configuration",
     "system/set/telemetry/sentryDsn.py": "writes the client's own user configuration",
+    "system/set/internal_state_dir.py": "writes the client's own user configuration, and stops its daemons",
+    "system/get/internal_state_dir.py": "reports the client's own resolved internal state directory",
 }
 
 # The one thing an in-process command may ask the daemon for, and what it may

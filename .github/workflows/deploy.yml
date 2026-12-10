@@ -27,11 +27,9 @@ jobs:
   # attached to the same GitHub release as the wheels, which is where
   # "install.sh" downloads them from.
   #
-  # That workflow also packs the Linux bundles as snaps. Those are deliberately
-  # NOT part of this release: publishing them needs Snap Store credentials and,
-  # because the snap is classic, a manual store review. Until that exists they
-  # stay build artifacts of the "Standalone" workflow, and nothing here
-  # downloads or uploads them.
+  # That workflow also packs the Linux bundles as snaps, both architectures.
+  # They do not go on the GitHub release: "publish-snap" below uploads them to
+  # the Snap Store.
   build-standalone:
     uses: ./.github/workflows/build-standalone.yml
 
@@ -615,6 +613,119 @@ jobs:
       contents: read
       id-token: write
     uses: ./.github/workflows/vsix-publish.yml
+
+  # The snaps: the Linux bundles wrapped for `snap install`, packed by the
+  # "snap" job of "build-standalone.yml" in this run from the very bundles
+  # attached to the release. They go to the Snap Store's stable channel, from
+  # which snapd refreshes every installation without asking -- so, like the
+  # marketplace, the store moves only to a release that is complete: after
+  # "publish-to-pypi", and through it the maintainer who approves the release.
+  #
+  # Two jobs, because the upload needs a secret and the rehearsal must not see
+  # one. On a version tag "check-snap" alone runs: both snaps are there, carry
+  # this release's version and match their checksums, so a snap that went
+  # missing is found on "devel" and not on "main". On "main" "publish-snap"
+  # uploads them from the "snap-store" environment, which admits only "main" and
+  # holds SNAPCRAFT_STORE_CREDENTIALS. What the store needs before the first
+  # upload can succeed -- the name, the classic confinement review, the `pc`
+  # alias -- is under "Publishing" in "dev-tools/snap/README.md".
+  check-snap:
+    name: Check the snaps
+    needs: build-standalone
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      # For "dev-tools/bumpversion.toml", and nothing else.
+      - uses: actions/checkout@v7
+
+      - name: Download the snaps
+        uses: actions/download-artifact@v8
+        with:
+          pattern: partcad-snap-*
+          merge-multiple: true
+          path: release/snap
+
+      - name: Check both are there, of this release, and intact
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^current_version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
+            dev-tools/bumpversion.toml)"
+          cd release/snap
+          for arch in amd64 arm64; do
+            snap="partcad_${version}_${arch}.snap"
+            if [ ! -f "${snap}" ] || [ ! -f "${snap}.sha256" ]; then
+              echo "::error::this run packed no ${snap} (with its .sha256) -- see the Standalone workflow's snap job"
+              ls -l
+              exit 1
+            fi
+            sha256sum -c "${snap}.sha256"
+          done
+
+  publish-snap:
+    name: Publish the snaps
+    needs:
+      - check-snap
+      - publish-to-pypi
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # One at a time across runs, for the reason "publish-plugin-dist" gives:
+    # what this moves is a channel every installation follows. Not cancelled.
+    concurrency:
+      group: publish-snap
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    environment:
+      name: snap-store
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the snaps
+        uses: actions/download-artifact@v8
+        with:
+          pattern: partcad-snap-*
+          merge-multiple: true
+          path: release/snap
+
+      - name: Install snapcraft
+        run: sudo snap install snapcraft --classic
+
+      # Never twice, and never backwards: for each architecture, a version the
+      # store already has is left alone, and so is a stable channel that already
+      # carries a newer one -- a re-run of an older release, or of one that
+      # failed half way, cannot put stable back. Asking the store is allowed to
+      # fail the job: an answer it could not give is not "not uploaded yet".
+      # `snapcraft revisions` is the command; `list-revisions` is its old name,
+      # which current snapcraft no longer accepts.
+      - name: Upload them to the stable channel
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SNAPCRAFT_STORE_CREDENTIALS}" ]; then
+            echo "::error::SNAPCRAFT_STORE_CREDENTIALS is not set on the 'snap-store' environment; see 'Publishing' in dev-tools/snap/README.md"
+            exit 1
+          fi
+          version="$(sed -n 's/^current_version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
+            dev-tools/bumpversion.toml)"
+          for arch in amd64 arm64; do
+            revisions="$(snapcraft revisions partcad --arch "${arch}")"
+            # Rev., Uploaded, Arches, Version, Channels -- the channels a
+            # revision is released to, marked "*" where it is the current one.
+            if awk -v v="${version}" 'NR > 1 && $4 == v { found = 1 } END { exit !found }' <<<"${revisions}"; then
+              echo "::notice::partcad ${version} for ${arch} is in the Snap Store already, and is left as it is."
+              continue
+            fi
+            stable="$(awk 'NR > 1 { channels = ""; for (i = 5; i <= NF; i++) channels = channels " " $i;
+                                    if (channels ~ /stable\*/) print $4 }' <<<"${revisions}" | sort -V | tail -n 1)"
+            if [ -n "${stable}" ] && [ "$(printf '%s\n%s\n' "${stable}" "${version}" | sort -V | tail -n 1)" != "${version}" ]; then
+              echo "::notice::stable has partcad ${stable} for ${arch}, which is newer than ${version}; it is left as it is."
+              continue
+            fi
+            snapcraft upload "release/snap/partcad_${version}_${arch}.snap" --release=stable
+          done
 
   # The PartCAD image, "ghcr.io/partcad/partcad": PartCAD itself, for whoever
   # would rather `docker run` it than install it -- the command line, `pc mcp`

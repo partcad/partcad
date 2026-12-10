@@ -317,7 +317,9 @@ def workspace_state(monkeypatch, tmp_path):
     A converted mesh is written there (`external.transcode_path`), and a unit
     test has no business leaving one in the directory a real daemon serves.
     """
-    monkeypatch.setattr(external, "socket_path", lambda _root: str(tmp_path / ".partcad" / "hash" / "socket"))
+    monkeypatch.setattr(
+        external, "socket_path", lambda _root, _state_dir: str(tmp_path / ".partcad" / "hash" / "socket")
+    )
 
 
 def test_a_mesh_is_opened_without_a_daemon(click_runner, no_daemon, installed_blender, mesh) -> None:

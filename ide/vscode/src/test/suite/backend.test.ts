@@ -8,7 +8,15 @@
 
 import * as assert from 'assert';
 
-import { CloseWatch, LOG_MODE_PARAMS, daemonEndpointIn, terminalText } from '../../common/backend';
+import {
+    CliFailed,
+    CloseWatch,
+    LOG_MODE_PARAMS,
+    NO_DAEMON_HERE_EXIT_STATUS,
+    daemonEndpointIn,
+    noDaemonHereReason,
+    terminalText,
+} from '../../common/backend';
 
 suite('Where the daemon is', () => {
     test('a socket path is the endpoint', () => {
@@ -50,6 +58,43 @@ suite('Where the daemon is', () => {
 
     test('the endpoint is found past anything printed before it', () => {
         assert.strictEqual(daemonEndpointIn('Starting the daemon...\n/tmp/pc/socket\n'), '/tmp/pc/socket');
+    });
+});
+
+suite('Where no daemon can serve from', () => {
+    // A data folder too long for a socket path, or with a directory of this
+    // user's in it that is not theirs alone: `pc daemon start` exits with its
+    // own status, and the window runs a service over stdio instead of none.
+    const refusal = (code: number | string, stderr: string) =>
+        new CliFailed(`pc daemon start failed: Command failed: ${stderr}`, code, stderr);
+
+    test("pc's reason is what the user is told", () => {
+        assert.strictEqual(
+            noDaemonHereReason(
+                refusal(
+                    NO_DAEMON_HERE_EXIT_STATUS,
+                    'Error: No PartCAD daemon can be started: the internal state directory /x is 80 characters long\n',
+                ),
+            ),
+            'No PartCAD daemon can be started: the internal state directory /x is 80 characters long',
+        );
+    });
+
+    test('a reason past the log lines before it', () => {
+        assert.strictEqual(
+            noDaemonHereReason(refusal(NO_DAEMON_HERE_EXIT_STATUS, 'INFO: something\nError: No daemon here\n\n')),
+            'No daemon here',
+        );
+    });
+
+    test('silence still counts as the refusal', () => {
+        assert.ok(noDaemonHereReason(refusal(NO_DAEMON_HERE_EXIT_STATUS, '')));
+    });
+
+    test('any other failure is not this one', () => {
+        assert.strictEqual(noDaemonHereReason(refusal(1, 'Error: the launcher crashed\n')), undefined);
+        assert.strictEqual(noDaemonHereReason(refusal('ENOENT', '')), undefined);
+        assert.strictEqual(noDaemonHereReason(new Error('pc daemon start failed')), undefined);
     });
 });
 

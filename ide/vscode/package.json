@@ -48,7 +48,10 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Opening a PartCAD package runs the code its parts are written in, so in Restricted Mode the extension starts nothing: the PartCAD Explorer says the folder has to be trusted, and the extension starts once it is."
+      "description": "Opening a PartCAD package runs the code its parts are written in, so in Restricted Mode the extension starts nothing: the PartCAD Explorer says the folder has to be trusted, and the extension starts once it is.",
+      "restrictedConfigurations": [
+        "partcad.internalStateDir"
+      ]
     },
     "virtualWorkspaces": {
       "supported": false,
@@ -211,6 +214,12 @@
             "default": "partcad/partcad",
             "description": "GitHub repository (owner/name) to download the standalone PartCAD bundle from.",
             "scope": "machine",
+            "type": "string"
+          },
+          "partcad.internalStateDir": {
+            "default": "",
+            "description": "Where PartCAD keeps sandboxes, caches, git clones, the Build vs Buy choices and its daemons. Empty means the default every PartCAD client uses: `~/.partcad`, unless `pc system set internal-state-dir` or an installer set another (\"PartCAD: Change Data Folder…\" runs the former). A value in a workspace's settings gives that workspace its own storage and its own daemon. Must be an absolute path.",
+            "scope": "machine-overridable",
             "type": "string"
           }
         }
@@ -471,6 +480,12 @@
         "category": "PartCAD",
         "command": "partcad.restart",
         "icon": "$(refresh)",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "title": "Change Data Folder…",
+        "category": "PartCAD",
+        "command": "partcad.changeDataFolder",
         "enablement": "!partcad.editingExternally"
       },
       {

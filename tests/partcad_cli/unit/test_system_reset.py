@@ -79,3 +79,31 @@ def test_reset_leaves_the_conda_cache_alone_for_the_other_options(click_runner: 
         result = click_runner.invoke(cli, ["--no-ansi", "system", "reset", option])
         assert result.exit_code == 0, option
         assert conda_dir.exists(), option
+
+
+def test_reset_empties_what_is_not_this_user_s_to_remove(
+    click_runner: Iterator[CliRunner], state_dir, monkeypatch
+) -> None:
+    """A shared state directory is sticky: `git/` there is its creator's to remove, and what is in it anyone's."""
+    import os
+
+    conda_dir = _make_conda_cache(state_dir)
+    git_dir = state_dir / "git"
+    (git_dir / "some-clone").mkdir(parents=True)
+    (git_dir / "a-file").write_text("")
+    os.symlink(str(state_dir / "elsewhere"), str(git_dir / "a-link"))
+    theirs = {str(conda_dir), str(git_dir)}
+    real_rmdir = os.rmdir
+
+    def sticky(path, *args, **kwargs):
+        if str(path) in theirs:
+            raise PermissionError(1, "Operation not permitted", str(path))
+        return real_rmdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "rmdir", sticky)
+    result = click_runner.invoke(cli, ["--no-ansi", "system", "reset"])
+    logging.debug("result.output: %s", result.output)
+
+    assert result.exit_code == 0
+    assert list(conda_dir.iterdir()) == []
+    assert list(git_dir.iterdir()) == []

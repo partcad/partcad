@@ -6,7 +6,14 @@ Tests: `./tests/partcad_service_json_rpc`. It is one of the packages inside the 
 commands below from the repo root unless noted.
 
 By default the service runs a per-workspace **daemon**, served over an AF_UNIX socket at
-`~/.partcad/workspaces/<hash>/socket` (a named pipe on Windows). `--stdio` serves one foreground connection over
+`<internal state dir>/workspaces/<uid>/<hash>/socket` (a named pipe on Windows, named after the user, the state
+directory and the workspace). A daemon belongs to one user, one internal state directory and one workspace: the
+launcher is told the state directory (`--internal-state-dir`, which every client passes -- see
+`partcad_client.client.daemon_args`), computes every path from it (`partcad_utils.workspace`), and the daemon
+keeps its caches there and uses it whatever a request says. A state directory no daemon can serve from -- a socket
+path too long for the platform, a `<uid>` directory that is not this user's and private -- makes the launcher exit
+with `ENDPOINT_EXIT_STATUS` and start nothing; a client then runs the command in a `--stdio` service and says
+why. `--stdio` serves one foreground connection over
 stdin/stdout, and `--http [ADDR]` serves JSON-RPC at `POST /rpc` with notifications over Server-Sent Events at
 `GET /events` (no auth yet). The `ide/vscode` extension and the `pc` CLI are both clients of the daemon.
 

@@ -78,6 +78,18 @@ export function develIndexFor(stated: boolean | undefined, extensionFromSources:
     return extensionFromSources ? true : undefined;
 }
 
+/**
+ * `partcad.internalStateDir`, as written: empty for PartCAD's own default.
+ *
+ * Read for a resource -- the workspace folder a backend runs in, or a terminal's
+ * folder -- because it is `machine-overridable`: a workspace may give itself
+ * storage and a daemon of its own. Whether it is usable is `stateDirArgs`'s to
+ * say (`stateDir.ts`).
+ */
+export function getInternalStateDirFromSetting(namespace: string, scope?: ConfigurationScope): string {
+    return (getConfiguration(namespace, scope).get<string>('internalStateDir') ?? '').trim();
+}
+
 export function getViewerPerformanceDebugFromSetting(namespace: string, scope?: ConfigurationScope): boolean {
     const config = getConfiguration(namespace, scope);
     return config.get<boolean>('viewer.performanceDebug') ?? false;
@@ -95,6 +107,9 @@ export function checkIfConfigurationChanged(e: ConfigurationChangeEvent, namespa
         `${namespace}.forceUpdate`,
         `${namespace}.installOnOpen`,
         `${namespace}.develIndex`,
+        // Another directory is another daemon, and other caches: the backend
+        // has to start again for the window to be using it.
+        `${namespace}.internalStateDir`,
         // `${namespace}.args`,
         `${namespace}.path`,
         `${namespace}.showNotifications`,

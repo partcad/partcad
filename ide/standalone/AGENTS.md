@@ -152,6 +152,9 @@ its own result, and the `install` job in that workflow, which installs the archi
   and the editor writes a compile cache into `resources\app\node-compile-cache` as it runs, which kept the
   whole application directory on disk. Anything else the editor starts writing under the application directory
   needs an entry there too; the `Install (windows-x86_64)` job fails, listing what was left, when one is missing.
+  Its "PartCAD data folder" page (and `/INTERNALSTATEDIR=` for a silent install) is the user's internal state
+  directory, saved by the installed `pc.exe system set internal-state-dir` -- never written into
+  `config.yaml` by the script, which only reads it to prefill the page; `README.md` has the rest.
 - **Where the PartCAD workbench sits on the activity bar, and how its icon is drawn**: `tools/patch_workbench.py`,
   which patches the editor's own minified workbench -- no extension can do either -- and recomputes the checksums
   `product.json` keeps for it, without which every start warns that the installation is corrupt. Each

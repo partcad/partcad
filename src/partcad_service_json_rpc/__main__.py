@@ -15,7 +15,6 @@ CLI is.
 """
 
 import argparse
-import os
 import sys
 
 from partcad_utils import process_role, stdio_encoding
@@ -67,6 +66,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Use the 'devel' branch of the public index instead of the released one.",
     )
+    parser.add_argument(
+        "--internal-state-dir",
+        default=None,
+        metavar="DIR",
+        help=(
+            "Where PartCAD keeps its caches and sandboxes, and where the daemon's socket, pid and logs are "
+            "(DIR/workspaces/). Each directory has daemons of its own. Default: PC_INTERNAL_STATE_DIR, then "
+            "'internalStateDir' in ~/.partcad/config.yaml, then ~/.partcad."
+        ),
+    )
     # Sandbox options.
     parser.add_argument("--python-sandbox", default=None, help="Python sandbox runtime for CAD scripts.")
     parser.add_argument("--javascript-sandbox", default=None, help="JavaScript sandbox runtime for CAD scripts.")
@@ -90,6 +99,8 @@ def build_settings(args: argparse.Namespace) -> dict:
         settings["develIndex"] = "true"
     if args.offline:
         settings["offline"] = "true"
+    if args.internal_state_dir:
+        settings["internalStateDir"] = args.internal_state_dir
     if args.verbose:
         settings["verbosity"] = "debug"
     elif args.quiet:
@@ -124,6 +135,8 @@ def settings_argv(args: argparse.Namespace) -> list:
         argv.append("--force-update")
     if args.devel_index:
         argv.append("--devel-index")
+    if args.internal_state_dir:
+        argv.extend(["--internal-state-dir", args.internal_state_dir])
     if args.python_sandbox:
         argv.extend(["--python-sandbox", args.python_sandbox])
     if args.javascript_sandbox:
@@ -139,7 +152,7 @@ def parse_host_port(address: str) -> tuple[str, int]:
     return "127.0.0.1", int(address)
 
 
-def _build_session(args: argparse.Namespace, log_dir: str = None) -> Session:
+def _build_session(args: argparse.Namespace, log_dir=None) -> Session:
     # A process that builds the session is one that serves: every channel below
     # -- the socket daemon (in the detached grandchild, where this is called),
     # the Windows pipe child, stdio and HTTP -- comes through here, and the
@@ -182,11 +195,32 @@ def _build_session(args: argparse.Namespace, log_dir: str = None) -> Session:
     debugger.attach_from_env()
 
     session = Session(settings=build_settings(args))
-    # The per-workspace daemon keeps a rotating log file next to its socket; the
-    # foreground channels (stdio/HTTP) stream to the client without a file.
-    log_file = os.path.join(log_dir, "partcad.log") if log_dir else None
+    # The per-workspace daemon keeps a rotating log file next to its socket --
+    # opened through the descriptor of its directory, which is what `log_dir`
+    # is (`partcad_utils.workspace.DaemonDir`); the foreground channels
+    # (stdio/HTTP) stream to the client without a file.
+    log_file = log_dir.file("partcad.log") if log_dir else None
     session.start_remote_log(log_file=log_file)
     return session
+
+
+def apply_state_dir(args: argparse.Namespace) -> str:
+    """Make ``--internal-state-dir`` this process's state directory; return the one that applies.
+
+    Before anything else reads the configuration: the launcher computes every
+    path of the daemon from it (`partcad_utils.workspace`), and the daemon --
+    a fork of this process, or on Windows a new one handed the same flag --
+    keeps its caches there. Without the flag, the configuration's own answer
+    applies: `PC_INTERNAL_STATE_DIR`, then the configuration file, then
+    `~/.partcad`. Made absolute here, and handed on that way, so that a
+    daemon working from another directory still means the same one.
+    """
+    from partcad_utils.user_config import absolute_state_dir, user_config
+
+    if args.internal_state_dir:
+        args.internal_state_dir = absolute_state_dir(args.internal_state_dir)
+        user_config.apply("internal_state_dir", args.internal_state_dir)
+    return user_config.internal_state_dir
 
 
 def main(argv=None) -> int:
@@ -196,6 +230,7 @@ def main(argv=None) -> int:
     # way here, or two processes would write one stream in two encodings.
     stdio_encoding.configure()
     args = parse_args(argv)
+    state_dir = apply_state_dir(args)
 
     # Internal: the detached Windows child serves a specific named pipe.
     if args.serve_pipe is not None:  # pragma: no cover - Windows only
@@ -220,13 +255,29 @@ def main(argv=None) -> int:
 
     # Default: the per-workspace socket daemon. The session is built only in the
     # daemon child (after fork), so the fast path (a live daemon) stays cheap.
+    from partcad_utils.workspace import ENDPOINT_EXIT_STATUS, EndpointError
+
     from . import daemon
 
-    daemon.ensure_daemon(
-        lambda wdir: _build_session(args, wdir),
-        daemon_argv=settings_argv(args),
-        replace_different=args.replace_different,
-    )
+    # Handed on as a flag even when it came from the environment or the file:
+    # the daemon outlives this launcher, and has to keep meaning this directory
+    # if either changes. It is also what `--replace-different` compares.
+    if not args.internal_state_dir:
+        args.internal_state_dir = state_dir
+    try:
+        daemon.ensure_daemon(
+            lambda directory: _build_session(args, directory),
+            daemon_argv=settings_argv(args),
+            replace_different=args.replace_different,
+            state_dir=state_dir,
+        )
+    except EndpointError as e:
+        # Nothing is started anywhere else instead: a daemon in a directory
+        # nobody asked for is the thing this refuses to do. The caller says
+        # what to do about it (see `partcad_client.client.connect`).
+        # Only the reason, which names the directory: the client quotes it.
+        print(str(e), file=sys.stderr, flush=True)
+        return ENDPOINT_EXIT_STATUS
     return 0
 
 

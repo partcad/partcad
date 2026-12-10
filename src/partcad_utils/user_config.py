@@ -7,6 +7,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 
+import hashlib
 import importlib._bootstrap
 import importlib._bootstrap_external
 import importlib.machinery
@@ -306,6 +307,56 @@ class TelemetryConfig(dict):
                 properties.append((name, val.__get__(self, TelemetryConfig)))
         return str({k: v for k, v in properties})
 
+    def summary(self) -> dict:
+        """The telemetry this configuration asks for, as a client sends it to a daemon.
+
+        Telemetry is set up once per process (`partcad_utils.telemetry`), so a
+        daemon reports with the settings it was started with, whoever it then
+        serves. A client sends this with `context.create`, and a daemon whose own
+        summary differs says so (`TELEMETRY_KEYS`). The DSN goes as a digest:
+        equality is all that is compared, and the value is nobody else's business.
+        """
+        return {
+            "type": str(self.type),
+            "detail": str(self.detail),
+            "env": str(self.env),
+            "performance": bool(to_bool(self.performance)),
+            "failures": bool(to_bool(self.failures)),
+            "debug": bool(to_bool(self.debug)),
+            "sentryDsn": hashlib.sha256(str(self.sentry_dsn).encode("utf-8")).hexdigest()[:16],
+            "sentryAttachStacktrace": bool(to_bool(self.sentry_attach_stacktrace)),
+            "sentryTracesSampleRate": float(self.sentry_traces_sample_rate),
+            "sentryShutdownTimeout": float(self.sentry_shutdown_timeout),
+        }
+
+
+# The telemetry settings, by the name the configuration file and `summary` give
+# them, with the environment variable that sets each: what a client hands a
+# daemon it starts, since a daemon has no command line flags for them.
+TELEMETRY_KEYS = {
+    "type": "PC_TELEMETRY_TYPE",
+    "detail": "PC_TELEMETRY_DETAIL",
+    "env": "PC_TELEMETRY_ENV",
+    "performance": "PC_TELEMETRY_PERFORMANCE",
+    "failures": "PC_TELEMETRY_FAILURES",
+    "debug": "PC_TELEMETRY_DEBUG",
+    "sentryDsn": "PC_TELEMETRY_SENTRY_DSN",
+    "sentryShutdownTimeout": "PC_TELEMETRY_SENTRY_SHUTDOWN_TIMEOUT",
+    "sentryAttachStacktrace": "PC_TELEMETRY_SENTRY_ATTACH_STACKTRACE",
+    "sentryTracesSampleRate": "PC_TELEMETRY_SENTRY_TRACES_SAMPLE_RATE",
+}
+
+
+def telemetry_differences(ours: dict, theirs: dict) -> list:
+    """The keys on which two telemetry summaries disagree, in `TELEMETRY_KEYS` order.
+
+    A key only one of them has is not a difference: a client from another
+    release may send fewer, or more.
+    """
+    if not isinstance(ours, dict) or not isinstance(theirs, dict):
+        return []
+    return [key for key in TELEMETRY_KEYS if key in ours and key in theirs and ours[key] != theirs[key]]
+
 
 def read_config_text(path) -> str:
     """The text of a configuration file PartCAD keeps for the user, which it writes as UTF-8.
@@ -377,6 +428,47 @@ def _seconds_or(value, default):
     except (TypeError, ValueError):
         return default
     return value if math.isfinite(value) and value >= 0 else default
+
+
+def absolute_state_dir(value, base: str = None) -> str:
+    """An internal state directory as the absolute path every process means by it.
+
+    '~' is expanded, and a relative path is joined to ``base`` -- the working
+    directory when none is given. The directory is handed from a client to the
+    daemon it starts, and the daemon serves from '/', so a relative path is one
+    that two processes would read as two directories: the daemon's files
+    (see 'partcad_utils.workspace') in one and the client looking for them in
+    the other.
+    """
+    value = os.path.expanduser(str(value))
+    if not os.path.isabs(value):
+        value = os.path.join(base or os.getcwd(), value)
+    return os.path.normpath(value)
+
+
+# The attributes a command line sets ('pc --offline', '--internal-state-dir',
+# ...), and the option each is read from. Setting the attribute alone changed
+# this process and nothing else: 'to_dict' reads the options, so the daemon
+# doing the work was handed the configuration file's value and never the flag's.
+# 'UserConfig.apply' sets both. 'python_sandbox' and 'threads_max' are absent
+# because they are properties that 'to_dict' reads already.
+ATTRIBUTE_OPTIONS = {
+    "cache": "cacheFiles",
+    "cache_dependencies_ignore": "cacheDependenciesIgnore",
+    "cache_max_entry_size": "cacheFilesMaxEntrySize",
+    "cache_memory": "cacheMem",
+    "cache_memory_double_cache_max_entry_size": "cacheMemoryDoubleCacheMaxEntrySize",
+    "cache_memory_max_entry_size": "cacheMemoryMaxEntrySize",
+    "cache_min_entry_size": "cacheFilesMinEntrySize",
+    "cache_remote": "cacheRemote",
+    "cache_remote_server": "cacheRemoteServer",
+    "devel_index": "develIndex",
+    "force_update": "forceUpdate",
+    "ignore_bundled_openscad": "ignoreBundledOpenscad",
+    "internal_state_dir": "internalStateDir",
+    "javascript_sandbox": "javascriptSandbox",
+    "offline": "offline",
+}
 
 
 # The options a user configuration resolves to, by their configuration-file
@@ -697,6 +789,38 @@ class UserConfig(vyper.Vyper):
         """Whether the sandbox above was asked for rather than picked."""
         return self._python_sandbox_declared
 
+    def apply(self, attribute: str, value) -> None:
+        """Set an option the way a command line does: for this process and for the daemon it asks.
+
+        See 'ATTRIBUTE_OPTIONS'. A state directory is made absolute here, where
+        the working directory it is relative to is still the one it was typed in.
+        """
+        if attribute == "internal_state_dir" and value is not None:
+            value = absolute_state_dir(value)
+        setattr(self, attribute, value)
+        option = ATTRIBUTE_OPTIONS.get(attribute)
+        if option is not None:
+            self.set(option, value)
+
+    def apply_telemetry(self, key: str, value) -> None:
+        """Set one telemetry option the way a command line flag does, and remember it.
+
+        Remembered for :meth:`telemetry_launch_environment`: a daemon is its own
+        process, set up its telemetry when it started, and has no flags for it --
+        the environment is how a client starting one hands its flags on. What the
+        configuration file or the environment says needs no handing on: a local
+        daemon reads the same file, and inherits the same environment.
+        """
+        self.set("telemetry." + key, value)
+        if not hasattr(self, "telemetry_flags"):
+            self.telemetry_flags = {}
+        self.telemetry_flags[key] = value
+
+    def telemetry_launch_environment(self) -> dict:
+        """The `PC_TELEMETRY_*` variables a daemon started for this process has to be given."""
+        flags = getattr(self, "telemetry_flags", {})
+        return {TELEMETRY_KEYS[key]: str(value) for key, value in flags.items() if key in TELEMETRY_KEYS}
+
     def get_bool(self, key):
         """Read a boolean option, believing "0", "no" and "off".
 
@@ -734,10 +858,6 @@ class UserConfig(vyper.Vyper):
         somebody is using it to find out why an option did not take.
         """
         return os.path.join(UserConfig.get_config_dir(), "config.yaml")
-
-    @staticmethod
-    def get_cache_dir():
-        return os.path.join(Path.home(), ".cache", "partcad")
 
     @staticmethod
     def get_generated_id_path():
@@ -1358,11 +1478,28 @@ class UserConfig(vyper.Vyper):
         self.ignore_bundled_openscad = self.get_bool("ignoreBundledOpenscad")
 
         # option: internalStateDir
-        # description: folder to store all temporary files
-        # values: <path>
+        # description: folder to store everything PartCAD keeps that can grow:
+        #              sandboxes, caches, git and tar clones, the Build vs Buy
+        #              choices, and the daemons serving each workspace (under
+        #              'workspaces/'). Not this file, nor the telemetry id.
+        # values: <absolute path>; '~' is expanded, and a relative path is
+        #         taken relative to this file's folder
         # default: '.partcad' folder in the home directory
+        # Set with `pc system set internal-state-dir`, which is what the
+        # installers run. Overridden by PC_INTERNAL_STATE_DIR, and by the
+        # command line's --internal-state-dir (which is how the IDE's
+        # 'partcad.internalStateDir' arrives).
         self.bind_env("internalStateDir", "PC_INTERNAL_STATE_DIR")
-        self.internal_state_dir = self.get_string("internalStateDir")
+        raw_state_dir = self.get_string("internalStateDir")
+        # Relative to the working directory when the environment or a caller
+        # said it, and to the folder of the file that said it otherwise: a
+        # path in a configuration file read by processes started from anywhere
+        # has nothing else it could be relative to.
+        said_by_file = not os.environ.get("PC_INTERNAL_STATE_DIR") and not (settings and "internalStateDir" in settings)
+        self.internal_state_dir = absolute_state_dir(raw_state_dir, cfg_dir if said_by_file else None)
+        if self.internal_state_dir != raw_state_dir:
+            # So that 'to_dict' hands the daemon the path this process means.
+            self.set("internalStateDir", self.internal_state_dir)
 
         # option: logLevel
         # description: verbosity of the daemon's persistent rotating log file,

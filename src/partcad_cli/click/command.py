@@ -400,7 +400,12 @@ click.rich_click.COMMAND_GROUPS = {
     type=str,
     default=None,
     show_envvar=True,
-    help="Directory to store all temporary files(defaults to '.partcad' folder in home directory)",
+    help=(
+        "Where PartCAD keeps its caches, sandboxes, Build vs Buy choices and daemons. Default: 'internalStateDir' in "
+        "~/.partcad/config.yaml ('pc system set internal-state-dir'), else ~/.partcad. Each directory has daemons "
+        "of its own, with their sockets under DIR/workspaces/, so DIR can be at most about 60 characters long on "
+        "macOS and 65 on Linux for a daemon to serve from it"
+    ),
 )
 @click.option(
     "--force-update",
@@ -546,11 +551,12 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
         value = kwargs.get(attrib, None)
         if value is not None:
             if "telemetry" in attrib:
-                attrib = attrib.replace("telemetry_", "telemetry.")
-                attrib = re.sub(r"_([a-z])", lambda x: x.group(1).upper(), attrib)
-                pc_user_config.set(attrib, value)
+                key = re.sub(r"_([a-z])", lambda x: x.group(1).upper(), attrib.replace("telemetry_", ""))
+                pc_user_config.apply_telemetry(key, value)
             else:
-                setattr(pc_user_config, attrib, value)
+                # Through the option, not only the attribute: see
+                # "UserConfig.apply" -- the daemon is handed the options.
+                pc_user_config.apply(attrib, value)
     _bypass_cache(ctx, pc_user_config, kwargs)
 
     # `pc mcp` speaks the Model Context Protocol on stdout, and the ANSI renderer
@@ -674,11 +680,10 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
             value = kwargs.get(attrib, None)
             if value is not None:
                 if "telemetry" in attrib:
-                    attrib = attrib.replace("telemetry_", "telemetry.")
-                    attrib = re.sub(r"_([a-z])", lambda x: x.group(1).upper(), attrib)
-                    pc_user_config.set(attrib, value)
+                    key = re.sub(r"_([a-z])", lambda x: x.group(1).upper(), attrib.replace("telemetry_", ""))
+                    pc_user_config.apply_telemetry(key, value)
                 else:
-                    setattr(pc_user_config, attrib, value)
+                    pc_user_config.apply(attrib, value)
         _bypass_cache(ctx, pc_user_config, kwargs)
 
         # Parameter overrides, onto the ones the user's configuration file

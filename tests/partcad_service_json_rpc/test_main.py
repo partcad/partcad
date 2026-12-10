@@ -166,3 +166,36 @@ def test_what_the_service_found_in_its_own_configuration_is_not_left_for_a_clien
     assert pc_logging._held == {}
     assert "key" in pc_logging._said_once
     assert ("threadsMax 2 is below the minimum of 4" in capsys.readouterr().err) is said
+
+
+def test_the_daemon_is_handed_the_state_directory_the_launcher_resolved(monkeypatch, tmp_path):
+    # Even when it came from the environment rather than a flag: the daemon
+    # outlives this launcher, and has to keep meaning this directory.
+    from partcad_service_json_rpc import daemon
+    from partcad_utils.user_config import user_config
+
+    monkeypatch.setattr(user_config, "internal_state_dir", str(tmp_path))
+    calls = []
+    monkeypatch.setattr(daemon, "ensure_daemon", lambda build, **kwargs: calls.append(kwargs))
+
+    assert m.main(["--socket"]) == 0
+
+    (call,) = calls
+    assert call["state_dir"] == str(tmp_path)
+    assert call["daemon_argv"][-2:] == ["--internal-state-dir", str(tmp_path)]
+
+
+def test_a_state_directory_no_daemon_can_serve_from_has_its_own_exit_status(monkeypatch, capsys, tmp_path):
+    from partcad_service_json_rpc import daemon
+    from partcad_utils.user_config import user_config
+    from partcad_utils.workspace import ENDPOINT_EXIT_STATUS, EndpointError
+
+    monkeypatch.setattr(user_config, "internal_state_dir", str(tmp_path))
+
+    def refuse(build, **kwargs):
+        raise EndpointError("the socket path would be too long")
+
+    monkeypatch.setattr(daemon, "ensure_daemon", refuse)
+
+    assert m.main(["--socket"]) == ENDPOINT_EXIT_STATUS
+    assert capsys.readouterr().err.strip() == "the socket path would be too long"

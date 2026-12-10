@@ -159,6 +159,23 @@ starts decides for itself: `devel` in the dev container, whose PartCAD is an edi
 bundle. `inspect()`, not `get()`, is what tells the two apart, since `get()` hands back the declared `false` for
 a setting nobody set.
 
+**`partcad.internalStateDir` is a flag, and only a flag; everything else about where PartCAD keeps its data is
+PartCAD's.** Set, it is passed as `--internal-state-dir` to every `pc` and `partcad-json-rpc` the extension runs --
+the launch (`serviceArgs`) and, through `CliAccess.globalArgs`, `pc daemon stop`, `pc lint`, `pc init` and `pc ide
+open`, so that a stop reaches the daemon this window connected to rather than one in the default directory -- and as
+`PC_INTERNAL_STATE_DIR` to the terminals of each workspace folder (`workspaceFolderEnv.ts`; it is
+`machine-overridable`, so a folder may give itself storage and a daemon of its own, and it is a
+`restrictedConfiguration`, so an untrusted folder cannot point the user's PartCAD somewhere). A relative value is
+refused and the backend is not started, rather than started somewhere the user did not ask for. Empty, nothing is
+passed, and the extension asks `pc system get internal-state-dir --json` once per backend start where the data is
+(`stateDir.ts`) instead of re-implementing PartCAD's order -- flag, `PC_INTERNAL_STATE_DIR`, `internalStateDir` in
+`config.yaml`, `~/.partcad`. That answer is what the garage is read from and written to
+(`<state dir>/garage/default/bvb/`); a `pc` that cannot answer leaves `~/.partcad`, and says so in the log. When the
+answer's origin is `default` -- nothing chose it -- the extension says once per installation where the data goes and
+how much room is left, and offers another folder (`dataFolder.ts`); choosing one, then or later with "PartCAD: Change
+Data Folder…", runs `pc system set internal-state-dir`, which changes the default for every client of this user
+rather than a setting of this extension's, and starts the backend again.
+
 ### There used to be a second backend
 
 A Python language server under `bundled/tool`, with PartCAD's dependencies vendored into `bundled/libs`,

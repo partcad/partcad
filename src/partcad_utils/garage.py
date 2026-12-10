@@ -10,8 +10,16 @@ and what they will buy. Today it holds one kind of decision, the Build vs Buy
 choice of every line item of an object (see `partcad.build_plan`), one file per
 object browsed:
 
-    ~/.partcad/garage/default/bvb/<escaped object name>.json
+    <internalStateDir>/garage/default/bvb/<escaped object name>.json
     {"object": "//pkg:name", "choices": {"//pkg:part": "build", ...}}
+
+In the internal state directory, which is '~/.partcad' unless something says
+otherwise (see 'UserConfig' and `pc system set internal-state-dir`), and not
+beside the configuration file. A state directory is what a workload is given:
+one for each line of work, with its own storage and quota, or one shared by a
+team -- and the choices of what to build and what to buy belong to the work,
+not to the account. With the default state directory the path is what it always
+was.
 
 It is written and read by **clients** only -- the IDE's host process and the
 CLI -- and never by a daemon. A daemon can be remote, and these are the
@@ -33,8 +41,6 @@ import json
 import os
 import urllib.parse
 
-from .user_config import UserConfig
-
 # The one workshop there is so far. Named, rather than left out of the path,
 # so that a second one is a directory beside it and not a migration.
 DEFAULT_GARAGE = "default"
@@ -44,12 +50,26 @@ BUY = "buy"
 CHOICES = (BUILD, BUY)
 
 
-def garage_dir(garage: str = DEFAULT_GARAGE) -> str:
-    return os.path.join(UserConfig.get_config_dir(), "garage", garage)
+def garage_root(state_dir: str = None) -> str:
+    """Where every garage of a state directory lives: '<state dir>/garage'.
+
+    ``state_dir`` defaults to the one this process resolved -- the command
+    line's ``--internal-state-dir``, ``PC_INTERNAL_STATE_DIR``, the
+    configuration file, then '~/.partcad' -- which is what every client means.
+    """
+    if state_dir is None:
+        from .user_config import user_config
+
+        state_dir = user_config.internal_state_dir
+    return os.path.join(state_dir, "garage")
 
 
-def bvb_dir(garage: str = DEFAULT_GARAGE) -> str:
-    return os.path.join(garage_dir(garage), "bvb")
+def garage_dir(garage: str = DEFAULT_GARAGE, state_dir: str = None) -> str:
+    return os.path.join(garage_root(state_dir), garage)
+
+
+def bvb_dir(garage: str = DEFAULT_GARAGE, state_dir: str = None) -> str:
+    return os.path.join(garage_dir(garage, state_dir), "bvb")
 
 
 def escape(name: str) -> str:

@@ -32,7 +32,7 @@ import pytest
 from partcad_service_json_rpc import win_pipe
 from partcad_service_json_rpc.win_pipe import _launcher_argv, spawn_pipe_daemon
 from partcad_utils.win_pipe import pipe_name
-from partcad_utils.workspace import workspace_hash
+from partcad_utils.workspace import workspace_dir
 
 
 def test_a_source_checkout_runs_the_module(monkeypatch):
@@ -68,35 +68,42 @@ def spawns(monkeypatch, tmp_path):
     return calls
 
 
-def test_the_daemon_is_told_what_the_launcher_was_told(spawns):
+@pytest.fixture
+def state(tmp_path):
+    """The internal state directory the daemon is spawned for."""
+    return str(tmp_path / ".partcad")
+
+
+def test_the_daemon_is_told_what_the_launcher_was_told(spawns, state):
     # The POSIX daemon is a fork of the launcher and keeps every setting it was
     # given; the Windows one is a new process, so the settings have to be in the
     # argv that starts it. Without them `pc --python-sandbox conda daemon start`
     # printed a pipe served by a daemon using the default sandbox.
-    spawn_pipe_daemon(WORKSPACE, ["--python-sandbox", "conda", "--offline"])
+    spawn_pipe_daemon(WORKSPACE, state, ["--python-sandbox", "conda", "--offline"])
 
     [(argv, _)] = spawns
-    assert argv == [sys.executable, "--serve-pipe", pipe_name(WORKSPACE), "--python-sandbox", "conda", "--offline"]
+    expected = [sys.executable, "--serve-pipe", pipe_name(WORKSPACE, state), "--python-sandbox", "conda", "--offline"]
+    assert argv == expected
 
 
-def test_a_daemon_with_nothing_to_carry_is_spawned_as_before(spawns):
-    spawn_pipe_daemon(WORKSPACE)
+def test_a_daemon_with_nothing_to_carry_is_spawned_as_before(spawns, state):
+    spawn_pipe_daemon(WORKSPACE, state)
 
     [(argv, _)] = spawns
-    assert argv == [sys.executable, "--serve-pipe", pipe_name(WORKSPACE)]
+    assert argv == [sys.executable, "--serve-pipe", pipe_name(WORKSPACE, state)]
 
 
-def test_the_daemon_gets_somewhere_to_write_its_traceback(spawns, tmp_path):
+def test_the_daemon_gets_somewhere_to_write_its_traceback(spawns, state):
     # DETACHED_PROCESS gives the child no console, so a daemon that dies before
     # it serves the pipe accounts for itself nowhere unless its output is
     # redirected. All the launcher can otherwise report is that the pipe never
     # appeared, 120 seconds later.
-    spawn_pipe_daemon(WORKSPACE)
+    spawn_pipe_daemon(WORKSPACE, state)
 
     [(_, kwargs)] = spawns
     log = kwargs["stdout"]
     assert kwargs["stderr"] is log
-    assert log.name == str(tmp_path / ".partcad" / "workspaces" / workspace_hash(WORKSPACE) / "daemon.log")
+    assert log.name == os.path.join(workspace_dir(WORKSPACE, state), "daemon.log")
 
 
 def _raise(error):
@@ -108,17 +115,17 @@ def _raise(error):
     return raiser
 
 
-def test_a_daemon_is_started_even_with_nowhere_to_log(spawns, monkeypatch):
+def test_a_daemon_is_started_even_with_nowhere_to_log(spawns, state, monkeypatch):
     # Somewhere to log is worth having and not worth refusing to start over.
     monkeypatch.setattr(win_pipe.os, "makedirs", _raise(OSError("read-only")))
 
-    spawn_pipe_daemon(WORKSPACE)
+    spawn_pipe_daemon(WORKSPACE, state)
 
     [(_, kwargs)] = spawns
     assert kwargs["stdout"] is None and kwargs["stderr"] is None
 
 
-def test_the_daemon_does_not_hold_the_directory_it_was_started_from(spawns, tmp_path, monkeypatch):
+def test_the_daemon_does_not_hold_the_directory_it_was_started_from(spawns, state, tmp_path, monkeypatch):
     # A Windows process's working directory cannot be deleted or renamed while
     # it runs, and the launcher's is wherever its client ran -- a package, a
     # test's temporary directory. The daemon runs at the root instead.
@@ -126,13 +133,13 @@ def test_the_daemon_does_not_hold_the_directory_it_was_started_from(spawns, tmp_
     workspace.mkdir()
     monkeypatch.chdir(workspace)
 
-    spawn_pipe_daemon(WORKSPACE)
+    spawn_pipe_daemon(WORKSPACE, state)
 
     [(_, kwargs)] = spawns
     assert kwargs["cwd"] == os.path.splitdrive(str(workspace))[0] + os.sep
 
 
-def test_the_daemon_runs_on_the_drive_its_launcher_runs_on(spawns, monkeypatch):
+def test_the_daemon_runs_on_the_drive_its_launcher_runs_on(spawns, state, monkeypatch):
     """A path with a root and no drive has to mean the same thing to both.
 
     `/tmp/sandbox/home\\...` -- a temporary `HOME` the way the behave harness
@@ -145,7 +152,7 @@ def test_the_daemon_runs_on_the_drive_its_launcher_runs_on(spawns, monkeypatch):
     monkeypatch.setattr(win_pipe.os.path, "splitdrive", lambda path: ("D:", path[2:]))
     monkeypatch.setattr(win_pipe.os, "sep", "\\")
 
-    spawn_pipe_daemon(WORKSPACE)
+    spawn_pipe_daemon(WORKSPACE, state)
 
     [(_, kwargs)] = spawns
     assert kwargs["cwd"] == "D:\\"

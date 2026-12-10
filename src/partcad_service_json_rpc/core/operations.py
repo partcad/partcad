@@ -2589,6 +2589,8 @@ def daemon_reset(session, params):
     """
     import shutil
 
+    from partcad_utils import state_dir
+
     pc = session.ensure_partcad()
     user_config = pc.user_config
     repo_only = params.get("repo_only", False)
@@ -2601,7 +2603,9 @@ def daemon_reset(session, params):
                 cache_dir = os.path.join(user_config.internal_state_dir, import_type)
                 if os.path.exists(cache_dir):
                     with pc.logging.Action("Repos", import_type):
-                        shutil.rmtree(cache_dir)
+                        # Emptied where it is not this user's to remove: a
+                        # shared state directory is sticky.
+                        state_dir.remove_or_empty(cache_dir)
                         pc.logging.info("Removed cached %s dependencies: '%s'" % (import_type, cache_dir))
 
         if sandbox_only or not (repo_only or cache_only):
@@ -2621,7 +2625,7 @@ def daemon_reset(session, params):
             conda_dir = os.path.join(user_config.internal_state_dir, pc_conda.ROOT_PREFIX_SUBDIR)
             if os.path.exists(conda_dir):
                 with pc.logging.Action("Sandbox", "conda"):
-                    shutil.rmtree(conda_dir)
+                    state_dir.remove_or_empty(conda_dir)
                     pc.logging.info("Removed the conda package cache: '%s'" % conda_dir)
 
         if cache_only or not (repo_only or sandbox_only):
@@ -2994,7 +2998,67 @@ def _caller_user_config(pc, params):
     data = params.get("userConfig")
     if data is None:
         return None, pc.user_config
+    data = _own_state_dir(pc, data)
     return data, pc.UserConfig.from_dict(data)
+
+
+def _own_state_dir(pc, data: dict) -> dict:
+    """The caller's configuration, with this daemon's internal state directory in it.
+
+    A daemon belongs to one state directory: its socket is under it, and so is
+    every cache and sandbox it has warmed (`partcad_utils.workspace`). A client
+    on this machine finds a daemon *through* its state directory, so the two
+    are the same one. A different one is a client that reached a daemon some
+    other way -- over HTTP, from another machine, where its paths mean nothing
+    -- and this daemon's own is used, with a warning naming both, rather than
+    caches being written into a directory this daemon was not started for.
+    """
+    own = pc.user_config.internal_state_dir
+    theirs = data.get("internalStateDir")
+    if theirs == own:
+        return data
+    if theirs:
+        pc.logging.warning(
+            "This PartCAD daemon keeps its state in %s, and this command was configured with %s; the daemon's own "
+            "is used. A daemon on this machine is found through its state directory, so this one was reached "
+            "some other way." % (own, theirs)
+        )
+    data = dict(data)
+    data["internalStateDir"] = own
+    return data
+
+
+def _check_telemetry(pc, params) -> None:
+    """Warn when the client asked for telemetry other than what this daemon reports with.
+
+    Telemetry is set up once per process, when the daemon starts
+    (`partcad_utils.telemetry`), so a later client's `--telemetry-type none`
+    -- or a `PC_TELEMETRY_*` this daemon was not started with -- does not
+    reach the work done for it. That cannot be fixed per request; what can be
+    done is to say so, and how to get a daemon started with the client's
+    settings: a client starting one hands its own on
+    (`UserConfig.telemetry_launch_environment`).
+    """
+    theirs = params.get("telemetry")
+    if not isinstance(theirs, dict):
+        return
+    from partcad_utils.user_config import telemetry_differences
+
+    ours = pc.user_config.telemetry_config.summary()
+    differences = telemetry_differences(ours, theirs)
+    if not differences:
+        return
+    shown = []
+    for key in differences:
+        if key == "sentryDsn":
+            shown.append("sentryDsn (differs)")
+        else:
+            shown.append("%s: %s, not %s" % (key, ours[key], theirs[key]))
+    pc.logging.warning(
+        "The PartCAD daemon serving this workspace was started with other telemetry settings than this command's "
+        "(%s), and reports with its own: a daemon sets telemetry up once, when it starts. Run 'pc daemon stop' "
+        "and then the command again, to have a daemon started with this command's settings." % "; ".join(shown)
+    )
 
 
 def context_create(session, params):
@@ -3019,6 +3083,7 @@ def context_create(session, params):
     context_id = hashlib.sha256(root.encode("utf-8")).hexdigest()[:16]
 
     fingerprint, user_config = _caller_user_config(pc, params)
+    _check_telemetry(pc, params)
 
     # Before the context is built, which can already run a sandbox (a plugin
     # enumerating a package): with the slots this caller's 'threadsMax' asks

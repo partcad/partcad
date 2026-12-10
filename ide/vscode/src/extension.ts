@@ -8,7 +8,7 @@
 //
 
 import * as vscode from 'vscode';
-import { PartcadBackend, restartBackend, terminalText } from './common/backend';
+import { PartcadBackend, restartBackend, setDefaultStateDir, terminalText } from './common/backend';
 import { declare } from './common/declare';
 import { registerLogger, traceError, traceInfo, traceLog, traceVerbose } from './common/log/logging';
 import {
@@ -33,6 +33,7 @@ import { PartcadContext } from './PartcadContext';
 import { PartcadLint } from './PartcadLint';
 import { registerSpellingDictionary } from './spelling';
 import { registerWorkbenchRequests } from './workbenchRequest';
+import { changeDataFolder, offerDataFolder } from './dataFolder';
 import { PartcadViewer } from './viewer/PartcadViewer';
 import { PartcadViewerServer } from './viewer/PartcadViewerServer';
 import { ExplorerItemLike, collectIdeState } from './ideState';
@@ -250,6 +251,9 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 return undefined;
             },
         );
+        // Once per installation, where nothing chose where PartCAD's data goes
+        // (see 'dataFolder.ts'). Not awaited: it waits for an answer.
+        void offerDataFolder(context, serverId, () => changeFolder());
         if (lsClient !== undefined) {
             // This backend, not whichever `lsClient` is by the time an event
             // arrives: an event from a backend that has since been replaced is
@@ -628,7 +632,19 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
         await handleRestartServer(serverId, serverName, outputChannel);
     };
 
+    /** "PartCAD: Change Data Folder...", and "Choose Folder..." on the notice that offers it. */
+    const changeFolder = () =>
+        changeDataFolder(serverId, {
+            stop: async () => {
+                await resetView();
+                await lsClient?.stop();
+            },
+            set: (directory) => setDefaultStateDir(directory, outputChannel),
+            restart: () => handleRestartServer(serverId, serverName, outputChannel),
+        });
+
     context.subscriptions.push(
+        registerCommand('partcad.changeDataFolder', () => changeFolder()),
         onDidChangeConfiguration(async (e: vscode.ConfigurationChangeEvent) => {
             // Cheap and idempotent, so it is not worth working out which of the
             // settings that decide the directory was the one that changed.

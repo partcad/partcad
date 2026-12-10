@@ -36,9 +36,15 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   The lightweight pieces **every** package shares without a CAD-kernel dependency: logging, telemetry, user
   configuration — and the client/daemon rendezvous, `framing` and `workspace` (which socket serves which
-  workspace, and whether anything is answering on it). The rendezvous lives here precisely because neither end
+  workspace, and whether anything is answering on it). A daemon belongs to a user, an internal state directory and
+  a workspace, and lives in `<state dir>/workspaces/<uid>/<hash>/`; the state directory is an argument of every
+  function there, and a client hands the one it resolved to every service it starts (`--internal-state-dir`), so
+  the two ends cannot come to different answers. The rendezvous lives here precisely because neither end
   owns it: a copy on each side is a copy that can disagree, and a disagreement is a client silently starting a
-  second daemon.
+  second daemon. A state directory can be shared by several users, so a checked path is never trusted for long:
+  one others can write to has to be sticky, the daemon writes its lock, pid file and logs only through a
+  descriptor of its directory it opened without following a link and checked (`open_daemon_dir`), and a client
+  asks the kernel who answered on the socket before it sends anything (`peer_problem`).
 
   `framing` is also how a file crosses: as raw bytes after the message (an *attachment*) to a client that says it
   reads them, and as base64 to any other, under the same key -- so a reader takes both (`framing.as_bytes`). The
@@ -88,7 +94,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   later line was lost, and the command exited 0.
 
   `garage` is the one piece here that only *clients* touch: the user's Build vs Buy choices, one file per
-  object under `~/.partcad/garage/default/bvb/`, written by the IDE and read by `pc instructions`, `pc bom` and
+  object under `<internal state dir>/garage/default/bvb/` (the client's state directory, so that a workload
+  given one of its own keeps its choices there too), written by the IDE and read by `pc instructions`, `pc bom` and
   `pc supply find|quote` (and by the IDE for its Bill of Materials and Buy tabs), and sent to
   the daemon with the request that needs them rather than read by it — a daemon can be remote, and these are
   the decisions of whoever sits at the client. The editor extension has a TypeScript copy of its path and

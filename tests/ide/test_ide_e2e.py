@@ -78,7 +78,7 @@ import zipfile
 
 import pytest
 
-from partcad_utils.workspace import workspaces_dir
+from partcad_utils.workspace import resolved_state_dir, user_workspaces_dir
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 EXAMPLES = os.path.join(REPO, "examples")
@@ -565,7 +565,7 @@ def keep_artifacts(state: dict) -> None:
         shutil.copytree(os.path.join(state["user_data_dir"], "logs"), os.path.join(target, "logs"), dirs_exist_ok=True)
     # 'daemon.log' is what a daemon printed, a traceback it died of included;
     # 'partcad.log' (and its rotations) is what it logged while serving.
-    for log in glob.glob(os.path.join(workspaces_dir(), "*", "*.log*")):
+    for log in glob.glob(os.path.join(user_workspaces_dir(resolved_state_dir()), "*", "*.log*")):
         with contextlib.suppress(Exception):
             if os.path.getmtime(log) >= state["started"]:
                 workspace = os.path.basename(os.path.dirname(log))

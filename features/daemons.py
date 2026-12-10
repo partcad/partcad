@@ -81,22 +81,24 @@ def stop_scenario_daemon(context) -> None:
     # The root the scenario's commands reached their daemon by: they ran with
     # this directory as their working directory (see 'steps/run.py').
     root = client.workspace_root(test_dir)
-    # On POSIX the daemon's socket and pid file are under the `$HOME` it was
-    # started with, which is the scenario's; on Windows its pipe is named after
-    # the root alone, wherever `$HOME` is.
+    # The daemon is the scenario's user's in the scenario's internal state
+    # directory: under the `$HOME` it was started with, unless the scenario
+    # said otherwise -- its socket and pid file on POSIX, and its pipe's name on
+    # Windows, are worked out from that directory.
     with _home(getattr(context, "home_dir", None)):
-        processes = _daemon_processes(root)
+        state = _state_dir(context)
+        processes = _daemon_processes(root, state)
         if not processes:
-            if _answering(root):
+            if _answering(root, state):
                 _warn(
                     "a daemon answers for the workspace %s (%s), but no process serving it was found, so it was "
                     "not stopped and may still hold the scenario's files. Service processes running: %s"
-                    % (test_dir, _endpoint(root), _describe(_service_processes()) or "none")
+                    % (test_dir, _endpoint(root, state), _describe(_service_processes()) or "none")
                 )
             return
-        log = os.path.join(workspace.workspace_dir(root), "daemon.log")
+        log = os.path.join(workspace.workspace_dir(root, state), "daemon.log")
         written = _file_size(log)
-        acknowledged = pc_daemon.stop_daemon(root)
+        acknowledged = pc_daemon.stop_daemon(root, state_dir=state)
     _, alive = psutil.wait_procs(processes, timeout=STOP_TIMEOUT)
     if not alive:
         return
@@ -285,30 +287,51 @@ def _home(home: Optional[str]):
             os.environ["HOME"] = saved
 
 
-def _endpoint(root: str) -> str:
+def _state_dir(context) -> str:
+    """The internal state directory the scenario's commands resolved, with its `$HOME` in place.
+
+    What `UserConfig` would: the scenario's `PC_INTERNAL_STATE_DIR`, then this
+    process's, then `internalStateDir` in the scenario's configuration file,
+    then `~/.partcad`. A command given `--internal-state-dir` names its own, and
+    the scenario that does stops that daemon itself.
+    """
+    from partcad_utils import state_dir as pc_state_dir
+    from partcad_utils.user_config import absolute_state_dir
+
+    stated = getattr(context, "env", {}).get("PC_INTERNAL_STATE_DIR") or os.environ.get("PC_INTERNAL_STATE_DIR")
+    if stated:
+        return absolute_state_dir(stated, getattr(context, "test_dir", None))
+    try:
+        configured = pc_state_dir.configured()
+    except Exception:  # pylint: disable=broad-except
+        configured = None
+    return configured or pc_state_dir.default()
+
+
+def _endpoint(root: str, state: str) -> str:
     if os.name == "nt":
         from partcad_utils.win_pipe import pipe_name
 
-        return pipe_name(root)
-    return workspace.socket_path(root)
+        return pipe_name(root, state)
+    return workspace.socket_path(root, state)
 
 
-def _answering(root: str) -> bool:
+def _answering(root: str, state: str) -> bool:
     if os.name == "nt":
         from partcad_utils.win_pipe import is_pipe_alive
 
-        return is_pipe_alive(_endpoint(root))
-    return workspace.is_alive(_endpoint(root))
+        return is_pipe_alive(_endpoint(root, state))
+    return workspace.is_alive(_endpoint(root, state))
 
 
-def _daemon_processes(root: str) -> list:
+def _daemon_processes(root: str, state: str) -> list:
     """The daemon serving ``root``, and whatever it started that is still running.
 
     Its children are taken now, while they are still its children: once it has
     gone, a sandbox process it left running is an orphan nothing can trace back
     to it, and one holding the sandbox is the very thing to be rid of.
     """
-    daemon = _pipe_daemon(root) if os.name == "nt" else _socket_daemon(root)
+    daemon = _pipe_daemon(root, state) if os.name == "nt" else _socket_daemon(root, state)
     if daemon is None:
         return []
     try:
@@ -317,10 +340,10 @@ def _daemon_processes(root: str) -> list:
         return [daemon]
 
 
-def _socket_daemon(root: str) -> Optional[psutil.Process]:
+def _socket_daemon(root: str, state: str) -> Optional[psutil.Process]:
     """The POSIX daemon, by the pid file it writes beside its socket."""
     try:
-        with open(workspace.pid_path(workspace.workspace_dir(root)), encoding="utf-8") as f:
+        with open(workspace.pid_path(workspace.workspace_dir(root, state)), encoding="utf-8") as f:
             process = psutil.Process(int(f.read().strip()))
         # The pid file of a daemon that died without removing it can name a
         # process that has nothing to do with it by now.
@@ -329,7 +352,7 @@ def _socket_daemon(root: str) -> Optional[psutil.Process]:
         return None
 
 
-def _pipe_daemon(root: str) -> Optional[psutil.Process]:
+def _pipe_daemon(root: str, state: str) -> Optional[psutil.Process]:
     """The Windows daemon, by the pipe it was told to serve: it writes no pid file.
 
     Matched on that argument rather than on the executable, which is whichever
@@ -337,7 +360,7 @@ def _pipe_daemon(root: str) -> Optional[psutil.Process]:
     child, the real interpreter, has the same arguments. The oldest match is
     the outermost, and its children include the other.
     """
-    pipe = os.path.normcase(_endpoint(root))
+    pipe = os.path.normcase(_endpoint(root, state))
     matches = []
     for process in psutil.process_iter(["cmdline", "create_time"]):
         cmdline = process.info.get("cmdline") or []

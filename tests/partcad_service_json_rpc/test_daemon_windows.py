@@ -54,6 +54,12 @@ def _pretending_to_be_windows():
 
 
 @pytest.fixture
+def state(tmp_path):
+    """The internal state directory the daemon belongs to."""
+    return str(tmp_path / "state")
+
+
+@pytest.fixture
 def spawned(monkeypatch):
     """Records ``(root, extra_args)`` of every daemon spawn, and spawns nothing.
 
@@ -62,7 +68,9 @@ def spawned(monkeypatch):
     moves away again fails here instead of on a user's machine.
     """
     calls = []
-    monkeypatch.setattr(service_win_pipe, "spawn_pipe_daemon", lambda root, extra=(): calls.append((root, list(extra))))
+    monkeypatch.setattr(
+        service_win_pipe, "spawn_pipe_daemon", lambda root, state_dir, extra=(): calls.append((root, list(extra)))
+    )
     return calls
 
 
@@ -76,22 +84,23 @@ def _answers(monkeypatch, *replies):
     )
 
 
-def test_windows_reuses_the_daemon_already_serving_the_pipe(spawned, monkeypatch, capsys):
+def test_windows_reuses_the_daemon_already_serving_the_pipe(spawned, monkeypatch, capsys, state):
     _answers(monkeypatch, True)
     with _pretending_to_be_windows():
-        pipe = daemon.ensure_daemon(lambda wdir: None, root_path=WORKSPACE, daemon_argv=SANDBOX_ARGV)
-    assert pipe == rendezvous.pipe_name(WORKSPACE)
+        pipe = daemon.ensure_daemon(lambda wdir: None, root_path=WORKSPACE, daemon_argv=SANDBOX_ARGV, state_dir=state)
+        expected = rendezvous.pipe_name(WORKSPACE, state)
+    assert pipe == expected
     assert capsys.readouterr().out.strip() == pipe  # the endpoint goes to stdout
     assert spawned == []
 
 
-def test_windows_starts_a_daemon_and_waits_for_it_to_answer(spawned, monkeypatch, capsys):
+def test_windows_starts_a_daemon_and_waits_for_it_to_answer(spawned, monkeypatch, capsys, state):
     # Dead, then alive: the launcher must not name the pipe until something is
     # serving it, because connecting to a pipe that does not exist yet fails
     # outright rather than waiting.
     _answers(monkeypatch, False, True)
     with _pretending_to_be_windows():
-        pipe = daemon.ensure_daemon(lambda wdir: None, root_path=WORKSPACE, daemon_argv=SANDBOX_ARGV)
+        pipe = daemon.ensure_daemon(lambda wdir: None, root_path=WORKSPACE, daemon_argv=SANDBOX_ARGV, state_dir=state)
     assert capsys.readouterr().out.strip() == pipe
     # The settings the launcher was given reach the daemon. Windows has no
     # `fork`, so nothing carries them across on its own: without this the
@@ -100,12 +109,12 @@ def test_windows_starts_a_daemon_and_waits_for_it_to_answer(spawned, monkeypatch
     assert spawned == [(WORKSPACE, SANDBOX_ARGV)]
 
 
-def test_windows_reports_a_daemon_that_never_starts_serving(spawned, monkeypatch):
+def test_windows_reports_a_daemon_that_never_starts_serving(spawned, monkeypatch, state):
     monkeypatch.setattr(daemon, "START_TIMEOUT", 0.05)
     _answers(monkeypatch, False)
     with pytest.raises(RuntimeError, match="did not start serving"):
         with _pretending_to_be_windows():
-            daemon.ensure_daemon(lambda wdir: None, root_path=WORKSPACE)
+            daemon.ensure_daemon(lambda wdir: None, root_path=WORKSPACE, state_dir=state)
     assert spawned == [(WORKSPACE, [])]
 
 
@@ -119,24 +128,25 @@ class _Exited:
         return self.status
 
 
-def test_windows_reports_a_daemon_that_died_without_waiting_out_the_timeout(monkeypatch):
+def test_windows_reports_a_daemon_that_died_without_waiting_out_the_timeout(monkeypatch, state):
     # Every `pc` command on Windows comes through here when no daemon is
     # running, and falls back to a service of its own only once this gives up:
     # waiting out START_TIMEOUT for a process that has already exited cost two
     # minutes per command.
-    monkeypatch.setattr(service_win_pipe, "spawn_pipe_daemon", lambda root, extra=(): _Exited(3))
+    monkeypatch.setattr(service_win_pipe, "spawn_pipe_daemon", lambda root, state_dir, extra=(): _Exited(3))
     _answers(monkeypatch, False)
     with pytest.raises(RuntimeError, match="exited with status 3") as caught:
         with _pretending_to_be_windows():
-            daemon.ensure_daemon(lambda wdir: None, root_path=WORKSPACE)
+            daemon.ensure_daemon(lambda wdir: None, root_path=WORKSPACE, state_dir=state)
     assert "daemon.log" in str(caught.value)
 
 
-def test_windows_takes_the_pipe_of_a_daemon_that_won_the_race(monkeypatch, capsys):
+def test_windows_takes_the_pipe_of_a_daemon_that_won_the_race(monkeypatch, capsys, state):
     # Two launchers at once each spawn a daemon; the one that finds the pipe
     # already served exits, and the pipe it found is as good as its own.
-    monkeypatch.setattr(service_win_pipe, "spawn_pipe_daemon", lambda root, extra=(): _Exited(1))
+    monkeypatch.setattr(service_win_pipe, "spawn_pipe_daemon", lambda root, state_dir, extra=(): _Exited(1))
     _answers(monkeypatch, False, False, True)
     with _pretending_to_be_windows():
-        pipe = daemon.ensure_daemon(lambda wdir: None, root_path=WORKSPACE)
-    assert capsys.readouterr().out.strip() == pipe == rendezvous.pipe_name(WORKSPACE)
+        pipe = daemon.ensure_daemon(lambda wdir: None, root_path=WORKSPACE, state_dir=state)
+        expected = rendezvous.pipe_name(WORKSPACE, state)
+    assert capsys.readouterr().out.strip() == pipe == expected

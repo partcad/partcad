@@ -19,12 +19,16 @@ be remote, where "upgrade PartCAD" would mean upgrading somebody else's
 installation.
 
 This command owns the daemon handling the upgrade needs, because the upgrader
-deliberately has none. **Every** daemon running on this machine executes the files
-about to be replaced, so every one of them is asked to stop and waited for -- but
-only once a newer version has been found, so a no-op `pc upgrade` never costs
-anybody their warm context. Doing that from a client is what makes it simple: one
-process, acting on the machine it runs on, rather than daemons trying to police
-each other.
+deliberately has none. Every daemon of this user's executes the files about to
+be replaced, whichever internal state directory it was started in, so every one
+of them is asked to stop and waited for -- but only once a newer version has
+been found, so a no-op `pc upgrade` never costs anybody their warm context.
+They are found where they are: in the state directory that applies, where
+releases before it kept them, and in each directory the process table says one
+of this user's daemons was started with (`partcad_client.daemon.daemon_state_dirs`)
+-- each stopped through its own directory, as `pc daemon stop --all` would. Doing
+that from a client is what makes it simple: one process, acting on the machine
+it runs on, rather than daemons trying to police each other.
 
 Any daemon that outlives the stop is not fatal. The new version is installed
 beside the old one, so a survivor keeps serving from intact files -- and the old
@@ -79,24 +83,40 @@ def cli(check: bool, to_version: str) -> None:
 
 
 def _stop_local_daemons() -> None:
-    """Stop every daemon running on this machine and wait for them to be gone.
+    """Stop every daemon of this user's, in every state directory, and wait for them to be gone.
 
     Run just before the new version is written, because each one is executing
-    files that are about to be replaced. Waiting is the point: an
-    acknowledgement means a daemon has decided to stop, not that it has finished
-    tearing its warm context down.
+    files that are about to be replaced -- the old installation is removed once
+    this command exits, and a daemon still running out of it then has nothing
+    left to run. Waiting is the point: an acknowledgement means a daemon has
+    decided to stop, not that it has finished tearing its warm context down.
 
     A daemon that will not go is reported rather than fatal -- see the module
     docstring for why that is survivable.
     """
     from partcad_client import daemon
 
-    running = daemon.live_daemon_dirs()
+    # The state directory that applies comes first, and with it the daemons of
+    # releases that kept them in `~/.partcad/workspaces`: the one being
+    # replaced may be one of them. Then every other directory a daemon of this
+    # user's was started with.
+    state_dirs = daemon.daemon_state_dirs()
+    running = [
+        wdir
+        for index, state_dir in enumerate(state_dirs)
+        for wdir in daemon.live_daemon_dirs(state_dir=state_dir, include_legacy=index == 0)
+    ]
     if not running:
         return
     click.echo("Stopping %d running PartCAD daemon(s)..." % len(running))
-    stopped = daemon.stop_all_daemons()
-    left = len(running) - len(stopped)
+    stopped = [
+        wdir
+        for index, state_dir in enumerate(state_dirs)
+        for wdir in daemon.stop_all_daemons(state_dir=state_dir, include_legacy=index == 0)
+    ]
+    # Counted against the snapshot: a daemon a client started meanwhile is
+    # not one that refused to stop.
+    left = len(set(running) - set(stopped))
     if left:
         click.echo(
             "Warning: %d PartCAD daemon(s) did not stop; they keep running the previous version "
