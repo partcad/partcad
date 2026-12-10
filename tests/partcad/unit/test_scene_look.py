@@ -371,7 +371,7 @@ def test_the_look_travels_to_the_ide_under_its_own_key(monkeypatch):
 
 def request_for(ctx, subject, look):
     """What an implementation would be handed for 'subject', its file type saying 'look: true' or not."""
-    impl = types.SimpleNamespace(parameters={}, look=look)
+    impl = types.SimpleNamespace(parameters={}, config={}, script=None, look=look)
     return asyncio.run(subject._output_request(ctx, {"name": "envelope"}, impl, {}))
 
 
