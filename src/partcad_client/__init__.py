@@ -51,4 +51,4 @@ reference caller; the VS Code extension reaches the same code by running `pc`
 rather than by reimplementing it in TypeScript.
 """
 
-__version__ = "0.10.69"
+__version__ = "0.10.70"
