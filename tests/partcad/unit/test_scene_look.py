@@ -149,6 +149,31 @@ def test_a_reference_is_seen_as_it_says_itself_over_what_it_refers_to(tmp_path):
     assert ctx.get_scene("//sim:relit").look_facts(ctx) == {"background": "#D9D4C7", "lighting": {"studio": 0.0}}
 
 
+def test_what_a_reference_replaces_is_not_resolved(tmp_path):
+    """A source seen against a colour nothing answers to is refused; a reference stating its own background is not."""
+    root = tmp_path / "workspace"
+    root.mkdir()
+    (root / "empty.assy").write_text("links:\n  []\n", encoding="utf-8")
+    (root / "partcad.yaml").write_text(
+        "name: //sim\n"
+        "scenes:\n"
+        "  base:\n    type: assy\n    path: empty.assy\n"
+        "    background: ':missing'\n    lighting: {lights: [{type: nowhere}]}\n"
+        "  copy:\n    type: alias\n    source: base\n    background: '#20232A'\n    lighting: {studio: 0}\n"
+        "  enriched:\n    type: enrich\n    source: base\n    background: '#20232A'\n"
+        "  bare:\n    type: alias\n    source: base\n",
+        encoding="utf-8",
+    )
+    ctx = pc.Context(str(root))
+
+    assert ctx.get_scene("//sim:copy").look_facts(ctx) == {"background": "#20232A", "lighting": {"studio": 0.0}}
+    # What it does not replace is still the source's, and still refused.
+    with pytest.raises(scene_look.LookError, match="//sim:base"):
+        ctx.get_scene("//sim:enriched").look_facts(ctx)
+    with pytest.raises(scene_look.LookError, match="//sim:base"):
+        ctx.get_scene("//sim:bare").look_facts(ctx)
+
+
 def test_lighting_states_only_what_it_says():
     """So whatever it leaves unsaid is the viewer's to fill in, from its settings or PartCAD's defaults."""
     assert facts({"lighting": {"studio": 0.5}}) == {"lighting": {"studio": 0.5}}

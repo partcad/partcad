@@ -45,6 +45,11 @@ from . import scene_look, scene_world, telemetry
 from .assembly import Assembly
 
 
+def _without(config: typing.Optional[dict], keys: typing.Collection[str]) -> dict:
+    """'config' less 'keys'."""
+    return {key: value for key, value in (config or {}).items() if key not in keys}
+
+
 @telemetry.instrument()
 class Scene(Assembly):
     path: typing.Optional[str] = None
@@ -112,7 +117,7 @@ class Scene(Assembly):
         """
         return scene_world.facts(ctx, self.project_name, self.config, self._where())
 
-    def look_facts(self, ctx) -> typing.Optional[dict]:
+    def look_facts(self, ctx, leave: typing.Collection[str] = ()) -> typing.Optional[dict]:
         """How this scene says it is seen, or None if it says nothing about it.
 
         See 'scene_look.facts()' for the shape of it. Colours a scene names by
@@ -122,17 +127,25 @@ class Scene(Assembly):
         one is, under what it states itself (see 'scene_look.layered()'): the
         one it points at answers for its own declaration, so a colour it names
         by reference is the one its own package catalogues, whichever package
-        the reference is in.
+        the reference is in. It is asked only for what the reference leaves
+        unsaid: what the reference replaces is not its look, and a colour there
+        that nothing answers to is no reason to refuse the reference's own.
+
+        'leave' names the keys a reference to this scene states itself, which
+        are left out of the answer and so never resolved.
 
         Raises:
             scene_look.LookError: what is declared cannot be made sense of.
         """
         where = self._where()
         if self.look_reference is None:
-            return scene_look.facts(self.config, where, ctx, self.project_name)
+            return scene_look.facts(_without(self.config, leave), where, ctx, self.project_name)
         source, declaration = self.look_reference()
-        inherited = source.look_facts(ctx) if source is not None else None
-        return scene_look.layered(inherited, scene_look.facts(declaration, where, ctx, self.project_name))
+        declaration = _without(declaration, leave)
+        own = scene_look.facts(declaration, where, ctx, self.project_name)
+        replaced = set(leave) | {key for key in scene_look.LOOK_KEYS if key in declaration}
+        inherited = source.look_facts(ctx, leave=replaced) if source is not None else None
+        return scene_look.layered(inherited, own)
 
     def shape_info(self, ctx):
         """'pc info' of an assembly, plus the world - what it is filled with, its gravity - and how it is seen.

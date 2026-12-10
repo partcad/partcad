@@ -92,6 +92,8 @@ LIGHTING_KEY = "lighting"
 STUDIO_KEY = "studio"
 AMBIENT_KEY = "ambient"
 LIGHTS_KEY = "lights"
+# What a scene's look is declared under: each stated whole, or not at all.
+LOOK_KEYS = (BACKGROUND_KEY, LIGHTING_KEY)
 
 # The kinds of light a scene may place.
 LIGHT_TYPES = ("directional", "point", "spot")
