@@ -73,22 +73,25 @@ not behave as it says (see :doc:`/digital_thread/lifecycle/qualification`).
 In the UI
 =========
 
-**Analysis** holds a tab per analysis, each enabled for a part that declares
-scenarios of it and disabled -- with the reason on hover -- for everything
-else. Each lists the scenarios down the left, runs the one selected with the
-solver chosen over it, and shows the model it produced and what it found. Each
-has a chapter of its own:
+**Analysis** holds two tabs: **FEA**, for the finite element analyses of the
+part's solid -- static, dynamic and thermal, each a group of its list -- and
+**CFD**, for the fluid it holds. Each is enabled for a part that declares
+scenarios of its analyses and disabled -- with the reason on hover -- for
+everything else. Each lists the scenarios down the left, runs the one selected
+with the solver chosen over it, and shows the model it produced and what it
+found. Each analysis has a chapter of its own:
 
 :doc:`FEA </digital_thread/lifecycle/analysis_fea>`
   Does the part hold up under what it carries: the stress in it, and how far it
-  moves. Read from ``fea:``.
+  moves. Read from ``fea:``, and listed under **Static** on the FEA tab.
 
 :doc:`Dynamic FEA </digital_thread/lifecycle/analysis_dynamic>`
   At which frequencies does it ring, held as it is held, and in what shape.
-  Read from ``dynamic:``.
+  Read from ``dynamic:``, and listed under **Dynamic** on the FEA tab.
 
 :doc:`Heat Transfer </digital_thread/lifecycle/analysis_thermal>`
-  How hot does it get, heated and cooled as it is. Read from ``thermal:``.
+  How hot does it get, heated and cooled as it is. Read from ``thermal:``, and
+  listed under **Thermal** on the FEA tab.
 
 :doc:`CFD </digital_thread/lifecycle/analysis_cfd>`
   How does a fluid flow through it -- where the part *is* the fluid volume.
@@ -97,7 +100,7 @@ has a chapter of its own:
 .. image:: /images/dt-analysis.png
   :width: 100%
   :align: center
-  :alt: The Analysis group: its four tabs, the scenario list, and the result of the one selected
+  :alt: The Analysis group: its two tabs, the scenario list, and the result of the one selected
 
 These tabs are the exception to "every tab is a question": looking at one
 **runs** the analysis. That is why each is a chapter rather than a line -- what

@@ -310,10 +310,12 @@ KEY_METADATA = "metadata"
 # the viewer stays where it was.
 KEY_TAB = "tab"
 # On a show message that carries a KEY_TAB naming a tab that lists scenarios --
-# the Simulation tab, and each analysis tab: which of them to select, by the
-# name the object declares it under ('pc ide view --analysis-fea --scenario
-# loaded'). Absent selects the first, as opening the tab by hand does. One the
-# object does not declare selects nothing new, and the tab stays on its first.
+# the Simulation tab, and each analysis -- which of them to select, by the name
+# the object declares it under ('pc ide view --analysis-fea --scenario loaded').
+# Absent selects the first, as opening the tab by hand does. One the object does
+# not declare selects nothing new, and the tab stays on its first. An analysis
+# the FEA tab lists as a group ('dynamic') selects in that group: its first, or
+# the one named.
 KEY_SCENARIO = "scenario"
 # On a show message: the cross-section the object was cut to before it was
 # tessellated, as PartCAD normalized it -- '{"x": [lo, hi], "z": [lo, hi]}', in
@@ -354,8 +356,9 @@ KEY_CAM = "cam"
 # not know the key draws as it always did.
 KEY_LOOK = "look"
 
-# The tabs whose pane is a list of what the object declares, one of which is
-# selected and run: its simulations, and its scenarios of each analysis.
+# What a show's KEY_TAB can select a scenario on: the Simulation tab, whose pane
+# is a list of the object's simulations, and each analysis, whose scenarios the
+# FEA and CFD tabs list -- 'dynamic' and 'thermal' as groups of the FEA tab.
 SCENARIO_TABS = ("fea", "dynamic", "thermal", "cfd", "simulation")
 
 # The viewer's tabs, by the group whose strip holds them, in the order they are
@@ -366,13 +369,25 @@ SCENARIO_TABS = ("fea", "dynamic", "thermal", "cfd", "simulation")
 # here: it holds nothing yet and is always disabled, so a flag for it could
 # never open it. Operations is the object's -- or the package's -- record: its
 # revisions and what is staged, what it depends on, what among the loaded
-# packages uses it ('usedby'), and what a change reaches ('impact').
+# packages uses it ('usedby'), and what a change reaches ('impact'). FEA lists
+# the static, dynamic and thermal analyses, a group each (see TAB_ALIASES); CFD
+# is a tab of its own.
 VIEWER_TABS = {
     "design": ("3d", "2d", "draft", "cmf", "cam"),
-    "analysis": ("fea", "dynamic", "thermal", "cfd"),
+    "analysis": ("fea", "cfd"),
     "manufacturing": ("bvb", "build", "supply", "bom", "assembly"),
     "qualification": ("basic", "topology", "simulation", "other"),
     "operations": ("revisions", "dependencies", "usedby", "impact"),
+}
+
+# What a show's KEY_TAB may name besides a tab of VIEWER_TABS, and the tab that
+# opens: an analysis the FEA tab lists as a group rather than as a tab of its
+# own -- 'pc ide view --analysis-dynamic' opens the FEA tab on its Dynamic group.
+# They were tabs of their own once, and a flag that named one still opens it.
+# 'TAB_ALIASES' in 'ide/vscode/src/webview/messages.ts' is the other copy.
+TAB_ALIASES = {
+    "dynamic": "fea",
+    "thermal": "fea",
 }
 
 
@@ -660,5 +675,10 @@ def _decode_json(payload: bytes) -> dict:
 
 
 def viewer_tab_ids() -> tuple:
-    """Every leaf tab of the viewer, group by group: what KEY_TAB may name."""
+    """Every leaf tab of the viewer, group by group."""
     return tuple(tab for tabs in VIEWER_TABS.values() for tab in tabs)
+
+
+def show_tab_ids() -> tuple:
+    """What KEY_TAB may name: every leaf tab of the viewer, and every alias of one (TAB_ALIASES)."""
+    return viewer_tab_ids() + tuple(TAB_ALIASES)

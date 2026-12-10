@@ -37,14 +37,14 @@
 
 import { el, empty, placeholder } from './dom';
 import {
-    ANALYSIS_LABELS,
-    AnalysisTabId,
     RequirementAddress,
     RequirementCheck,
     RequirementEdit,
     RequirementFeature,
     RequirementKind,
     RequirementsData,
+    analysisName,
+    isAnalysis,
 } from './messages';
 
 /**
@@ -131,10 +131,10 @@ export interface Banner {
  * analysis scenario that does, then the LLM.
  *
  * An analysis scenario is labelled with the analysis as well as its name -
- * "FEA: loaded" - because scenarios are named within an analysis, and a part's
- * FEA and its Heat Transfer can both have one called 'loaded'. The label is the
- * one the analysis's tab has ('ANALYSIS_LABELS'), and the tooltip is the command
- * that runs it.
+ * "Static FEA: loaded" - because scenarios are named within an analysis, and a
+ * part's static and thermal analyses can both have one called 'loaded'. The
+ * label is the group and the tab it is listed under ('analysisName'), and the
+ * tooltip is the command that runs it.
  *
  * The LLM banner is on every feature, the ones a simulation or an analysis
  * stands behind included: each demonstrates the claim it was written for, and
@@ -149,7 +149,7 @@ export function bannersOf(feature: RequirementFeature): Banner[] {
     for (const { analysis, name, validation } of feature.analyses ?? []) {
         // An analysis this extension does not know yet - from a newer PartCAD -
         // is still a banner, under the id it was sent with.
-        const label = ANALYSIS_LABELS[analysis as AnalysisTabId] ?? analysis;
+        const label = isAnalysis(analysis) ? analysisName(analysis) : analysis;
         // The limit the scenario holds the part to, where it states one: the
         // number this feature is held to, beside the feature.
         const held = validation ? `, held to: ${validation.split(/\s+/).join(' ')}` : '';

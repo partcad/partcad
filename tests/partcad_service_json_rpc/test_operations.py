@@ -1841,6 +1841,17 @@ def test_the_scenario_asked_for_goes_with_the_tab():
     assert (part.shown_on, part.shown_scenario) == ("fea", "loaded")
 
 
+def test_a_group_of_the_fea_tab_goes_with_the_show_by_its_own_name():
+    """'pc ide view --analysis-dynamic': no tab of its own any more, and the viewer opens the FEA tab on it."""
+    session, _ = make_session()
+    part = FakeShape(name="widget")
+    session.partcad_ctx.shapes[("part", "//:widget")] = part
+
+    operations.inspect_object(session, {"package": "//", "object": "widget", "tab": "dynamic", "scenario": "ringing"})
+
+    assert (part.shown_on, part.shown_scenario) == ("dynamic", "ringing")
+
+
 class FakeSectionable(FakeShape):
     """A shape whose show takes a section, as 'Shape.show()' does."""
 

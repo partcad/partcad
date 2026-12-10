@@ -38,7 +38,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import { PartcadViewer } from '../../viewer/PartcadViewer';
-import { ANALYSIS_TABS } from '../../webview/messages';
+import { ANALYSES } from '../../webview/messages';
 
 suite('The Digital Thread host, asked to render', () => {
     const sent: Record<string, unknown>[] = [];
@@ -306,12 +306,14 @@ suite('The Digital Thread host, asked to analyse', () => {
         return { viewer, host, posted };
     }
 
-    test('runs the scenario asked for, of the analysis each tab is named after, overriding nothing it was not told to', async () => {
+    test('runs the scenario asked for, of the analysis each run names, overriding nothing it was not told to', async () => {
         sent.length = 0;
         const { viewer, host, posted } = bracket();
 
+        // A run names its analysis, not the tab it is listed on: the FEA tab
+        // runs the static, dynamic and thermal scenarios alike.
         let token = 0;
-        for (const tab of ANALYSIS_TABS) {
+        for (const tab of ANALYSES) {
             await host.fetchTab({ tab, token: ++token, scenario: 'loaded' });
         }
         // A typed implementation is the override 'pc cae <analysis> --implementation' is.
@@ -330,7 +332,7 @@ suite('The Digital Thread host, asked to analyse', () => {
                 ['thermal', 'sunlit', '//mine:thermal', true],
             ],
         );
-        // Every answer goes back to the tab that asked, and none of them is a refusal.
+        // Every answer goes back under the analysis that asked, and none of them is a refusal.
         assert.deepStrictEqual(
             posted.map((message) => [message.tab, message.token, message.error]),
             [

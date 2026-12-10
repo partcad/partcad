@@ -100,7 +100,8 @@ const TAB_COMMANDS: Record<string, string> = {
     // Running one scenario of one analysis. Every analysis is the one
     // operation; which of them is asked for travels as an argument, exactly as
     // every 'pc cae <analysis>' is one operation with the analysis in the
-    // request - and the tab's id is that argument.
+    // request - and the request's 'tab' is that argument: the analysis, not the
+    // tab it is listed on, since the FEA tab lists three.
     fea: 'partcad.cae',
     dynamic: 'partcad.cae',
     thermal: 'partcad.cae',
@@ -216,11 +217,12 @@ interface RenderedFile {
 }
 
 /**
- * The tabs that run an analysis rather than ask a question about the object,
- * each named after the analysis it asks 'cae.analyze' for. The renderer's
- * 'ANALYSIS_TABS' is the same list, in the order it draws the strip in.
+ * What a request's 'tab' names when it runs a scenario: the analysis it is of,
+ * which is what it asks 'cae.analyze' for. Not the tab it is listed on - the
+ * FEA tab lists the static, dynamic and thermal scenarios. The renderer's
+ * 'ANALYSES' is the same list.
  */
-const ANALYSIS_TABS = new Set(['fea', 'dynamic', 'thermal', 'cfd']);
+const ANALYSES = new Set(['fea', 'dynamic', 'thermal', 'cfd']);
 
 /**
  * The Qualification tabs drawn from 'qual.report', and the subtype of
@@ -514,7 +516,7 @@ export class PartcadViewer implements vscode.Disposable {
             // grow, so the larger one is the newer.
             this.latestRender.set(tab, Math.max(token, this.latestRender.get(tab) ?? 0));
         }
-        const analysis = ANALYSIS_TABS.has(tab);
+        const analysis = ANALYSES.has(tab);
         // Every file in the answer as bytes, which the panel makes a Blob URL
         // of, whether the daemon sent it so or as base64 (see 'payloads.ts').
         const post = (payload: { data?: unknown; error?: string }) => {
@@ -1727,8 +1729,6 @@ export class PartcadViewer implements vscode.Disposable {
 						<div id="analysis-tabs" class="tabs sub-tabs" hidden></div>
 						<div class="panes">
 						<div id="pane-fea" class="pane" hidden></div>
-						<div id="pane-dynamic" class="pane" hidden></div>
-						<div id="pane-thermal" class="pane" hidden></div>
 						<div id="pane-cfd" class="pane" hidden></div>
 						</div>
 						</div>

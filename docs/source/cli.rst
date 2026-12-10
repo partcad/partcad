@@ -2018,7 +2018,8 @@ instead.
   ``--analysis-dynamic``, ``--analysis-thermal``, ``--analysis-cfd``; ``--manufacturing-bvb``,
   ``--manufacturing-build``, ``--manufacturing-buy``, ``--manufacturing-bom``, ``--manufacturing-assembly``;
   ``--validation-test``, ``--validation-simulation``; ``--operations-revisions``, ``--operations-used-by``. With
-  none, the viewer stays on whichever tab it is on. The analysis tabs and the
+  none, the viewer stays on whichever tab it is on. ``--analysis-dynamic`` and ``--analysis-thermal`` open the
+  FEA tab, on its Dynamic or Thermal group. The analysis tabs and the
   Simulation tab list what the object declares -- its scenarios of that analysis, its simulations -- and select
   the first; ``--scenario <name>`` selects the one of that name instead, and is refused with any other tab. The tab travels with the
   shape, so it is the window that draws the object that switches; a tab that does not apply to the object (FEA

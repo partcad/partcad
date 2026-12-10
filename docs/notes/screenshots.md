@@ -27,8 +27,8 @@ up to date.
 | `dt-design-3d-extra-details.png` | The **3D** tab with **Extra details** ticked, of a printed part cut through along Y: its walls, skins and the infill the cut opens. Of a package of two parts, below - not of one in the repository | `docs/source/digital_thread/lifecycle/design_3d.rst` | by hand, see below |
 | `dt-design-cam.png` | The **CAM** tab of the same part with `infill` tried at 35%: how it is made, the printer's settings, and the print cut through | `docs/source/digital_thread/lifecycle/design_cam.rst` | by hand, see below |
 | `dt-analysis.png` | Its **Analysis > FEA** tab for `feature_cae:cantilever`, which declares `fea:` scenarios | `docs/source/digital_thread/lifecycle/analysis.rst`, `analysis_fea.rst` | `shoot.mjs dt-analysis` |
-| `dt-analysis-dynamic.png` | Its **Analysis > Dynamic FEA** tab for the same part's `clamped` scenario | `docs/source/digital_thread/lifecycle/analysis_dynamic.rst` | `shoot.mjs dt-analysis-dynamic` |
-| `dt-analysis-thermal.png` | Its **Analysis > Heat Transfer** tab for the same part's `tip-heated` scenario | `docs/source/digital_thread/lifecycle/analysis_thermal.rst` | `shoot.mjs dt-analysis-thermal` |
+| `dt-analysis-dynamic.png` | Its **Analysis > FEA** tab with the same part's `clamped` scenario selected, in the **Dynamic** group | `docs/source/digital_thread/lifecycle/analysis_dynamic.rst` | `shoot.mjs dt-analysis-dynamic` |
+| `dt-analysis-thermal.png` | Its **Analysis > FEA** tab with the same part's `tip-heated` scenario selected, in the **Thermal** group | `docs/source/digital_thread/lifecycle/analysis_thermal.rst` | `shoot.mjs dt-analysis-thermal` |
 | `dt-analysis-cfd.png` | Its **Analysis > CFD** tab for `feature_cae:pipe`, whose part is the fluid volume | `docs/source/digital_thread/lifecycle/analysis_cfd.rst` | `shoot.mjs dt-analysis-cfd` |
 | `dt-manufacturing.png` | Its **Manufacturing > Build vs Buy** tab for `provider_manufacturer:assembly` | `docs/source/digital_thread/lifecycle/manufacturing.rst`, `manufacturing_bvb.rst` | `shoot.mjs dt-manufacturing` |
 | `dt-manufacturing-build.png` | Its **Manufacturing > Build** tab for `provider_manufacturer:assembly`, whose lines are made by its provider | `docs/source/digital_thread/lifecycle/manufacturing_build.rst` | `shoot.mjs dt-manufacturing-build` |
@@ -274,8 +274,9 @@ proves the rule: `dt-design-3d` is the same object on the same tab, with the **v
 is what that chapter is about -- and it is the only picture here in which that panel is out, because it starts
 folded and that is how a reader first meets it.
 
-`dt-analysis` and its three siblings are the analysis tab as it opens, which **runs** the first scenario: these
-are the shots that need a solver, and each of `feature_cae`'s scenarios names the implementation it was written
+`dt-analysis` and its three siblings are an analysis tab as it opens, which **runs** the first scenario -- or, for
+`dt-analysis-dynamic` and `dt-analysis-thermal`, the FEA tab with the first scenario of its Dynamic or Thermal
+group clicked, which runs that one: these are the shots that need a solver, and each of `feature_cae`'s scenarios names the implementation it was written
 against, so the picture does not depend on the user configuration. They are the slowest shots here on a cold
 machine -- a container image per solver -- and the same picture afterwards.
 

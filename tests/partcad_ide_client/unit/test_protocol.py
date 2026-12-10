@@ -333,12 +333,53 @@ def test_the_tabs_a_scenario_is_selected_on_are_the_ones_the_extension_lists_the
     """'pc ide view --scenario' is refused on any other tab, so the two lists have to agree."""
     with open(_MESSAGES_TS, encoding="utf-8") as f:
         source = f.read()
-    body = re.search(r"export const SCENARIO_TABS: TabId\[\] = \[([^\]]*)\]", source).group(1)
+    analyses = re.findall(
+        r"'([^']+)'", re.search(r"export const ANALYSES: AnalysisId\[\] = \[([^\]]*)\]", source).group(1)
+    )
+    body = re.search(r"export const SCENARIO_TABS: ShowTabId\[\] = \[([^\]]*)\]", source).group(1)
     tabs = []
     for item in [part.strip() for part in body.split(",") if part.strip()]:
-        # '...ANALYSIS_TABS' spreads the Analysis strip, which is VIEWER_TABS' own.
-        tabs.extend(protocol.VIEWER_TABS["analysis"] if item == "...ANALYSIS_TABS" else re.findall(r"'([^']+)'", item))
+        # '...ANALYSES' spreads every analysis, which the FEA and CFD tabs list.
+        tabs.extend(analyses if item == "...ANALYSES" else re.findall(r"'([^']+)'", item))
     assert tuple(tabs) == protocol.SCENARIO_TABS
+
+
+def test_a_tab_s_aliases_are_the_ones_the_extension_opens_it_on():
+    """'pc ide view --analysis-dynamic' names no tab of its own: the viewer has to know which one it opens."""
+    with open(_MESSAGES_TS, encoding="utf-8") as f:
+        source = f.read()
+    block = re.search(r"export const TAB_ALIASES[^=]*= \{(.*?)\n\};", source, re.S).group(1)
+    assert dict(re.findall(r"^\s*(\w+): '([^']+)',$", block, re.M)) == protocol.TAB_ALIASES
+    tabs = set(protocol.viewer_tab_ids())
+    for alias, tab in protocol.TAB_ALIASES.items():
+        # An alias is a name a show may use instead of a tab, never a tab itself.
+        assert alias not in tabs and tab in tabs
+        assert alias in protocol.SCENARIO_TABS
+
+
+def _ts_record(source, name):
+    block = re.search(r"export const %s[^=]*= \{(.*?)\n\};" % name, source, re.S).group(1)
+    return {key: value for key, value in re.findall(r"^\s*(\w+): (?:'([^']*)'|\[[^\]]*\]),$", block, re.M)}
+
+
+def test_an_analysis_is_called_by_partcad_what_the_extension_calls_it():
+    """A requirement's check names an analysis as the panel heading it does, so one reader meets one name."""
+    from partcad import cae
+
+    with open(_MESSAGES_TS, encoding="utf-8") as f:
+        source = f.read()
+    labels = _ts_record(source, "ANALYSIS_LABELS")
+    tab_labels = _ts_record(source, "ANALYSIS_TAB_LABELS")
+    block = re.search(r"export const ANALYSES_ON[^=]*= \{(.*?)\n\};", source, re.S).group(1)
+    on = {
+        tab: re.findall(r"'([^']+)'", listed) for tab, listed in re.findall(r"^\s*(\w+): \[([^\]]*)\],$", block, re.M)
+    }
+    # 'analysisName': the group and its tab where a tab lists several, the tab alone where it lists one.
+    names = {}
+    for tab, analyses in on.items():
+        for analysis in analyses:
+            names[analysis] = "%s %s" % (labels[analysis], tab_labels[tab]) if len(analyses) > 1 else tab_labels[tab]
+    assert names == cae.LABELS
 
 
 # ---- the extension's half --------------------------------------------------

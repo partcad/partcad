@@ -162,8 +162,10 @@ group is for). The Digital Thread opens on Design:
   a DXF cannot be shown there, and is saved and opened in another program instead.
 - **Analysis** — what engineering analysis says about the object:
 
-  - **FEA**, **Dynamic FEA**, **Heat Transfer** and **CFD** — for a part that declares scenarios of that
-    analysis: the scenarios, and for the one selected what :ref:`pc cae <cae>` produced and what it found.
+  - **FEA** — for a part that declares ``fea:``, ``dynamic:`` or ``thermal:`` scenarios: the scenarios, in a
+    **Static**, a **Dynamic** and a **Thermal** group, and for the one selected what :ref:`pc cae <cae>`
+    produced and what it found.
+  - **CFD** — the same, for a part that declares ``cfd:`` scenarios.
 - **Manufacturing** — what making it takes:
 
   - **Build vs Buy** — for a part or an assembly: every part, piece of stock and sub-assembly it is made of,
@@ -360,10 +362,12 @@ rather than solid is one that is showing while something under it is hidden — 
 so.
 
 The analysis tabs are the exception to "questions": looking at one *runs* the analysis. Each is enabled for a
-part that declares scenarios of that analysis, and lists them on the left the way the Simulation tab lists
+part that declares scenarios of its analyses, and lists them on the left the way the Simulation tab lists
 simulations, in the order they are declared and with a mark for how each one's run went; the first is selected
-when the tab opens, and selecting one runs it -- ``pc cae fea -f <scenario>`` -- the first time it is looked at,
-and shows its answer from then on. Over the model is the Simulation tab's toolbar: **Analysed by** is filled in
+when the tab opens, and selecting one runs it -- ``pc cae fea -f <scenario>``, or ``pc cae dynamic`` or ``pc cae
+thermal`` for one of those -- the first time it is looked at, and shows its answer from then on. The **FEA** tab
+lists three analyses, each a group that folds away -- **Static** (``fea:``), **Dynamic** (``dynamic:``) and
+**Thermal** (``thermal:``) -- and a group appears only for what the part declares. Over the model is the Simulation tab's toolbar: **Analysed by** is filled in
 with the solver the scenario names -- or the configured default -- offers the others ``//pub/feature/cae``
 registers for the analysis, and takes any other name typed into it; another runs the scenario with it, so a
 machine whose solver is elsewhere is one choice away from an answer rather than stuck on an error; **Analyse**

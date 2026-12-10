@@ -303,9 +303,10 @@ pc --no-ansi cae fea --json :cantilever   # [] when the part is fine
 The model itself is written beside the package, one per scenario, as
 `cantilever.fea.tip-load.glb`, `cantilever.dynamic.clamped.glb`,
 `cantilever.thermal.tip-heated.glb` and `pipe.cfd.poiseuille.glb`, and the
-Digital Thread's FEA, Dynamic FEA, Heat Transfer and CFD tabs list each
-analysis's scenarios and show the same thing for the one selected, with the
-findings under it (`pc ide view --analysis-fea --scenario tip-load :cantilever`).
+Digital Thread's FEA tab lists the `fea:`, `dynamic:` and `thermal:` scenarios
+under a Static, a Dynamic and a Thermal group, and its CFD tab the `cfd:` ones;
+each shows the same thing for the one selected, with the findings under it
+(`pc ide view --analysis-fea --scenario tip-load :cantilever`).
 
 ### Two things that will waste your time
 

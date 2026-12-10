@@ -3,9 +3,8 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The Analysis tabs - FEA, Dynamic FEA, Heat Transfer and CFD - as what a part
-// declares for each: its scenarios, the one selected, and what each of them
-// came back with.
+// The Analysis tabs - FEA and CFD - as what a part declares for each: its
+// scenarios, the one selected, and what each of them came back with.
 //
 // A part's 'fea:' section, like its 'dynamic:', 'thermal:' and 'cfd:', is a map
 // of named scenarios, the way 'qual: sim:' is a map of named simulations: one
@@ -13,7 +12,18 @@
 // requirement feature it demonstrates. So each tab is laid out and behaves like
 // the Simulation tab ('simulation.ts'), with the same list ('scenarioList.ts'):
 // one row per scenario on the left, in the order the section declares them, and
-// the first selected when the tab opens. Selecting one runs it - 'pc cae
+// the first selected when the tab opens.
+//
+// The FEA tab lists three sections - the static ('fea:'), the dynamic
+// ('dynamic:') and the thermal ('thermal:') - because all three are finite
+// element analyses of the part's solid: one mesh of it, the boundary conditions
+// on its ports, one kind of field drawn over it. Each is a group of the list,
+// Static, Dynamic and Thermal, which folds away; a scenario is run by its own
+// analysis ('pc cae dynamic -f <name>'), with the solvers that analysis has,
+// and two sections may each have one called 'loaded'. CFD is a tab of its own:
+// what it meshes is the fluid, not the part. The sections stay three in
+// 'partcad.yaml', and 'pc cae' three commands: an analysis is what a solver
+// implements, and a part declares the ones it is held to. Selecting one runs it - 'pc cae
 // <analysis> -f <name>' - the first time it is looked at for this object, and
 // the right of the pane shows what came back: the model the solver wrote and
 // what it found ('cae.ts'), or, where the scenario produced nothing, the
@@ -59,17 +69,21 @@
 
 import { el } from './dom';
 import {
+    ANALYSES_ON,
     ANALYSIS_LABELS,
     ANALYSIS_TABS,
+    ANALYSIS_TAB_LABELS,
+    AnalysisId,
     AnalysisTabId,
     CAE_IMPLEMENTATIONS,
     CaeData,
     CaeListData,
     CaeRunData,
     CaeScenario,
+    analysisName,
 } from './messages';
 import { PackageChoice, PackagePicker, quickChoices, unaskedChoice } from './packagePicker';
-import { ScenarioList, Verdict, firstSelected } from './scenarioList';
+import { ScenarioGroup, ScenarioList, ScenarioRow, Verdict, firstSelected } from './scenarioList';
 import { Bounds, Section, clipBox, describeSection, sameSection, sectionRequest } from './section';
 import { TabSpec } from './tabs';
 
@@ -103,16 +117,17 @@ export interface CaeResultView {
 
 export interface AnalysisCallbacks {
     /**
-     * Run this scenario, with this implementation or -- undefined -- the one
-     * the scenario names, and failing that the configured default; the answer
-     * comes back through 'showRun' or 'showRunError', quoting both back.
+     * Run this scenario of this analysis, with this implementation or --
+     * undefined -- the one the scenario names, and failing that the configured
+     * default; the answer comes back through 'showRun' or 'showRunError',
+     * quoting all three back.
      */
-    onRun: (scenario: string, implementation: string | undefined) => void;
+    onRun: (analysis: AnalysisId, scenario: string, implementation: string | undefined) => void;
     /**
      * Cut this scenario's result to 'section': the same run asked again with the
-     * section, answered through 'showCut' or 'showCutError', quoting all three back.
+     * section, answered through 'showCut' or 'showCutError', quoting all four back.
      */
-    onCut?: (scenario: string, implementation: string | undefined, section: Section) => void;
+    onCut?: (analysis: AnalysisId, scenario: string, implementation: string | undefined, section: Section) => void;
     /** What is said under the section sliders: "Cutting…", why a cut failed, or nothing. */
     onSectionNote?: (note: string | undefined, error: boolean) => void;
     /** An answer arrived and could not be drawn: the pane says so, and this is for the log. */
@@ -126,22 +141,45 @@ type RunState =
 /** What the panel knows about what the part on screen declares: the answer, 'failed', or undefined while it is asked. */
 export type CaeListState = CaeListData | 'failed' | undefined;
 
+/** A scenario, by the analysis whose section declares it and the name it is declared under there. */
+export interface ScenarioRef {
+    analysis: AnalysisId;
+    scenario: string;
+}
+
+/**
+ * What each group of the FEA tab is, when its heading is pointed at: the
+ * question it asks and the command that asks it.
+ */
+const GROUP_DESCS: Record<AnalysisId, string> = {
+    fea: "linear static stress and deflection under load, the part's 'fea:' scenarios: 'pc cae fea'",
+    dynamic: "natural frequencies and mode shapes, the part's 'dynamic:' scenarios: 'pc cae dynamic'",
+    thermal: "steady heat transfer, the part's 'thermal:' scenarios: 'pc cae thermal'",
+    cfd: "flow through or around the part, its 'cfd:' scenarios: 'pc cae cfd'",
+};
+
+/** The sections a tab lists, as they would be written in 'partcad.yaml': "'fea:', 'dynamic:' or 'thermal:'". */
+function sections(tab: AnalysisTabId): string {
+    const written = ANALYSES_ON[tab].map((analysis) => `'${analysis}:'`);
+    return written.length === 1 ? written[0] : `${written.slice(0, -1).join(', ')} or ${written[written.length - 1]}`;
+}
+
 /** Whether the object a show is about is one that is analysed: a part, of a package the daemon can be asked about. */
 export function isAnalysed(message: { package?: string | null; kind?: string | null } | undefined): boolean {
     return Boolean(message?.package) && message?.kind === 'part';
 }
 
 /**
- * The Analysis strip for an object: FEA, Dynamic FEA, Heat Transfer and CFD,
- * all four always shown, in the order and under the names 'ANALYSIS_TABS' and
- * 'ANALYSIS_LABELS' give them, each enabled while the part declares at least one
- * scenario for it.
+ * The Analysis strip for an object: FEA and CFD, both always shown, in the
+ * order and under the names 'ANALYSIS_TABS' and 'ANALYSIS_TAB_LABELS' give them,
+ * each enabled while the part declares at least one scenario of an analysis it
+ * lists - FEA, of any of 'fea:', 'dynamic:' and 'thermal:'.
  *
  * What a part declares is asked of the daemon on every show ('cae.list', a
  * read of its configuration, nothing run), so until it has answered every tab
  * is disabled and says it is asking, and if it could not answer every tab says
  * that. A section that is there and cannot be read is the exception the other
- * way: its tab is enabled, with nothing to list, because the sentence saying
+ * way: its tab is enabled, whatever else it lists, because the sentence saying
  * what is wrong with it is what the tab is then for.
  *
  * Only a part is analysed. An assembly is a set of parts that each have
@@ -157,20 +195,21 @@ export function analysisTabSpecs(
     const state = message === undefined ? undefined : list;
     const known = state !== undefined && state !== 'failed' ? state : undefined;
     return ANALYSIS_TABS.map((id) => {
-        const label = ANALYSIS_LABELS[id];
-        const declared = known?.analyses?.[id]?.length ?? 0;
-        const unreadable = Boolean(known?.errors?.[id]);
+        const label = ANALYSIS_TAB_LABELS[id];
+        const analyses = ANALYSES_ON[id];
+        const declared = analyses.reduce((sum, analysis) => sum + (known?.analyses?.[analysis]?.length ?? 0), 0);
+        const unreadable = analyses.some((analysis) => Boolean(known?.errors?.[analysis]));
         let hint: string;
         if (!message?.package) {
             hint = 'PartCAD did not say which package this belongs to';
         } else if (!analysed) {
             hint = 'Only a part is analysed';
         } else if (state === undefined) {
-            hint = `Asking PartCAD what this declares under ${id}:…`;
+            hint = `Asking PartCAD what this declares under ${analyses.map((analysis) => `${analysis}:`).join(', ')}…`;
         } else if (state === 'failed') {
             hint = 'PartCAD could not say what this analyses';
         } else {
-            hint = `This part declares no ${label} scenarios: it has no '${id}:' section`;
+            hint = `This part declares no ${label} scenarios: it has no ${sections(id)} section`;
         }
         return {
             id,
@@ -212,7 +251,7 @@ export function analysisGroupHint(
  * be the one PartCAD ships configured, which is the first registered.
  */
 export function implementationChoices(
-    analysis: AnalysisTabId,
+    analysis: AnalysisId,
     own: string | null | undefined,
     configured: string | null | undefined,
 ): PackageChoice[] {
@@ -229,8 +268,9 @@ export function implementationChoices(
 }
 
 /**
- * One analysis tab: the list of the part's scenarios for that analysis down the
- * left, and on the right the selected one under the Simulation tab's toolbar,
+ * One analysis tab: the list of the part's scenarios for the analyses it shows
+ * down the left - under a group each, Static, Dynamic and Thermal, on the FEA
+ * tab - and on the right the selected one under the Simulation tab's toolbar,
  * in the bands its answer is drawn in.
  *
  * It owns its pane for the life of the panel, as every analysis did before it
@@ -239,9 +279,9 @@ export function implementationChoices(
  * same as for every other tab.
  */
 export class AnalysisView {
-    /** What the analysis is called on its tab, which is what the pane calls it too. */
-    private readonly label: string;
-    private readonly list = new ScenarioList('cae', (name) => this.select(name));
+    /** The analyses this tab lists, in the order it lists them: one group each, when there is more than one. */
+    private readonly analyses: AnalysisId[];
+    private readonly list = new ScenarioList('cae', (key) => this.select(key));
     /**
      * The Simulation tab's toolbar, made once and kept: an answer arriving
      * redraws what is under it, and must not take the field away from somebody
@@ -253,16 +293,19 @@ export class AnalysisView {
     /** What the selected scenario says it is, under the toolbar. */
     private readonly desc = el('p', 'simulation-desc cae-desc');
     private readonly result: CaeResultView;
-    /** What the part declares for this analysis, in the order it declares it. */
-    private scenarios: CaeScenario[] = [];
-    /** What the analysis runs under when neither the user nor the scenario says. */
-    private configured: string | undefined;
+    /** What the part declares for these analyses, analysis by analysis, each in the order it declares them. */
+    private scenarios: (ScenarioRef & { declared: CaeScenario })[] = [];
+    /** Why a section the part has cannot be read, by analysis: a row of its own, under its group. */
+    private unreadable: Partial<Record<AnalysisId, string>> = {};
+    /** What each analysis runs under when neither the user nor the scenario says. */
+    private configured: Partial<Record<AnalysisId, string>> = {};
+    /** The row selected, by its key (see 'rowKey'). */
     private selected: string | undefined;
-    /** The scenario a show asked for, to select instead of the first once the list is known; see 'request'. */
-    private requested: string | undefined;
+    /** What a show asked to select instead of the first once the list is known; see 'request'. */
+    private requested: { analysis: AnalysisId; scenario: string | undefined } | undefined;
     /** What is known of each run, by scenario and implementation (see 'key'). */
     private readonly runs = new Map<string, RunState>();
-    /** The implementation each scenario is to be run with, by name, as chosen or typed; absent, the one it runs with unasked. */
+    /** The implementation each scenario is to be run with, by row, as chosen or typed; absent, the one it runs with unasked. */
     private readonly chosen = new Map<string, string>();
     /** What the tab's result is cut to, as its view panel says; null for the whole of it. */
     private section: Section | null = null;
@@ -282,18 +325,18 @@ export class AnalysisView {
 
     constructor(
         root: HTMLElement,
-        private readonly analysis: AnalysisTabId,
+        private readonly tab: AnalysisTabId,
         private readonly callbacks: AnalysisCallbacks,
         result: (host: HTMLElement) => CaeResultView,
     ) {
-        this.label = ANALYSIS_LABELS[analysis];
+        this.analyses = ANALYSES_ON[tab];
         root.classList.add('cae');
 
         // The label where a person reads it, the id where they would type it:
-        // 'pc cae thermal' is the command, "Heat Transfer" is what it does.
+        // 'pc cae thermal' is the command, "Thermal" is what the group says.
         this.picker = new PackagePicker({
             label: 'Analysed by',
-            title: `The implementation that runs this ${this.label} scenario: 'pc cae ${analysis} --implementation'`,
+            title: this.pickerTitle(this.analyses[0]),
             className: 'cae-implementation',
             onCommit: (implementation) => this.choose(implementation),
         });
@@ -321,27 +364,31 @@ export class AnalysisView {
     }
 
     /** The scenario selected, which is the one on screen. */
-    public get current(): string | undefined {
-        return this.selected;
+    public get current(): ScenarioRef | undefined {
+        const row = this.row(this.selected);
+        return row === undefined ? undefined : { analysis: row.analysis, scenario: row.scenario };
     }
 
     /**
-     * What the tab shows, for 'pc ide state': the scenarios listed, which one is
-     * selected, which implementation each is set to run with, and how each run
-     * went so far -- 'running', 'passed' (found nothing), 'failed' (found
-     * something), 'error' (could not run), or null for one not run yet.
+     * What the tab shows, for 'pc ide state': the scenarios listed, each with
+     * the analysis it is of, which one is selected, which implementation each
+     * is set to run with, and how each run went so far -- 'running', 'passed'
+     * (found nothing, or its validation holds), 'failed' (it does not, or it
+     * found something), 'error' (could not run), or null for one not run yet.
      */
     public state(): {
-        selected: string | null;
-        scenarios: { name: string; implementation: string | null; verdict: string | null }[];
+        selected: ScenarioRef | null;
+        scenarios: { analysis: AnalysisId; name: string; implementation: string | null; verdict: string | null }[];
     } {
         return {
-            selected: this.selected ?? null,
-            scenarios: this.scenarios.map((scenario) => {
-                const verdict = verdictOf(this.runState(scenario.name)).state;
+            selected: this.current ?? null,
+            scenarios: this.scenarios.map((entry) => {
+                const row = rowKey(entry);
+                const verdict = verdictOf(this.runState(row)).state;
                 return {
-                    name: scenario.name,
-                    implementation: this.implementationOf(scenario.name) || null,
+                    analysis: entry.analysis,
+                    name: entry.scenario,
+                    implementation: this.implementationOf(row) || null,
                     verdict: verdict === 'unrun' ? null : verdict,
                 };
             }),
@@ -349,37 +396,51 @@ export class AnalysisView {
     }
 
     /** Whether this scenario has been asked for with the implementation it is set to, and its answer is kept or awaited. */
-    public has(scenario: string): boolean {
-        return this.runs.has(this.key(scenario, this.override(scenario)));
+    public has(analysis: AnalysisId, scenario: string): boolean {
+        const row = rowKey({ analysis, scenario });
+        return this.runs.has(this.key(row, this.override(row)));
+    }
+
+    /** What the toolbar's field says it is, for a scenario of 'analysis'. */
+    private pickerTitle(analysis: AnalysisId): string {
+        return `The implementation that runs this ${analysisName(analysis)} scenario: 'pc cae ${analysis} --implementation'`;
+    }
+
+    /** The scenario a row is, or undefined for one that is not a scenario - or no row. */
+    private row(key: string | undefined): (ScenarioRef & { declared: CaeScenario }) | undefined {
+        return key === undefined ? undefined : this.scenarios.find((entry) => rowKey(entry) === key);
+    }
+
+    /** The analysis whose section cannot be read, when 'key' is the row saying so. */
+    private unreadableRow(key: string | undefined): AnalysisId | undefined {
+        return this.analyses.find((analysis) => this.unreadable[analysis] && key === unreadableKey(analysis));
     }
 
     /** The quick choices of a scenario's "Analysed by". */
-    private choices(scenario: string): PackageChoice[] {
-        return implementationChoices(
-            this.analysis,
-            this.scenarios.find((entry) => entry.name === scenario)?.implementation,
-            this.configured,
-        );
+    private choices(key: string): PackageChoice[] {
+        const row = this.row(key);
+        const analysis = row?.analysis ?? this.analyses[0];
+        return implementationChoices(analysis, row?.declared.implementation, this.configured[analysis]);
     }
 
     /** The implementation a scenario is set to run with: the one it runs with unasked, unless another was chosen or typed. */
-    private implementationOf(scenario: string): string {
-        return this.chosen.get(scenario) ?? unaskedChoice(this.choices(scenario))?.value ?? '';
+    private implementationOf(key: string): string {
+        return this.chosen.get(key) ?? unaskedChoice(this.choices(key))?.value ?? '';
     }
 
     /** What to ask the daemon to run a scenario with: undefined while that is the one it runs with unasked. */
-    private override(scenario: string): string | undefined {
-        const unasked = unaskedChoice(this.choices(scenario));
-        const implementation = this.implementationOf(scenario);
+    private override(key: string): string | undefined {
+        const unasked = unaskedChoice(this.choices(key));
+        const implementation = this.implementationOf(key);
         return unasked?.configured && implementation === unasked.value ? undefined : implementation || undefined;
     }
 
     /** A solver was chosen or typed into "Analysed by": run the scenario on screen with it, unless it has. */
     private choose(implementation: string): void {
-        if (this.selected === undefined) {
+        if (this.row(this.selected) === undefined) {
             return;
         }
-        this.chosen.set(this.selected, implementation);
+        this.chosen.set(this.selected!, implementation);
         this.drawList();
         this.showSelected();
         this.start();
@@ -387,32 +448,36 @@ export class AnalysisView {
 
     /** "Analyse": the scenario on screen, afresh, with what "Analysed by" says. */
     private afresh(): void {
-        if (this.selected === undefined) {
+        if (this.row(this.selected) === undefined) {
             return;
         }
         const typed = this.picker.value;
         if (typed !== '') {
-            this.chosen.set(this.selected, typed);
+            this.chosen.set(this.selected!, typed);
         }
-        this.run(this.selected);
+        this.run(this.selected!);
     }
 
     /**
-     * Select this scenario rather than the first when the list next arrives,
-     * or - undefined - the first, as opening the tab by hand does.
+     * Select this scenario of 'analysis' rather than the first when the list
+     * next arrives - or the first of 'analysis', when 'scenario' is undefined or
+     * names none of them; or, with no analysis, the first of the tab, as opening
+     * it by hand does.
      *
-     * What a show asks for ('pc ide view --analysis-fea --scenario <name>'),
+     * What a show asks for ('pc ide view --analysis-dynamic --scenario <name>'),
      * said before the list is asked for and kept until it arrives: every show
      * says, so a request this object could not honour does not linger for the
-     * next one. A name the part does not declare selects the first.
+     * next one.
      */
-    public request(scenario: string | undefined): void {
-        this.requested = scenario;
+    public request(analysis: AnalysisId | undefined, scenario?: string): void {
+        this.requested =
+            analysis !== undefined && this.analyses.includes(analysis) ? { analysis, scenario } : undefined;
     }
 
     /** Nothing to list: a different object, or one still being asked about. */
     public setBusy(text: string): void {
         this.scenarios = [];
+        this.unreadable = {};
         this.selected = undefined;
         this.runs.clear();
         this.chosen.clear();
@@ -487,24 +552,25 @@ export class AnalysisView {
      * the tab's section is still that one.
      */
     public showCut(
+        analysis: AnalysisId,
         scenario: string,
         implementation: string | undefined,
         section: Section,
         data: CaeRunData | CaeData | undefined,
     ): void {
-        const entries =
-            data === undefined || data === null
-                ? []
-                : Array.isArray((data as CaeRunData).analyses)
-                  ? (data as CaeRunData).analyses
-                  : [data as CaeData];
-        const entry = entries.find((candidate) => candidate.scenario === scenario) ?? entries[0];
-        this.cutAnswered(scenario, implementation, section, { state: 'done', entry });
+        const entry = entryOf(scenario, data);
+        this.cutAnswered(rowKey({ analysis, scenario }), implementation, section, { state: 'done', entry });
     }
 
     /** A cut PartCAD could not even start. */
-    public showCutError(scenario: string, implementation: string | undefined, section: Section, error: string): void {
-        this.cutAnswered(scenario, implementation, section, { state: 'failed', error });
+    public showCutError(
+        analysis: AnalysisId,
+        scenario: string,
+        implementation: string | undefined,
+        section: Section,
+        error: string,
+    ): void {
+        this.cutAnswered(rowKey({ analysis, scenario }), implementation, section, { state: 'failed', error });
     }
 
     /** What the part declares could not be had: the tab says why, in the model's place. */
@@ -519,30 +585,55 @@ export class AnalysisView {
      * first scenario is selected, as a list opened for the first time always is
      * - or the one a show asked for (see 'request'); the runs of the last object
      * are forgotten.
+     *
+     * A section that cannot be read is listed too, on a tab that groups its
+     * analyses: a row under its group saying so, which shows why when it is
+     * selected. On a tab of one analysis there is nothing else to list, and the
+     * tab says why straight away.
      */
     public setScenarios(data: CaeListData): void {
-        const error = data.errors?.[this.analysis];
-        this.configured = data.defaults?.[this.analysis] || undefined;
-        this.scenarios = error ? [] : (data.analyses?.[this.analysis] ?? []);
+        this.scenarios = [];
+        this.unreadable = {};
+        this.configured = {};
+        for (const analysis of this.analyses) {
+            this.configured[analysis] = data.defaults?.[analysis] || undefined;
+            const error = data.errors?.[analysis];
+            if (error) {
+                this.unreadable[analysis] = error;
+                continue;
+            }
+            for (const declared of data.analyses?.[analysis] ?? []) {
+                this.scenarios.push({ analysis, scenario: declared.name, declared });
+            }
+        }
         this.runs.clear();
         this.chosen.clear();
-        this.selected = firstSelected(
-            this.scenarios.map((scenario) => scenario.name),
-            this.requested,
-        );
+        const keys = this.rows().map((row) => row.name);
+        const requested = this.requested;
         this.requested = undefined;
-        this.list.element.hidden = this.scenarios.length === 0;
-        this.drawList();
-        if (error) {
-            // Enabled all the same, so that this can be read: the section is
-            // there, and what is wrong with it is the answer.
-            this.hideToolbar();
-            this.failure(error);
-            return;
+        if (requested !== undefined) {
+            const within = this.rows()
+                .filter((row) => row.group === requested.analysis)
+                .map((row) => row.name);
+            const named = requested.scenario === undefined ? undefined : rowKey(requested as ScenarioRef);
+            this.selected = firstSelected(within, named) ?? keys[0];
+        } else {
+            this.selected = keys[0];
         }
+        this.list.element.hidden = keys.length === 0;
+        this.drawList();
         if (this.selected === undefined) {
             this.hideToolbar();
-            this.busy(`This part declares no ${this.label} scenarios: it has no '${this.analysis}:' section.`);
+            const error = this.analyses.map((analysis) => this.unreadable[analysis]).find(Boolean);
+            if (error) {
+                // A tab of one analysis whose section cannot be read: there is
+                // nothing to list, and why is what the tab shows.
+                this.failure(error);
+                return;
+            }
+            this.busy(
+                `This part declares no ${ANALYSIS_TAB_LABELS[this.tab]} scenarios: it has no ${sections(this.tab)} section.`,
+            );
             return;
         }
         this.showSelected();
@@ -553,8 +644,8 @@ export class AnalysisView {
      * unless it has run or is running already.
      */
     public start(): void {
-        if (this.selected !== undefined && !this.has(this.selected)) {
-            this.run(this.selected);
+        if (this.row(this.selected) !== undefined && !this.hasRow(this.selected!)) {
+            this.run(this.selected!);
         }
     }
 
@@ -564,65 +655,75 @@ export class AnalysisView {
      * had scenarios answers with the one model at the top level, which is read
      * as the entry it would now be.
      */
-    public showRun(scenario: string, data: CaeRunData | CaeData | undefined, implementation?: string): void {
-        const entries =
-            data === undefined || data === null
-                ? []
-                : Array.isArray((data as CaeRunData).analyses)
-                  ? (data as CaeRunData).analyses
-                  : [data as CaeData];
-        const entry = entries.find((candidate) => candidate.scenario === scenario) ?? entries[0];
-        this.answered(scenario, implementation, { state: 'done', entry });
+    public showRun(
+        analysis: AnalysisId,
+        scenario: string,
+        data: CaeRunData | CaeData | undefined,
+        implementation?: string,
+    ): void {
+        this.answered(rowKey({ analysis, scenario }), implementation, {
+            state: 'done',
+            entry: entryOf(scenario, data),
+        });
     }
 
     /** A run PartCAD could not even start: the request failed rather than the scenario. */
-    public showRunError(scenario: string, error: string, implementation?: string): void {
-        this.answered(scenario, implementation, { state: 'failed', error });
+    public showRunError(analysis: AnalysisId, scenario: string, error: string, implementation?: string): void {
+        this.answered(rowKey({ analysis, scenario }), implementation, { state: 'failed', error });
     }
 
     public resize(): void {
         this.result.resize();
     }
 
-    private key(scenario: string, implementation: string | undefined): string {
-        return `${scenario}\u0000${implementation ?? ''}`;
+    /** Whether a row's scenario has been asked for with the implementation it is set to. */
+    private hasRow(row: string): boolean {
+        return this.runs.has(this.key(row, this.override(row)));
+    }
+
+    private key(row: string, implementation: string | undefined): string {
+        return `${row}\u0000${implementation ?? ''}`;
     }
 
     /** Which cut of which run: the run's key and the section, as the request carries it. */
-    private cutKey(scenario: string, implementation: string | undefined, section: Section): string {
-        return `${this.key(scenario, implementation)}\u0000${JSON.stringify(sectionRequest(section))}`;
+    private cutKey(row: string, implementation: string | undefined, section: Section): string {
+        return `${this.key(row, implementation)}\u0000${JSON.stringify(sectionRequest(section))}`;
     }
 
     /** What is known of the run a scenario is set to, with the implementation it is set to. */
-    private runState(scenario: string): RunState | undefined {
-        return this.runs.get(this.key(scenario, this.override(scenario)));
+    private runState(row: string): RunState | undefined {
+        return this.runs.get(this.key(row, this.override(row)));
     }
 
-    private run(scenario: string): void {
-        const implementation = this.override(scenario);
-        this.runs.set(this.key(scenario, implementation), { state: 'running' });
+    private run(row: string): void {
+        const scenario = this.row(row);
+        if (scenario === undefined) {
+            return;
+        }
+        const implementation = this.override(row);
+        this.runs.set(this.key(row, implementation), { state: 'running' });
         // A run afresh is a result afresh, and what was cut of the last one is not of it.
         if (this.section !== null) {
-            this.cuts.delete(this.cutKey(scenario, implementation, this.section));
+            this.cuts.delete(this.cutKey(row, implementation, this.section));
         }
         this.drawList();
-        if (scenario === this.selected) {
+        if (row === this.selected) {
             this.showSelected();
         }
-        this.callbacks.onRun(scenario, implementation);
+        this.callbacks.onRun(scenario.analysis, scenario.scenario, implementation);
     }
 
-    private answered(scenario: string, implementation: string | undefined, state: RunState): void {
-        this.runs.set(this.key(scenario, implementation), state);
+    private answered(row: string, implementation: string | undefined, state: RunState): void {
+        this.runs.set(this.key(row, implementation), state);
         this.drawList();
-        if (scenario === this.selected) {
+        if (row === this.selected) {
             this.showSelected();
         }
     }
 
-    private cutAnswered(scenario: string, implementation: string | undefined, section: Section, state: RunState): void {
-        const key = this.cutKey(scenario, implementation, section);
-        const run = this.key(scenario, implementation);
+    private cutAnswered(row: string, implementation: string | undefined, section: Section, state: RunState): void {
+        const key = this.cutKey(row, implementation, section);
+        const run = this.key(row, implementation);
         if (this.cutting.get(run) === key) {
             this.cutting.delete(run);
         }
@@ -632,27 +733,66 @@ export class AnalysisView {
         if (this.cuts.has(key)) {
             this.cuts.set(key, state);
         }
-        if (scenario === this.selected) {
+        if (row === this.selected) {
             this.showSelected();
         }
     }
 
-    private select(scenario: string): void {
-        this.selected = scenario;
+    private select(row: string): void {
+        this.selected = row;
         this.drawList();
         this.showSelected();
         this.start();
     }
 
+    /**
+     * What the list draws: a row per scenario, analysis by analysis, and a row
+     * for each section that cannot be read - grouped by analysis on a tab that
+     * lists more than one.
+     */
+    private rows(): ScenarioRow[] {
+        const rows: ScenarioRow[] = [];
+        for (const analysis of this.analyses) {
+            const error = this.unreadable[analysis];
+            if (error) {
+                if (this.analyses.length > 1) {
+                    rows.push({
+                        name: unreadableKey(analysis),
+                        label: `'${analysis}:' cannot be read`,
+                        desc: error,
+                        verdict: { state: 'error', mark: '!', label: 'Cannot be read' },
+                        group: analysis,
+                    });
+                }
+                continue;
+            }
+            for (const entry of this.scenarios.filter((candidate) => candidate.analysis === analysis)) {
+                const key = rowKey(entry);
+                rows.push({
+                    name: key,
+                    label: entry.scenario,
+                    desc: entry.declared.desc,
+                    verdict: verdictOf(this.runState(key)),
+                    group: analysis,
+                });
+            }
+        }
+        return rows;
+    }
+
+    /** The groups the list is drawn under: an analysis each with something to list, on a tab that lists several. */
+    private groups(rows: ScenarioRow[]): ScenarioGroup[] | undefined {
+        if (this.analyses.length < 2) {
+            return undefined;
+        }
+        return this.analyses
+            .filter((analysis) => rows.some((row) => row.group === analysis))
+            .map((analysis) => ({ id: analysis, label: ANALYSIS_LABELS[analysis], desc: GROUP_DESCS[analysis] }));
+    }
+
     private drawList(): void {
-        this.list.draw(
-            this.scenarios.map((scenario) => ({
-                name: scenario.name,
-                desc: scenario.desc,
-                verdict: verdictOf(this.runState(scenario.name)),
-            })),
-            this.selected,
-        );
+        const rows = this.rows();
+        this.list.draw(rows, this.selected, this.groups(rows));
     }
 
     private hideToolbar(): void {
@@ -665,23 +805,33 @@ export class AnalysisView {
      * the button that runs it afresh -- and under it what the scenario says it
      * is, as under a simulation's.
      */
-    private drawToolbar(scenario: CaeScenario): void {
+    private drawToolbar(row: string, scenario: ScenarioRef & { declared: CaeScenario }): void {
         this.toolbar.hidden = false;
-        this.picker.set(this.implementationOf(scenario.name), this.choices(scenario.name));
-        this.analyse.disabled = this.runState(scenario.name)?.state === 'running';
+        this.picker.retitle(this.pickerTitle(scenario.analysis));
+        this.picker.set(this.implementationOf(row), this.choices(row));
+        this.analyse.disabled = this.runState(row)?.state === 'running';
 
-        const desc = scenario.desc?.trim() ?? '';
+        const desc = scenario.declared.desc?.trim() ?? '';
         this.desc.textContent = desc;
         this.desc.hidden = desc === '';
     }
 
     private showSelected(): void {
-        const scenario = this.scenarios.find((entry) => entry.name === this.selected);
+        const row = this.selected;
+        const unreadable = this.unreadableRow(row);
+        if (unreadable !== undefined) {
+            // Selected all the same, so that this can be read: the section is
+            // there, and what is wrong with it is the answer.
+            this.hideToolbar();
+            this.failure(this.unreadable[unreadable]!);
+            return;
+        }
+        const scenario = this.row(row);
         if (scenario === undefined) {
             return;
         }
-        this.drawToolbar(scenario);
-        const state = this.runState(scenario.name);
+        this.drawToolbar(row!, scenario);
+        const state = this.runState(row!);
         if (state === undefined) {
             this.busy('Select this tab to run the analysis.');
         } else if (state.state === 'running') {
@@ -696,7 +846,7 @@ export class AnalysisView {
             // not work on.
             this.failure(state.entry.error);
         } else {
-            this.present(scenario.name, state.entry);
+            this.present(row!, state.entry);
         }
     }
 
@@ -724,13 +874,19 @@ export class AnalysisView {
      * With a section, the cut is asked for the first time it is wanted, and
      * until it is drawn the whole result is clipped to the section instead.
      */
-    private present(scenario: string, entry: CaeData): void {
+    private present(row: string, entry: CaeData): void {
+        const scenario = this.row(row);
+        if (scenario === undefined) {
+            return;
+        }
         if (this.drawn !== entry) {
             try {
                 this.result.render(entry);
             } catch (e: unknown) {
                 this.failure(`Failed to display this: ${e}`);
-                this.callbacks.onFailure?.(`failed to render the '${this.analysis}' tab: ${e}`);
+                this.callbacks.onFailure?.(
+                    `failed to render the '${scenario.analysis}' scenario '${scenario.scenario}': ${e}`,
+                );
                 return;
             }
             this.drawn = entry;
@@ -743,9 +899,9 @@ export class AnalysisView {
             this.callbacks.onSectionNote?.(section === null ? undefined : `Drawn whole: ${uncutReason(entry)}.`, false);
             return;
         }
-        const implementation = this.override(scenario);
-        const run = this.key(scenario, implementation);
-        const key = this.cutKey(scenario, implementation, section);
+        const implementation = this.override(row);
+        const run = this.key(row, implementation);
+        const key = this.cutKey(row, implementation, section);
         let cut = this.cuts.get(key);
         if (cut === undefined) {
             cut = { state: 'running' };
@@ -755,7 +911,7 @@ export class AnalysisView {
             // Asked once its run has no other cut out: one that is out is waited
             // for, and this one asked when it is back ('cutAnswered').
             this.cutting.set(run, key);
-            this.callbacks.onCut?.(scenario, implementation, section);
+            this.callbacks.onCut?.(scenario.analysis, scenario.scenario, implementation, section);
         }
         const answer = cut.state === 'done' ? cut.entry : undefined;
         if (answer?.content && answer.section && !answer.error) {
@@ -832,6 +988,35 @@ export class AnalysisView {
             this.presentAgain();
         });
     }
+}
+
+/**
+ * The row a scenario is listed as: its analysis and its name, which two
+ * sections of one part may share ('loaded' under 'fea:' and under 'thermal:').
+ * An analysis is a word with no ':' in it, so the two cannot run together.
+ */
+function rowKey(ref: ScenarioRef): string {
+    return `${ref.analysis}:${ref.scenario}`;
+}
+
+/** The row saying a section cannot be read: its analysis and no name, which no scenario has. */
+function unreadableKey(analysis: AnalysisId): string {
+    return `${analysis}:`;
+}
+
+/**
+ * The entry for 'scenario' in a run's answer: the one of that name, or the
+ * first. A daemon from before analyses had scenarios answers with the one model
+ * at the top level, which is read as the entry it would now be.
+ */
+function entryOf(scenario: string, data: CaeRunData | CaeData | undefined): CaeData | undefined {
+    const entries =
+        data === undefined || data === null
+            ? []
+            : Array.isArray((data as CaeRunData).analyses)
+              ? (data as CaeRunData).analyses
+              : [data as CaeData];
+    return entries.find((candidate) => candidate.scenario === scenario) ?? entries[0];
 }
 
 /** Why a result is drawn whole whatever the section sliders say: the sentence their tooltip says too. */

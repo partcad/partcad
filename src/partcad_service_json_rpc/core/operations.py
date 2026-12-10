@@ -2911,10 +2911,10 @@ def _viewer_tab(params):
     tab = params.get("tab")
     if tab is None:
         return None
-    from partcad_ide_client.protocol import viewer_tab_ids
+    from partcad_ide_client.protocol import show_tab_ids
 
-    if tab not in viewer_tab_ids():
-        raise JsonRpcError(USAGE_ERROR, "Not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(viewer_tab_ids())))
+    if tab not in show_tab_ids():
+        raise JsonRpcError(USAGE_ERROR, "Not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(show_tab_ids())))
     return tab
 
 

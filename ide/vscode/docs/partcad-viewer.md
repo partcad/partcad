@@ -9,9 +9,7 @@ The panel is a strip of tabs over one object, not a canvas:
 | **2D** | parts, assemblies, scenes, sketches | the daemon's `render.inline` (a picture `pc render` makes) |
 | **Draft** | parts, assemblies | the daemon's `render.inline`, with a drawing package (`pc render -e`) |
 | **CMF** | parts, assemblies, scenes; and a colour, a material or a finish opened from the explorer, alone | the daemon's `cmf.info` (each item's CMF as `pc info` says it, judged as the `cmf` check of `pc qual test` judges it; or what a declaration is) |
-| **FEA** | parts that declare `fea:` scenarios | the daemon's `cae.list` (what the part declares for each analysis) and `cae.analyze` (what `pc cae fea -f <name>` runs) |
-| **Dynamic FEA** | parts that declare `dynamic:` scenarios | the daemon's `cae.list` and `cae.analyze` (what `pc cae dynamic -f <name>` runs: natural frequencies and mode shapes) |
-| **Heat Transfer** | parts that declare `thermal:` scenarios | the daemon's `cae.list` and `cae.analyze` (what `pc cae thermal -f <name>` runs) |
+| **FEA** | parts that declare `fea:`, `dynamic:` or `thermal:` scenarios, listed under a **Static**, a **Dynamic** and a **Thermal** group | the daemon's `cae.list` (what the part declares for each analysis) and `cae.analyze` (what `pc cae fea -f <name>` runs, and `pc cae dynamic` -- natural frequencies and mode shapes -- and `pc cae thermal`) |
 | **CFD** | parts that declare `cfd:` scenarios | the daemon's `cae.list` and `cae.analyze` (what `pc cae cfd -f <name>` runs) |
 | **Build vs Buy** | parts, assemblies | the daemon's `manufacturing.tree` and `manufacturing.details`, and the user's choices from `~/.partcad/garage`; the Color, Material and Finish columns from each node's `cmf` |
 | **Build** | whatever is built | the daemon's `manufacturing.plan` (the order `pc instructions` writes its pages in) |
@@ -526,7 +524,7 @@ the protocol has no authentication.
 | `src/partcad/qual/catalog.py` | What each check is and what to do when it fails, for this tab and for the documentation |
 | `src/partcad/requirements.py` | What a requirement means and whether the model meets it, for this tab and for `pc qual test` |
 | `src/common/garage.ts` | Where the Build vs Buy choices are kept, on this machine |
-| `src/webview/analysis.ts` | The Analysis tabs (FEA, Dynamic FEA, Heat Transfer, CFD): which apply, the scenarios declared, the Simulation tab's toolbar ("Analysed by", "Analyse"), and what each run answered |
+| `src/webview/analysis.ts` | The Analysis tabs (FEA, with its Static, Dynamic and Thermal groups, and CFD): which apply, the scenarios declared, the Simulation tab's toolbar ("Analysed by", "Analyse"), and what each run answered |
 | `src/webview/packagePicker.ts` | The package field "Drawn by", "Simulated by" and "Analysed by" are: an editable combo box, and the quick choices it offers |
 | `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: the result model, whole, cut or clipped, and the findings |
 | `src/partcad/wrappers/cae_section.py` | An analysis result cut by a section: solid from the volume `cae_support` keeps inside it, or hollow from any glTF or STL |
@@ -870,14 +868,18 @@ directory that is deleted as soon as the document is built — and because the C
 anyway. An assembly PartCAD cannot write instructions for (not an ASSY file, or not meant to be built) is
 refused with the reason, and the tab shows that.
 
-The **Analysis** tabs -- **FEA**, **Dynamic FEA**, **Heat Transfer** and **CFD**, in that order -- are the one
-thing in this panel besides Simulation that *does* something rather than asks about something: selecting a
-scenario runs a solver, through the same `Shape.analyze_async()` that `pc cae <analysis>` runs. Each tab is named
-after its analysis on the command line -- `fea` (static), `dynamic` (modal: natural frequencies and mode
-shapes), `thermal` (steady-state heat transfer) and `cfd` -- and that id, not the label, is what the host asks
-`cae.analyze` for, so all four are one pane (`AnalysisView`, drawing with `CaeResult`) and one command
-(`partcad.cae`) and a fifth analysis is a row in `ANALYSIS_TABS`/`ANALYSIS_LABELS` (`src/webview/messages.ts`), a
-pane in the HTML and an entry in the host's `TAB_COMMANDS`.
+The **Analysis** tabs -- **FEA** and **CFD**, in that order -- are the one thing in this panel besides Simulation
+that *does* something rather than asks about something: selecting a scenario runs a solver, through the same
+`Shape.analyze_async()` that `pc cae <analysis>` runs. There are four analyses, named as on the command line --
+`fea` (static), `dynamic` (modal: natural frequencies and mode shapes), `thermal` (steady-state heat transfer)
+and `cfd` -- and two tabs: **FEA** lists the first three, because all three are finite element analyses of the
+part's solid, under a **Static**, a **Dynamic** and a **Thermal** group, and **CFD** the last, because what it
+meshes is the fluid (`ANALYSES_ON` in `src/webview/messages.ts`). A run is asked for by its analysis, and that id,
+not the tab's nor the label, is what the host asks `cae.analyze` for, so both tabs are one pane (`AnalysisView`,
+drawing with `CaeResult`) and every analysis one command (`partcad.cae`); a fifth analysis is a row in
+`ANALYSES`/`ANALYSIS_LABELS` and in `ANALYSES_ON` -- a group of a tab, or a tab of its own, with a pane in the HTML
+-- and an entry in the host's `TAB_COMMANDS`. The sections stay four in `partcad.yaml`, and `pc cae` four commands:
+an analysis is what a solver implements, and a part declares the ones it is held to.
 
 A part's section for an analysis is a map of **named scenarios**, the way `qual: sim:` is a map of named
 simulations: each one set of boundary conditions, with a `desc:`, the requirement `feature:` it demonstrates, and
@@ -893,6 +895,12 @@ is wrong with it -- `cae.list`'s `errors` -- can be read where the model would b
 
 The tab is laid out like Simulation, with the same list (`scenarioList.ts`): the scenarios on the left, in the
 order the part declares them, the first selected, each row's tooltip its `desc:`; the selected one on the right.
+On the FEA tab the list is a tree: a heading per analysis the part declares something of -- **Static**,
+**Dynamic**, **Thermal**, each with how many scenarios it holds and, as its tooltip, what it asks -- that folds
+its rows away and opens them again, by a click, Enter or Space, and Left and Right; the arrows walk what is open,
+and Left from a row goes up to its heading. Two groups may each have a scenario of one name ('loaded' under
+`fea:` and under `thermal:`), and each is run by its own analysis, with the solvers that analysis has. A section
+that cannot be read is a row of its group, marked !, whose selection says why.
 Selecting one runs it -- `cae.analyze` with `scenario`, which is `pc cae <analysis> -f <name>` -- the first time
 it is looked at for this object, and the answer is kept, per scenario *and* per implementation, until the next
 show, so going back to one already run shows it rather than starting a solver again. Before each name is how its
@@ -902,7 +910,10 @@ that cannot be read, a solver that would not start, no sandbox to start it in, a
 resolve -- is not a refusal of the request any more: it comes back as that scenario's `error`, and the tab shows
 the sentence where the model would have been. `pc ide view --analysis-fea --scenario <name>` opens the tab on
 that scenario instead of the first (the show's `scenario`, as for `--qualification-simulation`), and `pc ide state`
-reports each analysis tab's selected scenario, what each is set to run with, and each one's verdict.
+reports each analysis tab's selected scenario, what each is set to run with, and each one's verdict -- each with
+the analysis it is of. `--analysis-dynamic` and `--analysis-thermal` name a group rather than a tab: they open the
+FEA tab on it, and `--scenario` selects in it (the show's `tab` is `dynamic`, which `TAB_ALIASES` says is the FEA
+tab).
 
 Three things about the selected scenario are worth knowing:
 

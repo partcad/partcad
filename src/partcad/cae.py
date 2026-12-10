@@ -203,15 +203,18 @@ CFD = "cfd"
 DYNAMIC = "dynamic"
 THERMAL = "thermal"
 # In the order a reader meets them: the structural pair, then heat, then flow.
-# Which is also the order the IDE lays its tabs out in.
+# Which is also the order the IDE lists them in: the first three as the groups
+# of its FEA tab -- each is a finite element analysis of the part's solid --
+# and the last as a tab of its own, since what it meshes is the fluid.
 ANALYSES = (FEA, DYNAMIC, THERMAL, CFD)
 
 # What each analysis is called where there is room for words: in a report, a
-# heading, a tab. The name above is what is typed; this is what is read.
+# heading. The name above is what is typed; this is what is read -- and what
+# the IDE calls it too (`analysisName` in ide/vscode/src/webview/messages.ts).
 LABELS = {
-    FEA: "FEA",
+    FEA: "Static FEA",
     DYNAMIC: "Dynamic FEA",
-    THERMAL: "Heat Transfer",
+    THERMAL: "Thermal FEA",
     CFD: "CFD",
 }
 
