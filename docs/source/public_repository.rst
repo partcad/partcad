@@ -37,7 +37,10 @@ How it keeps working
 
 Every package in it is pinned to an exact commit, declares the oldest PartCAD
 it works with, and keeps the branch the repository tracks working for everybody
-who already uses it; a breaking change goes to a new branch instead. Changes are
+who already uses it; a breaking change goes to a new branch instead. The one
+exception is the PartCAD a package needs: the repository supports the newest
+PartCAD release, so a package may raise its ``partcad:`` on that branch, and an
+older PartCAD then asks to be upgraded rather than reading it. Changes are
 merged to its ``devel`` branch, and ``main`` -- what packages created by
 ``pc init`` track -- only moves by fast-forward from it.
 `CONTRIBUTING.md <https://github.com/partcad/partcad-index/blob/devel/CONTRIBUTING.md>`_
