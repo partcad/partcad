@@ -17,8 +17,10 @@ then meshed a thousand times for good.
 
 So whatever meshes a shape asks this module what the shape is made of
 ('pieces'), and meshes each distinct piece once ('mesh'). A piece is meshed
-where it has no location: its triangulation is kept in its own frame, which is
-the same triangulation it gets placed, to the last few digits.
+where it has no location, and its triangulation is kept in its own frame. On
+x86-64 that is the triangulation it gets placed, to the last few digits; on
+arm64 a few quads of a curved face come out split along their other diagonal
+when it is meshed placed instead.
 
 Stdlib and OCP only, so that every sandbox that draws a shape can import it.
 """

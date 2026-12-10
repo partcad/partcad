@@ -8,8 +8,8 @@ makes a part of every placement. Pinned here:
 - what a shape is made of: its distinct pieces, and every place each is in, in
   the order its faces are met;
 - 'instances.mesh' and the shaded picture hand the mesher each piece once;
-- the triangles drawn are the ones meshing every placement would give, turned
-  round where a placement is reversed;
+- the triangles drawn are each piece's own, moved to every place it is in, and
+  turned round where a placement is reversed;
 - a part whose faces are coloured one by one is still one piece in every place.
 """
 
@@ -174,14 +174,27 @@ def _joined(each):
     )
 
 
-def test_moved_placements_are_drawn_from_the_triangles_meshing_each_where_it_is_gives():
-    """To the last few digits: a piece is meshed where it has no location, and then moved."""
+def _moved(own, shape):
+    """A part's own 'triangles' answer, moved to where 'shape' places it."""
+    matrix = raster_scene._matrix(shape.Location())
+    return own[0] @ matrix[:, :3].T + matrix[:, 3], own[1] @ matrix[:, :3].T, own[2]
+
+
+def test_moved_placements_are_the_part_s_own_triangles_moved():
+    """A piece is meshed where it has no location, and its triangles are moved to every place it is in.
+
+    Meshing each placement where it is gives the same triangles on x86-64, to the
+    last few digits, but not on arm64: there a few of a sphere's quads come out
+    split along their other diagonal. So the part's own triangles, moved, are what
+    is drawn, and what this holds the picture to.
+    """
     sphere, box = _sphere(), _box()
     placed = [_at(sphere, x=30.0), _at(box, y=-50.0), _at(sphere, z=25.0), _at(box, x=-40.0, z=3.5)]
 
     points, normals, corners = raster_scene.triangles(instances.compound_of(placed), 0.05)
 
-    expected = _joined([raster_scene.triangles(shape, 0.05) for shape in placed])
+    own = {"sphere": raster_scene.triangles(sphere, 0.05), "box": raster_scene.triangles(box, 0.05)}
+    expected = _joined([_moved(own[part], shape) for part, shape in zip(["sphere", "box"] * 2, placed)])
     assert np.array_equal(corners, expected[2])
     assert np.allclose(points, expected[0], rtol=0, atol=1e-9)
     assert np.allclose(normals, expected[1], rtol=0, atol=1e-9)
@@ -200,11 +213,7 @@ def test_a_turned_placement_is_the_part_s_own_triangles_turned():
     points, normals, corners = raster_scene.triangles(instances.compound_of(placed), 0.05)
 
     own = raster_scene.triangles(sphere, 0.05)
-    each = []
-    for shape in placed:
-        matrix = raster_scene._matrix(shape.Location())
-        each.append((own[0] @ matrix[:, :3].T + matrix[:, 3], own[1] @ matrix[:, :3].T, own[2]))
-    expected = _joined(each)
+    expected = _joined([_moved(own, shape) for shape in placed])
     assert np.array_equal(corners, expected[2])
     assert np.allclose(points, expected[0], rtol=0, atol=1e-9)
     assert np.allclose(normals, expected[1], rtol=0, atol=1e-9)
