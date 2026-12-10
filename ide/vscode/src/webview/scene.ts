@@ -2133,6 +2133,10 @@ class Geometry {
                     ? {}
                     : { normalScale: new THREE.Vector2(...appearance.maps.normalScale) }),
                 aoMap: appearance.maps?.occlusion ?? null,
+                // A finish is drawn with its metallic-roughness image in the
+                // specular map's place ('METAL_ROUGHNESS' in 'finish.ts'); a
+                // face drawn without one has no use for it.
+                specularMap: appearance.finish !== undefined ? (appearance.maps?.metallicRoughness ?? null) : null,
                 emissiveMap: appearance.maps?.emissive ?? null,
                 side: appearance.oneSided ? THREE.FrontSide : this.side,
                 transparent: appearance.opacity < 1,

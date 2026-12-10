@@ -60,7 +60,9 @@ import wrapper_common
 # before is produced again.
 # 2: a node's location composes onto its geometry's root location rather
 # than replacing it ('ocp_serialize.placed').
-CACHE_VERSION = 2
+# 3: a face's other images - normal, occlusion, emissive, metallic-roughness -
+# light it pixel by pixel ('raster_scene._mapped_light').
+CACHE_VERSION = 3
 
 # The size a video is when nothing says: the vertical 9:16 every short-video
 # feed plays full screen. 'size' names the others ('render_raster.SIZES').

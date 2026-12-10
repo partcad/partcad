@@ -36,6 +36,7 @@ import {
     FINISH_EXTRAS,
     Finish,
     MAX_SHININESS,
+    METAL_ROUGHNESS_DEFINE,
     PLAIN_SHININESS,
     PLAIN_SPECULAR,
     TINT_ANCHOR,
@@ -316,6 +317,39 @@ suite('How a finish is drawn', () => {
         });
         material.map?.dispose();
         material.dispose();
+    });
+
+    test('a finish drawn with a metallic-roughness image works its look out point by point, in the shader', () => {
+        // The image is the specular map's: compiled in by a define, read with
+        // the finish's own numbers, and after the image's tint, which it replaces.
+        const material = new THREE.MeshPhongMaterial({ specularMap: new THREE.Texture() });
+        const finish = { ...finishOf(0.4, 0.8), specular: 0.6, ior: 1.6, transmission: 0.2 };
+        const state = applyFinish(material, 0xb87333, finish);
+        assert.ok(METAL_ROUGHNESS_DEFINE in (material.defines ?? {}));
+        const shader = {
+            fragmentShader: THREE.ShaderLib.phong.fragmentShader,
+            uniforms: {} as Record<string, THREE.IUniform>,
+        };
+        material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, undefined as never);
+        assert.strictEqual(shader.uniforms.partcadMetallic.value, 0.8);
+        assert.strictEqual(shader.uniforms.partcadTransmission.value, 0.2);
+        assert.strictEqual(shader.uniforms.partcadSpecular.value, 0.6);
+        close(shader.uniforms.partcadDielectric.value as number, ((1.6 - 1) / (1.6 + 1)) ** 2 * 0.6, 'dielectric');
+        assert.strictEqual(state.metallic, shader.uniforms.partcadMetallic);
+        const patched = shader.fragmentShader;
+        assert.ok(patched.indexOf('partcadMapTint * ( sampledDiffuseColor') < patched.indexOf('vSpecularMapUv'));
+        assert.ok(patched.indexOf('vSpecularMapUv') < patched.indexOf('lights_fragment_begin'));
+        // What three makes of a specular map: its red, as the strength, which the patch undoes.
+        const chunks = THREE.ShaderChunk as unknown as Record<string, string>;
+        assert.ok(chunks.specularmap_fragment.includes('specularStrength = texelSpecular.r'));
+        assert.ok(chunks.specularmap_fragment.includes('vSpecularMapUv'));
+        material.specularMap?.dispose();
+        material.dispose();
+        // A face with none compiles none of it.
+        const plain = new THREE.MeshPhongMaterial();
+        applyFinish(plain, 0xb87333, finish);
+        assert.ok(!(METAL_ROUGHNESS_DEFINE in (plain.defines ?? {})));
+        plain.dispose();
     });
 
     test('the room and a highlight are what the shaded render works out', () => {

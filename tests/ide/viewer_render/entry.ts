@@ -35,6 +35,8 @@ interface Case {
     finish?: Partial<Finish> & { roughness: number; metallic: number };
     plain?: boolean;
     textured?: boolean;
+    /** The green and blue, 0 to 255, of a one-pixel metallic-roughness image: what the roughness and metalness are scaled by. */
+    metalRoughness?: [number, number];
 }
 
 /** A case's finish, the rest as a finish that says no more is read ('parseFinish'). */
@@ -80,6 +82,21 @@ function pixelOf(color: number): THREE.Texture {
     return texture;
 }
 
+/** A one-pixel metallic-roughness image: numbers, not a colour, so in no colour space. */
+function packedOf([green, blue]: [number, number]): THREE.Texture {
+    const texture = new THREE.DataTexture(new Uint8Array([0, green, blue, 255]), 1, 1, THREE.RGBAFormat);
+    texture.needsUpdate = true;
+    return texture;
+}
+
+/** The Phong parameters a case's face is drawn with: its colour, or white under an image of it, and its maps. */
+function parametersOf(c: Case): THREE.MeshPhongMaterialParameters {
+    return {
+        ...(c.textured ? { color: 0xffffff, map: pixelOf(c.color) } : { color: c.color }),
+        ...(c.metalRoughness ? { specularMap: packedOf(c.metalRoughness) } : {}),
+    };
+}
+
 /** Where on the unit sphere each sampled pixel is, and what it was drawn as. */
 function samples(camera: THREE.Camera, pixels: Float32Array, rowsDown: boolean) {
     const found: { p: number[]; rgb: number[] }[] = [];
@@ -120,9 +137,7 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
             type: THREE.FloatType,
         });
         for (const c of cases) {
-            const material = new THREE.MeshPhongMaterial(
-                c.textured ? { color: 0xffffff, map: pixelOf(c.color) } : { color: c.color },
-            );
+            const material = new THREE.MeshPhongMaterial(parametersOf(c));
             const finish = finishOf(c);
             if (finish) {
                 applyFinish(material, c.textured ? 0xffffff : c.color, finish, c.color);
@@ -163,7 +178,7 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
     renderer.toneMapping = THREE.NoToneMapping;
     const target = new WEBGPU.RenderTarget(SIZE, SIZE, { type: THREE.FloatType });
     for (const c of cases) {
-        const parameters = c.textured ? { color: 0xffffff, map: pixelOf(c.color) } : { color: c.color };
+        const parameters = parametersOf(c);
         const finish = finishOf(c);
         const material = finish
             ? finishedNodeMaterial(parameters, c.textured ? 0xffffff : c.color, finish, c.color, rig)

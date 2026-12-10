@@ -675,8 +675,12 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
   index into the `PCTX` images each), in `partcad.cmf` (`"maps": {kind: image}`), in the glb the IDE draws and a glTF
   export (`normalTexture`, `occlusionTexture`, `emissiveTexture`, `metallicRoughnessTexture`), and in the per-mesh
   `.glb` a glTF assembly import writes. The IDE draws the normal, occlusion and emissive maps with the Phong
-  material's own (`SurfaceMaps`, kept by geometry as the colour image is); the metallic-roughness map has no place
-  in it, and a finished face is drawn by its finish's numbers. An OBJ says them in its material library, read by
+  material's own (`SurfaceMaps`, kept by geometry as the colour image is), and the metallic-roughness map in the
+  Phong material's specular-map slot - which gives it a sampler and its coordinates in three's shader - where a
+  finish is drawn: `METAL_ROUGHNESS` in `finish.ts` (WebGL) and its twin in `finishNode.ts` (WebGPU) work
+  `finishedPhong` out again per fragment from the finish's own numbers, its green times the roughness and its blue
+  times the metalness, and undo the red three reads as a specular strength; `tests/ide/test_viewer_render.py` holds
+  both to `finished_light` with the roughness and metalness so scaled. An OBJ says them in its material library, read by
   `wrapper_obj._other_maps` and written by `export_obj.MAP_STATEMENTS`: `norm` the normal map (and `map_Bump` in a
   library Blender wrote, which is how Blender writes one and reads it back - to any other reader it is a bump map
   of heights, and is not read); `map_Ke` the emissive; and `map_Pr -imfchan g` with `map_Pm -imfchan b` of one file
@@ -687,7 +691,12 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
   image is.
 - **The shaded renderer** (`raster_scene.py`) tessellates a textured piece in its own frame, lays the image on it, and
   moves it into place; the light is blended across a triangle as on any face, and the image read per pixel between its
-  four nearest pixels, at most 1024 pixels a side. Pillow decodes it: a PNG and a JPEG have it through reportlab, and the
+  four nearest pixels, at most 1024 pixels a side. Where the texture has other maps the light is worked out per pixel
+  instead (`_mapped_light`): the point and its normal blended across the triangle, the normal bent by a normal map in
+  the frame its coordinates span (`_tangents`, red along `u` and green along `v`, which runs up the image as glTF's
+  green does), the light from everywhere dimmed by an occlusion map's red (`diffuse_parts`), the emission times the
+  emissive map, the roughness and metalness of a finish times a metallic-roughness map's green and blue - and lit
+  as `Scene.lit` lights a corner. Only those pixels: a face without maps is drawn as it always was. Pillow decodes it: a PNG and a JPEG have it through reportlab, and the
   video types declare it. Without it, a face is drawn in its colour, with a warning. Its groups are
   `appearance.split_by_look`'s, `(colour, one_sided, shape, texture)`: `split_by_sides` with the image, from the one
   walker (`_placed_leaves`) that also splits a tree for a view, so a wall in a colour drawn with an image - wallpaper,
@@ -717,10 +726,10 @@ A glTF's `TEXCOORD_n` of a Draco-compressed primitive is read as an uncompressed
 `KHR_draco_mesh_compression` extension names it by, normalised as its accessor says (`GltfDocument._texcoords`).
 
 *Open:* other mappings a package could state (a face's own parameters, cylindrical, a decal placed once); a file's
-other images in a shaded picture (whose light is blended across a triangle, which a normal map needs per pixel) and
-in a 3MF (which has no place for one); an OBJ's separate roughness and metalness images, and its occlusion; the
-metallic-roughness image drawn in the IDE; a normal map's `scale` and an occlusion map's `strength`, drawn at 1;
-reading an image from USD.
+other images in a 3MF (which has no place for one); an OBJ's separate roughness and metalness images, and its
+occlusion; a metallic-roughness image on a face that says no finish (glTF's factors default to 1, and a set read
+without them says none); a normal map's `scale` and an occlusion map's `strength`, drawn at 1; reading an image from
+USD.
 A finish drawn over an image is drawn as on a face of its tint, the image multiplying its diffuse light, and where it
 is metal its highlights and its reflection are the image's colour times the tint at each point, in a shaded drawing
 and in the IDE alike (`IMAGE_TINT` in `finish.ts`).
@@ -1021,5 +1030,6 @@ gives it, with the viewer's own material, and a primitive with no material in it
 | A file's tint under its image (`Kd`, `baseColorFactor`), drawn and written by every export that writes the image | built |
 | A glTF's other images (normal, occlusion, emissive, metallic-roughness): carried, drawn in the IDE, through STEP and glTF | built |
 | An OBJ's other images (`norm`, `map_Ke`, `map_Pr`/`map_Pm` of one file), read and written | built |
-| Other images in a shaded picture and a 3MF; the metallic-roughness image drawn | open |
+| Other images drawn point by point: in a shaded picture (all four) and in the IDE (the metallic-roughness image too) | built |
+| Other images in a 3MF; a metallic-roughness image on a face with no finish | open |
 | Light read from USD (`emissiveColor`, `ior`) | open |

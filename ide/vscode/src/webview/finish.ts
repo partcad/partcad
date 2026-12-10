@@ -398,6 +398,16 @@ export interface FinishState {
      */
     readonly mapTint: THREE.Color;
     /**
+     * The finish's own numbers, which a metallic-roughness image scales point by
+     * point ('METAL_ROUGHNESS'): its metalness, what it lets through, what it
+     * reflects head on were it no metal ('dielectricF0'), and its specular
+     * strength. Each the finish's, whether it is shown or not.
+     */
+    readonly metallic: { value: number };
+    readonly transmission: { value: number };
+    readonly dielectric: { value: number };
+    readonly specular: { value: number };
+    /**
      * What the face reflects at a glance ('PhongLook.specularStrength'), which
      * three's Phong shader reads from a specular map and is given here: the
      * finish's while it is shown, 1 while the face is drawn plain.
@@ -406,7 +416,15 @@ export interface FinishState {
 }
 
 /** The values a finished material's shader reads that are not a Phong material's own. */
-export type FinishUniform = 'roughness' | 'strength' | 'mapMetal' | 'specularStrength';
+export type FinishUniform =
+    | 'roughness'
+    | 'strength'
+    | 'mapMetal'
+    | 'specularStrength'
+    | 'metallic'
+    | 'transmission'
+    | 'dielectric'
+    | 'specular';
 
 const states = new WeakMap<THREE.Material, FinishState>();
 
@@ -448,6 +466,10 @@ export function prepareFinish(
         mapMetal: uniform('mapMetal', mapMetalOf(finished, finish)),
         mapTint: new THREE.Color().setHex(albedo, THREE.SRGBColorSpace),
         specularStrength: uniform('specularStrength', finished.specularStrength),
+        metallic: uniform('metallic', finish.metallic),
+        transmission: uniform('transmission', finish.transmission),
+        dielectric: uniform('dielectric', dielectricF0(finish.ior, finish.specular)),
+        specular: uniform('specular', clamp(finish.specular)),
     };
     states.set(material, state);
     material.userData.finish = finish;
@@ -527,6 +549,20 @@ uniform float partcadRoomStrength;
 uniform float partcadMapMetal;
 uniform vec3 partcadMapTint;
 uniform float partcadSpecularStrength;
+uniform float partcadMetallic;
+uniform float partcadTransmission;
+uniform float partcadDielectric;
+uniform float partcadSpecular;
+
+// The roughness at this point: the finish's, times a metallic-roughness
+// image's green where there is one ('METAL_ROUGHNESS'), as the room reflects.
+float partcadPointRoughness;
+
+// 'shininessOf' in 'finish.ts'.
+float partcadShininess( const in float roughness ) {
+	float alpha = pow2( max( roughness, 0.05 ) );
+	return clamp( 2.0 / ( alpha * alpha ) - 2.0, 1.0, ${MAX_SHININESS.toFixed(1)} );
+}
 
 vec3 partcadRoomReflection( const in vec3 surfacePosition, const in vec3 surfaceNormal, const in vec3 viewDir, const in vec3 f0, const in float edge ) {
 	float dotNV = saturate( dot( surfaceNormal, viewDir ) );
@@ -560,9 +596,9 @@ vec3 partcadRoomReflection( const in vec3 surfacePosition, const in vec3 surface
 		#pragma unroll_loop_end
 	#endif
 	float strongest = max( max( f0.r, f0.g ), f0.b );
-	vec3 glance = vec3( max( ( 1.0 - partcadRoughness ) * edge, strongest ) );
+	vec3 glance = vec3( max( ( 1.0 - partcadPointRoughness ) * edge, strongest ) );
 	vec3 fresnel = f0 + ( glance - f0 ) * pow( 1.0 - dotNV, 5.0 );
-	return fresnel * roomIrradiance * RECIPROCAL_PI * ( 1.0 - 0.5 * partcadRoughness ) * partcadRoomStrength;
+	return fresnel * roomIrradiance * RECIPROCAL_PI * ( 1.0 - 0.5 * partcadPointRoughness ) * partcadRoomStrength;
 }
 `;
 
@@ -575,9 +611,51 @@ vec3 partcadRoomReflection( const in vec3 surfacePosition, const in vec3 surface
  * which is what the image is multiplied by ('FinishState.mapTint').
  */
 export const IMAGE_TINT = /* glsl */ `
-material.specularStrength *= partcadSpecularStrength;
+partcadPointRoughness = partcadRoughness;
+#ifdef PARTCAD_METAL_ROUGHNESS
+	material.specularStrength = partcadSpecularStrength;
+#else
+	material.specularStrength *= partcadSpecularStrength;
+#endif
 #ifdef USE_MAP
 	material.specularColor += partcadMapMetal * partcadMapTint * ( sampledDiffuseColor.rgb - 1.0 );
+#endif
+`;
+
+/**
+ * A finish whose metalness and roughness a glTF metallic-roughness image scales,
+ * point by point: its green times the roughness, its blue times the metalness,
+ * and 'finishedPhong' worked out again from them here - the diffuse colour, the
+ * specular colour and strength, the shininess - and the roughness the room is
+ * reflected with. Only while the finish is shown ('partcadRoomStrength', 1 or
+ * 0): drawn plain, the face is its colour's plain material, as every other is.
+ *
+ * The image is the Phong material's 'specularMap', which gives it a sampler and
+ * its texture coordinates in three's shader; what three makes of it - its red,
+ * as the specular strength - is undone in 'IMAGE_TINT'. Compiled in only where
+ * there is one ('PARTCAD_METAL_ROUGHNESS', see 'applyFinish').
+ */
+export const METAL_ROUGHNESS = /* glsl */ `
+#ifdef PARTCAD_METAL_ROUGHNESS
+	{
+		vec4 partcadPacked = texture2D( specularMap, vSpecularMapUv );
+		float partcadMetal = partcadMetallic * partcadPacked.b;
+		float partcadRough = partcadRoughness * partcadPacked.g;
+		vec3 partcadAlbedo = partcadMapTint;
+		#ifdef USE_MAP
+			partcadAlbedo *= sampledDiffuseColor.rgb;
+		#endif
+		float partcadEdge = ( 1.0 - partcadMetal ) * partcadSpecular + partcadMetal;
+		vec3 partcadF0 = vec3( partcadDielectric * ( 1.0 - partcadMetal ) ) + partcadAlbedo * partcadMetal;
+		vec3 partcadSpecularColor = partcadEdge > 0.0 ? partcadF0 / partcadEdge : vec3( 0.0 );
+		vec3 partcadDiffuse = partcadAlbedo * ( 1.0 - partcadMetal ) * ( 1.0 - partcadTransmission );
+		float partcadShown = partcadRoomStrength;
+		material.diffuseColor = mix( material.diffuseColor, partcadDiffuse, partcadShown );
+		material.specularColor = mix( material.specularColor, partcadSpecularColor, partcadShown );
+		material.specularStrength = mix( material.specularStrength, partcadEdge, partcadShown );
+		material.specularShininess = mix( material.specularShininess, partcadShininess( partcadRough ), partcadShown );
+		partcadPointRoughness = mix( partcadRoughness, partcadRough, partcadShown );
+	}
 #endif
 `;
 
@@ -598,9 +676,12 @@ export function withRoomReflection(fragmentShader: string): string | undefined {
     }
     return fragmentShader
         .replace(DECLARATION_ANCHOR, `${DECLARATION_ANCHOR}\n${ROOM_REFLECTION}`)
-        .replace(TINT_ANCHOR, `${TINT_ANCHOR}\n${IMAGE_TINT}`)
+        .replace(TINT_ANCHOR, `${TINT_ANCHOR}\n${IMAGE_TINT}\n${METAL_ROUGHNESS}`)
         .replace(ADDITION_ANCHOR, `${ADDITION_ANCHOR}\n${ROOM_ADDITION}`);
 }
+
+/** What compiles 'METAL_ROUGHNESS' into a finished face's shader. */
+export const METAL_ROUGHNESS_DEFINE = 'PARTCAD_METAL_ROUGHNESS';
 
 /** The one shader program every finished face shares, whatever its finish: the roughness is a uniform. */
 const PROGRAM_KEY = 'partcad-finish';
@@ -616,6 +697,10 @@ export function applyFinish(
     flat: number = albedo,
 ): FinishState {
     const state = prepareFinish(material, albedo, finish, flat);
+    if (material.specularMap?.isTexture === true) {
+        // A metallic-roughness image, in the specular map's place: 'METAL_ROUGHNESS'.
+        material.defines = { ...material.defines, [METAL_ROUGHNESS_DEFINE]: '' };
+    }
     material.onBeforeCompile = (shader) => {
         const patched = withRoomReflection(shader.fragmentShader);
         if (patched !== undefined) {
@@ -624,6 +709,10 @@ export function applyFinish(
             shader.uniforms.partcadMapMetal = state.mapMetal;
             shader.uniforms.partcadMapTint = { value: state.mapTint };
             shader.uniforms.partcadSpecularStrength = state.specularStrength;
+            shader.uniforms.partcadMetallic = state.metallic;
+            shader.uniforms.partcadTransmission = state.transmission;
+            shader.uniforms.partcadDielectric = state.dielectric;
+            shader.uniforms.partcadSpecular = state.specular;
             shader.fragmentShader = patched;
         }
     };

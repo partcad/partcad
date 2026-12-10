@@ -16,9 +16,10 @@ A sphere is drawn with the view's own materials under the view's own light rig, 
 a real Chromium-family browser (SwiftShader where there is no GPU), into a
 floating point target before tone mapping, and each sampled pixel is compared with
 what `finished_light` says it is at that point. Rough and smooth, metal and not,
-of a weaker specular and a denser index, glowing, drawn with an image, and
-switched off as the Opacity slider below 100% switches it - and with no finish
-at all, which holds the harness itself to three's Phong.
+of a weaker specular and a denser index, glowing, drawn with an image, scaled by
+a metallic-roughness image, and switched off as the Opacity slider below 100%
+switches it - and with no finish at all, which holds the harness itself to
+three's Phong.
 
 **Off unless asked for**: `PC_TEST_IDE_RENDER=1`. It needs the extension's
 `node_modules` (`npm ci` in `ide/vscode`), `npx` to fetch the pinned esbuild that
@@ -78,6 +79,11 @@ CASES = [
     {"color": RED, "finish": {"roughness": 0.15, "metallic": 0.5, "specular": 0.2, "ior": 1.33}},
     # And the light it gives off, added.
     {"color": SLATE, "finish": {"roughness": 0.5, "metallic": 0.0, "emission": {"color": 0x30FF40, "strength": 0.6}}},
+    # A metallic-roughness image scaling the finish, point by point: on a colour,
+    # on an image, and switched off with the finish.
+    {"color": COPPER, "finish": {"roughness": 0.6, "metallic": 1.0}, "metalRoughness": [128, 128]},
+    {"color": RED, "finish": {"roughness": 0.5, "metallic": 0.8}, "textured": True, "metalRoughness": [64, 200]},
+    {"color": COPPER, "finish": {"roughness": 0.6, "metallic": 1.0}, "metalRoughness": [128, 128], "plain": True},
 ]
 # What a face lets through is not among them: it is a blend with what is behind
 # it, which this harness - one sphere, read before tone mapping - has nothing of.
@@ -287,6 +293,10 @@ def _expected(case, points, eye):
         finish = case["finish"]
         roughness = np.full(len(p), finish["roughness"])
         metallic = np.full(len(p), finish["metallic"])
+        if "metalRoughness" in case:
+            # glTF's metallic-roughness image: its green scales the roughness, its blue the metalness.
+            green, blue = case["metalRoughness"]
+            roughness, metallic = roughness * green / 255.0, metallic * blue / 255.0
         specular = np.full(len(p), finish.get("specular", raster_scene.DEFAULT_SPECULAR))
         ior = np.full(len(p), finish.get("ior", raster_scene.DEFAULT_IOR))
         lit = raster_scene.finished_light(p, n, eye, 1.0, albedo, roughness, metallic, irradiance, specular, ior)

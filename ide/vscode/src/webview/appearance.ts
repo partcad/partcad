@@ -128,8 +128,8 @@ export interface Appearance {
 /**
  * A face's other images, laid as its colour's is ('cmf_section.Texture.maps'):
  * what three's Phong material draws of a glTF's normal, occlusion and emissive
- * textures. A metallic-roughness texture is not among them: the Phong material
- * has nowhere to put one, and a finished face is drawn by its finish's numbers.
+ * textures, and the metallic-roughness texture a finish is drawn with point by
+ * point ('METAL_ROUGHNESS' in 'finish.ts').
  */
 export interface SurfaceMaps {
     /** Which way each point faces, in its tangent space. */
@@ -140,6 +140,8 @@ export interface SurfaceMaps {
     readonly occlusion?: THREE.Texture;
     /** The light each point gives off: what its emission is multiplied by. */
     readonly emissive?: THREE.Texture;
+    /** How rough (green) and how metallic (blue) each point is, of what its finish says. */
+    readonly metallicRoughness?: THREE.Texture;
 }
 
 /** The 'SurfaceMaps' a glTF material three loaded is drawn with, or undefined for none. */
@@ -149,6 +151,8 @@ export function surfaceMaps(material: THREE.Material): SurfaceMaps | undefined {
         normalScale?: THREE.Vector2;
         aoMap?: THREE.Texture | null;
         emissiveMap?: THREE.Texture | null;
+        metalnessMap?: THREE.Texture | null;
+        roughnessMap?: THREE.Texture | null;
     };
     const maps: { -readonly [K in keyof SurfaceMaps]: SurfaceMaps[K] } = {};
     if (standard.normalMap?.isTexture === true) {
@@ -163,12 +167,19 @@ export function surfaceMaps(material: THREE.Material): SurfaceMaps | undefined {
     if (standard.emissiveMap?.isTexture === true) {
         maps.emissive = standard.emissiveMap;
     }
+    // glTF's one image of both: three's loader gives it as either.
+    const packed = standard.metalnessMap?.isTexture === true ? standard.metalnessMap : standard.roughnessMap;
+    if (packed?.isTexture === true) {
+        maps.metallicRoughness = packed;
+    }
     return Object.keys(maps).length > 0 ? maps : undefined;
 }
 
 /** Every texture 'maps' holds. */
 export function mapTextures(maps: SurfaceMaps | undefined): THREE.Texture[] {
-    return maps === undefined ? [] : [maps.normal, maps.occlusion, maps.emissive].filter((t) => t !== undefined);
+    return maps === undefined
+        ? []
+        : [maps.normal, maps.occlusion, maps.emissive, maps.metallicRoughness].filter((t) => t !== undefined);
 }
 
 export type OwnAppearance = Appearance | { readonly color?: undefined; readonly finish: Finish };

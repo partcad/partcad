@@ -1562,3 +1562,118 @@ def test_an_obj_s_other_maps_round_trip_through_an_obj_export(tmp_path):
     _shape, again, warnings = wrapper_obj.read(str(out / "square.obj"))
     assert _kinds(again) == ["normal", "emissive", "metallicRoughness"]
     assert not [warning for warning in warnings if "image" in warning], warnings
+
+
+# --------------------------------------------------------------------------- #
+# A shaded picture of a face with other maps                                   #
+# --------------------------------------------------------------------------- #
+
+
+def _plain(rgb) -> bytes:
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8), rgb).save(out, "PNG")
+    return out.getvalue()
+
+
+def _mapped_picture(tmp_path, said="", images=(), finish=None):
+    """The OBJ square seen from above, its material the atlas and 'said' besides, its 'images' beside it."""
+    import appearance
+    import numpy as np
+    import ocp_serialize
+    import raster_scene
+
+    for name, rgb in images:
+        (tmp_path / name).write_bytes(_plain(rgb))
+    shape, section, warnings = _square(tmp_path, library=LIBRARY + said)
+    assert not [warning for warning in warnings if "image" in warning], warnings
+    if finish is not None:
+        # In PartCAD's terms, as the core makes it: a finish is drawn of a set converted.
+        (only,) = section.sets
+        values = {name: getattr(only, name) for name in CmfSet.__slots__}
+        values.update(color=cmf.rgba_reference((255, 255, 255, 1.0), "skin"), rgba=(255, 255, 255, 1.0))
+        values.update(origin="source:obj", **finish)
+        section = Section([CmfSet(**values)], section.default, section.solids, section.faces, section.uvs)
+    whole, tree = ocp_serialize.decode_tree(ocp_serialize.encode_shape(shape, cmf=section))
+    scene = raster_scene.Scene(appearance.split_by_look(tree, whole, finishes=True), 64)
+    camera = raster_scene.Camera(
+        direction=(0, 0, 1), up=(0, 1, 0), distance=raster_scene.frame_distance(scene.sphere, 1.0), fov=0, height=12
+    )
+    return raster_scene.draw(scene, camera, np.eye(3), 64, 64).astype(int)[16:48, 16:48]
+
+
+def test_a_flat_normal_map_draws_the_face_as_it_is_without_one(tmp_path):
+    import numpy as np
+
+    without = _mapped_picture(tmp_path)
+    flat = _mapped_picture(tmp_path, "norm flat.png\n", [("flat.png", (128, 128, 255))])
+    # Lit pixel by pixel rather than blended from the corners: within a hair.
+    assert np.abs(flat - without).mean() < 2.0
+    # And so is a finished face, lit as 'finished_light' says.
+    metal = {"metallic": 0.8, "roughness": 0.3}
+    without = _mapped_picture(tmp_path, finish=metal)
+    flat = _mapped_picture(tmp_path, "norm flat.png\n", [("flat.png", (128, 128, 255))], finish=metal)
+    assert np.abs(flat - without).mean() < 2.0
+
+
+def test_a_normal_map_turns_the_light_on_the_face(tmp_path):
+    import numpy as np
+
+    flat = _mapped_picture(tmp_path, "norm flat.png\n", [("flat.png", (128, 128, 255))])
+    # Every point turned well over towards 'u', and the other way.
+    one = _mapped_picture(tmp_path, "norm tilt.png\n", [("tilt.png", (230, 128, 200))])
+    other = _mapped_picture(tmp_path, "norm tilt.png\n", [("tilt.png", (25, 128, 200))])
+    assert np.abs(one - flat).mean() > 4.0 and np.abs(other - flat).mean() > 4.0
+    assert np.abs(one - other).mean() > 4.0
+
+
+def test_an_occlusion_map_dims_the_light_from_everywhere(tmp_path):
+    # A material library has no statement for it: laid as a glTF's is, by hand.
+    open_ = _mapped_picture(tmp_path)
+    shape, section, _warnings = _square(tmp_path)
+    (only,) = section.sets
+    for value, compare in ((255, "same"), (0, "darker")):
+        texture = Texture(
+            only.texture.image, only.texture.name, laid="uv", maps={"occlusion": (_plain((value, value, value)), None)}
+        )
+        values = {name: getattr(only, name) for name in CmfSet.__slots__}
+        values.update(texture=texture)
+        mapped = Section([CmfSet(**values)], section.default, section.solids, section.faces, section.uvs)
+        picture = _picture_of(shape, mapped)
+        if compare == "same":
+            assert abs(picture.mean() - open_.mean()) < 2.0
+        else:
+            assert picture.mean() < open_.mean() - 5.0
+
+
+def _picture_of(shape, section):
+    import appearance
+    import numpy as np
+    import ocp_serialize
+    import raster_scene
+
+    whole, tree = ocp_serialize.decode_tree(ocp_serialize.encode_shape(shape, cmf=section))
+    scene = raster_scene.Scene(appearance.split_by_look(tree, whole, finishes=True), 64)
+    camera = raster_scene.Camera(
+        direction=(0, 0, 1), up=(0, 1, 0), distance=raster_scene.frame_distance(scene.sphere, 1.0), fov=0, height=12
+    )
+    return raster_scene.draw(scene, camera, np.eye(3), 64, 64).astype(int)[16:48, 16:48]
+
+
+def test_an_emissive_map_says_where_the_face_glows(tmp_path):
+    glowing = {"emission": (255, 255, 255, 1.0), "roughness": 0.5}
+    dark = _mapped_picture(tmp_path, "map_Ke dark.png\n", [("dark.png", (0, 0, 0))], finish=glowing)
+    lit = _mapped_picture(tmp_path, "map_Ke light.png\n", [("light.png", (255, 255, 255))], finish=glowing)
+    assert lit.mean() > dark.mean() + 20.0
+
+
+def test_a_metallic_roughness_map_scales_the_finish_pixel_by_pixel(tmp_path):
+    import numpy as np
+
+    metal = {"metallic": 1.0, "roughness": 0.2}
+    said = "map_Pr -imfchan g mr.png\nmap_Pm -imfchan b mr.png\n"
+    # Blue 255: as metal as the finish says; blue 0: no metal at all.
+    full = _mapped_picture(tmp_path, said, [("mr.png", (0, 255, 255))], finish=metal)
+    none = _mapped_picture(tmp_path, said, [("mr.png", (0, 255, 0))], finish=metal)
+    assert np.abs(full - none).mean() > 4.0

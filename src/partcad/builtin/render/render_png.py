@@ -21,7 +21,9 @@ import render_raster
 # before is produced again.
 # 3: a node's location composes onto its geometry's root location rather
 # than replacing it ('ocp_serialize.placed').
-CACHE_VERSION = 3
+# 4: a face's other images - normal, occlusion, emissive, metallic-roughness -
+# light it pixel by pixel ('raster_scene._mapped_light').
+CACHE_VERSION = 4
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
 # by 'render_svg.process()'. A literal, because it is read without running this.

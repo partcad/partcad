@@ -286,6 +286,12 @@ suite('What colour a shape is drawn in', () => {
             maps: { normal, normalScale: [1, -1], occlusion },
         });
         assert.deepStrictEqual(surfaceMaps(new THREE.MeshStandardMaterial()), undefined);
+        // glTF's one metallic-roughness image, which three's loader gives as both of its maps.
+        const packed = new THREE.Texture();
+        const metal = new THREE.MeshStandardMaterial({ metalnessMap: packed, roughnessMap: packed });
+        assert.deepStrictEqual(surfaceMaps(metal), { metallicRoughness: packed });
+        metal.dispose();
+        packed.dispose();
         // The same colour with and without them, or with others, is two looks.
         const key = appearanceKey(own!);
         assert.notStrictEqual(key, appearanceKey({ color: 0x804020, opacity: 1 }));

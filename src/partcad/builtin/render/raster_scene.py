@@ -67,7 +67,10 @@ What is drawn differently, and why:
   * An image is read at no more than MAX_TEXTURE pixels a side, and sampled
     between its four nearest pixels, where the GPU keeps every size of it it
     may need ('mipmaps'). The light on a face drawn with one is blended across
-    each triangle as it is on any other face; only the image is read per pixel.
+    each triangle as it is on any other face; only the image is read per pixel -
+    but where the file laid other images with it ('cmf_section.Texture.maps'),
+    the light on its pixels is worked out pixel by pixel ('_mapped_light'), as a
+    normal map has to be.
 
 Nothing here imports PartCAD: it runs in the render sandbox, beside the
 implementation that calls it, and reaches OCP only to tessellate. numpy is
@@ -550,6 +553,44 @@ def _read_image(texture, warnings):
     return linear.astype(np.float32)
 
 
+# Which of a texture's other images ('cmf_section.Texture.maps') are colours,
+# read in linear light as its colour image is; the rest are numbers, read as
+# they are - a normal map's directions, an occlusion's and a metallic-roughness
+# map's fractions - as glTF has them.
+COLOUR_MAPS = ("emissive",)
+
+
+def _read_maps(texture, warnings):
+    """'{kind: (H, W, 3) array}' of the other images 'texture' lays ('Texture.maps'), each that will decode; or None.
+
+    No larger than MAX_TEXTURE a side, as its colour image is. Without
+    Pillow, or for one that will not decode, the face is lit without it, and
+    'warnings' says so.
+    """
+    import io
+
+    found = {}
+    for image_map in getattr(texture, "maps", ()) or ():
+        try:
+            from PIL import Image
+
+            with Image.open(io.BytesIO(image_map.image)) as opened:
+                image = opened.convert("RGB")
+                image.thumbnail((MAX_TEXTURE, MAX_TEXTURE))
+                pixels = np.asarray(image, dtype=np.float64) / 255.0
+        except Exception as e:  # pylint: disable=broad-except
+            if warnings is not None:
+                warnings.append(
+                    "the %s image of '%s' cannot be read (%s); lit without it"
+                    % (image_map.kind, texture.name or "a texture", e)
+                )
+            continue
+        if image_map.kind in COLOUR_MAPS:
+            pixels = srgb_to_linear(pixels)
+        found[image_map.kind] = pixels.astype(np.float32)
+    return found or None
+
+
 def free_edges(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
     """The edges of 'shape' that bound no face, as line segments: an (K, 2, 3) array.
 
@@ -646,11 +687,23 @@ def diffuse(points, normals, radius):
     light. Times the surface's own colour over pi, it is the colour three's Phong
     material writes before the specular half.
     """
+    indirect, direct = diffuse_parts(points, normals, radius)
+    return indirect + direct
+
+
+def diffuse_parts(points, normals, radius):
+    """'diffuse' as '(indirect, direct)': the light from everywhere, which an occlusion map dims, and the lights'.
+
+    The room, the ambient light and the hemisphere light are three's indirect
+    diffuse light, which its 'aoMap' multiplies; the positional lights are its
+    direct light, which it does not.
+    """
     irradiance = _room(normals)
     # <Stage>'s ambient light, a third of the stage's intensity.
     irradiance = irradiance + STAGE_INTENSITY / 3.0
     # The hemisphere light: white from above, black from below, at 0.7.
     irradiance = irradiance + 0.7 * (0.5 * normals[:, 2] + 0.5)
+    direct = np.zeros(len(points))
     for position, intensity, cone in lights(radius):
         towards = position - points
         distance = np.linalg.norm(towards, axis=1, keepdims=True)
@@ -659,8 +712,8 @@ def diffuse(points, normals, radius):
         if cone is not None:
             axis = position / max(np.linalg.norm(position), 1e-12)
             strength = strength * _smoothstep(cone, 1.0, towards @ axis)
-        irradiance = irradiance + strength * np.clip(np.sum(normals * towards, axis=1), 0.0, 1.0)
-    return irradiance
+        direct = direct + strength * np.clip(np.sum(normals * towards, axis=1), 0.0, 1.0)
+    return irradiance, direct
 
 
 def specular(points, normals, eye, radius):
@@ -813,6 +866,110 @@ def _finish_values(finish):
     return (tuple(finish) + (None,) * 6)[:6]
 
 
+def _tangents(points, corners, uv, chosen):
+    """'(tangent, bitangent)' of each triangle 'chosen' picks: the way its image's 'u' and 'v' run across it.
+
+    Each (M, 3), zero for a triangle not chosen or whose places on the image
+    span nothing: what a normal map's red and green are measured along, its
+    blue being the face's normal - MikkTSpace's frame, as three's derivative
+    one works it out per pixel. 'v' runs up the image ('cmf_section.UvMap'),
+    which is the way glTF's green points.
+    """
+    tangent = np.zeros((len(corners), 3))
+    bitangent = np.zeros((len(corners), 3))
+    if not chosen.any():
+        return tangent, bitangent
+    which = np.nonzero(chosen)[0]
+    p = points[corners[which]]
+    t = uv[which]
+    e1, e2 = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
+    d1, d2 = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+    det = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]
+    scale = np.where(np.abs(det) > 1e-12, 1.0 / np.where(det == 0, 1.0, det), 0.0)[:, None]
+    tangent[which] = (e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) * scale
+    bitangent[which] = (e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) * scale
+    return tangent, bitangent
+
+
+def _mapped_light(scene, triangle, weights, uv, eye, front):
+    """'(diffuse, specular, metal)' at pixels of triangles whose texture has other maps, worked out pixel by pixel.
+
+    'triangle' is each pixel's triangle, 'weights' where in it the pixel is,
+    'uv' where on the image, and 'front' whether each triangle is seen from
+    the front. The point and its normal are blended across the triangle, and
+    the maps make the surface what it is there, as glTF says each does:
+
+      normal             the normal turned into its tangent space ('_tangents'):
+                         red along 'u', green along 'v', blue out of the face;
+      occlusion          its red dims the light from everywhere, the room's,
+                         the ambient and the sky's ('diffuse_parts'), and not
+                         the lights';
+      emissive           multiplies the light the face gives off;
+      metallicRoughness  its green multiplies the roughness, and its blue the
+                         metalness, of a face whose finish is said.
+
+    Then lit as 'Scene.lit' lights a corner, from the side it is seen from, so a
+    face whose maps say nothing new - a flat normal map, a white occlusion - is
+    drawn as it is without them.
+    """
+    import texture_mapping
+
+    corners = scene.corners[triangle]
+    w = weights.astype(np.float64)
+    points = np.einsum("pc,pcd->pd", w, scene.points[corners])
+    normals = _unit(np.einsum("pc,pcd->pd", w, scene.normals[corners]))
+    normals = normals * np.where(front[triangle], 1.0, -1.0)[:, None]
+    first = corners[:, 0]
+    finish = scene.finish[first]
+    finished = scene.finished[first]
+    roughness = np.where(np.isnan(finish[:, 0]), DEFAULT_ROUGHNESS, finish[:, 0])
+    metallic = np.where(np.isnan(finish[:, 1]), 0.0, finish[:, 1])
+    emission = scene.emission[first].copy()
+    occlusion = np.ones(len(triangle))
+    sets = scene.map_set[triangle]
+    for number in np.unique(sets):
+        mine = sets == number
+        maps = scene.map_sets[number]
+        if "normal" in maps:
+            n = normals[mine]
+            t = scene.tangent[triangle[mine]]
+            b = scene.bitangent[triangle[mine]]
+            t = _unit(t - n * np.sum(n * t, axis=1, keepdims=True))
+            across = np.cross(n, t)
+            handed = np.where(np.sum(across * b, axis=1) < 0, -1.0, 1.0)[:, None]
+            towards = texture_mapping.sample(maps["normal"], uv[mine]) * 2.0 - 1.0
+            bent = t * towards[:, 0:1] + across * handed * towards[:, 1:2] + n * towards[:, 2:3]
+            # A map that says nothing usable there leaves the normal as it was.
+            lengths = np.linalg.norm(bent, axis=1, keepdims=True)
+            normals[mine] = np.where(lengths > 1e-6, bent / np.where(lengths > 0, lengths, 1.0), n)
+        if "occlusion" in maps:
+            occlusion[mine] = texture_mapping.sample(maps["occlusion"], uv[mine])[:, 0]
+        if "emissive" in maps:
+            emission[mine] = emission[mine] * texture_mapping.sample(maps["emissive"], uv[mine])
+        if "metallicRoughness" in maps:
+            found = texture_mapping.sample(maps["metallicRoughness"], uv[mine])
+            roughness[mine] = roughness[mine] * found[:, 1]
+            metallic[mine] = metallic[mine] * found[:, 2]
+    indirect, direct = diffuse_parts(points, normals, scene.radius)
+    irradiance = indirect * occlusion + direct
+    diffuse_light = irradiance / math.pi
+    specular_light = np.repeat(specular(points, normals, eye, scene.radius)[:, None], 3, axis=1)
+    metal = np.zeros(len(triangle))
+    if finished.any():
+        said = finished
+        specular_strength = np.where(np.isnan(finish[:, 2]), DEFAULT_SPECULAR, finish[:, 2])
+        ior = np.where(np.isnan(finish[:, 3]), DEFAULT_IOR, finish[:, 3])
+        through = np.where(np.isnan(finish[:, 4]), 0.0, finish[:, 4])
+        finished_diffuse, finished_specular, finished_metal = finished_light(
+            points[said], normals[said], eye, scene.radius, scene.albedo[first][said], roughness[said],
+            metallic[said], irradiance[said], specular_strength[said], ior[said], through[said],
+        )  # fmt: skip
+        diffuse_light[said] = finished_diffuse
+        specular_light[said] = finished_specular + emission[said]
+        metal[said] = finished_metal
+    return diffuse_light, specular_light, metal
+
+
 class Scene:
     """An object made ready to be drawn from anywhere: tessellated, centred and lit.
 
@@ -868,6 +1025,7 @@ class Scene:
         points, normals, corners, colors, opacity, sides, finishes = [], [], [], [], [], [], []
         said, emissions, transmitted, tints = [], [], [], []
         uvs, images = [], []
+        map_sets, map_indices, read_maps = [], [], {}
         segments, segment_colors = [], []
         offset = 0
         # The images the triangles are drawn with, each read once however many
@@ -891,6 +1049,15 @@ class Scene:
                         images.append(image)
                     read[key] = len(images) - 1 if image is not None else None
                 index = read[key]
+            # And its other images, read once a texture ('map_sets').
+            map_index = -1
+            if index is not None and getattr(texture, "maps", None):
+                if texture.key() not in read_maps:
+                    found = _read_maps(texture, warnings)
+                    if found is not None:
+                        map_sets.append(found)
+                    read_maps[texture.key()] = len(map_sets) - 1 if found is not None else -1
+                map_index = read_maps[texture.key()]
             if index is not None:
                 p, n, c, uv = textured_triangles(shape, tolerance, texture, MAX_EDGE * self.radius)
             else:
@@ -931,6 +1098,7 @@ class Scene:
                 transmitted.append(np.full(len(c), min(1.0, max(0.0, through))))
                 tints.append(np.repeat([np.array(rgb, dtype=np.float64) / 255.0], len(c), axis=0))
                 uvs.append((uv, np.full(len(c), -1 if index is None else index, dtype=np.int64)))
+                map_indices.append(np.full(len(c), map_index, dtype=np.int64))
                 offset += len(p)
             lines = free_edges(shape, tolerance)
             if len(lines):
@@ -951,6 +1119,7 @@ class Scene:
             self.tint = np.concatenate(tints)
             self.uv = np.concatenate([uv for uv, _index in uvs]).astype(np.float64)
             self.texture = np.concatenate([index for _uv, index in uvs])
+            self.map_set = np.concatenate(map_indices)
         else:
             self.points = np.zeros((0, 3))
             self.normals = np.zeros((0, 3))
@@ -965,9 +1134,16 @@ class Scene:
             self.tint = np.zeros((0, 3))
             self.uv = np.zeros((0, 3, 2))
             self.texture = np.zeros(0, dtype=np.int64)
+            self.map_set = np.zeros(0, dtype=np.int64)
         # The images, in linear light, by the index 'texture' holds for each
         # triangle (-1 for one drawn in its colour).
         self.images = images
+        # The other images a file laid with a triangle's ('_read_maps'), by the
+        # index 'map_set' holds for each triangle (-1 for none), and the
+        # directions a normal map's red and green are along on each triangle
+        # ('_tangents').
+        self.map_sets = map_sets
+        self.tangent, self.bitangent = _tangents(self.points, self.corners, self.uv, self.map_set >= 0)
         self.segments = np.concatenate(segments) if segments else np.zeros((0, 2, 3))
         self.segment_colors = (
             np.concatenate(segment_colors).astype(np.uint8) if segment_colors else np.zeros((0, 3), np.uint8)
@@ -1283,7 +1459,7 @@ def _shade(owner, planes, width, corner_colors):
     return covered, colors
 
 
-def _textured(colors, covered, owner, planes, width, scene, light):
+def _textured(colors, covered, owner, planes, width, scene, light, eye=None, front=None):
     """Put, in 'colors', the image under every pixel of 'covered' whose triangle is drawn with one, lit.
 
     'colors' is what '_shade' answered for 'covered'; 'light' is '(diffuse,
@@ -1295,7 +1471,9 @@ def _textured(colors, covered, owner, planes, width, scene, light):
     finish is said, 'light' carries a third array, how much of the specular is
     the surface's own colour (see 'Scene.lit'): that much of it is the image's
     colour there rather than the colour the triangle is drawn in elsewhere, so
-    that a metal reflects in the image's colours.
+    that a metal reflects in the image's colours. A pixel of a triangle whose
+    texture has other maps is lit where it is instead ('_mapped_light'), for
+    a camera at 'eye', 'front' saying which triangles are seen from the front.
     """
     import texture_mapping
 
@@ -1319,9 +1497,20 @@ def _textured(colors, covered, owner, planes, width, scene, light):
     for image_index in np.unique(index[chosen]):
         mine = index[chosen] == image_index
         albedo[mine] = texture_mapping.sample(scene.images[image_index], uv[mine])
+    metal = np.einsum("pc,pc->p", weights, light[2][triangle]) if len(light) > 2 else None
+    mapped = np.nonzero(scene.map_set[triangle] >= 0)[0] if eye is not None and scene.map_sets else []
+    if len(mapped):
+        found_diffuse, found_specular, found_metal = _mapped_light(
+            scene, triangle[mapped], weights[mapped], uv[mapped], eye, front
+        )
+        diffuse_light = diffuse_light.astype(np.float64)
+        diffuse_light[mapped] = found_diffuse
+        specular_light = np.broadcast_to(specular_light, (len(chosen), 3)).astype(np.float64)
+        specular_light[mapped] = found_specular
+        metal = np.zeros(len(chosen)) if metal is None else metal.astype(np.float64)
+        metal[mapped] = found_metal
     shaded = albedo * diffuse_light[:, None] + specular_light
-    if len(light) > 2:
-        metal = np.einsum("pc,pc->p", weights, light[2][triangle])
+    if metal is not None:
         flat = np.einsum("pc,pcd->pd", weights, scene.albedo[scene.corners[triangle]].astype(np.float32))
         shaded = shaded + metal[:, None] * (albedo - flat)
     colors[chosen] = neutral_tone_mapping(shaded).astype(colors.dtype)
@@ -1406,7 +1595,7 @@ class Painter:
             )
             covered, colors = _shade(self.owner, planes, big_w, lit)
             if light is not None:
-                _textured(colors, covered, self.owner, planes, big_w, scene, light)
+                _textured(colors, covered, self.owner, planes, big_w, scene, light, eye, front)
             image[covered] = to_bytes(colors)
             limit = self.zbuffer
 
@@ -1431,7 +1620,7 @@ class Painter:
                 )
                 covered, colors = _shade(owner, planes, big_w, lit)
                 if light is not None:
-                    _textured(colors, covered, owner, planes, big_w, scene, light)
+                    _textured(colors, covered, owner, planes, big_w, scene, light, eye, front)
                 # Over what is behind, as far as it is opaque, and what is behind
                 # through it as far as it is not - all of it where its colour is
                 # see-through, and where its light passes, tinted by its colour:
