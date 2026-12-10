@@ -132,6 +132,29 @@ MAX_SIDE = 7680
 # some color has to be chosen; white matches what PNG has always produced.
 DEFAULT_BACKGROUND = 0xFFFFFF
 
+# The request key a scene's look arrives under, '{"background": "#RRGGBB"}':
+# what a shaded picture of a scene that states a background is drawn on, where
+# the file type's own 'background' is left unset. Its twin is
+# 'partcad.output.LOOK_KEY'. A drawing of lines does not read it: it is ink on
+# paper, white unless its own 'background' says otherwise, and black lines on a
+# scene's dark background would be no drawing at all.
+LOOK_KEY = "look"
+
+
+def scene_background(request):
+    """The background the scene a request is for states, '#RRGGBB', or None: see LOOK_KEY."""
+    look = request.get(LOOK_KEY)
+    return look.get("background") if isinstance(look, dict) else None
+
+
+def shaded_background(request, default=None):
+    """What a shaded picture is drawn on: its own 'background', else the scene's, else 'default' (white unset)."""
+    for value in (request.get("background"), scene_background(request), default):
+        if value is not None:
+            return value
+    return None
+
+
 # How much of a picture is left empty on each side of the object, as a fraction
 # of the picture: 7.5% on each side, so that the object spans 85% of it. What a
 # picture of a product is held to where pictures of products are published:
@@ -323,7 +346,7 @@ class Shaded:
             if not MIN_SIDE <= side <= MAX_SIDE:
                 raise OptionError("A side of the picture is %d pixels; a side is %d to %d" % (side, MIN_SIDE, MAX_SIDE))
         self.width, self.height = int(width), int(height)
-        self.background = rgb_of(request)
+        self.background = rgb_of({"background": shaded_background(request)})
         self.antialias = number(request, "antialias", DEFAULT_ANTIALIAS, low=1, high=MAX_ANTIALIAS, integer=True)
         self.zoom = number(request, "zoom", 1.0, low=0.01, high=100)
         self.margin = margin_of(request)

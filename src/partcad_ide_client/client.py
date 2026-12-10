@@ -300,6 +300,7 @@ def show(
     extra_details=None,
     cam=None,
     uncut=None,
+    look=None,
 ) -> dict:
     """Display one already-tessellated object in the IDE's Digital Thread.
 
@@ -343,6 +344,9 @@ def show(
     drawn (see 'protocol.KEY_EXTRA_DETAILS'), and 'cam' what the CAM tab asked
     for when 'obj' is what a part's machine makes (see 'protocol.KEY_CAM'); each
     is sent only when given.
+
+    'look' is what the object says about how it is seen - a scene's background
+    and lighting (see 'protocol.KEY_LOOK') - sent only when it says something.
     """
     if tab is not None and tab not in protocol.viewer_tab_ids():
         raise ValueError("not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(protocol.viewer_tab_ids())))
@@ -378,6 +382,8 @@ def show(
         message[protocol.KEY_CAM] = cam
     if section and uncut:
         message[protocol.KEY_UNCUT] = [str(reason) for reason in uncut]
+    if look:
+        message[protocol.KEY_LOOK] = look
     return _exchange(lambda connection: _show(connection, message, reply_timeout))
 
 

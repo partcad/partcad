@@ -24,9 +24,10 @@
 // colour per triangle, like everything it draws. One that lets light through is
 // filled twice, as the GPU renderers blend it ('transmissionBlend'): what is
 // behind it multiplied by what it lets through, then its own colour added. So
-// there is always something behind it: each frame starts from the pane's own
-// background ('panelBackground'), not from a transparent canvas, over which a
-// multiply is the tint itself and clear glass is painted white.
+// there is always something behind it: each frame starts from the background the
+// pane is drawn against ('background', which 'look.ts' resolves), not from a
+// transparent canvas, over which a multiply is the tint itself and clear glass is
+// painted white.
 //
 // What it does not do is what a painter's algorithm cannot: two triangles that
 // cross are drawn one over the other whole, and a long thin one can be sorted
@@ -37,7 +38,7 @@
 import * as THREE from 'three';
 import { Projector, RenderableFace, RenderableLine } from 'three/examples/jsm/renderers/Projector.js';
 
-import { panelBackground } from './background';
+import { Rgb, panelBackground } from './background';
 import { FinishState, blinnPhong, f0Of, roomFresnel, shownFinish, transmissionBlend } from './finish';
 
 /**
@@ -56,6 +57,12 @@ export class CanvasPainter {
     private width = 1;
     private height = 1;
     private ratio = 1;
+    /**
+     * What every frame is drawn against, opaque: what the pane says it is
+     * ('Surface.setBackground'). Until it says, the page's own colour, and
+     * transparent where the page says none.
+     */
+    background: Rgb | undefined = undefined;
 
     // Scratch values, reused for every element of every frame.
     private readonly ambient = new THREE.Color();
@@ -92,10 +99,9 @@ export class CanvasPainter {
     render(scene: THREE.Scene, camera: THREE.Camera): void {
         const context = this.context;
         context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-        // The pane's own background, opaque, so that a face letting light through
-        // has something behind it to tint. Transparent, like the GPU renderers'
-        // canvas, only where the page says no colour.
-        const behind = panelBackground();
+        // Opaque, so that a face letting light through has something behind it
+        // to tint.
+        const behind = this.background ?? panelBackground();
         if (behind !== undefined) {
             context.globalAlpha = 1;
             context.globalCompositeOperation = 'source-over';

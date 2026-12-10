@@ -59,6 +59,19 @@ Declare scenes
       manufacturable: <(optional) false by default; a scene is not a product to be made>
       gravity: <(optional) [x, y, z] in m/s^2; the engine's own, Earth's along -Z, by default>
       medium: <(optional) the material the scene is filled with; a vacuum by default>
+      background: <(optional) the colour it is seen against; the editor's '#1F1F1F' by default>
+      lighting:  # (optional) what lights it; PartCAD's own lights by default (see "Background and lighting")
+        studio: <(optional) how strongly PartCAD's own lights light it: 1 by default, 0 (or false) for none>
+        ambient: <(optional) light falling on every face alike, as a colour; none ('#000000') by default>
+        lights:  # (optional) lights of its own
+          - type: <(optional) directional|point|spot; point by default>
+            color: <(optional) '#FFFFFF' by default>
+            intensity: <(optional) 1 by default: a face turned squarely to it is drawn in its own colour>
+            position: <(point and spot) [x, y, z] in mm>
+            direction: <(directional and spot, optional) [x, y, z]; straight down, [0, 0, -1], by default>
+            range: <(point and spot, optional) how far it reaches, in mm; unlimited by default>
+            angle: <(spot, optional) the cone, in degrees from its axis to its edge; 45 by default>
+            penumbra: <(spot, optional) how much of the cone its light fades over, 0 to 1; 0 by default>
       qual:  # (optional) how the scene is qualified, as any object is; see "Simulating a scene" below
         sim: <(optional) what the scene is supposed to do once the world is switched on>
 
@@ -136,6 +149,79 @@ reported.
 ``pc info`` reports the world a scene resolved to. What each engine makes of
 either key, and what it does not model, is in :ref:`sim-scenes` and
 :ref:`sim-engines`.
+
+.. _scenes-look:
+
+Background and lighting
+=======================
+A scene is also seen: a workcell against the wall of the factory it stands in,
+lit by the lamps over its bench. It may say both, the way SDFormat's ``<scene>``
+and ``<light>`` and MuJoCo's ``<light>`` and headlight do, under the names those
+formats use:
+
+.. code-block:: yaml
+
+  scenes:
+    workcell:
+      type: assy
+      background: "#20232A"
+      lighting:
+        studio: 0.3
+        ambient: "#202020"
+        lights:
+          - type: spot
+            position: [0, 0, 2500]
+            direction: [0, 0, -1]
+            angle: 35
+            penumbra: 0.3
+            intensity: 2
+          - type: directional
+            direction: [-1, 1, -2]
+            color: "#FFF4E0"
+            intensity: 0.6
+
+``background:`` is a colour: any CSS colour (``"#20232A"``, ``slategray``,
+``"rgb(32 35 42)"``), a colour a package catalogues (``:wall``, see :ref:`cmf-declarations`),
+or ``[red, green, blue]`` from 0 to 1, as SDFormat and MuJoCo write one. It is
+opaque: what would show through it is not the scene's to say.
+
+``lighting:`` says what lights it. ``studio`` is how strongly PartCAD's own
+lights light it -- the rig the 3D view has always been lit with, placed from the
+size of what it shows, which is what MuJoCo's headlight is to a MuJoCo model: 1
+as always, 0 or ``false`` off, anything else scales all of it. ``ambient`` is
+light that falls on every face from everywhere alike, as a colour (SDFormat's
+``<ambient>``). ``lights`` are the scene's own, each a ``directional`` light
+shining along its ``direction`` from infinitely far, a ``point`` light shining
+every way from its ``position``, or a ``spot`` shining from its ``position``
+along its ``direction`` in a cone. Positions are millimetres in the scene's own
+frame, as every placement in it is, and angles degrees. A light's ``intensity``
+of 1 draws a face turned squarely to it in that face's own colour, and it does
+not dim with distance short of its ``range``: a scene is drawn at every scale,
+and a light that faded with the square of the distance would light a 10 mm part
+and a 10 m hall alike in no way anybody declares.
+
+What a scene leaves unsaid is **PartCAD's defaults**, which are also how
+anything that is not a scene is seen: the editor's own background in the PartCAD
+IDE, ``#1F1F1F``, lit by the studio alone, with no ambient light and no lights
+of its own. The VS Code extension lets its user set each of these otherwise
+(``partcad.viewer.background``, ``.studioLighting`` and ``.ambientLight``, see
+:doc:`/tools_vscode`), and a scene that states one states it over the setting.
+
+A scene that is an ``alias`` or an ``enrich`` of another is seen as that one is,
+under whichever of the two keys it states itself -- a ``lighting:`` of its own
+replaces the other's whole. A colour either names by reference is the one its
+own package catalogues: ``:wall`` in the scene being referred to is that
+package's ``wall``, whichever package refers to it.
+
+The Digital Thread's 3D view draws all of it, on every graphics backend. A file
+``pc render`` writes takes the background: a shaded PNG or JPEG of the scene and
+its videos are drawn on it, unless the file type's own ``background`` -- the
+package's, the shape's or ``--background`` -- says another colour. A drawing of
+lines keeps its white paper, and a render keeps PartCAD's own lights. Neither key
+is geometry, so changing either rebuilds nothing, and ``pc info`` reports both.
+A ``background`` or a light that cannot be made sense of is an error naming the
+scene: a picture is refused rather than drawn on a colour nobody asked for, and
+the 3D view says so and shows the scene as it would any other.
 
 .. _scenes-walls:
 

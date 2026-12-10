@@ -7,6 +7,7 @@ aliases
 allow
 along
 also
+ambient
 anchored
 and
 angle
@@ -92,6 +93,7 @@ description
 diameter
 dir
 direction
+directional
 displacement
 display
 distance
@@ -204,6 +206,7 @@ inner
 instance
 instructions
 int
+intensity
 interface
 interfaces
 interference
@@ -234,12 +237,15 @@ layers
 ldraw
 lead
 length
+lighting
+lights
 limits
 line
 links
 load
 local
 location
+look
 lower
 ly
 macos
@@ -314,6 +320,7 @@ pattern
 pc
 pcb
 peck
+penumbra
 per
 physics
 planar
@@ -322,6 +329,7 @@ plunge
 png
 poc
 pocket
+point
 pointcloud
 poissons
 polygonal
@@ -346,6 +354,7 @@ python
 qual
 quality
 radius
+range
 ratio
 raw
 reads
@@ -397,6 +406,7 @@ solid
 source
 specular
 speed
+spot
 spring
 square
 squares
@@ -411,6 +421,7 @@ store
 strength
 strict
 string
+studio
 subfolder
 subsampling
 subtractive

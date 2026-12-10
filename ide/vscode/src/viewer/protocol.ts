@@ -245,6 +245,14 @@ export interface ViewerMessage {
      * the settings tried, as they were asked for. See KEY_CAM in the Python module.
      */
     cam?: { machine?: string; settings?: Record<string, string | number | null> } | null;
+    /**
+     * On a show: how the object says it is seen - a scene's background and
+     * lighting, each only when it states it - or absent for an object that says
+     * nothing about it. Passed on as it came: the renderer lays it over the
+     * user's settings and PartCAD's defaults ('look.ts'). See KEY_LOOK in the
+     * Python module.
+     */
+    look?: unknown;
     /** The object itself, as the root node of its tree. */
     object?: ViewerNode | null;
     /** On an offer: the digests of the geometry the show will name. */

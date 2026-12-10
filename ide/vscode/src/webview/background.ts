@@ -81,3 +81,38 @@ export function panelBackground(): Rgb | undefined {
         opaqueRgb(root.getPropertyValue('--vscode-editor-background'))
     );
 }
+
+/**
+ * '[red, green, blue]' of any opaque CSS colour as this page reads it - a name,
+ * 'hsl()', 'lab()', whatever the browser knows - or undefined. A 2D canvas
+ * takes a CSS colour as its fill style and gives back its own spelling of it,
+ * '#rrggbb' for an opaque sRGB one; what it cannot read it ignores, which
+ * leaves the fill style as it was. A colour of another space it spells in that
+ * space ('lab(29 39 20)', 'color(display-p3 1 0 0)'), so that one is drawn, and
+ * its pixel read back: in sRGB, and see-through if the colour was.
+ */
+export function pageRgb(css: string): Rgb | undefined {
+    if (typeof document === 'undefined') {
+        return undefined;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext('2d');
+    if (context === null) {
+        return undefined;
+    }
+    const sentinel = '#010203';
+    context.fillStyle = sentinel;
+    context.fillStyle = css;
+    const read = String(context.fillStyle);
+    if (read === sentinel && opaqueRgb(css)?.join() !== '1,2,3') {
+        return undefined;
+    }
+    if (/^#[0-9a-f]{6}$/i.test(read) || /^rgba?\(/i.test(read)) {
+        return opaqueRgb(read);
+    }
+    context.fillRect(0, 0, 1, 1);
+    const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+    return alpha === 255 ? [red, green, blue] : undefined;
+}

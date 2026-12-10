@@ -482,6 +482,7 @@ the protocol has no authentication.
 | `src/webview/scene.ts` | The three.js renderer behind the 3D tab: the node tree as groups |
 | `src/webview/surface.ts` | What every 3D pane draws with: WebGL, else WebGPU, else the canvas painter |
 | `src/webview/painter.ts` | The canvas painter: the scene filled on the CPU, for a window with no GPU it can use |
+| `src/webview/look.ts` | How the view is seen: a scene's background and lighting over the `partcad.viewer.*` settings over PartCAD's defaults |
 | `src/webview/nodes.ts` | The vocabulary the renderer and the pane share about the tree |
 | `src/webview/frames.ts` | PartCAD's frame against glTF's, and the one conversion between them |
 | `src/webview/tree.ts` | The 3D view's control pane: the rows, the boxes, and what is to be drawn |
@@ -640,6 +641,33 @@ It departs from `Part.js` in four places, each for a reason:
 Positional lights use `decay: 0`. With three's physical default of 2, irradiance is `intensity/d²`, and a 10 mm
 part in metre units sits ~0.03 from the rig — intensity 1 would arrive as ~1000 and burn the model to a white
 silhouette. `Part.js` never hits this because its OBJ models are in millimetres.
+
+### Background and lighting
+
+How the view is seen is three layers, each laid over the next (`look.ts`, `resolveLook`): what a scene says -
+its `background:` and `lighting:`, which PartCAD checks, fills in and sends with the show as `look`
+(`partcad.scene_look`) - over the user's `partcad.viewer.background`, `.studioLighting` and `.ambientLight`, sent
+with every show and again with an `updateConfig` when one changes, over PartCAD's defaults: `#1F1F1F`, the studio at
+1, no ambient light, no lights. `scene_look.py` has the same defaults, and a Python test reads them off `look.ts`.
+A part, an assembly, a sketch, an interface and an analysis model are seen with the bottom two layers.
+
+`studio` scales every light of the rig above. `ambient` is added to the rig's own ambient light, linear colour times
+π on a GPU, whose intensity is π times what the painter, which has no 1/π, takes. The scene's lights go into the
+model's group, so their positions in millimetres in PartCAD's frame are turned into the stage's (`toStage`): a
+directional light, a `PointLight` or a `SpotLight`, each with `decay: 0` for the reason above and the light's
+`range`, intensity π times the scene's so that 1 draws a face turned squarely to it in its own colour. The painter
+draws only directional light, so it draws every scene light as one, from where it stands towards the middle of the
+model.
+
+**The background is drawn into the frame, opaque, on every backend** (`Surface.setBackground`) rather than left to
+the page behind a transparent canvas. That is what makes a clear face - glass, `transmission` - add its light to what
+is behind it the same way everywhere: the painter multiplies what is behind a clear face by its tint, which over
+nothing is the tint itself; and three's WebGPU output pass unpremultiplies a pixel before it tone maps it, so a
+highlight or a glow over a pixel of alpha 0 used to come out as nothing. WebGL's clear colour is written as it is,
+past the tone mapping; WebGPU's is tone mapped with the rest of the frame, so it is cleared to the colour the Neutral
+curve turns back into the one asked for (`untoneMapped`: every grey exactly, a colour within a level, and a bright
+saturated one the curve cannot reach darkened, keeping its hue). `tests/ide/test_viewer_render.py` draws glass on a
+WebGPU pane against a background and checks both.
 
 ## The package field
 

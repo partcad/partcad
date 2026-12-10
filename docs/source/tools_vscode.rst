@@ -242,6 +242,21 @@ window that cannot -- a virtual machine, a remote desktop, a graphics driver the
 the model without it instead: flat-shaded and slower, and a big model is drawn as boxes while it is being turned. A
 note in the corner of the view says so, and hovering over it says how to have the graphics card back.
 
+The 3D view is drawn against a background of its own, the editor's ``#1F1F1F`` by default, and lit by PartCAD's
+own lights. A scene may say otherwise -- its ``background:`` and ``lighting:``, see :ref:`scenes-look` -- and so
+may these settings, for everything a scene leaves unsaid and everything that is not a scene:
+
+- ``partcad.viewer.background`` -- the colour behind the model: any CSS colour, or ``editor`` for the editor's
+  own background under whichever colour theme is on.
+- ``partcad.viewer.studioLighting`` -- how strongly PartCAD's own lights light the model: 1 as they always have,
+  0 for none, anything else to scale them.
+- ``partcad.viewer.ambientLight`` -- light falling on every face from everywhere alike, as a colour; ``#000000``,
+  none, by default.
+
+Empty leaves each to PartCAD, and a colour the view cannot read is said and left to PartCAD too. Every pane draws
+its background into the picture rather than leaving the page behind it to show through, on every backend, so a
+clear face -- glass -- adds its light to what is behind it the same way everywhere.
+
 Down the left of the 3D view is a list of **what is on screen**, with a checkbox on every line: unticking one
 hides that line and everything under it, and ticking it again brings back exactly what was showing before.
 

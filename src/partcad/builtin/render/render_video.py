@@ -76,8 +76,10 @@ DEFAULT_SPEED = (0.0, 0.0, 30.0)
 STILL_DURATION = 5.0
 
 # The editor's background, which is what the IDE's 3D view is drawn over: the
-# PartCAD IDE's, VSCodium's own default theme ("Dark Modern"). Declared as the
-# video file types' 'background'; this is for a caller that hands none.
+# PartCAD IDE's, VSCodium's own default theme ("Dark Modern"), and what
+# 'partcad.scene_look.DEFAULT_BACKGROUND' says a scene stands against when it
+# says nothing. A video's 'background' when neither the file type nor the scene
+# says one ('render_raster.shaded_background').
 DEFAULT_BACKGROUND = "#1F1F1F"
 
 # Text over the picture: its height as a fraction of the frame's, and the margin
@@ -482,7 +484,7 @@ def _process(path, request):
     # What every frame is a picture of, its fields checked before anything takes
     # time: where the turn starts, unless the video appended to says otherwise.
     picture = dict(request)
-    picture.setdefault("background", DEFAULT_BACKGROUND)
+    picture["background"] = render_raster.shaded_background(request, DEFAULT_BACKGROUND)
     shaded = render_raster.Shaded(picture, width, height)
     start = shaded.turn
 

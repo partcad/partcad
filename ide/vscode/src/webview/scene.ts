@@ -90,6 +90,7 @@ import {
     matchOrthographic,
     placeCamera as aimCamera,
     readViewpoint,
+    toStage,
 } from './cameraView';
 import { el, empty } from './dom';
 import { applyFinish, setFinishShown } from './finish';
@@ -98,6 +99,7 @@ import { GeometryCache, geometryCache } from './geometryCache';
 import { geometryMissing, reportError } from './host';
 import { MaterialCluster, ShowMessage, ShowNode, TopologyFeature } from './messages';
 import { LABEL_DEFAULTS, LabelChoices } from './labels';
+import { LOOK_CHANGED, Look, SceneLight, SceneLook, linearOf, sceneLookOf } from './look';
 import {
     ItemId,
     PORT_COLOR,
@@ -120,6 +122,7 @@ import {
     boxesOf,
     createSurface,
     disposeBoxes,
+    lookOf,
     softwareNotice,
     trianglesOf,
 } from './surface';
@@ -365,10 +368,14 @@ const ROOM_RIG = { probe: roomLight, ambient: ambientLight, hemisphere: hemisphe
 // reads instead is a light that moves with the viewer, so that faces turned
 // away from it darken as they turn, and enough ambient light that none goes
 // black.
+//
+// Each light's strength here is what it has at a 'studio' of 1, which
+// 'applyLook' scales: the rig is PartCAD's default lighting, which a scene and
+// the user's settings may dim, brighten or turn off.
+const headlight = new THREE.DirectionalLight(0xffffff, 0.85);
 if (software) {
     scene.remove(roomLight, spotLight, stagePointLight, hemisphereLight, partPointLight);
     ambientLight.intensity = 0.2;
-    const headlight = new THREE.DirectionalLight(0xffffff, 0.85);
     // From above and to the left of the viewer rather than from the viewer: a
     // light from the eye lights every face it can see about equally, and flat
     // faces that differ by their angle alone then read as one.
@@ -377,6 +384,118 @@ if (software) {
     camera.add(headlight.target);
     headlight.target.position.set(0, 0, -1);
     scene.add(camera);
+}
+
+/** Every light of the studio rig, and the strength it has at a 'studio' of 1: what 'applyLook' scales. */
+const STUDIO_RIG: [THREE.Light, number][] = (
+    software ? [headlight] : [roomLight, spotLight, stagePointLight, hemisphereLight, partPointLight]
+).map((light) => [light, light.intensity]);
+/** The studio's ambient light at a 'studio' of 1, white: 'applyLook' adds the scene's to it. */
+const STUDIO_AMBIENT = ambientLight.intensity;
+
+/**
+ * How the stage is seen now: what the shown object says (a scene's own), over
+ * the user's settings, over PartCAD's ('look.ts'). Applied on the first show
+ * and again on every one after it, and when a setting changes.
+ */
+let shownLook: SceneLook | undefined;
+let drawnLook: Look = lookOf(undefined);
+/** The scene's own lights, in the model's group: put on the stage with the model. */
+let sceneLights: THREE.Group | undefined;
+
+/** Look again: a setting changed, or the object did. */
+function refreshLook(): void {
+    applyLook(lookOf(shownLook));
+}
+window.addEventListener(LOOK_CHANGED, refreshLook);
+
+/**
+ * Draw the stage as 'look' says: against its background, the studio scaled,
+ * the ambient light the studio's and the scene's together, and the scene's own
+ * lights placed in the model's frame.
+ */
+function applyLook(look: Look): void {
+    drawnLook = look;
+    surface.setBackground(look.background);
+    for (const [light, strength] of STUDIO_RIG) {
+        light.intensity = strength * look.studio;
+    }
+    // One ambient light, the studio's white and the scene's colour added up. In
+    // three's units - the GPU's Lambert divides by pi, which a colour of light
+    // that draws a face 'in that colour' has to undo - and the painter's, which
+    // does not divide (see 'shade' in 'painter.ts').
+    const scale = software ? 1 : Math.PI;
+    const ambient = linearOf(look.ambient).map((channel) => STUDIO_AMBIENT * look.studio + scale * channel);
+    const strongest = Math.max(...ambient);
+    if (strongest > 0) {
+        ambientLight.color.setRGB(
+            ambient[0] / strongest,
+            ambient[1] / strongest,
+            ambient[2] / strongest,
+            THREE.LinearSRGBColorSpace,
+        );
+    }
+    ambientLight.intensity = strongest;
+    placeSceneLights();
+    invalidate();
+}
+
+/**
+ * The scene's own lights, as three's: in the model's group, whose frame is
+ * PartCAD's turned to glTF's and in metres, so that they stand where the scene
+ * says however the model is framed. Every one has no falloff ('decay' 0), as
+ * the studio's lights have none - a light that dims with the square of the
+ * distance lights a 10 mm part and a 10 m hall alike in no way the scene could
+ * say - and an intensity of 1 draws a face turned to it in its own colour.
+ *
+ * The painter knows directional lights alone, so there a point light shines
+ * from where it is towards the middle of the model, and a spot along its axis.
+ */
+function placeSceneLights(): void {
+    sceneLights?.removeFromParent();
+    sceneLights = undefined;
+    if (content === undefined || drawnLook.lights.length === 0) {
+        return;
+    }
+    const group = new THREE.Group();
+    const frame: SceneFrame = { size: MM_TO_M, yUp: true, offset: [0, 0, 0] };
+    const at = (point: [number, number, number]) => new THREE.Vector3(...toStage(point, frame));
+    // The middle of the model, in the group's frame: where the painter's point lights aim.
+    const middle = framedCentre.clone().sub(content.position);
+    for (const light of drawnLook.lights) {
+        group.add(...sceneLight(light, at, middle));
+    }
+    content.add(group);
+    sceneLights = group;
+}
+
+function sceneLight(
+    light: SceneLight,
+    at: (point: [number, number, number]) => THREE.Vector3,
+    middle: THREE.Vector3,
+): THREE.Object3D[] {
+    const color = new THREE.Color(light.color);
+    const intensity = (software ? 1 : Math.PI) * light.intensity;
+    const reach = light.range !== undefined ? light.range * MM_TO_M : 0;
+    const position = light.position !== undefined ? at(light.position) : new THREE.Vector3();
+    // Which way it shines, on the stage: a unit vector, turned as a point is.
+    const along =
+        light.direction !== undefined ? at(light.direction).normalize() : middle.clone().sub(position).normalize();
+    let made: THREE.DirectionalLight | THREE.SpotLight | THREE.PointLight;
+    if (light.type === 'directional' || software) {
+        made = new THREE.DirectionalLight(color, intensity);
+    } else if (light.type === 'spot') {
+        const angle = THREE.MathUtils.degToRad(light.angle ?? 45);
+        made = new THREE.SpotLight(color, intensity, reach, angle, light.penumbra ?? 0, 0);
+    } else {
+        const point = new THREE.PointLight(color, intensity, reach, 0);
+        point.position.copy(position);
+        return [point];
+    }
+    // A light with a target shines from where it is towards it.
+    made.position.copy(light.type === 'directional' ? along.clone().negate() : position);
+    made.target.position.copy(made.position).add(along);
+    return [made, made.target];
 }
 
 /**
@@ -981,6 +1100,10 @@ let shownGeometry: Geometry | undefined;
 let framedRadius = 1;
 const framedCentre = new THREE.Vector3();
 
+// Against PartCAD's background, or the one the settings say, from the start:
+// what the panel shows before anything is in it.
+applyLook(drawnLook);
+
 /**
  * A "Fit" on its way: where the camera started from, and when.
  *
@@ -1476,6 +1599,9 @@ export function clearGeometry(): void {
     shownGeometry?.disposeMaterials();
     shownGeometry = undefined;
     shownCut = false;
+    shownLook = undefined;
+    sceneLights = undefined;
+    refreshLook();
     fitting = undefined;
     drawnBy.clear();
     shownNodes = [];
@@ -2511,6 +2637,9 @@ export async function showGeometry(message: ShowMessage): Promise<void> {
     pinFindingCallouts();
     shownCut = cut;
     stage.add(group);
+    // How it is seen: as it says, if it is a scene that says, and otherwise as
+    // the settings and PartCAD's defaults say. Its own lights go in its group.
+    shownLook = sceneLookOf(message.look);
     // Framed on every shape the show carries, whether or not it is switched on:
     // the camera has to stay where it is when an item is unchecked, and a model
     // that reframed itself on every checkbox would be unusable.
@@ -2522,6 +2651,7 @@ export async function showGeometry(message: ShowMessage): Promise<void> {
     // is a model centred on something nobody can see. An interface has no shape
     // but its ports, and is framed on those.
     frame(group, geometryBox.isEmpty() ? new THREE.Box3().setFromObject(group) : geometryBox, first, centred);
+    refreshLook();
     // Every show of another object after the first is fitted, over a second,
     // from where the camera is ('fit'); and so is the same one again - an edit
     // saved, an agent's next version of it, which may have grown or shrunk -

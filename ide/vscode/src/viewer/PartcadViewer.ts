@@ -12,7 +12,7 @@ import { InFlight, isCancellation } from '../common/cancellation';
 import { bytesOf } from '../common/framing';
 import { readAllChoices, readChoices, writeChoices } from '../common/garage';
 import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
-import { getViewerPerformanceDebugFromSetting } from '../common/settings';
+import { ViewerLookSettings, getViewerLookFromSetting, getViewerPerformanceDebugFromSetting } from '../common/settings';
 import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
 import { NO_AUTHOR, attachmentNames, gitAuthor } from './comments';
@@ -312,7 +312,12 @@ export class PartcadViewer implements vscode.Disposable {
                 if (event.affectsConfiguration('partcad.spaceMouse')) {
                     this.updateSpaceMouse();
                 }
-                if (event.affectsConfiguration('partcad.viewer.performanceDebug')) {
+                if (
+                    event.affectsConfiguration('partcad.viewer.performanceDebug') ||
+                    event.affectsConfiguration('partcad.viewer.background') ||
+                    event.affectsConfiguration('partcad.viewer.studioLighting') ||
+                    event.affectsConfiguration('partcad.viewer.ambientLight')
+                ) {
                     this.updateViewerConfig();
                 }
             }),
@@ -433,13 +438,6 @@ export class PartcadViewer implements vscode.Disposable {
         const { send, evict } = this.ledger.plan(sizes);
         const object = message.object ? forWebview(message.object, send) : null;
 
-        let performanceDebug = false;
-        try {
-            performanceDebug = getViewerPerformanceDebugFromSetting('partcad');
-        } catch (error: any) {
-            traceVerbose(`Digital Thread: failed to read performanceDebug setting: ${error?.message ?? error}`);
-        }
-
         const delivered = panel.webview.postMessage({
             type: 'show',
             name: message.name ?? null,
@@ -470,6 +468,9 @@ export class PartcadViewer implements vscode.Disposable {
             // from a PartCAD that does not say.
             extraDetails: typeof message.extraDetails === 'boolean' ? message.extraDetails : undefined,
             cam: message.cam ?? undefined,
+            // How it says it is seen - a scene's background and lighting - as it
+            // came: the renderer lays it over the settings below ('look.ts').
+            look: message.look ?? undefined,
             // The object as it arrived, geometry aside: the hierarchy, the
             // placements, the ports and the interfaces are PartCAD's account of
             // what is on screen, and this side knows nothing about assemblies,
@@ -478,11 +479,7 @@ export class PartcadViewer implements vscode.Disposable {
             // What the webview is to let go of, which it does before it reads
             // the rest; see 'WebviewLedger'.
             evict,
-            config: {
-                viewer: {
-                    performanceDebug,
-                },
-            },
+            config: this.viewerConfig(),
         });
         // Not delivered, the ledger says the webview holds what it was never
         // given; the next show then sends everything.
@@ -1641,7 +1638,8 @@ export class PartcadViewer implements vscode.Disposable {
         });
     }
 
-    private updateViewerConfig(): void {
+    /** What the renderer is told of the 'partcad.viewer.*' settings, with every show and when one changes. */
+    private viewerConfig(): { viewer: { performanceDebug: boolean; look?: ViewerLookSettings } } {
         let performanceDebug = false;
         try {
             performanceDebug = getViewerPerformanceDebugFromSetting('partcad');
@@ -1650,14 +1648,19 @@ export class PartcadViewer implements vscode.Disposable {
                 `Digital Thread: failed to read performanceDebug setting: ${(error as Error)?.message ?? error}`,
             );
         }
-        void this.panel?.webview.postMessage({
-            type: 'updateConfig',
-            config: {
-                viewer: {
-                    performanceDebug,
-                },
-            },
-        });
+        let look: ViewerLookSettings | undefined;
+        try {
+            look = getViewerLookFromSetting('partcad');
+        } catch (error) {
+            traceVerbose(
+                `Digital Thread: failed to read the 3D view's look settings: ${(error as Error)?.message ?? error}`,
+            );
+        }
+        return { viewer: { performanceDebug, look } };
+    }
+
+    private updateViewerConfig(): void {
+        void this.panel?.webview.postMessage({ type: 'updateConfig', config: this.viewerConfig() });
     }
 
     private webviewOptions(): vscode.WebviewPanelOptions & vscode.WebviewOptions {
