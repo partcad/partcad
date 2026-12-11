@@ -83,6 +83,45 @@ def test_a_companion_uri_is_percent_encoded(tmp_path):
     assert gltf_companions(tmp_path / "inner" / "a.gltf") == []
 
 
+def _links_out(tmp_path):
+    """A '.gltf' whose buffer and image are links beside it to files outside its directory, and one plain file."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.bin").write_bytes(b"not for the package")
+    (outside / "secret.png").write_bytes(b"not for the package")
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "mesh.bin").write_bytes(b"")
+    try:
+        (source / "linked.bin").symlink_to(outside / "secret.bin")
+        (source / "albedo.png").symlink_to(outside / "secret.png")
+    except (OSError, NotImplementedError):
+        pytest.skip("this file system makes no symbolic links")
+    document = {"buffers": [{"uri": "mesh.bin"}, {"uri": "linked.bin"}], "images": [{"uri": "albedo.png"}]}
+    (source / "a.gltf").write_text(json.dumps(document))
+    return source / "a.gltf"
+
+
+def test_a_companion_that_leads_out_of_the_gltf_s_directory_is_none(tmp_path):
+    """Written beside the file, leading anywhere: 'pc import' would copy what it leads to into the package."""
+    assert gltf_companions(_links_out(tmp_path)) == ["mesh.bin"]
+
+
+def test_importing_copies_no_companion_that_leads_out_of_the_file_s_directory(tmp_path, monkeypatch):
+    """Whatever a type's own search lets through, the copy itself refuses a link out, for every type."""
+    from partcad.actions.part import import_part
+
+    source = _links_out(tmp_path)
+    target = tmp_path / "package" / "a.gltf"
+    target.parent.mkdir()
+    assert import_part._companions_to_copy(source, target, "gltf") == [
+        (source.parent / "mesh.bin", target.parent / "mesh.bin")
+    ]
+    monkeypatch.setitem(import_part.COMPANIONS, "gltf", lambda _path: ["mesh.bin", "albedo.png"])
+    with pytest.raises(ValueError, match="'albedo.png', which 'a.gltf' names, is not a file beside it"):
+        import_part._companions_to_copy(source, target, "gltf")
+
+
 def _package(tmp_path):
     project_dir = tmp_path / "package"
     project_dir.mkdir()

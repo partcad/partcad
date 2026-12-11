@@ -24,7 +24,7 @@ from urllib.parse import unquote
 
 from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, telemetry, wrapper
-from .part_factory_file import PartFactoryFile
+from .part_factory_file import PartFactoryFile, companion_inside
 from .part_factory_homogen import PartFactoryHomogen
 from .process_crash import command_failure
 
@@ -79,7 +79,8 @@ def gltf_companions(source_path) -> list:
 
     A '.glb' carries them inside, and a URI that is a 'data:' URL or a web
     address is not a file; anything else is a percent-encoded path relative to
-    the '.gltf', and the part cannot be read without it.
+    the '.gltf', and the part cannot be read without it. Only what sits at or
+    below the '.gltf', links followed ('companion_inside').
     """
     source_path = Path(source_path)
     try:
@@ -102,7 +103,7 @@ def gltf_companions(source_path) -> list:
             # the package it is imported into.
             if ":" in relative or relative.startswith(("/", "\\")) or ".." in Path(relative).parts:
                 continue
-            if (source_path.parent / relative).is_file() and relative not in found:
+            if companion_inside(source_path.parent, relative) and relative not in found:
                 found.append(relative)
     return found
 

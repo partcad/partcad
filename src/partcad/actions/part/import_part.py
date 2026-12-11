@@ -13,6 +13,7 @@ from ... import assembly_file
 from ... import logging as pc_logging
 from ...adhoc.convert import convert_cad_file
 from ...exception import AlreadyDeclared
+from ...part_factory_file import companion_inside
 from ...part_factory_gltf import GLB_MAGIC, gltf_companions
 from ...part_factory_obj import obj_companions
 from ...project import Project, already_declared
@@ -39,6 +40,11 @@ def _companions_to_copy(source_path: Path, target_path: Path, kind: str) -> list
     companions = COMPANIONS.get(kind)
     for relative in companions(source_path) if companions is not None else []:
         source = source_path.parent / relative
+        # What each type names is held to this already; said again here, where
+        # the copy is made, for every type there is and will be: a link out of
+        # the file's directory would copy what it leads to into the package.
+        if not companion_inside(source_path.parent, relative):
+            raise ValueError(f"'{relative}', which '{source_path.name}' names, is not a file beside it")
         target = (target_path.parent / relative).resolve()
         if not target.is_relative_to(package_dir):
             raise ValueError(f"'{relative}', which '{source_path.name}' names, would be written outside the package")

@@ -13,7 +13,7 @@ from pathlib import Path
 from . import logging as pc_logging
 from . import shape_envelope, wrapper
 from .exception import PartFactoryError
-from .part_factory_file import PartFactoryFile
+from .part_factory_file import PartFactoryFile, companion_inside
 from .process_crash import command_failure
 
 LIBRARY_KEYWORD = b"mtllib"
@@ -75,21 +75,6 @@ def _inside(relative) -> bool:
     return not (os.path.isabs(relative) or relative.startswith(("/", "\\")) or ".." in Path(relative).parts)
 
 
-def _really_inside(root: Path, relative) -> bool:
-    """Whether 'relative' is a file at or below 'root' once every link on the way is followed.
-
-    What is written can stay inside and still lead out: 'albedo.png' may be a
-    link to a file anywhere, and 'pc import' copies what a link leads to.
-    The reader holds an image to the same ('wrapper_obj', 'realpath').
-    """
-    try:
-        found = (root / relative).resolve(strict=True)
-        found.relative_to(root.resolve(strict=True))
-    except (OSError, RuntimeError, ValueError):
-        return False
-    return found.is_file()
-
-
 def _images_named(library) -> list:
     """The files the images of the material library at 'library' name ('mtl_map.IMAGE_KEYWORDS'), as it names them.
 
@@ -130,11 +115,11 @@ def obj_companions(source_path) -> list:
         for relative in candidates:
             if not _inside(relative):
                 continue
-            if _really_inside(source_path.parent, relative) and relative not in found:
+            if companion_inside(source_path.parent, relative) and relative not in found:
                 found.append(relative)
                 for image in _images_named(source_path.parent / relative):
                     beside = os.path.normpath(os.path.join(os.path.dirname(relative), image)).replace(os.sep, "/")
-                    if _inside(beside) and _really_inside(source_path.parent, beside) and beside not in found:
+                    if _inside(beside) and companion_inside(source_path.parent, beside) and beside not in found:
                         found.append(beside)
     return found
 
