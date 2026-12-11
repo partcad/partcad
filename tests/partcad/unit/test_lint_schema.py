@@ -207,6 +207,53 @@ def test_schema_a_parameter_enum_must_be_nameable(kind):
 
 
 @pytest.mark.parametrize("kind", ENRICHABLE.keys())
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        {"type": "float", "default": 8.8, "enum": [8.8, 9.8, 10.9, 12.9]},
+        {"type": "float", "default": 10.0, "enum": [10, 12.5]},
+        {"type": "int", "default": 3, "enum": [3, 4]},
+        # A declaration that states no type is a float.
+        {"default": 8.8, "enum": [8.8, 9.8]},
+        # The text that spells them, which is the same list.
+        {"type": "float", "default": 8.8, "enum": ["8.8", "9.8", "10.9", "12.9"]},
+        {"type": "int", "default": 3, "enum": ["3", 4]},
+    ],
+)
+def test_schema_a_number_s_enum_may_list_numbers(kind, declaration):
+    """An 'int' or a 'float' compares the values it is given as numbers, and its 'enum' may say them as numbers.
+
+    It used to have to quote them ('["8.8", "10.9"]'): a number in an 'enum'
+    was "not of type 'string'", on a declaration PartCAD itself took as it is.
+    """
+    validate({kind: {"widget": dict(next(iter(ENRICHABLE[kind].values())), parameters={"grade": declaration})}})
+
+
+@pytest.mark.parametrize("kind", ENRICHABLE.keys())
+@pytest.mark.parametrize(
+    "declaration, index, says",
+    [
+        # A string compares what was written, and YAML writes '1.50' as 1.5.
+        ({"type": "string", "enum": ["plain", 1.5]}, 1, "1.5 is not of type 'string'"),
+        ({"type": "bool", "enum": [1]}, 0, "1 is not of type 'string'"),
+        ({"type": "array", "enum": ["a", 2]}, 1, "2 is not of type 'string'"),
+        # An integer is never 3.5.
+        ({"type": "int", "enum": [3, 3.5]}, 1, "3.5 is not of type 'integer', 'string'"),
+        # A flag is no number, whatever the type.
+        ({"type": "float", "enum": [True, 1.5]}, 0, "True is not of type 'string', 'number'"),
+        ({"type": "float", "enum": [""]}, 0, "'' should be non-empty"),
+    ],
+)
+def test_schema_an_enum_lists_values_of_its_parameter_s_type(kind, declaration, index, says):
+    config = dict(next(iter(ENRICHABLE[kind].values())), parameters={"grade": declaration})
+    errors = failures({kind: {"widget": config}})
+    assert any(
+        error.json_path == "$.%s.widget.parameters.grade.enum[%d]" % (kind, index) and error.message == says
+        for error in errors
+    ), [(error.json_path, error.message) for error in errors]
+
+
+@pytest.mark.parametrize("kind", ENRICHABLE.keys())
 def test_schema_a_parameter_default_may_be_any_other_value(kind):
     """Only a string can carry those characters; nothing else is constrained."""
     for default in (20.0, 20, True, ["a", "b"]):

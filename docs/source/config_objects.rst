@@ -791,7 +791,9 @@ written in ``partcad.yaml``.
 
 An ``int`` or a ``float`` parameter may state the range it may take, both ends
 included, in ``min`` and ``max``, and any parameter the values it may take, in
-``enum``. A value outside them -- given by a reference, by an override, or as
+``enum`` -- as numbers or as text for an ``int`` or a ``float``
+(``enum: [8.8, 10.9]`` and ``enum: ["8.8", "10.9"]`` are one list), as text for
+any other type. A value outside them -- given by a reference, by an override, or as
 the default -- is refused with the parameter, the value, the bound or the
 allowed values, and the object named; see :ref:`parameters`.
 

@@ -6022,7 +6022,8 @@ class Project(project_config.Configuration):
                     if "enum" in param:
                         value = "<ul>\n"
                         for enum_value in param["enum"]:
-                            if enum_value == built_with:
+                            # As a value is held to its 'enum': a float's '8.8' is 8.8.
+                            if pc_parameters.enum_lists(param, enum_value, built_with):
                                 value += "<li><b>%s</b></li>\n" % enum_value
                             else:
                                 value += "<li>%s</li>" % enum_value

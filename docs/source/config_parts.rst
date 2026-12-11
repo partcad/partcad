@@ -1637,7 +1637,16 @@ and a value outside them is refused wherever it comes from: a reference
 (``plate;holes=11``), an ASSY link's ``params:``, an override in the user's
 configuration, or the declared ``default``. A value that is not one of what
 ``enum`` lists is refused the same way (``bolt;finish=gold`` of an ``enum:
-[plain, zinc]``). The message names the parameter, the value, the bound or the
+[plain, zinc]``). An ``int`` or a ``float`` parameter compares the values it is
+given as numbers, and so may list them as numbers, ``enum: [8.8, 9.8, 10.9,
+12.9]``, or as the text that spells them, ``enum: ["8.8", "9.8", "10.9",
+"12.9"]``, and means one thing by either: ``10.9``, ``10.90`` and ``"10.9"`` are
+one value of a float, and ``10``, ``10.0`` and ``"10.0"`` another (an ``int``'s
+``enum`` lists whole numbers). Every other type lists text, and ``pc lint``
+reports a number in its ``enum``: a ``string`` parameter compares what was
+written, and YAML reads ``1.50`` as the number 1.5 and ``010`` as 8, so
+``enum: [1.50]`` would refuse the ``1.50`` it was written to allow. The message
+names the parameter, the value, the bound or the
 allowed values, and the object, and a reference outside them costs that one
 instance, while a default outside them is a declaration no value can fix, and
 refuses the object. ``pc lint`` reports that last case, and a ``min`` above the
