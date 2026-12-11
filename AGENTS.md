@@ -143,6 +143,16 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   the daemon asks it too, so the editor and `pc lint` cannot disagree) and `template_render` (rendering with
   the way back from each rendered character to the template line and column it came from).
 
+  A rendered `partcad.yaml` still holds `%...%` expressions, which PartCAD works out only as it makes the object
+  they belong to -- a material's density over its parameters, an interface's ports over its size -- and logs, and
+  carries on past, one that fails. `assy_lint.check_expressions` works out every one of them where PartCAD would,
+  with each object's default parameters, and reports what fails, or comes to what its field does not take, on
+  the expression's own line and column. So the evaluator is here too, as `expr` (`partcad.expr` is the same
+  module object, aliased in `partcad/__init__.py`), and so is `expression_sites`, which fields of which kind of
+  declaration PartCAD works expressions out in and over which values: `Interface.EXPRESSION_SECTIONS` and
+  `WithPorts.EXPRESSION_SECTIONS` are its tuples, and `tests/partcad/unit/test_expression_sites.py` holds the
+  rest of it to the factories that read those fields.
+
 * [src/partcad_client](./src/partcad_client):
 
   What a **client** does, and a daemon must not: discovering the daemon serving a workspace and connecting to

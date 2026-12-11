@@ -365,7 +365,9 @@ the range a number written out has to lie in (a density above 0, a Poisson's rat
 outside it, or is not a number at all -- an expression that cannot be evaluated is left as the text it was written
 as -- is refused, naming the field, the value and the instance, rather than weighing anything at it. So give every
 numeric parameter the ``min`` and ``max`` its model holds between (see :ref:`parameters`): a reference outside them is
-refused before anything is computed, with the bound it broke, and ``pc lint`` reports a default outside them. A
+refused before anything is computed, with the bound it broke, and ``pc lint`` reports a default outside them --
+and an expression that fails with the defaults, or comes to a number out of its range or to no number at all,
+where it is written (see :ref:`expressions`). A
 parameter that names a condition rather than numbering it -- a temper, a heat treatment -- lists the conditions in
 ``enum``, and a reference naming any other is refused the same way: ``al-6061;temper=T7`` is an error, not a
 material whose ``pick`` fails.

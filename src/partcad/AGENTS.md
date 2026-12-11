@@ -2167,7 +2167,7 @@ at all).
   default was -- the key a shape had before there was a `value`, and one that `bracket;width=20` shares with a
   `bracket` declared to default to 20.
 
-- **Parametric interfaces and ports** (`./src/partcad/expr.py`, `interface_config.py`, `interface.py`,
+- **Parametric interfaces and ports** (`../partcad_utils/expr.py`, `interface_config.py`, `interface.py`,
   `Project.get_interface`): an interface is parametrized the way a part or a sketch is —
   `m-thru;size=4,depth=3` names an instance, `Project.get_interface` builds it from the declaration as a
   template, and the shared `parse_parameterized_name`/`format_parameterized_name`/`apply_parameter_values`
@@ -2240,6 +2240,14 @@ at all).
   because `%` is an ordinary character in a URL and in prose, and only for an object that declares
   parameters at all — a package written before this must not start reporting errors about a percent sign it
   has always had.
+
+  The evaluator lives in `partcad_utils` (`partcad.expr` is that module, aliased in `__init__.py`), and so does
+  the table of where each kind of declaration has its expressions worked out (`partcad_utils.expression_sites`,
+  which those two tuples are): `pc lint` works out every expression there with the object's default
+  parameters, in a client as well as on the daemon, and reports one that fails where it is written
+  (`assy_lint.check_expressions`). A new place that resolves expressions -- a factory reading a field
+  through `expr.resolve` -- goes into that table too, or `pc lint` goes on saying nothing about it, and
+  `tests/partcad/unit/test_expression_sites.py` holds the fields the factories read to it.
 
   **What an expression may do is a whitelist over the syntax tree, and it is wider than arithmetic.** The
   form it replaced was an unrestricted `eval`, and one published package uses it as one:
