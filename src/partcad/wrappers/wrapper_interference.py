@@ -36,7 +36,7 @@ import wrapper_common
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again.
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 
 
 def _box(shape):
@@ -48,9 +48,30 @@ def _box(shape):
 
 
 def _volume(shape):
-    props = GProp_GProps()
-    BRepGProp.VolumeProperties_s(shape, props)
-    return props.Mass()
+    """What 'shape' encloses: the volume of each of its solids, added up; 0.0 if it holds none.
+
+    Solid by solid, because OCCT asked for the volume of a whole compound can
+    answer with something its solids do not add up to. The common of a goBILDA
+    hub and the gear bolted to it was two closed solids, of 0.000255 and
+    0.000003 mm^3: measured as one compound it came to 0.9125 mm^3 -- eighteen
+    times the floor under which an overlap is arithmetic -- and two parts that
+    only touch were reported as sharing it. Neither moving the compound nor a
+    finer integration changed that number, and OCCT's own "closed shells only"
+    measure agrees with the solids. 'shape_measure' measures a volume solid by solid too, so
+    what is called an overlap here is what PartCAD reports of the same solids
+    anywhere else.
+
+    A common with no solid in it -- faces that only touch, come back as shells
+    -- bounds no space, and is 0.0 rather than whatever its faces integrate to.
+    """
+    total = 0.0
+    explorer = TopExp_Explorer(shape, TopAbs_SOLID)
+    while explorer.More():
+        props = GProp_GProps()
+        BRepGProp.VolumeProperties_s(explorer.Current(), props)
+        total += props.Mass()
+        explorer.Next()
+    return total
 
 
 def _solids(shape):

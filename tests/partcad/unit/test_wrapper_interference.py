@@ -212,3 +212,45 @@ def test_what_each_reported_pair_shares_is_handed_back_when_asked_for():
         assert abs(piece["volume"] - 200.0) < 1e-6
         assert abs(piece["at"][1] - 5.0) < 1e-6 and abs(piece["at"][2] - 5.0) < 1e-6
     assert [round(x, 6) for x in centres] == [9.0, 17.0]
+
+
+def _read_brep(name):
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepTools import BRepTools
+    from OCP.TopoDS import TopoDS_Shape
+
+    shape = TopoDS_Shape()
+    path = os.path.join(os.path.dirname(__file__), "data", "brep", name)
+    assert BRepTools.Read_s(shape, path, BRep_Builder())
+    return shape
+
+
+def test_what_two_parts_share_is_measured_solid_by_solid():
+    """The common of Don1's goBILDA hub and the gear bolted to it, as OCCT returned it.
+
+    Two closed solids, of 0.000255 and 0.000003 mm^3 -- the gear's face lying on the
+    hub's, and the hub's ledge in its bore. OCCT measures the compound holding them at
+    0.9125 mm^3, which is over the floor and was reported as an overlap of two parts
+    that only touch.
+    """
+    from OCP.TopAbs import TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+
+    common = _read_brep("interference_hub_gear_common.brep")
+    solids = []
+    explorer = TopExp_Explorer(common, TopAbs_SOLID)
+    while explorer.More():
+        solids.append(wrapper_interference._volume(explorer.Current()))
+        explorer.Next()
+
+    assert len(solids) == 2
+    assert abs(wrapper_interference._volume(common) - sum(solids)) < 1e-9
+    assert wrapper_interference._volume(common) < 0.001
+
+
+def test_a_common_holding_no_solid_bounds_no_space():
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from OCP.gp import gp_Pln
+
+    face = BRepBuilderAPI_MakeFace(gp_Pln(), 0.0, 10.0, 0.0, 10.0).Face()
+    assert wrapper_interference._volume(face) == 0.0
