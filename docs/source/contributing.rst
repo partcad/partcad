@@ -1489,10 +1489,15 @@ the end:
    ``revision:``.
 #. **Release the index**, only then: an index maintainer fast-forwards its ``main`` once N, or a later release, is
    **on PyPI** -- not merely once PartCAD's ``main`` points at it -- and once its ``devel`` works with the newest
-   release on PyPI, which ``pc --force-update --devel-index`` with that release installed shows: that is what users
-   will run it with, whether it is N or a later one. ``--force-update`` is what makes it test the commit being
-   released: without it PartCAD reuses whatever copy of the index's ``devel`` it downloaded before, however far the
-   branch has moved since. Merge nothing into ``devel`` between that run and the fast-forward. Released any earlier, the index
+   release on PyPI: that is what users will run it with, whether it is N or a later one. With that release
+   installed, note the commit being released (``git ls-remote https://github.com/partcad/partcad-index
+   refs/heads/devel``), run the examples against it (``cd examples && pc --force-update --devel-index render -r``),
+   and check that the run used that commit: PartCAD's copy of the index's ``devel`` is the directory under
+   ``~/.partcad/git/`` (the internal state directory) whose name ends in ``-devel`` and whose ``origin`` is the
+   index, and ``git rev-parse HEAD`` in it has to print the commit noted. ``--force-update`` is what fetches it --
+   without it PartCAD reuses whatever copy it downloaded before, however far the branch has moved since -- and the
+   check is what catches a fetch that failed, after which PartCAD goes on with the copy it had. Merge nothing into
+   ``devel`` between that run and the fast-forward. Released any earlier, the index
    pins packages requiring an N that nobody can install, and every package tracking the index's ``main`` fails on
    its next ``pc ops deps update --all``.
 #. **Retire the old form, if at all, last** -- as a PartCAD change of its own, and only once no commit the
