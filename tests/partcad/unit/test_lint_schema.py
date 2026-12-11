@@ -26,6 +26,7 @@ import jsonschema
 import jsonschema.exceptions
 import pytest
 import yaml
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
 import partcad as pc
 from partcad import output
@@ -709,15 +710,22 @@ def test_schema_a_part_does_not_declare_a_timeout():
     assert failures({"parts": {"bolt": {"type": "step", "timeout": 1800}}})
 
 
-@pytest.mark.parametrize("value", [">=0.10.23", ">= 0.10.23", ">=0.10", ">=0.10.23,<0.11", "~=0.10.23", "==0.10.*"])
+@pytest.mark.parametrize(
+    "value",
+    [">=0.10.23", ">= 0.10.23", ">=0.10", ">=0.10.23,<0.11", "~=0.10.23", "==0.10.*", ">=0.10.23rc1", "!=0.10.5.*"],
+)
 def test_schema_partcad_is_a_version_specifier(value):
     """'partcad:' is an expression like a line of 'requirements.txt' (PEP 440), which is
     what 'ProjectConfiguration' reads it as; '>=N' is the form to write, and the others
     are valid all the same."""
+    SpecifierSet(value)
     validate({"partcad": value})
 
 
-@pytest.mark.parametrize("value", ["0.10.23", ">=", "latest", ">=0.10.23;<0.11"])
+@pytest.mark.parametrize("value", ["0.10.23", ">=", "latest", ">=0.10.23;<0.11", ">=0.10.73.*", "~=1", ">=0.10.x"])
 def test_schema_partcad_rejects_what_is_no_specifier(value):
-    """A bare version is no specifier: 'SpecifierSet' refuses it at load, so lint does too."""
+    """What 'SpecifierSet' refuses at load, lint refuses too: a bare version, a wildcard
+    anywhere but after '==' or '!=', and a '~=' with a single number."""
+    with pytest.raises(InvalidSpecifier):
+        SpecifierSet(value)
     failure({"partcad": value})

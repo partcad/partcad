@@ -83,7 +83,9 @@ def source_changes(version_file: str, version: str) -> typing.Optional[str]:
     if not top or not top.strip():
         return None
     top = top.strip()
-    status = _git(top, "status", "--porcelain")
+    # Untracked files spelled out: 'status.showUntrackedFiles=no' would hide a
+    # new source file, and a checkout holding one is not the release either.
+    status = _git(top, "status", "--porcelain", "--untracked-files=normal")
     if status is None:
         return None
     if status.strip():

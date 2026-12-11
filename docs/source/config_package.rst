@@ -351,10 +351,14 @@ puts after a package's name (`PEP 440
   partcad: ">=0.10.23"   # 0.10.23 or any later release: the form to write
 
 Write ``">=N"``, N being the first release with everything the package uses.
-*N or later* is the right expression: every later release reads what N reads,
-and the public index supports the newest release, which is the one everybody is
+*N or later* is the right expression: a later release reads what N reads, and
+the public index supports the newest release, which is the one everybody is
 asked to upgrade to -- so an upper bound (``">=0.10.23,<0.11"``) would turn away
-exactly the releases the package is meant for. N need not be a release that
+exactly the releases the package is meant for. A form PartCAD stops accepting is
+the exception, and it is retired the way :ref:`release-process` says: only after
+the index's packages have moved off it, and after releases that warn, as they
+read it, what to write instead -- which is when a package outside the index
+moves too, rather than capping the releases that read it. N need not be a release that
 reached PyPI, either: not every version bump does, and a later one meets
 ``">=N"`` all the same. A PartCAD the expression does not admit refuses the
 package with ``Incompatible PartCAD version!`` instead of reading it wrong, and
@@ -370,6 +374,13 @@ merged. ``pc version`` still reports the version in the sources. A change merged
 as ``[FEATURE]`` or ``[MAJOR]`` moves the minor or major number instead, which a
 checkout does not guess; a package written for one is tried with its requirement
 relaxed locally until the bump.
+
+Only an editable install (``poetry install``, ``pip install -e``) is asked, and
+git answers once per process: a daemon that started on a checkout with no changes
+goes on checking it as the release until it is restarted (``pc daemon stop``).
+The commits are counted from the version bump, so a clone too shallow to reach it
+counts from its oldest commit instead, and a clone of depth one is taken for the
+release unless files in it are modified.
 
 .. _serving-two-partcads:
 

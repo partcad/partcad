@@ -72,6 +72,13 @@ def test_an_untracked_file_counts_as_a_change(checkout):
     assert source_version.compatibility_version_of("1.2.3", version_file, editable=True) == "1.2.4"
 
 
+def test_an_untracked_file_counts_whatever_git_is_told_to_show(checkout):
+    root, version_file = checkout
+    git(root, "config", "status.showUntrackedFiles", "no")
+    (root / "src" / "pkg" / "new.py").write_text("x = 1\n")
+    assert source_version.source_changes(version_file, "1.2.3") == "files modified locally"
+
+
 def test_commits_after_the_release_make_it_the_next_release(checkout):
     root, version_file = checkout
     (root / "README.md").write_text("feature\n")
