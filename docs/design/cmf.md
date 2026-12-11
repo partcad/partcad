@@ -573,7 +573,10 @@ where there is room.
     A set's metallic-roughness image is its texture group's `<m:pbmetallictexturedisplayproperties>`: the extension
     reads two separate images each from its red channel (or its grey), so glTF's packed image is split - green the
     roughness, blue the metalness - into two grey PNGs (decoded by Pillow where the sandbox has it and by
-    `cmf_3mf._png_pixels` otherwise; a JPEG that cannot be decoded is not split), multiplied by the set's finish
+    `cmf_3mf._png_pixels` otherwise; a JPEG needs Pillow, which every sandbox in a container has, and where a conda
+    or venv sandbox has none the image is not split and the export says to add Pillow to the `pythonRequirements:`
+    of what runs it - `pillow_required`, the one wording of every sandboxed script that needs Pillow), multiplied by
+    the set's finish
     (`roughnessfactor`, `metallicfactor`, where it says one), a group per finish the image is drawn with. A texture
     with other images and no colour image is written with its blank image, so that they are laid somewhere.
     What neither specification has a place for - an emission (no display properties say one), a specular strength

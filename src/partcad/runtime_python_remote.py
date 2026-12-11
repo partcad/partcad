@@ -166,6 +166,12 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
     # The interpreter is on the other side of the service (see 'sandbox_zygote').
     FORK_WRAPPERS = False
 
+    # A sandbox in a container has Pillow, which PartCAD's container images
+    # carry a wheel of: what decodes an image other than a PNG - a JPEG a 3MF
+    # export splits, a texture a shaded picture draws - without every package
+    # having to ask for it (see 'pillow_required').
+    EXTRA_BASE_REQUIREMENTS = (runtime_python.sandbox_versions.PILLOW,)
+
     def __init__(self, ctx, version=None, image=None, endpoint=None):
         if image is None:
             from . import runtime_python_docker
@@ -215,7 +221,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         zstd = runtime_python.sandbox_versions.zstd_requirement(self.version)
         if zstd:
             self._want(zstd)
-        for requirement in runtime_python.base_requirements(self.version):
+        for requirement in self.sandbox_base_requirements(self.version):
             self._want(requirement)
 
     def ensure(self, python_package, session=None, path=None, force=False):

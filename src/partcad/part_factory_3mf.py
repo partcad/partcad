@@ -85,6 +85,9 @@ class PartFactory3mf(BinarySourceFile, PartFactoryFile):  # a 3MF file is a zip 
                 raise Exception(result["exception"])
 
             shape = result["shape"]
+            # What of the file was not read: an image, for want of Pillow in the sandbox.
+            for warning in result.get("warnings") or []:
+                pc_logging.warning("%s:%s: %s" % (part.project_name, part.name, warning))
 
             self.ctx.stats_parts_instantiated += 1
 

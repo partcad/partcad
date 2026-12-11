@@ -50,9 +50,10 @@ def _plain_mesh(path):
 
 def process(path, request):
     section = None
+    warnings = []
     try:
         try:
-            shape, section = cmf_capture.read_mesh(path, request.get("cmfConvention", "3mf"))
+            shape, section = cmf_capture.read_mesh(path, request.get("cmfConvention", "3mf"), warnings)
         except Exception:
             if not request.get("fallback_import_stl", False):
                 raise
@@ -77,6 +78,8 @@ def process(path, request):
         "exception": None,
         # Validated and moved here, while it is live (see wrapper_common.finished).
         "shape": wrapper_common.finished(shape, cmf=section),
+        # What of the file was not read, for the part to say (see 'pillow_required').
+        "warnings": warnings,
     }
 
 

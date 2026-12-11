@@ -93,8 +93,8 @@ def read_image(path, encoding, relief):
     'mm' for the RGB encodings (in mm), and 'unit' for floating point values.
     """
     import numpy
-    from PIL import Image
 
+    Image = _pillow("the height map '%s' cannot be read" % os.path.basename(path))
     image = Image.open(path)
     name = os.path.basename(path)
     if encoding in ("terrarium", "terrain-rgb"):
@@ -179,8 +179,19 @@ def heights_of(path, parameters):
     return heights, cell, what
 
 
+def _pillow(consequence):
+    """Pillow's 'Image', or an ImportError that says to add Pillow to the sandbox (see 'pillow_required')."""
+    try:
+        from PIL import Image
+    except ImportError:
+        import pillow_required
+
+        raise pillow_required.PillowMissing(consequence) from None
+    return Image
+
+
 def _image_size(path):
-    from PIL import Image
+    Image = _pillow("the size of the height map '%s' cannot be read" % os.path.basename(path))
 
     with Image.open(path) as image:
         return image.height, image.width

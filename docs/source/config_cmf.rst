@@ -759,8 +759,9 @@ What the exports write
   What neither 3MF specification has a place for is kept in a part of the package only PartCAD reads,
   ``3D/PartCAD/cmf.json``, with the images it names beside it: an emission, which no display properties say; a
   specular strength or an index beside a metalness; a share of light let through short of all of it; and a texture's
-  normal, occlusion and emissive images (and its metallic-roughness image as it was, where a JPEG could not be split
-  in the sandbox). It is an attachment of PartCAD's own relationship type that no ``requiredextensions`` names, so the
+  normal, occlusion and emissive images (and its metallic-roughness image as it was, where a JPEG could not be split:
+  that needs Pillow, which every sandbox in a container has; a conda or venv sandbox without it says to add
+  ``pillow`` to the ``pythonRequirements:`` of what runs it). It is an attachment of PartCAD's own relationship type that no ``requiredextensions`` names, so the
   package stays a valid 3MF that every other reader reads, without it. PartCAD reads it back, so a part exported to a
   3MF and read back is lit as it was. The export warns, once per part, naming what other readers will not see. A
   part that says only colours and finishes is written exactly as before.

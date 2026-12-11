@@ -388,6 +388,8 @@ def finish(path, per_triangle=None, textures=None, warnings=None, shape_name=Non
             out.writestr(name, data)
     with open(path, "wb") as f:
         f.write(buffer.getvalue())
+    if warnings is not None:
+        warnings.extend("%s: %s" % (shape_name or "the shape", note) for note in kept.notes)
     if kept.unseen and warnings is not None:
         warnings.append(
             "Readers of 3MF other than PartCAD will not see the %s of %s: the 3MF specifications have no place "
@@ -556,6 +558,13 @@ def _textured(root, textures, per_triangle=None, kept=None) -> dict:
         maps = image.maps if hasattr(image, "maps") else ()
         packed = next((found for found in maps if found.kind == "metallicRoughness"), None)
         split = _split(packed.image) if packed is not None else None
+        if packed is not None and split is None and kept is not None and _pillow_missing(packed.image):
+            kept.note(
+                _pillow_message(
+                    "its metallic-roughness image%s is not split into the two grey images other readers of 3MF "
+                    "take, and only PartCAD will see it" % (" '%s'" % packed.name if packed.name else "")
+                )
+            )
         looks = [None]
         if split is not None:
             looks = list(dict.fromkeys(look_of(index) for index in drawn))
@@ -887,7 +896,8 @@ class _Kept:
     that base is lit ('_optics_entry'); 'maps' is '{texture2dgroup id: {kind:
     part name}}', the other images ('cmf_section.MAP_KINDS') a group's
     triangles are laid with, on its coordinates; 'images' the bytes of each
-    such part. 'unseen' names what no other reader will see, for the warning.
+    such part. 'unseen' names what no other reader will see, for the warning;
+    'notes' are warnings of their own (Pillow missing, see 'pillow_required').
     """
 
     def __init__(self):
@@ -895,10 +905,16 @@ class _Kept:
         self.maps = {}
         self.images = {}
         self.unseen = []
+        self.notes = []
 
     def say(self, phrase):
         if phrase not in self.unseen:
             self.unseen.append(phrase)
+
+    def note(self, warning):
+        """A warning of its own, beside the one 'unseen' makes: once."""
+        if warning not in self.notes:
+            self.notes.append(warning)
 
     def __bool__(self):
         return bool(self.bases or self.maps)
@@ -1016,7 +1032,7 @@ def _fraction(text):
     return value if 0.0 <= value <= 1.0 else None
 
 
-def read(path):
+def read(path, warnings=None):
     """'[(vertices, triangles, bases, laid), ...]' for every mesh object of the 3MF at 'path', in document order.
 
     'vertices' are '(x, y, z)' as the file states them, 'triangles' the vertex
@@ -1037,7 +1053,8 @@ def read(path):
     '<m:texture2dgroup>' it names, or one a '<m:multiproperties>' it names
     layers over its base material ('mix') and under a colour that multiplies it
     ('multiply': the texture's tint). None for a file that is not a 3MF this can
-    read.
+    read. What could not be read for want of Pillow is said in 'warnings' (see
+    'pillow_required').
     """
     import appearance
     import cmf_export
@@ -1077,7 +1094,7 @@ def read(path):
         )
         for group in resources.findall(_material_tag("texture2dgroup"))
     }
-    textured = _textured_looks(resources, images)
+    textured = _textured_looks(resources, images, warnings)
     kept_maps = kept.get("maps") or {}
     group_looks = {}
     for group in resources.findall(_material_tag("texture2dgroup")):
@@ -1264,7 +1281,7 @@ def _numbers_of(text):
     return values if values and None not in values else []
 
 
-def _textured_looks(resources, images) -> dict:
+def _textured_looks(resources, images, warnings=None) -> dict:
     """'{id: (roughness factor, metalness factor, maps)}' of each '<m:pbmetallictexturedisplayproperties>'.
 
     'maps' is '{"metallicRoughness": (bytes, None)}': its two images - each
@@ -1281,12 +1298,31 @@ def _textured_looks(resources, images) -> dict:
             packed = _packed(metallic[0], roughness[0])
             if packed is not None:
                 maps["metallicRoughness"] = (packed, None)
+            elif warnings is not None and _pillow_missing(metallic[0], roughness[0]):
+                said = _pillow_message(
+                    "the metallic-roughness images of its texture group %s are not read" % looks.get("id")
+                )
+                if said not in warnings:
+                    warnings.append(said)
         found[looks.get("id")] = (
             _number_of(looks.get("roughnessfactor")),
             _number_of(looks.get("metallicfactor")),
             maps,
         )
     return found
+
+
+def _pillow_missing(*images) -> bool:
+    """Whether 'images' are not all decoded here because Pillow is not: none that '_png_pixels' does not decode itself."""
+    import pillow_required
+
+    return not pillow_required.available() and any(_png_pixels(image) is None for image in images)
+
+
+def _pillow_message(consequence) -> str:
+    import pillow_required
+
+    return pillow_required.message(consequence)
 
 
 def _packed(metallic, roughness):
