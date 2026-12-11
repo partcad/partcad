@@ -56,7 +56,10 @@ def _git(cwd: str, *args: str) -> typing.Optional[str]:
             ["git", *args],
             cwd=cwd,
             capture_output=True,
+            # Git prints UTF-8 (a hash, a path); a byte it is not is no reason to fail.
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=GIT_TIMEOUT_SECONDS,
             check=False,
         )
