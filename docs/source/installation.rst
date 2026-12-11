@@ -1042,6 +1042,10 @@ enter -- so what is shared is the caches. Three things to know first:
 
   On macOS, the same with an inherited access control entry:
   ``sudo chmod +a "group:cad allow list,add_file,search,add_subdirectory,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity,file_inherit,directory_inherit" /srv/partcad``.
+  The ``chmod 3770`` is the same there, and is run with ``sudo`` for a reason: the ``2`` (set-group-ID) is kept
+  only for root or a member of the directory's group, and dropped without a word for anyone else. On macOS the
+  ``2`` changes nothing anyway, since a new file or directory there always takes its parent's group; the ``1``
+  is what matters.
   On Windows, a folder whose permissions grant the group modify rights is inherited by what is created in it.
 * **It has to be sticky** -- the ``1`` of ``3770``, ``chmod +t`` on its own. Without it anyone who can write to
   the directory can rename what is in it, and put a directory of their own where another user's daemon is looked

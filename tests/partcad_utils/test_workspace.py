@@ -159,15 +159,22 @@ def test_in_a_shared_state_directory_the_workspaces_directory_is_sticky(socket_d
 
 
 def test_a_shared_state_directory_of_another_user_s_has_to_be_sticky(socket_dir, monkeypatch):
+    import stat
+
     state = socket_dir / "state"
     state.mkdir()
     os.chmod(state, 0o2777)
+    # The mode it got, which is not always the one asked for: only a member of
+    # the directory's group may set the set-group-ID bit, and a new directory
+    # in macOS's `/tmp` is of group `wheel`, whatever this user's groups are.
+    mode = stat.S_IMODE(os.stat(state).st_mode)
+    assert mode & ~stat.S_ISGID == 0o777
     # Pretend to be someone else: the directory is then another user's, which
     # this one cannot set the bit on.
     other = os.getuid() + 1
     monkeypatch.setattr(workspace.os, "getuid", lambda: other)
     problem = workspace.endpoint_problem(str(state))
-    assert "%s can be written to by other users and is not sticky (mode 2777)" % state in problem
+    assert "%s can be written to by other users and is not sticky (mode %o)" % (state, mode) in problem
     assert "chmod 3770" in problem
     with pytest.raises(workspace.EndpointError, match="is not sticky"):
         workspace.prepare_user_dir(str(state))

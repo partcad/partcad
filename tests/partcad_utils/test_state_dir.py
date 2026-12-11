@@ -125,8 +125,10 @@ def test_a_directory_others_can_write_is_shared(tmp_path):
     shared = tmp_path / "shared"
     shared.mkdir()
     os.chmod(shared, 0o2775)
+    # Read back: a kernel may keep the set-group-ID bit off a directory of a group this user is not in.
+    mode = os.stat(shared).st_mode & 0o7777
     reason = state_dir.shared_with_others(str(shared))
-    assert reason is not None and "other users can write to it (mode 2775)" in reason
+    assert reason is not None and "other users can write to it (mode %o)" % mode in reason
 
 
 @posix_only
