@@ -150,12 +150,22 @@ async def _run_one(test: Qualification, tests: list, ctx, shape, test_ctx: dict)
 def _is_testable(shape) -> bool:
     """Whether the checks are asked of 'shape' at all: a part, an assembly, a scene or a sketch.
 
-    An interface is not a shape: `pc qual test -i` resolves its ports and asks none
-    of these, so for one every check is listed as not applying to it.
+    An interface is not a shape: `pc qual test -i` builds it -- its ports, and
+    everything it inherits, implements or mates with -- which is the one
+    question of the 'cad' check it can be asked ('registry.INTERFACE_CHECK'),
+    and every other check is listed as not applying to it.
     """
     from ..shape import Shape
 
     return isinstance(shape, Shape)
+
+
+def _interface_result(test: Qualification, interface) -> Result:
+    """The verdict of 'registry.INTERFACE_CHECK' on an interface: whether it builds, and why not."""
+    failure = interface.qualification_failure()
+    if failure is None:
+        return Result(test.name, PASSED, subtype=test.SUBTYPE, doc=test.doc())
+    return Result(test.name, FAILED, [{"level": "error", "text": failure}], subtype=test.SUBTYPE, doc=test.doc())
 
 
 async def run_async(ctx, shape, tests: typing.Optional[list] = None, verify: bool = True, subtypes=None) -> list:
@@ -182,8 +192,18 @@ async def run_async(ctx, shape, tests: typing.Optional[list] = None, verify: boo
     running = []
     testable = _is_testable(shape)
     for index, test in enumerate(tests):
+        if not testable and test.name == registry.INTERFACE_CHECK:
+            # Built here, not through 'test_cached': an interface has no hash
+            # to keep a verdict under, and building one is cheap.
+            if verify:
+                results[index] = _interface_result(test, shape)
+            else:
+                results[index] = Result(test.name, subtype=test.SUBTYPE, doc=test.doc())
+            continue
         if not testable:
-            reason = "an interface is tested by resolving its ports ('pc qual test -i'); this check is not asked of one"
+            reason = "an interface is tested by building it ('pc qual test -i'), which is the '%s' check" % (
+                registry.INTERFACE_CHECK
+            )
         else:
             reason = test.inapplicable(shape)
         if reason is not None:

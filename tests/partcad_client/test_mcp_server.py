@@ -366,6 +366,24 @@ def test_an_error_line_is_a_failed_result(tmp_path):
     assert reply["errors"] == ["Part //pkg:box failed to build"]
 
 
+def test_a_qualification_the_daemon_says_did_not_pass_is_a_failed_result_without_an_error_line(tmp_path):
+    """The verdict is the results': a check can fail without a word, and a warm daemon does not say again what a
+    package said as it loaded."""
+    _, server = serve(tmp_path, {"qual.run": lambda params, emit: {"ok": False, "failed": ["//pkg:box: cad"]}})
+    result = call(server, "qual_test", {"object": "box"})
+    assert result.is_error
+    reply = body(result)
+    assert reply["ok"] is False
+    assert reply["result"]["failed"] == ["//pkg:box: cad"]
+
+
+def test_a_qualification_that_passed_is_a_result_that_did(tmp_path):
+    _, server = serve(tmp_path, {"qual.run": lambda params, emit: {"ok": True, "failed": []}})
+    result = call(server, "qual_test", {"object": "box"})
+    assert not result.is_error
+    assert body(result)["ok"] is True
+
+
 def test_a_daemon_error_is_a_result_and_not_a_protocol_error(tmp_path):
     def refusing(params, emit):
         emit("log", log(20, "Loading //pkg"))

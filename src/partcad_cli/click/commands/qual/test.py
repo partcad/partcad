@@ -18,6 +18,10 @@ and `--before`, `--after` and `--video` saving what one run started from, ended
 in and recorded (see 'simulation_output'). A simulation whose `validation:` does
 not hold exits non-zero, because a simulation nobody notices failing is not a
 check.
+
+Either way the exit status is the verdict the daemon read from the results
+(`ok`), as well as whether anything was logged as an error: a run that did not
+pass ends naming what did not.
 """
 
 import json
@@ -199,7 +203,7 @@ def cli(
     ]
     if asked:
         raise click.UsageError("%s apply to '--simulation' on its own" % ", ".join(asked))
-    run(
+    result = run(
         cli_ctx,
         "qual.run",
         {
@@ -226,6 +230,24 @@ def cli(
         },
         needs_context=True,
     )
+    # The verdict is the results', which the daemon answers: a check can fail
+    # without logging an error, and a failure said as a package loaded is not
+    # said again on a warm daemon's next run. Nothing answered is a package
+    # that did not load, which the daemon has said already.
+    if isinstance(result, dict) and result.get("ok") is False:
+        raise click.ClickException(not_qualified(result.get("failed") or []))
+
+
+# How many of what did not pass the closing line names; the log above it has all of them.
+NAMED_FAILURES = 10
+
+
+def not_qualified(failed: list) -> str:
+    """The line a run that did not pass ends with: what did not, a package by its name and an object by its check."""
+    named = ", ".join(str(name) for name in failed[:NAMED_FAILURES])
+    if len(failed) > NAMED_FAILURES:
+        named += " and %d more" % (len(failed) - NAMED_FAILURES)
+    return "Qualification failed: %s" % (named or "see the errors above")
 
 
 def simulate(cli_ctx, request: dict, as_json: bool, before_path, after_path, video_path) -> None:

@@ -2017,6 +2017,13 @@ async def _test_async(
 
     ``impl_params`` is ``--impl-param``, by name as written, which reaches the
     analysis checks as ``Qualification.IMPL_PARAMS``.
+
+    Returns what did not pass, by name -- a package run as a whole by the
+    package's, an object by its own and the check's -- with what was asked
+    for and not found: the verdict is read from the results, and not from
+    whether anything was logged. A check can fail without a word, and a
+    failure said once, as a package loaded, is not said again on a warm
+    daemon's next run.
     """
     import asyncio
 
@@ -2026,7 +2033,10 @@ async def _test_async(
     test_ctx = {Qualification.NAMED: True} if named else {}
     if impl_params:
         test_ctx[Qualification.IMPL_PARAMS] = dict(impl_params)
+    # What is run, as (what the verdict names it, the coroutine), and what was
+    # asked for and not found.
     tasks = []
+    missing = []
     # The context's configuration -- the caller's -- rather than the daemon's
     # own, which says nothing about how this command was invoked.
     tests_to_run = qual_registry.select(qual_registry.builtin(ctx.user_config.threads_max), subtypes, filter_prefix)
@@ -2061,6 +2071,7 @@ async def _test_async(
             # Reachable through a qualified object name: '--package' is checked
             # by the caller, but '//elsewhere:name' names a package of its own.
             pc.logging.error("Package %s is not found" % target)
+            missing.append(target)
             continue
         if not obj:
             task = prj.test_log_wrapper_async(
@@ -2071,7 +2082,7 @@ async def _test_async(
                 prefix=filter_prefix,
                 **({"test_ctx": test_ctx} if impl_params else {}),
             )
-            tasks.append(_test_package_async(pc, target, task) if len(packages) > 1 else task)
+            tasks.append((target, _test_package_async(pc, target, task) if len(packages) > 1 else task))
             continue
         # Software is not tested: it is a file, not a shape.
         kind = await _kind_of_async(ctx, target, obj, said, _SHAPES)
@@ -2079,12 +2090,21 @@ async def _test_async(
             shape = prj.get_interface(obj)
             if shape is None:
                 pc.logging.error("%s is not found" % obj)
+                missing.append(_qualified(target, obj))
+            elif not qual_registry.asks_interfaces(tests_to_run):
+                # Building it is the one question an interface is asked, and
+                # it is the 'cad' check's: '-f' or a subtype that leaves that
+                # check out leaves the interface with nothing to answer.
+                pc.logging.info(
+                    "Nothing is asked of the interface %s: building it is the '%s' check, which this run does not ask"
+                    % (_qualified(target, obj), qual_registry.INTERFACE_CHECK)
+                )
             else:
                 # Under the log wrapper, as every shape below and an interface
                 # in a package's run are. Not asked whether it is 'finalized':
                 # that is a shape's, and an interface has no such attribute,
                 # so asking raised for every interface named on its own.
-                tasks.append(shape.test_log_wrapper_async(ctx, tests_to_run))
+                tasks.append((_qualified(target, obj), shape.test_log_wrapper_async(ctx, tests_to_run)))
         else:
             if kind == "sketch":
                 shape = prj.get_sketch(obj)
@@ -2099,19 +2119,22 @@ async def _test_async(
                 shape = await prj.get_part_async(obj)
             if shape is None:
                 pc.logging.error("%s is not found" % obj)
+                missing.append(_qualified(target, obj))
             elif not shape.finalized:
                 pc.logging.warning("%s is not finalized" % obj)
             elif fast_only and pc.fast_only.leaves_out(shape):
                 continue
             else:
                 tasks.extend(
-                    [
-                        t.test_log_wrapper(tests_to_run, ctx, shape, test_ctx)
-                        for t in qual_registry.for_shape(tests_to_run, shape, subtypes, filter_prefix)
-                    ]
+                    (
+                        "%s: %s" % (_qualified(target, obj), t.name),
+                        t.test_log_wrapper(tests_to_run, ctx, shape, test_ctx),
+                    )
+                    for t in qual_registry.for_shape(tests_to_run, shape, subtypes, filter_prefix)
                 )
 
-    await asyncio.gather(*tasks)
+    verdicts = await asyncio.gather(*(task for _, task in tasks))
+    return missing + [name for (name, _), verdict in zip(tasks, verdicts) if not verdict]
 
 
 # The kinds of object that are shapes, which is what 'pc qual test' tests and the
@@ -2142,6 +2165,11 @@ def qual_run(session, params):
     'partcad_utils.garage'): which of the parts a manufacturer makes to order
     are bought from it, and so tested by it (see 'ManufacturabilityTest'). A
     client that sends none has every such part bought, the default.
+
+    Answers the verdict, read from the results: ``ok``, and ``failed``, what
+    did not pass by name (see '_test_async'). A client fails on it whether or
+    not anything was logged: a check can fail without a word, and a failure
+    said as a package loaded is not said again by a warm daemon.
     """
     import asyncio
 
@@ -2157,7 +2185,7 @@ def qual_run(session, params):
     package_obj = ctx.get_project(package)
     if not package_obj:
         pc.logging.error("Package %s is not found" % package)
-        return None
+        return _verdict([package])
     package = package_obj.name
 
     with pc.logging.Process("Qual", package):
@@ -2177,13 +2205,13 @@ def qual_run(session, params):
             targets = _targets(ctx, pc, packages, object_name, _object_kind(params), _SHAPES)
             if not targets:
                 _nowhere(pc, object_name, package)
-                return None
+                return _verdict([object_name])
             packages = [target for target, _, _ in targets]
 
         # For this request alone, and every task it starts (see 'build_plan.use_choices').
         token = build_plan.use_choices(params.get("bvb"))
         try:
-            asyncio.run(
+            failed = asyncio.run(
                 _test_async(
                     ctx,
                     pc,
@@ -2199,7 +2227,12 @@ def qual_run(session, params):
             )
         finally:
             build_plan.reset_choices(token)
-    return None
+    return _verdict(failed)
+
+
+def _verdict(failed: list) -> dict:
+    """What 'qual.run' answers: whether everything asked passed, and what did not."""
+    return {"ok": not failed, "failed": list(failed)}
 
 
 def _impl_params(params):

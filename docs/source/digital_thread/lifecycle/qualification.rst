@@ -145,7 +145,22 @@ the ones named:
 An interface has no geometry for a test to look at, so qualifying one
 (``pc qual test -i <interface>``, and every interface of a package a package's
 run reaches) is building it: its ports and everything it inherits, implements
-or mates with. One that cannot be built fails with the reason, like a test.
+or mates with. That is the ``cad`` test's question, "Builds", and it is asked of
+an interface when ``cad`` is: ``-f requirements`` (which is ``pc req test``) or
+``--topology`` asks nothing of one. One that cannot be built fails with the
+reason, like a test.
+
+A package qualifies only if it loaded as it is declared. A declaration it
+refused as it loaded -- a name another kind of object of the package has, a
+parameter whose default its own bounds refuse -- or could not make, and a
+mating its own ``mates:`` section asks for and cannot have, fail its run
+whatever tests were asked, each saying why: nothing was asked of what is not
+there.
+
+The command exits non-zero when anything it ran did not pass, and its last line
+names what did not: a package run as a whole by its name, an object by the test.
+That is the verdict the tests answered, not whether an error was logged, so a
+daemon that loaded the package for an earlier command still fails it.
 
 ``pc qual add`` declares a test, writing ``<object>.qual.<subtype>.<name>`` into
 the object's package:

@@ -57,9 +57,11 @@ def test_a_check_that_does_not_apply_says_why_before_anything_is_run(ctx):
     assert sketch["fea"].findings[0]["text"] == "only a part is analysed"
 
 
-def test_an_interface_is_listed_with_nothing_that_applies(ctx):
+def test_an_interface_is_listed_with_nothing_that_applies_but_whether_it_builds(ctx):
     results = asyncio.run(report.run_async(ctx, ctx.get_interface("//:m3-thru"), verify=False))
-    assert {result.status for result in results} == {report.NOT_APPLICABLE}
+    assert {result.status for result in results if result.name != "cad"} == {report.NOT_APPLICABLE}
+    # Left to be run: building an interface is the one question asked of one.
+    assert [result.status for result in results if result.name == "cad"] == [None]
 
 
 def test_a_report_carries_the_entry_of_each_check(ctx):

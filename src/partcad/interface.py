@@ -9,6 +9,7 @@
 
 import asyncio
 import threading
+import typing
 
 from . import config as pc_config
 from . import expr, interface_config
@@ -1155,17 +1156,22 @@ class Interface:
 
     def test(self, ctx=None, tests=None) -> bool:
         """Whether this interface can be built, with the reason logged as a qualification failure when not."""
+        failure = self.qualification_failure()
+        if failure is not None:
+            # What its build passed over was logged as it was found, which was
+            # the first time it was built; said again here, because a warm
+            # daemon does not build it twice.
+            pc_logging.error("Qualification failed: %s: %s" % (self.full_name, failure))
+            return False
+        return True
+
+    def qualification_failure(self) -> typing.Optional[str]:
+        """Why this interface does not qualify, or None when it does: what 'test' says, and the IDE's report shows."""
         try:
             problems = self._qualification_problems()
         except Exception as e:
-            pc_logging.error("Qualification failed: %s: %s" % (self.full_name, e))
-            return False
-        if problems:
-            # Logged as they were found, which was the first time it was built;
-            # said again here, because a warm daemon does not build it twice.
-            pc_logging.error("Qualification failed: %s: %s" % (self.full_name, "; ".join(problems)))
-            return False
-        return True
+            return str(e) or type(e).__name__
+        return "; ".join(problems) if problems else None
 
     def _qualification_problems(self, seen=None) -> list:
         """What building this interface passed over ('build_problems'), and what building the one it is an alias of did.
