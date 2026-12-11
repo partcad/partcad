@@ -1313,10 +1313,11 @@ to the other. Both follow these rules:
 #. **A branch the index tracks is a promise.** Once a dependency is added to the index's ``devel`` or ``main``
    tracking a branch, that branch is expected to keep working for everything that uses it: moving the pin to the
    tip of that branch must never be what breaks somebody's package. The one exception is the PartCAD it needs.
-   The index supports the newest PartCAD release, so a tracked branch may raise its ``partcad:`` floor to a
-   release that is on PyPI, and an older PartCAD then refuses the package with ``Incompatible PartCAD
-   version!`` until it is upgraded. A change that needs a release not on PyPI yet waits on a branch of its own
-   until it is, so that nobody tracking the branch is handed a floor ``pc upgrade`` cannot meet. The index's
+   The index supports the newest PartCAD release, so a tracked branch may raise its ``partcad:`` floor to
+   ``">=N"`` once N, or a release after it, is on PyPI (see :ref:`partcad-requirement`), and an older PartCAD
+   then refuses the package with ``Incompatible PartCAD version!`` until it is upgraded. A change that needs a
+   release not on PyPI yet waits on a branch of its own until one is, so that nobody tracking the branch is
+   handed a floor ``pc upgrade`` cannot meet. The index's
    `CONTRIBUTING.md
    <https://github.com/partcad/partcad-index/blob/devel/CONTRIBUTING.md#which-partcad-the-index-supports>`_
    says why, and what may replace it later: a branch of the index per major PartCAD release.
@@ -1470,21 +1471,37 @@ the end:
    that branch until N is released. A package that wants to keep serving older releases as well chooses between
    the two forms with ``partcad_version_at_least()`` instead, on the branch the index tracks (see
    :ref:`serving-two-partcads`). That work can start alongside step 1 -- your source checkout already reads the
-   index's ``devel``, so the packages can be tried against your branch before either is merged -- and the index's
-   pull requests can merge as soon as N exists on PartCAD's ``devel``. Open them yourself, or an issue with each
-   package that needs one, and link them from your PartCAD pull request.
+   index's ``devel``, and a checkout with changes in it checks ``partcad:`` as the next patch release (see
+   :ref:`partcad-requirement`), so a package that says ``partcad: ">=N"`` can be tried against your branch before
+   either is merged. Under ``[FEATURE]`` or ``[MAJOR]`` N is a minor or major release, which a checkout does not
+   guess: try such a package with its requirement relaxed locally. The index's pull requests can merge as soon as
+   N exists on PartCAD's ``devel``. Open them yourself, or an issue with each package that needs one, and link
+   them from your PartCAD pull request.
 #. **Release PartCAD.** A maintainer fast-forwards PartCAD's ``main`` to the bump that named N, or a later one,
    and sees the ``Deployment`` run for it through to completion -- the fast-forward starts that run rather than
    finishing it, and ``Publish to PyPI`` waits for a maintainer to approve the ``pypi`` environment. N is
-   released when that run has passed and N is on PyPI, not when ``main`` moved. See :ref:`release-order`.
-#. **Merge the packages' branches.** Once N is on PyPI, each package that needed it merges its branch into the
-   one the index tracks -- the index supports the newest PartCAD, so raising the floor there is allowed now --
-   and a pull request to the index's ``devel`` switches its ``track:`` back and moves its ``revision:``.
-#. **Release the index**, only then: an index maintainer fast-forwards its ``main`` once N is **on PyPI** -- not
-   merely once PartCAD's ``main`` points at it -- and once its ``devel`` works with N, which a source checkout of
-   PartCAD at N, or ``pc --devel-index`` with N installed, shows. Released any earlier, the index pins packages
-   requiring an N that nobody can install, and every package tracking the index's ``main`` fails on its next
-   ``pc ops deps update --all``.
+   released when that run has passed and N -- or the later release ``main`` was moved to, since not every bump
+   reaches PyPI -- is on PyPI, not when ``main`` moved. ``partcad: ">=N"`` is met by N or any release after it.
+   See :ref:`release-order`.
+#. **Merge the packages' branches.** Once N or a later release is on PyPI, each package that needed it merges its
+   branch into the one the index tracks -- the index supports the newest PartCAD, so raising the floor there is
+   allowed now -- and a pull request to the index's ``devel`` switches its ``track:`` back and moves its
+   ``revision:``.
+#. **Release the index**, only then: an index maintainer fast-forwards its ``main`` once N, or a later release, is
+   **on PyPI** -- not merely once PartCAD's ``main`` points at it -- and once its ``devel`` works with the newest
+   release on PyPI: that is what users will run it with, whether it is N or a later one. With that release
+   installed, note the commit being released (``git ls-remote https://github.com/partcad/partcad-index
+   refs/heads/devel``), run the examples against it (``cd examples && pc --force-update --devel-index render -r``),
+   and check that the run used that commit: PartCAD's copy of the index's ``devel`` is the directory under
+   ``~/.partcad/git/`` (the internal state directory) whose ``origin`` is the index and whose name ends in
+   ``-devel`` -- or in the commit itself, when another PartCAD process still held that copy at an older one --
+   and ``git rev-parse HEAD`` in it has to print the commit noted. ``pc daemon stop`` before the run leaves no
+   other process holding it. ``--force-update`` is what fetches it --
+   without it PartCAD reuses whatever copy it downloaded before, however far the branch has moved since -- and the
+   check is what catches a fetch that failed, after which PartCAD goes on with the copy it had. Merge nothing into
+   ``devel`` between that run and the fast-forward. Released any earlier, the index
+   pins packages requiring an N that nobody can install, and every package tracking the index's ``main`` fails on
+   its next ``pc ops deps update --all``.
 #. **Retire the old form, if at all, last** -- as a PartCAD change of its own, and only once no commit the
    index's ``main`` pins uses it any more. This is the step that breaks packages nobody migrated, outside the
    index included, so give the warning from step 1 time to be seen first, and say in the pull request what stops

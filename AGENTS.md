@@ -310,6 +310,14 @@ and every user). That is how a feature and the unreleased packages written for i
 follows suit when no settings file sets it: on for an extension running from its sources, and otherwise passed
 on as nothing, so the PartCAD it starts decides (see "The backend" in `ide/vscode/AGENTS.md`).
 
+**PartCAD running from a source checkout with changes in it counts as the next release** when it checks a
+package's `partcad:` (and answers `partcad_version_at_least()` in a template): files modified locally, or commits
+after the `Version updated` commit that wrote its version, make it the next patch release
+(`partcad_utils.source_version`, asked of git once per process). That is what lets a package written for an
+unmerged feature say `partcad: ">=N"` and be tried against the branch. `pc version` and `__version__` stay the
+version in the sources, and the test suite sees that one too (`partcad_at_its_own_version` in `tests/conftest.py`):
+whether a checkout has changes is a fact about the machine -- CI checks out a merge commit -- not about a test.
+
 ### Where commands run
 
 **Validation and commits run inside the dev container, not on the host.** The container is the only environment
