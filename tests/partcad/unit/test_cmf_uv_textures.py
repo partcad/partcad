@@ -1742,3 +1742,201 @@ def test_a_metallic_roughness_map_scales_the_finish_pixel_by_pixel(tmp_path):
     full = _mapped_picture(tmp_path, said, [("mr.png", (0, 255, 255))], finish=metal)
     none = _mapped_picture(tmp_path, said, [("mr.png", (0, 255, 0))], finish=metal)
     assert np.abs(full - none).mean() > 4.0
+
+
+# --------------------------------------------------------------------------- #
+# A texture's other maps in a 3MF                                              #
+# --------------------------------------------------------------------------- #
+
+# A metallic-roughness image as glTF packs it: roughness 200 in green, metalness 50 in blue.
+PACKED = (10, 200, 50)
+
+
+def _all_maps_envelope(tmp_path, base=True, packed=None):
+    """The square in PartCAD's terms, its texture laid with every kind of other map, and a finish for them to scale."""
+    import ocp_serialize
+
+    shape, section, _warnings = _square(tmp_path)
+    (only,) = section.sets
+    image = only.texture.image if base else cmf_section.BLANK_IMAGE
+    maps = {
+        "normal": (_plain((128, 128, 255)), "normal.png"),
+        "occlusion": (_plain((240, 240, 240)), None),
+        "emissive": (_plain((255, 0, 0)), None),
+        "metallicRoughness": (packed or _plain(PACKED), "mr.png"),
+    }
+    texture = Texture(image, only.texture.name, laid="uv", tint=None if base else TINT, maps=maps)
+    values = {name: getattr(only, name) for name in CmfSet.__slots__}
+    values.update(color=cmf.rgba_reference((128, 128, 64, 1.0), "skin"), rgba=(128, 128, 64, 1.0), origin="source:obj")
+    values.update(texture=texture, roughness=0.5, metallic=0.8)
+    lit = Section([CmfSet(**values)], section.default, section.solids, section.faces, section.uvs)
+    return ocp_serialize.encode_shape(shape, cmf=lit), texture
+
+
+def _mapped_3mf(path, envelope):
+    """The 3MF the exporter writes of 'envelope', and its warnings."""
+    import cmf_3mf
+    import cmf_export
+    import wrapper_export
+
+    request = wrapper_export.decode({"wrapped": envelope})
+    whole = request["wrapped"]
+    _cadquery_3mf(path, whole)
+    per_triangle = cmf_3mf.triangle_sets(whole, request["shape_tree"])
+    textures = cmf_export.triangle_textures(whole, request["shape_tree"])
+    warnings = []
+    assert cmf_3mf.finish(str(path), per_triangle, textures, warnings, "square")
+    return warnings
+
+
+def _grey(data):
+    from PIL import Image
+
+    with Image.open(io.BytesIO(data)) as opened:
+        return opened.mode, sorted(set(opened.getdata()))
+
+
+MATERIAL = "{http://schemas.microsoft.com/3dmanufacturing/material/2015/02}"
+
+
+def test_a_3mf_draws_a_metallic_roughness_image_as_its_texture_group_s_display_properties(tmp_path):
+    envelope, _texture = _all_maps_envelope(tmp_path)
+    path = tmp_path / "square.3mf"
+    _mapped_3mf(path, envelope)
+    with zipfile.ZipFile(path) as package:
+        model = ET.fromstring(package.read("3D/3dmodel.model"))
+        resources = {element.get("id"): element for element in model.find(".//" + CORE + "resources")}
+        (group,) = model.iter(MATERIAL + "texture2dgroup")
+        looks = resources[group.get("displaypropertiesid")]
+        assert looks.tag == MATERIAL + "pbmetallictexturedisplayproperties"
+        # The finish the image scales, as the extension's factors.
+        # (The section keeps a finish to a byte.)
+        factors = (float(looks.get("metallicfactor")), float(looks.get("roughnessfactor")))
+        assert factors == pytest.approx((0.8, 0.5), abs=1 / 255)
+        metal = package.read(resources[looks.get("metallictextureid")].get("path").lstrip("/"))
+        rough = package.read(resources[looks.get("roughnesstextureid")].get("path").lstrip("/"))
+    # Each channel a grey image of its own, which the extension reads by its luminance.
+    assert _grey(metal) == ("L", [PACKED[2]])
+    assert _grey(rough) == ("L", [PACKED[1]])
+    order = list(resources)
+    assert order.index(looks.get("metallictextureid")) < order.index(looks.get("id")) < order.index(group.get("id"))
+
+
+CORE = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
+
+
+def test_a_3mf_keeps_a_texture_s_other_maps_in_partcad_s_own_part_and_reads_them_back(tmp_path):
+    import cmf_3mf
+    import cmf_capture
+
+    envelope, texture = _all_maps_envelope(tmp_path)
+    path = tmp_path / "square.3mf"
+    warnings = _mapped_3mf(path, envelope)
+    with zipfile.ZipFile(path) as package:
+        kept = json.loads(package.read(cmf_3mf.PARTCAD_PART))
+        model = package.read("3D/3dmodel.model")
+        (group,) = ET.fromstring(model).iter(MATERIAL + "texture2dgroup")
+        rels = package.read(cmf_3mf.PARTCAD_RELS).decode()
+        for name in kept["maps"][group.get("id")].values():
+            assert name.lstrip("/") in package.namelist() and name in rels
+    assert sorted(kept["maps"][group.get("id")]) == ["emissive", "metallicRoughness", "normal", "occlusion"]
+    assert b"requiredextensions" not in model
+    # What no other reader sees, said once; the metallic-roughness image is not among it.
+    (warning,) = warnings
+    for unseen in ("normal image", "occlusion image", "emissive image"):
+        assert unseen in warning
+    assert "metallic-roughness" not in warning
+
+    shape, section = cmf_capture.read_mesh(str(path))
+    assert shape is not None
+    (laid,) = {cmf_set.texture for cmf_set in section.sets}
+    # The same images, byte for byte.
+    assert laid.maps == texture.maps
+    assert laid.digest == texture.digest
+    for cmf_set in section.sets:
+        assert (cmf_set.roughness, cmf_set.metallic) == pytest.approx((0.5, 0.8), abs=1 / 255)
+    # And lib3mf, another reader, still reads the package.
+    import build123d as bd
+
+    assert len(bd.Mesher().read(str(path))) == 1
+
+
+def test_a_3mf_reader_that_does_not_know_partcad_s_part_reads_the_metallic_roughness_image(tmp_path):
+    import cmf_capture
+
+    exports = _module("test_cmf_exports_3mf", os.path.join(os.path.dirname(__file__), "test_cmf_exports.py"))
+    envelope, texture = _all_maps_envelope(tmp_path)
+    path = tmp_path / "square.3mf"
+    _mapped_3mf(path, envelope)
+    exports._without_partcad(path)
+    _shape, section = cmf_capture.read_mesh(str(path))
+    (laid,) = {cmf_set.texture for cmf_set in section.sets}
+    # The extension's two images, put back into one as glTF packs them.
+    assert [found.kind for found in laid.maps] == ["metallicRoughness"]
+    from PIL import Image
+
+    with Image.open(io.BytesIO(laid.maps[0].image)) as opened:
+        assert {pixel[1:] for pixel in opened.convert("RGB").getdata()} == {PACKED[1:]}
+
+
+def test_a_3mf_of_a_texture_of_only_other_maps_lays_them_on_its_blank_image(tmp_path):
+    import cmf_capture
+
+    envelope, texture = _all_maps_envelope(tmp_path, base=False)
+    path = tmp_path / "square.3mf"
+    _mapped_3mf(path, envelope)
+    with zipfile.ZipFile(path) as package:
+        (image,) = [
+            package.read(element.get("path").lstrip("/"))
+            for element in ET.fromstring(package.read("3D/3dmodel.model")).iter(MATERIAL + "texture2d")
+            if element.get("path").endswith(Texture(cmf_section.BLANK_IMAGE).digest[:16] + ".png")
+        ]
+    assert image == cmf_section.BLANK_IMAGE
+    _shape, section = cmf_capture.read_mesh(str(path))
+    (laid,) = {cmf_set.texture for cmf_set in section.sets}
+    assert laid.blank and laid.tint == TINT and laid.maps == texture.maps
+
+
+def test_a_metallic_roughness_image_this_cannot_decode_is_kept_and_said(tmp_path, monkeypatch):
+    import cmf_3mf
+
+    monkeypatch.setattr(cmf_3mf, "_decoded", lambda data: None)
+    envelope, texture = _all_maps_envelope(tmp_path)
+    path = tmp_path / "square.3mf"
+    (warning,) = _mapped_3mf(path, envelope)
+    assert "metallic-roughness image" in warning
+    with zipfile.ZipFile(path) as package:
+        assert b"texturedisplayproperties" not in package.read("3D/3dmodel.model")
+
+
+@pytest.mark.parametrize("mode", ["RGB", "RGBA", "L", "P", "I;16", "1"])
+def test_the_png_decoder_reads_what_pillow_reads(mode):
+    """'cmf_3mf._png_pixels', for the sandbox with no Pillow: every colour type, and each filter a writer picks."""
+    import cmf_3mf
+    import numpy as np
+    from PIL import Image
+
+    rng = np.random.default_rng(7)
+    pixels = rng.integers(0, 255, (13, 17, 3), dtype=np.uint8)
+    image = Image.fromarray(pixels, "RGB")
+    if mode == "RGBA":
+        image = image.convert("RGBA")
+    elif mode == "L":
+        image = image.convert("L")
+    elif mode == "P":
+        image = image.convert("P", palette=Image.ADAPTIVE, colors=16)
+    elif mode == "I;16":
+        image = Image.fromarray((pixels[:, :, 0].astype(np.uint16) * 257), "I;16")
+    elif mode == "1":
+        image = image.convert("1")
+    out = io.BytesIO()
+    image.save(out, "PNG", optimize=True)
+    decoded = cmf_3mf._png_pixels(out.getvalue())
+    expected = np.asarray(Image.open(io.BytesIO(out.getvalue())).convert("RGBA" if mode == "RGBA" else "RGB"))
+    if mode == "I;16":
+        # Sixteen bits kept to their high byte, which is the byte each was made of.
+        assert (decoded[:, :, 0] == pixels[:, :, 0]).all()
+    elif mode in ("L", "1"):
+        assert (decoded[:, :, 0] == expected[:, :, 0]).all()
+    else:
+        assert (decoded == expected[:, :, : decoded.shape[2]]).all()

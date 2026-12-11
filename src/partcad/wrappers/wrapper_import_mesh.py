@@ -31,8 +31,11 @@ import wrapper_common
 # before is produced again. 2: a 3MF of several objects is all of them, not the
 # first, and each object's colour is carried in the part's CMF section. 3: a
 # triangle in a base material of its own is a face in it (see 'cmf_3mf'). 4: in
-# the roughness and metalness its base's display properties state.
-CACHE_VERSION = 4
+# the roughness and metalness its base's display properties state. 5: the rest
+# of how it is lit - '<m:pbspecular>', '<m:translucent>', a metallic-roughness
+# image's display properties - and what PartCAD's own part of the package keeps
+# ('cmf_3mf._Kept'); an object in one base is in how that base is lit.
+CACHE_VERSION = 5
 
 
 def _plain_mesh(path):

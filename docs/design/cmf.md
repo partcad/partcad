@@ -561,13 +561,34 @@ where there is room.
     `<m:colorgroup>` of the tint (`multiply`), a `<m:multi>` per base and place - so every triangle's base is still
     said. The reader reads both back (`cmf_3mf.read`, `cmf_capture._note_triangles`), and a file another tool wrote the
     same way, a triangle in no base drawn over white; a texture whose image the package lacks, which lib3mf refuses
-    whole, is dropped from the copy it reads (`cmf_3mf._missing_textures_dropped`). The rest of how a set is lit is not
-    written, and cannot be without inventing:
-    a base material group names one kind of display properties, and `<m:pbmetallic>` is the roughness and metalness;
-    `<m:pbspecular>` is the specular-glossiness workflow, the alternative to it rather than a strength beside it;
-    `<m:translucent>` says an attenuation per millimetre and an index per channel, and a share of light a surface lets
-    through is no attenuation without a thickness - an index alone is not worth losing the roughness and metalness
-    for; and nothing in it says an emission.
+    whole, is dropped from the copy it reads (`cmf_3mf._missing_textures_dropped`). The rest of how a set is lit is
+    written where the extension says it, and only there. A base material group names one kind of display properties,
+    each meaning something of its own, so a set is shown by the kind that says most of it, a group per kind where the
+    sets need more than one (`cmf_3mf._kind`): `<m:translucent>` for a set that lets light through and is no metal - a
+    clear medium (`attenuation="0 0 0"`: nothing says it absorbs, and the extension's attenuation is per metre, which
+    a share of light is not without a thickness) of its index, per channel, and its roughness; `<m:pbspecular>` for
+    one that is no metal and says a specular strength or an index - its `specularcolor` is, as the extension defines
+    it, the reflectance head on, which is what those two make of a surface (the index's Fresnel reflectance times the
+    strength, as sRGB grey), and its glossiness one less its roughness; `<m:pbmetallic>` for every other, as before.
+    A set's metallic-roughness image is its texture group's `<m:pbmetallictexturedisplayproperties>`: the extension
+    reads two separate images each from its red channel (or its grey), so glTF's packed image is split - green the
+    roughness, blue the metalness - into two grey PNGs (decoded by Pillow where the sandbox has it and by
+    `cmf_3mf._png_pixels` otherwise; a JPEG that cannot be decoded is not split), multiplied by the set's finish
+    (`roughnessfactor`, `metallicfactor`, where it says one), a group per finish the image is drawn with. A texture
+    with other images and no colour image is written with its blank image, so that they are laid somewhere.
+    What neither specification has a place for - an emission (no display properties say one), a specular strength
+    beside a metalness, a share of light let through short of all of it, an index under `<m:pbmetallic>`, and a
+    texture's normal, occlusion and emissive images - is kept in PartCAD's own part of the package,
+    `3D/PartCAD/cmf.json`: an attachment related to the model by PartCAD's own relationship type
+    (`https://partcad.org/schemas/3mf/2026/cmf`), with its images beside it related to it in turn, typed by a JSON
+    `Default`, and named by no `requiredextensions` - a reader that does not know it loses only what it says. It holds
+    every value of how each such base is lit, by its group's id and its index, and every other image of each texture
+    group (the metallic-roughness image too, as written, so that it comes back byte for byte). `cmf_3mf.read` reads it
+    back, so PartCAD to 3MF to PartCAD keeps all of it; without it, the display properties are read as they say
+    (a grey `<m:pbspecular>` as a specular strength at the index taken where none is said, or as an index where it
+    reflects more than that; a `<m:translucent>` that absorbs nothing as a transmission of 1; the two images of a
+    textured one put back into one as glTF packs them). The export warns, once per part, naming what readers other
+    than PartCAD's will not see. A part that says none of this is written byte for byte as before.
     The package is also made one lib3mf reads, which CadQuery's never was (`.rels` typed only by an `Override`, a
     resource numbered 0). `cmf_capture.read_mesh` reads a face per triangle back, found by its corners.
   - **OBJ** (`export_obj`): a material per set in a `.mtl` named after the file (`mtllib`, reported in `files`), each
@@ -725,8 +746,10 @@ is read: a PNG or a JPEG that decodes, inside its package, at most 16 MB.
 A glTF's `TEXCOORD_n` of a Draco-compressed primitive is read as an uncompressed one's: by the unique id its
 `KHR_draco_mesh_compression` extension names it by, normalised as its accessor says (`GltfDocument._texcoords`).
 
-*Open:* other mappings a package could state (a face's own parameters, cylindrical, a decal placed once); a file's
-other images in a 3MF (which has no place for one); an OBJ's separate roughness and metalness images, and its
+A 3MF carries a file's metallic-roughness image as the Materials and Properties Extension's textured display
+properties, and its normal, occlusion and emissive images in PartCAD's own part of the package (section 9, "Exports").
+
+*Open:* other mappings a package could state (a face's own parameters, cylindrical, a decal placed once); an OBJ's separate roughness and metalness images, and its
 occlusion; a metallic-roughness image on a face that says no finish (glTF's factors default to 1, and a set read
 without them says none); a normal map's `scale` and an occlusion map's `strength`, drawn at 1; reading an image from
 USD.
@@ -856,7 +879,10 @@ SHALL carry them in `partcad.cmf`. A format with no place for a value SHALL NOT 
 - *Scenario:* `Ni 1.52` and `Tf 0.85` under `illum 7` → an index of 1.52 and a transmission of 0.85; the same under
   `illum 2` → neither.
 - *Scenario:* a set with an index, a transmission and an emission exported to STEP, or to OBJ, and read back → the
-  same values; exported to 3MF → its roughness and metalness only.
+  same values; exported to 3MF and read back → the same values, from PartCAD's own part of the package; read by a
+  reader that does not know that part → what the display properties say: the roughness and metalness, the index and
+  a transmission of 1 of a set that lets light through, the reflectance head on of one that reflects as its specular
+  strength and index say, and no emission.
 
 ### 11.2 Names
 
@@ -979,6 +1005,16 @@ gives it, with the viewer's own material, and a primitive with no material in it
   says them; read back by the `gltf` part type, the same.
 - *Scenario:* the same part exported to 3MF and read back as a mesh part → its faces in their colours, and the
   matte faces with the finish's roughness and metalness.
+- *Scenario:* a part in a glass, a satin and a glowing colour exported to 3MF → the glass shown by
+  `<m:translucent>` and the satin by `<m:pbspecular>`, each base group naming its own; the glow's emission in
+  `3D/PartCAD/cmf.json`, which no `requiredextensions` names; lib3mf reads the file; read back by PartCAD, every
+  value as it was; one warning naming the emission.
+- *Scenario:* a part drawn with an image and its normal, occlusion, emissive and metallic-roughness images exported to
+  3MF → the texture group's `<m:pbmetallictexturedisplayproperties>` naming two grey images, the green and the blue
+  of the packed one; the four images in PartCAD's part; read back, the same images, byte for byte; read without
+  PartCAD's part, the metallic-roughness image put back together; one warning naming the other three.
+- *Scenario:* a part that says only colours and finishes exported to 3MF → the same package, byte for byte, as before
+  any of this, and no warning.
 - *Scenario:* the same part exported to OBJ → a `.mtl` beside it with a material per set, which an `obj` part reads
   back as the same references.
 - *Scenario:* an OBJ part whose library leaves one material undescribed, exported to STEP and read back → that face
@@ -1032,5 +1068,6 @@ gives it, with the viewer's own material, and a primitive with no material in it
 | An OBJ's other images (`norm`, `map_Ke`, `map_Pr`/`map_Pm` of one file), read and written | built |
 | Other images drawn point by point: in a shaded picture (all four) and in the IDE (the metallic-roughness image too) | built |
 | A face's roughness, metalness or specular strength that its finish displays otherwise: an error, the finish's drawn | built |
-| Other images in a 3MF; a metallic-roughness image on a face with no finish | open |
+| Light and other images in a 3MF: `<m:pbspecular>`, `<m:translucent>`, a metallic-roughness image as textured display properties, the rest in PartCAD's own part of the package | built |
+| A metallic-roughness image on a face with no finish | open |
 | Light read from USD (`emissiveColor`, `ior`) | open |
