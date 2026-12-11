@@ -1311,9 +1311,15 @@ to the other. Both follow these rules:
    :ref:`pinning-dependencies`). A dependency of the index changes only when a pull request to the index's
    ``devel`` changes its ``revision:``.
 #. **A branch the index tracks is a promise.** Once a dependency is added to the index's ``devel`` or ``main``
-   tracking a branch, that branch is expected to keep working with every PartCAD release since the one the
-   dependency's own ``partcad:`` required at that moment. Moving the pin to the tip of that branch must never be
-   what breaks somebody.
+   tracking a branch, that branch is expected to keep working for everything that uses it: moving the pin to the
+   tip of that branch must never be what breaks somebody's package. The one exception is the PartCAD it needs.
+   The index supports the newest PartCAD release, so a tracked branch may raise its ``partcad:`` floor to a
+   release that is on PyPI, and an older PartCAD then refuses the package with ``Incompatible PartCAD
+   version!`` until it is upgraded. A change that needs a release not on PyPI yet waits on a branch of its own
+   until it is, so that nobody tracking the branch is handed a floor ``pc upgrade`` cannot meet. The index's
+   `CONTRIBUTING.md
+   <https://github.com/partcad/partcad-index/blob/devel/CONTRIBUTING.md#which-partcad-the-index-supports>`_
+   says why, and what may replace it later: a branch of the index per major PartCAD release.
 #. **Every dependency of the index declares the oldest PartCAD it works with**, as ``partcad:`` in its own
    ``partcad.yaml``, and every other package should. An older PartCAD then refuses the package with
    ``Incompatible PartCAD version!`` instead of reading it wrong.
@@ -1459,19 +1465,21 @@ the end:
    is that case: its densities are in kg/m³ and it requires the PartCAD that reads them that way, because an
    older one would read the same number in g/mm³.
 #. **Merge it to** ``devel``. The version bump that follows names the first release with the change -- call it N.
-#. **Migrate the packages, on the index's** ``devel``. Each one is changed by its maintainers through the index's
-   process for a breaking change: a package that can serve both N and the older releases its tracked branch
-   promised to support does so on that branch, choosing between the two forms with ``partcad_version_at_least()``
-   (see :ref:`serving-two-partcads`); one that must require N moves to a new branch that says
-   ``partcad: ">=N"``, and a pull request to the index's ``devel`` switches its ``track:`` and ``revision:``. That
-   work can start alongside step 1 -- your source checkout already reads the index's ``devel``, so the packages
-   can be tried against your branch before either is merged -- and the index's pull requests can merge as soon as
-   N exists on PartCAD's ``devel``. Open them yourself, or an issue with each package that needs one, and link
-   them from your PartCAD pull request.
+#. **Migrate the packages, on the index's** ``devel``. Each one is changed by its maintainers: a package that
+   needs N says ``partcad: ">=N"`` on a branch of its own, and a pull request to the index's ``devel`` tracks
+   that branch until N is released. A package that wants to keep serving older releases as well chooses between
+   the two forms with ``partcad_version_at_least()`` instead, on the branch the index tracks (see
+   :ref:`serving-two-partcads`). That work can start alongside step 1 -- your source checkout already reads the
+   index's ``devel``, so the packages can be tried against your branch before either is merged -- and the index's
+   pull requests can merge as soon as N exists on PartCAD's ``devel``. Open them yourself, or an issue with each
+   package that needs one, and link them from your PartCAD pull request.
 #. **Release PartCAD.** A maintainer fast-forwards PartCAD's ``main`` to the bump that named N, or a later one,
    and sees the ``Deployment`` run for it through to completion -- the fast-forward starts that run rather than
    finishing it, and ``Publish to PyPI`` waits for a maintainer to approve the ``pypi`` environment. N is
    released when that run has passed and N is on PyPI, not when ``main`` moved. See :ref:`release-order`.
+#. **Merge the packages' branches.** Once N is on PyPI, each package that needed it merges its branch into the
+   one the index tracks -- the index supports the newest PartCAD, so raising the floor there is allowed now --
+   and a pull request to the index's ``devel`` switches its ``track:`` back and moves its ``revision:``.
 #. **Release the index**, only then: an index maintainer fast-forwards its ``main`` once N is **on PyPI** -- not
    merely once PartCAD's ``main`` points at it -- and once its ``devel`` works with N, which a source checkout of
    PartCAD at N, or ``pc --devel-index`` with N installed, shows. Released any earlier, the index pins packages
@@ -1482,7 +1490,7 @@ the end:
    index included, so give the warning from step 1 time to be seen first, and say in the pull request what stops
    working.
 
-A change that only takes something away -- a form nothing should use any more, a retired type -- is step 6 on its
+A change that only takes something away -- a form nothing should use any more, a retired type -- is step 7 on its
 own: the packages in the index move off it first, through the index's ``devel`` and a release of it, and PartCAD
 stops accepting it after that. Its pull request says which packages it breaks and links the changes that fixed
 them.
