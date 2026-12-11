@@ -143,7 +143,7 @@ Besides the package properties and, optionally, a list of imported dependencies,
   private: <(optional) boolean flag to mark the package as private>
   url: <(optional) package or maintainer's url>
   poc: <(optional) point of contact, maintainer's email>
-  partcad: <(optional) required PartCAD version spec string>
+  partcad: <(optional) the PartCAD releases that can read this package, as an expression: ">=0.10.23"; see "The PartCAD it needs">
   pythonVersion: <(optional) python version for sandboxing if applicable; defaults to the version PartCAD pins, not the one it runs on>
   pythonRequirements: <(python scripts only) the list of dependencies to install>
   javascriptVersion: <(optional) Node.js major version for sandboxing if applicable>
@@ -334,6 +334,42 @@ A constant is named in upper case. That is the convention for every name in
 that table and for any added to it: what is lower case in an expression is a
 function (``sqrt``, ``sin``) or a parameter, and a parameter is as likely to be
 called ``e`` as a constant is.
+
+.. _partcad-requirement:
+
+The PartCAD it needs
+--------------------
+
+``partcad:`` says which PartCAD releases can read the package. It is a version
+*expression*, not a version: the same specifier a line of ``requirements.txt``
+puts after a package's name (`PEP 440
+<https://peps.python.org/pep-0440/#version-specifiers>`_), read with
+``packaging.specifiers.SpecifierSet``.
+
+.. code-block:: yaml
+
+  partcad: ">=0.10.23"   # 0.10.23 or any later release: the form to write
+
+Write ``">=N"``, N being the first release with everything the package uses.
+*N or later* is the right expression: every later release reads what N reads,
+and the public index supports the newest release, which is the one everybody is
+asked to upgrade to -- so an upper bound (``">=0.10.23,<0.11"``) would turn away
+exactly the releases the package is meant for. N need not be a release that
+reached PyPI, either: not every version bump does, and a later one meets
+``">=N"`` all the same. A PartCAD the expression does not admit refuses the
+package with ``Incompatible PartCAD version!`` instead of reading it wrong, and
+``pc upgrade`` is the answer.
+
+A PartCAD running **from a source checkout with changes in it** -- files modified
+locally, or commits after the version bump that set its version -- is on its way
+to the next release, and is checked as that: ``partcad:``, and what
+``partcad_version_at_least()`` answers below, see the next patch release. So a
+package written for a feature on such a branch can say ``partcad: ">=N"``, with
+the N the feature will ship in, and be tried against the branch before either is
+merged. ``pc version`` still reports the version in the sources. A change merged
+as ``[FEATURE]`` or ``[MAJOR]`` moves the minor or major number instead, which a
+checkout does not guess; a package written for one is tried with its requirement
+relaxed locally until the bump.
 
 .. _serving-two-partcads:
 

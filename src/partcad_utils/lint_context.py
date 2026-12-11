@@ -33,6 +33,7 @@ import os
 
 from . import __version__, assy_lint, config_template, config_yaml, pcignore, template_render
 from .parameters import array_item_type, coerce_parameter_value, normalize_parameters, parameter_value
+from .source_version import compatibility_version
 
 # How far up from the file the search for a package declaring it goes. A
 # package's own directory is where it is normally declared; an ancestor package
@@ -116,7 +117,7 @@ def _describe(target: str, package_name: str, include_paths: list, parameter_ove
         return FileContext(
             renders=[
                 assy_lint.Render(
-                    config_template.render_context(package_name, __version__),
+                    config_template.render_context(package_name, compatibility_version(__version__)),
                     _search_path(directory, above) + include_paths,
                 )
             ],
@@ -350,7 +351,9 @@ def _load(config_path: str, search_path):
     except (OSError, UnicodeDecodeError):
         return None
     try:
-        rendered = template_render.render_plain(text, config_template.render_context("", __version__), search_path)
+        rendered = template_render.render_plain(
+            text, config_template.render_context("", compatibility_version(__version__)), search_path
+        )
     except template_render.RenderError:
         # Not knowing what it renders to is not a reason to know nothing: most
         # of a package that will not render is still plain YAML.

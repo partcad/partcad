@@ -707,3 +707,17 @@ def test_schema_a_part_does_not_declare_a_timeout():
     """A part is built from its own files in one go; it is an assembly that is
     built out of other things for long enough to need one."""
     assert failures({"parts": {"bolt": {"type": "step", "timeout": 1800}}})
+
+
+@pytest.mark.parametrize("value", [">=0.10.23", ">= 0.10.23", ">=0.10", ">=0.10.23,<0.11", "~=0.10.23", "==0.10.*"])
+def test_schema_partcad_is_a_version_specifier(value):
+    """'partcad:' is an expression like a line of 'requirements.txt' (PEP 440), which is
+    what 'ProjectConfiguration' reads it as; '>=N' is the form to write, and the others
+    are valid all the same."""
+    validate({"partcad": value})
+
+
+@pytest.mark.parametrize("value", ["0.10.23", ">=", "latest", ">=0.10.23;<0.11"])
+def test_schema_partcad_rejects_what_is_no_specifier(value):
+    """A bare version is no specifier: 'SpecifierSet' refuses it at load, so lint does too."""
+    failure({"partcad": value})

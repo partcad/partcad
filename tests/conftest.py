@@ -231,6 +231,22 @@ def partcad_warnings(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def partcad_at_its_own_version(monkeypatch):
+    """Every test sees PartCAD as the version its sources declare.
+
+    Running from a source checkout with changes in it, PartCAD checks a package's
+    'partcad:' against the next release (see 'partcad_utils.source_version') --
+    and whether a checkout has changes is a fact about the machine, not about the
+    test: CI checks out a merge commit, which is past the version bump. A test
+    that wants that behaviour asks 'source_version' for it directly
+    ('tests/partcad_utils/test_source_version.py').
+    """
+    from partcad_utils import source_version
+
+    monkeypatch.setattr(source_version, "checkout_changes", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def close_container_connections():
     """Close the connections this test kept open to a container service, once it ends.
 

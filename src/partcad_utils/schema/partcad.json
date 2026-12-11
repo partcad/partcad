@@ -2400,8 +2400,9 @@
       "minLength":0
     },
     "partcad": {
+      "description": "The PartCAD releases that can read this package: a version specifier, as in requirements.txt (PEP 440). Write \">=N\", N being the first release with everything the package uses.",
       "type": "string",
-      "pattern": "^(>)?(=)?([0-9]+\\.)?[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+      "pattern": "^\\s*(~=|===|==|!=|<=|>=|<|>)\\s*[0-9]+(\\.[0-9]+)*(\\.\\*)?\\s*(,\\s*(~=|===|==|!=|<=|>=|<|>)\\s*[0-9]+(\\.[0-9]+)*(\\.\\*)?\\s*)*$"
     },
     "pythonVersion": {
       "type": "string",
