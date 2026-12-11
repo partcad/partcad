@@ -230,8 +230,8 @@ def partcad_warnings(monkeypatch):
     logger.removeHandler(handler)
 
 
-@pytest.fixture(autouse=True)
-def partcad_at_its_own_version(monkeypatch):
+@pytest.fixture(autouse=True, scope="session")
+def partcad_at_its_own_version():
     """Every test sees PartCAD as the version its sources declare.
 
     Running from a source checkout with changes in it, PartCAD checks a package's
@@ -239,11 +239,21 @@ def partcad_at_its_own_version(monkeypatch):
     and whether a checkout has changes is a fact about the machine, not about the
     test: CI checks out a merge commit, which is past the version bump. A test
     that wants that behaviour asks 'source_version' for it directly
-    ('tests/partcad_utils/test_source_version.py').
+    ('tests/partcad_utils/test_source_version.py'), and one that patches
+    'checkout_changes' itself gets this back when it ends.
+
+    Once per session, not per test. allure-pytest writes two files into
+    'allure-results/' for every function-scoped fixture of every test, and that
+    directory is already some sixty thousand files after a whole run: an autouse
+    fixture per test added thirty thousand more, and the 'Pytest' jobs' cache step,
+    whose 'hashFiles' walks the workspace, failed with "Maximum call stack size
+    exceeded" listing it -- after every test had passed.
     """
     from partcad_utils import source_version
 
-    monkeypatch.setattr(source_version, "checkout_changes", lambda: None)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(source_version, "checkout_changes", lambda: None)
+        yield
 
 
 @pytest.fixture(autouse=True)
