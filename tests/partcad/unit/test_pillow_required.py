@@ -15,6 +15,7 @@ sandbox in a container - PartCAD's own images, through the 'docker' or the
 import builtins
 import importlib.util
 import io
+import json
 import os
 import re
 import sys
@@ -149,37 +150,77 @@ def test_a_3mf_export_with_pillow_splits_a_jpeg_metallic_roughness_image(tmp_pat
         assert b"pbmetallictexturedisplayproperties" in package.read("3D/3dmodel.model")
 
 
-def test_reading_a_3mf_s_jpeg_metallic_and_roughness_images_without_pillow_says_to_add_it(tmp_path, monkeypatch):
+def _third_party_3mf(tmp_path):
+    """The mapped square's 3MF as another tool would write it: no part of PartCAD's. '(path, members, model)'."""
     import cmf_3mf
-    import cmf_capture
 
     uv = _uv_tests()
     envelope, _texture = uv._all_maps_envelope(tmp_path)
     path = tmp_path / "square.3mf"
     uv._mapped_3mf(path, envelope)
-    # As another tool would write it: no part of PartCAD's, and its two images JPEGs.
     exports = uv._module("test_cmf_exports_pillow", os.path.join(os.path.dirname(__file__), "test_cmf_exports.py"))
     exports._without_partcad(path)
     with zipfile.ZipFile(path) as package:
         members = {name: package.read(name) for name in package.namelist()}
-    model = ET.fromstring(members["3D/3dmodel.model"])
+    ET.register_namespace("", cmf_3mf.CORE)
+    ET.register_namespace("m", cmf_3mf.MATERIAL)
+    return path, members, ET.fromstring(members["3D/3dmodel.model"])
+
+
+def _textured_looks_of(model):
+    import cmf_3mf
+
     resources = {element.get("id"): element for element in model.find(".//{%s}resources" % cmf_3mf.CORE)}
     (looks,) = model.iter("{%s}pbmetallictexturedisplayproperties" % cmf_3mf.MATERIAL)
-    for key in ("metallictextureid", "roughnesstextureid"):
-        members[resources[looks.get(key)].get("path").lstrip("/")] = _jpeg((128, 128, 128))
+    return resources, looks
+
+
+def _put_texture(members, texture, data, extension, content_type):
+    """'texture' (a '<m:texture2d>') drawing 'data', as a part of its own kind: its name, its type and its relationship."""
+    import cmf_3mf
+
+    old = texture.get("path").lstrip("/")
+    new = old.rsplit(".", 1)[0] + "." + extension
+    members.pop(old, None)
+    members[new] = data
+    texture.set("path", "/" + new)
+    texture.set("contenttype", content_type)
+    members[cmf_3mf.MODEL_RELS] = members[cmf_3mf.MODEL_RELS].replace(
+        b'"/' + old.encode() + b'"', b'"/' + new.encode() + b'"'
+    )
+
+
+def _write_package(path, members, model):
+    members["3D/3dmodel.model"] = ET.tostring(model, xml_declaration=True, encoding="utf-8")
     with zipfile.ZipFile(path, "w") as out:
         for name, data in members.items():
             out.writestr(name, data)
 
+
+def test_reading_a_3mf_s_jpeg_metallic_and_roughness_images_without_pillow_says_to_add_it(tmp_path, monkeypatch):
+    import cmf_3mf
+    import cmf_capture
+
+    path, members, model = _third_party_3mf(tmp_path)
+    resources, looks = _textured_looks_of(model)
+    # Its two images JPEGs, named, typed and related as JPEGs.
+    for key in ("metallictextureid", "roughnesstextureid"):
+        _put_texture(members, resources[looks.get(key)], _jpeg((128, 128, 128)), "jpg", "image/jpeg")
+    _write_package(path, members, model)
+    with zipfile.ZipFile(path) as package:
+        assert sum(name.endswith(".jpg") for name in package.namelist()) == 2
+        assert b'Extension="jpg"' in package.read("[Content_Types].xml")
+
     monkeypatch.setattr(pillow_required, "available", lambda: False)
     monkeypatch.setattr(cmf_3mf, "_decoded", cmf_3mf._png_pixels)
     warnings = []
-    _shape, section = cmf_capture.read_mesh(str(path), warnings=warnings)
+    shape, section = cmf_capture.read_mesh(str(path), warnings=warnings)
     (said,) = warnings
     _says_what_to_do(said)
-    # The faces are read all the same, with their image and without that one.
+    # The geometry and its colour image are read all the same, without that one.
+    assert shape is not None
     (laid,) = {cmf_set.texture for cmf_set in section.sets}
-    assert laid.maps == ()
+    assert laid.maps == () and not laid.blank
 
 
 def test_a_shaded_picture_without_pillow_says_to_add_it(without_pillow):
@@ -221,3 +262,149 @@ def test_a_usd_image_without_pillow_says_to_add_it(tmp_path, without_pillow):
         usd_look._read_image(str(tmp_path / "wood.png"))
     _says_what_to_do(str(raised.value))
     assert "'wood.png'" in str(raised.value)
+
+
+# --------------------------------------------------------------------------- what a 3MF can hold that is wrong
+
+
+def _png_rgb(pixels) -> bytes:
+    import cmf_3mf
+    import numpy as np
+
+    return cmf_3mf._png(np.asarray(pixels, dtype=np.uint8))
+
+
+def test_one_texture_for_both_reads_roughness_from_red_and_metalness_from_green(tmp_path):
+    """As the extension has it (7.4): not red for both, which is what two separate images are read from."""
+    import cmf_capture
+    import numpy as np
+    from PIL import Image
+
+    path, members, model = _third_party_3mf(tmp_path)
+    resources, looks = _textured_looks_of(model)
+    _put_texture(
+        members,
+        resources[looks.get("metallictextureid")],
+        _png_rgb(np.full((4, 4, 3), (40, 180, 7))),
+        "png",
+        "image/png",
+    )
+    looks.set("roughnesstextureid", looks.get("metallictextureid"))
+    _write_package(path, members, model)
+    _shape, section = cmf_capture.read_mesh(str(path))
+    (laid,) = {cmf_set.texture for cmf_set in section.sets}
+    with Image.open(io.BytesIO(laid.maps[0].image)) as opened:
+        # glTF's packing: roughness green, metalness blue.
+        assert {pixel[1:] for pixel in opened.convert("RGB").getdata()} == {(40, 180)}
+
+
+def test_a_metalness_and_a_roughness_image_of_different_sizes_are_both_read(tmp_path):
+    import cmf_capture
+    import numpy as np
+    from PIL import Image
+
+    path, members, model = _third_party_3mf(tmp_path)
+    resources, looks = _textured_looks_of(model)
+    _put_texture(
+        members, resources[looks.get("metallictextureid")], _png_rgb(np.full((8, 8, 3), 90)), "png", "image/png"
+    )
+    _put_texture(
+        members, resources[looks.get("roughnesstextureid")], _png_rgb(np.full((2, 4, 3), 30)), "png", "image/png"
+    )
+    _write_package(path, members, model)
+    _shape, section = cmf_capture.read_mesh(str(path))
+    (laid,) = {cmf_set.texture for cmf_set in section.sets}
+    with Image.open(io.BytesIO(laid.maps[0].image)) as opened:
+        assert opened.size == (8, 8)
+        assert {pixel[1:] for pixel in opened.convert("RGB").getdata()} == {(30, 90)}
+
+
+def test_a_base_colour_factor_multiplies_the_image(tmp_path):
+    import cmf_capture
+
+    path, members, model = _third_party_3mf(tmp_path)
+    _resources, looks = _textured_looks_of(model)
+    looks.set("basecolorfactor", "#800000")
+    _write_package(path, members, model)
+    _shape, section = cmf_capture.read_mesh(str(path))
+    (laid,) = {cmf_set.texture for cmf_set in section.sets}
+    assert laid.tint == (128, 0, 0)
+
+
+@pytest.mark.parametrize("bases", [[1, 2], "nothing", 7])
+def test_a_section_of_partcad_s_part_that_is_not_an_object_is_ignored(tmp_path, bases):
+    import cmf_3mf
+    import cmf_capture
+
+    uv = _uv_tests()
+    envelope, texture = uv._all_maps_envelope(tmp_path)
+    path = tmp_path / "square.3mf"
+    uv._mapped_3mf(path, envelope)
+    with zipfile.ZipFile(path) as package:
+        members = {name: package.read(name) for name in package.namelist()}
+    kept = json.loads(members[cmf_3mf.PARTCAD_PART])
+    kept["bases"] = bases
+    members[cmf_3mf.PARTCAD_PART] = json.dumps(kept).encode()
+    with zipfile.ZipFile(path, "w") as out:
+        for name, data in members.items():
+            out.writestr(name, data)
+    shape, section = cmf_capture.read_mesh(str(path))
+    assert shape is not None
+    # Its sibling, the maps, still read.
+    (laid,) = {cmf_set.texture for cmf_set in section.sets}
+    assert laid.maps == texture.maps
+
+
+def _chunk(kind, body):
+    import struct
+    import zlib
+
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "short header",
+        "ragged palette",
+        "cut short",
+        "too large to decode",
+    ],
+)
+def test_a_damaged_or_enormous_png_is_not_decoded_and_raises_nothing(damage):
+    import struct
+    import zlib
+
+    import cmf_3mf
+
+    signature = b"\x89PNG\r\n\x1a\n"
+    good_header = struct.pack(">IIBBBBB", 4, 4, 8, 2, 0, 0, 0)
+    pixels = zlib.compress(b"".join(b"\x00" + b"\x10" * 12 for _row in range(4)))
+    if damage == "short header":
+        data = signature + _chunk(b"IHDR", good_header[:9]) + _chunk(b"IDAT", pixels)
+    elif damage == "ragged palette":
+        header = struct.pack(">IIBBBBB", 4, 4, 8, 3, 0, 0, 0)
+        data = signature + _chunk(b"IHDR", header) + _chunk(b"PLTE", b"\x00" * 7) + _chunk(b"IDAT", pixels)
+    elif damage == "cut short":
+        data = (signature + _chunk(b"IHDR", good_header) + _chunk(b"IDAT", pixels))[:-10]
+    else:
+        # A few kilobytes that would inflate to gigabytes.
+        header = struct.pack(">IIBBBBB", 100000, 100000, 8, 2, 0, 0, 0)
+        data = signature + _chunk(b"IHDR", header) + _chunk(b"IDAT", zlib.compress(b"\x00" * 1000000))
+    assert cmf_3mf._png_pixels(data) is None
+    assert cmf_3mf._decoded(data) is None
+
+
+def test_what_partcad_s_part_could_not_take_back_is_not_written_and_is_said(tmp_path, monkeypatch):
+    import cmf_3mf
+
+    monkeypatch.setattr(cmf_3mf, "MAX_KEPT_BYTES", 10)
+    uv = _uv_tests()
+    envelope, _texture = uv._all_maps_envelope(tmp_path)
+    path = tmp_path / "square.3mf"
+    warnings = uv._mapped_3mf(path, envelope)
+    (said,) = warnings
+    assert "more than the 10 PartCAD reads back" in said
+    with zipfile.ZipFile(path) as package:
+        assert cmf_3mf.PARTCAD_PART not in package.namelist()
+        assert not [name for name in package.namelist() if name.startswith(cmf_3mf.PARTCAD_DIRECTORY)]

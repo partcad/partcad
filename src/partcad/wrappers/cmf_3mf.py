@@ -79,6 +79,7 @@ a shape's triangles with OCP.
 import hashlib
 import io
 import os
+import struct
 import zipfile
 import xml.etree.ElementTree as ElementTree
 
@@ -367,14 +368,25 @@ def finish(path, per_triangle=None, textures=None, warnings=None, shape_name=Non
         if changed:
             replaced[MODEL] = ElementTree.tostring(root, xml_declaration=True, encoding="utf-8")
     related = {name: TEXTURE_RELATIONSHIP for name in added}
-    if kept:
-        added[PARTCAD_PART] = _kept_part(kept)
+    part = _kept_part(kept) if kept else None
+    if part is not None and len(part) > MAX_KEPT_BYTES:
+        # More than a reader takes back ('_read_kept'): written, it would be
+        # dropped on the way back in, which is worse than saying so now.
+        kept.note(
+            "what the 3MF specifications have no place for is %d bytes of description, more than the %d PartCAD "
+            "reads back, and is not written: the file carries only what its display properties say"
+            % (len(part), MAX_KEPT_BYTES)
+        )
+        kept.unseen.clear()
+        part = None
+    if part is not None:
+        added[PARTCAD_PART] = part
         related[PARTCAD_PART] = PARTCAD_RELATIONSHIP
         added.update(kept.images)
         added[PARTCAD_RELS] = _relationships(None, {name: PARTCAD_IMAGE_RELATIONSHIP for name in kept.images}, "image")
     if added:
         replaced[CONTENT_TYPES] = _with_image_types(
-            replaced.get(CONTENT_TYPES) or _member(members, CONTENT_TYPES), json=bool(kept)
+            replaced.get(CONTENT_TYPES) or _member(members, CONTENT_TYPES), json=part is not None
         )
         replaced[MODEL_RELS] = _with_texture_relationships(_member(members, MODEL_RELS), related)
     buffer = io.BytesIO()
@@ -1101,7 +1113,11 @@ def read(path, warnings=None):
         found = textured.get(group.get("displaypropertiesid"))
         maps = dict(found[2]) if found is not None else {}
         maps.update(kept_maps.get(group.get("id")) or {})
-        group_looks[group.get("id")] = (found[:2] if found is not None else (None, None), maps)
+        group_looks[group.get("id")] = (
+            found[:2] if found is not None else (None, None),
+            maps,
+            found[3] if found is not None else None,
+        )
     colors = {
         group.get("id"): [appearance.parse(c.get("color") or "") for c in group.findall(_material_tag("color"))]
         for group in resources.findall(_material_tag("colorgroup"))
@@ -1137,9 +1153,14 @@ def read(path, warnings=None):
             import cmf_section
 
             data, name = images[texid]
-            maps = group_looks[group_id][1]
+            _factors, maps, factor = group_looks[group_id]
+            multiplied = tint
+            if factor is not None:
+                # The display properties' base colour factor multiplies the
+                # image too, with the layering's tint, in linear light.
+                multiplied = factor if tint is None else cmf_section.Texture(b"", tint=tint).tinted(factor)
             textures[group_id, tint] = cmf_section.Texture(
-                data, name, laid=cmf_section.UV, tint=tint, maps=maps or None
+                data, name, laid=cmf_section.UV, tint=multiplied, maps=maps or None
             )
         return textures[group_id, tint]
 
@@ -1282,20 +1303,27 @@ def _numbers_of(text):
 
 
 def _textured_looks(resources, images, warnings=None) -> dict:
-    """'{id: (roughness factor, metalness factor, maps)}' of each '<m:pbmetallictexturedisplayproperties>'.
+    """'{id: (roughness factor, metalness factor, maps, base colour factor)}' of each '<m:pbmetallictexturedisplayproperties>'.
 
-    'maps' is '{"metallicRoughness": (bytes, None)}': its two images - each
-    read from its red channel, or its grey - put back into one as glTF packs
-    them, roughness green and metalness blue; empty where they cannot be read,
-    or are not one size.
+    'maps' is '{"metallicRoughness": (bytes, None)}': its images put back into
+    one as glTF packs them, roughness green and metalness blue, or empty where
+    they cannot be read. As the extension reads them (chapter 7.4): two
+    images, each from its red channel (or its grey), and where both name one
+    texture, its red the roughness and its green the metalness. Two of
+    different sizes lay the same coordinates, and the smaller is resampled to
+    the larger. 'base colour factor' is the '(red, green, blue)' its
+    'basecolorfactor' multiplies the colour image by, or None for white or none.
     """
+    import appearance
+
     found = {}
     for looks in resources.findall(_material_tag("pbmetallictexturedisplayproperties")):
         maps = {}
         metallic = images.get(looks.get("metallictextureid"))
         roughness = images.get(looks.get("roughnesstextureid"))
         if metallic is not None and roughness is not None:
-            packed = _packed(metallic[0], roughness[0])
+            shared = looks.get("metallictextureid") == looks.get("roughnesstextureid")
+            packed = _packed(metallic[0], roughness[0], shared)
             if packed is not None:
                 maps["metallicRoughness"] = (packed, None)
             elif warnings is not None and _pillow_missing(metallic[0], roughness[0]):
@@ -1304,10 +1332,13 @@ def _textured_looks(resources, images, warnings=None) -> dict:
                 )
                 if said not in warnings:
                     warnings.append(said)
+        factor = appearance.parse(looks.get("basecolorfactor") or "")
+        factor = tuple(factor[:3]) if factor is not None and tuple(factor[:3]) != (255, 255, 255) else None
         found[looks.get("id")] = (
             _number_of(looks.get("roughnessfactor")),
             _number_of(looks.get("metallicfactor")),
             maps,
+            factor,
         )
     return found
 
@@ -1325,17 +1356,44 @@ def _pillow_message(consequence) -> str:
     return pillow_required.message(consequence)
 
 
-def _packed(metallic, roughness):
-    """The PNG of glTF's metallic-roughness image of the extension's two, or None: the inverse of '_split'."""
+def _packed(metallic, roughness, shared=False):
+    """The PNG of glTF's metallic-roughness image of the extension's images, or None: the inverse of '_split'.
+
+    'shared': the two are one texture, its red the roughness and its green
+    the metalness; otherwise each is read from its red (or grey) channel.
+    """
     import numpy as np
 
-    one, other = _decoded(metallic), _decoded(roughness)
-    if one is None or other is None or one.shape[:2] != other.shape[:2]:
-        return None
-    packed = np.full(one.shape[:2] + (3,), 255, dtype=np.uint8)
-    packed[:, :, 1] = other[:, :, 0]
-    packed[:, :, 2] = one[:, :, 0]
+    if shared:
+        one = _decoded(metallic)
+        if one is None:
+            return None
+        metal = one[:, :, 1] if one.shape[2] >= 3 else one[:, :, 0]
+        rough = one[:, :, 0]
+    else:
+        one, other = _decoded(metallic), _decoded(roughness)
+        if one is None or other is None:
+            return None
+        metal, rough = one[:, :, 0], other[:, :, 0]
+        if metal.shape != rough.shape:
+            # One set of coordinates lays both: the smaller resampled to the larger.
+            size = (max(metal.shape[0], rough.shape[0]), max(metal.shape[1], rough.shape[1]))
+            if size[0] * (size[1] * 3 + 1) > MAX_DECODED_BYTES:
+                return None
+            metal, rough = _resampled(metal, size), _resampled(rough, size)
+    packed = np.full(metal.shape + (3,), 255, dtype=np.uint8)
+    packed[:, :, 1] = rough
+    packed[:, :, 2] = metal
     return _png(packed)
+
+
+def _resampled(pixels, size):
+    """The (H, W) 'pixels' at 'size', each the nearest: a texture's numbers, not blended into ones it does not have."""
+    import numpy as np
+
+    rows = (np.arange(size[0]) * pixels.shape[0]) // size[0]
+    columns = (np.arange(size[1]) * pixels.shape[1]) // size[1]
+    return pixels[rows[:, None], columns[None, :]]
 
 
 # The largest PartCAD's own part of a package is read from: a description, not data.
@@ -1377,11 +1435,11 @@ def _read_kept(source) -> dict:
     if not isinstance(document, dict) or document.get("partcad") != PARTCAD_VERSION:
         return {}
     bases = {}
-    for group, entries in (document.get("bases") or {}).items():
+    for group, entries in _section(document, "bases").items():
         if isinstance(entries, list):
             bases[str(group)] = [_kept_look(entry) for entry in entries]
     maps = {}
-    for group, said in (document.get("maps") or {}).items():
+    for group, said in _section(document, "maps").items():
         if not isinstance(said, dict):
             continue
         found = {}
@@ -1396,6 +1454,12 @@ def _read_kept(source) -> dict:
                 found[kind] = (data, None)
         maps[str(group)] = found
     return {"bases": bases, "maps": maps}
+
+
+def _section(document, key) -> dict:
+    """A section of PartCAD's part, or '{}' where it is none or not an object: one that is not is ignored, not fatal."""
+    found = document.get(key)
+    return found if isinstance(found, dict) else {}
 
 
 def _kept_look(entry):
@@ -1477,9 +1541,16 @@ def _png_pixels(data):
         length, kind = struct.unpack(">I4s", data[at : at + 8])
         body = data[at + 8 : at + 8 + length]
         at += 12 + length
+        if len(body) != length:
+            # Cut short: not a PNG this reads.
+            return None
         if kind == b"IHDR":
+            if length != 13:
+                return None
             header = struct.unpack(">IIBBBBB", body)
         elif kind == b"PLTE":
+            if not length or length % 3:
+                return None
             palette = np.frombuffer(body, dtype=np.uint8).reshape(-1, 3)
         elif kind == b"IDAT":
             compressed.append(body)
@@ -1496,11 +1567,16 @@ def _png_pixels(data):
     channels = _PNG_SAMPLES[colour]
     step = max(1, channels * depth // 8)
     stride = (width * depth + 7) // 8 if packed else width * step
+    # What the image is decoded into, bounded before a byte is inflated: a
+    # stream a few megabytes long can inflate to more than the sandbox has.
+    needed = height * (stride + 1)
+    if not width or not height or needed > MAX_DECODED_BYTES:
+        return None
     try:
-        raw = zlib.decompress(b"".join(compressed))
+        raw = zlib.decompressobj().decompress(b"".join(compressed), needed)
     except zlib.error:
         return None
-    if len(raw) < height * (stride + 1):
+    if len(raw) < needed:
         return None
     rows = bytearray(height * stride)
     previous = bytearray(stride)
@@ -1544,9 +1620,18 @@ def _png_pixels(data):
     return pixels
 
 
+# The most an image is decoded into, for every image a 3MF's writer splits or
+# its reader puts back together: an 8192 x 8192 RGB image's scanlines.
+MAX_DECODED_BYTES = 8192 * (8192 * 3 + 1)
+
+
 def _decoded(data):
     """'(H, W, C)' bytes of the PNG or JPEG 'data', or None: PNG here, anything else through Pillow where it is."""
-    pixels = _png_pixels(data)
+    try:
+        pixels = _png_pixels(data)
+    except (ValueError, struct.error):
+        # Damaged in a way the checks did not see: Pillow may read it, or nothing.
+        pixels = None
     if pixels is not None:
         return pixels
     try:
@@ -1558,6 +1643,9 @@ def _decoded(data):
         return None
     try:
         with Image.open(_io.BytesIO(data)) as opened:
+            # Bounded as a PNG decoded here is, before the pixels are decoded.
+            if opened.size[0] * (opened.size[1] * 3 + 1) > MAX_DECODED_BYTES:
+                return None
             return np.asarray(opened.convert("RGB"), dtype=np.uint8)
     except Exception:  # pylint: disable=broad-except
         return None
