@@ -67,7 +67,7 @@
 
 # In most cases the path prefix should match what is expected in the real production use case.
 name: //pub/examples/partcad
-partcad: ">=0.10.78"
+partcad: ">=0.10.79"
 manufacturable: false
 
 cover:
