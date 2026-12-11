@@ -90,8 +90,9 @@ at all).
 
   A package that breaks the rule keeps the name for the declaration of the kind earliest in that order -- the one
   a bare name finds -- and refuses every other one as it loads: dropped from what the package serves, and
-  recorded through `record_broken_object` with the reason, so the log, `pc qual test` and the Explorer all say it. An
-  alias (`aliases:`) is a name like a declaration, and is refused the same way. A plugin-backed package is
+  recorded through `record_broken_object` with the reason, so the log, `pc qual test` and the Explorer all say it --
+  `pc qual test` on every run, failing the package (`Project._run_test_async`), since nothing was asked of what it
+  refused. An alias (`aliases:`) is a name like a declaration, and is refused the same way. A plugin-backed package is
   checked again each time it lists a kind, which can take a name away from a kind listed earlier.
   `add_object_config` (every `pc add`, `pc import`, `pc filter`) refuses a taken name before writing it, and
   `assy_lint.check_unique_names` says the same where the refused one is written, in the words of
