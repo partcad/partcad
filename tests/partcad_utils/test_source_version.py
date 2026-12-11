@@ -5,6 +5,7 @@
 #
 """A source checkout with changes in it is checked as the next release (see 'partcad_utils.source_version')."""
 
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -105,3 +106,62 @@ def test_the_answer_is_applied_to_the_version_the_caller_reads(monkeypatch):
     assert source_version.compatibility_version("0.8.76") == "0.8.77"
     monkeypatch.setattr(source_version, "checkout_changes", lambda: None)
     assert source_version.compatibility_version("0.8.76") == "0.8.76"
+
+
+def test_a_checkout_that_git_cannot_report_on_is_taken_for_the_release(checkout, monkeypatch):
+    _, version_file = checkout
+    real = source_version._git
+    monkeypatch.setattr(source_version, "_git", lambda cwd, *args: None if args[0] == "status" else real(cwd, *args))
+    assert source_version.source_changes(version_file, "1.2.3") is None
+
+
+def test_a_version_no_commit_wrote_is_taken_for_the_release(checkout):
+    """What a clone too shallow to reach the bump looks like: no commit that set this version."""
+    _, version_file = checkout
+    assert source_version.source_changes(version_file, "9.9.9") is None
+
+
+def test_a_count_git_did_not_give_is_taken_for_the_release(checkout, monkeypatch):
+    _, version_file = checkout
+    real = source_version._git
+    monkeypatch.setattr(
+        source_version, "_git", lambda cwd, *args: "not a number" if args[0] == "rev-list" else real(cwd, *args)
+    )
+    assert source_version.source_changes(version_file, "1.2.3") is None
+
+
+def _unpatched_source_version():
+    """'partcad_utils.source_version' as it is, not as 'tests/conftest.py' holds it for the session."""
+    spec = importlib.util.spec_from_file_location("partcad_utils._source_version_as_it_is", source_version.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_an_installed_partcad_has_no_checkout_to_ask(monkeypatch):
+    module = _unpatched_source_version()
+    monkeypatch.setattr(module, "is_editable_install", lambda package: False)
+    monkeypatch.setattr(module, "source_changes", lambda *args: pytest.fail("git was asked about an installation"))
+    assert module.checkout_changes() is None
+    assert module.compatibility_version("1.2.3") == "1.2.3"
+
+
+def test_partcad_running_from_a_checkout_with_changes_is_the_next_release(monkeypatch):
+    module = _unpatched_source_version()
+    asked = []
+    monkeypatch.setattr(module, "is_editable_install", lambda package: True)
+    monkeypatch.setattr(module, "source_changes", lambda *args: asked.append(args) or "files modified locally")
+    assert module.checkout_changes() == "files modified locally"
+    assert module.compatibility_version("1.2.3") == "1.2.4"
+    # Asked of git once per process, whatever is asked of it after.
+    module.compatibility_version("1.2.3")
+    assert len(asked) == 1
+    assert asked[0][0].endswith("__init__.py") and asked[0][1] == module.__version__
+
+
+def test_partcad_running_from_a_checkout_at_its_release_is_that_release(monkeypatch):
+    module = _unpatched_source_version()
+    monkeypatch.setattr(module, "is_editable_install", lambda package: True)
+    monkeypatch.setattr(module, "source_changes", lambda *args: None)
+    assert module.checkout_changes() is None
+    assert module.compatibility_version("1.2.3") == "1.2.3"

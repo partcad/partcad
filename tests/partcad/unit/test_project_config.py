@@ -34,6 +34,31 @@ def test_project_config_version_2():
         pc.Context("tests/partcad/unit/data/project_config_invalid_1.yaml")
 
 
+def _package_requiring(tmp_path, requirement):
+    (tmp_path / "partcad.yaml").write_text('partcad: "%s"\n' % requirement)
+    return str(tmp_path / "partcad.yaml")
+
+
+def test_a_checkout_with_changes_meets_a_requirement_of_the_next_release(tmp_path, monkeypatch):
+    """What a package written for an unmerged feature says, tried against the branch."""
+    from partcad_utils import source_version
+
+    monkeypatch.setattr(source_version, "checkout_changes", lambda: "files modified locally")
+    following = source_version.next_release(pc.__version__)
+    ctx = pc.Context(_package_requiring(tmp_path, ">=%s" % following))
+    assert ctx.root.config_obj["partcad"] == ">=%s" % following
+
+
+def test_a_checkout_with_changes_is_refused_as_the_next_release_and_says_so(tmp_path, monkeypatch):
+    from partcad_utils import source_version
+
+    monkeypatch.setattr(source_version, "checkout_changes", lambda: "files modified locally")
+    following = source_version.next_release(pc.__version__)
+    with pytest.raises(pc.exception.NeedsUpdateException) as refused:
+        pc.Context(_package_requiring(tmp_path, "==%s" % pc.__version__))
+    assert "%s (a source checkout with changes, checked as %s)" % (pc.__version__, following) in str(refused.value)
+
+
 def test_project_config_template():
     ctx = pc.init("tests/partcad/partcad.yaml")
     this = ctx.get_project(pc.ROOT)

@@ -1493,8 +1493,10 @@ the end:
    installed, note the commit being released (``git ls-remote https://github.com/partcad/partcad-index
    refs/heads/devel``), run the examples against it (``cd examples && pc --force-update --devel-index render -r``),
    and check that the run used that commit: PartCAD's copy of the index's ``devel`` is the directory under
-   ``~/.partcad/git/`` (the internal state directory) whose name ends in ``-devel`` and whose ``origin`` is the
-   index, and ``git rev-parse HEAD`` in it has to print the commit noted. ``--force-update`` is what fetches it --
+   ``~/.partcad/git/`` (the internal state directory) whose ``origin`` is the index and whose name ends in
+   ``-devel`` -- or in the commit itself, when another PartCAD process still held that copy at an older one --
+   and ``git rev-parse HEAD`` in it has to print the commit noted. ``pc daemon stop`` before the run leaves no
+   other process holding it. ``--force-update`` is what fetches it --
    without it PartCAD reuses whatever copy it downloaded before, however far the branch has moved since -- and the
    check is what catches a fetch that failed, after which PartCAD goes on with the copy it had. Merge nothing into
    ``devel`` between that run and the fast-forward. Released any earlier, the index
