@@ -439,26 +439,43 @@ def test_the_look_travels_to_the_ide_under_its_own_key(monkeypatch):
 #
 
 
-def request_for(ctx, subject, look):
+def request_for(ctx, subject, look, parameters=None):
     """What an implementation would be handed for 'subject', its file type saying 'look: true' or not."""
-    impl = types.SimpleNamespace(parameters={}, config={}, script=None, look=look)
+    impl = types.SimpleNamespace(
+        parameters=dict(parameters or {}), config={}, script=None, look=look, section="render", format_name="png"
+    )
     return asyncio.run(subject._output_request(ctx, {"name": "envelope"}, impl, {}))
 
 
-def test_a_picture_that_takes_a_look_is_handed_the_scene_s_background(tmp_path):
+@pytest.fixture(autouse=True)
+def nothing_configured(monkeypatch):
+    """This machine's configuration says nothing about the look, whatever the one running the tests says.
+
+    Both configurations a test here meets: PartCAD's, and the one a 'Context'
+    made with none is given, which is another ('Context.__init__').
+    """
+    import inspect
+
+    from partcad.context import Context
+
+    default = inspect.signature(Context.__init__).parameters["user_config"].default
+    for config in (pc.user_config, default):
+        monkeypatch.setattr(config, "look", None, raising=False)
+
+
+def test_a_picture_that_takes_a_look_is_handed_the_scene_s_background_and_lighting(tmp_path):
     ctx = package(tmp_path, {"bench": "background: '#20232A'\nlighting: {studio: 0.5}"})
 
     request = request_for(ctx, ctx.get_scene("//sim:bench"), look=True)
 
-    # The background alone: the lighting is the 3D view's to draw.
-    assert request[output.LOOK_KEY] == {"background": "#20232A"}
+    # And its lighting: a shaded picture is lit as the 3D view lights it.
+    assert request[output.LOOK_KEY] == {"background": "#20232A", "lighting": {"studio": 0.5}}
     assert output.LOOK_KEY == render_raster.LOOK_KEY
 
 
-@pytest.mark.parametrize("declared", ["", "lighting: {studio: 0.5}"])
-def test_a_scene_that_states_no_background_sends_nothing(tmp_path, declared):
+def test_a_scene_that_states_no_look_sends_nothing(tmp_path):
     """So a picture of it is the request it always was, and keeps the cached answer it had."""
-    ctx = package(tmp_path, {"bench": declared})
+    ctx = package(tmp_path, {"bench": ""})
     assert output.LOOK_KEY not in request_for(ctx, ctx.get_scene("//sim:bench"), look=True)
 
 
@@ -546,3 +563,227 @@ def test_a_shaded_picture_is_drawn_on_its_own_background_else_the_scene_s(reques
 )
 def test_a_shaded_png_of_a_scene_is_drawn_on_the_scene_s_background(request_, rgb):
     assert render_raster.Shaded(request_, 64, 64).background == rgb
+
+
+#
+# What this machine's configuration says: 'look' in it, under everything nearer
+#
+
+
+def test_the_configuration_s_look_is_read_from_its_file_and_each_variable_over_it():
+    from partcad_utils import user_config
+
+    section = {"background": "#FFFFFF", "lighting": {"ambient": "#101010"}}
+    environ = {"PC_LOOK_LIGHTING_STUDIO": " 0.5 ", "PC_LOOK_BACKGROUND": ""}
+
+    look = user_config.look_section(section, environ)
+
+    assert look == {"background": "#FFFFFF", "lighting": {"ambient": "#101010", "studio": "0.5"}}
+    # A copy: the file's section is not changed.
+    assert section == {"background": "#FFFFFF", "lighting": {"ambient": "#101010"}}
+    assert user_config.look_section(None, {}) is None
+    assert user_config.look_section(None, {"PC_LOOK_LIGHTING_AMBIENT": "#202020"}) == {
+        "lighting": {"ambient": "#202020"}
+    }
+
+
+def test_the_configuration_s_look_travels_to_the_daemon_as_the_caller_resolved_it(monkeypatch):
+    from partcad_utils.user_config import UserConfig
+
+    monkeypatch.setenv("PC_LOOK_BACKGROUND", "#102030")
+    caller = UserConfig()
+    assert caller.look["background"] == "#102030"
+    sent = caller.to_dict()
+    assert sent["look"]["background"] == "#102030"
+
+    # The daemon's own variables are not laid over what the caller sent.
+    monkeypatch.setenv("PC_LOOK_BACKGROUND", "#FF0000")
+    assert UserConfig.from_dict(sent).look["background"] == "#102030"
+
+
+def configured(look):
+    return scene_look.configured(types.SimpleNamespace(look=look))
+
+
+def test_the_configuration_s_look_is_a_scene_s_without_lights():
+    assert configured(None) is None
+    assert configured({"background": "slategray", "lighting": {"studio": "0.25", "ambient": [0.5, 0.5, 0.5]}}) == {
+        "background": "#708090",
+        "lighting": {"studio": 0.25, "ambient": "#808080"},
+    }
+    assert configured({"lighting": {"studio": "false"}}) == {"lighting": {"studio": 0.0}}
+
+
+@pytest.mark.parametrize(
+    "look, kept, said",
+    [
+        (
+            {"background": "#1e1e1e80", "lighting": {"studio": 2}},
+            {"lighting": {"studio": 2.0}},
+            "'background' is opaque",
+        ),
+        ({"background": "#FFFFFF", "lighting": {"studio": "bright"}}, {"background": "#FFFFFF"}, "is a number"),
+        ({"lighting": {"lights": [{"type": "point", "position": [0, 0, 1]}]}}, None, "places no 'lights'"),
+        ({"backdrop": "#FFFFFF"}, None, "not 'backdrop'"),
+        ("#FFFFFF", None, "is a mapping"),
+    ],
+)
+def test_what_the_configuration_s_look_cannot_say_is_said_once_and_left_to_partcad(look, kept, said, caplog):
+    scene_look._said.clear()
+    assert configured(look) == kept
+    assert configured(look) == kept
+    assert caplog.text.count(said) == 1, caplog.text
+    assert "the configuration's 'look'" in caplog.text
+
+
+def test_a_scene_s_look_is_laid_over_the_configuration_s_field_by_field():
+    below = {"background": "#FFFFFF", "lighting": {"studio": 0.5, "ambient": "#101010"}}
+    assert scene_look.beneath(None, None) is None
+    assert scene_look.beneath(None, below) == below
+    assert scene_look.beneath({"lighting": {"studio": 0.0, "lights": []}}, below) == {
+        "background": "#FFFFFF",
+        "lighting": {"studio": 0.0, "ambient": "#101010", "lights": []},
+    }
+    assert scene_look.beneath({"background": "#20232A"}, below)["background"] == "#20232A"
+
+
+def test_a_picture_of_anything_is_handed_the_configuration_s_look_under_a_scene_s(tmp_path, monkeypatch):
+    ctx = package(tmp_path, {"bench": "lighting: {studio: 0.0}", "plain": ""})
+    monkeypatch.setattr(
+        ctx.user_config, "look", {"background": "#FFFFFF", "lighting": {"studio": 0.5, "ambient": "#101010"}}
+    )
+
+    bench = request_for(ctx, ctx.get_scene("//sim:bench"), look=True)
+    plain = request_for(ctx, ctx.get_scene("//sim:plain"), look=True)
+
+    assert bench[output.LOOK_KEY] == {"background": "#FFFFFF", "lighting": {"studio": 0.0, "ambient": "#101010"}}
+    assert plain[output.LOOK_KEY] == {"background": "#FFFFFF", "lighting": {"studio": 0.5, "ambient": "#101010"}}
+    # And not to a file type that draws no look.
+    assert output.LOOK_KEY not in request_for(ctx, ctx.get_scene("//sim:plain"), look=False)
+
+
+def test_a_file_type_s_own_lighting_is_read_as_a_scene_s(tmp_path):
+    ctx = package(tmp_path, {"bench": ""})
+    lighting = {"ambient": "slategray", "lights": [{"type": "directional", "direction": [0, 0, -2]}]}
+
+    request = request_for(ctx, ctx.get_scene("//sim:bench"), look=True, parameters={"lighting": lighting})
+
+    assert request["lighting"] == {
+        "ambient": "#708090",
+        "lights": [{"type": "directional", "color": "#FFFFFF", "intensity": 1.0, "direction": [0.0, 0.0, -1.0]}],
+    }
+    with pytest.raises(scene_look.LookError, match=r"//sim:bench: 'render: png'"):
+        request_for(ctx, ctx.get_scene("//sim:bench"), look=True, parameters={"lighting": {"studio": "loud"}})
+
+
+def test_a_show_carries_the_configuration_s_look_under_a_key_of_its_own(monkeypatch):
+    sent = []
+
+    class Client:
+        class ViewerNotAvailable(Exception):
+            pass
+
+        def show(self, obj, **kwargs):
+            sent.append(kwargs)
+            return {"type": "ack", "ok": True}
+
+    monkeypatch.setattr(viewer, "_client", lambda: Client())
+    monkeypatch.setattr(viewer, "_previously_displayed", None)
+    tree = {"name": "//sim:bench", "label": "bench", "gltf": "x"}
+    ctx = types.SimpleNamespace(user_config=types.SimpleNamespace(look={"lighting": {"studio": 0.5}}))
+
+    asyncio.run(viewer.show(ctx, tree, name="bench"))
+    asyncio.run(viewer.show(object(), tree, name="bench"))
+
+    assert sent[0]["configured_look"] == {"lighting": {"studio": 0.5}}
+    assert sent[1]["configured_look"] is None
+    assert protocol.KEY_CONFIGURED_LOOK == "configuredLook"
+
+
+@pytest.mark.parametrize(
+    "request_, lighting",
+    [
+        ({}, {}),
+        ({"look": {"lighting": {"studio": 0.5, "ambient": "#101010"}}}, {"studio": 0.5, "ambient": "#101010"}),
+        (
+            {"look": {"lighting": {"studio": 0.5, "ambient": "#101010"}}, "lighting": {"studio": 2.0}},
+            {"studio": 2.0, "ambient": "#101010"},
+        ),
+        ({"look": "garbage", "lighting": {"ambient": "#202020"}}, {"ambient": "#202020"}),
+    ],
+)
+def test_a_shaded_picture_is_lit_by_its_own_lighting_over_its_look_s(request_, lighting):
+    assert render_raster.lighting_of(request_) == lighting
+    assert render_raster.Shaded(request_, 64, 64).fields().get("lighting", {}) == lighting
+
+
+#
+# How a shaded picture is lit
+#
+
+
+def _lit(lighting, normal=(0.0, 0.0, 1.0)):
+    """The colour a white point at the middle of an object of radius 1, facing 'normal', is drawn in."""
+    import numpy as np
+    import raster_scene
+
+    points = np.zeros((1, 3))
+    normals = np.array([normal])
+    eye = np.array([0.0, -3.0, 0.5])
+    diffuse = raster_scene.diffuse(points, normals, 1.0, lighting) / np.pi
+    return diffuse[0] + raster_scene.specular(points, normals, eye, 1.0, lighting)[0]
+
+
+def test_partcad_s_lighting_is_the_rig_alone_and_grey():
+    import numpy as np
+    import raster_scene
+
+    lit = _lit(raster_scene.Lighting())
+    assert np.allclose(lit, _lit(None))
+    assert np.allclose(lit, lit[0])
+    assert raster_scene.Lighting.of(None).studio == 1.0
+
+
+def test_the_studio_scales_the_rig_and_an_ambient_colour_is_drawn_in_its_colour():
+    import numpy as np
+    import raster_scene
+
+    assert np.allclose(_lit(raster_scene.Lighting(studio=0.5)), _lit(raster_scene.Lighting()) * 0.5)
+    # The studio off, a face under the ambient light alone is its colour times the light's.
+    alone = _lit(raster_scene.Lighting.of({"studio": 0, "ambient": "#808040"}))
+    assert np.allclose(alone, raster_scene.srgb_to_linear(np.array([0x80, 0x80, 0x40]) / 255.0))
+
+
+def test_a_light_of_the_scene_s_own_draws_a_face_turned_to_it_in_its_colour():
+    import numpy as np
+    import raster_scene
+
+    def only(light, normal=(0.0, 0.0, 1.0)):
+        return _lit(raster_scene.Lighting.of({"studio": 0, "lights": [light]}), normal)
+
+    red = raster_scene.srgb_to_linear(np.array([1.0, 0.0, 0.0]))
+    sun = {"type": "directional", "color": "#FF0000", "intensity": 1.0, "direction": [0, 0, -1]}
+    # Diffuse in its colour, and a highlight of it beside.
+    assert only(sun)[0] >= red[0] and only(sun)[1:].max() == 0
+    assert np.allclose(only(sun, (0.0, 0.0, -1.0)), 0)
+    point = {"type": "point", "color": "#FF0000", "intensity": 1.0, "position": [0, 0, 2]}
+    assert np.allclose(only(point), only(sun))
+    # Out of its reach, and outside its cone, it lights nothing.
+    assert np.allclose(only({**point, "range": 1.5}), 0)
+    assert 0 < only({**point, "range": 3.0})[0] < only(point)[0]
+    spot = {**point, "type": "spot", "direction": [0, 0, -1], "angle": 30, "penumbra": 0}
+    assert np.allclose(only(spot), only(point))
+    assert np.allclose(only({**spot, "position": [3, 0, 2]}), 0)
+
+
+def test_a_scene_s_lights_stand_where_the_scene_says_whatever_the_object_is_centred_on():
+    import numpy as np
+    import raster_scene
+
+    # A light 10 mm above the origin of a box whose middle is 100 mm away along X.
+    lighting = raster_scene.Lighting.of(
+        {"studio": 0, "lights": [{"type": "point", "color": "#FFFFFF", "intensity": 1.0, "position": [0, 0, 10]}]}
+    )
+    moved = lighting.moved(np.array([100.0, 0.0, 0.0]))
+    assert np.allclose(moved.lights[0]["position"], [-100.0, 0.0, 10.0])
+    assert np.allclose(lighting.lights[0]["position"], [0.0, 0.0, 10.0])

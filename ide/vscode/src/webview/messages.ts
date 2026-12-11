@@ -490,6 +490,12 @@ export interface ShowMessage {
      * PartCAD's defaults ('look.ts').
      */
     look?: unknown;
+    /**
+     * What PartCAD's configuration says of how everything is seen - its 'look'
+     * section, without lights - or absent when it says nothing. Read by
+     * 'sceneLookOf' and laid under the user's settings ('look.ts').
+     */
+    configuredLook?: unknown;
     /** The object itself, as the root node of its tree, or null when it is empty. */
     object: ShowNode | null;
     /**
@@ -1637,6 +1643,23 @@ export interface CmfTexture {
     digest: string;
     /** How much of a surface one copy of it covers, '[width, height]' in millimetres. */
     size: [number, number];
+    /**
+     * 'uv' for an image the part's file lays on its faces itself, by their texture coordinates, rather than in copies
+     * of 'size' (see 'cmf_section.Texture.laid'); absent for one laid in copies.
+     */
+    laid?: 'uv';
+    /**
+     * The colour the file that laid it multiplies it by, "#RRGGBB" (see
+     * 'cmf_section.Texture.tint'); absent for none.
+     */
+    tint?: string;
+    /**
+     * The other images the file lays with it, by kind ('normal', 'occlusion', 'emissive', 'metallicRoughness'), each
+     * named as the file names it (see 'cmf_section.Texture.maps'); absent for none.
+     */
+    maps?: Record<string, string>;
+    /** True for one with no colour image of its own: only 'maps', over its colour. */
+    blank?: true;
     /** A small PNG of it, as a 'data:' URL: a declaration's swatch. */
     thumbnail?: string;
 }

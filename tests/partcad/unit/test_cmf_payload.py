@@ -659,3 +659,111 @@ def test_an_assembly_that_will_not_instantiate_fails_the_check_rather_than_the_r
     monkeypatch.setattr(check, "failed", lambda shape, message: failed.append(message) or False)
     assert asyncio.run(check.test([], ctx, assembly, {})) is False
     assert "a link names nothing" in failed[0]
+
+
+# ------------------------------------------- what a face states of its finish
+
+SATIN_SOURCED = {"satin": {"display": {"roughness": 0.6, "metallic": 0}, "ids": {"gltf": "Satin"}}}
+
+
+def _applied(ctx, section):
+    """'//cmf:box' read from a payload carrying 'section', as a part type's reader left it."""
+    envelope = _envelope(section)
+    return cmf.apply_declared(ctx, ctx.get_part("//cmf:box"), envelope, shape_envelope.metadata_of(envelope))
+
+
+def _disagreements(caplog):
+    return [record.getMessage() for record in caplog.records if "otherwise than the finish" in record.getMessage()]
+
+
+@pytest.mark.parametrize("stated, wrong", [(0.9, True), (0.605, False), (None, False)])
+def test_a_source_s_finish_values_that_its_declaration_says_otherwise_are_an_error(tmp_path, caplog, stated, wrong):
+    ctx = _package(tmp_path, {"box": _stl()}, files={"box.stl": ""}, finishes=SATIN_SOURCED)
+    raw = Section([CmfSet(finish="Satin", roughness=stated, metallic=0.0, origin="raw:gltf")], 0)
+
+    with caplog.at_level(logging.ERROR):
+        applied, _ = _applied(ctx, raw)
+
+    own = _section_of(applied).own()
+    # Drawn as the finish says, which is what claiming the name means.
+    assert (own.finish, own.roughness) == ("//cmf:satin", pytest.approx(0.6))
+    said = _disagreements(caplog)
+    if not wrong:
+        assert said == []
+        return
+    assert len(said) == 1, said
+    assert "//cmf:box" in said[0] and "'Satin' in //cmf:satin" in said[0]
+    # As the section carries it: an 8-bit channel.
+    assert "roughness 0.902, which it displays as 0.6" in said[0]
+    assert caplog.records[-1].levelno == logging.ERROR
+
+
+def test_a_source_s_finish_the_part_drops_is_not_held_to_its_declaration(tmp_path, caplog):
+    part = _stl(finish=":satin")
+    part["parameters"]["sourceCmf"] = {"type": "array", "default": ["finish"]}
+    ctx = _package(tmp_path, {"box": part}, files={"box.stl": ""}, finishes=SATIN_SOURCED)
+    raw = Section([CmfSet(finish="Satin", roughness=0.9, metallic=0.0, origin="raw:gltf")], 0)
+
+    with caplog.at_level(logging.ERROR):
+        applied, _ = _applied(ctx, raw)
+
+    assert _disagreements(caplog) == []
+    assert _section_of(applied).own().roughness == pytest.approx(0.6)
+
+
+def test_a_face_that_names_no_finish_is_held_to_the_part_s_finish(tmp_path, caplog):
+    faces = Section(
+        [
+            CmfSet(color="#C91A09", rgba=(201, 26, 9, 1.0), roughness=0.2, metallic=0.0, origin="raw:gltf"),
+            CmfSet(color="#A8A9AD", rgba=(168, 169, 173, 1.0), origin="raw:gltf"),
+        ],
+        NONE,
+        faces=[0, 1, 1, 1, 1, 1],
+    )
+    ctx = _package(tmp_path, {"box": _stl(finish=":satin")}, files={"box.stl": ""})
+
+    with caplog.at_level(logging.ERROR):
+        applied, _ = _applied(ctx, faces)
+
+    said = _disagreements(caplog)
+    assert len(said) == 1, said
+    assert "the faces in #C91A09 in //cmf:satin: roughness 0.2, which it displays as 0.6" in said[0], said[0]
+    assert "sourceCmf: [finish]" in said[0]
+    # The face is drawn with the part's finish, as before.
+    assert _section_of(applied).face_set(0).roughness == pytest.approx(0.6)
+
+
+def test_a_part_that_draws_its_finish_over_the_source_s_is_not_held_to_it(tmp_path, caplog):
+    faces = Section(
+        [CmfSet(color="#C91A09", rgba=(201, 26, 9, 1.0), roughness=0.2, origin="raw:gltf")],
+        NONE,
+        faces=[0, 0, 0, 0, 0, 0],
+    )
+    part = _stl(finish=":satin")
+    part["parameters"]["sourceCmf"] = {"type": "array", "default": ["finish"]}
+    ctx = _package(tmp_path, {"box": part}, files={"box.stl": ""})
+
+    with caplog.at_level(logging.ERROR):
+        applied, _ = _applied(ctx, faces)
+
+    assert _disagreements(caplog) == []
+    assert _section_of(applied).face_set(0).roughness == pytest.approx(0.6)
+
+
+def test_faces_are_held_to_the_finish_their_source_states_for_the_whole_part(tmp_path, caplog):
+    sourced = Section(
+        [
+            CmfSet(finish="Satin", origin="raw:gltf"),
+            CmfSet(color="#C91A09", rgba=(201, 26, 9, 1.0), metallic=1.0, origin="raw:gltf"),
+        ],
+        0,
+        faces=[1, NONE, NONE, NONE, NONE, NONE],
+    )
+    ctx = _package(tmp_path, {"box": _stl()}, files={"box.stl": ""}, finishes=SATIN_SOURCED)
+
+    with caplog.at_level(logging.ERROR):
+        _applied(ctx, sourced)
+
+    said = _disagreements(caplog)
+    assert len(said) == 1, said
+    assert "metallic 1, which it displays as 0" in said[0]

@@ -11,7 +11,8 @@ appearance: a base material per CMF set, with its name and its sRGB display
 colour, which the object and each of its triangles name (see 'cmf_3mf'). What
 PartCAD reads a 3MF with reads it back ('cmf_capture.read_mesh'), and so does
 every reader built on lib3mf, now that the package types its relationships the
-way lib3mf requires (see 'cmf_3mf.finish').
+way lib3mf requires (see 'cmf_3mf.finish'). A set drawn with an image is drawn
+with it, as a texture group of the Materials and Properties Extension.
 """
 
 import os
@@ -32,8 +33,13 @@ import wrapper_common
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 2: base materials per CMF set, and the package's
-# parts typed so that lib3mf reads it.
-CACHE_VERSION = 2
+# parts typed so that lib3mf reads it. 3: a set's finish as its base's display
+# properties. 4: a set's image, as a texture group its triangles name.
+# 5: a tinted image, or one on a triangle in another base material, as a
+# '<m:multiproperties>' layering its base, the image and the tint.
+# 6: a node's location composes onto its geometry's root location rather
+# than replacing it ('ocp_serialize.placed').
+CACHE_VERSION = 6
 
 # How this implementation meshes what it is handed, so that the files of one
 # object written together can share one decoding of it and one mesh (see
@@ -64,9 +70,12 @@ def process(path, request):
         # each triangle is in is counted off that very mesh.
         import cmf_3mf
 
+        import cmf_export
+
         warnings = []
         per_triangle = cmf_3mf.triangle_sets(obj, request.get("shape_tree"), warnings)
-        if not cmf_3mf.finish(path, per_triangle) and per_triangle is not None:
+        textures = cmf_export.triangle_textures(obj, request.get("shape_tree")) if per_triangle is not None else None
+        if not cmf_3mf.finish(path, per_triangle, textures) and per_triangle is not None:
             warnings.append(
                 "The colours of %s are not in its 3MF: the file's triangles are not the ones they were counted on"
                 % (request.get("shape_name") or "the shape")

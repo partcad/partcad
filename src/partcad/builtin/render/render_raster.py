@@ -132,19 +132,42 @@ MAX_SIDE = 7680
 # some color has to be chosen; white matches what PNG has always produced.
 DEFAULT_BACKGROUND = 0xFFFFFF
 
-# The request key a scene's look arrives under, '{"background": "#RRGGBB"}':
-# what a shaded picture of a scene that states a background is drawn on, where
-# the file type's own 'background' is left unset. Its twin is
+# The request key the look arrives under - what a scene states over what the
+# machine's configuration says, '{"background": "#RRGGBB", "lighting":
+# {"studio": 0.5, "ambient": "#RRGGBB", "lights": [...]}}', each key only where
+# one of them says it: what a shaded picture is drawn on and lit by, where the
+# file type's own 'background' and 'lighting' are left unset. Its twin is
 # 'partcad.output.LOOK_KEY'. A drawing of lines does not read it: it is ink on
 # paper, white unless its own 'background' says otherwise, and black lines on a
 # scene's dark background would be no drawing at all.
 LOOK_KEY = "look"
 
+# The file type's own lighting, which stands over the look's field by field as
+# its 'background' stands over the look's: what 'partcad.scene_look' says a
+# scene's 'lighting:' is, resolved by PartCAD before it gets here.
+LIGHTING_KEY = "lighting"
+
 
 def scene_background(request):
-    """The background the scene a request is for states, '#RRGGBB', or None: see LOOK_KEY."""
+    """The background the look a request carries says, '#RRGGBB', or None: see LOOK_KEY."""
     look = request.get(LOOK_KEY)
     return look.get("background") if isinstance(look, dict) else None
+
+
+def lighting_of(request):
+    """What a shaded picture is lit by: the file type's own 'lighting', over the look's, field by field.
+
+    '{"studio": ..., "ambient": ..., "lights": [...]}' with only what either
+    says; what neither says is PartCAD's own ('raster_scene.Lighting').
+    """
+    look = request.get(LOOK_KEY)
+    below = look.get(LIGHTING_KEY) if isinstance(look, dict) else None
+    own = request.get(LIGHTING_KEY)
+    lighting = {}
+    for layer in (below, own):
+        if isinstance(layer, dict):
+            lighting.update({key: value for key, value in layer.items() if value is not None})
+    return lighting
 
 
 def shaded_background(request, default=None):
@@ -322,7 +345,8 @@ class Shaded:
 
     Everything it is drawn with is a field of the request, which is what makes a
     frame of a video a picture 'pc render' draws: the size ('size', 'width',
-    'height'), 'background', 'antialias' (samples each way per pixel),
+    'height'), 'background', 'lighting' (see 'lighting_of'), 'antialias'
+    (samples each way per pixel),
     'margin' (see 'DEFAULT_MARGIN'), 'zoom',
     'perspective' (the vertical field of view in degrees - the 3D view's 50 by
     default - or nought, or false, for none), 'line_weight' (see
@@ -347,6 +371,7 @@ class Shaded:
                 raise OptionError("A side of the picture is %d pixels; a side is %d to %d" % (side, MIN_SIDE, MAX_SIDE))
         self.width, self.height = int(width), int(height)
         self.background = rgb_of({"background": shaded_background(request)})
+        self.lighting = lighting_of(request)
         self.antialias = number(request, "antialias", DEFAULT_ANTIALIAS, low=1, high=MAX_ANTIALIAS, integer=True)
         self.zoom = number(request, "zoom", 1.0, low=0.01, high=100)
         self.margin = margin_of(request)
@@ -369,7 +394,9 @@ class Shaded:
         # image a group's colour is drawn with, where it is one, which a shaded
         # picture draws because it draws surfaces.
         groups = render_svg.by_look_and_side(self.request, warnings)
-        self.scene = raster_scene.Scene(groups, max(self.width, self.height), warnings)
+        self.scene = raster_scene.Scene(
+            groups, max(self.width, self.height), warnings, raster_scene.Lighting.of(self.lighting)
+        )
         aspect = self.width / float(self.height)
         sphere = self.scene.sphere
         # The light is seen from where a perspective camera would stand, and a
@@ -414,6 +441,7 @@ class Shaded:
             "style": "shaded",
             "size": "%dx%d" % (self.width, self.height),
             "background": "#%02X%02X%02X" % self.background,
+            **({LIGHTING_KEY: self.lighting} if self.lighting else {}),
             "antialias": self.antialias,
             "zoom": self.zoom,
             "margin": self.margin,

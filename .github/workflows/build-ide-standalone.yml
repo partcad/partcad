@@ -812,7 +812,11 @@ jobs:
           case "${archive}" in
           # `-xf`, not `-xzf`: tar reads the compression from the archive itself.
           *.tar.*) tar -xf "${archive}" -C dist/standalone ;;
-          *.zip) unzip -q "${archive}" -d dist/standalone ;;
+          # Python's own zipfile rather than `unzip`, which the Windows runner
+          # image's Git Bash stopped carrying (20261207); the Python set up
+          # above is on every runner. Only the Windows bundle is a .zip, and
+          # Windows keeps no executable bits for unzip to have restored.
+          *.zip) python -m zipfile -e "${archive}" dist/standalone ;;
           esac
           test -d dist/standalone/partcad
 

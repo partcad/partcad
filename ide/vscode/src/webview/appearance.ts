@@ -37,8 +37,11 @@
 // 'docs/source/config_cmf.rst') - and a primitive whose faces are in one arrives
 // with that image as its material's base colour texture, laid on by PartCAD
 // ('wrapper_gltf._with_looks'; the same box mapping a shaded 'pc render'
-// draws with). Such a primitive brings its image as well as its colour: the
-// viewer's own material draws it with the image ('map'), white under it, and
+// draws with, or the file's own where the part was read from one that laid it).
+// Such a primitive brings its image as well as its colour: the viewer's own
+// material draws it with the image ('map'), multiplied by the base colour factor
+// beside it - white, or the colour the file the part was read from multiplied
+// the image by ('tint': an OBJ's 'Kd', a glTF's 'baseColorFactor') - and
 // 'color' is then what it is drawn as wherever an image cannot be - the colour
 // its declaration says, or the image's mean, which the file carries in the
 // material's 'extras' as 'partcadColor'. A wallpapered wall is one-sided and
@@ -99,6 +102,17 @@ export interface Appearance {
      */
     readonly map?: THREE.Texture;
     /**
+     * What 'map' is multiplied by, 0xRRGGBB in sRGB, where the file the part was
+     * read from multiplied its image by a colour; absent for white, which
+     * multiplies nothing.
+     */
+    readonly tint?: number;
+    /**
+     * The other images the file the part was read from lays with its colour's,
+     * where it lays any (see 'SurfaceMaps').
+     */
+    readonly maps?: SurfaceMaps;
+    /**
      * How the faces are lit beyond their colour, where their CMF set says (see
      * 'finish.ts'). Absent for every face that says nothing, which is drawn
      * with the viewer's Phong material as it always was.
@@ -111,6 +125,79 @@ export interface Appearance {
  * finish, for faces whose CMF set says a finish and no colour - which are in
  * whatever colour their node is.
  */
+/**
+ * A face's other images, laid as its colour's is ('cmf_section.Texture.maps'):
+ * what three's Phong material draws of a glTF's normal, occlusion and emissive
+ * textures, and the metallic-roughness texture a finish is drawn with point by
+ * point ('METAL_ROUGHNESS' in 'finish.ts').
+ */
+export interface SurfaceMaps {
+    /** Which way each point faces, in its tangent space. */
+    readonly normal?: THREE.Texture;
+    /** How far 'normal' bends it, across and up, as the file says (glTF's 'scale'). */
+    readonly normalScale?: readonly [number, number];
+    /** How much of the ambient light reaches each point (its red). */
+    readonly occlusion?: THREE.Texture;
+    /** The light each point gives off: what its emission is multiplied by. */
+    readonly emissive?: THREE.Texture;
+    /** How rough (green) and how metallic (blue) each point is, of what its finish says. */
+    readonly metallicRoughness?: THREE.Texture;
+}
+
+/** The 'SurfaceMaps' a glTF material three loaded is drawn with, or undefined for none. */
+export function surfaceMaps(material: THREE.Material): SurfaceMaps | undefined {
+    const standard = material as THREE.Material & {
+        normalMap?: THREE.Texture | null;
+        normalScale?: THREE.Vector2;
+        aoMap?: THREE.Texture | null;
+        emissiveMap?: THREE.Texture | null;
+        metalnessMap?: THREE.Texture | null;
+        roughnessMap?: THREE.Texture | null;
+    };
+    const maps: { -readonly [K in keyof SurfaceMaps]: SurfaceMaps[K] } = {};
+    if (standard.normalMap?.isTexture === true) {
+        maps.normal = standard.normalMap;
+        if (standard.normalScale !== undefined) {
+            maps.normalScale = [standard.normalScale.x, standard.normalScale.y];
+        }
+    }
+    if (standard.aoMap?.isTexture === true) {
+        maps.occlusion = standard.aoMap;
+    }
+    if (standard.emissiveMap?.isTexture === true) {
+        maps.emissive = standard.emissiveMap;
+    }
+    // glTF's one image of both: three's loader gives it as either.
+    const packed = standard.metalnessMap?.isTexture === true ? standard.metalnessMap : standard.roughnessMap;
+    if (packed?.isTexture === true) {
+        maps.metallicRoughness = packed;
+    }
+    return Object.keys(maps).length > 0 ? maps : undefined;
+}
+
+/** Every texture 'maps' holds. */
+export function mapTextures(maps: SurfaceMaps | undefined): THREE.Texture[] {
+    return maps === undefined
+        ? []
+        : [maps.normal, maps.occlusion, maps.emissive, maps.metallicRoughness].filter((t) => t !== undefined);
+}
+
+/** Each map of 'maps' as 'slot=uuid', a normal map with its scale: what tells two appearances' maps apart. */
+function mapSlots(maps: SurfaceMaps | undefined): string[] {
+    if (maps === undefined) {
+        return [];
+    }
+    const slots: string[] = [];
+    for (const slot of ['normal', 'occlusion', 'emissive', 'metallicRoughness'] as const) {
+        const texture = maps[slot];
+        if (texture !== undefined) {
+            const scale = slot === 'normal' && maps.normalScale !== undefined ? `@${maps.normalScale.join(',')}` : '';
+            slots.push(`${slot}=${texture.uuid}${scale}`);
+        }
+    }
+    return slots;
+}
+
 export type OwnAppearance = Appearance | { readonly color?: undefined; readonly finish: Finish };
 
 /**
@@ -231,18 +318,23 @@ export function ownAppearance(
     // A finish, where PartCAD wrote one ('wrapper_gltf._with_looks').
     const finish = parseFinish(material.userData?.[FINISH_EXTRAS]);
     const finished = finish === undefined ? {} : { finish };
+    // Its other images, where the file lays any.
+    const maps = surfaceMaps(material);
+    const mapped = maps === undefined ? {} : { maps };
     if (map?.isTexture === true) {
-        // Drawn with an image: white under it in the file, and drawn as the
-        // colour the file says wherever an image cannot be.
+        // Drawn with an image, multiplied by the colour under it in the file,
+        // and drawn as the colour the file says wherever an image cannot be.
         const flat = parseColor(material.userData?.partcadColor);
-        return { color: flat?.color ?? color.getHex(THREE.SRGBColorSpace), opacity, map, ...finished };
+        const under = color.getHex(THREE.SRGBColorSpace);
+        const tinted = under === 0xffffff ? {} : { tint: under };
+        return { color: flat?.color ?? under, opacity, map, ...tinted, ...mapped, ...finished };
     }
     if (finish !== undefined && material.userData?.partcadColor === null) {
         // A finish and no colour: the base colour is the file's stand-in for
         // a reader that knows no 'extras', and the face is in its node's.
         return { finish };
     }
-    return { color: color.getHex(THREE.SRGBColorSpace), opacity, ...finished };
+    return { color: color.getHex(THREE.SRGBColorSpace), opacity, ...mapped, ...finished };
 }
 
 /**
@@ -276,7 +368,15 @@ export function appearanceKey(appearance: Appearance): string {
     const alpha = Math.round(Math.min(1, Math.max(0, appearance.opacity)) * 255);
     const key = appearance.color.toString(16).padStart(6, '0') + alpha.toString(16).padStart(2, '0');
     // One material per image too: two images drawn as one colour are two looks.
-    const looked = appearance.map === undefined ? key : `${key}:${appearance.map.uuid}`;
+    // And one image multiplied by two colours is two looks.
+    const mapped = appearance.map === undefined ? key : `${key}:${appearance.map.uuid}`;
+    const tinted =
+        appearance.tint === undefined ? mapped : `${mapped}*${appearance.tint.toString(16).padStart(6, '0')}`;
+    // And the same with other images is another look again - each by the slot it
+    // is in, since one image may be one face's normal map and another's occlusion,
+    // and a normal map by how far it bends the face.
+    const others = mapSlots(appearance.maps);
+    const looked = others.length === 0 ? tinted : `${tinted}+${others.join('+')}`;
     // And one per finish: the same colour drawn rough and drawn polished are two
     // looks, and so are one drawn clear and one drawn glowing.
     const finished = appearance.finish === undefined ? looked : `${looked}~${finishKey(appearance.finish)}`;

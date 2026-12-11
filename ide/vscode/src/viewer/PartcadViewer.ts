@@ -471,6 +471,9 @@ export class PartcadViewer implements vscode.Disposable {
             // How it says it is seen - a scene's background and lighting - as it
             // came: the renderer lays it over the settings below ('look.ts').
             look: message.look ?? undefined,
+            // And what PartCAD's configuration says of every pane's look,
+            // which it lays under the settings: absent says nothing is set.
+            configuredLook: message.configuredLook ?? undefined,
             // The object as it arrived, geometry aside: the hierarchy, the
             // placements, the ports and the interfaces are PartCAD's account of
             // what is on screen, and this side knows nothing about assemblies,

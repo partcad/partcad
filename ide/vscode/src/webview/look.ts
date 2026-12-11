@@ -5,14 +5,17 @@
 //
 // How the 3D view sees what it shows: what it stands against, and what lights it.
 //
-// Three layers, and the first that says a thing says it:
+// Four layers, and the first that says a thing says it:
 //
 //   * the scene's own - its 'background:' and 'lighting:' (see
 //     'partcad.scene_look'), which a show of a scene carries ('look'). Nothing
 //     else says anything here: a part, a sketch, an assembly is seen as the
-//     two layers below see things;
+//     layers below see things;
 //   * the user's settings, 'partcad.viewer.background', '.studioLighting' and
 //     '.ambientLight' - each empty unless set;
+//   * PartCAD's configuration, its 'look' section - what a shaded picture
+//     'pc render' draws is seen as too - which every show carries
+//     ('configuredLook'): written as a scene's look, without lights;
 //   * PartCAD's defaults, 'DEFAULT_LOOK': the 3D view as it has always looked
 //     in the PartCAD IDE, against the editor's background of its own theme and
 //     lit by the studio alone. The twin of 'partcad.scene_look.defaults()',
@@ -161,7 +164,9 @@ function isLight(value: unknown): value is SceneLight {
 }
 
 /**
- * The view's look: the scene's, over the user's settings, over PartCAD's.
+ * The view's look: the scene's, over the user's settings, over PartCAD's
+ * configuration ('configured', what the latest show said of it), over PartCAD's
+ * defaults.
  *
  * 'editor' is the editor's own background as the page has it now - asked only
  * when a setting says 'editor', and undefined where the page gives none, which
@@ -177,6 +182,7 @@ export function resolveLook(
     editor: () => Rgb | undefined = () => undefined,
     parse: (css: string) => Rgb | undefined = opaqueRgb,
     warn: (message: string) => void = () => undefined,
+    configured: SceneLook | undefined = undefined,
 ): Look {
     // A setting that is no string is unset: the host sends only strings, and
     // the page is drawn whatever reaches it.
@@ -196,16 +202,20 @@ export function resolveLook(
     const background =
         (scene?.background !== undefined ? opaqueRgb(scene.background) : undefined) ??
         (backgroundSetting.toLowerCase() === EDITOR_BACKGROUND ? editor() : setting('background', backgroundSetting)) ??
+        (configured?.background !== undefined ? opaqueRgb(configured.background) : undefined) ??
         (opaqueRgb(DEFAULT_BACKGROUND) as Rgb);
     const studioSetting = settings?.studioLighting;
     const studio =
         scene?.lighting?.studio ??
         (typeof studioSetting === 'number' && Number.isFinite(studioSetting) && studioSetting >= 0
             ? studioSetting
-            : DEFAULT_STUDIO);
+            : undefined) ??
+        configured?.lighting?.studio ??
+        DEFAULT_STUDIO;
     const ambient =
         (scene?.lighting?.ambient !== undefined ? opaqueRgb(scene.lighting.ambient) : undefined) ??
         setting('ambientLight', settings?.ambientLight) ??
+        (configured?.lighting?.ambient !== undefined ? opaqueRgb(configured.lighting.ambient) : undefined) ??
         (opaqueRgb(DEFAULT_AMBIENT) as Rgb);
     return { background, studio, ambient, lights: scene?.lighting?.lights ?? [] };
 }

@@ -67,7 +67,10 @@ What is drawn differently, and why:
   * An image is read at no more than MAX_TEXTURE pixels a side, and sampled
     between its four nearest pixels, where the GPU keeps every size of it it
     may need ('mipmaps'). The light on a face drawn with one is blended across
-    each triangle as it is on any other face; only the image is read per pixel.
+    each triangle as it is on any other face; only the image is read per pixel -
+    but where the file laid other images with it ('cmf_section.Texture.maps'),
+    the light on its pixels is worked out pixel by pixel ('_mapped_light'), as a
+    normal map has to be.
 
 Nothing here imports PartCAD: it runs in the render sandbox, beside the
 implementation that calls it, and reaches OCP only to tessellate. numpy is
@@ -143,6 +146,10 @@ MAX_TEXTURE = 1024
 # How many candidate pixels the rasterizer works on at once. Bounds the memory a
 # frame takes - about a hundred bytes per candidate - whatever is being drawn.
 CHUNK = 1 << 20
+
+# How many pixels of faces whose texture has other maps are lit at once
+# ('_mapped_light'), which takes far more memory per pixel than rasterizing.
+MAPPED_CHUNK = 1 << 16
 
 # How much nearer than a face a line has to be to be drawn over it, as a fraction
 # of the distance to the camera: a line lying on a face is exactly as far as the
@@ -261,7 +268,7 @@ def _matrix(location):
     return np.array([[trsf.Value(row, column) for column in range(1, 5)] for row in range(1, 4)])
 
 
-def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
+def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE, faces=False):
     """Every face of 'shape' as triangles: '(points, normals, corners)'.
 
     'points' and 'normals' are (N, 3) arrays, a normal at every point pointing
@@ -276,6 +283,12 @@ def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
     its triangles are moved to every place it is in: a wood of a hundred trees
     of five sizes meshes five trees. A shape in which nothing repeats is meshed
     whole, as it always was.
+
+    With 'faces', '(points, normals, corners, owner, faces)': the faces of
+    'shape' itself, in the order they are met, and the number of each
+    triangle's face among them - what an image a file lays is laid by
+    ('texture_mapping.uv_of'). That shape is meshed whole: it is one piece
+    already, as 'textured_triangles' hands it over.
     """
     import instances
     from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
@@ -289,6 +302,11 @@ def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
     # one asked for. Meshed in place, this picture would come out depending on
     # what else was written beside it, and what was written after it would find
     # this picture's mesh on its faces.
+    if faces:
+        copy = BRepBuilderAPI_Copy(shape, True, False).Shape()
+        BRepMesh_IncrementalMesh(copy, tolerance, False, angular_tolerance, True)
+        points, normals, corners, owners, originals = _read_triangles(copy, shape)
+        return points, _unit(normals), corners, owners, originals
     found = instances.pieces(shape)
     if not found.repeats:
         shape = BRepBuilderAPI_Copy(shape, True, False).Shape()
@@ -329,13 +347,23 @@ def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
 
     if not len(points):
         return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+    return points, _unit(normals), corners
+
+
+def _unit(normals):
+    """'normals' at unit length, a zero one left as it is."""
     lengths = np.linalg.norm(normals, axis=1, keepdims=True)
-    normals = normals / np.where(lengths > 0, lengths, 1.0)
-    return points, normals, corners
+    return normals / np.where(lengths > 0, lengths, 1.0)
 
 
-def _read_triangles(shape):
-    """The triangulation 'shape' carries, as 'triangles' answers it, its normals not yet of unit length."""
+def _read_triangles(shape, original=None):
+    """The triangulation 'shape' carries, as 'triangles' answers it, its normals not yet of unit length.
+
+    With 'original' - the shape 'shape' is a copy of - '(points, normals,
+    corners, owner, faces)' as 'triangles' answers with 'faces': the faces of
+    'original', met in the same order as their copies (a copy has the same
+    structure, and new faces), and the number of each triangle's face.
+    """
     from OCP.BRep import BRep_Tool
     from OCP.BRepLib import BRepLib_ToolTriangulatedShape
     from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
@@ -344,11 +372,16 @@ def _read_triangles(shape):
     from OCP.TopoDS import TopoDS
 
     points, normals, corners = [], [], []
+    originals, owners = [], []
     offset = 0
     explorer = TopExp_Explorer(shape, TopAbs_FACE)
+    before = TopExp_Explorer(original, TopAbs_FACE) if original is not None else None
     while explorer.More():
         face = TopoDS.Face_s(explorer.Current())
         explorer.Next()
+        if before is not None:
+            originals.append(before.Current())
+            before.Next()
         location = TopLoc_Location()
         poly = BRep_Tool.Triangulation_s(face, location)
         if poly is None or poly.NbTriangles() == 0:
@@ -369,20 +402,26 @@ def _read_triangles(shape):
         points.append(nodes)
         normals.append(directions)
         corners.append(indices + offset)
+        owners.append(np.full(len(indices), len(originals) - 1, dtype=np.int64))
         offset += count
 
     if not points:
-        return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
-    return np.concatenate(points), np.concatenate(normals), np.concatenate(corners)
+        empty = np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+        return empty + (np.zeros(0, dtype=np.int64), originals) if original is not None else empty
+    found = np.concatenate(points), np.concatenate(normals), np.concatenate(corners)
+    return found + (np.concatenate(owners), originals) if original is not None else found
 
 
-def refine(points, normals, corners, longest):
+def refine(points, normals, corners, longest, owner=None):
     """The triangles split in four, again and again, until no edge is longer than 'longest'.
 
     Each triangle split is split at the middle of all three of its edges, so a
     neighbour sharing its longest edge - which is as long for both - is split at
     the same point, and the two still meet. The new points' normals are their
     edges' ends' normals blended, as the surface's are between them.
+
+    With 'owner', a number per triangle (its face's, see 'triangles'), the
+    answer has a fourth item, the number of each triangle it is made of.
     """
     for _ in range(12):
         a, b, c = points[corners[:, 0]], points[corners[:, 1]], points[corners[:, 2]]
@@ -419,6 +458,10 @@ def refine(points, normals, corners, longest):
                 np.stack([ab, bc, ca], axis=1),
             ]
         )
+        if owner is not None:
+            owner = np.concatenate([owner[~split]] + [owner[split]] * 4)
+    if owner is not None:
+        return points, normals, corners, owner
     return points, normals, corners
 
 
@@ -427,9 +470,10 @@ def textured_triangles(shape, tolerance, texture, longest):
 
     'shape' is a compound of placed pieces ('appearance.split_by_look'): each
     is tessellated in its own frame, which is where the image is laid on it
-    ('texture_mapping.box_uv') - so that it stays where it is on the part
-    wherever the part is placed - and then moved to where it is. 'uv' is (M, 3,
-    2), a place on the image for each corner of each triangle.
+    ('texture_mapping.uv_of': by the box, or as the file lays it on each face)
+    - so that it stays where it is on the part wherever the part is placed -
+    and then moved to where it is. 'uv' is (M, 3, 2), a place on the image for
+    each corner of each triangle.
     """
     import texture_mapping
     from OCP.TopLoc import TopLoc_Location
@@ -454,10 +498,10 @@ def textured_triangles(shape, tolerance, texture, longest):
         unplaced = piece.Located(TopLoc_Location())
         key = (distinct.Add(unplaced), piece.Orientation())
         if key not in laid:
-            p, n, c = triangles(unplaced, tolerance)
+            p, n, c, owner, faces = triangles(unplaced, tolerance, faces=True)
             if len(c):
-                p, n, c = refine(p, n, c, longest)
-                laid[key] = (p, n, c, texture_mapping.box_uv(p, c, texture.width, texture.height))
+                p, n, c, owner = refine(p, n, c, longest, owner)
+                laid[key] = (p, n, c, texture_mapping.uv_of(texture, p, c, faces, owner))
             else:
                 laid[key] = None
         if laid[key] is None:
@@ -480,7 +524,9 @@ def textured_triangles(shape, tolerance, texture, longest):
 def _read_image(texture, warnings):
     """The image 'texture' is drawn with as (H, W, 3) linear colours, or None where it cannot be read.
 
-    No larger than MAX_TEXTURE a side. None, said in 'warnings', where Pillow
+    Multiplied by its tint, in linear light, where the file that laid it said
+    one ('cmf_section.Texture.tint'). No larger than MAX_TEXTURE a side. None,
+    said in 'warnings', where Pillow
     is not in this sandbox or the image will not decode: the faces are then
     drawn in the colour the texture's set carries beside it.
     """
@@ -504,7 +550,49 @@ def _read_image(texture, warnings):
         if warnings is not None:
             warnings.append("'%s' will not decode (%s); drawn in its colour" % (texture.name or "a texture", e))
         return None
-    return srgb_to_linear(pixels).astype(np.float32)
+    linear = srgb_to_linear(pixels)
+    tint = getattr(texture, "tint", None)
+    if tint is not None:
+        linear = linear * srgb_to_linear(np.asarray(tint, dtype=np.float64) / 255.0)
+    return linear.astype(np.float32)
+
+
+# Which of a texture's other images ('cmf_section.Texture.maps') are colours,
+# read in linear light as its colour image is; the rest are numbers, read as
+# they are - a normal map's directions, an occlusion's and a metallic-roughness
+# map's fractions - as glTF has them.
+COLOUR_MAPS = ("emissive",)
+
+
+def _read_maps(texture, warnings):
+    """'{kind: (H, W, 3) array}' of the other images 'texture' lays ('Texture.maps'), each that will decode; or None.
+
+    No larger than MAX_TEXTURE a side, as its colour image is. Without
+    Pillow, or for one that will not decode, the face is lit without it, and
+    'warnings' says so.
+    """
+    import io
+
+    found = {}
+    for image_map in getattr(texture, "maps", ()) or ():
+        try:
+            from PIL import Image
+
+            with Image.open(io.BytesIO(image_map.image)) as opened:
+                image = opened.convert("RGB")
+                image.thumbnail((MAX_TEXTURE, MAX_TEXTURE))
+                pixels = np.asarray(image, dtype=np.float64) / 255.0
+        except Exception as e:  # pylint: disable=broad-except
+            if warnings is not None:
+                warnings.append(
+                    "the %s image of '%s' cannot be read (%s); lit without it"
+                    % (image_map.kind, texture.name or "a texture", e)
+                )
+            continue
+        if image_map.kind in COLOUR_MAPS:
+            pixels = srgb_to_linear(pixels)
+        found[image_map.kind] = pixels.astype(np.float32)
+    return found or None
 
 
 def free_edges(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
@@ -578,7 +666,7 @@ def lights(radius):
     'spot' is None for a point light, and otherwise the cosine of the cone's half
     angle: a spot light here aims at the middle of the object with a penumbra of
     one, so it fades from full at its axis to nothing at its edge. Positions are
-    'frame()''s, turned into PartCAD's frame.
+    'frame()''s, turned into PartCAD's frame. Each at a 'studio' of 1 ('Lighting').
     """
     return [
         # <Stage>'s spot light: glTF (2r, 4r, 2r), intensity twice the stage's.
@@ -595,48 +683,167 @@ def _smoothstep(low, high, value):
     return t * t * (3.0 - 2.0 * t)
 
 
-def diffuse(points, normals, radius):
-    """The light falling on each point, per unit albedo: what a white surface there would reflect, times pi.
+class Lighting:
+    """What lights a picture, as the 3D view lights it ('applyLook' in 'scene.ts').
+
+    'studio' scales every light of PartCAD's own rig - the room ('_room'), the
+    ambient and the hemisphere light, 'lights()' - 1 as it always was and 0
+    off. 'ambient' is a light falling on every face from everywhere alike, in
+    linear light (r, g, b): a face of colour C under it alone is drawn as C
+    times it, which is pi times it as an irradiance, beside the studio's own
+    white. 'lights' are the scene's own, as 'partcad.scene_look' resolves them -
+    'type', 'color' ('#RRGGBB'), 'intensity', and 'position' (mm, the object's
+    frame), 'direction', 'range', 'angle' and 'penumbra' where they are said -
+    lit as three lights them with no decay: in their colour, pi times their
+    intensity, so that 1 draws a face turned squarely to one in its own colour;
+    a point or a spot fades to nothing at its 'range' as three's cutoff fades
+    it, and a spot is a cone of 'angle' degrees whose outer 'penumbra' fades.
+
+    'Lighting()' is PartCAD's default, the rig alone, which is every picture
+    drawn before a look could say otherwise, to the bit.
+    """
+
+    def __init__(self, studio=1.0, ambient=None, lights=()):
+        self.studio = max(0.0, float(studio))
+        self.ambient = np.zeros(3) if ambient is None else np.asarray(ambient, dtype=np.float64).reshape(3)
+        self.lights = [dict(light) for light in lights]
+
+    @classmethod
+    def of(cls, lighting, center=None):
+        """'lighting' as 'partcad.scene_look' says one - 'studio', 'ambient' ('#RRGGBB') and 'lights' - or None.
+
+        Its lights moved by '-center', into the frame a 'Scene' is drawn in.
+        """
+        lighting = lighting or {}
+        ambient = None
+        if lighting.get("ambient") is not None:
+            parsed = parse_color(lighting["ambient"])
+            if parsed is not None:
+                ambient = srgb_to_linear(np.array(parsed[0], dtype=np.float64) / 255.0)
+        center = np.zeros(3) if center is None else np.asarray(center, dtype=np.float64)
+        lights = []
+        for light in lighting.get("lights") or []:
+            light = dict(light)
+            if light.get("position") is not None:
+                light["position"] = np.asarray(light["position"], dtype=np.float64) - center
+            lights.append(light)
+        studio = lighting.get("studio")
+        return cls(1.0 if studio is None else float(studio), ambient, lights)
+
+    def moved(self, center):
+        """The same lighting, with its lights moved by '-center'."""
+        return Lighting(
+            self.studio,
+            self.ambient,
+            [
+                (
+                    {**light, "position": np.asarray(light["position"], dtype=np.float64) - center}
+                    if light.get("position") is not None
+                    else light
+                )
+                for light in self.lights
+            ],
+        )
+
+    def incident(self, points, radius):
+        """Every light that shines from somewhere, at 'points': '(towards, strength)' for each.
+
+        'towards' is the way to it from each point (n x 3, unit), and
+        'strength' its light there (n x 3) before the angle it falls on a face
+        at - what three calls the light's 'color' at the point.
+        """
+        count = len(points)
+        if self.studio > 0:
+            for position, intensity, cone in lights(radius):
+                towards = position - points
+                distance = np.linalg.norm(towards, axis=1, keepdims=True)
+                towards = towards / np.where(distance > 0, distance, 1.0)
+                strength = np.full(count, intensity * self.studio)
+                if cone is not None:
+                    axis = position / max(np.linalg.norm(position), 1e-12)
+                    strength = strength * _smoothstep(cone, 1.0, towards @ axis)
+                yield towards, np.repeat(strength[:, None], 3, axis=1)
+        for light in self.lights:
+            parsed = parse_color(light.get("color", "#FFFFFF"))
+            rgb = parsed[0] if parsed is not None else (255, 255, 255)
+            color = srgb_to_linear(np.array(rgb, dtype=np.float64) / 255.0) * math.pi * float(light["intensity"])
+            if light["type"] == "directional":
+                along = np.asarray(light["direction"], dtype=np.float64)
+                towards = np.repeat([-along / max(np.linalg.norm(along), 1e-12)], count, axis=0)
+                yield towards, np.repeat([color], count, axis=0)
+                continue
+            towards = np.asarray(light["position"], dtype=np.float64) - points
+            distance = np.linalg.norm(towards, axis=1)
+            towards = towards / np.where(distance > 0, distance, 1.0)[:, None]
+            strength = np.ones(count)
+            if light.get("range") is not None:
+                # three's cutoff: 'saturate(1 - (d / range)^4)^2'.
+                strength = np.clip(1.0 - (distance / float(light["range"])) ** 4, 0.0, 1.0) ** 2
+            if light["type"] == "spot":
+                along = np.asarray(light["direction"], dtype=np.float64)
+                along = along / max(np.linalg.norm(along), 1e-12)
+                angle = math.radians(float(light.get("angle", 45.0)))
+                cone = math.cos(angle)
+                inner = math.cos(angle * (1.0 - float(light.get("penumbra", 0.0))))
+                cosine = -(towards @ along)
+                if inner - cone > 1e-9:
+                    strength = strength * _smoothstep(cone, inner, cosine)
+                else:
+                    # A hard edge: three's smoothstep of an edge to itself.
+                    strength = strength * (cosine > cone)
+            yield towards, strength[:, None] * color[None, :]
+
+
+# PartCAD's own lighting: the rig alone.
+DEFAULT_LIGHTING = Lighting()
+
+
+def diffuse(points, normals, radius, lighting=None):
+    """The light falling on each point (n x 3), per unit albedo: what a white surface there would reflect, times pi.
 
     Everything that does not depend on where it is seen from: the room, the
     ambient light, the hemisphere light and the diffuse half of each positional
     light. Times the surface's own colour over pi, it is the colour three's Phong
-    material writes before the specular half.
+    material writes before the specular half. 'lighting' is PartCAD's own when
+    not given ('Lighting').
     """
+    indirect, direct = diffuse_parts(points, normals, radius, lighting)
+    return indirect + direct
+
+
+def diffuse_parts(points, normals, radius, lighting=None):
+    """'diffuse' as '(indirect, direct)': the light from everywhere, which an occlusion map dims, and the lights'.
+
+    The room, the ambient light and the hemisphere light are three's indirect
+    diffuse light, which its 'aoMap' multiplies; the positional lights are its
+    direct light, which it does not. Each n x 3.
+    """
+    lighting = DEFAULT_LIGHTING if lighting is None else lighting
     irradiance = _room(normals)
     # <Stage>'s ambient light, a third of the stage's intensity.
     irradiance = irradiance + STAGE_INTENSITY / 3.0
     # The hemisphere light: white from above, black from below, at 0.7.
     irradiance = irradiance + 0.7 * (0.5 * normals[:, 2] + 0.5)
-    for position, intensity, cone in lights(radius):
-        towards = position - points
-        distance = np.linalg.norm(towards, axis=1, keepdims=True)
-        towards = towards / np.where(distance > 0, distance, 1.0)
-        strength = np.full(len(points), intensity)
-        if cone is not None:
-            axis = position / max(np.linalg.norm(position), 1e-12)
-            strength = strength * _smoothstep(cone, 1.0, towards @ axis)
-        irradiance = irradiance + strength * np.clip(np.sum(normals * towards, axis=1), 0.0, 1.0)
-    return irradiance
+    # All of it the studio's, and the ambient colour beside it.
+    indirect = (irradiance * lighting.studio)[:, None] + math.pi * lighting.ambient[None, :]
+    direct = np.zeros((len(points), 3))
+    for towards, strength in lighting.incident(points, radius):
+        direct = direct + strength * np.clip(np.sum(normals * towards, axis=1), 0.0, 1.0)[:, None]
+    return indirect, direct
 
 
-def specular(points, normals, eye, radius):
-    """The specular half of the Phong material's light, for a camera at 'eye', per point.
+def specular(points, normals, eye, radius, lighting=None):
+    """The specular half of the Phong material's light, for a camera at 'eye', per point (n x 3).
 
     three's 'BRDF_BlinnPhong' with the material's specular colour of #111111 and
-    its shininess, for each positional light. Grey, so one number per point.
+    its shininess, for each positional light, in the light's colour.
     """
+    lighting = DEFAULT_LIGHTING if lighting is None else lighting
     f0 = float(srgb_to_linear(0x11 / 255.0))
     view = eye - points
     view = view / np.maximum(np.linalg.norm(view, axis=1, keepdims=True), 1e-12)
-    total = np.zeros(len(points))
-    for position, intensity, cone in lights(radius):
-        towards = position - points
-        towards = towards / np.maximum(np.linalg.norm(towards, axis=1, keepdims=True), 1e-12)
-        strength = np.full(len(points), intensity)
-        if cone is not None:
-            axis = position / max(np.linalg.norm(position), 1e-12)
-            strength = strength * _smoothstep(cone, 1.0, towards @ axis)
+    total = np.zeros((len(points), 3))
+    for towards, strength in lighting.incident(points, radius):
         dot_nl = np.clip(np.sum(normals * towards, axis=1), 0.0, 1.0)
         half = towards + view
         half = half / np.maximum(np.linalg.norm(half, axis=1, keepdims=True), 1e-12)
@@ -645,7 +852,7 @@ def specular(points, normals, eye, radius):
         fresnel = np.exp2((-5.55473 * dot_vh - 6.98316) * dot_vh)
         f = f0 * (1.0 - fresnel) + fresnel
         d = (SHININESS * 0.5 + 1.0) / math.pi * dot_nh**SHININESS
-        total = total + strength * dot_nl * f * 0.25 * d
+        total = total + strength * (dot_nl * f * 0.25 * d)[:, None]
     return total
 
 
@@ -686,7 +893,18 @@ def shininess_of(roughness):
 
 
 def finished_light(
-    points, normals, eye, radius, albedo, roughness, metallic, irradiance, specular=None, ior=None, transmission=None
+    points,
+    normals,
+    eye,
+    radius,
+    albedo,
+    roughness,
+    metallic,
+    irradiance,
+    specular=None,
+    ior=None,
+    transmission=None,
+    lighting=None,
 ):
     """'(diffuse, specular)' at each point of a surface whose finish is said, for a camera at 'eye'.
 
@@ -702,15 +920,19 @@ def finished_light(
     'diffuse' says falls from the way it would mirror the camera - as a smooth
     or metal surface does. Answers the diffuse light per point and the specular
     colour (n x 3), each to be added as 'Painter.draw' adds them, and how much
-    of the specular is the surface's own colour per unit of it (n): what a face
-    drawn with an image tints by the image's colour where it is, rather than by
-    'albedo' (see '_textured').
+    of the specular is the surface's own colour per unit of it (n x 3): what a
+    face drawn with an image tints by the image's colour where it is, rather
+    than by 'albedo' (see '_textured'). 'irradiance' is n x 3, a colour of
+    light, or n, a grey one, and the diffuse light comes back the same shape;
+    'lighting' is what lights it, PartCAD's own when not given ('Lighting').
 
     What it lets through is not here: 'Painter.draw' lays a see-through surface
     over what is behind it, tinted (see 'Scene.transmitted').
     """
+    lighting = DEFAULT_LIGHTING if lighting is None else lighting
     metallic = np.clip(np.asarray(metallic, dtype=np.float64), 0.0, 1.0)
     roughness = np.clip(np.asarray(roughness, dtype=np.float64), 0.0, 1.0)
+    irradiance = np.asarray(irradiance, dtype=np.float64)
     count = len(points)
     specular = np.full(count, DEFAULT_SPECULAR) if specular is None else np.clip(specular, 0.0, 1.0)
     ior = np.full(count, DEFAULT_IOR) if ior is None else np.asarray(ior, dtype=np.float64)
@@ -724,14 +946,8 @@ def finished_light(
     total = np.zeros((len(points), 3))
     # What multiplies the reflectance at normal incidence, 'f0', in 'total':
     # the colour's share of every highlight and of the room.
-    tinted = np.zeros(len(points))
-    for position, intensity, cone in lights(radius):
-        towards = position - points
-        towards = towards / np.maximum(np.linalg.norm(towards, axis=1, keepdims=True), 1e-12)
-        strength = np.full(len(points), intensity)
-        if cone is not None:
-            axis = position / max(np.linalg.norm(position), 1e-12)
-            strength = strength * _smoothstep(cone, 1.0, towards @ axis)
+    tinted = np.zeros((len(points), 3))
+    for towards, strength in lighting.incident(points, radius):
         dot_nl = np.clip(np.sum(normals * towards, axis=1), 0.0, 1.0)
         half = towards + view
         half = half / np.maximum(np.linalg.norm(half, axis=1, keepdims=True), 1e-12)
@@ -740,19 +956,21 @@ def finished_light(
         fresnel = np.exp2((-5.55473 * dot_vh - 6.98316) * dot_vh)[:, None]
         f = f0 * (1.0 - fresnel) + edge * fresnel
         d = (shininess * 0.5 + 1.0) / math.pi * np.power(dot_nh, shininess)
-        total = total + (strength * dot_nl * 0.25 * d)[:, None] * f
-        tinted = tinted + strength * dot_nl * 0.25 * d * (1.0 - fresnel[:, 0])
+        total = total + strength * (dot_nl * 0.25 * d)[:, None] * f
+        tinted = tinted + strength * (dot_nl * 0.25 * d * (1.0 - fresnel[:, 0]))[:, None]
     # The room, mirrored: the light falling from the way the camera is
     # mirrored, blurred as 'diffuse' blurs it, by Schlick's Fresnel with the
     # roughness damping what a rough surface sends back at a glance.
     dot_nv = np.clip(np.sum(normals * view, axis=1), 0.0, 1.0)
     mirrored = 2.0 * dot_nv[:, None] * normals - view
-    room = diffuse(points, mirrored, radius) / math.pi
+    room = diffuse(points, mirrored, radius, lighting) / math.pi
     glance = np.power(1.0 - dot_nv, 5.0)[:, None]
     f_room = f0 + (np.maximum((1.0 - roughness) * edge[:, 0], f0.max(axis=1))[:, None] - f0) * glance
-    total = total + f_room * room[:, None] * (1.0 - 0.5 * roughness)[:, None]
-    tinted = tinted + room * (1.0 - 0.5 * roughness) * (1.0 - glance[:, 0])
-    return irradiance / math.pi * (1.0 - metallic) * (1.0 - transmission), total, tinted * metallic
+    total = total + f_room * room * (1.0 - 0.5 * roughness)[:, None]
+    tinted = tinted + room * ((1.0 - 0.5 * roughness) * (1.0 - glance[:, 0]))[:, None]
+    kept = (1.0 - metallic) * (1.0 - transmission)
+    diffuse_light = irradiance / math.pi * (kept if irradiance.ndim == 1 else kept[:, None])
+    return diffuse_light, total, tinted * metallic[:, None]
 
 
 # ---------------------------------------------------------------------------
@@ -770,6 +988,110 @@ def _finish_values(finish):
     return (tuple(finish) + (None,) * 6)[:6]
 
 
+def _tangents(points, corners, uv, chosen):
+    """'(tangent, bitangent)' of each triangle 'chosen' picks: the way its image's 'u' and 'v' run across it.
+
+    Each (M, 3), zero for a triangle not chosen or whose places on the image
+    span nothing: what a normal map's red and green are measured along, its
+    blue being the face's normal - MikkTSpace's frame, as three's derivative
+    one works it out per pixel. 'v' runs up the image ('cmf_section.UvMap'),
+    which is the way glTF's green points.
+    """
+    tangent = np.zeros((len(corners), 3))
+    bitangent = np.zeros((len(corners), 3))
+    if not chosen.any():
+        return tangent, bitangent
+    which = np.nonzero(chosen)[0]
+    p = points[corners[which]]
+    t = uv[which]
+    e1, e2 = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
+    d1, d2 = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+    det = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]
+    scale = np.where(np.abs(det) > 1e-12, 1.0 / np.where(det == 0, 1.0, det), 0.0)[:, None]
+    tangent[which] = (e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) * scale
+    bitangent[which] = (e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) * scale
+    return tangent, bitangent
+
+
+def _mapped_light(scene, triangle, weights, uv, eye, front):
+    """'(diffuse, specular, metal)' at pixels of triangles whose texture has other maps, each a colour per pixel.
+
+    'triangle' is each pixel's triangle, 'weights' where in it the pixel is,
+    'uv' where on the image, and 'front' whether each triangle is seen from
+    the front. The point and its normal are blended across the triangle, and
+    the maps make the surface what it is there, as glTF says each does:
+
+      normal             the normal turned into its tangent space ('_tangents'):
+                         red along 'u', green along 'v', blue out of the face;
+      occlusion          its red dims the light from everywhere, the room's,
+                         the ambient and the sky's ('diffuse_parts'), and not
+                         the lights';
+      emissive           multiplies the light the face gives off;
+      metallicRoughness  its green multiplies the roughness, and its blue the
+                         metalness, of a face whose finish is said.
+
+    Then lit as 'Scene.lit' lights a corner, from the side it is seen from, so a
+    face whose maps say nothing new - a flat normal map, a white occlusion - is
+    drawn as it is without them.
+    """
+    import texture_mapping
+
+    corners = scene.corners[triangle]
+    w = weights.astype(np.float64)
+    points = np.einsum("pc,pcd->pd", w, scene.points[corners])
+    normals = _unit(np.einsum("pc,pcd->pd", w, scene.normals[corners]))
+    normals = normals * np.where(front[triangle], 1.0, -1.0)[:, None]
+    first = corners[:, 0]
+    finish = scene.finish[first]
+    finished = scene.finished[first]
+    roughness = np.where(np.isnan(finish[:, 0]), DEFAULT_ROUGHNESS, finish[:, 0])
+    metallic = np.where(np.isnan(finish[:, 1]), 0.0, finish[:, 1])
+    emission = scene.emission[first].copy()
+    occlusion = np.ones(len(triangle))
+    sets = scene.map_set[triangle]
+    for number in np.unique(sets):
+        mine = sets == number
+        maps = scene.map_sets[number]
+        if "normal" in maps:
+            n = normals[mine]
+            t = scene.tangent[triangle[mine]]
+            b = scene.bitangent[triangle[mine]]
+            t = _unit(t - n * np.sum(n * t, axis=1, keepdims=True))
+            across = np.cross(n, t)
+            handed = np.where(np.sum(across * b, axis=1) < 0, -1.0, 1.0)[:, None]
+            towards = texture_mapping.sample(maps["normal"], uv[mine]) * 2.0 - 1.0
+            bent = t * towards[:, 0:1] + across * handed * towards[:, 1:2] + n * towards[:, 2:3]
+            # A map that says nothing usable there leaves the normal as it was.
+            lengths = np.linalg.norm(bent, axis=1, keepdims=True)
+            normals[mine] = np.where(lengths > 1e-6, bent / np.where(lengths > 0, lengths, 1.0), n)
+        if "occlusion" in maps:
+            occlusion[mine] = texture_mapping.sample(maps["occlusion"], uv[mine])[:, 0]
+        if "emissive" in maps:
+            emission[mine] = emission[mine] * texture_mapping.sample(maps["emissive"], uv[mine])
+        if "metallicRoughness" in maps:
+            found = texture_mapping.sample(maps["metallicRoughness"], uv[mine])
+            roughness[mine] = roughness[mine] * found[:, 1]
+            metallic[mine] = metallic[mine] * found[:, 2]
+    indirect, direct = diffuse_parts(points, normals, scene.radius, scene.lighting)
+    irradiance = indirect * occlusion[:, None] + direct
+    diffuse_light = irradiance / math.pi
+    specular_light = specular(points, normals, eye, scene.radius, scene.lighting)
+    metal = np.zeros((len(triangle), 3))
+    if finished.any():
+        said = finished
+        specular_strength = np.where(np.isnan(finish[:, 2]), DEFAULT_SPECULAR, finish[:, 2])
+        ior = np.where(np.isnan(finish[:, 3]), DEFAULT_IOR, finish[:, 3])
+        through = np.where(np.isnan(finish[:, 4]), 0.0, finish[:, 4])
+        finished_diffuse, finished_specular, finished_metal = finished_light(
+            points[said], normals[said], eye, scene.radius, scene.albedo[first][said], roughness[said],
+            metallic[said], irradiance[said], specular_strength[said], ior[said], through[said], scene.lighting,
+        )  # fmt: skip
+        diffuse_light[said] = finished_diffuse
+        specular_light[said] = finished_specular + emission[said]
+        metal[said] = finished_metal
+    return diffuse_light, specular_light, metal
+
+
 class Scene:
     """An object made ready to be drawn from anywhere: tessellated, centred and lit.
 
@@ -779,7 +1101,7 @@ class Scene:
     from either side, the lines - and 'draw' only has to look at it.
     """
 
-    def __init__(self, groups, pixels, warnings=None):
+    def __init__(self, groups, pixels, warnings=None, lighting=None):
         """'groups' is '[(colour, shape)]', a colour being what 'appearance' writes ('#RRGGBB[AA]').
 
         Or '[(colour, one_sided, shape)]', saying of each group whether it is
@@ -801,7 +1123,9 @@ class Scene:
         lit as before.
 
         'pixels' is the larger side of the picture the object will be drawn into,
-        which is what decides how finely it is tessellated.
+        which is what decides how finely it is tessellated. 'lighting' is what
+        lights it ('Lighting'), its lights where the object is: PartCAD's own
+        when not given.
         """
         groups = [
             (group[0], False, group[1], None, None) if len(group) == 2 else (tuple(group) + (None, None))[:5]
@@ -821,10 +1145,13 @@ class Scene:
         # turn of the object leaves the picture ('frame_distance').
         self.sphere = float(np.linalg.norm(size)) / 2.0 or 1.0
         tolerance = tolerance_for(float(np.linalg.norm(size)), pixels)
+        # The lights where the object is drawn: about its middle, as every point is.
+        self.lighting = (DEFAULT_LIGHTING if lighting is None else lighting).moved(self.center)
 
         points, normals, corners, colors, opacity, sides, finishes = [], [], [], [], [], [], []
         said, emissions, transmitted, tints = [], [], [], []
         uvs, images = [], []
+        map_sets, map_indices, read_maps = [], [], {}
         segments, segment_colors = [], []
         offset = 0
         # The images the triangles are drawn with, each read once however many
@@ -840,12 +1167,23 @@ class Scene:
             rgb, alpha = parsed
             index = None
             if texture is not None:
-                if texture.digest not in read:
+                # One image, tinted two ways, is two images to draw.
+                key = (texture.digest, getattr(texture, "tint", None))
+                if key not in read:
                     image = _read_image(texture, warnings)
                     if image is not None:
                         images.append(image)
-                    read[texture.digest] = len(images) - 1 if image is not None else None
-                index = read[texture.digest]
+                    read[key] = len(images) - 1 if image is not None else None
+                index = read[key]
+            # And its other images, read once a texture ('map_sets').
+            map_index = -1
+            if index is not None and getattr(texture, "maps", None):
+                if texture.key() not in read_maps:
+                    found = _read_maps(texture, warnings)
+                    if found is not None:
+                        map_sets.append(found)
+                    read_maps[texture.key()] = len(map_sets) - 1 if found is not None else -1
+                map_index = read_maps[texture.key()]
             if index is not None:
                 p, n, c, uv = textured_triangles(shape, tolerance, texture, MAX_EDGE * self.radius)
             else:
@@ -886,6 +1224,7 @@ class Scene:
                 transmitted.append(np.full(len(c), min(1.0, max(0.0, through))))
                 tints.append(np.repeat([np.array(rgb, dtype=np.float64) / 255.0], len(c), axis=0))
                 uvs.append((uv, np.full(len(c), -1 if index is None else index, dtype=np.int64)))
+                map_indices.append(np.full(len(c), map_index, dtype=np.int64))
                 offset += len(p)
             lines = free_edges(shape, tolerance)
             if len(lines):
@@ -906,6 +1245,7 @@ class Scene:
             self.tint = np.concatenate(tints)
             self.uv = np.concatenate([uv for uv, _index in uvs]).astype(np.float64)
             self.texture = np.concatenate([index for _uv, index in uvs])
+            self.map_set = np.concatenate(map_indices)
         else:
             self.points = np.zeros((0, 3))
             self.normals = np.zeros((0, 3))
@@ -920,9 +1260,16 @@ class Scene:
             self.tint = np.zeros((0, 3))
             self.uv = np.zeros((0, 3, 2))
             self.texture = np.zeros(0, dtype=np.int64)
+            self.map_set = np.zeros(0, dtype=np.int64)
         # The images, in linear light, by the index 'texture' holds for each
         # triangle (-1 for one drawn in its colour).
         self.images = images
+        # The other images a file laid with a triangle's ('_read_maps'), by the
+        # index 'map_set' holds for each triangle (-1 for none), and the
+        # directions a normal map's red and green are along on each triangle
+        # ('_tangents').
+        self.map_sets = map_sets
+        self.tangent, self.bitangent = _tangents(self.points, self.corners, self.uv, self.map_set >= 0)
         self.segments = np.concatenate(segments) if segments else np.zeros((0, 2, 3))
         self.segment_colors = (
             np.concatenate(segment_colors).astype(np.uint8) if segment_colors else np.zeros((0, 3), np.uint8)
@@ -932,8 +1279,8 @@ class Scene:
 
         # Lit from either side: both sides of a face are drawn, and the side seen
         # is lit as a surface facing the camera ('side: THREE.DoubleSide').
-        self.front = diffuse(self.points, self.normals, self.radius)
-        self.back = diffuse(self.points, -self.normals, self.radius)
+        self.front = diffuse(self.points, self.normals, self.radius, self.lighting)
+        self.back = diffuse(self.points, -self.normals, self.radius, self.lighting)
         # The points whose finish is said, which 'lit' lights as
         # 'finished_light' says; every other point is lit as three's Phong
         # material lights it, and a scene with none is drawn as it always was.
@@ -947,18 +1294,18 @@ class Scene:
 
         'colour' is what the point is drawn in before tone mapping; 'diffuse'
         and 'specular' are the light alone, for a face drawn with an image -
-        the diffuse light its colour is multiplied by, and the specular, grey
-        (n) where no finish is said and a colour (n x 3) where one is. 'metal'
-        is how much of the specular is the point's own colour, per unit of
-        it, as 'finished_light' says - None where no finish is said - so that
-        a metal drawn with an image reflects in the image's colours.
+        the diffuse light its colour is multiplied by, and the specular - each a
+        colour of light (n x 3). 'metal' is how much of the specular is the
+        point's own colour, per unit of it (n x 3), as 'finished_light' says -
+        None where no finish is said - so that a metal drawn with an image
+        reflects in the image's colours.
         """
         normals = -self.normals if back else self.normals
         irradiance = self.back if back else self.front
-        spec = specular(self.points, normals, eye, self.radius)
+        spec = specular(self.points, normals, eye, self.radius, self.lighting)
         diffuse_light = irradiance / math.pi
         if not self.finished.any():
-            return self.albedo * diffuse_light[:, None] + spec[:, None], diffuse_light, spec, None
+            return self.albedo * diffuse_light + spec, diffuse_light, spec, None
         said = self.finished
         roughness = np.where(np.isnan(self.finish[:, 0]), DEFAULT_ROUGHNESS, self.finish[:, 0])
         metallic = np.where(np.isnan(self.finish[:, 1]), 0.0, self.finish[:, 1])
@@ -967,16 +1314,16 @@ class Scene:
         through = np.where(np.isnan(self.finish[:, 4]), 0.0, self.finish[:, 4])
         finished_diffuse, finished_specular, finished_metal = finished_light(
             self.points[said], normals[said], eye, self.radius, self.albedo[said], roughness[said], metallic[said],
-            irradiance[said], specular_strength[said], ior[said], through[said],
+            irradiance[said], specular_strength[said], ior[said], through[said], self.lighting,
         )  # fmt: skip
         diffuse_light = diffuse_light.copy()
         diffuse_light[said] = finished_diffuse
-        specular_light = np.repeat(spec[:, None], 3, axis=1)
+        specular_light = spec.copy()
         # The light it gives off is added as the specular is, and untinted by an image.
         specular_light[said] = finished_specular + self.emission[said]
-        metal = np.zeros(len(self.points))
+        metal = np.zeros((len(self.points), 3))
         metal[said] = finished_metal
-        return self.albedo * diffuse_light[:, None] + specular_light, diffuse_light, specular_light, metal
+        return self.albedo * diffuse_light + specular_light, diffuse_light, specular_light, metal
 
     @property
     def triangle_count(self):
@@ -1238,11 +1585,12 @@ def _shade(owner, planes, width, corner_colors):
     return covered, colors
 
 
-def _textured(colors, covered, owner, planes, width, scene, light):
+def _textured(colors, covered, owner, planes, width, scene, light, eye=None, front=None):
     """Put, in 'colors', the image under every pixel of 'covered' whose triangle is drawn with one, lit.
 
     'colors' is what '_shade' answered for 'covered'; 'light' is '(diffuse,
-    specular)' at each corner of each triangle, from the side that is seen. The
+    specular)' at each corner of each triangle, from the side that is seen,
+    each a colour of light. The
     place on the image and the light are blended across the triangle as it is
     seen in depth, as the colours are, and the image read there: its colour
     times the diffuse light, plus the specular - three's Phong shading of a
@@ -1250,7 +1598,9 @@ def _textured(colors, covered, owner, planes, width, scene, light):
     finish is said, 'light' carries a third array, how much of the specular is
     the surface's own colour (see 'Scene.lit'): that much of it is the image's
     colour there rather than the colour the triangle is drawn in elsewhere, so
-    that a metal reflects in the image's colours.
+    that a metal reflects in the image's colours. A pixel of a triangle whose
+    texture has other maps is lit where it is instead ('_mapped_light'), for
+    a camera at 'eye', 'front' saying which triangles are seen from the front.
     """
     import texture_mapping
 
@@ -1265,20 +1615,33 @@ def _textured(colors, covered, owner, planes, width, scene, light):
     y = (pixel // width).astype(np.float32) + 0.5
     weights = planes.weights(triangle, *planes.offsets(triangle, x, y))
     uv = np.einsum("pc,pcd->pd", weights.astype(np.float64), scene.uv[triangle])
-    diffuse_light = np.einsum("pc,pc->p", weights, light[0][triangle])
-    if light[1].ndim == 3:
-        specular_light = np.einsum("pc,pcd->pd", weights, light[1][triangle])
-    else:
-        specular_light = np.einsum("pc,pc->p", weights, light[1][triangle])[:, None]
+    diffuse_light = np.einsum("pc,pcd->pd", weights, light[0][triangle])
+    specular_light = np.einsum("pc,pcd->pd", weights, light[1][triangle])
     albedo = np.empty((len(chosen), 3), dtype=np.float64)
     for image_index in np.unique(index[chosen]):
         mine = index[chosen] == image_index
         albedo[mine] = texture_mapping.sample(scene.images[image_index], uv[mine])
-    shaded = albedo * diffuse_light[:, None] + specular_light
-    if len(light) > 2:
-        metal = np.einsum("pc,pc->p", weights, light[2][triangle])
+    metal = np.einsum("pc,pcd->pd", weights, light[2][triangle]) if len(light) > 2 else None
+    mapped = np.nonzero(scene.map_set[triangle] >= 0)[0] if eye is not None and scene.map_sets else []
+    if len(mapped):
+        diffuse_light = diffuse_light.astype(np.float64)
+        specular_light = specular_light.astype(np.float64)
+        metal = np.zeros((len(chosen), 3)) if metal is None else metal.astype(np.float64)
+        # So many pixels at a time: lighting one takes a few hundred bytes for
+        # each light, which a 4K frame covered in mapped faces would otherwise
+        # take for every pixel at once.
+        for start in range(0, len(mapped), MAPPED_CHUNK):
+            some = mapped[start : start + MAPPED_CHUNK]
+            found_diffuse, found_specular, found_metal = _mapped_light(
+                scene, triangle[some], weights[some], uv[some], eye, front
+            )
+            diffuse_light[some] = found_diffuse
+            specular_light[some] = found_specular
+            metal[some] = found_metal
+    shaded = albedo * diffuse_light + specular_light
+    if metal is not None:
         flat = np.einsum("pc,pcd->pd", weights, scene.albedo[scene.corners[triangle]].astype(np.float32))
-        shaded = shaded + metal[:, None] * (albedo - flat)
+        shaded = shaded + metal * (albedo - flat)
     colors[chosen] = neutral_tone_mapping(shaded).astype(colors.dtype)
 
 
@@ -1339,12 +1702,12 @@ class Painter:
             # over the image pixel by pixel.
             light = None
             if scene.images:
-                diffuse_light = np.where(front[:, None], diffuse_front[corners], diffuse_back[corners])
-                facing = front[:, None, None] if spec_front.ndim == 2 else front[:, None]
+                facing = front[:, None, None]
+                diffuse_light = np.where(facing, diffuse_front[corners], diffuse_back[corners])
                 specular_light = np.where(facing, spec_front[corners], spec_back[corners])
                 light = (diffuse_light.astype(np.float32), specular_light.astype(np.float32))
                 if metal_front is not None:
-                    metal = np.where(front[:, None], metal_front[corners], metal_back[corners])
+                    metal = np.where(facing, metal_front[corners], metal_back[corners])
                     light = light + (metal.astype(np.float32),)
 
             # Solid: neither see-through of its colour nor letting light through.
@@ -1361,7 +1724,7 @@ class Painter:
             )
             covered, colors = _shade(self.owner, planes, big_w, lit)
             if light is not None:
-                _textured(colors, covered, self.owner, planes, big_w, scene, light)
+                _textured(colors, covered, self.owner, planes, big_w, scene, light, eye, front)
             image[covered] = to_bytes(colors)
             limit = self.zbuffer
 
@@ -1386,7 +1749,7 @@ class Painter:
                 )
                 covered, colors = _shade(owner, planes, big_w, lit)
                 if light is not None:
-                    _textured(colors, covered, owner, planes, big_w, scene, light)
+                    _textured(colors, covered, owner, planes, big_w, scene, light, eye, front)
                 # Over what is behind, as far as it is opaque, and what is behind
                 # through it as far as it is not - all of it where its colour is
                 # see-through, and where its light passes, tinted by its colour:

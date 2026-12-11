@@ -644,12 +644,16 @@ silhouette. `Part.js` never hits this because its OBJ models are in millimetres.
 
 ### Background and lighting
 
-How the view is seen is three layers, each laid over the next (`look.ts`, `resolveLook`): what a scene says -
+How the view is seen is four layers, each laid over the next (`look.ts`, `resolveLook`): what a scene says -
 its `background:` and `lighting:`, which PartCAD checks, fills in and sends with the show as `look`
 (`partcad.scene_look`) - over the user's `partcad.viewer.background`, `.studioLighting` and `.ambientLight`, sent
-with every show and again with an `updateConfig` when one changes, over PartCAD's defaults: `#1F1F1F`, the studio at
-1, no ambient light, no lights. `scene_look.py` has the same defaults, and a Python test reads them off `look.ts`.
-A part, an assembly, a sketch, an interface and an analysis model are seen with the bottom two layers.
+with every show and again with an `updateConfig` when one changes, over what PartCAD's configuration says (its
+`look:` section, which every show carries as `configuredLook` and the page keeps until a show says otherwise -
+`surface.ts`, `setConfiguredLook`), over PartCAD's defaults: `#1F1F1F`, the studio at 1, no ambient light, no
+lights. `scene_look.py` has the same defaults, and a Python test reads them off `look.ts`. A part, an assembly, a
+sketch, an interface and an analysis model are seen with the bottom three layers. A shaded `pc render` is lit by
+the same layers but the settings (`raster_scene.Lighting`), and `tests/ide/test_viewer_render.py` holds the two
+to each other under a look of coloured lights.
 
 `studio` scales every light of the rig above. `ambient` is added to the rig's own ambient light, linear colour times
 π on a GPU, whose intensity is π times what the painter, which has no 1/π, takes. The scene's lights go into the

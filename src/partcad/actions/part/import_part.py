@@ -14,6 +14,7 @@ from ... import logging as pc_logging
 from ...adhoc.convert import convert_cad_file
 from ...exception import AlreadyDeclared
 from ...part_factory_gltf import GLB_MAGIC, gltf_companions
+from ...part_factory_obj import obj_companions
 from ...project import Project, already_declared
 from .add import add_part_action
 
@@ -26,11 +27,17 @@ def _is_glb(source_path: Path) -> bool:
         return False
 
 
-def _companions_to_copy(source_path: Path, target_path: Path) -> list:
-    """(source, target) of every file a '.gltf' names, refusing any that would replace another's."""
+# The files a part of each type is read with, beside the one it is: a '.gltf''s
+# buffers and images, an OBJ's material libraries.
+COMPANIONS = {"gltf": gltf_companions, "obj": obj_companions}
+
+
+def _companions_to_copy(source_path: Path, target_path: Path, kind: str) -> list:
+    """(source, target) of every file the part's file names beside itself, refusing any that would replace another's."""
     package_dir = target_path.parent.resolve()
     pairs = []
-    for relative in gltf_companions(source_path):
+    companions = COMPANIONS.get(kind)
+    for relative in companions(source_path) if companions is not None else []:
         source = source_path.parent / relative
         target = (target_path.parent / relative).resolve()
         if not target.is_relative_to(package_dir):
@@ -166,7 +173,7 @@ def import_part_action(
                 )
             if not target_path.exists() or not source_path.samefile(target_path):
                 # Checked before anything is copied, so a refusal leaves nothing behind.
-                companions = _companions_to_copy(source_path, target_path) if kind == "gltf" else []
+                companions = _companions_to_copy(source_path, target_path, kind)
                 try:
                     shutil.copy2(source_path, target_path)
                 except shutil.Error as e:

@@ -632,7 +632,7 @@ def canonical(ctx, kind: str, value, relative_to: str = "", quiet: bool = True) 
     if kind == "color":
         rgba = rgba_of_reference(value)
         if rgba is not None:
-            return rgba_reference(rgba)
+            return rgba_reference(rgba, rgba_name_of_reference(value))
     if ctx is not None:
         found = lookup(ctx, kind, value, relative_to, quiet=True)
         if found is not None:
@@ -651,10 +651,27 @@ def canonical(ctx, kind: str, value, relative_to: str = "", quiet: bool = True) 
     return "%s:%s" % (package, name)
 
 
-def rgba_reference(rgba) -> str:
-    """The display-only colour '//builtin/color:rgba' of '(red, green, blue, alpha)'."""
+def rgba_reference(rgba, name: typing.Optional[str] = None) -> str:
+    """The display-only colour '//builtin/color:rgba' of '(red, green, blue, alpha)'.
+
+    'name' is what the source it came from called it - an OBJ's or a glTF's
+    material that nothing in scope claims - kept so that it is not lost: it is
+    still only a picture, and what it is drawn in is its value alone. Without
+    one the reference is what it always was.
+    """
     red, green, blue, alpha = rgba
-    return "%s;color=%02X%02X%02X%02X" % (RGBA, red, green, blue, round(alpha * 255))
+    value = "%02X%02X%02X%02X" % (red, green, blue, round(alpha * 255))
+    if not name:
+        return "%s;color=%s" % (RGBA, value)
+    return format_parameterized_name(RGBA, {"color": value, "name": name})
+
+
+def rgba_name_of_reference(reference: str) -> typing.Optional[str]:
+    """The source's name a '//builtin/color:rgba' reference keeps (see 'rgba_reference'), or None."""
+    if not isinstance(reference, str) or not reference.startswith(RGBA + ";"):
+        return None
+    _base, values = parse_parameterized_name(reference.split(":", 1)[1])
+    return values.get("name") or None
 
 
 def rgba_of_reference(reference: str):
@@ -1173,6 +1190,9 @@ def apply_declared(ctx, shape, envelope, recorded: dict):
 
     done = {}
     summaries = []
+    # Faces drawn otherwise than the finish they are in says, from every
+    # payload, said once for the part ('cmf_conventions.inherited_disagreements').
+    disagreements = []
 
     def applied(payload):
         key = shape_envelope.brep_bytes(payload)
@@ -1181,8 +1201,11 @@ def apply_declared(ctx, shape, envelope, recorded: dict):
             # out of a shared cache (see 'shape_envelope.brep_plain').
             brep, section = cmf_section.split(shape_envelope.brep_plain(key))
             if section is not None and any(cmf_conventions.is_raw(entry.origin) for entry in section.sets):
-                section = cmf_conventions.convert(ctx, shape, section, convention)
+                section = cmf_conventions.convert(ctx, shape, section, convention, drops)
             section = (section or cmf_section.Section()).without(drops)
+            for found in cmf_conventions.inherited_disagreements(ctx, section, declared, shape.project_name):
+                if found not in disagreements:
+                    disagreements.append(found)
             if declared is not None:
                 section = section.completed(declared)
             done[key] = shape_envelope.brep_compressed(cmf_section.join(brep, section))
@@ -1201,6 +1224,12 @@ def apply_declared(ctx, shape, envelope, recorded: dict):
         return node
 
     envelope = walk(envelope)
+    cmf_conventions.say_disagreements(
+        shape,
+        disagreements,
+        "make them agree - the finish's 'display:', or what the source states - or say 'sourceCmf: [finish]' to "
+        "draw the part's finish over what its source states",
+    )
     if not summaries:
         pc_logging.debug("%s:%s: no payload of its own to carry CMF in" % (shape.project_name, shape.name))
         return envelope, recorded

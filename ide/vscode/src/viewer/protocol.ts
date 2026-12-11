@@ -253,6 +253,13 @@ export interface ViewerMessage {
      * Python module.
      */
     look?: unknown;
+    /**
+     * On a show: what the configuration of the PartCAD that showed it says of
+     * how everything is seen ('look' in it), or absent when it says nothing.
+     * Passed on as it came: the renderer lays it under the user's settings
+     * ('look.ts'). See KEY_CONFIGURED_LOOK in the Python module.
+     */
+    configuredLook?: unknown;
     /** The object itself, as the root node of its tree. */
     object?: ViewerNode | null;
     /** On an offer: the digests of the geometry the show will name. */

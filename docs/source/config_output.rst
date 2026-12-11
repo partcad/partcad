@@ -1226,7 +1226,8 @@ picks and ``pc render --style`` picks for one run:
 takes too (``square``, ``reels``, ``1080p``, ...); ``width`` and ``height`` each
 override a side of it. A drawing of lines is fitted into it and keeps its own
 proportions; a shaded picture is exactly that size. ``background`` is white for
-both.
+both, unless -- for a shaded picture only -- a scene states one or the PartCAD
+configuration's ``look: background`` says one (see :ref:`scenes-look`).
 
 ``margin`` is how much of the picture is left empty on each side of the object:
 ``0.075`` -- 7.5% on each side, so that the object spans 85% of the picture. That
@@ -1256,6 +1257,28 @@ The rest is a shaded picture's alone:
   shape it is -- not the corner a drawing of lines is looked at from. ``--view``
   and ``--turn`` aim it as they aim any projection.
 
+``lighting``
+  What lights it, written as a scene's ``lighting:`` is: ``studio`` (how
+  strongly PartCAD's own lights light it, 1 as the 3D view does and 0 off),
+  ``ambient`` (light from everywhere alike, as a colour) and ``lights`` of its
+  own, each ``directional``, ``point`` or ``spot`` in its colour (see
+  :ref:`scenes-look`). It stands over a scene's own lighting and over the
+  configuration's ``look: lighting``, field by field. Unset, the picture is lit as
+  the 3D view lights what it shows, so the two look alike:
+
+  .. code-block:: yaml
+
+    render:
+      png:
+        style: shaded
+        lighting:
+          studio: 0.6
+          ambient: "#303030"
+          lights:
+            - type: directional
+              direction: [-1, 1, -2]
+              color: "#FFF4E0"
+
 ``antialias`` and ``line_weight``
   How many samples each way a pixel is the mean of (2; 1 is about four times as
   fast and has harder edges), and how wide a line that bounds no face is: so
@@ -1273,7 +1296,9 @@ Videos
 
 ``//builtin/render`` writes a video of an object turning, as the Digital
 Thread's 3D view shows it with *Animate* ticked: every frame is a shaded picture
-(see `Pictures: lines or shaded`_) over the editor's background, ``#1F1F1F``. It
+(see `Pictures: lines or shaded`_) over the editor's background, ``#1F1F1F`` --
+unless a scene, the file type's ``background`` or the PartCAD configuration's
+``look: background`` says another -- and lit as that picture is. It
 turns about its middle, at thirty degrees a second about the vertical unless told
 otherwise -- one turn every twelve seconds, which is how long a video is by
 default -- and is encoded by `GStreamer <https://gstreamer.freedesktop.org/>`_

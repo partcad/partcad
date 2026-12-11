@@ -123,6 +123,40 @@ def _read(path: str) -> Image:
     return found
 
 
+# The mean colours worked out of images a file brought rather than a package
+# names ('mean_of'), by digest: the same few images are asked of for every part
+# drawn with them.
+_means: dict = {}
+
+
+def mean_of(data: bytes) -> typing.Optional[tuple]:
+    """'(red, green, blue, 1.0)', the mean colour of the PNG or JPEG 'data', or None where it does not decode.
+
+    What an image a file lays on its faces itself (an OBJ's 'map_Kd', a glTF's
+    'baseColorTexture'), and states no colour beside, is drawn as wherever only
+    a colour can be: what a colour declaration's image is drawn as when its
+    display says no 'color' (see 'load').
+    """
+    digest = hashlib.sha256(data).hexdigest()
+    with _lock:
+        if digest in _means:
+            return _means[digest]
+    mean = None
+    try:
+        from PIL import Image as PILImage
+
+        with PILImage.open(io.BytesIO(data)) as image:
+            image.load()
+            if image.size[0] >= 1 and image.size[1] >= 1:
+                pixel = image.convert("RGB").resize((1, 1), PILImage.Resampling.BOX).getpixel((0, 0))
+                mean = (int(pixel[0]), int(pixel[1]), int(pixel[2]), 1.0)
+    except Exception:  # pylint: disable=broad-except
+        mean = None
+    with _lock:
+        _means[digest] = mean
+    return mean
+
+
 def _size(display: dict, pixels: tuple) -> typing.Optional[tuple]:
     """'(width, height)' in millimetres one copy of the image covers, from 'size'; None if 'size' is not one."""
     size = display.get("size")

@@ -19,7 +19,13 @@ import render_raster
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again.
-CACHE_VERSION = 2
+# 3: a node's location composes onto its geometry's root location rather
+# than replacing it ('ocp_serialize.placed').
+# 4: a face's other images - normal, occlusion, emissive, metallic-roughness -
+# light it pixel by pixel ('raster_scene._mapped_light').
+# 5: a shaded picture is lit as its look and its file type's 'lighting' say
+# ('render_raster.lighting_of'), which it was handed before and did not read.
+CACHE_VERSION = 5
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
 # by 'render_svg.process()'. A literal, because it is read without running this.

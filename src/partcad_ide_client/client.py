@@ -301,6 +301,7 @@ def show(
     cam=None,
     uncut=None,
     look=None,
+    configured_look=None,
 ) -> dict:
     """Display one already-tessellated object in the IDE's Digital Thread.
 
@@ -347,6 +348,9 @@ def show(
 
     'look' is what the object says about how it is seen - a scene's background
     and lighting (see 'protocol.KEY_LOOK') - sent only when it says something.
+    'configured_look' is what the configuration of the PartCAD showing it says
+    about how everything is seen (see 'protocol.KEY_CONFIGURED_LOOK'), sent
+    only when it says something too: its absence says nothing is configured.
     """
     if tab is not None and tab not in protocol.viewer_tab_ids():
         raise ValueError("not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(protocol.viewer_tab_ids())))
@@ -384,6 +388,8 @@ def show(
         message[protocol.KEY_UNCUT] = [str(reason) for reason in uncut]
     if look:
         message[protocol.KEY_LOOK] = look
+    if configured_look:
+        message[protocol.KEY_CONFIGURED_LOOK] = configured_look
     return _exchange(lambda connection: _show(connection, message, reply_timeout))
 
 

@@ -395,16 +395,27 @@ class TypeWrapperFactory:
             shape.hash = CacheHash(shape.hash.name, files=shape.hash.files)
 
     def _type_versions(self):
+        """The versions of the type's code: its plugin's, else its script's - and PartCAD's own for such code.
+
+        PartCAD's ('code_version.PACKAGE_CODE_VERSION') is in the key already
+        for an object a plugin serves ('ShapeFactory.code_versions'), and is
+        not added a second time.
+        """
         type_project = self.ctx.get_project(self.type_package)
         if type_project is None:
             return None  # 'instantiate()' says so, where it can fail the object
+        served = getattr(self.project, "plugin_ref", None) is not None
+
+        def key(versions):
+            return code_version.key(versions) if served else code_version.package_code_key(versions)
+
         plugin_version = getattr(type_project, "plugin_cache_version", 0)
         if plugin_version:
             # Already in the key when the object is served by the same plugin -
             # an LDraw part and the partType that builds it are.
             if getattr(self.project, "plugin_ref", None) == type_project.plugin_ref:
                 return None
-            return code_version.key([(type_project.plugin_ref, plugin_version)])
+            return key([(type_project.plugin_ref, plugin_version)])
         type_config = self._type_config(type_project, self.type_name)
         if type_config is None:
             return None
@@ -412,7 +423,7 @@ class TypeWrapperFactory:
             script = self._script_path(type_project, type_config.get("path", self.type_name + ".py"))
         except ValueError:
             return None  # 'instantiate()' says so, where it can fail the object
-        return code_version.key([(self.type_ref, code_version.declared(script))])
+        return key([(self.type_ref, code_version.declared(script))])
 
     def _script_path(self, type_project, script_rel) -> str:
         """The absolute path of the type's script, or ValueError if it is outside the type's package.

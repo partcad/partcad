@@ -132,7 +132,8 @@ Where it is drawn:
 * The IDE's *Digital Thread*, in its *Design > 3D* view, draws it; the CMF tab shows the image beside the colour.
 * A drawing of lines -- SVG, DXF, and a PNG or a JPEG in the default ``style: lines`` -- draws the faces' edges in
   ``color``.
-* ``pc export`` writes ``color`` where a file holds a colour (see :ref:`cmf-exports`); no export carries the image yet.
+* ``pc export`` writes ``color`` where a file holds a colour, and the image where a file holds one -- an OBJ, a glTF
+  and a 3MF, laid as it is drawn (see :ref:`cmf-exports`).
 
 A one-sided shape -- a wall (see :ref:`walls`) -- in such a colour is laid with the image on its front, and is still
 not there from behind.
@@ -144,6 +145,48 @@ colour, which is then drawn in no colour at all.
 
 Colour standards are not shipped with PartCAD. A package that works to one declares the colours it uses, the way a
 vendor declares its own. The one colour PartCAD ships is ``//builtin/color:rgba``, below.
+
+.. _cmf-texture-coordinates:
+
+An image the file lays itself
+-----------------------------
+
+A file a part is read from may bring an image of its own and say where on it each corner of each face is: an OBJ's
+``map_Kd`` with its texture coordinates (``vt``), a glTF's ``baseColorTexture`` with its ``TEXCOORD_0``, a 3MF's
+``<m:texture2d>`` with the ``<m:tex2coord>`` of a ``<m:texture2dgroup>`` each triangle names. Such an image
+is a texture atlas, a decal, a label -- made for that model, and meaningful only where its maker put it -- so it is
+laid as the file lays it, not by the box: every point of a face is where the file's own polygon puts it on the image.
+Three corners lay a face by the one flat map they say, which is exact for a triangle and for a flat polygon its file
+lays flat; four lay a quad as the four-cornered patch through them, which is also how an ``obj`` part makes a quad that
+is not flat its face. A flat polygon of more corners, or a concave quad, that the file lays with a perspective is cut
+into triangles, each laid by its own. Texture coordinates that name nothing the file defines leave the face laid by
+the box, and an image that cannot be read leaves the faces in their colour: neither is a reason not to read the part. A face of such a material that the file gives no coordinates is laid by the box, at the 100 mm an
+image covers unless stated.
+
+Nothing has to be declared for it: the image is drawn wherever images are drawn (above), as the colour named after
+the file's material -- in its mean colour where an image cannot be, with the opacity the file says. It is multiplied
+by the colour the file states beside it (``Kd``, ``baseColorFactor``), as those formats say, in the IDE, in a shaded
+picture and in that mean colour alike, and every export that writes the image writes that colour under it. A material
+library Blender wrote (a ``# Blender`` comment at its top) is the exception, read as Blender reads it: Blender writes
+the base colour an image is linked over as ``Kd`` -- a grey 0.8 whatever the image -- and ignores it when it reads one
+back. A package that claims the material's name for a colour of its own (``ids: {obj: <name>}``) draws it as
+that colour says instead -- with that colour's image, laid by the box -- since claiming a name is saying what it is.
+
+Where each face is on the image travels with the part: wherever ``offset`` or ``scale`` moves it, through a STEP file
+PartCAD writes and reads back (``partcad.cmf``, which carries the file's image too), and into the OBJ, glTF and 3MF
+exports, which lay it the same way.
+
+A material's other images are laid with its colour's, where the file lays them by the same texture coordinates (one
+laid by others is not read, and the part says so); a material with some of them and no colour image is laid by
+theirs, and drawn in its colour. They are a glTF material's normal, occlusion, emissive and metallic-roughness
+textures, and an OBJ material's ``norm`` (or, in a library Blender wrote, its ``map_Bump``, as Blender reads it),
+``map_Ke``, and ``map_Pr`` and ``map_Pm`` where they are the green and blue channels of one file (``-imfchan g``,
+``-imfchan b``), which is how glTF packs the two. The IDE's 3D view and a shaded ``pc render`` draw each of them as
+glTF says: the normal map bends the surface point by point, the occlusion image dims the light from everywhere (not
+the lamps'), the emissive one multiplies the face's ``emission``, and the metallic-roughness image's green and blue
+scale the roughness and the metalness its finish says -- a face with no finish has none for it to scale. They travel
+through STEP and into the glTF and OBJ exports -- all but the occlusion image into an OBJ, whose material library
+has no place for one -- and are not written to a 3MF, which has no place for any of them.
 
 .. _cmf-light:
 
@@ -287,7 +330,10 @@ A declaration may take parameters, which its fields name as ``%<parameter>%`` --
 
 ``//builtin/color:rgba;color=C91A09FF`` is that declaration, shipped with PartCAD: the quick way to draw something in
 a colour without claiming anything, and what PartCAD reads a hex or CSS colour as. A parametric declaration named
-without values is its defaults, under its plain name: ``//builtin/color:rgba`` is goldenrod.
+without values is its defaults, under its plain name: ``//builtin/color:rgba`` is goldenrod. Its second parameter,
+``name``, keeps what a part's source called the colour where nothing in scope claims that name -- an OBJ's or a glTF's
+material, ``//builtin/color:rgba;color=CC1A0AFF,name=red_paint`` -- so that an export can call it that again; it changes
+nothing about what the colour is.
 
 **A field may be computed.** A field that is nothing but an expression is the value it comes to, a number staying a
 number -- which is what lets a material state its grades by what they are made of rather than one by one. The
@@ -472,20 +518,28 @@ The CAD applications' files (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, ``catpart`
 
 ``3mf`` and other meshes
   Each object of a 3MF in the display colour of its base material, and each triangle that names a base material of
-  its own in that one's.
+  its own in that one's. A triangle that names a texture group of the Materials and Properties Extension is drawn
+  with its image, laid where the group puts each corner (see :ref:`cmf-texture-coordinates`): over its object's base
+  material, or over the one a ``<m:multiproperties>`` layers it on, multiplied by a colour that layering multiplies it
+  by, and in white where it is in none. An image the package does not have is dropped, and the faces are read.
 
 ``gltf``
   Each face in the material of its triangle's primitive, as glTF states it, under the ``gltf`` convention: the
-  material's name is the colour's, which a package claims with ``ids: {gltf: <name>}`` (one with no name is the colour
-  it draws, as ``#RRGGBB``); its base colour -- glTF's linear factor, restated as sRGB -- is what the face is drawn in;
-  and its roughness and metallic factors are the finish's display; its ``emissiveFactor`` and the
-  ``KHR_materials_emissive_strength``, ``KHR_materials_ior``, ``KHR_materials_specular`` and
-  ``KHR_materials_transmission`` it uses are how it is lit (see :ref:`cmf-light`). Only what a material states is read:
-  one drawn with a texture and no colour factor states no colour, and one that leaves out roughness or metallic does
-  not have glTF's defaults stated for it. The material that covers most of a solid is the solid's, and the faces in another say
-  theirs. A material PartCAD's own export wrote is read as the references it keeps under ``extras.partcad`` -- the
-  colour, material and finish the part had, whatever ``cmfConvention`` says. Textures and vertex colours are not read.
-  The parts of a ``gltf`` assembly, and of one ``pc import assembly`` makes of a glTF file, are read the same way.
+  material's name is how the face looks, which a package claims with ``ids: {gltf: <name>}`` on a colour, a material
+  or a finish, as an OBJ's (one with no name is the colour it draws, as ``#RRGGBB``); its base colour -- glTF's linear
+  factor, restated as sRGB -- is what the face is drawn in; and its roughness and metallic factors are the finish's
+  display; its ``emissiveFactor`` and the ``KHR_materials_emissive_strength``, ``KHR_materials_ior``,
+  ``KHR_materials_specular`` and ``KHR_materials_transmission`` it uses are how it is lit (see :ref:`cmf-light`). Only
+  what a material states is read: one that leaves out roughness or metallic does not have glTF's defaults stated for
+  it. Its base colour's image (``baseColorTexture``, a PNG or a JPEG, from the file, a ``data:`` URI or a file beside
+  a ``.gltf``) is laid as the file lays it, by the texture coordinates it names (``TEXCOORD_n``) as
+  ``KHR_texture_transform`` moves, turns and scales them (see :ref:`cmf-texture-coordinates`); one drawn with an image
+  and no colour factor is drawn elsewhere in the image's mean colour. The material that covers most of a solid is the
+  solid's, and the faces in another say theirs. A material PartCAD's own export wrote is read as the references it
+  keeps under ``extras.partcad`` -- the colour, material and finish the part had, whatever ``cmfConvention`` says. Its
+  other images (normal, occlusion, metallic-roughness and emissive maps), an image of another kind (WebP, KTX2) and
+  vertex colours are not read. The parts of a ``gltf`` assembly, and of one ``pc import assembly`` makes of a glTF
+  file, are read the same way.
 
   .. code-block:: yaml
 
@@ -494,6 +548,60 @@ The CAD applications' files (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, ``catpart`
         display: "#C91A09"
         ids:
           gltf: RedPaint          # a glTF material named 'RedPaint' is this colour
+
+``obj``
+  Each face in the material it is drawn in (``usemtl``), under the ``obj`` convention: the material's name is how the
+  face looks, which a package claims with ``ids: {obj: <name>}`` on a colour, a material or a finish -- or on several
+  of them; what the material library (``mtllib``) beside the file says of it is what the face is drawn in -- its
+  diffuse colour ``Kd``, taken as the colour it displays, with the opacity ``d`` (or ``Tr``), and the image
+  ``map_Kd`` draws it with, laid by the face's texture coordinates (``vt``) as the statement's ``-o`` and ``-s`` move
+  and scale them (see :ref:`cmf-texture-coordinates`) -- and its PBR roughness ``Pr`` and metallic ``Pm`` are the
+  finish's display. A material the library does not declare, or one whose library is not there, is a name with no
+  colour, and the face is left uncoloured rather than in the colour of the rest of its body. A library PartCAD's own
+  OBJ export wrote also carries the references the part had, which are read as they are (see :ref:`cmf-exports`).
+
+  The rest of a library is the Phong model, which PartCAD's light says otherwise (see :ref:`cmf-light`): each value
+  is read as what it means there, and only where the material's illumination model (``illum``) lights a surface with
+  it, since nearly every writer states all of them whatever the model.
+
+  .. list-table::
+    :header-rows: 1
+
+    * - Statement
+      - Read as
+    * - ``Ns`` (the highlight's exponent, 0 to 1000)
+      - The roughness PartCAD draws that highlight with, ``(2 / (Ns + 2))^(1/4)``, where ``Pr`` says none -- except
+        under ``illum 0`` or ``1``, which have no highlight.
+    * - ``Ks`` (the highlight's colour)
+      - The specular strength: how much of the light the highlight reflects, as a share of what the index reflects
+        head on (0.04 at 1.5), at most all of it -- said only where it is less. ``illum 0`` and ``1`` have none: 0.
+    * - ``Ni`` (the optical density)
+      - The index, from 1, under ``illum 5``, ``6`` or ``7``, which reflect as Fresnel does or refract: the models that
+        use it. An index below 1 is said not to be carried.
+    * - ``Tf`` (the transmission filter)
+      - The transmission, the share of light the filter lets through, under ``illum 6`` or ``7``, which refract the
+        light they let through. A coloured filter is carried as its mean; the light through is tinted by the colour.
+    * - ``Ke`` (the emissive colour)
+      - The emission: the light the surface gives off, in that colour, at the strength of its brightest channel
+        where that is more than 1.
+
+  What else a material states that changes how it looks is not carried, and the part says what it left out, once:
+  its other images (``bump``, ``norm``, ``map_Ks`` and the other maps), a ``map_Kd`` it cannot draw (not there,
+  outside the file's directory, neither a PNG nor a JPEG) and the options of one that change more than where it lies
+  (``-clamp``, ``-mm``, ...), and the PBR extension's sheen, clearcoat and anisotropy. The ambient colour ``Ka`` is
+  not read and not said. Vertex colours are not read.
+
+  .. code-block:: yaml
+
+    colors:
+      signal-red:
+        display: "#C91A09"
+        ids:
+          obj: red_paint          # 'usemtl red_paint' is this colour
+    materials:
+      glass:
+        ids:
+          obj: glass_pane         # ... and 'usemtl glass_pane' is made of this
 
 A package's own part type (``partTypes:`` of kind ``wrapper``)
   Its script may hand back, beside the shape, what each face (and solid) of it is in, as plain data in its own terms,
@@ -541,11 +649,29 @@ source's convention:
         step: Aluminium 6061      # a STEP product made of 'Aluminium 6061'
 
 The builtin conventions are ``partcad`` (references, as ``set_cmf`` writes them), ``step``, ``build123d``,
-``cadquery``, ``openscad``, ``3mf``, ``gltf``, ``ldraw``, ``usd`` (a USD material's name, see :ref:`the usd part type <usd-files>`)
+``cadquery``, ``openscad``, ``3mf``, ``gltf``, ``obj`` (an OBJ material's name, see :ref:`the obj part type <obj-files>`),
+``ldraw``, ``usd`` (a USD material's name, see :ref:`the usd part type <usd-files>`)
 and ``vox`` (a MagicaVoxel palette index, ``"1"`` to ``"255"``, see :ref:`the voxels part type <measured-data>`);
 each type uses its own, and a part's ``cmfConvention`` parameter names another. A colour nothing claims is drawn as the source drew it, as the display-only
 ``//builtin/color:rgba`` of its value; a material or a finish nothing claims is left for the parameters. Either is
 reported once per part.
+
+What a glTF, an OBJ or a USD file calls a material is one name for how a surface looks -- its colour, its finish and
+what it is made of at once -- so a colour, a material and a finish declaration may each claim it, and it is reported
+only when none does. Nothing claims it as a colour, and the colour it is drawn in keeps its name
+(``//builtin/color:rgba;color=CC1A0AFF,name=red_paint``).
+
+.. _cmf-finish-agreement:
+
+A face in a finish is drawn as the finish's ``display:`` says, and a face that says otherwise is **an error**. That is
+a source stating a roughness, a metalness or a specular strength for a name a finish declaration claims, and a face
+that names no finish but states one of those values while the finish it takes says another -- the part's ``finish``
+parameter, or the finish its source states for the whole part. One of the two is wrong and PartCAD cannot tell which,
+so the error names the part, each face set by what its source calls it, the finish, and both values; the finish's
+are drawn. Values within 0.01 of each other are the same one: a file writes them as 8-bit channels, and an OBJ
+library its roughness as a specular exponent, so a value that went through a file is never exactly the one that came
+in. Make the two agree -- the declaration's ``display:``, or the source -- or, to draw the part's finish over what the
+source states, say ``sourceCmf: [finish]``.
 
 A package declares conventions of its own, each a variation on a builtin one:
 
@@ -577,7 +703,9 @@ What the exports write
   one product placed twice -- through OpenCASCADE's XCAF writer. Each face's display colour, as sRGB, on the product,
   a solid or the face, whichever says it once; the material on the product where every solid of it is made of one,
   named by its reference, with what its declaration says it is and its density; and PartCAD's own references for
-  every face and solid, as a user-defined attribute of the product (``partcad.cmf``). Read back as a ``step`` part,
+  every face and solid, with how each is lit -- its roughness, metalness and specular strength, its index, transmission
+  and emission -- and an image a file laid itself (see :ref:`cmf-texture-coordinates`), with where each face is on it,
+  as a user-defined attribute of the product (``partcad.cmf``). Read back as a ``step`` part,
   that attribute is what the part's CMF is read from -- the same colours, materials and finishes on every face and
   solid, by reference, whatever ``cmfConvention`` says -- for as long as the file still draws each face in the colour
   the attribute says. A file another tool has edited since is read by value, saying so.
@@ -587,22 +715,47 @@ What the exports write
   finish's roughness and metallic, how it is lit where that is said (see :ref:`cmf-light`) -- its emission as
   ``emissiveFactor`` and ``KHR_materials_emissive_strength``, and ``KHR_materials_ior``, ``KHR_materials_specular`` and
   ``KHR_materials_transmission`` -- and the references under the material's ``extras.partcad``, which is what a
-  ``gltf`` part reads back (see :ref:`cmf-sources`).
+  ``gltf`` part reads back (see :ref:`cmf-sources`). A set drawn with an image is written with it: its faces are a
+  mesh of their own with ``TEXCOORD_0``, laid as PartCAD draws it, by the box or as the file it was read from laid it,
+  and a material whose ``baseColorTexture`` is the image, embedded once, over a white base colour.
 
 ``3mf``
   A base material per set, with its name and its display colour, named by the mesh object and by every triangle in
-  another one. PartCAD's own mesh reader reads it back, triangle by triangle.
+  another one; and where any set has a finish, the base materials' display properties (the Materials and Properties
+  Extension's ``<m:pbmetallic>``), with the roughness and metalness of each that states them. PartCAD's own mesh reader
+  reads it back, triangle by triangle. A set drawn with an image is drawn with it, as that extension draws one: the
+  image in the package, a ``<m:texture2d>`` naming it and a ``<m:texture2dgroup>`` of the places on it each corner of
+  each triangle is, laid as PartCAD draws it -- named by a triangle itself where it is in its object's base material
+  and its image is not tinted, and otherwise by a ``<m:multiproperties>`` that layers its base material, the image
+  (``mix``) and the tint (``multiply``). PartCAD reads all of it back. The rest of how a set is lit has no place in a 3MF: a base material
+  group has one kind of display properties, and ``<m:pbmetallic>`` is its roughness and metalness; the specular
+  workflow (``<m:pbspecular>``) is the alternative to it rather than a strength beside it; ``<m:translucent>`` says
+  how much light a material absorbs per millimetre, which a share of light a surface lets through is not without a
+  thickness; and there is no emission.
+
+``obj``
+  A material per set, in a material library (``.mtl``) beside the file and named after it: named after the set's
+  colour, material and finish, its display as the diffuse colour ``Kd`` and the opacity ``d``, its finish's roughness
+  ``Pr`` and metalness ``Pm``, the rest of how it is lit as the Phong model says it and an ``obj`` part reads it
+  (above): ``Ns`` of the roughness, ``Ks`` of the specular strength, ``Ke`` of the emission, and ``Ni`` and ``Tf`` of
+  the index and the transmission with the ``illum`` that uses them (``5``, or ``7`` where it lets light through) --
+  and the references after its ``newmtl`` in a comment (``# partcad.cmf {...}``), which other readers skip and an
+  ``obj`` part reads back (see :ref:`cmf-sources`). A set drawn with an image is written with it: the image beside the
+  file, named by the material's ``map_Kd`` over a white ``Kd``, and a texture coordinate (``vt``) per corner of each of
+  its triangles, laid as PartCAD draws it. A part that states no CMF is written as before, with no library.
 
 ``urdf``
   A ``<visual>`` per set of a part whose faces are in several, each in its display colour; a part in one is one
   visual, as before.
 
-``stl``, ``obj``, ``threejs``, ``iges`` and ``brep`` carry no CMF, and exporting a part that states any says, once per
+``stl``, ``threejs``, ``iges`` and ``brep`` carry no CMF, and exporting a part that states any says, once per
 file, that it is not in the file. ``mjcf`` is written by ``partcad/partcad-sim-mujoco``, which writes what it writes.
 
 A face nobody coloured is written uncoloured, so that the reading tool draws it in its own default, rather than in the
-goldenrod PartCAD draws it in. A face in a colour drawn with an image (see :ref:`cmf-textures`) is written in the colour
-it is drawn as where an image cannot be: no export carries the image yet.
+goldenrod PartCAD draws it in. A face in a colour drawn with an image (see :ref:`cmf-textures`) is written with the
+image by the OBJ, glTF and 3MF exports (above), and in the colour it is drawn as where an image cannot be by the
+others. STEP carries an image only where a file laid it itself, in ``partcad.cmf``: a colour declaration's image comes
+back with its reference.
 
 .. _cmf-check:
 

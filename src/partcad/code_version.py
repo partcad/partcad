@@ -29,6 +29,15 @@ an assignment at the top level of the module; a JavaScript one as a top-level
 reports 0, and a 0 is left out of every key - which is what a script that
 predates the convention keyed as, so adopting it costs nothing until the number
 is first raised.
+
+Code a package supplies - a 'partType' or 'sketchType' script, a repository
+plugin and the objects it serves - does not run on its own: PartCAD hands it a
+request, and in the sandbox it may import PartCAD's own modules ('ocp_serialize'
+to decode a placed tree, and the rest). So what it makes can change with PartCAD
+while its version stays put, and its author cannot know to raise it. Every
+object such code builds is keyed on PACKAGE_CODE_VERSION as well, PartCAD's own
+number for what it gives that code ('package_code_key'), which PartCAD raises
+for such a change: everything package-supplied code built before is built again.
 """
 
 import ast
@@ -41,6 +50,18 @@ from .cache_hash import FileMemo
 
 # The module-level name a script states its version with.
 NAME = "CACHE_VERSION"
+
+# What PartCAD is called in a key, beside the code a package supplies.
+PARTCAD = "partcad"
+# PartCAD's own version of what it gives the code a package supplies to build
+# with (see the module's docstring): the request it hands it, and its modules
+# such code imports in the sandbox. Raise it with any change to those that
+# changes what such code builds - and not otherwise, since every object any
+# package's code built is built again.
+# 1: a node's location composes onto its geometry's root location rather than
+# replacing it ('ocp_serialize.placed'), which a script decoding a placed tree
+# meets.
+PACKAGE_CODE_VERSION = 1
 
 _JS_DECLARATION = re.compile(
     r"^\s*(?:export\s+)?(?:const|let|var)\s+" + NAME + r"\s*=\s*([^;\s]+)\s*;?\s*(?://.*)?$",
@@ -136,6 +157,16 @@ def key(versions: Iterable[tuple]) -> Optional[str]:
     """
     stated = sorted("%s@%d" % (what, version) for what, version in versions if version)
     return ";".join(stated) if stated else None
+
+
+def package_code(versions: Iterable[tuple] = ()) -> list:
+    """'versions' - the code a package supplies - with PartCAD's own version for such code beside them."""
+    return list(versions) + [(PARTCAD, PACKAGE_CODE_VERSION)]
+
+
+def package_code_key(versions: Iterable[tuple] = ()) -> Optional[str]:
+    """The key of the code a package supplies, 'versions', and of what PartCAD gives it ('package_code'). See 'key'."""
+    return key(package_code(versions))
 
 
 def wrappers_key(names: Iterable[str]) -> Optional[str]:

@@ -99,7 +99,11 @@ Two things to get right:
   ``CACHE_VERSION = <int>``, read **without running the script**. Raise it
   whenever a change to the script changes the parts it builds; an edit that does
   not -- a comment, a refactoring -- then costs nobody a rebuild. Forgetting to
-  raise it is the one failure mode here, and it shows up as a stale shape.
+  raise it is the one failure mode here, and it shows up as a stale shape. The
+  part is keyed on a number of PartCAD's beside it, too: what PartCAD hands the
+  script and the modules of its own the script may import can change what the
+  script builds without the script changing, and PartCAD raises that number when
+  they do, so such a change is not left to every part type's author to notice.
 
 ``pythonRequirements`` belongs to the plugin
   It is read from the package that ships the script and from nowhere else, so a
