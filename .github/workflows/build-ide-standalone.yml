@@ -720,7 +720,24 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes xvfb libcairo2-dev
       - name: Install system prerequisites
         if: runner.os == 'macOS'
-        run: brew install cairo
+        run: |
+          if brew install cairo; then
+            exit 0
+          fi
+          # Homebrew exits 1 when a *dependency* it installed could not be
+          # linked into its prefix, after installing it and cairo both. The
+          # x86_64 runner builds from source (Homebrew's Tier 3), and there
+          # `python@3.15`, which cairo's dependencies pull in, could not link
+          # over the runner's own `/usr/local/bin/idle3.15`. Nothing here needs
+          # that link: what the icon renderer loads is cairo's library. So it is
+          # cairo being there that decides, not brew's exit code -- and the
+          # runner's Python is left as the image set it up.
+          lib="$(brew --prefix)/lib/libcairo.2.dylib"
+          if [ ! -e "${lib}" ]; then
+            echo "::error::'brew install cairo' failed and left no ${lib}"
+            exit 1
+          fi
+          echo "::warning::'brew install cairo' exited non-zero, but ${lib} is installed; going on"
 
       - name: Install the icon renderers
         continue-on-error: true
