@@ -550,7 +550,7 @@ are downloaded Poetry will also install current package in editable mode, and yo
 
 .. code-block::
 
-  Installing the current project: partcad (0.10.72)
+  Installing the current project: partcad (0.10.73)
 
 .. warning::
 
