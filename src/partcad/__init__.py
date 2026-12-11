@@ -35,6 +35,7 @@ import pyexpat  # noqa: F401
 # those globals).
 import sys as _sys
 
+import partcad_utils.expr  # noqa: F401,E402
 import partcad_utils.logging  # noqa: F401,E402
 import partcad_utils.logging_ansi_terminal  # noqa: F401,E402
 import partcad_utils.logging_remote_client  # noqa: F401,E402
@@ -62,6 +63,9 @@ import partcad_utils.utils  # noqa: F401,E402
 _self = _sys.modules[__name__]
 
 for _n in (
+    # The '%...%' evaluator, which 'pc lint' runs over a package's declarations
+    # in a client as well (see 'partcad_utils.expr').
+    "expr",
     "logging",
     "logging_ansi_terminal",
     "logging_remote_server",

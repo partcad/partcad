@@ -450,7 +450,8 @@ rather than for ordinary editing.
 Two things help while you type, and neither waits for a build:
 
 - **Linting.** A ``partcad.yaml`` or an ASSY file is checked *as it renders* --
-  the templates expanded, the schema applied, the names resolved -- on every
+  the templates expanded, the schema applied, the names resolved, the ``%...%``
+  expressions worked out with each object's defaults -- on every
   keystroke and again on every save, and what is wrong is underlined where it is
   written. It is the same check ``pc lint`` runs, so the editor and CI cannot
   disagree.

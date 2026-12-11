@@ -44,12 +44,11 @@ that alias one vendor colour differently name the same item.
 
 import copy
 import os
-import re
 import sys
 import typing
 
 from partcad_utils.parameters import parameter_value
-from partcad_utils.utils import RESERVED_IN_NAMES, escape_name, format_parameterized_name, parse_parameterized_name
+from partcad_utils.utils import escape_name, format_parameterized_name, parse_parameterized_name
 
 from . import cmf_texture
 from . import logging as pc_logging
@@ -384,24 +383,14 @@ def instance_key(name: str, values: typing.Optional[dict]) -> str:
     return escape_name(name) + format_parameterized_name("", values)
 
 
-# An escape of a character a reference reserves ('%25', '%3B'), which PartCAD's
-# expression syntax ('%color%') would otherwise read the '%' of: '%25%' in an
-# escaped alias source is no expression.
-_RESERVED_ESCAPE = re.compile("%(" + "|".join("%02X" % ord(c) for c in RESERVED_IN_NAMES) + ")", re.IGNORECASE)
-_MASK = "\x00"
-
-
 def _masked(value, mask: bool):
-    """'value' with every reserved escape in its strings hidden from the expression syntax, or shown again."""
-    if isinstance(value, str):
-        if mask:
-            return _RESERVED_ESCAPE.sub(lambda match: _MASK + match.group(1) + _MASK, value)
-        return re.sub(_MASK + "([0-9A-Fa-f]{2})" + _MASK, lambda match: "%" + match.group(1), value)
-    if isinstance(value, list):
-        return [_masked(item, mask) for item in value]
-    if isinstance(value, dict):
-        return {_masked(key, mask): _masked(item, mask) for key, item in value.items()}
-    return value
+    """'value' with every reserved escape in its strings hidden from the expression syntax, or shown again.
+
+    See 'partcad_utils.expr.hide_escapes', which 'pc lint' hides them with too.
+    """
+    from . import expr
+
+    return expr.hide_escapes(value) if mask else expr.show_escapes(value)
 
 
 def with_parameters(config: dict, values: dict, object_name: str) -> dict:
