@@ -14,7 +14,9 @@ default itself - naming the parameter, the value, the bound and the object.
 Pinned here for a part, an interface's construction parameter and a CMF
 declaration, and for what 'pc lint' says of a declaration before anything
 loads it. A declared 'enum' is held the same way: a value that is not one of
-those it lists is refused with them named.
+those it lists is refused with them named. An 'int' or a 'float' parameter's
+'enum' may list numbers, or the text that spells them, and means one thing by
+either.
 """
 
 import pytest
@@ -412,6 +414,11 @@ def test_lint_leaves_an_interface_s_freedom_of_movement_alone():
         # Compared as a name spells them: the integer 3 is the '3' listed.
         ({"type": "int", "enum": ["3", "4"]}, 3, None),
         ({"type": "int", "enum": ["3", "4"]}, 5, "cannot be 5: its 'enum' allows '3', '4'"),
+        # A number's 'enum' compared as numbers, listed as numbers or as text.
+        ({"type": "float", "enum": [8.8, 10.9]}, 10.9, None),
+        ({"type": "float", "enum": ["8.8", "10.0"]}, 10.0, None),
+        ({"type": "float", "enum": [8.8, 10.9]}, 11.0, "cannot be 11: its 'enum' allows 8.8, 10.9"),
+        ({"type": "int", "enum": [3, 4]}, 4, None),
         # No 'enum', or an array, which an 'enum' of single values does not describe.
         ({"type": "string"}, "anything", None),
         ({"type": "array", "enum": ["A", "B"]}, ["A", "C"], None),
@@ -479,3 +486,79 @@ def test_an_override_not_in_the_enum_is_an_error_and_the_default_stands():
 def test_lint_reports_a_default_not_in_the_enum():
     found = [d for d in _lint({"parts": {"gold-bolt": PACKAGE["parts"]["gold-bolt"]}}) if d.code == CODE_PARAMETERS]
     assert [d.path for d in found] == ["$.parts.gold-bolt.parameters.finish"]
+
+
+# What a number's 'enum' lists, as numbers or as the text that spells them: one
+# rule either way, and 'pc lint' takes both. A catalogue of metals used to quote
+# the property classes of its steels ('["8.8", "10.9"]') only to get past lint.
+
+GRADES = {
+    "parts": {
+        "numbers": {
+            "type": "basic",
+            "cuboid": 1,
+            "parameters": {
+                "grade": {"type": "float", "default": 8.8, "enum": [8.8, 9.8, 10.9, 12.9]},
+                "size": {"type": "int", "default": 3, "enum": [3, 4]},
+                "length": {"type": "float", "default": 10.0, "enum": [10, 12.5]},
+            },
+        },
+        "text": {
+            "type": "basic",
+            "cuboid": 1,
+            "parameters": {
+                "grade": {"type": "float", "default": 8.8, "enum": ["8.8", "9.8", "10.9", "12.9"]},
+                "size": {"type": "int", "default": 3, "enum": ["3", "4"]},
+                # Spelled otherwise than a float's value is: still 10 and 12.5.
+                "length": {"type": "float", "default": 10.0, "enum": ["10.0", "12.50"]},
+            },
+        },
+    },
+    "materials": {
+        "bolt-steel": {
+            "parameters": {"grade": {"type": "float", "default": 8.8, "enum": [8.8, 9.8, 10.9, 12.9]}},
+            "density": 7850,
+        },
+    },
+}
+
+
+@pytest.fixture
+def graded(tmp_path):
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(GRADES))
+    return pc.Context(str(tmp_path))
+
+
+def test_lint_takes_a_number_s_enum_of_numbers():
+    assert [(d.path, d.message) for d in _lint(GRADES)] == []
+
+
+@pytest.mark.parametrize("form", ["numbers", "text"])
+@pytest.mark.parametrize(
+    "values, allowed",
+    [
+        ("", True),
+        (";grade=10.9", True),
+        (";grade=10.90", True),
+        (";grade=11", False),
+        (";size=4", True),
+        (";size=4.0", True),
+        (";size=5", False),
+        (";length=10", True),
+        (";length=12.5", True),
+        (";length=13", False),
+    ],
+)
+def test_a_number_s_enum_allows_the_same_values_listed_either_way(graded, form, values, allowed):
+    assert (graded.get_part("//:%s%s" % (form, values)) is not None) == allowed
+    if not allowed:
+        assert "its 'enum' allows" in graded.get_project("//").get_broken_object_reason("part", form + values)
+
+
+def test_a_material_s_grade_is_one_of_the_numbers_it_lists(graded):
+    project = graded.get_project("//")
+    assert project.get_cmf("material", "bolt-steel;grade=10.9", quiet=True) is not None
+    assert project.get_cmf("material", "bolt-steel;grade=11", quiet=True) is None
+    assert project.cmf_failure("material", "bolt-steel;grade=11") == (
+        "The parameter 'grade' of '//:bolt-steel' cannot be 11: its 'enum' allows 8.8, 9.8, 10.9, 12.9"
+    )

@@ -370,7 +370,9 @@ and an expression that fails with the defaults, or comes to a number out of its 
 where it is written (see :ref:`expressions`). A
 parameter that names a condition rather than numbering it -- a temper, a heat treatment -- lists the conditions in
 ``enum``, and a reference naming any other is refused the same way: ``al-6061;temper=T7`` is an error, not a
-material whose ``pick`` fails.
+material whose ``pick`` fails. A condition that is numbered -- a bolt's property class -- is a ``float`` that lists
+the numbers it may be, ``grade: {type: float, default: 8.8, enum: [8.8, 9.8, 10.9, 12.9]}``, which is the same list
+as ``enum: ["8.8", "9.8", "10.9", "12.9"]``.
 
 Write a number with an exponent the way YAML reads it as one, with a point and a sign: ``69.0e+9``. YAML reads
 ``69e9`` as text: PartCAD still reads such a material at the number the text spells, as it always has, but ``pc lint``

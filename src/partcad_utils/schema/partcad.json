@@ -2220,6 +2220,27 @@
       "if": { "anyOf": [{ "required": ["min"] }, { "required": ["max"] }] },
       "then": { "properties": { "type": { "enum": ["int", "float"] } } }
     },
+    "parameter-enum": {
+      "description": "The values a parameter may take, and no others: a value given by a reference, by an override or as the default that is not one of them is refused. An 'int' or a 'float' parameter may list numbers ('enum: [8.8, 10.9]') or the text that spells them ('enum: [\"8.8\", \"10.9\"]'), and means one thing by either, because each is read as the parameter reads any value given to it; any other parameter lists text (see '#/definitions/parameter-enum-typed'). A string is held to the naming constraint of '#/definitions/parameter-default', for the same reason: a value that cannot be spelled in an instance name cannot be asked for by name.",
+      "type": "array",
+      "items": {
+        "allOf": [{ "type": ["string", "number"], "minLength": 1 }, { "$ref": "#/definitions/parameter-default" }]
+      },
+      "uniqueItems": true
+    },
+    "parameter-enum-typed": {
+      "description": "An 'enum' lists values of its parameter's type. Numbers only for a number - an 'int' or a 'float', and a declaration that states no 'type', which is a float - and whole ones only for an 'int'; a 'string', a 'bool' or an 'array' lists text (a type that is none of these is reported as that, and what a template gives as one is not known). A string parameter compares what was written, and YAML reads '1.50' as the number 1.5 and '010' as 8, so a number in its 'enum' could be a value it is never given.",
+      "allOf": [
+        {
+          "if": { "required": ["type"], "properties": { "type": { "enum": ["string", "bool", "array"] } } },
+          "then": { "properties": { "enum": { "items": { "type": "string" } } } }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "int" } } },
+          "then": { "properties": { "enum": { "items": { "type": ["integer", "string"] } } } }
+        }
+      ]
+    },
     "parameter-shared": {
       "description": "Whether this parameter is a package-level parameter: one value for every object of this package that declares a parameter of this name with 'shared: true', so that setting it through any of them sets it for all. Every declaration of the name in the package has to say the same here (absent is false), and shared declarations have to agree on everything but 'desc'.",
       "type": "boolean"
@@ -2235,13 +2256,7 @@
           "type": "object",
           "properties": {
             "type": { "type": "string", "enum": ["string", "int", "bool", "float", "array"] },
-            "enum": {
-              "type": "array",
-              "items": {
-                "allOf": [{ "type": "string", "minLength": 1 }, { "$ref": "#/definitions/parameter-default" }]
-              },
-              "uniqueItems": true
-            },
+            "enum": { "$ref": "#/definitions/parameter-enum" },
             "desc": { "type": "string", "maxLength": 1000 },
             "default": { "$ref": "#/definitions/parameter-default" },
             "min": { "$ref": "#/definitions/parameter-bound" },
@@ -2251,7 +2266,7 @@
             "material": { "type": "string", "minLength": 1 }
           },
           "additionalProperties": false,
-          "allOf": [{ "$ref": "#/definitions/parameter-bounded" }]
+          "allOf": [{ "$ref": "#/definitions/parameter-bounded" }, { "$ref": "#/definitions/parameter-enum-typed" }]
         }
       ]
     },
@@ -2266,13 +2281,7 @@
               "type": "object",
               "properties": {
                 "type": { "type": "string", "enum": ["string", "int", "bool", "float", "array"] },
-                "enum": {
-                  "type": "array",
-                  "items": {
-                    "allOf": [{ "type": "string", "minLength": 1 }, { "$ref": "#/definitions/parameter-default" }]
-                  },
-                  "uniqueItems": true
-                },
+                "enum": { "$ref": "#/definitions/parameter-enum" },
                 "desc": { "type": "string", "maxLength": 1000 },
                 "default": { "$ref": "#/definitions/parameter-default" },
                 "min": { "$ref": "#/definitions/parameter-bound" },
@@ -2282,7 +2291,7 @@
                 "material": { "type": "string", "minLength": 1 }
               },
               "additionalProperties": false,
-              "allOf": [{ "$ref": "#/definitions/parameter-bounded" }]
+              "allOf": [{ "$ref": "#/definitions/parameter-bounded" }, { "$ref": "#/definitions/parameter-enum-typed" }]
             }
           ]
         }
