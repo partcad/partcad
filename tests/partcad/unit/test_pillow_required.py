@@ -408,3 +408,94 @@ def test_what_partcad_s_part_could_not_take_back_is_not_written_and_is_said(tmp_
     with zipfile.ZipFile(path) as package:
         assert cmf_3mf.PARTCAD_PART not in package.namelist()
         assert not [name for name in package.namelist() if name.startswith(cmf_3mf.PARTCAD_DIRECTORY)]
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "2", "-1"])
+def test_a_texture_display_property_factor_outside_0_to_1_is_none(tmp_path, value):
+    import cmf_capture
+
+    path, members, model = _third_party_3mf(tmp_path)
+    _resources, looks = _textured_looks_of(model)
+    looks.set("metallicfactor", value)
+    looks.set("roughnessfactor", value)
+    _write_package(path, members, model)
+    _shape, section = cmf_capture.read_mesh(str(path))
+    for cmf_set in section.sets:
+        # What the base's own '<m:pbmetallic>' says, and nothing out of range.
+        assert cmf_set.roughness is None or 0.0 <= cmf_set.roughness <= 1.0
+        assert cmf_set.metallic is None or 0.0 <= cmf_set.metallic <= 1.0
+
+
+@pytest.mark.parametrize("damage", ["crc", "deep json", "an image's crc"])
+def test_a_damaged_partcad_part_never_keeps_the_model_from_being_read(tmp_path, damage):
+    import cmf_3mf
+    import cmf_capture
+
+    uv = _uv_tests()
+    envelope, texture = uv._all_maps_envelope(tmp_path)
+    path = tmp_path / "square.3mf"
+    uv._mapped_3mf(path, envelope)
+    with zipfile.ZipFile(path) as package:
+        members = {info.filename: (info, package.read(info.filename)) for info in package.infolist()}
+        kept = json.loads(members[cmf_3mf.PARTCAD_PART][1])
+    if damage == "deep json":
+        members[cmf_3mf.PARTCAD_PART] = (members[cmf_3mf.PARTCAD_PART][0], b"[" * 100000 + b"]" * 100000)
+    with zipfile.ZipFile(path, "w") as out:
+        for name, (_info, data) in members.items():
+            out.writestr(name, data)
+    if damage in ("crc", "an image's crc"):
+        # The member's bytes changed under its recorded CRC.
+        target = cmf_3mf.PARTCAD_PART if damage == "crc" else next(iter(kept["maps"].values()))["normal"].lstrip("/")
+        raw = bytearray(path.read_bytes())
+        with zipfile.ZipFile(path) as package:
+            info = package.getinfo(target)
+        start = info.header_offset + 30 + len(info.filename.encode()) + len(info.extra)
+        raw[start] ^= 0xFF
+        path.write_bytes(bytes(raw))
+    shape, section = cmf_capture.read_mesh(str(path))
+    assert shape is not None
+    (laid,) = {cmf_set.texture for cmf_set in section.sets}
+    if damage == "an image's crc":
+        # That image alone is lost; the rest of PartCAD's part is read.
+        assert [found.kind for found in laid.maps] == ["occlusion", "emissive", "metallicRoughness"]
+    else:
+        # PartCAD's part ignored whole: what the display properties say is read.
+        assert [found.kind for found in laid.maps] == ["metallicRoughness"]
+
+
+def test_a_huge_image_of_one_bit_a_pixel_is_not_decoded_here():
+    """Small on disk, scanlines under the byte budget, and far more pixels than this decoder takes."""
+    import struct
+    import zlib
+
+    import cmf_3mf
+
+    width = height = 40000
+    header = struct.pack(">IIBBBBB", width, height, 1, 0, 0, 0, 0)
+    row = b"\x00" + b"\x00" * ((width + 7) // 8)
+    stream = zlib.compressobj(9)
+    compressed = b"".join(stream.compress(row) for _ in range(100)) + stream.flush()
+    data = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", header) + _chunk(b"IDAT", compressed) + _chunk(b"IEND", b"")
+    assert cmf_3mf._png_pixels(data) is None
+
+
+@pytest.mark.parametrize("mode", ["RGB", "RGBA", "L", "P", "I;16", "1"])
+def test_pillow_and_partcad_s_own_decoder_give_the_same_pixels(mode):
+    """So that what is split or put together is the same bytes, with Pillow in the sandbox or without."""
+    import cmf_3mf
+    import numpy as np
+    from PIL import Image
+
+    pixels = np.random.default_rng(3).integers(0, 255, (9, 11, 3), dtype=np.uint8)
+    if mode == "I;16":
+        image = Image.frombytes("I;16", (11, 9), (pixels[:, :, 0].astype("<u2") * 257).tobytes())
+    else:
+        image = Image.fromarray(pixels).convert(mode if mode != "P" else "RGB")
+        if mode == "P":
+            image = image.convert("P", palette=Image.ADAPTIVE, colors=16)
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    with_pillow, without = cmf_3mf._decoded(out.getvalue()), cmf_3mf._pure_png(out.getvalue())
+    channels = min(with_pillow.shape[2], without.shape[2])
+    assert (with_pillow[:, :, :channels] == without[:, :, :channels]).all()
+    assert cmf_3mf._png(with_pillow[:, :, 0]) == cmf_3mf._png(without[:, :, 0])

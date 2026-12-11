@@ -81,6 +81,7 @@ import io
 import os
 import struct
 import zipfile
+import zlib
 import xml.etree.ElementTree as ElementTree
 
 CORE = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
@@ -1335,8 +1336,9 @@ def _textured_looks(resources, images, warnings=None) -> dict:
         factor = appearance.parse(looks.get("basecolorfactor") or "")
         factor = tuple(factor[:3]) if factor is not None and tuple(factor[:3]) != (255, 255, 255) else None
         found[looks.get("id")] = (
-            _number_of(looks.get("roughnessfactor")),
-            _number_of(looks.get("metallicfactor")),
+            # From 0 to 1, as a '<m:pbmetallic>''s are read: anything else is none.
+            _fraction(looks.get("roughnessfactor")),
+            _fraction(looks.get("metallicfactor")),
             maps,
             factor,
         )
@@ -1347,7 +1349,7 @@ def _pillow_missing(*images) -> bool:
     """Whether 'images' are not all decoded here because Pillow is not: none that '_png_pixels' does not decode itself."""
     import pillow_required
 
-    return not pillow_required.available() and any(_png_pixels(image) is None for image in images)
+    return not pillow_required.available() and any(_pure_png(image) is None for image in images)
 
 
 def _pillow_message(consequence) -> str:
@@ -1400,13 +1402,29 @@ def _resampled(pixels, size):
 MAX_KEPT_BYTES = 4 * 1024 * 1024
 
 
+# What reading a damaged member of a package can raise: a CRC that does not
+# match, a deflate stream that does not inflate, JSON nested deeper than Python
+# recurses, and the rest of what a broken file is.
+_DAMAGED = (zipfile.BadZipFile, zlib.error, RecursionError, OSError, ValueError, KeyError, EOFError)
+
+
 def _read_kept(source) -> dict:
     """PartCAD's own part of the package 'source' (PARTCAD_PART), as '_Kept' says it, or '{}' where there is none to read.
 
     Found by its relationship from the model, as an attachment is; its images
     read as '{kind: (bytes, name)}', each no larger than a texture's and a PNG
-    or a JPEG, and its bases as looks (_NO_LOOK).
+    or a JPEG, and its bases as looks (_NO_LOOK). It is optional: a part of it
+    that is damaged is ignored - an image of it alone, or all of it - and never
+    keeps the model from being read.
     """
+    try:
+        return _read_kept_part(source)
+    except _DAMAGED:
+        return {}
+
+
+def _read_kept_part(source) -> dict:
+    """'_read_kept', which may raise what a damaged package raises (_DAMAGED)."""
     import json
 
     import cmf_section
@@ -1449,7 +1467,11 @@ def _read_kept(source) -> dict:
                 continue
             if source.getinfo(name).file_size > MAX_IMAGE_BYTES:
                 continue
-            data = source.read(name)
+            try:
+                data = source.read(name)
+            except _DAMAGED:
+                # This image alone.
+                continue
             if cmf_section.image_type(data):
                 found[kind] = (data, None)
         maps[str(group)] = found
@@ -1570,7 +1592,7 @@ def _png_pixels(data):
     # What the image is decoded into, bounded before a byte is inflated: a
     # stream a few megabytes long can inflate to more than the sandbox has.
     needed = height * (stride + 1)
-    if not width or not height or needed > MAX_DECODED_BYTES:
+    if not width or not height or needed > MAX_DECODED_BYTES or width * height > MAX_PURE_PIXELS:
         return None
     try:
         raw = zlib.decompressobj().decompress(b"".join(compressed), needed)
@@ -1607,12 +1629,14 @@ def _png_pixels(data):
         previous = out
     rows = np.frombuffer(bytes(rows), dtype=np.uint8).reshape(height, stride)
     if packed:
-        # A sample of fewer bits than a byte: unpacked, and a grey one scaled to a byte.
-        bits = np.unpackbits(rows, axis=1)[:, : width * depth].reshape(height, width, depth)
-        values = (bits * (1 << np.arange(depth - 1, -1, -1, dtype=np.uint8))).sum(axis=2).astype(np.uint16)
+        # A sample of fewer bits than a byte: shifted out of its byte - a byte
+        # a sample, and nothing wider - and a grey one scaled to a byte.
+        per_byte = 8 // depth
+        shifts = np.arange(per_byte - 1, -1, -1, dtype=np.uint8) * depth
+        values = ((rows[:, :, None] >> shifts) & ((1 << depth) - 1)).reshape(height, -1)[:, :width]
         if colour == 0:
-            values = values * 255 // ((1 << depth) - 1)
-        pixels = values.astype(np.uint8)[..., None]
+            values = (values * (255 // ((1 << depth) - 1))).astype(np.uint8)
+        pixels = values[..., None]
     else:
         pixels = rows.reshape(height, width, channels, depth // 8)[..., 0]
     if colour == 3:
@@ -1621,33 +1645,49 @@ def _png_pixels(data):
 
 
 # The most an image is decoded into, for every image a 3MF's writer splits or
-# its reader puts back together: an 8192 x 8192 RGB image's scanlines.
+# its reader puts back together: an 8192 x 8192 RGB image's scanlines, for
+# Pillow. PartCAD's own decoder, for a sandbox without Pillow, takes no more
+# than 4096 x 4096 pixels whatever their depth - a few bytes a pixel as it
+# decodes, and pure Python for most of a PNG's filters, which is slow.
 MAX_DECODED_BYTES = 8192 * (8192 * 3 + 1)
+MAX_PURE_PIXELS = 4096 * 4096
 
 
 def _decoded(data):
-    """'(H, W, C)' bytes of the PNG or JPEG 'data', or None: PNG here, anything else through Pillow where it is."""
-    try:
-        pixels = _png_pixels(data)
-    except (ValueError, struct.error):
-        # Damaged in a way the checks did not see: Pillow may read it, or nothing.
-        pixels = None
-    if pixels is not None:
-        return pixels
+    """'(H, W, C)' bytes of the PNG or JPEG 'data', or None: through Pillow where it is, and a PNG here where it is not.
+
+    Pillow first, which decodes in a fraction of the time PartCAD's own
+    decoder takes ('_png_pixels', pure Python for most filters); the same
+    pixels either way - a grey image as its grey, sixteen bits a sample kept to
+    their high byte - so what is split or put together from them is the same
+    bytes in either sandbox.
+    """
     try:
         import io as _io
 
         import numpy as np
         from PIL import Image
     except ImportError:
-        return None
+        return _pure_png(data)
     try:
         with Image.open(_io.BytesIO(data)) as opened:
-            # Bounded as a PNG decoded here is, before the pixels are decoded.
+            # Bounded before the pixels are decoded.
             if opened.size[0] * (opened.size[1] * 3 + 1) > MAX_DECODED_BYTES:
                 return None
+            if opened.mode in ("I;16", "I;16B", "I;16L", "I"):
+                return (np.asarray(opened).astype(np.uint32) >> 8).astype(np.uint8)[..., None]
+            if opened.mode in ("L", "1"):
+                return np.asarray(opened.convert("L"), dtype=np.uint8)[..., None]
             return np.asarray(opened.convert("RGB"), dtype=np.uint8)
     except Exception:  # pylint: disable=broad-except
+        return _pure_png(data)
+
+
+def _pure_png(data):
+    """'_png_pixels', or None for a PNG damaged in a way its checks did not see."""
+    try:
+        return _png_pixels(data)
+    except (ValueError, IndexError, struct.error):
         return None
 
 
