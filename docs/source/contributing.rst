@@ -1489,8 +1489,10 @@ the end:
    ``revision:``.
 #. **Release the index**, only then: an index maintainer fast-forwards its ``main`` once N, or a later release, is
    **on PyPI** -- not merely once PartCAD's ``main`` points at it -- and once its ``devel`` works with the newest
-   release on PyPI, which ``pc --devel-index`` with that release installed shows: that is what users will run it
-   with, whether it is N or a later one. Released any earlier, the index
+   release on PyPI, which ``pc --force-update --devel-index`` with that release installed shows: that is what users
+   will run it with, whether it is N or a later one. ``--force-update`` is what makes it test the commit being
+   released: without it PartCAD reuses whatever copy of the index's ``devel`` it downloaded before, however far the
+   branch has moved since. Merge nothing into ``devel`` between that run and the fast-forward. Released any earlier, the index
    pins packages requiring an N that nobody can install, and every package tracking the index's ``main`` fails on
    its next ``pc ops deps update --all``.
 #. **Retire the old form, if at all, last** -- as a PartCAD change of its own, and only once no commit the

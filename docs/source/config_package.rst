@@ -380,7 +380,10 @@ git answers once per process: a daemon that started on a checkout with no change
 goes on checking it as the release until it is restarted (``pc daemon stop``).
 The commits are counted from the version bump, so a clone too shallow to reach it
 counts from its oldest commit instead, and a clone of depth one is taken for the
-release unless files in it are modified.
+release unless files in it are modified. Where git is not installed, or fails or
+does not answer, the checkout is taken for the release too, and a package asking
+for the next one is refused as it would be by the release; ``pc --verbose`` logs
+what git answered.
 
 .. _serving-two-partcads:
 

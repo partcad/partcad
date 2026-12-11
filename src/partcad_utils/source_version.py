@@ -139,6 +139,11 @@ def checkout_changes() -> typing.Optional[str]:
             "PartCAD %s runs from a source checkout with %s: packages are checked against %s"
             % (__version__, reason, next_release(__version__))
         )
+    else:
+        pc_logging.debug(
+            "PartCAD %s runs from a source checkout that git reports no changes in, or that git could not read: "
+            "packages are checked against %s" % (__version__, __version__)
+        )
     return reason
 
 
