@@ -1926,7 +1926,9 @@ def test_the_png_decoder_reads_what_pillow_reads(mode):
     elif mode == "P":
         image = image.convert("P", palette=Image.ADAPTIVE, colors=16)
     elif mode == "I;16":
-        image = Image.fromarray((pixels[:, :, 0].astype(np.uint16) * 257), "I;16")
+        # From its bytes: 'fromarray' with a mode is refused for 16 bits by newer Pillows.
+        sixteen = (pixels[:, :, 0].astype("<u2") * 257).tobytes()
+        image = Image.frombytes("I;16", (pixels.shape[1], pixels.shape[0]), sixteen)
     elif mode == "1":
         image = image.convert("1")
     out = io.BytesIO()
