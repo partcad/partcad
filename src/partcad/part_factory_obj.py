@@ -30,7 +30,7 @@ def _library_names(source_path) -> list:
     for what to key the part on, and a scan is hundreds of megabytes - by
     looking for the keyword where it starts a line. A statement continued on
     the next line ('\\') is read on, as the reader joins it
-    ('wrapper_obj.logical_lines'): its comment taken off, then a trailing
+    ('mtl_map.logical_lines'): its comment taken off, then a trailing
     backslash joining the next line with a space.
     """
     names = []
@@ -102,8 +102,9 @@ def _images_named(library) -> list:
     names = []
     try:
         with open(library, "r", encoding="utf-8", errors="replace") as f:
-            for line in f:
-                fields = line.split("#", 1)[0].split()
+            # Statement by statement, continued lines joined, as the reader reads them.
+            for _number, text in mtl_map.logical_lines(f):
+                fields = text.split()
                 if fields and fields[0] in mtl_map.IMAGE_KEYWORDS:
                     name = mtl_map.parse(fields[1:]).name
                     if name and name not in names:

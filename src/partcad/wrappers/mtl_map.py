@@ -23,7 +23,9 @@ IMAGE_KEYWORDS are the statements whose images PartCAD may read: the colour's
 
 Plain Python: read both by the 'obj' part type in its sandbox ('wrapper_obj')
 and by the core, which copies and keys a part on the images its libraries name
-('partcad.part_factory_obj.obj_companions').
+('partcad.part_factory_obj.obj_companions') - and so is how both join a
+statement continued on the next line ('logical_lines'), so that the two read
+one library alike.
 """
 
 # The map statements whose files PartCAD may read, and so copies and keys a
@@ -31,6 +33,30 @@ and by the core, which copies and keys a part on the images its libraries name
 # Blender wrote the library: 'map_Bump'), the emission's, and the roughness
 # and metalness channels of one image ('map_Pr', 'map_Pm').
 IMAGE_KEYWORDS = ("map_Kd", "norm", "map_Ke", "map_Pr", "map_Pm", "map_Bump", "map_bump", "bump")
+
+
+def logical_lines(lines):
+    """'(line number, text)' of each statement of an OBJ file or a material library: its comment removed, continued lines joined.
+
+    Anything after a '#' is a comment. A line that ends in a backslash, once
+    its comment is gone, goes on on the next line, as the OBJ specification
+    has it (a comment's own backslash continues nothing); the statement is
+    numbered by the line it starts on.
+    """
+    pending = None
+    start = 0
+    for number, line in enumerate(lines, start=1):
+        text = line.split("#", 1)[0].rstrip()
+        if pending is None:
+            start, pending = number, ""
+        if text.endswith("\\"):
+            pending += text[:-1] + " "
+            continue
+        yield start, pending + text
+        pending = None
+    if pending:
+        yield start, pending
+
 
 # How many values each option takes: a number for a fixed count, and a range
 # '(fewest, most)' for those whose values run on while they are numbers.
