@@ -1907,38 +1907,3 @@ def test_a_metallic_roughness_image_this_cannot_decode_is_kept_and_said(tmp_path
     assert "metallic-roughness image" in warning
     with zipfile.ZipFile(path) as package:
         assert b"texturedisplayproperties" not in package.read("3D/3dmodel.model")
-
-
-@pytest.mark.parametrize("mode", ["RGB", "RGBA", "L", "P", "I;16", "1"])
-def test_the_png_decoder_reads_what_pillow_reads(mode):
-    """'cmf_3mf._png_pixels', for the sandbox with no Pillow: every colour type, and each filter a writer picks."""
-    import cmf_3mf
-    import numpy as np
-    from PIL import Image
-
-    rng = np.random.default_rng(7)
-    pixels = rng.integers(0, 255, (13, 17, 3), dtype=np.uint8)
-    image = Image.fromarray(pixels, "RGB")
-    if mode == "RGBA":
-        image = image.convert("RGBA")
-    elif mode == "L":
-        image = image.convert("L")
-    elif mode == "P":
-        image = image.convert("P", palette=Image.ADAPTIVE, colors=16)
-    elif mode == "I;16":
-        # From its bytes: 'fromarray' with a mode is refused for 16 bits by newer Pillows.
-        sixteen = (pixels[:, :, 0].astype("<u2") * 257).tobytes()
-        image = Image.frombytes("I;16", (pixels.shape[1], pixels.shape[0]), sixteen)
-    elif mode == "1":
-        image = image.convert("1")
-    out = io.BytesIO()
-    image.save(out, "PNG", optimize=True)
-    decoded = cmf_3mf._png_pixels(out.getvalue())
-    expected = np.asarray(Image.open(io.BytesIO(out.getvalue())).convert("RGBA" if mode == "RGBA" else "RGB"))
-    if mode == "I;16":
-        # Sixteen bits kept to their high byte, which is the byte each was made of.
-        assert (decoded[:, :, 0] == pixels[:, :, 0]).all()
-    elif mode in ("L", "1"):
-        assert (decoded[:, :, 0] == expected[:, :, 0]).all()
-    else:
-        assert (decoded == expected[:, :, : decoded.shape[2]]).all()

@@ -73,13 +73,13 @@ and read back is lit as it was. The export names what other readers will not
 see, once.
 
 Plain Python and the standard library's XML, but for 'triangle_sets', which counts
-a shape's triangles with OCP.
+a shape's triangles with OCP, and the images split and put back together, which
+Pillow decodes and writes - and which the 3MF file type and part type declare.
 """
 
 import hashlib
 import io
 import os
-import struct
 import zipfile
 import zlib
 import xml.etree.ElementTree as ElementTree
@@ -571,7 +571,7 @@ def _textured(root, textures, per_triangle=None, kept=None) -> dict:
         maps = image.maps if hasattr(image, "maps") else ()
         packed = next((found for found in maps if found.kind == "metallicRoughness"), None)
         split = _split(packed.image) if packed is not None else None
-        if packed is not None and split is None and kept is not None and _pillow_missing(packed.image):
+        if packed is not None and split is None and kept is not None and _pillow_missing():
             kept.note(
                 _pillow_message(
                     "its metallic-roughness image%s is not split into the two grey images other readers of 3MF "
@@ -1327,7 +1327,7 @@ def _textured_looks(resources, images, warnings=None) -> dict:
             packed = _packed(metallic[0], roughness[0], shared)
             if packed is not None:
                 maps["metallicRoughness"] = (packed, None)
-            elif warnings is not None and _pillow_missing(metallic[0], roughness[0]):
+            elif warnings is not None and _pillow_missing():
                 said = _pillow_message(
                     "the metallic-roughness images of its texture group %s are not read" % looks.get("id")
                 )
@@ -1345,11 +1345,11 @@ def _textured_looks(resources, images, warnings=None) -> dict:
     return found
 
 
-def _pillow_missing(*images) -> bool:
-    """Whether 'images' are not all decoded here because Pillow is not: none that '_png_pixels' does not decode itself."""
+def _pillow_missing() -> bool:
+    """Whether an image was not decoded here because Pillow is not in the sandbox (see 'pillow_required')."""
     import pillow_required
 
-    return not pillow_required.available() and any(_pure_png(image) is None for image in images)
+    return not pillow_required.available()
 
 
 def _pillow_message(consequence) -> str:
@@ -1403,9 +1403,19 @@ MAX_KEPT_BYTES = 4 * 1024 * 1024
 
 
 # What reading a damaged member of a package can raise: a CRC that does not
-# match, a deflate stream that does not inflate, JSON nested deeper than Python
-# recurses, and the rest of what a broken file is.
-_DAMAGED = (zipfile.BadZipFile, zlib.error, RecursionError, OSError, ValueError, KeyError, EOFError)
+# match, a deflate stream that does not inflate, a compression method this
+# Python does not have, JSON nested deeper than Python recurses, and the rest
+# of what a broken file is.
+_DAMAGED = (
+    zipfile.BadZipFile,
+    zlib.error,
+    NotImplementedError,
+    RecursionError,
+    OSError,
+    ValueError,
+    KeyError,
+    EOFError,
+)
 
 
 def _read_kept(source) -> dict:
@@ -1536,142 +1546,28 @@ def _images(source, resources) -> dict:
 
 # ---------------------------------------------------------------- images
 
-_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-# How many samples a pixel of each PNG colour type has: grey, RGB, a palette
-# index, grey and alpha, RGBA.
-_PNG_SAMPLES = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
-
-
-def _png_pixels(data):
-    """'(H, W, C)' bytes of the PNG 'data' (C: 1 grey, 3 RGB, 4 RGBA ...), or None for one this does not decode.
-
-    The standard library and numpy only, since the sandbox a 3MF is written in
-    need not have Pillow: 8 and 16 bits a sample (16 kept to its high byte),
-    and 1, 2 or 4 a grey or palette sample, every colour type, not interlaced -
-    which is what PartCAD and the tools that
-    make a glTF's images write. A palette is looked up.
-    """
-    import struct
-    import zlib
-
-    import numpy as np
-
-    if not data.startswith(_PNG_SIGNATURE):
-        return None
-    at, header, palette, compressed = len(_PNG_SIGNATURE), None, None, []
-    while at + 8 <= len(data):
-        length, kind = struct.unpack(">I4s", data[at : at + 8])
-        body = data[at + 8 : at + 8 + length]
-        at += 12 + length
-        if len(body) != length:
-            # Cut short: not a PNG this reads.
-            return None
-        if kind == b"IHDR":
-            if length != 13:
-                return None
-            header = struct.unpack(">IIBBBBB", body)
-        elif kind == b"PLTE":
-            if not length or length % 3:
-                return None
-            palette = np.frombuffer(body, dtype=np.uint8).reshape(-1, 3)
-        elif kind == b"IDAT":
-            compressed.append(body)
-        elif kind == b"IEND":
-            break
-    if header is None:
-        return None
-    width, height, depth, colour, _compression, _filter, interlace = header
-    if colour not in _PNG_SAMPLES or interlace or (colour == 3 and palette is None):
-        return None
-    packed = colour in (0, 3) and depth in (1, 2, 4)
-    if depth not in (8, 16) and not packed or (colour == 3 and depth == 16):
-        return None
-    channels = _PNG_SAMPLES[colour]
-    step = max(1, channels * depth // 8)
-    stride = (width * depth + 7) // 8 if packed else width * step
-    # What the image is decoded into, bounded before a byte is inflated: a
-    # stream a few megabytes long can inflate to more than the sandbox has.
-    needed = height * (stride + 1)
-    if not width or not height or needed > MAX_DECODED_BYTES or width * height > MAX_PURE_PIXELS:
-        return None
-    try:
-        raw = zlib.decompressobj().decompress(b"".join(compressed), needed)
-    except zlib.error:
-        return None
-    if len(raw) < needed:
-        return None
-    rows = bytearray(height * stride)
-    previous = bytearray(stride)
-    for y in range(height):
-        start = y * (stride + 1)
-        kind = raw[start]
-        out = bytearray(raw[start + 1 : start + 1 + stride])
-        if kind == 1:
-            for x in range(step, stride):
-                out[x] = (out[x] + out[x - step]) & 0xFF
-        elif kind == 2:
-            out = bytearray((a + b) & 0xFF for a, b in zip(out, previous))
-        elif kind == 3:
-            for x in range(stride):
-                left = out[x - step] if x >= step else 0
-                out[x] = (out[x] + ((left + previous[x]) >> 1)) & 0xFF
-        elif kind == 4:
-            for x in range(stride):
-                left = out[x - step] if x >= step else 0
-                up = previous[x]
-                corner = previous[x - step] if x >= step else 0
-                p = left + up - corner
-                pa, pb, pc = abs(p - left), abs(p - up), abs(p - corner)
-                out[x] = (out[x] + (left if pa <= pb and pa <= pc else (up if pb <= pc else corner))) & 0xFF
-        elif kind != 0:
-            return None
-        rows[y * stride : (y + 1) * stride] = out
-        previous = out
-    rows = np.frombuffer(bytes(rows), dtype=np.uint8).reshape(height, stride)
-    if packed:
-        # A sample of fewer bits than a byte: shifted out of its byte - a byte
-        # a sample, and nothing wider - and a grey one scaled to a byte.
-        per_byte = 8 // depth
-        shifts = np.arange(per_byte - 1, -1, -1, dtype=np.uint8) * depth
-        values = ((rows[:, :, None] >> shifts) & ((1 << depth) - 1)).reshape(height, -1)[:, :width]
-        if colour == 0:
-            values = (values * (255 // ((1 << depth) - 1))).astype(np.uint8)
-        pixels = values[..., None]
-    else:
-        pixels = rows.reshape(height, width, channels, depth // 8)[..., 0]
-    if colour == 3:
-        pixels = palette[np.minimum(pixels[..., 0], len(palette) - 1)]
-    return pixels
-
-
 # The most an image is decoded into, for every image a 3MF's writer splits or
-# its reader puts back together: an 8192 x 8192 RGB image's scanlines, for
-# Pillow. PartCAD's own decoder, for a sandbox without Pillow, takes no more
-# than 4096 x 4096 pixels whatever their depth - a few bytes a pixel as it
-# decodes, and pure Python for most of a PNG's filters, which is slow.
+# its reader puts back together: an 8192 x 8192 RGB image's scanlines. Checked
+# before a pixel is decoded, since a few megabytes of a well-compressed image
+# can decode to more memory than the sandbox has.
 MAX_DECODED_BYTES = 8192 * (8192 * 3 + 1)
-MAX_PURE_PIXELS = 4096 * 4096
 
 
 def _decoded(data):
-    """'(H, W, C)' bytes of the PNG or JPEG 'data', or None: through Pillow where it is, and a PNG here where it is not.
+    """'(H, W, C)' bytes of the PNG or JPEG 'data', through Pillow, or None where it cannot be decoded here.
 
-    Pillow first, which decodes in a fraction of the time PartCAD's own
-    decoder takes ('_png_pixels', pure Python for most filters); the same
-    pixels either way - a grey image as its grey, sixteen bits a sample kept to
-    their high byte - so what is split or put together from them is the same
-    bytes in either sandbox.
+    A grey image is its grey (C 1), sixteen bits a sample kept to their high
+    byte, and anything else RGB (C 3). None where Pillow is not in the sandbox
+    (see 'pillow_required'), the image is damaged, or it would decode to more
+    than MAX_DECODED_BYTES.
     """
     try:
-        import io as _io
-
         import numpy as np
         from PIL import Image
     except ImportError:
-        return _pure_png(data)
+        return None
     try:
-        with Image.open(_io.BytesIO(data)) as opened:
-            # Bounded before the pixels are decoded.
+        with Image.open(io.BytesIO(data)) as opened:
             if opened.size[0] * (opened.size[1] * 3 + 1) > MAX_DECODED_BYTES:
                 return None
             if opened.mode in ("I;16", "I;16B", "I;16L", "I"):
@@ -1680,35 +1576,14 @@ def _decoded(data):
                 return np.asarray(opened.convert("L"), dtype=np.uint8)[..., None]
             return np.asarray(opened.convert("RGB"), dtype=np.uint8)
     except Exception:  # pylint: disable=broad-except
-        return _pure_png(data)
-
-
-def _pure_png(data):
-    """'_png_pixels', or None for a PNG damaged in a way its checks did not see."""
-    try:
-        return _png_pixels(data)
-    except (ValueError, IndexError, struct.error):
         return None
 
 
 def _png(pixels) -> bytes:
-    """An 8-bit PNG of the bytes 'pixels', (H, W) grey or (H, W, 3) RGB: written the same way every time, so its bytes are its digest."""
-    import struct
-    import zlib
-
+    """A PNG of the bytes 'pixels', (H, W) grey or (H, W, 3) RGB, through Pillow: the same bytes for the same pixels."""
     import numpy as np
+    from PIL import Image
 
-    pixels = np.ascontiguousarray(pixels, dtype=np.uint8)
-    height, width = pixels.shape[:2]
-    colour = 2 if pixels.ndim == 3 else 0
-
-    def chunk(kind, body):
-        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
-
-    raw = b"".join(b"\x00" + pixels[y].tobytes() for y in range(height))
-    return (
-        _PNG_SIGNATURE
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, colour, 0, 0, 0))
-        + chunk(b"IDAT", zlib.compress(raw, 9))
-        + chunk(b"IEND", b"")
-    )
+    out = io.BytesIO()
+    Image.fromarray(np.ascontiguousarray(pixels, dtype=np.uint8)).save(out, "PNG", optimize=False, compress_level=9)
+    return out.getvalue()

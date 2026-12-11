@@ -60,6 +60,9 @@ class PartFactory3mf(BinarySourceFile, PartFactoryFile):  # a 3MF file is a zip 
             # The OCP build the sandbox's own environment holds: what
             # build123d depends on, and all this wrapper needs.
             await self.runtime.ensure_async(sandbox_versions.OCP)
+            # What decodes the images of a texture group's metallic-roughness
+            # display properties, to put them back into one ('cmf_3mf.read').
+            await self.runtime.ensure_async(sandbox_versions.PILLOW)
 
             command = [
                 wrapper_path,

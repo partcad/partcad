@@ -7,11 +7,10 @@
 
 A sandbox holds what whoever declares it asks for - a file type's, a part
 type's or a package's 'pythonRequirements:' - and nothing else, so a script that
-decodes an image there (a JPEG, most often: PNG has a decoder of PartCAD's own
-where it matters, see 'cmf_3mf._png_pixels') finds Pillow only where that list
-names it. PartCAD's own container images for the 'docker' Python sandbox carry
-it (tools/containers/python), so this is said in a conda or venv sandbox, or in
-an image of a package's own.
+decodes an image there finds Pillow only where that list names it. Every one of
+PartCAD's own that needs it declares it, and every sandbox in one of PartCAD's
+containers has it (tools/containers/python), so this is said where a package's
+own script, or a sandbox of a package's own image, needs Pillow and has none.
 
 One wording for every such script, which says what to do about it, rather than
 'No module named PIL'. Plain Python, imported by wrappers and by the built-in

@@ -91,6 +91,15 @@ def test_every_sandbox_in_a_container_has_pillow_in_its_base_and_the_others_do_n
     )
 
 
+def test_the_3mf_file_type_declares_the_pillow_it_splits_images_with():
+    """Declared, so that a 3MF is written the same in every sandbox: a cached one is anyone's next."""
+    import yaml
+
+    with open(os.path.join(os.path.dirname(pc.__file__), "builtin", "export", "partcad.yaml"), encoding="utf-8") as f:
+        declared = yaml.safe_load(f)
+    assert sandbox_versions.PILLOW in declared["export"]["3mf"]["pythonRequirements"]
+
+
 def test_partcad_s_python_image_carries_the_pillow_wheel_partcad_pins():
     with open(os.path.join(ROOT, "tools", "containers", "python", "Dockerfile"), encoding="utf-8") as f:
         dockerfile = f.read()
@@ -127,8 +136,8 @@ def test_a_3mf_export_of_a_jpeg_metallic_roughness_image_without_pillow_says_to_
     monkeypatch.setattr(pillow_required, "available", lambda: False)
     import cmf_3mf
 
-    # What decoding a JPEG comes to with no Pillow.
-    monkeypatch.setattr(cmf_3mf, "_decoded", cmf_3mf._png_pixels)
+    # What decoding comes to with no Pillow: nothing.
+    monkeypatch.setattr(cmf_3mf, "_decoded", lambda data: None)
     path = tmp_path / "square.3mf"
     warnings = uv._mapped_3mf(path, envelope)
     (said,) = [warning for warning in warnings if "Pillow" in warning]
@@ -212,7 +221,7 @@ def test_reading_a_3mf_s_jpeg_metallic_and_roughness_images_without_pillow_says_
         assert b'Extension="jpg"' in package.read("[Content_Types].xml")
 
     monkeypatch.setattr(pillow_required, "available", lambda: False)
-    monkeypatch.setattr(cmf_3mf, "_decoded", cmf_3mf._png_pixels)
+    monkeypatch.setattr(cmf_3mf, "_decoded", lambda data: None)
     warnings = []
     shape, section = cmf_capture.read_mesh(str(path), warnings=warnings)
     (said,) = warnings
@@ -391,7 +400,6 @@ def test_a_damaged_or_enormous_png_is_not_decoded_and_raises_nothing(damage):
         # A few kilobytes that would inflate to gigabytes.
         header = struct.pack(">IIBBBBB", 100000, 100000, 8, 2, 0, 0, 0)
         data = signature + _chunk(b"IHDR", header) + _chunk(b"IDAT", zlib.compress(b"\x00" * 1000000))
-    assert cmf_3mf._png_pixels(data) is None
     assert cmf_3mf._decoded(data) is None
 
 
@@ -463,39 +471,36 @@ def test_a_damaged_partcad_part_never_keeps_the_model_from_being_read(tmp_path, 
         assert [found.kind for found in laid.maps] == ["metallicRoughness"]
 
 
-def test_a_huge_image_of_one_bit_a_pixel_is_not_decoded_here():
-    """Small on disk, scanlines under the byte budget, and far more pixels than this decoder takes."""
-    import struct
-    import zlib
-
+def test_an_image_larger_than_the_decoding_budget_is_refused_before_it_is_decoded(monkeypatch):
+    """A complete image that decodes, refused once the budget is below it: the bound, and not damage, refuses it."""
     import cmf_3mf
-
-    width = height = 40000
-    header = struct.pack(">IIBBBBB", width, height, 1, 0, 0, 0, 0)
-    row = b"\x00" + b"\x00" * ((width + 7) // 8)
-    stream = zlib.compressobj(9)
-    compressed = b"".join(stream.compress(row) for _ in range(100)) + stream.flush()
-    data = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", header) + _chunk(b"IDAT", compressed) + _chunk(b"IEND", b"")
-    assert cmf_3mf._png_pixels(data) is None
-
-
-@pytest.mark.parametrize("mode", ["RGB", "RGBA", "L", "P", "I;16", "1"])
-def test_pillow_and_partcad_s_own_decoder_give_the_same_pixels(mode):
-    """So that what is split or put together is the same bytes, with Pillow in the sandbox or without."""
-    import cmf_3mf
-    import numpy as np
     from PIL import Image
 
-    pixels = np.random.default_rng(3).integers(0, 255, (9, 11, 3), dtype=np.uint8)
-    if mode == "I;16":
-        image = Image.frombytes("I;16", (11, 9), (pixels[:, :, 0].astype("<u2") * 257).tobytes())
-    else:
-        image = Image.fromarray(pixels).convert(mode if mode != "P" else "RGB")
-        if mode == "P":
-            image = image.convert("P", palette=Image.ADAPTIVE, colors=16)
     out = io.BytesIO()
-    image.save(out, "PNG")
-    with_pillow, without = cmf_3mf._decoded(out.getvalue()), cmf_3mf._pure_png(out.getvalue())
-    channels = min(with_pillow.shape[2], without.shape[2])
-    assert (with_pillow[:, :, :channels] == without[:, :, :channels]).all()
-    assert cmf_3mf._png(with_pillow[:, :, 0]) == cmf_3mf._png(without[:, :, 0])
+    Image.new("1", (64, 32), 1).save(out, "PNG")
+    data = out.getvalue()
+    assert cmf_3mf._decoded(data).shape == (32, 64, 1)
+    monkeypatch.setattr(cmf_3mf, "MAX_DECODED_BYTES", 64 * (32 * 3 + 1) - 1)
+    assert cmf_3mf._decoded(data) is None
+
+
+def test_a_partcad_part_compressed_in_a_way_this_python_cannot_read_is_ignored(tmp_path, monkeypatch):
+    import cmf_3mf
+    import cmf_capture
+
+    uv = _uv_tests()
+    envelope, _texture = uv._all_maps_envelope(tmp_path)
+    path = tmp_path / "square.3mf"
+    uv._mapped_3mf(path, envelope)
+    real_read = zipfile.ZipFile.read
+
+    def read(self, name, pwd=None):
+        if str(getattr(name, "filename", name)).startswith(cmf_3mf.PARTCAD_DIRECTORY):
+            raise NotImplementedError("That compression method is not supported")
+        return real_read(self, name, pwd)
+
+    monkeypatch.setattr(zipfile.ZipFile, "read", read)
+    shape, section = cmf_capture.read_mesh(str(path))
+    assert shape is not None
+    (laid,) = {cmf_set.texture for cmf_set in section.sets}
+    assert [found.kind for found in laid.maps] == ["metallicRoughness"]
