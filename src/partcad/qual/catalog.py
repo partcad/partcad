@@ -52,13 +52,18 @@ class Entry:
 TESTS: typing.Dict[str, Entry] = {
     "cad": Entry(
         "Builds",
-        "every part, assembly, scene and sketch",
+        "every part, assembly, scene, sketch and interface",
         """
 Whether the object builds: its script runs, its file reads, its assembly puts
 together, and something comes out. It is the first question, and every other
 check that looks at geometry takes it as answered - a check that finds no shape
 to measure passes and leaves the failure here, so that one broken object is one
 failure and not a dozen.
+
+An interface has no geometry, so this is the one question it is asked: whether
+its ports and everything it inherits, implements or mates with can be built. A
+run that leaves this check out - `-f requirements`, `--topology` - asks nothing
+of an interface.
 
 ### When it does not apply
 

@@ -54,6 +54,13 @@ from .topology.tolerance import ToleranceEdgesTest, ToleranceSurfacesTest
 
 _global_tests: list[Qualification] = []
 
+# The one check an interface is asked. It has no geometry, so of the questions
+# below only the first can be put to it -- whether it builds -- and building it
+# is the whole of qualifying one ('Interface.test'). Named after that check so
+# that what selects the checks of a run ('-f', '--basic', '--topology', ...)
+# selects interfaces with it, and only with it.
+INTERFACE_CHECK = "cad"
+
 
 def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]:
     """Every built-in check, built once and shared by every caller.
@@ -156,6 +163,11 @@ def select(quals: list, subtypes=None, prefix: typing.Optional[str] = None) -> l
     """The ones of 'quals' of the subtypes 'subtypes' names (all for none), whose names start with 'prefix'."""
     chosen = qual_config.subtypes_of(subtypes)
     return [qual for qual in quals if qual.SUBTYPE in chosen and (not prefix or qual.name.startswith(prefix))]
+
+
+def asks_interfaces(quals: list) -> bool:
+    """Whether a run of 'quals' (already selected) qualifies interfaces: whether it asks 'INTERFACE_CHECK'."""
+    return any(qual.name == INTERFACE_CHECK for qual in quals)
 
 
 def builtin_names(subtype: str) -> list:
