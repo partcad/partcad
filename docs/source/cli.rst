@@ -1498,8 +1498,9 @@ Object commands
   holds, or ``WORKTREE``, the files on disk; it is written after ``@`` like any revision
   (``//pub/examples@STAGED:bracket``), and commands that compare take two: ``--from`` (``HEAD`` by default) and
   ``--to`` (``WORKTREE``), or ``--staged`` (``HEAD`` to ``STAGED``), ``--unstaged`` (``STAGED`` to ``WORKTREE``) or
-  ``--since REV`` (``REV`` to ``WORKTREE``). Every reading command takes ``--json``, and every one naming an object
-  takes ``-p <name>=<value>``.
+  ``--since REV`` (``REV`` to ``WORKTREE``). Every reading command takes ``--json``. What they answer is the
+  object's declaration and its files, whatever its parameter values; ``rev list``, ``rev diff``, ``deps list`` and
+  ``used-by`` take ``-p <name>=<value>`` all the same, so that a command line naming an instance is not refused.
 
   .. code-block:: shell
 
