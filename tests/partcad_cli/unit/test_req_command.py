@@ -116,6 +116,19 @@ def _words(output: str) -> str:
         ),
         (["has", "bracket", "material"], "has", "material", True),
         (["has", "bracket", "private_dependencies", "--not"], "has", "private_dependencies", False),
+        # A constraint: a value with expressions over the object's parameters, sent as typed.
+        (["physics", "bracket", "mass", "--value", "<=%width * 0.001%"], "physics", "mass", "<=%width * 0.001%"),
+        (
+            ["physics", "bracket", "dimensions", "--vector", "<=%width%", "null", "3"],
+            "physics",
+            "dimensions",
+            ["<=%width%", None, 3],
+        ),
+        (["param", "bracket", "lip", "--value", "<=%width / 4%"], "param", "lip", {"value": "<=%width / 4%"}),
+        # '--value' repeated is the list an array is built with.
+        (["param", "bracket", "holes", "--value", "10", "--value", ">0"], "param", "holes", {"value": [10, ">0"]}),
+        (["price", "bracket", "USD", "--value", "<=25"], "price", "USD", "<=25"),
+        (["price", "bracket", "eur", "--value", "20"], "price", "eur", 20),
     ],
 )
 def test_add_says_the_requirement_from_the_command_line_alone(monkeypatch, args, requirement, name, value):
@@ -194,6 +207,7 @@ def test_stdin_and_options_that_say_the_same_are_refused(monkeypatch):
         (["match", "bracket", ":old", "--weight"], "match", {"amounts": ["mass"]}),
         (["has", "bracket", "material"], "has", {}),
         (["param", "bracket", "width"], "param", {"name": "width"}),
+        (["price", "bracket", "USD"], "price", {"name": "USD"}),
     ],
 )
 def test_remove_and_rm_ask_the_same(monkeypatch, args, requirement, extra):

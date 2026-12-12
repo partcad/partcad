@@ -105,11 +105,13 @@ const SECTION = {
         finish: { enum: ['plain', 'oak'], default: 'plain' },
         holes: { default: [10, 20] },
         angle: null,
+        lip: { value: '<=%width / 4%' },
     },
     ports: { top: { direction: [0, 0, -1], sketch: 'm3' } },
     interfaces: { m3: { left: { position: [0, 0, '>=5'] } }, m4: [null, [0, 0, 1], null] },
     physics: { mass: '>0,<=0.05', centerOfMass: [null, null, '<5'], inertia: { ixx: '>0' } },
     match: { ':old': { mass: 5, volume: '10%' } },
+    price: { USD: '<=%width * 0.05%', EUR: 20 },
     has_private_dependencies: false,
 };
 
@@ -241,8 +243,11 @@ suite('The Requirements tab', () => {
             max: '>=900',
             default: '',
             enum: '',
+            value: '',
         });
         assert.strictEqual(prefill(part, { requirement: 'param', name: 'finish' }).enum, 'plain, oak');
+        // What it is built with, a constraint over the other parameters as written.
+        assert.strictEqual(prefill(part, { requirement: 'param', name: 'lip' }).value, '<=%width / 4%');
         assert.strictEqual(prefill(part, { requirement: 'param', name: 'holes' }).default, '[10, 20]');
         // Filled so that saving the form unchanged writes back what was there: a
         // comparison in a list quoted (`[10, >0]` is not a list), and a string
@@ -294,6 +299,31 @@ suite('The Requirements tab', () => {
         });
         // Nothing said: declared and used, that is all.
         assert.strictEqual((editFrom('param', { name: 'angle' }, part) as RequirementEdit).value, null);
+        assert.deepStrictEqual(
+            (editFrom('param', { name: 'lip', value: ' <=%width / 4% ' }, part) as RequirementEdit).value,
+            {
+                value: '<=%width / 4%',
+            },
+        );
+    });
+
+    test('a price is filled and sent in its currency, the code written as ISO 4217 writes it', () => {
+        const part = editable();
+        assert.deepStrictEqual(prefill(part, { requirement: 'price', name: 'USD' }), {
+            name: 'USD',
+            value: '<=%width * 0.05%',
+        });
+        assert.strictEqual(prefill(part, { requirement: 'price', name: 'EUR' }).value, '20');
+        assert.strictEqual(writtenAt(part, { requirement: 'price', name: 'GBP' }), undefined);
+        assert.deepStrictEqual(editFrom('price', { name: 'usd', value: ' <=25 ' }, part), {
+            op: 'add',
+            requirement: 'price',
+            name: 'USD',
+            text: true,
+            replace: false,
+            value: '<=25',
+        });
+        assert.match(editFrom('price', { name: 'USD', value: ' ' }, part) as string, /the price is empty/);
     });
 
     test('a match with another object is a measured section of its own, after the physics', () => {
@@ -559,7 +589,7 @@ suite('The Requirements tab', () => {
             find(root, 'requirements-add')[0]
                 .children.slice(1)
                 .map((button) => button.textContent),
-            ['Feature', 'Parameter', 'Port', 'Interface', 'Physics', 'Match', 'Specified'],
+            ['Feature', 'Parameter', 'Port', 'Interface', 'Physics', 'Match', 'Price', 'Specified'],
         );
         // Each check that is one requirement can be edited and removed; the one that is not, neither.
         const rows = find(root, 'requirement');

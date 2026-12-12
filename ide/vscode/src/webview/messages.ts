@@ -1820,7 +1820,7 @@ export interface RequirementCheck {
 }
 
 /** The kinds of requirement, as 'pc req add <kind>' and 'requirements.add' name them. */
-export type RequirementKind = 'feature' | 'param' | 'port' | 'interface' | 'physics' | 'match' | 'has';
+export type RequirementKind = 'feature' | 'param' | 'port' | 'interface' | 'physics' | 'match' | 'price' | 'has';
 
 /** One requirement: its kind and name, and for an interface or a match the one instance or amount of it. */
 export interface RequirementAddress {

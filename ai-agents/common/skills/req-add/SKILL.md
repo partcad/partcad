@@ -1,6 +1,6 @@
 ---
 name: req-add
-description: Write down what an existing PartCAD part, assembly, scene or sketch is required to be - its features in words, and the ports, interfaces, physical properties, matches and "is it specified" checks PartCAD measures - in terms of what the object is for rather than how it happens to be modelled now, using `pc req add`, `pc req list --verify`, `pc req remove` and `pc req test`. Use for /pc:req-add or when the user asks to add, write, capture, change or remove requirements of an object that already exists ("it has to weigh under 50 g", "the mounting face must point down", "require it to hold 2 kg"). For a new part, /pc:des-part-gen writes the requirements first; to judge whether the requirements are met, use /pc:qual-test.
+description: Write down what an existing PartCAD part, assembly, scene or sketch is required to be - its features in words, and the ports, interfaces, physical properties (its dimensions among them), matches, price and "is it specified" checks PartCAD measures - in terms of what the object is for rather than how it happens to be modelled now, using `pc req add`, `pc req list --verify`, `pc req remove` and `pc req test`. Use for /pc:req-add or when the user asks to add, write, capture, change or remove requirements of an object that already exists ("it has to weigh under 50 g", "the mounting face must point down", "require it to hold 2 kg"). For a new part, /pc:des-part-gen writes the requirements first; to judge whether the requirements are met, use /pc:qual-test.
 ---
 
 # pc:req-add
@@ -69,8 +69,9 @@ statement about what someone needs, and only they can make it.
 | `feature` | a name and a sentence: "holds a 2 kg shelf at its free end" | a person or `/pc:qual-test` |
 | `port` | a port that has to be there, and where and which way it faces | `pc req test` |
 | `interface` | an interface it has to implement, and where | `pc req test` |
-| `physics` | a physical property with a value: mass, centre of mass, inertia... | `pc req test` |
+| `physics` | a physical property with a value: mass, centre of mass, inertia, overall dimensions... | `pc req test` |
 | `match` | volume, displacement or mass within a percentage of another object's | `pc req test` |
+| `price` | what buying one may cost, in a currency (`USD`, `EUR`) | `pc req test` |
 | `has` | that it is specified: colour, material, finish, weight; or depends on nothing outside its package (`dependencies`) or outside `//pub` (`private_dependencies`) | `pc req test` |
 
 Keep to what was asked for. A stock size or a tool belongs to manufacturing, not
@@ -94,6 +95,10 @@ pc --no-ansi req add interface <object> foot --direction 0 0 -1 --instance left 
 pc --no-ansi req add physics <object> mass --value '<0.05' 2>&1                 # kg
 pc --no-ansi req add physics <object> centerOfMass --vector null null '<10' 2>&1  # mm
 pc --no-ansi req add physics <object> inertia.ixx --value '>0' 2>&1             # kg*m^2
+pc --no-ansi req add physics <object> dimensions --vector '<=40' '<=40' null 2>&1  # mm, its bounding box
+pc --no-ansi req add physics <object> mass --value '<=%width * 0.0005%' 2>&1      # a constraint on 'width'
+pc --no-ansi req add param <object> lip --value '<=%width / 4%' 2>&1             # what it is built with
+pc --no-ansi req add price <object> USD --value '<=12' 2>&1
 pc --no-ansi req add match <object> <other> --mass 5 --volume 10% 2>&1
 pc --no-ansi req add has <object> material 2>&1
 pc --no-ansi req add has <object> private_dependencies --not 2>&1
@@ -115,6 +120,21 @@ pc --no-ansi req add has <object> private_dependencies --not 2>&1
   `inertiaOrientation`, and the contact and friction fields a simulation reads
   (`friction`, `restitution`, `contactStiffness`...). A mass PartCAD cannot work
   out (no material, no density) fails as "not known" rather than passing.
+  `dimensions` (mm, a vector) is the size of its bounding box along its own X,
+  Y and Z, always measured: "fits in a 40 mm cube" is `'<=40' '<=40' '<=40'`.
+- **Constraints.** A value that depends on a parameter the user sets -- "as wide
+  as it is asked to be", "a lip no deeper than a quarter of its width" -- is
+  written with `%...%` over the object's parameters (`'%width%'`,
+  `'<=%width / 4%'`), and is worked out for each instance checked from what it
+  is built with. A parameter's `--value` is how one parameter is held to the
+  others; its `--min`, `--max` and `--default` are of the declaration, worked
+  out over the defaults. A name the object has no parameter by fails as
+  "cannot be worked out", and `pc lint` points at it.
+- `price` is keyed by the currency's ISO 4217 code and held to the total of
+  the object's supply quote (`pc supply quote`): only where the user named a
+  budget, in the currency they named. PartCAD has no exchange rate, so a quote
+  in another currency fails as "not known"; several currencies are
+  alternatives.
 - `match` adds each amount beside the ones already required against that object.
 - `has` names `color`, `material`, `finish`, `weight` (or `mass`),
   `dependencies` or `private_dependencies`; `--not` requires the opposite.
@@ -150,6 +170,7 @@ The commands, naming the kind:
 pc --no-ansi req remove physics <object> mass 2>&1          # or inertia.ixx
 pc --no-ansi req remove interface <object> foot --instance left 2>&1
 pc --no-ansi req remove match <object> <other> --mass 2>&1  # no amount option: all of them
+pc --no-ansi req remove price <object> USD 2>&1
 pc --no-ansi req remove feature <object> holds-shelf 2>&1
 ```
 

@@ -404,16 +404,16 @@ On the assembly, under ``qual: basic: connectivity:``: ``allowDuplicates: true``
 ``requirements``: Meets its requirements
 ----------------------------------------
 
-**Applies to** objects whose ``requirements:`` require parameters, ports, interfaces, physical properties or a match with another object. ``pc qual test -f requirements <object>`` runs it alone.
+**Applies to** objects whose ``requirements:`` require parameters, ports, interfaces, physical properties, a match with another object or a price. ``pc qual test -f requirements <object>`` runs it alone.
 
-Whether the model is what its ``requirements:`` say it has to be, as far as that can be measured: each required parameter is declared, with the type, the range (``min`` and ``max``), the default and the ``enum`` required of it, and is used by the design - read by its script or its template, worked out into an expression of its declaration, or acted on by PartCAD itself; each required port is there, facing where it has to; each required interface is implemented, its instances where they have to be; and each required physical property - its mass, its centre of mass, its inertia, its friction - has a value that meets the requirement; and its volume, its displacement and its mass are within the percentage ``match:`` allows of each object it names - the numbers ``pc compare <that object> <this one>`` reports. Asked again every time, never read from the cache.
+Whether the model is what its ``requirements:`` say it has to be, as far as that can be measured: each required parameter is declared, with the type, the range (``min`` and ``max``), the default and the ``enum`` required of it, and is used by the design - read by its script or its template, worked out into an expression of its declaration, or acted on by PartCAD itself; each required port is there, facing where it has to; each required interface is implemented, its instances where they have to be; and each required physical property - its mass, its centre of mass, its inertia, its friction, its overall dimensions - has a value that meets the requirement; its volume, its displacement and its mass are within the percentage ``match:`` allows of each object it names - the numbers ``pc compare <that object> <this one>`` reports; and what buying one costs, the total of its supply quote, is within the ``price:`` required in the currency it is quoted in. A required value that is a constraint (``%...%``) is worked out first, over the parameters of the instance being tested (see :ref:`requirements-constraints`). Asked again every time, never read from the cache.
 
 The ``features:`` are sentences rather than measurements, and are judged by the ``/pc:qual-test`` agent skill. What this check asks of them is only that a ``qual: sim:`` entry or an analysis scenario naming one (``feature:``) names one that is declared.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
 
-An object that requires no parameter, port, interface, physical property, match with another object or ``has_`` fact (``has_color``, ``has_material``, ``has_finish``, ``has_weight``, ``has_dependencies``, ``has_private_dependencies``), and whose simulations and analysis scenarios name no feature.
+An object that requires no parameter, port, interface, physical property, match with another object, price or ``has_`` fact (``has_color``, ``has_material``, ``has_finish``, ``has_weight``, ``has_dependencies``, ``has_private_dependencies``), and whose simulations and analysis scenarios name no feature.
 
 When it fails
 ^^^^^^^^^^^^^
@@ -427,6 +427,9 @@ Each failure is ``<section>: <name>: <required>: <found>`` - what was asked for 
 * A port or an interface instance that is missing, or faces the wrong way: move it in the model.
 * ``not known: ...``: PartCAD could not find out the value - a mass with no density to work it out from. State the value in a ``physics:`` section, or give the part a ``material:`` with a density. "Not known" is not "met".
 * ``match: <amount> of <object>: within N%: ... more than N%``: the volume, the displacement or the mass is further from the other object's than the requirement allows. Run ``pc compare --displacement <object> <this one>`` for the whole comparison, and change the model.
+* ``...; with its parameters, it requires <value>``: the requirement is a constraint, and that is what it came to for the instance tested. Change the model, or test the instance it was meant for (``-p <name>=<value>``).
+* ``'<value>' cannot be worked out with its parameters: name '<x>' is not defined``: a constraint names a parameter the object does not declare. ``pc lint`` points at it.
+* ``price: <currency>: ...: not known in <currency>: it is quoted as ...``: PartCAD has no exchange rate. Require the price in the currency the object is quoted in, or have it quoted in the one required (see :doc:`/digital_thread/lifecycle/manufacturing_buy`).
 * ``unreadable``: the requirement itself cannot be read; the detail says why.
 
 .. _test-cmf:

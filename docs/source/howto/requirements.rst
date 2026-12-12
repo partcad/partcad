@@ -13,8 +13,10 @@ Write down what it must be
 ==========================
 
 A requirement is a feature in words ("takes an M3 screw from either side"), a port or an interface the object must
-have, a physical property within limits (a mass, a centre of mass), a match against another object, or something
-it must or must not have (a material, a private dependency).
+have, a physical property within limits (a mass, a centre of mass, its overall dimensions), a match against another
+object, what buying one may cost (in a currency), or something it must or must not have (a material, a private
+dependency). Any value may be a constraint on the object's parameters, worked out with ``%...%`` for every instance
+that is checked: ``mass: "<=%width * 0.0005%"``.
 
 In the IDE
   Display the object and open **Requirements**. The strip over the lists adds a requirement of each kind, in a
@@ -30,6 +32,8 @@ On the command line
     pc req add port bracket top --direction 0 0 -1              # faces down
     pc req add interface bracket m3-hole --instance left --instance right
     pc req add physics bracket mass --value '>0,<=0.05'         # kg
+    pc req add physics bracket dimensions --vector '%width%' null '<=5'   # mm, as wide as it is asked to be
+    pc req add price bracket USD --value '<=12'                 # what buying one may cost
     pc req add has bracket material                             # it must say what it is made of
     pc req list --verify bracket                                # every requirement, and whether it holds
     pc req test bracket                                         # the same, as a check that fails

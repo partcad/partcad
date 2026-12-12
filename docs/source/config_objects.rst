@@ -343,6 +343,8 @@ manufacturing, say -- but those are not part of this section.
             max: ">=90"       # and up to 90 mm
           finish:
             enum: [plain, oak]  # exactly these
+          lip:
+            value: "<=%width / 4%"  # built no deeper than a quarter of its width
           angle: null         # declared and used, and nothing more
         ports:
           top: [null, [0, 0, 1], null]
@@ -350,6 +352,9 @@ manufacturing, say -- but those are not part of this section.
           //pub/std/metric/m3:m3-thru: null
         physics:
           mass: "<0.05"
+          dimensions: ["%width%", "<=40", "<=5"]  # as wide as it is asked to be
+        price:
+          USD: "<=%width * 0.1%"  # what buying one may cost, in US dollars
         match:
           :bracket-v1:        # the bracket this one replaces
             volume: 10%       # within 10% of its volume
@@ -404,6 +409,13 @@ manufacturing, say -- but those are not part of this section.
   the parameter is for, and is shown beside it rather than checked. ``null`` is
   "declared and used", and so is a list of names, or one name.
 
+  ``value`` is the one key that is not of the declaration: it is what the
+  object is *built with* -- its default, or what an instance, an ``enrich`` or
+  the user gave it instead -- and is checked for every instance that is tested.
+  It is what a constraint between parameters is written as (``lip: {value:
+  "<=%width / 4%"}``, see :ref:`requirements-constraints`); a list is the value
+  an ``array`` is built with, item by item.
+
 ``ports``
   The ports the object has to have, by name, and as much of where each one is
   as matters. ``null`` only requires that the port is there.
@@ -419,7 +431,12 @@ manufacturing, say -- but those are not part of this section.
 ``physics``
   The physical properties the object has to have: any field of a ``physics``
   section a shape may state (see :doc:`/digital_thread/lifecycle/simulation`) -- ``mass``,
-  ``centerOfMass``, ``inertia``, ``density``, ``friction`` and the rest. The
+  ``centerOfMass``, ``inertia``, ``density``, ``friction`` and the rest -- and
+  its overall ``dimensions``: the size of its bounding box along its own X, Y
+  and Z, in millimetres, as ``pc info`` reports it (``BoundingBox: size``),
+  three required values like any other vector. That one is always measured,
+  never stated: a part's and a sketch's is the box it recorded as it was built,
+  an assembly's and a scene's the box around everything it is built as. The
   value checked is the one ``pc info`` reports: what the object states in
   ``properties: physics:``; failing that, what its material lends (its
   ``density``, and its ``mu`` as the ``friction``); failing that, what its solid
@@ -443,6 +460,19 @@ manufacturing, say -- but those are not part of this section.
   naming a sketch fails the requirement, and so does an amount PartCAD cannot
   find out -- of either object. The displacement is measured in a sandbox, and
   only of the objects a ``displacement`` names.
+
+``price``
+  What buying one may cost: keyed by the currency, as its ISO 4217 code
+  (``USD``, ``EUR``, ``GBP`` -- three capital letters), each a required value
+  (``USD: "<=25"``). The price checked is the total of the object's supply
+  quote -- each thing ordered to make it, from its cheapest supplier, as ``pc
+  supply quote`` and the IDE's **Buy** tab add it up (see :doc:`/digital_thread/lifecycle/manufacturing_buy`),
+  with no Build vs Buy choices. PartCAD has no exchange rate, so the
+  currencies named are alternatives: the one the object is quoted in decides,
+  and the others pass saying so. Quoted in a currency none of them names, in
+  two at once (two suppliers, two currencies), or not at all -- a line item
+  nobody quoted -- the price is not known, and the requirement fails. Of a
+  part, an assembly or a scene; not of a sketch, and not of a package.
 
 ``has_color``, ``has_material``, ``has_finish`` and ``has_weight``
   Yes-or-no requirements on what the object is specified with, each ``true``
@@ -542,6 +572,55 @@ add`` reads each word as one value, so ``--value '>5'`` is quoted only for the
 shell, which would otherwise read ``>`` as a redirection (in Windows' ``cmd.exe``,
 where a single quote quotes nothing, that is ``--value ">5"``). What ``pc req add
 --stdin`` reads *is* YAML (or JSON with ``--json``), and is quoted as above.
+
+.. _requirements-constraints:
+
+Constraints
+^^^^^^^^^^^
+
+A required value may hold ``%...%`` expressions, worked out over the object's
+parameters as any other expression in its declaration is (see
+:ref:`parameters`): it is then a *constraint* on them rather than a number
+fixed in advance. ``mass: "<=%width * 0.0005%"`` holds a bracket to half a gram
+per millimetre of whatever width it is built at, and ``dimensions: ["%width%",
+null, null]`` to being as wide as it was asked to be.
+
+.. code-block:: yaml
+
+  requirements:
+    parameters:
+      depth:
+        max: ">=%width%"          # its range reaches at least as deep as it defaults wide
+      lip:
+        value: "<=%width / 4%"    # built no deeper than a quarter of its width
+    physics:
+      dimensions: ["%width%", "%depth%", "<=%lip + 3%"]
+      mass: "<=%width * depth * 2e-6%"
+    ports:
+      top: [[null, null, "%height%"], null, null]
+    price:
+      USD: "<=%width * 0.1%"
+
+What an expression comes to is read as a value written that way: with a width
+of 20, ``"<=%width / 4%"`` is ``<=5``, and ``"%width%"`` alone is the number 20.
+One that comes to nothing (``null``, or empty text) is no requirement. They are
+worked out over the values the object is built with -- its defaults, or an
+instance's own (``bracket;width=40``), so each instance is held to what its own
+parameters come to -- except for what a parameter's *declaration* has to be
+(``min``, ``max``, ``default``), which is of the declaration and worked out over
+its defaults. Wherever they are written: in a parameter's ``min``, ``max``,
+``default`` and ``value``, and in any value under ``physics``, ``ports``,
+``interfaces`` (a location, not an instance's name) and ``price``. A parameter's
+``type`` and ``enum``, a feature, and the names of what is required are matched
+as written.
+
+A check of a constraint says what it was worked out to beside what was found
+(``[30, 30, 3] mm (its bounding box, measured); with its parameters, it requires
+[20, 20, 3]``), and one that cannot be worked out -- a name the object has no
+parameter by -- fails saying why. ``pc lint`` works each one out with the
+object's default parameters, and points at the expression that fails. A
+constraint that *starts* with ``%`` is quoted, as every value starting with a
+character YAML reserves is.
 
 Where a port or an interface instance is
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

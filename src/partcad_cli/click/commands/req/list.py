@@ -36,6 +36,7 @@ KINDS = {
     "interface": "interfaces",
     "physics": "physics",
     "match": "match",
+    "price": "price",
     # The yes-or-no requirements, each a key of the section itself.
     "has": "has_",
 }

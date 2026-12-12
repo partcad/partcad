@@ -1,0 +1,55 @@
+desc: Objects whose requirements are constraints -- required values worked out over their parameters with '%...%'
+
+materials:
+  steel:
+    density: 7850 # kg/m^3
+
+parts:
+  # As big, as heavy and as dear as its parameters say it may be: whatever it
+  # is built with, it is held to what that comes to.
+  disc:
+    type: basic
+    desc: A steel disc, as wide and as thick as it is asked to be
+    parameters:
+      size: {type: float, min: 10, max: 100, default: 30}
+      thickness: {type: float, min: 1, max: 10, default: 3}
+    cylinder:
+      radius: "%size / 2%"
+      height: "%thickness%"
+    properties:
+      material: :steel
+    requirements:
+      parameters:
+        # Of its declaration, over its default parameters.
+        size: {max: ">=%thickness * 10%"}
+        # Of what it is built with, over what it is built with.
+        thickness: {value: "<=%size / 5%"}
+      physics:
+        dimensions: ["%size%", "%size%", "%thickness%"]
+        mass: "<=%size * size * thickness * 7.9e-6%"
+      price:
+        USD: "<=%size / 2%"
+        EUR: "<=%size / 2%"
+
+  # Required to be what nothing it is built with can make it.
+  disc-wrong:
+    type: basic
+    parameters:
+      size: {type: float, default: 30}
+    cylinder:
+      radius: "%size / 2%"
+      height: 3
+    requirements:
+      physics:
+        dimensions: ["<%size / 2%", null, null]
+        mass: "<%sise * 2%"
+
+assemblies:
+  # Its height is its parameter's to say.
+  stack:
+    type: assy
+    parameters:
+      count: {type: int, default: 2}
+    requirements:
+      physics:
+        dimensions: [30, 30, "%count * 3%"]

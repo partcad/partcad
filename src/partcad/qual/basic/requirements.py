@@ -12,9 +12,11 @@ class RequirementsTest(BasicQualification):
     """Check that the model is what the object's 'requirements:' say it has to be.
 
     The parameters it has to declare and use, the ports, the interfaces, the
-    physical properties, how closely its volume and mass match another
-    object's, and the yes-or-no 'has_color', 'has_material', 'has_finish' and
-    'has_weight' - the part of the requirements PartCAD can measure (see
+    physical properties (its overall dimensions among them), how closely its
+    volume and mass match another object's, what buying one costs, and the
+    yes-or-no 'has_color', 'has_material', 'has_finish' and 'has_weight' - the
+    part of the requirements PartCAD can measure, each worked out over the
+    object's parameters where it is a constraint ('%...%') (see
     'partcad.requirements', which is the whole of what each requirement means). A requirement on something PartCAD
     cannot find out fails rather than passes: "not known" is not "met". The
     features are prose and are not checked here, beyond a 'qual: sim:' entry
@@ -23,9 +25,10 @@ class RequirementsTest(BasicQualification):
 
     Never cached. What it reads is mostly not the geometry the cache key is
     made of - the requirements themselves, the ports and the interfaces, which
-    can live in other packages, and the material a mass is worked out from -
-    and asking again is a read of the declarations plus what the geometry's own
-    cache entry already measured.
+    can live in other packages, the material a mass is worked out from, and
+    what the suppliers quote today - and asking again is a read of the
+    declarations plus what the geometry's own cache entry already measured
+    (and, for a 'price:', a supply quote).
     """
 
     def __init__(self) -> None:
@@ -35,8 +38,8 @@ class RequirementsTest(BasicQualification):
         """Why this check does not apply to 'shape', or None when it does."""
         if not requirements.anything_to_check(shape):
             return (
-                "it requires no parameter, port, interface, physical property, match with another object or 'has_' fact "
-                "('requirements:'), and no simulation names a feature"
+                "it requires no parameter, port, interface, physical property, match with another object, price or "
+                "'has_' fact ('requirements:'), and no simulation names a feature"
             )
         return None
 

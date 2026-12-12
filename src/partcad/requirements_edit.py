@@ -10,11 +10,12 @@ one is changed without changing anything else it means. Each requirement is
 addressed the way 'pc qual test' reports it, by kind and name:
 
     feature     'features: <name>: <sentence>'
-    param       'parameters: <name>: <desc, type, min, max, default, enum>'
+    param       'parameters: <name>: <desc, type, min, max, default, enum, value>'
     port        'ports: <name>: <location, sketch>'
     interface   'interfaces: <interface>: ...', or one instance of it
     physics     'physics: <field>', or 'physics: inertia: ixx' as 'inertia.ixx'
     match       'match: <object>: <amount>: <percent>', one amount or all of them
+    price       'price: <currency>: <value>', the currency's ISO 4217 code ('USD')
     has         'has_<name>: true|false'
 
 What is written is a value as the section holds it -- the same YAML a person
@@ -60,6 +61,7 @@ KINDS = {
     "interface": req.INTERFACES,
     "physics": req.PHYSICS,
     "match": req.MATCH,
+    "price": req.PRICE,
     "has": req.HAS,
 }
 
@@ -556,6 +558,28 @@ def _add_match(section, like, name, value, _instances, replace) -> str:
     return "matching the %s of '%s'" % (" and ".join(asked), name)
 
 
+def currency_code(name: str) -> str:
+    """The code a price is written under, from how it was typed: 'usd' is 'USD'."""
+    code = str(name or "").strip().upper()
+    if not req._CURRENCY.match(code):
+        raise EditError(
+            "'%s' is not a currency: a price is said under the three letters of its ISO 4217 code, as in 'USD' or "
+            "'EUR'" % name
+        )
+    return code
+
+
+def _add_price(section, like, name, value, _instances, replace) -> str:
+    code = currency_code(name)
+    if value is None or isinstance(value, (list, tuple, dict)):
+        raise EditError("Say what buying one may cost in %s: a number, or comparisons ('<=25')" % code)
+    price = _sub(section, req.PRICE, like)
+    if code in price and not replace:
+        raise _exists("The price in %s" % code)
+    price[code] = _written(value)
+    return "the price in %s" % code
+
+
 def _add_has(section, _like, name, value, _instances, replace) -> str:
     key = has_key(name)
     if not isinstance(value, bool):
@@ -788,6 +812,15 @@ def _remove_match(section, _declaration, name, _instances, amounts, _with) -> st
     return "matching the %s of '%s'" % (" and ".join(taken), name)
 
 
+def _remove_price(section, _declaration, name, *_rest) -> str:
+    code = currency_code(name)
+    price = section.get(req.PRICE)
+    if not isinstance(price, dict) or code not in price:
+        raise _missing("The price in %s" % code)
+    del price[code]
+    return "the price in %s" % code
+
+
 def _remove_has(section, _declaration, name, *_rest) -> str:
     key = has_key(name)
     present = [spelling for spelling in _has_spellings(key) if spelling in section]
@@ -818,6 +851,8 @@ def _entry(section, kind: str, name: str, instances=None):
         if member:
             value = value.get(member, _MISSING) if isinstance(value, dict) else _MISSING
         return value
+    if kind == "price":
+        name = str(name or "").strip().upper()
     sub = section.get(KINDS[kind])
     value = sub.get(name, _MISSING) if isinstance(sub, dict) else _MISSING
     if kind == "interface" and instances and isinstance(value, dict):

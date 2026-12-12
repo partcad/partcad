@@ -6744,130 +6744,22 @@ def supply_quote(session, params):
 
 
 async def _supply_quote_async(pc, ctx, path, qos, recursive, cheapest=False, choices=None):
-    """The body of 'supply_quote', once the request has been made sense of."""
-    from partcad.plugin_provider_data_cart import ProviderCart, resolve_cart_object
+    """The body of 'supply_quote', once the request has been made sense of: 'partcad.supply_quote.quote_async'."""
+    from partcad import supply_quote
 
-    cart = ProviderCart(qos=qos)
-    cart.cheapest = cheapest
     try:
-        await cart.add_object(ctx, path, recursive=recursive, bvb={path: choices or {}})
-    except Exception as e:
-        raise JsonRpcError(USAGE_ERROR, "Nothing to supply for %s: %s" % (path, e)) from e
-
-    items = []
-    for name, cart_item in sorted(cart.parts.items()):
-        options = []
-        for supplier_name in await _item_suppliers(pc, ctx, cart_item, cart):
-            option = await _supply_option(pc, ctx, cart_item, supplier_name, qos)
-            if option is not None:
-                options.append(option)
-        # Cheapest first: what this is read for is which of them to order from.
-        # A supplier that answered with no price at all sorts last rather than
-        # winning by comparing as zero.
-        options.sort(key=lambda option: (option.get("price") is None, option.get("price") or 0.0))
-
-        # What the line item is, for the reader: a cart item carries the store
-        # data and nothing that says what the thing is.
-        shape = resolve_cart_object(ctx, name)
-        items.append(
-            {
-                "name": name,
-                "kind": getattr(shape, "kind", None),
-                "desc": getattr(shape, "desc", None),
-                "count": cart_item.count,
-                "vendor": cart_item.vendor,
-                "sku": cart_item.sku,
-                "count_per_sku": cart_item.count_per_sku,
-                "item_in_sku": getattr(cart_item, "item_in_sku", None),
-                "suppliers": options,
-            }
+        return await supply_quote.quote_async(
+            ctx, path, qos=qos, recursive=recursive, cheapest=cheapest, choices=choices
         )
-
-    return {"items": items, "totals": _supply_totals(items)}
+    except supply_quote.QuoteError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
 
 async def _item_suppliers(pc, ctx, cart_item, cart):
-    """The suppliers of one line item, without complaining when there are none.
+    """The suppliers of one line item, without complaining when there are none: see 'supply_quote.item_suppliers'."""
+    from partcad import supply_quote
 
-    ``Context.find_part_suppliers()`` reports "no suppliers" as an error, which
-    is right for ``pc supply find`` -- it was asked to find one -- but not here:
-    this is asked about whatever the viewer happens to be showing, and a package
-    that declares no supplier is the ordinary case rather than a failure. In the
-    IDE an error is a modal popup, one per part.
-    """
-    project_name, _ = pc.utils.resolve_resource_path(ctx.current_project_path, cart_item.name)
-    project = ctx.get_project(project_name)
-    if project is None:
-        return []
-    # A part bought through an alias is sold by whoever the alias's package
-    # names, though nothing else names a supplier for it.
-    via_alias = any(name != cart_item.name for name, _record in getattr(cart_item, "offers", None) or [])
-    if not getattr(cart_item, "suppliers", None) and not await project.get_suppliers_async() and not via_alias:
-        # And a part made to order by whichever manufacturer a loaded package
-        # declares, though its own names none (see 'procurement.manufacturer_candidates').
-        from partcad import procurement
-        from partcad.plugin_provider_data_cart import resolve_cart_object
-
-        obj = resolve_cart_object(ctx, cart_item.name)
-        if not (procurement.can_be_made_to_order(obj, ctx) and procurement.loaded_manufacturer_names(ctx)):
-            return []
-    return await ctx.find_part_suppliers(cart_item, cart)
-
-
-async def _supply_option(pc, ctx, cart_item, provider_name, qos):
-    """What one supplier asks for one line item."""
-    from partcad.plugin_provider_data_cart import ProviderCart
-    from partcad.plugin_request_provider_quote import ProviderRequestQuote
-
-    provider = ctx.get_provider(provider_name)
-    if provider is None:
-        return None
-
-    cart = ProviderCart(qos=qos)
-    item = cart.add_item(cart_item)
-    # Ordered the way this supplier was found to have it: its own SKU, or the
-    # alias's it sells it as (see 'Context.offer_at').
-    if hasattr(item, "use_offer_of"):
-        item.use_offer_of(provider_name)
-    option = {
-        "name": provider_name,
-        "desc": getattr(provider, "desc", None) or None,
-        "url": getattr(provider, "url", None),
-        "currency": _provider_currency(provider),
-    }
-    if getattr(item, "via", None):
-        option.update({"via": item.via, "vendor": item.vendor, "sku": item.sku, "count_per_sku": item.count_per_sku})
-
-    try:
-        # Loading is what makes it a supplier cart rather than a plain one: a
-        # manufacturer needs the CAD model in a format it accepts before it can
-        # say what making the part would cost.
-        await provider.load(item)
-        request = ProviderRequestQuote(cart)
-        request.set_result(await provider.query_quote(request))
-    except Exception as e:
-        # One supplier that will not quote is not a failure of the request: the
-        # others still have prices, and why this one did not is worth showing.
-        pc.logging.debug("No quote from %s for %s: %s" % (provider_name, cart_item.name, e))
-        option["error"] = str(e)
-        return option
-
-    result = request.result or {}
-    option.update(
-        {
-            # What the quote says it is in, which PartCAD makes sure it says
-            # ('plugin_provider.with_currency'); the configuration's only
-            # where there was no quote to say it.
-            "currency": result.get("currency") or option["currency"],
-            "price": _as_price(result.get("price")),
-            "cartId": result.get("cartId"),
-            "expire": result.get("expire"),
-            "etaMin": result.get("etaMin"),
-            "etaMax": result.get("etaMax"),
-            "qos": result.get("qos"),
-        }
-    )
-    return option
+    return await supply_quote.item_suppliers(ctx, cart_item, cart)
 
 
 # How long a client waits on 'supply.find' and 'supply.quote.cart' while they
@@ -7225,37 +7117,6 @@ async def _component_prices_async(pc, ctx, shape, qos=None):
     return await component_prices.prices_async(ctx, names, quote["items"])
 
 
-def _as_price(value):
-    """A quoted price as a number, or None when the provider did not give one.
-
-    A quote is whatever a provider's own script put in it, and everything
-    downstream of here treats the price as a number: the options are sorted by
-    it and the cheapest of each are added up. A string where a number belongs
-    would fail the whole request rather than the one supplier that sent it, so it
-    is read as "no price" instead.
-    """
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        price = float(value)
-    except (TypeError, ValueError):
-        return None
-    # A quote of NaN or infinity sorts and sums as nonsense.
-    return price if math.isfinite(price) else None
-
-
-def _provider_currency(provider):
-    """What a provider quotes in, when its configuration says.
-
-    A quote carries 'price' as a bare number, so the unit has to come from
-    somewhere else; a store declares it as a parameter (see
-    ``examples/provider_store``).
-    """
-    from partcad.plugin_provider import declared_currency
-
-    return declared_currency(getattr(provider, "config", None))
-
-
 def plugin_login(session, params):
     """One step of 'pc login <package>:<plugin>': ask the plugin, and say what it answered.
 
@@ -7348,50 +7209,10 @@ def plugin_login(session, params):
 
 
 def _supply_totals(items):
-    """What ordering every line item from its cheapest supplier would come to.
+    """What ordering every line item from its cheapest supplier would come to: see 'supply_quote.totals'."""
+    from partcad import supply_quote
 
-    Kept per currency rather than added up into one number: two suppliers that
-    quote in different currencies cannot be summed without an exchange rate, and
-    PartCAD has none.
-
-    The items of one set - line items naming the same vendor and SKU, each as
-    the 'item_in_sku' it is - are counted once. Each was quoted on its own, and
-    each quote is for as many whole sets as that item needs: added up, a shaft
-    and the clip it comes with would pay for the set twice. What is ordered is
-    the set, as many times as the most demanding item needs (see
-    'skus_to_order()'), so what one supplier asks for it is the largest of its
-    quotes for the items. It is bought from one supplier, so it is priced by
-    one: the cheapest of those that quoted every item of it. A set that no one
-    supplier quoted whole is left out, as an item nobody priced is.
-    """
-    totals = {}
-    sets = {}
-    for item in items:
-        if item.get("item_in_sku") and item.get("vendor") and item.get("sku"):
-            sets.setdefault((item["vendor"], item["sku"]), []).append(item)
-            continue
-        best = item["suppliers"][0] if item["suppliers"] else None
-        if best is None or best.get("price") is None:
-            continue
-        currency = best.get("currency") or ""
-        totals[currency] = totals.get(currency, 0.0) + best["price"]
-    for members in sets.values():
-        quotes = {}
-        for item in members:
-            for option in item["suppliers"]:
-                if option.get("price") is None:
-                    continue
-                key = (option.get("name"), option.get("currency") or "")
-                quotes.setdefault(key, {})[item["name"]] = option["price"]
-        whole = [
-            (max(prices.values()), currency)
-            for (_name, currency), prices in quotes.items()
-            if len(prices) == len(members)
-        ]
-        if whole:
-            price, currency = min(whole)
-            totals[currency] = totals.get(currency, 0.0) + price
-    return [{"currency": currency or None, "price": price} for currency, price in sorted(totals.items())]
+    return supply_quote.totals(items)
 
 
 def search_objects(session, params):

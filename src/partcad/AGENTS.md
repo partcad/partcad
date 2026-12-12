@@ -388,8 +388,19 @@ at all).
   edges, and the slivers thinner than `degenerate`'s threshold, reported and never failed.
 
 - **What an object is required to be is one module** (`requirements.py`): the `requirements:` section of a
-  part, an assembly, a scene or a sketch -- `features` in words, `parameters`, `ports`, `interfaces` and
-  `physics` where any part of each may be null and the rest is a constant or a comparison (`>0`, `!0`, joined with commas). Its
+  part, an assembly, a scene or a sketch -- `features` in words, `parameters`, `ports`, `interfaces`, `physics`
+  and `price` where any part of each may be null and the rest is a constant or a comparison (`>0`, `!0`, joined with
+  commas). Any such value may be a *constraint*: `%...%` expressions over the object's parameters
+  (`ValueSpec.bind`, by `partcad_utils.expr` like every other expression), worked out as the object is checked --
+  over the values the instance is built with (`expression_values`), except a parameter's `min`/`max`/`default`,
+  which are of the declaration and worked out over its defaults. A value that is no requirement whatever its
+  expressions come to is refused as it is read; one that cannot be worked out fails its check, saying why; and
+  where they are is in `partcad_utils.expression_sites` (`REQUIREMENT_SECTIONS`), so `pc lint` works them out too.
+  `physics: dimensions:` is the size of the bounding box, always measured (`dimensions_async`: a part's recorded
+  box, an assembly's tree measured in one trip, since the box it composes for the exploded view is conservative).
+  `price:` is keyed by ISO 4217 code and held to the total of the object's supply quote (`supply_quote.py`, the one
+  quote engine, which the daemon's `supply.quote` wraps too); with no exchange rate, the currencies are
+  alternatives and the quoted one decides. Its
   `check_async()` is what `pc qual test`'s `requirements` check runs *and* what the daemon's `requirements.check`
   answers the IDE's Requirements tab with, so the two cannot disagree; nothing else reads the section. Two rules
   in it are deliberate. A location requirement's middle element is the direction a frame *faces* (its Z axis),
