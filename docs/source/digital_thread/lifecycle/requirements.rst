@@ -36,6 +36,9 @@ which are checked two ways:
           m3-thru: null                 # implemented, anywhere
         physics:
           mass: "<0.05"                 # kg
+          dimensions: ["%width%", null, "<=5"]  # mm: as wide as it is asked to be
+        price:
+          USD: "<=12"                   # what buying one may cost
       qual:
         sim:
           holds-the-shelf:
@@ -75,9 +78,25 @@ which are checked two ways:
 ``ports``, ``interfaces`` and ``physics``
   What PartCAD can measure: a port that has to be there and face a given way,
   an interface that has to be implemented and where, a physical property that
-  has to have a value. Any part of each may be ``null`` -- no requirement -- and
+  has to have a value -- its overall ``dimensions`` among them, the size of its
+  bounding box. Any part of each may be ``null`` -- no requirement -- and
   a value may be a constant, a comparison (``>0``, ``<=1``, ``!0``) or several
   of them. ``pc qual test`` checks every one of them, every time.
+
+``price``
+  What buying one may cost, keyed by the currency it is in (``USD: "<=12"``):
+  the total of its supply quote in that currency, each thing ordered to make
+  it from the cheapest supplier selling it in that currency. PartCAD has no
+  exchange rate, so the currencies named are alternatives, and each one it can
+  be bought in holds it to its price.
+
+Constraints
+  Any of those values may be written with ``%...%`` expressions over the
+  object's parameters -- ``mass: "<=%width * 0.0005%"``, ``dimensions:
+  ["%width%", null, null]`` -- and is then worked out for each instance that is
+  checked, from what that instance is built with. A parameter's ``value`` is
+  how one parameter is held to the others: ``lip: {value: "<=%width / 4%"}``.
+  See :ref:`requirements-constraints`.
 
 ``has_color``, ``has_material``, ``has_finish`` and ``has_weight``
   Whether the object is specified: every face in a colour and in a finish, every
@@ -121,7 +140,7 @@ first requirement is added -- though what is opened when an object is shown is
 still Design. It is the one tab with no strip of its own -- there is nothing to
 divide it into, because a requirement is one thing either met or not.
 
-It lists every parameter, port, interface and physical property required, each with a green
+It lists every parameter, port, interface, physical property and price required, each with a green
 or a red mark from the same check ``pc qual test`` runs, and then a table of the
 features. Each feature carries its description and a banner per thing that
 validates it: one for every simulation that names it with ``feature:``, one for
@@ -135,7 +154,7 @@ judge and for no program to measure.
   :alt: The Requirements tab: the measured requirements with their marks, and the features with what validates each
 
 Every requirement can be changed there. The strip over the lists -- **Feature**,
-**Parameter**, **Port**, **Interface**, **Physics**, **Match**, **Specified** -- opens a form to
+**Parameter**, **Port**, **Interface**, **Physics**, **Match**, **Price**, **Specified** -- opens a form to
 add one of that kind, and each row has **Edit** and **Remove**. They are ``pc req
 add`` and ``pc req remove``, by the same daemon methods, so the tab writes
 exactly what the command line would and refuses what it would refuse, in the

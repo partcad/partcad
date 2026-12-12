@@ -240,11 +240,15 @@ def test_a_requirement_that_cannot_be_read_is_kept_so_that_it_fails():
 
 
 def test_every_property_a_shape_states_can_be_required():
-    """The two lists in the schema cannot drift apart: one is the other less a connection's."""
+    """The two lists in the schema cannot drift apart: one is the other less a connection's.
+
+    And 'dimensions' beside them, which no shape states: it is measured.
+    """
     definitions = get_partcad_schema()["definitions"]
     physics = set(definitions["physics"]["properties"])
     connection = set(definitions["shape-physics"]["allOf"][1]["propertyNames"]["not"]["enum"])
-    assert set(definitions["requirement-physics"]["properties"]) == physics - connection
+    assert "dimensions" not in physics
+    assert set(definitions["requirement-physics"]["properties"]) == (physics - connection) | {requirements.DIMENSIONS}
 
 
 # --- the schema -----------------------------------------------------------------

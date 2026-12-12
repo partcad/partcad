@@ -199,7 +199,7 @@ def test_removing_what_is_not_there_says_so():
 
 
 def test_an_unknown_kind_is_refused():
-    with pytest.raises(edit.EditError, match="feature, param, port, interface, physics, match, has"):
+    with pytest.raises(edit.EditError, match="feature, param, port, interface, physics, match, price, has"):
         edit.add(_declaration(), "colour", "x", 1)
 
 

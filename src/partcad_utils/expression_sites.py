@@ -33,6 +33,12 @@ parameters, nearly always, and only when it declares some:
                 parameters or not ('PartFactoryWall', 'SceneFactoryWalls').
     a part's 'visual:'
                 the reference, over the part's parameters ('partcad.visual').
+    a part's, an assembly's, a sketch's or a scene's 'requirements:'
+                the required values ('REQUIREMENT_PARAMETER_FIELDS' of each
+                parameter, and every value under 'REQUIREMENT_SECTIONS'), over
+                its parameters whether it declares any or not, as its
+                requirements are checked ('partcad.requirements'): a required
+                value with an expression in it is a constraint on them.
 
 PartCAD reads this to know where to work an expression out, and so does 'pc
 lint' ('assy_lint.check_expressions'), which works each one out with the
@@ -119,6 +125,17 @@ BASIC_SKETCH_KEYS = ("circle", "square", "rectangle", "slot", "inner")
 # ('partcad.scene_factory_walls').
 WALL_FIELDS = ("length", "height", "radius", "openings", "thickness", "extendStart", "extendEnd")
 WALLS_SCENE_FIELDS = ("sketch", "height", "thickness", "wall", "interiorWall")
+
+# A shape's requirements ('partcad.requirements.SECTION'), and where in them a
+# required value may be a constraint on its parameters: what each required
+# parameter's declaration and value have to be, and every value of the
+# sections below -- a physical property (its dimensions among them), where a
+# port or an interface instance is, a price. Not a feature, which is prose, nor a
+# parameter's 'type' or 'enum', which are names; nor the names of what is
+# required (a port, an interface, an instance), which are matched as written.
+REQUIREMENTS_KEY = "requirements"
+REQUIREMENT_PARAMETER_FIELDS = ("min", "max", "default", "value")
+REQUIREMENT_SECTIONS = ("physics", "ports", "interfaces", "price")
 
 # The CMF sections, and the kind each declares.
 CMF_SECTIONS = {"colors": "color", "materials": "material", "finishes": "finish"}
@@ -248,6 +265,7 @@ def _shape(kind: str, section: str, name: str, config: dict):
     if values:
         yield from fields(SHAPE_SECTIONS, values)
     yield from fields(TRANSFORM_KEYS, values)
+    yield from _requirements(kind, section, name, config, values)
     if kind == "part":
         yield from fields((VISUAL_KEY,), values)
         if object_type == "basic" and values:
@@ -258,6 +276,46 @@ def _shape(kind: str, section: str, name: str, config: dict):
         yield from fields(BASIC_SKETCH_KEYS, values)
     elif kind == "scene" and object_type == "walls":
         yield from fields(WALLS_SCENE_FIELDS, values)
+
+
+def _requirements(kind: str, section: str, name: str, config: dict, values: dict):
+    """Every required value of a shape's 'requirements:' with an expression in it (see 'REQUIREMENT_SECTIONS')."""
+    required = config.get(REQUIREMENTS_KEY)
+    if not isinstance(required, dict):
+        return
+    path = (section, name, REQUIREMENTS_KEY)
+    parameters = required.get("parameters")
+    if isinstance(parameters, dict):
+        for param, fields in parameters.items():
+            if not isinstance(fields, dict):
+                continue
+            for field in REQUIREMENT_PARAMETER_FIELDS:
+                if field in fields:
+                    yield from _values_of(kind, name, path + ("parameters", param, field), fields[field], values)
+    for key in REQUIREMENT_SECTIONS:
+        entries = required.get(key)
+        if not isinstance(entries, dict):
+            continue
+        for entry, value in entries.items():
+            if key == "interfaces" and (
+                isinstance(value, str) or (isinstance(value, list) and all(isinstance(item, str) for item in value))
+            ):
+                # Instance names, matched as written.
+                continue
+            yield from _values_of(kind, name, path + (key, entry), value, values)
+
+
+def _values_of(kind: str, name: str, path: tuple, value, values: dict):
+    """Every string at or under 'path' with an expression in it, and none of the keys: a requirement's values."""
+    if isinstance(value, str):
+        if expr.PATTERN.search(value) is not None:
+            yield Site(kind, str(name), path, False, value, values)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _values_of(kind, name, path + (key,), item, values)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _values_of(kind, name, path + (index,), item, values)
 
 
 def _strings(kind: str, name: str, path: tuple, value, values: dict, hide: bool = False):

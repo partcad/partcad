@@ -616,7 +616,7 @@ Object commands
 
   ``pc req list <object>`` prints the section as PartCAD reads it, as YAML -- or JSON with ``--json``;
   ``--yaml`` asks for the default by name. ``--kind`` keeps only the requirements of a kind (``feature``,
-  ``param``, ``port``, ``interface``, ``physics``, ``match``, ``has``; repeat it for several), and ``--verify`` adds
+  ``param``, ``port``, ``interface``, ``physics``, ``match``, ``price``, ``has``; repeat it for several), and ``--verify`` adds
   ``checks:``, each requirement with whether the model meets it -- of the instance ``-p <name>=<value>`` says, for
   an object with parameters; what is required is the declaration's, which every instance shares. An alias's
   requirements are its source's, which ``from:`` names. What it prints reads back: any part of it is what
@@ -636,6 +636,9 @@ Object commands
     pc req add physics bracket mass --value '>0,<=0.05'            # kg
     pc req add physics bracket centerOfMass --vector null null '<5'
     pc req add physics bracket inertia.ixx --value '>0'
+    pc req add physics bracket dimensions --vector '%width%' '<=40' null    # its bounding box, in mm
+    pc req add param bracket lip --value '<=%width / 4%'          # what it is built with
+    pc req add price bracket USD --value '<=%width * 0.1%'        # what buying one may cost
     pc req add match bracket :bracket-v1 --mass 5 --volume 10%
     pc req add has bracket material                                # has_material: true
     pc req add has bracket private_dependencies --not              # has_private_dependencies: false
@@ -658,11 +661,21 @@ Object commands
   A parameter's ``--type``, ``--min``, ``--max`` and ``--default`` are each a value its declaration's field of
   that name has to be -- ``--min 30`` a range starting at 30 exactly, ``--min '<=30'`` one that reaches down to 30
   or further -- ``--enum``, repeated, the values its ``enum`` has to list and no others, and ``--default`` repeated
-  the list an ``array`` defaults to. ``--desc`` is what it is for, and is not checked. Whatever is said, ``pc
-  qual test`` also checks that the design uses the parameter.
+  the list an ``array`` defaults to. ``--desc`` is what it is for, and is not checked. ``--value`` is not of
+  the declaration but of what the object is built with -- its default, or an instance's own -- and repeated, the
+  list an ``array`` is built with. Whatever is said, ``pc qual test`` also checks that the design uses the
+  parameter.
+
+  Any value may be a constraint: ``%...%`` expressions worked out over the object's parameters, as for
+  ``'<=%width / 4%'`` above (see :ref:`requirements-constraints`), quoted for the shell as any other value.
+  A POSIX shell leaves a ``%`` alone; Windows' ``cmd.exe`` replaces a ``%name%`` when a variable of that name
+  is set, and in a batch file each ``%`` is written ``%%``.
+  ``pc req add price <object> <currency>`` keys the price by the currency's ISO 4217 code, which is written in
+  capitals whatever was typed.
 
   ``pc req remove <kind> <object> <name>`` (or ``pc req rm``) takes one out: ``--instance`` only that instance
-  of an interface, ``--volume``, ``--displacement`` or ``--mass`` only that amount of a match. A feature that a
+  of an interface, ``--volume``, ``--displacement`` or ``--mass`` only that amount of a match, and ``pc req
+  remove price <object> <currency>`` the price in that currency. A feature that a
   simulation or an analysis scenario names (``feature:``) is refused unless ``--with-references``, which takes
   it out of those as well.
 

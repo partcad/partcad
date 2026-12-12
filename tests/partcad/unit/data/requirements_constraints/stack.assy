@@ -1,0 +1,6 @@
+links:
+{%- for i in range(param_count) %}
+  - part: disc
+    name: disc-{{ i }}
+    location: [[0, 0, {{ i * 3 }}], [0, 0, 1], 0]
+{%- endfor %}
