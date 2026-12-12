@@ -538,7 +538,9 @@ which answer two different questions.
 except macOS, and the oldest and newest supported Python only. Both Windows images stay on every tier and
 that is deliberate — Windows is where a path separator written on Linux goes wrong, so it is the platform a
 pull request most needs, not the one to economise on. The merge queue gets `queue`, which is what a pull
-request used to get — every current image, macOS included, and the full Python range — so the coverage a
+request used to get — every current image, macOS included, and every Python in `PYTHONS` (3.10, 3.12, 3.14,
+3.15: both ends of the supported range and every other release between; 3.11 and 3.13 are supported, not
+run, and the `docker` sandbox still has an image of each, `SANDBOX_IMAGE_PYTHONS`) — so the coverage a
 pull request drops is coverage the commit still earns before it lands, once per merge rather than once per
 push. Everything else gets `deep`: the nightly schedule, a manual dispatch, any push, and a pull request
 whose title or description contains `#deepTest`. `#deepTest` runs exactly what it ran before any of this

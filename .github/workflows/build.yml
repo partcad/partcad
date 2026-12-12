@@ -42,10 +42,12 @@ env:
   # -- that file carries the reasoning for why this is macOS alone, and in
   # particular why no Windows image is in it.
   OSES_QUEUE_ONLY: '["macos-latest"]'
-  PYTHONS: '["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]'
-  # Same cost trade-off as test.yml: the full Python range runs on
+  # The same interpreters as PYTHONS in "test.yml", which says why 3.11 and
+  # 3.13 are supported and not run.
+  PYTHONS: '["3.10", "3.12", "3.14", "3.15"]'
+  # Same cost trade-off as test.yml: every Python in PYTHONS runs on
   # ubuntu-latest only, every other image builds on the oldest and the newest
-  # supported Python, plus Windows on 3.12. 42 -> 20 combinations, and 16 on a
+  # supported Python, plus Windows on 3.12. 28 -> 18 combinations, and 14 on a
   # run that is not deep.
   #
   # Windows + 3.12 is deliberately back in the matrix. It was excluded for an
@@ -53,27 +55,15 @@ env:
   # way, so this run is what tells us whether that is still real. Re-exclude it
   # if it is.
   EXCLUDES: >-
-    [{"os": "ubuntu-22.04", "python-version": "3.11"},
-    {"os": "ubuntu-22.04", "python-version": "3.12"},
-    {"os": "ubuntu-22.04", "python-version": "3.13"},
+    [{"os": "ubuntu-22.04", "python-version": "3.12"},
     {"os": "ubuntu-22.04", "python-version": "3.14"},
-    {"os": "ubuntu-24.04-arm", "python-version": "3.11"},
     {"os": "ubuntu-24.04-arm", "python-version": "3.12"},
-    {"os": "ubuntu-24.04-arm", "python-version": "3.13"},
     {"os": "ubuntu-24.04-arm", "python-version": "3.14"},
-    {"os": "ubuntu-22.04-arm", "python-version": "3.11"},
     {"os": "ubuntu-22.04-arm", "python-version": "3.12"},
-    {"os": "ubuntu-22.04-arm", "python-version": "3.13"},
     {"os": "ubuntu-22.04-arm", "python-version": "3.14"},
-    {"os": "windows-latest", "python-version": "3.11"},
-    {"os": "windows-latest", "python-version": "3.13"},
     {"os": "windows-latest", "python-version": "3.14"},
-    {"os": "windows-2022", "python-version": "3.11"},
-    {"os": "windows-2022", "python-version": "3.13"},
     {"os": "windows-2022", "python-version": "3.14"},
-    {"os": "macos-latest", "python-version": "3.11"},
     {"os": "macos-latest", "python-version": "3.12"},
-    {"os": "macos-latest", "python-version": "3.13"},
     {"os": "macos-latest", "python-version": "3.14"}]
 
 jobs:
