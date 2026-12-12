@@ -113,37 +113,64 @@ env:
   #  * "ubuntu-24.04-arm". arm64 is an architecture rather than a second image of
   #    one, and "cadquery-ocp" ships separate wheels for it.
   OSES_QUEUE_ONLY: '["macos-latest"]'
-  PYTHONS: '["3.10", "3.11", "3.12", "3.13", "3.14"]'
-  # The two ends of the range a *sandbox* can be built at:
-  # sandbox_versions.MIN_PYTHON_VERSION_CADQUERY and MAX_PYTHON_VERSION_CAD.
-  # Keep them in step with those constants.
+  # The interpreters PartCAD itself is tested on. Not every one it supports
+  # ("requires-python" is ">=3.10,<3.16"): both ends of that range, and every
+  # other release in between, which is enough to find a version specific
+  # breakage -- one shows up at an end of the range, or where the standard
+  # library changed under it, and a change that 3.12 and 3.14 both survive is
+  # rarely one 3.11 or 3.13 does not. 3.11 and 3.13 are still supported; they
+  # are only not run. Keep the oldest first and the newest last: the pull
+  # request tier takes those two and nothing else (see "set-matrix").
   #
-  # This is a different axis from PYTHONS above, which is the range PartCAD
-  # itself is supported on. The two used to be the same thing by accident: a
+  # This is not the list of sandbox images: a package may ask for any Python
+  # PartCAD supports, and the "docker" sandbox needs an image of each. That is
+  # SANDBOX_IMAGE_PYTHONS below.
+  PYTHONS: '["3.10", "3.12", "3.14", "3.15"]'
+  # Every Python a "docker" sandbox can be asked for, which is every one PartCAD
+  # supports: a package's "pythonVersion" picks the image, and a version with no
+  # image behind it is one the default sandbox cannot serve. The interpreter
+  # most packages get is 3.11 (sandbox_versions.DEFAULT_PYTHON_VERSION), so this
+  # must not follow PYTHONS when that drops a version from the tests. Read by
+  # "Build the Python sandbox images", "Release the Python sandbox images" and
+  # the clean-up of what a run published.
+  SANDBOX_IMAGE_PYTHONS: '["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]'
+  # The interpreters PartCAD runs on in the jobs whose subject is the sandbox
+  # rather than PartCAD: two of PYTHONS, both at or below
+  # sandbox_versions.MAX_PYTHON_VERSION_CAD, so that what these jobs install
+  # beside PartCAD (requirements-dev.in) still includes the CAD stack, as it did
+  # when these two were the sandbox's own bounds.
+  #
+  # Not the sandbox's own Python. That used to be the same thing by accident: a
   # package that named no 'pythonVersion' was given the version of whatever
   # interpreter PartCAD was running on, so a matrix leg's Python decided its
   # sandbox's Python too. It no longer does - a sandbox is built at the version
-  # PartCAD pins - so for the jobs whose subject is the sandbox, running five
-  # host Pythons now builds the same sandbox five times over. They run these
-  # two instead, which are the versions a sandbox can actually come out at.
+  # PartCAD pins (sandbox_versions.DEFAULT_PYTHON_VERSION, or a package's own)
+  # whatever runs PartCAD - so for these jobs, running every host Python would
+  # build the same sandboxes over and over. They run two.
   #
-  # Jobs whose subject is PartCAD rather than the sandbox keep the full range:
+  # Jobs whose subject is PartCAD rather than the sandbox keep PYTHONS:
   # 'test-pytest' exercises PartCAD's own code on each interpreter, and
   # 'test-examples-all' is the broad feature sweep.
   #
   # NOT filtered by EXCLUDES, deliberately. That list encodes "every image but
-  # ubuntu-latest runs the oldest and the newest Python only", which for this
-  # two-entry list would drop 3.11 everywhere else and leave a single version -
-  # the opposite of testing both bounds.
-  PYTHONS_SANDBOX: '["3.11", "3.14"]'
+  # ubuntu-latest runs the oldest and the newest Python only", which would leave
+  # this two-entry list with nothing on most images.
+  PYTHONS_SANDBOX: '["3.12", "3.14"]'
   # Number of parallel shards the behave suite is split into. Keep in sync with
   # the "shard" list in the set-matrix job's matrix-behave output.
   BEHAVE_SHARDS: 4
-  # 8 OSes x 5 Pythons = 40 combinations per job, and macOS minutes bill at
-  # 10x, which is not affordable. Only ubuntu-latest runs the full Python
-  # range; every other image runs the oldest and the newest supported Python
+  # 7 OSes x 4 Pythons = 28 combinations per job, and macOS minutes bill at
+  # 10x, which is not affordable. Only ubuntu-latest runs every Python in
+  # PYTHONS; every other image runs the oldest and the newest supported Python
   # only, which is where a version specific breakage actually shows up, plus
-  # Windows on 3.12 (see the note below). 40 -> 21 combinations.
+  # Windows on 3.12 (see the note below). 28 -> 18 combinations.
+  #
+  # The newest is 3.15, which the CAD stack has no wheels for yet (see
+  # sandbox_versions.MAX_PYTHON_VERSION_CAD): a 3.15 leg is PartCAD with no CAD
+  # library in process, as a user on 3.15 has it, rendering in sandboxes built
+  # at the pinned versions. The tests that drive a CAD library in process skip
+  # there (see the end of 'tests/conftest.py'); every other leg runs them, 3.10
+  # on every tier and 3.14 from the merge queue up.
   #
   # NOTE: windows + Python 3.12 used to be excluded on its own, for an
   # 'ensurepip' failure (see #374), NOT for a missing cadquery-ocp wheel. It was
@@ -157,22 +184,16 @@ env:
   # below exists to see through, so re-excluding the combination would now cost
   # the coverage and buy nothing.
   EXCLUDES: >-
-    [{"os": "ubuntu-22.04", "python-version": "3.11"},
-    {"os": "ubuntu-22.04", "python-version": "3.12"},
-    {"os": "ubuntu-22.04", "python-version": "3.13"},
-    {"os": "ubuntu-24.04-arm", "python-version": "3.11"},
+    [{"os": "ubuntu-22.04", "python-version": "3.12"},
+    {"os": "ubuntu-22.04", "python-version": "3.14"},
     {"os": "ubuntu-24.04-arm", "python-version": "3.12"},
-    {"os": "ubuntu-24.04-arm", "python-version": "3.13"},
-    {"os": "ubuntu-22.04-arm", "python-version": "3.11"},
+    {"os": "ubuntu-24.04-arm", "python-version": "3.14"},
     {"os": "ubuntu-22.04-arm", "python-version": "3.12"},
-    {"os": "ubuntu-22.04-arm", "python-version": "3.13"},
-    {"os": "windows-latest", "python-version": "3.11"},
-    {"os": "windows-latest", "python-version": "3.13"},
-    {"os": "windows-2022", "python-version": "3.11"},
-    {"os": "windows-2022", "python-version": "3.13"},
-    {"os": "macos-latest", "python-version": "3.11"},
+    {"os": "ubuntu-22.04-arm", "python-version": "3.14"},
+    {"os": "windows-latest", "python-version": "3.14"},
+    {"os": "windows-2022", "python-version": "3.14"},
     {"os": "macos-latest", "python-version": "3.12"},
-    {"os": "macos-latest", "python-version": "3.13"}]
+    {"os": "macos-latest", "python-version": "3.14"}]
   # The sharded 'test-behave' jobs and 'test-pub-repo' (45 min) are by far the
   # most expensive, so they get a reduced OS axis: the '*-latest' images only.
   # Behave then shards each of those BEHAVE_SHARDS ways. Linux arm64 is
@@ -196,8 +217,10 @@ env:
   # Behave's Python axis: the oldest and the newest PartCAD is supported on.
   # Behave drives the command line rather than the sandbox, so what matters here
   # is the interpreter PartCAD itself runs on. 'test-pub-repo', which renders
-  # the public index, uses PYTHONS_SANDBOX instead.
-  PYTHONS_SLIM: '["3.10", "3.14"]'
+  # the public index, uses PYTHONS_SANDBOX instead. These jobs run plain
+  # 'behave', so behavex not installing on 3.15 (see requirements-dev.in) is
+  # not in their way.
+  PYTHONS_SLIM: '["3.10", "3.15"]'
   VERSION: 0.10.82
   CONTAINER_REGISTRY: ghcr.io
   PC_TELEMETRY_ENV: test
@@ -378,7 +401,7 @@ jobs:
       # this commit existed.
       - name: Build the Python sandbox images
         env:
-          PYTHONS: ${{ env.PYTHONS }}
+          PYTHONS: ${{ env.SANDBOX_IMAGE_PYTHONS }}
           DEEP: ${{ needs.set-matrix.outputs.deep }}
           IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ github.repository }}-container-python
           # The release goes *into* the image; the tag goes *on* it, and the two
@@ -482,7 +505,7 @@ jobs:
           && github.ref == 'refs/heads/main'
           && startsWith(github.event.head_commit.message, 'Version updated') }}
         env:
-          PYTHONS: ${{ env.PYTHONS }}
+          PYTHONS: ${{ env.SANDBOX_IMAGE_PYTHONS }}
           IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ github.repository }}-container-python
           PC_VERSION: ${{ env.VERSION }}
           # See "Build the Python sandbox images".
@@ -538,11 +561,17 @@ jobs:
         # "matrix.python-version". One cell is the right size regardless: what
         # is under test is the sandbox mechanism, which does not vary by
         # interpreter, and the image matrix itself is built in
-        # "build-containers".
+        # "build-containers". This is the interpreter PartCAD runs on here, one
+        # of PYTHONS; the image's own is SANDBOX_PYTHON below.
         os: ["ubuntu-latest"]
-        python-version: ["3.11"]
+        python-version: ["3.12"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    env:
+      # The image under test is the one most packages run in:
+      # sandbox_versions.DEFAULT_PYTHON_VERSION, which is also the version the
+      # live test asks its sandboxes for.
+      SANDBOX_PYTHON: "3.11"
 
     steps:
       - uses: actions/checkout@v7
@@ -556,7 +585,7 @@ jobs:
       - name: Build the image the sandbox runs in
         run: |
           docker build \
-            --build-arg "PYTHON_VERSION=${{ matrix.python-version }}" \
+            --build-arg "PYTHON_VERSION=${SANDBOX_PYTHON}" \
             --build-arg "PARTCAD_VERSION=${{ env.VERSION }}" \
             --tag pc-sandbox-under-test:local \
             --file tools/containers/python/Dockerfile \
@@ -1803,7 +1832,7 @@ jobs:
       # silently stopped running, which is the failure it exists to catch,
       # applied to itself. Change the two together.
       - name: The rendered examples must match what is checked in
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
@@ -2474,7 +2503,7 @@ jobs:
           # The tag, and the package it is a tag of. Both built the same way
           # the build built them, out of the same two values.
           IMAGE_TAG: ${{ needs.set-matrix.outputs.image-tag }}
-          PYTHONS: ${{ env.PYTHONS }}
+          PYTHONS: ${{ env.SANDBOX_IMAGE_PYTHONS }}
         run: |
           set -euo pipefail
           owner="${GITHUB_REPOSITORY%%/*}"

@@ -65,9 +65,17 @@ RUN apt-get update \
 # and architecture. Pinned, unlike `pycairo`: it has to be the very version
 # `sandbox_versions.PILLOW` asks for, and a test holds the two together. One
 # `RUN` for both, as hadolint asks of consecutive ones (DL3059).
+#
+# Not above `sandbox_versions.MAX_PYTHON_VERSION_CAD` (the "3, 14" below, which
+# a test holds to it): the pin has no wheel there, and no sandbox there is given
+# Pillow, because a sandbox above the ceiling carries neither the CAD stack nor
+# these extras (`sandbox_base_requirements` in `runtime_python.py`). The image
+# of such a Python is a sandbox for a plugin, a simulation or a check.
 # hadolint ignore=DL3013
 RUN pip wheel --no-deps --wheel-dir /wheels pycairo \
-  && pip download --no-deps --only-binary=:all: --dest /wheels pillow==12.2.0
+  && if python3 -c 'import sys; sys.exit(sys.version_info[:2] > (3, 14))'; then \
+       pip download --no-deps --only-binary=:all: --dest /wheels pillow==12.2.0; \
+     fi
 
 FROM python:${PYTHON_VERSION}-slim AS runtime
 

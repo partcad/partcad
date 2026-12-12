@@ -71,7 +71,7 @@ jobs:
         # runner image (ubuntu-26.04 is preview only), so this stays pinned.
         os: [ubuntu-24.04]
         # The sdist/wheel we publish are pure Python, so a single interpreter
-        # is enough. Pinned to 3.13 rather than the newest supported 3.14:
+        # is enough. Pinned to 3.13 rather than the newest supported 3.15:
         # the release path should not be the first place a brand new
         # interpreter is exercised. Must match the guards on the upload steps
         # and the publish job below.

@@ -115,7 +115,9 @@ The base image carries **Pillow** too, as a wheel in `/opt/pc-wheels` (where `PI
 does for the `pycairo` wheel), and every sandbox in a container installs it into its base environment
 (`EXTRA_BASE_REQUIREMENTS` in `src/partcad/runtime_python_remote.py` and `runtime_python_docker.py`) -- so a
 script there decodes a JPEG without its package asking for Pillow, and without a download. The wheel is the
-version `sandbox_versions.PILLOW` pins, which a test holds the Dockerfile to. A derived image keeps it unless it
+version `sandbox_versions.PILLOW` pins, which a test holds the Dockerfile to -- in the images of Python 3.14 and
+older (`sandbox_versions.MAX_PYTHON_VERSION_CAD`) only, since the pin has no wheel above it and a sandbox there is
+given none of the CAD stack or its extras. A derived image keeps it unless it
 drops `/opt/pc-wheels`, and pip downloads the same version where it is missing. A conda or venv sandbox has
 Pillow only where something's `pythonRequirements:` names it, and a script that needs it there says so
 (`src/partcad/wrappers/pillow_required.py`).

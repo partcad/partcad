@@ -51,6 +51,8 @@ def _bare_runtime(path):
     runtime = PythonRuntime.__new__(PythonRuntime)
     runtime.path = str(path)
     runtime.constraints_path = None
+    # Whether the CAD stack belongs in it is read from this.
+    runtime.version = sandbox_versions.DEFAULT_PYTHON_VERSION
     return runtime
 
 
@@ -528,6 +530,39 @@ def test_runtime_reconciles_a_requirement_and_warns_once(tmp_path, monkeypatch):
     assert len(recorded) == 1
     assert "cadquery-ocp==7.7.2" in recorded[0]
     assert sandbox_versions.CADQUERY_OCP in recorded[0]
+
+
+def test_a_sandbox_above_the_cad_ceiling_reconciles_nothing(tmp_path, monkeypatch):
+    """There is no stack of PartCAD's in it for a second one to collide with.
+
+    And substituting the pin would replace what a plugin asked for, which may
+    well install there, with what certainly does not.
+    """
+    runtime = _bare_runtime(tmp_path / "sandbox")
+    runtime.version = "3.15"
+    runtime.superseded_requirements = set()
+    recorded = _record_warnings(monkeypatch)
+
+    assert runtime.reconcile_requirement("cadquery-ocp==7.9.0") == "cadquery-ocp==7.9.0"
+    assert recorded == []
+
+
+def test_the_base_is_nothing_above_the_cad_ceiling():
+    """Above it no wheel of the stack exists, and nothing given such a sandbox reads a shape."""
+    assert base_requirements("3.15") == []
+    assert base_requirements("3.15.1") == []
+    assert sandbox_versions.BUILD123D in base_requirements(sandbox_versions.MAX_PYTHON_VERSION_CAD)
+    # Unreadable, so as it always was.
+    assert base_requirements(">=3.12") == base_requirements("3.11")
+
+
+def test_a_container_sandbox_above_the_cad_ceiling_is_given_no_pillow_either():
+    """Pillow is there to draw a texture, and its pin has no wheel above the ceiling."""
+    from partcad import runtime_python_remote
+
+    remote = runtime_python_remote.RemotePythonRuntime
+    assert remote.sandbox_base_requirements(remote, "3.15") == []
+    assert sandbox_versions.PILLOW in remote.sandbox_base_requirements(remote, sandbox_versions.MAX_PYTHON_VERSION_CAD)
 
 
 def test_no_factory_pins_its_own_version_of_the_shared_cad_stack():

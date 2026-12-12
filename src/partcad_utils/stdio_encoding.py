@@ -49,8 +49,9 @@ code page and replacing what it cannot hold, because
 UTF-8 mode itself is not the tool for this: it can only be turned on as the
 interpreter starts (``-X utf8``, ``PYTHONUTF8``), which a console script cannot
 arrange, and it changes more than the streams -- ``open()`` without an encoding
-and ``locale.getpreferredencoding()`` too, which ``user_config`` reads a legacy
-configuration file with.
+and ``locale.getpreferredencoding()`` too. (Which is why ``user_config`` reads a
+legacy configuration file with ``locale.getencoding()``: on Python 3.15 UTF-8
+mode is on whether PartCAD asks for it or not.)
 
 Two cases keep the encoding they have, and write ``?`` for what it cannot hold
 rather than raise:

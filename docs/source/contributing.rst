@@ -958,7 +958,9 @@ CI fans out over operating systems, and a pull request does not pay for all of t
 
 ``queue``
     What the merge queue runs, which is what a pull request used to: every current image, macOS included, and
-    the full Python range. Nothing reaches ``devel`` without having passed this, so the coverage a pull request
+    every Python CI tests (``PYTHONS`` in ``.github/workflows/test.yml``: 3.10, 3.12, 3.14 and 3.15 -- the ends
+    of the supported range and every other release between them; 3.11 and 3.13 are supported and not run).
+    Nothing reaches ``devel`` without having passed this, so the coverage a pull request
     drops is coverage the commit still has to earn -- one run per merge instead of one per push.
 
 ``deep``
