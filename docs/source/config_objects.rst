@@ -464,15 +464,19 @@ manufacturing, say -- but those are not part of this section.
 ``price``
   What buying one may cost: keyed by the currency, as its ISO 4217 code
   (``USD``, ``EUR``, ``GBP`` -- three capital letters), each a required value
-  (``USD: "<=25"``). The price checked is the total of the object's supply
-  quote -- each thing ordered to make it, from its cheapest supplier, as ``pc
-  supply quote`` and the IDE's **Buy** tab add it up (see :doc:`/digital_thread/lifecycle/manufacturing_buy`),
-  with no Build vs Buy choices. PartCAD has no exchange rate, so the
-  currencies named are alternatives: the one the object is quoted in decides,
-  and the others pass saying so. Quoted in a currency none of them names, in
-  two at once (two suppliers, two currencies), or not at all -- a line item
-  nobody quoted -- the price is not known, and the requirement fails. Of a
-  part, an assembly or a scene; not of a sketch, and not of a package.
+  (``USD: "<=25"``). The price checked is what buying one costs *in that
+  currency*: the object's supply quote, as ``pc supply quote`` and the IDE's
+  **Buy** tab ask for it (see :doc:`/digital_thread/lifecycle/manufacturing_buy`)
+  with no Build vs Buy choices, each thing ordered to make it bought from the
+  cheapest supplier quoting it in that currency, and each set from one supplier
+  that sells all of it. PartCAD has no exchange rate, so it never says which of
+  two currencies is cheaper, and the currencies named are alternatives: each
+  one the object can be bought in holds it to its price, and one it cannot be
+  bought in passes, saying which does. Bought in none of them -- quoted only in
+  other currencies, only in two at once (one part in dollars, the next in
+  euros), or not at all, a line item nobody quoted -- the price is not known,
+  and the requirement fails. Of a part, an assembly or a scene; not of a sketch,
+  and not of a package.
 
 ``has_color``, ``has_material``, ``has_finish`` and ``has_weight``
   Yes-or-no requirements on what the object is specified with, each ``true``
@@ -603,7 +607,9 @@ null, null]`` to being as wide as it was asked to be.
 
 What an expression comes to is read as a value written that way: with a width
 of 20, ``"<=%width / 4%"`` is ``<=5``, and ``"%width%"`` alone is the number 20.
-One that comes to nothing (``null``, or empty text) is no requirement. They are
+One that comes to nothing (``null``, or empty text) is what ``null`` written
+there would say: no requirement on that coordinate, no bound on that range, and
+of a physical property or a price nothing to check at all, known or not. They are
 worked out over the values the object is built with -- its defaults, or an
 instance's own (``bracket;width=40``), so each instance is held to what its own
 parameters come to -- except for what a parameter's *declaration* has to be
@@ -667,7 +673,8 @@ paragraph is the feature ``general``, a list is one feature per item, and a key
 of the mapping that is not one of the sections above is a feature named after it.
 That includes ``parameters`` when what is under it is a sentence rather than
 names: a paragraph headed ``parameters:`` is the feature ``parameters``, as it was
-before the key had a meaning.
+before the key had a meaning. So is a paragraph headed ``price:``, which is the
+feature ``price``: a price is said under its currency.
 
 .. code-block:: yaml
 

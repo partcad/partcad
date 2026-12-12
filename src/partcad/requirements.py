@@ -53,11 +53,12 @@ terms whoever asked for the design thinks in:
                 'weight' is accepted for 'mass'.
     price       what buying one of the object may cost, under the ISO 4217
                 code of the currency it is in ('price: USD: "<=25"'): the total
-                of its quote, each thing to order from its cheapest supplier,
-                as 'pc supply quote' adds it up (see 'price_async'). PartCAD has
-                no exchange rate, so the requirement is held to the currency
-                the object is quoted in, and several currencies are
-                alternatives.
+                of its quote in that currency, each thing to order from the
+                cheapest supplier quoting it in it (see 'price_async'). PartCAD
+                has no exchange rate, so several currencies are alternatives,
+                and the object is held to each it can be bought in. A sentence
+                under 'price:' is the feature it was before the key had a
+                meaning.
     has_color, has_material, has_finish, has_weight
                 yes-or-no requirements on what the object is specified
                 with, each true (it has to be) or false (it must not be):
@@ -519,8 +520,26 @@ def _number_text(value) -> str:
 
 
 def bind_value(spec, values: dict):
-    """'spec.bind(values)', and None for None (no requirement)."""
-    return None if spec is None else spec.bind(values)
+    """'spec.bind(values)', and None -- no requirement -- for None and for a value that comes to nothing.
+
+    What an expression that comes to nothing leaves is what null written there
+    would have said: no requirement on a coordinate, no bound on a range, and
+    of a physical property or a price, nothing to check at all
+    ('nothing_required').
+    """
+    if spec is None:
+        return None
+    bound = spec.bind(values)
+    return None if bound.anything else bound
+
+
+def nothing_required(requirement) -> bool:
+    """Whether a requirement worked out requires nothing: a physical property or a price whose value came to nothing."""
+    if isinstance(requirement, PhysicsRequirement):
+        return requirement.spec is None and requirement.vector is None
+    if isinstance(requirement, PriceRequirement):
+        return requirement.spec is None
+    return False
 
 
 def bind_vector(specs, values: dict):
@@ -784,7 +803,12 @@ class ParameterRequirement:
         if not self.expressions:
             return self
         declared = values if declared is None else declared
-        specs = {field: spec.bind(values if field == "value" else declared) for field, spec in self.specs.items()}
+        specs = {}
+        for field, spec in self.specs.items():
+            # A field that comes to nothing is one not written: no bound, no default required.
+            bound = bind_value(spec, values if field == "value" else declared)
+            if bound is not None:
+                specs[field] = bound
         return ParameterRequirement(
             self.name,
             desc=self.desc,
@@ -919,9 +943,18 @@ class PriceRequirement:
         return self.spec.expressions
 
     def bind(self, values: dict) -> "PriceRequirement":
+        """This price worked out; one that comes to nothing has a spec of None, and is no requirement.
+
+        Held to what a price written that way is held to as it is read: a
+        number of its currency, or comparisons with one ('_price_problem').
+        '!%style%' with a style of 'oak' is no price, whatever reads it.
+        """
         if not self.expressions:
             return self
-        return PriceRequirement(self.currency, self.spec.bind(values))
+        bound = bind_value(self.spec, values)
+        if bound is not None and _price_problem(bound, self.currency) is not None:
+            raise BindError("'%s' comes to '%s', which is not a number of %s" % (self.spec.raw, bound, self.currency))
+        return PriceRequirement(self.currency, bound)
 
 
 class HasRequirement:
@@ -1189,14 +1222,25 @@ def _parse_price(raw, declaration: Declaration) -> None:
             )
             continue
         spec = ValueSpec(value)
-        if spec.error is None and (
-            any(not _is_number(c) for c in spec.constants) or any(not _is_number(o) for _, o in spec.conditions)
-        ):
-            spec.error = "'%s' is not a number of %s" % (spec, currency)
-        if spec.error is not None:
-            declaration.problems.append(Problem(PRICE, currency, spec.error, where))
+        problem = _price_problem(spec, currency)
+        if problem is not None:
+            declaration.problems.append(Problem(PRICE, currency, problem, where))
             continue
         declaration.price.append(PriceRequirement(currency, spec))
+
+
+def _price_problem(spec: ValueSpec, currency: str) -> typing.Optional[str]:
+    """Why 'spec' is not a price in 'currency' -- a number, or comparisons with one -- or None when it is.
+
+    Of a value as it is read, and again of what a constraint comes to
+    ('PriceRequirement.bind'): until then a constraint has no terms to say
+    anything of.
+    """
+    if spec.error is not None:
+        return spec.error
+    if any(not _is_number(c) for c in spec.constants) or any(not _is_number(o) for _, o in spec.conditions):
+        return "'%s' is not a number of %s" % (spec, currency)
+    return None
 
 
 def _scalar_spec(value, what: str):
@@ -1460,9 +1504,11 @@ def parse(raw) -> typing.Optional[Declaration]:
 
     _parse_features(raw.get(FEATURES), declaration)
     for key, value in raw.items():
-        if key == PARAMETERS and _legacy_paragraph(value):
-            # 'parameters:' was a heading like any other before it had a
-            # meaning, and a sentence under it is still the feature it was.
+        if (key == PARAMETERS and _legacy_paragraph(value)) or (key == PRICE and isinstance(value, str)):
+            # 'parameters:' and 'price:' were headings like any other before
+            # they had a meaning, and a sentence under one is still the
+            # feature it was. A price is said under its currency, so nothing
+            # written straight under 'price:' as text is one.
             declaration.features.setdefault(str(key), _fmt(value).strip())
             continue
         if key in (FEATURES,) + STRUCTURED or key in HAS_KEYS or value is None:
@@ -1481,7 +1527,7 @@ def parse(raw) -> typing.Optional[Declaration]:
         _parse_physics(raw[PHYSICS], declaration)
     if raw.get(MATCH) is not None:
         _parse_match(raw[MATCH], declaration)
-    if raw.get(PRICE) is not None:
+    if raw.get(PRICE) is not None and not isinstance(raw[PRICE], str):
         _parse_price(raw[PRICE], declaration)
     _parse_has(raw, declaration)
     return declaration
@@ -2436,14 +2482,16 @@ _PRICED = ("part", "assembly", "scene")
 
 
 async def price_async(ctx, shape):
-    """({currency: what buying one of 'shape' costs}, or None; why it is None, or which suppliers it is from).
+    """({currency: (what buying one of 'shape' costs in it, [whom from])}, or None; why it is None, or None).
 
-    The total of its quote ('partcad.supply_quote'): each thing to order
-    from its cheapest supplier, as the IDE's Buy tab and 'pc supply quote'
-    add it up, with no Build vs Buy choices -- what the object costs bought as
-    it is procured. Kept per currency, since two cannot be added up without a
-    rate. None where any line item has no price: a total that leaves something
-    out is not what it costs.
+    Its quote ('partcad.supply_quote'), as the IDE's Buy tab and 'pc supply
+    quote' ask for it, with no Build vs Buy choices -- what the object costs
+    bought as it is procured -- added up once for each currency it can be
+    bought in whole: every line item from the cheapest supplier quoting it in
+    that currency ('supply_quote.total_in'). Not across currencies, since
+    which of two is cheaper takes an exchange rate. None where any line item
+    has no price at all, or where no one currency buys all of it: a total that
+    leaves something out is not what it costs.
     """
     from . import supply_quote
 
@@ -2461,9 +2509,18 @@ async def price_async(ctx, shape):
     missing = supply_quote.unpriced(items)
     if missing:
         return None, "nobody quoted %s" % _first_few(missing)
-    totals = {entry["currency"]: entry["price"] for entry in quote.get("totals") or []}
-    suppliers = sorted({item["suppliers"][0]["name"] for item in items if item.get("suppliers")})
-    return totals, "quoted by %s" % ", ".join(suppliers)
+    prices = {}
+    for currency in supply_quote.currencies(items):
+        total = supply_quote.total_in(items, currency)
+        if total is not None:
+            prices[currency] = total
+    if not prices:
+        mixed = ", ".join(_price_text(entry["price"], entry["currency"]) for entry in quote.get("totals") or [])
+        return None, (
+            "no one currency buys all of it: it is quoted as %s, which cannot be added up without an exchange rate"
+            % mixed
+        )
+    return prices, None
 
 
 def _price_text(price: float, currency) -> str:
@@ -2472,47 +2529,54 @@ def _price_text(price: float, currency) -> str:
     return price_text(price, currency)
 
 
-async def _verify_price(ctx, shape, entries) -> None:
-    """Hold what buying one of the object costs to 'price:', in the currency it is quoted in.
+def _quoted_text(prices: dict) -> str:
+    """Every total of 'price_async', as a report says them: '12.00 USD, 11.00 EUR'."""
+    return ", ".join(_price_text(total, currency) for currency, (total, _whom) in sorted(prices.items()))
 
-    The currencies a requirement names are alternatives: the one the object is
-    quoted in decides, and the others say so. Quoted in a currency none of them
-    names, or in two at once, the price is not known in any of them -- PartCAD
-    has no exchange rate.
+
+async def _verify_price(ctx, shape, entries) -> None:
+    """Hold what buying one of the object costs to 'price:', in each currency it can be bought in.
+
+    The currencies a requirement names are alternatives: one the object can be
+    bought in holds it to the price under it, and one it cannot be bought in
+    says which of the others does. Bought in none of them -- or only in a
+    currency its suppliers do not name -- the price is not known in any of them:
+    PartCAD has no exchange rate.
     """
-    totals, how = await price_async(ctx, shape)
-    if totals is None:
+    prices, why = await price_async(ctx, shape)
+    if prices is None:
         for _, check in entries:
             check.passed = False
-            check.detail = "not known: %s" % how
+            check.detail = "not known: %s" % why
         return
-    quoted = ", ".join(_price_text(price, currency) for currency, price in sorted(totals.items(), key=str))
-    if len(totals) > 1:
-        for _, check in entries:
-            check.passed = False
-            check.detail = "not known: it is quoted as %s, which cannot be added up without an exchange rate" % quoted
-        return
-    ((currency, price),) = totals.items()
-    if not currency:
+    named = {currency: total for currency, total in prices.items() if currency}
+    if not named:
         # A store that declares no currency quotes a bare number (see
         # 'supply_quote.provider_currency'): a price, in nothing anyone can name.
         for _, check in entries:
             check.passed = False
-            check.detail = "not known: it is quoted as %s, in a currency its suppliers do not name (%s)" % (quoted, how)
+            check.detail = "not known: it is quoted as %s, in a currency its suppliers do not name" % _quoted_text(
+                prices
+            )
         return
-    required = {requirement.currency for requirement, _ in entries}
+    held = sorted(requirement.currency for requirement, _ in entries if requirement.currency in named)
     for requirement, check in entries:
-        if requirement.currency == currency:
-            check.passed = requirement.spec.matches(price)
-            check.detail = "%s (%s)" % (_price_text(price, currency), how)
-        elif currency in required:
+        if requirement.currency in named:
+            total, whom = named[requirement.currency]
+            check.passed = requirement.spec.matches(total)
+            check.detail = "%s (quoted by %s)" % (_price_text(total, requirement.currency), ", ".join(whom))
+        elif held:
             check.passed = True
-            check.detail = "it is quoted in %s, which 'price: %s' holds it to" % (currency, currency)
+            check.detail = "it is not quoted in %s, and it is in %s, which 'price: %s' holds it to" % (
+                requirement.currency,
+                held[0],
+                held[0],
+            )
         else:
             check.passed = False
             check.detail = "not known in %s: it is quoted as %s, and PartCAD has no exchange rate" % (
                 requirement.currency,
-                quoted,
+                _quoted_text(named),
             )
 
 
@@ -2854,6 +2918,13 @@ def _bind_sections(ctx, shape, sections: dict) -> dict:
             except BindError as e:
                 check.passed = False
                 check.detail = str(e)
+                continue
+            if nothing_required(worked_out):
+                # As if null had been written: nothing to hold the object to,
+                # whether what it would have been held to is known or not.
+                check.passed = True
+                written = requirement.spec if getattr(requirement, "spec", None) is not None else check.requirement
+                check.detail = "no requirement: with its parameters, '%s' comes to nothing" % written
                 continue
             bound[section].append((worked_out, check, True))
     return bound

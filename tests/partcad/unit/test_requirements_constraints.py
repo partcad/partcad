@@ -204,7 +204,7 @@ def test_a_price_is_held_to_in_a_currency():
 @pytest.mark.parametrize(
     "price, message",
     [
-        ("<=25", "is not a price"),
+        (25, "is not a price"),
         ({"usd": "<=25"}, "'usd' is not a currency"),
         ({"Dollars": 25}, "'Dollars' is not a currency"),
         ({"USD": [10, 20]}, "is one value"),
@@ -335,7 +335,7 @@ def test_dimensions_are_a_physical_property_and_measured_in_millimetres():
         (
             [{"name": "//shop:store", "price": 10.0}],
             {"USD": False, "EUR": False},
-            "not known: it is quoted as 10.00, in a currency its suppliers do not name (quoted by //shop:store); "
+            "not known: it is quoted as 10.00, in a currency its suppliers do not name; "
             "with its parameters, it requires <=15 USD",
         ),
         # Quoted by nobody.
@@ -343,6 +343,15 @@ def test_dimensions_are_a_physical_property_and_measured_in_millimetres():
             [],
             {"USD": False, "EUR": False},
             "not known: nobody quoted //:disc; with its parameters, it requires <=15 USD",
+        ),
+        # Quoted in both: each holds it to its own price, whichever number is smaller.
+        (
+            [
+                {"name": "//eu:store", "price": 10.0, "currency": "EUR"},
+                {"name": "//us:store", "price": 16.0, "currency": "USD"},
+            ],
+            {"USD": False, "EUR": True},
+            "16.00 USD (quoted by //us:store); with its parameters, it requires <=15 USD",
         ),
     ],
 )
@@ -366,7 +375,72 @@ def test_a_price_in_two_currencies_is_not_known_in_either(ctx, monkeypatch):
     monkeypatch.setattr(supply_quote, "quote_async", quote)
     checks = _checks(_check(ctx, "disc"))
     assert checks[("price", "USD")].passed is False
-    assert "cannot be added up without an exchange rate" in checks[("price", "USD")].detail
+    assert checks[("price", "USD")].detail.startswith(
+        "not known: no one currency buys all of it: it is quoted as 5.00 EUR, 5.00 USD, "
+        "which cannot be added up without an exchange rate"
+    )
+
+
+def test_a_price_is_of_what_one_currency_buys_and_says_whom_from(ctx, monkeypatch):
+    async def quote(ctx, path, **kwargs):
+        items = [
+            # Cheaper in euros by the number, which says nothing of which is cheaper.
+            {
+                "name": "//:a",
+                "suppliers": [
+                    {"name": "//eu:store", "price": 4.0, "currency": "EUR"},
+                    {"name": "//us:store", "price": 5.0, "currency": "USD"},
+                ],
+            },
+            {"name": "//:b", "suppliers": [{"name": "//us:other", "price": 6.0, "currency": "USD"}]},
+        ]
+        return {"items": items, "totals": supply_quote.totals(items)}
+
+    monkeypatch.setattr(supply_quote, "quote_async", quote)
+    checks = _checks(_check(ctx, "disc"))
+    # Only US dollars buy all of it: 5 + 6, from the two stores that sell in them.
+    assert checks[("price", "USD")].passed is True
+    assert checks[("price", "USD")].detail.startswith("11.00 USD (quoted by //us:other, //us:store)")
+    assert checks[("price", "EUR")].passed is True
+    assert checks[("price", "EUR")].detail.startswith("it is not quoted in EUR, and it is in USD")
+
+
+def test_a_price_a_constraint_makes_no_number_of_is_not_held_to_anything():
+    (price,) = requirements.parse({"price": {"USD": "!%style%"}}).price
+    with pytest.raises(requirements.BindError, match="'!%style%' comes to '!oak', which is not a number of USD"):
+        price.bind({"style": "oak"})
+    assert str(price.bind({"style": 5}).spec) == "!5"
+
+
+def test_a_value_that_comes_to_nothing_requires_nothing():
+    declaration = requirements.parse(
+        {
+            "physics": {"mass": "%limit%", "dimensions": ["%limit%", None, 3]},
+            "price": {"USD": "%limit%"},
+            "parameters": {"lip": {"max": "%limit%", "value": "%limit%"}},
+        }
+    )
+    mass, dimensions = declaration.physics
+    (price,) = declaration.price
+    (lip,) = declaration.parameters
+    assert requirements.nothing_required(mass.bind({"limit": None}))
+    assert requirements.nothing_required(price.bind({"limit": ""}))
+    # A coordinate that comes to nothing is one with no requirement, as null is.
+    bound = dimensions.bind({"limit": None})
+    assert not requirements.nothing_required(bound) and bound.vector[0] is None
+    # And a field of a parameter, one not written.
+    assert lip.bind({"limit": None}).specs == {}
+
+
+def test_a_physical_property_or_a_price_that_comes_to_nothing_passes_whether_known_or_not(ctx):
+    checks = _checks(_check(ctx, "disc-budget"))
+    for key in (("physics", "mass"), ("price", "USD")):
+        assert checks[key].passed is True
+        assert checks[key].detail == "no requirement: with its parameters, '%budget%' comes to nothing"
+    # Given one, it is held to it -- and a mass of a part of no material is not known.
+    checks = _checks(_check(ctx, "disc-budget", {"budget": "<=20"}))
+    assert checks[("price", "USD")].passed is True
+    assert checks[("physics", "mass")].passed is False
 
 
 def test_a_price_that_cannot_be_quoted_says_why(ctx, monkeypatch):
@@ -390,6 +464,39 @@ def test_what_nobody_priced_is_what_the_total_leaves_out():
     ]
     assert supply_quote.unpriced(items) == ["b", "c", "d", "e"]
     assert supply_quote.totals(items) == [{"currency": "USD", "price": 1.0}]
+
+
+def test_a_set_is_bought_whole_from_one_supplier_and_said_to_be():
+    # S quotes both items of the set, T only one, and cheaper: the set is S's.
+    members = [
+        {"name": "a", "item_in_sku": 1, "vendor": "v", "sku": "k", "suppliers": [{"name": "S", "price": 10.0}]},
+        {
+            "name": "b",
+            "item_in_sku": 2,
+            "vendor": "v",
+            "sku": "k",
+            "suppliers": [{"name": "T", "price": 6.0}, {"name": "S", "price": 12.0}],
+        },
+    ]
+    assert supply_quote.set_offers(members) == [(12.0, "", "S")]
+    assert supply_quote.total_in(members, "") == (12.0, ["S"])
+    assert supply_quote.total_in(members, "USD") is None
+
+
+def test_a_set_item_sold_under_another_sku_is_another_order():
+    # S sells 'b' under an alias's SKU: two orders from S, each priced on its own.
+    members = [
+        {"name": "a", "item_in_sku": 1, "vendor": "v", "sku": "k", "suppliers": [{"name": "S", "price": 10.0}]},
+        {
+            "name": "b",
+            "item_in_sku": 2,
+            "vendor": "v",
+            "sku": "k",
+            "suppliers": [{"name": "S", "price": 7.0, "vendor": "w", "sku": "alias"}],
+        },
+    ]
+    assert supply_quote.set_offers(members) == [(17.0, "", "S")]
+    assert supply_quote.totals(members) == [{"currency": None, "price": 17.0}]
 
 
 # --- writing one ----------------------------------------------------------------
@@ -431,6 +538,27 @@ def test_a_price_partcad_would_not_read_leaves_the_declaration_as_it_was(name, v
     with pytest.raises(edit.EditError, match=match):
         edit.add(declaration, "price", name, value)
     assert declaration == before
+
+
+def test_a_sentence_under_price_is_the_feature_it_always_was():
+    declaration = requirements.parse({"price": "Keep the purchase cost low."})
+    assert not declaration.problems and not declaration.price
+    assert declaration.features == {"price": "Keep the purchase cost low."}
+    jsonschema.validate(
+        {
+            "parts": {
+                "p": {"type": "basic", "cylinder": {"radius": 1, "height": 1}, "requirements": {"price": "Cheap."}}
+            }
+        },
+        get_partcad_schema(),
+    )
+    written = _declaration({"price": "Keep the purchase cost low."})
+    before = copy.deepcopy(written)
+    with pytest.raises(edit.EditError, match="move it under 'features:' by hand first"):
+        edit.add(written, "price", "USD", 10)
+    assert written == before
+    edit.remove(written, "feature", "price")
+    assert "requirements" not in written
 
 
 def test_a_parameter_s_value_is_written_with_the_rest_of_its_requirement():

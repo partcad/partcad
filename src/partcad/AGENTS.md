@@ -398,9 +398,10 @@ at all).
   where they are is in `partcad_utils.expression_sites` (`REQUIREMENT_SECTIONS`), so `pc lint` works them out too.
   `physics: dimensions:` is the size of the bounding box, always measured (`dimensions_async`: a part's recorded
   box, an assembly's tree measured in one trip, since the box it composes for the exploded view is conservative).
-  `price:` is keyed by ISO 4217 code and held to the total of the object's supply quote (`supply_quote.py`, the one
-  quote engine, which the daemon's `supply.quote` wraps too); with no exchange rate, the currencies are
-  alternatives and the quoted one decides. Its
+  `price:` is keyed by ISO 4217 code and held to the total of the object's supply quote in that currency
+  (`supply_quote.total_in`, of `supply_quote.py`, the one quote engine, which the daemon's `supply.quote` wraps too):
+  with no exchange rate there is no "cheapest" across currencies, so a total is of one currency, the currencies
+  named are alternatives, and each one the object can be bought in holds it to its price. Its
   `check_async()` is what `pc qual test`'s `requirements` check runs *and* what the daemon's `requirements.check`
   answers the IDE's Requirements tab with, so the two cannot disagree; nothing else reads the section. Two rules
   in it are deliberate. A location requirement's middle element is the direction a frame *faces* (its Z axis),

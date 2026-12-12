@@ -343,13 +343,15 @@ def _is_heading(section, name: str) -> bool:
     """Whether 'name' is a heading of the free-form shape in 'section': a feature by that name.
 
     Any key that is not a kind's section or a yes-or-no requirement -- and
-    'parameters:' too, where it holds a sentence rather than names, as it could
+    'parameters:' and 'price:' too, where one holds a sentence, as it could
     before it was a kind of its own (see 'requirements.parse').
     """
     if name not in section or name in req.HAS_KEYS:
         return False
     if name == req.PARAMETERS:
         return req._legacy_paragraph(section.get(name))
+    if name == req.PRICE:
+        return isinstance(section.get(name), str)
     return name not in KINDS.values()
 
 
@@ -573,6 +575,11 @@ def _add_price(section, like, name, value, _instances, replace) -> str:
     code = currency_code(name)
     if value is None or isinstance(value, (list, tuple, dict)):
         raise EditError("Say what buying one may cost in %s: a number, or comparisons ('<=25')" % code)
+    if isinstance(section.get(req.PRICE), str):
+        raise EditError(
+            "'%s: %s' is a sentence, which is read as the feature '%s': move it under '%s:' by hand first"
+            % (req.SECTION, req.PRICE, req.PRICE, req.FEATURES)
+        )
     price = _sub(section, req.PRICE, like)
     if code in price and not replace:
         raise _exists("The price in %s" % code)

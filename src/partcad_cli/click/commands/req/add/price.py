@@ -10,9 +10,10 @@
 
 Written as `requirements: price: <CURRENCY>: <VALUE>`. CURRENCY is the ISO
 4217 code of the currency ('USD', 'EUR'), since PartCAD has no exchange rate:
-the object is held to what it is quoted in that currency, the total of its
-quote as `pc supply quote` adds it up. Several currencies are alternatives --
-the one it is quoted in decides.
+the object is held to what buying it in that currency costs, each thing it
+is made of from the cheapest supplier quoting it in that currency. Several
+currencies are alternatives -- each one it can be bought in holds it to its
+price.
 """
 
 import rich_click as click

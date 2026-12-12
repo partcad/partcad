@@ -59,14 +59,15 @@ def _only(section, kinds):
 
     A sentence under 'parameters:' is the feature 'parameters', as it was before
     that section named parameters (see 'partcad_utils.parameters.is_prose'): a
-    feature, and not a parameter.
+    feature, and not a parameter. So is a sentence under 'price:', which is
+    said under a currency when it is a price.
     """
     if not kinds or not isinstance(section, dict):
         return section
     keys = [KINDS[kind] for kind in kinds]
 
     def wanted(key, item) -> bool:
-        if key == "parameters" and is_prose(item):
+        if (key == "parameters" and is_prose(item)) or (key == "price" and isinstance(item, str)):
             return "features" in keys
         return key in keys or ("has_" in keys and str(key).startswith("has_"))
 

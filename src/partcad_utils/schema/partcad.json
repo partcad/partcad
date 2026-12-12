@@ -1260,12 +1260,18 @@
       ]
     },
     "requirement-price": {
-      "type": ["object", "null"],
-      "description": "What buying one of this object may cost, said under the ISO 4217 code of the currency it is in ('USD: \"<=25\"'), since PartCAD has no exchange rate. Held to the total of the object's quote -- each thing to order from its cheapest supplier, as 'pc supply quote' and the IDE's Buy tab add it up -- in the currency it is quoted in; several currencies are alternatives. A price nobody quoted, or one quoted in a currency none of them names, fails the requirement",
-      "patternProperties": {
-        "^[A-Z]{3}$": { "$ref": "#/definitions/requirement-value" }
-      },
-      "additionalProperties": false
+      "description": "What buying one of this object may cost, said under the ISO 4217 code of the currency it is in ('USD: \"<=25\"'), since PartCAD has no exchange rate. Held to the total of the object's quote in that currency -- each thing to order from the cheapest supplier quoting it in that currency, as 'pc supply quote' and the IDE's Buy tab ask for it; several currencies are alternatives. A price nobody quoted, or one no named currency buys all of, fails the requirement. A sentence here is read as the feature 'price', which is what it was before the section had structure.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "patternProperties": {
+            "^[A-Z]{3}$": { "$ref": "#/definitions/requirement-value" }
+          },
+          "additionalProperties": false
+        }
+      ]
     },
     "requirement-physics": {
       "type": ["object", "null"],

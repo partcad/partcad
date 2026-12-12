@@ -44,6 +44,18 @@ parts:
         dimensions: ["<%size / 2%", null, null]
         mass: "<%sise * 2%"
 
+  # Held to a budget only where one is given: an empty one is no requirement.
+  disc-budget:
+    type: basic
+    parameters:
+      budget: {type: string, default: ""}
+    cylinder: {radius: 15, height: 3}
+    requirements:
+      physics:
+        mass: "%budget%"
+      price:
+        USD: "%budget%"
+
 assemblies:
   # Its height is its parameter's to say.
   stack:

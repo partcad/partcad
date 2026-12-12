@@ -429,7 +429,7 @@ Each failure is ``<section>: <name>: <required>: <found>`` - what was asked for 
 * ``match: <amount> of <object>: within N%: ... more than N%``: the volume, the displacement or the mass is further from the other object's than the requirement allows. Run ``pc compare --displacement <object> <this one>`` for the whole comparison, and change the model.
 * ``...; with its parameters, it requires <value>``: the requirement is a constraint, and that is what it came to for the instance tested. Change the model, or test the instance it was meant for (``-p <name>=<value>``).
 * ``'<value>' cannot be worked out with its parameters: name '<x>' is not defined``: a constraint names a parameter the object does not declare. ``pc lint`` points at it.
-* ``price: <currency>: ...: not known in <currency>: it is quoted as ...``: PartCAD has no exchange rate. Require the price in the currency the object is quoted in, or have it quoted in the one required (see :doc:`/digital_thread/lifecycle/manufacturing_buy`).
+* ``price: <currency>: ...: not known in <currency>: it is quoted as ...``: PartCAD has no exchange rate. Require the price in a currency the object can be bought in, or have it quoted in the one required (see :doc:`/digital_thread/lifecycle/manufacturing_buy`). ``no one currency buys all of it`` is the same, for an object whose parts are sold in different currencies.
 * ``unreadable``: the requirement itself cannot be read; the detail says why.
 
 .. _test-cmf:

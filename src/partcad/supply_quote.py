@@ -205,63 +205,125 @@ def totals(items) -> list:
     PartCAD has none.
 
     The items of one set - line items naming the same vendor and SKU, each as
-    the 'item_in_sku' it is - are counted once. Each was quoted on its own, and
-    each quote is for as many whole sets as that item needs: added up, a shaft
-    and the clip it comes with would pay for the set twice. What is ordered is
-    the set, as many times as the most demanding item needs (see
-    'skus_to_order()'), so what one supplier asks for it is the largest of its
-    quotes for the items. It is bought from one supplier, so it is priced by
-    one: the cheapest of those that quoted every item of it. A set that no one
-    supplier quoted whole is left out, as an item nobody priced is.
+    the 'item_in_sku' it is - are counted once, as one order of the set from one
+    supplier: the cheapest of those that quoted every item of it (see
+    'set_offers'). A set that no one supplier quoted whole is left out, as an
+    item nobody priced is.
     """
     found = {}
-    sets = {}
     for item in items:
-        if item.get("item_in_sku") and item.get("vendor") and item.get("sku"):
-            sets.setdefault((item["vendor"], item["sku"]), []).append(item)
+        if _in_set(item):
             continue
         best = item["suppliers"][0] if item["suppliers"] else None
         if best is None or best.get("price") is None:
             continue
         currency = best.get("currency") or ""
         found[currency] = found.get(currency, 0.0) + best["price"]
-    for members in sets.values():
-        quotes = {}
-        for item in members:
-            for option in item["suppliers"]:
-                if option.get("price") is None:
-                    continue
-                key = (option.get("name"), option.get("currency") or "")
-                quotes.setdefault(key, {})[item["name"]] = option["price"]
-        whole = [
-            (max(prices.values()), currency)
-            for (_name, currency), prices in quotes.items()
-            if len(prices) == len(members)
-        ]
-        if whole:
-            price, currency = min(whole)
+    for members in _sets(items):
+        offers = set_offers(members)
+        if offers:
+            price, currency, _name = min(offers)
             found[currency] = found.get(currency, 0.0) + price
     return [{"currency": currency or None, "price": price} for currency, price in sorted(found.items())]
+
+
+def _in_set(item) -> bool:
+    """Whether a line item is one item of a set: what it names is bought with others under one vendor and SKU."""
+    return bool(item.get("item_in_sku") and item.get("vendor") and item.get("sku"))
+
+
+def _sets(items) -> list:
+    """The line items of each set, a list per vendor and SKU, in the order they first appear."""
+    sets = {}
+    for item in items:
+        if _in_set(item):
+            sets.setdefault((item["vendor"], item["sku"]), []).append(item)
+    return list(sets.values())
+
+
+def set_offers(members) -> list:
+    """``[(price, currency, supplier)]``: what each supplier that quoted every item of one set asks for the set.
+
+    Each item was quoted on its own, and each quote is for as many whole sets as
+    that item needs: added up, a shaft and the clip it comes with would pay for
+    the set twice. What is ordered is the set, as many times as the most
+    demanding item needs (see 'skus_to_order()'), so what one supplier asks for
+    it is the largest of its quotes for the items -- of the items it orders
+    under one SKU. A supplier can sell one item of the set under another SKU
+    (an alias's, see 'Context.offer_at'), and that is another order: each SKU it
+    orders is priced on its own, and they are added up.
+    """
+    quotes = {}
+    for item in members:
+        for option in item["suppliers"]:
+            if option.get("price") is None:
+                continue
+            key = (option.get("name"), option.get("currency") or "")
+            ordered = (option.get("vendor") or item.get("vendor"), option.get("sku") or item.get("sku"))
+            quotes.setdefault(key, {}).setdefault(ordered, {})[item["name"]] = option["price"]
+    offers = []
+    for (name, currency), by_sku in quotes.items():
+        if sum(len(prices) for prices in by_sku.values()) == len(members):
+            offers.append((sum(max(prices.values()) for prices in by_sku.values()), currency, name))
+    return offers
 
 
 def unpriced(items) -> list:
     """The names of the line items 'totals' leaves out: nobody priced them, or no one supplier priced their set whole."""
     missing = []
-    sets = {}
     for item in items:
-        if item.get("item_in_sku") and item.get("vendor") and item.get("sku"):
-            sets.setdefault((item["vendor"], item["sku"]), []).append(item)
+        if _in_set(item):
             continue
         best = item["suppliers"][0] if item["suppliers"] else None
         if best is None or best.get("price") is None:
             missing.append(item["name"])
-    for members in sets.values():
-        quoted = {}
-        for item in members:
-            for option in item["suppliers"]:
-                if option.get("price") is not None:
-                    key = (option.get("name"), option.get("currency") or "")
-                    quoted.setdefault(key, set()).add(item["name"])
-        if not any(len(names) == len(members) for names in quoted.values()):
+    for members in _sets(items):
+        if not set_offers(members):
             missing.extend(item["name"] for item in members)
     return missing
+
+
+def currencies(items) -> list:
+    """Every currency some supplier quoted a line item in, '' for one a supplier did not name."""
+    return sorted(
+        {
+            option.get("currency") or ""
+            for item in items
+            for option in item["suppliers"]
+            if option.get("price") is not None
+        }
+    )
+
+
+def total_in(items, currency: str):
+    """(what ordering every line item in 'currency' comes to, [whom from]), or None where something is not quoted in it.
+
+    Each line item from the cheapest supplier quoting it in that currency, and
+    each set from the cheapest that quoted the whole of it in it ('set_offers').
+    The cheapest of several currencies is not a thing PartCAD can say -- it has
+    no exchange rate -- so a total is of one currency or none: what buying the
+    object in US dollars costs, and whether it can be bought in them at all.
+    """
+    total = 0.0
+    suppliers = set()
+    for item in items:
+        if _in_set(item):
+            continue
+        offers = [
+            option
+            for option in item["suppliers"]
+            if option.get("price") is not None and (option.get("currency") or "") == currency
+        ]
+        if not offers:
+            return None
+        best = min(offers, key=lambda option: option["price"])
+        total += best["price"]
+        suppliers.add(best.get("name"))
+    for members in _sets(items):
+        offers = [offer for offer in set_offers(members) if offer[1] == currency]
+        if not offers:
+            return None
+        price, _currency, name = min(offers)
+        total += price
+        suppliers.add(name)
+    return total, sorted(str(name) for name in suppliers)

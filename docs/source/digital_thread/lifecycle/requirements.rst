@@ -85,9 +85,10 @@ which are checked two ways:
 
 ``price``
   What buying one may cost, keyed by the currency it is in (``USD: "<=12"``):
-  the total of its supply quote, each thing ordered to make it from its
-  cheapest supplier. PartCAD has no exchange rate, so the currencies named are
-  alternatives, and the one it is quoted in decides.
+  the total of its supply quote in that currency, each thing ordered to make
+  it from the cheapest supplier selling it in that currency. PartCAD has no
+  exchange rate, so the currencies named are alternatives, and each one it can
+  be bought in holds it to its price.
 
 Constraints
   Any of those values may be written with ``%...%`` expressions over the

@@ -338,6 +338,19 @@ def test_a_sentence_under_parameters_is_listed_as_the_feature_it_is(monkeypatch)
     assert yaml.safe_load(named.output)["requirements"] == {"parameters": "width"}
 
 
+def test_a_sentence_under_price_is_listed_as_the_feature_it_is(monkeypatch):
+    """Before the section held prices, a paragraph under that heading was a feature, and it still is."""
+    answer = copy.deepcopy(ANSWER)
+    answer["declared"]["price"] = "Keep the purchase cost low."
+    _calls(monkeypatch, req_list, answer)
+    as_price = _invoke("list", "bracket", "--kind", "price")
+    assert as_price.exit_code == 0, as_price.output
+    assert "price" not in (yaml.safe_load(as_price.output)["requirements"] or {})
+    _calls(monkeypatch, req_list, answer)
+    as_feature = _invoke("list", "bracket", "--kind", "feature")
+    assert yaml.safe_load(as_feature.output)["requirements"]["price"] == "Keep the purchase cost low."
+
+
 def test_a_requirement_piped_in_that_is_not_utf_8_is_refused_saying_so(monkeypatch):
     """A pipe is read as UTF-8 (partcad_utils.stdio_encoding); a byte a code page wrote is not stored as something else."""
     monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(b"value: \xb1 0.1\n"), encoding="utf-8"))

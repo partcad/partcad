@@ -132,8 +132,8 @@ pc --no-ansi req add has <object> private_dependencies --not 2>&1
   "cannot be worked out", and `pc lint` points at it.
 - `price` is keyed by the currency's ISO 4217 code and held to the total of
   the object's supply quote (`pc supply quote`): only where the user named a
-  budget, in the currency they named. PartCAD has no exchange rate, so a quote
-  in another currency fails as "not known"; several currencies are
+  budget, in the currency they named. PartCAD has no exchange rate, so an
+  object nobody sells in that currency fails as "not known"; several currencies are
   alternatives.
 - `match` adds each amount beside the ones already required against that object.
 - `has` names `color`, `material`, `finish`, `weight` (or `mass`),
