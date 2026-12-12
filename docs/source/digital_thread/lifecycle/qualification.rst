@@ -181,6 +181,90 @@ analyses, whose findings are basic tests of their own (see
 Every verdict is cached under everything it depends on, so the command line, the
 panel and CI give the same answer and an unchanged object costs a lookup.
 
+.. _qualification-receipt:
+
+The receipt
+-----------
+
+Every run leaves a **receipt** in each package of the workspace it qualified
+anything of: ``partcad-qual.yaml`` beside its ``partcad.yaml``, a record of every
+object the run asked anything of, what that object *is*, and the verdict of each
+test on it. It is meant to be committed with the package, so that what a commit
+holds and the verdicts on it travel together:
+
+.. code-block:: yaml
+
+  package: //bracket
+  hash: 4b9e...                    # the package's own declaration
+  verdict: failed
+  objects:
+    bracket:
+      kind: part
+      hash: 9f2c...
+      dependencies:
+        //pub/std/metric/m3:nut: 41ab...
+      verdict: failed
+      tests:
+        cad: passed
+        manufacturability: failed
+        tolerance-edges: not-applicable
+
+An object's ``hash`` is what it is made of, and nothing about where or when it
+was looked at: its declaration as ``pc copy`` writes it, less what people say
+about it (``desc``, ``docs``, ``comments``); the files it is built from, by the
+id git gives their content, so a checkout with other line endings is no change;
+and the hashes of what it uses, which ``dependencies`` lists -- the sketch a part
+is extruded from, the parts an assembly places, the interfaces it implements.
+So the same files give the same hash on every machine, and changing a part moves
+the hash of every assembly it is in. PartCAD's own ``//builtin`` packages are not
+dependencies.
+
+A verdict is one of the five the UI shows: ``passed``, ``failed``, ``warned``,
+``skipped`` or ``not-applicable``; an object that could not be made at all is
+``not-made``. The file is sorted and holds no time, version or machine, so a run
+that finds nothing new leaves it exactly as it was.
+
+A run of one object, or of some tests (``-f``, ``--basic``), rewrites only what
+it ran: the other objects keep their entries, and an object keeps the verdicts
+of the tests not asked -- unless its hash moved, which makes them verdicts on
+something else. A run over a whole package also drops the objects it no longer
+declares. Keys PartCAD did not write are left where they are.
+
+Only packages that are the user's get one -- inside the workspace's root, and
+not a copy PartCAD downloaded -- and a package names another file, or none, in
+its own ``qual:`` section (which is why no qualification plugin can be called
+``receipt``):
+
+.. code-block:: yaml
+
+  qual:
+    receipt: qualification/receipt.yaml   # or false, for none
+
+Before a commit
+^^^^^^^^^^^^^^^
+
+``pc init`` installs a git **pre-commit hook** into the repository holding the
+PartCAD root, which runs ``pc qual test --pre-commit`` there before every commit.
+With ``--pre-commit`` the exit status is not whether the tests passed but whether
+the commit carries the receipt as the run left it: it fails when the run changed
+the receipt, when the receipt is not staged as it is on disk (written by an
+earlier run and never added, or edited since), and when it could not be written.
+A test that does not pass is what the receipt records, and does not stop the
+commit on its own; the hook says what did not pass. So a commit that changes a
+part stops once, with the receipt rewritten for it -- review it, ``git add`` it and
+commit again:
+
+.. code-block:: shell
+
+  $ git commit -m "Thicker bracket"
+  ...
+  The qualification receipt is not what this commit carries: partcad-qual.yaml (of //) changed. Review it, 'git add' it and commit again
+  $ git add partcad-qual.yaml && git commit -m "Thicker bracket"
+
+The hook qualifies the files in the working tree, which is what is committed
+when everything is staged. ``pc init --pre-commit-hook-only`` installs it beside
+a package that exists already; ``--no-pre-commit-hook`` leaves it out.
+
 In the UI
 =========
 

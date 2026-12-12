@@ -22,6 +22,15 @@ check.
 Either way the exit status is the verdict the daemon read from the results
 (`ok`), as well as whether anything was logged as an error: a run that did not
 pass ends naming what did not.
+
+Every run leaves a qualification receipt in the packages of the workspace it
+qualified something of ('partcad.qual.receipt'). `--pre-commit` is the run a git
+pre-commit hook makes (`pc init` installs one): its exit status is whether the
+commit carries every receipt as the run left it -- it fails when the run changed
+one, when one is not staged as it is, and when one could not be written -- and
+not whether the tests passed, which is what the receipt records (see
+'partcad_cli.click.receipts'). A package that writes no receipt is judged by
+its tests as usual.
 """
 
 import json
@@ -30,8 +39,9 @@ import sys
 import rich_click as click
 
 from partcad_utils import garage
+from partcad_utils import logging as pc_logging
 
-from ... import fast_only, object_kind
+from ... import fast_only, object_kind, receipts
 from ...exclude import exclude_option, exclude_params
 from ...impl_params import impl_param_option, impl_param_params
 from ...parameters import param_option, param_params
@@ -134,6 +144,16 @@ SIMULATION_OPTIONS = ("--json", "--plugin", "--before", "--after", "--video")
         "(PC_SIMULATION_VIDEO_RESOLUTION), HD by default"
     ),
 )
+@click.option(
+    "--pre-commit",
+    "pre_commit",
+    is_flag=True,
+    help=(
+        "Run as a git pre-commit hook: fail if the run changed a qualification receipt, or one is not staged "
+        "as it is, so that the commit carries the receipts of what it commits. Tests that do not pass are "
+        "recorded in the receipt and do not fail it on their own"
+    ),
+)
 @exclude_option
 @param_option
 @impl_param_option
@@ -158,6 +178,7 @@ def cli(
     before_path,
     after_path,
     video_path,
+    pre_commit,
     exclude,
     params,
     impl_params,
@@ -169,6 +190,10 @@ def cli(
         if chosen
     ]
     if subtypes == ["sim"]:
+        if pre_commit:
+            raise click.UsageError(
+                "'--simulation' on its own runs the simulations and writes no receipt for '--pre-commit' to check"
+            )
         if impl_params:
             raise click.UsageError("'--impl-param' is for the analysis checks, which '--simulation' does not run")
         if sketch or interface:
@@ -230,6 +255,8 @@ def cli(
         },
         needs_context=True,
     )
+    if pre_commit and pre_commit_verdict(result):
+        return
     # The verdict is the results', which the daemon answers: a check can fail
     # without logging an error, and a failure said as a package loaded is not
     # said again on a warm daemon's next run. Nothing answered is a package
@@ -238,16 +265,51 @@ def cli(
         raise click.ClickException(not_qualified(result.get("failed") or []))
 
 
+def pre_commit_verdict(result) -> bool:
+    """`--pre-commit`'s verdict on what 'qual.run' answered: True when it has given it, False to judge the tests.
+
+    Fails, naming them, when a receipt is not in the commit as the run left it
+    ('receipts.stale'). When every one is, a test that did not pass is what the
+    receipt says, and committing it is the point of having one: what was logged
+    as an error is forgiven, and a warning says what did not pass. A run that
+    wrote no receipt -- nothing qualified, or packages that write none -- has
+    nothing else to be judged by than its tests.
+    """
+    if not isinstance(result, dict):
+        raise click.ClickException("Nothing was qualified, so no receipt could be checked")
+    written = result.get("receipts") or []
+    if not written:
+        pc_logging.warning("No qualification receipt was written, so '--pre-commit' judges the tests instead")
+        return False
+    stale = receipts.stale(written)
+    if stale:
+        raise click.ClickException(
+            "The qualification receipt is not what this commit carries: %s. Review it, 'git add' it and commit "
+            "again" % "; ".join(stale)
+        )
+    if result.get("ok") is False:
+        pc_logging.warning(
+            "Committing what did not pass, as the receipt records: %s" % named(result.get("failed") or [])
+        )
+    pc_logging.reset_errors()
+    return True
+
+
 # How many of what did not pass the closing line names; the log above it has all of them.
 NAMED_FAILURES = 10
 
 
+def named(failed: list) -> str:
+    """What did not pass, a package by its name and an object by its check: the first few of them."""
+    names = ", ".join(str(name) for name in failed[:NAMED_FAILURES])
+    if len(failed) > NAMED_FAILURES:
+        names += " and %d more" % (len(failed) - NAMED_FAILURES)
+    return names or "see the errors above"
+
+
 def not_qualified(failed: list) -> str:
     """The line a run that did not pass ends with: what did not, a package by its name and an object by its check."""
-    named = ", ".join(str(name) for name in failed[:NAMED_FAILURES])
-    if len(failed) > NAMED_FAILURES:
-        named += " and %d more" % (len(failed) - NAMED_FAILURES)
-    return "Qualification failed: %s" % (named or "see the errors above")
+    return "Qualification failed: %s" % named(failed)
 
 
 def simulate(cli_ctx, request: dict, as_json: bool, before_path, after_path, video_path) -> None:

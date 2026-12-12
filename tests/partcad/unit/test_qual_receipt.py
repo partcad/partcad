@@ -1,0 +1,251 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""The qualification receipt 'pc qual test' leaves in a package ('partcad.qual.receipt'), piece by piece.
+
+What a run of it writes into a real package is in
+'tests/partcad_service_json_rpc/test_qual_receipt_run.py'; this is the rules:
+which file, what a partial run keeps, and that a verdict read back from the
+cache is recorded as the one the check gave.
+"""
+
+import asyncio
+import types
+
+import pytest
+
+from partcad.qual import receipt
+from partcad.qual.qualification import Qualification
+
+
+def _project(qual=None, name="//pkg"):
+    config = {} if qual is None else {"qual": qual}
+    return types.SimpleNamespace(name=name, config_obj=config)
+
+
+@pytest.mark.parametrize(
+    "qual, expected",
+    [
+        (None, receipt.DEFAULT_FILE),
+        ({}, receipt.DEFAULT_FILE),
+        ({"receipt": True}, receipt.DEFAULT_FILE),
+        ({"receipt": None}, receipt.DEFAULT_FILE),
+        ({"receipt": False}, None),
+        ({"receipt": "qualification.yaml"}, "qualification.yaml"),
+        ({"receipt": "qual\\receipt.yaml"}, "qual/receipt.yaml"),
+        ({"receipt": "./qual/../receipt.yaml"}, "receipt.yaml"),
+        # The rest of the section is plugins, which say nothing about the receipt.
+        ({"my-plugin": {"type": "python"}}, receipt.DEFAULT_FILE),
+    ],
+)
+def test_the_file_a_package_names(qual, expected):
+    assert receipt.file_of(_project(qual)) == expected
+
+
+@pytest.mark.parametrize("value", ["../elsewhere.yaml", "/etc/receipt.yaml", "..", "", 3, ["a"]])
+def test_a_file_outside_the_package_is_not_written(value, caplog):
+    assert receipt.file_of(_project({"receipt": value})) is None
+    assert "is not a file inside the package" in caplog.text
+
+
+def _found(digest="h1", tests=None, kind="sketch", dependencies=None, made=True):
+    return {
+        "kind": kind,
+        "hash": digest,
+        "dependencies": dict(dependencies or {}),
+        "tests": dict(tests if tests is not None else {"cad": receipt.PASSED}),
+        "made": made,
+    }
+
+
+def test_a_first_run_writes_what_it_found():
+    written = receipt.merge(
+        None,
+        "//pkg",
+        "p1",
+        {
+            "b": _found("hb", {"cad": "passed", "defects": "warned"}, dependencies={"//pkg:a": "ha"}),
+            "a": _found("ha", {"cad": "failed"}),
+        },
+    )
+    assert written == {
+        "package": "//pkg",
+        "hash": "p1",
+        "verdict": "failed",
+        "objects": {
+            "a": {"kind": "sketch", "hash": "ha", "verdict": "failed", "tests": {"cad": "failed"}},
+            "b": {
+                "kind": "sketch",
+                "hash": "hb",
+                "dependencies": {"//pkg:a": "ha"},
+                "verdict": "passed",
+                "tests": {"cad": "passed", "defects": "warned"},
+            },
+        },
+    }
+    assert list(written) == ["package", "hash", "verdict", "objects"]
+    assert list(written["objects"]["b"]) == ["kind", "hash", "dependencies", "verdict", "tests"]
+
+
+def test_a_partial_run_keeps_what_it_did_not_run():
+    before = receipt.merge(
+        None, "//pkg", "p1", {"a": _found("ha", {"cad": "passed", "cam": "failed"}), "b": _found("hb")}
+    )
+    after = receipt.merge(before, "//pkg", "p1", {"a": _found("ha", {"cam": "passed"})})
+    assert after["objects"]["a"]["tests"] == {"cad": "passed", "cam": "passed"}
+    assert after["objects"]["b"] == before["objects"]["b"]
+    assert after["verdict"] == "passed"
+
+
+def test_a_changed_object_drops_the_verdicts_on_what_it_was():
+    before = receipt.merge(None, "//pkg", "p1", {"a": _found("ha", {"cad": "passed", "cam": "failed"})})
+    after = receipt.merge(before, "//pkg", "p1", {"a": _found("ha2", {"cad": "passed"})})
+    assert after["objects"]["a"]["tests"] == {"cad": "passed"}
+    assert after["objects"]["a"]["hash"] == "ha2"
+
+
+def test_an_object_that_could_not_be_made_has_no_verdicts():
+    before = receipt.merge(None, "//pkg", "p1", {"a": _found("ha")})
+    after = receipt.merge(before, "//pkg", "p1", {"a": _found("ha", {}, made=False)})
+    assert after["objects"]["a"] == {"kind": "sketch", "hash": "ha", "verdict": receipt.NOT_MADE}
+    assert after["verdict"] == "failed"
+
+
+def test_a_whole_package_run_drops_what_the_package_no_longer_declares():
+    before = receipt.merge(None, "//pkg", "p1", {"a": _found("ha"), "gone": _found("hg"), "b;size=2": _found("hp")})
+    after = receipt.merge(before, "//pkg", "p1", {"a": _found("ha")}, declared={"a", "b"}, problems=[])
+    # A parametrized object's entry is that object's.
+    assert sorted(after["objects"]) == ["a", "b;size=2"]
+    # And one of an object alone touches nothing else.
+    alone = receipt.merge(before, "//pkg", "p1", {"a": _found("ha")})
+    assert sorted(alone["objects"]) == ["a", "b;size=2", "gone"]
+
+
+def test_what_was_wrong_with_the_package_as_a_whole_fails_it():
+    failed = receipt.merge(None, "//pkg", "p1", {"a": _found("ha")}, declared={"a"}, problems=["mates: a and b"])
+    assert failed["verdict"] == "failed"
+    assert failed["problems"] == ["mates: a and b"]
+    # Kept by a run of one object, which does not know, and dropped by the next whole run.
+    assert receipt.merge(failed, "//pkg", "p1", {"a": _found("ha")})["problems"] == ["mates: a and b"]
+    cleared = receipt.merge(failed, "//pkg", "p1", {"a": _found("ha")}, declared={"a"}, problems=[])
+    assert "problems" not in cleared
+    assert cleared["verdict"] == "passed"
+
+
+def test_what_is_not_partcad_s_stays():
+    before = receipt.merge(None, "//pkg", "p1", {"a": _found("ha")})
+    before["reviewed-by"] = "someone"
+    before["objects"]["a"]["note"] = "checked by hand"
+    after = receipt.merge(before, "//pkg", "p2", {"a": _found("ha2")})
+    assert after["reviewed-by"] == "someone"
+    assert after["objects"]["a"]["note"] == "checked by hand"
+    assert list(after["objects"]["a"])[-1] == "note"
+
+
+def test_the_file_reads_back_as_it_was_written():
+    written = receipt.merge(
+        None, "//pkg", "p1", {"a": _found("ha", {"cad": "passed"}, dependencies={"//pub/std:nut": "hn"})}
+    )
+    text = receipt.dumps(written)
+    assert text.startswith(receipt.HEADER)
+    assert receipt.loads(text) == written
+    assert receipt.dumps(receipt.loads(text)) == text
+    assert "  a:\n    kind: sketch\n" in text
+
+
+@pytest.mark.parametrize("text", ["- a\n- b\n", "[unclosed\n"])
+def test_a_file_that_is_not_a_receipt_is_said_so(text):
+    with pytest.raises(receipt.ReceiptError):
+        receipt.loads(text)
+
+
+def test_object_verdicts():
+    assert receipt.object_verdict({"tests": {"a": "passed", "b": "warned", "c": "not-applicable"}}) == "passed"
+    assert receipt.object_verdict({"tests": {"a": "passed", "b": "failed"}}) == "failed"
+    assert receipt.object_verdict({"verdict": receipt.NOT_MADE}) == receipt.NOT_MADE
+
+
+# --------------------------------------------------------------------------- #
+# A verdict read back from the cache is recorded as the check gave it         #
+# --------------------------------------------------------------------------- #
+
+
+class _MemoryCache:
+    def __init__(self):
+        self.entries = {}
+
+    async def read_data_async(self, shape_hash, keys):
+        return {k: self.entries.get((shape_hash, k), []) for k in keys}
+
+    async def write_data_async(self, shape_hash, data):
+        for key, value in data.items():
+            self.entries[(shape_hash, key)] = value
+
+
+class _Shape:
+    kind = "part"
+
+    def __init__(self):
+        self.hash = "geometry"
+        self.is_manufacturable = True
+        self.name = "bracket"
+        self.project_name = "//pkg"
+
+    async def prepare_async(self, wait=False):
+        pass
+
+    def get_cacheable(self):
+        return True
+
+
+class _NothingToAsk(Qualification):
+    """Works out as it runs that it has nothing to ask, as 'tolerance' does of a part with no GD&T."""
+
+    def __init__(self):
+        super().__init__("tolerance")
+        self.runs = 0
+
+    async def test(self, tests_to_run, ctx, shape, test_ctx={}):
+        self.runs += 1
+        return self.not_applicable(shape, "no tolerances declared")
+
+
+class _Warns(Qualification):
+    def __init__(self):
+        super().__init__("defects")
+
+    async def test(self, tests_to_run, ctx, shape, test_ctx={}):
+        return self.warned(shape, "a sliver")
+
+
+@pytest.mark.parametrize("check, expected", [(_NothingToAsk, "not-applicable"), (_Warns, "warned")])
+def test_a_remembered_verdict_is_recorded_as_the_one_worked_out(check, expected):
+    """Recorded as 'passed' on every run after the first, a receipt changed when nothing had."""
+    Qualification.MAX_CONCURRENT_TESTS = 8
+    test = check()
+    ctx = types.SimpleNamespace(cache_tests=_MemoryCache())
+    shape = _Shape()
+    verdicts = []
+    for _ in range(2):
+        recorder = receipt.Recorder()
+        assert asyncio.run(receipt.recorded(recorder, test, shape, test.test_cached([], ctx, shape)))
+        verdicts.append(recorder.objects("//pkg")["bracket"]["tests"])
+    assert verdicts == [{test.name: expected}] * 2
+    if isinstance(test, _NothingToAsk):
+        assert test.runs == 1
+
+
+def test_an_interface_is_recorded_as_built_or_not():
+    recorder = receipt.Recorder()
+    interface = types.SimpleNamespace(name="mount", project=types.SimpleNamespace(name="//pkg"))
+
+    async def verdict(value):
+        return value
+
+    assert asyncio.run(receipt.recorded_interface(recorder, interface, verdict(True)))
+    assert recorder.objects("//pkg")["mount"]["kind"] == "interface"
+    assert recorder.objects("//pkg")["mount"]["tests"] == {"cad": "passed"}
+    assert not asyncio.run(receipt.recorded_interface(recorder, interface, verdict(False)))
+    assert recorder.objects("//pkg")["mount"]["tests"] == {"cad": "failed"}

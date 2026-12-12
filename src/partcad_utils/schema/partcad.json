@@ -951,9 +951,15 @@
     },
     "qual-section": {
       "type": ["object", "null"],
-      "description": "The qualification plugins this package supplies: tests an object asks for by naming one under its own 'qual: <subtype>:'. One is declared as a simulation plugin is - a script, the sandbox it needs and its parameters' defaults - with the subtype of test it is",
+      "description": "The qualification plugins this package supplies: tests an object asks for by naming one under its own 'qual: <subtype>:'. One is declared as a simulation plugin is - a script, the sandbox it needs and its parameters' defaults - with the subtype of test it is. And 'receipt', the file 'pc qual test' records its verdicts in, which no plugin can be called",
+      "properties": {
+        "receipt": {
+          "type": ["string", "boolean", "null"],
+          "description": "The qualification receipt 'pc qual test' writes into this package: every object it qualified, its hash and the hashes of what it uses, and the verdict of each check it ran. A file inside the package, 'partcad-qual.yaml' when this says nothing, or false to write none"
+        }
+      },
       "patternProperties": {
-        "^[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/qual-type" }
+        "^(?!receipt$)[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/qual-type" }
       },
       "additionalProperties": false
     },

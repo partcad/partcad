@@ -6728,7 +6728,8 @@ def test_a_qual_run_without_implementation_parameters_hands_on_no_context(monkey
 
     operations.qual_run(session, {})
 
-    assert root.tested_kwargs == {}
+    # What it is handed besides is where to note each verdict for the receipt.
+    assert set(root.tested_kwargs) == {"recorder"}
 
 
 def test_a_qual_run_refuses_an_implementation_parameter_that_is_not_an_assignment(monkeypatch):

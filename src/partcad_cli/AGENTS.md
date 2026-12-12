@@ -187,7 +187,8 @@ widening it is a decision somebody makes on purpose.
 A command stays **in-process** only when it operates on the client's own state, which does not cross the wire:
 `init` (creates the workspace, before any package or context exists, and writes into the folder an editor opens:
 the `Render` command in `.vscode/launch.json`, the agents' skills, MCP servers and `AGENTS.md` section -- see
-`src/partcad/launch_config.py` and `src/partcad/ai_agents`. The editor extension's "Init package" runs `pc init`
+`src/partcad/launch_config.py` and `src/partcad/ai_agents` -- and the git pre-commit hook of the repository, see
+`src/partcad/pre_commit_hook.py`. The editor extension's "Init package" runs `pc init`
 too, for that reason, and then asks the daemon only to load the package; the daemon's `init` operation, which
 writes `partcad.yaml` and `Render` alone, is left for the FreeCAD addon), `config` (prints the client's resolved
 `user_config` with its `--threads-max`/`PC_*` overrides), `healthcheck` (diagnoses this host), and **all of

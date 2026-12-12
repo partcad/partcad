@@ -411,7 +411,11 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   (`partcad/qual/report.py`). An assembly or a scene is staged first when it is run. `qual.run` (and `test.run`) is
   `pc qual test` itself, with the same `subtypes`, and answers the verdict read from the results -- `ok`, and
   `failed`, what did not pass by name -- which `pc qual test` and the MCP `qual_test` tool fail on whether or not an
-  error was logged (a warm daemon does not repeat what a package said as it loaded); `qual.add` writes an entry of
+  error was logged (a warm daemon does not repeat what a package said as it loaded). It also writes the
+  qualification receipt of each package of the workspace it qualified anything of (`partcad/qual/receipt.py`) --
+  here, whoever asked, so the editor and an agent leave the receipt `pc qual test` does -- and answers what it
+  wrote as `receipts`: `package`, `file`, `path`, `changed`, and `error` for one it could not write. Whether a
+  receipt is staged is not the daemon's question: `pc qual test --pre-commit` asks git on the client. `qual.add` writes an entry of
   an object's `qual:` section, as `pc qual add` asks, resolving a plugin's test before anything is written, and
   refusing one of that name that is there already unless `replace`.
 

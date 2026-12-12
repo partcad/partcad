@@ -4866,6 +4866,7 @@ class Project(project_config.Configuration):
         subtypes=None,
         prefix=None,
         test_ctx=None,
+        recorder=None,
     ) -> bool:
         """Qualify every object of this package: the built-in checks 'tests', and what each object declares.
 
@@ -4876,6 +4877,10 @@ class Project(project_config.Configuration):
         'test_ctx' what every check of a shape is handed beside it (see
         'Qualification.IMPL_PARAMS').
 
+        'recorder' is the 'partcad.qual.receipt.Recorder' of a run that leaves a
+        receipt: every verdict reached here is noted on it, with what could not
+        be made and what was wrong with the package as a whole.
+
         A package that did not load as it is declared does not qualify, whatever
         was asked: a declaration it refused or could not make, which nothing was
         asked of, and a mating its own 'mates:' section asked for and could not
@@ -4883,6 +4888,7 @@ class Project(project_config.Configuration):
         and again on every run: it was said as the package loaded, and a warm
         daemon loaded it for an earlier command.
         """
+        from .qual import receipt as qual_receipt
         from .qual import registry as qual_registry
 
         if tests is None:
@@ -4921,7 +4927,12 @@ class Project(project_config.Configuration):
         interfaces = list(get_objects("interface", self.interface_configs, self.get_interface))
         if qual_registry.asks_interfaces(tests):
             interface_method = "test_log_wrapper_async" if use_wrapper else "test_async"
-            tasks.extend(asyncio.create_task(getattr(obj, interface_method)(ctx, tests)) for obj in interfaces)
+            tasks.extend(
+                asyncio.create_task(
+                    qual_receipt.recorded_interface(recorder, obj, getattr(obj, interface_method)(ctx, tests))
+                )
+                for obj in interfaces
+            )
 
         for kind, config_dict, getter in [
             ("sketch", self.sketch_configs, self.get_sketch),
@@ -4932,17 +4943,29 @@ class Project(project_config.Configuration):
             # Each check is handed the built-in list as what "the suite" is,
             # and is asked of the object beside the checks it declares itself.
             tasks.extend(
-                asyncio.create_task(getattr(t, test_method)(tests, ctx, obj, *([test_ctx] if test_ctx else [])))
+                asyncio.create_task(
+                    qual_receipt.recorded(
+                        recorder, t, obj, getattr(t, test_method)(tests, ctx, obj, *([test_ctx] if test_ctx else []))
+                    )
+                )
                 for obj in get_objects(kind, config_dict, getter)
                 for t in qual_registry.for_shape(tests, obj, subtypes, prefix)
             )
 
+        unmade_objects = self._unmade_objects(unmade)
         problems = [
             "%s:%s: the %s was not made, so nothing was asked of it: %s" % (self.name, name, kind, reason)
-            for (kind, name), reason in self._unmade_objects(unmade)
+            for (kind, name), reason in unmade_objects
         ] + ["%s: mates: %s" % (self.name, problem) for problem in self.mate_problems]
         for problem in problems:
             pc_logging.error("Qualification failed: %s" % problem)
+        if recorder is not None and not self.skipped:
+            for (kind, name), _reason in unmade_objects:
+                recorder.unmade(self, kind, name)
+            # What was wrong with the package as a whole, in words that are the
+            # same wherever it is qualified: a reason an object was not made can
+            # name a file by where it is on this machine, and is not written.
+            recorder.walked(self, ["mates: %s" % problem for problem in self.mate_problems])
 
         return all(await asyncio.gather(*tasks)) and not problems
 
@@ -4971,10 +4994,17 @@ class Project(project_config.Configuration):
         return asyncio.run(self.test_async(ctx, tests, fast_only=fast_only, subtypes=subtypes, prefix=prefix))
 
     async def test_log_wrapper_async(
-        self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None, test_ctx=None
+        self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None, test_ctx=None, recorder=None
     ) -> bool:
         return await self._run_test_async(
-            ctx, tests, use_wrapper=True, fast_only=fast_only, subtypes=subtypes, prefix=prefix, test_ctx=test_ctx
+            ctx,
+            tests,
+            use_wrapper=True,
+            fast_only=fast_only,
+            subtypes=subtypes,
+            prefix=prefix,
+            test_ctx=test_ctx,
+            recorder=recorder,
         )
 
     def test_log_wrapper(self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:

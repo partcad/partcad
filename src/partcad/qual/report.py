@@ -40,13 +40,17 @@ import typing
 
 from . import config as qual_config
 from . import registry
-from .qualification import Qualification, _report
-
-PASSED = "passed"
-FAILED = "failed"
-WARNED = "warned"
-SKIPPED = "skipped"
-NOT_APPLICABLE = "not-applicable"
+from .qualification import (  # noqa: F401 -- the verdicts, named here as they always were
+    FAILED,
+    NOT_APPLICABLE,
+    PASSED,
+    SKIPPED,
+    WARNED,
+    Qualification,
+    _report,
+    status_of,
+    status_of_levels,
+)
 
 # What each note a check makes becomes in a report: the levels a finding is
 # shown at. A pass that says something about itself ("3 requirements met") is
@@ -105,18 +109,7 @@ class Result:
                 finding = {"level": _LEVELS.get(level, "info"), "text": said}
                 if finding not in result.findings:
                     result.findings.append(finding)
-        if not verdict:
-            # Anything but a pass is a failure, as it is to `pc qual test`, which
-            # takes 'all()' of the verdicts.
-            result.status = FAILED
-        elif "skipped" in levels:
-            result.status = SKIPPED
-        elif "warning" in levels:
-            result.status = WARNED
-        elif "not-applicable" in levels:
-            result.status = NOT_APPLICABLE
-        else:
-            result.status = PASSED
+        result.status = status_of_levels(verdict, levels)
         return result
 
     def to_dict(self) -> dict:

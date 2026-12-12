@@ -58,6 +58,7 @@ from ..utils import resolve_resource_path
 from . import config as qual_config
 from . import highlight
 from .qualification import Qualification
+from .receipt import KEY as RECEIPT_KEY
 
 # How long a run may take, in seconds, when the plugin's declaration does not say.
 DEFAULT_TIMEOUT = 600.0
@@ -83,8 +84,10 @@ def resolve_plugin(ctx, package_name: str, spec: str) -> output.Implementation:
             "the package of the plugin '%s' did not load: %s. The reason is reported above" % (spec, project.name)
         )
     section = project.config_obj.get(output.QUAL) or {}
-    if not isinstance(section, dict) or not isinstance(section.get(plugin_name), dict):
-        names = sorted(section) if isinstance(section, dict) else []
+    # 'receipt' is where the package's qualification receipt goes, not a plugin
+    # (see 'partcad.qual.receipt'), whatever it is set to.
+    if not isinstance(section, dict) or plugin_name == RECEIPT_KEY or not isinstance(section.get(plugin_name), dict):
+        names = sorted(name for name in section if name != RECEIPT_KEY) if isinstance(section, dict) else []
         raise QualPluginError(
             "the package '%s' declares no qualification plugin '%s' in its '%s:' section. It declares: %s"
             % (plugin_package, plugin_name, output.QUAL, ", ".join(names) or "none")

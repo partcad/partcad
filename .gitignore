@@ -56,6 +56,14 @@ test-results/
 # deliberately does not carry it (see its 'software:' section), and an untracked
 # copy left behind by 'pc install' would trip the rendered-examples check.
 /examples/produce_part_kicad/arduino-cli-install.sh
+# The qualification receipt 'pc qual test' leaves in every package of the
+# workspace it qualified (see 'partcad.qual.receipt'). A package of a user's is
+# meant to commit it; the ones here are qualified by CI and by the tests on
+# whatever machine runs them, with checks left out ('--fast-only', '-f') and
+# verdicts that depend on that machine (a check skipped without Docker), so a
+# receipt here would be a diff on every run -- and 'examples/' is held to
+# leaving the tree clean.
+partcad-qual.yaml
 # Crash dumps. A sandboxed CAD wrapper that segfaults drops one in the directory
 # the command ran from, which is the repository root, where a 130MB binary is one
 # `git add -A` away from a commit. Anchored, because `src/partcad_service_json_rpc/core/`

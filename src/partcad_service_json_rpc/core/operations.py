@@ -2003,7 +2003,17 @@ async def _test_package_async(pc, package, coroutine):
 
 
 async def _test_async(
-    ctx, pc, packages, filter_prefix, said, object_name, fast_only=False, named=False, subtypes=None, impl_params=None
+    ctx,
+    pc,
+    packages,
+    filter_prefix,
+    said,
+    object_name,
+    fast_only=False,
+    named=False,
+    subtypes=None,
+    impl_params=None,
+    recorder=None,
 ):
     """Run the checks over what was selected: those of 'subtypes', all of them for none.
 
@@ -2018,6 +2028,9 @@ async def _test_async(
     ``impl_params`` is ``--impl-param``, by name as written, which reaches the
     analysis checks as ``Qualification.IMPL_PARAMS``.
 
+    ``recorder`` is the 'partcad.qual.receipt.Recorder' every verdict reached is
+    noted on, for the receipts the run leaves (see 'qual_run').
+
     Returns what did not pass, by name -- a package run as a whole by the
     package's, an object by its own and the check's -- with what was asked
     for and not found: the verdict is read from the results, and not from
@@ -2027,6 +2040,7 @@ async def _test_async(
     """
     import asyncio
 
+    from partcad.qual import receipt as qual_receipt
     from partcad.qual import registry as qual_registry
     from partcad.qual.qualification import Qualification
 
@@ -2080,6 +2094,7 @@ async def _test_async(
                 fast_only=fast_only,
                 subtypes=subtypes,
                 prefix=filter_prefix,
+                recorder=recorder,
                 **({"test_ctx": test_ctx} if impl_params else {}),
             )
             tasks.append((target, _test_package_async(pc, target, task) if len(packages) > 1 else task))
@@ -2104,7 +2119,14 @@ async def _test_async(
                 # in a package's run are. Not asked whether it is 'finalized':
                 # that is a shape's, and an interface has no such attribute,
                 # so asking raised for every interface named on its own.
-                tasks.append((_qualified(target, obj), shape.test_log_wrapper_async(ctx, tests_to_run)))
+                tasks.append(
+                    (
+                        _qualified(target, obj),
+                        qual_receipt.recorded_interface(
+                            recorder, shape, shape.test_log_wrapper_async(ctx, tests_to_run)
+                        ),
+                    )
+                )
         else:
             if kind == "sketch":
                 shape = prj.get_sketch(obj)
@@ -2128,7 +2150,9 @@ async def _test_async(
                 tasks.extend(
                     (
                         "%s: %s" % (_qualified(target, obj), t.name),
-                        t.test_log_wrapper(tests_to_run, ctx, shape, test_ctx),
+                        qual_receipt.recorded(
+                            recorder, t, shape, t.test_log_wrapper(tests_to_run, ctx, shape, test_ctx)
+                        ),
                     )
                     for t in qual_registry.for_shape(tests_to_run, shape, subtypes, filter_prefix)
                 )
@@ -2170,10 +2194,20 @@ def qual_run(session, params):
     did not pass by name (see '_test_async'). A client fails on it whether or
     not anything was logged: a check can fail without a word, and a failure
     said as a package loaded is not said again by a warm daemon.
+
+    And ``receipts``: the qualification receipt the run left in each package of
+    the workspace it qualified anything of (see 'partcad.qual.receipt'), as
+    {``package``, ``file`` (inside the package), ``path``, ``changed``, and
+    ``error`` when it could not be written}. Written here, by the process that
+    holds the package graph, whoever asked: the editor and an agent leave the
+    same receipt 'pc qual test' does. 'pc qual test --pre-commit' fails a commit
+    on ``changed``, and on a receipt git has not staged as it is -- which it
+    asks git on its own machine, not this process.
     """
     import asyncio
 
     from partcad import build_plan
+    from partcad.qual import receipt as qual_receipt
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -2208,31 +2242,38 @@ def qual_run(session, params):
                 return _verdict([object_name])
             packages = [target for target, _, _ in targets]
 
+        recorder = qual_receipt.Recorder()
+
+        async def qualify_async():
+            failed = await _test_async(
+                ctx,
+                pc,
+                packages,
+                params.get("filter"),
+                _object_kind(params),
+                object_name,
+                bool(params.get("fast_only")),
+                named=bool(object_name) and not recursive,
+                subtypes=subtypes,
+                impl_params=_impl_params(params),
+                recorder=recorder,
+            )
+            # In the same loop, after every verdict is in: what an object is
+            # made of is read off the shapes the checks prepared.
+            return failed, await qual_receipt.write_async(ctx, recorder)
+
         # For this request alone, and every task it starts (see 'build_plan.use_choices').
         token = build_plan.use_choices(params.get("bvb"))
         try:
-            failed = asyncio.run(
-                _test_async(
-                    ctx,
-                    pc,
-                    packages,
-                    params.get("filter"),
-                    _object_kind(params),
-                    object_name,
-                    bool(params.get("fast_only")),
-                    named=bool(object_name) and not recursive,
-                    subtypes=subtypes,
-                    impl_params=_impl_params(params),
-                )
-            )
+            failed, receipts = asyncio.run(qualify_async())
         finally:
             build_plan.reset_choices(token)
-    return _verdict(failed)
+    return _verdict(failed, receipts)
 
 
-def _verdict(failed: list) -> dict:
-    """What 'qual.run' answers: whether everything asked passed, and what did not."""
-    return {"ok": not failed, "failed": list(failed)}
+def _verdict(failed: list, receipts: list = ()) -> dict:
+    """What 'qual.run' answers: whether everything asked passed, what did not, and the receipts it left."""
+    return {"ok": not failed, "failed": list(failed), "receipts": list(receipts)}
 
 
 def _impl_params(params):

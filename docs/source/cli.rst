@@ -475,6 +475,15 @@ Package commands
   follows it anyway. Only PartCAD's own are removed -- the Cursor copies carry a ``metadata.partcad`` stamp
   saying which release wrote them, and a ``pc-`` skill without one is somebody else's and is left alone.
 
+  And it installs a git **pre-commit hook** into the repository holding the package's PartCAD root, which runs
+  ``pc qual test --pre-commit`` on that root before every commit, so that a commit carries the qualification
+  receipt of what it commits (see :ref:`qualification-receipt`). PartCAD's part of ``.git/hooks/pre-commit`` is a
+  block between two marker lines: added after the first line of a shell script that is there already, rewritten
+  where it is when run again, and nothing else in the file is touched. A hook in another language, and hooks
+  ``core.hooksPath`` keeps elsewhere, are left alone with a warning saying what to add. The hook runs the ``pc``
+  on the ``PATH``, and the PartCAD that installed it when there is none. ``--no-pre-commit-hook`` leaves it out,
+  and ``--pre-commit-hook-only`` installs just the hook, beside a package that exists already.
+
 ``pc install``
   Download everything the current package needs to be built - the PartCAD counterpart of ``npm install``.
   It fetches all imported packages at the revisions they are pinned to -- a dependency downloaded before is not
@@ -742,6 +751,13 @@ Object commands
   next run may quietly make something else (see :ref:`reproducibility`). The same is asked of the
   :ref:`software` an object declares -- every reference has to resolve, and the file it resolves to has to be
   obtainable and be the one that was meant. A board nobody can flash is not a board anybody can make.
+
+  Every run leaves a **qualification receipt** in each package of the workspace it qualified anything of,
+  ``partcad-qual.yaml`` unless the package's ``qual: receipt:`` names another file or ``false``: every object it
+  asked anything of, its hash -- its declaration, its files and the hashes of what it uses -- and the verdict of
+  each test on it, rewriting only what the run ran (see :ref:`qualification-receipt`). ``--pre-commit`` is the
+  run the git hook ``pc init`` installs makes: it exits non-zero when the run changed a receipt, or a receipt is
+  not staged as it is, rather than when a test did not pass -- the receipt records that.
 
   ``--simulation`` on its own runs the simulations a part, an assembly or a scene declares under
   ``qual: sim:``, and checks the
