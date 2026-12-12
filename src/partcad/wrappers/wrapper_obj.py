@@ -193,26 +193,10 @@ def _texcoord_index(token, defined):
 
 
 def logical_lines(lines):
-    """'(line number, text)' of each statement of an OBJ file: its comment removed, continued lines joined.
+    """'(line number, text)' of each statement of an OBJ file or its material library: see 'mtl_map.logical_lines'."""
+    import mtl_map
 
-    Anything after a '#' is a comment. A line that ends in a backslash, once
-    its comment is gone, goes on on the next line, as the OBJ specification
-    has it (a comment's own backslash continues nothing); the statement is
-    numbered by the line it starts on.
-    """
-    pending = None
-    start = 0
-    for number, line in enumerate(lines, start=1):
-        text = line.split("#", 1)[0].rstrip()
-        if pending is None:
-            start, pending = number, ""
-        if text.endswith("\\"):
-            pending += text[:-1] + " "
-            continue
-        yield start, pending + text
-        pending = None
-    if pending:
-        yield start, pending
+    return mtl_map.logical_lines(lines)
 
 
 def _rest(text):

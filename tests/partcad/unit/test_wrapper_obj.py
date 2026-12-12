@@ -725,7 +725,7 @@ def test_the_material_libraries_are_the_files_companions(tmp_path):
 
 
 def test_a_material_library_statement_continued_on_the_next_line_names_both(tmp_path):
-    """As the reader joins it ('wrapper_obj.logical_lines'): a trailing backslash goes on, its comment first taken off."""
+    """As the reader joins it ('mtl_map.logical_lines'): a trailing backslash goes on, its comment first taken off."""
     (tmp_path / "a.mtl").write_text(LIBRARY)
     (tmp_path / "b.mtl").write_text(LIBRARY)
     (tmp_path / "box.obj").write_text("mtllib a.mtl \\\n  b.mtl # both\nv 0 0 0\n")
@@ -733,6 +733,23 @@ def test_a_material_library_statement_continued_on_the_next_line_names_both(tmp_
     # The reader names the same two.
     (library,) = wrapper_obj.parse(["mtllib a.mtl \\", "  b.mtl # both"]).libraries
     assert library.split() == ["a.mtl", "b.mtl"]
+
+
+def test_an_image_statement_continued_on_the_next_line_names_its_image(tmp_path):
+    """A material library's statements are joined as the OBJ's are: 'pc import' brings the image the reader draws."""
+    import cmf_section
+    import mtl_map
+
+    (tmp_path / "albedo.png").write_bytes(cmf_section.BLANK_IMAGE)
+    (tmp_path / "colours.mtl").write_text("newmtl red_paint\nKd 1 1 1\nmap_Kd \\\n  albedo.png # the colour\n")
+    (tmp_path / "box.obj").write_text("mtllib colours.mtl\nv 0 0 0\n")
+    assert obj_companions(tmp_path / "box.obj") == ["colours.mtl", "albedo.png"]
+    # One joining for both: the reader's is the library's.
+    assert list(wrapper_obj.logical_lines(["map_Kd \\", "  albedo.png"])) == list(
+        mtl_map.logical_lines(["map_Kd \\", "  albedo.png"])
+    )
+    (statement,) = [text for _n, text in mtl_map.logical_lines(["map_Kd \\", "  albedo.png # x"])]
+    assert mtl_map.parse(statement.split()[1:]).name == "albedo.png"
 
 
 def test_a_companion_that_leads_out_of_the_obj_s_directory_is_none(tmp_path):
