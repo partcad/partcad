@@ -113,7 +113,7 @@ env:
   #  * "ubuntu-24.04-arm". arm64 is an architecture rather than a second image of
   #    one, and "cadquery-ocp" ships separate wheels for it.
   OSES_QUEUE_ONLY: '["macos-latest"]'
-  PYTHONS: '["3.10", "3.11", "3.12", "3.13", "3.14"]'
+  PYTHONS: '["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]'
   # The two ends of the range a *sandbox* can be built at:
   # sandbox_versions.MIN_PYTHON_VERSION_CADQUERY and MAX_PYTHON_VERSION_CAD.
   # Keep them in step with those constants.
@@ -139,11 +139,18 @@ env:
   # Number of parallel shards the behave suite is split into. Keep in sync with
   # the "shard" list in the set-matrix job's matrix-behave output.
   BEHAVE_SHARDS: 4
-  # 8 OSes x 5 Pythons = 40 combinations per job, and macOS minutes bill at
+  # 7 OSes x 6 Pythons = 42 combinations per job, and macOS minutes bill at
   # 10x, which is not affordable. Only ubuntu-latest runs the full Python
   # range; every other image runs the oldest and the newest supported Python
   # only, which is where a version specific breakage actually shows up, plus
-  # Windows on 3.12 (see the note below). 40 -> 21 combinations.
+  # Windows on 3.12 (see the note below). 42 -> 20 combinations.
+  #
+  # The newest is 3.15, which the CAD stack has no wheels for yet (see
+  # sandbox_versions.MAX_PYTHON_VERSION_CAD): a 3.15 leg is PartCAD with no CAD
+  # library in process, as a user on 3.15 has it, rendering in sandboxes built
+  # at the pinned versions. The tests that drive a CAD library in process skip
+  # there (see the end of 'tests/conftest.py'); every other leg runs them, 3.10
+  # on every tier and 3.14 from the merge queue up.
   #
   # NOTE: windows + Python 3.12 used to be excluded on its own, for an
   # 'ensurepip' failure (see #374), NOT for a missing cadquery-ocp wheel. It was
@@ -160,19 +167,25 @@ env:
     [{"os": "ubuntu-22.04", "python-version": "3.11"},
     {"os": "ubuntu-22.04", "python-version": "3.12"},
     {"os": "ubuntu-22.04", "python-version": "3.13"},
+    {"os": "ubuntu-22.04", "python-version": "3.14"},
     {"os": "ubuntu-24.04-arm", "python-version": "3.11"},
     {"os": "ubuntu-24.04-arm", "python-version": "3.12"},
     {"os": "ubuntu-24.04-arm", "python-version": "3.13"},
+    {"os": "ubuntu-24.04-arm", "python-version": "3.14"},
     {"os": "ubuntu-22.04-arm", "python-version": "3.11"},
     {"os": "ubuntu-22.04-arm", "python-version": "3.12"},
     {"os": "ubuntu-22.04-arm", "python-version": "3.13"},
+    {"os": "ubuntu-22.04-arm", "python-version": "3.14"},
     {"os": "windows-latest", "python-version": "3.11"},
     {"os": "windows-latest", "python-version": "3.13"},
+    {"os": "windows-latest", "python-version": "3.14"},
     {"os": "windows-2022", "python-version": "3.11"},
     {"os": "windows-2022", "python-version": "3.13"},
+    {"os": "windows-2022", "python-version": "3.14"},
     {"os": "macos-latest", "python-version": "3.11"},
     {"os": "macos-latest", "python-version": "3.12"},
-    {"os": "macos-latest", "python-version": "3.13"}]
+    {"os": "macos-latest", "python-version": "3.13"},
+    {"os": "macos-latest", "python-version": "3.14"}]
   # The sharded 'test-behave' jobs and 'test-pub-repo' (45 min) are by far the
   # most expensive, so they get a reduced OS axis: the '*-latest' images only.
   # Behave then shards each of those BEHAVE_SHARDS ways. Linux arm64 is
@@ -196,8 +209,10 @@ env:
   # Behave's Python axis: the oldest and the newest PartCAD is supported on.
   # Behave drives the command line rather than the sandbox, so what matters here
   # is the interpreter PartCAD itself runs on. 'test-pub-repo', which renders
-  # the public index, uses PYTHONS_SANDBOX instead.
-  PYTHONS_SLIM: '["3.10", "3.14"]'
+  # the public index, uses PYTHONS_SANDBOX instead. These jobs run plain
+  # 'behave', so behavex not installing on 3.15 (see requirements-dev.in) is
+  # not in their way.
+  PYTHONS_SLIM: '["3.10", "3.15"]'
   VERSION: 0.10.78
   CONTAINER_REGISTRY: ghcr.io
   PC_TELEMETRY_ENV: test

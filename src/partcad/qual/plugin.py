@@ -312,7 +312,10 @@ class PluginQualification(Qualification):
             request["subject_format"] = impl.config.get("format")
 
         script = await output.materialize_script(ctx, impl)
-        runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image)
+        # Not held down to the CAD ceiling: the subject arrives as a file and
+        # nothing in 'wrapper_qual' imports OCP. A check that writes geometry
+        # brings its own kernel, in what it declares.
+        runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image, cad=False)
         session = runtime.get_session("%s:%s" % (impl.section, impl.format_name))
         await runtime.prepare_for_package(impl.project, session=session)
         for dep in impl.python_requirements:

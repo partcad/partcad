@@ -13,9 +13,11 @@ pyyaml>=6.0.1
 # and reddened every build here the day it was published, because an open floor
 # means a fresh resolve silently picks up such a release. Bump this deliberately,
 # with a test run, instead. 1.18.2 is the last line that supports Python 3.10;
-# 1.19 and later require 3.11, hence the two arms.
+# 1.19 and later require 3.11, hence the two arms. 1.21.0 is the first release
+# with wheels for Python 3.15; what else it changed ('References.get()' and
+# 'Branches.get()' returning None for an invalid name) is nothing PartCAD calls.
 pygit2==1.18.2; python_version < "3.11"
-pygit2==1.20.0; python_version >= "3.11"
+pygit2==1.21.0; python_version >= "3.11"
 ruamel.yaml>=0.18.5
 packaging>=23.1
 setuptools

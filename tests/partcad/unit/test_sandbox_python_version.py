@@ -98,3 +98,66 @@ def test_a_version_the_bound_cannot_read_is_passed_through(ctx):
     did.
     """
     assert ctx.get_python_runtime(">=3.12").version == ">=3.12"
+
+
+# --------------------------------------------------------------------------- #
+# What exchanges no shapes with PartCAD is not held down                      #
+# --------------------------------------------------------------------------- #
+
+
+def test_what_needs_no_cad_stack_keeps_a_newer_python(ctx):
+    """A plugin, a simulation or a check: their wrappers import no OCP."""
+    runtime = ctx.get_python_runtime("3.15", cad=False)
+
+    assert runtime.version == "3.15"
+    assert not runtime.carries_cad_stack
+
+
+def test_what_renders_is_still_held_down_by_default(ctx):
+    """'cad' defaults to True: a caller that says nothing is one that may read a shape."""
+    assert ctx.get_python_runtime("3.15").version == sandbox_versions.MAX_PYTHON_VERSION_CAD
+
+
+@pytest.mark.parametrize("version", ["3.11", sandbox_versions.MAX_PYTHON_VERSION_CAD])
+def test_at_or_below_the_ceiling_both_share_one_sandbox(ctx, version):
+    """And it carries the stack, so a plugin that models with CadQuery still can."""
+    plugin = ctx.get_python_runtime(version, cad=False)
+
+    assert plugin is ctx.get_python_runtime(version)
+    assert plugin.carries_cad_stack
+
+
+def test_a_sandbox_without_the_stack_is_said_once(ctx, caplog):
+    """A script's own 'import build123d' failing there names neither the version nor why."""
+    with caplog.at_level("INFO"):
+        ctx.get_python_runtime("3.15", cad=False)
+        ctx.get_python_runtime("3.15", cad=False)
+        ctx.get_python_runtime(sandbox_versions.MAX_PYTHON_VERSION_CAD, cad=False)
+
+    said = [record for record in caplog.records if "has none" in record.message]
+    assert len(said) == 1
+    assert said[0].levelname == "INFO"
+    assert "3.15" in said[0].message
+    assert sandbox_versions.MAX_PYTHON_VERSION_CAD in said[0].message
+    # Nor is it held down, so it is not warned about as if it had been.
+    assert not [record for record in caplog.records if record.levelname == "WARNING"]
+
+
+class _Runtime:
+    def __init__(self, carries_cad_stack):
+        self.carries_cad_stack = carries_cad_stack
+
+
+@pytest.mark.parametrize("carries_cad_stack", [True, False])
+def test_a_plugin_is_given_cadquery_only_where_the_sandbox_has_a_stack(carries_cad_stack):
+    """Above the ceiling none of it has a wheel, and the plugin asked for that Python."""
+    from partcad.plugin_factory_python import PluginFactoryPython
+
+    factory = PluginFactoryPython.__new__(PluginFactoryPython)
+    factory.runtime = _Runtime(carries_cad_stack)
+
+    if carries_cad_stack:
+        assert sandbox_versions.CADQUERY in factory.cad_requirements()
+        assert sandbox_versions.CADQUERY_OCP in factory.cad_requirements()
+    else:
+        assert factory.cad_requirements() == []

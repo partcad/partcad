@@ -512,6 +512,17 @@ The suites that cannot be parallel run in jobs of their own, one file each and i
 browser drawing the 3D view's finishes; Linux, in the same job) and `tests/partcad/unit/test_docker_sandbox_live.py`
 (`PC_TEST_SANDBOX_IMAGE`). All three skip in the parallel run.
 
+**On Python 3.15 the suite runs with no CAD stack in process**, because build123d, OCP, ocpsvg, usd-core and
+pyclipper have no release for it (`sandbox_versions.MAX_PYTHON_VERSION_CAD` is 3.14; `requirements-dev.in` and the
+Poetry groups install them below 3.15 only). PartCAD itself runs there -- the wheel needs none of them, and its
+sandboxes are built at the pinned versions -- so the `Pytest` job runs on 3.15 and skips what drives the stack in
+process (the hooks at the end of `tests/conftest.py`): a test module, helper, wrapper or `//builtin` script that
+imports it, as it is collected or as it runs, and a test marked `@pytest.mark.cad` -- one that reaches the stack
+through PartCAD, by rendering in the `none` sandbox (the interpreter running the test) or by asking for a live
+build123d object. PartCAD's own modules are not excused: one that cannot be imported without OCP fails there, which
+is the point of running the job. A new test that fails on 3.15 only with `No module named 'OCP'` (or `build123d`)
+reached the stack through PartCAD: mark it `cad`.
+
 **A warm daemon outlives a checkout, and one test says so.** `pc version` reports the version of the
 `partcad` the *daemon* loaded, which is the useful answer and not this process's — so after anything that moves
 the tree across a version bump (a rebase, a branch switch), a daemon still running the old code fails

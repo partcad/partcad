@@ -353,7 +353,16 @@ def base_requirements(version: str) -> list:
     The 'remote' sandbox installs this into its one environment and CadQuery's
     OCP after it when asked; see sandbox_versions.GUARD_INVALIDATED_BY. zstd is
     not here; see 'ensure_zstd_onced_locked'.
+
+    'version' is the one the sandbox was asked for, and above
+    sandbox_versions.MAX_PYTHON_VERSION_CAD the answer is nothing: no wheel of
+    the stack exists there, and only what exchanges no shapes with PartCAD is
+    given such a sandbox (see sandbox_versions.carries_cad_stack). A wrapper
+    still runs in one, because 'ocp_serialize' imports OCP only to read or write
+    a shape.
     """
+    if not sandbox_versions.carries_cad_stack(version):
+        return []
     return [
         sandbox_versions.OCP_TESSELLATE,
         sandbox_versions.NLOPT,
@@ -500,6 +509,11 @@ class PythonRuntime(runtime.Runtime):
         covers both.
         """
         return self.python_provisioning_flags if cmd and cmd[0] == "-m" else self.python_flags
+
+    @property
+    def carries_cad_stack(self) -> bool:
+        """Whether this sandbox holds the CAD stack PartCAD pins (see sandbox_versions.carries_cad_stack)."""
+        return sandbox_versions.carries_cad_stack(self.version)
 
     def interpreter_version(self) -> str:
         """The 'major.minor' of the interpreter this sandbox really runs.
@@ -711,7 +725,11 @@ class PythonRuntime(runtime.Runtime):
                 # is completed by the next process to use it -- rather than
                 # left short of part of its base, which every layer over it
                 # would then install a copy of.
-                for requirement in base_requirements(self.interpreter_version()):
+                #
+                # The version asked for, not the interpreter's: whether the
+                # stack belongs here is a question about what runs in this
+                # sandbox (see sandbox_versions.carries_cad_stack).
+                for requirement in base_requirements(self.version):
                     self.ensure_onced_locked(requirement)
                 self.initialized = True
         self.provisioned = True
@@ -723,7 +741,7 @@ class PythonRuntime(runtime.Runtime):
             async with self.async_lock_install():
                 await self.ensure_zstd_onced_locked_async()
                 # See the note beside the same lines in 'once'.
-                for requirement in base_requirements(self.interpreter_version()):
+                for requirement in base_requirements(self.version):
                     await self.ensure_async_onced_locked(requirement)
                 self.initialized = True
         self.provisioned = True
@@ -1021,6 +1039,8 @@ class PythonRuntime(runtime.Runtime):
     def reconcile_requirement(self, python_package):
         """Hold the CAD stack in a sandbox to the versions PartCAD pins.
 
+        Only in a sandbox that carries that stack (see 'carries_cad_stack').
+
         A part that asks for its own version of cadquery-ocp, build123d,
         cadquery, ocp-tessellate, ocpsvg or nlopt would otherwise get it in a
         layer of its own, over a sandbox holding the pinned one -- a second CAD
@@ -1034,6 +1054,12 @@ class PythonRuntime(runtime.Runtime):
         warning - once per runtime, not once per part - says what was overridden
         so a package that genuinely needs another version is not left guessing.
         """
+        if not self.carries_cad_stack:
+            # Nothing to hold it to: a sandbox above the CAD ceiling has no
+            # stack of PartCAD's for a second one to collide with, and the pins
+            # have no wheel there. What runs in it asked for what it needs, at
+            # versions that may well install where PartCAD's do not.
+            return python_package
         python_package, superseded = sandbox_versions.reconcile_requirement(python_package)
         if superseded is not None and superseded not in self.superseded_requirements:
             self.superseded_requirements.add(superseded)

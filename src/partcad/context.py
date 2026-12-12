@@ -379,6 +379,9 @@ class Context:
         # Python versions already reported as held down to MAX_PYTHON_VERSION_CAD,
         # so the warning is said once rather than once per part.
         self.python_versions_held = set()
+        # And those reported as given a sandbox with no CAD stack in it, above
+        # MAX_PYTHON_VERSION_CAD, for the same reason.
+        self.python_versions_bare = set()
         # Whether the 'useDockerPython' deprecation has been said, so that a
         # command over a tree of parts says it once rather than per part.
         self.use_docker_python_warned = False
@@ -2509,7 +2512,17 @@ class Context:
         """Why ``image``, named by a package, was not used here; ``None`` if it was or was never asked for."""
         return self.docker_image_notes.get(image) if image else None
 
-    def get_python_runtime(self, version=None, python_runtime=None, image=None):
+    def get_python_runtime(self, version=None, python_runtime=None, image=None, cad=True):
+        """The Python sandbox of 'version' this machine uses, created on first use.
+
+        'cad' says whether what runs in it exchanges shapes with PartCAD, and so
+        needs the CAD stack PartCAD pins. Only a plugin, a simulation and a
+        qualification check say False: their wrappers import no OCP, so they get
+        the Python they asked for even above
+        sandbox_versions.MAX_PYTHON_VERSION_CAD, in a sandbox with none of the
+        stack (see sandbox_versions.carries_cad_stack). At or below it they share
+        the sandbox everything else renders in, stack and all, as they always did.
+        """
         with self.runtimes_python_lock:
             if version is None:
                 version = sandbox_versions.DEFAULT_PYTHON_VERSION
@@ -2517,7 +2530,7 @@ class Context:
             # string so the runtime name below can be built by concatenation.
             version = str(version)
 
-            # Every Python sandbox is given the CAD stack (see
+            # Every Python sandbox up to the ceiling is given the CAD stack (see
             # runtime_python.once), so the ceiling belongs here rather than in
             # the handful of factories that happen to render with it: above it,
             # pip finds no wheel for anything the sandbox is preloaded with and
@@ -2526,12 +2539,17 @@ class Context:
             # asking for a Python newer than these pins is asking for something
             # reasonable that PartCAD cannot supply yet, and the pins move.
             #
+            # Only for what needs the stack ('cad'). The rest is given the
+            # version it asked for, and a sandbox above the ceiling is one
+            # without the stack, so the two never meet in one environment.
+            #
             # Only the ceiling. The floor is CadQuery's alone and stays with the
             # factories that need CadQuery: a 3.10 sandbox is a perfectly good
             # place to convert an STL.
             requested = version
             try:
-                version = sandbox_versions.at_most(version, sandbox_versions.MAX_PYTHON_VERSION_CAD)
+                if cad:
+                    version = sandbox_versions.at_most(version, sandbox_versions.MAX_PYTHON_VERSION_CAD)
             except ValueError:
                 # The schema's 'pythonVersion' pattern permits a leading ">=",
                 # and 'pc init' writes ">=<the host's version>" into every new
@@ -2547,6 +2565,16 @@ class Context:
                 pc_logging.warning(
                     "Python %s was asked for, but the CAD packages PartCAD pins are built for %s at the newest;"
                     " using %s instead" % (requested, sandbox_versions.MAX_PYTHON_VERSION_CAD, version)
+                )
+            if not cad and not sandbox_versions.carries_cad_stack(version) and version not in self.python_versions_bare:
+                # Said, because what fails without it is a script's own import of
+                # cadquery or build123d, and that names neither the version nor
+                # the reason. Not a warning: asking for it is not a mistake.
+                self.python_versions_bare.add(version)
+                pc_logging.info(
+                    "Python %s sandbox: the CAD packages PartCAD pins are built for %s at the newest, so it has none"
+                    " of them (OCP, build123d, CadQuery); a script that imports them needs pythonVersion %s or older"
+                    % (version, sandbox_versions.MAX_PYTHON_VERSION_CAD, sandbox_versions.MAX_PYTHON_VERSION_CAD)
                 )
 
             requested = python_runtime is not None

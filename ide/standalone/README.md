@@ -8,7 +8,7 @@ first time it starts.
 |                       | wheels                       | standalone command line tools | PartCAD IDE                     |
 | --------------------- | ---------------------------- | ----------------------------- | ------------------------------- |
 | Install               | `pip install -U partcad`     | `install.sh`                  | `install.sh --ide`, or a .dmg   |
-| Needs Python          | yes, 3.10-3.14               | no                            | no                              |
+| Needs Python          | yes, 3.10-3.15               | no                            | no                              |
 | Needs an editor       | -                            | -                             | no, it is one                   |
 | What you get          | `pc`, `partcad`, the library | `pc`, `partcad`               | the editor, the extension, `pc` |
 | Needs conda installed | yes, for CAD                 | no, it carries one            | no, from the tools inside it    |

@@ -28,7 +28,7 @@ import re
 from pathlib import Path
 
 # `tomllib` is only in the standard library from Python 3.11. This repo still
-# supports 3.10 (`requires-python = ">=3.10,<3.15"`, and the CI matrix runs it),
+# supports 3.10 (`requires-python = ">=3.10,<3.16"`, and the CI matrix runs it),
 # and pytest is run with `-x`, so a bare `import tomllib` here is not one failing
 # test -- it is a collection error that aborts the entire run on every 3.10 job.
 try:
