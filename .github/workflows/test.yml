@@ -221,7 +221,7 @@ env:
   # 'behave', so behavex not installing on 3.15 (see requirements-dev.in) is
   # not in their way.
   PYTHONS_SLIM: '["3.10", "3.15"]'
-  VERSION: 0.10.78
+  VERSION: 0.10.80
   CONTAINER_REGISTRY: ghcr.io
   PC_TELEMETRY_ENV: test
   PC_TELEMETRY_PERFORMANCE: false
