@@ -534,9 +534,14 @@ def bind_value(spec, values: dict):
 
 
 def nothing_required(requirement) -> bool:
-    """Whether a requirement worked out requires nothing: a physical property or a price whose value came to nothing."""
+    """Whether a requirement worked out requires nothing: a physical property or a price whose value came to nothing.
+
+    Of a vector, every component: one that still requires something of one
+    coordinate is measured, the others then taking any value.
+    """
     if isinstance(requirement, PhysicsRequirement):
-        return requirement.spec is None and requirement.vector is None
+        vector = requirement.vector
+        return requirement.spec is None and (vector is None or all(spec is None for spec in vector))
     if isinstance(requirement, PriceRequirement):
         return requirement.spec is None
     return False
@@ -2013,12 +2018,17 @@ def _declared_text(declaration: typing.Optional[dict], object_type=None, kind: s
     return ", ".join(parts)
 
 
-def _default_matches(spec: ValueSpec, value) -> bool:
+def _default_matches(spec: typing.Optional[ValueSpec], value) -> bool:
     """'spec.matches(value)', and a string the same text as a constant written: a string parameter's '10' is '10'.
 
     A required '10' is read as the number, which a string never equals; it is
     compared as it was written instead, so '010' is not '10'.
+
+    No spec -- an item whose expression came to nothing -- requires nothing of
+    its value, as a coordinate of a vector that does is not compared.
     """
+    if spec is None:
+        return True
     if spec.matches(value):
         return True
     if not isinstance(value, str) or spec.conditions:

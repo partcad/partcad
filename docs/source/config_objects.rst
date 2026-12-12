@@ -608,8 +608,9 @@ null, null]`` to being as wide as it was asked to be.
 What an expression comes to is read as a value written that way: with a width
 of 20, ``"<=%width / 4%"`` is ``<=5``, and ``"%width%"`` alone is the number 20.
 One that comes to nothing (``null``, or empty text) is what ``null`` written
-there would say: no requirement on that coordinate, no bound on that range, and
-of a physical property or a price nothing to check at all, known or not. They are
+there would say: no requirement on that coordinate or that item of a list, no
+bound on that range, and of a physical property or a price -- a vector of one
+when every coordinate does -- nothing to check at all, known or not. They are
 worked out over the values the object is built with -- its defaults, or an
 instance's own (``bracket;width=40``), so each instance is held to what its own
 parameters come to -- except for what a parameter's *declaration* has to be

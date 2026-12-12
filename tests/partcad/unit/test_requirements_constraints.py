@@ -432,15 +432,41 @@ def test_a_value_that_comes_to_nothing_requires_nothing():
     assert lip.bind({"limit": None}).specs == {}
 
 
+def test_a_vector_every_coordinate_of_which_comes_to_nothing_requires_nothing():
+    (center,) = requirements.parse({"physics": {"centerOfMass": ["%limit%", "%limit%", "%limit%"]}}).physics
+    assert requirements.nothing_required(center.bind({"limit": ""}))
+    assert not requirements.nothing_required(center.bind({"limit": "<=1"}))
+
+
+def test_an_item_of_a_list_that_comes_to_nothing_requires_nothing_of_its_value():
+    (sizes,) = requirements.parse(
+        {"parameters": {"sizes": {"default": ["%limit%", 2, 3], "value": ["%limit%", 2, ">2"]}}}
+    ).parameters
+    bound = sizes.bind({"limit": ""}, {"limit": ""})
+    assert bound.default_items[0] is None and bound.value_items[0] is None
+    assert requirements.parameter_mismatches(bound, {"type": "array", "default": [1, 2, 3]}) == []
+    assert requirements.value_mismatches(bound, [7, 2, 3]) == []
+    # The other items are still held to theirs, and the length to the list's.
+    assert requirements.value_mismatches(bound, [7, 2, 2]) == ["its value is [7, 2, 2], and has to be [null, 2, >2]"]
+    assert requirements.parameter_mismatches(bound, {"type": "array", "default": [1, 2]}) == [
+        "it defaults to [1, 2], and has to default to [null, 2, 3]"
+    ]
+
+
 def test_a_physical_property_or_a_price_that_comes_to_nothing_passes_whether_known_or_not(ctx):
     checks = _checks(_check(ctx, "disc-budget"))
     for key in (("physics", "mass"), ("price", "USD")):
         assert checks[key].passed is True
         assert checks[key].detail == "no requirement: with its parameters, '%budget%' comes to nothing"
+    # A vector every coordinate of which comes to nothing, likewise.
+    assert checks[("physics", "centerOfMass")].passed is True
+    assert checks[("physics", "centerOfMass")].detail.startswith("no requirement: with its parameters, ")
     # Given one, it is held to it -- and a mass of a part of no material is not known.
     checks = _checks(_check(ctx, "disc-budget", {"budget": "<=20"}))
     assert checks[("price", "USD")].passed is True
     assert checks[("physics", "mass")].passed is False
+    center = checks[("physics", "centerOfMass")]
+    assert center.passed is True and center.detail.startswith("[0, 0, 0] mm (derived: the centroid of the solid)")
 
 
 def test_a_price_that_cannot_be_quoted_says_why(ctx, monkeypatch):

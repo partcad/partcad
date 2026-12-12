@@ -53,6 +53,7 @@ parts:
     requirements:
       physics:
         mass: "%budget%"
+        centerOfMass: ["%budget%", "%budget%", "%budget%"]
       price:
         USD: "%budget%"
 
