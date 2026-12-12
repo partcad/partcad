@@ -462,8 +462,8 @@ items placed by coordinates.
     ),
     "requirements": Entry(
         "Meets its requirements",
-        "objects whose `requirements:` require parameters, ports, interfaces, physical properties or a match with"
-        " another object",
+        "objects whose `requirements:` require parameters, ports, interfaces, physical properties, a match with"
+        " another object or a price",
         """
 Whether the model is what its `requirements:` say it has to be, as far as that
 can be measured: each required parameter is declared, with the type, the range
@@ -473,10 +473,13 @@ its declaration, or acted on by PartCAD itself; each required port is there,
 facing where it has to; each
 required interface is implemented, its instances where they have to be; and each
 required physical property - its mass, its centre of mass, its inertia, its
-friction - has a value that meets the requirement; and its volume, its
-displacement and its mass are within the percentage `match:` allows of each
-object it names - the numbers `pc compare <that object> <this one>` reports. Asked again every time,
-never read from the cache.
+friction, its overall dimensions - has a value that meets the requirement; its
+volume, its displacement and its mass are within the percentage `match:` allows
+of each object it names - the numbers `pc compare <that object> <this one>`
+reports; and what buying one costs, the total of its supply quote, is within the
+`price:` required in the currency it is quoted in. A required value that is a
+constraint (`%...%`) is worked out first, over the parameters of the instance
+being tested. Asked again every time, never read from the cache.
 
 The `features:` are sentences rather than measurements, and are judged by the
 `/pc:qual-test` agent skill. What this check asks of them is only that a
@@ -486,7 +489,7 @@ is declared.
 ### When it does not apply
 
 An object that requires no parameter, port, interface, physical property, match
-with another object or `has_` fact (`has_color`, `has_material`, `has_finish`,
+with another object, price or `has_` fact (`has_color`, `has_material`, `has_finish`,
 `has_weight`, `has_dependencies`, `has_private_dependencies`), and whose
 simulations and analysis scenarios name no feature.
 
@@ -520,6 +523,17 @@ itself wrong is for whoever wrote it to change - never to make this check pass.
   displacement or the mass is further from the other object's than the
   requirement allows. Run `pc compare --displacement <object> <this one>` for
   the whole comparison, and change the model.
+- `...; with its parameters, it requires <value>`: the requirement is a
+  constraint, and that is what it came to for the instance tested. Change the
+  model, or test the instance it was meant for (`-p <name>=<value>`).
+- `'<value>' cannot be worked out with its parameters: name '<x>' is not
+  defined`: a constraint names a parameter the object does not declare.
+  `pc lint` points at it.
+- `price: <currency>: ...: not known in <currency>: it is quoted as ...`:
+  PartCAD has no exchange rate. Require the price in a currency the object can
+  be bought in (`pc supply quote <object>` says which), or have it quoted in the
+  one required. `no one currency buys all of it` is the same, for an object
+  whose parts are sold in different currencies.
 - `unreadable`: the requirement itself cannot be read; the detail says why.
 """,
     ),
