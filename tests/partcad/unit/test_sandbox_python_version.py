@@ -113,6 +113,16 @@ def test_what_needs_no_cad_stack_keeps_a_newer_python(ctx):
     assert not runtime.carries_cad_stack
 
 
+def test_a_patch_release_at_the_ceiling_is_held_to_it_without_cad_too(ctx):
+    """'3.14.1' would be given the stack whoever asks, so a plugin's is held to '3.14', as it was before 'cad'."""
+    ceiling = sandbox_versions.MAX_PYTHON_VERSION_CAD
+    runtime = ctx.get_python_runtime(ceiling + ".1", cad=False)
+
+    assert runtime.version == ceiling
+    assert runtime.carries_cad_stack
+    assert runtime is ctx.get_python_runtime(ceiling)
+
+
 def test_what_renders_is_still_held_down_by_default(ctx):
     """'cad' defaults to True: a caller that says nothing is one that may read a shape."""
     assert ctx.get_python_runtime("3.15").version == sandbox_versions.MAX_PYTHON_VERSION_CAD

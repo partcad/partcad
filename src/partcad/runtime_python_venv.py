@@ -70,17 +70,17 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
         host has one that is not: the stack has no wheel there, so a sandbox
         built from it renders nothing. PartCAD running on 3.15, with 'python3'
         on PATH being that same 3.15, built every such sandbox from it and every
-        part failed on "No module named 'OCP'". It looks for the versions from
-        the one asked for up to the ceiling by name, nearest first, and only
-        when the host has none of them settles for the first of the others --
-        which then fails installing the stack, saying so.
+        part failed on "No module named 'OCP'". It looks for the others by
+        name (see '_candidates_by_version'), and only when the host has none of
+        them settles for the first of the above -- which then fails installing
+        the stack, saying so.
         """
         candidates = self._candidates()
         if self.carries_cad_stack:
             for path, version in candidates:
                 if self._renders_on(path, version):
                     return path
-            for path, version in self._candidates_up_to_ceiling():
+            for path, version in self._candidates_by_version():
                 if self._renders_on(path, version):
                     return path
         return candidates[0][0]
@@ -100,8 +100,16 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
         found.append((sys.executable, None))
         return found
 
-    def _candidates_up_to_ceiling(self) -> list:
-        """'python3.<minor>' for each version after the one asked for, up to the CAD ceiling, nearest first.
+    def _candidates_by_version(self) -> list:
+        """'python3.<minor>' for each version a CAD sandbox can be built from, nearest the one asked for first.
+
+        The one asked for, then each after it up to the CAD ceiling, then each
+        before it down to sandbox_versions.MIN_PYTHON_VERSION_CADQUERY: newer
+        first, because a version is asked for as a floor more often than as a
+        ceiling, and no lower than CadQuery's floor, below which part of the
+        stack would not install either. A version asked for with a patch
+        component ("3.13.1") is looked for by its "3.13", which is the name an
+        interpreter is installed under.
 
         Not on Windows, where an interpreter is not installed under its version's
         name; the 'py' launcher that knows them is not an interpreter to build a
@@ -114,8 +122,12 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
         except ValueError:
             asked = sandbox_versions.major_minor_tuple(sandbox_versions.DEFAULT_PYTHON_VERSION)
         ceiling = sandbox_versions.major_minor_tuple(sandbox_versions.MAX_PYTHON_VERSION_CAD)
+        floor = sandbox_versions.major_minor_tuple(sandbox_versions.MIN_PYTHON_VERSION_CADQUERY)
+        minors = list(range(asked[1], ceiling[1] + 1)) + list(
+            range(min(asked[1], ceiling[1] + 1) - 1, floor[1] - 1, -1)
+        )
         found = []
-        for minor in range(asked[1] + 1, ceiling[1] + 1):
+        for minor in minors:
             version = "%d.%d" % (ceiling[0], minor)
             path = shutil.which("python" + version)
             if path is not None:

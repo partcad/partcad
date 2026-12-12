@@ -422,6 +422,13 @@ def test_the_real_probe_reads_the_interpreter_it_is_given(ctx):
 # --------------------------------------------------------------------------- #
 
 
+#: The tests below fake a host that names its interpreters by version
+#: ('python3.13'), which is where '_host_interpreter' looks for them off
+#: Windows. On Windows it asks only for 'python.exe' and PartCAD's own; that
+#: branch has a test of its own at the end of the section.
+posix_names = pytest.mark.skipif(os.name == "nt", reason="interpreters are looked for by version name off Windows only")
+
+
 def _host_offers(monkeypatch, on_path, executable=("/host/partcad-python", "3.15")):
     """A host whose PATH holds 'on_path' (name -> (path, version)) and whose PartCAD runs on 'executable'.
 
@@ -435,6 +442,7 @@ def _host_offers(monkeypatch, on_path, executable=("/host/partcad-python", "3.15
     monkeypatch.setattr(VenvPythonRuntime, "_probe_version", lambda self, path: versions.get(path))
 
 
+@posix_names
 def test_a_sandbox_that_renders_is_not_built_from_a_python_above_the_cad_ceiling(ctx, monkeypatch):
     """PartCAD on 3.15 with 'python3' being that 3.15: the 3.10 'brep' sandbox was built from it, and had no OCP."""
     _host_offers(
@@ -448,6 +456,7 @@ def test_a_sandbox_that_renders_is_not_built_from_a_python_above_the_cad_ceiling
     assert VenvPythonRuntime(ctx, "3.10").host_exec_path == "/host/py313"
 
 
+@posix_names
 def test_the_nearest_version_up_to_the_ceiling_is_taken_first(ctx, monkeypatch):
     _host_offers(
         monkeypatch,
@@ -460,17 +469,20 @@ def test_the_nearest_version_up_to_the_ceiling_is_taken_first(ctx, monkeypatch):
     assert VenvPythonRuntime(ctx, "3.11").host_exec_path == "/host/py312"
 
 
+@posix_names
 def test_a_python3_within_the_ceiling_is_still_taken_as_it_was(ctx, monkeypatch):
     """Nothing changes for a host whose 'python3' can render, however many others it has."""
     _host_offers(monkeypatch, {"python3": ("/host/python3", "3.12"), "python3.13": ("/host/py313", "3.13")})
     assert VenvPythonRuntime(ctx, "3.11").host_exec_path == "/host/python3"
 
 
+@posix_names
 def test_partcads_own_interpreter_is_taken_when_it_can_render(ctx, monkeypatch):
     _host_offers(monkeypatch, {"python3": ("/host/python3", "3.15")}, executable=("/host/partcad-python", "3.13"))
     assert VenvPythonRuntime(ctx, "3.11").host_exec_path == "/host/partcad-python"
 
 
+@posix_names
 def test_with_nothing_within_the_ceiling_the_first_is_taken_and_the_warning_says_why_it_will_fail(
     ctx, tmp_path, monkeypatch
 ):
@@ -488,6 +500,7 @@ def test_with_nothing_within_the_ceiling_the_first_is_taken_and_the_warning_says
     assert "built for Python %s at the newest" % sandbox_versions.MAX_PYTHON_VERSION_CAD in warnings[0]
 
 
+@posix_names
 def test_a_sandbox_above_the_ceiling_takes_what_the_host_has(ctx, monkeypatch):
     """It carries no CAD stack, so there is nothing for the interpreter's version to rule out."""
     _host_offers(monkeypatch, {"python3": ("/host/python3", "3.13")})
@@ -497,6 +510,54 @@ def test_a_sandbox_above_the_ceiling_takes_what_the_host_has(ctx, monkeypatch):
 
     _host_offers(monkeypatch, {"python3.15": ("/host/py315", "3.15"), "python3": ("/host/python3", "3.13")})
     assert VenvPythonRuntime(ctx, "3.15").host_exec_path == "/host/py315"
+
+
+@posix_names
+def test_at_the_ceiling_an_older_version_is_taken_rather_than_a_newer_one(ctx, monkeypatch):
+    """Asked for the ceiling itself, there is nothing above it to find; one below it still renders."""
+    _host_offers(monkeypatch, {"python3": ("/host/python3", "3.15"), "python3.13": ("/host/py313", "3.13")})
+    assert VenvPythonRuntime(ctx, sandbox_versions.MAX_PYTHON_VERSION_CAD).host_exec_path == "/host/py313"
+
+
+@posix_names
+def test_newer_versions_are_tried_before_older_ones(ctx, monkeypatch):
+    _host_offers(
+        monkeypatch,
+        {
+            "python3": ("/host/python3", "3.15"),
+            "python3.11": ("/host/py311", "3.11"),
+            "python3.13": ("/host/py313", "3.13"),
+        },
+    )
+    assert VenvPythonRuntime(ctx, "3.12").host_exec_path == "/host/py313"
+
+
+@posix_names
+def test_older_versions_stop_at_cadquerys_floor(ctx, monkeypatch):
+    """A 3.10 below a 3.12 request is not taken: CadQuery would not install there either."""
+    _host_offers(monkeypatch, {"python3": ("/host/python3", "3.15"), "python3.10": ("/host/py310", "3.10")})
+    assert VenvPythonRuntime(ctx, "3.12").host_exec_path == "/host/python3"
+
+
+@posix_names
+def test_a_patch_release_is_looked_for_by_its_minor_version(ctx, monkeypatch):
+    """No interpreter is installed as 'python3.13.1'."""
+    _host_offers(monkeypatch, {"python3": ("/host/python3", "3.15"), "python3.13": ("/host/py313", "3.13")})
+    assert VenvPythonRuntime(ctx, "3.13.1").host_exec_path == "/host/py313"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the Windows branch of the lookup")
+def test_on_windows_partcads_own_interpreter_is_taken_over_a_python_above_the_ceiling(ctx, monkeypatch):
+    """Windows names no interpreter by version, so the choice is 'python.exe' on PATH or PartCAD's own."""
+    _host_offers(
+        monkeypatch, {"python.exe": ("C:/host/python.exe", "3.15")}, executable=("C:/host/partcad-python.exe", "3.13")
+    )
+    assert VenvPythonRuntime(ctx, "3.11").host_exec_path == "C:/host/partcad-python.exe"
+
+    _host_offers(
+        monkeypatch, {"python.exe": ("C:/host/python.exe", "3.13")}, executable=("C:/host/partcad-python.exe", "3.15")
+    )
+    assert VenvPythonRuntime(ctx, "3.11").host_exec_path == "C:/host/python.exe"
 
 
 # --------------------------------------------------------------------------- #

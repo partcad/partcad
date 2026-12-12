@@ -2539,16 +2539,20 @@ class Context:
             # asking for a Python newer than these pins is asking for something
             # reasonable that PartCAD cannot supply yet, and the pins move.
             #
-            # Only for what needs the stack ('cad'). The rest is given the
-            # version it asked for, and a sandbox above the ceiling is one
-            # without the stack, so the two never meet in one environment.
+            # Only for what needs the stack ('cad'), and for any version that
+            # would be given it anyway: a "3.14.1" asked for by a plugin is a
+            # sandbox with the stack in it (sandbox_versions.carries_cad_stack),
+            # and is held to "3.14" as it always was. The rest -- above the
+            # ceiling, and needing no stack -- is given the version it asked
+            # for, in a sandbox without the stack, so the two never meet in one
+            # environment.
             #
             # Only the ceiling. The floor is CadQuery's alone and stays with the
             # factories that need CadQuery: a 3.10 sandbox is a perfectly good
             # place to convert an STL.
             requested = version
             try:
-                if cad:
+                if cad or sandbox_versions.carries_cad_stack(version):
                     version = sandbox_versions.at_most(version, sandbox_versions.MAX_PYTHON_VERSION_CAD)
             except ValueError:
                 # The schema's 'pythonVersion' pattern permits a leading ">=",
