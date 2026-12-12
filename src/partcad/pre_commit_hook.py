@@ -9,11 +9,14 @@ The git pre-commit hook `pc init` installs: `pc qual test --pre-commit` before e
 
 Every `pc qual test` leaves a qualification receipt in the package it qualified
 ('partcad.qual.receipt'), and the receipt is meant to be committed beside what
-it is the receipt of. The hook is what keeps the two in step: it qualifies the
-PartCAD root of the repository the package is in, and `--pre-commit` stops the
-commit when the receipt is not staged as the run left it -- the run changed it,
-or it was changed and never added -- so that a commit cannot carry parts
-without the verdicts on them (see 'partcad_cli.click.receipts').
+it is the receipt of. The hook is what keeps the two in step. It qualifies the
+PartCAD root of the repository the package is in, and stops the commit when a
+test does not pass -- `pc qual test` exits non-zero, `--pre-commit` or not --
+and when a receipt the run left has changes that are not staged: `--pre-commit`
+prints where each receipt is, and the hook asks git of each whether the index
+holds it as it is (tracked, or ignored, and no change since it was staged). So
+a commit cannot carry parts without the verdicts on them. `git commit
+--no-verify` skips it, as it skips every pre-commit hook.
 
 The hook file belongs to the repository's owner, not to PartCAD: it may already
 exist and do other things. So PartCAD's part of it is a block between two
@@ -107,13 +110,32 @@ def fallback_command() -> list:
     return [sys.executable, "-m", "partcad_cli.click.command"]
 
 
+# The variables git sets for the commit it runs a hook for, which the PartCAD
+# the hook starts is run without: a daemon it starts outlives the commit, and the
+# git commands that daemon runs later (fetching a package, say) are not this
+# commit's. In a linked worktree 'GIT_DIR' names the worktree's directory, and
+# during 'git commit -a' 'GIT_INDEX_FILE' names the commit's own lock file.
+GIT_COMMIT_VARIABLES = (
+    "GIT_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_WORK_TREE",
+    "GIT_PREFIX",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+)
+
+
 def block(root: str) -> str:
     """PartCAD's part of the hook, for the PartCAD root at `root` relative to the top of the work tree.
 
     Git runs a hook from the top of the work tree, so that is what the root is
-    named relative to; and the hook names it with `-p` rather than going there,
-    because the index git hands a plain `git commit`'s hook is named relative to
-    where the hook started (`GIT_INDEX_FILE=.git/index`).
+    named relative to, and what the receipts are printed relative to. The hook
+    names the root with `-p` rather than going there, because the git it then
+    asks about each receipt is asked from there: the index git hands a plain
+    `git commit`'s hook is named relative to it (`GIT_INDEX_FILE=.git/index`).
+
+    The names it sets start with `partcad_`, since the block is one part of a
+    script that may have names of its own.
     """
     arguments = " ".join(["--no-ansi", "-p", _quote(root.replace(os.sep, "/") or "."), *QUAL_ARGUMENTS])
     fallback = " ".join(_quote(part) for part in fallback_command())
@@ -121,13 +143,33 @@ def block(root: str) -> str:
         [
             BEGIN,
             "# Written by 'pc init', which rewrites what is between these two lines and leaves the rest alone.",
-            "# Qualifies the PartCAD package here and stops the commit when its qualification receipt is not",
-            "# staged as the run left it: review the receipt, 'git add' it and commit again.",
-            "if command -v pc >/dev/null 2>&1; then",
-            "    pc %s || exit 1" % arguments,
-            "else",
-            "    %s %s || exit 1" % (fallback, arguments),
+            "# Qualifies the PartCAD package here, and stops the commit when a test does not pass or when the",
+            "# qualification receipt the run leaves has changes that are not staged: review the receipt, 'git add'",
+            "# it and commit again. 'git commit --no-verify' skips every pre-commit hook, this one included.",
+            "# PartCAD is run without the variables git sets for this commit, since a daemon it starts outlives it.",
+            "partcad_receipts=$(",
+            "    unset %s" % " ".join(GIT_COMMIT_VARIABLES),
+            "    if command -v pc >/dev/null 2>&1; then",
+            "        pc %s" % arguments,
+            "    else",
+            "        %s %s" % (fallback, arguments),
+            "    fi",
+            ") || exit 1",
+            "partcad_unstaged=$(printf '%s\\n' \"$partcad_receipts\" | while IFS= read -r partcad_receipt; do",
+            '    [ -n "$partcad_receipt" ] || continue',
+            '    if git ls-files --error-unmatch -- "$partcad_receipt" >/dev/null 2>&1; then',
+            '        git diff --quiet --no-ext-diff -- "$partcad_receipt" || printf \'%s\\n\' "$partcad_receipt"',
+            '    elif ! git check-ignore -q -- "$partcad_receipt"; then',
+            "        printf '%s\\n' \"$partcad_receipt\"",
+            "    fi",
+            "done)",
+            'if [ -n "$partcad_unstaged" ]; then',
+            '    echo "The qualification receipt has changes that are not staged:" >&2',
+            "    printf '%s\\n' \"$partcad_unstaged\" | sed 's/^/    /' >&2",
+            "    echo \"Review it, 'git add' it and commit again.\" >&2",
+            "    exit 1",
             "fi",
+            "unset partcad_receipts partcad_unstaged",
             END,
         ]
     )
@@ -182,7 +224,10 @@ def install(package_dir: str = ".") -> bool:
             "hooks does not; add 'pc qual test --pre-commit' to the hook of a machine that has PartCAD installed"
         )
         return False
-    advice = "add 'pc --no-ansi -p <PartCAD root> qual test --pre-commit' to it yourself"
+    advice = (
+        "add 'pc --no-ansi -p <PartCAD root> qual test --pre-commit' to it yourself, and fail when a receipt it "
+        "prints has changes that are not staged"
+    )
     try:
         path = os.path.join(hooks_dir(repository), HOOK_NAME)
     except HookError as e:
@@ -210,7 +255,7 @@ def install(package_dir: str = ".") -> bool:
         pc_logging.warning("Not installing a git pre-commit hook: %s cannot be written: %s" % (path, e))
         return False
     pc_logging.info(
-        "%s the git pre-commit hook that runs 'pc qual test --pre-commit': %s"
+        "%s the git pre-commit hook that runs 'pc qual test --pre-commit' and checks the receipt is staged: %s"
         % ("Updated" if existing and BEGIN in existing else "Installed", path)
     )
     return True

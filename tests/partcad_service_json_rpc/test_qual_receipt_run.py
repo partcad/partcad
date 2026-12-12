@@ -3,11 +3,12 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The qualification receipt 'qual.run' -- 'pc qual test' -- leaves in the package it qualified.
+"""The qualification receipt 'qual.run' -- 'pc qual test' -- and 'qual.report' -- the IDE's tabs -- leave.
 
 Against a real context of a package written to a temporary directory. Only the
-'cad' check is asked, which is what keeps this quick: which checks a receipt
-records is the run's business, and a partial run is the case that has rules.
+'cad' check is asked where that is enough, which is what keeps this quick: which
+checks a receipt records is the run's business, and a partial run is the case
+that has rules.
 """
 
 import pytest
@@ -124,7 +125,7 @@ def test_a_package_names_its_receipt_or_writes_none(tmp_path):
     assert not pc_logging.had_errors
 
 
-def test_a_file_that_is_not_a_receipt_is_left_alone(tmp_path):
+def test_a_file_that_is_not_a_receipt_is_left_alone_and_said_so(tmp_path):
     path = tmp_path / receipt.DEFAULT_FILE
     path.write_text("- somebody else's list\n", encoding="utf-8")
 
@@ -133,3 +134,52 @@ def test_a_file_that_is_not_a_receipt_is_left_alone(tmp_path):
     assert answer["receipts"][0]["changed"] is False
     assert "not a qualification receipt" in answer["receipts"][0]["error"]
     assert path.read_text(encoding="utf-8") == "- somebody else's list\n"
+    # A run whose receipt could not be written is not one a commit can carry.
+    assert pc_logging.had_errors
+
+
+def test_an_object_that_cannot_be_made_is_in_the_receipt_as_such(tmp_path):
+    broken = dict(PACKAGE, parts=dict(PACKAGE["parts"], missing={"type": "step", "path": "nowhere.step"}))
+    answer = operations.qual_run(_session(tmp_path, broken), {"filter": "cad"})
+
+    assert answer["ok"] is False
+    written = _read(tmp_path / receipt.DEFAULT_FILE)
+    assert written["verdict"] == "failed"
+    assert written["objects"]["missing"]["kind"] == "part"
+    assert written["objects"]["missing"]["verdict"] == "not-made"
+    assert "tests" not in written["objects"]["missing"]
+    assert written["objects"]["puck"]["tests"] == {"cad": "passed"}
+
+
+def _report(session, subtypes, verify=True):
+    params = {"package": "//", "object": "puck", "kind": "part", "verify": verify, "subtypes": subtypes}
+    return operations.qual_report(session, params)
+
+
+def test_what_the_ide_s_tabs_find_is_in_the_receipt_too(tmp_path):
+    session = _session(tmp_path, PACKAGE)
+    path = tmp_path / receipt.DEFAULT_FILE
+
+    # Drawing a tab before its checks have run asks nothing, so it records nothing.
+    _report(session, ["basic"], verify=False)
+    assert not path.exists()
+
+    basic = _report(session, ["basic"])
+    asked = {line["name"]: line["status"] for line in basic["tests"]}
+    tests = _read(path)["objects"]["puck"]["tests"]
+    assert tests == asked and tests["cad"] == "passed"
+    # Only the object the tab is of, with what it is made from among its dependencies.
+    assert sorted(_read(path)["objects"]) == ["puck"]
+    assert sorted(_read(path)["objects"]["puck"]["dependencies"]) == ["//:disc"]
+
+    # Each tab asks for its own subtypes, and the receipt gathers them.
+    topology = _report(session, ["topology"])
+    found = {line["name"]: line["status"] for line in topology["tests"]}
+    assert found and not set(found) & set(asked)
+    assert _read(path)["objects"]["puck"]["tests"] == {**asked, **found}
+
+    # And the command line agrees with it about what it found.
+    before = path.read_bytes()
+    answer = operations.qual_run(_session(tmp_path, PACKAGE), {"object": "puck", "filter": "cad"})
+    assert [entry["changed"] for entry in answer["receipts"]] == [False]
+    assert path.read_bytes() == before

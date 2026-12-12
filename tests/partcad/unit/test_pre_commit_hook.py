@@ -8,7 +8,8 @@
 The hook file is the repository owner's: PartCAD's block goes into a shell
 script that is there, is rewritten where it is, and a file it cannot go into is
 left alone. Run by a real `sh` and a real `git commit` at the end, with a `pc`
-that stands in for PartCAD and says what it was asked.
+that stands in for PartCAD: it writes a receipt, prints where it is as
+`pc qual test --pre-commit` does, and exits as the tests came out.
 """
 
 import logging
@@ -66,7 +67,7 @@ def test_a_file_the_block_cannot_go_into_is_refused(existing):
 
 
 def test_the_block_names_the_root_from_the_top_of_the_work_tree():
-    assert "pc --no-ansi -p sub qual test --pre-commit || exit 1" in BLOCK
+    assert "pc --no-ansi -p sub qual test --pre-commit\n" in BLOCK
     assert "-p . qual test" in hook.block(".")
     assert "-p 'a dir/sub' qual test" in hook.block(os.path.join("a dir", "sub"))
     # And this PartCAD, for a machine with no 'pc' on its 'PATH'.
@@ -220,42 +221,155 @@ def test_pc_init_says_when_it_could_not(tmp_path, monkeypatch):
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.skipif(os.name == "nt" or shutil.which("git") is None, reason="a POSIX sh and git")
-@pytest.mark.parametrize("verdict, committed", [(0, True), (1, False)])
-def test_git_runs_it_and_its_verdict_is_the_commit_s(repository, tmp_path, monkeypatch, verdict, committed):
-    """With a 'pc' on the 'PATH' that notes how it was asked and from where, and answers 'verdict'."""
-    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(repository.parent))
-    assert hook.install(str(repository / "sub"))
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    asked = tmp_path / "asked"
-    fake = bin_dir / "pc"
-    fake.write_text('#!/bin/sh\necho "$PWD $*" > "%s"\nexit %d\n' % (asked, verdict), encoding="utf-8")
-    fake.chmod(0o755)
-    env = {
-        **os.environ,
-        "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", ""),
-        "GIT_AUTHOR_NAME": "Test",
-        "GIT_AUTHOR_EMAIL": "test@example.com",
-        "GIT_COMMITTER_NAME": "Test",
-        "GIT_COMMITTER_EMAIL": "test@example.com",
-    }
-    for name in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"):
-        env.pop(name, None)
+# What the stand-in for 'pc' does: note how it was asked, from where and with
+# which of git's variables, write the receipt it is told to, print where it is,
+# and exit as it is told the tests came out.
+FAKE_PC = """#!/bin/sh
+printf '%s|%s|%s|%s\\n' "$PWD" "${GIT_DIR-unset}" "${GIT_INDEX_FILE-unset}" "$*" >> "$FAKE_ASKED"
+printf '%s\\n' "$FAKE_RECEIPT" > sub/partcad-qual.yaml
+echo "a line of the log" >&2
+echo sub/partcad-qual.yaml
+exit "$FAKE_VERDICT"
+"""
 
-    def git(*args):
+needs_sh_and_git = pytest.mark.skipif(os.name == "nt" or shutil.which("git") is None, reason="a POSIX sh and git")
+
+
+class _Committer:
+    """Commits in 'repository' with the hook installed and the stand-in for 'pc' first on the 'PATH'."""
+
+    def __init__(self, repository, tmp_path):
+        self.repository = repository
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "pc"
+        fake.write_text(FAKE_PC, encoding="utf-8")
+        fake.chmod(0o755)
+        self.asked = tmp_path / "asked"
+        self.env = {
+            **os.environ,
+            "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", ""),
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "test@example.com",
+            "GIT_CEILING_DIRECTORIES": str(repository.parent),
+            "FAKE_ASKED": str(self.asked),
+            "FAKE_RECEIPT": "verdict: passed",
+            "FAKE_VERDICT": "0",
+        }
+        for name in hook.GIT_COMMIT_VARIABLES:
+            self.env.pop(name, None)
+
+    def git(self, *args, cwd=None):
         return subprocess.run(
             ["git", "-c", "commit.gpgsign=false", *args],
-            cwd=repository / "sub",
-            env=env,
+            cwd=cwd or self.repository / "sub",
+            env=self.env,
             capture_output=True,
             text=True,
         )
 
-    assert git("add", "partcad.yaml").returncode == 0
-    commit = git("commit", "-qm", "first")
-    assert (commit.returncode == 0) == committed, commit.stderr
-    where, *arguments = asked.read_text(encoding="utf-8").split()
-    # Run from the top of the work tree, which is what it names the root from.
-    assert os.path.realpath(where) == os.path.realpath(repository)
-    assert arguments == ["--no-ansi", "-p", "sub", "qual", "test", "--pre-commit"]
+    def commit(self, *args, cwd=None):
+        return self.git("commit", "-q", "-m", "a commit", *args, cwd=cwd)
+
+    def asks(self):
+        return [line.split("|") for line in self.asked.read_text(encoding="utf-8").splitlines()]
+
+
+@pytest.fixture
+def committer(repository, tmp_path):
+    assert hook.install(str(repository / "sub"))
+    return _Committer(repository, tmp_path)
+
+
+def _committed(committer):
+    return committer.git("rev-parse", "-q", "--verify", "HEAD").returncode == 0
+
+
+@needs_sh_and_git
+def test_a_receipt_the_commit_does_not_carry_stops_it_until_it_is_added(committer):
+    assert committer.git("add", "partcad.yaml").returncode == 0
+
+    stopped = committer.commit()
+    assert stopped.returncode != 0
+    assert "The qualification receipt has changes that are not staged:\n    sub/partcad-qual.yaml" in stopped.stderr
+    assert "a line of the log" in stopped.stderr
+    assert not _committed(committer)
+
+    assert committer.git("add", "partcad-qual.yaml").returncode == 0
+    done = committer.commit()
+    assert done.returncode == 0, done.stderr
+    assert committer.git("ls-files", "--full-name", "partcad-qual.yaml").stdout.strip() == "sub/partcad-qual.yaml"
+
+    # Asked from the top of the work tree, for the root named from there, and
+    # without the variables git set for the commit.
+    where, git_dir, index, arguments = committer.asks()[-1]
+    assert os.path.realpath(where) == os.path.realpath(committer.repository)
+    assert arguments.split() == ["--no-ansi", "-p", "sub", "qual", "test", "--pre-commit"]
+    assert (git_dir, index) == ("unset", "unset")
+
+
+@needs_sh_and_git
+def test_a_test_that_does_not_pass_stops_the_commit(committer):
+    committer.env["FAKE_VERDICT"] = "1"
+    assert committer.git("add", "partcad.yaml").returncode == 0
+    (committer.repository / "sub" / "partcad-qual.yaml").write_text("verdict: passed\n", encoding="utf-8")
+    assert committer.git("add", "partcad-qual.yaml").returncode == 0
+
+    stopped = committer.commit()
+    assert stopped.returncode != 0
+    assert "not staged" not in stopped.stderr
+    assert not _committed(committer)
+    # And '--no-verify' is how a commit is made anyway, as for every hook.
+    assert committer.commit("--no-verify").returncode == 0
+
+
+@needs_sh_and_git
+def test_a_receipt_the_run_changed_after_it_was_staged_stops_the_commit(committer):
+    (committer.repository / "sub" / "partcad-qual.yaml").write_text("verdict: passed\n", encoding="utf-8")
+    assert committer.git("add", "partcad.yaml", "partcad-qual.yaml").returncode == 0
+    assert committer.commit().returncode == 0
+
+    committer.env["FAKE_RECEIPT"] = "verdict: failed"
+    (committer.repository / "sub" / "partcad.yaml").write_text("sketches: {disc: {type: basic}}\n", encoding="utf-8")
+    assert committer.git("add", "partcad.yaml").returncode == 0
+    stopped = committer.commit()
+    assert stopped.returncode != 0
+    assert "sub/partcad-qual.yaml" in stopped.stderr
+
+    # 'git commit -a' hands the hook the commit's own index, which the receipt
+    # the run rewrote is not in until the next one.
+    assert committer.commit("-a").returncode == 0
+    assert committer.git("status", "--porcelain").stdout == ""
+
+
+@needs_sh_and_git
+def test_a_receipt_git_ignores_is_nobody_s_to_commit(committer):
+    (committer.repository / ".gitignore").write_text("partcad-qual.yaml\n", encoding="utf-8")
+    assert committer.git("add", "partcad.yaml", "../.gitignore").returncode == 0
+    done = committer.commit()
+    assert done.returncode == 0, done.stderr
+
+
+@needs_sh_and_git
+def test_in_a_linked_worktree(committer):
+    (committer.repository / "sub" / "partcad-qual.yaml").write_text("verdict: passed\n", encoding="utf-8")
+    assert committer.git("add", "partcad.yaml", "partcad-qual.yaml").returncode == 0
+    assert committer.commit().returncode == 0
+    worktree = committer.repository.parent / "worktree"
+    assert committer.git("worktree", "add", "-q", str(worktree)).returncode == 0
+
+    committer.env["FAKE_RECEIPT"] = "verdict: failed"
+    (worktree / "sub" / "partcad.yaml").write_text("sketches: {disc: {type: basic}}\n", encoding="utf-8")
+    assert committer.git("add", "partcad.yaml", cwd=worktree / "sub").returncode == 0
+    stopped = committer.commit(cwd=worktree / "sub")
+    assert stopped.returncode != 0
+    assert "sub/partcad-qual.yaml" in stopped.stderr
+    where, git_dir, index, _ = committer.asks()[-1]
+    assert os.path.realpath(where) == os.path.realpath(worktree)
+    assert (git_dir, index) == ("unset", "unset")
+
+    assert committer.git("add", "partcad-qual.yaml", cwd=worktree / "sub").returncode == 0
+    done = committer.commit(cwd=worktree / "sub")
+    assert done.returncode == 0, done.stderr

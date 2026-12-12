@@ -249,3 +249,21 @@ def test_an_interface_is_recorded_as_built_or_not():
     assert recorder.objects("//pkg")["mount"]["tests"] == {"cad": "passed"}
     assert not asyncio.run(receipt.recorded_interface(recorder, interface, verdict(False)))
     assert recorder.objects("//pkg")["mount"]["tests"] == {"cad": "failed"}
+
+
+def test_what_the_ide_s_tabs_found_is_recorded_as_the_command_line_records_it():
+    """'qual.report' with 'verify': a line per check, and a check not run has no verdict to record."""
+    lines = [
+        types.SimpleNamespace(name="cad", status="passed"),
+        types.SimpleNamespace(name="defects", status="warned"),
+        types.SimpleNamespace(name="tolerance", status=None),
+    ]
+    recorder = receipt.Recorder()
+    receipt.record_results(recorder, _Shape(), lines)
+    assert recorder.objects("//pkg")["bracket"]["tests"] == {"cad": "passed", "defects": "warned"}
+
+    # An interface is built or not, which is 'cad': its other lines are about the parts that use it.
+    recorder = receipt.Recorder()
+    interface = types.SimpleNamespace(name="mount", project=types.SimpleNamespace(name="//pkg"))
+    receipt.record_results(recorder, interface, lines)
+    assert recorder.objects("//pkg")["mount"]["tests"] == {"cad": "passed"}

@@ -2200,9 +2200,9 @@ def qual_run(session, params):
     {``package``, ``file`` (inside the package), ``path``, ``changed``, and
     ``error`` when it could not be written}. Written here, by the process that
     holds the package graph, whoever asked: the editor and an agent leave the
-    same receipt 'pc qual test' does. 'pc qual test --pre-commit' fails a commit
-    on ``changed``, and on a receipt git has not staged as it is -- which it
-    asks git on its own machine, not this process.
+    same receipt 'pc qual test' does. 'pc qual test --pre-commit' prints where
+    each one is, for the git hook 'pc init' installs to ask git, on the
+    client's machine, whether the commit carries it as it is.
     """
     import asyncio
 
@@ -5394,6 +5394,11 @@ def qual_report(session, params):
     The checks are run as ``pc qual test <object>`` runs them, through the same cache,
     so a verdict here and one on the command line are the same verdict. An
     assembly or a scene is staged first, as every request that builds one is.
+
+    And, with ``verify``, recorded as ``pc qual test <object>`` records them: the
+    qualification receipt of the object's package is written here too (see
+    'partcad.qual.receipt'), so the receipt holds what the IDE's tabs found as
+    well as what the command line did.
     """
     import asyncio
 
@@ -5426,8 +5431,20 @@ def qual_report(session, params):
     verify = bool(params.get("verify"))
     if verify and kind in ("assembly", "scene"):
         _stage_subassemblies(session, ctx, obj)
+    from partcad.qual import receipt as qual_receipt
+
+    async def report_async():
+        results = await report.run_async(ctx, obj, verify=verify, subtypes=subtypes)
+        if verify:
+            # In the same loop, as 'qual.run' writes its receipt: what an
+            # object is made of is read off the shapes the checks prepared.
+            recorder = qual_receipt.Recorder()
+            qual_receipt.record_results(recorder, obj, results)
+            await qual_receipt.write_async(ctx, recorder)
+        return results
+
     with pc.logging.Process("Qual", package, name):
-        results = asyncio.run(report.run_async(ctx, obj, verify=verify, subtypes=subtypes))
+        results = asyncio.run(report_async())
     return report.to_dict(path, kind, results, verify, subtypes)
 
 

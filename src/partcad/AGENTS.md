@@ -389,18 +389,20 @@ at all).
 
 - **What a run of `pc qual test` leaves behind is `qual/receipt.py`: the qualification receipt.** `qual.run` hands
   a `Recorder` to every place a run puts a check to an object of its own accord -- a package's walk
-  (`Project._run_test_async`) and an object named on the command line -- and nowhere else, so a check that asks
+  (`Project._run_test_async`) and an object named on the command line -- and nowhere else (`qual.report` with
+  `verify`, the IDE's tabs, records its lines with `record_results`), so a check that asks
   the others of what an object is made of is not recorded as verdicts on those parts. Each verdict is read the way
   the report reads it (`qualification.status_of`, beside the notes it reads, so the file and the IDE's tabs cannot
   read one run two ways), and the receipt of each package of the workspace is written after the last verdict, in
-  the same event loop. An object's hash is machine-independent on purpose -- `serialize.declaration` less what
+  the same event loop, under a lock per file so that two requests at once cannot lose each other's entries; a
+  receipt that cannot be written is an error. An object's hash is machine-independent on purpose -- `serialize.declaration` less what
   people say about it, its files by git blob id through the repository's filters (`changes`), and the hashes of
   what `Shape.made_from` and `usage.references_how` say it uses -- because the file is committed and read on other
   machines. The file holds nothing that changes when nothing did, which is why a check's runtime "not
   applicable" is kept with its cached verdict (`RECORD_VERSION`): replayed as a bare pass it made every warm run
-  rewrite the receipt. `pc qual test --pre-commit` judges a run by whether the commit carries the receipts
-  (`partcad_cli/click/receipts.py`, which asks git on the client), and `pc init` installs the git hook that runs
-  it (`pre_commit_hook.py`).
+  rewrite the receipt. `pc qual test --pre-commit` exits as any run does and prints where each receipt is,
+  and the git hook `pc init` installs (`pre_commit_hook.py`) asks git, in shell, whether each one is staged as
+  it is on disk: git is the client's, on the client's machine, and the hook is where a commit is.
 
 - **What an object is required to be is one module** (`requirements.py`): the `requirements:` section of a
   part, an assembly, a scene or a sketch -- `features` in words, `parameters`, `ports`, `interfaces` and

@@ -189,7 +189,8 @@ The receipt
 Every run leaves a **receipt** in each package of the workspace it qualified
 anything of: ``partcad-qual.yaml`` beside its ``partcad.yaml``, a record of every
 object the run asked anything of, what that object *is*, and the verdict of each
-test on it. It is meant to be committed with the package, so that what a commit
+test on it. That is every run, wherever it was asked from -- ``pc qual test``, the
+IDE's Qualification tabs as they run their checks, an AI agent's ``qual_test``. It is meant to be committed with the package, so that what a commit
 holds and the verdicts on it travel together:
 
 .. code-block:: yaml
@@ -224,8 +225,8 @@ A verdict is one of the five the UI shows: ``passed``, ``failed``, ``warned``,
 ``not-made``. The file is sorted and holds no time, version or machine, so a run
 that finds nothing new leaves it exactly as it was.
 
-A run of one object, or of some tests (``-f``, ``--basic``), rewrites only what
-it ran: the other objects keep their entries, and an object keeps the verdicts
+A run of one object, or of some tests (``-f``, ``--basic``, one of the IDE's
+tabs), rewrites only what it ran: the other objects keep their entries, and an object keeps the verdicts
 of the tests not asked -- unless its hash moved, which makes them verdicts on
 something else. A run over a whole package also drops the objects it no longer
 declares. Keys PartCAD did not write are left where they are.
@@ -244,26 +245,34 @@ Before a commit
 ^^^^^^^^^^^^^^^
 
 ``pc init`` installs a git **pre-commit hook** into the repository holding the
-PartCAD root, which runs ``pc qual test --pre-commit`` there before every commit.
-With ``--pre-commit`` the exit status is not whether the tests passed but whether
-the commit carries the receipt as the run left it: it fails when the run changed
-the receipt, when the receipt is not staged as it is on disk (written by an
-earlier run and never added, or edited since), and when it could not be written.
-A test that does not pass is what the receipt records, and does not stop the
-commit on its own; the hook says what did not pass. So a commit that changes a
-part stops once, with the receipt rewritten for it -- review it, ``git add`` it and
-commit again:
+PartCAD root, which runs ``pc qual test --pre-commit`` there before every commit,
+and stops the commit in two cases:
+
+* a test did not pass, or the receipt could not be written -- ``--pre-commit``
+  exits as a run without it does, so a failing test stops the commit;
+* the receipt has changes that are not staged. ``--pre-commit`` prints where
+  each receipt the run left is, one per line on standard output, and the hook
+  asks git whether each one is committed as it is on disk: a receipt the run
+  just rewrote, one an earlier run wrote and nobody added, and one edited since
+  it was staged all stop the commit. One that ``.gitignore`` names does not.
+
+So a commit that changes a part stops once, with the receipt rewritten for it --
+review it, ``git add`` it and commit again:
 
 .. code-block:: shell
 
   $ git commit -m "Thicker bracket"
   ...
-  The qualification receipt is not what this commit carries: partcad-qual.yaml (of //) changed. Review it, 'git add' it and commit again
+  The qualification receipt has changes that are not staged:
+      partcad-qual.yaml
+  Review it, 'git add' it and commit again.
   $ git add partcad-qual.yaml && git commit -m "Thicker bracket"
 
 The hook qualifies the files in the working tree, which is what is committed
-when everything is staged. ``pc init --pre-commit-hook-only`` installs it beside
-a package that exists already; ``--no-pre-commit-hook`` leaves it out.
+when everything is staged. A commit that has to go in anyway is git's to allow:
+``git commit --no-verify`` runs no pre-commit hook at all, PartCAD's included.
+``pc init --pre-commit-hook-only`` installs it beside a package that exists
+already; ``--no-pre-commit-hook`` leaves it out.
 
 In the UI
 =========

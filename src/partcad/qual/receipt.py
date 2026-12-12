@@ -5,7 +5,8 @@
 #
 """The qualification receipt: what `pc qual test` found, written into the package it found it in.
 
-Every run of `pc qual test` (the daemon's 'qual.run') leaves a receipt in each
+Every run of `pc qual test` (the daemon's 'qual.run'), and every run of the
+IDE's Qualification tabs ('qual.report' with 'verify'), leaves a receipt in each
 package of the workspace it qualified something of, named 'partcad-qual.yaml'
 unless the package says otherwise:
 
@@ -66,12 +67,16 @@ workspace's root and not a copy PartCAD downloaded or a revision it wrote out
 ('in_workspace'). Nothing is written into a package of the index.
 
 **Deterministic, deliberately.** No time, no PartCAD version, no machine is in
-it: the receipt is meant to be committed beside the package, and 'pc qual test
---pre-commit' fails a commit whose receipt is not what the run produced -- a
-file that changed on every run would fail every commit.
+it: the receipt is meant to be committed beside the package, and the git hook
+'pc init' installs fails a commit whose receipt has changes that are not staged
+('pc qual test --pre-commit' prints where each receipt is, for it to ask git) --
+a file that changed on every run would fail every commit.
+
+A receipt that cannot be written is an error of the run, whatever its tests
+said: a file that is there and is not a receipt is left as it is, and said so.
 """
 
-import asyncio
+import copy
 import hashlib
 import io
 import json
@@ -115,11 +120,11 @@ _TOP_KEYS = ("package", "hash", "verdict", "problems", "objects")
 _OBJECT_KEYS = ("kind", "hash", "dependencies", "verdict", "tests")
 
 HEADER = (
-    "# The qualification receipt of a PartCAD package, written by 'pc qual test': every object\n"
-    "# it qualified, with its hash -- its declaration, the files it is built from and the hashes\n"
-    "# of what it uses ('dependencies') -- and the verdict of each check run on it at that hash.\n"
-    "# A run of some objects or some checks rewrites only what it ran. Named by 'qual: receipt:'\n"
-    "# in partcad.yaml, which says 'false' to write none.\n"
+    "# The qualification receipt of a PartCAD package, written by 'pc qual test' and the IDE's\n"
+    "# Qualification tabs: every object they qualified, with its hash -- its declaration, the\n"
+    "# files it is built from and the hashes of what it uses ('dependencies') -- and the verdict\n"
+    "# of each check run on it at that hash. A run of some objects or some checks rewrites only\n"
+    "# what it ran. Named by 'qual: receipt:' in partcad.yaml, which says 'false' to write none.\n"
 )
 
 
@@ -301,6 +306,26 @@ async def recorded_interface(recorder: typing.Optional[Recorder], interface, ver
     return verdict
 
 
+def record_results(recorder: Recorder, obj, results: typing.Iterable) -> None:
+    """Note the verdicts of a report ('partcad.qual.report.run_async' with 'verify') on 'obj', as a run notes its own.
+
+    Which is how what the IDE's Qualification tabs run is recorded too: they ask
+    'qual.report', not 'qual.run', and a verdict reached there is as much a
+    verdict as one reached on the command line. An interface is asked one check
+    by a run, whether it builds, and the report lists the others as not applying
+    to it: only that one is recorded, as a run records it. A check not run has
+    no verdict to record.
+    """
+    from .registry import INTERFACE_CHECK
+
+    interface = getattr(obj, "kind", None) is None
+    for result in results:
+        status = getattr(result, "status", None)
+        if status is None or (interface and result.name != INTERFACE_CHECK):
+            continue
+        recorder.record(obj, result.name, status)
+
+
 def _canonical(value) -> str:
     """'value' as the text a hash is taken of: JSON with its keys sorted, the same on every machine."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
@@ -337,7 +362,17 @@ class Hashes:
         from .. import serialize
 
         try:
-            declared = serialize.declaration(project, kind, name)
+            if (getattr(project, "broken_objects", None) or {}).get(kind, {}).get(_base(name)) is not None:
+                # Could not be made, and said so as the run asked for it: its
+                # declaration as the package holds it, rather than as 'pc copy'
+                # writes it, which makes the object to find its file -- failing,
+                # and saying so, all over again. Its entry is 'not-made' anyway.
+                declared = copy.deepcopy(serialize.config_of(project, kind, name))
+                if isinstance(declared, dict):
+                    for key in serialize.DERIVED_KEYS:
+                        declared.pop(key, None)
+            else:
+                declared = serialize.declaration(project, kind, name)
         except Exception:  # pylint: disable=broad-except
             # Not declared by its package: a part a STEP assembly produces,
             # say, which is what its file is. Its configuration as it was made
@@ -605,6 +640,37 @@ async def _entries(hashes: Hashes, package: str, recorded_objects: dict) -> dict
     return entries
 
 
+# One lock per receipt file, for the requests a daemon serves at once.
+_locks: dict = {}
+_locks_lock = threading.Lock()
+
+
+def _lock_of(path: str) -> threading.Lock:
+    key = os.path.normcase(os.path.abspath(path))
+    with _locks_lock:
+        return _locks.setdefault(key, threading.Lock())
+
+
+def _rewrite(path: str, package: str, digest: str, entries: dict, names, problems) -> bool:
+    """Merge 'entries' into the receipt at 'path' and write it when that changed it; whether it did."""
+    before = None
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
+            before = f.read()
+    try:
+        existing = loads(before) if before is not None else {}
+    except ReceiptError as e:
+        raise ReceiptError(
+            "%s is there and is not a qualification receipt PartCAD can read (%s); move it, or name another file in "
+            "'qual: %s:'" % (path, e, KEY)
+        )
+    text = dumps(merge(existing, package, digest, entries, declared=names, problems=problems))
+    if text == before:
+        return False
+    _write(path, text)
+    return True
+
+
 async def write_async(ctx, recorder: Recorder) -> list:
     """Write the receipt of every package of the workspace 'recorder' has anything of, and say what was written.
 
@@ -628,30 +694,24 @@ async def write_async(ctx, recorder: Recorder) -> list:
         try:
             entries = await _entries(hashes, package, recorder.objects(package))
             walked = recorder.was_walked(package)
-            before = None
-            if os.path.exists(path):
-                with open(path, "r", encoding="utf-8") as f:
-                    before = f.read()
-            try:
-                existing = loads(before) if before is not None else {}
-            except ReceiptError as e:
-                raise ReceiptError("%s is there and is not a qualification receipt PartCAD can read: %s" % (path, e))
-            receipt = merge(
-                existing,
-                package,
-                package_hash(project),
-                entries,
-                declared=declared(project) if walked else None,
-                problems=recorder.problems(package),
-            )
-            text = dumps(receipt)
-            if text != before:
-                await asyncio.to_thread(_write, path, text)
-                answer["changed"] = True
-                pc_logging.info("Wrote the qualification receipt of %s: %s" % (package, relative))
-            else:
-                pc_logging.debug("The qualification receipt of %s is as it was: %s" % (package, relative))
-        except (OSError, ReceiptError, UnicodeDecodeError) as e:
-            answer["error"] = str(e)
-            pc_logging.warning("Not writing the qualification receipt of %s: %s" % (package, e))
+            names = declared(project) if walked else None
+            digest = package_hash(project)
+            # Read, merged and written by one request at a time: the IDE's
+            # tabs ask for their subtypes at once, and two runs merging into
+            # the same file each from what it was would lose one's verdicts.
+            with _lock_of(path):
+                if _rewrite(path, package, digest, entries, names, recorder.problems(package)):
+                    answer["changed"] = True
+                    pc_logging.info("Wrote the qualification receipt of %s: %s" % (package, relative))
+                else:
+                    pc_logging.debug("The qualification receipt of %s is as it was: %s" % (package, relative))
+        except Exception as e:  # pylint: disable=broad-except
+            # Whatever it was: the verdicts are the run's answer, and a receipt
+            # that could not be worked out is said here rather than taking them
+            # with it. An interruption is not an 'Exception', and still stops it.
+            answer["error"] = str(e) or type(e).__name__
+            # An error, and not a warning: the receipt is what the run leaves,
+            # and a run that could not leave it -- or left the one before it in
+            # place -- has not done what it was asked, whatever its tests said.
+            pc_logging.error("Could not write the qualification receipt of %s: %s" % (package, e))
     return answers
