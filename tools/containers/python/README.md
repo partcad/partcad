@@ -18,7 +18,8 @@ because the stack PartCAD pins has no wheels for it (`sandbox_versions.MAX_PYTHO
 ## What is in it, and what is not
 
 An interpreter, the JSON-RPC service that runs commands in it, and the shared libraries an OpenCASCADE wheel
-`dlopen()`s. That is all.
+`dlopen()`s -- with two wheels pip finds in `/opt/pc-wheels` rather than builds or downloads, `pycairo` and
+Pillow (see "The base image also carries" in `tools/containers/README.md`). That is all.
 
 **The CAD stack is not baked in**, and that is the design rather than an omission. PartCAD creates a virtual
 environment in a directory it mounts into the container and installs into that, so a package renders against

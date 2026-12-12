@@ -938,7 +938,13 @@ def _read_image(resolved):
         return None
     try:
         from PIL import Image
+    except ImportError:
+        # The USD importer declares Pillow: a sandbox without it is not the one
+        # it asked for, and an image read as nothing would be no help to anyone.
+        import pillow_required
 
+        raise pillow_required.PillowMissing("the image '%s' cannot be read" % os.path.basename(resolved)) from None
+    try:
         with Image.open(io.BytesIO(data)) as image:
             image.draft("RGB", (IMAGE_SIDE, IMAGE_SIDE))  # a JPEG decodes smaller at once
             if image.size[0] * image.size[1] > MAX_DECODED_PIXELS:
@@ -946,7 +952,7 @@ def _read_image(resolved):
             image = image.convert("RGBA")
             image.thumbnail((IMAGE_SIDE, IMAGE_SIDE), Image.Resampling.BOX)
             return numpy.asarray(image, dtype=numpy.float64) / 255.0
-    except Exception:  # not an image Pillow reads (EXR, Ptex, ...), or no Pillow
+    except Exception:  # not an image Pillow reads (EXR, Ptex, ...)
         return None
 
 

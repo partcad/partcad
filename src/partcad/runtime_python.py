@@ -729,7 +729,7 @@ class PythonRuntime(runtime.Runtime):
                 # The version asked for, not the interpreter's: whether the
                 # stack belongs here is a question about what runs in this
                 # sandbox (see sandbox_versions.carries_cad_stack).
-                for requirement in base_requirements(self.version):
+                for requirement in self.sandbox_base_requirements(self.version):
                     self.ensure_onced_locked(requirement)
                 self.initialized = True
         self.provisioned = True
@@ -741,10 +741,26 @@ class PythonRuntime(runtime.Runtime):
             async with self.async_lock_install():
                 await self.ensure_zstd_onced_locked_async()
                 # See the note beside the same lines in 'once'.
-                for requirement in base_requirements(self.version):
+                for requirement in self.sandbox_base_requirements(self.version):
                     await self.ensure_async_onced_locked(requirement)
                 self.initialized = True
         self.provisioned = True
+
+    # What this kind of sandbox holds beyond 'base_requirements', installed with
+    # it. Nothing, unless the sandbox runs in one of PartCAD's own containers.
+    EXTRA_BASE_REQUIREMENTS = ()
+
+    def sandbox_base_requirements(self, version: str) -> list:
+        """'base_requirements', and what this kind of sandbox adds to it (EXTRA_BASE_REQUIREMENTS).
+
+        Neither above sandbox_versions.MAX_PYTHON_VERSION_CAD, in a sandbox
+        without the CAD stack: what the extras are for is drawing what the stack
+        made (Pillow decodes a texture), and their pins have no wheel there
+        either (see sandbox_versions.carries_cad_stack).
+        """
+        if not sandbox_versions.carries_cad_stack(version):
+            return []
+        return base_requirements(version) + list(self.EXTRA_BASE_REQUIREMENTS)
 
     def _subprocess_env(self):
         """Environment for a spawned sandbox process, or None to inherit ours.

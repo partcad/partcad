@@ -536,9 +536,12 @@ def _read_image(texture, warnings):
         from PIL import Image
     except ImportError:
         if warnings is not None:
+            import pillow_required
+
             warnings.append(
-                "Pillow is not installed where this is drawn, so '%s' is drawn in its colour rather than as an image"
-                % (texture.name or "a texture")
+                pillow_required.message(
+                    "'%s' is drawn in its colour rather than as an image" % (texture.name or "a texture")
+                )
             )
         return None
     try:
@@ -582,6 +585,17 @@ def _read_maps(texture, warnings):
                 image = opened.convert("RGB")
                 image.thumbnail((MAX_TEXTURE, MAX_TEXTURE))
                 pixels = np.asarray(image, dtype=np.float64) / 255.0
+        except ImportError:
+            if warnings is not None:
+                import pillow_required
+
+                warnings.append(
+                    pillow_required.message(
+                        "the %s image of '%s' is not read, and it is lit without it"
+                        % (image_map.kind, texture.name or "a texture")
+                    )
+                )
+            continue
         except Exception as e:  # pylint: disable=broad-except
             if warnings is not None:
                 warnings.append(

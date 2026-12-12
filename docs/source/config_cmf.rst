@@ -185,8 +185,10 @@ textures, and an OBJ material's ``norm`` (or, in a library Blender wrote, its ``
 glTF says: the normal map bends the surface point by point, the occlusion image dims the light from everywhere (not
 the lamps'), the emissive one multiplies the face's ``emission``, and the metallic-roughness image's green and blue
 scale the roughness and the metalness its finish says -- a face with no finish has none for it to scale. They travel
-through STEP and into the glTF and OBJ exports -- all but the occlusion image into an OBJ, whose material library
-has no place for one -- and are not written to a 3MF, which has no place for any of them.
+through STEP and into the glTF, OBJ and 3MF exports -- all but the occlusion image into an OBJ, whose material library
+has no place for one. A 3MF says the metallic-roughness image as the Materials and Properties Extension does, as its
+two channels in two grey images, and keeps the other three, which that extension has no place for, in a part of the
+package only PartCAD reads (see :ref:`cmf-exports`).
 
 .. _cmf-light:
 
@@ -255,7 +257,9 @@ Where it is drawn and written:
   display (none) and then how it is lit.
 * ``pc export`` to glTF writes glTF's own forms -- ``emissiveFactor``, ``KHR_materials_emissive_strength``,
   ``KHR_materials_ior``, ``KHR_materials_specular``, ``KHR_materials_transmission`` -- and a ``gltf`` part reads them
-  back (see :ref:`cmf-exports`). No other export carries them yet.
+  back (see :ref:`cmf-exports`). STEP carries them in ``partcad.cmf``, and OBJ in its Phong model. A 3MF says what
+  its display properties can -- a translucent set's index, a reflectance head on -- and keeps the rest in a part of
+  the package only PartCAD reads, so a ``pc export`` to 3MF read back by PartCAD is lit as it was.
 
 A face that lets light through is drawn as a blend, not a refraction: what is behind it is seen tinted and dimmed, not
 bent.
@@ -526,6 +530,13 @@ The CAD applications' files (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, ``catpart`
   with its image, laid where the group puts each corner (see :ref:`cmf-texture-coordinates`): over its object's base
   material, or over the one a ``<m:multiproperties>`` layers it on, multiplied by a colour that layering multiplies it
   by, and in white where it is in none. An image the package does not have is dropped, and the faces are read.
+  How each base material is lit is read from its display properties: a ``<m:pbmetallic>``'s roughness and
+  metalness; a ``<m:pbspecular>``'s glossiness, as one less the roughness, and its reflectance head on, where it is
+  grey, as a specular strength (or, where it reflects more than a surface of index 1.5 does, as an index); a
+  ``<m:translucent>``'s index and roughness, and, where it absorbs nothing, a transmission of 1. A texture group's
+  ``<m:pbmetallictexturedisplayproperties>`` is the image's metallic-roughness image, its two images put back into one
+  as glTF packs them, and its factors the roughness and metalness of the faces it draws. A 3MF PartCAD wrote is read
+  with PartCAD's own part of it as well (see :ref:`cmf-exports`), which says the rest exactly as it was.
 
 ``gltf``
   Each face in the material of its triangle's primitive, as glTF states it, under the ``gltf`` convention: the
@@ -731,11 +742,27 @@ What the exports write
   image in the package, a ``<m:texture2d>`` naming it and a ``<m:texture2dgroup>`` of the places on it each corner of
   each triangle is, laid as PartCAD draws it -- named by a triangle itself where it is in its object's base material
   and its image is not tinted, and otherwise by a ``<m:multiproperties>`` that layers its base material, the image
-  (``mix``) and the tint (``multiply``). PartCAD reads all of it back. The rest of how a set is lit has no place in a 3MF: a base material
-  group has one kind of display properties, and ``<m:pbmetallic>`` is its roughness and metalness; the specular
-  workflow (``<m:pbspecular>``) is the alternative to it rather than a strength beside it; ``<m:translucent>`` says
-  how much light a material absorbs per millimetre, which a share of light a surface lets through is not without a
-  thickness; and there is no emission.
+  (``mix``) and the tint (``multiply``). PartCAD reads all of it back.
+
+  The rest of how a set is lit is written where the Materials and Properties Extension says it. A base material group
+  has one kind of display properties, and each kind means something of its own, so a set is shown by the kind that
+  says most of it, a group per kind where the part needs more than one: a set that lets light through and is no metal
+  by ``<m:translucent>``, a clear medium of its index and roughness -- clear because nothing says it absorbs any of
+  the light, and the extension's attenuation is per metre, which a share of light is not without a thickness; a set
+  that is no metal and says a specular strength or an index by ``<m:pbspecular>``, whose ``specularcolor`` is what the
+  surface reflects head on -- which is what those two make of it -- and its glossiness one less its roughness; every
+  other by ``<m:pbmetallic>``, as before. A metallic-roughness image (see :ref:`cmf-texture-coordinates`) is its
+  texture group's ``<m:pbmetallictexturedisplayproperties>``: the extension reads a roughness image and a metalness
+  image each from its red channel, so glTF's one image is written as two grey ones, its green and its blue,
+  multiplied by the finish the faces say.
+
+  What neither 3MF specification has a place for is kept in a part of the package only PartCAD reads,
+  ``3D/PartCAD/cmf.json``, with the images it names beside it: an emission, which no display properties say; a
+  specular strength or an index beside a metalness; a share of light let through short of all of it; and a texture's
+  normal, occlusion and emissive images (and its metallic-roughness image as it was, where it could not be split). It is an attachment of PartCAD's own relationship type that no ``requiredextensions`` names, so the
+  package stays a valid 3MF that every other reader reads, without it. PartCAD reads it back, so a part exported to a
+  3MF and read back is lit as it was. The export warns, once per part, naming what other readers will not see. A
+  part that says only colours and finishes is written exactly as before.
 
 ``obj``
   A material per set, in a material library (``.mtl``) beside the file and named after it: named after the set's

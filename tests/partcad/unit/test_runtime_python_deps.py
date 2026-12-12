@@ -556,6 +556,15 @@ def test_the_base_is_nothing_above_the_cad_ceiling():
     assert base_requirements(">=3.12") == base_requirements("3.11")
 
 
+def test_a_container_sandbox_above_the_cad_ceiling_is_given_no_pillow_either():
+    """Pillow is there to draw a texture, and its pin has no wheel above the ceiling."""
+    from partcad import runtime_python_remote
+
+    remote = runtime_python_remote.RemotePythonRuntime
+    assert remote.sandbox_base_requirements(remote, "3.15") == []
+    assert sandbox_versions.PILLOW in remote.sandbox_base_requirements(remote, sandbox_versions.MAX_PYTHON_VERSION_CAD)
+
+
 def test_no_factory_pins_its_own_version_of_the_shared_cad_stack():
     """Regression guard for the bug this file's reconciliation exists to prevent.
 

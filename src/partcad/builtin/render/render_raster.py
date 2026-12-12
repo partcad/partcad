@@ -484,7 +484,12 @@ def process(path, request, fmt, config_pil=None):
 
 
 def _shaded(path, request, fmt, config_pil):
-    from PIL import Image
+    try:
+        from PIL import Image
+    except ImportError:
+        import pillow_required
+
+        raise pillow_required.PillowMissing("a shaded %s cannot be written" % fmt) from None
 
     warnings = []
     width, height = size_of(request)
