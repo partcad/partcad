@@ -443,7 +443,7 @@ def note_bodies(colored, set_of):
             _note(faces, _off_the_solid(sets[material_index]), 0)
 
 
-def read_mesh(path, convention="3mf"):
+def read_mesh(path, convention="3mf", warnings=None):
     """'(shape, section)' of the mesh file at 'path' (3MF, STL), with each object in the colour it states.
 
     One object - every STL, and most 3MF files - is the shape it always was. A
@@ -453,7 +453,8 @@ def read_mesh(path, convention="3mf"):
     convert. An object whose triangles are in base materials of their own - as
     PartCAD's 3MF exporter writes a part of several colours (see 'cmf_3mf') - is
     read a face per triangle, each face in its triangle's. What this process
-    noted before is not this file's, and is forgotten first.
+    noted before is not this file's, and is forgotten first. What of a 3MF could
+    not be read for want of Pillow is said in 'warnings' ('cmf_3mf.read').
     """
     import os
 
@@ -487,7 +488,7 @@ def read_mesh(path, convention="3mf"):
         if is_3mf:
             import cmf_3mf
 
-            per_triangle = cmf_3mf.read(copy or path)
+            per_triangle = cmf_3mf.read(copy or path, warnings)
             if per_triangle is not None and len(per_triangle) != len(meshed):
                 per_triangle = None
     finally:
@@ -496,11 +497,16 @@ def read_mesh(path, convention="3mf"):
     for index, mesh in enumerate(meshed):
         bases = per_triangle[index][2] if per_triangle is not None else []
         laid = per_triangle[index][3] if per_triangle is not None else []
-        if len(set(bases)) > 1 or any(image is not None for image in laid):
+        if len(set(bases)) > 1 or any(image is not None for image in laid) or any(_lit(base) for base in bases):
             _note_triangles(mesh.wrapped, per_triangle[index], origin)
         else:
             note_build123d(mesh, origin=origin)
     return shape, section_for(shape)
+
+
+def _lit(base) -> bool:
+    """Whether a base 'cmf_3mf.read' answers says how it is lit, which a mesh's own colour does not carry."""
+    return base is not None and any(value is not None for value in base[2:])
 
 
 def _float32(value) -> float:
@@ -557,7 +563,9 @@ def _note_triangles(shape, read, origin):
         if found is None or found[:2] == (None, None):
             continue
         base, texture, places = found
-        _name, rgba, roughness, metallic = base if base is not None else (None, None, None, None)
+        _name, rgba, roughness, metallic, specular, ior, transmission, emission = (
+            tuple(base) + (None,) * (8 - len(base)) if base is not None else (None,) * 8
+        )
         _note(
             face,
             cmf_section.CmfSet(
@@ -566,6 +574,10 @@ def _note_triangles(shape, read, origin):
                 roughness=roughness,
                 metallic=metallic,
                 texture=texture,
+                specular=specular,
+                ior=ior,
+                transmission=transmission,
+                emission=emission,
                 origin=origin,
             ),
             1,

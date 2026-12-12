@@ -111,6 +111,15 @@ format is read with (`VERSION`), and not the one the `usd` part type reads OpenU
 cadmpeg (`USD_VERSION`): that one is downloaded into the cache when it is first needed, as on a machine with no
 image.
 
+The base image carries **Pillow** too, as a wheel in `/opt/pc-wheels` (where `PIP_FIND_LINKS` points pip, as it
+does for the `pycairo` wheel), and every sandbox in a container installs it into its base environment
+(`EXTRA_BASE_REQUIREMENTS` in `src/partcad/runtime_python_remote.py` and `runtime_python_docker.py`) -- so a
+script there decodes a JPEG without its package asking for Pillow, and without a download. The wheel is the
+version `sandbox_versions.PILLOW` pins, which a test holds the Dockerfile to. A derived image keeps it unless it
+drops `/opt/pc-wheels`, and pip downloads the same version where it is missing. A conda or venv sandbox has
+Pillow only where something's `pythonRequirements:` names it, and a script that needs it there says so
+(`src/partcad/wrappers/pillow_required.py`).
+
 ## Why the wrappers are mounted and not baked in
 
 PartCAD hands the interpreter in your image its wrapper scripts by path, out of the installation mounted above.

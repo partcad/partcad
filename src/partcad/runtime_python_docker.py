@@ -440,6 +440,10 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
     # wrapper from (see 'sandbox_zygote').
     FORK_WRAPPERS = False
 
+    # Pillow, as every sandbox in a container has it (see the same line in
+    # 'runtime_python_remote.RemotePythonRuntime').
+    EXTRA_BASE_REQUIREMENTS = runtime_python_remote.RemotePythonRuntime.EXTRA_BASE_REQUIREMENTS
+
     def __init__(self, ctx, version=None, image=None):
         own_image = image is None
         if own_image:

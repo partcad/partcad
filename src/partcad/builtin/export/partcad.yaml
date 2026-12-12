@@ -109,10 +109,15 @@ export:
     path: export_3mf.py
     extension: 3mf
     # The one exporter that imports CadQuery, so CadQuery's OCP build: it runs
-    # in the layer CadQuery parts run in (see the header of this file).
+    # in the layer CadQuery parts run in (see the header of this file). Pillow
+    # splits a metallic-roughness image into the two grey images the 3MF
+    # Materials and Properties Extension reads (see 'cmf_3mf._split'): declared,
+    # so that a file is written the same wherever it is written - a cached one
+    # is handed to whoever asks for it next, whatever sandbox they have.
     pythonRequirements:
       - cadquery-ocp==7.9.3.1.1
       - cadquery==2.8.0
+      - pillow==12.2.0
     tolerance: 0.1
     angularTolerance: 0.1
     # See the header of this file. Declared so that it is stated rather than

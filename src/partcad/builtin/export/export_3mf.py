@@ -12,7 +12,9 @@ colour, which the object and each of its triangles name (see 'cmf_3mf'). What
 PartCAD reads a 3MF with reads it back ('cmf_capture.read_mesh'), and so does
 every reader built on lib3mf, now that the package types its relationships the
 way lib3mf requires (see 'cmf_3mf.finish'). A set drawn with an image is drawn
-with it, as a texture group of the Materials and Properties Extension.
+with it, as a texture group of the Materials and Properties Extension. What of a
+set neither specification has a place for is in a part of the package only
+PartCAD reads, and the export says, once, what other readers will not see.
 """
 
 import os
@@ -39,7 +41,11 @@ import wrapper_common
 # '<m:multiproperties>' layering its base, the image and the tint.
 # 6: a node's location composes onto its geometry's root location rather
 # than replacing it ('ocp_serialize.placed').
-CACHE_VERSION = 6
+# 7: a set lit in a way '<m:pbspecular>' or '<m:translucent>' says, in a base
+# material group shown so; a metallic-roughness image as a texture group's
+# '<m:pbmetallictexturedisplayproperties>'; and what the 3MF specifications have
+# no place for, in a part of the package only PartCAD reads ('cmf_3mf._Kept').
+CACHE_VERSION = 7
 
 # How this implementation meshes what it is handed, so that the files of one
 # object written together can share one decoding of it and one mesh (see
@@ -75,10 +81,11 @@ def process(path, request):
         warnings = []
         per_triangle = cmf_3mf.triangle_sets(obj, request.get("shape_tree"), warnings)
         textures = cmf_export.triangle_textures(obj, request.get("shape_tree")) if per_triangle is not None else None
-        if not cmf_3mf.finish(path, per_triangle, textures) and per_triangle is not None:
+        name = request.get("shape_name") or "the shape"
+        if not cmf_3mf.finish(path, per_triangle, textures, warnings, name) and per_triangle is not None:
             warnings.append(
                 "The colours of %s are not in its 3MF: the file's triangles are not the ones they were counted on"
-                % (request.get("shape_name") or "the shape")
+                % name
             )
 
         return {"success": True, "exception": None, "files": [], "warnings": warnings}

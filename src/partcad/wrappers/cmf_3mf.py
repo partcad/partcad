@@ -49,23 +49,39 @@ it ('mix') and a '<m:colorgroup>' of that colour ('multiply'), a '<m:multi>'
 per base and place. 'read' reads either back, and 'cmf_capture' lays each face
 so, as the file the part was first read from did.
 
-The rest of how a set is lit has no place here. The extension's display
-properties are one kind per group - '<m:pbmetallic>', which the roughness and
-metalness are, or '<m:pbspecular>', the specular workflow's alternative to it,
-or '<m:translucent>' - and none says an emission. '<m:translucent>' says how
-much light a material absorbs per millimetre and a refractive index per
-channel, where a set says a share of the light its surface lets through, which
-is no attenuation without a thickness; a set's index alone is not worth giving
-up its roughness and metalness for. So a set's specular strength, index,
-transmission and emission are not written to a 3MF.
+The rest of how a set is lit is said where the extension says it, and only
+there. A base material group names one kind of display properties (chapter 7),
+and each kind means something of its own, so a set is shown by the kind that
+says most of it ('_kind'), a group per kind where the sets need more than one:
+'<m:translucent>' for a set that lets light through and is no metal - a clear
+medium of its index and roughness, absorbing nothing, since nothing says it
+does; '<m:pbspecular>' for one that is no metal and says how strongly it
+reflects or its index - what it reflects head on, which is what those two make
+of a surface ('_reflectance'), and its glossiness; '<m:pbmetallic>' for every
+other. A set's metallic-roughness image is the display properties of the
+texture group it is drawn by ('<m:pbmetallictexturedisplayproperties>', see
+'_textured'), its two channels the extension's two grey images.
+
+What neither specification has a place for - an emission, a specular strength
+beside a metalness, a share of the light let through short of all of it, an
+index where no display properties say one, and a texture's normal, occlusion
+and emissive images - is kept in PartCAD's own part of the package
+(PARTCAD_PART, see '_Kept'): an attachment of its own relationship type, which
+no 'requiredextensions' names and every other reader passes over. 'read' reads
+it back, and with it every value as the part said it, so a part written to a 3MF
+and read back is lit as it was. The export names what other readers will not
+see, once.
 
 Plain Python and the standard library's XML, but for 'triangle_sets', which counts
-a shape's triangles with OCP.
+a shape's triangles with OCP, and the images split and put back together, which
+Pillow decodes and writes - and which the 3MF file type and part type declare.
 """
 
+import hashlib
 import io
 import os
 import zipfile
+import zlib
 import xml.etree.ElementTree as ElementTree
 
 CORE = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
@@ -133,29 +149,123 @@ def triangle_sets(whole, tree, warnings=None):
 def _bases(per_triangle):
     """'(bases, index per triangle)': a base per set a triangle is in, and the display default where one is needed.
 
-    A base is '(name, display colour, roughness, metalness)', the last two None
-    where the set states no finish.
+    A base is '(name, display colour, roughness, metalness, light)', the
+    roughness and metalness None where the set states no finish, and 'light'
+    the rest of how the set says it is lit - '(specular, ior, transmission,
+    emission)', each None where unsaid - or None where it says none of it.
     """
     import appearance
     import cmf_export
 
     bases, keys, indices = [], {}, []
     for cmf_set in per_triangle:
-        look = (None, None)
+        look = (None, None, None)
         if cmf_export.is_plain(cmf_set) or cmf_set.rgba is None:
             key, name, rgba = None, cmf_export.UNSPECIFIED, appearance.parse(appearance.DEFAULT_COLOR)
             if cmf_set is not None and not cmf_export.is_plain(cmf_set):
                 # Named, and drawn in nothing: named, in the display default.
                 key, name = cmf_export.appearance_key(cmf_set), cmf_export.display_name(cmf_set)
-                look = (cmf_set.roughness, cmf_set.metallic)
+                look = (cmf_set.roughness, cmf_set.metallic, _light(cmf_set))
         else:
             key, name, rgba = cmf_export.appearance_key(cmf_set), cmf_export.display_name(cmf_set), cmf_set.rgba
-            look = (cmf_set.roughness, cmf_set.metallic)
+            look = (cmf_set.roughness, cmf_set.metallic, _light(cmf_set))
         if key not in keys:
             keys[key] = len(bases)
             bases.append((name, cmf_export.hex_rgba(rgba)) + look)
         indices.append(keys[key])
     return bases, indices
+
+
+def _light(cmf_set):
+    """'(specular, ior, transmission, emission)' of 'cmf_set', or None where it says none of them."""
+    light = (cmf_set.specular, cmf_set.ior, cmf_set.transmission, cmf_set.emission)
+    return light if any(value is not None for value in light) else None
+
+
+# The kinds of display properties a base material group may name, as the
+# Materials and Properties Extension has them (chapter 7), and which a base is
+# shown with (see '_kind').
+METALLIC, SPECULAR, TRANSLUCENT = "metallic", "specular", "translucent"
+
+
+def _kind(roughness, metallic, light):
+    """The display properties that say most of how a base is lit, of the three a base material group may name.
+
+    The extension gives a base material group one kind, and each kind means
+    something of its own:
+
+    - TRANSLUCENT ('<m:translucent>'): a medium light passes through, with its
+      refractive index, its roughness, and how much of the light it absorbs per
+      metre travelled - a set that lets light through and is no metal, whose
+      medium nothing says absorbs any;
+    - SPECULAR ('<m:pbspecular>'): a surface whose reflectance head on is a
+      colour, with its glossiness - a set that is no metal and says how strongly
+      it reflects or its index, which make that reflectance;
+    - METALLIC ('<m:pbmetallic>'): the roughness and the metalness, which is
+      what every other set is.
+    """
+    if light is None or (metallic is not None and metallic > 0):
+        return METALLIC
+    specular, ior, transmission, _emission = light
+    if transmission is not None and transmission > 0:
+        return TRANSLUCENT
+    if specular is not None or ior is not None:
+        return SPECULAR
+    return METALLIC
+
+
+def _reflectance(specular, ior) -> float:
+    """What a surface that is no metal reflects head on, linear: its index's Fresnel reflectance, times its specular strength."""
+    ior = 1.5 if ior is None else float(ior)
+    head_on = ((ior - 1.0) / (ior + 1.0)) ** 2
+    return min(1.0, head_on * (1.0 if specular is None else float(specular)))
+
+
+def _srgb_hex(linear) -> str:
+    """A linear grey from 0 to 1 as an sRGB '#RRGGBB'."""
+    import cmf_section
+
+    byte = cmf_section._srgb_byte(linear)
+    return "#%02X%02X%02X" % (byte, byte, byte)
+
+
+def _unseen_light(kind, light) -> list:
+    """What of 'light' a base shown as 'kind' says to no reader but PartCAD's: phrases for the warning."""
+    if light is None:
+        return []
+    specular, ior, transmission, emission = light
+    unseen = []
+    if kind == METALLIC:
+        if specular is not None:
+            unseen.append("specular strength")
+        if ior is not None:
+            unseen.append("refractive index")
+        if transmission is not None and transmission > 0:
+            unseen.append("transmission")
+    elif kind == TRANSLUCENT:
+        if specular is not None:
+            unseen.append("specular strength")
+        if transmission < 1:
+            unseen.append("transmission")
+    if emission is not None:
+        unseen.append("emission")
+    return unseen
+
+
+def _optics_entry(roughness, metallic, light) -> dict:
+    """How a base is lit, as PartCAD's own part of the package says it (see 'PARTCAD_PART')."""
+    import cmf_section
+
+    specular, ior, transmission, emission = light
+    entry = {
+        "roughness": roughness,
+        "metallic": metallic,
+        "specular": specular,
+        "ior": ior,
+        "transmission": transmission,
+        "emission": cmf_section.emission_dict(emission) if emission is not None else None,
+    }
+    return {key: value for key, value in entry.items() if value is not None}
 
 
 def _number(value) -> str:
@@ -198,10 +308,25 @@ TEXTURE_DIRECTORY = "3D/Texture"
 MODEL_RELS = "3D/_rels/3dmodel.model.rels"
 _RELATIONSHIPS = "http://schemas.openxmlformats.org/package/2006/relationships"
 TEXTURE_RELATIONSHIP = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dtexture"
+
+# PartCAD's own part of the package: what of a part's CMF the 3MF
+# specifications have no place for (see '_Kept'), as JSON, related to the model
+# by a relationship of PartCAD's own type - an attachment, in the Open Packaging
+# Conventions' terms, which every other reader passes over - with the images it
+# names beside it, related to it in turn. No 'requiredextensions' names it: a
+# reader that does not know it loses only what it says, and is right to read
+# the rest.
+PARTCAD_DIRECTORY = "3D/PartCAD"
+PARTCAD_PART = PARTCAD_DIRECTORY + "/cmf.json"
+PARTCAD_RELS = PARTCAD_DIRECTORY + "/_rels/cmf.json.rels"
+PARTCAD_RELATIONSHIP = "https://partcad.org/schemas/3mf/2026/cmf"
+PARTCAD_IMAGE_RELATIONSHIP = "https://partcad.org/schemas/3mf/2026/cmf-image"
+PARTCAD_VERSION = 1
+_JSON_TYPE = "application/json"
 _IMAGE_TYPES = {"png": "image/png", "jpeg": "image/jpeg", "jpg": "image/jpeg"}
 
 
-def finish(path, per_triangle=None, textures=None) -> bool:
+def finish(path, per_triangle=None, textures=None, warnings=None, shape_name=None) -> bool:
     """Make the 3MF at 'path' readable by lib3mf, and paint it with 'per_triangle' if given.
 
     'per_triangle' is what 'triangle_sets' answers, for the mesh objects of the
@@ -212,6 +337,11 @@ def finish(path, per_triangle=None, textures=None) -> bool:
     painted: one whose triangles are not as many as 'per_triangle' says -
     written by a mesher that counts them otherwise - is left unpainted, and the
     caller says so; one that is not a package at all is left as it is.
+
+    What of the CMF the 3MF specifications have no place for is written to
+    PartCAD's own part of the package (PARTCAD_PART), and named once in
+    'warnings', as what readers other than PartCAD's will not see of
+    'shape_name'. A part that says none of it is written as it always was.
     """
     try:
         with zipfile.ZipFile(path) as source:
@@ -225,21 +355,41 @@ def finish(path, per_triangle=None, textures=None) -> bool:
             replaced[CONTENT_TYPES] = _content_types(data)
     painted = False
     added = {}
+    kept = _Kept()
     model = next((data for info, data in members if info.filename == MODEL), None)
     if model is not None:
         ElementTree.register_namespace("", CORE)
         ElementTree.register_namespace("m", MATERIAL)
         root = ElementTree.fromstring(model)
         changed = _renumbered(root)
-        if per_triangle is not None and _painted(root, per_triangle):
+        if per_triangle is not None and _painted(root, per_triangle, kept):
             changed = painted = True
             if textures is not None:
-                added = _textured(root, textures)
+                added = _textured(root, textures, per_triangle, kept)
         if changed:
             replaced[MODEL] = ElementTree.tostring(root, xml_declaration=True, encoding="utf-8")
+    related = {name: TEXTURE_RELATIONSHIP for name in added}
+    part = _kept_part(kept) if kept else None
+    if part is not None and len(part) > MAX_KEPT_BYTES:
+        # More than a reader takes back ('_read_kept'): written, it would be
+        # dropped on the way back in, which is worse than saying so now.
+        kept.note(
+            "what the 3MF specifications have no place for is %d bytes of description, more than the %d PartCAD "
+            "reads back, and is not written: the file carries only what its display properties say"
+            % (len(part), MAX_KEPT_BYTES)
+        )
+        kept.unseen.clear()
+        part = None
+    if part is not None:
+        added[PARTCAD_PART] = part
+        related[PARTCAD_PART] = PARTCAD_RELATIONSHIP
+        added.update(kept.images)
+        added[PARTCAD_RELS] = _relationships(None, {name: PARTCAD_IMAGE_RELATIONSHIP for name in kept.images}, "image")
     if added:
-        replaced[CONTENT_TYPES] = _with_image_types(replaced.get(CONTENT_TYPES) or _member(members, CONTENT_TYPES))
-        replaced[MODEL_RELS] = _with_texture_relationships(_member(members, MODEL_RELS), added)
+        replaced[CONTENT_TYPES] = _with_image_types(
+            replaced.get(CONTENT_TYPES) or _member(members, CONTENT_TYPES), json=part is not None
+        )
+        replaced[MODEL_RELS] = _with_texture_relationships(_member(members, MODEL_RELS), related)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as out:
         for info, data in members:
@@ -251,19 +401,48 @@ def finish(path, per_triangle=None, textures=None) -> bool:
             out.writestr(name, data)
     with open(path, "wb") as f:
         f.write(buffer.getvalue())
+    if warnings is not None:
+        warnings.extend("%s: %s" % (shape_name or "the shape", note) for note in kept.notes)
+    if kept.unseen and warnings is not None:
+        warnings.append(
+            "Readers of 3MF other than PartCAD will not see the %s of %s: the 3MF specifications have no place "
+            "for them, and they are kept in a part of the package only PartCAD reads (%s)"
+            % (_listed(kept.unseen), shape_name or "the shape", PARTCAD_PART)
+        )
     return painted
+
+
+def _listed(phrases) -> str:
+    if len(phrases) == 1:
+        return phrases[0]
+    return ", ".join(phrases[:-1]) + " and " + phrases[-1]
+
+
+def _kept_part(kept) -> bytes:
+    """PartCAD's own part of the package (PARTCAD_PART): '_Kept' as JSON, keyed by the ids of the model's resources."""
+    import json
+
+    document = {"partcad": PARTCAD_VERSION, "model": "/" + MODEL}
+    if kept.bases:
+        document["bases"] = kept.bases
+    if kept.maps:
+        document["maps"] = {
+            group: {kind: "/" + name for kind, name in said.items()} for group, said in kept.maps.items()
+        }
+    return json.dumps(document, indent=1, sort_keys=True).encode("utf-8")
 
 
 def _member(members, name):
     return next((data for info, data in members if info.filename == name), None)
 
 
-def _with_image_types(data):
-    """'[Content_Types].xml' with a 'Default' for each kind of image a package's textures are."""
+def _with_image_types(data, json=False):
+    """'[Content_Types].xml' with a 'Default' for each kind of image a package's textures are, and for JSON if 'json'."""
     ElementTree.register_namespace("", _TYPES)
     root = ElementTree.fromstring(data) if data else ElementTree.Element("{%s}Types" % _TYPES)
     typed = {element.get("Extension", "").lower() for element in root.findall("{%s}Default" % _TYPES)}
-    for position, (extension, content) in enumerate(_IMAGE_TYPES.items()):
+    kinds = list(_IMAGE_TYPES.items()) + ([("json", _JSON_TYPE)] if json else [])
+    for position, (extension, content) in enumerate(kinds):
         if extension not in typed:
             root.insert(
                 position, ElementTree.Element("{%s}Default" % _TYPES, {"Extension": extension, "ContentType": content})
@@ -272,25 +451,36 @@ def _with_image_types(data):
 
 
 def _with_texture_relationships(data, added):
-    """The model's relationships ('3D/_rels/3dmodel.model.rels') with one to each image 'added' names."""
+    """The model's relationships ('3D/_rels/3dmodel.model.rels') with one to each part 'added' names.
+
+    'added' is '{part name: relationship type}', or the names of images, each
+    related as a texture.
+    """
+    if not isinstance(added, dict):
+        added = {name: TEXTURE_RELATIONSHIP for name in added}
+    return _relationships(data, added, "texture")
+
+
+def _relationships(data, added, prefix):
+    """The relationships part 'data' (or a new one) with one to each part of '{name: type}' 'added', numbered after 'prefix'."""
     ElementTree.register_namespace("", _RELATIONSHIPS)
     root = ElementTree.fromstring(data) if data else ElementTree.Element("{%s}Relationships" % _RELATIONSHIPS)
     taken = {element.get("Id") for element in root}
     for number, name in enumerate(sorted(added), start=1):
-        identifier = "texture%d" % number
+        identifier = "%s%d" % (prefix if added[name] != PARTCAD_RELATIONSHIP else "partcad", number)
         while identifier in taken:
             number += 1000
-            identifier = "texture%d" % number
+            identifier = "%s%d" % (prefix, number)
         taken.add(identifier)
         ElementTree.SubElement(
             root,
             "{%s}Relationship" % _RELATIONSHIPS,
-            {"Target": "/" + name, "Id": identifier, "Type": TEXTURE_RELATIONSHIP},
+            {"Target": "/" + name, "Id": identifier, "Type": added[name]},
         )
     return ElementTree.tostring(root, xml_declaration=True, encoding="utf-8")
 
 
-def _textured(root, textures) -> dict:
+def _textured(root, textures, per_triangle=None, kept=None) -> dict:
     """Draw the triangles of 'root' (a model part) 'textures' gives an image with it: '{package part name: bytes}' of each image.
 
     A '<m:texture2d>' per image and a '<m:texture2dgroup>' of its places. A
@@ -302,6 +492,19 @@ def _textured(root, textures) -> dict:
     '<m:multi>' per base and place: so its base material - what it is drawn as
     where no image can be, and its name - is still said of it. Nothing where the
     triangles are not the ones 'textures' was counted on.
+
+    A texture with a metallic-roughness image ('cmf_section.MAP_KINDS') is the
+    group's display properties too, as the extension has an image say a
+    roughness and a metalness point by point: a
+    '<m:pbmetallictexturedisplayproperties>' naming an image of each - glTF's
+    green and blue channels, each a grey image of its own, which is how the
+    extension reads two ('_split') - and multiplying them by the finish of the
+    set ('roughnessfactor', 'metallicfactor', where it states one), a group
+    per finish the image is drawn with. Its other images have no place in the
+    extension, and are noted in 'kept' (see '_Kept'), as is the
+    metallic-roughness image where it cannot be split. A texture of only other
+    maps is drawn with its blank image, which its tint makes its colour, so that
+    they are laid somewhere.
     """
     import numpy as np
     from cmf_section import image_type
@@ -330,6 +533,8 @@ def _textured(root, textures) -> dict:
     # Every resource made here goes after those already there and before the
     # first object: a resource is defined before anything that names it.
     at = next((i for i, element in enumerate(resources) if element.tag == _tag("object")), len(resources))
+    if per_triangle is None or len(per_triangle) != len(textures.texture):
+        per_triangle = [None] * len(textures.texture)
 
     def define(element):
         nonlocal at, next_id
@@ -340,42 +545,83 @@ def _textured(root, textures) -> dict:
         return element.get("id")
 
     added, groups, written, layered = {}, {}, {}, {}
-    for number, image in enumerate(textures.textures):
-        if not any(index == number for index in textures.texture) or getattr(image, "blank", False):
-            # A texture of only other maps, which a 3MF has no place for, is
-            # drawn as its base material.
-            continue
-        extension = "jpg" if image_type(image.image) == "image/jpeg" else "png"
-        name = "%s/%s.%s" % (TEXTURE_DIRECTORY, image.digest[:16], extension)
-        added[name] = image.image
+
+    def image_of(data):
+        """The id of the '<m:texture2d>' of the image 'data', defined where it is not yet."""
+        extension = "jpg" if image_type(data) == "image/jpeg" else "png"
+        name = "%s/%s.%s" % (TEXTURE_DIRECTORY, hashlib.sha256(data).hexdigest()[:16], extension)
+        added[name] = data
         if name not in written:
             written[name] = define(
                 ElementTree.Element(
                     _material_tag("texture2d"), {"path": "/" + name, "contenttype": _IMAGE_TYPES[extension]}
                 )
             )
-        group = ElementTree.Element(_material_tag("texture2dgroup"), {"texid": written[name]})
-        group_id = define(group)
-        colors_id = None
-        if getattr(image, "tint", None) is not None:
-            colors = ElementTree.Element(_material_tag("colorgroup"))
-            ElementTree.SubElement(colors, _material_tag("color"), {"color": "#%02X%02X%02XFF" % image.tint})
-            colors_id = define(colors)
-        groups[number] = (group_id, group, {}, colors_id)
+        return written[name]
 
-    def place(number, u, v):
-        _group_id, group, places, _colors_id = groups[number]
-        key = (round(float(u), 6), round(float(v), 6))
-        if key not in places:
-            places[key] = len(places)
-            ElementTree.SubElement(group, _material_tag("tex2coord"), {"u": "%g" % key[0], "v": "%g" % key[1]})
-        return places[key]
+    def look_of(index):
+        cmf_set = per_triangle[index]
+        return (cmf_set.roughness, cmf_set.metallic) if cmf_set is not None else (None, None)
 
-    def layer(number, base_pid, base_index, index):
-        """The '<m:multi>' of base 'base_index' of 'base_pid' under place 'index' of image 'number': its index."""
-        group_id, _group, _places, colors_id = groups[number]
-        key = (number, base_pid)
-        if key not in layered:
+    for number, image in enumerate(textures.textures):
+        drawn = [index for index, found in enumerate(textures.texture) if found == number]
+        if not drawn or (getattr(image, "blank", False) and not image.maps):
+            # A blank texture of no maps is its colour: drawn as its base material.
+            continue
+        maps = image.maps if hasattr(image, "maps") else ()
+        packed = next((found for found in maps if found.kind == "metallicRoughness"), None)
+        split = _split(packed.image) if packed is not None else None
+        if packed is not None and split is None and kept is not None and _pillow_missing():
+            kept.note(
+                _pillow_message(
+                    "its metallic-roughness image%s is not split into the two grey images other readers of 3MF "
+                    "take, and only PartCAD will see it" % (" '%s'" % packed.name if packed.name else "")
+                )
+            )
+        looks = [None]
+        if split is not None:
+            looks = list(dict.fromkeys(look_of(index) for index in drawn))
+        texid = image_of(image.image)
+        for look in looks:
+            group = ElementTree.Element(_material_tag("texture2dgroup"), {"texid": texid})
+            if look is not None:
+                metallic_id, roughness_id = image_of(split[0]), image_of(split[1])
+                said = {
+                    "name": image.name or "metallic-roughness",
+                    "metallictextureid": metallic_id,
+                    "roughnesstextureid": roughness_id,
+                }
+                if look[1] is not None:
+                    said["metallicfactor"] = _number(look[1])
+                if look[0] is not None:
+                    said["roughnessfactor"] = _number(look[0])
+                group.set(
+                    "displaypropertiesid",
+                    define(ElementTree.Element(_material_tag("pbmetallictexturedisplayproperties"), said)),
+                )
+            group_id = define(group)
+            colors_id = None
+            if getattr(image, "tint", None) is not None:
+                colors = ElementTree.Element(_material_tag("colorgroup"))
+                ElementTree.SubElement(colors, _material_tag("color"), {"color": "#%02X%02X%02XFF" % image.tint})
+                colors_id = define(colors)
+            groups[number, look] = (group_id, group, {}, colors_id)
+            if kept is not None and maps:
+                _keep_maps(kept, group_id, maps, split is not None)
+
+    def place(key, u, v):
+        _group_id, group, places, _colors_id = groups[key]
+        spot = (round(float(u), 6), round(float(v), 6))
+        if spot not in places:
+            places[spot] = len(places)
+            ElementTree.SubElement(group, _material_tag("tex2coord"), {"u": "%g" % spot[0], "v": "%g" % spot[1]})
+        return places[spot]
+
+    def layer(key, base_pid, base_index, index):
+        """The '<m:multi>' of base 'base_index' of 'base_pid' under place 'index' of group 'key': its index."""
+        group_id, _group, _places, colors_id = groups[key]
+        layered_key = (key, base_pid)
+        if layered_key not in layered:
             pids = ([base_pid] if base_pid is not None else []) + [group_id]
             blends = ["mix"] if base_pid is not None else []
             if colors_id is not None:
@@ -385,8 +631,8 @@ def _textured(root, textures) -> dict:
             if blends:
                 said["blendmethods"] = " ".join(blends)
             multi = ElementTree.Element(_material_tag("multiproperties"), said)
-            layered[key] = (define(multi), multi, {})
-        multi_id, multi, entries = layered[key]
+            layered[layered_key] = (define(multi), multi, {})
+        multi_id, multi, entries = layered[layered_key]
         indices = ([base_index] if base_pid is not None else []) + [str(index)]
         if colors_id is not None:
             indices.append("0")
@@ -397,26 +643,73 @@ def _textured(root, textures) -> dict:
         return multi_id, entries[entry]
 
     triangles = [(element, triangle) for element, _vertices, found in objects for triangle in found]
-    for (element, triangle), number, laid in zip(triangles, textures.texture, uvs):
-        if number < 0 or number not in groups or np.isnan(laid).any():
+    for position, ((element, triangle), number, laid) in enumerate(zip(triangles, textures.texture, uvs)):
+        key = (number, None) if (number, None) in groups else (number, look_of(position))
+        if number < 0 or key not in groups or np.isnan(laid).any():
             continue
-        indices = [place(number, u, v) for u, v in laid]
+        indices = [place(key, u, v) for u, v in laid]
         own = triangle.get("p1") if triangle.get("pid") is not None else None
         base_pid = triangle.get("pid") or element.get("pid")
         base_index = own if own is not None else element.get("pindex")
         if base_index is None:
             base_pid = None
-        if own is None and groups[number][3] is None:
+        if own is None and groups[key][3] is None:
             # In its object's base, untinted: the image itself, as a reader
             # that knows textures and not layers reads it.
-            pid = groups[number][0]
+            pid = groups[key][0]
         else:
-            layers = [layer(number, base_pid, base_index, index) for index in indices]
+            layers = [layer(key, base_pid, base_index, index) for index in indices]
             pid, indices = layers[0][0], [entry for _pid, entry in layers]
         triangle.set("pid", pid)
-        for key, index in zip(("p1", "p2", "p3"), indices):
-            triangle.set(key, str(index))
+        for corner, index in zip(("p1", "p2", "p3"), indices):
+            triangle.set(corner, str(index))
     return added
+
+
+# What PartCAD's own image of each kind is called in the warning that no other
+# reader sees it.
+_MAP_PHRASES = {
+    "normal": "normal image",
+    "occlusion": "occlusion image",
+    "emissive": "emissive image",
+    "metallicRoughness": "metallic-roughness image",
+}
+
+
+def _keep_maps(kept, group_id, maps, split):
+    """Keep a texture group's other images in PartCAD's part of the package: every one of them, as the file had it.
+
+    The metallic-roughness image too, where '_split' made the extension's two
+    of it: what PartCAD reads back is the image it wrote, byte for byte, rather
+    than one put together again from the two.
+    """
+    from cmf_section import image_type
+
+    said = kept.maps.setdefault(group_id, {})
+    for found in maps:
+        extension = "jpg" if image_type(found.image) == "image/jpeg" else "png"
+        name = "%s/%s.%s" % (PARTCAD_DIRECTORY, found.digest[:16], extension)
+        kept.images[name] = found.image
+        said[found.kind] = name
+        if found.kind != "metallicRoughness" or not split:
+            kept.say(_MAP_PHRASES[found.kind])
+
+
+def _split(packed):
+    """'(metalness, roughness)': glTF's metallic-roughness image 'packed' as the extension's two grey images, or None.
+
+    glTF packs the roughness in the green channel and the metalness in the
+    blue; the extension reads each of two separate images from its red
+    channel, or its luminance where it is grey (chapter 7.4), so each channel
+    is a grey PNG of its own. None where the image cannot be decoded here.
+    """
+    pixels = _decoded(packed)
+    if pixels is None or pixels.ndim != 3:
+        return None
+    if pixels.shape[2] < 3:
+        # Grey: the one value is both.
+        return _png(pixels[:, :, 0]), _png(pixels[:, :, 0])
+    return _png(pixels[:, :, 2]), _png(pixels[:, :, 1])
 
 
 def _renumbered(root) -> bool:
@@ -609,8 +902,79 @@ def readable_copy(path):
     return copy
 
 
-def _painted(root, per_triangle) -> bool:
-    """Whether 'root' (a model part) is given a base material per set of 'per_triangle': not if its triangles are not those."""
+class _Kept:
+    """What of a part's CMF the 3MF's own resources have no place for, kept in PartCAD's part of the package.
+
+    'bases' is '{basematerials id: [entry or None per base]}', each entry how
+    that base is lit ('_optics_entry'); 'maps' is '{texture2dgroup id: {kind:
+    part name}}', the other images ('cmf_section.MAP_KINDS') a group's
+    triangles are laid with, on its coordinates; 'images' the bytes of each
+    such part. 'unseen' names what no other reader will see, for the warning;
+    'notes' are warnings of their own (Pillow missing, see 'pillow_required').
+    """
+
+    def __init__(self):
+        self.bases = {}
+        self.maps = {}
+        self.images = {}
+        self.unseen = []
+        self.notes = []
+
+    def say(self, phrase):
+        if phrase not in self.unseen:
+            self.unseen.append(phrase)
+
+    def note(self, warning):
+        """A warning of its own, beside the one 'unseen' makes: once."""
+        if warning not in self.notes:
+            self.notes.append(warning)
+
+    def __bool__(self):
+        return bool(self.bases or self.maps)
+
+
+def _display(kind, members):
+    """The display properties of a base material group of 'kind' whose bases are 'members', or None where they need none."""
+    if kind == METALLIC:
+        if not any(roughness is not None or metallic is not None for _n, _c, roughness, metallic, _l in members):
+            return None
+        looks = ElementTree.Element(_material_tag("pbmetallicdisplayproperties"))
+        for name, _color, roughness, metallic, _light in members:
+            said = {"name": name}
+            if metallic is not None:
+                said["metallicness"] = _number(metallic)
+            if roughness is not None:
+                said["roughness"] = _number(roughness)
+            ElementTree.SubElement(looks, _material_tag("pbmetallic"), said)
+        return looks
+    if kind == SPECULAR:
+        looks = ElementTree.Element(_material_tag("pbspeculardisplayproperties"))
+        for name, _color, roughness, _metallic, light in members:
+            specular, ior = light[:2] if light is not None else (None, None)
+            said = {"name": name, "specularcolor": _srgb_hex(_reflectance(specular, ior))}
+            if roughness is not None:
+                said["glossiness"] = _number(1.0 - roughness)
+            ElementTree.SubElement(looks, _material_tag("pbspecular"), said)
+        return looks
+    looks = ElementTree.Element(_material_tag("translucentdisplayproperties"))
+    for name, _color, roughness, _metallic, light in members:
+        ior = light[1] if light is not None and light[1] is not None else 1.5
+        # Nothing says the medium absorbs any of what it lets through.
+        said = {"name": name, "attenuation": "0 0 0", "refractiveindex": " ".join([_number(ior)] * 3)}
+        if roughness is not None:
+            said["roughness"] = _number(roughness)
+        ElementTree.SubElement(looks, _material_tag("translucent"), said)
+    return looks
+
+
+def _painted(root, per_triangle, kept=None) -> bool:
+    """Whether 'root' (a model part) is given a base material per set of 'per_triangle': not if its triangles are not those.
+
+    The bases are one group, as they always were, unless some set is lit in a
+    way another kind of display properties says (see '_kind'): then a group
+    per kind, in METALLIC, SPECULAR, TRANSLUCENT order. What a base says that
+    its display properties do not is noted in 'kept'.
+    """
     resources = root.find(_tag("resources"))
     if resources is None:
         return False
@@ -623,25 +987,38 @@ def _painted(root, per_triangle) -> bool:
         return False
 
     bases, indices = _bases(per_triangle)
+    kinds = [_kind(roughness, metallic, light) for _name, _color, roughness, metallic, light in bases]
     ids = [int(value) for value in (element.get("id") for element in resources) if value and value.isdigit()]
-    group_id = str(max(ids, default=0) + 1)
-    group = ElementTree.Element(_tag("basematerials"), {"id": group_id})
-    for name, color, _roughness, _metallic in bases:
-        ElementTree.SubElement(group, _tag("base"), {"name": name, "displaycolor": color})
-    # Before everything that names it: a resource is defined before it is used.
-    resources.insert(0, group)
-    if any(roughness is not None or metallic is not None for _name, _color, roughness, metallic in bases):
-        looks_id = str(int(group_id) + 1)
-        looks = ElementTree.Element(_material_tag("pbmetallicdisplayproperties"), {"id": looks_id})
-        for name, _color, roughness, metallic in bases:
-            said = {"name": name}
-            if metallic is not None:
-                said["metallicness"] = _number(metallic)
-            if roughness is not None:
-                said["roughness"] = _number(roughness)
-            ElementTree.SubElement(looks, _material_tag("pbmetallic"), said)
-        group.set("displaypropertiesid", looks_id)
-        resources.insert(0, looks)
+    next_id = max(ids, default=0) + 1
+    where = [None] * len(bases)
+    defined = []
+    for kind in (METALLIC, SPECULAR, TRANSLUCENT):
+        members = [index for index, found in enumerate(kinds) if found == kind]
+        if not members:
+            continue
+        group_id = str(next_id)
+        next_id += 1
+        group = ElementTree.Element(_tag("basematerials"), {"id": group_id})
+        for local, index in enumerate(members):
+            name, color, roughness, metallic, light = bases[index]
+            ElementTree.SubElement(group, _tag("base"), {"name": name, "displaycolor": color})
+            where[index] = (group_id, str(local))
+            if light is not None and kept is not None:
+                kept.bases.setdefault(group_id, [None] * len(members))[local] = _optics_entry(
+                    roughness, metallic, light
+                )
+                for phrase in _unseen_light(kind, light):
+                    kept.say(phrase)
+        looks = _display(kind, [bases[index] for index in members])
+        if looks is not None:
+            looks.set("id", str(next_id))
+            next_id += 1
+            group.set("displaypropertiesid", looks.get("id"))
+            defined.append(looks)
+        defined.append(group)
+    # Before everything that names them: a resource is defined before it is used.
+    for position, element in enumerate(defined):
+        resources.insert(position, element)
 
     offset = 0
     for element, triangles in objects:
@@ -650,12 +1027,12 @@ def _painted(root, per_triangle) -> bool:
         if not mine:
             continue
         default = max(sorted(set(mine)), key=mine.count)
-        element.set("pid", group_id)
-        element.set("pindex", str(default))
+        element.set("pid", where[default][0])
+        element.set("pindex", where[default][1])
         for triangle, index in zip(triangles, mine):
             if index != default:
-                triangle.set("pid", group_id)
-                triangle.set("p1", str(index))
+                triangle.set("pid", where[index][0])
+                triangle.set("p1", where[index][1])
     return True
 
 
@@ -668,21 +1045,29 @@ def _fraction(text):
     return value if 0.0 <= value <= 1.0 else None
 
 
-def read(path):
+def read(path, warnings=None):
     """'[(vertices, triangles, bases, laid), ...]' for every mesh object of the 3MF at 'path', in document order.
 
     'vertices' are '(x, y, z)' as the file states them, 'triangles' the vertex
-    indices of each, and 'bases' the '(name, rgba, roughness, metalness)' each
-    triangle is in - its own property, else its object's - or None where it is
-    in none, or in UNSPECIFIED. The roughness and metalness are its base's
-    display properties' ('<m:pbmetallic>'), each None where they state none.
-    'laid' is, per triangle, None or '(texture, places)': the image it is drawn
-    with ('cmf_section.Texture', laid as the file lays it) and where on it each
-    of its three corners is, '(u, v)' with 'v' up the image - from a
+    indices of each, and 'bases' the '(name, rgba, roughness, metalness,
+    specular, ior, transmission, emission)' each triangle is in - its own
+    property, else its object's - or None where it is in none, or in
+    UNSPECIFIED. How it is lit is its base's display properties' (see
+    '_display_looks'), each None where they state none, and where PartCAD's own
+    part of the package says it (PARTCAD_PART), that part's. A triangle drawn
+    by a group whose display properties are a metallic-roughness image's
+    ('<m:pbmetallictexturedisplayproperties>') takes their factors as its
+    roughness and metalness, where they state them. 'laid' is, per triangle,
+    None or '(texture, places)': the image it is drawn with
+    ('cmf_section.Texture', laid as the file lays it, with its other images -
+    PartCAD's part's, or the metallic-roughness image the group's display
+    properties make, the two put back into one as glTF packs it) and where on
+    it each of its three corners is, '(u, v)' with 'v' up the image - from a
     '<m:texture2dgroup>' it names, or one a '<m:multiproperties>' it names
     layers over its base material ('mix') and under a colour that multiplies it
     ('multiply': the texture's tint). None for a file that is not a 3MF this can
-    read.
+    read. What could not be read for want of Pillow is said in 'warnings' (see
+    'pillow_required').
     """
     import appearance
     import cmf_export
@@ -695,24 +1080,24 @@ def read(path):
             root = ElementTree.fromstring(source.read(names[0])) if names else None
             resources = root.find(_tag("resources")) if root is not None else None
             images = _images(source, resources) if resources is not None else {}
+            kept = _read_kept(source) if names and names[0] == MODEL else {}
     except (zipfile.BadZipFile, ElementTree.ParseError, OSError, KeyError):
         return None
     if root is None or resources is None:
         return None
-    looks = {}
-    for group in resources.findall(_material_tag("pbmetallicdisplayproperties")):
-        looks[group.get("id")] = [
-            (_fraction(look.get("roughness")), _fraction(look.get("metallicness")))
-            for look in group.findall(_material_tag("pbmetallic"))
-        ]
+    looks = _display_looks(resources)
+    kept_bases = kept.get("bases") or {}
     groups = {}
     for group in resources.findall(_tag("basematerials")):
         entries = []
         said = looks.get(group.get("displaypropertiesid")) or []
+        own = kept_bases.get(group.get("id")) or []
         for index, base in enumerate(group.findall(_tag("base"))):
             name = base.get("name") or ""
             rgba = appearance.parse(base.get("displaycolor") or "")
-            look = said[index] if index < len(said) else (None, None)
+            look = said[index] if index < len(said) else _NO_LOOK
+            if index < len(own) and own[index] is not None:
+                look = own[index]
             entries.append(None if name == cmf_export.UNSPECIFIED or rgba is None else (name, rgba) + look)
         groups[group.get("id")] = entries
     places = {
@@ -722,6 +1107,18 @@ def read(path):
         )
         for group in resources.findall(_material_tag("texture2dgroup"))
     }
+    textured = _textured_looks(resources, images, warnings)
+    kept_maps = kept.get("maps") or {}
+    group_looks = {}
+    for group in resources.findall(_material_tag("texture2dgroup")):
+        found = textured.get(group.get("displaypropertiesid"))
+        maps = dict(found[2]) if found is not None else {}
+        maps.update(kept_maps.get(group.get("id")) or {})
+        group_looks[group.get("id")] = (
+            found[:2] if found is not None else (None, None),
+            maps,
+            found[3] if found is not None else None,
+        )
     colors = {
         group.get("id"): [appearance.parse(c.get("color") or "") for c in group.findall(_material_tag("color"))]
         for group in resources.findall(_material_tag("colorgroup"))
@@ -749,27 +1146,47 @@ def read(path):
         except (ValueError, IndexError):
             return None
 
-    def texture(texid, tint):
+    def texture(group_id, tint):
+        texid = places[group_id][0]
         if images.get(texid) is None:
             return None
-        if (texid, tint) not in textures:
+        if (group_id, tint) not in textures:
             import cmf_section
 
             data, name = images[texid]
-            textures[texid, tint] = cmf_section.Texture(data, name, laid=cmf_section.UV, tint=tint)
-        return textures[texid, tint]
+            _factors, maps, factor = group_looks[group_id]
+            multiplied = tint
+            if factor is not None:
+                # The display properties' base colour factor multiplies the
+                # image too, with the layering's tint, in linear light.
+                multiplied = factor if tint is None else cmf_section.Texture(b"", tint=tint).tinted(factor)
+            textures[group_id, tint] = cmf_section.Texture(
+                data, name, laid=cmf_section.UV, tint=multiplied, maps=maps or None
+            )
+        return textures[group_id, tint]
+
+    def finished(under, group_id):
+        """'under' with the roughness and metalness the group's display properties' factors say, where they say them."""
+        roughness, metallic = group_looks[group_id][0]
+        if roughness is None and metallic is None:
+            return under
+        said = list(under) if under is not None else [None, None] + list(_NO_LOOK)
+        if roughness is not None:
+            said[2] = roughness
+        if metallic is not None:
+            said[3] = metallic
+        return tuple(said)
 
     def drawn(pid, indices, default):
         """'(base, laid)' of a triangle naming property 'pid' at 'indices' (one per corner)."""
         if pid in groups:
             return base(pid, indices[0]), None
         if pid in places:
-            texid, coordinates = places[pid]
-            corners = [entry(coordinates, index) for index in indices]
-            found = texture(texid, None)
+            corners = [entry(places[pid][1], index) for index in indices]
+            found = texture(pid, None)
             if found is None or None in corners or any(None in corner for corner in corners):
                 return default, None
-            return default, (found, tuple(corners))
+            return finished(default, pid), (found, tuple(corners))
         if pid in layers:
             pids, blends, entries = layers[pid]
             corners = [entry(entries, index) for index in indices]
@@ -781,18 +1198,18 @@ def read(path):
                 if layer in groups and depth == 0:
                     under = base(layer, corners[0][depth])
                 elif layer in places and laid_by is None:
-                    laid_by = (places[layer], [corner[depth] for corner in corners])
+                    laid_by = (layer, [corner[depth] for corner in corners])
                 elif layer in colors and blend == "multiply" and laid_by is not None:
                     color = entry(colors[layer], corners[0][depth])
                     tint = tuple(color[:3]) if color is not None else None
             if laid_by is None:
                 return under, None
-            (texid, coordinates), at = laid_by
-            found = texture(texid, tint)
-            spots = [entry(coordinates, index) for index in at]
+            group_id, at = laid_by
+            found = texture(group_id, tint)
+            spots = [entry(places[group_id][1], index) for index in at]
             if found is None or None in spots or any(None in spot for spot in spots):
                 return under, None
-            return under, (found, tuple(spots))
+            return finished(under, group_id), (found, tuple(spots))
         # A property of a kind not read here: in nothing, as it always was.
         return None, None
 
@@ -824,6 +1241,282 @@ def read(path):
     return found
 
 
+# How a base is lit where nothing says: '(roughness, metalness, specular, ior,
+# transmission, emission)', each unsaid.
+_NO_LOOK = (None, None, None, None, None, None)
+
+
+def _display_looks(resources) -> dict:
+    """'{display properties id: [look per entry]}' of the base-material kinds of display properties, each look as _NO_LOOK.
+
+    '<m:pbmetallic>' is a roughness and a metalness. '<m:pbspecular>' is a
+    glossiness - one less the roughness - and a reflectance head on, which a
+    surface that is no metal reflects as its index and its specular strength
+    make it ('_reflectance'): read back as a strength of the index PartCAD
+    takes where none is said, or, where it is more than that index reflects,
+    as an index - a grey one, that is; a coloured reflectance is a metal's,
+    which says neither. '<m:translucent>' is a medium's index and roughness;
+    one that absorbs nothing lets through all the light that enters it (a
+    transmission of 1), and one that does absorb says how much per metre,
+    which is no share without a thickness.
+    """
+    import appearance
+
+    looks = {}
+    for group in resources.findall(_material_tag("pbmetallicdisplayproperties")):
+        looks[group.get("id")] = [
+            (_fraction(look.get("roughness")), _fraction(look.get("metallicness"))) + _NO_LOOK[2:]
+            for look in group.findall(_material_tag("pbmetallic"))
+        ]
+    for group in resources.findall(_material_tag("pbspeculardisplayproperties")):
+        entries = []
+        for look in group.findall(_material_tag("pbspecular")):
+            glossiness = _fraction(look.get("glossiness"))
+            roughness = 1.0 - glossiness if glossiness is not None else None
+            specular = ior = None
+            rgba = appearance.parse(look.get("specularcolor") or "#383838")
+            if rgba is not None and rgba[0] == rgba[1] == rgba[2]:
+                import cmf_section
+
+                reflectance = cmf_section._linear(rgba[0])
+                if reflectance <= _reflectance(None, None) + 1e-9:
+                    specular = round(reflectance / _reflectance(None, None), 6)
+                elif reflectance < 1.0:
+                    root = reflectance**0.5
+                    ior = round((1.0 + root) / (1.0 - root), 6)
+            entries.append((roughness, None, specular, ior, None, None))
+        looks[group.get("id")] = entries
+    for group in resources.findall(_material_tag("translucentdisplayproperties")):
+        entries = []
+        for look in group.findall(_material_tag("translucent")):
+            indices = _numbers_of(look.get("refractiveindex") or "1 1 1")
+            ior = indices[0] if indices and len(set(indices)) == 1 and indices[0] >= 1.0 else None
+            attenuation = _numbers_of(look.get("attenuation") or "")
+            transmission = 1.0 if attenuation and all(value == 0 for value in attenuation) else None
+            entries.append((_fraction(look.get("roughness")), None, None, ior, transmission, None))
+        looks[group.get("id")] = entries
+    return looks
+
+
+def _numbers_of(text):
+    values = [_number_of(value) for value in text.split()]
+    return values if values and None not in values else []
+
+
+def _textured_looks(resources, images, warnings=None) -> dict:
+    """'{id: (roughness factor, metalness factor, maps, base colour factor)}' of each '<m:pbmetallictexturedisplayproperties>'.
+
+    'maps' is '{"metallicRoughness": (bytes, None)}': its images put back into
+    one as glTF packs them, roughness green and metalness blue, or empty where
+    they cannot be read. As the extension reads them (chapter 7.4): two
+    images, each from its red channel (or its grey), and where both name one
+    texture, its red the roughness and its green the metalness. Two of
+    different sizes lay the same coordinates, and the smaller is resampled to
+    the larger. 'base colour factor' is the '(red, green, blue)' its
+    'basecolorfactor' multiplies the colour image by, or None for white or none.
+    """
+    import appearance
+
+    found = {}
+    for looks in resources.findall(_material_tag("pbmetallictexturedisplayproperties")):
+        maps = {}
+        metallic = images.get(looks.get("metallictextureid"))
+        roughness = images.get(looks.get("roughnesstextureid"))
+        if metallic is not None and roughness is not None:
+            shared = looks.get("metallictextureid") == looks.get("roughnesstextureid")
+            packed = _packed(metallic[0], roughness[0], shared)
+            if packed is not None:
+                maps["metallicRoughness"] = (packed, None)
+            elif warnings is not None and _pillow_missing():
+                said = _pillow_message(
+                    "the metallic-roughness images of its texture group %s are not read" % looks.get("id")
+                )
+                if said not in warnings:
+                    warnings.append(said)
+        factor = appearance.parse(looks.get("basecolorfactor") or "")
+        factor = tuple(factor[:3]) if factor is not None and tuple(factor[:3]) != (255, 255, 255) else None
+        found[looks.get("id")] = (
+            # From 0 to 1, as a '<m:pbmetallic>''s are read: anything else is none.
+            _fraction(looks.get("roughnessfactor")),
+            _fraction(looks.get("metallicfactor")),
+            maps,
+            factor,
+        )
+    return found
+
+
+def _pillow_missing() -> bool:
+    """Whether an image was not decoded here because Pillow is not in the sandbox (see 'pillow_required')."""
+    import pillow_required
+
+    return not pillow_required.available()
+
+
+def _pillow_message(consequence) -> str:
+    import pillow_required
+
+    return pillow_required.message(consequence)
+
+
+def _packed(metallic, roughness, shared=False):
+    """The PNG of glTF's metallic-roughness image of the extension's images, or None: the inverse of '_split'.
+
+    'shared': the two are one texture, its red the roughness and its green
+    the metalness; otherwise each is read from its red (or grey) channel.
+    """
+    import numpy as np
+
+    if shared:
+        one = _decoded(metallic)
+        if one is None:
+            return None
+        metal = one[:, :, 1] if one.shape[2] >= 3 else one[:, :, 0]
+        rough = one[:, :, 0]
+    else:
+        one, other = _decoded(metallic), _decoded(roughness)
+        if one is None or other is None:
+            return None
+        metal, rough = one[:, :, 0], other[:, :, 0]
+        if metal.shape != rough.shape:
+            # One set of coordinates lays both: the smaller resampled to the larger.
+            size = (max(metal.shape[0], rough.shape[0]), max(metal.shape[1], rough.shape[1]))
+            if size[0] * (size[1] * 3 + 1) > MAX_DECODED_BYTES:
+                return None
+            metal, rough = _resampled(metal, size), _resampled(rough, size)
+    packed = np.full(metal.shape + (3,), 255, dtype=np.uint8)
+    packed[:, :, 1] = rough
+    packed[:, :, 2] = metal
+    return _png(packed)
+
+
+def _resampled(pixels, size):
+    """The (H, W) 'pixels' at 'size', each the nearest: a texture's numbers, not blended into ones it does not have."""
+    import numpy as np
+
+    rows = (np.arange(size[0]) * pixels.shape[0]) // size[0]
+    columns = (np.arange(size[1]) * pixels.shape[1]) // size[1]
+    return pixels[rows[:, None], columns[None, :]]
+
+
+# The largest PartCAD's own part of a package is read from: a description, not data.
+MAX_KEPT_BYTES = 4 * 1024 * 1024
+
+
+# What reading a damaged member of a package can raise: a CRC that does not
+# match, a deflate stream that does not inflate, a compression method this
+# Python does not have, JSON nested deeper than Python recurses, and the rest
+# of what a broken file is.
+_DAMAGED = (
+    zipfile.BadZipFile,
+    zlib.error,
+    NotImplementedError,
+    RecursionError,
+    OSError,
+    ValueError,
+    KeyError,
+    EOFError,
+)
+
+
+def _read_kept(source) -> dict:
+    """PartCAD's own part of the package 'source' (PARTCAD_PART), as '_Kept' says it, or '{}' where there is none to read.
+
+    Found by its relationship from the model, as an attachment is; its images
+    read as '{kind: (bytes, name)}', each no larger than a texture's and a PNG
+    or a JPEG, and its bases as looks (_NO_LOOK). It is optional: a part of it
+    that is damaged is ignored - an image of it alone, or all of it - and never
+    keeps the model from being read.
+    """
+    try:
+        return _read_kept_part(source)
+    except _DAMAGED:
+        return {}
+
+
+def _read_kept_part(source) -> dict:
+    """'_read_kept', which may raise what a damaged package raises (_DAMAGED)."""
+    import json
+
+    import cmf_section
+
+    names = set(source.namelist())
+    if MODEL_RELS not in names:
+        return {}
+    try:
+        relationships = ElementTree.fromstring(source.read(MODEL_RELS))
+    except ElementTree.ParseError:
+        return {}
+    target = next(
+        (
+            element.get("Target", "").lstrip("/")
+            for element in relationships
+            if element.get("Type") == PARTCAD_RELATIONSHIP
+        ),
+        None,
+    )
+    if target not in names or source.getinfo(target).file_size > MAX_KEPT_BYTES:
+        return {}
+    try:
+        document = json.loads(source.read(target).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return {}
+    if not isinstance(document, dict) or document.get("partcad") != PARTCAD_VERSION:
+        return {}
+    bases = {}
+    for group, entries in _section(document, "bases").items():
+        if isinstance(entries, list):
+            bases[str(group)] = [_kept_look(entry) for entry in entries]
+    maps = {}
+    for group, said in _section(document, "maps").items():
+        if not isinstance(said, dict):
+            continue
+        found = {}
+        for kind, name in said.items():
+            name = name.lstrip("/") if isinstance(name, str) else None
+            if kind not in cmf_section.MAP_KINDS or name not in names:
+                continue
+            if source.getinfo(name).file_size > MAX_IMAGE_BYTES:
+                continue
+            try:
+                data = source.read(name)
+            except _DAMAGED:
+                # This image alone.
+                continue
+            if cmf_section.image_type(data):
+                found[kind] = (data, None)
+        maps[str(group)] = found
+    return {"bases": bases, "maps": maps}
+
+
+def _section(document, key) -> dict:
+    """A section of PartCAD's part, or '{}' where it is none or not an object: one that is not is ignored, not fatal."""
+    found = document.get(key)
+    return found if isinstance(found, dict) else {}
+
+
+def _kept_look(entry):
+    """A base's entry in PartCAD's part (see '_optics_entry') as a look (_NO_LOOK), or None."""
+    import cmf_section
+
+    if not isinstance(entry, dict):
+        return None
+
+    def number(key, low=0.0, high=1.0):
+        value = entry.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+            return None
+        return float(value)
+
+    return (
+        number("roughness"),
+        number("metallic"),
+        number("specular"),
+        number("ior", 1.0, float("inf")),
+        number("transmission"),
+        cmf_section.emission_of_dict(entry.get("emission")),
+    )
+
+
 def _number_of(text):
     try:
         return float(text)
@@ -849,3 +1542,48 @@ def _images(source, resources) -> dict:
             data = source.read(name)
         found[texture.get("id")] = (data, os.path.basename(name)) if data and image_type(data) else None
     return found
+
+
+# ---------------------------------------------------------------- images
+
+# The most an image is decoded into, for every image a 3MF's writer splits or
+# its reader puts back together: an 8192 x 8192 RGB image's scanlines. Checked
+# before a pixel is decoded, since a few megabytes of a well-compressed image
+# can decode to more memory than the sandbox has.
+MAX_DECODED_BYTES = 8192 * (8192 * 3 + 1)
+
+
+def _decoded(data):
+    """'(H, W, C)' bytes of the PNG or JPEG 'data', through Pillow, or None where it cannot be decoded here.
+
+    A grey image is its grey (C 1), sixteen bits a sample kept to their high
+    byte, and anything else RGB (C 3). None where Pillow is not in the sandbox
+    (see 'pillow_required'), the image is damaged, or it would decode to more
+    than MAX_DECODED_BYTES.
+    """
+    try:
+        import numpy as np
+        from PIL import Image
+    except ImportError:
+        return None
+    try:
+        with Image.open(io.BytesIO(data)) as opened:
+            if opened.size[0] * (opened.size[1] * 3 + 1) > MAX_DECODED_BYTES:
+                return None
+            if opened.mode in ("I;16", "I;16B", "I;16L", "I"):
+                return (np.asarray(opened).astype(np.uint32) >> 8).astype(np.uint8)[..., None]
+            if opened.mode in ("L", "1"):
+                return np.asarray(opened.convert("L"), dtype=np.uint8)[..., None]
+            return np.asarray(opened.convert("RGB"), dtype=np.uint8)
+    except Exception:  # pylint: disable=broad-except
+        return None
+
+
+def _png(pixels) -> bytes:
+    """A PNG of the bytes 'pixels', (H, W) grey or (H, W, 3) RGB, through Pillow: the same bytes for the same pixels."""
+    import numpy as np
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.fromarray(np.ascontiguousarray(pixels, dtype=np.uint8)).save(out, "PNG", optimize=False, compress_level=9)
+    return out.getvalue()

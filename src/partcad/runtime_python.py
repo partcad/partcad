@@ -711,7 +711,7 @@ class PythonRuntime(runtime.Runtime):
                 # is completed by the next process to use it -- rather than
                 # left short of part of its base, which every layer over it
                 # would then install a copy of.
-                for requirement in base_requirements(self.interpreter_version()):
+                for requirement in self.sandbox_base_requirements(self.interpreter_version()):
                     self.ensure_onced_locked(requirement)
                 self.initialized = True
         self.provisioned = True
@@ -723,10 +723,18 @@ class PythonRuntime(runtime.Runtime):
             async with self.async_lock_install():
                 await self.ensure_zstd_onced_locked_async()
                 # See the note beside the same lines in 'once'.
-                for requirement in base_requirements(self.interpreter_version()):
+                for requirement in self.sandbox_base_requirements(self.interpreter_version()):
                     await self.ensure_async_onced_locked(requirement)
                 self.initialized = True
         self.provisioned = True
+
+    # What this kind of sandbox holds beyond 'base_requirements', installed with
+    # it. Nothing, unless the sandbox runs in one of PartCAD's own containers.
+    EXTRA_BASE_REQUIREMENTS = ()
+
+    def sandbox_base_requirements(self, version: str) -> list:
+        """'base_requirements', and what this kind of sandbox adds to it (EXTRA_BASE_REQUIREMENTS)."""
+        return base_requirements(version) + list(self.EXTRA_BASE_REQUIREMENTS)
 
     def _subprocess_env(self):
         """Environment for a spawned sandbox process, or None to inherit ours.

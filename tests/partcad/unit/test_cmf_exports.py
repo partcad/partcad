@@ -502,6 +502,203 @@ def test_a_3mf_of_an_assembly_paints_each_part_where_it_is_placed(tmp_path):
     assert colors.count("#0000FF") == colors.count(None) > 0
 
 
+# Sets lit in each way a 3MF's display properties say, and in ways none does.
+GLOW = CmfSet(color="//src:glow", origin="declared", rgba=(201, 26, 9, 1.0), roughness=0.5, emission=(255, 0, 0, 2.0))
+GLASS = CmfSet(
+    color="//src:glass", origin="declared", rgba=(230, 240, 255, 1.0), roughness=0.05, ior=1.52, transmission=0.9
+)
+SATIN = CmfSet(color="//src:satin", origin="declared", rgba=(40, 90, 160, 1.0), roughness=0.4, specular=0.5, ior=1.45)
+CHROME = CmfSet(color="//src:chrome", origin="declared", rgba=(200, 200, 200, 1.0), roughness=0.2, metallic=1.0)
+CHROME = CmfSet(**dict({name: getattr(CHROME, name) for name in CmfSet.__slots__}, specular=0.3))
+
+
+def _lit_bodies():
+    """Two boxes: the first glowing on one face and glass on the rest, the second chrome on one face and satin elsewhere."""
+    bd = _kernel()
+    import ocp_serialize
+
+    first, second = bd.Box(10, 10, 10), bd.Pos(20, 0, 0) * bd.Box(10, 10, 10)
+    shape = ocp_serialize.compound_of([first.wrapped, second.wrapped])
+    faces = {first.faces()[0].wrapped: GLOW, second.faces()[0].wrapped: CHROME}
+    for face in first.faces()[1:]:
+        faces[face.wrapped] = GLASS
+    for face in second.faces()[1:]:
+        faces[face.wrapped] = SATIN
+    return shape, ocp_serialize.cmf_section_for(shape, faces=faces)
+
+
+def _lit_3mf(path, shape, section):
+    """The 3MF of 'shape' as the exporter writes it, and the warnings it gives."""
+    import cmf_3mf
+    import wrapper_export
+
+    request = wrapper_export.decode({"wrapped": _envelope(shape, section)})
+    whole = request["wrapped"]
+    _cadquery_3mf(path, whole)
+    warnings = []
+    assert cmf_3mf.finish(str(path), cmf_3mf.triangle_sets(whole, request["shape_tree"]), None, warnings, "bodies")
+    return warnings
+
+
+def _without_partcad(path):
+    """The 3MF at 'path' as a reader that does not know PartCAD's part sees it: that part, its images and its relationship gone."""
+    import cmf_3mf
+
+    with zipfile.ZipFile(str(path)) as package:
+        members = [(name, package.read(name)) for name in package.namelist()]
+    with zipfile.ZipFile(str(path), "w") as out:
+        for name, data in members:
+            if name.startswith(cmf_3mf.PARTCAD_DIRECTORY + "/"):
+                continue
+            if name == cmf_3mf.MODEL_RELS:
+                root = ET.fromstring(data)
+                for element in list(root):
+                    if element.get("Type") == cmf_3mf.PARTCAD_RELATIONSHIP:
+                        root.remove(element)
+                data = ET.tostring(root)
+            out.writestr(name, data)
+
+
+def _lit_by_color(section):
+    found = {}
+    for index in range(len(section.faces)):
+        cmf_set = section.face_set(index)
+        found["#%02X%02X%02X" % cmf_set.rgba[:3]] = tuple(
+            getattr(cmf_set, name) for name in ("roughness", "metallic", "specular", "ior", "transmission", "emission")
+        )
+    return found
+
+
+def test_a_3mf_shows_each_set_with_the_display_properties_that_say_how_it_is_lit(tmp_path):
+    import cmf_3mf
+    import cmf_section
+
+    shape, section = _lit_bodies()
+    path = tmp_path / "lit.3mf"
+    _lit_3mf(path, shape, section)
+    with zipfile.ZipFile(str(path)) as package:
+        model = ET.fromstring(package.read("3D/3dmodel.model"))
+    core, material = "{%s}" % cmf_3mf.CORE, "{%s}" % cmf_3mf.MATERIAL
+    resources = model.find(core + "resources")
+    by_id = {element.get("id"): element for element in resources}
+    shown = {}
+    for group in model.iter(core + "basematerials"):
+        looks = by_id[group.get("displaypropertiesid")]
+        for base, look in zip(group.iter(core + "base"), looks):
+            shown[base.get("name")] = (looks.tag[len(material) :], look.attrib)
+    # A base material group has one kind of display properties: a group per kind.
+    assert {name: kind for name, (kind, _said) in shown.items()} == {
+        "glow": "pbmetallicdisplayproperties",
+        "chrome": "pbmetallicdisplayproperties",
+        "satin": "pbspeculardisplayproperties",
+        "glass": "translucentdisplayproperties",
+    }
+    # Satin: what it reflects head on, its index's Fresnel reflectance times its strength, as sRGB; its glossiness.
+    reflectance = 0.5 * ((1.45 - 1) / (1.45 + 1)) ** 2
+    byte = cmf_section._srgb_byte(reflectance)
+    assert shown["satin"][1]["specularcolor"] == "#%02X%02X%02X" % (byte, byte, byte)
+    assert float(shown["satin"][1]["glossiness"]) == pytest.approx(0.6)
+    # Glass: a clear medium of its index, as rough as it is.
+    assert shown["glass"][1]["refractiveindex"] == "1.52 1.52 1.52"
+    assert shown["glass"][1]["attenuation"] == "0 0 0"
+    # (The section keeps a roughness to a byte.)
+    assert float(shown["glass"][1]["roughness"]) == pytest.approx(0.05, abs=1 / 255)
+    assert shown["chrome"][1]["metallicness"] == "1"
+    # Each defined before what names it.
+    order = [element.get("id") for element in resources]
+    for group in model.iter(core + "basematerials"):
+        assert order.index(group.get("displaypropertiesid")) < order.index(group.get("id"))
+
+
+def test_a_3mf_carries_what_no_display_properties_say_in_partcad_s_own_part_and_reads_it_all_back(tmp_path):
+    import cmf_3mf
+    import cmf_capture
+
+    shape, section = _lit_bodies()
+    path = tmp_path / "lit.3mf"
+    warnings = _lit_3mf(path, shape, section)
+    with zipfile.ZipFile(str(path)) as package:
+        names = package.namelist()
+        model = package.read("3D/3dmodel.model")
+        relationships = package.read(cmf_3mf.MODEL_RELS).decode()
+        kept = json.loads(package.read(cmf_3mf.PARTCAD_PART))
+    assert cmf_3mf.PARTCAD_PART in names
+    assert cmf_3mf.PARTCAD_RELATIONSHIP in relationships
+    # Not required of any reader: one that does not know it reads the rest.
+    assert b"requiredextensions" not in model
+    assert kept["partcad"] == cmf_3mf.PARTCAD_VERSION and kept["bases"]
+
+    _read, found = cmf_capture.read_mesh(str(path))
+    # Every value of every set, to the byte the section keeps it to.
+    read, written = _lit_by_color(found), _lit_by_color(section)
+    assert read.keys() == written.keys()
+    for color, values in written.items():
+        assert read[color][:5] == pytest.approx(values[:5], abs=1 / 255), color
+        assert read[color][5] == values[5], color
+    # lib3mf - another reader - reads the package still.
+    assert len(_kernel().Mesher().read(str(path))) == 1
+    # And it is said, once, what readers other than PartCAD will not see.
+    (warning,) = warnings
+    assert "bodies" in warning and cmf_3mf.PARTCAD_PART in warning
+    for unseen in ("emission", "specular strength", "transmission"):
+        assert unseen in warning, warning
+    assert "refractive index" not in warning
+
+
+def test_a_3mf_reader_that_does_not_know_partcad_s_part_reads_what_the_display_properties_say(tmp_path):
+    import cmf_capture
+
+    shape, section = _lit_bodies()
+    path = tmp_path / "lit.3mf"
+    _lit_3mf(path, shape, section)
+    _without_partcad(path)
+    _read, found = cmf_capture.read_mesh(str(path))
+    lit = _lit_by_color(found)
+    # Glass: its index and roughness; a medium that absorbs nothing lets all of it through.
+    assert lit["#E6F0FF"] == pytest.approx((0.05, None, None, 1.52, 1.0, None), abs=1 / 255)
+    # Satin: its roughness, and what it reflects head on as a strength of the index taken where none is said.
+    assert lit["#285AA0"][:2] == (pytest.approx(0.4), None)
+    assert lit["#285AA0"][2] == pytest.approx(0.5 * ((0.45 / 2.45) ** 2) / 0.04, abs=0.01)
+    # Chrome: its roughness and metalness; its specular strength was PartCAD's alone.
+    assert lit["#C8C8C8"] == pytest.approx((0.2, 1.0, None, None, None, None), abs=1 / 255)
+    assert lit["#C91A09"] == pytest.approx((0.5, None, None, None, None, None), abs=1 / 255)
+
+
+def test_a_3mf_of_sets_that_say_only_a_colour_and_a_finish_is_written_as_it_always_was(tmp_path):
+    """No group but the one, no display properties but '<m:pbmetallic>', no part of PartCAD's, no warning.
+
+    (The bytes of every member are the ones the export wrote before there was
+    anything else to write; this holds what that rests on.)
+    """
+    import cmf_3mf
+    import wrapper_export
+
+    shape, section = _two_bodies()
+    request = wrapper_export.decode({"wrapped": _envelope(shape, section)})
+    whole = request["wrapped"]
+    path = tmp_path / "bodies.3mf"
+    _cadquery_3mf(path, whole)
+    warnings = []
+    assert cmf_3mf.finish(str(path), cmf_3mf.triangle_sets(whole, request["shape_tree"]), None, warnings, "bodies")
+    assert warnings == []
+    with zipfile.ZipFile(str(path)) as package:
+        assert package.namelist() == ["_rels/.rels", "[Content_Types].xml", "3D/3dmodel.model"]
+        model = package.read("3D/3dmodel.model")
+        types = package.read("[Content_Types].xml")
+    assert model.count(b"<basematerials") == 1
+    for absent in (b"pbspecular", b"translucent", b"texturedisplayproperties", b"partcad"):
+        assert absent not in model.lower()
+    assert b"json" not in types
+    root = ET.fromstring(model)
+    resources = list(root.find("{%s}resources" % cmf_3mf.CORE))
+    # The display properties first, then the group, as they always were.
+    assert [element.tag.rpartition("}")[2] for element in resources[:2]] == [
+        "pbmetallicdisplayproperties",
+        "basematerials",
+    ]
+    assert int(resources[1].get("id")) + 1 == int(resources[0].get("id"))
+
+
 # ---------------------------------------------------------------- OBJ
 
 
@@ -717,6 +914,31 @@ def test_a_part_exported_to_3mf_reads_back_in_its_colours(exported):
     _shape, found = cmf_capture.read_mesh(str(path))
     colors = {found.face_set(i).color for i in range(len(found.faces))}
     assert colors == {"#C91A09", "#808080"}
+
+
+def test_a_glowing_part_exported_to_3mf_through_the_sandbox_keeps_its_glow_in_partcad_s_part(tmp_path):
+    """End to end, through the core and the exporter in its sandbox: what a 3MF has no place for comes back."""
+    import cmf_3mf
+    import cmf_capture
+
+    step_cmf = pytest.importorskip("step_cmf")
+    bd = _kernel()
+    root = tmp_path / "pkg"
+    root.mkdir()
+    step_cmf.write(str(root / "box.step"), bd.Box(10, 20, 30).wrapped, Section([], NONE))
+    config = dict(PACKAGE)
+    config["colors"] = dict(PACKAGE["colors"], led={"display": {"color": "#C91A09", "emission": "#FF4000"}})
+    config["parts"] = {"box": {"type": "step", "path": "box.step", "parameters": _declare(color=":led")}}
+    (root / "partcad.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
+    ctx = pc.Context(str(root))
+    path = root / "out" / "box.3mf"
+    asyncio.run(ctx.get_part("//src:box").render_async(ctx, "3mf", filepath=str(path)))
+
+    with zipfile.ZipFile(str(path)) as package:
+        assert cmf_3mf.PARTCAD_PART in package.namelist()
+    _shape, found = cmf_capture.read_mesh(str(path))
+    emissions = {found.face_set(i).emission for i in range(len(found.faces))}
+    assert emissions == {(255, 64, 0, 1.0)}
 
 
 @pytest.mark.parametrize("extension", ["glb", "gltf"])
