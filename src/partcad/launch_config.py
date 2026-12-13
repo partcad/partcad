@@ -39,7 +39,14 @@ from . import logging as pc_logging
 CONFIGURATION_NAME = "Render"
 
 # What it runs, in the package's directory.
-RENDER_COMMAND = "pc render"
+RENDER_COMMAND = "pc design render"
+
+# Every command that is this one, newest first: what it was written as before
+# `pc design` existed is what every `launch.json` written until then holds, and
+# still runs (it is a hidden, silent shim). Recognised by each spelling, so that
+# `pc init` run again finds the command it wrote then rather than adding a
+# second "Render" beside it - and leaves it as it is.
+RENDER_COMMANDS = (RENDER_COMMAND, "pc render")
 
 # The folder holding the `launch.json`, as the editor spells it.
 WORKSPACE_FOLDER = "${workspaceFolder}"
@@ -224,14 +231,18 @@ def _is_render_for(item: Any, cwd: str) -> bool:
     Recognised by what it runs and where rather than by its name, because there
     is one per package: a second package in the same folder gets a command of
     its own beside the first rather than finding the name taken and getting
-    none. What it runs is `pc render`, options and all; a launch merely named
-    "Render ..." that runs something else is somebody else's. A command with no
-    `cwd` runs in `${workspaceFolder}`.
+    none. What it runs is `pc design render`, or `pc render` as it was written
+    before (`RENDER_COMMANDS`), options and all; a launch merely named "Render
+    ..." that runs something else is somebody else's. A command with no `cwd`
+    runs in `${workspaceFolder}`.
     """
     if not isinstance(item, dict):
         return False
     command = item.get("command")
-    if not isinstance(command, str) or command.split()[:2] != RENDER_COMMAND.split():
+    if not isinstance(command, str):
+        return False
+    words = command.split()
+    if not any(words[: len(spelling.split())] == spelling.split() for spelling in RENDER_COMMANDS):
         return False
     return str(item.get("cwd") or WORKSPACE_FOLDER).rstrip("/") == cwd
 

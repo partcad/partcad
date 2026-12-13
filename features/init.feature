@@ -65,6 +65,28 @@ Feature: `pc init` command
     And the file ".vscode/launch.json" should hold the "Render" run command
     And STDERR should contain "Added the 'Render' command"
 
+  @pc-init @launch-configuration
+  Scenario: A "Render" command written before `pc design` existed is the package's command
+    # Specification 21 of 'docs/design/export-and-render.md'. Every
+    # 'launch.json' written until then runs 'pc render', which still works;
+    # running 'pc init' again finds it, and adds no second "Render".
+    Given a file named "partcad.yaml" does not exist
+    And a directory named ".vscode" exists
+    And a file named ".vscode/launch.json" with content:
+      """
+      {
+        "version": "0.2.0",
+        "configurations": [
+          {"name": "Render", "type": "node-terminal", "request": "launch", "command": "pc render", "cwd": "${workspaceFolder}"}
+        ]
+      }
+      """
+    When I run "pc --no-ansi --offline init"
+    Then the command should exit with a status code of "0"
+    And a file named ".vscode/launch.json" should contain "pc render"
+    And a file named ".vscode/launch.json" should not contain "pc design render"
+    And STDERR should not contain "Added the 'Render"
+
   @pc-init @agent-skills
   Scenario: Install the AI agent skills the repository's agent will need
     Given a file named "partcad.yaml" does not exist
