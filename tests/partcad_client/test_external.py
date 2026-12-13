@@ -33,8 +33,18 @@ def no_local_tools(monkeypatch):
 
     `shutil.which` would otherwise answer from whatever the machine running the
     tests happens to have, which is the one thing that decides the whole route.
+    So would the places an installer puts an application, which a test that
+    says it is on Windows or macOS looks in: the Program Files directories, and
+    the '.app' bundles in '/Applications'. On a desktop with FreeCAD installed,
+    a test that expected to be refused opened it. A test that wants one
+    installed says so with an 'isdir' of its own.
     """
     monkeypatch.setattr(external.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(external, "_windows_roots", lambda: [])
+    real_isdir = external.os.path.isdir
+    monkeypatch.setattr(
+        external.os.path, "isdir", lambda path: False if str(path).endswith(".app") else real_isdir(path)
+    )
     monkeypatch.setattr(external.platform, "system", lambda: "Linux")
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.delenv("XAUTHORITY", raising=False)
