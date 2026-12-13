@@ -50,7 +50,7 @@ import wrapper_common
 # raise it with any change that changes that, and everything it produced
 # before is produced again. That includes a change in what the core plans for
 # it to do (the steps), since only this number keys the cached verdict.
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 
 # mm: how far past the obstacles a sweep starts and a tool reaches, so that
 # where it starts it shares nothing with anything.

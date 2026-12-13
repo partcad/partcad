@@ -150,6 +150,15 @@ def test_the_first_link_is_not_swept_and_each_later_one_comes_in_past_what_was_t
     assert notes == [] and excused == []
 
 
+def test_a_tool_is_where_the_fastener_ended_up_along_its_port_rather_than_at_the_port():
+    """A screw in a slot: the connection's parameters move it 15 mm along the slot off the port."""
+    connection = _connection("base", point=(0, 0, 2))
+    connection["contact"] = [15.0, 0.0, 2.0]
+    rig = _assembly("rig", [_link("base"), _link("screw", connection=connection, how=_how(thread_step=0.7))])
+    steps, _, _, _ = _steps(rig)
+    assert _by(steps, "tool", "screw")["point"] == [15.0, 0.0, 2.0]
+
+
 def test_stage_mates_go_in_together_but_are_in_each_others_tools_way():
     rig = _assembly(
         "rig",
