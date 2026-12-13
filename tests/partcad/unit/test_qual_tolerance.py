@@ -37,7 +37,7 @@ def _topology(ctx, name, verify=True):
 
 def test_a_topology_run_asks_only_the_topology_checks(ctx):
     results = _topology(ctx, "feature_by_feature", verify=False)
-    assert list(results) == ["defects", "interference", "tolerance-surfaces", "tolerance-edges"]
+    assert list(results) == ["defects", "interference", "insertion", "tolerance-surfaces", "tolerance-edges"]
     assert all(result.subtype == "topology" for result in results.values())
 
 
