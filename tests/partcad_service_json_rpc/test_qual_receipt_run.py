@@ -147,7 +147,7 @@ def test_a_package_s_own_configuration_is_not_taken_for_its_receipt(tmp_path):
 
     answer = operations.qual_run(session, {"filter": "cad"})
 
-    assert "names no 'package'" in answer["receipts"][0]["error"]
+    assert "not laid out as one" in answer["receipts"][0]["error"]
     assert (tmp_path / "partcad.yaml").read_bytes() == before
     assert pc_logging.had_errors
 

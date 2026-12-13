@@ -703,9 +703,12 @@ def _plain(value):
 def loads(text: str) -> dict:
     """What a receipt file holds; raises ReceiptError for a file that is not a receipt PartCAD can read.
 
-    A mapping that names no 'package' is somebody else's file -- the package's
-    own 'partcad.yaml', named by mistake -- and not a receipt to lay this run's
-    findings over: replaced, it would be gone. An empty file is an empty receipt.
+    A mapping not laid out as PartCAD writes one -- 'package', 'hash' and
+    'verdict' strings, and 'objects' -- is somebody else's file (the package's
+    own 'partcad.yaml', named by mistake) and not a receipt to lay this run's
+    findings over: replaced, it would be gone. Which package it names is not
+    asked: a package that moved keeps its receipt. An empty file is an empty
+    receipt.
     """
     import ruamel.yaml
 
@@ -717,8 +720,11 @@ def loads(text: str) -> dict:
         return {}
     if not isinstance(value, dict):
         raise ReceiptError("it is not a mapping")
-    if value and not isinstance(value.get("package"), str):
-        raise ReceiptError("it names no 'package'")
+    if value and not (
+        all(isinstance(value.get(key), str) for key in ("package", "hash", "verdict"))
+        and isinstance(value.get("objects"), dict)
+    ):
+        raise ReceiptError("it is not laid out as one: 'package', 'hash', 'verdict' and 'objects'")
     return value
 
 

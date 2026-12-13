@@ -157,10 +157,29 @@ def test_the_file_reads_back_as_it_was_written():
     assert "  a:\n    kind: sketch\n" in text
 
 
-@pytest.mark.parametrize("text", ["- a\n- b\n", "[unclosed\n", "name: //pkg\nparts: {}\n"])
+@pytest.mark.parametrize(
+    "text", ["- a\n- b\n", "[unclosed\n", "name: //pkg\nparts: {}\n", "package: my-app\ntests:\n  unit: pytest\n"]
+)
 def test_a_file_that_is_not_a_receipt_is_said_so(text):
     with pytest.raises(receipt.ReceiptError):
         receipt.loads(text)
+
+
+def test_a_file_that_is_not_a_receipt_is_left_as_it_was(tmp_path):
+    path = tmp_path / "partcad-qual.yaml"
+    path.write_text("package: my-app\ntests:\n  unit: pytest\n", encoding="utf-8")
+    with pytest.raises(receipt.ReceiptError):
+        receipt._rewrite(str(path), "//pkg", "p1", {"a": _found("ha", {"cad": "passed"})}, None, None)
+    assert path.read_text(encoding="utf-8") == "package: my-app\ntests:\n  unit: pytest\n"
+
+
+def test_the_receipt_of_a_package_that_moved_is_its_receipt_still(tmp_path):
+    path = tmp_path / "partcad-qual.yaml"
+    path.write_text(receipt.dumps(receipt.merge(None, "//old", "p1", {"a": _found("ha", {"cad": "passed"})})))
+    assert receipt._rewrite(str(path), "//new", "p1", {"b": _found("hb", {"cad": "passed"})}, None, None)
+    written = receipt.loads(path.read_text(encoding="utf-8"))
+    assert written["package"] == "//new"
+    assert sorted(written["objects"]) == ["a", "b"]
 
 
 def test_an_empty_file_is_an_empty_receipt():
