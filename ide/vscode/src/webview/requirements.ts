@@ -165,6 +165,19 @@ export function bannersOf(feature: RequirementFeature): Banner[] {
     return banners;
 }
 
+/**
+ * What the tab says first about a package, whatever it requires and whether or
+ * not that is known yet: what a package's requirements are about. Its section
+ * holds features and what its parts have, and a reader looking at the package
+ * rather than at one of its objects is otherwise left to guess where those apply.
+ */
+export const PACKAGE_INTRO = 'Package requirements apply to all objects contained in the package.';
+
+/** The paragraph the tab opens with for a kind of subject, or undefined for one that needs none. */
+export function introOf(kind: string | null | undefined): string | undefined {
+    return kind === 'package' ? PACKAGE_INTRO : undefined;
+}
+
 /** One line saying how it stands, over the lists. */
 export function summary(data: RequirementsData, checking: boolean): string {
     const measured = data.requirements;
@@ -701,19 +714,32 @@ export class RequirementsView {
     private note: { text: string; error: boolean } | undefined;
     /** A change has been sent, and its answer is not in: nothing else may be sent meanwhile. */
     private saving = false;
+    /** What kind of subject the tab is about, for its opening paragraph (see 'introOf'), before its data is in. */
+    private kind: string | undefined;
 
     constructor(
         private readonly root: HTMLElement,
         private readonly callbacks?: RequirementsCallbacks,
     ) {}
 
+    /**
+     * Say what kind of subject is on screen, before anything is known about what
+     * it requires: what the tab opens with depends on it (see 'introOf'), and is
+     * said while the tab waits or fails as much as once it is drawn.
+     */
+    public about(kind: string | null | undefined): void {
+        this.kind = kind ?? undefined;
+    }
+
     public setBusy(text: string): void {
         this.reset();
+        this.intro(this.kind);
         this.root.appendChild(placeholder(text));
     }
 
     public showError(text: string): void {
         this.reset();
+        this.intro(this.kind);
         this.root.appendChild(el('p', 'error', text));
     }
 
@@ -727,6 +753,7 @@ export class RequirementsView {
             this.saving = false;
         }
         this.data = data;
+        this.kind = data.kind;
         this.checking = checking;
         this.render();
     }
@@ -757,6 +784,15 @@ export class RequirementsView {
         this.root.className = 'pane';
     }
 
+    /** The paragraph the tab opens with for this kind of subject, if it has one, as a sheet. */
+    private intro(kind: string | undefined): void {
+        const text = introOf(kind);
+        if (text !== undefined) {
+            this.root.classList.add('sheet', 'requirements');
+            this.root.appendChild(el('p', 'requirements-intro', text));
+        }
+    }
+
     private send(edit: RequirementEdit): void {
         if (this.saving || this.callbacks === undefined) {
             return;
@@ -784,6 +820,9 @@ export class RequirementsView {
         }
         this.reset();
         this.root.classList.add('sheet', 'requirements');
+        // First, and whatever follows it: a package's requirements, or that it
+        // declares none, mean nothing to a reader who does not know where they apply.
+        this.intro(data.kind);
         this.root.appendChild(el('p', 'subtitle', summary(data, this.checking)));
 
         const editable = canEdit(data) && this.callbacks !== undefined;

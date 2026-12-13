@@ -1413,6 +1413,102 @@ table.grid .numeric {
     margin-left: 0.3rem;
 }
 
+.requirements-intro {
+    margin: 0 0 0.6em 0;
+}
+
+/*
+ * A package's Contents tab: the README 'pc render' writes of it, drawn as a
+ * markdown preview draws one -- its own headings, its tables of pictures, and
+ * its links in the editor's link colour, whether they open a web page, a file
+ * or another package.
+ */
+
+.contents-page {
+    max-width: 60rem;
+    line-height: 1.45;
+    overflow-wrap: break-word;
+}
+
+.contents-page h3 {
+    margin: 1.2em 0 0.4em 0;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.contents-page table {
+    border-collapse: collapse;
+    margin: 0.4em 0 0.8em 0;
+}
+
+.contents-page th,
+.contents-page td {
+    padding: 0.3em 0.6em;
+    text-align: left;
+}
+
+/* A table the markdown made (the software list) is ruled; one the HTML of the
+   README made (an object beside its picture) is a layout and is not. */
+.contents-page thead th {
+    border-bottom: 1px solid var(--vscode-panel-border, currentColor);
+}
+
+.contents-page tbody tr + tr td {
+    border-top: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.contents-page img {
+    max-width: 100%;
+    vertical-align: top;
+}
+
+.contents-page a {
+    color: var(--vscode-textLink-foreground);
+}
+
+.contents-page code {
+    font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.contents-page pre {
+    padding: 0.5em 0.75em;
+    overflow-x: auto;
+    background: var(--vscode-textCodeBlock-background, transparent);
+}
+
+.contents-page blockquote {
+    margin: 0.4em 0;
+    padding: 0 0.8em;
+    border-left: 2px solid var(--vscode-textBlockQuote-border, var(--vscode-panel-border, currentColor));
+}
+
+.contents-link {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: var(--vscode-textLink-foreground);
+    text-align: left;
+    cursor: pointer;
+}
+
+.contents-link:hover {
+    color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground));
+    text-decoration: underline;
+}
+
+.contents-link:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 1px;
+}
+
+.contents-image-missing {
+    display: inline-block;
+    padding: 0.2em 0.4em;
+    border: 1px dashed var(--vscode-panel-border, currentColor);
+    color: var(--vscode-descriptionForeground);
+}
+
 .requirements-note {
     margin: 0.2rem 0 0.5rem;
     color: var(--vscode-descriptionForeground);

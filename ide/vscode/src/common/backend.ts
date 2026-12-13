@@ -757,6 +757,9 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
+        // A package's Contents tab: the document 'pc render' writes of it, as its
+        // 'render:' section has it, with its pictures as bytes ('render.readme').
+        reg('partcad.packageContents', (a) => this.send('render.readme', { package: a.pkg }, a.cancellation));
         // The Requirements tab: what the object is required to be, and with
         // 'verify' whether the model is it ('pc qual test -f requirements').
         reg('partcad.requirements', (a) =>
