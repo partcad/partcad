@@ -1,0 +1,281 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""What a solid sweeps on its way into place, asked of the sandbox module in-process.
+
+Every case the module was prototyped against, with its expected verdict; where
+the path is oblique and the faces are curved, the reference is brute force: the
+item moved in small steps, each step intersected.
+"""
+
+import math
+import os
+import sys
+
+import pytest
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut
+from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
+from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus
+from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
+from OCP.TopAbs import TopAbs_EDGE
+from OCP.TopExp import TopExp_Explorer
+from OCP.TopLoc import TopLoc_Location
+from OCP.TopoDS import TopoDS
+
+import partcad as pc
+
+sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
+import assembly_tree  # noqa: E402
+import swept_volume  # noqa: E402
+
+FLOOR = 0.05
+
+
+def box(x, y, z, dx, dy, dz):
+    return BRepPrimAPI_MakeBox(gp_Pnt(x, y, z), dx, dy, dz).Shape()
+
+
+def cut(a, b):
+    return BRepAlgoAPI_Cut(a, b).Shape()
+
+
+def cyl(p, d, r, h):
+    return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(*p), gp_Dir(*d)), r, h).Shape()
+
+
+def moved(shape, v):
+    t = gp_Trsf()
+    t.SetTranslation(gp_Vec(*v))
+    return shape.Moved(TopLoc_Location(t))
+
+
+def turned(shape, p, d, deg):
+    t = gp_Trsf()
+    t.SetRotation(gp_Ax1(gp_Pnt(*p), gp_Dir(*d)), math.radians(deg))
+    return shape.Moved(TopLoc_Location(t))
+
+
+def filleted(shape, r):
+    maker = BRepFilletAPI_MakeFillet(shape)
+    explorer = TopExp_Explorer(shape, TopAbs_EDGE)
+    while explorer.More():
+        maker.Add(r, TopoDS.Edge_s(explorer.Current()))
+        explorer.Next()
+    return maker.Shape()
+
+
+def arrive(item, direction, length, obstacle):
+    """The item seated where it is drawn, arriving along 'direction' from 'length' back."""
+    pieces, problems = swept_volume.sweep(
+        moved(item, tuple(-length * c for c in direction)), tuple(length * c for c in direction)
+    )
+    if problems:
+        return "indeterminate: " + problems[0]
+    return "blocked" if swept_volume.swept_into(pieces, obstacle, FLOOR) else "clear"
+
+
+def brute(item, direction, length, obstacle, step=0.25):
+    for k in range(int(length / step) + 1):
+        position = moved(item, tuple(-(length - k * step) * c for c in direction))
+        if assembly_tree.volume(BRepAlgoAPI_Common(position, obstacle).Shape()) > FLOOR:
+            return "blocked"
+    return "clear"
+
+
+DOWN = (0.0, 0.0, -1.0)
+CUBE = box(0, 0, 0, 10, 10, 10)
+DIAGONAL = (-1 / math.sqrt(2), 0.0, -1 / math.sqrt(2))
+
+
+def _sphere():
+    return BRepPrimAPI_MakeSphere(gp_Pnt(30, 30, 10), 8).Shape()
+
+
+def _lying_cylinder():
+    return cyl((20, 30, 10), (1, 0, 0), 5, 20)
+
+
+def _ring():
+    return BRepPrimAPI_MakeTorus(gp_Ax2(gp_Pnt(30, 30, 10), gp_Dir(1, 0, 0)), 6, 2).Shape()
+
+
+def _plate_with(hole):
+    return cut(box(10, 10, 30, 40, 40, 2), hole)
+
+
+CASES = [
+    ("cube lands on a floor", lambda: CUBE, DOWN, 30, lambda: box(-5, -5, -2, 20, 20, 2), "clear"),
+    ("cube vs a plate across the path", lambda: CUBE, DOWN, 30, lambda: box(-5, -5, 20, 20, 20, 1), "blocked"),
+    ("cube beside a wall, 0.2 clearance", lambda: CUBE, DOWN, 30, lambda: box(10.2, -5, 0, 2, 20, 40), "clear"),
+    ("cube against a wall, no clearance", lambda: CUBE, DOWN, 30, lambda: box(10, -5, 0, 2, 20, 40), "clear"),
+    (
+        "cube through a 10.4 window",
+        lambda: CUBE,
+        DOWN,
+        30,
+        lambda: cut(box(-5, -5, 20, 20, 20, 1), box(-0.2, -0.2, 19, 10.4, 10.4, 3)),
+        "clear",
+    ),
+    (
+        "cube through a 9 window",
+        lambda: CUBE,
+        DOWN,
+        30,
+        lambda: cut(box(-5, -5, 20, 20, 20, 1), box(0.5, 0.5, 19, 9, 9, 3)),
+        "blocked",
+    ),
+    ("cube vs a 0.3 mm rib", lambda: CUBE, DOWN, 30, lambda: box(-5, 4.85, 25, 20, 0.3, 0.3), "blocked"),
+    ("cube vs a part below its seat", lambda: CUBE, DOWN, 30, lambda: box(0, 0, -20, 10, 10, 5), "clear"),
+    (
+        "cube in from the side through a wall",
+        lambda: CUBE,
+        (-1.0, 0, 0),
+        30,
+        lambda: box(12, -5, 0, 2, 20, 12),
+        "blocked",
+    ),
+    ("cube on a 45 degree path vs a lintel", lambda: CUBE, DIAGONAL, 40, lambda: box(12, -5, 12, 2, 20, 2), "blocked"),
+    ("cube on a 45 degree path vs a post", lambda: CUBE, DIAGONAL, 40, lambda: box(-6, -5, 0, 2, 20, 30), "clear"),
+    (
+        "sphere d16 through a d12 hole",
+        _sphere,
+        DOWN,
+        50,
+        lambda: _plate_with(cyl((30, 30, 29), (0, 0, 1), 6, 5)),
+        "blocked",
+    ),
+    (
+        "sphere d16 through a d16.4 hole",
+        _sphere,
+        DOWN,
+        50,
+        lambda: _plate_with(cyl((30, 30, 29), (0, 0, 1), 8.2, 5)),
+        "clear",
+    ),
+    (
+        "lying cylinder d10 through a 9.6 slot",
+        _lying_cylinder,
+        DOWN,
+        50,
+        lambda: _plate_with(box(19.5, 25.2, 29, 21, 9.6, 5)),
+        "blocked",
+    ),
+    (
+        "lying cylinder d10 through a 10.4 slot",
+        _lying_cylinder,
+        DOWN,
+        50,
+        lambda: _plate_with(box(19.5, 24.8, 29, 21, 10.4, 5)),
+        "clear",
+    ),
+    (
+        "standing ring through a 15 slot",
+        _ring,
+        DOWN,
+        50,
+        lambda: _plate_with(box(27.8, 22.5, 29, 4.4, 15, 5)),
+        "blocked",
+    ),
+    (
+        "standing ring through a 16.4 slot",
+        _ring,
+        DOWN,
+        50,
+        lambda: _plate_with(box(27.8, 21.8, 29, 4.4, 16.4, 5)),
+        "clear",
+    ),
+]
+
+
+@pytest.mark.parametrize("name,item,direction,length,obstacle,want", CASES, ids=[case[0] for case in CASES])
+def test_a_solid_on_a_straight_path(name, item, direction, length, obstacle, want):
+    assert arrive(item(), direction, length, obstacle()) == want
+
+
+ANGLED = (-0.4, 0.3, -math.sqrt(1 - 0.16 - 0.09))
+POSTS = [
+    ("a grazing post", lambda: box(23.0, -6.5, 14, 2, 2, 6)),
+    ("a clear post", lambda: box(27.5, -9, 14, 2, 2, 6)),
+    ("a bar", lambda: box(-10, 0, 25, 40, 2, 2)),
+    ("a slot edge", lambda: box(14.6, -10, 22, 2, 40, 1.5)),
+]
+
+
+@pytest.mark.parametrize("nurbs", [False, True], ids=["filleted", "nurbs"])
+@pytest.mark.parametrize("name,obstacle", POSTS, ids=[post[0] for post in POSTS])
+def test_a_filleted_box_on_an_oblique_path_agrees_with_brute_force(nurbs, name, obstacle):
+    """26 faces, 18 of them curved, split along the outline into many more; and the same box as NURBS."""
+    body = filleted(box(0, 0, 0, 20, 14, 10), 3)
+    if nurbs:
+        body = BRepBuilderAPI_NurbsConvert(body, True).Shape()
+    wall = obstacle()
+    assert arrive(body, ANGLED, 40, wall) == brute(body, ANGLED, 40, wall)
+
+
+def test_only_the_faces_that_sweep_something_are_kept():
+    faces, problems = swept_volume.split_for(CUBE, DOWN)
+    assert problems == []
+    assert len(faces) == 2  # the top and the bottom; the four sides run along the path
+
+
+def test_a_face_that_turns_round_is_split_into_faces_that_do_not():
+    faces, problems = swept_volume.split_for(_sphere(), DOWN)
+    assert problems == []
+    assert len(faces) >= 2
+
+
+def test_a_prism_that_is_not_a_valid_solid_is_never_clear(monkeypatch):
+    class _Invalid:
+        def __init__(self, shape):
+            pass
+
+        def IsValid(self):
+            return False
+
+    monkeypatch.setattr(swept_volume, "BRepCheck_Analyzer", _Invalid)
+    result = arrive(CUBE, DOWN, 30, box(-5, -5, 20, 20, 20, 1))
+    assert result.startswith("indeterminate")
+
+
+def test_the_first_contact_is_found_where_it_is():
+    """A cube coming down 30 mm to its seat at z=0 meets a plate whose top is at z=21: its underside reaches
+    the plate 21 mm before it is seated."""
+    plate = box(-5, -5, 20, 20, 20, 1)
+    start = moved(CUBE, (0, 0, 30))
+    faces, problems = swept_volume.split_for(start, DOWN)
+    assert problems == []
+    distance = swept_volume.first_contact(faces, DOWN, 30, plate, FLOOR)
+    assert distance is not None
+    assert abs(distance - 21.0) < 0.1
+
+
+# --- a turn about an axis ---------------------------------------------------
+
+
+LID = box(0, 0, 20, 40, 30, 2)
+
+
+@pytest.mark.parametrize(
+    "name,obstacle,want",
+    [
+        ("a post in the lid's swing", lambda: box(30, 10, 22, 5, 5, 15), "blocked"),
+        ("a part under the lid", lambda: box(30, 10, 5, 5, 5, 5), "clear"),
+        ("a part outside the swing radius", lambda: box(-5, 10, 62, 5, 5, 5), "clear"),
+        ("a part inside the swing radius", lambda: box(18, 10, 50, 5, 5, 5), "blocked"),
+    ],
+)
+def test_a_lid_closing_on_a_hinge(name, obstacle, want):
+    """A lid hinged on the Y axis at x=0, z=21, closing through 90 degrees."""
+    open_lid = turned(LID, (0, 0, 21), (0, 1, 0), -90)
+    pieces, problems = swept_volume.sweep_rotation(open_lid, (0, 0, 21), (0, 1, 0), 90)
+    assert problems == []
+    assert ("blocked" if swept_volume.swept_into(pieces, obstacle(), FLOOR) else "clear") == want
+
+
+def test_a_curved_face_turning_round_on_a_turn_is_reported_rather_than_guessed_at():
+    knob = cyl((0, 0, 0), (1, 0, 0), 5, 4)
+    _, problems = swept_volume.sweep_rotation(knob, (0, 0, 20), (0, 1, 0), 30)
+    assert problems and "turns round" in problems[0]
