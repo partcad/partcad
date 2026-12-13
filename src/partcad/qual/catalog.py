@@ -175,7 +175,7 @@ or `along`, `nozzle`, `filament`, `layerHeight`, `lineWidth`, `walls`,
         """
 Whether a part is what its machine makes by following its instructions: the
 print its design's route deposits, what a router, a laser, a drill or a saw
-leaves of its stock, what a mold gives back of its cavity. `pc cam --materialize`
+leaves of its stock, what a mold gives back of its cavity. `pc design cam --materialize`
 writes that into the part's own file; this asks whether the file - or a model
 somebody drew, or an as-printed scan - still is it. Compared by volume and
 extent, within the part's tolerance; a print may also match its outside (its
@@ -196,18 +196,18 @@ which no machine makes anything of; or a router, a laser or a drill cutting a
 part along its own geometry (no `instructions:`), which is then the design the
 machine follows rather than a claim about what it leaves - a pocket leaves the
 stock with the part taken out of it, and a profile leaves the part less what a
-2.5-axis route cannot cut, which `pc cam` warns about as it routes it.
+2.5-axis route cannot cut, which `pc design cam` warns about as it routes it.
 
 ### When it fails
 
 - `It is not the size its machine makes it` / `It is not what its machine
   makes` / `It is not the shape its machine makes`: the file is from other
   settings, another design or another stock. The last says where the first
-  difference found is, and how deep. Run `pc cam --materialize` to write what
+  difference found is, and how deep. Run `pc design cam --materialize` to write what
   the machine makes now, or fix the manufacturing settings.
 - `It could not be compared with what its machine makes`: the boolean between
   the two failed; the sentence says why.
-- `What its machine makes could not be worked out`: see `pc cam` for the route;
+- `What its machine makes could not be worked out`: see `pc design cam` for the route;
   the sentence says why.
 
 ### Settings
@@ -843,7 +843,7 @@ which an edge is not reported, and `general: false`, as for
 Whether the program a machine makes the object with can be produced: for every
 `cnc:`, `laser:`, `drill:` or `fff:` machine it names, the post-processor that
 machine uses writes a route, and the route is thrown away. The same code as
-`pc cam`.
+`pc design cam`.
 
 ### When it does not apply
 
@@ -858,7 +858,7 @@ runs a program.
   machine names is not a dependency of the package, or does not declare the file
   type.
 - `no route was produced by ...`: the post-processor's error follows; fix the
-  tool or the outline it names, or run `pc cam` to see the whole report.
+  tool or the outline it names, or run `pc design cam` to see the whole report.
 
 It is skipped, with a warning, where the implementation cannot run on this
 machine: start a container runtime, or install what it needs.

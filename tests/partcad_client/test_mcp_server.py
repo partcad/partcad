@@ -537,12 +537,16 @@ def test_a_picture_of_every_part_as_it_is_says_so_as_pc_render_no_visuals_does(t
 
 
 def test_the_overlay_and_callout_switches_are_the_ones_pc_render_has(tmp_path):
-    """A switch the tool offers is one `pc render` sends, so the two cannot come to mean different things."""
+    """A switch the tool offers is one `pc render` sends, so the two cannot come to mean different things.
+
+    `pc render` and `pc design render` send them from the overlays group they share
+    (`partcad_cli.click.overlays`), so that is where the names are read from.
+    """
     import inspect
 
-    from partcad_cli.click.commands import render as pc_render
+    from partcad_cli.click import overlays
 
-    sent = set(re.findall(r'"(with_[a-z_]+)"', inspect.getsource(pc_render)))
+    sent = set(re.findall(r'"(with_[a-z_]+)"', inspect.getsource(overlays)))
     _, server = serve(tmp_path)
     tools = {tool.name: tool for tool in using(server, lambda client: client.list_tools()).tools}
     for name in ("render", "export"):
