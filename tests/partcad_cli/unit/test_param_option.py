@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""'-p'/'--param' on every command that names an object.
+"""'-p'/'--param' on every command about an instance of an object.
 
 What is pinned here is what reaches the daemon: one spelling, one parameter
 name, on every command that offers it, and a value with no '=' refused before
@@ -39,7 +39,9 @@ def _invoke(*args):
     return CliRunner().invoke(cli, ["--no-ansi", *args])
 
 
-# Every command that names one object, with the module that sends its request.
+# Every command about an instance of one object, with the module that sends its
+# request. One about the declaration ('pc req add', 'pc ops') need not take '-p'
+# (see 'src/partcad_cli/AGENTS.md'); one that takes it all the same is here too.
 # 'pc cae' sends from 'analysis', which its four analyses share.
 COMMANDS = [
     ("commands.render", "render.objects", ["render"]),

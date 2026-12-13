@@ -203,9 +203,29 @@ and a 10 m hall alike in no way anybody declares.
 What a scene leaves unsaid is **PartCAD's defaults**, which are also how
 anything that is not a scene is seen: the editor's own background in the PartCAD
 IDE, ``#1F1F1F``, lit by the studio alone, with no ambient light and no lights
-of its own. The VS Code extension lets its user set each of these otherwise
+of its own. A user may say otherwise for everything at once, in the ``look:``
+section of the PartCAD configuration (``~/.partcad/config.yaml``), written as a
+scene's look is but placing no lights -- a light stands somewhere in a scene, and
+the configuration is about everything:
+
+.. code-block:: yaml
+
+  # ~/.partcad/config.yaml
+  look:
+    background: "#FFFFFF"      # PC_LOOK_BACKGROUND
+    lighting:
+      studio: 0.8              # PC_LOOK_LIGHTING_STUDIO
+      ambient: "#202020"       # PC_LOOK_LIGHTING_AMBIENT
+
+It is what the Digital Thread's 3D view and a shaded picture or a video
+``pc render`` draws are both seen as, so that the two draw one object one way.
+Nearer words stand over it: in the 3D view, the VS Code extension's settings
 (``partcad.viewer.background``, ``.studioLighting`` and ``.ambientLight``, see
-:doc:`/tools_vscode`), and a scene that states one states it over the setting.
+:doc:`/tools_vscode`); in a render, the file type's own ``background`` and
+``lighting`` (see :ref:`shaded-pictures`); and in both, a scene that states one.
+Each field is looked up on its own -- a scene that states only ``studio`` keeps
+the ``ambient`` the configuration or a setting says. A field of the
+configuration that cannot be made sense of is said once and left to PartCAD.
 
 A scene that is an ``alias`` or an ``enrich`` of another is seen as that one is,
 under whichever of the two keys it states itself -- a ``lighting:`` of its own
@@ -213,12 +233,14 @@ replaces the other's whole. A colour either names by reference is the one its
 own package catalogues: ``:wall`` in the scene being referred to is that
 package's ``wall``, whichever package refers to it.
 
-The Digital Thread's 3D view draws all of it, on every graphics backend. A file
-``pc render`` writes takes the background: a shaded PNG or JPEG of the scene and
-its videos are drawn on it, unless the file type's own ``background`` -- the
-package's, the shape's or ``--background`` -- says another colour. A drawing of
-lines keeps its white paper, and a render keeps PartCAD's own lights. Neither key
-is geometry, so changing either rebuilds nothing, and ``pc info`` reports both.
+The Digital Thread's 3D view draws all of it, on every graphics backend, and so
+does ``pc render``: a shaded PNG or JPEG of the scene and its videos are drawn on
+its background and lit by its lighting -- the studio scaled, the ambient colour,
+its own lights in their colours -- as the 3D view lights them, unless the file
+type's own ``background`` or ``lighting`` -- the package's, the shape's or
+``--background`` -- says otherwise. A drawing of lines keeps its white paper and
+is lit by nothing. Neither key is geometry, so changing either rebuilds nothing,
+and ``pc info`` reports both.
 A ``background`` or a light that cannot be made sense of is an error naming the
 scene: a picture is refused rather than drawn on a colour nobody asked for, and
 the 3D view says so and shows the scene as it would any other.

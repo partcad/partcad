@@ -7,10 +7,31 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+from pathlib import Path
+
 from . import logging as pc_logging
 from . import telemetry
 from .file_source import SourceFile
 from .part_factory import PartFactory
+
+
+def companion_inside(root, relative) -> bool:
+    """Whether 'relative' is a file at or below the directory 'root' once every link on the way is followed.
+
+    What a part's file names beside itself - an OBJ's material libraries and
+    their images, a '.gltf''s buffers and images - is copied into the package
+    by 'pc import' and keyed with the part. What is written can stay inside
+    and still lead out: 'albedo.png' may be a link to a file anywhere, and a
+    copy copies what a link leads to. The readers hold what they open to the
+    same ('wrapper_obj' and 'gltf_document', by 'realpath').
+    """
+    root = Path(root)
+    try:
+        found = (root / relative).resolve(strict=True)
+        found.relative_to(root.resolve(strict=True))
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return found.is_file()
 
 
 @telemetry.instrument()

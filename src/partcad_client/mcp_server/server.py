@@ -596,8 +596,8 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     ) -> CallToolResult:
         """Qualify objects: run the qualification tests they are held to and the ones they declare.
 
-        `pc qual test`. ok is false when any test failed, and the errors say which. `impl_params` is
-        `--impl-param`, for the fea, dynamic, thermal and cfd tests.
+        `pc qual test`. ok is false when any test failed: result.failed names what did not pass, and the errors
+        say why. `impl_params` is `--impl-param`, for the fea, dynamic, thermal and cfd tests.
         """
         request = {"package": package, "object": object, "recursive": recursive, **_kind_flag(kind)}
         if params:
@@ -613,7 +613,15 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         # As 'pc qual test' sends them: which parts a manufacturer makes to
         # order are bought from it, and tested by it.
         request["bvb"] = garage.load_all_bvb()
-        return await run(ctx, "qual.run", request)
+        try:
+            outcome = await call(ctx, "qual.run", request)
+        except CallFailed as e:
+            return report(e.outcome, failure=e)
+        # The daemon's verdict, read from the results, as 'pc qual test' exits on
+        # it: a check can fail without a word of error, and a warm daemon does
+        # not say again what it said as a package loaded.
+        verdict = outcome.result.get("ok") if isinstance(outcome.result, dict) else None
+        return report(outcome, verdict=verdict)
 
     @server.tool(title="Run an engineering analysis", annotations=_WRITES)
     async def cae(

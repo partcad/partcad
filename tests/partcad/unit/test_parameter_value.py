@@ -221,6 +221,43 @@ def test_the_readme_lists_the_values_each_object_is_pictured_with(tmp_path):
     assert "<li>size: 5.0</li>" in listed["short"]
 
 
+def test_the_readme_marks_the_value_an_enum_lists_however_it_lists_it(tmp_path):
+    """A float's 'enum' may list its values as text, and the README marks the one the picture is built with.
+
+    It compared the listed '10.9' with the value 10.9 as Python does, and marked
+    nothing for an 'enum' that quotes its numbers.
+    """
+    grades = ["8.8", "10.9", "12.9"]
+    package = {
+        "name": "//test",
+        "parts": {
+            "bolt": {
+                "type": "basic",
+                "parameters": {"grade": {"type": "float", "default": 8.8, "enum": grades}},
+                "cylinder": {"radius": 1, "height": 1},
+            },
+            "strong": {"type": "enrich", "source": "bolt", "with": {"grade": 10.9}},
+        },
+        "render": {"readme": None, "svg": {"prefix": "./"}},
+    }
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "partcad.yaml").write_text(yaml.safe_dump(package))
+    out = tmp_path / "out"
+    out.mkdir()
+    for name in ("bolt", "strong"):
+        (out / ("%s.svg" % name)).write_text("<svg/>")
+    project = pc.Context(str(tmp_path / "pkg"), search_root=False).get_project("//")
+    for name in ("bolt", "strong"):
+        project.get_part(name).prepare()
+
+    project.render_readme_async(project.config_obj.get("render"), str(out))
+
+    text = (out / "README.md").read_text()
+    listed = {name: text.split("### %s" % name, 1)[1].split("###", 1)[0] for name in ("bolt", "strong")}
+    assert "<li><b>8.8</b></li>" in listed["bolt"] and "<b>10.9</b>" not in listed["bolt"]
+    assert "<li><b>10.9</b></li>" in listed["strong"] and "<b>8.8</b>" not in listed["strong"]
+
+
 def test_a_copy_declares_what_the_package_does_and_an_instance_s_values_as_its_defaults(tmp_path):
     ctx = _context(tmp_path, {"//test:block": {"size": "20"}})
     project = ctx.get_project("//test")

@@ -55,17 +55,25 @@ one carries over: SDFormat's '<scene>' ('ambient', 'background') and '<light>'
 not a scene is seen, are the constants below: the 3D view as it has always
 looked in the PartCAD IDE, against the editor's own background there, '#1F1F1F'
 (the "Dark Modern" theme VSCodium opens in, and what a video is drawn against
-already), lit by the studio alone. The IDE lets its user set each of them
-otherwise ('partcad.viewer.*'), and a scene that states one states it over
-both. 'ide/vscode/src/webview/look.ts' is the webview's copy of them, and a
-test holds the two together.
+already), lit by the studio alone. 'ide/vscode/src/webview/look.ts' is the
+webview's copy of them, and a test holds the two together.
 
-A file PartCAD renders is drawn on the scene's background where it is a shaded
-picture or a video, whose file type says 'look: true', and its own
-'background' is left unset (see 'output.LOOK_KEY'): a package's, a shape's or a
-command's 'background' still stands over the scene's. A drawing of lines keeps
-its paper, and a render keeps PartCAD's own lights: the lighting is the 3D
-view's to draw.
+**Who else says.** A user says it for everything, once, in the configuration's
+'look' section, written as a scene's look is but placing no lights
+('configured()'); a scene that states a field states it over that. Nearer
+still, the IDE's settings ('partcad.viewer.*') stand over the configuration in
+the 3D view, and a file type's own 'background' and 'lighting' - a package's
+'render:', a shape's, '--background' - over everything in a render. So a
+shaded picture and the 3D view draw one object one way unless somebody said
+otherwise for one of them.
+
+A file PartCAD renders is drawn on that background and lit by that lighting
+where it is a shaded picture or a video, whose file type says 'look: true'
+(see 'output.LOOK_KEY'), as 'raster_scene.Lighting' lights it: the studio's
+rig scaled, the ambient colour beside it and the scene's lights in their
+colours, as 'applyLook' in 'scene.ts' does. What is left unsaid is the file
+type's own default: white behind a picture, '#1F1F1F' behind a video. A
+drawing of lines keeps its paper, and is lit by nothing.
 
 Like 'gravity' and 'medium', none of it is what anything is made of: it is in
 'shape._NON_GEOMETRIC_CONFIG_KEYS', so lighting a scene otherwise rebuilds
@@ -365,3 +373,100 @@ def words(look: dict) -> typing.Dict[str, str]:
             parts.append("a %s %s light of %g" % (light["color"], light["type"], light["intensity"]))
         info["Lighting"] = "; ".join(parts) if parts else "as PartCAD's"
     return info
+
+
+def beneath(look: typing.Optional[dict], below: typing.Optional[dict]) -> typing.Optional[dict]:
+    """'look' over 'below', field by field down into 'lighting': how a nearer look is laid over a farther one.
+
+    Both are what 'facts()' answers. Unlike 'layered', which a scene referring
+    to another uses, a 'lighting' that says only 'studio' keeps 'below''s
+    'ambient': a scene and the configuration are two people's words about one
+    picture, and the 3D view lays a scene over its settings the same way
+    ('resolveLook' in 'look.ts').
+    """
+    look = look or {}
+    below = below or {}
+    result = {}
+    background = look.get(BACKGROUND_KEY, below.get(BACKGROUND_KEY))
+    if background is not None:
+        result[BACKGROUND_KEY] = background
+    if LIGHTING_KEY in look or LIGHTING_KEY in below:
+        result[LIGHTING_KEY] = {**(below.get(LIGHTING_KEY) or {}), **(look.get(LIGHTING_KEY) or {})}
+    return result or None
+
+
+# What the configuration's 'look' is called where it is wrong.
+CONFIGURED_WHERE = "the configuration's 'look'"
+
+# What has been said about the configuration's 'look' already: it is read for
+# every show and every render, and a mistake in it is one mistake.
+_said = set()
+
+
+def _configured_value(key: str, value):
+    """A field of the configuration's 'look', as a scene would write it: the text of a variable read as YAML reads it."""
+    if key == STUDIO_KEY and isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("true", "false"):
+            return text == "true"
+        try:
+            return float(text)
+        except ValueError:
+            return value
+    return value
+
+
+def configured(user_config) -> typing.Optional[dict]:
+    """What this machine's configuration says things are seen as ('look' in it), as 'facts()' says it, or None.
+
+    The farthest layer but PartCAD's own: a scene's look stands over it, and so
+    does a file type's 'background' or 'lighting' in a render and the 3D view's
+    settings in the IDE. It applies to everything, so it places no lights: a
+    light is somewhere in a scene's frame, and the configuration has no frame.
+
+    A field that cannot be made sense of is said once, as a warning, and left
+    to PartCAD, as the 3D view leaves a setting it cannot read: the
+    configuration is a preference about how things are shown, and a typo in it
+    is no reason to refuse a picture of something else.
+    """
+    from . import logging as pc_logging
+
+    section = getattr(user_config, "look", None)
+    if section is None:
+        return None
+
+    def warn(message):
+        if message not in _said:
+            _said.add(message)
+            pc_logging.warning("%s; PartCAD's own is used instead" % message)
+
+    if not isinstance(section, dict):
+        warn("%s is a mapping of 'background' and 'lighting', not %r" % (CONFIGURED_WHERE, section))
+        return None
+    look = {}
+    for key in sorted(str(key) for key in section if key not in LOOK_KEYS):
+        warn("%s takes 'background' and 'lighting', not '%s'" % (CONFIGURED_WHERE, key))
+    if section.get(BACKGROUND_KEY) is not None:
+        try:
+            look[BACKGROUND_KEY] = color_of(section[BACKGROUND_KEY], BACKGROUND_KEY, CONFIGURED_WHERE)
+        except LookError as e:
+            warn(str(e))
+    lighting = section.get(LIGHTING_KEY)
+    if lighting is not None and not isinstance(lighting, dict):
+        warn("%s: 'lighting' is a mapping of 'studio' and 'ambient', not %r" % (CONFIGURED_WHERE, lighting))
+    elif lighting:
+        said = {}
+        for key, value in lighting.items():
+            if key == LIGHTS_KEY:
+                warn(
+                    "%s: 'lighting' places no 'lights': a light stands somewhere in a scene, and the "
+                    "configuration is about everything; a scene's own 'lighting: lights:' place them" % CONFIGURED_WHERE
+                )
+                continue
+            try:
+                said.update(lighting_of({LIGHTING_KEY: {key: _configured_value(key, value)}}, CONFIGURED_WHERE) or {})
+            except LookError as e:
+                warn(str(e))
+        if said:
+            look[LIGHTING_KEY] = said
+    return look or None

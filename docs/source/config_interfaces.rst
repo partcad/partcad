@@ -646,6 +646,16 @@ reach into an object, or define one. An expression that cannot be evaluated is
 reported by name and left standing as the text it was written as, so a
 misspelling costs that one value rather than the package.
 
+``pc lint`` (and the editor, as you type) works out every expression of a
+``partcad.yaml`` wherever PartCAD would, with each object's parameters at their
+defaults, and reports the ones that fail -- a name nothing declares, a syntax
+error, a ``pick`` with more values than keys -- on the expression itself, before
+anything loads the package. So it does a field whose expressions all work out
+but come to what the field does not take: a material's density that comes to
+text, or to a number below zero. An expression that comes to nothing (``''``)
+states nothing, and is not reported: that is how a declaration states a field
+for only some of its instances.
+
 Six functions work a value out of a table, which is what a parametric
 declaration of a material or a colour is mostly written with (see
 :ref:`cmf-parametric`): a table is a list of the values somebody measured, and

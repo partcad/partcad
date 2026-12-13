@@ -14,7 +14,7 @@ the credentials — and until they are, `snap install partcad` does not work and
 | | wheels | standalone bundle | snap |
 | --- | --- | --- | --- |
 | Install | `pip install -U partcad` | `curl -fsSL .../install.sh \| sh` | `snap install --classic partcad` |
-| Needs Python | yes, 3.10-3.14 | no | no |
+| Needs Python | yes, 3.10-3.15 | no | no |
 | Platforms | Linux, macOS, Windows | one build per supported OS version | linux amd64 and arm64 |
 | Carries a conda | no | yes | yes, from the bundle |
 | Sees the host's conda/git | yes | yes | no, see below |

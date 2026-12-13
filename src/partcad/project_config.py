@@ -10,6 +10,8 @@ import sys
 
 from packaging.specifiers import SpecifierSet
 
+from partcad_utils.source_version import compatibility_version
+
 from . import consts
 from . import exception as pc_exception
 from . import logging as pc_logging
@@ -198,16 +200,22 @@ class Configuration:
 
         # option: "partcad"
         # description: the version of PartCAD required to handle this package
-        # values: string initializer for packaging.specifiers.SpecifierSet
+        # values: a version specifier, as in 'requirements.txt' (packaging.specifiers.SpecifierSet):
+        #   ">=0.10.23" -- that release or later -- is the form to write
         # default: None
         if "partcad" in self.config_obj:
             partcad_requirements = SpecifierSet(self.config_obj["partcad"])
-            partcad_version = sys.modules["partcad"].__version__
+            # A source checkout with changes in it counts as the next release
+            # (see 'partcad_utils.source_version').
+            partcad_version = compatibility_version(sys.modules["partcad"].__version__)
             if partcad_version not in partcad_requirements:
+                actual = sys.modules["partcad"].__version__
+                shown = partcad_version
+                if partcad_version != actual:
+                    shown = "%s (a source checkout with changes, checked as %s)" % (actual, partcad_version)
                 # TODO(clairbee): add better error and exception handling
                 raise pc_exception.NeedsUpdateException(
-                    "ERROR: Incompatible PartCAD version! %s does not satisfy %s"
-                    % (partcad_version, partcad_requirements)
+                    "ERROR: Incompatible PartCAD version! %s does not satisfy %s" % (shown, partcad_requirements)
                 )
 
         # option: "pythonVersion"

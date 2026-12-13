@@ -39,16 +39,27 @@ for, and not enough to reach an object's insides.
 A string that is *exactly* one expression evaluates to the value itself, so a
 number stays a number. A string that merely contains one (``"m;size=%size%"``,
 ``"%depth%mm deep"``) gets the value formatted into it.
+
+It lives in 'partcad_utils' rather than in 'partcad', which still names it
+'partcad.expr' (the same module, see 'partcad/__init__.py'), because a
+declaration's expressions are worked out in two places: by PartCAD as it makes
+the object, and by 'pc lint' as it checks the 'partcad.yaml' that declares it
+(see 'partcad_utils.expression_sites') -- which a client does without a daemon
+and must not import the CAD kernel to do. Two copies of the evaluator would be
+two answers to whether an expression works.
 """
 
 import ast
 import bisect
 import math
+import os
 import re
+import sys
 from typing import Any
 
 from . import logging as pc_logging
-from .consts import CAD_CONSTANTS
+from .config_template import CAD_CONSTANTS
+from .utils import RESERVED_IN_NAMES
 
 # Deliberately '[^%]' rather than '[^%*]': the historical pattern in
 # 'Interface.instantiate' excluded '*' as well, which quietly made '%a*b%'
@@ -148,16 +159,19 @@ def pick(key, keys, values):
     return values[keys.index(key)]
 
 
-def _css_color():
-    # The wrappers directory holds the CSS reader, which a sandbox imports too
-    # (see 'partcad.cmf'); put on the path here so that this module needs
-    # nothing imported before it.
-    import os
-    import sys
+# Where the CSS reader is: 'partcad/wrappers', which a sandbox imports it from
+# too (see 'partcad.cmf'). Found beside this package rather than by importing
+# that one, which would import the CAD kernel: 'partcad' and 'partcad_utils' are
+# siblings in a checkout's 'src', in 'site-packages' and in a frozen bundle alike
+# (see 'partcad_utils.agent_skills').
+_WRAPPERS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "partcad", "wrappers"))
 
-    wrappers = os.path.join(os.path.dirname(__file__), "wrappers")
-    if wrappers not in sys.path:
-        sys.path.append(wrappers)
+
+def _css_color():
+    # Put on the path here, when a colour is first asked for, so that this
+    # module needs nothing imported before it.
+    if _WRAPPERS not in sys.path:
+        sys.path.append(_WRAPPERS)
     import css_color
 
     return css_color
@@ -478,18 +492,6 @@ def _check(tree: ast.AST, expression: str, values: dict[str, Any]) -> None:
                     % (node.id, RENAMED_CONSTANTS[node.id])
                 ),
             )
-        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
-            # Multiplying a sequence repeats it, and the repeat count is the
-            # size of the result: "%'x' * 1000000000%" is a gigabyte allocated
-            # while a package is being loaded. So both sides have to be provably
-            # numbers - not merely "not obviously text", which still let
-            # "%str(1) * 1000000000%" through. That is all a coordinate ever
-            # multiplies anyway.
-            if not (_is_numeric(node.left, values) and _is_numeric(node.right, values)):
-                raise ExpressionError(
-                    expression,
-                    SyntaxError("only numbers may be multiplied, and this is not certainly a number"),
-                )
         if not isinstance(node, _ALLOWED_NODES):
             raise ExpressionError(
                 expression,
@@ -505,6 +507,25 @@ def _check(tree: ast.AST, expression: str, values: dict[str, Any]) -> None:
             )
         if isinstance(node, ast.Call) and (node.keywords or any(isinstance(a, ast.Starred) for a in node.args)):
             raise ExpressionError(expression, SyntaxError("an expression calls with plain arguments only"))
+    # A name that is neither a parameter nor one of the names above, before the
+    # multiplication below asks whether it is a number: a misspelled parameter
+    # is what that is, and "not certainly a number" says nothing about it.
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id not in values and node.id not in SAFE_NAMES:
+            raise ExpressionError(expression, NameError("name '%s' is not defined" % node.id))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
+            # Multiplying a sequence repeats it, and the repeat count is the
+            # size of the result: "%'x' * 1000000000%" is a gigabyte allocated
+            # while a package is being loaded. So both sides have to be provably
+            # numbers - not merely "not obviously text", which still let
+            # "%str(1) * 1000000000%" through. That is all a coordinate ever
+            # multiplies anyway.
+            if not (_is_numeric(node.left, values) and _is_numeric(node.right, values)):
+                raise ExpressionError(
+                    expression,
+                    SyntaxError("only numbers may be multiplied, and this is not certainly a number"),
+                )
 
 
 def _eval(expression: str, values: dict[str, Any], reported: str) -> Any:
@@ -550,6 +571,39 @@ def substitute(text: str, values: dict[str, Any]) -> Any:
     if whole is not None:
         return evaluate(whole.group(1), values)
     return PATTERN.sub(lambda m: format_value(evaluate(m.group(1), values)), text)
+
+
+# An escape of a character a reference reserves ('%25', '%3B'), which the
+# expression syntax ('%color%') would otherwise read the '%' of: '%25%' in an
+# escaped alias source is no expression. Only where a declaration's every field
+# is rendered, which is a colour's, a material's and a finish's (see
+# 'partcad.cmf.with_parameters'): there a reference to an instance of another
+# declaration is as likely a field as anything else.
+_RESERVED_ESCAPE = re.compile("%(" + "|".join("%02X" % ord(c) for c in RESERVED_IN_NAMES) + ")", re.IGNORECASE)
+_HIDDEN = "\x00"
+_HIDDEN_ESCAPE = re.compile(_HIDDEN + "([0-9A-Fa-f]{2})" + _HIDDEN)
+
+
+def hide_escapes(value: Any) -> Any:
+    """'value' with every reserved escape in its strings hidden from the expression syntax."""
+    if isinstance(value, str):
+        return _RESERVED_ESCAPE.sub(lambda match: _HIDDEN + match.group(1) + _HIDDEN, value)
+    if isinstance(value, list):
+        return [hide_escapes(item) for item in value]
+    if isinstance(value, dict):
+        return {hide_escapes(key): hide_escapes(item) for key, item in value.items()}
+    return value
+
+
+def show_escapes(value: Any) -> Any:
+    """What 'hide_escapes' hid, shown again."""
+    if isinstance(value, str):
+        return _HIDDEN_ESCAPE.sub(lambda match: "%" + match.group(1), value)
+    if isinstance(value, list):
+        return [show_escapes(item) for item in value]
+    if isinstance(value, dict):
+        return {show_escapes(key): show_escapes(item) for key, item in value.items()}
+    return value
 
 
 def has_expression(value: Any) -> bool:

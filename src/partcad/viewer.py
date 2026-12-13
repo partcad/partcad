@@ -70,6 +70,21 @@ def context(ctx, name=None):
     return _partcad_context
 
 
+def _configured_look(ctx):
+    """What 'ctx''s configuration says things are seen as, for a show ('protocol.KEY_CONFIGURED_LOOK'), or None.
+
+    Never raises, as a show does not: a configuration that cannot be read
+    leaves the viewer to its settings and PartCAD's defaults.
+    """
+    try:
+        from . import scene_look
+
+        return scene_look.configured(getattr(ctx, "user_config", None))
+    except Exception as e:
+        pc_logging.debug("The configuration's 'look' was not read for the Digital Thread: %s" % e)
+        return None
+
+
 async def show(
     ctx,
     tree,
@@ -114,7 +129,10 @@ async def show(
     'look' is how the object says it is seen - what a scene says it stands
     against and what lights it ('partcad.scene_look.facts()') - or None for
     an object that says nothing about it, which the viewer sees as its
-    settings, and PartCAD's defaults, say ('protocol.KEY_LOOK').
+    settings, and PartCAD's defaults, say ('protocol.KEY_LOOK'). What this
+    machine's configuration says ('look' in it, see
+    'partcad.scene_look.configured') goes with every show, beneath both
+    ('protocol.KEY_CONFIGURED_LOOK').
 
     Never raises: a show is a side effect of browsing a package, and neither a
     missing IDE nor a shape that will not tessellate should fail the command
@@ -152,6 +170,7 @@ async def show(
             cam=cam,
             **({"uncut": uncut} if uncut else {}),
             **({"look": look} if look else {}),
+            configured_look=_configured_look(ctx),
         )
         return True
     except client.ViewerNotAvailable as e:

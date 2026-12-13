@@ -116,10 +116,12 @@ def test_an_unreadable_subdirectory_is_still_checked_itself(state, monkeypatch):
 @pytest.mark.skipif(os.name == "nt", reason="the sticky bit is a POSIX permission")
 def test_a_shared_directory_that_is_not_sticky_is_reported(state):
     os.chmod(state, 0o2775)
+    # Read back: a kernel may keep the set-group-ID bit off a directory of a group this user is not in.
+    mode = os.stat(state).st_mode & 0o7777
     findings = SharedStateDirCheck().test().findings
     assert findings == [
-        "Other users can write to %s and it is not sticky (mode 2775), so any of them can rename what is in it, "
-        "and no daemon is started there: 'chmod +t %s'" % (state, state)
+        "Other users can write to %s and it is not sticky (mode %o), so any of them can rename what is in it, "
+        "and no daemon is started there: 'chmod +t %s'" % (state, mode, state)
     ]
 
     os.chmod(state, 0o3775)

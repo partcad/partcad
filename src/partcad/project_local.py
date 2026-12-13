@@ -14,6 +14,7 @@ import sys
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader
 
 from partcad_utils import config_yaml
+from partcad_utils.source_version import compatibility_version
 
 from . import config_template
 from . import logging as pc_logging
@@ -52,7 +53,10 @@ def render_config(text: str, config_dir: str, include_paths, name: str) -> str:
     # What the template may name, including which PartCAD is reading it -
     # see 'partcad.config_template', which is also where a package that has
     # to serve two of them is shown how.
-    return template.render(config_template.render_context(name, partcad_version()))
+    # Checked against the same version a package's 'partcad:' is, so that a
+    # template asking 'partcad_version_at_least()' and a requirement agree about
+    # a source checkout with changes in it (see 'partcad_utils.source_version').
+    return template.render(config_template.render_context(name, compatibility_version(partcad_version())))
 
 
 @telemetry.instrument()

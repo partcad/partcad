@@ -260,8 +260,24 @@ def test_an_object_a_plugin_serves_is_keyed_on_the_plugin_s_version(monkeypatch)
         plugin_cache_version = 16
 
     assert _factory(wrappers=["part_type.py"], project=Served()).code_versions() == (
-        "//pub/universe/lego:ldraw_repo@16;part_type.py@1"
+        "//pub/universe/lego:ldraw_repo@16;part_type.py@1;partcad@%d" % code_version.PACKAGE_CODE_VERSION
     )
+
+
+def test_partcad_s_own_version_for_package_code_moves_the_key_of_what_a_plugin_serves(monkeypatch):
+    """PartCAD can have everything package-supplied code built be built again, without its author's help."""
+    monkeypatch.setattr(code_version, "wrapper", lambda name: 0)
+
+    class Served(_Project):
+        plugin_ref = "//pkg:repo"
+        plugin_cache_version = 0
+
+    # A plugin stating no version of its own is keyed on PartCAD's all the same.
+    assert _factory(project=Served()).code_versions() == "partcad@%d" % code_version.PACKAGE_CODE_VERSION
+    monkeypatch.setattr(code_version, "PACKAGE_CODE_VERSION", code_version.PACKAGE_CODE_VERSION + 1)
+    assert _factory(project=Served()).code_versions() == "partcad@%d" % code_version.PACKAGE_CODE_VERSION
+    # An object of PartCAD's own factories in a package of its own is not.
+    assert _factory(wrappers=["step.py"]).code_versions() is None
 
 
 def test_the_versions_move_the_shape_s_hash(monkeypatch):
@@ -339,7 +355,14 @@ def test_a_local_part_type_reports_the_version_its_script_states(tmp_path):
         def get_part_type_config(self, name):
             return {} if name == "thing" else None
 
-    assert _part_type_factory(_Project(), Types())._type_versions() == "//types:thing@3"
+    assert _part_type_factory(_Project(), Types())._type_versions() == (
+        "//types:thing@3;partcad@%d" % code_version.PACKAGE_CODE_VERSION
+    )
+    # A script stating none is keyed on PartCAD's version for such code alone.
+    (tmp_path / "thing.py").write_text("print('no version')\n")
+    assert _part_type_factory(_Project(), Types())._type_versions() == (
+        "partcad@%d" % code_version.PACKAGE_CODE_VERSION
+    )
 
 
 def test_a_part_type_a_plugin_serves_reports_the_plugin_s_version():
@@ -348,9 +371,19 @@ def test_a_part_type_a_plugin_serves_reports_the_plugin_s_version():
         plugin_ref = "//types:repo"
         plugin_cache_version = 5
 
-    assert _part_type_factory(_Project(), Served())._type_versions() == "//types:repo@5"
+    assert _part_type_factory(_Project(), Served())._type_versions() == (
+        "//types:repo@5;partcad@%d" % code_version.PACKAGE_CODE_VERSION
+    )
     # The part is served by the same plugin: its key has the version already.
     assert _part_type_factory(Served(), Served())._type_versions() is None
+
+    # Served by another plugin, whose key has PartCAD's version already: only the type's plugin is added.
+    class Other:
+        name = "//elsewhere"
+        plugin_ref = "//elsewhere:repo"
+        plugin_cache_version = 2
+
+    assert _part_type_factory(Other(), Served())._type_versions() == "//types:repo@5"
 
 
 # --------------------------------------------------------------------------- #

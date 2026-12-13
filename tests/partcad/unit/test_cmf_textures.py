@@ -402,7 +402,7 @@ def test_an_image_is_laid_at_its_size():
 def test_gltf_reads_an_image_from_its_top():
     import numpy as np
 
-    assert np.allclose(texture_mapping.gltf_texcoords([[0.25, 0.75]]), [[0.25, -0.75]])
+    assert np.allclose(texture_mapping.gltf_texcoords([[0.25, 0.75]]), [[0.25, 0.25]])
 
 
 def test_an_image_repeats_and_is_read_between_its_pixels():

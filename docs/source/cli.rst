@@ -475,6 +475,16 @@ Package commands
   follows it anyway. Only PartCAD's own are removed -- the Cursor copies carry a ``metadata.partcad`` stamp
   saying which release wrote them, and a ``pc-`` skill without one is somebody else's and is left alone.
 
+  And it installs a git **pre-commit hook** into the repository holding the package's PartCAD root, which runs
+  ``pc qual test --pre-commit`` on that root before every commit and stops the commit when a test does not pass
+  or when a qualification receipt it prints has changes that are not staged, so that a commit carries the receipt
+  of what it commits (see :ref:`qualification-receipt`); ``git commit --no-verify`` skips it. PartCAD's part of ``.git/hooks/pre-commit`` is a
+  block between two marker lines: added after the first line of a shell script that is there already, rewritten
+  where it is when run again, and nothing else in the file is touched. A hook in another language, and hooks
+  ``core.hooksPath`` keeps elsewhere, are left alone with a warning saying what to add. The hook runs the ``pc``
+  on the ``PATH``, and the PartCAD that installed it when there is none. ``--no-pre-commit-hook`` leaves it out,
+  and ``--pre-commit-hook-only`` installs just the hook, beside a package that exists already.
+
 ``pc install``
   Download everything the current package needs to be built - the PartCAD counterpart of ``npm install``.
   It fetches all imported packages at the revisions they are pinned to -- a dependency downloaded before is not
@@ -616,7 +626,7 @@ Object commands
 
   ``pc req list <object>`` prints the section as PartCAD reads it, as YAML -- or JSON with ``--json``;
   ``--yaml`` asks for the default by name. ``--kind`` keeps only the requirements of a kind (``feature``,
-  ``param``, ``port``, ``interface``, ``physics``, ``match``, ``has``; repeat it for several), and ``--verify`` adds
+  ``param``, ``port``, ``interface``, ``physics``, ``match``, ``price``, ``has``; repeat it for several), and ``--verify`` adds
   ``checks:``, each requirement with whether the model meets it -- of the instance ``-p <name>=<value>`` says, for
   an object with parameters; what is required is the declaration's, which every instance shares. An alias's
   requirements are its source's, which ``from:`` names. What it prints reads back: any part of it is what
@@ -636,6 +646,9 @@ Object commands
     pc req add physics bracket mass --value '>0,<=0.05'            # kg
     pc req add physics bracket centerOfMass --vector null null '<5'
     pc req add physics bracket inertia.ixx --value '>0'
+    pc req add physics bracket dimensions --vector '%width%' '<=40' null    # its bounding box, in mm
+    pc req add param bracket lip --value '<=%width / 4%'          # what it is built with
+    pc req add price bracket USD --value '<=%width * 0.1%'        # what buying one may cost
     pc req add match bracket :bracket-v1 --mass 5 --volume 10%
     pc req add has bracket material                                # has_material: true
     pc req add has bracket private_dependencies --not              # has_private_dependencies: false
@@ -658,11 +671,21 @@ Object commands
   A parameter's ``--type``, ``--min``, ``--max`` and ``--default`` are each a value its declaration's field of
   that name has to be -- ``--min 30`` a range starting at 30 exactly, ``--min '<=30'`` one that reaches down to 30
   or further -- ``--enum``, repeated, the values its ``enum`` has to list and no others, and ``--default`` repeated
-  the list an ``array`` defaults to. ``--desc`` is what it is for, and is not checked. Whatever is said, ``pc
-  qual test`` also checks that the design uses the parameter.
+  the list an ``array`` defaults to. ``--desc`` is what it is for, and is not checked. ``--value`` is not of
+  the declaration but of what the object is built with -- its default, or an instance's own -- and repeated, the
+  list an ``array`` is built with. Whatever is said, ``pc qual test`` also checks that the design uses the
+  parameter.
+
+  Any value may be a constraint: ``%...%`` expressions worked out over the object's parameters, as for
+  ``'<=%width / 4%'`` above (see :ref:`requirements-constraints`), quoted for the shell as any other value.
+  A POSIX shell leaves a ``%`` alone; Windows' ``cmd.exe`` replaces a ``%name%`` when a variable of that name
+  is set, and in a batch file each ``%`` is written ``%%``.
+  ``pc req add price <object> <currency>`` keys the price by the currency's ISO 4217 code, which is written in
+  capitals whatever was typed.
 
   ``pc req remove <kind> <object> <name>`` (or ``pc req rm``) takes one out: ``--instance`` only that instance
-  of an interface, ``--volume``, ``--displacement`` or ``--mass`` only that amount of a match. A feature that a
+  of an interface, ``--volume``, ``--displacement`` or ``--mass`` only that amount of a match, and ``pc req
+  remove price <object> <currency>`` the price in that currency. A feature that a
   simulation or an analysis scenario names (``feature:``) is refused unless ``--with-references``, which takes
   it out of those as well.
 
@@ -742,6 +765,16 @@ Object commands
   next run may quietly make something else (see :ref:`reproducibility`). The same is asked of the
   :ref:`software` an object declares -- every reference has to resolve, and the file it resolves to has to be
   obtainable and be the one that was meant. A board nobody can flash is not a board anybody can make.
+
+  Every run leaves a **qualification receipt** in each package of the workspace it qualified anything of,
+  ``partcad-qual.yaml`` unless the package's ``qual: receipt:`` names another file or ``false``: every object it
+  asked anything of, its hash -- its declaration, its files and the hashes of what it uses -- and the verdict of
+  each test on it, rewriting only what the run ran (see :ref:`qualification-receipt`). ``--simulation`` on its
+  own records each simulation it ran, and the IDE's Requirements, Qualification and Simulation tabs write it
+  too, as they run. A run over a whole package also checks the package's own ``requirements:``. ``--pre-commit`` is the run the git hook ``pc init`` installs
+  makes: it exits as any run does, and prints where each receipt it left is, one per line on standard output
+  and relative to the current directory, for the hook to ask git whether the commit carries it -- so pass it
+  with ``--no-ansi``, which keeps the log off standard output.
 
   ``--simulation`` on its own runs the simulations a part, an assembly or a scene declares under
   ``qual: sim:``, and checks the
@@ -1541,8 +1574,9 @@ Object commands
   holds, or ``WORKTREE``, the files on disk; it is written after ``@`` like any revision
   (``//pub/examples@STAGED:bracket``), and commands that compare take two: ``--from`` (``HEAD`` by default) and
   ``--to`` (``WORKTREE``), or ``--staged`` (``HEAD`` to ``STAGED``), ``--unstaged`` (``STAGED`` to ``WORKTREE``) or
-  ``--since REV`` (``REV`` to ``WORKTREE``). Every reading command takes ``--json``, and every one naming an object
-  takes ``-p <name>=<value>``.
+  ``--since REV`` (``REV`` to ``WORKTREE``). Every reading command takes ``--json``. What they answer is the
+  object's declaration and its files, whatever its parameter values; ``rev list``, ``rev diff``, ``deps list`` and
+  ``used-by`` take ``-p <name>=<value>`` all the same, so that a command line naming an instance is not refused.
 
   .. code-block:: shell
 

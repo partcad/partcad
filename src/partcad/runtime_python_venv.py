@@ -30,7 +30,7 @@ import subprocess
 import sys
 
 from . import logging as pc_logging
-from . import runtime_python, telemetry
+from . import runtime_python, sandbox_versions, telemetry
 
 
 @telemetry.instrument()
@@ -64,17 +64,86 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
         that, whatever 'python3' is, and failing that the interpreter PartCAD
         itself is running on -- which always exists, and is the answer that needs
         no PATH at all.
+
+        Except that a sandbox carrying the CAD stack passes over any of those
+        that is newer than sandbox_versions.MAX_PYTHON_VERSION_CAD while the
+        host has one that is not: the stack has no wheel there, so a sandbox
+        built from it renders nothing. PartCAD running on 3.15, with 'python3'
+        on PATH being that same 3.15, built every such sandbox from it and every
+        part failed on "No module named 'OCP'". It looks for the others by
+        name (see '_candidates_by_version'), and only when the host has none of
+        them settles for the first of the above -- which then fails installing
+        the stack, saying so.
         """
+        candidates = self._candidates()
+        if self.carries_cad_stack:
+            for path, version in candidates:
+                if self._renders_on(path, version):
+                    return path
+            for path, version in self._candidates_by_version():
+                if self._renders_on(path, version):
+                    return path
+        return candidates[0][0]
+
+    def _candidates(self) -> list:
+        """The host's interpreters, best first, each with its version where its name says it."""
+        found = []
         if os.name != "nt":
-            for name in ("python%s" % self.version, "python3", "python"):
-                found = shutil.which(name)
-                if found is not None:
-                    return found
+            for name, version in (("python%s" % self.version, self.version), ("python3", None), ("python", None)):
+                path = shutil.which(name)
+                if path is not None:
+                    found.append((path, version))
         else:
-            found = shutil.which(self.exec_name)
-            if found is not None:
-                return found
-        return sys.executable
+            path = shutil.which(self.exec_name)
+            if path is not None:
+                found.append((path, None))
+        found.append((sys.executable, None))
+        return found
+
+    def _candidates_by_version(self) -> list:
+        """'python3.<minor>' for each version a CAD sandbox can be built from, nearest the one asked for first.
+
+        The one asked for, then each after it up to the CAD ceiling, then each
+        before it down to sandbox_versions.MIN_PYTHON_VERSION_CADQUERY: newer
+        first, because a version is asked for as a floor more often than as a
+        ceiling, and no lower than CadQuery's floor, below which part of the
+        stack would not install either. A version asked for with a patch
+        component ("3.13.1") is looked for by its "3.13", which is the name an
+        interpreter is installed under.
+
+        Not on Windows, where an interpreter is not installed under its version's
+        name; the 'py' launcher that knows them is not an interpreter to build a
+        venv from.
+        """
+        if os.name == "nt":
+            return []
+        try:
+            asked = sandbox_versions.major_minor_tuple(self.version)
+        except ValueError:
+            asked = sandbox_versions.major_minor_tuple(sandbox_versions.DEFAULT_PYTHON_VERSION)
+        ceiling = sandbox_versions.major_minor_tuple(sandbox_versions.MAX_PYTHON_VERSION_CAD)
+        floor = sandbox_versions.major_minor_tuple(sandbox_versions.MIN_PYTHON_VERSION_CADQUERY)
+        minors = list(range(asked[1], ceiling[1] + 1)) + list(
+            range(min(asked[1], ceiling[1] + 1) - 1, floor[1] - 1, -1)
+        )
+        found = []
+        for minor in minors:
+            version = "%d.%d" % (ceiling[0], minor)
+            path = shutil.which("python" + version)
+            if path is not None:
+                found.append((path, version))
+        return found
+
+    def _renders_on(self, path: str, version) -> bool:
+        """Whether the CAD stack can be installed on 'path': at or below the ceiling, or of a version unknown.
+
+        Asked of the interpreter itself when its name does not say, and not
+        remembered: what 'interpreter_version' later asks is the environment's
+        question, and this is only the choice of what to build it from.
+        """
+        if version is None:
+            version = self._probe_version(path)
+        return version is None or sandbox_versions.carries_cad_stack(version)
 
     def _probe_version(self, interpreter: str) -> str | None:
         """Ask 'interpreter' its 'major.minor', or None if it would not say."""
@@ -142,11 +211,20 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
         """
         actual = self.interpreter_version()
         if actual != self.version:
-            pc_logging.warning(
+            message = (
                 "Python %s was asked for and this host has %s; the '%s' sandbox is built from the host's"
                 " interpreter, so %s is what this renders on. Install conda for a sandbox that can provision"
                 " an interpreter of its own." % (self.version, actual, self.sandbox, actual)
             )
+            if self.carries_cad_stack and not sandbox_versions.carries_cad_stack(actual):
+                # What will fail next is pip, on the first package of the stack,
+                # saying only that it found no version of it.
+                message += (
+                    " The CAD packages PartCAD pins are built for Python %s at the newest, so they cannot be"
+                    " installed on %s: a Python %s or older on PATH would do as well."
+                    % (sandbox_versions.MAX_PYTHON_VERSION_CAD, actual, sandbox_versions.MAX_PYTHON_VERSION_CAD)
+                )
+            pc_logging.warning(message)
 
     def _create_locked(self) -> list:
         """The command that builds the environment, or an empty list.

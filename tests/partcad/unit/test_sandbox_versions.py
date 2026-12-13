@@ -198,6 +198,31 @@ def test_at_most(asked, maximum, expected):
     assert sandbox_versions.at_most(asked, maximum) == expected
 
 
+@pytest.mark.parametrize(
+    "asked, expected",
+    [
+        ("3.10", True),
+        ("3.11", True),
+        (sandbox_versions.MAX_PYTHON_VERSION_CAD, True),
+        # A patch release of the ceiling is the ceiling.
+        (sandbox_versions.MAX_PYTHON_VERSION_CAD + ".2", True),
+        ("3.15", False),
+        ("3.15.1", False),
+        ("4.0", False),
+        # Unreadable: given the stack, as every sandbox was before the ceiling.
+        (">=3.12", True),
+        ("3", True),
+    ],
+)
+def test_carries_cad_stack(asked, expected):
+    assert sandbox_versions.carries_cad_stack(asked) is expected
+
+
+def test_the_default_python_carries_the_cad_stack():
+    """What a package that names no Python renders on cannot be a sandbox without the stack."""
+    assert sandbox_versions.carries_cad_stack(sandbox_versions.DEFAULT_PYTHON_VERSION)
+
+
 def test_the_cad_ceiling_is_above_the_cadquery_floor():
     """The two bounds have to leave a sandbox somewhere to be.
 

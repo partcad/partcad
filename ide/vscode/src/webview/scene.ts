@@ -71,9 +71,11 @@ import {
     DEFAULT_COLOR,
     OWN_APPEARANCE,
     OwnAppearance,
+    SurfaceMaps,
     appearanceKey,
     appearanceOf,
     edgeColor,
+    mapTextures,
     ownAppearance,
     primitiveAppearance,
 } from './appearance';
@@ -123,6 +125,7 @@ import {
     createSurface,
     disposeBoxes,
     lookOf,
+    setConfiguredLook,
     softwareNotice,
     trianglesOf,
 } from './surface';
@@ -1413,14 +1416,21 @@ function keepOwnColors(gltf: GLTF): void {
         const material = mesh.material as THREE.Material;
         const own = ownAppearance(material, gltf.parser.associations.get(material)?.materials !== undefined);
         if (own !== undefined) {
-            const { map, ...plain } = own as OwnAppearance & { map?: THREE.Texture };
+            const { map, maps, ...plain } = own as OwnAppearance & { map?: THREE.Texture; maps?: SurfaceMaps };
             mesh.userData[OWN_APPEARANCE] = plain;
-            if (map !== undefined) {
+            if (map !== undefined || maps !== undefined) {
                 // Not in 'userData', which a clone copies through JSON and a
                 // texture does not survive: by the geometry, which every clone
                 // of the template shares. The template's to free, not a show's.
-                map.userData.cached = true;
-                ownTextures.set(mesh.geometry, map);
+                for (const texture of [map, ...mapTextures(maps)]) {
+                    if (texture !== undefined) {
+                        texture.userData.cached = true;
+                    }
+                }
+                ownTextures.set(mesh.geometry, {
+                    ...(map === undefined ? {} : { map }),
+                    ...(maps === undefined ? {} : { maps }),
+                });
             }
         }
     });
@@ -1431,7 +1441,7 @@ function keepOwnColors(gltf: GLTF): void {
  * drawn with one (see 'ownAppearance'), by the primitive's geometry: what every
  * clone of a template shares. Freed with the template ('releaseTemplate').
  */
-const ownTextures = new WeakMap<THREE.BufferGeometry, THREE.Texture>();
+const ownTextures = new WeakMap<THREE.BufferGeometry, { map?: THREE.Texture; maps?: SurfaceMaps }>();
 
 /**
  * The materials a cached shape carries while nothing draws it. Never drawn with:
@@ -1491,9 +1501,13 @@ async function parseTemplate(buffer: ArrayBuffer): Promise<THREE.Group> {
 function releaseOwnTextures(geometries: Iterable<THREE.BufferGeometry>): void {
     const textures = new Set<THREE.Texture>();
     for (const geometry of geometries) {
-        const texture = ownTextures.get(geometry);
-        if (texture !== undefined) {
-            textures.add(texture);
+        const kept = ownTextures.get(geometry);
+        if (kept !== undefined) {
+            for (const texture of [kept.map, ...mapTextures(kept.maps)]) {
+                if (texture !== undefined) {
+                    textures.add(texture);
+                }
+            }
             ownTextures.delete(geometry);
         }
     }
@@ -2011,9 +2025,12 @@ function paint(group: THREE.Object3D, geometry: Geometry, appearance: Appearance
         let material: THREE.Material;
         if ((drawable as THREE.Mesh).isMesh) {
             const own = drawable.userData[OWN_APPEARANCE] as OwnAppearance | undefined;
-            const map = ownTextures.get(drawable.geometry);
+            const kept = ownTextures.get(drawable.geometry);
             material = geometry.faceMaterial(
-                primitiveAppearance(own?.color !== undefined && map !== undefined ? { ...own, map } : own, appearance),
+                primitiveAppearance(
+                    own?.color !== undefined && kept !== undefined ? { ...own, ...kept } : own,
+                    appearance,
+                ),
             );
         } else if ((drawable as THREE.Line).isLine) {
             material = geometry.lineMaterial(appearance);
@@ -2099,17 +2116,29 @@ class Geometry {
      * its diffuse colour, specular colour and strength, shininess and emissive
      * colour from the finish, the room's reflection added, and blended with what
      * is behind it as far as it lets light through. On an image, the image is
-     * its colour, white under it, as the render takes it.
+     * its colour, multiplied by its tint (white where it has none), as the
+     * render takes it.
      */
     faceMaterial(appearance: Appearance): THREE.Material {
         const key = appearanceKey(appearance);
         let material = this.faces.get(key);
         if (material === undefined) {
-            // White under an image: three multiplies the two.
-            const albedo = appearance.map === undefined ? appearance.color : 0xffffff;
+            // Under an image, what the file multiplied it by: three multiplies the two.
+            const albedo = appearance.map === undefined ? appearance.color : (appearance.tint ?? 0xffffff);
             const parameters: THREE.MeshPhongMaterialParameters = {
                 color: albedo,
                 map: appearance.map ?? null,
+                // Its other images, as the file lays them ('SurfaceMaps').
+                normalMap: appearance.maps?.normal ?? null,
+                ...(appearance.maps?.normalScale === undefined
+                    ? {}
+                    : { normalScale: new THREE.Vector2(...appearance.maps.normalScale) }),
+                aoMap: appearance.maps?.occlusion ?? null,
+                // A finish is drawn with its metallic-roughness image in the
+                // specular map's place ('METAL_ROUGHNESS' in 'finish.ts'); a
+                // face drawn without one has no use for it.
+                specularMap: appearance.finish !== undefined ? (appearance.maps?.metallicRoughness ?? null) : null,
+                emissiveMap: appearance.maps?.emissive ?? null,
                 side: appearance.oneSided ? THREE.FrontSide : this.side,
                 transparent: appearance.opacity < 1,
                 opacity: appearance.opacity,
@@ -2640,6 +2669,11 @@ export async function showGeometry(message: ShowMessage): Promise<void> {
     // How it is seen: as it says, if it is a scene that says, and otherwise as
     // the settings and PartCAD's defaults say. Its own lights go in its group.
     shownLook = sceneLookOf(message.look);
+    // And what PartCAD's configuration says of every pane's look, which the
+    // other panes look again for when it changed.
+    if (setConfiguredLook(sceneLookOf(message.configuredLook))) {
+        window.dispatchEvent(new Event(LOOK_CHANGED));
+    }
     // Framed on every shape the show carries, whether or not it is switched on:
     // the camera has to stay where it is when an item is unchecked, and a model
     // that reframed itself on every checkbox would be unusable.

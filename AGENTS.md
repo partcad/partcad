@@ -143,6 +143,16 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   the daemon asks it too, so the editor and `pc lint` cannot disagree) and `template_render` (rendering with
   the way back from each rendered character to the template line and column it came from).
 
+  A rendered `partcad.yaml` still holds `%...%` expressions, which PartCAD works out only as it makes the object
+  they belong to -- a material's density over its parameters, an interface's ports over its size -- and logs, and
+  carries on past, one that fails. `assy_lint.check_expressions` works out every one of them where PartCAD would,
+  with each object's default parameters, and reports what fails, or comes to what its field does not take, on
+  the expression's own line and column. So the evaluator is here too, as `expr` (`partcad.expr` is the same
+  module object, aliased in `partcad/__init__.py`), and so is `expression_sites`, which fields of which kind of
+  declaration PartCAD works expressions out in and over which values: `Interface.EXPRESSION_SECTIONS` and
+  `WithPorts.EXPRESSION_SECTIONS` are its tuples, and `tests/partcad/unit/test_expression_sites.py` holds the
+  rest of it to the factories that read those fields.
+
 * [src/partcad_client](./src/partcad_client):
 
   What a **client** does, and a daemon must not: discovering the daemon serving a workspace and connecting to
@@ -299,6 +309,14 @@ and every user). That is how a feature and the unreleased packages written for i
 `PC_DEVEL_INDEX=false` shows a checkout what users of `main` get. The VS Code extension's `partcad.develIndex`
 follows suit when no settings file sets it: on for an extension running from its sources, and otherwise passed
 on as nothing, so the PartCAD it starts decides (see "The backend" in `ide/vscode/AGENTS.md`).
+
+**PartCAD running from a source checkout with changes in it counts as the next release** when it checks a
+package's `partcad:` (and answers `partcad_version_at_least()` in a template): files modified locally, or commits
+after the `Version updated` commit that wrote its version, make it the next patch release
+(`partcad_utils.source_version`, asked of git once per process). That is what lets a package written for an
+unmerged feature say `partcad: ">=N"` and be tried against the branch. `pc version` and `__version__` stay the
+version in the sources, and the test suite sees that one too (`partcad_at_its_own_version` in `tests/conftest.py`):
+whether a checkout has changes is a fact about the machine -- CI checks out a merge commit -- not about a test.
 
 ### Where commands run
 
@@ -494,6 +512,17 @@ The suites that cannot be parallel run in jobs of their own, one file each and i
 browser drawing the 3D view's finishes; Linux, in the same job) and `tests/partcad/unit/test_docker_sandbox_live.py`
 (`PC_TEST_SANDBOX_IMAGE`). All three skip in the parallel run.
 
+**On Python 3.15 the suite runs with no CAD stack in process**, because build123d, OCP, ocpsvg, usd-core and
+pyclipper have no release for it (`sandbox_versions.MAX_PYTHON_VERSION_CAD` is 3.14; `requirements-dev.in` and the
+Poetry groups install them below 3.15 only). PartCAD itself runs there -- the wheel needs none of them, and its
+sandboxes are built at the pinned versions -- so the `Pytest` job runs on 3.15 and skips what drives the stack in
+process (the hooks at the end of `tests/conftest.py`): a test module, helper, wrapper or `//builtin` script that
+imports it, as it is collected or as it runs, and a test marked `@pytest.mark.cad` -- one that reaches the stack
+through PartCAD, by rendering in the `none` sandbox (the interpreter running the test) or by asking for a live
+build123d object. PartCAD's own modules are not excused: one that cannot be imported without OCP fails there, which
+is the point of running the job. A new test that fails on 3.15 only with `No module named 'OCP'` (or `build123d`)
+reached the stack through PartCAD: mark it `cad`.
+
 **A warm daemon outlives a checkout, and one test says so.** `pc version` reports the version of the
 `partcad` the *daemon* loaded, which is the useful answer and not this process's — so after anything that moves
 the tree across a version bump (a rebase, a branch switch), a daemon still running the old code fails
@@ -509,7 +538,9 @@ which answer two different questions.
 except macOS, and the oldest and newest supported Python only. Both Windows images stay on every tier and
 that is deliberate — Windows is where a path separator written on Linux goes wrong, so it is the platform a
 pull request most needs, not the one to economise on. The merge queue gets `queue`, which is what a pull
-request used to get — every current image, macOS included, and the full Python range — so the coverage a
+request used to get — every current image, macOS included, and every Python in `PYTHONS` (3.10, 3.12, 3.14,
+3.15: both ends of the supported range and every other release between; 3.11 and 3.13 are supported, not
+run, and the `docker` sandbox still has an image of each, `SANDBOX_IMAGE_PYTHONS`) — so the coverage a
 pull request drops is coverage the commit still earns before it lands, once per merge rather than once per
 push. Everything else gets `deep`: the nightly schedule, a manual dispatch, any push, and a pull request
 whose title or description contains `#deepTest`. `#deepTest` runs exactly what it ran before any of this

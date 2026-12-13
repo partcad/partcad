@@ -409,9 +409,20 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   `partcad/qual/catalog.py`. Without `verify` nothing is run and only the tests that do not apply have a verdict;
   with it the tests run through the same cache `pc qual test` reads, so the two give the same answer
   (`partcad/qual/report.py`). An assembly or a scene is staged first when it is run. `qual.run` (and `test.run`) is
-  `pc qual test` itself, with the same `subtypes`; `qual.add` writes an entry of an object's `qual:` section, as
-  `pc qual add` asks, resolving a plugin's test before anything is written, and refusing one of that name that is
-  there already unless `replace`.
+  `pc qual test` itself, with the same `subtypes`, and answers the verdict read from the results -- `ok`, and
+  `failed`, what did not pass by name -- which `pc qual test` and the MCP `qual_test` tool fail on whether or not an
+  error was logged (a warm daemon does not repeat what a package said as it loaded). It also writes the
+  qualification receipt of each package of the workspace it qualified anything of (`partcad/qual/receipt.py`) --
+  here, whoever asked, so the editor and an agent leave the receipt `pc qual test` does -- and answers what it
+  wrote as `receipts`: `package`, `file`, `path`, `changed`, and `error` for one it could not write. `qual.report`
+  with `verify` writes it too, for the object it ran, and so do `requirements.check` with `verify` (as the
+  `requirements` check; of the package itself for a package) and `qual.simulate` (each run, as the object's
+  `simulations`; not one run with another `plugin`, which answers `receipts` too), so every qualification run
+  of the IDE's leaves what the command line does. Whether
+  a receipt is staged is not the daemon's question: `pc qual test --pre-commit` prints the paths, and the git hook
+  `pc init` installs asks git on the client. `qual.add` writes an entry of
+  an object's `qual:` section, as `pc qual add` asks, resolving a plugin's test before anything is written, and
+  refusing one of that name that is there already unless `replace`.
 
 Server-to-client
 notifications carry the same semantics as the extension's legacy `?/partcad/*` events (`info`/`warn`/`error`, `items`,

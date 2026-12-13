@@ -104,8 +104,27 @@ class PluginFactoryPython(PluginFactoryFile):
         # the stricter of the two floors.
         python_version = sandbox_versions.at_least(python_version, sandbox_versions.MIN_PYTHON_VERSION_CADQUERY)
 
-        self.runtime = self.ctx.get_python_runtime(python_version, image=shape_docker_image(self.config, self.project))
+        # Not held down to the CAD ceiling: what a plugin answers is a dict of
+        # strings, which the wrapper reads without OCP. Asked for above the
+        # ceiling it gets that Python, and no CAD stack to use (see
+        # 'query_async'); at or below it, the stack as before.
+        self.runtime = self.ctx.get_python_runtime(
+            python_version, image=shape_docker_image(self.config, self.project), cad=False
+        )
         self.session = self.runtime.get_session(source_project.name)
+
+    def cad_requirements(self) -> list:
+        """What a provider script is given to model with: CadQuery and its stack, where the sandbox carries one."""
+        if not self.runtime.carries_cad_stack:
+            return []
+        return [
+            sandbox_versions.OCP_TESSELLATE,
+            sandbox_versions.NLOPT,
+            sandbox_versions.CADQUERY,
+            sandbox_versions.NUMPY,
+            sandbox_versions.TYPING_EXTENSIONS,
+            sandbox_versions.CADQUERY_OCP,
+        ]
 
     def attach_login(self, plugin: Plugin) -> None:
         """Let 'plugin.login()' ask this script its 'login' - an api every kind of script plugin may answer."""
@@ -235,30 +254,12 @@ class PluginFactoryPython(PluginFactoryFile):
             # TODO-199: Use a requirements.txt or pyproject.toml for version specifications
             # TODO-200: Create a version resolution mechanism that can handle dependency conflicts
             # TODO-201: Implement a version update strategy for security patches
-            await self.runtime.ensure_async(
-                sandbox_versions.OCP_TESSELLATE,
-                session=self.session,
-            )
-            await self.runtime.ensure_async(
-                sandbox_versions.NLOPT,
-                session=self.session,
-            )
-            await self.runtime.ensure_async(
-                sandbox_versions.CADQUERY,
-                session=self.session,
-            )
-            await self.runtime.ensure_async(
-                sandbox_versions.NUMPY,
-                session=self.session,
-            )
-            await self.runtime.ensure_async(
-                sandbox_versions.TYPING_EXTENSIONS,
-                session=self.session,
-            )
-            await self.runtime.ensure_async(
-                sandbox_versions.CADQUERY_OCP,
-                session=self.session,
-            )
+            #
+            # CadQuery for a script that may use it -- in a sandbox that carries
+            # the CAD stack. Above the ceiling none of it has a wheel, and a
+            # plugin that asked for such a Python is given what it declared.
+            for requirement in self.cad_requirements():
+                await self.runtime.ensure_async(requirement, session=self.session)
             cwd = self.project.config_dir
             if self.cwd is not None:
                 cwd = os.path.join(self.project.config_dir, self.cwd)

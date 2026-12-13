@@ -30,6 +30,7 @@ import {
     parseColor,
     primitiveAppearance,
     statedOneSided,
+    surfaceMaps,
 } from '../../webview/appearance';
 import { ShowNode } from '../../webview/messages';
 import { walk } from '../../webview/nodes';
@@ -247,6 +248,65 @@ suite('What colour a shape is drawn in', () => {
         const unsaid = new THREE.MeshStandardMaterial({ color: 0xffffff, map });
         assert.strictEqual(ownAppearance(unsaid, true)?.color, 0xffffff);
         for (const disposable of [material, unsaid, map, other]) {
+            disposable.dispose();
+        }
+    });
+
+    test('a primitive whose file multiplied its image by a colour brings that colour as its tint', () => {
+        // An OBJ's 'Kd' or a glTF's 'baseColorFactor' beside the image, which
+        // 'wrapper_gltf._with_looks' writes as the factor under it.
+        const map = new THREE.Texture();
+        const material = new THREE.MeshStandardMaterial({ color: 0xff8040, map });
+        material.userData.partcadColor = '#804020';
+
+        const own = ownAppearance(material, true);
+        assert.deepStrictEqual(own, { color: 0x804020, opacity: 1, map, tint: 0xff8040 });
+        // The same image under another colour, or under none, is another look.
+        assert.notStrictEqual(appearanceKey(own!), appearanceKey({ color: 0x804020, opacity: 1, map }));
+        assert.strictEqual(appearanceKey(own!), `804020ff:${map.uuid}*ff8040`);
+        material.dispose();
+        map.dispose();
+    });
+
+    test("a primitive brings the file's other images, laid as its colour's, as another look", () => {
+        // A glTF's normal, occlusion and emissive textures, as three's loader
+        // gives them to the file's own material.
+        const normal = new THREE.Texture();
+        const occlusion = new THREE.Texture();
+        const material = new THREE.MeshStandardMaterial({
+            color: 0x804020,
+            normalMap: normal,
+            normalScale: new THREE.Vector2(1, -1),
+            aoMap: occlusion,
+        });
+        const own = ownAppearance(material, true);
+        assert.deepStrictEqual(own, {
+            color: 0x804020,
+            opacity: 1,
+            maps: { normal, normalScale: [1, -1], occlusion },
+        });
+        assert.deepStrictEqual(surfaceMaps(new THREE.MeshStandardMaterial()), undefined);
+        // glTF's one metallic-roughness image, which three's loader gives as both of its maps.
+        const packed = new THREE.Texture();
+        const metal = new THREE.MeshStandardMaterial({ metalnessMap: packed, roughnessMap: packed });
+        assert.deepStrictEqual(surfaceMaps(metal), { metallicRoughness: packed });
+        metal.dispose();
+        packed.dispose();
+        // The same colour with and without them, or with others, is two looks.
+        const key = appearanceKey(own!);
+        assert.notStrictEqual(key, appearanceKey({ color: 0x804020, opacity: 1 }));
+        assert.notStrictEqual(key, appearanceKey({ color: 0x804020, opacity: 1, maps: { normal } }));
+        assert.strictEqual(key, `804020ff+normal=${normal.uuid}@1,-1+occlusion=${occlusion.uuid}`);
+        // One image in two slots is two looks, and so is one normal map bending a face two ways.
+        assert.notStrictEqual(
+            appearanceKey({ color: 0x804020, opacity: 1, maps: { normal } }),
+            appearanceKey({ color: 0x804020, opacity: 1, maps: { occlusion: normal } }),
+        );
+        assert.notStrictEqual(
+            appearanceKey({ color: 0x804020, opacity: 1, maps: { normal, normalScale: [1, 1] } }),
+            appearanceKey({ color: 0x804020, opacity: 1, maps: { normal, normalScale: [2, 2] } }),
+        );
+        for (const disposable of [material, normal, occlusion]) {
             disposable.dispose();
         }
     });

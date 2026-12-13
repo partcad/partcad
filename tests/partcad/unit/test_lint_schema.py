@@ -26,6 +26,7 @@ import jsonschema
 import jsonschema.exceptions
 import pytest
 import yaml
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
 import partcad as pc
 from partcad import output
@@ -204,6 +205,53 @@ def test_schema_a_parameter_enum_must_be_nameable(kind):
     assert any(error.json_path == "$.%s.widget.parameters.grade.enum[1]" % kind for error in errors), [
         (error.json_path, error.message) for error in errors
     ]
+
+
+@pytest.mark.parametrize("kind", ENRICHABLE.keys())
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        {"type": "float", "default": 8.8, "enum": [8.8, 9.8, 10.9, 12.9]},
+        {"type": "float", "default": 10.0, "enum": [10, 12.5]},
+        {"type": "int", "default": 3, "enum": [3, 4]},
+        # A declaration that states no type is a float.
+        {"default": 8.8, "enum": [8.8, 9.8]},
+        # The text that spells them, which is the same list.
+        {"type": "float", "default": 8.8, "enum": ["8.8", "9.8", "10.9", "12.9"]},
+        {"type": "int", "default": 3, "enum": ["3", 4]},
+    ],
+)
+def test_schema_a_number_s_enum_may_list_numbers(kind, declaration):
+    """An 'int' or a 'float' compares the values it is given as numbers, and its 'enum' may say them as numbers.
+
+    It used to have to quote them ('["8.8", "10.9"]'): a number in an 'enum'
+    was "not of type 'string'", on a declaration PartCAD itself took as it is.
+    """
+    validate({kind: {"widget": dict(next(iter(ENRICHABLE[kind].values())), parameters={"grade": declaration})}})
+
+
+@pytest.mark.parametrize("kind", ENRICHABLE.keys())
+@pytest.mark.parametrize(
+    "declaration, index, says",
+    [
+        # A string compares what was written, and YAML writes '1.50' as 1.5.
+        ({"type": "string", "enum": ["plain", 1.5]}, 1, "1.5 is not of type 'string'"),
+        ({"type": "bool", "enum": [1]}, 0, "1 is not of type 'string'"),
+        ({"type": "array", "enum": ["a", 2]}, 1, "2 is not of type 'string'"),
+        # An integer is never 3.5.
+        ({"type": "int", "enum": [3, 3.5]}, 1, "3.5 is not of type 'integer', 'string'"),
+        # A flag is no number, whatever the type.
+        ({"type": "float", "enum": [True, 1.5]}, 0, "True is not of type 'string', 'number'"),
+        ({"type": "float", "enum": [""]}, 0, "'' should be non-empty"),
+    ],
+)
+def test_schema_an_enum_lists_values_of_its_parameter_s_type(kind, declaration, index, says):
+    config = dict(next(iter(ENRICHABLE[kind].values())), parameters={"grade": declaration})
+    errors = failures({kind: {"widget": config}})
+    assert any(
+        error.json_path == "$.%s.widget.parameters.grade.enum[%d]" % (kind, index) and error.message == says
+        for error in errors
+    ), [(error.json_path, error.message) for error in errors]
 
 
 @pytest.mark.parametrize("kind", ENRICHABLE.keys())
@@ -707,3 +755,24 @@ def test_schema_a_part_does_not_declare_a_timeout():
     """A part is built from its own files in one go; it is an assembly that is
     built out of other things for long enough to need one."""
     assert failures({"parts": {"bolt": {"type": "step", "timeout": 1800}}})
+
+
+@pytest.mark.parametrize(
+    "value",
+    [">=0.10.23", ">= 0.10.23", ">=0.10", ">=0.10.23,<0.11", "~=0.10.23", "==0.10.*", ">=0.10.23rc1", "!=0.10.5.*"],
+)
+def test_schema_partcad_is_a_version_specifier(value):
+    """'partcad:' is an expression like a line of 'requirements.txt' (PEP 440), which is
+    what 'ProjectConfiguration' reads it as; '>=N' is the form to write, and the others
+    are valid all the same."""
+    SpecifierSet(value)
+    validate({"partcad": value})
+
+
+@pytest.mark.parametrize("value", ["0.10.23", ">=", "latest", ">=0.10.23;<0.11", ">=0.10.73.*", "~=1", ">=0.10.x"])
+def test_schema_partcad_rejects_what_is_no_specifier(value):
+    """What 'SpecifierSet' refuses at load, lint refuses too: a bare version, a wildcard
+    anywhere but after '==' or '!=', and a '~=' with a single number."""
+    with pytest.raises(InvalidSpecifier):
+        SpecifierSet(value)
+    failure({"partcad": value})

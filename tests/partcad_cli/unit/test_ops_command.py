@@ -500,8 +500,9 @@ def test_summary_lists_the_views_the_subject_has(monkeypatch):
         ("copy", "copy.object", ["copy"]),
     ],
 )
-def test_every_command_naming_an_object_takes_its_parameter_values(monkeypatch, module, method, command):
-    """'-p' as every command that names an object takes it (see 'test_param_option.py')."""
+def test_the_commands_that_take_parameter_values_send_them(monkeypatch, module, method, command):
+    """'-p' where it is taken: all the same by these 'pc ops' commands, which answer for the declaration whatever
+    the values, and by 'pc copy', which copies the instance (see 'test_param_option.py')."""
     recorder = _record(monkeypatch, module, {"same": True, "unified": "", "objects": [], "dependencies": []})
     extra = ["big"] if command == ["copy"] else []
 

@@ -245,6 +245,7 @@ def section_of(shape, facts, by_partner=False):
 
     faces = mapped(shape, TopAbs_FACE)
     solids = mapped(shape, TopAbs_SOLID)
+    unplaced = mapped(_unlocated_key(shape), TopAbs_FACE)
     face_index = _Index(faces, by_partner)
     # A colour is matched the way the faces are: by placement for the whole
     # file, where a style collected for one instance is that instance's alone.
@@ -281,7 +282,7 @@ def section_of(shape, facts, by_partner=False):
     # What PartCAD's own attribute says of the products it still describes
     # (see '_table'): a fact of the definition, so matched by partner like a
     # material, and in place of what the file states by value.
-    table_faces, table_solids = {}, {}
+    table_faces, table_solids, table_uvs = {}, {}, {}
     if facts.tables:
         partners = _Index(faces, True)
         for definition, table in facts.tables:
@@ -295,6 +296,18 @@ def section_of(shape, facts, by_partner=False):
                         continue
                     for found in index.of(under.FindKey(i)):
                         into[found] = entries[i - 1]
+            if table.uvs:
+                # From the product's own frame, where the attribute says them,
+                # to the frame of 'shape' unplaced, where a section has them
+                # (see 'cmf_section.UvMap').
+                under = mapped(definition, TopAbs_FACE)
+                own = mapped(_unlocated_key(definition), TopAbs_FACE)
+                for i in range(1, under.Extent() + 1):
+                    if i - 1 < len(table.uvs) and table.uvs[i - 1] is not None:
+                        for found in partners.of(under.FindKey(i)):
+                            table_uvs[found] = _moved_map(
+                                table.uvs[i - 1], own.FindKey(i).Location(), unplaced.FindKey(found).Location()
+                            )
 
     if not face_colors and not solid_colors and not solid_materials and not table_faces and not table_solids:
         return None
@@ -319,7 +332,18 @@ def section_of(shape, facts, by_partner=False):
         face_sets[faces.FindKey(index)] = cmf_set
     for index, cmf_set in table_solids.items():
         solid_sets[solids.FindKey(index)] = cmf_set
-    return ocp_serialize.cmf_section_for(shape, faces=face_sets, solids=solid_sets)
+    section = ocp_serialize.cmf_section_for(shape, faces=face_sets, solids=solid_sets)
+    if section is not None and table_uvs:
+        section.uvs = [table_uvs.get(index) for index in range(1, faces.Extent() + 1)]
+    return section
+
+
+def _moved_map(uv_map, where, placed):
+    """'uv_map', in the frame of a face at 'where', in the frame of the same face at 'placed' (both 'TopLoc_Location's)."""
+    if placed.IsEqual(where):
+        return uv_map
+    trsf = placed.Multiplied(where.Inverted()).Transformation()
+    return uv_map.moved([[trsf.Value(row, column) for column in range(1, 5)] for row in range(1, 4)])
 
 
 class _Index:
@@ -379,6 +403,46 @@ def instance_color(label):
     return None
 
 
+# What a set says of how it is lit, besides its references and its display: a
+# finish's roughness, metalness and specular strength, and a transmission, each
+# from 0 to 1; an index, from 1; and an emission, '{"color": "#RRGGBB",
+# "strength": s}' (see 'cmf_section.CmfSet'). Optional keys of a set in
+# PARTCAD_ATTRIBUTE, read back by 'decode_table' as they were written; a file
+# written before they were simply has none.
+_LOOK = ("roughness", "metallic", "specular", "transmission")
+
+
+def _number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _look_of(found) -> dict:
+    """How a set of PARTCAD_ATTRIBUTE says it is lit, each value in its range, as keyword arguments."""
+    import cmf_section
+
+    said = {}
+    for key in _LOOK:
+        value = found.get(key)
+        if _number(value) and 0.0 <= value <= 1.0:
+            said[key] = float(value)
+    if _number(found.get("ior")) and found["ior"] >= 1.0:
+        said["ior"] = float(found["ior"])
+    emission = cmf_section.emission_of_dict(found.get("emission"))
+    if emission is not None:
+        said["emission"] = emission
+    return said
+
+
+def _look_entry(cmf_set) -> dict:
+    """What 'cmf_set' says of how it is lit, as keys of a set of PARTCAD_ATTRIBUTE (see '_look_of')."""
+    import cmf_section
+
+    entry = {key: getattr(cmf_set, key) for key in _LOOK + ("ior",) if getattr(cmf_set, key) is not None}
+    if cmf_set.emission is not None:
+        entry["emission"] = cmf_section.emission_dict(cmf_set.emission)
+    return entry
+
+
 def _is_reference(cmf_set) -> bool:
     """Whether a set names anything in PartCAD's own terms: a set of the core's, or one 'set_cmf' states.
 
@@ -417,22 +481,56 @@ def _expanded(runs, limit) -> list:
     return indices
 
 
-def encode_table(face_sets, solid_sets):
+def encode_table(face_sets, solid_sets, face_uvs=None):
     """The text of PARTCAD_ATTRIBUTE for a product of these faces and solids, or None if it names nothing.
 
     'face_sets' and 'solid_sets' are a 'cmf_section.CmfSet' per face and per
     solid of the product, in 'TopExp::MapShapes' order. What is written is
-    every set that names something - its references, and the display it is
-    drawn in - and which of them each face and each solid is in, as runs, the
-    way the CMF section addresses them. A face or a solid in nothing is -1. A
-    solid's set is what it is made of, and the colour and finish its faces
-    take where they state none, as a section holds it.
+    every set that names something - its references, the display it is drawn
+    in, and how it is lit where it states it (its roughness, metalness and
+    specular strength, its index, transmission and emission) - and which of
+    them each face and each solid is in, as runs, the way the CMF section
+    addresses them. A face or a solid in nothing is -1. A solid's set is what
+    it is made of, and the colour and finish its faces take where they state
+    none, as a section holds it.
+
+    How it is lit is written whether or not a finish is named: a source that
+    states it by value (an OBJ's 'Pr', 'Pm' and 'Ns', a glTF's factors) names
+    none, and STEP has nowhere else a reader would keep it.
+
+    So is an image a file laid itself ('cmf_section.Texture.laid'), which no
+    declaration the references name holds: under "images", each once, base64,
+    with what the file called it, and a set drawn with one names it. Where
+    each face is on it is 'face_uvs' (a 'cmf_section.UvMap' or None per face),
+    under "uvs" as '[face, [[x, y, z, u, v], ...]]', the corners in the
+    product's own frame; the colour the file multiplied it by, under "tint" in
+    the set, '#RRGGBB'; and the other images it laid with it, under "maps" in
+    the set, '{kind: image}' ('cmf_section.Texture.maps'). An image a
+    declaration says is the declaration's, and comes back with its reference.
     """
+    import base64
+
     import cmf_export
+    import cmf_section
 
     if not any(_is_reference(cmf_set) for cmf_set in list(face_sets) + list(solid_sets)):
         return None
     sets, index = [], {}
+    images, image_index = [], {}
+
+    def image_of(texture):
+        if texture is None or texture.laid != cmf_section.UV:
+            return None
+        return stored(texture.image, texture.digest, texture.name)
+
+    def stored(image, digest, name):
+        if digest not in image_index:
+            image_index[digest] = len(images)
+            entry = {"data": base64.b64encode(image).decode("ascii")}
+            if name:
+                entry["name"] = name
+            images.append(entry)
+        return image_index[digest]
 
     def of(cmf_set):
         if cmf_set is None:
@@ -440,11 +538,21 @@ def encode_table(face_sets, solid_sets):
         entry = {}
         if _is_reference(cmf_set):
             entry = {key: getattr(cmf_set, key) for key in ("color", "material", "finish") if getattr(cmf_set, key)}
+            entry.update(_look_entry(cmf_set))
+            image = image_of(cmf_set.texture)
+            if image is not None:
+                entry["image"] = image
+                if cmf_set.texture.tint is not None:
+                    entry["tint"] = "#%02X%02X%02X" % cmf_set.texture.tint
+                if cmf_set.texture.maps:
+                    entry["maps"] = {
+                        found.kind: stored(found.image, found.digest, found.name) for found in cmf_set.texture.maps
+                    }
         if cmf_set.rgba is not None:
             entry["display"] = cmf_export.hex_rgba(cmf_set.rgba)
         if not entry:
             return -1
-        key = tuple(sorted(entry.items()))
+        key = json.dumps(entry, sort_keys=True)
         if key not in index:
             index[key] = len(sets)
             sets.append(entry)
@@ -452,22 +560,73 @@ def encode_table(face_sets, solid_sets):
 
     faces = [of(cmf_set) for cmf_set in face_sets]
     solids = [of(cmf_set) for cmf_set in solid_sets]
-    text = json.dumps(
-        {"partcad": ATTRIBUTE_VERSION, "sets": sets, "faces": _runs(faces), "solids": _runs(solids)},
-        separators=(",", ":"),
-        sort_keys=True,
-        ensure_ascii=False,
-    )
+    data = {"partcad": ATTRIBUTE_VERSION, "sets": sets, "faces": _runs(faces), "solids": _runs(solids)}
+    if images:
+        data["images"] = images
+        laid = []
+        for face, (cmf_set, uv_map) in enumerate(zip(face_sets, face_uvs or [])):
+            if uv_map is None or cmf_set is None or image_of(cmf_set.texture) is None:
+                continue
+            laid.append([face, [list(point) + list(place) for point, place in zip(uv_map.points, uv_map.uvs)]])
+        if laid:
+            data["uvs"] = laid
+    text = json.dumps(data, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
     return urllib.parse.quote(text, safe=_SAFE)
 
 
 class Table:
-    """What PARTCAD_ATTRIBUTE says of one product: a set (or None) per face and per solid of 'definition'."""
+    """What PARTCAD_ATTRIBUTE says of one product: a set (or None) per face and per solid of 'definition'.
 
-    def __init__(self, definition, faces, solids) -> None:
+    'uvs' is where on its image each face is, a 'cmf_section.UvMap' or None per
+    face, in 'definition''s frame; empty where it says none.
+    """
+
+    def __init__(self, definition, faces, solids, uvs=None) -> None:
         self.definition = definition
         self.faces = faces
         self.solids = solids
+        self.uvs = uvs or []
+
+
+def _images_of(data) -> list:
+    """The images PARTCAD_ATTRIBUTE carries ('encode_table'), each a 'cmf_section.Texture' laid by the faces, or None."""
+    import base64
+    import binascii
+
+    import cmf_section
+
+    found = []
+    for entry in data.get("images") or []:
+        texture = None
+        if isinstance(entry, dict) and isinstance(entry.get("data"), str):
+            try:
+                image = base64.b64decode(entry["data"], validate=True)
+            except (binascii.Error, ValueError):
+                image = b""
+            if cmf_section.image_type(image) is not None:
+                name = entry.get("name") if isinstance(entry.get("name"), str) else None
+                texture = cmf_section.Texture(image, name, laid=cmf_section.UV)
+        found.append(texture)
+    return found
+
+
+def _uvs_of(data, count) -> list:
+    """The 'UvMap' per face PARTCAD_ATTRIBUTE says ('encode_table'), of 'count' faces; [] for none."""
+    import cmf_section
+
+    uvs = [None] * count
+    for item in data.get("uvs") or []:
+        try:
+            face, corners = int(item[0]), item[1]
+            if not 0 <= face < count or len(corners) not in (3, 4):
+                continue
+            uvs[face] = cmf_section.UvMap(
+                [[float(value) for value in corner[:3]] for corner in corners],
+                [[float(value) for value in corner[3:5]] for corner in corners],
+            )
+        except (TypeError, ValueError, IndexError):
+            continue
+    return uvs if any(uv is not None for uv in uvs) else []
 
 
 def _close(one, other) -> bool:
@@ -502,8 +661,27 @@ def decode_table(text, definition, drawn):
         sets = [entry if isinstance(entry, dict) else {} for entry in data.get("sets") or []]
         faces = _expanded(data.get("faces") or [], len(drawn))
         solids = _expanded(data.get("solids") or [], solid_map.Extent())
+        images = _images_of(data)
+        uvs = _uvs_of(data, len(drawn))
     except (ValueError, TypeError, AttributeError) as e:
         return None, "it cannot be read (%s)" % e
+
+    def texture_of(found):
+        image = found.get("image")
+        texture = images[image] if isinstance(image, int) and 0 <= image < len(images) else None
+        tint = _tint_of(found.get("tint"))
+        said = found.get("maps") if isinstance(found.get("maps"), dict) else {}
+        maps = [
+            cmf_section.ImageMap(kind, images[index].image, images[index].name)
+            for kind, index in said.items()
+            if kind in cmf_section.MAP_KINDS and isinstance(index, int) and 0 <= index < len(images) and images[index]
+        ]
+        if texture is None or (tint is None and not maps):
+            return texture
+        return cmf_section.Texture(
+            texture.image, texture.name, digest=texture.digest, laid=texture.laid, tint=tint, maps=maps
+        )
+
     if len(faces) != len(drawn) or len(solids) != solid_map.Extent():
         return None, "it describes %d faces and %d solids, and the product has %d and %d" % (
             len(faces),
@@ -536,6 +714,8 @@ def decode_table(text, definition, drawn):
                 finish=found.get("finish"),
                 origin=PARTCAD,
                 rgba=stated if found.get("color") else None,
+                texture=texture_of(found) if found.get("color") else None,
+                **_look_of(found),
             )
         )
     result_solids = []
@@ -552,9 +732,21 @@ def decode_table(text, definition, drawn):
                 finish=found.get("finish"),
                 origin=PARTCAD,
                 rgba=display,
+                texture=texture_of(found) if found.get("color") else None,
+                **_look_of(found),
             )
         )
-    return Table(definition, result_faces, result_solids), None
+    return Table(definition, result_faces, result_solids, uvs), None
+
+
+def _tint_of(value):
+    """A set's "tint" ('#RRGGBB', see 'encode_table') as '(red, green, blue)' bytes; None for none, or one not so written."""
+    if not isinstance(value, str) or len(value) != 7 or not value.startswith("#"):
+        return None
+    try:
+        return tuple(int(value[i : i + 2], 16) for i in (1, 3, 5))
+    except ValueError:
+        return None
 
 
 def _display_of(rgba) -> str:
@@ -666,11 +858,12 @@ class Writer:
         self._names[token] = (str(name or ""), table)
         TDataStd_Name.Set_s(label, TCollection_ExtendedString(token))
 
-    def part(self, shape, name, face_sets=None, solid_sets=None, key=None):
+    def part(self, shape, name, face_sets=None, solid_sets=None, key=None, face_uvs=None):
         """The product of 'shape', unplaced, in the colours, material and references given; added once per 'key'.
 
         'face_sets' and 'solid_sets' are a 'cmf_section.CmfSet' per face and
-        per solid of 'shape', in 'TopExp::MapShapes' order, or None for none.
+        per solid of 'shape', in 'TopExp::MapShapes' order, or None for none;
+        'face_uvs' a 'cmf_section.UvMap' or None per face (see 'encode_table').
         'shape' is taken as it is placed in its own frame: a shape with a
         location of its own is a product placed by the caller.
         """
@@ -691,7 +884,7 @@ class Writer:
         label = self.shape_tool.AddShape(definition, False, False)
         face_sets = list(face_sets or [])
         solid_sets = list(solid_sets or [])
-        self._token(label, name, encode_table(face_sets, solid_sets))
+        self._token(label, name, encode_table(face_sets, solid_sets, face_uvs))
         self._color(label, definition, face_sets)
         self._material(label, solid_sets, face_sets)
         if key is not None:
@@ -941,9 +1134,10 @@ def write(path, shape, section=None, name=None):
             solid_sets = [section.solid_set(index) for index in range(counts[1])]
         if solid_sets == [] and section.own() is not None:
             solid_sets = [section.own()]
+    face_uvs = section.uvs if section is not None and len(section.uvs) == counts[0] else None
     if name is None:
         name = os.path.splitext(os.path.basename(path))[0]
-    label = writer.part(definition, name, face_sets, solid_sets)
+    label = writer.part(definition, name, face_sets, solid_sets, face_uvs=face_uvs)
     if not shape.Location().IsIdentity():
         root = writer.assembly(name)
         writer.place(root, label, shape.Location())

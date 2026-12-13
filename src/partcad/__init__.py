@@ -5,7 +5,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
-__version__: str = "0.10.72"
+__version__: str = "0.10.85"
 
 # Must come before anything that spawns a process: everything PartCAD executes
 # in a Python sandbox inherits this environment, so this is where the sandbox
@@ -35,6 +35,7 @@ import pyexpat  # noqa: F401
 # those globals).
 import sys as _sys
 
+import partcad_utils.expr  # noqa: F401,E402
 import partcad_utils.logging  # noqa: F401,E402
 import partcad_utils.logging_ansi_terminal  # noqa: F401,E402
 import partcad_utils.logging_remote_client  # noqa: F401,E402
@@ -62,6 +63,9 @@ import partcad_utils.utils  # noqa: F401,E402
 _self = _sys.modules[__name__]
 
 for _n in (
+    # The '%...%' evaluator, which 'pc lint' runs over a package's declarations
+    # in a client as well (see 'partcad_utils.expr').
+    "expr",
     "logging",
     "logging_ansi_terminal",
     "logging_remote_server",
@@ -154,6 +158,7 @@ from .part import Part
 from .plugin_provider_data_cart import ProviderCart
 from .plugin_request_provider_caps import ProviderRequestCaps
 from .plugin_request_provider_quote import ProviderRequestQuote
+from .pre_commit_hook import install as install_pre_commit_hook
 from .project import Project
 from .project_factory_git import ProjectFactoryGit
 from .project_factory_local import ProjectFactoryLocal
@@ -213,6 +218,7 @@ __all__ = [
     "healthcheck",
     "init",
     "install_agent_skills",
+    "install_pre_commit_hook",
     "logging",
     "part",
     "shape",

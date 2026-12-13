@@ -255,7 +255,9 @@ may these settings, for everything a scene leaves unsaid and everything that is 
 - ``partcad.viewer.ambientLight`` -- light falling on every face from everywhere alike, as a colour; ``#000000``,
   none, by default.
 
-Empty leaves each to PartCAD, and a colour the view cannot read is said and left to PartCAD too. Every pane draws
+Empty leaves each to PartCAD: to the ``look:`` section of its configuration where it says one -- which is what
+``pc render`` draws a shaded picture or a video with too, see :ref:`scenes-look` -- and otherwise to its defaults.
+A colour the view cannot read is said and left to PartCAD too. Every pane draws
 its background into the picture rather than leaving the page behind it to show through, on every backend, so a
 clear face -- glass -- adds its light to what is behind it the same way everywhere.
 
@@ -452,7 +454,8 @@ rather than for ordinary editing.
 Two things help while you type, and neither waits for a build:
 
 - **Linting.** A ``partcad.yaml`` or an ASSY file is checked *as it renders* --
-  the templates expanded, the schema applied, the names resolved -- on every
+  the templates expanded, the schema applied, the names resolved, the ``%...%``
+  expressions worked out with each object's defaults -- on every
   keystroke and again on every save, and what is wrong is underlined where it is
   written. It is the same check ``pc lint`` runs, so the editor and CI cannot
   disagree.

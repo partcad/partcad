@@ -44,6 +44,7 @@ import pyexpat  # noqa: F401
 sys.path.append(os.path.dirname(__file__))
 import appearance
 import cmf_export
+import cmf_section
 import ocp_serialize
 import texture_mapping
 import wrapper_common
@@ -55,7 +56,13 @@ import wrapper_common
 # 2: a face whose CMF set says a finish is written with it ('_with_looks'), and
 # a payload whose section addresses faces or solids one by one is written a mesh
 # per set ('_split_by_set'), so the glTF of either is not what it was.
-CACHE_VERSION = 2
+# 3: an image is laid with 't' from 0 to 1 down one copy ('1 - v', not '-v'),
+# and an image a file lays itself as its faces' maps say.
+# 4: the tint under an image, and the other images laid with it
+# ('cmf_section.Texture.maps'). 5: an image is laid on a part's faces as
+# they are under its root's location ('_placed_triangles'), whether the
+# faces are gathered or the part is drawn whole.
+CACHE_VERSION = 5
 
 # The roughness and metalness of a finish that says only one of the two: what
 # a shaded 'pc render' draws it with ('raster_scene.DEFAULT_ROUGHNESS', and no
@@ -411,13 +418,16 @@ def _with_lines(glb, positions) -> bytes:
     return _write_glb(meta, binary)
 
 
-def _face_triangles(shape):
+def _face_triangles(shape, faces=False):
     """Every face of 'shape' as it is already meshed: '(points, normals, corners)' in its own frame, in mm.
 
     'points' and 'normals' (N, 3), a normal pointing out of the material at
     every point, and 'corners' (M, 3) indices wound counter-clockwise seen from
     outside - what glTF draws as the front of a triangle. Each face keeps its own
     points, so that its edges stay sharp, as the faces OCCT's writer writes do.
+
+    With 'faces', '(points, normals, corners, owner, faces)': the faces met, and
+    the number of each triangle's face among them ('texture_mapping.uv_of').
     """
     import numpy as np
     from OCP.BRep import BRep_Tool
@@ -428,11 +438,13 @@ def _face_triangles(shape):
     from OCP.TopoDS import TopoDS
 
     points, normals, corners = [], [], []
+    met, owners = [], []
     offset = 0
     explorer = TopExp_Explorer(shape, TopAbs_FACE)
     while explorer.More():
         face = TopoDS.Face_s(explorer.Current())
         explorer.Next()
+        met.append(face)
         location = TopLoc_Location()
         poly = BRep_Tool.Triangulation_s(face, location)
         if poly is None or poly.NbTriangles() == 0:
@@ -456,12 +468,43 @@ def _face_triangles(shape):
         points.append(np.array(nodes, dtype=np.float64))
         normals.append(directions)
         corners.append(indices + offset)
+        owners.append(np.full(len(indices), len(met) - 1, dtype=np.int64))
         offset += count
     if not points:
-        return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+        empty = np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+        return empty + (np.zeros(0, dtype=np.int64), met) if faces else empty
     normals = np.concatenate(normals)
     lengths = np.linalg.norm(normals, axis=1, keepdims=True)
-    return np.concatenate(points), normals / np.where(lengths > 0, lengths, 1.0), np.concatenate(corners)
+    found = np.concatenate(points), normals / np.where(lengths > 0, lengths, 1.0), np.concatenate(corners)
+    return found + (np.concatenate(owners), met) if faces else found
+
+
+def _placed_triangles(shape, faces=False):
+    """'_face_triangles' of 'shape' with its location taken off, and that location: '(found, matrix or None)'.
+
+    What a piece an image is laid on is tessellated as, here as in a shaded
+    picture ('raster_scene'): its faces as they are under its location - the
+    part's own frame, unplaced, where the image is laid ('texture_mapping') -
+    moved into place afterwards ('_moved').
+    """
+    from OCP.TopLoc import TopLoc_Location
+
+    location = shape.Location()
+    found = _face_triangles(shape.Located(TopLoc_Location()), faces=faces)
+    if location.IsIdentity():
+        return found, None
+    trsf = location.Transformation()
+    return found, [[trsf.Value(row, column) for column in range(1, 5)] for row in range(1, 4)]
+
+
+def _moved(points, normals, matrix):
+    """'(points, normals)' moved by a 3 x 4 'matrix' of a rigid placement, or as they are for None."""
+    import numpy as np
+
+    if matrix is None:
+        return points, normals
+    matrix = np.asarray(matrix, dtype=np.float64)
+    return points @ matrix[:, :3].T + matrix[:, 3], normals @ matrix[:, :3].T
 
 
 def _textured_mesh(shape, texture):
@@ -469,14 +512,17 @@ def _textured_mesh(shape, texture):
 
     In glTF's frame, as '_segments' writes lines: metres, Y up. A point shared
     by triangles that lie on different sides of the image's box is one vertex
-    per side (see 'texture_mapping.box_uv'), and one vertex otherwise.
+    per side (see 'texture_mapping.box_uv'), and one vertex otherwise. An image
+    the file lays is laid on each face as its map says ('texture_mapping.uv_of'),
+    on the faces as they are under the shape's location ('_placed_triangles').
     """
     import numpy as np
 
-    points, normals, corners = _face_triangles(shape)
+    (points, normals, corners, owner, faces), matrix = _placed_triangles(shape, faces=True)
     if not len(corners):
         return None
-    uv = texture_mapping.gltf_texcoords(texture_mapping.box_uv(points, corners, texture.width, texture.height))
+    uv = texture_mapping.gltf_texcoords(texture_mapping.uv_of(texture, points, corners, faces, owner))
+    points, normals = _moved(points, normals, matrix)
     keys = np.concatenate([corners.reshape(-1, 1).astype(np.float64), uv.reshape(-1, 2)], axis=1)
     unique, inverse = np.unique(keys, axis=0, return_inverse=True)
     point_index = unique[:, 0].astype(np.int64)
@@ -501,9 +547,10 @@ def _finished_mesh(shape):
     """
     import numpy as np
 
-    points, normals, corners = _face_triangles(shape)
+    (points, normals, corners), matrix = _placed_triangles(shape)
     if not len(corners):
         return None
+    points, normals = _moved(points, normals, matrix)
     position = np.stack([points[:, 0], points[:, 2], -points[:, 1]], axis=1) / 1000.0
     normal = np.stack([normals[:, 0], normals[:, 2], -normals[:, 1]], axis=1)
     return position.astype("<f4"), normal.astype("<f4"), None, corners.astype("<u4").reshape(-1)
@@ -552,10 +599,13 @@ def _with_looks(glb, groups):
     them, as '_textured_mesh' or '_finished_mesh' made them ready to write. None
     for no groups. Each is one primitive with a material of its own.
 
-    Drawn with an image, its material has the image as its base colour, white
-    under it (glTF multiplies the two), and the image itself is in the file once
-    however many primitives draw with it - the bytes the colour's declaration
-    names, PNG or JPEG, as glTF carries either. Laid on as everything else that
+    Drawn with an image, its material has the image as its base colour, its
+    tint under it (white for none; glTF multiplies the two), and its other maps
+    as glTF's normal, occlusion, emissive and metallic-roughness textures; each
+    image is in the file once however many primitives draw with it - the bytes
+    the colour's declaration or the file names, PNG or JPEG, as glTF carries
+    either. A texture that has only other maps ('cmf_section.Texture.blank') has
+    no base colour texture: its tint is its colour. Laid on as everything else that
     draws one lays it ('texture_mapping'), so that the IDE shows what a shaded
     picture does. The colour drawn as where an image cannot be is in the
     material's 'extras', for a reader that wants it.
@@ -631,6 +681,7 @@ def _with_looks(glb, groups):
         parsed = appearance.parse(color) if color is not None else None
         alpha = parsed[3] if parsed is not None else 1.0
         material = None
+        maps = {}
         if texture is None and finish is None and color is None:
             # Nothing of its own to be drawn as: the node's colour, as OCCT's
             # writer leaves a face nobody coloured - with no material at all.
@@ -646,17 +697,28 @@ def _with_looks(glb, groups):
                     }
                 )
                 sampler = len(samplers) - 1
-            if texture.digest not in image_of:
-                images.append({"bufferView": view(texture.image), "mimeType": texture.mime_type or "image/png"})
-                textures.append({"sampler": sampler, "source": len(images) - 1})
-                image_of[texture.digest] = len(textures) - 1
+
+            def texture_of(image, digest):
+                if digest not in image_of:
+                    mime = cmf_section.image_type(image) or "image/png"
+                    images.append({"bufferView": view(image), "mimeType": mime})
+                    textures.append({"sampler": sampler, "source": len(images) - 1})
+                    image_of[digest] = len(textures) - 1
+                return {"index": image_of[digest]}
+
             name = texture.name or "texture"
-            pbr = {
-                "baseColorFactor": [1.0, 1.0, 1.0, alpha],
-                "baseColorTexture": {"index": image_of[texture.digest]},
-                "metallicFactor": 0.0,
-                "roughnessFactor": 1.0,
-            }
+            # Multiplied by the colour the file that laid it said beside it,
+            # which is what glTF's factor is (white where it said none).
+            tint = [_linear(channel) for channel in getattr(texture, "tint", None) or (255, 255, 255)]
+            pbr = {"baseColorFactor": tint + [alpha], "metallicFactor": 0.0, "roughnessFactor": 1.0}
+            if not getattr(texture, "blank", False):
+                pbr["baseColorTexture"] = texture_of(texture.image, texture.digest)
+            # Its other images, on the same coordinates ('cmf_section.Texture.maps').
+            for found in getattr(texture, "maps", ()):
+                if found.kind == "metallicRoughness":
+                    pbr["metallicRoughnessTexture"] = texture_of(found.image, found.digest)
+                else:
+                    maps[found.kind + "Texture"] = texture_of(found.image, found.digest)
         else:
             name = "finish" if finish is not None else "color"
             red, green, blue, _ = parsed if parsed is not None else appearance.parse(appearance.DEFAULT_COLOR)
@@ -671,6 +733,7 @@ def _with_looks(glb, groups):
                 extras["partcadFinish"] = _finish_extras(finish)
                 optics = cmf_export.gltf_optics(types.SimpleNamespace(**dict(zip(appearance.FINISH, finish))))
             material = {"name": name, "pbrMetallicRoughness": pbr, "extras": extras}
+            material.update(maps)
             material.update(optics[0])
             if optics[1]:
                 material["extensions"] = optics[1]
@@ -867,8 +930,11 @@ def _split_by_set(shape, colors, looks, sets):
     from OCP.TopExp import TopExp
     from OCP.TopTools import TopTools_IndexedMapOfShape
 
+    # Gathered as 'appearance.faces_by_look' gathers them: unplaced, each group
+    # put back at the shape's root location, which '_placed_triangles' takes off.
+    unplaced, root = appearance.root_frame(shape)
     faces = TopTools_IndexedMapOfShape()
-    TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
+    TopExp.MapShapes_s(unplaced, TopAbs_FACE, faces)
     face_looks = looks[1] if looks is not None and looks[0] == appearance.FACES else None
     groups = {}
     for index in range(faces.Extent()):
@@ -884,7 +950,7 @@ def _split_by_set(shape, colors, looks, sets):
         )
         groups.setdefault(key, [(color, texture, finish, sets[index]), []])[1].append(faces.FindKey(index + 1))
     return [
-        (color, texture, finish, ocp_serialize.compound_of(members), face_sets)
+        (color, texture, finish, appearance.gathered(members, root), face_sets)
         for (color, texture, finish, face_sets), members in groups.values()
     ]
 
@@ -967,10 +1033,11 @@ def process(request):
             # drawn as (see '_with_looks'); and where the section addresses
             # faces or solids one by one, a mesh per set, saying which. A
             # payload that says a finish, or addresses faces or solids, was
-            # tessellated otherwise before, which is why CACHE_VERSION is 2.
+            # tessellated otherwise before, which is why CACHE_VERSION went to 2.
             section = ocp_serialize.cmf_of_payload(entry[ocp_serialize.KEY_BREP])
             colors = appearance.section_face_colors(section)
-            looks = appearance.payload_looks(section, finishes=True)
+            # An image the file lays is laid on each face as the section says.
+            looks = appearance.laid_looks(appearance.payload_looks(section, finishes=True), shape, section)
             sets = _face_sets(shape, section)
             geometry[digest] = ocp_serialize.encode_gltf(
                 _to_glb(shape, tolerance, angular_tolerance, colors, looks, sets)

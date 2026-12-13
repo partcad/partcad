@@ -104,8 +104,10 @@ class ShapeFactory(factory.Factory):
         one, 'CODE_VERSIONS'), 'transform.py' too when the shape is moved or
         scaled on the way out ('Shape.get_wrapped'), and the repository plugin
         that serves the package, for every object a plugin serves: it built
-        them, or said how. None when none of them states a version, which keeps
-        the key it had before there was such a thing.
+        them, or said how - with PartCAD's own version for what it gives such
+        code ('code_version.PACKAGE_CODE_VERSION'). None when none of them
+        states a version, which keeps the key it had before there was such a
+        thing.
 
         A factory whose code is only known once the shape is prepared - a
         partType's script - adds that in its 'prepare_async'.
@@ -115,9 +117,11 @@ class ShapeFactory(factory.Factory):
             names.append("transform.py")
         versions = [(name, code_version.wrapper(name)) for name in names]
         versions += list(self.CODE_VERSIONS)
-        plugin_version = getattr(self.project, "plugin_cache_version", 0)
-        if plugin_version:
-            versions.append((self.project.plugin_ref, plugin_version))
+        plugin_ref = getattr(self.project, "plugin_ref", None)
+        if plugin_ref is not None:
+            versions = code_version.package_code(
+                versions + [(plugin_ref, getattr(self.project, "plugin_cache_version", 0))]
+            )
         return code_version.key(versions)
 
     def apply_environment_cache_key(self, shape) -> None:

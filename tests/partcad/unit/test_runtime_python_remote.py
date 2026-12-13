@@ -587,7 +587,9 @@ def test_the_base_stack_is_asked_for_before_anything_else(tmp_path):
 
     made = _runtime(tmp_path)
     made.once()
-    base = runtime_python.base_requirements(made.version)
+    # The base every sandbox has, and Pillow after it, as every sandbox in a container has it.
+    base = made.sandbox_base_requirements(made.version)
+    assert base[: -len(made.EXTRA_BASE_REQUIREMENTS)] == runtime_python.base_requirements(made.version)
     assert made.requirements[-len(base) :] == base
 
 

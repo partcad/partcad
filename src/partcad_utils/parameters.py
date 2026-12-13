@@ -246,12 +246,43 @@ def _quoted(value) -> str:
     return "'%s'" % value if isinstance(value, str) else _spelled(value)
 
 
+def _enum_reading(kind, value):
+    """What 'value' is compared by against a parameter's 'enum': the number it is, or else its spelling.
+
+    An 'int' or a 'float' parameter reads each value it is given as a number
+    (see 'coerce_parameter_value'), so it reads what its 'enum' lists the same
+    way: '10.9' and 10.9 are one value of a float, and so are '10', '10.0' and
+    10. What cannot be read as the number, and a value of any other type, is
+    compared as a name spells it.
+    """
+    if kind in NUMERIC_TYPES and not isinstance(value, bool):
+        try:
+            return coerce_parameter_value(kind, value, "", "")
+        except (ArithmeticError, TypeError, ValueError):
+            pass
+    return _spelled(value)
+
+
+def enum_lists(declaration, item, value) -> bool:
+    """Whether 'item', one of what a parameter's 'enum' lists, is 'value': the rule 'enum_problem' holds a value to.
+
+    A string parameter's values are compared as a name spells them, so the
+    integer 3 is the '3' its 'enum' lists. An 'int' or a 'float' parameter's
+    are compared as numbers (see '_enum_reading'), so its 'enum' may list them
+    as numbers ('[8.8, 10.9]') or as text ('["8.8", "10.9"]') and mean one
+    thing by either.
+    """
+    if item == value:
+        return True
+    kind = declaration.get("type", "float") if isinstance(declaration, dict) else None
+    return _enum_reading(kind, item) == _enum_reading(kind, value)
+
+
 def enum_problem(declaration, value, param_name: str, object_name: str, default: bool = False) -> Optional[str]:
     """Why 'value' is not one of the values a parameter's 'enum' allows, or None if it is (or there is no 'enum').
 
-    A value and an allowed one are compared as a name spells them, so the
-    integer 3 is the '3' an 'enum' of text lists. An array is not checked: an
-    'enum' lists single values.
+    A value and an allowed one are compared as 'enum_lists' compares them. An
+    array is not checked: an 'enum' lists single values.
     """
     if not isinstance(declaration, dict):
         return None
@@ -260,7 +291,7 @@ def enum_problem(declaration, value, param_name: str, object_name: str, default:
         return None
     if value is None or isinstance(value, (list, tuple, dict)) or declaration.get("type") == "array":
         return None
-    if value in allowed or _spelled(value) in {_spelled(each) for each in allowed}:
+    if any(enum_lists(declaration, each, value) for each in allowed):
         return None
     listed = ", ".join(_quoted(each) for each in allowed)
     if default:

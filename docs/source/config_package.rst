@@ -143,8 +143,8 @@ Besides the package properties and, optionally, a list of imported dependencies,
   private: <(optional) boolean flag to mark the package as private>
   url: <(optional) package or maintainer's url>
   poc: <(optional) point of contact, maintainer's email>
-  partcad: <(optional) required PartCAD version spec string>
-  pythonVersion: <(optional) python version for sandboxing if applicable; defaults to the version PartCAD pins, not the one it runs on>
+  partcad: <(optional) the PartCAD releases that can read this package, as an expression: ">=0.10.23"; see "The PartCAD it needs">
+  pythonVersion: <(optional) python version for sandboxing if applicable; defaults to the version PartCAD pins, not the one it runs on; see "The Python it runs on">
   pythonRequirements: <(python scripts only) the list of dependencies to install>
   javascriptVersion: <(optional) Node.js major version for sandboxing if applicable>
   javascriptRequirements: <(JavaScript scripts only) the list of npm dependencies to install>
@@ -335,6 +335,56 @@ that table and for any added to it: what is lower case in an expression is a
 function (``sqrt``, ``sin``) or a parameter, and a parameter is as likely to be
 called ``e`` as a constant is.
 
+.. _partcad-requirement:
+
+The PartCAD it needs
+--------------------
+
+``partcad:`` says which PartCAD releases can read the package. It is a version
+*expression*, not a version: the same specifier a line of ``requirements.txt``
+puts after a package's name (`PEP 440
+<https://peps.python.org/pep-0440/#version-specifiers>`_), read with
+``packaging.specifiers.SpecifierSet``.
+
+.. code-block:: yaml
+
+  partcad: ">=0.10.23"   # 0.10.23 or any later release: the form to write
+
+Write ``">=N"``, N being the first release with everything the package uses.
+*N or later* is the right expression: a later release reads what N reads, and
+the public index supports the newest release, which is the one everybody is
+asked to upgrade to -- so an upper bound (``">=0.10.23,<0.11"``) would turn away
+exactly the releases the package is meant for. A form PartCAD stops accepting is
+the exception, and it is retired the way :ref:`release-process` says: only after
+the index's packages have moved off it, and after releases that warn, as they
+read it, what to write instead -- which is when a package outside the index
+moves too, rather than capping the releases that read it. N need not be a release that
+reached PyPI, either: not every version bump does, and a later one meets
+``">=N"`` all the same. A PartCAD the expression does not admit refuses the
+package with ``Incompatible PartCAD version!`` instead of reading it wrong, and
+``pc upgrade`` is the answer.
+
+A PartCAD running **from a source checkout with changes in it** -- files modified
+locally, or commits after the version bump that set its version -- is on its way
+to the next release, and is checked as that: ``partcad:``, and what
+``partcad_version_at_least()`` answers below, see the next patch release. So a
+package written for a feature on such a branch can say ``partcad: ">=N"``, with
+the N the feature will ship in, and be tried against the branch before either is
+merged. ``pc version`` still reports the version in the sources. A change merged
+as ``[FEATURE]`` or ``[MAJOR]`` moves the minor or major number instead, which a
+checkout does not guess; a package written for one is tried with its requirement
+relaxed locally until the bump.
+
+Only an editable install (``poetry install``, ``pip install -e``) is asked, and
+git answers once per process: a daemon that started on a checkout with no changes
+goes on checking it as the release until it is restarted (``pc daemon stop``).
+The commits are counted from the version bump, so a clone too shallow to reach it
+counts from its oldest commit instead, and a clone of depth one is taken for the
+release unless files in it are modified. Where git is not installed, or fails or
+does not answer, the checkout is taken for the release too, and a package asking
+for the next one is refused as it would be by the release; ``pc --verbose`` logs
+what git answered.
+
 .. _serving-two-partcads:
 
 Serving two PartCADs at once
@@ -372,6 +422,32 @@ says the opposite.
   false one comes back as the string ``"False"`` -- which is not empty, and so
   is true to ``{% if %}``. A comparison that reads as its own opposite is not a
   thing to leave lying in a template.
+
+.. _python-version:
+
+The Python it runs on
+---------------------
+
+``pythonVersion`` is the interpreter a package's scripts run on, in a sandbox
+PartCAD builds for it. It is not the Python PartCAD itself runs on, and need not
+be one that machine has installed: a ``conda`` or ``docker`` sandbox is built at
+the version asked for.
+
+.. code-block:: yaml
+
+  pythonVersion: "3.12"
+
+Every sandbox a part, an assembly or a file type is made in holds the CAD stack
+PartCAD pins -- OCP and build123d, and CadQuery for a script that imports it --
+so a version newer than the newest that stack is built for (Python 3.14 today)
+is held down to that one, with a warning that says so.
+
+A plugin, a simulation and a qualification check are the exception. What they
+answer is data, not a shape, so they get the version they asked for even above
+3.14 -- in a sandbox with **none** of the CAD stack in it, since none of it can be
+installed there. A script in such a sandbox that imports CadQuery or build123d
+fails on the import, and PartCAD says once, as it creates the sandbox, why. At
+3.14 or older they share a sandbox with everything else, stack and all.
 
 ==========
 Validation
@@ -577,7 +653,10 @@ part of the cache key of every object the plugin serves: the plugin built those
 objects, or said how to build them, so raising it has every one of them built
 again -- which is the whole of what a plugin has to do when it changes what it
 serves. It defaults to ``0`` when the script names none, and a ``0`` is left out
-of every key. A repository with no script of its own - an ``enrich`` one, which
+of every key. Beside it every such object is keyed on a number of PartCAD's,
+which PartCAD raises when what it gives a plugin -- the requests, and the modules
+of its own the plugin's code imports -- changes what the plugin builds: the
+plugin's author does not have to notice that. A repository with no script of its own - an ``enrich`` one, which
 rewrites another repository's answers - has no code to version and stays at
 ``0``.
 

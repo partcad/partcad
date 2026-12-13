@@ -90,8 +90,9 @@ at all).
 
   A package that breaks the rule keeps the name for the declaration of the kind earliest in that order -- the one
   a bare name finds -- and refuses every other one as it loads: dropped from what the package serves, and
-  recorded through `record_broken_object` with the reason, so the log, `pc qual test` and the Explorer all say it. An
-  alias (`aliases:`) is a name like a declaration, and is refused the same way. A plugin-backed package is
+  recorded through `record_broken_object` with the reason, so the log, `pc qual test` and the Explorer all say it --
+  `pc qual test` on every run, failing the package (`Project._run_test_async`), since nothing was asked of what it
+  refused. An alias (`aliases:`) is a name like a declaration, and is refused the same way. A plugin-backed package is
   checked again each time it lists a kind, which can take a name away from a kind listed earlier.
   `add_object_config` (every `pc add`, `pc import`, `pc filter`) refuses a taken name before writing it, and
   `assy_lint.check_unique_names` says the same where the refused one is written, in the words of
@@ -386,9 +387,40 @@ at all).
   `validity` (OCCT will not certify it) and `degenerate` (it is flat) -- the faces and edges OCCT rejects, the free
   edges, and the slivers thinner than `degenerate`'s threshold, reported and never failed.
 
+- **What a run of `pc qual test` leaves behind is `qual/receipt.py`: the qualification receipt.** `qual.run` hands
+  a `Recorder` to every place a run puts a check to an object of its own accord -- a package's walk
+  (`Project._run_test_async`) and an object named on the command line -- and nowhere else (`qual.report` with
+  `verify`, the IDE's tabs, records its lines with `record_results`; `requirements.check` with `verify` records
+  the `requirements` check's verdict, `qual.basic.requirements.verdict_of`; `qual.simulate` records each run
+  under the object's `simulations`, `simulation_verdict`), so a check that asks
+  the others of what an object is made of is not recorded as verdicts on those parts. Each verdict is read the way
+  the report reads it (`qualification.status_of`, beside the notes it reads, so the file and the IDE's tabs cannot
+  read one run two ways), and the receipt of each package of the workspace is written after the last verdict, in
+  the same event loop, under a lock per file so that two requests at once cannot lose each other's entries; a
+  receipt that cannot be written is an error. An object's hash is machine-independent on purpose -- `serialize.declaration` less what
+  people say about it, its files by git blob id through the repository's filters (`changes`), and the hashes of
+  what `Shape.made_from` and `usage.references_how` say it uses -- because the file is committed and read on other
+  machines. The file holds nothing that changes when nothing did, which is why a check's runtime "not
+  applicable" is kept with its cached verdict (`RECORD_VERSION`): replayed as a bare pass it made every warm run
+  rewrite the receipt. `pc qual test --pre-commit` exits as any run does and prints where each receipt is,
+  and the git hook `pc init` installs (`pre_commit_hook.py`) asks git, in shell, whether each one is staged as
+  it is on disk: git is the client's, on the client's machine, and the hook is where a commit is.
+
 - **What an object is required to be is one module** (`requirements.py`): the `requirements:` section of a
-  part, an assembly, a scene or a sketch -- `features` in words, `parameters`, `ports`, `interfaces` and
-  `physics` where any part of each may be null and the rest is a constant or a comparison (`>0`, `!0`, joined with commas). Its
+  part, an assembly, a scene or a sketch -- `features` in words, `parameters`, `ports`, `interfaces`, `physics`
+  and `price` where any part of each may be null and the rest is a constant or a comparison (`>0`, `!0`, joined with
+  commas). Any such value may be a *constraint*: `%...%` expressions over the object's parameters
+  (`ValueSpec.bind`, by `partcad_utils.expr` like every other expression), worked out as the object is checked --
+  over the values the instance is built with (`expression_values`), except a parameter's `min`/`max`/`default`,
+  which are of the declaration and worked out over its defaults. A value that is no requirement whatever its
+  expressions come to is refused as it is read; one that cannot be worked out fails its check, saying why; and
+  where they are is in `partcad_utils.expression_sites` (`REQUIREMENT_SECTIONS`), so `pc lint` works them out too.
+  `physics: dimensions:` is the size of the bounding box, always measured (`dimensions_async`: a part's recorded
+  box, an assembly's tree measured in one trip, since the box it composes for the exploded view is conservative).
+  `price:` is keyed by ISO 4217 code and held to the total of the object's supply quote in that currency
+  (`supply_quote.total_in`, of `supply_quote.py`, the one quote engine, which the daemon's `supply.quote` wraps too):
+  with no exchange rate there is no "cheapest" across currencies, so a total is of one currency, the currencies
+  named are alternatives, and each one the object can be bought in holds it to its price. Its
   `check_async()` is what `pc qual test`'s `requirements` check runs *and* what the daemon's `requirements.check`
   answers the IDE's Requirements tab with, so the two cannot disagree; nothing else reads the section. Two rules
   in it are deliberate. A location requirement's middle element is the direction a frame *faces* (its Z axis),
@@ -2180,7 +2212,7 @@ at all).
   default was -- the key a shape had before there was a `value`, and one that `bracket;width=20` shares with a
   `bracket` declared to default to 20.
 
-- **Parametric interfaces and ports** (`./src/partcad/expr.py`, `interface_config.py`, `interface.py`,
+- **Parametric interfaces and ports** (`../partcad_utils/expr.py`, `interface_config.py`, `interface.py`,
   `Project.get_interface`): an interface is parametrized the way a part or a sketch is —
   `m-thru;size=4,depth=3` names an instance, `Project.get_interface` builds it from the declaration as a
   template, and the shared `parse_parameterized_name`/`format_parameterized_name`/`apply_parameter_values`
@@ -2253,6 +2285,14 @@ at all).
   because `%` is an ordinary character in a URL and in prose, and only for an object that declares
   parameters at all — a package written before this must not start reporting errors about a percent sign it
   has always had.
+
+  The evaluator lives in `partcad_utils` (`partcad.expr` is that module, aliased in `__init__.py`), and so does
+  the table of where each kind of declaration has its expressions worked out (`partcad_utils.expression_sites`,
+  which those two tuples are): `pc lint` works out every expression there with the object's default
+  parameters, in a client as well as on the daemon, and reports one that fails where it is written
+  (`assy_lint.check_expressions`). A new place that resolves expressions -- a factory reading a field
+  through `expr.resolve` -- goes into that table too, or `pc lint` goes on saying nothing about it, and
+  `tests/partcad/unit/test_expression_sites.py` holds the fields the factories read to it.
 
   **What an expression may do is a whitelist over the syntax tree, and it is wider than arithmetic.** The
   form it replaced was an unrestricted `eval`, and one published package uses it as one:

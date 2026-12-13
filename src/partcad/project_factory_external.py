@@ -128,6 +128,17 @@ def _read_declared_cache_version(path: str) -> int:
     return code_version.declared(path)
 
 
+def repository_hash(plugin_path: str, cache_version: int = 0) -> str:
+    """The name of a plugin-served repository's cache: its plugin's object path, the plugin's version and PartCAD's.
+
+    See 'code_version.package_code_key', which keys every object such a
+    repository serves on the same two numbers.
+    """
+    key = plugin_path if not cache_version else "%s@v%d" % (plugin_path, cache_version)
+    key += "+%s@%d" % (code_version.PARTCAD, code_version.PACKAGE_CODE_VERSION)
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
 def declared_cache_version(ctx, parent: Project, plugin_ref: str) -> int:
     """The version the plugin states, read once per reference per context.
 
@@ -202,11 +213,13 @@ class ProjectFactoryExternal(pf.ProjectFactory, ExternalImportConfiguration):
         # so do two projects whose plugins share a name (see
         # 'plugin_object_path'). The version the plugin states in its own code
         # is folded in too, so raising it moves this repository and every child
-        # of it to a fresh cache namespace at once.
+        # of it to a fresh cache namespace at once - and so is PartCAD's own
+        # for what it gives such code ('code_version.PACKAGE_CODE_VERSION'):
+        # the objects it serves are keyed on that number, and an answer cached
+        # before it moved would rebuild them as they were.
         self.cache_version = declared_cache_version(ctx, parent, self.plugin)
         self.plugin_path = plugin_object_path(ctx, parent, self.plugin)
-        repo_key = self.plugin_path if not self.cache_version else "%s@v%d" % (self.plugin_path, self.cache_version)
-        repo_hash = hashlib.sha256(repo_key.encode()).hexdigest()[:16]
+        repo_hash = repository_hash(self.plugin_path, self.cache_version)
         self.path = os.path.join(ctx.user_config.internal_state_dir, "external", repo_hash)
         # The package is served by a plugin and has no source tree of its own,
         # but it still needs a real directory: it is the base into which

@@ -70,6 +70,37 @@ suite('How the 3D view is seen', () => {
         });
     });
 
+    test("PartCAD's configuration stands over the default, a setting over it, and a scene over both", () => {
+        const configured = { background: '#FFFFFF', lighting: { studio: 0.25, ambient: '#101010' } };
+        const look = (scene: Parameters<typeof resolveLook>[0], settings: Parameters<typeof resolveLook>[1]) =>
+            resolveLook(scene, settings, undefined, undefined, undefined, configured);
+        assert.deepStrictEqual(look(undefined, undefined), {
+            background: [255, 255, 255],
+            studio: 0.25,
+            ambient: [16, 16, 16],
+            lights: [],
+        });
+        // A setting is the user's word for this window, over what the configuration says of everything.
+        assert.deepStrictEqual(look(undefined, { background: '#202020', studioLighting: null, ambientLight: '' }), {
+            background: [32, 32, 32],
+            studio: 0.25,
+            ambient: [16, 16, 16],
+            lights: [],
+        });
+        assert.deepStrictEqual(look({ lighting: { studio: 0, lights: [SPOT] } }, { studioLighting: 0.5 }), {
+            background: [255, 255, 255],
+            studio: 0,
+            ambient: [16, 16, 16],
+            lights: [SPOT],
+        });
+        // 'editor' is a setting like any other.
+        const editor = () => [30, 30, 30] as [number, number, number];
+        assert.deepStrictEqual(
+            resolveLook(undefined, { background: 'editor' }, editor, undefined, undefined, configured).background,
+            [30, 30, 30],
+        );
+    });
+
     test("'editor' is the editor's own background, and PartCAD's where the page has none", () => {
         const editor = () => [30, 30, 30] as [number, number, number];
         assert.deepStrictEqual(resolveLook(undefined, { background: 'Editor' }, editor).background, [30, 30, 30]);

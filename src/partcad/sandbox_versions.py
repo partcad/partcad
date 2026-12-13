@@ -315,6 +315,11 @@ MIN_PYTHON_VERSION_SAFE_PATH = "3.11"
 # Bump this together with PINNED_REQUIREMENTS, not separately. There is a test
 # that it stays at or above MIN_PYTHON_VERSION_CADQUERY, which is the only part
 # of "keep it honest" a test can check; the rest is reading the wheel lists.
+#
+# A ceiling for what renders, not for every sandbox. What exchanges no shapes
+# with PartCAD -- a plugin, a simulation, a qualification check, none of whose
+# wrappers imports OCP -- gets the Python it asked for above this too, in a
+# sandbox with none of the stack in it (see carries_cad_stack()).
 MAX_PYTHON_VERSION_CAD = "3.14"
 
 # The first Python CPython publishes a free-threaded ("no-GIL") build of, and so
@@ -346,6 +351,12 @@ def _major_minor(version: str) -> str:
     return "%d.%d" % (major, minor)
 
 
+def major_minor_tuple(version: str) -> tuple:
+    """'(major, minor)' of a version that may carry more components, as numbers; ValueError if it is not one."""
+    major, minor = _parsed(version)[:2]
+    return major, minor
+
+
 def is_at_least(python_version: str, minimum: str) -> bool:
     """Whether a "<major>.<minor>" version is not older than another.
 
@@ -362,6 +373,33 @@ def at_least(python_version: str, minimum: str) -> str:
 def at_most(python_version: str, maximum: str) -> str:
     """Return the older of two "<major>.<minor>" version strings."""
     return python_version if is_at_least(maximum, python_version) else maximum
+
+
+def carries_cad_stack(python_version: str) -> bool:
+    """Whether a sandbox asked for at 'python_version' is given the CAD stack these pins make up.
+
+    Every sandbox at or below MAX_PYTHON_VERSION_CAD is, the base or a layer
+    over it (see runtime_python.base_requirements), whatever runs in it: a
+    plugin shares one with the parts it serves. Above the ceiling there is no
+    wheel of the stack for pip to find, so a sandbox there holds none of it.
+    Only what exchanges no shapes with PartCAD is ever given one: everything
+    else is held down to the ceiling before a sandbox is chosen (see
+    Context.get_python_runtime).
+
+    Decided from the version asked for, not from the interpreter a sandbox
+    comes out with. A 'venv' sandbox asked for 3.11 on a host with only a newer
+    Python runs on that one (see VenvPythonRuntime._host_interpreter), and it
+    is still a sandbox that renders: installing the stack there fails, naming
+    what is missing, where leaving it out would fail later on an import of
+    something nobody tried to install.
+
+    A version that cannot be read -- the schema allows ">=3.12" -- is given the
+    stack, as every sandbox was before there was a ceiling.
+    """
+    try:
+        return is_at_least(MAX_PYTHON_VERSION_CAD, _major_minor(python_version))
+    except ValueError:
+        return True
 
 
 def zstd_requirement(python_version: str) -> str | None:

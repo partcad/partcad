@@ -4,17 +4,57 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
+from ... import logging as pc_logging
 from ... import requirements
-from ..qualification import BasicQualification, Qualification
+from ..qualification import FAILED, NOT_APPLICABLE, PASSED, BasicQualification, Qualification
+
+# The check's name; a package's own 'requirements:' are recorded under it too.
+NAME = "requirements"
+
+
+def verdict_of(report) -> str:
+    """What the 'requirements' check comes to on what 'report' ('requirements.Report', verified) checked.
+
+    Read as a run reads the check: nothing to check is "not applicable", any
+    requirement not met fails it. Which is how the IDE's Requirements tab, which
+    asks for the report rather than the check, is recorded as the check would be.
+    """
+    if not report.checks:
+        return NOT_APPLICABLE
+    return FAILED if report.failed else PASSED
+
+
+def failure(check) -> str:
+    """One requirement not met, as the check says it."""
+    return "%s: %s: %s: %s" % (check.section, check.name, check.requirement, check.detail)
+
+
+async def package_report_async(ctx, project) -> typing.Optional["requirements.Report"]:
+    """A package's own 'requirements:', checked and each one not met said: None when it declares none.
+
+    What a run over a whole package holds it to beside its objects: the
+    yes-or-no requirements it says of every part it declares, as the IDE's
+    Requirements tab of the package checks them.
+    """
+    report = await requirements.check_package_async(ctx, project)
+    if report.declaration is None:
+        return None
+    for check in report.failed:
+        pc_logging.error("Qualification failed: %s: %s: %s" % (project.name, NAME, failure(check)))
+    return report
 
 
 class RequirementsTest(BasicQualification):
     """Check that the model is what the object's 'requirements:' say it has to be.
 
     The parameters it has to declare and use, the ports, the interfaces, the
-    physical properties, how closely its volume and mass match another
-    object's, and the yes-or-no 'has_color', 'has_material', 'has_finish' and
-    'has_weight' - the part of the requirements PartCAD can measure (see
+    physical properties (its overall dimensions among them), how closely its
+    volume and mass match another object's, what buying one costs, and the
+    yes-or-no 'has_color', 'has_material', 'has_finish' and 'has_weight' - the
+    part of the requirements PartCAD can measure, each worked out over the
+    object's parameters where it is a constraint ('%...%') (see
     'partcad.requirements', which is the whole of what each requirement means). A requirement on something PartCAD
     cannot find out fails rather than passes: "not known" is not "met". The
     features are prose and are not checked here, beyond a 'qual: sim:' entry
@@ -23,20 +63,21 @@ class RequirementsTest(BasicQualification):
 
     Never cached. What it reads is mostly not the geometry the cache key is
     made of - the requirements themselves, the ports and the interfaces, which
-    can live in other packages, and the material a mass is worked out from -
-    and asking again is a read of the declarations plus what the geometry's own
-    cache entry already measured.
+    can live in other packages, the material a mass is worked out from, and
+    what the suppliers quote today - and asking again is a read of the
+    declarations plus what the geometry's own cache entry already measured
+    (and, for a 'price:', a supply quote).
     """
 
     def __init__(self) -> None:
-        super().__init__("requirements")
+        super().__init__(NAME)
 
     def inapplicable(self, shape):
         """Why this check does not apply to 'shape', or None when it does."""
         if not requirements.anything_to_check(shape):
             return (
-                "it requires no parameter, port, interface, physical property, match with another object or 'has_' fact "
-                "('requirements:'), and no simulation names a feature"
+                "it requires no parameter, port, interface, physical property, match with another object, price or "
+                "'has_' fact ('requirements:'), and no simulation names a feature"
             )
         return None
 
@@ -49,7 +90,7 @@ class RequirementsTest(BasicQualification):
 
         for check in report.checks:
             if check.passed is False:
-                self.failed(shape, "%s: %s: %s: %s" % (check.section, check.name, check.requirement, check.detail))
+                self.failed(shape, failure(check))
             else:
                 self.debug(shape, "%s: %s: %s: %s" % (check.section, check.name, check.requirement, check.detail))
 

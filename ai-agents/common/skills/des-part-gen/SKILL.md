@@ -242,7 +242,15 @@ prose; the IDE shows both as the part's Requirements tab:
   Only what the description actually bounds. A mass is worked out from the
   measured volume and the part's material (`properties: material:`), so require
   one only where the part names a material with a density, or states its mass;
-  a requirement PartCAD cannot evaluate fails as "not known".
+  a requirement PartCAD cannot evaluate fails as "not known". `dimensions:` is
+  the size of its bounding box in mm (`["<=40", "<=40", "<=40"]`: fits in a
+  40 mm cube), always measured.
+- **A value that follows a parameter** is written with `%...%` over the part's
+  parameters -- `dimensions: ["%width%", null, null]` for "as wide as it is set
+  to be", a parameter's `value: "<=%width / 4%"` for one held to another -- and
+  is checked for each instance from what it is built with.
+- **`price:`** only where the description gives a budget: keyed by the
+  currency's code, `price: {USD: "<=12"}`, and held to the part's supply quote.
 - **`parameters:`** is for what the user asked to be able to *set* — "any
   width from 300 to 900 mm", "in plain or oak". Name each one, and as much of
   its declaration as the description fixes; `pc qual test` then holds the

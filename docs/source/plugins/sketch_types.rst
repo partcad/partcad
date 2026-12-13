@@ -174,7 +174,8 @@ the script reports as well as on the sketch's own configuration -- a
 module-level ``CACHE_VERSION = <int>``, read **without running the script**.
 Raise it whenever a change to the script changes the sketches it builds.
 A sketch type a repository plugin serves is keyed on the plugin's version
-instead.
+instead. Either way the sketch is keyed on a number of PartCAD's as well, which
+PartCAD raises when what it gives the script changes what the script builds.
 
 An example
 ==========

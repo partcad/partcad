@@ -531,8 +531,10 @@ CMF_KEY = "cmf"
 # in a sandbox and cannot import this.
 WORLD_KEY = "world"
 
-# The request key a scene's look travels to a picture under: what it says it is
-# seen against ('Scene.look_facts()', 'partcad.scene_look').
+# The request key a look travels to a picture under: what a scene says it is
+# seen against and lit by ('Scene.look_facts()', 'partcad.scene_look'), over
+# what this machine's configuration says of everything ('look' in it,
+# 'scene_look.configured').
 #
 # Asked for by the file type's declaration saying 'look: true', which is the
 # implementing package's word, read from its own declaration and from no other
@@ -541,14 +543,15 @@ WORLD_KEY = "world"
 # of its PNG, its JPEG and its videos - and not an option of one run. Reserved,
 # so the declaration itself is never handed to the script.
 #
-# What is handed is the scene's background, '{"background": "#RRGGBB"}', and
-# only for a scene that states one: the picture is drawn on it wherever the
+# What is handed is '{"background": "#RRGGBB", "lighting": {...}}' as
+# 'scene_look.facts()' says it, the scene's over the configuration's field by
+# field ('scene_look.beneath'), each key only where one of them says it: the
+# picture is drawn on that background and lit by that lighting wherever the
 # file type's own configuration (the package's, the shape's, the command
-# line's) leaves 'background' unset. Every other request goes without the key,
-# so a picture of anything else is asked the question it always was and keeps
-# the cached answer it had. A scene's lighting is the 3D view's to draw and is
-# not sent: a picture lit by the scene's lights is a change of its own, and
-# sending what nothing reads would only move cached answers.
+# line's) leaves 'background' and 'lighting' unset - the latter read and
+# resolved by PartCAD first, as a scene's is. A request for a picture that
+# nobody said anything about goes without the key, so it is asked the question
+# it always was and keeps the cached answer it had.
 #
 # Its twin is 'LOOK_KEY' in 'builtin/render/render_raster.py'.
 LOOK_KEY = "look"

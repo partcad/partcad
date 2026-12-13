@@ -2079,6 +2079,47 @@ class FakeTestBase:
     IMPL_PARAMS = "impl_params"
 
 
+class FakeRecorder:
+    """'partcad.qual.receipt.Recorder': what a run noted, as (method, arguments)."""
+
+    def __init__(self):
+        self.noted = []
+
+    def __getattr__(self, name):
+        if not name.startswith(("record", "unmade", "walked")):
+            raise AttributeError(name)
+        return lambda *arguments: self.noted.append((name, arguments))
+
+
+async def _recorded(recorder, test, shape, verdict_coroutine):
+    return await verdict_coroutine
+
+
+async def _recorded_interface(recorder, interface, verdict_coroutine):
+    return await verdict_coroutine
+
+
+# What a fake receipt was handed to write, one recorder per write.
+RECEIPTS_WRITTEN = []
+
+
+async def _write_receipt_async(ctx, recorder):
+    RECEIPTS_WRITTEN.append(recorder)
+    return []
+
+
+def fake_receipt_module() -> dict:
+    """'partcad.qual.receipt' for a fake PartCAD: noted and written nowhere (see 'test_qual_receipt_run' for the real)."""
+    return {
+        "Recorder": FakeRecorder,
+        "recorded_async": _recorded,
+        "recorded_interface_async": _recorded_interface,
+        "record_results": lambda recorder, obj, results: recorder.record_results(obj, results),
+        "simulation_verdict": lambda result: "passed",
+        "write_async": _write_receipt_async,
+    }
+
+
 def install_fake_tests(monkeypatch, checks=()):
     """The check list '_test_async' imports. Empty by default: what is under test
     here is which package each request lands on, not what the checks then do.
@@ -2102,6 +2143,7 @@ def install_fake_tests(monkeypatch, checks=()):
                 "for_shape": lambda quals, shape, subtypes=None, prefix=None: list(quals),
             },
             "partcad.qual.qualification": {"Qualification": FakeTestBase},
+            "partcad.qual.receipt": fake_receipt_module(),
             # The Build vs Buy choices a run is handed are its own while it runs.
             "partcad.build_plan": {"use_choices": _use_choices, "reset_choices": _reset_choices},
         },
@@ -4003,6 +4045,9 @@ def _requirements_session(monkeypatch, kind="part", name="plate", physics=(), ma
         def __init__(self, shape, verify):
             self.shape = shape
             self.verify = verify
+            # What 'qual.basic.requirements.verdict_of' reads: nothing required.
+            self.checks = []
+            self.failed = []
 
         def to_dict(self):
             return {"object": "//:%s" % self.shape.name, "verified": self.verify}
@@ -4030,6 +4075,11 @@ def _requirements_session(monkeypatch, kind="part", name="plate", physics=(), ma
     install_fake_partcad_modules(
         monkeypatch,
         {
+            "partcad.qual.receipt": fake_receipt_module(),
+            "partcad.qual.basic.requirements": {
+                "NAME": "requirements",
+                "verdict_of": lambda report: "not-applicable" if not report.checks else "passed",
+            },
             "partcad.requirements": {
                 "check_async": check_async,
                 "of_shape": of_shape,
@@ -4058,6 +4108,7 @@ def _requirements_session(monkeypatch, kind="part", name="plate", physics=(), ma
 
 def test_requirements_check_reads_the_declaration_unless_asked_to_verify(monkeypatch):
     session, plate, asked = _requirements_session(monkeypatch)
+    RECEIPTS_WRITTEN.clear()
 
     declared = operations.requirements_check(session, {"package": "//", "object": "plate", "kind": "part"})
     verified = operations.requirements_check(
@@ -4065,6 +4116,10 @@ def test_requirements_check_reads_the_declaration_unless_asked_to_verify(monkeyp
     )
 
     assert asked == [(plate, False), (plate, True)]
+    # Only a check that verified anything is a verdict, and it is recorded as the 'requirements' test's.
+    assert [recorder.noted for recorder in RECEIPTS_WRITTEN] == [
+        [("record", (plate, "requirements", "not-applicable"))]
+    ]
     assert {key: declared[key] for key in ("object", "verified")} == {"object": "//:plate", "verified": False}
     assert {key: verified[key] for key in ("object", "verified")} == {"object": "//:plate", "verified": True}
     # And what is written, which the fake package does not declare, so that it cannot be changed either.
@@ -4177,7 +4232,13 @@ def _report_session(monkeypatch, kind="part", name="plate"):
     def to_dict(object_name, kind, results, verified, subtypes=None):
         return {"object": object_name, "kind": kind, "tests": results, "verified": verified}
 
-    install_fake_partcad_modules(monkeypatch, {"partcad.qual.report": {"run_async": run_async, "to_dict": to_dict}})
+    install_fake_partcad_modules(
+        monkeypatch,
+        {
+            "partcad.qual.report": {"run_async": run_async, "to_dict": to_dict},
+            "partcad.qual.receipt": fake_receipt_module(),
+        },
+    )
     session, _ = make_session()
     shape = FakeObject(name, project_name="//")
     session.partcad_ctx.shapes[(kind, "//:" + name)] = shape
@@ -6829,7 +6890,8 @@ def test_a_qual_run_without_implementation_parameters_hands_on_no_context(monkey
 
     operations.qual_run(session, {})
 
-    assert root.tested_kwargs == {}
+    # What it is handed besides is where to note each verdict for the receipt.
+    assert set(root.tested_kwargs) == {"recorder"}
 
 
 def test_a_qual_run_refuses_an_implementation_parameter_that_is_not_an_assignment(monkeypatch):

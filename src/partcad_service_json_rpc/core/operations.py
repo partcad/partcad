@@ -2003,7 +2003,17 @@ async def _test_package_async(pc, package, coroutine):
 
 
 async def _test_async(
-    ctx, pc, packages, filter_prefix, said, object_name, fast_only=False, named=False, subtypes=None, impl_params=None
+    ctx,
+    pc,
+    packages,
+    filter_prefix,
+    said,
+    object_name,
+    fast_only=False,
+    named=False,
+    subtypes=None,
+    impl_params=None,
+    recorder=None,
 ):
     """Run the checks over what was selected: those of 'subtypes', all of them for none.
 
@@ -2017,16 +2027,30 @@ async def _test_async(
 
     ``impl_params`` is ``--impl-param``, by name as written, which reaches the
     analysis checks as ``Qualification.IMPL_PARAMS``.
+
+    ``recorder`` is the 'partcad.qual.receipt.Recorder' every verdict reached is
+    noted on, for the receipts the run leaves (see 'qual_run').
+
+    Returns what did not pass, by name -- a package run as a whole by the
+    package's, an object by its own and the check's -- with what was asked
+    for and not found: the verdict is read from the results, and not from
+    whether anything was logged. A check can fail without a word, and a
+    failure said once, as a package loaded, is not said again on a warm
+    daemon's next run.
     """
     import asyncio
 
+    from partcad.qual import receipt as qual_receipt
     from partcad.qual import registry as qual_registry
     from partcad.qual.qualification import Qualification
 
     test_ctx = {Qualification.NAMED: True} if named else {}
     if impl_params:
         test_ctx[Qualification.IMPL_PARAMS] = dict(impl_params)
+    # What is run, as (what the verdict names it, the coroutine), and what was
+    # asked for and not found.
     tasks = []
+    missing = []
     # The context's configuration -- the caller's -- rather than the daemon's
     # own, which says nothing about how this command was invoked.
     tests_to_run = qual_registry.select(qual_registry.builtin(ctx.user_config.threads_max), subtypes, filter_prefix)
@@ -2061,6 +2085,7 @@ async def _test_async(
             # Reachable through a qualified object name: '--package' is checked
             # by the caller, but '//elsewhere:name' names a package of its own.
             pc.logging.error("Package %s is not found" % target)
+            missing.append(target)
             continue
         if not obj:
             task = prj.test_log_wrapper_async(
@@ -2069,9 +2094,10 @@ async def _test_async(
                 fast_only=fast_only,
                 subtypes=subtypes,
                 prefix=filter_prefix,
+                recorder=recorder,
                 **({"test_ctx": test_ctx} if impl_params else {}),
             )
-            tasks.append(_test_package_async(pc, target, task) if len(packages) > 1 else task)
+            tasks.append((target, _test_package_async(pc, target, task) if len(packages) > 1 else task))
             continue
         # Software is not tested: it is a file, not a shape.
         kind = await _kind_of_async(ctx, target, obj, said, _SHAPES)
@@ -2079,12 +2105,28 @@ async def _test_async(
             shape = prj.get_interface(obj)
             if shape is None:
                 pc.logging.error("%s is not found" % obj)
+                missing.append(_qualified(target, obj))
+            elif not qual_registry.asks_interfaces(tests_to_run):
+                # Building it is the one question an interface is asked, and
+                # it is the 'cad' check's: '-f' or a subtype that leaves that
+                # check out leaves the interface with nothing to answer.
+                pc.logging.info(
+                    "Nothing is asked of the interface %s: building it is the '%s' check, which this run does not ask"
+                    % (_qualified(target, obj), qual_registry.INTERFACE_CHECK)
+                )
             else:
                 # Under the log wrapper, as every shape below and an interface
                 # in a package's run are. Not asked whether it is 'finalized':
                 # that is a shape's, and an interface has no such attribute,
                 # so asking raised for every interface named on its own.
-                tasks.append(shape.test_log_wrapper_async(ctx, tests_to_run))
+                tasks.append(
+                    (
+                        _qualified(target, obj),
+                        qual_receipt.recorded_interface_async(
+                            recorder, shape, shape.test_log_wrapper_async(ctx, tests_to_run)
+                        ),
+                    )
+                )
         else:
             if kind == "sketch":
                 shape = prj.get_sketch(obj)
@@ -2099,19 +2141,24 @@ async def _test_async(
                 shape = await prj.get_part_async(obj)
             if shape is None:
                 pc.logging.error("%s is not found" % obj)
+                missing.append(_qualified(target, obj))
             elif not shape.finalized:
                 pc.logging.warning("%s is not finalized" % obj)
             elif fast_only and pc.fast_only.leaves_out(shape):
                 continue
             else:
                 tasks.extend(
-                    [
-                        t.test_log_wrapper(tests_to_run, ctx, shape, test_ctx)
-                        for t in qual_registry.for_shape(tests_to_run, shape, subtypes, filter_prefix)
-                    ]
+                    (
+                        "%s: %s" % (_qualified(target, obj), t.name),
+                        qual_receipt.recorded_async(
+                            recorder, t, shape, t.test_log_wrapper(tests_to_run, ctx, shape, test_ctx)
+                        ),
+                    )
+                    for t in qual_registry.for_shape(tests_to_run, shape, subtypes, filter_prefix)
                 )
 
-    await asyncio.gather(*tasks)
+    verdicts = await asyncio.gather(*(task for _, task in tasks))
+    return missing + [name for (name, _), verdict in zip(tasks, verdicts) if not verdict]
 
 
 # The kinds of object that are shapes, which is what 'pc qual test' tests and the
@@ -2142,10 +2189,25 @@ def qual_run(session, params):
     'partcad_utils.garage'): which of the parts a manufacturer makes to order
     are bought from it, and so tested by it (see 'ManufacturabilityTest'). A
     client that sends none has every such part bought, the default.
+
+    Answers the verdict, read from the results: ``ok``, and ``failed``, what
+    did not pass by name (see '_test_async'). A client fails on it whether or
+    not anything was logged: a check can fail without a word, and a failure
+    said as a package loaded is not said again by a warm daemon.
+
+    And ``receipts``: the qualification receipt the run left in each package of
+    the workspace it qualified anything of (see 'partcad.qual.receipt'), as
+    {``package``, ``file`` (inside the package), ``path``, ``changed``, and
+    ``error`` when it could not be written}. Written here, by the process that
+    holds the package graph, whoever asked: the editor and an agent leave the
+    same receipt 'pc qual test' does. 'pc qual test --pre-commit' prints where
+    each one is, for the git hook 'pc init' installs to ask git, on the
+    client's machine, whether the commit carries it as it is.
     """
     import asyncio
 
     from partcad import build_plan
+    from partcad.qual import receipt as qual_receipt
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -2157,7 +2219,7 @@ def qual_run(session, params):
     package_obj = ctx.get_project(package)
     if not package_obj:
         pc.logging.error("Package %s is not found" % package)
-        return None
+        return _verdict([package])
     package = package_obj.name
 
     with pc.logging.Process("Qual", package):
@@ -2177,29 +2239,41 @@ def qual_run(session, params):
             targets = _targets(ctx, pc, packages, object_name, _object_kind(params), _SHAPES)
             if not targets:
                 _nowhere(pc, object_name, package)
-                return None
+                return _verdict([object_name])
             packages = [target for target, _, _ in targets]
+
+        recorder = qual_receipt.Recorder()
+
+        async def qualify_async():
+            failed = await _test_async(
+                ctx,
+                pc,
+                packages,
+                params.get("filter"),
+                _object_kind(params),
+                object_name,
+                bool(params.get("fast_only")),
+                named=bool(object_name) and not recursive,
+                subtypes=subtypes,
+                impl_params=_impl_params(params),
+                recorder=recorder,
+            )
+            # In the same loop, after every verdict is in: what an object is
+            # made of is read off the shapes the checks prepared.
+            return failed, await qual_receipt.write_async(ctx, recorder)
 
         # For this request alone, and every task it starts (see 'build_plan.use_choices').
         token = build_plan.use_choices(params.get("bvb"))
         try:
-            asyncio.run(
-                _test_async(
-                    ctx,
-                    pc,
-                    packages,
-                    params.get("filter"),
-                    _object_kind(params),
-                    object_name,
-                    bool(params.get("fast_only")),
-                    named=bool(object_name) and not recursive,
-                    subtypes=subtypes,
-                    impl_params=_impl_params(params),
-                )
-            )
+            failed, receipts = asyncio.run(qualify_async())
         finally:
             build_plan.reset_choices(token)
-    return None
+    return _verdict(failed, receipts)
+
+
+def _verdict(failed: list, receipts: list = ()) -> dict:
+    """What 'qual.run' answers: whether everything asked passed, what did not, and the receipts it left."""
+    return {"ok": not failed, "failed": list(failed), "receipts": list(receipts)}
 
 
 def _impl_params(params):
@@ -2268,7 +2342,7 @@ def lint_run(session, params):
 
 
 async def _simulate_async(
-    ctx, pc, packages, object_name, kind, filter_name, fast_only=False, plugin=None, viewport=None
+    ctx, pc, packages, object_name, kind, filter_name, fast_only=False, plugin=None, viewport=None, recorder=None
 ):
     """Run every declared simulation of what was selected, one after another.
 
@@ -2287,8 +2361,13 @@ async def _simulate_async(
 
     ``viewport`` is where every run's pictures are taken from instead of where
     its scene says (see 'partcad.simulation.snapshot_request').
+
+    Each run is noted on ``recorder`` (see 'partcad.qual.receipt'), unless it was
+    run with another ``plugin`` than its declaration names: that run says what
+    another simulator makes of the claim, not whether the object meets it.
     """
     from partcad import simulation as pc_simulation
+    from partcad.qual import receipt as qual_receipt
 
     targets = []
     if object_name:
@@ -2343,12 +2422,31 @@ async def _simulate_async(
             # A safe point (see 'cancellation'): between one simulation and the next.
             cancellation.check()
             if viewport:
-                results.append(
-                    await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin, viewport=viewport)
-                )
+                result = await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin, viewport=viewport)
             else:
-                results.append(await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin))
+                result = await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin)
+            results.append(result)
+            if recorder is not None and _declared_plugin(pc, shape, declaration, plugin):
+                recorder.record_simulation(shape, declaration.name, qual_receipt.simulation_verdict(result))
     return results
+
+
+def _declared_plugin(pc, shape, declaration, plugin) -> bool:
+    """Whether a run 'plugin' asked for is the one 'declaration' claims: no other named, or its own by another spelling.
+
+    Both resolved from the object's package, as 'partcad.simulation' resolves
+    them: ':mujoco' and '//sim:mujoco' are one plugin there.
+    """
+    if not plugin:
+        return True
+    if not declaration.simulation:
+        return False
+    try:
+        return pc.utils.resolve_resource_path(shape.project_name, plugin) == pc.utils.resolve_resource_path(
+            shape.project_name, declaration.simulation
+        )
+    except Exception:  # pylint: disable=broad-except
+        return False
 
 
 # The kinds of object that declare what they are supposed to do ('qual: sim:').
@@ -2362,8 +2460,14 @@ def qual_simulate(session, params):
     run from there rather than from where its scene is rendered from: what the
     IDE's Simulation tab sends when its viewpoint is moved. With ``inline``, each
     run says where its pictures were taken from (``viewport``).
+
+    Each run is recorded in the qualification receipt of its object's package
+    (see 'partcad.qual.receipt'), as ``qual.run`` records its checks, and the
+    answer says which receipts were written (``receipts``, as ``qual.run``'s).
     """
     import asyncio
+
+    from partcad.qual import receipt as qual_receipt
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -2400,8 +2504,10 @@ def qual_simulate(session, params):
                 raise JsonRpcError(USAGE_ERROR, _nowhere_message(object_name, package))
             packages = [target for target, _, _ in targets]
 
-        results = asyncio.run(
-            _simulate_async(
+        recorder = qual_receipt.Recorder()
+
+        async def simulate_async():
+            results = await _simulate_async(
                 ctx,
                 pc,
                 packages,
@@ -2413,8 +2519,12 @@ def qual_simulate(session, params):
                 # every simulation this runs ('pc qual test --simulation --plugin').
                 params.get("plugin") or None,
                 viewport or None,
+                recorder=recorder,
             )
-        )
+            # In the same loop, as 'qual.run' writes its receipt.
+            return results, await qual_receipt.write_async(ctx, recorder)
+
+        results, receipts = asyncio.run(simulate_async())
 
     # Asking for something in particular and matching nothing is a failure;
     # walking a tree that happens to declare no simulation is not. The two look
@@ -2478,6 +2588,7 @@ def qual_simulate(session, params):
         # What the CLI exits non-zero on, said once here rather than derived
         # from the list by every caller.
         "ok": not failed and not unmatched,
+        "receipts": receipts,
     }
 
 
@@ -3240,7 +3351,7 @@ def activate(session, params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.72"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.85"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
@@ -4872,22 +4983,40 @@ def requirements_check(session, params):
     whether there is anything to show at all. With it each requirement is
     checked by the code ``pc qual test``'s ``requirements`` test runs, so the two
     cannot disagree.
+
+    And, with ``verify``, recorded as that test is: the qualification receipt of
+    the object's package is written here too (see 'partcad.qual.receipt'), with
+    the verdict the ``requirements`` test would have come to -- of the package
+    itself, for a package's own requirements, which a run over the whole package
+    checks as well.
     """
     import asyncio
+
+    from partcad import requirements
+    from partcad.qual import receipt as qual_receipt
+    from partcad.qual.basic import requirements as requirements_check
 
     ctx = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
+    verify = bool(params.get("verify"))
     if _said_kind(params) == "package":
         # A package's own 'requirements:': its features, and the yes-or-no
         # requirements said of every part it declares (see
         # 'requirements.check_package_async').
         project = _package_of_request(ctx, pc, {"package": params.get("package")})
-        from partcad import requirements
+
+        async def package_async():
+            report = await requirements.check_package_async(ctx, project, verify=verify)
+            if verify and report.declaration is not None:
+                recorder = qual_receipt.Recorder()
+                recorder.record_package(project, requirements_check.NAME, requirements_check.verdict_of(report))
+                await qual_receipt.write_async(ctx, recorder)
+            return report
 
         with pc.logging.Process("Requirements", project.name):
-            report = asyncio.run(requirements.check_package_async(ctx, project, verify=bool(params.get("verify"))))
+            report = asyncio.run(package_async())
         answer = report.to_dict()
         answer.update(_package_requirements_sections(project))
         return answer
@@ -4904,9 +5033,6 @@ def requirements_check(session, params):
     if obj is None:
         raise JsonRpcError(USAGE_ERROR, "%s %s is not found" % (kind.capitalize(), path))
 
-    from partcad import requirements
-
-    verify = bool(params.get("verify"))
     declaration = requirements.of_shape(obj) if verify else None
     if verify and kind == "assembly":
         if declaration is not None and (declaration.physics or declaration.match):
@@ -4928,8 +5054,19 @@ def requirements_check(session, params):
                 continue
             if other is not None and getattr(other, "kind", None) == "assembly":
                 _stage_subassemblies(session, ctx, other)
+
+    async def object_async():
+        report = await requirements.check_async(ctx, obj, verify=verify)
+        if verify:
+            # In the same loop, as 'qual.run' writes its receipt: what an
+            # object is made of is read off the shapes the check prepared.
+            recorder = qual_receipt.Recorder()
+            recorder.record(obj, requirements_check.NAME, requirements_check.verdict_of(report))
+            await qual_receipt.write_async(ctx, recorder)
+        return report
+
     with pc.logging.Process("Requirements", package, name):
-        report = asyncio.run(requirements.check_async(ctx, obj, verify=verify))
+        report = asyncio.run(object_async())
     answer = report.to_dict()
     answer.update(_requirements_sections(ctx, package, kind, name, obj))
     return answer
@@ -5334,6 +5471,11 @@ def qual_report(session, params):
     The checks are run as ``pc qual test <object>`` runs them, through the same cache,
     so a verdict here and one on the command line are the same verdict. An
     assembly or a scene is staged first, as every request that builds one is.
+
+    And, with ``verify``, recorded as ``pc qual test <object>`` records them: the
+    qualification receipt of the object's package is written here too (see
+    'partcad.qual.receipt'), so the receipt holds what the IDE's tabs found as
+    well as what the command line did.
     """
     import asyncio
 
@@ -5366,8 +5508,20 @@ def qual_report(session, params):
     verify = bool(params.get("verify"))
     if verify and kind in ("assembly", "scene"):
         _stage_subassemblies(session, ctx, obj)
+    from partcad.qual import receipt as qual_receipt
+
+    async def report_async():
+        results = await report.run_async(ctx, obj, verify=verify, subtypes=subtypes)
+        if verify:
+            # In the same loop, as 'qual.run' writes its receipt: what an
+            # object is made of is read off the shapes the checks prepared.
+            recorder = qual_receipt.Recorder()
+            qual_receipt.record_results(recorder, obj, results)
+            await qual_receipt.write_async(ctx, recorder)
+        return results
+
     with pc.logging.Process("Qual", package, name):
-        results = asyncio.run(report.run_async(ctx, obj, verify=verify, subtypes=subtypes))
+        results = asyncio.run(report_async())
     return report.to_dict(path, kind, results, verify, subtypes)
 
 
@@ -6764,130 +6918,22 @@ def supply_quote(session, params):
 
 
 async def _supply_quote_async(pc, ctx, path, qos, recursive, cheapest=False, choices=None):
-    """The body of 'supply_quote', once the request has been made sense of."""
-    from partcad.plugin_provider_data_cart import ProviderCart, resolve_cart_object
+    """The body of 'supply_quote', once the request has been made sense of: 'partcad.supply_quote.quote_async'."""
+    from partcad import supply_quote
 
-    cart = ProviderCart(qos=qos)
-    cart.cheapest = cheapest
     try:
-        await cart.add_object(ctx, path, recursive=recursive, bvb={path: choices or {}})
-    except Exception as e:
-        raise JsonRpcError(USAGE_ERROR, "Nothing to supply for %s: %s" % (path, e)) from e
-
-    items = []
-    for name, cart_item in sorted(cart.parts.items()):
-        options = []
-        for supplier_name in await _item_suppliers(pc, ctx, cart_item, cart):
-            option = await _supply_option(pc, ctx, cart_item, supplier_name, qos)
-            if option is not None:
-                options.append(option)
-        # Cheapest first: what this is read for is which of them to order from.
-        # A supplier that answered with no price at all sorts last rather than
-        # winning by comparing as zero.
-        options.sort(key=lambda option: (option.get("price") is None, option.get("price") or 0.0))
-
-        # What the line item is, for the reader: a cart item carries the store
-        # data and nothing that says what the thing is.
-        shape = resolve_cart_object(ctx, name)
-        items.append(
-            {
-                "name": name,
-                "kind": getattr(shape, "kind", None),
-                "desc": getattr(shape, "desc", None),
-                "count": cart_item.count,
-                "vendor": cart_item.vendor,
-                "sku": cart_item.sku,
-                "count_per_sku": cart_item.count_per_sku,
-                "item_in_sku": getattr(cart_item, "item_in_sku", None),
-                "suppliers": options,
-            }
+        return await supply_quote.quote_async(
+            ctx, path, qos=qos, recursive=recursive, cheapest=cheapest, choices=choices
         )
-
-    return {"items": items, "totals": _supply_totals(items)}
+    except supply_quote.QuoteError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
 
 async def _item_suppliers(pc, ctx, cart_item, cart):
-    """The suppliers of one line item, without complaining when there are none.
+    """The suppliers of one line item, without complaining when there are none: see 'supply_quote.item_suppliers'."""
+    from partcad import supply_quote
 
-    ``Context.find_part_suppliers()`` reports "no suppliers" as an error, which
-    is right for ``pc supply find`` -- it was asked to find one -- but not here:
-    this is asked about whatever the viewer happens to be showing, and a package
-    that declares no supplier is the ordinary case rather than a failure. In the
-    IDE an error is a modal popup, one per part.
-    """
-    project_name, _ = pc.utils.resolve_resource_path(ctx.current_project_path, cart_item.name)
-    project = ctx.get_project(project_name)
-    if project is None:
-        return []
-    # A part bought through an alias is sold by whoever the alias's package
-    # names, though nothing else names a supplier for it.
-    via_alias = any(name != cart_item.name for name, _record in getattr(cart_item, "offers", None) or [])
-    if not getattr(cart_item, "suppliers", None) and not await project.get_suppliers_async() and not via_alias:
-        # And a part made to order by whichever manufacturer a loaded package
-        # declares, though its own names none (see 'procurement.manufacturer_candidates').
-        from partcad import procurement
-        from partcad.plugin_provider_data_cart import resolve_cart_object
-
-        obj = resolve_cart_object(ctx, cart_item.name)
-        if not (procurement.can_be_made_to_order(obj, ctx) and procurement.loaded_manufacturer_names(ctx)):
-            return []
-    return await ctx.find_part_suppliers(cart_item, cart)
-
-
-async def _supply_option(pc, ctx, cart_item, provider_name, qos):
-    """What one supplier asks for one line item."""
-    from partcad.plugin_provider_data_cart import ProviderCart
-    from partcad.plugin_request_provider_quote import ProviderRequestQuote
-
-    provider = ctx.get_provider(provider_name)
-    if provider is None:
-        return None
-
-    cart = ProviderCart(qos=qos)
-    item = cart.add_item(cart_item)
-    # Ordered the way this supplier was found to have it: its own SKU, or the
-    # alias's it sells it as (see 'Context.offer_at').
-    if hasattr(item, "use_offer_of"):
-        item.use_offer_of(provider_name)
-    option = {
-        "name": provider_name,
-        "desc": getattr(provider, "desc", None) or None,
-        "url": getattr(provider, "url", None),
-        "currency": _provider_currency(provider),
-    }
-    if getattr(item, "via", None):
-        option.update({"via": item.via, "vendor": item.vendor, "sku": item.sku, "count_per_sku": item.count_per_sku})
-
-    try:
-        # Loading is what makes it a supplier cart rather than a plain one: a
-        # manufacturer needs the CAD model in a format it accepts before it can
-        # say what making the part would cost.
-        await provider.load(item)
-        request = ProviderRequestQuote(cart)
-        request.set_result(await provider.query_quote(request))
-    except Exception as e:
-        # One supplier that will not quote is not a failure of the request: the
-        # others still have prices, and why this one did not is worth showing.
-        pc.logging.debug("No quote from %s for %s: %s" % (provider_name, cart_item.name, e))
-        option["error"] = str(e)
-        return option
-
-    result = request.result or {}
-    option.update(
-        {
-            # What the quote says it is in, which PartCAD makes sure it says
-            # ('plugin_provider.with_currency'); the configuration's only
-            # where there was no quote to say it.
-            "currency": result.get("currency") or option["currency"],
-            "price": _as_price(result.get("price")),
-            "cartId": result.get("cartId"),
-            "expire": result.get("expire"),
-            "etaMin": result.get("etaMin"),
-            "etaMax": result.get("etaMax"),
-            "qos": result.get("qos"),
-        }
-    )
-    return option
+    return await supply_quote.item_suppliers(ctx, cart_item, cart)
 
 
 # How long a client waits on 'supply.find' and 'supply.quote.cart' while they
@@ -7245,37 +7291,6 @@ async def _component_prices_async(pc, ctx, shape, qos=None):
     return await component_prices.prices_async(ctx, names, quote["items"])
 
 
-def _as_price(value):
-    """A quoted price as a number, or None when the provider did not give one.
-
-    A quote is whatever a provider's own script put in it, and everything
-    downstream of here treats the price as a number: the options are sorted by
-    it and the cheapest of each are added up. A string where a number belongs
-    would fail the whole request rather than the one supplier that sent it, so it
-    is read as "no price" instead.
-    """
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        price = float(value)
-    except (TypeError, ValueError):
-        return None
-    # A quote of NaN or infinity sorts and sums as nonsense.
-    return price if math.isfinite(price) else None
-
-
-def _provider_currency(provider):
-    """What a provider quotes in, when its configuration says.
-
-    A quote carries 'price' as a bare number, so the unit has to come from
-    somewhere else; a store declares it as a parameter (see
-    ``examples/provider_store``).
-    """
-    from partcad.plugin_provider import declared_currency
-
-    return declared_currency(getattr(provider, "config", None))
-
-
 def plugin_login(session, params):
     """One step of 'pc login <package>:<plugin>': ask the plugin, and say what it answered.
 
@@ -7368,50 +7383,10 @@ def plugin_login(session, params):
 
 
 def _supply_totals(items):
-    """What ordering every line item from its cheapest supplier would come to.
+    """What ordering every line item from its cheapest supplier would come to: see 'supply_quote.totals'."""
+    from partcad import supply_quote
 
-    Kept per currency rather than added up into one number: two suppliers that
-    quote in different currencies cannot be summed without an exchange rate, and
-    PartCAD has none.
-
-    The items of one set - line items naming the same vendor and SKU, each as
-    the 'item_in_sku' it is - are counted once. Each was quoted on its own, and
-    each quote is for as many whole sets as that item needs: added up, a shaft
-    and the clip it comes with would pay for the set twice. What is ordered is
-    the set, as many times as the most demanding item needs (see
-    'skus_to_order()'), so what one supplier asks for it is the largest of its
-    quotes for the items. It is bought from one supplier, so it is priced by
-    one: the cheapest of those that quoted every item of it. A set that no one
-    supplier quoted whole is left out, as an item nobody priced is.
-    """
-    totals = {}
-    sets = {}
-    for item in items:
-        if item.get("item_in_sku") and item.get("vendor") and item.get("sku"):
-            sets.setdefault((item["vendor"], item["sku"]), []).append(item)
-            continue
-        best = item["suppliers"][0] if item["suppliers"] else None
-        if best is None or best.get("price") is None:
-            continue
-        currency = best.get("currency") or ""
-        totals[currency] = totals.get(currency, 0.0) + best["price"]
-    for members in sets.values():
-        quotes = {}
-        for item in members:
-            for option in item["suppliers"]:
-                if option.get("price") is None:
-                    continue
-                key = (option.get("name"), option.get("currency") or "")
-                quotes.setdefault(key, {})[item["name"]] = option["price"]
-        whole = [
-            (max(prices.values()), currency)
-            for (_name, currency), prices in quotes.items()
-            if len(prices) == len(members)
-        ]
-        if whole:
-            price, currency = min(whole)
-            totals[currency] = totals.get(currency, 0.0) + price
-    return [{"currency": currency or None, "price": price} for currency, price in sorted(totals.items())]
+    return supply_quote.totals(items)
 
 
 def search_objects(session, params):

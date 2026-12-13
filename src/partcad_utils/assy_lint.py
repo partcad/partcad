@@ -61,14 +61,16 @@ lost information is dropped rather than reported. That trades a missed error for
 never underlining correct code, which is the right trade for an editor, and is
 why masking is the fallback rather than the check.
 
-Beside the schema, four things are checked that no schema can say: a link
+Beside the schema, five things are checked that no schema can say: a link
 named by a ``connect:`` that nothing places ('check_links'); for what is marked
 manufacturable, an assembly item that is placed rather than connected and a part
 that nobody could make or buy ('check_manufacturable_assembly',
 'check_manufacturable_parts'); a name a ``partcad.yaml`` gives to two kinds of
 object, which PartCAD refuses as it loads the package ('check_unique_names');
-and a ``motion:`` that names a kind of joint by a deprecated spelling, as a
-warning ('check_motion').
+a ``%...%`` expression of a ``partcad.yaml`` that fails, or comes to what its
+field does not take, with the values its object is declared with
+('check_expressions'); and a ``motion:`` that names a kind of joint by a
+deprecated spelling, as a warning ('check_motion').
 
 It lives here, next to ``framing`` and ``workspace``, because neither end owns
 it. The daemon checks a package's files when `pc lint` walks the package graph;
@@ -92,7 +94,7 @@ import jsonschema
 import jsonschema.exceptions
 import yaml
 
-from . import assy_filter, config_yaml, object_names, parameters, template_render
+from . import assy_filter, config_yaml, expr, expression_sites, object_names, parameters, template_render
 
 SEVERITY_ERROR = "error"
 SEVERITY_WARNING = "warning"
@@ -123,6 +125,9 @@ CODE_NAMES = "names"
 # 'shared: true' and some do not, or shared ones disagree. See
 # 'check_shared_parameters()'.
 CODE_PARAMETERS = "parameters"
+# A '%...%' expression that fails with the values its object is declared with,
+# or comes to what its field does not take. See 'check_expressions()'.
+CODE_EXPRESSIONS = "expressions"
 
 # The 'motion.type' spellings that are deprecated, and what to write instead.
 # 'partcad.motion.DEPRECATED_KINDS' is what reads them; spelled out here because
@@ -263,7 +268,9 @@ ASSEMBLY_NO_FIXED = (
 #        about 'shared: true', or shared ones that disagree about anything else.
 #   6 -- 'check_parameter_bounds': a 'min'/'max' that cannot hold, or a default
 #        outside them or not one of its 'enum'.
-CHECKER_VERSION = 6
+#   7 -- 'check_expressions': a '%...%' expression that fails with the default
+#        parameters, or comes to what its field does not take.
+CHECKER_VERSION = 7
 
 # An upper bound on how many findings a single file reports. A file that is
 # mid-edit can cascade; an editor gains nothing from the thousandth squiggle.
@@ -1538,6 +1545,212 @@ def _known_declaration(declaration, root_node, masked, path):
     return known
 
 
+# ---- expressions -----------------------------------------------------------
+
+
+def check_expressions(data, schema, root_node=None, masked=None, reported=()) -> list:
+    """Work out every ``%...%`` expression PartCAD works out in a ``partcad.yaml``, and report what fails.
+
+    Where PartCAD works one out, and over which values, is
+    'partcad_utils.expression_sites'; each is worked out here the same way
+    ('partcad_utils.expr'), with every parameter of its object at its default.
+    Two things are said, each where it is written:
+
+    * an expression that cannot be worked out at all -- a name nothing
+      declares, a syntax error, a 'pick' with more values than keys -- on the
+      expression itself, within its string;
+    * a field whose expressions all work out to what the field does not take
+      -- a density that comes to text, or to a negative number -- on the
+      field, in the words of the schema that refuses it. That is the
+      configuration schema, checked again with the field as it comes out,
+      since that is what PartCAD then reads. ``reported`` are the JSON paths
+      the schema already refused as written, which are not said twice.
+
+    PartCAD says the same as it loads the package, in a log, and carries on with
+    the text as it was written -- which, for a material's number, then refuses
+    the material, and elsewhere is a name or a size that is not what was meant.
+
+    ``masked`` is the record of what a template stands for in a document
+    checked masked, whose values are not known there: a declaration with any
+    of it in it is left alone, since a parameter's default or the expression
+    itself may be the filler that stands in for a ``{{ }}``.
+    """
+    diagnostics: list = []
+    if not isinstance(data, dict) or root_node is None:
+        return diagnostics
+    text = masked.text if masked is not None else None
+    resolved = {}
+    for site in expression_sites.sites(data):
+        if masked is not None and masked.spans:
+            start, end = _node_span(_resolve(root_node, site.path[:2]))
+            if masked.overlaps(start, end):
+                continue
+        node = _site_node(root_node, site)
+        whose = "the %s '%s'" % (site.kind, site.name)
+        failed = False
+        for match in expr.PATTERN.finditer(site.text):
+            try:
+                expr.evaluate(match.group(1), site.values)
+            except expr.ExpressionError as error:
+                failed = True
+                written = expr.show_escapes(match.group(0))
+                start, end = _span_within(text, node, written)
+                diagnostics.append(
+                    Diagnostic(
+                        SEVERITY_ERROR,
+                        "'%s' cannot be worked out for %s%s: %s"
+                        % (written, whose, " with its default parameters" if site.values else "", _cause(error)),
+                        start[0],
+                        start[1],
+                        end[0],
+                        end[1],
+                        code=CODE_EXPRESSIONS,
+                        path=_json_path(site.path),
+                    )
+                )
+        if not failed and not site.key:
+            try:
+                value = expr.show_escapes(expr.substitute(site.text, site.values))
+            except expr.ExpressionError:  # pragma: no cover - each one was just worked out
+                continue
+            if value is None or value == "":
+                # Nothing, which is how a declaration states a field for only
+                # some of its instances ("%':carbon-black' if carbon > 0 else
+                # ''%" claims no colour unfilled), and what PartCAD reads as the
+                # field not stated: not a value for the schema to refuse.
+                continue
+            resolved[site.path] = (site, whose, value)
+    diagnostics.extend(_check_resolved(data, schema, root_node, resolved, set(reported)))
+    return diagnostics
+
+
+def _site_node(root_node, site):
+    """The node a site's string is written at: the key itself, for a name that is an expression."""
+    if site.key:
+        key_node = _key_node(_resolve(root_node, site.path[:-1]), site.path[-1])
+        if key_node is not None:
+            return key_node
+    return _resolve(root_node, site.path)
+
+
+def _span_within(text, node, written):
+    """Where ``written`` is in the source of ``node``, or the whole of ``node`` where it is not found as is.
+
+    A plain or a quoted scalar holds an expression character for character; a
+    folded one, or one with an escape in it, may not, and is underlined whole.
+    """
+    if text is not None and isinstance(node, yaml.ScalarNode):
+        source = text[node.start_mark.index : node.end_mark.index]
+        at = source.find(written)
+        if at >= 0:
+            line_starts = _line_starts(text)
+            offset = node.start_mark.index + at
+            return _to_position(line_starts, offset), _to_position(line_starts, offset + len(written))
+    return _fallback_span(node)
+
+
+def _cause(error) -> str:
+    """What is wrong with an expression, without what Python adds for a file it was never in."""
+    cause = error.cause
+    if isinstance(cause, SyntaxError) and cause.msg:
+        return cause.msg
+    return str(cause).strip() or type(cause).__name__
+
+
+def _json_path(path) -> str:
+    """A path the way a schema error spells it, by asking one: what '_validate_schema' says is compared with it."""
+    return jsonschema.exceptions.ValidationError("", path=list(path)).json_path
+
+
+def _plain(value):
+    """An expression's value as YAML would have given it: a tuple is a list."""
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    return value
+
+
+def _check_resolved(data, schema, root_node, resolved, reported) -> list:
+    """What the schema says of each field as its expressions come out, where it did not say it of the field as written."""
+    if not resolved or schema is None:
+        return []
+    # Only the declarations a field of which came out of an expression, with
+    # those fields as they came out: the rest of the document is checked as it
+    # is written already.
+    partial: dict = {}
+    for path in resolved:
+        section, name = path[0], path[1]
+        declarations = partial.setdefault(section, {})
+        if name not in declarations:
+            declarations[name] = copy.deepcopy(data[section][name])
+    for path, (_, _, value) in resolved.items():
+        holder = partial
+        for step in path[:-1]:
+            holder = holder[step]
+        holder[path[-1]] = _plain(value)
+
+    # Every field is said separately. A declaration is one branch of a 'oneOf'
+    # (a short form, or a mapping), and what the schema's own best match says
+    # of it is one finding for the whole declaration: each field's errors are
+    # gathered out of the whole tree instead, and the best of them said.
+    validator = jsonschema.validators.validator_for(schema)(schema)
+    found: dict = {}
+    for error in validator.iter_errors(partial):
+        _errors_under(error, resolved, found)
+
+    diagnostics = []
+    for site_path, errors in found.items():
+        if _json_path(site_path) in reported:
+            continue
+        error = jsonschema.exceptions.best_match(errors) or errors[0]
+        site, whose, value = resolved[site_path]
+        if error.validator == "pattern" and error.validator_value == EXPRESSION_PATTERN:
+            # The branch for an expression as written, which is what a value
+            # that came out as text is held to: what the field wanted is the
+            # other branch, a number.
+            problem = "which is not a number"
+        else:
+            problem = "and %s" % _describe(error)
+        start, end = _fallback_span(_resolve(root_node, site_path))
+        diagnostics.append(
+            Diagnostic(
+                SEVERITY_ERROR,
+                "'%s' comes to %r for %s%s, %s"
+                % (
+                    expr.show_escapes(site.text),
+                    value,
+                    whose,
+                    " with its default parameters" if site.values else "",
+                    problem,
+                ),
+                start[0],
+                start[1],
+                end[0],
+                end[1],
+                code=CODE_EXPRESSIONS,
+                path=_json_path(site_path),
+            )
+        )
+    return diagnostics
+
+
+def _errors_under(error, paths, found: dict) -> None:
+    """Gather into ``found``, by the path of ``paths`` each is at or under, the outermost errors of ``error``'s tree there.
+
+    A 'oneOf' of the forms of a declaration is followed into the form its
+    ``type:`` selects where it selects one (see '_declared_branch'), and into
+    every branch otherwise: only the mapping form has fields to be at.
+    """
+    where = tuple(error.absolute_path)
+    for path in paths:
+        if where[: len(path)] == path:
+            found.setdefault(path, []).append(error)
+            return
+    for sub in _declared_branch(error) or error.context or ():
+        _errors_under(sub, paths, found)
+
+
 # ---- entry points ----------------------------------------------------------
 
 
@@ -1655,6 +1868,7 @@ def check_block_scalars(root_node, masked=None) -> list:
 def _document_checks(data, schema, root_node, masked, manufacturable, inherited_manufacturable) -> list:
     """Everything said about a parsed document: its schema, and what no schema can say."""
     diagnostics = _validate_schema(data, schema, root_node, masked)
+    refused = {diagnostic.path for diagnostic in diagnostics}
     diagnostics.extend(check_block_scalars(root_node, masked))
     if _is_assy_schema(schema) or _is_configuration_schema(schema):
         diagnostics.extend(check_motion(data, root_node))
@@ -1670,6 +1884,7 @@ def _document_checks(data, schema, root_node, masked, manufacturable, inherited_
         diagnostics.extend(check_unique_names(data, root_node))
         diagnostics.extend(check_shared_parameters(data, root_node))
         diagnostics.extend(check_parameter_bounds(data, root_node, masked))
+        diagnostics.extend(check_expressions(data, schema, root_node, masked, refused))
     return diagnostics
 
 

@@ -26,10 +26,15 @@ What every exporter needs of that is here, once, so that a STEP file, a glTF, a
   its own geometry, in 'TopExp::MapShapes' order, the order the section
   addresses them in;
 - 'groups' gathers a shape's faces by set, which is what a format with a
-  material per primitive (glTF), per visual (URDF) or per triangle (3MF) makes
-  of them;
+  material per primitive (glTF), per visual (URDF) or per triangle (3MF, OBJ)
+  makes of them;
 - 'display_name' is what a set is called where a format names its materials;
-- 'dropped' is the one warning a format that carries none of it gives.
+- 'dropped' is the one warning a format that carries none of it gives;
+- 'triangle_textures' and 'TriangleTextures.uvs' are the image each triangle
+  of a mesh format is drawn with, and where each corner of it is on it - laid
+  as everything that draws an image lays it ('texture_mapping'), by the box or
+  as the file the part was read from lays it - for a format that carries
+  images (OBJ, glTF, 3MF).
 
 A face nobody coloured is written uncoloured - the reading tool draws it in its
 own default - rather than in the goldenrod PartCAD draws it in
@@ -41,7 +46,7 @@ default, under the name UNSPECIFIED, which the 3MF reader reads back as nothing.
 Plain Python until a function needs a shape's faces, and then OCP.
 """
 
-import urllib.parse
+import re
 
 import appearance
 import cmf_section
@@ -81,13 +86,13 @@ class Leaf:
         return self.shape.Located(TopLoc_Location())
 
     def location(self):
-        """Where the node is in its parent, as 'ocp_serialize.decode_tree' puts it there.
+        """Where the node's unplaced geometry is in its parent, as 'ocp_serialize.decode_tree' puts it there.
 
-        At its own location where it has one, which replaces whatever location
-        its geometry carried; where it already was otherwise.
+        Its own location composed onto the root location its geometry carries
+        ('ocp_serialize.node_location'); that root location alone where it has
+        none.
         """
-        packed = self.node.get(ocp_serialize.KEY_LOCATION)
-        return ocp_serialize.toploc_from_packed(packed) if packed is not None else self.shape.Location()
+        return ocp_serialize.node_location(self.node, self.shape)
 
     def placed(self, shape=None):
         """'shape' (by default the node's unplaced geometry, or any of its faces) placed where it is in the whole.
@@ -285,7 +290,8 @@ def appearance_key(cmf_set):
     """
     if cmf_set is None:
         return None
-    return (cmf_set.color, cmf_set.material, cmf_set.finish, cmf_set.rgba) + tuple(
+    texture = cmf_set.texture.key() if cmf_set.texture is not None else None
+    return (cmf_set.color, cmf_set.material, cmf_set.finish, cmf_set.rgba, texture) + tuple(
         getattr(cmf_set, name) for name in cmf_section.OPTICS
     )
 
@@ -317,6 +323,139 @@ def groups(shape, sets) -> list:
     for index, cmf_set in enumerate(sets):
         members[appearance_key(cmf_set)].append(faces.FindKey(index + 1))
     return [(by_key[key], ocp_serialize.compound_of(members[key])) for key in keys]
+
+
+def face_uv_maps(leaf, memo=None, shape=None) -> list:
+    """The 'cmf_section.UvMap' each face of a leaf's geometry is laid by, in 'TopExp::MapShapes' order, or None each.
+
+    Its section's 'uvs' - the faces an image the file lays draws - and None for
+    every face where the section has none, or was written for other geometry.
+    """
+    from OCP.TopAbs import TopAbs_FACE
+
+    section = section_of(leaf.node, memo)
+    shape = leaf.definition if shape is None else shape
+    count = _mapped(shape, TopAbs_FACE).Extent()
+    if section is None or len(section.uvs) != count or leaf.node.get(ocp_serialize.KEY_CHILD) is not None:
+        return [None] * count
+    return list(section.uvs)
+
+
+class TriangleTextures:
+    """The image each triangle of a mesh is drawn with, and what to lay it by (see 'triangle_textures').
+
+    'textures' are the distinct images, 'texture' the number of each
+    triangle's (-1 for none), 'maps' each triangle's face's 'UvMap' or None,
+    'frames' the 3 x 4 matrices from the mesh's frame to each part's own, and
+    'frame' the number of each triangle's.
+    """
+
+    __slots__ = ("textures", "texture", "maps", "frames", "frame")
+
+    def __init__(self, textures, texture, maps, frames, frame):
+        self.textures = textures
+        self.texture = texture
+        self.maps = maps
+        self.frames = frames
+        self.frame = frame
+
+    def uvs(self, corners):
+        """Where each corner of each triangle is on its image: (M, 3, 2), NaN for a triangle drawn with none.
+
+        'corners' is (M, 3, 3), each triangle's corners as the file writes
+        them, in the mesh's frame, wound counter-clockwise seen from outside
+        (which is what says which side of the box a triangle faces). Laid in
+        each part's own frame, as a drawing lays it.
+        """
+        import numpy as np
+        import texture_mapping
+
+        corners = np.asarray(corners, dtype=np.float64)
+        texture = np.asarray(self.texture, dtype=np.int64)
+        frame = np.asarray(self.frame, dtype=np.int64)
+        local = np.array(corners)
+        for number, matrix in enumerate(self.frames):
+            chosen = frame == number
+            if chosen.any():
+                local[chosen] = corners[chosen] @ matrix[:, :3].T + matrix[:, 3]
+        found = np.full((len(corners), 3, 2), np.nan)
+        for number, image in enumerate(self.textures):
+            chosen = np.nonzero(texture == number)[0]
+            if not len(chosen):
+                continue
+            maps, owners, seen = [], [], {}
+            for index in chosen:
+                uv_map = self.maps[index] if image.laid == cmf_section.UV else None
+                if uv_map is None:
+                    owners.append(-1)
+                    continue
+                if id(uv_map) not in seen:
+                    seen[id(uv_map)] = len(maps)
+                    maps.append(uv_map)
+                owners.append(seen[id(uv_map)])
+            points = local[chosen].reshape(-1, 3)
+            triangles = np.arange(len(points)).reshape(-1, 3)
+            found[chosen] = texture_mapping.laid_uv(points, triangles, owners, maps, image.width, image.height)
+        return found
+
+
+def triangle_textures(whole, tree, warnings=None):
+    """The image each triangle of 'whole' is drawn with, in the order a mesher writing it face by face writes them.
+
+    'whole' is 'wrapped' as an implementation is handed it, already meshed, and
+    'tree' the 'shape_tree' it was decoded from; the order is the faces of
+    'whole' in 'TopExp::MapShapes' order, each one's triangles in the order its
+    triangulation holds them (that of 'cmf_3mf.triangle_sets'). A
+    'TriangleTextures', or None where no triangle is drawn with an image or the
+    tree is not what 'whole' was decoded from.
+    """
+    import numpy as np
+    from OCP.BRep import BRep_Tool
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS
+
+    if tree is None or not carries_cmf(tree):
+        return None
+    pairs = paired(tree, whole, warnings)
+    if not pairs:
+        return None
+    faces = _mapped(whole, TopAbs_FACE)
+    per_face = [None] * faces.Extent()
+    textures, keys, frames = [], {}, []
+    memo = {}
+    for leaf, shape in pairs:
+        sets = face_sets(leaf, memo, shape)
+        if not any(cmf_set.texture is not None for cmf_set in sets):
+            continue
+        maps = face_uv_maps(leaf, memo, shape)
+        # From the frame of 'whole' to the part's own, where its image is laid.
+        trsf = shape.Location().Transformation().Inverted()
+        frames.append(np.array([[trsf.Value(row, column) for column in range(1, 5)] for row in range(1, 4)]))
+        under = _mapped(shape, TopAbs_FACE)
+        for index in range(1, under.Extent() + 1):
+            found = faces.FindIndex(under.FindKey(index))
+            texture = sets[index - 1].texture if index - 1 < len(sets) else None
+            if found <= 0 or texture is None:
+                continue
+            if texture.key() not in keys:
+                keys[texture.key()] = len(textures)
+                textures.append(texture)
+            uv_map = maps[index - 1] if index - 1 < len(maps) else None
+            per_face[found - 1] = (keys[texture.key()], uv_map, len(frames) - 1)
+    if not textures:
+        return None
+    texture, uv_maps, frame = [], [], []
+    for index in range(1, faces.Extent() + 1):
+        triangulation = BRep_Tool.Triangulation_s(TopoDS.Face_s(faces.FindKey(index)), TopLoc_Location())
+        if triangulation is None:
+            continue
+        said = per_face[index - 1] or (-1, None, 0)
+        count = triangulation.NbTriangles()
+        texture.extend([said[0]] * count)
+        uv_maps.extend([said[1]] * count)
+        frame.extend([said[2]] * count)
+    return TriangleTextures(textures, texture, uv_maps, frames or [np.c_[np.eye(3), np.zeros(3)]], frame)
 
 
 def hex_of(rgba) -> str:
@@ -387,24 +526,57 @@ def gltf_extensions_used(materials) -> list:
 # sandbox that cannot import the core; a test holds the two to each other.
 _RGBA = "//builtin/color:rgba"
 
+# The characters a name escapes, and only their escapes are read back: a name
+# holding '%41' is somebody's text, and decoding every escape would change it.
+# A copy of 'partcad_utils.utils.RESERVED_IN_NAMES', held to it by a test.
+_RESERVED_IN_NAMES = ":;,=#%*?[]"
+_ESCAPE = re.compile("%(" + "|".join("%02X" % ord(c) for c in _RESERVED_IN_NAMES) + ")", re.IGNORECASE)
+
+
+def _unescaped(text: str) -> str:
+    """'text' with the escapes of the reserved characters decoded, as 'partcad_utils.utils.unescape_name' does."""
+    return _ESCAPE.sub(lambda match: chr(int(match.group(1), 16)), text) if "%" in text else text
+
+
+def _parameters(text) -> dict:
+    """The parameters after a reference's ';', as 'partcad_utils.utils.parse_parameterized_name' reads them.
+
+    A copy, since this runs where the core cannot be imported: a ',' separates
+    one parameter from the next, a fragment with no '=' continues the value
+    before it, and a value's reserved characters come percent-encoded.
+    """
+    values = {}
+    last = None
+    for pair in text.split(","):
+        if "=" not in pair and last is not None:
+            values[last] += "," + pair
+            continue
+        name, _, value = pair.partition("=")
+        values[name] = value
+        last = name
+    return {name: _unescaped(value) for name, value in values.items()}
+
 
 def reference_name(reference) -> str:
     """What a reference is called where a person reads it: its declaration's name, its parameters dropped.
 
     '//pkg:Medium Stone Grey' is 'Medium Stone Grey', '//pkg:PA12%2C glass
     filled' is 'PA12, glass filled', and the display-only '//builtin/color:rgba'
-    of a colour is the colour, '#C91A09'.
+    of a colour is the colour, '#C91A09' - or what its source called it, where
+    it keeps that ('rgba;color=C91A09FF,name=red_paint' is 'red_paint').
     """
     text = str(reference)
     if text.startswith(_RGBA + ";"):
-        for parameter in text[len(_RGBA) + 1 :].split(";"):
-            name, _, value = parameter.partition("=")
-            if name == "color" and len(value) in (6, 8):
-                parsed = appearance.parse(value)
-                if parsed is not None:
-                    return hex_of(parsed)
+        values = _parameters(text[len(_RGBA) + 1 :])
+        if values.get("name"):
+            return values["name"]
+        value = values.get("color") or ""
+        if len(value) in (6, 8):
+            parsed = appearance.parse(value)
+            if parsed is not None:
+                return hex_of(parsed)
     name = text.rpartition(":")[2].split(";")[0]
-    return urllib.parse.unquote(name) or text
+    return _unescaped(name) or text
 
 
 def display_name(cmf_set) -> str:
@@ -454,7 +626,7 @@ def carries_cmf(tree) -> bool:
 def dropped(request, format_name: str):
     """The warning a file of a format that carries no CMF gives, once per file - or None when there is nothing to drop.
 
-    An STL is triangles and nothing else, and so is what PartCAD writes as OBJ,
+    An STL is triangles and nothing else, and so is what PartCAD writes as
     three.js, IGES and BREP: the colour, material and finish of every face of
     the part are not in the file, and whoever opens it should be told rather
     than find out.

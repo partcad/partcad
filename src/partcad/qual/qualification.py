@@ -66,6 +66,19 @@ _reasons: contextvars.ContextVar = contextvars.ContextVar("partcad.qual.reasons"
 # short report; this is a bound on a pathological one, not a budget.
 _MAX_REASONS_BYTES = 64 * 1024
 
+# The format of a verdict as the tests cache keeps it ('Qualification._record'),
+# in every key one is kept under: a verdict kept in an older format is then
+# never read back as though it said everything a newer one does.
+#
+#   2: a pass that found it had nothing to ask says so ('not-applicable'), where
+#      it used to be kept as a pass and nothing else. Read back, it was a plain
+#      pass, so the qualification receipt ('partcad.qual.receipt') recorded
+#      such a check as 'not-applicable' on the run that worked it out and as
+#      'passed' on every run after it -- a part to be made that states no
+#      tolerance, for one. Without the version a pass kept under 1 would go on
+#      being read as such.
+RECORD_VERSION = 2
+
 # What one object's report is collecting while a check works out its verdict for
 # it: (test, shape, notes), where 'notes' is a list of (level, text) the check
 # said -- 'error' for 'failed()', 'warning' for 'warned()', 'info', 'skipped',
@@ -76,6 +89,36 @@ _MAX_REASONS_BYTES = 64 * 1024
 # what the check says about that shape, not about the objects it tests on the
 # way.
 _report: contextvars.ContextVar = contextvars.ContextVar("partcad.qual.report", default=None)
+
+# The five verdicts what a check said on the way to its boolean one is read as:
+# by 'partcad.qual.report' for the IDE's Qualification tabs, and by
+# 'partcad.qual.receipt' for the file a run leaves -- here, beside the notes
+# they are read from, so that the two cannot read one run two ways.
+PASSED = "passed"
+FAILED = "failed"
+WARNED = "warned"
+SKIPPED = "skipped"
+NOT_APPLICABLE = "not-applicable"
+
+
+def status_of_levels(verdict: bool, levels) -> str:
+    """The verdict of a check from its boolean one and the levels of what it said on the way."""
+    if not verdict:
+        # Anything but a pass is a failure, as it is to `pc qual test`, which
+        # takes 'all()' of the verdicts.
+        return FAILED
+    if "skipped" in levels:
+        return SKIPPED
+    if "warning" in levels:
+        return WARNED
+    if "not-applicable" in levels:
+        return NOT_APPLICABLE
+    return PASSED
+
+
+def status_of(verdict: bool, notes: list) -> str:
+    """The verdict of a check that gave 'verdict' and said 'notes' on the way, as (level, said) of '_report'."""
+    return status_of_levels(verdict, {level for level, _said in notes if level not in ("artifact", "report")})
 
 
 # Whether what a check says is kept from the log: set while a check works out
@@ -269,7 +312,7 @@ class Qualification(ABC):
             # the flag invalidates any previously cached result.
             manufacturable = int(bool(getattr(shape, "is_manufacturable", True)))
             suffix = await self.cache_key_suffix(ctx, shape) + self.cache_key_context(test_ctx)
-            cache_key = f"test.{self.name}.manufacturable={manufacturable}{suffix}"
+            cache_key = f"test.{self.name}.record={RECORD_VERSION}.manufacturable={manufacturable}{suffix}"
             if not manufacturable:
                 # And, for an object that says it is not to be made, whether it
                 # is being held to being made all the same. The same object
@@ -343,9 +386,10 @@ class Qualification(ABC):
         if result == cls.TEST_PASSED:
             # A pass is one byte, unless it left something behind to be read --
             # a report of an 'other' check, which is what such a check is for
-            # whatever its verdict, the pieces a finding points at, or the
-            # finding itself where it is said as a warning ('warned'). What a
-            # failure said in words is a failure's alone.
+            # whatever its verdict, the pieces a finding points at, the finding
+            # itself where it is said as a warning ('warned'), or that there was
+            # nothing to ask ('not_applicable'). What a failure said in words is
+            # a failure's alone.
             kept = [reason for reason in reasons if isinstance(reason, dict)]
             if not kept:
                 return bytes([result])
@@ -392,6 +436,9 @@ class Qualification(ABC):
                 self.warned(
                     shape, "%s (remembered from an earlier run; 'pc --cache-bypass qual test' checks again)", warning
                 )
+            if "not-applicable" in entry:
+                why = entry.get("not-applicable")
+                self.not_applicable(shape, why if isinstance(why, str) and why else None)
             artifact = entry.get("artifact")
             if isinstance(artifact, dict) and await self.restore_artifact_async(ctx, shape, artifact):
                 self.artifact(shape, artifact)
@@ -598,6 +645,12 @@ class Qualification(ABC):
         message = self._log_message_prepare(*args)
         pc_logging.debug(f"Qualification: {shape.project_name}:{shape.name}: {self.name}: Not applicable{message}")
         self._note(shape, "not-applicable", message)
+        # Kept with the verdict, and said again when it is read back (see
+        # '_replay_async'), for the reason a warning is: a pass kept as one
+        # byte is read back as a pass the object did something to earn.
+        collecting = _reasons.get()
+        if collecting is not None and collecting[0] is self and collecting[1] is shape:
+            collecting[2].append({"not-applicable": message[2:] if message.startswith(": ") else message})
         return self.TEST_PASSED
 
     def inapplicable(self, shape):

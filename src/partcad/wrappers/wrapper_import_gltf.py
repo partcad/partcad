@@ -19,7 +19,10 @@
 # display, its roughness and metallic, and its emission, index, specular strength
 # and transmission where its 'KHR_materials_*' extensions say them), or in
 # PartCAD's own where PartCAD wrote the file (the references 'export_gltf' keeps
-# in the material's 'extras').
+# in the material's 'extras'). A material's base colour image (a PNG or a JPEG,
+# 'baseColorTexture') is carried too, and laid on each face as the file lays it:
+# the face's triangle's corners and their 'TEXCOORD_n', as 'KHR_texture_transform'
+# lays them, are its 'cmf_section.UvMap'.
 
 import os
 import sys
@@ -42,8 +45,11 @@ import wrapper_common
 # 'meshopt_decode' or 'mesh_brep' read or build, whose output this is. 2: read
 # by PartCAD's own reader rather than OCCT's, a body per piece, and the
 # materials' colours. 3: and their emission, index, specular strength and
-# transmission.
-CACHE_VERSION = 3
+# transmission. 4: a body with a face in a material that draws nothing is in
+# no colour, rather than its commonest ('cmf_capture.note_bodies'). 5: the
+# image a material's base colour is drawn with, laid by the faces' texture
+# coordinates.
+CACHE_VERSION = 6
 
 CONVENTION = "gltf"
 
@@ -86,6 +92,21 @@ def cmf_set_of(material):
     if material.rgba is not None:
         rgba = tuple(srgb(channel) for channel in material.rgba[:3]) + (round(float(material.rgba[3]), 6),)
     optics = optics_of(material)
+    texture = None
+    image, maps = getattr(material, "image", None), getattr(material, "maps", None) or {}
+    if image is not None or maps:
+        # Laid on each face as the file lays it, by its texture coordinates,
+        # and multiplied by the factor beside it, as glTF says it is - with its
+        # other images, over white where it has those and no colour image.
+        tint = rgba[:3] if rgba is not None else None
+        data, name = (image.data, image.name) if image is not None else (cmf_section.BLANK_IMAGE, None)
+        texture = cmf_section.Texture(
+            data,
+            name,
+            laid=cmf_section.UV,
+            tint=tint,
+            maps={kind: (found.data, found.name) for kind, found in maps.items()},
+        )
     references = material.extras.get(_EXTRAS_KEY)
     if isinstance(references, dict):
         said = {key: references.get(key) for key in ("color", "material", "finish")}
@@ -96,12 +117,17 @@ def cmf_set_of(material):
                 rgba=rgba,
                 roughness=material.roughness,
                 metallic=material.metallic,
+                texture=texture,
                 origin=cmf_capture.PARTCAD,
                 **optics,
             )
     # What glTF calls an appearance is its material, by name; one with no name
     # is the colour it draws, as a 3MF's is, and one with neither says nothing.
     designation = material.name or ("#%02X%02X%02X" % rgba[:3] if rgba is not None else None)
+    if designation is None and texture is not None:
+        # Drawn with an image and nothing else: called after it, or after the
+        # white glTF multiplies an image by when it states no factor.
+        designation = texture.name or "#FFFFFF"
     if designation is None:
         return None
     return cmf_section.CmfSet(
@@ -109,39 +135,54 @@ def cmf_set_of(material):
         rgba=rgba,
         roughness=material.roughness,
         metallic=material.metallic,
+        texture=texture,
         # The part's 'cmfConvention', if it names one, is applied by the core.
         origin="raw:" + CONVENTION,
         **optics,
     )
 
 
-def _off_the_solid(cmf_set):
-    """'cmf_set' without the material it names, which is its solid's to say, and still lit as the file says.
-
-    A material is a solid's, so faces that disagree on one name none; but the
-    index and the transmission are what the file says of the faces' own
-    material, and stay with them where their solid says no material of its own.
-    """
-    import cmf_section
-
-    kept = cmf_set.without(("material",))
-    values = {name: getattr(kept, name) for name in kept.__slots__}
-    values.update(ior=cmf_set.ior, transmission=cmf_set.transmission)
-    return cmf_section.CmfSet(**values)
-
-
 def _merged(document, mesh_index, stretch):
-    """'(points, triangles, material of each triangle)' of a mesh, every primitive in one, made with 'stretch'."""
-    points, triangles, materials = [], [], []
+    """'(points, triangles, material of each triangle, places)' of a mesh, every primitive in one, made with 'stretch'.
+
+    'places' is where each point is on the image its primitive's material is
+    drawn with, '(u, v)' as a 'cmf_section.UvMap' says it (glTF's '(s, t)'
+    laid as the material says, 't' turned up), NaN for a point that has none -
+    or None where no primitive's material is drawn with an image.
+    """
+    import texture_mapping
+
+    points, triangles, materials, places = [], [], [], []
     offset = 0
+    laid = False
     for primitive in document.primitives(mesh_index):
         points.append(primitive.positions @ stretch.T)
         triangles.append(primitive.triangles + offset)
         materials.append(np.full(len(primitive.triangles), -1 if primitive.material is None else primitive.material))
         offset += len(primitive.positions)
+        image = document.material(primitive.material).layout if primitive.material is not None else None
+        found = primitive.texcoords.get(image.texcoord) if image is not None else None
+        if found is None:
+            places.append(np.full((len(primitive.positions), 2), np.nan))
+        else:
+            places.append(texture_mapping.from_gltf_texcoords(image.laid(found)))
+            laid = True
     if not points:
-        return np.zeros((0, 3)), np.zeros((0, 3), np.int64), np.zeros(0, np.int64)
-    return np.vstack(points), np.vstack(triangles), np.concatenate(materials)
+        return np.zeros((0, 3)), np.zeros((0, 3), np.int64), np.zeros(0, np.int64), None
+    return np.vstack(points), np.vstack(triangles), np.concatenate(materials), np.vstack(places) if laid else None
+
+
+def _uv_maps(corner_points, corner_places, numbers):
+    """The 'cmf_section.UvMap' of each triangle 'numbers' names - its corners and their places - or None where it has none."""
+    import cmf_section
+
+    if corner_places is None:
+        return None
+    maps = []
+    for number in numbers:
+        places = corner_places[number]
+        maps.append(None if np.isnan(places).any() else cmf_section.UvMap(corner_points[number], places))
+    return maps
 
 
 def _location(rotation, translation):
@@ -170,17 +211,14 @@ def read(path):
     as PartCAD's own export and OCCT's writer draw one - is one body again,
     while two closed bodies that touch stay two.
     """
-    import cmf_section
     import ocp_serialize
-    from OCP.BRep import BRep_Builder
-    from OCP.TopoDS import TopoDS_Compound
 
     document = gltf_document.Document(path)
     built = {}
     shapes = []
     # Every body that becomes part of the shape, with its faces' materials.
     colored = []
-    loose_points, loose_triangles, loose_materials = [], [], []
+    loose_points, loose_triangles, loose_materials, loose_corners, loose_places = [], [], [], [], []
     loose_count = 0
     dropped_triangles = 0
     for node, world in document.placed_meshes():
@@ -189,7 +227,11 @@ def read(path):
         # is part of what it is, where the node puts it is not.
         key = (node.mesh, tuple(np.round(stretch, 9).reshape(-1)))
         if key not in built:
-            points, triangles, materials = _merged(document, node.mesh, stretch)
+            points, triangles, materials, places = _merged(document, node.mesh, stretch)
+            # Each triangle's corners and where each is on its image: a face is
+            # laid by its own triangle's, whatever welding and turning do.
+            corner_points = points[triangles]
+            corner_places = places[triangles] if places is not None else None
             welded, pieces, dropped = mesh_brep.split(points, triangles)
             dropped_triangles += dropped
             closed = []
@@ -198,29 +240,45 @@ def read(path):
                 if piece.closed:
                     body = mesh_brep.build(welded, piece)
                     closed.append(body)
-                    colored.append((body, materials[body.triangles]))
+                    colored.append(
+                        (body, materials[body.triangles], _uv_maps(corner_points, corner_places, body.triangles))
+                    )
                 else:
                     used, local = np.unique(piece.oriented, return_inverse=True)
-                    loose.append((welded[used], local.reshape(-1, 3), materials[piece.triangles]))
+                    loose.append(
+                        (
+                            welded[used],
+                            local.reshape(-1, 3),
+                            materials[piece.triangles],
+                            corner_points[piece.triangles],
+                            corner_places[piece.triangles] if corner_places is not None else None,
+                        )
+                    )
             built[key] = (closed, loose)
         closed, loose = built[key]
         if closed:
             location = _location(rotation, translation)
             shapes.extend(body.shape.Moved(location) for body in closed)
-        for points, triangles, materials in loose:
+        for points, triangles, materials, corners, places in loose:
             loose_points.append(points @ rotation.T + translation)
             loose_triangles.append(triangles + loose_count)
             loose_materials.append(materials)
+            loose_corners.append(corners @ rotation.T + translation)
+            loose_places.append(places if places is not None else np.full((len(triangles), 3, 2), np.nan))
             loose_count += len(points)
 
     open_pieces = 0
     if loose_points:
         materials = np.concatenate(loose_materials)
+        corners = np.concatenate(loose_corners)
+        places = np.concatenate(loose_places)
+        laid = not np.isnan(places).all()
         bodies, dropped = mesh_brep.bodies(np.vstack(loose_points), np.vstack(loose_triangles))
         dropped_triangles += dropped
         for body in bodies:
             shapes.append(body.shape)
-            colored.append((body, materials[body.triangles]))
+            maps = _uv_maps(corners, places if laid else None, body.triangles)
+            colored.append((body, materials[body.triangles], maps))
             open_pieces += not body.closed
 
     if not shapes:
@@ -232,45 +290,8 @@ def read(path):
 
     # Each body's faces in the colours of their triangles' materials, said of
     # the body as it was built: 'section_for' finds it wherever it was placed.
-    # A CMF material is a solid's, not a face's, so what the faces' sets say of
-    # one is said of the solid they bound, when they agree on it.
     cmf_capture.reset()
-    sets = {}
-    builder = BRep_Builder()
-    for body, of_faces in colored:
-        present = []
-        for material_index in np.unique(of_faces).tolist():
-            if material_index < 0:
-                continue
-            if material_index not in sets:
-                sets[material_index] = cmf_set_of(document.material(material_index))
-            if sets[material_index] is not None:
-                present.append(material_index)
-        if len(present) == 1 and np.all(of_faces == present[0]):
-            cmf_capture._note(body.shape, sets[present[0]], 0)
-            continue
-        solid_materials = {sets[material_index].material for material_index in present}
-        agreed = solid_materials.pop() if len(solid_materials) == 1 else None
-        if present and set(np.unique(of_faces).tolist()) <= set(present):
-            # Every face is in a set: the commonest is the body's, as a part
-            # PartCAD made states it, and the other faces say their own.
-            counts = {material_index: int(np.sum(of_faces == material_index)) for material_index in present}
-            commonest = max(present, key=lambda material_index: (counts[material_index], -material_index))
-            said = sets[commonest]
-            cmf_capture._note(body.shape, said if agreed is not None else _off_the_solid(said), 0)
-            others = [material_index for material_index in present if material_index != commonest]
-        else:
-            # Some faces are in no set, and must not take on the body's.
-            others = present
-            if agreed is not None:
-                material = cmf_section.CmfSet(material=agreed, origin=sets[present[0]].origin)
-                cmf_capture._note(body.shape, material, 0)
-        for material_index in others:
-            faces = TopoDS_Compound()
-            builder.MakeCompound(faces)
-            for face_index in np.nonzero(of_faces == material_index)[0]:
-                builder.Add(faces, body.faces[face_index])
-            cmf_capture._note(faces, _off_the_solid(sets[material_index]), 0)
+    cmf_capture.note_bodies(colored, lambda material_index: cmf_set_of(document.material(material_index)))
     section = cmf_capture.section_for(shape)
 
     warnings = gltf_document.warnings_of(document.dropped)

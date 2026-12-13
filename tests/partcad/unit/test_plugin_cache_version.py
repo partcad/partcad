@@ -315,3 +315,15 @@ def test_a_plugin_that_cannot_be_placed_is_its_reference_and_is_not_remembered(t
     ctx._projects["//host"] = FakeProject("//host", tmp_path, {"repo": {"type": "basic"}})
     assert pfe.plugin_object_path(ctx, importer, "//host:repo").endswith(":repo")
     assert pfe.plugin_object_path(ctx, importer, "//host:repo") != "//host:repo"
+
+
+def test_a_repository_s_cache_moves_with_the_plugin_s_version_and_partcad_s(monkeypatch):
+    from partcad import code_version
+
+    first = pfe.repository_hash("//pkg:repo", 2)
+    assert first == pfe.repository_hash("//pkg:repo", 2)
+    assert first != pfe.repository_hash("//pkg:repo", 3)
+    assert first != pfe.repository_hash("//other:repo", 2)
+    # PartCAD's number for what it gives such code moves it too, as it moves the key of every object it serves.
+    monkeypatch.setattr(code_version, "PACKAGE_CODE_VERSION", code_version.PACKAGE_CODE_VERSION + 1)
+    assert pfe.repository_hash("//pkg:repo", 2) != first

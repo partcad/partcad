@@ -187,7 +187,8 @@ widening it is a decision somebody makes on purpose.
 A command stays **in-process** only when it operates on the client's own state, which does not cross the wire:
 `init` (creates the workspace, before any package or context exists, and writes into the folder an editor opens:
 the `Render` command in `.vscode/launch.json`, the agents' skills, MCP servers and `AGENTS.md` section -- see
-`src/partcad/launch_config.py` and `src/partcad/ai_agents`. The editor extension's "Init package" runs `pc init`
+`src/partcad/launch_config.py` and `src/partcad/ai_agents` -- and the git pre-commit hook of the repository, see
+`src/partcad/pre_commit_hook.py`. The editor extension's "Init package" runs `pc init`
 too, for that reason, and then asks the daemon only to load the package; the daemon's `init` operation, which
 writes `partcad.yaml` and `Render` alone, is left for the FreeCAD addon), `config` (prints the client's resolved
 `user_config` with its `--threads-max`/`PC_*` overrides), `healthcheck` (diagnoses this host), and **all of
@@ -240,12 +241,28 @@ Two commands keep a `-r` that is **not** this: `pc supply find` and `pc supply q
 every assembly down to its parts" and has nothing to do with the package graph. Do not fold those in.
 
 `-p`/`--param <name>=<value>` is the same kind of thing for an object's parameter values: `bolt -p length=10`
-is the request `"bolt;length=10"` makes, with no `;` to quote. Every command that names an object takes it
-from `click/parameters.py`, sends it as `params`, and the daemon writes it into the object's name (see
-"`params`" in [`partcad_service_json_rpc/AGENTS.md`](../partcad_service_json_rpc/AGENTS.md)) -- so a command
-that gains an object argument gains `@param_option` and `**param_params(params)`, and nothing else.
+is the request `"bolt;length=10"` makes, with no `;` to quote. Every command about an *instance* of an object --
+one that builds it, renders, exports, measures, checks or simulates it, or reports what it is -- takes it from
+`click/parameters.py`, sends it as `params`, and the daemon writes it into the object's name (see "`params`" in
+[`partcad_service_json_rpc/AGENTS.md`](../partcad_service_json_rpc/AGENTS.md)) -- so a command of that kind that
+gains an object argument gains `@param_option` and `**param_params(params)`, and nothing else.
 `tests/partcad_cli/unit/test_param_option.py` lists the commands, and checks that `-p` means this on each: Click
 lets the last of two options claiming one short flag win, silently.
+
+**A command about the object's *declaration* is not held to that**, because nothing it does depends on the values:
+it works on the one entry in `partcad.yaml`, and the files, that every instance is made from. That is `pc req add`
+and `pc req remove`, which write the `requirements:` every instance shares -- a requirement that is to differ by
+instance says so with `%...%`, which each instance works out with its own values when it is checked; `pc qual add`,
+which declares a test the same way; `pc convert`, which rewrites the declaration; and all of `pc ops`, whose
+revisions, staging, dependencies, users and impact are the declaration's (`ops._subject` drops the values from the
+name it is handed). There a `-p` would only suggest an edit or an answer for one instance that the command does not
+make, so such a command need not take it. Some take it all the same and ignore it -- `pc comment add|list`,
+`pc ops rev list|diff`, `pc ops deps list` and `pc ops used-by` -- so that a command line written for an instance
+is not refused; that is a convenience, not the rule, and one that does is tested like the others, so that `-p`
+cannot come to mean something else there. Two neighbours that look like exceptions are not: `pc req list` and
+`pc req test` check an instance, its constraints worked out over its values, and `pc copy` copies one, its
+parameters defaulting to those values, so all three take `-p`. `pc compare` names two objects and takes `-p` for
+neither, since it could not say whose values they are: each name carries its own (`'bolt;length=10'`).
 
 The client's whenever the client sends one — as of the moment the command ran. `service.py::run` resolves the
 CLI's own `user_config` (file + `PC_*` environment + command line) and sends a copy of it,

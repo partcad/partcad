@@ -9,6 +9,9 @@
 
 import asyncio
 import threading
+import typing
+
+from partcad_utils import expression_sites
 
 from . import config as pc_config
 from . import expr, interface_config
@@ -524,38 +527,10 @@ class Interface:
         if float(param_config.get("default", low)) > low:
             param_config["default"] = param_config["min"]
 
-    # The sections of a declaration that '%...%' expressions are resolved in.
-    #
-    # A list rather than "everything", because '%' is an ordinary character
-    # elsewhere: a percent-encoded URL and a description that mentions a
-    # percentage both contain pairs of them, and neither is an expression. What
-    # is here is what describes the connection - where its ports are, what it is
-    # built out of, what it mates with - which is what a parameter of an
-    # interface has anything to say about.
-    #
-    # 'parameters' is here so that the freedom of movement may be stated in
-    # terms of the values: an M4 screw 12mm long may be driven '%length - 2%'
-    # in. The construction half is exempted inside '_resolve_expressions',
-    # because that half is what the expressions are evaluated over.
-    #
-    # 'physics' is deliberately not here. It is a table of simulation constants
-    # rather than a description of the connection's shape, and every one of its
-    # two dozen numbers would have to accept an expression in the schema for
-    # 'pc lint' to agree with what is accepted here.
-    EXPRESSION_SECTIONS = (
-        "desc",
-        "ports",
-        "inherits",
-        "implements",
-        "mates",
-        interface_config.PARAMETERS,
-        interface_config.ALIAS,
-        "leadPort",
-        "threadStep",
-        "selfScrew",
-        "multiConnect",
-        "motion",
-    )
+    # The sections of a declaration that '%...%' expressions are resolved in,
+    # and why these: see 'partcad_utils.expression_sites', which 'pc lint'
+    # reads too, to work out the same expressions where they are written.
+    EXPRESSION_SECTIONS = expression_sites.INTERFACE_SECTIONS
 
     @property
     def compatible_with(self) -> set[str]:
@@ -1155,17 +1130,22 @@ class Interface:
 
     def test(self, ctx=None, tests=None) -> bool:
         """Whether this interface can be built, with the reason logged as a qualification failure when not."""
+        failure = self.qualification_failure()
+        if failure is not None:
+            # What its build passed over was logged as it was found, which was
+            # the first time it was built; said again here, because a warm
+            # daemon does not build it twice.
+            pc_logging.error("Qualification failed: %s: %s" % (self.full_name, failure))
+            return False
+        return True
+
+    def qualification_failure(self) -> typing.Optional[str]:
+        """Why this interface does not qualify, or None when it does: what 'test' says, and the IDE's report shows."""
         try:
             problems = self._qualification_problems()
         except Exception as e:
-            pc_logging.error("Qualification failed: %s: %s" % (self.full_name, e))
-            return False
-        if problems:
-            # Logged as they were found, which was the first time it was built;
-            # said again here, because a warm daemon does not build it twice.
-            pc_logging.error("Qualification failed: %s: %s" % (self.full_name, "; ".join(problems)))
-            return False
-        return True
+            return str(e) or type(e).__name__
+        return "; ".join(problems) if problems else None
 
     def _qualification_problems(self, seen=None) -> list:
         """What building this interface passed over ('build_problems'), and what building the one it is an alias of did.

@@ -29,6 +29,7 @@ import {
     lightLook,
     referenceName,
     standingOf,
+    textureLook,
     unspecifiedText,
 } from '../../webview/cmf';
 import { BomData, CmfData, CmfInfo, CmfItem, CmfSet, TreeNode, isDeclaration } from '../../webview/messages';
@@ -222,6 +223,36 @@ suite('CMF in the Digital Thread', () => {
         // Named no colour, it is drawn as its material comes, and that says how clear.
         const [glass] = cmfCells({ sets: [info.sets[1]] }, 'material');
         assert.match(glass.title, /ior 1\.52, transmission 0\.92/);
+    });
+
+    test('an image is said as laid in copies of its size, or as its file lays it', () => {
+        assert.strictEqual(textureLook(undefined), '');
+        assert.strictEqual(
+            textureLook({ image: 'walnut.jpg', digest: 'ab'.repeat(32), size: [300, 200] }),
+            'Drawn with the image walnut.jpg, 300 x 200 mm a copy',
+        );
+        assert.strictEqual(
+            textureLook({ image: 'atlas.png', digest: 'ab'.repeat(32), size: [100, 100], laid: 'uv' }),
+            'Drawn with the image atlas.png, laid as the file lays it',
+        );
+        assert.strictEqual(
+            textureLook({ image: 'atlas.png', digest: 'ab'.repeat(32), size: [100, 100], laid: 'uv', tint: '#FF8040' }),
+            'Drawn with the image atlas.png, laid as the file lays it, multiplied by #FF8040',
+        );
+        assert.strictEqual(
+            textureLook({
+                image: 'atlas.png',
+                digest: 'ab'.repeat(32),
+                size: [100, 100],
+                laid: 'uv',
+                maps: { normal: 'n.png', metallicRoughness: 'mr.png' },
+            }),
+            'Drawn with the image atlas.png, laid as the file lays it, with its normal, metallic-roughness images',
+        );
+        assert.strictEqual(
+            textureLook({ digest: 'ab'.repeat(32), size: [100, 100], laid: 'uv', blank: true, maps: { normal: 'n' } }),
+            'Drawn in its colour, with its normal image, laid as the file lays them',
+        );
     });
 
     test('a material painted on one face and bare on another says how clear it comes, whichever is first', () => {

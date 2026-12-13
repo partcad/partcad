@@ -139,6 +139,15 @@ is enough until the same one is placed twice.
 
 One and only one method for placing the object is acceptable.
 Therefore the sections `location`, `connectPorts` and `connect` are mutually exclusive.
+
+Whichever places it, an object is moved *from where it already is*. A part whose
+own geometry is somewhere else than its origin - a build123d script that returns
+``Pos(10, 0, 0) * Box(2, 2, 2)``, a glTF file whose node is moved and whose Y up
+is turned to PartCAD's Z up - keeps that, and the placement is applied on top of
+it: `location: [[0,0,0], [0,0,1], 0]` leaves such a part exactly where it is drawn
+on its own, and `[[0,100,0], [0,0,1], 0]` moves it 100 mm along Y from there. That
+holds everywhere the assembly is used - drawn, exported, measured, weighed, cut, and
+in the IDE - and for the ports the part declares, which are where its geometry is.
 Both `connectPorts` and `connect` are used to connect parts to each other by matching their ports.
 `connect` is universal, while `connectPorts` is specific to connecting with ports and without interface mating.
 
