@@ -26,7 +26,7 @@ from unittest import mock
 import partcad as pc
 from partcad.interface import InterfacePort
 from partcad.port import port_info
-from partcad.qual.topology import interference
+from partcad.qual.topology import assembly_plan
 
 CUBE = os.path.join("examples", "produce_part_stl", "cube.stl")
 
@@ -180,7 +180,7 @@ def test_the_overlap_it_makes_is_expected(tmp_path):
             connectPorts: {with: tip, name: post, to: B-entry}
         """,
     )
-    plan = asyncio.run(interference._plan(ctx, assembly))
+    plan = asyncio.run(assembly_plan.plan(ctx, assembly))
     assert ("pin", "post") in plan.expected
     assert ("peg", "post") not in plan.expected
 
