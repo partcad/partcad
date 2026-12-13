@@ -263,3 +263,22 @@ def test_a_picture_an_absolute_prefix_puts_elsewhere_is_not_rendered_for_the_pag
     assert asked == []
     assert "### plan" not in page["lines"]
     assert not elsewhere.exists()
+
+
+def test_a_reference_style_picture_comes_with_the_page_and_a_link_to_a_picture_does_not(tmp_path):
+    package, project = _package(
+        tmp_path,
+        "desc: References\n"
+        "docs:\n"
+        "  intro: |\n"
+        "    ![The overview][Over View] and [the notes][notes].\n"
+        "\n"
+        "    [over view]: overview.png\n"
+        "    [notes]: notes.png\n",
+    )
+    for name in ("overview.png", "notes.png"):
+        (package / name).write_bytes(b"picture")
+
+    page = _page(project, tmp_path, render_missing=False)
+
+    assert page["images"] == {"overview.png": os.path.realpath(package / "overview.png")}

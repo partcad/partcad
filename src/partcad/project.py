@@ -411,13 +411,37 @@ _README_HTML_PICTURE = re.compile(r"""<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^'
 _README_MARKDOWN_PICTURE = re.compile(r"!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)")
 
 
+# A reference definition, '[label]: target' on a line of its own, and a picture
+# that names one: '![alt][label]', '![label][]' or '![label]'.
+_README_REFERENCE_DEFINITION = re.compile(r"^ {0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)>?", re.MULTILINE)
+_README_PICTURE_REFERENCE = re.compile(r"!\[([^\]]*)\](?:\[([^\]]*)\]|(?![\[(]))")
+
+
+def _readme_label(label) -> str:
+    """A reference label as markdown matches it: whatever its case and its runs of white space."""
+    return " ".join(label.split()).casefold()
+
+
 def _readme_picture_links(lines) -> list:
-    """Every picture the lines of a package document link to, as the link is written: HTML and markdown alike."""
+    """Every picture the lines of a package document link to, as the link is written: HTML and markdown alike.
+
+    A reference-style picture is the target of the definition it names, and a
+    definition only a link names is no picture.
+    """
+    text = "\n".join(lines)
     links = []
-    for line in lines:
-        for match in _README_HTML_PICTURE.finditer(line):
-            links.append(match.group(1) if match.group(1) is not None else match.group(2))
-        links.extend(match.group(1) for match in _README_MARKDOWN_PICTURE.finditer(line))
+    for match in _README_HTML_PICTURE.finditer(text):
+        links.append(match.group(1) if match.group(1) is not None else match.group(2))
+    links.extend(match.group(1) for match in _README_MARKDOWN_PICTURE.finditer(text))
+    definitions = {}
+    for match in _README_REFERENCE_DEFINITION.finditer(text):
+        # The first definition of a label is the one markdown uses.
+        definitions.setdefault(_readme_label(match.group(1)), match.group(2))
+    for match in _README_PICTURE_REFERENCE.finditer(text):
+        label = match.group(2) if match.group(2) else match.group(1)
+        target = definitions.get(_readme_label(label))
+        if target is not None:
+            links.append(target)
     return links
 
 
