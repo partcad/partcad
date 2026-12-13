@@ -97,7 +97,7 @@ overwrite each other:
 ```sh
 for view in front top iso; do
   mkdir -p /tmp/pc-render/$view
-  pc --no-ansi render -t png --view $view -O /tmp/pc-render/$view <name>
+  pc --no-ansi design render -t png --view $view -O /tmp/pc-render/$view <name>
 done
 ```
 
@@ -112,7 +112,7 @@ better than PNG:
 
 ```sh
 mkdir -p /tmp/pc-render
-pc --no-ansi render -t svg -O /tmp/pc-render <name>
+pc --no-ansi design render -t svg -O /tmp/pc-render <name>
 ```
 
 ## 4. Render a dimensioned drawing (parts, when it is available)
@@ -125,7 +125,7 @@ Reading a description off that beats estimating from pixels:
 
 ```sh
 mkdir -p /tmp/pc-render/drawing
-pc --no-ansi render -t pdf -e //pub/feature/render/draftwright \
+pc --no-ansi design render -t pdf -e //pub/feature/render/draftwright \
     -O /tmp/pc-render/drawing <name>
 ```
 

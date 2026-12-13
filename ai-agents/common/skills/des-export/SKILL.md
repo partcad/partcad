@@ -1,18 +1,18 @@
 ---
 name: des-export
-description: Write a CAD file out of an object a PartCAD package declares - STEP, BREP, STL, 3MF, OBJ, IGES, glTF, three.js, URDF for 3D, SVG or DXF for a sketch, or a file type the package implements itself - using `pc export`, which changes nothing in `partcad.yaml`. Use for /pc:des-export or when the user asks to export, save out, dump, hand off, or produce a CAD file of a part, sketch, assembly or whole package - for a printer, a supplier, a simulator, or another CAD tool. For a bare file with no package use /pc:des-convert; for a 2D picture use /pc:des-render.
+description: Write a CAD file out of an object a PartCAD package declares - STEP, BREP, STL, 3MF, OBJ, IGES, glTF, three.js, URDF, or a file type the package declares under 'export:' - using `pc design export`, which changes nothing in `partcad.yaml`; a sketch's SVG or DXF is written by `pc design render`. Use for /pc:des-export or when the user asks to export, save out, dump, hand off, or produce a CAD file of a part, sketch, assembly or whole package - for a printer, a supplier, a simulator, or another CAD tool. For a bare file with no package use /pc:des-convert; for a 2D picture use /pc:des-render.
 ---
 
 # pc:des-export
 Write geometry out of a package, leaving the package exactly as it was.
 `$ARGUMENTS` says what to export and to what.
 
-`pc export` is the close sibling of `pc convert`, and the difference is the whole
+`pc design export` is the close sibling of `pc convert`, and the difference is the whole
 reason to know both:
 
 |  | writes a file | changes `partcad.yaml` | formats |
 | --- | --- | --- | --- |
-| `pc export` | yes | **no** | more — `urdf`, plus any a package implements itself |
+| `pc design export` | yes | **no** | more — `urdf`, plus any a package implements itself |
 | `pc convert` | yes | **yes** — the object *becomes* the new format | a fixed list per kind |
 
 So this is what to use whenever someone wants a file *out* of a package — to
@@ -38,7 +38,7 @@ Do this before running anything. It is the same first step in `/pc:des-convert` 
    extension, so a part `bracket` of type `step` is `bracket.step` whether or not
    the path is written down.
 
-**If 2 or 3 matched, it is an object: use `pc export` (§3).**
+**If 2 or 3 matched, it is an object: use `pc design export` (§3).**
 
 **If there is no package, or the file is not one an object is built from, there
 is nothing to export from.** A bare file is converted, not exported: hand it to
@@ -53,29 +53,32 @@ Resolve a command as `/pc:sys-init` does (`pc`, then `partcad`, then
 
 Pass `--no-ansi` on every run so the output is plain text. It is a global flag
 and goes before the subcommand, and it routes the logs to **stderr** — so
-capture both streams when reading them: `pc --no-ansi export ... 2>&1`.
+capture both streams when reading them: `pc --no-ansi design export ... 2>&1`.
 
 ## 3. Export
 
 ```sh
 mkdir -p ./out                                       # -O expects the directory to exist
-pc --no-ansi export -t stl -O ./out bracket          # a part
-pc --no-ansi export -t step -O ./out gearbox         # an assembly, found by its name
-pc --no-ansi export -t dxf -O ./out outline          # a sketch, the same way
-pc --no-ansi export -t stl -O ./out -P //pub/std bolt  # an object in another package
-pc --no-ansi export -t stl -O ./out bolt -p length=30  # with a value for one of its parameters
+pc --no-ansi design export -t stl -O ./out bracket          # a part
+pc --no-ansi design export -t step -O ./out gearbox         # an assembly, found by its name
+pc --no-ansi design export -t stl -O ./out -P //pub/std bolt  # an object in another package
+pc --no-ansi design export -t stl -O ./out bolt -p length=30  # with a value for one of its parameters
 ```
 
 Formats: `step`, `brep`, `stl`, `3mf`, `threejs`, `obj`, `gltf`, `iges`, `urdf`,
-`svg`, `dxf`, plus any file type a package implements itself. `-t urdf` writes a
+plus any file type a package declares under `export:`. `-t urdf` writes a
 `.urdf` plus the directory of mesh files it references — it is the one that
-produces more than one file.
+produces more than one file. With no `-t`, every type the object declares under
+`export:`, and nothing a person looks at.
 
-`svg` and `dxf` are the flat pair, and are what a **sketch** exports to: a sketch
-is already 2D, so this is its geometry and not a picture of it. A part or an
-assembly accepts them as well, but what comes back is a projection — if that is
-what is wanted, `/pc:des-render` is the command that says so, and the viewing-angle
-options exist only there.
+`pc design export` writes data for the next tool and nothing else: asked for a
+type that is a view for a person — `png`, a video, a README — it refuses, naming
+`pc design render -t <type>`. `svg` and `dxf` are that command's for now, and
+are what a **sketch** is written to: a sketch is already 2D, so
+`pc --no-ansi design render -t dxf -O ./out outline` is its geometry and not a
+picture of it. A part or an assembly written to them is a projection, from the
+viewing angle that command takes. (`pc export`, the name this command had
+before, still writes any type of either section.)
 
 Useful options:
 
@@ -108,8 +111,8 @@ sub-assembly can be exported without a declaration for it. It takes a JSON or
 YAML *file* naming the links, or the same written out on the command line:
 
 ```sh
-pc --no-ansi export -t step -O ./out --filter ./head.yaml logo
-pc --no-ansi export -t step -O ./out --filter '[bone1, bone2]' logo
+pc --no-ansi design export -t step -O ./out --filter ./head.yaml logo
+pc --no-ansi design export -t step -O ./out --filter '[bone1, bone2]' logo
 ```
 
 A link the filter names is kept and a link it does not name is dropped; a link

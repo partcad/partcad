@@ -104,7 +104,7 @@ get the same thing:
   `pc:<skill>` cross-references in the text are rewritten to match — a skill
   that tells the agent to run `/pc:sys-setup` where that resolves to nothing is
   worse than one that says nothing. Only names that are actually shipped are
-  rewritten, so the `pc render` and `pc adhoc convert` command lines these files
+  rewritten, so the `pc design render` and `pc adhoc convert` command lines these files
   are full of are left alone.
 
 - **Every other agent** gets the Cursor treatment — `pc-` prefixed, renamed,
@@ -343,12 +343,12 @@ The plugin folder is named `claude`, but the command namespace comes from
   other. Its 3D counterpart is `pc compare`, which `/pc:des-part-gen` uses to read a
   part against the 3D file it reproduces: volume, mass, and the surface distance
   along the reference's normals. A 3D description is studied as a bare script with `pc adhoc render`,
-  which takes `pc render`'s options. `/pc:des-part-gen` and `/pc:des-assy-gen` run the
+  which takes `pc design render`'s options. `/pc:des-part-gen` and `/pc:des-assy-gen` run the
   same loop first, on temporary sketches. `measure.py` is the second helper the
   library ships beside a `SKILL.md`, after `part_loads.py`;
   `tests/partcad/unit/test_skill_measure.py` holds it to hand-worked drawings.
 - **`/pc:des-export <object> <format>`** — writes a 3D/CAD file out of an object a
-  package declares (`pc export`) and changes nothing in `partcad.yaml`. This is
+  package declares (`pc design export`) and changes nothing in `partcad.yaml`. This is
   what "export it as STEP" almost always means. It reaches more formats than
   `pc convert` does — `urdf`, plus any file type a package implements itself.
 - **`/pc:des-convert <what> <to what>`** — changes what something *is*. For an
@@ -356,13 +356,13 @@ The plugin folder is named `claude`, but the command namespace comes from
   rewrites the object's definition to point at it; for a file that belongs to no
   package it is `pc adhoc convert`, which touches no package at all.
 - **`/pc:des-render <what> <from where>`** — writes a 2D projection to look at
-  (`png`, `jpeg`, `svg`, `dxf`): `pc render` for an object in a package, so the
+  (`png`, `jpeg`, `svg`, `dxf`): `pc design render` for an object in a package, so the
   package's own `render:` options apply, and `pc adhoc render` for a bare file.
   The viewing angle is `--view front|top|iso|…`, or `--viewport-origin` /
   `--viewport-up` for an arbitrary one — the same two keys a `render:` file type
   is configured with in `partcad.yaml` — and `--reproducible` /
   `--no-reproducible` its `reproducible`, the hidden-line algorithm. `pc adhoc
-  render` takes `pc render`'s options wherever they mean something for a bare
+  render` takes `pc design render`'s options wherever they mean something for a bare
   file: `-t`, `-O`, `-p` for a script's parameters, and `-e` for a file type a
   package implements. `--with-ports` / `--with-interfaces` /
   `--with-all` draw the connection metadata on top of the projection, which is
@@ -372,7 +372,7 @@ The plugin folder is named `claude`, but the command namespace comes from
   same question in each: is there a package, and does what the user named
   resolve to an object in it (by name, or as the file an object is built from)?
   If so the package command is right; if not it is the `adhoc` one, and
-  `pc export` has no `adhoc` form because `pc adhoc convert` already is it.
+  `pc design export` has no `adhoc` form because `pc adhoc convert` already is it.
 - **`/pc:des-describe <object>`** — writes a narratable description of an existing
   part, assembly, or sketch, and stores it in the object's `summary:`.
   Reproduces the retired built-in AI shape-summary. It starts from what PartCAD
@@ -383,14 +383,14 @@ The plugin folder is named `claude`, but the command namespace comes from
   200. Then it renders **three views**
   (`front`, `top`, `iso`) rather than one, since a single projection hides
   everything behind it — and for a part it also asks
-  `//pub/feature/render/draftwright` (through `pc render -e`) for a dimensioned
+  `//pub/feature/render/draftwright` (through `pc design render -e`) for a dimensioned
   technical drawing, so every number in the description is one that was measured
   or stated rather than estimated from pixels.
 - **`/pc:des-interfaces-add <part>`** — adds `interfaces`, ports and `implements:`
   to an existing part so PartCAD can mate it by connection rather than by
   hand-placed coordinates. The agent works the port positions out of the
   geometry and then proves them twice: by drawing them on the part
-  (`pc render --with-all`) and by mating two instances in a throwaway assembly
+  (`pc design render --with-all`) and by mating two instances in a throwaway assembly
   and rendering that. The part has to pass `pc qual test` and the validation assembly
   has to come out correctly connected.
 - **`/pc:qual-test <object>`** — decides whether an object is what its
@@ -462,7 +462,7 @@ The plugin folder is named `claude`, but the command namespace comes from
   `manufacturing:` method, what it is made from and the machine with its
   settings (a printer's layers, walls and infill; a router's cutter and feeds;
   a laser, a drill, a saw, a mold), chosen for what the part has to do. It
-  produces the route with `pc cam`, looks at what the machine makes in section,
+  produces the route with `pc design cam`, looks at what the machine makes in section,
   and compares its weight with the design's.
 - **`/pc:mfg-bvb <object>`** — helps decide, line by line, what of an object the
   user will build and what they will buy, from what each line can be (a vendor,

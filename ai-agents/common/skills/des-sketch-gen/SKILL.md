@@ -63,7 +63,7 @@ differently (§4):
 | **2D object** | a DXF or SVG file; a scan, screenshot or photo of a flat drawing or a flat part | re-rendering the file with `pc adhoc render sketch`; measuring the picture's pixels |
 | **3D description** | "a 40 mm cube with a Ø10 hole through the top, 12 mm from the back" | a temporary part, projected with `pc adhoc render part` |
 | **3D projection** | a multi-view drawing, an isometric, a photo or render of an object | measuring it, with its projection method taken into account |
-| **3D object** | a STEP / STL / BREP / … file, or a part in a package | projecting it with `pc adhoc render part` (or `pc render`) |
+| **3D object** | a STEP / STL / BREP / … file, or a part in a package | projecting it with `pc adhoc render part` (or `pc design render`) |
 
 ## 2. Make sure PartCAD is available
 
@@ -225,8 +225,8 @@ for view in front top right; do
 done
 ```
 
-An object a package already declares is rendered with `pc render` instead —
-`pc --no-ansi render -t svg --view <view> --reproducible -O <dir> <name>` and
+An object a package already declares is rendered with `pc design render` instead —
+`pc --no-ansi design render -t svg --view <view> --reproducible -O <dir> <name>` and
 the same with `--no-reproducible` — so that its package's own render options
 apply.
 `pc --no-ansi info <name>` adds the kernel's `BoundingBox` — exact, and the
@@ -339,7 +339,7 @@ the exact projection is not to be had, measure on the polygonal one alone and
 widen every tolerance by its error.
 
 Both are had **without changing anything's declaration**: `--reproducible` and
-`--no-reproducible` choose the algorithm for one run of `pc render` or `pc adhoc
+`--no-reproducible` choose the algorithm for one run of `pc design render` or `pc adhoc
 render`, over whatever the file type says. Pass one of them on **every** render
 you measure. Left off, the file type decides, and a package can make either one
 its default — every example in PartCAD's own repository says `reproducible:
@@ -450,8 +450,8 @@ leaves.
 ```sh
 D=/tmp/pc-sketch/<name>/1                                  # one directory per iteration
 mkdir -p $D/polygonal $D/exact
-pc --no-ansi render -t svg --no-reproducible -O $D/polygonal <name>
-pc --no-ansi render -t svg --reproducible -O $D/exact <name>
+pc --no-ansi design render -t svg --no-reproducible -O $D/polygonal <name>
+pc --no-ansi design render -t svg --reproducible -O $D/exact <name>
 python3 <this skill's directory>/measure.py compare $D/exact/<name>.svg $D/polygonal/<name>.svg
 python3 <this skill's directory>/measure.py svg $D/exact/<name>.svg
 pc --no-ansi info <name> 2>&1                              # BoundingBox: the kernel's extent
@@ -543,7 +543,7 @@ sketches:
 ```
 
 Every object of the same package still uses it - an `extrude` of it, a wall's
-`openings:`, a port's `sketch:` - and `pc render`, `pc qual test` and `pc ide view`
+`openings:`, a port's `sketch:` - and `pc design render`, `pc qual test` and `pc ide view`
 still reach it by name. A reference from another package is refused, naming the
 package it is private to; that is the point: a sketch nobody outside depends on
 is a sketch you can change. A sketch meant to be reused - a standard profile, a

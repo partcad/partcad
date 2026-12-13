@@ -1,6 +1,6 @@
 ---
 name: des-render
-description: Render a PartCAD object or a CAD file to a 2D image - PNG, JPEG, SVG or DXF - from one or many viewing angles (front, back, left, right, top, bottom, iso, or an arbitrary direction), with `pc render` for an object a package declares or `pc adhoc render` for a file that belongs to no package. Use for /pc:des-render or when the user asks to render, draw, screenshot, preview, or produce an image or projection of a part, sketch, assembly or CAD file, or to see it from a particular view, or to draw an object's ports and interfaces on it (--with-ports / --with-interfaces / --with-all). For geometry another CAD tool can open use /pc:des-export or /pc:des-convert.
+description: Render a PartCAD object or a CAD file to a 2D image - PNG, JPEG, SVG or DXF - from one or many viewing angles (front, back, left, right, top, bottom, iso, or an arbitrary direction), with `pc design render` for an object a package declares or `pc adhoc render` for a file that belongs to no package. Use for /pc:des-render or when the user asks to render, draw, screenshot, preview, or produce an image or projection of a part, sketch, assembly or CAD file, or to see it from a particular view, or to draw an object's ports and interfaces on it (--with-ports / --with-interfaces / --with-all). For geometry another CAD tool can open use /pc:des-export or /pc:des-convert.
 ---
 
 # pc:des-render
@@ -14,7 +14,7 @@ anything here.
 
 Two commands do it:
 
-- **`pc render`** — an object a package declares. Reads the package's `render:`
+- **`pc design render`** — an object a package declares. Reads the package's `render:`
   configuration, so the object is drawn the way the package publishes it.
 - **`pc adhoc render`** — a file that belongs to no package. PartCAD wraps it in
   a throwaway package, writes the picture, and deletes the package again.
@@ -37,7 +37,7 @@ Do this before running anything. It is the same first step in `/pc:des-convert` 
    extension, so a part `bracket` of type `step` is `bracket.step` whether or not
    the path is written down.
 
-**If 2 or 3 matched, it is an object: use `pc render` (§3).** That way the
+**If 2 or 3 matched, it is an object: use `pc design render` (§3).** That way the
 package's own `render:` options apply — its pixel size, its prefix, the viewport
 it publishes the object with — and the picture matches every other picture of
 that package.
@@ -53,17 +53,17 @@ Resolve a command as `/pc:sys-init` does (`pc`, then `partcad`, then
 
 Pass `--no-ansi` on every run so the output is plain text. It is a global flag
 and goes before the subcommand, and it routes the logs to **stderr** — so
-capture both streams when reading them: `pc --no-ansi render ... 2>&1`.
+capture both streams when reading them: `pc --no-ansi design render ... 2>&1`.
 
-## 3. An object in a package — `pc render`
+## 3. An object in a package — `pc design render`
 
 ```sh
 mkdir -p ./out                                          # -O expects the directory to exist
-pc --no-ansi render -t png -O ./out bracket             # a part
-pc --no-ansi render -t png -O ./out gearbox             # an assembly, found by its name
-pc --no-ansi render -t svg -O ./out outline             # a sketch (SVG suits one better than PNG)
-pc --no-ansi render -t png -O ./out -P //pub/std bolt   # an object in another package
-pc --no-ansi render -t png -O ./out bolt -p length=30   # with a value for one of its parameters
+pc --no-ansi design render -t png -O ./out bracket             # a part
+pc --no-ansi design render -t png -O ./out gearbox             # an assembly, found by its name
+pc --no-ansi design render -t svg -O ./out outline             # a sketch (SVG suits one better than PNG)
+pc --no-ansi design render -t png -O ./out -P //pub/std bolt   # an object in another package
+pc --no-ansi design render -t png -O ./out bolt -p length=30   # with a value for one of its parameters
 ```
 
 Formats: `png`, `jpeg`, `svg`, `dxf`, plus any a package implements itself.
@@ -82,7 +82,7 @@ picture too, which is what to measure when the question is about the object
 rather than its look:
 
 ```sh
-pc --no-ansi render -t svg --view top --no-visuals -O ./out living-room   # the walls with their thickness
+pc --no-ansi design render -t svg --view top --no-visuals -O ./out living-room   # the walls with their thickness
 ```
 
 An object that declares `parameters:` is rendered with particular values by
@@ -102,13 +102,13 @@ pc --no-ansi adhoc render sketch outline.svg outline.png
 ```
 
 Both types are inferred from the file names; `--input` and `--output` (or `-t`,
-as `pc render` spells it) say them outright. The input may be any type PartCAD
+as `pc design render` spells it) say them outright. The input may be any type PartCAD
 reads — including the scripted ones it cannot write back out (`sdf`, `scad`,
 `chili3d`), since reading is all a picture needs. A `.py` is read as `sdf`
 unless told otherwise, so a build123d or CadQuery script takes `--input
 build123d` or `--input cadquery`.
 
-It takes what `pc render` takes wherever that means something for a file in no
+It takes what `pc design render` takes wherever that means something for a file in no
 package:
 
 ```sh
@@ -122,20 +122,20 @@ pc --no-ansi adhoc render part -e //pub/feature/render/draftwright -t pdf bracke
   named; `-t` then says the file type.
 - `-p <name>=<value>` sets a parameter of a script — a build123d or CadQuery
   script's parameters are its top-level assignments — and the value goes into
-  the name of the file, as `pc render` writes an instance's.
+  the name of the file, as `pc design render` writes an instance's.
 - `-e` reads the file type from a package: one in the public index, or the
   directory of a package on this machine. The output may then be any type that
   package declares.
 - `--reproducible` / `--no-reproducible`, and `--turn`: see §5.
 - `--style`, `--size`, `--background` and `--quality`: how a PNG or a JPEG is
-  drawn, as for `pc render` (see §5).
+  drawn, as for `pc design render` (see §5).
 
-The rest of `pc render`'s options have nothing to act on here: there is no
+The rest of `pc design render`'s options have nothing to act on here: there is no
 package to walk, the subcommand says what the file holds, and a file in no
 package has no ports, no interfaces and no links.
 
 `urdf` and `assy` are refused here: both only mean anything inside a package. Put
-the file in one (`pc import assembly`) and render it with `pc render`.
+the file in one (`pc import assembly`) and render it with `pc design render`.
 
 ## 5. Choosing the angle, and the algorithm
 
@@ -148,8 +148,8 @@ way is up in the picture; each replaces the vector `--view` resolved to, so a
 named view can be tilted by giving one of them alone:
 
 ```sh
-pc --no-ansi render -t png --view front -O ./out bracket
-pc --no-ansi render -t png --view top --viewport-up 0,1,0.5 -O ./out bracket
+pc --no-ansi design render -t png --view front -O ./out bracket
+pc --no-ansi design render -t png --view top --viewport-up 0,1,0.5 -O ./out bracket
 pc --no-ansi adhoc render part --viewport-origin 120,-40,60 bracket.step bracket.png
 ```
 
@@ -165,7 +165,7 @@ lines; `--size` (`512x512` by default, or a name such as `square`) and
 `--background` go with it. Both commands take all of these:
 
 ```sh
-pc --no-ansi render -t png --style shaded --turn 30 -O ./out bracket
+pc --no-ansi design render -t png --style shaded --turn 30 -O ./out bracket
 pc --no-ansi adhoc render part --style shaded --size square bracket.step bracket.png
 ```
 
@@ -194,13 +194,13 @@ parts:
 ## 6. Several angles at once
 
 A rendered file is named after the object, so views written into one directory
-overwrite each other. Give each its own directory (`pc render`) or its own file
+overwrite each other. Give each its own directory (`pc design render`) or its own file
 name (`pc adhoc render`):
 
 ```sh
 for view in front top right iso; do
   mkdir -p ./out/$view
-  pc --no-ansi render -t png --view $view -O ./out/$view bracket
+  pc --no-ansi design render -t png --view $view -O ./out/$view bracket
 done
 ```
 
@@ -218,14 +218,14 @@ about the axis in question.
 
 Ports and interfaces are not geometry — a port is a coordinate frame and an
 interface is a named set of them — so nothing about them reaches a projection
-unless it is asked for. `pc render` draws them (`pc adhoc render` does not: a
+unless it is asked for. `pc design render` draws them (`pc adhoc render` does not: a
 file with no package has none):
 
 ```sh
 mkdir -p ./out/ports
-pc --no-ansi render -t png --view iso -O ./out/ports --with-ports bracket
-pc --no-ansi render -t png --view iso -O ./out/ports --with-interfaces bracket   # overwrites the above
-pc --no-ansi render -t png --view iso -O ./out/ports --with-all bracket          # both at once
+pc --no-ansi design render -t png --view iso -O ./out/ports --with-ports bracket
+pc --no-ansi design render -t png --view iso -O ./out/ports --with-interfaces bracket   # overwrites the above
+pc --no-ansi design render -t png --view iso -O ./out/ports --with-all bracket          # both at once
 ```
 
 `--with-ports` marks and names every port, `--with-interfaces` names each
@@ -236,7 +236,7 @@ and then the port (`head:head_half_1:TL-m3`). It says *which* ports rather than
 that any are drawn, so it goes with one of the three:
 
 ```sh
-pc --no-ansi render -t png --view iso -O ./out/ports --with-all --port TL-m3 bracket
+pc --no-ansi design render -t png --view iso -O ./out/ports --with-all --port TL-m3 bracket
 ```
 
 On an assembly or a scene all three walk everything inside it and place
@@ -264,7 +264,7 @@ share of the cheapest supplier quotes, the way `pc supply quote` finds them —
 which asks every supplier, so it is slow, and a part nobody quoted has none):
 
 ```sh
-pc --no-ansi render -t png --view iso -O ./out/callouts --with-component-names robot-arm
+pc --no-ansi design render -t png --view iso -O ./out/callouts --with-component-names robot-arm
 ```
 
 `--with-materials` names the material of every *cluster* of one — the faces of
@@ -280,9 +280,9 @@ can be of one sub-assembly without a declaration for it. It takes a JSON or YAML
 *file* naming the links, or the same written out on the command line:
 
 ```sh
-pc --no-ansi render -t png -O ./out --filter ./head.yaml logo
-pc --no-ansi render -t png -O ./out --filter '{bone1: null, bone2: null}' logo
-pc --no-ansi render -t png -O ./out --filter '[bone1, bone2]' logo
+pc --no-ansi design render -t png -O ./out --filter ./head.yaml logo
+pc --no-ansi design render -t png -O ./out --filter '{bone1: null, bone2: null}' logo
+pc --no-ansi design render -t png -O ./out --filter '[bone1, bone2]' logo
 ```
 
 A link the filter names is kept and a link it does not name is dropped. A link

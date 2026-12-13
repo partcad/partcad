@@ -123,7 +123,7 @@ def test_every_skill_says_when_to_use_it(name):
 REQUIREMENTS_HEADING = "## The requirements are not yours to change"
 
 CHANGES_NO_DECLARATION = {
-    "des-export": "writes files out of a package; `pc export` changes nothing in partcad.yaml",
+    "des-export": "writes files out of a package; `pc design export` changes nothing in partcad.yaml",
     "des-render": "writes pictures; nothing it runs changes partcad.yaml",
     "des-search": "reads the package and the public index",
     "mfg-buy": "reads the bill of materials and asks suppliers for quotes; it writes nothing",

@@ -19,7 +19,7 @@ dimension and a candidate's dimension are compared as numbers:
                             [--crop X0,Y0,X1,Y1] [--threshold N] [--background R,G,B]
                             [--px-per-mm K | --calibrate PX=MM] [--json]
 
-`svg` reads an SVG -- written for what `pc render -t svg` and `pc adhoc render
+`svg` reads an SVG -- written for what `pc design render -t svg` and `pc adhoc render
 ... x.svg` write, and good for any other SVG too -- and reports, in the drawing's
 own units with Y up: the extent; every circle (diameter and centre); every arc
 (radius, centre, sweep), its pieces put together; every ellipse (both

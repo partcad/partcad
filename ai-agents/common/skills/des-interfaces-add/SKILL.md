@@ -10,7 +10,7 @@ hand-placed coordinates. The text after the command (`$ARGUMENTS`) names the
 target part (and, optionally, how it is meant to connect). *You* decide the
 interface types and the exact port coordinates by examining the geometry, and
 you prove they are right twice: by drawing them on the part itself
-(`pc render --with-all`, step 4) and by mating two instances in a throwaway
+(`pc design render --with-all`, step 4) and by mating two instances in a throwaway
 assembly and rendering that (step 5). Hard requirement: the enriched part
 **passes `pc qual test`** and the validation assembly renders **correctly
 connected**.
@@ -59,7 +59,7 @@ part's own coordinate frame, in millimeters. Get them two ways and cross-check:
 - **Render it** to see orientation and where the origin sits:
   ```sh
   mkdir -p /tmp/pc-render
-  pc render -t png -O /tmp/pc-render <part>        # one isometric PNG
+  pc design render -t png -O /tmp/pc-render <part>        # one isometric PNG
   ```
   To see other angles, place the part at rotated `location`s in a throwaway
   `.assy` and render that. Run `/pc:des-describe` on the part for a written read of
@@ -208,13 +208,13 @@ cannot carry the metadata for a given part, fall back to a local wrapper
 `implements:` is what actually puts the ports on the part, so this is the first
 moment there is anything to look at — and the cheapest check there is, before
 any assembly exists. A port is a coordinate frame and an interface is a named
-set of them, so neither shows up in an ordinary render; `pc render` draws them
+set of them, so neither shows up in an ordinary render; `pc design render` draws them
 when asked:
 
 ```sh
-pc render -t png -O /tmp/pc-render --with-ports <part>        # every port marked and named
-pc render -t png -O /tmp/pc-render --with-interfaces <part>   # every interface, joined to its ports
-pc render -t png -O /tmp/pc-render --with-all <part>          # both
+pc design render -t png -O /tmp/pc-render --with-ports <part>        # every port marked and named
+pc design render -t png -O /tmp/pc-render --with-interfaces <part>   # every interface, joined to its ports
+pc design render -t png -O /tmp/pc-render --with-all <part>          # both
 ```
 
 View the PNG and read it against what you wrote:
@@ -268,8 +268,8 @@ passes, then:
 
 ```sh
 pc qual test <name>                                        # geometry instantiates + mates resolve
-pc render -t png -O /tmp/pc-render <name>             # writes /tmp/pc-render/<name>.png
-pc render -t png -O /tmp/pc-render --with-ports <name>      # the same, with every port drawn
+pc design render -t png -O /tmp/pc-render <name>             # writes /tmp/pc-render/<name>.png
+pc design render -t png -O /tmp/pc-render --with-ports <name>      # the same, with every port drawn
 ```
 
 **View the PNG** and check the two parts are actually connected the way the real
@@ -312,11 +312,11 @@ Summarize the interfaces you defined (with the male/female Z convention), which
 ports/instances you placed and where, where you stored them (the part's package,
 or the consuming package for a plugin-backed part), and how to view a connected
 example (`pc ide view <name>`, or
-`pc render -t png --with-all <name>` for a picture with the connection
+`pc design render -t png --with-all <name>` for a picture with the connection
 metadata on it).
 
 If the part's ports are worth keeping a picture of — a catalog part other
-packages will mate against — declare the drawing as a file type so `pc render`
+packages will mate against — declare the drawing as a file type so `pc design render`
 keeps it up to date instead of leaving it to be redrawn by hand:
 
 ```yaml

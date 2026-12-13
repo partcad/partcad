@@ -25,7 +25,7 @@ and the effort goes into the surfaces instead.
 Every object in a scene is a **physical object**: a solid that a simulation
 collides with, `pc qual test` checks for overlaps and an export writes. Where what
 should be *seen* is something else, that is a part's `visual:` - another part,
-drawn in its place in the IDE's 3D view and in `pc render`'s pictures, and
+drawn in its place in the IDE's 3D view and in `pc design render`'s pictures, and
 nowhere else - and never a reason to model the object as less than it is. A
 floor plan's walls are the case PartCAD ships (§4).
 
@@ -647,7 +647,7 @@ offset along the line of sight sits perfectly in the one view that hides it.
 ```sh
 for view in front top right iso; do
   mkdir -p /tmp/pc-render/$view                      # -O expects it to exist
-  pc --no-ansi render -t png -S --view $view -O /tmp/pc-render/$view <scene>
+  pc --no-ansi design render -t png -S --view $view -O /tmp/pc-render/$view <scene>
 done
 ```
 
@@ -688,7 +688,7 @@ Measure the rows of the layout's table on SVG renders with `measure.py`, in the
 ```sh
 D=/tmp/pc-render/svg/top-<a>-<b>
 mkdir -p $D
-pc --no-ansi render -t svg -S --view top --no-reproducible -O $D --filter '[<a>, <b>]' <scene>
+pc --no-ansi design render -t svg -S --view top --no-reproducible -O $D --filter '[<a>, <b>]' <scene>
 python3 <the /pc:des-sketch-gen skill's directory>/measure.py svg $D/<scene>.svg
 ```
 

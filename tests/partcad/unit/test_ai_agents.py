@@ -91,15 +91,15 @@ def test_cursor_skills_do_not_point_at_a_namespace_cursor_has_not_got(tmp_path):
 
 
 def test_the_command_lines_in_the_text_are_left_alone(tmp_path):
-    """`pc render` is a command; `pc:des-render` is a skill. Only one is rewritten."""
+    """`pc design render` is a command; `pc:des-render` is a skill. Only one is rewritten."""
     ai_agents.install_cursor_skills(str(tmp_path))
 
     installed = (tmp_path / ".cursor" / "skills" / "pc-des-render" / "SKILL.md").read_text(encoding="utf-8")
     with open(os.path.join(ai_agents.SKILLS_DIR, "des-render", "SKILL.md"), encoding="utf-8") as f:
         source = f.read()
 
-    assert "pc render" in source
-    assert installed.count("pc render") == source.count("pc render")
+    assert "pc design render" in source
+    assert installed.count("pc design render") == source.count("pc design render")
 
 
 def test_renaming_touches_the_name_and_the_cross_references_only():
