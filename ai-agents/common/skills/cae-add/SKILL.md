@@ -182,8 +182,10 @@ The names, and the units they are in:
 measures under names of its own are read the same way.
 The names and units are PartCAD's, so the expression means the same under `-i`.
 A run that says the implementation **did not measure** a name it reads means
-that implementation predates measurements: fall back to its parameters (below)
-and say so in the report.
+that implementation cannot work that number out, or predates measurements
+altogether: CalculiX's `cfd` measures nothing (its numbers are not to be relied
+on yet), and code_saturne has no `pressure_drop`. Choose another implementation
+with `-i`, or fall back to its parameters (below), and say so in the report.
 
 Without a `validation:`, a scenario passes when the implementation reports no
 **finding**, and what counts as a finding is set by the implementation's
