@@ -279,19 +279,19 @@ def _pressed(tmp_path, how, drive):
           toParams: {fromEdge: 15, drive: %s}
           how: %s
     """ % (drive, how)
-    from partcad.qual.topology import interference
+    from partcad.qual.topology import assembly_plan
 
     assembly = _rig(tmp_path, links)
-    return _child(assembly, "pin"), asyncio.run(interference._plan(None, assembly))
+    return _child(assembly, "pin"), asyncio.run(assembly_plan.plan(None, assembly))
 
 
 def test_a_joint_pressed_into_its_target_is_expected_to_share_space_with_it(tmp_path):
     """'pushForceMin' and a 'moveZ' into the target: the two are pressed that far into each other."""
-    from partcad.qual.topology import interference
+    from partcad.qual.topology import assembly_plan
 
     pin, plan = _pressed(tmp_path, "{pushForceMin: 2.5}", 4)
     assert pin.how.push_force_min == 2.5
-    assert interference._pressed_into(pin.connection) == pytest.approx(4)
+    assert assembly_plan.pressed_into(pin.connection) == pytest.approx(4)
     assert plan.expected == {("pin", "board")}
 
 

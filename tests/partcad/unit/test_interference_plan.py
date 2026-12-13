@@ -16,7 +16,7 @@ import asyncio
 from types import SimpleNamespace
 
 from partcad.assembly import Assembly
-from partcad.qual.topology import interference
+from partcad.qual.topology import assembly_plan
 from partcad.qual.topology.interference import InterferenceTest
 
 
@@ -59,7 +59,7 @@ def _joint(target, with_port=None, to_port=None, interferes=()):
 
 
 def _plan(shape):
-    return asyncio.run(interference._plan(None, shape))
+    return asyncio.run(assembly_plan.plan(None, shape))
 
 
 def test_a_joint_through_a_mapped_port_names_the_part_that_provides_it():

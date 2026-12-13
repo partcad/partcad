@@ -284,7 +284,7 @@ class ConnectHow:
         #              them that far into each other: they overlap there, which
         #              stands for one or both deformed from the shape they are
         #              designed as, and the interference check expects it of
-        #              this joint (see 'interference._pressed_into').
+        #              this joint (see 'assembly_plan.pressed_into').
         # values: number, at most 'pushForceMax'
         # default: none
         self.push_force_min = self._number(config, "pushForceMin", None)

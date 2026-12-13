@@ -23,7 +23,9 @@ from verdict_key import question
 
 from partcad import shape_envelope
 from partcad.qual.basic.degenerate import DegenerateTest
-from partcad.qual.topology.interference import InterferenceTest, _is_expected, _within
+from partcad.qual.topology.assembly_plan import is_expected as _is_expected
+from partcad.qual.topology.assembly_plan import within as _within
+from partcad.qual.topology.interference import InterferenceTest
 
 
 class _Shape:
@@ -660,14 +662,14 @@ def test_naming_a_further_item_is_enough_on_its_own():
 
 def test_the_pairs_the_joints_account_for_are_handed_to_the_check(monkeypatch):
     """So that the wrapper can skip measuring them, rather than measure and discard."""
-    import partcad.qual.topology.interference as interference
+    import partcad.qual.topology.assembly_plan as assembly_plan
 
     async def _planned(ctx, shape):
-        plan = interference._Plan()
+        plan = assembly_plan.Plan()
         plan.expected.add(("beam", "pin"))
         return plan
 
-    monkeypatch.setattr(interference, "_plan", _planned)
+    monkeypatch.setattr(assembly_plan, "plan", _planned)
     seen = {}
     shape = _Assembly(overlaps=[{"a": "beam", "b": "pin", "volume": 5.0}])
     original = shape.get_interference_async

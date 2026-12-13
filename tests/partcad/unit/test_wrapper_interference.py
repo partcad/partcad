@@ -18,9 +18,10 @@ from OCP.gp import gp_Pnt
 
 import partcad as pc
 from partcad import shape_envelope
-from partcad.qual.topology import interference as core_rule
+from partcad.qual.topology import assembly_plan
 
 sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
+import assembly_tree  # noqa: E402
 import ocp_serialize  # noqa: E402
 import wrapper_interference  # noqa: E402
 
@@ -86,11 +87,11 @@ def test_a_pair_the_joint_accounts_for_is_not_measured_at_all(monkeypatch):
 
 def test_a_pattern_names_a_subtree_by_its_exact_path():
     expected = [("frame/beam", "pin")]
-    assert wrapper_interference._is_expected("frame/beam", "pin", expected)
-    assert wrapper_interference._is_expected("frame/beam/rib", "pin", expected)
-    assert not wrapper_interference._is_expected("subframe/beam", "pin", expected)
-    assert not wrapper_interference._is_expected("frame/crossbeam", "pin", expected)
-    assert not wrapper_interference._is_expected("car/frame/beam", "car/pin", expected)
+    assert assembly_tree.is_expected("frame/beam", "pin", expected)
+    assert assembly_tree.is_expected("frame/beam/rib", "pin", expected)
+    assert not assembly_tree.is_expected("subframe/beam", "pin", expected)
+    assert not assembly_tree.is_expected("frame/crossbeam", "pin", expected)
+    assert not assembly_tree.is_expected("car/frame/beam", "car/pin", expected)
 
 
 def test_the_wrapper_and_the_test_name_pairs_by_the_same_rule():
@@ -105,7 +106,7 @@ def test_the_wrapper_and_the_test_name_pairs_by_the_same_rule():
         ("spin", "pin"),
     ]
     for name, pattern in cases:
-        assert wrapper_interference._within(name, pattern) == core_rule._within(name, pattern), (name, pattern)
+        assert assembly_tree.within(name, pattern) == assembly_plan.within(name, pattern), (name, pattern)
 
 
 def _group(label, *children, at=None):
@@ -203,7 +204,7 @@ def test_what_each_reported_pair_shares_is_handed_back_when_asked_for():
     assert result["success"]
     for overlap in result["overlaps"]:
         assert len(overlap["solids"]) == 1
-        assert abs(wrapper_interference._volume(overlap["solids"][0]) - 200.0) < 1e-6
+        assert abs(assembly_tree.volume(overlap["solids"][0]) - 200.0) < 1e-6
     # And where each is, and how big, for the IDE to pin a callout to: the
     # middle of the slab two cubes 8 mm apart share, in the assembly's frame.
     centres = sorted(overlap["pieces"][0]["at"][0] for overlap in result["overlaps"])
@@ -240,12 +241,12 @@ def test_what_two_parts_share_is_measured_solid_by_solid():
     solids = []
     explorer = TopExp_Explorer(common, TopAbs_SOLID)
     while explorer.More():
-        solids.append(wrapper_interference._volume(explorer.Current()))
+        solids.append(assembly_tree.volume(explorer.Current()))
         explorer.Next()
 
     assert len(solids) == 2
-    assert abs(wrapper_interference._volume(common) - sum(solids)) < 1e-9
-    assert wrapper_interference._volume(common) < 0.001
+    assert abs(assembly_tree.volume(common) - sum(solids)) < 1e-9
+    assert assembly_tree.volume(common) < 0.001
 
 
 def test_a_common_holding_no_solid_bounds_no_space():
@@ -253,4 +254,4 @@ def test_a_common_holding_no_solid_bounds_no_space():
     from OCP.gp import gp_Pln
 
     face = BRepBuilderAPI_MakeFace(gp_Pln(), 0.0, 10.0, 0.0, 10.0).Face()
-    assert wrapper_interference._volume(face) == 0.0
+    assert assembly_tree.volume(face) == 0.0
