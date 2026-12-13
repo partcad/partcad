@@ -200,6 +200,15 @@ the connection rather than place it:
 interface's +Z points into the object it belongs to, which is the way an
 incoming part travels) and reported with the rest.
 
+It matters beyond the picture: `pc qual test`'s `insertion` check sweeps every
+connected link along its push direction, from outside everything placed before
+it, and reports what it would run into. So the order of `links:` is the build
+order -- a board after the walls, a screw after the lid is on, is a finding --
+links that go in together share a `how: stage:`, and a target port whose +Z
+points out of its object makes the incoming part come in through it. Something
+that has to go in as one piece (a board on its carrier) is a declared
+sub-assembly, placed by one link.
+
 Everything that is **required** to perform the assembly must be codified in
 `how` and the other fields — never only in `comment`, which no tool reads. The
 `hold*` fields default to the `connect:` section of the part or assembly

@@ -1,0 +1,14 @@
+# Pressed, the cap moves down by up to 3 mm: against the Z of its own port, which
+# points up into it, and the contact frame is the frame of that port.
+links:
+  - part: panel
+  - part: cap
+    connectPorts:
+      with: bottom
+      name: panel
+      to: clear
+      joint: press
+      motion:
+        type: prismatic
+        axis: [0, 0, -1]
+        limits: { lower: 0, upper: 3 }

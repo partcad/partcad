@@ -1,0 +1,134 @@
+desc: |
+  Assemblies of cuboids and cylinders for the 'insertion' check, each one put
+  together in an order that works and its twin in one that does not.
+
+  The tray is a 40 x 40 mm floor with a wall up each side in X and a lip along
+  the top of each wall: 38 mm inside, and an opening of 30 mm between the lips.
+  A port's Z points into its own part, so each port of the floor says which way
+  what goes on it comes in -- every one but 'side' straight down.
+
+parts:
+  floor:
+    type: basic
+    cuboid: [40, 40, 2]
+    desc: The floor of the tray, its top at z = 1
+    ports:
+      top: [[0, 0, 1], [1, 0, 0], 180]
+      # 10 mm up, facing -X: a board put on it comes in from +X, through a wall.
+      side: [[0, 0, 11], [0, 1, 0], -90]
+      wall_left: [[-20, 0, 1], [1, 0, 0], 180]
+      wall_right: [[20, 0, 1], [1, 0, 0], 180]
+      lip_left: [[-17, 0, 19], [1, 0, 0], 180]
+      lip_right: [[17, 0, 19], [1, 0, 0], 180]
+  wall:
+    type: basic
+    cuboid: [2, 40, 20]
+    desc: A side of the tray, 2 mm thick and 20 tall
+    ports:
+      # A quarter turn, so that the wall stands along Y once it is mated.
+      foot: [[0, 0, -10], [0, 0, 1], 90]
+  lip:
+    type: basic
+    cuboid: [4, 40, 2]
+    desc: What narrows the top of the tray, 4 mm in from a wall
+    ports:
+      under: [[0, 0, -1], [0, 0, 1], 90]
+  board:
+    type: basic
+    cuboid: [20, 20, 2]
+    desc: A board narrower than the opening
+    ports:
+      bottom: [[0, 0, -1], [0, 0, 1], 0]
+  wide_board:
+    type: basic
+    cuboid: [34, 20, 2]
+    desc: A board that fits inside the tray, and is wider than the opening at its top
+    ports:
+      bottom: [[0, 0, -1], [0, 0, 1], 90]
+  carrier:
+    type: basic
+    cuboid: [20, 20, 2]
+    desc: What a board is fitted to before the two go into the tray
+    ports:
+      bottom: [[0, 0, -1], [0, 0, 1], 0]
+      top: [[0, 0, 1], [1, 0, 0], 180]
+
+  plate:
+    type: basic
+    cuboid: [40, 40, 4]
+    desc: A plate a screw is driven into, its top at z = 2
+    ports:
+      boss: [[0, 0, 2], [1, 0, 0], 180]
+      # Where a lid goes, 2 mm above the head of the screw.
+      roof: [[0, 0, 14], [1, 0, 0], 180]
+      roof_left: [[-11.75, 0, 14], [1, 0, 0], 180]
+      roof_right: [[11.75, 0, 14], [1, 0, 0], 180]
+  screw:
+    type: basic
+    cylinder: {radius: 3, height: 10}
+    desc: A screw 6 mm across, all head
+    ports:
+      tip: [[0, 0, -5], [0, 0, 1], 0]
+  lid:
+    type: basic
+    cuboid: [40, 40, 2]
+    desc: A lid with no hole in it
+    ports:
+      under: [[0, 0, -1], [0, 0, 1], 0]
+  half_lid:
+    type: basic
+    cuboid: [16.5, 40, 2]
+    desc: Half of a lid; two of them leave a slot 7 mm wide, a millimetre wider than the screw
+    ports:
+      under: [[0, 0, -1], [0, 0, 1], 90]
+
+  panel:
+    type: basic
+    cuboid: [40, 40, 2]
+    desc: A panel a button stands on, its top at z = 1
+    ports:
+      # 1.5 and 3.5 mm above the panel: the gap under the cap.
+      close: [[0, 0, 2.5], [1, 0, 0], 180]
+      clear: [[0, 0, 4.5], [1, 0, 0], 180]
+  cap:
+    type: basic
+    cuboid: [10, 10, 4]
+    desc: The cap of a button
+    ports:
+      bottom: [[0, 0, -2], [0, 0, 1], 0]
+
+assemblies:
+  board_sideways:
+    type: assy
+    desc: A board whose port faces sideways, so that it would have to come in through a wall
+  board_down:
+    type: assy
+    desc: The same board, its port facing down into the open top
+  wide_board_alone:
+    type: assy
+    desc: A board wider than the opening, fitted after the walls and the lips are up
+  module:
+    type: assy
+    desc: A board on its carrier, put together outside the tray
+    map:
+      foot: [carrier, bottom]
+  module_fitted:
+    type: assy
+    desc: The board on its carrier, fitted through the open top as one piece
+  board_sideways_record:
+    type: assy
+    path: board_sideways.assy
+    desc: The board that would come in through a wall, as a record of something rather than something to make
+    manufacturable: false
+  screw_under_lid:
+    type: assy
+    desc: A screw driven once the lid is on, and the lid has no hole for the tool
+  screw_under_slot:
+    type: assy
+    desc: The same, with a slot in the lid a millimetre wider than the screw
+  button_close:
+    type: assy
+    desc: A button with a 3 mm stroke and 1.5 mm under its cap
+  button_clear:
+    type: assy
+    desc: A button with a 3 mm stroke and 3.5 mm under its cap

@@ -506,6 +506,14 @@ four M3 screws in that example is connected to one of those faces, and its
 deduced direction points from the screw through the bracket towards the motor -
 reversing, as it must, when the motor is placed on the other side.
 
+That makes the direction something ``pc qual test`` holds the assembly to. The
+``insertion`` check sweeps every connected item along its `pushDirection`, from
+outside everything already placed, into its seat, and reports what it would
+run into on the way (see "Parts that can be put in" below). So a port declared
+the wrong way round is no longer only a picture of an arrow pointing the wrong
+way: the item would have to come in through what it is connected to, and the
+check says so.
+
 `pushDistance` is how far away from its final place the object starts: the
 distance, along `pushDirection`, between the staging pose and the pose where
 its `with` ports coincide with the target's `to` ports.
@@ -766,6 +774,69 @@ The ``manufacturability`` test reports each step that says none of these; an
 item placed by ``location:`` is the ``connectivity`` test's to report. The IDE's
 Build vs Buy table shows an assembly with such steps as **Incomplete**, listing
 them, until they are fixed.
+
+Parts that can be put in
+------------------------
+
+Steps that say how each item goes in can still describe an assembly nobody can
+make: a board fitted after the walls are up, a screw driven after the lid is on,
+a button that bottoms out before the end of its stroke. Each of those builds,
+renders and passes ``interference``. The ``insertion`` check of ``pc qual test``
+asks whether each could get where it is, by sweeping what moves along a straight
+line and intersecting what it sweeps with what is in its way:
+
+* **Insertion.** The order of a list of links is the order it is built in. Each
+  connected item comes in along its `pushDirection`, from outside everything
+  placed before its ``stage`` began, to its seat. Items of one ``stage`` go in
+  together and are not in each other's way. The first item of a list is what
+  the rest hang from and is not swept; an item placed by ``location:`` has no
+  direction to come in along, and is said to be unchecked.
+* **Tools.** A connection that is screwed (``threadStep``), turned
+  (``turnTorqueMax``) or cuts its own way in (``selfScrew``) needs a straight,
+  open way for its tool along the fastener's axis, with everything placed by the
+  end of its ``stage`` there - including the rest of that stage. The tool is a
+  cylinder as wide as the fastener.
+* **Travel.** What slides on a limited prismatic or screw joint - the joint's
+  child and what is connected to it - is swept from where it is assembled to
+  each end of its range. A hinge is not swept yet.
+
+A declared sub-assembly goes in as one piece and answers for its own inside
+with its own verdict, so an item that cannot go in after the walls can often go
+in on a carrier, put together outside first. One bought whole (``vendor:`` and
+``sku:``) is not entered. What a joint says passes through is excused as for
+``interference`` - ``selfScrew``, ``snapIn``, ``interferes:`` - and a modelled
+thread is excused against what it screws into on the way in: what it connects
+to, and whatever it meets only within the room it takes up where it ends, such
+as a tapped hole behind the clearance hole of what it connects to. Nothing a joint
+excuses is excused for a tool, which is kept off only what its fastener is
+driven into or onto - a nut's socket goes over the bolt. A pair that overlaps
+where it is assembled is ``interference``'s to report, and is not reported
+again.
+
+Each finding leaves an assembly to look at: the item where it first touches, what
+it touches, and what the rest of the way would share with it. The check warns
+rather than fails for now, while existing packages are brought into line with it.
+
+Sweeping is a boolean for each face of what moves against each part in its way,
+which for parts imported with a thousand faces each adds up. The check is given
+120 seconds per assembly, or the ``timeout:`` the assembly declares; the steps it
+has not got to by then are named, and are not called clear.
+
+What it cannot describe yet: an item that has to be tilted in, turned in a
+bayonet or flexed past something (only straight lines are swept); items of one
+stage colliding with each other on the way in; a tool wider than the fastener.
+
+  .. code-block:: yaml
+
+    assemblies:
+      enclosure:
+        type: assy
+        qual:
+          topology:
+            insertion:
+              minVolume: 0.05  # mm^3, the floor under the arithmetic
+              tools: false     # fastened by hand: no tool check
+              travel: true
 
 .. _hold:
 

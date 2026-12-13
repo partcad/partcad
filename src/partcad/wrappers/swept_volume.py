@@ -18,9 +18,11 @@ computes.
 Why the pieces are the whole of it: a point the solid passes through is either
 inside the solid where it starts, or is reached from a point of the solid's
 boundary by moving along the motion no further than the motion goes -- so it is
-in the prism of the face that point lies on. The caller starts the motion where
-the solid shares nothing with what it is tested against, so the prisms alone
-decide.
+in the prism of the face that point lies on -- and of a face that leads, one
+whose outward normal is with the motion, since that is where the point left the
+solid. The caller starts the motion where the solid shares nothing with what it
+is tested against, so the prisms alone decide, and those of the leading faces
+are enough ('split_for(..., leading=True)').
 
 Nothing here is trusted unverified. A curved face that still faces both ways
 after the split, a face too small to sample, a prism OCCT does not call a valid
@@ -45,7 +47,6 @@ import os
 import sys
 
 from OCP.Bnd import Bnd_Box
-from OCP.BRep import BRep_Builder
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Splitter
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
@@ -59,7 +60,7 @@ from OCP.HLRAlgo import HLRAlgo_Projector
 from OCP.HLRBRep import HLRBRep_Algo, HLRBRep_HLRToShape, HLRBRep_TypeOfResultingEdge
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_REVERSED
 from OCP.TopExp import TopExp_Explorer
-from OCP.TopoDS import TopoDS, TopoDS_Compound
+from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_ListOfShape
 
 sys.path.append(os.path.dirname(__file__))
@@ -142,27 +143,24 @@ def _speeds(face, speed, samples):
     return found
 
 
+# How a face faces along a motion: along it, ahead (its outward normal with the
+# motion: it leads), behind (it trails), turning round, or too small to tell.
+NONE, AHEAD, BEHIND, BOTH, UNKNOWN = "none", "ahead", "behind", "both", "unknown"
+
+
 def _facing(face, d):
-    """How 'face' faces along 'd': 'none' (along it), 'one' (one way), 'both' (it turns round), or 'unknown'."""
+    """How 'face' faces along 'd': NONE, AHEAD, BEHIND, BOTH or UNKNOWN."""
     if _is_plane(face):
-        return "none" if abs(_plane_speed(face, d)) < TURNS else "one"
+        speed = _plane_speed(face, d)
+        return NONE if abs(speed) < TURNS else (AHEAD if speed > 0 else BEHIND)
     values = _speeds(face, d, SAMPLES) or _speeds(face, d, SAMPLES_FINE)
     if not values:
-        return "unknown"
+        return UNKNOWN
     if max(abs(value) for value in values) < TURNS:
-        return "none"
+        return NONE
     if min(values) < -TURNS and max(values) > TURNS:
-        return "both"
-    return "one"
-
-
-def _compound(shapes):
-    compound = TopoDS_Compound()
-    builder = BRep_Builder()
-    builder.MakeCompound(compound)
-    for shape in shapes:
-        builder.Add(compound, shape)
-    return compound
+        return BOTH
+    return AHEAD if max(values) > TURNS else BEHIND
 
 
 def _outline(shape, direction):
@@ -202,15 +200,24 @@ def _unit(vector):
     return tuple(c / length for c in vector)
 
 
-def split_for(shape, direction):
+def split_for(shape, direction, leading=False):
     """(faces, problems): the faces of 'shape' whose prisms along 'direction' make up what it sweeps.
 
     The faces that sweep nothing -- a plane or a cylinder along the motion -- are
     left out: their prisms have no volume, and their edges are swept by their
     neighbours. A curved face that faces both ways along the motion is split
-    along the outline the solid has seen along it, and only such faces are
-    split, against the outline of only those faces: the outline of a smooth
-    surface lies inside the faces that turn round, and nowhere else is cut.
+    along the outline it has seen along it, and only such faces are split, each
+    against its own outline alone: the outline of a smooth surface lies inside
+    the faces that turn round, and nowhere else is cut. One face at a time,
+    because splitting them all against all their outlines at once asks every
+    face about every edge: on an imported collar of 33 such faces that was 68
+    seconds against 5, and cut slivers off faces that needed no cut.
+
+    With 'leading', only the faces that lead are kept: what a solid sweeps is the
+    solid where it starts and the prisms of its leading faces -- a point it
+    sweeps that is not in it where it starts was last left through one of them
+    -- so a caller that knows the start shares space with nothing it asks about
+    needs half the prisms.
 
     Depends on the direction and not on how far the motion goes, so a caller
     that sweeps one item again over a shorter distance splits it once.
@@ -218,26 +225,28 @@ def split_for(shape, direction):
     """
     direction = _unit(direction)
     d = gp_Vec(*direction)
+    wanted = (AHEAD,) if leading else (AHEAD, BEHIND)
     keep, turning, problems = [], [], []
     for face in faces_of(shape):
         facing = _facing(face, d)
-        if facing == "one":
+        if facing in wanted:
             keep.append(face)
-        elif facing == "both":
+        elif facing == BOTH:
             turning.append(face)
-        elif facing == "unknown":
+        elif facing == UNKNOWN:
             problems.append("a face is too small to tell which way it faces")
-    if turning:
-        split = _split(turning, _outline(_compound(turning), direction))
+    for turns in turning:
+        outline = _outline(turns, direction)
+        split = _split([turns], outline) if outline else [turns]
         if split is None:
             return [], ["the faces could not be split along the outline"]
         for face in split:
             facing = _facing(face, d)
-            if facing == "one":
+            if facing in wanted:
                 keep.append(face)
-            elif facing == "both":
+            elif facing == BOTH:
                 problems.append("a curved face still faces both ways along its path after the split")
-            elif facing == "unknown":
+            elif facing == UNKNOWN:
                 problems.append("a face is too small to tell which way it faces")
     return keep, problems
 
@@ -317,24 +326,40 @@ def sweep_rotation(shape, axis_point, axis_direction, angle_degrees):
 
 
 def common_volume(piece, obstacle):
-    """(volume, common) of what 'piece' shares with 'obstacle', or None if the boolean did not complete."""
-    common = BRepAlgoAPI_Common(piece, obstacle)
+    """(volume, common) of what 'piece' shares with 'obstacle', or None if the boolean did not complete.
+
+    On every core the sandbox has: a prism of a curved face through a part of a
+    hundred faces can take half a minute on one, and about half that on several.
+    """
+    common = BRepAlgoAPI_Common()
+    arguments, tools = TopTools_ListOfShape(), TopTools_ListOfShape()
+    arguments.Append(piece)
+    tools.Append(obstacle)
+    common.SetArguments(arguments)
+    common.SetTools(tools)
+    common.SetRunParallel(True)
+    common.Build()
     if not common.IsDone():
         return None
     result = common.Shape()
     return assembly_tree.volume(result), result
 
 
-def hits(pieces, obstacle, floor, obstacle_box=None):
+def hits(pieces, obstacle, floor, obstacle_box=None, before=None):
     """[(index, volume, common)] of every piece sharing more than 'floor' with 'obstacle'; None if a boolean failed.
 
     Pieces whose box misses the obstacle's are not intersected at all.
+    'before', when given, is called before each boolean: one boolean against a
+    part of a thousand faces can take half a minute, and a caller with a clock
+    to keep raises from it to stop between them.
     """
     target = obstacle_box if obstacle_box is not None else box_of(obstacle)
     found = []
     for index, piece in enumerate(pieces):
         if piece is None or box_of(piece).IsOut(target):
             continue
+        if before is not None:
+            before()
         measured = common_volume(piece, obstacle)
         if measured is None:
             return None
@@ -352,7 +377,7 @@ def swept_into(pieces, obstacle, floor):
     return max((volume for _, volume, _ in found), default=0.0)
 
 
-def first_contact(faces, direction, length, obstacle, floor, resolution=0.05, iterations=16):
+def first_contact(faces, direction, length, obstacle, floor, resolution=0.05, iterations=16, before=None):
     """How far before the end of a motion of 'length' along 'direction' the faces first share space with 'obstacle'.
 
     'faces' are placed where the motion starts, already split for 'direction',
@@ -360,8 +385,17 @@ def first_contact(faces, direction, length, obstacle, floor, resolution=0.05, it
     that do need passing. A motion that stops 't' short of its end sweeps
     'prisms(faces, (length - t) * direction)'; the largest 't' that still hits
     is found by halving, to 'resolution'. None if a boolean or a prism failed.
+
+    'obstacle' is one shape, or one per face: what that face's whole prism
+    shares with the obstacle, which is all a shorter prism of the same face can
+    share with it -- and is a few faces where the part it was cut from can be a
+    thousand, which is the difference between a second and a minute a boolean.
+    'before' is as 'hits' takes it.
     """
-    target = box_of(obstacle)
+    targets = list(obstacle) if isinstance(obstacle, (list, tuple)) else [obstacle] * len(faces)
+    if len(targets) != len(faces):
+        raise ValueError("one obstacle per face, or one for all of them")
+    boxes = [box_of(target) for target in targets]
     reaches, misses = 0.0, float(length)
     for _ in range(iterations):
         if misses - reaches <= resolution:
@@ -370,10 +404,15 @@ def first_contact(faces, direction, length, obstacle, floor, resolution=0.05, it
         pieces, problems = prisms(faces, tuple((length - middle) * c for c in direction))
         if problems:
             return None
-        found = hits(pieces, obstacle, floor, target)
-        if found is None:
-            return None
-        if found:
+        touches = False
+        for piece, target, box in zip(pieces, targets, boxes):
+            found = hits([piece], target, floor, box, before)
+            if found is None:
+                return None
+            if found:
+                touches = True
+                break
+        if touches:
             reaches = middle
         else:
             misses = middle

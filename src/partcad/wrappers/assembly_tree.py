@@ -16,6 +16,7 @@ names it on the other side, so a pair a joint excuses there is the same pair her
 # cache reads (see 'partcad.code_version').
 
 import os
+import re
 import sys
 
 from OCP.BRepBndLib import BRepBndLib
@@ -158,7 +159,40 @@ class Node:
         self.box = None
 
 
-def node(obj, prefix):
+# What tells apart the links of one list that are called the same, where each
+# has to be addressed on its own: 'screw~2' is the second link of its list
+# called 'screw'. Asked for ('unique'), by 'wrapper_insertion', and repeated in
+# 'partcad.qual.topology.assembly_plan', held equal to it by a test.
+REPEATED = "%s~%d"
+_REPEATED_SUFFIX = re.compile(r"~[0-9]+$")
+
+
+def unique_labels(labels):
+    """Each label of one list, the ones that repeat told apart by which of them it is."""
+    counts = {}
+    for label in labels:
+        counts[label] = counts.get(label, 0) + 1
+    seen, found = {}, []
+    for label in labels:
+        if counts[label] > 1:
+            seen[label] = seen.get(label, 0) + 1
+            found.append(REPEATED % (label, seen[label]))
+        else:
+            found.append(label)
+    return found
+
+
+def plain(path):
+    """'path' with what tells repeated links apart taken off every step of it: the names a joint writes."""
+    return "/".join(_REPEATED_SUFFIX.sub("", step) for step in path.split("/"))
+
+
+def _labels(objs, unique):
+    labels = [obj.get("label") or obj.get("name") or "" for obj in objs]
+    return unique_labels(labels) if unique else labels
+
+
+def node(obj, prefix, label=None, unique=False):
     """'obj' as a node of the tree, placed in its parent's frame.
 
     Named by the label first, deliberately. Assembly._place() puts the object's
@@ -170,12 +204,14 @@ def node(obj, prefix):
     A node's placement applies to everything under it; a part's is composed
     onto the geometry it carries, an assembly's onto every part beneath it.
     """
-    name = obj.get("label") or obj.get("name") or ""
+    name = label if label is not None else (obj.get("label") or obj.get("name") or "")
     path = "%s/%s" % (prefix, name) if prefix else name
     location = obj.get(ocp_serialize.KEY_LOCATION)
     toploc = ocp_serialize.toploc_from_packed(location) if location is not None else None
     if ocp_serialize.is_assembly_object(obj):
-        here = Node(path, children=[node(child, path) for child in obj[ocp_serialize.KEY_ASSEMBLY]])
+        children = obj[ocp_serialize.KEY_ASSEMBLY]
+        labels = _labels(children, unique)
+        here = Node(path, children=[node(child, path, labels[i], unique) for i, child in enumerate(children)])
         if toploc is not None:
             move(here, toploc)
         return here
@@ -215,15 +251,18 @@ def box_up(node):
     return around
 
 
-def decode(obj):
+def decode(obj, unique=False):
     """The root of the tree 'obj' is, its placement applied to everything under it.
 
     The root's own name is on every part below it and says nothing, so the
     paths are built from its children down: 'gearbox/shaft', not
-    'assembly/gearbox/shaft'.
+    'assembly/gearbox/shaft'. With 'unique', links of one list that are called
+    the same are told apart ('unique_labels').
     """
     if ocp_serialize.is_assembly_object(obj):
-        root = Node("", children=[node(child, "") for child in obj[ocp_serialize.KEY_ASSEMBLY]])
+        children = obj[ocp_serialize.KEY_ASSEMBLY]
+        labels = _labels(children, unique)
+        root = Node("", children=[node(child, "", labels[i], unique) for i, child in enumerate(children)])
         root_location = obj.get(ocp_serialize.KEY_LOCATION)
         if root_location is not None:
             move(root, ocp_serialize.toploc_from_packed(root_location))
@@ -231,7 +270,7 @@ def decode(obj):
     return Node("", children=[node(obj, "")])
 
 
-def frames(obj):
+def frames(obj, unique=False):
     """{path: TopLoc_Location} of every assembly node of 'obj', the root's ('') included.
 
     Where each node puts what it holds: the placements from the root down to it,
@@ -247,17 +286,18 @@ def frames(obj):
 
     found = {"": location(obj)}
 
-    def walk(node_obj, prefix, outer):
-        name = node_obj.get("label") or node_obj.get("name") or ""
+    def walk(node_obj, prefix, outer, name):
         path = "%s/%s" % (prefix, name) if prefix else name
         if not ocp_serialize.is_assembly_object(node_obj):
             return
         here = outer.Multiplied(location(node_obj))
         found.setdefault(path, here)
-        for child in node_obj[ocp_serialize.KEY_ASSEMBLY]:
-            walk(child, path, here)
+        children = node_obj[ocp_serialize.KEY_ASSEMBLY]
+        for child, label in zip(children, _labels(children, unique)):
+            walk(child, path, here, label)
 
     if ocp_serialize.is_assembly_object(obj):
-        for child in obj[ocp_serialize.KEY_ASSEMBLY]:
-            walk(child, "", found[""])
+        children = obj[ocp_serialize.KEY_ASSEMBLY]
+        for child, label in zip(children, _labels(children, unique)):
+            walk(child, "", found[""], label)
     return found

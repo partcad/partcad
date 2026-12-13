@@ -109,6 +109,13 @@ def test_the_wrapper_and_the_test_name_pairs_by_the_same_rule():
         assert assembly_tree.within(name, pattern) == assembly_plan.within(name, pattern), (name, pattern)
 
 
+def test_the_wrapper_and_the_test_tell_links_of_one_name_apart_by_the_same_rule():
+    for labels in ([], ["a"], ["a", "b"], ["screw", "plate", "screw", "screw"], ["", ""], ["x~1", "x", "x"]):
+        assert assembly_tree.unique_labels(labels) == assembly_plan.unique_labels(labels), labels
+    assert assembly_plan.unique_labels(["screw", "plate", "screw"]) == ["screw~1", "plate", "screw~2"]
+    assert assembly_tree.plain("group~2/screw~13") == "group/screw"
+
+
 def _group(label, *children, at=None):
     """An assembly node of the tree, placed 'at' an x offset if given."""
     node = ocp_serialize.encode_assembly(list(children), name="//pkg:" + label, label=label)

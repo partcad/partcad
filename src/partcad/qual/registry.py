@@ -54,6 +54,7 @@ from .basic.warpage import WarpageTest
 from .qualification import Qualification
 from .sim import SimTest
 from .topology.defects import DefectsTest
+from .topology.insertion import InsertionTest
 from .topology.interference import InterferenceTest
 from .topology.printability import PrintabilityTest
 from .topology.tolerance import ToleranceEdgesTest, ToleranceSurfacesTest
@@ -133,6 +134,13 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
                 # meet, so it is the most expensive of the geometry checks and
                 # goes after the ones that are nearly free.
                 InterferenceTest(),
+                # Whether each item can get to where it is: swept along the way
+                # its connection says it goes in, past what is already placed,
+                # and the tools and slides likewise. Right after interference,
+                # whose "these parts do not overlap" is what makes "this part
+                # can get there" mean anything, and the most expensive geometry
+                # check there is: a boolean per face of what moves.
+                InsertionTest(),
                 # Whether every face and every edge of a part that is to be
                 # made says how precisely: covered by the part's general
                 # tolerance, or by a tolerance of its own in the file the part

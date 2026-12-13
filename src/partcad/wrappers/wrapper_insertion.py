@@ -15,13 +15,18 @@
 # straight line, and does that share space with anything? 'swept_volume' says
 # what it sweeps, as one prism per face; the obstacles are asked one by one,
 # boxes first. The steps -- which item, which way, past what -- are worked out
-# by the core from the assembly's declarations ('qual/topology/insertion.py'),
+# by the core from the assembly's declarations ('qual/topology/insertion_plan.py'),
 # so this does not know what a stage or a joint is: only paths, directions and
 # distances.
+#
+# Against parts imported with hundreds of faces each, that is minutes: the core
+# gives it a number of seconds ('budget'), and the steps it does not get to are
+# handed back by index ('unfinished') rather than answered.
 
 import math
 import os
 import sys
+import time
 
 # Pinned before the CAD imports below, which load OCP and with it VTK's
 # bundled copy of expat: see the note in ocp_serialize.
@@ -45,7 +50,7 @@ import wrapper_common
 # raise it with any change that changes that, and everything it produced
 # before is produced again. That includes a change in what the core plans for
 # it to do (the steps), since only this number keys the cached verdict.
-CACHE_VERSION = 1
+CACHE_VERSION = 3
 
 # mm: how far past the obstacles a sweep starts and a tool reaches, so that
 # where it starts it shares nothing with anything.
@@ -56,6 +61,30 @@ RESOLUTION = 0.05
 # fraction of its size a large one is meshed to instead.
 TOOL_DEFLECTION = 0.01
 TOOL_DEFLECTION_FRACTION = 0.001
+
+
+class _OutOfTime(Exception):
+    """The time the check was given ran out: what was left is not known, rather than clear."""
+
+
+class _Clock:
+    """The seconds the whole check may take ('budget'), kept between booleans.
+
+    One boolean is not stopped once it has started -- OCCT has no way back from
+    the middle of one -- so the check can run past its time by as long as one
+    takes; it never starts another.
+    """
+
+    def __init__(self, budget):
+        self.budget = float(budget) if budget else None
+        self.deadline = time.monotonic() + self.budget if self.budget else None
+
+    def expired(self):
+        return self.deadline is not None and time.monotonic() > self.deadline
+
+    def check(self):
+        if self.expired():
+            raise _OutOfTime()
 
 
 def _dot(a, b):
@@ -160,7 +189,11 @@ class _Step:
 def _sweep_one(leaf, start, direction, length, problems):
     """(faces, pieces) of 'leaf' moved by 'start' and swept 'length' along 'direction', or None (with a problem)."""
     placed = leaf.shape.Moved(start)
-    faces, found = swept_volume.split_for(placed, direction)
+    # Where it starts it shares nothing with what is asked about -- placed
+    # behind everything on the way in, and where it is assembled for a slide,
+    # where what it overlaps is not asked about -- so the faces that lead are
+    # all that is swept (see 'swept_volume').
+    faces, found = swept_volume.split_for(placed, direction, leading=True)
     if found:
         problems.append("'%s': %s" % (leaf.path, found[0]))
         return None
@@ -171,7 +204,7 @@ def _sweep_one(leaf, start, direction, length, problems):
     return faces, pieces
 
 
-def _blocking(leaf, faces, pieces, theirs, direction, length, excused, floor, problems):
+def _blocking(leaf, faces, pieces, theirs, direction, length, excused, floor, problems, clock):
     """[(other, found, distance)] for each leaf of 'theirs' the sweep runs into, first contact and all.
 
     'distance' is how far short of the end of the motion it first touches. A
@@ -184,22 +217,31 @@ def _blocking(leaf, faces, pieces, theirs, direction, length, excused, floor, pr
     for other in theirs:
         if around.IsOut(other.box):
             continue
-        if assembly_tree.is_expected(leaf.path, other.path, excused):
+        if excused(leaf.path, other.path):
             continue
-        found = swept_volume.hits(pieces, other.shape, floor, other.box)
+        found = swept_volume.hits(pieces, other.shape, floor, other.box, clock.check)
         if found is None:
             problems.append("a boolean between '%s' and '%s' did not complete" % (leaf.path, other.path))
             continue
         if not found:
             continue
+        clock.check()
         seated = swept_volume.common_volume(leaf.shape, other.shape)
         if seated is None:
             problems.append("a boolean between '%s' and '%s' did not complete" % (leaf.path, other.path))
             continue
         if seated[0] > floor:
             continue
+        # Each face is halved against what its whole prism shares with the
+        # other, which is all a shorter one can share with it.
         distance = swept_volume.first_contact(
-            [faces[index] for index, _, _ in found], direction, length, other.shape, floor, RESOLUTION
+            [faces[index] for index, _, _ in found],
+            direction,
+            length,
+            [common for _, _, common in found],
+            floor,
+            RESOLUTION,
+            before=clock.check,
         )
         if distance is None:
             problems.append("where '%s' first meets '%s' could not be found" % (leaf.path, other.path))
@@ -208,9 +250,66 @@ def _blocking(leaf, faces, pieces, theirs, direction, length, excused, floor, pr
     return blocked
 
 
-def _insert(step, checked, frames, excused, floor, keep_common):
+def _excused(step, excused):
+    """Whether a pair of leaves is excused: by a joint, or by this step.
+
+    A step adds the pair a modelled thread makes with its tapped hole: it screws
+    in rather than sliding in, and a straight sweep of a helix through its hole
+    is not a collision anyone would accept -- on the way in, and only then.
+
+    A joint writes link names, and two links of one list called the same are
+    one name to it, so what it excuses is read against the leaves' plain paths
+    ('assembly_tree.plain'): it excuses every link of that name. A step names
+    the one link it is about, as the tree here does ('screw~2').
+    """
+    joints = list(excused)
+    own = [tuple(pair) for pair in (step.get("excused") or []) if len(pair) == 2]
+
+    def check(a, b):
+        return assembly_tree.is_expected(assembly_tree.plain(a), assembly_tree.plain(b), joints) or (
+            assembly_tree.is_expected(a, b, own)
+        )
+
+    return check
+
+
+def _within(boxes, around):
+    """Whether every one of 'boxes' lies inside 'around', give or take what the arithmetic leaves."""
+    xmin, ymin, zmin, xmax, ymax, zmax = around.Get()
+    for box in boxes:
+        if box.IsVoid():
+            continue
+        x0, y0, z0, x1, y1, z1 = box.Get()
+        if (
+            x0 < xmin - RESOLUTION
+            or y0 < ymin - RESOLUTION
+            or z0 < zmin - RESOLUTION
+            or x1 > xmax + RESOLUTION
+            or y1 > ymax + RESOLUTION
+            or z1 > zmax + RESOLUTION
+        ):
+            return False
+    return True
+
+
+def _screws_in(leaf, found):
+    """Whether all a threaded leaf shares with a part on its way in lies within where it ends up.
+
+    A screw is often driven through a clearance hole of what it connects to and
+    into a tapped hole of the part behind it, which no declaration names: its
+    modelled thread then meets that hole's only as it screws in, and a straight
+    sweep of the one helix through the other runs into it. Nothing can share
+    space with a fastener inside the room it takes up at its seat, without
+    sharing space with it at its seat as well, except thread between its
+    threads; and a pair that shares space at the seat is 'interference''s.
+    """
+    return _within([swept_volume.box_of(common) for _, _, common in found], leaf.box)
+
+
+def _insert(step, checked, frames, excused, floor, keep_common, clock):
     """An item coming in from outside everything placed before its stage, along its connection, to its seat."""
     asked = _Step(step, checked, frames)
+    excused = _excused(step, excused)
     direction = _unit(_rotate(asked.frame, step.get("direction") or (0.0, 0.0, 0.0)))
     if direction is None:
         return [], ["it has no direction to go in along"]
@@ -231,8 +330,10 @@ def _insert(step, checked, frames, excused, floor, keep_common):
             continue
         faces, pieces = swept
         for other, found, distance in _blocking(
-            leaf, faces, pieces, asked.theirs, direction, length, excused, floor, problems
+            leaf, faces, pieces, asked.theirs, direction, length, excused, floor, problems, clock
         ):
+            if step.get("threaded") and _screws_in(leaf, found):
+                continue
             if other.path in worst and worst[other.path]["distance"] >= distance:
                 continue
             finding = {
@@ -276,7 +377,7 @@ def _tool_size(leaves, point, direction):
     return radius, back
 
 
-def _tool(step, checked, frames, floor, keep_common, reported):
+def _tool(step, checked, frames, floor, keep_common, reported, clock):
     """The tool that drives a fastener: a cylinder as wide as the fastener, from its back out past everything."""
     asked = _Step(step, checked, frames)
     direction = _unit(_rotate(asked.frame, step.get("direction") or (0.0, 0.0, 0.0)))
@@ -296,20 +397,28 @@ def _tool(step, checked, frames, floor, keep_common, reported):
     tool = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(*start), away), radius, length).Shape()
     tool_box = swept_volume.box_of(tool)
 
+    # Nothing a joint says is excused: a tool does not cut its way in. Only what
+    # the step names -- what the fastener is driven into or onto, which a nut's
+    # socket goes over -- is not in its way.
+    own = _excused(step, [])
     findings, problems = [], []
     for other in asked.theirs:
-        # Nothing is excused: a tool does not cut its way in. A pair already
-        # reported for the fastener's way in is not reported again here.
+        # A pair already reported for the fastener's way in is not reported
+        # again here.
         if (asked.item, other.path) in reported or tool_box.IsOut(other.box):
             continue
-        found = swept_volume.hits([tool], other.shape, floor, other.box)
+        if own(asked.item, other.path):
+            continue
+        found = swept_volume.hits([tool], other.shape, floor, other.box, clock.check)
         if found is None:
             problems.append("a boolean between the tool and '%s' did not complete" % other.path)
             continue
         if not found:
             continue
         finding = {
-            "a": asked.item,
+            # A leaf of the fastener, which is where it is: what is left behind
+            # to look at places it, and an assembly has no single placement.
+            "a": asked.mine[0].path,
             "b": other.path,
             "volume": max(volume for _, volume, _ in found),
             "diameter": 2.0 * radius,
@@ -323,9 +432,10 @@ def _tool(step, checked, frames, floor, keep_common, reported):
     return findings, problems
 
 
-def _travel(step, checked, frames, excused, floor, keep_common):
-    """What moves on a sliding joint, swept from one end of its range to the other."""
+def _travel(step, checked, frames, excused, floor, keep_common, clock):
+    """What moves on a sliding joint, swept from where it starts to one end of its range."""
     asked = _Step(step, checked, frames)
+    excused = _excused(step, excused)
     vector = _rotate(asked.frame, step.get("vector") or (0.0, 0.0, 0.0))
     length = math.sqrt(_dot(vector, vector))
     direction = _unit(vector)
@@ -334,11 +444,14 @@ def _travel(step, checked, frames, excused, floor, keep_common):
     moving = _under(checked, step.get("moving") or [asked.item])
     if not moving or not asked.theirs:
         return [], []
-    # From where the joint's placement puts it to where its lower end does,
+    # From where the joint's placement puts it to where the sweep starts,
     # written in the frame of the joint's own list: F . start . F^-1.
     frame = asked.frame
-    start = frame.Multiplied(ocp_serialize.toploc_from_packed(step.get("start"))).Multiplied(frame.Inverted())
-    lower, upper = [float(value) for value in (step.get("range") or (0.0, length))]
+    start = TopLoc_Location()
+    if step.get("start") is not None:
+        start = frame.Multiplied(ocp_serialize.toploc_from_packed(step["start"])).Multiplied(frame.Inverted())
+    # The joint's value where the sweep begins and where it ends.
+    begin, end = [float(value) for value in (step.get("values") or step.get("range") or (0.0, length))]
 
     worst, problems = {}, []
     for leaf in moving:
@@ -347,7 +460,7 @@ def _travel(step, checked, frames, excused, floor, keep_common):
             continue
         faces, pieces = swept
         for other, found, distance in _blocking(
-            leaf, faces, pieces, asked.theirs, direction, length, excused, floor, problems
+            leaf, faces, pieces, asked.theirs, direction, length, excused, floor, problems, clock
         ):
             travelled = max(0.0, length - distance)
             if other.path in worst and worst[other.path]["travel"] <= travelled:
@@ -357,7 +470,7 @@ def _travel(step, checked, frames, excused, floor, keep_common):
                 "b": other.path,
                 "volume": max(volume for _, volume, _ in found),
                 "travel": travelled,
-                "at": lower + (upper - lower) * travelled / length,
+                "at": begin + (end - begin) * travelled / length,
                 "length": length,
                 "direction": list(direction),
             }
@@ -377,8 +490,10 @@ def process(path, request):
         obj = request.get("tree")
         if obj is None:
             raise Exception("No assembly provided to check")
-        root = assembly_tree.decode(obj)
-        frames = assembly_tree.frames(obj)
+        # Every link addressed on its own, the same part placed four times
+        # with no names included: a step moves one of them, past the others.
+        root = assembly_tree.decode(obj, unique=True)
+        frames = assembly_tree.frames(obj, unique=True)
 
         # The floor under the arithmetic, as interference has it.
         floor = float(request.get("min_volume", 0.05))
@@ -399,20 +514,31 @@ def process(path, request):
             checked.append(part)
 
         steps = request.get("steps") or []
-        blocked, indeterminate = [], []
+        blocked, indeterminate, unfinished = [], [], []
         reported = set()
+        # The seconds the whole check may take, None for as long as it takes:
+        # the steps it did not get to are named rather than called clear.
+        clock = _Clock(request.get("budget"))
         for index, step in enumerate(steps):
             kind = step.get("kind")
+            if clock.expired():
+                unfinished.append(index)
+                continue
             try:
                 if kind == "insert":
-                    findings, problems = _insert(step, checked, frames, excused, floor, keep_common)
+                    findings, problems = _insert(step, checked, frames, excused, floor, keep_common, clock)
                     reported.update((step.get("item"), finding["b"]) for finding in findings)
                 elif kind == "tool":
-                    findings, problems = _tool(step, checked, frames, floor, keep_common, reported)
+                    findings, problems = _tool(step, checked, frames, floor, keep_common, reported, clock)
                 elif kind == "travel":
-                    findings, problems = _travel(step, checked, frames, excused, floor, keep_common)
+                    findings, problems = _travel(step, checked, frames, excused, floor, keep_common, clock)
                 else:
                     findings, problems = [], ["'%s' is not a kind of step this answers" % kind]
+            except _OutOfTime:
+                # What it found before the time ran out is lost with the rest
+                # of the step: a step is answered whole or not at all.
+                unfinished.append(index)
+                continue
             except Exception as e:  # pylint: disable=broad-except
                 # Not "clear": the question was asked and did not come back.
                 findings, problems = [], [str(e) or e.__class__.__name__]
@@ -430,6 +556,7 @@ def process(path, request):
             "blocked": blocked,
             "indeterminate": indeterminate,
             "unchecked": unchecked,
+            "unfinished": unfinished,
         }
     except Exception as e:
         wrapper_common.handle_exception(e)
@@ -441,6 +568,7 @@ def process(path, request):
             "blocked": [],
             "indeterminate": [],
             "unchecked": [],
+            "unfinished": [],
         }
 
 

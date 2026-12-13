@@ -1089,6 +1089,7 @@
           "description": "Topology tests: the parameters of the built-in ones that take any, and the tests plugins supply",
           "properties": {
             "interference": { "$ref": "#/definitions/check-interference" },
+            "insertion": { "$ref": "#/definitions/check-insertion" },
             "tolerance-surfaces": { "$ref": "#/definitions/check-tolerance-surfaces" },
             "tolerance-edges": { "$ref": "#/definitions/check-tolerance-edges" },
             "defects": { "$ref": "#/definitions/check-defects" },
@@ -2374,6 +2375,28 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "check-insertion": {
+      "description": "What 'partcad.test.insertion' does with this assembly: whether each item can be put in along the direction its connection gives it, whether a tool can reach each fastener, and whether each sliding joint can travel its whole range. There is no list of pairs to excuse here: as for 'interference', the joint is where items that pass through each other say so.",
+      "type": "object",
+      "properties": {
+        "minVolume": {
+          "description": "Volume, in mm^3, that what moves has to share with something before it counts as running into it. A rounding tolerance and nothing else, as for 'interference'.",
+          "type": "number",
+          "minimum": 0
+        },
+        "tools": {
+          "description": "Whether a tool as wide as each driven fastener has to reach it along its axis.",
+          "type": "boolean",
+          "default": true
+        },
+        "travel": {
+          "description": "Whether what slides on a limited joint has to travel its whole range without running into anything.",
+          "type": "boolean",
+          "default": true
         }
       },
       "additionalProperties": false
