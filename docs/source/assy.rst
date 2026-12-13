@@ -159,7 +159,7 @@ The `withPort` and `toPort` fields are used to specify the names of ports.
 
 The `exploded` field does not affect the assembly itself: it is how far apart
 the two parts are drawn in the exploded view of this step in the assembly
-instruction book (`pc render -t pdf` and `pc render -t html`), and in the
+instruction book (`pc design render -t pdf` and `pc design render -t html`), and in the
 assembly drawn whole with its `exploded` parameter set (see
 :doc:`config_objects`).
 Without it, the two are spaced by half of the largest dimension of the two.
@@ -334,8 +334,8 @@ declares.
       - part: example-bracket
         description: The fixture everything else is mounted on.
 
-It is used when the assembly is documented (`pc render -t pdf` and
-`pc render -t html`): the description of the file's own root node is what the
+It is used when the assembly is documented (`pc design render -t pdf` and
+`pc design render -t html`): the description of the file's own root node is what the
 assembly instruction book says about the assembly as a whole, unless the package
 that declares the assembly gives it a `desc` of its own; the description of a
 container node is what the book says about that sub-assembly; and the
@@ -343,7 +343,7 @@ description of a part or assembly node is shown with the step that adds it, as
 the instruction for that step - the book composes a sentence out of the
 connection only for a node that has no description, and sets it apart, smaller,
 for one that does. The description of a fastener that goes in at the step of the
-item it holds (see `pc render` in :doc:`/cli`) is shown at that step, once
+item it holds (see `pc design render` in :doc:`/cli`) is shown at that step, once
 however many fasteners say the same thing. Write it for whoever builds the
 thing: which faces meet, what is flush, how far in, which way up.
 Nothing else in PartCAD parses it or acts upon it.
@@ -863,15 +863,15 @@ There are three ways to use one, and they do different things.
 Filtering for one picture
 -------------------------
 
-``pc render`` and ``pc export`` take ``--filter``, and write nothing into the
+``pc design render`` and ``pc design export`` take ``--filter``, and write nothing into the
 package: the assembly is built as it always is and the filter is applied to the
 result, for this one file.
 
 .. code-block:: shell
 
-  pc render -t png --filter head.yaml -O ./ logo
-  pc render -t png --filter '{bone1: null, bone2: null}' -O ./ logo
-  pc export -t step --filter '[bone1, bone2]' -O ./ logo
+  pc design render -t png --filter head.yaml -O ./ logo
+  pc design render -t png --filter '{bone1: null, bone2: null}' -O ./ logo
+  pc design export -t step --filter '[bone1, bone2]' -O ./ logo
 
 The argument is a **filename first**: a file somebody keeps beside the package
 and edits. Only when there is no such file is the text read as the filter
@@ -922,7 +922,7 @@ place a file type is configured -- the package's own section, and the object's:
               upper:
         step: {}   # the whole of it, as ever
 
-``pc render --filter`` and ``pc export --filter`` override it for one run, the
+``pc design render --filter`` and ``pc design export --filter`` override it for one run, the
 way ``--view`` overrides a configured viewport. A part and a sketch have no
 links, so a filter over one of them is reported rather than ignored.
 

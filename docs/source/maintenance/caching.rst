@@ -135,7 +135,7 @@ uncached too.
 Exports, renders, analyses, routes and simulations
 ==================================================
 
-What ``pc export``, ``pc render``, ``pc cae``, ``pc cam`` and ``pc qual test --simulation``
+What ``pc design export``, ``pc design render``, ``pc cae``, ``pc design cam`` and ``pc qual test --simulation``
 produce is cached in the same tiers: the result (the warnings, the findings,
 what the route implementation counted, or what the simulator reported) together
 with the files the run wrote -- the exported file or the picture, the analysis

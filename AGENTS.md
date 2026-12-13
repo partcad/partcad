@@ -691,7 +691,8 @@ A new wrapper whose request names a file uses this rather than a positional argu
 files deleted first.
 
 The packages under `examples/` are a third suite. The images and `README.md` files there are what
-`cd examples && pc render -r` produces, and they are checked in so that a change in how PartCAD renders is a
+`cd examples && pc design render -r` produces (CI runs `pc render -r`, the name it had before, which writes the
+`export:` types besides), and they are checked in so that a change in how PartCAD renders is a
 diff someone has to look at rather than something a reader of the README discovers. If a change affects a
 projection or a generated document, re-render and commit the result. The `example-images` `pre-commit` hook
 catches the cheap half of this instantly (a README pointing at an image that is not checked in); the

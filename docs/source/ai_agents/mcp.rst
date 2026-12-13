@@ -269,14 +269,14 @@ object -- ``info``, ``render``, ``export``, ``qual_test``, ``bom`` and ``instruc
 the object's own parameters by name, which is ``-p <name>=<value>`` on the command line (see
 :ref:`parameter-values`).
 
-``render`` and ``export`` also take what ``pc render`` draws besides the geometry, under the names it sends
+``render`` and ``export`` also take what ``pc design render`` draws besides the geometry, under the names it sends
 them: ``with_ports``, ``with_interfaces`` and ``with_internals`` for the ports and the interfaces;
 ``with_component_names`` and ``with_component_prices`` for a callout on every component;
 ``with_materials`` for one on every cluster of a material; and
 ``with_port_names`` and ``with_interface_names``, both true unless set false, for whether those two overlays
-write their names. Each is the ``--with-...`` option of the same name (see ``pc render`` in :doc:`/cli`). A
+write their names. Each is the ``--with-...`` option of the same name (see ``pc design render`` in :doc:`/cli`). A
 price asks the suppliers for a quote, so it is the one of them that goes out to the market. ``render`` also takes
-``visuals``, true unless set false, which is ``pc render --no-visuals`` when it is false: every part drawn as it
+``visuals``, true unless set false, which is ``pc design render --no-visuals`` when it is false: every part drawn as it
 is, rather than as the ``visual:`` it declares -- what an export, a test and a simulation see.
 
 ``export`` takes ``compound`` as well, which is ``pc export --compound``: an assembly or a scene written as one part,
@@ -296,11 +296,12 @@ its compound, rather than as the tree of what it places (see :ref:`part-compound
      - ``pc info``
      - An object's configuration, parameters and properties, or the package's.
    * - ``render``
-     - ``pc render``
+     - ``pc design render``
      - Renders one object and returns the picture: PNG (the default) or JPEG as an image, SVG as text.
    * - ``export``
      - ``pc export``
-     - Writes one object to a file in the workspace: STEP, STL, 3MF, OBJ, glTF, BREP, PNG, SVG, ...
+     - Writes one object to a file in the workspace: STEP, STL, 3MF, OBJ, glTF, BREP, PNG, SVG, ... -- any file
+       type of either section, as ``pc export``, the name ``pc design export`` had before, does.
    * - ``qual_test``
      - ``pc qual test``
      - Runs the qualification tests objects are held to and the ones they declare, all four subtypes or the

@@ -90,7 +90,7 @@ All of it
      - ``/pc:des-sketch-gen``
    * - :ref:`Give a part ports and interfaces <howto-interfaces>`
      - Explorer > **Add** > **Add an interface**
-     - ``interfaces:``, ``pc render --with-ports``
+     - ``interfaces:``, ``pc design render --with-ports``
      - ``/pc:des-interfaces-add``
    * - :ref:`Put parts together in an assembly <howto-assembly>`
      - Explorer > **Add** > **Add an assembly**
@@ -110,11 +110,11 @@ All of it
      - ``/pc:des-describe``
    * - :ref:`Render a picture <howto-render>`
      - Design > **2D**, **Draft**
-     - ``pc render``
+     - ``pc design render``
      - ``/pc:des-render``
    * - :ref:`Export a file <howto-export>`
      - Explorer > **Export**
-     - ``pc export``
+     - ``pc design export``
      - ``/pc:des-export``
    * - :ref:`Convert an object to another format <howto-convert>`
      - Explorer > **Convert**
@@ -134,7 +134,7 @@ All of it
      - ``/pc:cae-fea-from-sim``
    * - :ref:`Say how it is made <howto-make>`
      - Design > **CAM**, Manufacturing > **Build**
-     - ``pc cam``
+     - ``pc design cam``
      - ``/pc:mfg-add``
    * - :ref:`Decide what to build and what to buy <howto-bvb>`
      - Manufacturing > **Build vs Buy**

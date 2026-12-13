@@ -42,7 +42,7 @@ From a design to an order
 #. ``pc bom`` lists what that takes, ``pc supply quote`` asks suppliers for it,
    and ``pc supply order`` orders it.
 #. ``pc instructions`` writes the book that puts it together, step by step, and
-   ``pc cam`` the programs the machines cut its parts with.
+   ``pc design cam`` the programs the machines cut its parts with.
 
 Reviewing somebody else's product
 =================================

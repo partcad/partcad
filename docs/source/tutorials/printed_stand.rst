@@ -189,7 +189,7 @@ walls, two solid layers top and bottom, and a sparse infill inside. Say so, unde
           infill: 10%
 
 ``stand`` has no ``type:`` and no file: it **is what the printer makes** of its design (see
-:ref:`manufactured-parts`). PartCAD writes the route a printer would follow -- the same G-code ``pc cam :stand``
+:ref:`manufactured-parts`). PartCAD writes the route a printer would follow -- the same G-code ``pc design cam :stand``
 writes -- and follows it, bead by bead, so the part is the print, empty inside but for its infill, and it weighs what
 the printer deposits: 39 grams, where the solid design would weigh 103. It is made of the design's PLA and has the
 design's ports.
@@ -207,7 +207,7 @@ Its **CAM** tab shows the same print beside every setting of its printer, which 
 
 .. tip::
 
-  ``pc cam --materialize :stand`` writes the print into ``stand.brep`` (and its route into ``stand.nc``). From then on
+  ``pc design cam --materialize :stand`` writes the print into ``stand.brep`` (and its route into ``stand.nc``). From then on
   the file is the part, read rather than worked out, and ``pc qual test`` checks that it is still what the printer
   makes. Nothing in this tutorial needs it.
 
@@ -600,7 +600,7 @@ is mostly blue, and what works hardest now is the legs, just under the top.
 Where to go next
 ================
 
-* :ref:`manufactured-parts` -- parts that are what their machine makes: prints, cut parts, moldings, and ``pc cam
+* :ref:`manufactured-parts` -- parts that are what their machine makes: prints, cut parts, moldings, and ``pc design cam
   --materialize``.
 * :ref:`additive` -- every printer setting, and what each one does to the route.
 * :ref:`cae-section` and :ref:`pc cae <cae>` -- analyses, their scenarios and their implementations.

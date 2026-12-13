@@ -331,7 +331,7 @@ the scene places the object. This is ``tilted.assy`` from
       location: [[{{ offset[0] }}, {{ offset[1] }}, {{ offset[2] }}], [{{ offset[3] }}, {{ offset[4] }}, {{ offset[5] }}], {{ offset[6] }}]
 
 and its declaration, which gives each parameter a default so that the scene on
-its own -- what ``pc render`` draws and ``pc ide view`` shows -- holds
+its own -- what ``pc design render`` draws and ``pc ide view`` shows -- holds
 something:
 
 .. code-block:: yaml
@@ -841,7 +841,7 @@ rather than off it, is plain to see in them.
 
 They are taken from where the scene is looked at when it is rendered: the
 ``viewport_origin`` and ``viewport_up`` of its ``render: png:`` configuration,
-read exactly as ``pc render -t png`` reads them -- the scene's own, or failing
+read exactly as ``pc design render -t png`` reads them -- the scene's own, or failing
 that its package's -- and the corner a part is drawn from when neither says
 anything. So a package that has said how its world is best looked at has said
 it once, for both:
@@ -1437,7 +1437,7 @@ Reading one
 
 ``add`` declares an assembly of type ``urdf``. Its links become parts named
 ``<assembly>/<link>`` -- ordinary parts, which ``pc ide view robot/forearm`` and
-``pc export -t step robot/wrist`` work on like any other -- placed with every
+``pc design export -t step robot/wrist`` work on like any other -- placed with every
 joint at zero, but for a joint whose limits leave zero out: a legged robot's
 knee that cannot straighten, a gripper that cannot close to nought. Such a joint
 starts at the bound nearest zero, where the robot can stand, rather than against
@@ -1469,7 +1469,7 @@ Writing one
 
 .. code-block:: shell
 
-  pc export -t urdf -a robot   # robot.urdf, plus a directory of the STL meshes it references
+  pc design export -t urdf -a robot   # robot.urdf, plus a directory of the STL meshes it references
 
 The export writes the mechanism the assembly is: **a link per rigid body** and
 **a joint per pair of bodies**, by the rule of :ref:`sim-bodies`. Every part
@@ -1740,11 +1740,11 @@ and names the format through it:
    * - SDFormat
      - `partcad-sim-gazebo`_
      - a scene of type ``sim-gazebo:world``
-     - ``pc export -t sim-gazebo:world``
+     - ``pc design export -t sim-gazebo:world``
    * - MJCF
      - `partcad-sim-mujoco`_
      - a scene or an assembly of type ``sim-mujoco:mjcf``
-     - ``pc export -t sim-mujoco:mjcf``
+     - ``pc design export -t sim-mujoco:mjcf``
 
 .. code-block:: yaml
 
@@ -1759,15 +1759,15 @@ and names the format through it:
       type: sim-gazebo:world
       path: warehouse.world
 
-A bare ``type: world``, or ``pc export -t mjcf``, resolves to nothing and says
+A bare ``type: world``, or ``pc design export -t mjcf``, resolves to nothing and says
 which package to name. A world is always a scene; an MJCF file can be either,
 and the section that declares it says which (see :ref:`scenes`, which also has
 each reader's options).
 
 .. code-block:: shell
 
-  pc export -t sim-gazebo:world workcell              # a scene, as a Gazebo world
-  pc export -t sim-mujoco:mjcf workcell               # or as an MJCF model
+  pc design export -t sim-gazebo:world workcell              # a scene, as a Gazebo world
+  pc design export -t sim-mujoco:mjcf workcell               # or as an MJCF model
   pc convert scene -t assy warehouse                  # a world's shapes become parts of this package
   pc import scene -t sim-gazebo:world warehouse.world # the same, for a file not declared yet
 
@@ -1840,7 +1840,7 @@ out first, and open what was written:
 
 .. code-block:: shell
 
-  pc export -t sim-mujoco:mjcf workcell
+  pc design export -t sim-mujoco:mjcf workcell
   pc ide open --with mujoco workcell.xml
 
 An ASSY scene is refused too, for a reason of its own: it is nothing but

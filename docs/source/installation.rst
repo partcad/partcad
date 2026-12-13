@@ -732,7 +732,7 @@ the 3D view of the :ref:`PartCAD IDE <partcad-ide>` or the :ref:`extension <vsco
       ghcr.io/partcad/partcad render my_part
 
 What follows the image is ``pc``'s command line: ``... ghcr.io/partcad/partcad render my_part`` is
-``pc render my_part``, and ``... ghcr.io/partcad/partcad --help`` lists the commands. Anything that is not one
+``pc design render my_part``, and ``... ghcr.io/partcad/partcad --help`` lists the commands. Anything that is not one
 of ``pc``'s commands runs as it is, so ``... ghcr.io/partcad/partcad bash`` is a shell in the image.
 
 Your files, and PartCAD's
@@ -844,7 +844,7 @@ In GitHub Actions, run the job in the image:
       container: ghcr.io/partcad/partcad:0.10
       steps:
         - uses: actions/checkout@v4
-        - run: pc --no-ansi render -r
+        - run: pc --no-ansi design render -r
 
 In GitLab CI:
 

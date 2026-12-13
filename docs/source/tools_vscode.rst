@@ -144,9 +144,9 @@ group is for). The Digital Thread opens on Design:
 - **Design** — the object itself, three ways, and what it is in, in tabs of its own:
 
   - **3D** — the shape, tessellated by PartCAD and drawn here, to turn and zoom. Always present.
-  - **2D** — the object rendered to a picture, as ``pc render`` renders it: PNG, JPEG or SVG,
+  - **2D** — the object rendered to a picture, as ``pc design render`` renders it: PNG, JPEG or SVG,
     chosen from a list. For a part, an assembly, a scene or a sketch.
-  - **Draft** — a technical drawing of a part or an assembly, made by a drawing package the way ``pc render -e``
+  - **Draft** — a technical drawing of a part or an assembly, made by a drawing package the way ``pc design render -e``
     uses one; draftwright and CADCraft dimension theirs, SolidCraft does not. **Drawn by** names it:
     ``//pub/feature/render/draftwright`` unless you choose ``//pub/feature/cad/solidcraft`` or
     ``//pub/feature/cad/cadcraft``, or type another, and the formats are whatever it declares (PDF, SVG and DXF;
@@ -254,7 +254,7 @@ may these settings, for everything a scene leaves unsaid and everything that is 
   none, by default.
 
 Empty leaves each to PartCAD: to the ``look:`` section of its configuration where it says one -- which is what
-``pc render`` draws a shaded picture or a video with too, see :ref:`scenes-look` -- and otherwise to its defaults.
+``pc design render`` draws a shaded picture or a video with too, see :ref:`scenes-look` -- and otherwise to its defaults.
 A colour the view cannot read is said and left to PartCAD too. Every pane draws
 its background into the picture rather than leaving the page behind it to show through, on every backend, so a
 clear face -- glass -- adds its light to what is behind it the same way everywhere.
@@ -279,12 +279,12 @@ out; it stays out, or folded, on every tab at once. From the top:
 - an **orientation gizmo**, the object's X, Y and Z as they lie from where it is looked at. Drag it to turn the
   view, or click an axis to look along it; with the gizmo focused, the arrow keys turn the view a step at a time;
 - a button per axis, **X**, **-X**, **Y**, **-Y**, **Z** and **-Z**, each looking along that axis from that end.
-  They are the views ``pc render --view`` names -- X is ``right``, -Y is ``front``, Z is ``top`` with +Y up -- so
+  They are the views ``pc design render --view`` names -- X is ``right``, -Y is ``front``, Z is ``top`` with +Y up -- so
   the 2D tab's picture after one of them is the picture that command draws;
 - the **viewpoint**: where the view is looked at from (**Origin**), which way is up (**Up**) and, in a 3D view,
   the point it looks at (**Target**), in millimetres in the object's frame. They are the ``viewport_origin`` and
   ``viewport_up`` a ``render:`` section takes, so they can be copied out into one, or onto
-  ``pc render --viewport-origin``, and typed or pasted in -- ``1, 2, 3``, ``[1, 2, 3]`` and ``1 2 3`` all read.
+  ``pc design render --viewport-origin``, and typed or pasted in -- ``1, 2, 3``, ``[1, 2, 3]`` and ``1 2 3`` all read.
   **Reset** goes back to the view the tab starts out with, and on the 3D tab **Fit** brings the camera in or out, over a
   second and from where it is looking, until the whole object fits however it turns. Right after its title is the
   **projection**: **Perspective**, the default, draws what is nearer larger, as an eye sees it; **Orthographic** draws without perspective, a length the same size however far away it is, as a drawing does;
@@ -324,7 +324,7 @@ The list is the object itself. Every object PartCAD can show is a tree, and the 
 
 Under each of those lines is what that object says about connections: a line per **interface** instance with the
 ports it is made of underneath it, and a ``ports`` line for the ports that belong to no interface. Every port is
-listed once and drawn as a coordinate frame — the same frames ``pc render --with-ports`` draws on a projection
+listed once and drawn as a coordinate frame — the same frames ``pc design render --with-ports`` draws on a projection
 (see :doc:`/cli`). An assembly's own ports are the ones it declares and the ones its ``map:`` externalizes, so
 they are listed on the assembly's own line rather than on the things inside it.
 
@@ -505,7 +505,7 @@ Seven applications, each offered for the objects it can actually open:
 
 **Gazebo**
   A scene that *is* a Gazebo world -- one of type ``sim-gazebo:world``, which is
-  also what ``pc export -S -t sim-gazebo:world`` writes out of any scene. This
+  also what ``pc design export -S -t sim-gazebo:world`` writes out of any scene. This
   is how a simulation is looked at rather than only run: the world the
   :ref:`Simulation tab <sim-in-the-ui>` hands the engine, open in the engine's
   own window. Declared by
@@ -513,7 +513,7 @@ Seven applications, each offered for the objects it can actually open:
 
 **MuJoCo**
   A scene that *is* an MJCF model -- ``sim-mujoco:mjcf``, which
-  ``pc export -S -t sim-mujoco:mjcf`` writes out of any scene. MuJoCo reads MJCF
+  ``pc design export -S -t sim-mujoco:mjcf`` writes out of any scene. MuJoCo reads MJCF
   and no other model format, and nothing converts a world into it on the way.
   Declared by
   `partcad-sim-mujoco <https://github.com/partcad/partcad-sim-mujoco>`_.
@@ -557,4 +557,4 @@ Objects can be exported directly from the extension to any of the following form
 **JPEG**, **STEP**, **STL**, **3MF**, **ThreeJS**, **OBJ**, **IGES**, and **glTF**. An engine's own scene
 format — a **Gazebo world** (SDFormat), a **MuJoCo model** (MJCF) — is written by the plugin package that
 implements it, so it is named through that package and exported from the command line:
-``pc export -t sim-gazebo:world``.
+``pc design export -t sim-gazebo:world``.

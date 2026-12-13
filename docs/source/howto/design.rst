@@ -120,14 +120,14 @@ A sketch is a 2D shape: a profile to extrude, a hole pattern, the outline of a p
 
 In the IDE
   **Add** > **Add a sketch**, or **Import** > **Import a sketch** for an SVG or DXF that already exists. A sketch
-  is displayed flat, and its 2D tab renders it as ``pc render`` does.
+  is displayed flat, and its 2D tab renders it as ``pc design render`` does.
 
 On the command line
   .. code-block:: shell
 
     pc add sketch svg outline.svg
     pc add sketch build123d profile.py
-    pc render -t svg -s :outline
+    pc design render -t svg -s :outline
 
 With an agent
   ``/pc:des-sketch-gen`` draws a sketch from a description and measures every dimension of the result against the
@@ -151,8 +151,8 @@ In the IDE
 On the command line
   .. code-block:: shell
 
-    pc render -t png --with-ports :bracket          # every port marked and named
-    pc render -t png --with-interfaces :bracket     # every interface, joined to its ports
+    pc design render -t png --with-ports :bracket          # every port marked and named
+    pc design render -t png --with-interfaces :bracket     # every interface, joined to its ports
     pc list interfaces
 
 With an agent
@@ -190,7 +190,7 @@ On the command line
   .. code-block:: shell
 
     pc add assembly assy gearbox.assy
-    pc render -t png -a :gearbox
+    pc design render -t png -a :gearbox
     pc qual test :gearbox            # do its parts overlap, do its connections hold?
 
 With an agent
@@ -216,7 +216,7 @@ On the command line
 
     pc add scene assy workcell.assy
     pc import scene room.step
-    pc render -t png -S :workcell
+    pc design render -t png -S :workcell
 
 With an agent
   ``/pc:des-scene-gen`` lays out a scene with objects at their real size, standing on a floor at the right height,
@@ -280,16 +280,16 @@ Render a picture
 ================
 
 In the IDE
-  **Design** > **2D** renders the object as ``pc render`` does, as PNG, JPEG or SVG, from the view panel's
+  **Design** > **2D** renders the object as ``pc design render`` does, as PNG, JPEG or SVG, from the view panel's
   viewpoint; **Draft** makes a dimensioned technical drawing. Each has **Save…** (see
   :doc:`/digital_thread/lifecycle/design_2d`).
 
 On the command line
   .. code-block:: shell
 
-    pc render -t png :test                       # isometric, into the package
-    pc render -t svg --view front -O out :test   # a view, into a directory
-    pc render -r                                 # this package and every package below it
+    pc design render -t png :test                       # isometric, into the package
+    pc design render -t svg --view front -O out :test   # a view, into a directory
+    pc design render -r                                 # this package and every package below it
 
 With an agent
   ``/pc:des-render`` renders an object, a package or a bare file, picks the views that show what was asked about,
@@ -310,8 +310,8 @@ In the IDE
 On the command line
   .. code-block:: shell
 
-    pc export -t stl :test
-    pc export -t step -O out -a :gearbox
+    pc design export -t stl :test
+    pc design export -t step -O out -a :gearbox
 
 With an agent
   ``/pc:des-export`` exports an object to the format asked for, or to the one the recipient needs when the request

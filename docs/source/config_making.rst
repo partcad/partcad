@@ -48,7 +48,7 @@ the part itself follows: a print from the design it is a print of
 (:ref:`additive`), a molding from its mold's cavity (:ref:`forming`), a cut part
 from its stock and the drawing the machine goes round (:ref:`subtractive`). Such a
 part needs no geometry of its own. Leave ``type:`` out and it **is** what the
-machine makes by following its instructions -- the route ``pc cam`` writes for
+machine makes by following its instructions -- the route ``pc design cam`` writes for
 it, followed:
 
 .. code-block:: yaml
@@ -95,7 +95,7 @@ it, followed:
 |                   | (about the part's origin).                                |
 +-------------------+-----------------------------------------------------------+
 
-Until it is written down, PartCAD works it out on demand: the same ``pc cam``
+Until it is written down, PartCAD works it out on demand: the same ``pc design cam``
 implementation that writes the route is asked what following it makes, in a
 sandbox, and the answer is cached like any other part's, under a key that covers
 the design, the stock and every setting of the machine. A print or a molding is
@@ -104,7 +104,7 @@ the design, the stock and every setting of the machine. A print or a molding is
 part. A molding whose mold shrinks it is the exception: its cavity is bigger
 than it by what it shrinks, so it is drawn as itself.
 
-**Materializing it.** ``pc cam --materialize`` (see :ref:`cam`) writes what the
+**Materializing it.** ``pc design cam --materialize`` (see :ref:`cam`) writes what the
 machine makes into the part's own file, and from then on that file is the part:
 read like any other, and not worked out again.
 
@@ -195,7 +195,7 @@ apart from itself, and say how it is filled:
   own -- it is what the printer makes of the design -- so it may leave ``type:``
   out (see :ref:`manufactured-parts`): it is then the print, bead by bead, with
   the walls, the skins and the infill its ``fff:`` section says, and it weighs
-  what the printer deposits. ``pc cam --materialize`` writes it into
+  what the printer deposits. ``pc design cam --materialize`` writes it into
   ``bracket-printed.brep``, or into a ``step`` or ``sdf`` file where ``type:``
   says so. The design may be named with parameters, as any reference may
   (``source: bracket;color=:orange``). A part that does write another ``type:``
@@ -212,10 +212,10 @@ apart from itself, and say how it is filled:
   optional; one left out is the printer's default:
 
   +-------------------+----------------------------------------------+------------------------------+-------------------------------------+
-  | Key               | What it is                                   | In ``pc cam``'s terms        | PrusaSlicer / Cura                  |
+  | Key               | What it is                                   | In ``pc design cam``'s terms        | PrusaSlicer / Cura                  |
   +===================+==============================================+==============================+=====================================+
   | ``toolAxis``      | The axis the nozzle comes down along, in the | the same key, the same axis: | the orientation on the bed          |
-  | (or ``along``)    | design's frame: ``-Z`` (the default) prints  | ``pc cam`` orients a print   |                                     |
+  | (or ``along``)    | design's frame: ``-Z`` (the default) prints  | ``pc design cam`` orients a print   |                                     |
   |                   | it as modelled, ``-Y`` on its back           | the way it orients a cut     |                                     |
   +-------------------+----------------------------------------------+------------------------------+-------------------------------------+
   | ``nozzle``,       | The nozzle's diameter and the filament's: the| a laser's ``kerf``: the      | ``nozzle_diameter``,                |
@@ -250,7 +250,7 @@ apart from itself, and say how it is filled:
   temperatures and cooling decide whether a print succeeds rather than what
   shape it is, and are left to whoever prints it.
 
-  ``pc cam`` writes a printer's route as it writes a router's: ``<part>.nc``, in
+  ``pc design cam`` writes a printer's route as it writes a router's: ``<part>.nc``, in
   G-code with relative extrusion (``M83``), one layer at a time from the bottom.
   Each layer is the design's section half way up it, laid as its walls -- around
   every outline and every hole, outermost first -- then a solid skin wherever a
@@ -258,11 +258,11 @@ apart from itself, and say how it is filled:
   turning a quarter turn every layer. The built-in implementation draws
   ``rectilinear``, ``grid``, ``lines`` and ``concentric`` infill and refuses any
   other pattern rather than drawing a different one; a slicer package named by
-  ``implementation:`` can draw the rest. ``pc cam --json`` reports the layers,
+  ``implementation:`` can draw the rest. ``pc design cam --json`` reports the layers,
   the filament the route feeds, and the volume it deposits -- which, at the
   material's density, is what the print weighs. A part that names no printer is
-  printed with the usual settings when it is asked for by name (``pc cam -m fff
-  :knob``), and passed over by ``pc cam`` over a package, as a part only a saw
+  printed with the usual settings when it is asked for by name (``pc design cam -m fff
+  :knob``), and passed over by ``pc design cam`` over a package, as a part only a saw
   cuts is.
 
 **What it is made of is its CMF, not its manufacturing section.** The filament
@@ -405,8 +405,8 @@ other two can, so it is the answer that is never wrong -- and it is what every
 
 **Several may be named, and they are alternatives rather than stages.** A part
 that declares both ``laser:`` and ``cnc:`` is claiming it could be made either
-way, and ``pc qual test`` answers for both claims. ``pc cam`` then has to be told
-which one to write for -- ``pc cam -m laser :gasket`` -- because a default
+way, and ``pc qual test`` answers for both claims. ``pc design cam`` then has to be told
+which one to write for -- ``pc design cam -m laser :gasket`` -- because a default
 nobody picked is a program for the wrong machine; the file it writes is named
 after the machine (``gasket.laser.nc``), so the alternatives land beside each
 other rather than one overwriting the other. A part that really is machined in
@@ -463,7 +463,7 @@ much is enough is a property of the machine and the material rather than of the
 design -- so it is not something PartCAD can answer from the geometry, and a
 check that guessed would refuse parts the shop next door cuts every day.
 
-What ``pc cam`` writes
+What ``pc design cam`` writes
 ^^^^^^^^^^^^^^^^^^^^^^
 
 The same ``gcode`` file type produces a different program for each machine, and
@@ -489,7 +489,7 @@ would be a route written for a machine nobody owns.
 +----------------+------------------------------------------------------------+
 
 A ``cut:`` gets no program: a saw cutting stock to size is told where to cut
-and nothing else, and the part's declaration already says that. ``pc cam``
+and nothing else, and the part's declaration already says that. ``pc design cam``
 passes over a part that is only cut, and refuses ``-m cut``.
 
 ``power`` (a laser's S-word) and ``peck`` (how deep a drill goes before clearing
@@ -501,7 +501,7 @@ route is written, so the program is in the coordinates the part is fixtured in.
 the drawing -- a sketch, or a part -- that the machine goes round instead of the
 part's own geometry, and a part that names one needs no geometry of its own:
 with no ``type:``, it is what the router, the laser or the drill leaves of its
-``source:`` stock along the route ``pc cam`` writes from that drawing (see
+``source:`` stock along the route ``pc design cam`` writes from that drawing (see
 :ref:`manufactured-parts`). A flat drawing is cut through the stock it lies on,
 from its top down, unless ``depth:`` says otherwise:
 
@@ -614,7 +614,7 @@ say so rather than spelling out the machine and the operation that do it:
 
 Neither is a method of its own. Each is read as exactly the ``subtractive``
 section it stands for, and everything that reads a subtractive part --
-``pc qual test``, ``pc cam``, ``pc cam --materialize``, the bill of materials,
+``pc qual test``, ``pc design cam``, ``pc design cam --materialize``, the bill of materials,
 the CAM tab -- reads it as that section:
 
 +----------------+---------------------------------------------------------------+
@@ -637,7 +637,7 @@ no ``type:`` of its own: it is the stock with its lines engraved into it (see
 words: "Engraved into ``blank``, along the lines drawn in ``logo``."
 
 What the word says, the part cannot say otherwise. A section that does is
-refused -- by ``pc qual test``, ``pc cam`` and ``pc lint`` alike -- rather than
+refused -- by ``pc qual test``, ``pc design cam`` and ``pc lint`` alike -- rather than
 read one way or the other:
 
 - **An engraving says how deep it goes**, with ``depth:`` under
@@ -685,7 +685,7 @@ mold that forms it:
   itself, and the part connects where it says rather than where the cavity's
   ports are. A part that names a cavity needs no ``type:`` of its own (see
   :ref:`manufactured-parts`): it is the cavity, shrunk.
-- ``mold`` -- *optional*. The mold. It runs no program, so ``pc cam`` writes
+- ``mold`` -- *optional*. The mold. It runs no program, so ``pc design cam`` writes
   nothing for it and refuses ``-m mold``; what it says is ``shrinkage``, the
   fraction the material shrinks by as it cools (``1.5%`` or ``0.015``, applied
   about the part's origin). A mold that says nothing gives back its cavity as it
@@ -1414,7 +1414,7 @@ hardware only, because nobody sells a firmware image.
 In the package's README
 -----------------------
 
-``pc render -t readme`` lists the software of a package in a table of its own,
+``pc design render -t readme`` lists the software of a package in a table of its own,
 saying which file each one is, the version it declares, and the hash it is
 pinned to. The file is linked where the package carries it; where it is fetched,
 the URL it comes from is shown instead.

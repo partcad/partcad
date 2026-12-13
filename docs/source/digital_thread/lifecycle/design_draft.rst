@@ -20,7 +20,7 @@ In the UI
 
 **Drawn by** names the drawing package: ``//pub/feature/render/draftwright``
 unless you choose ``//pub/feature/cad/solidcraft`` or
-``//pub/feature/cad/cadcraft``, or type another, exactly as ``pc render -e``
+``//pub/feature/cad/cadcraft``, or type another, exactly as ``pc design render -e``
 names one. The formats offered are whatever that package declares -- PDF, SVG
 and DXF for draftwright, and PNG as well for SolidCraft; for CADCraft, PDF, SVG
 and PNG are the sheet, and its DWG and DXF a single view unless a package sets
@@ -48,10 +48,10 @@ On the command line
 .. code-block:: shell
 
   pc ide view --design-draft :bracket                                  # this tab
-  pc render -t pdf -e //pub/feature/render/draftwright :bracket        # the same drawing
-  pc render -t dxf -e //pub/feature/render/draftwright :bracket        # another of its formats
-  pc render -t pdf -e //pub/feature/cad/solidcraft :bracket            # drawn by SolidCraft
-  pc render -t pdf -e //pub/feature/cad/cadcraft :bracket              # drafted by CADCraft
+  pc design render -t pdf -e //pub/feature/render/draftwright :bracket        # the same drawing
+  pc design render -t dxf -e //pub/feature/render/draftwright :bracket        # another of its formats
+  pc design render -t pdf -e //pub/feature/cad/solidcraft :bracket            # drawn by SolidCraft
+  pc design render -t pdf -e //pub/feature/cad/cadcraft :bracket              # drafted by CADCraft
 
 Agent skills
 ============

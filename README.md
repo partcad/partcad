@@ -40,7 +40,8 @@ agents (with one-click installs for Cursor and Visual Studio Code), and the per-
 ```shell
 pc init                      # a package in the current directory, with an AGENTS.md and skills for your agents
 pc ide view my_part          # show it in the Digital Thread of the IDE or the extension
-pc render my_part            # SVG, PNG, DXF... from any angle
+pc design render my_part     # SVG, PNG, DXF, video... from any angle
+pc design export my_part     # STEP, STL, 3MF, glTF, URDF... for the next tool
 pc qual test                 # qualify: basic, topology (overlaps, untoleranced faces), simulation, plugins
 pc instructions my_assembly  # the assembly instruction book, PDF or HTML, with the bill of materials
 ```
@@ -65,8 +66,8 @@ whole product, and
 - **Outputs**: STEP, BREP, STL, 3MF, OBJ, IGES, glTF, URDF, Gazebo and MuJoCo worlds, 2D projections,
   dimensioned drawings, Markdown documentation and PDF or HTML instruction books.
 - **Engineering**: FEA, modal, thermal and CFD analysis (`pc cae`), simulation in MuJoCo or Gazebo
-  (`pc qual test --simulation`), 2.5D toolpaths (`pc cam`), and materials and manufacturing methods carried into the bill of
-  materials.
+  (`pc qual test --simulation`), 2.5D toolpaths (`pc design cam`), and materials and manufacturing methods carried into
+  the bill of materials.
 - **Supply chain**: a Build vs Buy decision per line item, stock-based procurement for made parts, and
   automated purchasing from the command line.
 - **AI agents**: Agent Skills for Claude Code, Cursor, GitHub Copilot, Codex, Gemini CLI, Zed, OpenCode, Devin

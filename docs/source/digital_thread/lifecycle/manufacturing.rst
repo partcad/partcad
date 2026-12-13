@@ -103,9 +103,9 @@ On the command line
   drawn. It reads the **Build vs Buy** choices made on this machine, which is
   what makes it write the steps for what *you* are building rather than for
   everything the package could build.
-- ``pc cam`` writes the programs the machines cut a part with -- see
+- ``pc design cam`` writes the programs the machines cut a part with -- see
   :ref:`machine routes <cam-routes>` for what it produces and what it cannot,
-  and :ref:`pc cam <cam>` for the command.
+  and :ref:`pc design cam <cam>` for the command.
 - ``pc info`` reports the material, the stock and the tolerances an object
   resolved to, which is where a surprising bill of materials line is explained.
 

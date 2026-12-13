@@ -5,7 +5,7 @@
 ##
 
 **2D** is the object rendered to a picture, by the same code and with the same
-options as ``pc render``. Where the :doc:`3D tab </digital_thread/lifecycle/design_3d>`
+options as ``pc design render``. Where the :doc:`3D tab </digital_thread/lifecycle/design_3d>`
 draws geometry the window has been sent, this one asks PartCAD for a *file* and
 shows it -- so what is on screen is exactly what the command would write, and
 the **Save…** button writes it wherever you choose.
@@ -19,9 +19,9 @@ double-click.
 
 The tab has the same tree down its left as the 3D tab, and it means the same
 thing: what is ticked is what is drawn, and a port ticked here is a port drawn
-on the picture -- what ``pc render --with-ports`` and ``--with-internals``
+on the picture -- what ``pc design render --with-ports`` and ``--with-internals``
 produce. The :ref:`view panel <dt-design-3d>` applies as well: the axis buttons
-are the views ``pc render --view`` names, so the picture after clicking **-Y**
+are the views ``pc design render --view`` names, so the picture after clicking **-Y**
 is the picture ``--view front`` draws, and a section set on the 3D tab is drawn
 cut here too, because PartCAD cuts the solid rather than the image.
 
@@ -38,9 +38,9 @@ On the command line
 .. code-block:: shell
 
   pc ide view --design-2d :bracket              # this tab
-  pc render -t png :bracket                     # the same picture, as a file
-  pc render -t svg --view front :bracket        # from the view the -Y button gives
-  pc render -t png --with-ports :bracket        # with the ports drawn on
+  pc design render -t png :bracket                     # the same picture, as a file
+  pc design render -t svg --view front :bracket        # from the view the -Y button gives
+  pc design render -t png --with-ports :bracket        # with the ports drawn on
 
 :doc:`/config_output` describes every :ref:`file type <output-files>` and the
 options each takes, including how a package's own ``render:`` section states

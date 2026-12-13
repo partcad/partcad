@@ -27,7 +27,7 @@ shows it.
 What separates the two is intent, and one rule follows from it. An assembly is a
 *product*: it says what it is made of and, through the ``how:`` section of each
 ``connect:``, how it is put together, which is what the
-assembly instruction book (``pc render -t pdf``) is generated from. A scene
+assembly instruction book (``pc design render -t pdf``) is generated from. A scene
 states only an end state. Nothing in it was assembled, so there is nothing to
 say about the assembling, and ``how:`` is rejected rather than ignored (see
 :doc:`/assy`).
@@ -218,7 +218,7 @@ the configuration is about everything:
       ambient: "#202020"       # PC_LOOK_LIGHTING_AMBIENT
 
 It is what the Digital Thread's 3D view and a shaded picture or a video
-``pc render`` draws are both seen as, so that the two draw one object one way.
+``pc design render`` draws are both seen as, so that the two draw one object one way.
 Nearer words stand over it: in the 3D view, the VS Code extension's settings
 (``partcad.viewer.background``, ``.studioLighting`` and ``.ambientLight``, see
 :doc:`/tools_vscode`); in a render, the file type's own ``background`` and
@@ -234,7 +234,7 @@ own package catalogues: ``:wall`` in the scene being referred to is that
 package's ``wall``, whichever package refers to it.
 
 The Digital Thread's 3D view draws all of it, on every graphics backend, and so
-does ``pc render``: a shaded PNG or JPEG of the scene and its videos are drawn on
+does ``pc design render``: a shaded PNG or JPEG of the scene and its videos are drawn on
 its background and lit by its lighting -- the studio scaled, the ambient colour,
 its own lights in their colours -- as the 3D view lights them, unless the file
 type's own ``background`` or ``lighting`` -- the package's, the shape's or
@@ -301,7 +301,7 @@ A room's walls are ``//builtin/building:wall`` unless the scene says otherwise
 checks, a simulation collides with and an export writes -- whose
 :ref:`visual <part-visual>` is the one-sided surface of its face, seen from the
 room. So a picture of the room taken from outside, in the 3D view or by
-``pc render``, is taken *through* the walls nearest the camera, and shows the far
+``pc design render``, is taken *through* the walls nearest the camera, and shows the far
 walls from the inside, the way a dollhouse or a sales brochure shows a flat; from
 straight above, every wall is seen edge-on, and the drawing is the plan. What
 stands in the room -- the walls around its closed spaces, and its standalone

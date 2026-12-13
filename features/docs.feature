@@ -33,7 +33,7 @@ Feature: `pc render` command
     Then the command should exit with a status code of "0"
     When I run "pc --no-ansi qual test -f cad :test"
     Then the command should exit with a status code of "0"
-    When I run "pc --no-ansi export -t stl :test"
+    When I run "pc --no-ansi design export -t stl :test"
     Then the command should exit with a status code of "0"
     # TODO: Add more asserts
     # And STDOUT should contain "Rendering STL file"

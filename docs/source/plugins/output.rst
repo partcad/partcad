@@ -2,8 +2,8 @@
 Output file types
 #################
 
-An **output plugin** teaches PartCAD to write a file. ``pc export`` writes 3D
-and CAD files, ``pc render`` writes 2D projections, and which file types either
+An **output plugin** teaches PartCAD to write a file. ``pc design export`` writes 3D
+and CAD files, ``pc design render`` writes 2D projections, and which file types either
 of them knows is an ``export:`` or a ``render:`` section -- one subsection per
 file type, each naming the script that writes it and the sandbox that script
 needs.
@@ -38,8 +38,8 @@ Import the package and name the type, with that package's name in front of it:
 
 .. code-block:: shell
 
-  pc export -t sim-mujoco:mjcf :cell      # a scene, as a MuJoCo model
-  pc render -t svg :bracket               # a built-in type
+  pc design export -t sim-mujoco:mjcf :cell      # a scene, as a MuJoCo model
+  pc design render -t svg :bracket               # a built-in type
 
 A type can also be declared for an object so that it is produced whenever the
 object is, with its own parameters -- which is the usual way to use one:
@@ -108,9 +108,9 @@ a plugin **implements the format it reads**:
 
 .. code-block:: shell
 
-  pc export -t sim-gazebo:world :workcell    # writes workcell.world plus its meshes
-  pc export -t sim-mujoco:mjcf :cell         # a scene
-  pc export -t sim-mujoco:mjcf :arm          # or an assembly
+  pc design export -t sim-gazebo:world :workcell    # writes workcell.world plus its meshes
+  pc design export -t sim-mujoco:mjcf :cell         # a scene
+  pc design export -t sim-mujoco:mjcf :arm          # or an assembly
 
 A package that re-tunes that export for its own scenes still wins over the
 plugin's own declaration, which is what ``formatOptions:`` on the simulation

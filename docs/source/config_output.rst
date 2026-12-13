@@ -8,10 +8,13 @@ Output files
 Output files
 ============
 
-``pc export`` writes 3D and CAD files; ``pc render`` writes 2D projections, and
-videos of an object turning (see `Videos`_). Both
-are configured by a section of ``partcad.yaml`` named after the command --
-``export:`` and ``render:`` -- with one subsection per output file type:
+PartCAD writes an object out two ways, and the two are verbs: ``pc design
+export`` writes it as **data for the next tool** -- the 3D and CAD files another
+tool reads back in and goes on working with -- and ``pc design render`` writes a
+**view of it for a person**: 2D projections, pictures, documents, and videos of
+an object turning (see `Videos`_). Both are configured by a section of
+``partcad.yaml`` named after the verb -- ``export:`` and ``render:`` -- with one
+subsection per output file type:
 
 .. code-block:: yaml
 
@@ -31,6 +34,8 @@ are configured by a section of ``partcad.yaml`` named after the command --
       reproducible: <(optional) true to require the same bytes every time>
       visuals: <(optional, render: only) true if the script draws pictures; see below>
       compound: <(optional) true to be handed an assembly as one part>
+      nickname: <(optional) a few words it is picked by in a list; see below>
+      reads: <(optional) the options of one run the script reads; see below>
       <parameter name>: <value> # anything else is an export parameter
 
   render:
@@ -57,19 +62,61 @@ stricter thing to be than an output file in general -- so it also serves
 wherever any output file would do, and a render request for a file type only
 ``export:`` implements uses that implementation.
 
-Note that neither fallback has anything to do with which command was typed.
-``pc export`` and ``pc render`` differ in their defaults, not in the section
-they read: a file type declared only under ``render:`` is produced by
-``pc export -t <type>`` just as well, because the section follows the
-declaration and not the command.
+Note that neither fallback has anything to do with which command was typed:
+it is about where a file type's *configuration* is read from. Which command
+writes it is the section that owns it, and each command holds to its own.
+``pc design export`` writes the ``export:`` types and ``pc design render`` the
+``render:`` ones; asked for the other's, each answers with the command that
+writes it -- ``pc design export -t png`` says ``'png' is a render type, not an
+export one: pc design render -t png`` -- and with no ``-t``, each writes the
+types the object declares for its own verb, and ``pc design render`` the
+documents (a README, an instruction book) besides. A package that still lists
+``stl`` under ``render:`` is listing the STL *export*, re-tuned, and ``pc design
+export`` writes it.
 
-What the two sections do say is what a file type *is*, and that is worth
+``pc export`` and ``pc render``, the names the two had before, still run and
+are not held to anything: they differ from each other only in which options
+they offer and in what the log line calls the run, and each writes whatever file
+type it is asked for, from either section -- with no ``-t``, everything an
+object declares in both, and the documents. See :doc:`/cli`.
+
+What the two sections say, then, is what a file type *is*, and that is worth
 getting right when publishing a package. Declare a type under ``export:`` and
 you are promising geometry another tool can go on working with; declare it
-under ``render:`` and you are promising an output file, nothing more. A drawing,
-a picture or a report is the latter -- so declare it under ``render:``, where it
-stays reachable from both commands, rather than under ``export:``, where it
-would promise a part it cannot deliver.
+under ``render:`` and you are promising something a person looks at. A drawing,
+a picture or a report is the latter -- so declare it under ``render:``, where
+``pc design render`` writes it, rather than under ``export:``, where it would
+promise a part it cannot deliver.
+
+``nickname`` is what a file type is called where it is offered in a list beside
+others -- the IDE's "Save to ..." dialog -- shown as ``<nickname> (<package>)``:
+``PNG (//builtin/render)``, ``Drawing, PDF (//pub/feature/render/draftwright)``.
+A file type without one is shown under its name. The same key names a ``cae:``
+implementation and a ``simulation:`` plugin. It is never handed to the script.
+
+``reads`` says which options of one run the script reads, so that a run asking
+it for one it does not read says so rather than handing it over to be ignored:
+``pc design render -t dxf --style shaded`` draws the DXF it always drew, and
+warns that ``'dxf' reads no 'style'``. Each entry is a group of options, as the
+command line offers them, or one option of a group:
+
+- ``camera``: ``viewport_origin``, ``viewport_up``, ``turn`` (``--view``,
+  ``--viewport-origin``, ``--viewport-up``, ``--turn``);
+- ``look``: ``style``, ``background``, ``visuals`` (``--style``,
+  ``--background``, ``--no-visuals``);
+- ``canvas``: ``size``, ``quality``, ``reproducible``;
+- ``overlays``: the ports, interfaces and callouts drawn on top (``--with-ports``
+  and the rest);
+- ``video``: ``fps``, ``duration``, ``speed``, ``append``, ``preset``.
+
+A video says ``reads: [camera, look, size, quality, video]`` -- it has a size and
+a quality, and nothing ``reproducible`` would change -- and every export says
+``reads: []``. Which links are kept, whether an assembly is written as one part,
+and a ``--section`` cut are PartCAD's to do to the shape before any script is
+handed it, so every file type takes them and none lists them. Like ``visuals``,
+``reads`` is the word of the package whose script it is, read from its own
+declaration; a file type that says nothing is warned about nothing, which is
+every file type declared before there was a ``reads``.
 
 The short form ``<file type>: <path>`` is the same as ``prefix: <path>``.
 
@@ -90,7 +137,7 @@ way whether it did or not -- a STEP assembly's components are the parts
 
 .. code-block:: shell
 
-  pc export -t step -O ./ //pub/examples/partcad/produce_assembly_urdf:robot/wrist
+  pc design export -t step -O ./ //pub/examples/partcad/produce_assembly_urdf:robot/wrist
   # ./robot/wrist.step
 
 The separator in a *name* is always ``/``, whichever operating system reads it,
@@ -135,7 +182,7 @@ the object's value wins:
 A parameter can also be given for one command instead of written down. The two
 that aim a 2D projection -- ``viewport_origin``, which is the direction the shape
 is looked at from, and ``viewport_up``, which way is up in the picture -- are
-``pc render --viewport-origin``/``--viewport-up``, with ``--view`` naming the
+``pc design render --viewport-origin``/``--viewport-up``, with ``--view`` naming the
 common directions (see :doc:`/cli`). ``turn`` -- ``[x, y, z]`` degrees, or one
 number about Z, that the object is turned by in front of that camera, through
 its middle and about its own axes, the way the 3D view's *Animate* turns it -- is
@@ -381,7 +428,7 @@ assembly or a scene is handed to it as its compound -- one part, every item in
 it, in the colours and materials each states (see :ref:`part-compound`) --
 rather than as the tree of what it places with the compound of it beside it. It
 is PartCAD's own, like ``filter:``: the implementation is handed another object
-and never sees the field. ``pc export --compound`` asks the same of every file
+and never sees the field. ``pc design export --compound`` asks the same of every file
 type for one run.
 
 .. code-block:: yaml
@@ -456,7 +503,8 @@ directory come back only under the same name.
 
 ``path`` is resolved relative to the package that declared it. A file type that
 no built-in package implements may be declared this way too, and is then
-nameable with ``pc export -t`` / ``pc render -t`` like any other.
+nameable like any other: with ``pc design export -t`` when it is declared under
+``export:``, and with ``pc design render -t`` under ``render:``.
 
 What an implementation produces is cached -- an exported file or a picture
 whose implementation says what it wrote, an analysis, a route, a simulation --
@@ -468,7 +516,7 @@ wrapper PartCAD ships states one. (Those results are keyed on the Python sources
 of the package the implementation comes from as well -- see :ref:`caching` -- so
 for them an edit already runs everything again on its own.)
 
-The file types of one object that are asked for together -- ``pc render`` of a
+The file types of one object that are asked for together -- ``pc design render`` of a
 package that declares several -- are written by one sandbox process for each
 environment they run in (the sandbox's own, or the layer over it that a file
 type's ``pythonRequirements`` call for), so the CAD stack is imported once for
@@ -497,14 +545,14 @@ See ``examples/feature_export_custom`` for both halves of this.
 Using another package's implementation
 --------------------------------------
 
-``pc export -e <package>`` (and ``pc render -e <package>``) reads the
+``pc design export -e <package>`` (and ``pc design render -e <package>``) reads the
 ``export:``/``render:`` sections of a further package on top of the built-in
 ones, so an implementation declared in one package can be applied to the objects
 of another without that package knowing about it:
 
 .. code-block:: shell
 
-  pc export -t stl -e //acme/exporters --package //some/other/package -O ./ bracket
+  pc design export -t stl -e //acme/exporters --package //some/other/package -O ./ bracket
 
 That is one command's worth of it. To have a package's own output written that
 way every time, declare the file type and say where the implementation lives:
@@ -725,7 +773,7 @@ package that sets a single parameter keeps the built-in implementation for
 everything else, and a package that sets ``path`` replaces it.
 
 Two of the other sections ship one the same way: ``//builtin/cam`` declares the
-``gcode`` file type ``pc cam`` writes (see :ref:`pc cam <cam>`), and
+``gcode`` file type ``pc design cam`` writes (see :ref:`pc design cam <cam>`), and
 ``//builtin/open`` declares the applications ``pc ide open`` starts. ``cae:`` is the
 one that ships nothing, because PartCAD implements no solver.
 
@@ -753,7 +801,7 @@ lives in:
 
 .. code-block:: shell
 
-  pc export -t sim-gazebo:world -S warehouse
+  pc design export -t sim-gazebo:world -S warehouse
 
 .. code-block:: yaml
 
@@ -766,8 +814,8 @@ That is the spelling every other section resolved this way already takes --
 ``import:``, ``simulation:``, ``pc cae --implementation`` -- and it is here for
 the same reason: a format PartCAD ships no implementation of has no other way to
 be reached. Nothing in ``//builtin/export`` is going to write MJCF or SDFormat,
-so ``pc export -t mjcf`` on a package that never mentioned MJCF has nothing to
-resolve, and ``pc export -t sim-mujoco:mjcf`` has.
+so ``pc design export -t mjcf`` on a package that never mentioned MJCF has nothing to
+resolve, and ``pc design export -t sim-mujoco:mjcf`` has.
 
 The named package goes in as a layer directly above the built-in one rather than
 replacing the lot, because this section also decides where the file goes:
@@ -777,7 +825,7 @@ lands, and still re-tunes any parameter it wants to.
 
 ``readme``, ``pdf`` and ``html`` are the outputs ``render:`` accepts that no
 implementation writes: PartCAD assembles them itself out of what the package
-declares and the images the other file types leave behind (see ``pc render`` in
+declares and the images the other file types leave behind (see ``pc design render`` in
 :doc:`/cli`).
 
 That holds for as long as nobody writes them. A ``pdf:`` or ``html:`` that names
@@ -1034,7 +1082,7 @@ Routes
 
 ``cam:`` is a fourth section of the same shape, and it is where a route -- the
 program a machine cuts an object with -- is implemented. Its file types are what
-:ref:`pc cam <cam>` produces, and every field means what it means above:
+:ref:`pc design cam <cam>` produces, and every field means what it means above:
 
 .. code-block:: yaml
 
@@ -1053,7 +1101,7 @@ different from ``cae:``:
   of its own, which is the test ``export:`` and ``render:`` already pass and a
   solver does not -- so PartCAD ships ``//builtin/cam``, whose ``gcode`` file
   type is what ``camImplementation`` names by default. Nothing has to be
-  installed for ``pc cam`` to work.
+  installed for ``pc design cam`` to work.
 * **There is no fallback section.** A route is not a file another CAD tool opens
   as a part, so a ``gcode`` declared under ``render:`` is a render format that
   happens to be called ``gcode``, and neither section stands in for the other.
@@ -1171,7 +1219,7 @@ the file type asks:
       port_label_size: 0.035  # ... and the cap height of the names, as a
                               # fraction of the projection's largest dimension
 
-``pc render --with-ports``, ``--with-interfaces``, ``--with-all`` and
+``pc design render --with-ports``, ``--with-interfaces``, ``--with-all`` and
 ``--with-internals`` ask for the same things for one invocation (see
 :doc:`/cli`); declaring them on a file type asks for them permanently, which is
 how a package keeps a drawing of its connections checked in beside the plain
@@ -1203,7 +1251,7 @@ Pictures: lines or shaded
 -------------------------
 
 A ``png`` or a ``jpeg`` is drawn in one of two styles, which its ``style`` field
-picks and ``pc render --style`` picks for one run:
+picks and ``pc design render --style`` picks for one run:
 
 ``lines``, the default
   The SVG projection, rasterized: the visible edges of the object, each in the
@@ -1218,9 +1266,9 @@ picks and ``pc render --style`` picks for one run:
 
 .. code-block:: shell
 
-  pc render -t png --style shaded bracket                          # 512x512, on white
-  pc render -t png --style shaded --size square --background '#1F1F1F' bracket
-  pc render -t png --style shaded --view front --turn 0,0,30 bracket
+  pc design render -t png --style shaded bracket                          # 512x512, on white
+  pc design render -t png --style shaded --size square --background '#1F1F1F' bracket
+  pc design render -t png --style shaded --view front --turn 0,0,30 bracket
 
 ``size`` is ``<width>x<height>`` -- ``512x512`` by default -- or a name a video
 takes too (``square``, ``reels``, ``1080p``, ...); ``width`` and ``height`` each
@@ -1320,15 +1368,15 @@ Type      What it is                              Container
 ``ogv``   Theora, Vorbis or Opus sound            Ogg
 ========  ======================================  ==========================
 
-None of them is written by a bare ``pc render``, which writes what a package
+None of them is written by a bare ``pc design render``, which writes what a package
 declares; a package declares one, or a command names it:
 
 .. code-block:: shell
 
-  pc render -t mp4 bracket                        # a Reel of the bracket turning
-  pc render -t webm --size landscape bracket      # 1920x1080, for a web page
-  pc render -t mp4 --speed 10,0,45 --duration 8 bracket
-  pc render -t mp4 --append --speed 90 bracket      # carry on the turn, faster
+  pc design render -t mp4 bracket                        # a Reel of the bracket turning
+  pc design render -t webm --size landscape bracket      # 1920x1080, for a web page
+  pc design render -t mp4 --speed 10,0,45 --duration 8 bracket
+  pc design render -t mp4 --append --speed 90 bracket      # carry on the turn, faster
 
 Every option is a field of the file type, so a package says it once:
 
@@ -1355,7 +1403,7 @@ Every option is a field of the file type, so a package says it once:
       audio: { path: media/theme.mp3, start: 30, fade_out: 1 }
       title: Bracket, rev C
 
-``pc render`` sets ``size``, ``background``, ``fps``, ``duration``, ``speed``,
+``pc design render`` sets ``size``, ``background``, ``fps``, ``duration``, ``speed``,
 ``append``, ``preset`` and ``quality`` for one run (``--size``, ``--fps``, ...),
 on top of the package's and the object's, as ``--view`` and ``--turn`` do for
 where the object is looked at from -- which a video takes too, and starts its
@@ -1364,12 +1412,12 @@ turn from. The fields of the picture each frame is -- ``margin``,
 defaults to, is the comment above the video file types in ``//builtin/render``'s
 ``partcad.yaml``.
 
-Any frame is a picture ``pc render -t png`` draws: frame *k* is the one with the
+Any frame is a picture ``pc design render -t png`` draws: frame *k* is the one with the
 video's fields and ``turn`` grown by ``speed`` × *k* / ``fps``. A video's result
 says what to ask for -- under ``video.picture``, the fields of its first frame
 -- so the frame two seconds into a turn at the default speed is::
 
-    pc render -t png --style shaded --size reels --background '#1F1F1F' --turn 0,0,60 bracket
+    pc design render -t png --style shaded --size reels --background '#1F1F1F' --turn 0,0,60 bracket
 
 What the video lays over its frames is its own: the text, the logo, the fades
 and the filters.

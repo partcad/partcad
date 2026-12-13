@@ -78,7 +78,7 @@ what its machine makes of it. Each has a chapter of its own:
   has.
 
 :doc:`2D </digital_thread/lifecycle/design_2d>`
-  The object rendered to a picture by PartCAD, as ``pc render`` renders it, and
+  The object rendered to a picture by PartCAD, as ``pc design render`` renders it, and
   saved from the tab. The same boxes decide what is drawn and which ports are
   drawn on it.
 
@@ -121,8 +121,8 @@ On the command line
 
 - ``pc info`` says what an object is and what it measures: its bounding box,
   volume, ports and interfaces, parameters and physical properties.
-- ``pc render`` draws it -- a picture from any view, with its ports and
-  interfaces drawn on, or a dimensioned drawing -- and ``pc export`` writes it in
+- ``pc design render`` draws it -- a picture from any view, with its ports and
+  interfaces drawn on, or a dimensioned drawing -- and ``pc design export`` writes it in
   another format (see :ref:`output-files`). ``pc convert`` changes what the
   object *is*, by rewriting its declaration to point at the new file.
 - ``pc list`` and ``pc search`` find what already exists, here or in

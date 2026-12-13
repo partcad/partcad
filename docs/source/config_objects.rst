@@ -175,9 +175,9 @@ longer change. ``//builtin/building`` keeps the one-sided surface of a wall priv
 it is a picture, not a wall, and a room built out of it would have no walls.
 
 What is checked is a **reference**: a name a package writes, which PartCAD resolves on behalf of one of its
-objects. A **command** is not one: ``pc render``, ``pc qual test``, ``pc info``, the IDE's Explorer and an agent's MCP
+objects. A **command** is not one: ``pc design render``, ``pc qual test``, ``pc info``, the IDE's Explorer and an agent's MCP
 tools reach a private object by name like any other, because that is how its own package is developed, and
-``pc qual test -r`` and ``pc render -r`` go on covering everything a package declares. (This is where Bazel, whose
+``pc qual test -r`` and ``pc design render -r`` go on covering everything a package declares. (This is where Bazel, whose
 ``//package:target`` names PartCAD's follow, draws the same line.)
 
 A public object built on a private one is usable everywhere: another package places
@@ -919,7 +919,7 @@ is a port the assembly's ``map:`` takes from it.
 
 ``logo;exploded=true`` is a parametrized variant like any other: an object of
 its own, with a cache key of its own, so it is built, rendered and exported once
-and read back from the cache afterwards. ``pc render logo -p exploded=true``
+and read back from the cache afterwards. ``pc design render logo -p exploded=true``
 asks for it from the command line (see :ref:`parameter-values`), and an alias
 gives it a name of its own:
 

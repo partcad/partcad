@@ -57,9 +57,9 @@ on the command line, then the scenario, then the user configuration.
 
 .. code-block:: shell
 
-  pc cam                      # every object of the package that declares a route
-  pc cam :panel               # one object
-  pc cam -i vendor:grbl :panel # somebody's dialect
+  pc design cam                      # every object of the package that declares a route
+  pc design cam :panel               # one object
+  pc design cam -i vendor:grbl :panel # somebody's dialect
 
 :doc:`/digital_thread/lifecycle/analysis` and
 :ref:`machine routes <cam-routes>` are the chapters on using these; the list of

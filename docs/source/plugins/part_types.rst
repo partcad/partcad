@@ -252,7 +252,7 @@ declares one part type and one part built with it:
 
   pc list parts          # 'demo' is listed; 'box' is not a part
   pc info :demo          # the resolved parameters, the bounding box, the volume
-  pc render :demo        # a picture of it, like any other part
+  pc design render :demo        # a picture of it, like any other part
   pc ide view :demo      # or in the Digital Thread
 
 .. image:: /images/plugin-part-type.png
