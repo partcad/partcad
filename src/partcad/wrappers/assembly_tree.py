@@ -229,3 +229,35 @@ def decode(obj):
             move(root, ocp_serialize.toploc_from_packed(root_location))
         return root
     return Node("", children=[node(obj, "")])
+
+
+def frames(obj):
+    """{path: TopLoc_Location} of every assembly node of 'obj', the root's ('') included.
+
+    Where each node puts what it holds: the placements from the root down to it,
+    composed the way 'decode' composes them onto the parts, so that a direction
+    or a placement written in the frame of one 'links:' list is carried into the
+    frame the decoded parts are in by its node's entry here.
+    """
+    from OCP.TopLoc import TopLoc_Location
+
+    def location(node_obj):
+        packed = node_obj.get(ocp_serialize.KEY_LOCATION)
+        return ocp_serialize.toploc_from_packed(packed) if packed is not None else TopLoc_Location()
+
+    found = {"": location(obj)}
+
+    def walk(node_obj, prefix, outer):
+        name = node_obj.get("label") or node_obj.get("name") or ""
+        path = "%s/%s" % (prefix, name) if prefix else name
+        if not ocp_serialize.is_assembly_object(node_obj):
+            return
+        here = outer.Multiplied(location(node_obj))
+        found.setdefault(path, here)
+        for child in node_obj[ocp_serialize.KEY_ASSEMBLY]:
+            walk(child, path, here)
+
+    if ocp_serialize.is_assembly_object(obj):
+        for child in obj[ocp_serialize.KEY_ASSEMBLY]:
+            walk(child, "", found[""])
+    return found
