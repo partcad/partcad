@@ -1620,7 +1620,9 @@ def validation_report(
     which -- a part can state several, and the package may have been edited since
     anybody last read it. The measurements are listed too, which a simulation's
     report leaves out: they are a few numbers in units PartCAD names, and they
-    are what the reader needs to see by how much.
+    are what the reader needs to see by how much. They are listed in the order
+    `MEASUREMENTS` names them, then any of the implementation's own, so that two
+    implementations of one analysis read alike line for line.
     """
     if validation.get("problem"):
         head = validation["problem"]
@@ -1633,10 +1635,19 @@ def validation_report(
     lines = [head, "\tvalidation:", "\t\t%s" % pc_validation.quoted(validation.get("expression"))]
     if measurements:
         lines.append("\tmeasured by %s:" % implementation)
-        lines.extend("\t\t%s: %s" % (key, _measured(analysis, key, value)) for key, value in measurements.items())
+        lines.extend(
+            "\t\t%s: %s" % (key, _measured(analysis, key, measurements[key]))
+            for key in _in_order(analysis, measurements)
+        )
     else:
         lines.append("\t%s measured nothing" % implementation)
     return "\n".join(lines)
+
+
+def _in_order(analysis: str, measurements: dict) -> list:
+    """The names of 'measurements' as a report lists them: those `MEASUREMENTS` names, in its order, then the rest."""
+    named = [name for name in MEASUREMENTS.get(analysis, {}) if name in measurements]
+    return named + [name for name in measurements if name not in named]
 
 
 def _cae_section():

@@ -1207,6 +1207,21 @@ def test_the_report_quotes_the_claim_and_every_number_in_its_unit():
     assert held.splitlines()[-1] == "\t%s measured nothing" % CALCULIX
 
 
+def test_the_report_lists_the_measurements_in_the_order_partcad_names_them():
+    # As Elmer answers: the pressure drop before the Reynolds number, and a name of its own first.
+    measured = {"iterations": 12, "pressure_drop": 63.27, "flow_rate": 1.551e-06, "reynolds": 1.777}
+    report = cae.validation_report(
+        "//p:pipe", cae.CFD, _judged("reynolds < 2300", measured, cae.CFD), measured, "//e:cfd"
+    )
+    assert report.splitlines()[3:] == [
+        "\tmeasured by //e:cfd:",
+        "\t\tflow_rate: 1.551e-06 m^3/s",
+        "\t\tpressure_drop: 63.27 Pa",
+        "\t\treynolds: 1.777",
+        "\t\titerations: 12",
+    ]
+
+
 def test_measurements_are_a_mapping_or_nothing():
     assert cae.normalize_measurements(None) == {}
     assert cae.normalize_measurements("Peak von Mises stress 58.3 MPa") == {}
