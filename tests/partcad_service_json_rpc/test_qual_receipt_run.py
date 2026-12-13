@@ -167,6 +167,19 @@ def test_a_receipt_is_not_written_out_of_the_package_through_a_link(tmp_path):
     assert pc_logging.had_errors
 
 
+def test_a_name_declared_twice_is_the_object_the_package_serves(tmp_path):
+    twice = dict(PACKAGE, sketches=dict(PACKAGE["sketches"], puck={"type": "basic", "circle": 3}))
+    answer = operations.qual_run(_session(tmp_path, twice), {"filter": "cad"})
+
+    assert answer["ok"] is False
+    written = _read(tmp_path / receipt.DEFAULT_FILE)
+    assert written["verdict"] == "failed"
+    assert written["problems"] == ["puck: declared again, as a sketch, and refused"]
+    assert written["objects"]["puck"]["kind"] == "part"
+    assert written["objects"]["puck"]["tests"] == {"cad": "passed"}
+    assert written["objects"]["puck"]["verdict"] == "passed"
+
+
 def test_an_object_that_cannot_be_made_is_in_the_receipt_as_such(tmp_path):
     broken = dict(PACKAGE, parts=dict(PACKAGE["parts"], missing={"type": "step", "path": "nowhere.step"}))
     answer = operations.qual_run(_session(tmp_path, broken), {"filter": "cad"})

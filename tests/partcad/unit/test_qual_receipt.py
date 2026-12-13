@@ -260,6 +260,21 @@ def test_what_is_checked_of_the_package_as_a_whole_is_the_package_s():
     assert "tests" not in receipt.merge(failed, "//pkg", "p2", {"a": _found("ha")})
 
 
+def test_what_the_package_s_checks_said_goes_when_what_it_declares_moves():
+    """'requirements:' are said of every part a package declares: a part that changed was not what they were said of."""
+    passed = receipt.merge(None, "//pkg", "p1", {"a": _found("ha")}, package_tests={"requirements": "passed"})
+    # Kept while what a run finds is what the receipt says.
+    assert receipt.merge(passed, "//pkg", "p1", {"a": _found("ha")})["tests"] == {"requirements": "passed"}
+    # Dropped by any run that finds an object moved, a part of the package alone included...
+    assert "tests" not in receipt.merge(passed, "//pkg", "p1", {"a": _found("ha2")})
+    assert "tests" not in receipt.merge(passed, "//pkg", "p1", {"b": _found("hb")})
+    # ...or the package declaring one less.
+    assert "tests" not in receipt.merge(passed, "//pkg", "p1", {}, declared=set())
+    # Unless the run asked them again.
+    asked = receipt.merge(passed, "//pkg", "p1", {"a": _found("ha2")}, package_tests={"requirements": "failed"})
+    assert asked["tests"] == {"requirements": "failed"}
+
+
 def test_a_package_checked_as_a_whole_is_written_with_nothing_else_recorded():
     recorder = receipt.Recorder()
     project = types.SimpleNamespace(name="//pkg")

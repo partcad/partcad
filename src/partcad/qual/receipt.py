@@ -75,9 +75,15 @@ beside its 'verdict'.
 rewrites only what it ran: the other objects keep their entries, and an object
 keeps the verdicts of the checks and the simulations the run did not ask --
 unless its hash moved, in which case they were verdicts on something else, and
-go. So does the package's own 'tests' when its hash moves. A run over the whole
-package also drops the objects the package no longer declares. Keys the file
-holds that are not PartCAD's are left where they are, at either level.
+go. So does the package's own 'tests' when its hash moves, or when a run finds
+any object of it moved, or gone: they are said of everything the package
+declares. A run over the whole package also drops the objects the package no
+longer declares. Keys the file holds that are not PartCAD's are left where they
+are, at either level.
+
+A declaration the package refused for a name another of its objects has is not
+written under that name, which is the object's the package serves: it is one of
+the package's 'problems'.
 
 **Which packages get one.** Those whose files are the user's: inside the
 workspace's root and not a copy PartCAD downloaded or a revision it wrote out
@@ -619,13 +625,20 @@ def merge(existing: typing.Optional[dict], package: str, package_digest: str, en
     existing = dict(existing or {})
     objects = existing.get("objects")
     objects = dict(objects) if isinstance(objects, dict) else {}
+    # Whether anything the package declares is not what the receipt last said
+    # it was: what the package's own checks said of it is then said of
+    # something else ('requirements:' are said of every part it declares).
+    moved = False
     names = run.get("declared")
     if names is not None:
-        objects = {name: entry for name, entry in objects.items() if _base(str(name)) in names}
+        kept = {name: entry for name, entry in objects.items() if _base(str(name)) in names}
+        moved = len(kept) != len(objects)
+        objects = kept
     for name, found in entries.items():
         old = objects.get(name)
         entry = dict(old) if isinstance(old, dict) else {}
         same = entry.get("hash") == found["hash"] and entry.get("kind") == found["kind"]
+        moved = moved or not same
         tests = _kept(entry, "tests", same)
         simulations = _kept(entry, "simulations", same)
         if found.get("made", True):
@@ -659,7 +672,7 @@ def merge(existing: typing.Optional[dict], package: str, package_digest: str, en
         ordered.update({key: value for key, value in entry.items() if key not in _OBJECT_KEYS})
         ordered_objects[name] = ordered
 
-    package_tests = _kept(existing, "tests", existing.get("hash") == package_digest)
+    package_tests = _kept(existing, "tests", existing.get("hash") == package_digest and not moved)
     package_tests.update(run.get("package_tests") or {})
 
     failed = (

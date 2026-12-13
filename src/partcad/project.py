@@ -4968,12 +4968,26 @@ class Project(project_config.Configuration):
         for problem in problems:
             pc_logging.error("Qualification failed: %s" % problem)
         if recorder is not None and not self.skipped:
+            # A declaration refused for a name another object of the package
+            # has is not that object: the receipt's entry under the name is the
+            # one the package serves, and the refusal is the package's problem.
+            served = {
+                "interface": self.interface_configs,
+                "sketch": self.sketch_configs,
+                "part": self.part_configs,
+                "assembly": self.assembly_configs,
+                "scene": self.scene_configs,
+            }
+            refused = []
             for (kind, name), _reason in unmade_objects:
-                recorder.unmade(self, kind, name)
+                if any(name in (configs or {}) for other, configs in served.items() if other != kind):
+                    refused.append("%s: declared again, as a %s, and refused" % (name, kind))
+                else:
+                    recorder.unmade(self, kind, name)
             # What was wrong with the package as a whole, in words that are the
             # same wherever it is qualified: a reason an object was not made can
             # name a file by where it is on this machine, and is not written.
-            recorder.walked(self, ["mates: %s" % problem for problem in self.mate_problems])
+            recorder.walked(self, refused + ["mates: %s" % problem for problem in self.mate_problems])
 
         return all(await asyncio.gather(*tasks)) and not problems
 

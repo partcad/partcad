@@ -241,9 +241,11 @@ check, in a ``tests`` of its own beside its ``verdict``.
 A run of one object, or of some tests (``-f``, ``--basic``, one of the IDE's
 tabs, one simulation), rewrites only what it ran: the other objects keep their
 entries, and an object keeps the verdicts of the tests and simulations not asked
--- unless its hash moved, which makes them verdicts on something else, as the
-package's own verdicts are once its hash moves. A run over a whole package also drops the objects it no longer
-declares. Keys PartCAD did not write are left where they are.
+-- unless its hash moved, which makes them verdicts on something else. The
+package's own verdicts go once its hash moves, and once a run finds any object
+of it moved or gone, since they are said of everything it declares. A run over a
+whole package also drops the objects it no longer declares. Keys PartCAD did not
+write are left where they are.
 
 Only packages that are the user's get one -- inside the workspace's root, and
 not a copy PartCAD downloaded -- and a package names another file, or none, in
