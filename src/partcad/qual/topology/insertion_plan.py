@@ -198,7 +198,10 @@ async def plan_steps(ctx, assembly, config):
                         step["excused"] = [pair]
                 steps.append(step)
                 if tools and driven(how):
-                    point = connection.get("point")
+                    # Where the item's own port is: a screw in a slot is
+                    # wherever the connection's parameters put it along the
+                    # slot, which the target port alone does not say.
+                    point = connection.get("contact") or connection.get("point")
                     if point is None:
                         notes.append("where '%s' is driven is not known, so its tool was not checked" % path)
                         continue
