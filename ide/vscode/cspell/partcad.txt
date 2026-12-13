@@ -360,6 +360,7 @@ range
 ratio
 raw
 reads
+receipt
 rectangle
 rectangles
 ref
