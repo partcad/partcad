@@ -421,6 +421,20 @@ def _readme_picture_links(lines) -> list:
     return links
 
 
+def _readme_contained(file, roots) -> bool:
+    """Whether 'file', with every link in its path followed, is in one of the directories 'roots'."""
+    real = os.path.realpath(file)
+    for root in roots:
+        root = os.path.realpath(root)
+        try:
+            if os.path.commonpath([real, root]) == root:
+                return True
+        except ValueError:
+            # Another drive.
+            continue
+    return False
+
+
 def _readme_local_picture(link, document_dir, package_dir):
     """The file of the package a picture link of its document names, or None.
 
@@ -434,13 +448,7 @@ def _readme_local_picture(link, document_dir, package_dir):
     if not relative or os.path.isabs(relative) or not relative.lower().endswith(_README_PICTURE_EXTENSIONS):
         return None
     file = os.path.realpath(os.path.join(document_dir, relative))
-    package = os.path.realpath(package_dir)
-    try:
-        inside = os.path.commonpath([file, package]) == package
-    except ValueError:
-        # Another drive.
-        inside = False
-    return file if inside and os.path.isfile(file) else None
+    return file if _readme_contained(file, (package_dir,)) and os.path.isfile(file) else None
 
 
 def _readme_cell(text) -> str:
@@ -6073,7 +6081,11 @@ class Project(project_config.Configuration):
         def located(src, test_path) -> bool:
             for directory in (output_dir, scratch_dir):
                 file = os.path.join(directory, test_path)
-                if os.path.isfile(file):
+                # Where it really is, inside the package or the scratch
+                # directory: a picture that is a link to a file elsewhere - or
+                # one an absolute 'prefix' puts elsewhere - is no picture of the
+                # package to be sent with its page.
+                if os.path.isfile(file) and _readme_contained(file, (output_dir, scratch_dir)):
                     images[src] = file
                     return True
             return False
@@ -6082,7 +6094,11 @@ class Project(project_config.Configuration):
             if located(src, test_path):
                 return True
             fmt = self._README_IMAGE_FORMATS.get(os.path.splitext(test_path)[1].lower())
-            if fmt is not None:
+            # Not rendered where an absolute 'prefix' would put it: that file is
+            # written there whatever the output directory is, and the page writes
+            # nothing outside the scratch directory. Listed only once 'pc render'
+            # has written it.
+            if fmt is not None and not os.path.isabs(test_path):
                 missing.setdefault(fmt, {}).setdefault(kind, []).append(name)
             # Listed for now: whether it is, once its picture has been asked
             # for, is the second pass's to say.
