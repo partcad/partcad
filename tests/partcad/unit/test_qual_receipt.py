@@ -46,7 +46,22 @@ def test_the_file_a_package_names(qual, expected):
     assert receipt.file_of(_project(qual)) == expected
 
 
-@pytest.mark.parametrize("value", ["../elsewhere.yaml", "/etc/receipt.yaml", "..", "", 3, ["a"]])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "../elsewhere.yaml",
+        "/etc/receipt.yaml",
+        "\\etc\\receipt.yaml",
+        "C:/receipt.yaml",
+        "C:\\receipt.yaml",
+        "C:receipt.yaml",
+        "//server/share/receipt.yaml",
+        "..",
+        "",
+        3,
+        ["a"],
+    ],
+)
 def test_a_file_outside_the_package_is_not_written(value, caplog):
     assert receipt.file_of(_project({"receipt": value})) is None
     assert "is not a file inside the package" in caplog.text

@@ -103,7 +103,9 @@ import copy
 import hashlib
 import io
 import json
+import ntpath
 import os
+import posixpath
 import threading
 import typing
 
@@ -172,8 +174,12 @@ def file_of(project) -> typing.Optional[str]:
         return None
     if isinstance(value, str) and value.strip():
         relative = value.strip().replace("\\", "/")
-        normalized = os.path.normpath(relative).replace(os.sep, "/")
-        if not os.path.isabs(relative) and normalized not in (".", "..") and not normalized.startswith("../"):
+        normalized = posixpath.normpath(relative)
+        # Judged alike on every system, as the package is checked out on all of
+        # them: no root ('/etc', which Windows calls relative to the drive) and
+        # no drive ('C:/', or 'C:' alone, which POSIX calls a file name).
+        rooted = posixpath.isabs(relative) or ntpath.splitdrive(relative)[0]
+        if not rooted and normalized not in (".", "..") and not normalized.startswith("../"):
             return normalized
     pc_logging.warning(
         "%s: 'qual: %s: %s' is not a file inside the package: no qualification receipt is written"
