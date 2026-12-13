@@ -180,6 +180,20 @@ def test_a_name_declared_twice_is_the_object_the_package_serves(tmp_path):
     assert written["objects"]["puck"]["verdict"] == "passed"
 
 
+def test_a_name_an_alias_has_is_not_taken_by_a_declaration_refused_for_it(tmp_path):
+    aliased = dict(
+        PACKAGE,
+        parts={"puck": dict(PACKAGE["parts"]["puck"], aliases=["token"])},
+        sketches=dict(PACKAGE["sketches"], token={"type": "basic", "circle": 3}),
+    )
+    answer = operations.qual_run(_session(tmp_path, aliased), {"filter": "cad"})
+
+    assert answer["ok"] is False
+    written = _read(tmp_path / receipt.DEFAULT_FILE)
+    assert written["problems"] == ["token: declared again, as a sketch, and refused"]
+    assert written["objects"].get("token", {}).get("verdict") != "not-made"
+
+
 def test_an_object_that_cannot_be_made_is_in_the_receipt_as_such(tmp_path):
     broken = dict(PACKAGE, parts=dict(PACKAGE["parts"], missing={"type": "step", "path": "nowhere.step"}))
     answer = operations.qual_run(_session(tmp_path, broken), {"filter": "cad"})

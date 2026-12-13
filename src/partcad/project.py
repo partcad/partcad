@@ -4980,7 +4980,12 @@ class Project(project_config.Configuration):
             }
             refused = []
             for (kind, name), _reason in unmade_objects:
-                if any(name in (configs or {}) for other, configs in served.items() if other != kind):
+                # Declared under the name, or claimed by another's 'aliases:'.
+                if any(
+                    name in (configs or {}) or self.alias_declared_by(other, name) is not None
+                    for other, configs in served.items()
+                    if other != kind
+                ):
                     refused.append("%s: declared again, as a %s, and refused" % (name, kind))
                 else:
                     recorder.unmade(self, kind, name)
