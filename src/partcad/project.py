@@ -6118,11 +6118,13 @@ class Project(project_config.Configuration):
             if located(src, test_path):
                 return True
             fmt = self._README_IMAGE_FORMATS.get(os.path.splitext(test_path)[1].lower())
-            # Not rendered where an absolute 'prefix' would put it: that file is
-            # written there whatever the output directory is, and the page writes
-            # nothing outside the scratch directory. Listed only once 'pc render'
-            # has written it.
-            if fmt is not None and not os.path.isabs(test_path):
+            # Not rendered where the render would write it outside the scratch
+            # directory - an absolute 'prefix', which is used whatever the output
+            # directory is, or one that climbs out of it ('../pictures'): the page
+            # writes nothing anywhere else. Listed only once 'pc render' has
+            # written it.
+            inside = _readme_contained(os.path.join(scratch_dir, test_path), (scratch_dir,))
+            if fmt is not None and inside:
                 missing.setdefault(fmt, {}).setdefault(kind, []).append(name)
             # Listed for now: whether it is, once its picture has been asked
             # for, is the second pass's to say.

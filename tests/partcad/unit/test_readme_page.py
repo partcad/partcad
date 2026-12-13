@@ -247,10 +247,12 @@ def test_a_picture_that_is_a_link_out_of_the_package_is_not_sent(tmp_path):
     assert "### plan" not in page["lines"]
 
 
-def test_a_picture_an_absolute_prefix_puts_elsewhere_is_not_rendered_for_the_page(tmp_path, monkeypatch):
-    """'pc render' writes there whatever the output directory is; the page writes nothing outside its scratch."""
+@pytest.mark.parametrize("absolute", [True, False], ids=["absolute", "climbing"])
+def test_a_picture_a_prefix_puts_outside_the_scratch_is_not_rendered_for_the_page(tmp_path, monkeypatch, absolute):
+    """An absolute 'prefix', and one that climbs out of the output directory: the page writes nothing outside its scratch."""
     elsewhere = tmp_path / "elsewhere"
-    package, project = _package(tmp_path, SKETCHES.replace("prefix: images", "prefix: %s" % elsewhere.as_posix()))
+    prefix = elsewhere.as_posix() if absolute else "../elsewhere"
+    package, project = _package(tmp_path, SKETCHES.replace("prefix: images", "prefix: %s" % prefix))
     asked = []
 
     async def render_async(**kwargs):
