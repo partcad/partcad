@@ -192,6 +192,15 @@ suite('The Contents tab', () => {
             kind: 'package',
             name: '//pub/example/my pkg',
         });
+        // To a heading of its README, which is to the package as much.
+        assert.deepStrictEqual(linkTarget('./my%20pkg/README.md#parts', packages), {
+            kind: 'package',
+            name: '//pub/example/my pkg',
+        });
+        assert.deepStrictEqual(linkTarget('./my pkg/README.md?plain=1', packages), {
+            kind: 'package',
+            name: '//pub/example/my pkg',
+        });
     });
 
     test('a relative link is a file of the package, without its query or fragment and with its escapes undone', () => {

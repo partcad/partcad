@@ -176,18 +176,20 @@ export function linkTarget(href: string | null | undefined, packages: Record<str
     if (/^(https?|mailto):/i.test(written)) {
         return { kind: 'web', url: written };
     }
-    for (const spelling of spellings(written)) {
-        if (Object.prototype.hasOwnProperty.call(packages, spelling)) {
-            return { kind: 'package', name: packages[spelling] };
-        }
-    }
     // A scheme ('file:', 'javascript:', and 'C:' with it), an absolute path, and
     // a fragment of this page.
     if (/^[a-z][a-z0-9+.-]*:/i.test(written) || /^[/\\#?]/.test(written)) {
         return { kind: 'none' };
     }
+    // Without its query and fragment: a link to a heading of a package's
+    // README ('./child/README.md#parts') is a link to that package all the same.
     const path = written.replace(/[?#].*$/, '');
     const spelled = spellings(path);
+    for (const spelling of [...spellings(written), ...spelled]) {
+        if (Object.prototype.hasOwnProperty.call(packages, spelling)) {
+            return { kind: 'package', name: packages[spelling] };
+        }
+    }
     return { kind: 'file', path: spelled[spelled.length - 1] };
 }
 

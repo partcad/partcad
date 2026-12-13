@@ -160,3 +160,68 @@ def test_a_sub_package_is_named_by_the_link_it_is_listed_under(tmp_path):
 
     assert "### [child](./child/README.md)" in page["lines"]
     assert page["packages"] == {"./child/README.md": "//child"}
+
+
+def test_a_picture_the_document_links_to_itself_comes_with_the_page(tmp_path):
+    """What a 'docs: intro:' shows, and an object's input 'images:', which no render makes."""
+    package, project = _package(
+        tmp_path,
+        "desc: Pictures\n"
+        "docs:\n"
+        "  intro: |\n"
+        "    ![A diagram](docs/diagram%20one.png) <img src='photo.jpg' alt='A photo'>\n"
+        "    ![Outside](../outside.png) ![Notes](notes.txt) ![Remote](https://example.com/a.png)\n"
+        "    ![Gone](missing.png)\n"
+        "sketches:\n"
+        "  plan:\n    type: basic\n    square:\n      side: 10.0\n    images: [reference.png]\n"
+        "render:\n  svg:\n    prefix: images\n",
+    )
+    for name in ("docs/diagram one.png", "photo.jpg", "notes.txt", "reference.png", "images/plan.svg"):
+        (package / name).parent.mkdir(parents=True, exist_ok=True)
+        (package / name).write_bytes(b"picture")
+    (tmp_path / "outside.png").write_bytes(b"not the package's")
+
+    page = _page(project, tmp_path, render_missing=False)
+
+    # Each by the link it is written with, at the file of the package it is. Not
+    # one outside the package, not what is not a picture, not an address, and
+    # not a file that is not there.
+    assert page["images"] == {
+        "docs/diagram%20one.png": os.path.realpath(package / "docs" / "diagram one.png"),
+        "photo.jpg": os.path.realpath(package / "photo.jpg"),
+        "./images/plan.svg": str(package / "images" / "plan.svg"),
+        "reference.png": os.path.realpath(package / "reference.png"),
+    }
+
+
+def test_a_document_written_elsewhere_links_to_the_files_of_the_package_from_where_it_is(tmp_path):
+    """'readme: path:' in a subdirectory: a source file, a software file and an input picture, from there."""
+    config = (
+        "desc: Links\n"
+        "parts:\n  cube:\n    type: step\n    path: cube.step\n    images: [reference.png]\n"
+        "software:\n  tool: tool.sh\n"
+        "render:\n  svg:\n    prefix: images\n"
+    )
+    package = tmp_path / "pkg"
+    package.mkdir()
+    # Before the package is loaded: a software file is the package's own if it
+    # is there then.
+    for name in ("cube.step", "tool.sh", "reference.png"):
+        (package / name).write_text("")
+    (package / "partcad.yaml").write_text(config + "  readme:\n    path: docs/README.md\n")
+    project = pc.Context(str(package)).get_project("//")
+
+    nested = project.readme_lines(project.config_obj.get("render"), str(package), image_found=lambda *_: True)
+
+    assert any('<a href="../cube.step"><img src="../images/cube.svg"' in line for line in nested)
+    assert any('<img src="../reference.png" alt="reference.png"' in line for line in nested)
+    assert any("[tool.sh](../tool.sh)" in line for line in nested)
+
+    # Where it usually is, in the package's own directory: as it always was.
+    (package / "partcad.yaml").write_text(config)
+    project = pc.Context(str(package)).get_project("//")
+    beside = project.readme_lines(project.config_obj.get("render"), str(package), image_found=lambda *_: True)
+
+    assert any('<a href="cube.step"><img src="./images/cube.svg"' in line for line in beside)
+    assert any('<img src="reference.png" alt="reference.png"' in line for line in beside)
+    assert any("[tool.sh](tool.sh)" in line for line in beside)

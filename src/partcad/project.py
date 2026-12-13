@@ -20,6 +20,7 @@ import shutil
 import tempfile
 import threading
 import typing
+import urllib.parse
 
 # from pprint import pformat
 from pathlib import Path
@@ -400,6 +401,46 @@ def _readme_cfg(render_cfg) -> dict:
 def _readme_image_markup(src, name) -> str:
     """The '<img>' markup for the projection of the shape called 'name', found at 'src'."""
     return '<img src="%s" alt="%s" style="%s">' % (src, name, pc_document.MARKDOWN_IMAGE_STYLE)
+
+
+# The pictures a package document can show by linking to them: what a browser
+# draws from a file, by its extension.
+_README_PICTURE_EXTENSIONS = (".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp")
+
+_README_HTML_PICTURE = re.compile(r"""<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
+_README_MARKDOWN_PICTURE = re.compile(r"!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)")
+
+
+def _readme_picture_links(lines) -> list:
+    """Every picture the lines of a package document link to, as the link is written: HTML and markdown alike."""
+    links = []
+    for line in lines:
+        for match in _README_HTML_PICTURE.finditer(line):
+            links.append(match.group(1) if match.group(1) is not None else match.group(2))
+        links.extend(match.group(1) for match in _README_MARKDOWN_PICTURE.finditer(line))
+    return links
+
+
+def _readme_local_picture(link, document_dir, package_dir):
+    """The file of the package a picture link of its document names, or None.
+
+    Relative to the document, as a browser reads it, and only a picture inside
+    the package: a link with a scheme, an absolute one, one that leaves the
+    package and one to anything but a picture name no file to be sent.
+    """
+    if not link or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", link) or link.startswith(("/", "\\", "#")):
+        return None
+    relative = urllib.parse.unquote(re.split(r"[?#]", link, maxsplit=1)[0])
+    if not relative or os.path.isabs(relative) or not relative.lower().endswith(_README_PICTURE_EXTENSIONS):
+        return None
+    file = os.path.realpath(os.path.join(document_dir, relative))
+    package = os.path.realpath(package_dir)
+    try:
+        inside = os.path.commonpath([file, package]) == package
+    except ValueError:
+        # Another drive.
+        inside = False
+    return file if inside and os.path.isfile(file) else None
 
 
 def _readme_cell(text) -> str:
@@ -5988,7 +6029,11 @@ class Project(project_config.Configuration):
              "images": {each picture's link in it: the file it is},
              "packages": {each local sub-package's link in it: that package}}
 
-        Each picture is where 'pc render' writes it, in the package. One that is
+        The pictures are those of the objects listed and those the document's
+        own text links to - a 'docs: intro:' picture, an object's input
+        'images:' - wherever in the package they are; nothing outside it, and
+        nothing that is not a picture, is sent. An object's picture is where
+        'pc render' writes it, in the package. One that is
         not there yet - the package has not been rendered since the object was
         added, or ever - is rendered into 'scratch_dir' with the file type the
         document asks for, exactly as 'pc render' would render it, so that the
@@ -6072,7 +6117,15 @@ class Project(project_config.Configuration):
             image_found=lambda kind, name, src, test_path: located(src, test_path),
             packages=packages,
         )
-        return {"path": self.readme_path(render_cfg), "lines": lines, "images": images, "packages": packages}
+        # And the pictures the document links to itself, which no render makes:
+        # one a 'desc:' or 'docs: intro:' shows, and an object's input 'images:'.
+        path = self.readme_path(render_cfg)
+        for link in _readme_picture_links(lines):
+            if link not in images:
+                file = _readme_local_picture(link, os.path.dirname(path), self.config_dir)
+                if file is not None:
+                    images[link] = file
+        return {"path": path, "lines": lines, "images": images, "packages": packages}
 
     async def _readme_images_to_render_async(self, fmt, by_kind) -> dict:
         """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc render' over the package renders."""
@@ -6125,6 +6178,29 @@ class Project(project_config.Configuration):
         path = self.readme_path(render_cfg, output_dir)
         dir_path = os.path.dirname(path)
         return_path = os.path.relpath(output_dir, dir_path)
+
+        def from_document(link):
+            """A link to a file of the package, relative to the package, written from where the document is.
+
+            The same link where the document is written in the package's own
+            directory, which is where it usually is. From a directory inside the
+            package ('readme: path: docs/README.md') the way back up is put in
+            front of it, so that the link reaches the file wherever the document
+            is read - on a forge, or in the IDE's Contents tab. A document
+            written outside the package ('pc render -O') links as it always has.
+            """
+            document = os.path.normcase(os.path.normpath(dir_path))
+            package = os.path.normcase(os.path.normpath(self.config_dir))
+            if document == package:
+                return link
+            try:
+                inside = os.path.commonpath([document, package]) == package
+            except ValueError:
+                # Another drive.
+                inside = False
+            if not inside:
+                return link
+            return os.path.relpath(os.path.join(self.config_dir, link), dir_path).replace(os.sep, "/")
 
         if image_found is None:
 
@@ -6291,7 +6367,7 @@ class Project(project_config.Configuration):
             img_text = _readme_image_markup(src, name)
 
             if path:
-                img_text = '<a href="%s">%s</a>' % (path, img_text)
+                img_text = '<a href="%s">%s</a>' % (from_document(path), img_text)
             columns += [img_text]
 
             if "desc" in config:
@@ -6330,10 +6406,12 @@ class Project(project_config.Configuration):
             if "images" in config:
                 images = "Input images:\n"
                 for image in config["images"]:
+                    # A file of the package, which it is relative to, or an address.
+                    local = not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", str(image)) and not os.path.isabs(str(image))
                     images += (
                         '</br><img src="%s" alt="%s" style="width: auto; height: auto; max-width: 200px; max-height: 200px;" />\n'
                         % (
-                            image,
+                            from_document(str(image)) if local else image,
                             image,
                         )
                     )
@@ -6455,10 +6533,9 @@ class Project(project_config.Configuration):
                 config = software.config
                 file_text = ""
                 if software.path:
-                    # Relative to the package, the way a part's source file is
-                    # linked above: a generated README lives in the package it
-                    # documents.
-                    file_path = os.path.relpath(software.path, self.config_dir)
+                    # From the document, the way a part's source file is linked
+                    # above.
+                    file_path = from_document(os.path.relpath(software.path, self.config_dir))
                     file_name = os.path.basename(software.path)
                     if software.is_local_file():
                         # The package carries the file, so the README can link
