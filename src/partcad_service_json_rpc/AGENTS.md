@@ -312,8 +312,17 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
 * `daemon.debug`, which reports where the service runs from and whether a debugger is attached. The editor
   extension asks it once, when it is being debugged from a checkout, to decide whether to replace the daemon
   with one that attaches to the debugger (`debugger.py`, `PC_DEBUGPY`).
+* `render.objects` with a `verb`, which is `pc design export` and `pc design render`
+  (`docs/design/export-and-render.md`). `verb` is `export` or `render`; a file type the other verb writes is
+  refused naming the command that writes it (`_hold_to_verb`, over `output.type_section`, the one answer to
+  which section a type is of), a run naming no file type writes the declared types of its verb and, for `render`,
+  the documents (`Project.render_async(verb=...)`), and an option a file type's `reads:` does not list is said
+  (`_say_unread`, over `output.declared_reads`). Additive, like the rest of the protocol: a request without a
+  verb -- `pc render`, `pc export`, an older client -- is answered as it always was, any type of either section
+  and no warning, and a client that sends one to a daemon from before it is answered that way too. `section`
+  is the cut `render.inline` already takes, now taken here too (`pc design render --section`).
 * `render.inline` and `render.formats`, behind the Digital Thread's 2D and Draft tabs. The first renders one object
-  to one file type -- `pc render -t <format> [-e <package>]` for a single object -- in a temporary directory,
+  to one file type -- `pc design render -t <format> [-e <package>]` for a single object -- in a temporary directory,
   and returns the file's bytes, name and extension rather than a path, since the daemon may be on another
   machine; the client keeps the file and saves it where the user says. The second lists the file types a
   package declares under `render:`, which is what a drawing package such as

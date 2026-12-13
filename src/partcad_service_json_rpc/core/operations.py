@@ -7436,7 +7436,50 @@ def search_objects(session, params):
     return None
 
 
-def _validate_output_format(pc, ctx, fmt, packages):
+def _verb(pc, params):
+    """Which of the two verbs a request asks for, 'export' or 'render', or None for both.
+
+    ``pc design export`` and ``pc design render`` send it; ``pc render``, ``pc
+    export`` and every client from before there were two verbs send none, and are
+    answered as they always were: any file type, whichever section declares it.
+    """
+    verb = params.get("verb")
+    if verb is None:
+        return None
+    if verb not in pc.output.SECTIONS:
+        raise JsonRpcError(USAGE_ERROR, "'verb' is one of %s, not %r" % (", ".join(pc.output.SECTIONS), verb))
+    return verb
+
+
+def _hold_to_verb(pc, ctx, fmt, bare, verb, packages, impl_project=None):
+    """Refuse a file type the other verb writes, naming the command that writes it.
+
+    'pc design export -t png' is a request for data the next tool reads, and a
+    PNG is a picture for a person: rather than writing it anyway, as 'pc export
+    -t png' does, the answer is the command to ask instead. Which verb writes a
+    type is 'output.type_section', the one answer 'Shape' layers its
+    configuration by.
+    """
+    configs = []
+    for package in packages:
+        project = ctx.get_project(package) if package else None
+        if project is not None:
+            configs.append(project.config_obj)
+    section = pc.output.type_section(ctx, bare, configs, impl_project)
+    if section == verb:
+        return
+    raise JsonRpcError(
+        USAGE_ERROR,
+        "'%s' is %s %s type, not %s %s one: pc design %s -t %s"
+        % (bare, _article(section), section, _article(verb), verb, section, fmt),
+    )
+
+
+def _article(word: str) -> str:
+    return "an" if word[:1] in "aeiou" else "a"
+
+
+def _validate_output_format(pc, ctx, fmt, packages, verb=None):
     """Reject a file type nothing implements, instead of quietly writing nothing.
 
     The set is not fixed: on top of what `//builtin/export` and `//builtin/render`
@@ -7449,6 +7492,9 @@ def _validate_output_format(pc, ctx, fmt, packages):
     belongs to somebody else's. That is checked against the package it names
     rather than against this set: the set answers "which types can I write", and
     a path is already an answer to it.
+
+    'verb', when the request says one, holds the type to it as well
+    ('_hold_to_verb'): a type the other command writes is refused, naming it.
     """
     if fmt is None:
         return
@@ -7471,6 +7517,8 @@ def _validate_output_format(pc, ctx, fmt, packages):
                 "The package '%s' declares no '%s' file type. It declares: %s"
                 % (package_path, bare, ", ".join(sorted(declared)) or "none"),
             )
+        if verb is not None:
+            _hold_to_verb(pc, ctx, fmt, bare, verb, (), package_obj)
         return
 
     known = set(pc.output.all_formats(ctx)) | pc.output.NON_WRAPPER_FORMATS
@@ -7484,6 +7532,133 @@ def _validate_output_format(pc, ctx, fmt, packages):
         raise JsonRpcError(
             USAGE_ERROR,
             "Unknown output file type '%s'. Known types: %s" % (fmt, ", ".join(sorted(known))),
+        )
+    if verb is not None:
+        _hold_to_verb(pc, ctx, fmt, fmt, verb, packages)
+
+
+# The options of a run that say how the ports and interfaces are drawn, by the
+# request parameter, which is also the field of the file type each sets (see
+# 'output.OPTION_GROUPS', the 'overlays' group). The two '*_names' say something
+# only when they are false; the rest only when they are true.
+_OVERLAY_OPTIONS = (
+    "with_ports",
+    "with_interfaces",
+    "ports",
+    "with_internals",
+    "with_component_names",
+    "with_component_prices",
+    "with_materials",
+)
+_OVERLAY_SWITCHES_OFF = ("with_port_names", "with_interface_names")
+
+
+def _asked_options(pc, params, render_opts) -> dict:
+    """The options of one run a file type may or may not read, by field, each with the name it was asked by.
+
+    The name is the request's: 'view' sets 'viewport_origin' and
+    'viewport_up' and is what a warning about either says, unless the vector was
+    given outright; 'with_all' is 'with_ports' and 'with_interfaces'.
+    """
+    asked = {field: field for field in (render_opts or {}) if field in pc.output.OPTION_FIELDS}
+    if params.get("view") is not None:
+        for field in ("viewport_origin", "viewport_up"):
+            if params.get(field) is None:
+                asked[field] = "view"
+    for key in _OVERLAY_OPTIONS:
+        if params.get(key):
+            asked[key] = key
+    if params.get("with_all"):
+        asked.setdefault("with_ports", "with_all")
+        asked.setdefault("with_interfaces", "with_all")
+    for key in _OVERLAY_SWITCHES_OFF:
+        if params.get(key) is False:
+            asked[key] = key
+    return asked
+
+
+def _declared_types(pc, ctx, packages, verb):
+    """The file types the packages declare for 'verb', on the package and on its objects, by bare name.
+
+    What a run that names no file type writes, near enough: it reads the
+    declarations and builds nothing, so it may name a type an object turns out
+    to exclude, which only makes a warning about an option nobody reads rarer.
+    A document is left out, as a file type that is no script's.
+    """
+    found = set()
+    for package in packages:
+        project = ctx.get_project(package) if package else None
+        if project is None:
+            continue
+        config_objs = [project.config_obj]
+        for kind in ("sketches", "parts", "assemblies", "scenes"):
+            declarations = project.config_obj.get(kind)
+            if isinstance(declarations, dict):
+                config_objs.extend(config for config in declarations.values() if isinstance(config, dict))
+        for config_obj in config_objs:
+            for section in pc.output.SECTIONS:
+                section_obj = config_obj.get(section)
+                for name in pc.output.format_names(section_obj):
+                    if pc.output.is_document_format(name, section_obj):
+                        continue
+                    if pc.output.type_section(ctx, name, (config_obj, project.config_obj)) == verb:
+                        found.add(name)
+    return sorted(found)
+
+
+def _say_unread(pc, ctx, params, fmt, verb, packages, options_package, render_opts):
+    """Warn of every option this run asks for that the file types it writes do not read.
+
+    Said, where it used to be handed over and ignored without a word: 'pc design
+    render -t dxf --style shaded' draws the DXF it always drew, and now says
+    that a DXF has no style. What a file type reads is its 'reads:'
+    ('output.declared_reads'); one that says nothing is never warned about.
+
+    With a file type named, every option it does not read is said. With none,
+    an option is said only when no type the run writes reads it: '--style
+    shaded' over a package declaring an SVG and a PNG is the PNG's, and saying
+    that the SVG ignores it is noise.
+
+    Only for a request that names its verb: 'pc render' and 'pc export' say
+    what they always said, and nothing more.
+    """
+    if verb is None:
+        return
+    asked = _asked_options(pc, params, render_opts)
+    if not asked:
+        return
+    projects = [ctx.get_project(options_package)] if options_package else []
+
+    def reads_of(name, package):
+        bare, package_path = pc.output.split_format(package, name)
+        impl_project = ctx.get_project(package_path) if package_path else None
+        return pc.output.declared_reads(ctx, bare, projects + [ctx.get_project(package)], impl_project)
+
+    def names(fields):
+        return ", ".join("'%s'" % name for name in sorted({asked[field] for field in fields}))
+
+    if fmt is not None:
+        reads = reads_of(fmt, packages[0] if packages else None)
+        unread = pc.output.unread_options(reads, asked)
+        if unread:
+            pc.logging.warning(
+                "'%s' reads no %s: it is written without %s" % (fmt, names(unread), "them" if len(unread) > 1 else "it")
+            )
+        return
+
+    types = _declared_types(pc, ctx, packages + ([options_package] if options_package else []), verb)
+    read = set()
+    for name in types:
+        reads = reads_of(name, packages[0] if packages else None)
+        if reads is None:
+            # A file type that does not say what it reads may read any of them.
+            return
+        read.update(reads)
+    unread = pc.output.unread_options(frozenset(read), asked)
+    if unread and types:
+        pc.logging.warning(
+            "No file type this run writes reads %s (it writes %s): %s ignored"
+            % (names(unread), ", ".join(types), "they are" if len(unread) > 1 else "it is")
         )
 
 
@@ -7528,11 +7703,24 @@ def render_objects(session, params):
 
     ``visuals``, false, draws every part as it is, never as its ``visual:`` -- ``pc
     render --no-visuals`` -- as ``render.inline`` takes it.
+
+    ``verb``, ``export`` or ``render``, is which of ``pc design export`` and ``pc
+    design render`` asks (see `_verb`). A file type the other verb writes is
+    refused, naming the command that writes it; a run that names no file type
+    writes the declared types of its verb, and for ``render`` the documents too;
+    and an option a file type does not read is said rather than ignored (see
+    `_say_unread`). Without it a request is what it always was: ``pc render`` and
+    ``pc export`` send none, and write any file type, of either section.
+
+    ``section`` cuts every shape by a box before it is written, as it does for
+    ``render.inline`` (``pc design render --section``; see `partcad.shape_section`).
     """
     ctx = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
+    verb = _verb(pc, params)
+    section = _section(params)
     compound = _compound(pc, params)
     selected, object_name, recursive = _request(params)
     package = ctx.resolve_package_path(selected)
@@ -7601,6 +7789,8 @@ def render_objects(session, params):
                 recursive,
                 link_filter,
                 compound,
+                verb=verb,
+                section=section,
             )
         except AssemblyDocumentError as e:
             # Asking for an assembly instruction book of something that has no
@@ -7922,6 +8112,8 @@ def _render_objects(
     recursive=False,
     link_filter=None,
     compound=False,
+    verb=None,
+    section=None,
 ):
     """The body of 'render_objects', once the request has been made sense of."""
     import asyncio
@@ -7952,7 +8144,8 @@ def _render_objects(
         validated_packages += [pc.utils.resolve_resource_path(p, object_name)[0] for p in packages]
     if options_package:
         validated_packages.append(options_package)
-    _validate_output_format(pc, ctx, fmt, validated_packages)
+    _validate_output_format(pc, ctx, fmt, validated_packages, verb)
+    _say_unread(pc, ctx, params, fmt, verb, list(packages), options_package, render_opts)
     _stage_named_object(session, ctx, pc, params, package, object_name, recursive)
 
     asyncio.run(
@@ -7970,6 +8163,8 @@ def _render_objects(
             render_opts,
             link_filter,
             compound,
+            verb,
+            section,
         )
     )
 
@@ -7988,6 +8183,8 @@ async def _render_packages_async(
     render_opts=None,
     link_filter=None,
     compound=False,
+    verb=None,
+    section=None,
 ):
     """Render the given packages, several at a time.
 
@@ -8041,6 +8238,8 @@ async def _render_packages_async(
                     render_opts=render_opts,
                     fast_only=fast_only,
                     compound=compound,
+                    verb=verb,
+                    section=section,
                 )
             else:
                 sketches, interfaces, parts, assemblies, scenes = [], [], [], [], []
@@ -8077,6 +8276,8 @@ async def _render_packages_async(
                     fast_only=fast_only,
                     link_filter=link_filter,
                     compound=compound,
+                    verb=verb,
+                    section=section,
                 )
 
     results = await asyncio.gather(*[render_package(package) for package in packages], return_exceptions=True)
