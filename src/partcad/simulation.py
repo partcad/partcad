@@ -1130,14 +1130,14 @@ async def _artifact_hash(ctx, scene, impl, declaration, subject: str, kind: str,
             "plugin": "%s:%s" % (impl.project.name, impl.format_name),
             # Without the budget: it bounds the run and does not change its
             # answer, so giving a run longer is no reason to run it again.
-            "options": without_budget(impl.config),
+            "options": without_budget(impl.keyed_config),
             "params": without_budget(declaration.params),
             "subject": subject,
             "subject_kind": kind,
             # Declared, never observed: see 'Implementation.environment_cache_key'.
             "environment": impl.environment_cache_key(),
             "format": format_name,
-            "export": export_impl.config,
+            "export": export_impl.keyed_config,
             "export_environment": export_impl.environment_cache_key(),
             # What the two scripts import from their packages, and the
             # revision a fetched one is at -- not only the scripts themselves,

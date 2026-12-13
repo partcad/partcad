@@ -675,6 +675,7 @@
       "type": ["object", "null"],
       "properties": {
         "desc": { "type": "string", "maxLength": 1000 },
+        "nickname": { "$ref": "#/definitions/nickname" },
         "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
         "path": { "type": "string", "minLength": 1, "description": "The script that runs the simulation, relative to the package that declares it" },
         "package": { "type": "string", "minLength": 1, "description": "The package holding 'path', when it is not this one" },
@@ -1347,6 +1348,7 @@
           "type": "object",
           "properties": {
             "desc": { "type": "string", "maxLength": 1000 },
+            "nickname": { "$ref": "#/definitions/nickname" },
             "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
             "path": { "type": "string", "minLength": 1 },
             "package": { "type": "string", "minLength": 1 },
@@ -1379,9 +1381,21 @@
             },
             "extension": { "type": "string", "minLength": 1 },
             "reads": {
-              "description": "For an analysis ('cae:'): what the implementation reads of a part's analysis section beyond where each condition lands and how big it is. 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'. PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said",
+              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:' - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
               "type": "array",
-              "items": { "type": "string", "enum": ["force", "gravity"] },
+              "items": {
+                "type": "string",
+                "enum": [
+                  "force", "gravity",
+                  "camera", "look", "canvas", "overlays", "video",
+                  "viewport_origin", "viewport_up", "turn",
+                  "style", "background", "visuals",
+                  "size", "quality", "reproducible",
+                  "with_ports", "with_interfaces", "ports", "with_internals", "with_component_names",
+                  "with_component_prices", "with_materials", "with_port_names", "with_interface_names",
+                  "fps", "duration", "speed", "append", "preset"
+                ]
+              },
               "uniqueItems": true
             },
             "prefix": { "type": "string", "minLength": 1 },
@@ -1402,6 +1416,12 @@
     "file_path":{
       "type": "string",
       "pattern": "^(?!.*\\.$)(?:(?:[a-zA-Z]:\\|\\\\[^\\/:*?\"<>|\r\n]+\\[^\\/:*?\"<>|\r\n]+\\|\\.{1,2}[\\/]|[a-zA-Z0-9_ -]+[\\/]|[\\/])?(?:[^\\/:*?\"<>|\r\n]+[\\/]?)*)$"
+    },
+    "nickname": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "A few words this is picked by where it is offered in a list beside others - the IDE's 'Save to ...', an analysis's or a simulation's implementation - shown as '<nickname> (<package>)'. Without one it is shown under its name. Never handed to the script"
     },
     "url": {
       "type": "string",

@@ -411,9 +411,18 @@ IMPLEMENTATION_KEYS = frozenset(
     }
 )
 OUTPUT_KEYS = frozenset({"extension", "prefix", "exclude", "output_dir"})
+
+# A few words a person picks the declaration by, where it is offered in a list
+# beside others: an output file type, a 'cae:' implementation, a 'simulation:'
+# plugin -- 'CalculiX deck', 'MuJoCo', 'Drawing, PDF'. Shown as
+# '<nickname> (<package>)'; a declaration without one is shown under its name.
+# Reserved in every section, because it says what the declaration is to a
+# reader, as 'desc' does, and is no parameter of the script.
+NICKNAME_KEY = "nickname"
+
 # What a reader is told about the declaration, and not the implementation:
-# what it is, and where to read about it.
-RESERVED_KEYS = IMPLEMENTATION_KEYS | OUTPUT_KEYS | frozenset({"desc", "url"})
+# what it is, what it is called in a list, and where to read about it.
+RESERVED_KEYS = IMPLEMENTATION_KEYS | OUTPUT_KEYS | frozenset({"desc", "url", NICKNAME_KEY})
 
 # The same, for the 'simulation:' section. Both say how the scene reaches the
 # plugin rather than what the plugin is handed once it has it: 'format' is the
@@ -478,7 +487,94 @@ IMPORT_BINARY_KEY = "binary"
 # reads of an analysis section beyond where each condition lands and how big it
 # is -- a load's direction, a gravity (see 'partcad.cae.READS') -- which PartCAD
 # checks an analysis against before asking, rather than a parameter of the run.
-ANALYSIS_KEYS = frozenset({"reads"})
+READS_KEY = "reads"
+ANALYSIS_KEYS = frozenset({READS_KEY})
+
+# The options of one run a file type of 'export:' or 'render:' can be asked for,
+# in the groups the command line offers them in (each a module of
+# 'partcad_cli.click', and the vocabulary of 'docs/design/export-and-render.md',
+# 7.2), by the field of the file type each one sets. 'view' is not here: it is
+# spelled out into 'viewport_origin' and 'viewport_up' before anything reads it.
+#
+# A file type says which of them it reads under 'reads:' - the key a 'cae:'
+# implementation says what it reads of an analysis under - as groups, as fields,
+# or both: '[camera, look, size, quality, video]' is a video, which has a size
+# and a quality but nothing 'reproducible' would change. Asked for one it does
+# not read, a run says so, where the option used to be handed over and ignored
+# without a word ('unread_options'). It is the implementing package's word, like
+# 'visuals': whether a script reads 'style' is a fact about the script. A file
+# type that says nothing reads whatever it is handed, as far as PartCAD can
+# tell, and is warned about nothing - which is every file type a package
+# declared before there was a 'reads:'.
+#
+# Left out because PartCAD itself does them, to the shape, before any script is
+# handed it, so that every file type 'reads' them: which links are kept and
+# whether an assembly is one compound (the subset group: 'filter',
+# 'compound'), and the cross-section ('section').
+OPTION_GROUPS = {
+    "camera": ("viewport_origin", "viewport_up", "turn"),
+    "look": ("style", "background", "visuals"),
+    # 'reproducible' is REPRODUCIBLE_KEY, which is defined further down.
+    "canvas": ("size", "quality", "reproducible"),
+    "overlays": (
+        "with_ports",
+        "with_interfaces",
+        "ports",
+        "with_internals",
+        "with_component_names",
+        "with_component_prices",
+        "with_materials",
+        "with_port_names",
+        "with_interface_names",
+    ),
+    "video": ("fps", "duration", "speed", "append", "preset"),
+}
+
+# Every field 'OPTION_GROUPS' names, which is what a 'reads:' entry that is not
+# a group has to be one of.
+OPTION_FIELDS = frozenset(field for fields in OPTION_GROUPS.values() for field in fields)
+
+
+def option_reads(declared) -> Optional[frozenset]:
+    """The options a file type's 'reads:' says it reads, every group spelled out into its fields.
+
+    None where it says nothing - a file type that reads whatever it is handed -
+    and an empty set for one that says it reads none of them, which is what
+    every export says. An entry that is neither a group nor a field is reported
+    and left out rather than taken to mean everything: a typo in 'reads:' is the
+    package's to hear about.
+    """
+    if declared is None:
+        return None
+    if isinstance(declared, str):
+        declared = [declared]
+    if not isinstance(declared, (list, tuple)):
+        pc_logging.error("'reads:' of an output file type is a list of option groups and options, not %r" % declared)
+        return None
+    fields = set()
+    for entry in declared:
+        entry = str(entry)
+        if entry in OPTION_GROUPS:
+            fields.update(OPTION_GROUPS[entry])
+        elif entry in OPTION_FIELDS:
+            fields.add(entry)
+        else:
+            pc_logging.error(
+                "'reads:' of an output file type names '%s', which is no option group (%s) and no option"
+                % (entry, ", ".join(OPTION_GROUPS))
+            )
+    return frozenset(fields)
+
+
+def unread_options(reads: Optional[frozenset], asked) -> list:
+    """Which of the options a run asked for, by field, a file type reading 'reads' would ignore, sorted.
+
+    None reads everything (see 'option_reads'), so nothing is unread there.
+    """
+    if reads is None:
+        return []
+    return sorted(field for field in asked if field in OPTION_FIELDS and field not in reads)
+
 
 # The long form of an implementation's own parameter declarations -- a type,
 # bounds, a description -- on an analysis's or a simulation engine's file type,
@@ -915,7 +1011,7 @@ class Implementation:
         if self.section in ANALYSIS_SECTIONS:
             return RESERVED_KEYS | ANALYSIS_KEYS | {IMPLEMENTATION_PARAMETERS_KEY}
         if self.section in SECTIONS:
-            return RESERVED_KEYS | SELECTION_KEYS
+            return RESERVED_KEYS | SELECTION_KEYS | {READS_KEY}
         return RESERVED_KEYS
 
     @property
@@ -974,6 +1070,21 @@ class Implementation:
         result.update({key: value for key, value in self.config.items() if key not in self.reserved})
         return result
 
+    @property
+    def keyed_config(self) -> dict:
+        """The configuration as the cache key of what it writes holds it.
+
+        Without 'nickname' (NICKNAME_KEY), and without 'reads' on an 'export:'
+        or a 'render:' type (OPTION_GROUPS): one says what the declaration is
+        called in a list and the other which options of a run its script reads,
+        and neither changes a byte the script writes. So naming a file type, or
+        saying what it reads, writes nothing again - which declaring both on
+        every built-in type would otherwise have done to every cache there is.
+        A 'cae:' type's 'reads' stays: it has always been in the key.
+        """
+        left_out = {NICKNAME_KEY} | ({READS_KEY} if self.section in SECTIONS else set())
+        return {key: value for key, value in self.config.items() if key not in left_out}
+
     def extension(self, default: str) -> str:
         return self.config.get("extension") or default
 
@@ -988,16 +1099,7 @@ class Implementation:
         what the owning section states wins, 'false' included, and only what it
         leaves unsaid is the other section's.
         """
-        if self.project is None:
-            return None
-        value = None
-        for section_name in config_sections(self.section):
-            section_obj = self.project.config_obj.get(section_name)
-            if isinstance(section_obj, dict):
-                stated = normalize(section_obj.get(self.format_name)).get(key)
-                if stated is not None:
-                    value = stated
-        return value
+        return declared_by(self.project, self.section, self.format_name, key)
 
     def python_version(self) -> str:
         """Which sandbox interpreter runs this implementation.
@@ -1377,6 +1479,112 @@ def section_of(ctx, format_name: str) -> Optional[str]:
         if format_name in builtin_formats(ctx, section):
             return section
     return None
+
+
+def type_section(ctx, format_name: str, config_objs=(), impl_project=None) -> str:
+    """Whether a file type is an 'export:' or a 'render:' one: which of the two verbs writes it.
+
+    A package named explicitly ('pc design export -t sim-mujoco:mjcf') answers
+    first: the caller said whose implementation this is, so that package's
+    sections are what the file type means, even where a built-in of the same
+    name would have said otherwise.
+
+    Failing that the built-in packages decide it for the formats they
+    implement - wherever a package lists it: a 'render: stl:' from before there
+    was an 'export:' section is the STL export, re-tuned. For one they do not,
+    the configurations decide, in the order given (the shape's, its package's,
+    the options package's): a format is an export format if it appears in an
+    'export:' section and a render format if it appears in a 'render:' one.
+
+    What none of them declares is a document PartCAD writes itself (a README,
+    an instruction book), which is a 'render:' one, or else an export, which is
+    what 'Shape.output_getopts()' has always taken it for.
+
+    One answer for the three that ask: the file type's configuration is layered
+    from that section ('Shape.output_getopts'), 'pc design export|render' hold
+    a type to their verb by it, and a run of either that names no type writes
+    the declared types it gives that verb ('Project.render_async').
+    """
+    if impl_project is not None:
+        for candidate in SECTIONS:
+            if format_name in format_names(impl_project.config_obj.get(candidate)):
+                return candidate
+
+    section = section_of(ctx, format_name)
+    if section is not None:
+        return section
+
+    for config_obj in config_objs:
+        if not isinstance(config_obj, dict):
+            continue
+        for candidate in SECTIONS:
+            if format_name in format_names(config_obj.get(candidate)):
+                return candidate
+    if format_name in NON_WRAPPER_FORMATS:
+        return RENDER
+    return EXPORT
+
+
+def declared_by(project, section: str, format_name: str, key):
+    """What 'project' itself says of 'key' for a file type of 'section', or None.
+
+    Read from that package's own configuration rather than from the layered
+    options, in both sections a file type is read from, owning section last, so
+    that what the owning section states wins, 'false' included, and only what
+    it leaves unsaid is the other section's (see 'Implementation._declared').
+    """
+    if project is None:
+        return None
+    value = None
+    for section_name in config_sections(section):
+        section_obj = project.config_obj.get(section_name)
+        if isinstance(section_obj, dict):
+            stated = normalize(section_obj.get(format_name)).get(key)
+            if stated is not None:
+                value = stated
+    return value
+
+
+def implementer_of(ctx, format_name: str, section: str, projects=(), impl_project=None):
+    """The package whose script writes a file type, worked out from the declarations alone.
+
+    The layers 'Shape.output_getopts()' merges, lowest first: the built-in
+    package, the package a '<package>:<type>' name points at, then 'projects'
+    (the options package, the object's package), and the top one that names a
+    'path' - or the 'package' it says the path is in - is who implements it,
+    as 'output.stamp()' records it. Nothing is built and no script is fetched,
+    so it can be asked before a run, of a type a run will only name.
+    """
+    implementer = builtin_project(ctx, section)
+    for project in (impl_project, *projects):
+        if project is None:
+            continue
+        for section_name in config_sections(section):
+            section_obj = project.config_obj.get(section_name)
+            if not isinstance(section_obj, dict) or format_name not in section_obj:
+                continue
+            declaration = normalize(section_obj[format_name])
+            if declaration.get("path"):
+                named = declaration.get("package")
+                implementer = ctx.get_project(named) if named else project
+    return implementer
+
+
+def declared_reads(ctx, format_name: str, projects=(), impl_project=None) -> Optional[frozenset]:
+    """The options of one run a file type reads, as its implementing package says ('option_reads').
+
+    None where that package says nothing, which is every file type a package
+    declared before there was a 'reads:': PartCAD cannot tell what such a script
+    ignores, and says nothing about it.
+
+    'projects' are in the order 'implementer_of' layers them, lowest first;
+    which section the type is of is asked of them the other way round, the
+    object's package before the options package, as 'Shape' asks it.
+    """
+    configs = [p.config_obj for p in reversed(tuple(projects)) if p is not None]
+    section = type_section(ctx, format_name, configs, impl_project)
+    implementer = implementer_of(ctx, format_name, section, projects, impl_project)
+    return option_reads(declared_by(implementer, section, format_name, READS_KEY))
 
 
 def builtin_part_type(ctx, name):

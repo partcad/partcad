@@ -5090,6 +5090,8 @@ class Project(project_config.Configuration):
         fast_only: bool = False,
         link_filter=None,
         compound: bool = False,
+        verb: Optional[str] = None,
+        section=None,
     ):
         """Write out the files this package's objects are configured to produce.
 
@@ -5109,6 +5111,20 @@ class Project(project_config.Configuration):
         written to and not the documents: a bill of materials or an instruction
         book is an account of what an assembly is made of, which its compound
         no longer says.
+
+        'verb' is which of the two commands asked, 'export' or 'render'
+        ('pc design export', 'pc design render'), and decides what a run that
+        names no file type writes: the declared file types of that verb
+        ('output.type_section'), and for 'render' the documents too - a
+        README, an instruction book. None is both, which is what 'pc render'
+        and 'pc export' have always written, and still do. A run that names a
+        file type writes that one; holding it to the verb is the caller's, who
+        can say which command to ask instead.
+
+        'section' cuts every shape by a box before it is written (``pc design
+        render --section``; see 'partcad.shape_section'), as the IDE's 2D tab
+        asks of one. It reaches the files the shapes are written to and not the
+        documents, for the reason 'compound' does not.
 
         Naming objects asks for those objects, and every one of them that ends
         up with no file at all is reported, with the reason: asked for by name,
@@ -5223,6 +5239,12 @@ class Project(project_config.Configuration):
                     for format_name in formats
                     if named_elsewhere or self._should_render_format(format_name, shape_cfg, format, shape.kind)
                 ]
+                if verb is not None and format is None:
+                    # The declared types of the verb that asked, and none of
+                    # the other's: 'pc design export' writes the STEP a
+                    # package declares and not its PNG.
+                    configs = (shape.config, self.config_obj, options_project.config_obj if options_project else None)
+                    selected = [name for name in selected if output.type_section(self.ctx, name, configs) == verb]
                 if selected:
                     tasks.append(
                         shape.render_async(
@@ -5243,6 +5265,8 @@ class Project(project_config.Configuration):
                             # left to each file type's own 'compound:'
                             # otherwise, for the reason the filter is.
                             compound=compound,
+                            # One run's '--section', if there was one.
+                            section=section,
                             # One run's worth of export parameters (the
                             # viewport of 'pc render --view'), on top of
                             # everything the configuration resolved to.
@@ -5259,12 +5283,18 @@ class Project(project_config.Configuration):
 
             await asyncio.gather(*tasks)
 
+            # An export writes data for the next tool, and a document is for a
+            # person: the README and the instruction book are 'pc design
+            # render's, and a run of 'pc design export' that names no file type
+            # writes none of them.
+            documents = not (verb == output.EXPORT and format is None)
+
             # The package document lists what the package declares; an assembly
             # document lists what that assembly is made of, and the assembly
             # instruction book how to put it together. An assembly gets one of
             # its own when it is the object the document was asked for, or when
             # it asks for one in its own configuration.
-            for document_format in ("readme",) + assembly_guide.GUIDE_FORMATS:
+            for document_format in (("readme",) + assembly_guide.GUIDE_FORMATS) if documents else ():
                 for assembly_name in self._assembly_documents_to_render(
                     shapes, assemblies, format, document_format, render
                 ):
@@ -5288,7 +5318,8 @@ class Project(project_config.Configuration):
             # gets the same document. It never gets an instruction book: an
             # assembly guide is an account of putting something together, and
             # nothing in a scene was put together (see 'partcad.scene').
-            for scene_name in self._assembly_documents_to_render(shapes, scenes, format, "readme", render, "scene"):
+            scene_documents = self._assembly_documents_to_render(shapes, scenes, format, "readme", render, "scene")
+            for scene_name in scene_documents if documents else ():
                 documented.add(("scene", scene_name))
                 await self.render_assembly_readme_async(
                     scene_name,
@@ -5302,7 +5333,9 @@ class Project(project_config.Configuration):
 
             # The package document is skipped when specific assemblies or scenes
             # were asked for: their own documents are what was requested.
-            if (format == "readme" and not assemblies and not scenes) or (format is None and "readme" in render):
+            if (format == "readme" and not assemblies and not scenes) or (
+                format is None and "readme" in render and documents
+            ):
                 self.render_readme_async(render, output_dir)
                 if format == "readme":
                     # The document asked for, and the one a part, a sketch or
@@ -5318,7 +5351,7 @@ class Project(project_config.Configuration):
                 if (shape.kind, shape.name) not in documented:
                     pc_logging.error(
                         "Nothing is written for the %s '%s:%s': %s"
-                        % (shape.kind, self.name, shape.name, self._why_unwritten(shape, shape_cfg, format))
+                        % (shape.kind, self.name, shape.name, self._why_unwritten(shape, shape_cfg, format, verb))
                     )
             # Not enumerated above at all (see '_enumerate_shapes_async'), so
             # a request for one used to write nothing and say nothing -- unless
@@ -5331,15 +5364,23 @@ class Project(project_config.Configuration):
                     "with no geometry of its own to write" % (self.name, name)
                 )
 
-    def _why_unwritten(self, shape, shape_cfg, format) -> str:
+    def _why_unwritten(self, shape, shape_cfg, format, verb=None) -> str:
         """Why a shape that was asked for by name is written as no file type, in words.
 
         The two ways '_should_render_format' answers no for every file type:
         nothing configured, when no file type was named; and a named one that is
         not a file of this kind of object, either because its configuration
         excludes the kind or because it is a document PartCAD writes of
-        something else (an instruction book is an assembly's).
+        something else (an instruction book is an assembly's). With a 'verb',
+        nothing configured is nothing configured *for that verb*, and the other
+        command is named: what it declares may well be the other kind.
         """
+        if format is None and verb in output.SECTIONS:
+            other = output.RENDER if verb == output.EXPORT else output.EXPORT
+            return (
+                "no file type of '%s:' is declared for it, and 'pc design %s' writes those of '%s:'. "
+                "Name one with '-t'" % (verb, other, other)
+            )
         if format is None:
             return (
                 "no file type it can be written as is declared for it under 'render:' or 'export:'. "

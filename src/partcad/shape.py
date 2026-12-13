@@ -2299,22 +2299,12 @@ class Shape(ShapeConfiguration):
         Failing that the built-in packages decide it for the formats they
         implement. For one they do not, the package that declares it does: a
         format is an export format if it appears in an 'export:' section and a
-        render format if it appears in a 'render:' one.
+        render format if it appears in a 'render:' one. That is
+        'output.type_section()', which is also what holds 'pc design export'
+        and 'pc design render' to their verbs.
         """
-        if impl_project is not None:
-            for candidate in output.SECTIONS:
-                if format_name in output.format_names(impl_project.config_obj.get(candidate)):
-                    return candidate
-
-        section = output.section_of(ctx, format_name)
-        if section is not None:
-            return section
-
-        for config_obj in (self.config, *(p.config_obj for p in (project, options_project) if p is not None)):
-            for candidate in output.SECTIONS:
-                if format_name in output.format_names(config_obj.get(candidate)):
-                    return candidate
-        return output.EXPORT
+        configs = (self.config, *(p.config_obj for p in (project, options_project) if p is not None))
+        return output.type_section(ctx, format_name, configs, impl_project)
 
     def _output_getopts(
         self, ctx, format_name, section, project=None, options_project=None, impl_project=None, defaults_only=False
@@ -4319,7 +4309,7 @@ class Shape(ShapeConfiguration):
                 "section": section,
                 "label": label,
                 "implementation": implementation,
-                "options": impl.config,
+                "options": impl.keyed_config,
                 "request": {key: value for key, value in request.items() if key != "wrapped"},
                 "reproducible": impl.reproducible,
                 # Declared, never observed: see 'Implementation.environment_cache_key'.

@@ -48,6 +48,7 @@ pythonRequirements:
 cam:
   gcode:
     desc: RS-274 (G-code), what a CNC router or mill, a laser, a drill and a filament printer run.
+    nickname: G-code
     path: cam_gcode.py
     # `.nc` rather than `.gcode`: it is what the machine controllers and the
     # senders in this space read by default, and what the file is called on

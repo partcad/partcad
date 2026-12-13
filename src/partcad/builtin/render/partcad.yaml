@@ -73,6 +73,8 @@ pythonRequirements:
 render:
   svg:
     desc: A 2D projection of the shape, as SVG.
+    nickname: SVG
+    reads: [camera, visuals, reproducible, overlays]
     path: render_svg.py
     extension: svg
     visuals: true
@@ -112,6 +114,8 @@ render:
 
   png:
     desc: A picture of the object - the SVG projection rasterized, or shaded as the 3D view draws it.
+    nickname: PNG
+    reads: [camera, look, size, reproducible, overlays]
     path: render_png.py
     extension: png
     visuals: true
@@ -177,6 +181,8 @@ render:
   jpeg:
     # The format is named 'jpeg' but the file it writes is a '.jpg'.
     desc: A picture of the object, as 'png' draws it, JPEG-compressed.
+    nickname: JPEG
+    reads: [camera, look, canvas, overlays]
     path: render_jpeg.py
     extension: jpg
     visuals: true
@@ -208,6 +214,8 @@ render:
 
   dxf:
     desc: A 2D projection of the shape, as DXF - the SVG's drawing, with its curves written as curves.
+    nickname: DXF
+    reads: [camera, reproducible, overlays]
     path: render_dxf.py
     extension: dxf
     pythonRequirements:
@@ -350,6 +358,8 @@ render:
   # on several threads is not held to the same bytes twice.
   mp4:
     desc: A video of the object turning, as H.264 in MP4 - what every social network takes.
+    nickname: MP4 video
+    reads: [camera, look, size, quality, video]
     path: render_video.py
     visuals: true
     look: true
@@ -371,6 +381,8 @@ render:
 
   m4v:
     desc: The MP4 video under the extension Apple's players file it under.
+    nickname: M4V video
+    reads: [camera, look, size, quality, video]
     path: render_video.py
     visuals: true
     look: true
@@ -392,6 +404,8 @@ render:
 
   mov:
     desc: A video of the object turning, as H.264 in QuickTime.
+    nickname: QuickTime video
+    reads: [camera, look, size, quality, video]
     path: render_video.py
     visuals: true
     look: true
@@ -413,6 +427,8 @@ render:
 
   qt:
     desc: The QuickTime video under its older extension.
+    nickname: QuickTime video, .qt
+    reads: [camera, look, size, quality, video]
     path: render_video.py
     visuals: true
     look: true
@@ -434,6 +450,8 @@ render:
 
   mkv:
     desc: A video of the object turning, as H.264 in Matroska.
+    nickname: Matroska video
+    reads: [camera, look, size, quality, video]
     path: render_video.py
     visuals: true
     look: true
@@ -455,6 +473,8 @@ render:
 
   webm:
     desc: A video of the object turning, as VP9 in WebM - what a web page plays without a plugin.
+    nickname: WebM video
+    reads: [camera, look, size, quality, video]
     path: render_video.py
     visuals: true
     look: true
@@ -476,6 +496,8 @@ render:
 
   avi:
     desc: A video of the object turning, as H.264 in AVI.
+    nickname: AVI video
+    reads: [camera, look, size, quality, video]
     path: render_video.py
     visuals: true
     look: true
@@ -498,6 +520,8 @@ render:
   wmv:
     # Without a soundtrack: see 'CONTAINERS' in 'video_encode.py' for why.
     desc: A video of the object turning, as Windows Media Video in ASF.
+    nickname: Windows Media video
+    reads: [camera, look, size, quality, video]
     path: render_video.py
     visuals: true
     look: true
@@ -519,6 +543,8 @@ render:
 
   asf:
     desc: The Windows Media video under the container's own extension.
+    nickname: ASF video
+    reads: [camera, look, size, quality, video]
     path: render_video.py
     visuals: true
     look: true
@@ -544,6 +570,8 @@ render:
     # once the file is: PARTCAD_VIDEO, PARTCAD_ANGLES, PARTCAD_FRAMES,
     # PARTCAD_FPS and TITLE (see 'video_encode.write_comments').
     desc: A video of the object turning, as Theora in Ogg - free of patents throughout.
+    nickname: Ogg video
+    reads: [camera, look, size, quality, video]
     path: render_video.py
     visuals: true
     look: true

@@ -171,7 +171,7 @@ class PluginQualification(Qualification):
             script = await output.materialize_script(ctx, impl)
             with open(script, "rb") as stream:
                 content = hashlib.sha256(stream.read()).hexdigest()
-            plugin = json.dumps(impl.config, sort_keys=True, default=str)
+            plugin = json.dumps(impl.keyed_config, sort_keys=True, default=str)
         except Exception:  # pylint: disable=broad-except
             # A verdict reached on a plugin that does not resolve is not
             # remembered ('test()'), and a key nothing can match again keeps a

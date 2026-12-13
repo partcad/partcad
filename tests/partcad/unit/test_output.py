@@ -1422,3 +1422,107 @@ def test_the_videos_declare_the_fields_that_name_package_files():
         implementation = output.Implementation(output.RENDER, name, config)
         assert implementation.package_files == ["logo", "audio"], name
         assert "packageFiles" not in implementation.parameters, name
+
+
+# --------------------------------------------------------------------------- #
+# Which verb writes a type, what it reads, what it is called                  #
+# --------------------------------------------------------------------------- #
+
+
+def test_every_builtin_file_type_declares_its_nickname_and_what_it_reads(ctx):
+    """What 'Save to ...' lists it as, and which options of a run it says are its own."""
+    for section in output.SECTIONS:
+        project = ctx.get_project(output.BUILTIN_PACKAGES[section])
+        for format_name, config in project.config_obj[section].items():
+            assert config.get(output.NICKNAME_KEY), "%s:%s" % (section, format_name)
+            reads = output.option_reads(config.get(output.READS_KEY))
+            assert reads is not None, "%s:%s" % (section, format_name)
+            if section == output.EXPORT:
+                # Nobody is looking at an export: no viewpoint, no size, no colour.
+                assert reads == frozenset(), format_name
+
+
+@pytest.mark.parametrize(
+    "format_name, configs, section",
+    [
+        ("png", (), output.RENDER),
+        ("step", (), output.EXPORT),
+        # A built-in type is its section's wherever a package lists it: the
+        # 'render: stl:' of a package from before 'export:' is the STL export.
+        ("stl", ({"render": {"stl": {"ascii": True}}},), output.EXPORT),
+        ("sheet", ({"render": {"sheet": {"path": "s.py"}}},), output.RENDER),
+        ("deck", ({"export": {"deck": {"path": "d.py"}}},), output.EXPORT),
+        # A document is a person's, declared or not.
+        ("readme", (), output.RENDER),
+        ("pdf", (), output.RENDER),
+    ],
+)
+def test_the_section_a_file_type_is_of(ctx, format_name, configs, section):
+    assert output.type_section(ctx, format_name, configs) == section
+
+
+def test_a_package_named_with_the_type_says_which_section_it_is_of(ctx):
+    """'<package>:png' of a package that declares its 'png' under 'export:' is that package's export."""
+
+    class Named:
+        config_obj = {"export": {"png": {"path": "p.py"}}}
+
+    assert output.type_section(ctx, "png", (), Named()) == output.EXPORT
+
+
+def test_reads_spells_every_group_out_and_takes_single_options_too():
+    assert output.option_reads(["camera", "size"]) == frozenset({"viewport_origin", "viewport_up", "turn", "size"})
+    assert output.option_reads([]) == frozenset()
+    assert output.option_reads(None) is None
+    assert output.option_reads("look") == frozenset({"style", "background", "visuals"})
+
+
+def test_an_option_a_type_does_not_read_is_unread_and_nothing_is_for_a_type_that_says_nothing():
+    dxf = output.option_reads(["camera", "reproducible", "overlays"])
+    assert output.unread_options(dxf, {"style", "viewport_origin", "reproducible"}) == ["style"]
+    assert output.unread_options(None, {"style"}) == []
+    # Not an option of a run at all: nothing to say about it.
+    assert output.unread_options(dxf, {"section", "filter"}) == []
+
+
+def test_what_a_builtin_type_reads_is_its_implementing_packages_word(ctx):
+    dxf = output.declared_reads(ctx, "dxf")
+    assert "style" not in dxf and "viewport_origin" in dxf
+    assert output.declared_reads(ctx, "step") == frozenset()
+
+
+def test_a_type_a_package_implements_reads_what_that_package_says_and_not_the_built_in(ctx):
+    """A package's own 'png' script is a new script: the built-in's 'reads:' says nothing about it."""
+
+    class Replacing:
+        name = "//replacing"
+        config_obj = {"render": {"png": {"path": "my_png.py"}}}
+
+    assert output.declared_reads(ctx, "png", [Replacing()]) is None
+
+    class Retuning:
+        name = "//retuning"
+        config_obj = {"render": {"png": {"size": "64x64"}}}
+
+    assert output.declared_reads(ctx, "png", [Retuning()]) == output.declared_reads(ctx, "png")
+
+
+@pytest.mark.parametrize("section", [output.EXPORT, output.RENDER, output.CAE, output.SIMULATE])
+def test_a_nickname_is_never_handed_to_the_script(section):
+    impl = output.Implementation(section, "x", {"path": "x.py", "nickname": "Ex", "a": 1})
+    assert impl.parameters == {"a": 1}
+
+
+def test_reads_is_never_handed_to_an_export_or_a_render_script():
+    impl = output.Implementation(output.RENDER, "svg", {"path": "s.py", "reads": ["camera"], "a": 1})
+    assert impl.parameters == {"a": 1}
+
+
+def test_neither_a_nickname_nor_reads_is_in_the_key_of_what_is_written():
+    """Naming a type, or saying what it reads, writes nothing again."""
+    plain = output.Implementation(output.RENDER, "svg", {"path": "s.py", "a": 1})
+    said = output.Implementation(output.RENDER, "svg", {"path": "s.py", "a": 1, "nickname": "SVG", "reads": []})
+    assert plain.keyed_config == said.keyed_config
+    # A 'cae:' type's 'reads' changes what it is handed, and has always been in the key.
+    cae = output.Implementation(output.CAE, "fea", {"path": "f.py", "reads": ["force"], "nickname": "Solver"})
+    assert cae.keyed_config == {"path": "f.py", "reads": ["force"]}
