@@ -215,3 +215,35 @@ def test_qualifying_the_whole_package_leaves_it_out_and_says_so(tmp_path, caplog
 
     assert any("Skipping the part '//:board'" in r.getMessage() for r in caplog.records)
     assert not any("'//:cube'" in r.getMessage() for r in caplog.records if "Skipping" in r.getMessage())
+
+
+def test_a_run_over_the_whole_package_leaves_out_a_routed_part_with_no_route(tmp_path, rendered, caplog):
+    """Its shape comes from the assembly that routes it (issue #975); naming it
+    does not help, so the hint a 'kicad' part gets is not given."""
+    ctx = _context(tmp_path, PACKAGE.replace("parts:\n", "parts:\n  cable:\n    type: routed\n    diameter: 4\n"))
+
+    errors = _render(ctx, caplog, format="svg")
+
+    assert ("cable", ["svg"]) not in rendered
+    assert errors == []
+    skipped = [r.getMessage() for r in caplog.records if "Skipping the part '//:cable'" in r.getMessage()]
+    assert skipped == ["Skipping the part '//:cable': a routed part is built by the assembly that routes it"]
+
+
+def test_the_readme_lists_a_routed_part_with_no_picture_of_its_own(tmp_path, caplog):
+    """It is drawn where its assembly is, so there is no file to find, and nothing to warn about."""
+    package = tmp_path / "package"
+    package.mkdir()
+    (package / "partcad.yaml").write_text(
+        "parts:\n  cable:\n    type: routed\n    desc: A cable.\n    diameter: 4\nrender:\n  readme:\n  svg:\n"
+    )
+    out = tmp_path / "out"
+    out.mkdir()
+    project = pc.Context(str(package), search_root=False).get_project("//")
+
+    with caplog.at_level(logging.WARNING, logger="partcad"):
+        project.render_readme_async(project.config_obj.get("render"), str(out))
+
+    listed = (out / "README.md").read_text().split("### cable", 1)[1]
+    assert "A cable." in listed and "drawn in the assemblies that route it" in listed and "<img" not in listed
+    assert not [r for r in caplog.records if "Skipping rendering of cable" in r.getMessage()]

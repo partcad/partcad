@@ -84,6 +84,7 @@ class AssemblyChild:
         attached=None,
         also=None,
         cmf_parameters=None,
+        route=None,
     ):
         self.item = item
         self.name = name
@@ -118,6 +119,11 @@ class AssemblyChild:
         # what the 'cmf' check holds against an assembly not bought whole
         # (docs/design/cmf.md, section 8).
         self.cmf_parameters = tuple(cmf_parameters or ())
+        # What a 'route:' placed, for a routed child: its resolved ends and
+        # 'through' entries, the path's length, tightest radius and closest
+        # approach to itself (issue #975, D7). Read by the checks rather than
+        # the shape. None for anything else.
+        self.route = route
 
     def connect_info(self):
         """What the ASSY file says about connecting this child, or None.
@@ -170,6 +176,10 @@ class Assembly(Shape):
 
         # self.children contains all child parts and assemblies before they turn into 'self.shape'
         self.children = []
+        # '(link name, problem)' for each link of this assembly's 'links:' list
+        # that was left out rather than placed (a route that cannot be built,
+        # issue #975 D9). Read with its children's by 'get_connect_problems'.
+        self.left_out = []
 
         # Set by the factory (see AssemblyFactory._create): which assemblies
         # this one is built out of, without building any of them. None for an
@@ -305,6 +315,7 @@ class Assembly(Shape):
                 # that file is goes on record before it is read, as it does for
                 # a build (see 'CacheHash.note_file').
                 self.hash.note_dependencies()
+                self.left_out = []
                 # Detached, not constrained: an assembly does not compute
                 # anything itself, and the constrained pool's slots are for what
                 # does. Assemblies waiting in that pool for the parts they are
@@ -605,15 +616,25 @@ class Assembly(Shape):
         are resolved the same lenient way, and what that found is here too: a
         'motion:' that contradicts itself, a 'dof' naming no parameter, two
         interfaces disagreeing about the physics of the joint they make, two
-        joints of one name, and a connection that would close a loop.
+        joints of one name, and a connection that would close a loop. So is
+        every link a list left out, under its name: a route that could not be
+        built (issue #975, D9).
         """
         await self.do_instantiate()
-        problems = []
+        problems = list(self.left_out_links())
         for child in self.connected_children():
             if child.how is not None:
                 problems.extend([(child.name, problem) for problem in child.how.problems])
             problems.extend([(child.name, problem) for problem in child.joint_problems])
         return problems
+
+    def left_out_links(self):
+        """'(link name, problem)' for each link this assembly and the 'links:' lists it embeds left out."""
+        yield from self.left_out
+        for child in self.children:
+            item = child.item
+            if isinstance(item, Assembly) and item.config.get("child", False):
+                yield from item.left_out_links()
 
     async def get_bounding_box_async(self, ctx):
         """The box around everything in this assembly, built from its children's boxes.
@@ -666,7 +687,7 @@ class Assembly(Shape):
         return self._bounding_box
 
     async def get_interference_async(
-        self, ctx, min_volume=0.05, min_fraction=0.0, expected=(), opaque=(), keep_common=False
+        self, ctx, min_volume=0.05, min_fraction=0.0, expected=(), opaque=(), keep_common=False, routes=None
     ):
         """The pairs of parts in this assembly whose solids share space.
 
@@ -695,6 +716,11 @@ class Assembly(Shape):
         'opaque' names the declared sub-assemblies under this one whose inside
         has a verdict of its own already. Only what crosses the boundary of one
         is examined; what lies wholly inside it is that sub-assembly's business.
+
+        'routes' are the routed parts whose joints say they share space with what
+        they join them to, by path (see 'qual/topology/interference._Plan'). A
+        pair at such a joint is measured, and only what it shares outside the
+        joint's region is reported, as 'volume'.
 
         'keep_common' asks for what each reported pair shares as well: every
         overlap then carries 'solids', the solids of the boolean common as shape
@@ -739,6 +765,7 @@ class Assembly(Shape):
                 "expected": [list(pair) for pair in expected],
                 "opaque": list(opaque),
                 "keep_common": bool(keep_common),
+                "routes": dict(routes or {}),
             }
 
             runtime = ctx.get_python_runtime(version="3.11")
@@ -789,7 +816,7 @@ class Assembly(Shape):
         snapped or screwed in, said by that section's 'how' or by the mating or
         the interfaces it connects through (see 'ConnectHow.motion_declared()').
         The first item of each list of links is what the rest is added to, and
-        is joined to nothing.
+        is joined to nothing. A routed item is joined by its ends.
 
         'include_located' also reports items placed by 'location:', the first
         included: a coordinate says where a thing ends up and not what holds it
@@ -805,7 +832,12 @@ class Assembly(Shape):
         def walk(assembly):
             for index, child in enumerate(assembly.children):
                 name = child.name or getattr(child.item, "name", None) or "item %d" % (index + 1)
-                if child.located:
+                if child.route is not None:
+                    # Placed by its 'route:' (issue #975): joined to what its
+                    # ends and 'through' entries connect to, each of which says
+                    # its own 'how', and laid in along the route.
+                    pass
+                elif child.located:
                     if include_located:
                         problems.append((name, "it is placed by 'location:', which does not say what it is joined to"))
                 elif index > 0 and child.connection is None:

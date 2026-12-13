@@ -1,0 +1,5 @@
+links:
+  - part: stand
+    location: [[0, 0, 15], [0, 0, 1], 0]
+  - part: tank
+    location: [[0, 0, 50], [0, 0, 1], 0]

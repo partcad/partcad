@@ -1,0 +1,57 @@
+links:
+  - part: pump
+    location: [[0, 0, 10], [0, 0, 1], 0]
+  - assembly: tank-stand
+    location: [[150, 0, 0], [0, 0, 1], 0]
+  - part: fitting
+    location: [[172, 0, 34], [0, 0, 1], 0]
+  - part: panel
+    location: [[-20, 80, 30], [0, 0, 1], 0]
+  - part: clip
+    location: [[-10, 40, 20], [0, 0, 1], 0]
+  - assembly: controller-unit
+    location: [[-60, 140, 8], [0, 0, 1], 0]
+  - part: wall-socket
+    location: [[-80, -40, 15], [0, 0, 1], 0]
+
+  # Straight out of the outlet for 10 mm, then over a point above, down into the
+  # tank's inlet. The tank is inside the sub-assembly: a path of links.
+  - part: tube
+    route:
+      ends:
+        - connectPorts: {name: pump, to: outlet}
+          lead: 10
+        - connectPorts: {name: tank-stand/tank, to: inlet}
+      via: [[90, 0, 90]]
+
+  # From the back of the plug, which is plugged into the controller inside the
+  # 'controller-unit' sub-assembly, through the panel's grommet and the clip, which
+  # both grip it, to the top of the pump. Each 'via' shapes the stretch that
+  # ends where it is listed.
+  - part: usb-cable
+    route:
+      ends:
+        - connectPorts: {name: controller-unit/usb-plug, to: cable-exit}
+        - connectPorts: {name: pump, to: power}
+          via: [[0, 10, 45]]
+      through:
+        - connectPorts: {name: panel, to: grommet, how: {snapIn: true, pushDistance: 3}}
+          via: [[-15, 125, 20]]
+        - connectPorts: {name: clip, to: hold, how: {snapIn: true, pushDistance: 4}}
+          via: [[-25, 60, 25]]
+
+  # Pushed onto the fitting, as far as the barb goes, by the interfaces the two
+  # implement; the mating says it snaps over the barb. The other end is free.
+  - part: drain-hose
+    route:
+      ends:
+        - connect: {with: push-fit-end, name: fitting, to: push-fit-socket, how: {pushDistance: 8}}
+        - location: [[230, 0, 10], [0, 0, 1], 0]
+      via: [[200, 0, 60]]
+
+  - part: power-cord
+    route:
+      ends:
+        - connectPorts: {name: pump, to: mains}
+        - connectPorts: {name: wall-socket, to: mains}
+      via: [[-50, -10, 25]]

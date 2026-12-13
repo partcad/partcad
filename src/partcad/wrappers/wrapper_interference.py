@@ -21,7 +21,7 @@ import sys
 # bundled copy of expat: see the note in ocp_serialize.
 import pyexpat  # noqa: F401
 
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepGProp import BRepGProp
 from OCP.Bnd import Bnd_Box
@@ -31,6 +31,7 @@ from OCP.TopExp import TopExp_Explorer
 
 sys.path.append(os.path.dirname(__file__))
 import ocp_serialize
+import route_joint
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
@@ -158,13 +159,18 @@ class _Node:
     every part of one being boxed against every part of the other.
     """
 
-    __slots__ = ("path", "shape", "children", "box")
+    __slots__ = ("path", "shape", "children", "box", "local", "moves")
 
     def __init__(self, path, shape=None, children=None):
         self.path = path
         self.shape = shape
         self.children = children if children is not None else []
         self.box = None
+        # The part's geometry as it arrived, and the placements applied to it
+        # since, in order: what a route joint's region is worked out on, in the
+        # frame its route was given in, and then placed by (see '_joint_regions').
+        self.local = shape
+        self.moves = []
 
 
 def _node(obj, prefix):
@@ -190,13 +196,17 @@ def _node(obj, prefix):
         return node
     if ocp_serialize.is_shape_object(obj):
         shape = ocp_serialize._shape_from_b64(obj[ocp_serialize.KEY_BREP])
-        return _Node(path, shape.Moved(toploc) if toploc is not None else shape)
+        node = _Node(path, shape)
+        if toploc is not None:
+            _move(node, toploc)
+        return node
     return _Node(path, children=[])
 
 
 def _move(node, toploc):
     if node.shape is not None:
         node.shape = node.shape.Moved(toploc)
+        node.moves.append(toploc)
     for child in node.children:
         _move(child, toploc)
 
@@ -222,6 +232,39 @@ def _box_up(node):
         box.Add(child_box)
     node.box = box
     return box
+
+
+def _joints_between(a, b, routes):
+    """The route joints between parts 'a' and 'b', as (cable node, its route, the joint), in either order."""
+    found = []
+    for cable, other in ((a, b), (b, a)):
+        route = routes.get(cable.path)
+        if route is None:
+            continue
+        for joint in route.get("joints") or []:
+            if _within(other.path, joint["other"]):
+                found.append((cable, route, joint))
+    return found
+
+
+def _joint_regions(joints, regions):
+    """The regions of 'joints', placed where their cable is: each worked out once, when first needed."""
+    placed = []
+    for cable, route, joint in joints:
+        key = (cable.path, joint["kind"], joint.get("index"))
+        if key not in regions:
+            try:
+                region = route_joint.region(cable.local, route["path"], joint)
+            except Exception as e:
+                # Not excused for want of a region: the overlap is reported
+                # whole, saying why its joint could not be allowed for.
+                regions[key] = str(e) or e.__class__.__name__
+            else:
+                for toploc in cable.moves:
+                    region = region.Moved(toploc)
+                regions[key] = region
+        placed.append(regions[key])
+    return placed
 
 
 def process(path, request):
@@ -260,6 +303,15 @@ def process(path, request):
         # to look at (see 'qual/topology/interference.py'). Off unless asked for, since
         # it is geometry a verdict alone does not need.
         keep_common = bool(request.get("keep_common"))
+
+        # The routes among the parts, by the path of their cable: the sampled
+        # path, in the frame the cable was built in, and the joints at its ends
+        # and 'through' entries that say the cable shares space with what they
+        # join it to (issue #975, D13). Unlike an expected pair, such a pair is
+        # measured: only what it shares inside the joint's own region is
+        # excused, and whatever is left over is reported.
+        routes = request.get("routes") or {}
+        regions = {}
 
         # The root's own name is on every part below it and says nothing, so
         # the paths are built from its children down: 'gearbox/shaft', not
@@ -347,15 +399,37 @@ def process(path, request):
                 continue
             if volume < min_volume:
                 continue
+            shared = common.Shape()
+            unexcused = None
+            joints = _joints_between(a, b, routes)
+            if joints:
+                for region in _joint_regions(joints, regions):
+                    if isinstance(region, str):
+                        unexcused = region
+                        continue
+                    cut = BRepAlgoAPI_Cut(shared, region)
+                    if not cut.IsDone():
+                        unexcused = "the joint's region could not be taken out of what they share"
+                        continue
+                    shared = cut.Shape()
+                volume = _volume(shared)
+                if volume < min_volume:
+                    continue
             if min_fraction > 0.0:
                 smaller = min(_volume(shape_a), _volume(shape_b))
                 if smaller > 0.0 and volume / smaller < min_fraction:
                     continue
             overlap = {"a": name_a, "b": name_b, "volume": volume}
+            if joints:
+                # What is left after the joint's region: said as such, so that
+                # the report does not read as if the joint were not there.
+                overlap["joint"] = True
+            if unexcused is not None:
+                overlap["unexcused"] = unexcused
             if keep_common:
                 # Encoded on the way out like every shape a wrapper returns
                 # (see 'ocp_serialize.encode'), so each arrives as BREP bytes.
-                overlap["solids"] = _solids(common.Shape())
+                overlap["solids"] = _solids(shared)
                 overlap["pieces"] = _pieces(overlap["solids"])
             overlaps.append(overlap)
 

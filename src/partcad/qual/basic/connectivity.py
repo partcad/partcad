@@ -225,6 +225,8 @@ class ConnectivityTest(BasicQualification):
         if getattr(shape, "is_manufacturable", False):
             for children in self._containers(shape):
                 for index, child in enumerate(children):
+                    if _routed(child):
+                        continue
                     if getattr(child, "located", False):
                         yield (
                             "'%s' is placed by coordinates, which says where it ends up but not "
@@ -247,11 +249,17 @@ class ConnectivityTest(BasicQualification):
             if not any(child.connection for child in children):
                 continue
             for child in children[1:]:
-                if not child.connection:
+                if not child.connection and not _routed(child):
                     yield (
                         "'%s' is placed by coordinates among items that connect, "
                         "so nothing holds it where it is" % child.name
                     )
+
+
+def _routed(child) -> bool:
+    """Whether 'child' is placed by a 'route:' (issue #975): held by the ports its
+    ends connect to, and placed by neither coordinates nor a 'connect:'."""
+    return getattr(child, "route", None) is not None
 
 
 def _bought_whole(assembly) -> bool:

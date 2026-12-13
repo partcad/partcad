@@ -196,6 +196,251 @@
         { "type": "array", "items": { "$ref": "#/definitions/alsoConnectPortsEntry" } }
       ]
     },
+    "routeNoMotion": {
+      "description": "'motion' does not apply to a route: an end or a 'through' entry makes no joint. A connection that would keep a degree of freedom is taken where it starts.",
+      "not": {}
+    },
+    "routeNoPhysics": {
+      "description": "'physics' does not apply to a route: an end or a 'through' entry makes no joint.",
+      "not": {}
+    },
+    "routeNoJoint": {
+      "description": "'joint' does not apply to a route: an end or a 'through' entry makes no joint.",
+      "not": {}
+    },
+    "routeNoExploded": {
+      "description": "'exploded' does not apply to a route: an exploded view leaves a routed part where it was built, and the parts it joins back out of it.",
+      "not": {}
+    },
+    "routeNoInterferes": {
+      "description": "'interferes' does not apply to a route: where a cable meets a port, the joint there says what overlap is expected ('snapIn', 'selfScrew').",
+      "not": {}
+    },
+    "routeThroughNoWith": {
+      "description": "A 'through' entry gives no 'with': the cable has no end there. It passes through the port along the port's axis.",
+      "not": {}
+    },
+    "routeEndConnect": {
+      "description": "An end of a route made by mating an interface: a 'connect' section with the fields that name the two sides, 'comment' and 'how'.",
+      "allOf": [
+        { "$ref": "#/definitions/connect" },
+        {
+          "properties": {
+            "motion": { "$ref": "#/definitions/routeNoMotion" },
+            "physics": { "$ref": "#/definitions/routeNoPhysics" },
+            "joint": { "$ref": "#/definitions/routeNoJoint" },
+            "exploded": { "$ref": "#/definitions/routeNoExploded" },
+            "interferes": { "$ref": "#/definitions/routeNoInterferes" }
+          }
+        }
+      ]
+    },
+    "routeEndConnectPorts": {
+      "description": "An end of a route made by matching ports: a 'connectPorts' section with the fields that name the two sides, 'comment' and 'how'.",
+      "allOf": [
+        { "$ref": "#/definitions/connectPorts" },
+        {
+          "properties": {
+            "exploded": { "$ref": "#/definitions/routeNoExploded" },
+            "interferes": { "$ref": "#/definitions/routeNoInterferes" }
+          }
+        }
+      ]
+    },
+    "routeThroughConnect": {
+      "description": "A port a route passes through, by interface: a 'connect' section naming the target side, with 'comment' and 'how'.",
+      "allOf": [
+        { "$ref": "#/definitions/routeEndConnect" },
+        {
+          "properties": {
+            "with": { "$ref": "#/definitions/routeThroughNoWith" },
+            "withInstance": { "$ref": "#/definitions/routeThroughNoWith" },
+            "withPort": { "$ref": "#/definitions/routeThroughNoWith" },
+            "withParams": { "$ref": "#/definitions/routeThroughNoWith" }
+          }
+        }
+      ]
+    },
+    "routeThroughConnectPorts": {
+      "description": "A port a route passes through: a 'connectPorts' section naming the target side, with 'comment' and 'how'.",
+      "allOf": [
+        { "$ref": "#/definitions/routeEndConnectPorts" },
+        {
+          "properties": {
+            "with": { "$ref": "#/definitions/routeThroughNoWith" }
+          }
+        }
+      ]
+    },
+    "routeLead": {
+      "description": "How far the path runs straight out along the port's axis before it starts to curve, in millimeters.",
+      "type": "number",
+      "minimum": 0
+    },
+    "routeVia": {
+      "description": "Points the path passes through on its way to this entry, in order, in the frame of this 'links:' list. They place nothing and follow nothing: they only steer the path.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": { "type": "number" },
+        "minItems": 3,
+        "maxItems": 3
+      }
+    },
+    "routeEnd": {
+      "description": "An end of a route: a connection ('connectPorts' or 'connect') that places it as it would place a part, or a free end at a 'location' in this list's frame, with +Z pointing into the cable.",
+      "type": "object",
+      "properties": {
+        "connect": { "$ref": "#/definitions/routeEndConnect" },
+        "connectPorts": { "$ref": "#/definitions/routeEndConnectPorts" },
+        "location": { "$ref": "#/definitions/OCCTLocation" },
+        "lead": { "$ref": "#/definitions/routeLead" },
+        "via": { "$ref": "#/definitions/routeVia" },
+        "with": {
+          "description": "'with' goes inside the end's 'connectPorts' or 'connect'. A free end gives none: its end frame is its 'location'.",
+          "not": {}
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        { "not": { "type": "object", "required": ["connect", "connectPorts"] } },
+        { "not": { "type": "object", "required": ["location", "connect"] } },
+        { "not": { "type": "object", "required": ["location", "connectPorts"] } },
+        {
+          "anyOf": [
+            { "required": ["connectPorts"] },
+            { "required": ["connect"] },
+            { "required": ["location"] }
+          ]
+        }
+      ]
+    },
+    "routeFirstEnd": {
+      "description": "The first end of a route: the one a sketch profile is drawn at.",
+      "allOf": [
+        { "$ref": "#/definitions/routeEnd" },
+        {
+          "properties": {
+            "via": {
+              "description": "The first end gives no 'via': nothing comes before it. List the points on the entry the path goes to next: the first 'through' entry, or the second end.",
+              "not": {}
+            }
+          }
+        }
+      ]
+    },
+    "routeThrough": {
+      "description": "A port the route passes through on its way between the ends, such as a grommet or a clip.",
+      "type": "object",
+      "properties": {
+        "connect": { "$ref": "#/definitions/routeThroughConnect" },
+        "connectPorts": { "$ref": "#/definitions/routeThroughConnectPorts" },
+        "lead": { "$ref": "#/definitions/routeLead" },
+        "via": { "$ref": "#/definitions/routeVia" },
+        "location": {
+          "description": "A 'through' entry cannot be free: it is a port the cable passes through, so it is a 'connectPorts' or a 'connect'. Only an end may be given by a 'location'.",
+          "not": {}
+        },
+        "with": { "$ref": "#/definitions/routeThroughNoWith" }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        { "not": { "type": "object", "required": ["connect", "connectPorts"] } },
+        {
+          "anyOf": [
+            { "required": ["connectPorts"] },
+            { "required": ["connect"] }
+          ]
+        }
+      ]
+    },
+    "route": {
+      "description": "Placement of a routed part (a cable, a hose, a tube) by where it runs: its shape is worked out from its two ends, the ports it passes 'through' and its 'via' points, so it follows them. See docs/source/assy.rst, \"Routes\".",
+      "type": "object",
+      "properties": {
+        "ends": {
+          "description": "The two ends of the route, each a connection or a free end. The first is where a sketch profile is drawn.",
+          "type": "array",
+          "items": [
+            { "$ref": "#/definitions/routeFirstEnd" },
+            { "$ref": "#/definitions/routeEnd" }
+          ],
+          "additionalItems": {
+            "description": "A route has exactly two ends. List the ports it passes on the way between them in 'through', in the order the cable reaches them.",
+            "not": {}
+          },
+          "minItems": 2
+        },
+        "through": {
+          "description": "The ports passed through between the ends, in the order the cable reaches them going from the first end to the second.",
+          "type": "array",
+          "items": { "$ref": "#/definitions/routeThrough" }
+        },
+        "via": {
+          "description": "Without 'through' only: points the path passes through, the same as 'via' on the second end.",
+          "$ref": "#/definitions/routeVia"
+        },
+        "comment": { "$ref": "#/definitions/comment" }
+      },
+      "required": ["ends"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "required": ["through"] },
+          "then": {
+            "properties": {
+              "via": {
+                "description": "With 'through', give 'via' on the entries instead: each 'through' entry and the second end lists the points the path passes on its way to it.",
+                "not": {}
+              }
+            }
+          }
+        },
+        {
+          "if": { "required": ["via"] },
+          "then": {
+            "properties": {
+              "ends": {
+                "items": [
+                  {},
+                  {
+                    "properties": {
+                      "via": {
+                        "description": "'via' is given on the route or on the second end, not both: on the route it means the same as on the second end.",
+                        "not": {}
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["ends"],
+            "properties": { "ends": { "items": [{ "type": "object", "required": ["location"] }] } }
+          },
+          "then": {
+            "properties": {
+              "ends": {
+                "items": [
+                  {},
+                  {
+                    "properties": {
+                      "location": {
+                        "description": "At least one end of a route has to be a connection: a shape whose whole path is fixed is a 'sweep'.",
+                        "not": {}
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
     "node": {
       "description": "A node of the assembly tree: a reference to a part, a reference to an assembly, a reference to a scene (in a scene only), or a container of other nodes.",
       "type": "object",
@@ -222,6 +467,7 @@
         "connect": { "$ref": "#/definitions/connect" },
         "connectPorts": { "$ref": "#/definitions/connectPorts" },
         "alsoConnectPorts": { "$ref": "#/definitions/alsoConnectPorts" },
+        "route": { "$ref": "#/definitions/route" },
         "params": { "$ref": "#/definitions/params" },
         "links": {
           "type": "array",
@@ -239,6 +485,9 @@
         { "not": { "type": "object", "required": ["location", "connect"] } },
         { "not": { "type": "object", "required": ["location", "connectPorts"] } },
         { "not": { "type": "object", "required": ["connect", "connectPorts"] } },
+        { "not": { "type": "object", "required": ["location", "route"] } },
+        { "not": { "type": "object", "required": ["connect", "route"] } },
+        { "not": { "type": "object", "required": ["connectPorts", "route"] } },
         {
           "anyOf": [
             { "required": ["links"] },

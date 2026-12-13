@@ -57,6 +57,10 @@ FASTENER_PULL = 1.25
 # against it and against the red the gap is drawn in.
 CONTEXT_COLOR = "#A8A8A8"
 NEW_COLOR = "#1565C0"
+# What a route's step draws the parts it does not connect to in: the context
+# colour, a quarter opaque, so that the cable can be followed behind them
+# (issue #975, D15).
+SEE_THROUGH_COLOR = CONTEXT_COLOR + "40"
 
 # An item is shown on its own, in the box of parts of its step, when it is
 # smaller than this fraction of the finished assembly: something that size is
@@ -456,6 +460,9 @@ class GuideStep:
     also: list = field(default_factory=list)
     # How it is put in place, as the 'how' of the connection ('ConnectHow').
     how: object = None
+    # For a routed item, what its 'route:' resolved to ('AssemblyChild.route'):
+    # the step is running it from one end to the other (issue #975).
+    route: Optional[dict] = None
 
     def exploded_location(self) -> Location:
         """Where the item sits in the exploded view of this step."""
@@ -464,6 +471,8 @@ class GuideStep:
 
     def description(self) -> str:
         """What this step does, in words."""
+        if self.route is not None:
+            return _route_sentence(self.item_name, self.route)
         connection = self.connection or {}
         if connection.get("with_port") and connection.get("to_port"):
             return "Connect the %s port of %s to the %s port of %s." % (
@@ -489,6 +498,16 @@ class GuideStep:
         against the model, and set apart from the instructions so that the two
         are never mistaken for each other.
         """
+        if self.route is not None:
+            ends = [_route_entry(end) for end in self.route["ends"]]
+            through = "".join(" through %s" % _route_entry(entry) for entry in self.route.get("through") or [])
+            return "Route: %s, %s mm, from %s%s to %s." % (
+                self.item_name,
+                _coordinate(self.route["length"]),
+                ends[0],
+                through,
+                ends[1],
+            )
         connection = self.connection or {}
         if not connection.get("with_port") or not connection.get("to_port"):
             return None
@@ -511,6 +530,48 @@ class GuideStep:
             for record in self.also
             if record.get("name")
         ]
+
+
+def _coordinate(value) -> str:
+    """A length or a coordinate as the book prints it: to a tenth of a millimetre, no trailing zeros."""
+    rounded = round(float(value), 1)
+    return "%g" % (0.0 if rounded == 0 else rounded)
+
+
+def _route_entry(entry) -> str:
+    """One end or 'through' entry of a route: '<link path>:<port>', the path as the file wrote it."""
+    if entry.get("free"):
+        return "(%s)" % ", ".join(_coordinate(value) for value in entry["origin"])
+    port = entry.get("to")
+    return "%s:%s" % (entry["name"], port) if port else entry["name"]
+
+
+def _route_sentence(item_name, route) -> str:
+    """The instruction for a route: from one end to the other, through what it passes.
+
+    A free end is not run to anything; the reader is told where to leave it, and
+    the route is told from its other end, through what it passes in that order.
+    """
+    ends = route["ends"]
+    through = [_route_entry(entry) for entry in route.get("through") or []]
+    if ends[0].get("free"):
+        through.reverse()
+    passing = " through %s" % _and_list(through) if through else ""
+    free = [end for end in ends if end.get("free")]
+    if free:
+        connected = next(end for end in ends if not end.get("free"))
+        return "Route %s from %s%s. Leave the other end at %s." % (
+            item_name,
+            _route_entry(connected),
+            passing,
+            _route_entry(free[0]),
+        )
+    return "Route %s from %s%s to %s." % (item_name, _route_entry(ends[0]), passing, _route_entry(ends[1]))
+
+
+def _and_list(words) -> str:
+    """'a', 'a and b', 'a, b and c'."""
+    return words[0] if len(words) == 1 else "%s and %s" % (", ".join(words[:-1]), words[-1])
 
 
 def _how_words(how) -> Optional[str]:
@@ -710,6 +771,7 @@ async def _build_section(ctx, assembly, content=None, top=False, budget=None):
             context=list(placed),
             also=list(getattr(child, "also", None) or []),
             how=child.how,
+            route=getattr(child, "route", None),
         )
         section.steps.append(step)
         section.step_of_link[position] = step.number
@@ -718,7 +780,7 @@ async def _build_section(ctx, assembly, content=None, top=False, budget=None):
     budget = budget if budget is not None else _sandbox_budget()
     await _gather_bounded(budget, [_resolve_step_geometry(ctx, step) for step in section.steps])
     section.view = view_facing(
-        [step.direction for step in section.steps]
+        [step.direction for step in section.steps if step.route is None]
         + [fastener.direction for step in section.steps for fastener in step.fasteners]
     )
     if ctx is not None:
@@ -781,6 +843,12 @@ async def _resolve_step_geometry(ctx, step: GuideStep):
     way its head is - by a little more than its own length, so that its point
     clears whatever it goes through.
     """
+    if step.route is not None:
+        # Drawn where it was built, not pulled off anything (D15): nothing to
+        # measure, and no sweep built to measure it.
+        step.distance = 0.0
+        step.gap = None
+        return
     separation = await assembly_explode.separation_async(
         ctx, step.item, step.location, step.counterpart, step.counterpart_location, step.connection
     )
@@ -869,6 +937,8 @@ def exploded_assembly(section: GuideSection, step: GuideStep) -> Assembly:
     """
     project_name = getattr(step.counterpart, "project_name", None) or getattr(step.item, "project_name", "")
     prefix = "%s-step-%d" % (section.assembly.name or "assembly", step.number)
+    if step.route is not None:
+        return _route_picture(section, step, project_name, prefix)
     if step.context:
         context = [(child.item, child.name, child.location or Location()) for child in step.context]
     else:
@@ -891,6 +961,46 @@ def exploded_assembly(section: GuideSection, step: GuideStep) -> Assembly:
         section,
         "guide-step-%d-exploded;%s;%s" % (step.number, _pulled(step.direction, step.distance), _COLORS),
     )
+
+
+def route_links(route) -> set:
+    """The links of a list a route connects to: what each end and 'through' entry names, to its first segment.
+
+    An end deeper in the tree ('reactor/core') is on the link of this list that
+    holds it ('reactor'), which is what a step's picture draws.
+    """
+    entries = list(route.get("ends") or []) + list(route.get("through") or [])
+    return {entry["name"].split("/")[0] for entry in entries if not entry.get("free") and entry.get("name")}
+
+
+def _route_picture(section: GuideSection, step: GuideStep, project_name: str, prefix: str) -> Assembly:
+    """A route's step: the cable in place, what it connects to solid, everything else see-through (D15).
+
+    A cable is not pulled off anything - it is joined to two parts or more - so
+    the picture is of where it runs: the parts it connects in CONTEXT_COLOR, the
+    rest in SEE_THROUGH_COLOR, so that a cable behind a wall can be followed,
+    and the cable in NEW_COLOR.
+    """
+    connected = route_links(step.route)
+    placed = [(child.item, child.name, child.location or Location()) for child in step.context]
+    picture = _picture(
+        project_name,
+        prefix + "-routed",
+        [
+            (
+                "connected",
+                _group(project_name, prefix + "-connected", CONTEXT_COLOR, [c for c in placed if c[1] in connected]),
+            ),
+            (
+                "around",
+                _group(
+                    project_name, prefix + "-around", SEE_THROUGH_COLOR, [c for c in placed if c[1] not in connected]
+                ),
+            ),
+            ("new", _group(project_name, prefix + "-new", NEW_COLOR, [(step.item, step.item_name, step.location)])),
+        ],
+    )
+    return _keyed(picture, section, "guide-step-%d-routed;%s;%s" % (step.number, _COLORS, SEE_THROUGH_COLOR))
 
 
 def fastened_assembly(section: GuideSection, step: GuideStep) -> Assembly:
