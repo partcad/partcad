@@ -34,8 +34,9 @@ import type { SpaceMouseSettings } from './spacemouse';
  * 'other', the tests plugins supply - before 'emulation' (Process Emulation),
  * which has nothing in it yet and is shown disabled.
  *
- * In front of the five, and only for an object that declares any:
- * 'requirements', a tab of its own with no strip under it.
+ * In front of the five, for every object of a kind that can declare
+ * requirements, whether it declares any yet or not: 'requirements', a tab of
+ * its own with no strip under it ('requirementsOffered' in 'viewer.ts').
  *
  * A colour, a material or a finish opened from the explorer is not an object
  * with a shape, and has none of that: Design alone, opened and not shown, with

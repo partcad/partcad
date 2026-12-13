@@ -24,6 +24,7 @@ _TAB_HELP = {
     "2d": "the 2D tab: the object rendered to a picture",
     "draft": "the Draft tab: a dimensioned drawing",
     "cmf": "the CMF tab: the colour, material and finish of each item",
+    "cam": "the CAM tab: what the part's machine makes of it, and the settings it makes it with",
     "fea": "the FEA tab, which runs the first (or the '--scenario') of the part's structural analyses",
     "dynamic": "the Dynamic FEA tab, which finds the part's natural frequencies in its first (or '--scenario') scenario",
     "thermal": "the Heat Transfer tab, which runs the first (or the '--scenario') of the part's thermal analyses",
