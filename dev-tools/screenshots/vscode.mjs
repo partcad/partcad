@@ -64,6 +64,7 @@ export async function launch({ code, profile, extensions, settings, folder, env 
         '--disable-telemetry',
         '--new-window',
         folder,
+        ...(process.env.PC_SCREENSHOT_CODE_ARGS ?? '').split(/\s+/).filter(Boolean),
     ];
     const child = spawn(code, args, {
         env: { ...process.env, PARTCAD_IDE_PORT: IDE_PORT, ...env },
