@@ -7,8 +7,9 @@
 
 A printer is a router run once per layer that lays a bead down where a router
 cuts one away, so its route is made of the same pieces `cam_gcode` cuts with:
-the section of the design at a height (`_faces_at`), its outline as a polyline
-within a tolerance (`_wire_points`), and the program (`Program`). What a cut
+the section of the design at a height (`_Slicer`, `_faces_at` taken one layer
+after another), its outline as a polyline within a tolerance (`_wire_points`),
+and the program (`Program`). What a cut
 never needed, and a print does on every layer, is offsetting a region that has
 holes in it -- every hole of a printed part is an island its perimeters go round
 -- and clipping lines to a region, which is what infill is. OCCT's 2D offset
@@ -120,14 +121,13 @@ def _from_clipper(path):
     return [(x / SCALE, y / SCALE) for x, y in path]
 
 
-def section(obj, z, tolerance, faces_at, wire_points):
+def section(z, tolerance, wires_at, wire_points):
     """The design's region at height z, as Clipper paths, from `pc cam`'s own section and polylines."""
     wires = []
-    for face in faces_at(obj, z):
-        for wire in [face.outer_wire()] + list(face.inner_wires()):
-            points = wire_points(wire, tolerance)
-            if len(points) >= 4:
-                wires.append(_to_clipper(points[:-1]))
+    for wire in wires_at(z):
+        points = wire_points(wire, tolerance)
+        if len(points) >= 4:
+            wires.append(_to_clipper(points[:-1]))
     if not wires:
         return []
     clipper = pyclipper.Pyclipper()
@@ -214,13 +214,16 @@ def rings(region, first, step, tolerance, limit=100000):
     return loops
 
 
-def layers(obj, settings, faces_at, wire_points):
-    """Every path of the route, layer by layer, and each layer's height and section."""
+def layers(obj, settings, wires_at, wire_points):
+    """Every path of the route, layer by layer, and each layer's height and section.
+
+    `wires_at(z)` is the object's outlines at height z (`cam_gcode._Slicer`).
+    """
     box = obj.bounding_box()
     h = settings.layer_height
     count = int(math.floor((box.max.Z - box.min.Z) / h + 0.5))
     heights = [box.min.Z + (index + 0.5) * h for index in range(count)]
-    sections = [section(obj, z, settings.tolerance, faces_at, wire_points) for z in heights]
+    sections = [section(z, settings.tolerance, wires_at, wire_points) for z in heights]
     w, s = settings.line_width, settings.spacing
     paths = []
     for index, (z, region) in enumerate(zip(heights, sections)):
@@ -261,11 +264,14 @@ def layers(obj, settings, faces_at, wire_points):
 def route(request, obj, units, helpers):
     """The program a filament printer runs, and the paths it was written from.
 
-    'helpers' are `cam_gcode`'s own: `faces_at`, `wire_points` and `Program`.
-    Returns (program, warnings, stats, paths).
+    'helpers' are `cam_gcode`'s own: `slicer`, `wire_points` and `Program`.
+    Returns (program, warnings, stats, paths, heights, sections): the last two
+    are each layer's height and region, which the route is built from and which
+    `cam_printability` reads, so that nothing is sectioned twice and the checks
+    and the route cannot disagree.
     """
     settings = Settings(request)
-    paths, heights, sections = layers(obj, settings, helpers.faces_at, helpers.wire_points)
+    paths, heights, sections = layers(obj, settings, helpers.slicer(obj).wires_at, helpers.wire_points)
     if not paths:
         raise Exception("This object has no section to print at any layer")
 
@@ -333,7 +339,7 @@ def route(request, obj, units, helpers):
         "volume": volume,
         "solid_volume": sum(area(region) for region in sections) * settings.layer_height,
     }
-    return program, [], stats, paths
+    return program, [], stats, paths, heights, sections
 
 
 def footprint(paths, width, tolerance):

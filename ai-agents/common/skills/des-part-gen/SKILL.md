@@ -162,6 +162,20 @@ unions/differences/intersections and fillets/chamfers — with every dimension
 taken from the table. This mirrors the legacy "CSG" step and usually cuts
 iterations.
 
+**A part to be 3D printed is designed for the printer** when the user says it
+will be printed, or it is declared `manufacturing: method: additive`. Choose
+which way up it prints first (the face it stands on), and then:
+
+- keep every wall at least one line thick: 0.45 mm with PartCAD's defaults, two
+  lines (0.9 mm) where it carries anything. A thinner wall is not printed at all;
+- let nothing hang more than 45° past vertical with a free edge: chamfer the
+  underside of an overhang at 45° rather than filleting it, and give a round
+  hole that prints on its side a teardrop top;
+- keep a span over air between two supports under 10 mm, or add a pillar.
+
+`pc qual test -f print` holds the part to all three in the orientation its
+`fff:` names (§6), and says how long it takes to print.
+
 ## 5. Author, register, and mark it
 
 Write the script file **first** from `$ARGUMENTS` (plain type — never `ai-*`),
@@ -404,6 +418,18 @@ no such setting, and inventing one is rejected by `pc lint`. Fix the geometry:
 close the shape, keep the feature that collapsed, orient the faces outward. A
 part that fails one of these is a part nothing downstream can compute with,
 however good the picture of it looks.
+
+A printed part is asked about the print as well — `printability` warns of a
+wall thinner than the printer's line (a failure in a later release: treat it as
+one), of overhangs and of long bridges,
+`print-time` says how long it takes:
+
+```sh
+pc --no-ansi qual test -f print <name>
+```
+
+Fix a thin wall in the geometry. For an overhang, try the part's other
+orientations (`fff: along:`) before changing the design.
 
 Then weigh it. `pc --no-ansi info <name>` reports `MassProperties` — `mass` in
 kg, `centerOfMass` in mm, `inertia` in kg·m² — each with the `source` it came

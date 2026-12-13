@@ -49,6 +49,7 @@ from partcad.part_config_manufacturing import (
 )
 from partcad.qual.basic import manufacturability_analysis
 from partcad.qual.basic.manufacturability_additive_solid import ManufacturabilityAdditiveSolidTest
+from partcad.qual.topology import printability as pc_printability
 
 
 def _manufacturing(**section):
@@ -520,6 +521,237 @@ def test_the_instructions_say_only_what_was_said():
 def test_a_printer_that_cannot_be_read_is_a_problem_of_the_build_plan(ctx):
     problems = _part_problems(ctx.get_part("//test:typo"), made=True, bought=True)
     assert any(problem.startswith("The machine it is made on cannot be read:") for problem in problems)
+
+
+#
+# What is printed is checked layer by layer (section 10)
+#
+
+
+def _printed(**found):
+    """An answer 'printability_async' might give: nothing found unless 'found' says."""
+    answer = {
+        "line_width": 0.45,
+        "min_wall": 0.45,
+        "max_angle": 45.0,
+        "height_axis": "z",
+        "total_area": 5000.0,
+        "overhang_area": 0.0,
+        "overhangs": [],
+        "bridges": [],
+        "thin_walls": [],
+        "thin_area": 0.0,
+        "highlights": {},
+    }
+    answer.update(found)
+    return answer
+
+
+def _print_answers(monkeypatch, found=None, seconds=600.0):
+    """Answer what the print checks ask, without a sandbox: 'found' and a time, per part name."""
+    asked = []
+
+    async def printability(self, ctx, params=None, machine=None):
+        asked.append((self.name, dict(params or {})))
+        return {
+            "printability": _printed(**(found or {})),
+            "stats": {"print_time": seconds, "print_time_model": {"version": 1, "feed": 30.0, "rapid": 150.0}},
+            "declared": "fff" in (self.config.get("manufacturing") or {}),
+            "settings": {},
+        }
+
+    async def solid(self, ctx):
+        return {"solids": 1, "volume": 1000.0, "valid": True}
+
+    monkeypatch.setattr(pc.shape.Shape, "printability_async", printability)
+    monkeypatch.setattr(pc.shape.Shape, "get_solidity_async", solid)
+    return asked
+
+
+def _said_by(check, ctx, name, monkeypatch):
+    said = []
+    for level in ("failed", "warned", "info", "passed", "not_applicable"):
+        original = getattr(check, level)
+
+        def note(shape, *args, level=level, original=original):
+            said.append((level, args[0] % args[1:] if args[1:] else (args[0] if args else "")))
+            return original(shape, *args)
+
+        monkeypatch.setattr(check, level, note)
+    verdict = asyncio.run(check.test([], ctx, ctx.get_part("//test:" + name)))
+    return verdict, said
+
+
+THIN = {"thickness": 0.3, "area": 30.0, "z": [2.1, 11.9], "point": [10, 10, 2.1], "layers": [10, 59]}
+
+
+def test_a_wall_too_thin_to_print_is_warned_of_until_it_is_enforced(ctx, monkeypatch):
+    from partcad.qual.topology.printability import PrintabilityTest
+
+    assert pc_printability.ENFORCED is False
+    _print_answers(monkeypatch, {"thin_walls": [THIN], "thin_area": 30.0})
+    check = PrintabilityTest()
+    verdict, said = _said_by(check, ctx, "printed", monkeypatch)
+    assert verdict is check.TEST_PASSED
+    assert said == [
+        (
+            "warned",
+            "a wall 0.30 mm thick, thinner than the 0.45 mm line this printer lays, from z 2.1 to 11.9 mm: "
+            "nothing is printed there (a warning for now; a later release fails the part for it)",
+        )
+    ]
+
+
+def test_a_wall_too_thin_to_print_fails_the_print_once_enforced(ctx, monkeypatch):
+    from partcad.qual.topology.printability import PrintabilityTest
+
+    monkeypatch.setattr(pc_printability, "ENFORCED", True)
+    _print_answers(monkeypatch, {"thin_walls": [THIN], "thin_area": 30.0})
+    check = PrintabilityTest()
+    verdict, said = _said_by(check, ctx, "printed", monkeypatch)
+    assert verdict is check.TEST_FAILED
+    assert said == [
+        (
+            "failed",
+            "a wall 0.30 mm thick, thinner than the 0.45 mm line this printer lays, from z 2.1 to 11.9 mm: "
+            "nothing is printed there",
+        )
+    ]
+
+
+def test_findings_said_in_the_same_words_are_said_once_with_how_many(ctx, monkeypatch):
+    """A motor mount's four screw holes leave four walls alike: one sentence, and each still drawn."""
+    from partcad.qual.topology.printability import PrintabilityTest
+
+    monkeypatch.setattr(pc_printability, "ENFORCED", True)
+    walls = [dict(THIN, point=[x, 10, 2.1]) for x in (0, 10, 20, 30)] + [dict(THIN, thickness=0.2, z=[5.1, 5.1])]
+    bridge = {"span": 25.0, "angle": 0.0, "area": 750.0, "z": [10.1, 10.1], "point": [30, 15, 10.1], "layers": [50, 50]}
+    bridges = [bridge, dict(bridge, point=[60, 15, 10.1]), dict(bridge, span=14.0)]
+    _print_answers(monkeypatch, {"thin_walls": walls, "thin_area": 150.0, "bridges": bridges})
+    check = PrintabilityTest()
+    verdict, said = _said_by(check, ctx, "printed", monkeypatch)
+    assert verdict is check.TEST_FAILED
+    assert said == [
+        (
+            "failed",
+            "4 walls 0.30 mm thick, thinner than the 0.45 mm line this printer lays, from z 2.1 to 11.9 mm: "
+            "nothing is printed there",
+        ),
+        (
+            "failed",
+            "a wall 0.20 mm thick, thinner than the 0.45 mm line this printer lays, at z 5.1 mm: nothing is printed there",
+        ),
+        ("warned", "2 bridges span 25.0 mm at z 10.1 mm, longer than the 10 mm this part allows"),
+        ("warned", "a bridge spans 14.0 mm at z 10.1 mm, longer than the 10 mm this part allows"),
+    ]
+
+
+def test_an_overhang_or_a_long_bridge_warns_and_passes(ctx, monkeypatch):
+    from partcad.qual.topology.printability import PrintabilityTest
+
+    overhang = {"area": 412.0, "largest": 50.0, "z": [20.1, 20.1], "point": [5, 5, 20.1], "layers": [100, 100]}
+    smaller = dict(overhang, area=212.0, point=[25, 5, 20.1])
+    bridge = {"span": 25.0, "angle": 0.0, "area": 750.0, "z": [10.1, 10.1], "point": [30, 15, 10.1], "layers": [50, 50]}
+    short = dict(bridge, span=8.0)
+    _print_answers(monkeypatch, {"overhangs": [overhang, smaller], "overhang_area": 624.0, "bridges": [bridge, short]})
+    check = PrintabilityTest()
+    verdict, said = _said_by(check, ctx, "printed", monkeypatch)
+    assert verdict is check.TEST_PASSED
+    assert said == [
+        (
+            "warned",
+            "624 mm² hangs more than 45° past vertical with a free edge (2 places, the largest 412 mm² at z 20.1 mm): "
+            "it needs support, which PartCAD's route does not lay - print it along another axis ('fff: along:') or "
+            "let a slicer support it",
+        ),
+        ("warned", "a bridge spans 25.0 mm at z 10.1 mm, longer than the 10 mm this part allows"),
+    ]
+
+
+def test_what_the_part_allows_is_what_it_is_held_to(ctx, monkeypatch, tmp_path):
+    from partcad.qual.topology.printability import PrintabilityTest
+
+    package = dict(PACKAGE, parts=dict(PACKAGE["parts"]))
+    package["parts"]["printed"] = dict(
+        package["parts"]["printed"],
+        qual={"topology": {"printability": {"maxOverhangArea": 1000, "maxBridge": 30, "minWall": 0.2}}},
+    )
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(package))
+    allowing = pc.Context(str(tmp_path))
+    overhang = {"area": 412.0, "largest": 50.0, "z": [20.1, 20.1], "point": [5, 5, 20.1], "layers": [100, 100]}
+    bridge = {"span": 25.0, "angle": 0.0, "area": 750.0, "z": [10.1, 10.1], "point": [30, 15, 10.1], "layers": [50, 50]}
+    asked = _print_answers(monkeypatch, {"overhangs": [overhang], "overhang_area": 412.0, "bridges": [bridge]})
+    check = PrintabilityTest()
+    verdict, said = _said_by(check, allowing, "printed", monkeypatch)
+    assert verdict is check.TEST_PASSED
+    assert [level for level, _ in said] == ["passed"]
+    # The two the sandbox needs travel with the question; the rest are the check's.
+    assert asked[0][1]["minWall"] == 0.2 and asked[0][1]["maxBridge"] == 30
+
+
+def test_the_print_time_is_said_and_fails_only_above_the_limit(ctx, monkeypatch, tmp_path):
+    from partcad.qual.basic.print_time import PrintTimeTest
+
+    _print_answers(monkeypatch, seconds=4144.0)
+    check = PrintTimeTest()
+    verdict, said = _said_by(check, ctx, "printed", monkeypatch)
+    assert verdict is check.TEST_PASSED
+    assert said == [
+        (
+            "info",
+            "prints in about 1 h 09 min on PartCAD's own route (30 mm/s, travel 150 mm/s, no supports, no heating)",
+        )
+    ]
+
+    package = dict(PACKAGE, parts=dict(PACKAGE["parts"]))
+    package["parts"]["printed"] = dict(package["parts"]["printed"], qual={"basic": {"print-time": {"maxMinutes": 60}}})
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(package))
+    verdict, said = _said_by(PrintTimeTest(), pc.Context(str(tmp_path)), "printed", monkeypatch)
+    assert verdict is False
+    assert said[-1] == ("failed", "prints in about 1 h 09 min, longer than the 60 min it allows")
+
+
+def test_the_print_checks_pass_over_what_is_not_printed_and_leave_a_bad_design_to_its_check(ctx, monkeypatch):
+    from partcad.qual.basic.print_time import PrintTimeTest
+    from partcad.qual.topology.printability import PrintabilityTest
+
+    asked = _print_answers(monkeypatch)
+    for check in (PrintabilityTest(), PrintTimeTest()):
+        assert check.inapplicable(ctx.get_part("//test:cut"))
+        verdict, said = _said_by(check, ctx, "orphan", monkeypatch)
+        assert verdict is check.TEST_PASSED
+        assert said[0][0] == "not_applicable" and "manufacturability-additive" in said[0][1]
+        verdict, said = _said_by(check, ctx, "typo", monkeypatch)
+        assert said[0][0] == "not_applicable" and "manufacturability-additive" in said[0][1]
+    assert asked == []
+
+
+def test_the_print_checks_are_keyed_on_the_design_the_printer_and_their_parameters(ctx):
+    from partcad.qual.basic.print_time import PrintTimeTest
+    from partcad.qual.topology.printability import PrintabilityTest
+
+    for check in (PrintabilityTest(), PrintTimeTest()):
+
+        def suffix(name):
+            return asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:" + name)))
+
+        assert suffix("cut") == ""
+        assert suffix("printed") and suffix("printed") != suffix("printed_denser")
+
+
+def test_a_verdict_reached_with_thin_walls_warned_of_is_not_read_back_once_they_fail(ctx, monkeypatch):
+    from partcad.qual.basic.print_time import PrintTimeTest
+    from partcad.qual.topology.printability import PrintabilityTest
+
+    def suffix(check):
+        return asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:printed")))
+
+    warns = suffix(PrintabilityTest()), suffix(PrintTimeTest())
+    monkeypatch.setattr(pc_printability, "ENFORCED", True)
+    fails = suffix(PrintabilityTest()), suffix(PrintTimeTest())
+    assert warns[0] != fails[0]
+    # How long it takes has nothing to do with it.
+    assert warns[1] == fails[1]
 
 
 #

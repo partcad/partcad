@@ -200,8 +200,9 @@ asked for that. The command exits non-zero and names every object that produced
 no route.
 
 `--json` reports the machine, the operation, layers and passes, the cut length,
-and for a print the filament length, the volume it deposits and warnings. At
-the material's density, that volume is what the print weighs.
+and for a print the filament length, the volume it deposits, how long the route
+takes (`print_time`, seconds) and warnings. At the material's density, that
+volume is what the print weighs.
 
 **A printer's route is PartCAD's model of the print, not a file for a
 printer.** It has no homing, no heating, no start or end G-code, and its Z is
@@ -224,6 +225,7 @@ pc --no-ansi lint 2>&1
 pc --no-ansi qual test -f manufacturability <part> 2>&1   # every manufacturability-* check
 pc --no-ansi qual test -f cam <part> 2>&1
 pc --no-ansi qual test -f materialize <part> 2>&1         # a part with geometry of its own
+pc --no-ansi qual test -f print <part> 2>&1               # a print: printability and print-time
 pc --no-ansi info <part> 2>&1                             # the print's mass and volume
 ```
 
@@ -231,6 +233,32 @@ A check that passes prints nothing, and the exit status is the verdict. Each
 failure names its fix, and PartCAD's documentation lists them all (Digital
 Thread → Qualification → Qualification tests). Fix the declaration and run
 again.
+
+For a print, `-f print` asks the layers the route is written from, in the
+orientation `fff:` names:
+
+- `printability` **warns** `a wall 0.30 mm thick, thinner than the 0.45 mm line
+  ...: nothing is printed there` (a later release fails the part for it, and the
+  warning says so). The feature is missing from the print: treat it as a
+  failure. Thicken
+  the wall in the design, or narrow `fff: lineWidth:` if the user's nozzle lays
+  one that thin, or state `qual: topology: printability: minWall:` when the user
+  says their slicer prints thinner.
+- It **warns** `... mm² hangs more than 45° past vertical with a free edge`:
+  the print needs support. Try another `fff: along:` first, and run the check
+  again: the orientation decides it. Otherwise a 45° chamfer under the hanging
+  edge, or a teardrop for a round hole on its side, is a change to the design:
+  ask before making it. `maxOverhangArea:` accepts what the user is happy to
+  support.
+- It **warns** `a bridge spans 25.0 mm ...`: shorten the span, add a pillar, or
+  print along another axis; `maxBridge:` raises the limit.
+- `print-time` says `prints in about 1 h 09 min on PartCAD's own route (...)`.
+  Report it as PartCAD's estimate of its own route, which has no supports and
+  no heating; a slicer's will differ. It fails only above a stated
+  `qual: basic: print-time: maxMinutes:`. Raise `fff: feed:` or
+  `layerHeight:`, or print less infill, to bring it down.
+
+Each finding is drawn on the part in the IDE's Topology tab.
 
 ## 6. Show it in the IDE
 
@@ -248,4 +276,6 @@ pc --no-ansi ide view --manufacturing-build <part> 2>&1
 Say what was declared (method, source, machine and each setting) and which
 settings the user still has to choose (a cutter, a printer's temperatures).
 Say where the route was written and what `--json` said (layers, filament,
-mass), whether `--materialize` added a file, and each check's verdict.
+mass), whether `--materialize` added a file, and each check's verdict. For a
+print, say how long it takes and what `printability` found, with the
+orientation it was asked in.

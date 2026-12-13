@@ -1,0 +1,241 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""The `print-time` check `pc qual test` runs: how long a printed part, or an assembly's printed parts, take to print.
+
+The time is read off the route PartCAD writes for the part (see
+'partcad.print_time'): a planner of the kind a printer's firmware runs, over the
+moves of that program, with a common printer's limits. It is PartCAD's own
+route, so the figure is the time *that* program takes -- no supports, no
+heating, the feed `//builtin/cam` prints at -- which the message says, because a
+slicer's program for the same part is a different program.
+
+It is said on every printed part (`info()`), and fails only where the part says
+how long it may take (`qual: basic: print-time: maxMinutes:`). On an assembly
+it is the sum over the printed parts it holds, each counted as often as it is
+placed, walking the tree the bill of materials walks but not into a
+sub-assembly that is bought whole (`is_declared_purchasable()`): nobody prints
+what is in that.
+
+Each part's figure comes from the same cached question 'printability' asks
+('Shape.printability_async'), with that check's parameters, so that the two
+checks of one part are answered by one route run.
+"""
+
+import hashlib
+
+from ... import cam as pc_cam
+from ... import print_time as pc_print_time
+from ... import runtime as pc_runtime
+from ...assembly import Assembly
+from ...part import Part
+from ..qualification import BasicQualification, Qualification
+from ..topology import printability as pc_printability
+
+NAME = "print-time"
+
+
+def _max_minutes(params: dict):
+    value = params.get("maxMinutes")
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        raise pc_printability.ParameterError(
+            "'qual: basic: %s: maxMinutes:' is a number of minutes above 0, not %r" % (NAME, value)
+        )
+    return float(value)
+
+
+def _model(stats: dict, declared) -> str:
+    """What the time is the time of, as the message says it."""
+    model = stats.get("print_time_model") or {}
+    said = []
+    if model.get("feed"):
+        said.append("%s mm/s" % pc_printability.number(model["feed"]))
+    if model.get("rapid"):
+        said.append("travel %s mm/s" % pc_printability.number(model["rapid"]))
+    if model.get("accelExtruding"):
+        said.append("%s mm/s²" % pc_printability.number(model["accelExtruding"]))
+    said += ["no supports", "no heating"]
+    settings = "" if declared else " with the default printer settings"
+    return "on PartCAD's own route%s (%s)" % (settings, ", ".join(said))
+
+
+async def _walk(assembly, counts: dict, parts: dict) -> None:
+    """Every printed part 'assembly' holds, by name, with how often it is placed; not into what is bought whole."""
+    async with assembly.lock:
+        async with assembly.get_async_lock():
+            await assembly.do_instantiate()
+    for child in assembly.children:
+        item = child.item
+        if isinstance(item, Assembly):
+            if not item.is_declared_purchasable():
+                await _walk(item, counts, parts)
+        elif pc_printability.is_printed(item):
+            name = "%s:%s" % (item.project_name, item.name)
+            counts[name] = counts.get(name, 0) + 1
+            parts.setdefault(name, item)
+
+
+class PrintTimeTest(BasicQualification):
+    # What 'printability' runs to decide whether there is a print to time.
+    WRAPPERS = ("solidity.py",)
+
+    # The time is the answer, said on a pass: kept with it, and said again
+    # when it is read back.
+    KEEP_INFO = True
+
+    def __init__(self) -> None:
+        """`pc qual test -f print` selects it with 'printability'."""
+        super().__init__(NAME)
+
+    def inapplicable(self, shape):
+        if isinstance(shape, Assembly):
+            # Whether it holds a printed part is a walk of it, which is 'test''s.
+            return None
+        if not isinstance(shape, Part):
+            return "only a part, or an assembly of them, is printed"
+        if not pc_printability.is_printed(shape):
+            return "it is not made by the 'additive' method ('manufacturing: method')"
+        return None
+
+    async def cache_key_suffix(self, ctx, shape) -> str:
+        """'maxMinutes', and the print of every part it times (see 'printability.declaration_key').
+
+        An assembly's own hash covers what it is built of, which parts and how
+        often, and none of their `manufacturing:` sections: so each of its
+        printed parts contributes its own key.
+        """
+        params = repr(self.params(shape).get("maxMinutes"))
+        if isinstance(shape, Part):
+            if not pc_printability.is_printed(shape):
+                return ""
+            return (
+                ".print-time="
+                + hashlib.sha256(
+                    (params + "\n" + await pc_printability.declaration_key(ctx, shape)).encode()
+                ).hexdigest()[:16]
+            )
+        if not isinstance(shape, Assembly):
+            return ""
+        counts, parts = {}, {}
+        try:
+            await _walk(shape, counts, parts)
+        except Exception as e:  # pylint: disable=broad-except
+            return ".print-time=unwalked:%s" % hashlib.sha256(str(e).encode()).hexdigest()[:16]
+        keys = [params] + [
+            "%s*%d:%s" % (name, counts[name], await pc_printability.declaration_key(ctx, parts[name]))
+            for name in sorted(parts)
+        ]
+        return ".print-time=" + hashlib.sha256("\n".join(keys).encode()).hexdigest()[:16]
+
+    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = None) -> bool:
+        if test_ctx is None:
+            test_ctx = {}
+        reason = self.inapplicable(shape)
+        if reason is not None:
+            return self.not_applicable(shape, reason)
+        try:
+            limit = _max_minutes(self.params(shape))
+        except pc_printability.ParameterError as e:
+            return self.failed(shape, "%s", e)
+        if isinstance(shape, Assembly):
+            return await self._assembly(ctx, shape, limit, test_ctx)
+
+        problem = await pc_printability.subject_problem(ctx, shape)
+        if problem is not None:
+            return self.not_applicable(shape, problem)
+        timed = await self._time(ctx, shape, shape, test_ctx)
+        if not isinstance(timed, tuple):
+            return timed
+        seconds, stats, declared = timed
+        self.info(shape, "prints in about %s %s", pc_print_time.describe(seconds), _model(stats, declared))
+        if limit is not None and seconds > limit * 60.0:
+            return self.failed(
+                shape,
+                "prints in about %s, longer than the %s min it allows",
+                pc_print_time.describe(seconds),
+                pc_printability.number(limit),
+            )
+        return self.TEST_PASSED
+
+    async def _time(self, ctx, shape, part, test_ctx):
+        """(seconds, stats, declared) for 'part', or the verdict on 'shape' that it could not be timed."""
+        name = part.name if part.project_name == shape.project_name else "%s:%s" % (part.project_name, part.name)
+        whose = "" if part is shape else "'%s': " % name
+        try:
+            answer = await part.printability_async(ctx, pc_printability.parameters(part))
+        except pc_printability.ParameterError as e:
+            return self.failed(shape, "%s%s", whose, e)
+        except pc_cam.CamConfigError as e:
+            return self.failed(shape, "%s%s", whose, e)
+        except pc_runtime.SandboxUnavailable as e:
+            test_ctx[self.NOT_CACHEABLE] = True
+            self.info(
+                shape,
+                "not timed: %s",
+                pc_cam.dysfunction_report(
+                    "%s:%s" % (part.project_name, part.name),
+                    Part.PRINTABILITY_IMPLEMENTATION,
+                    e,
+                    remedy=pc_cam.NO_RUNTIME_REMEDY,
+                ),
+            )
+            return self.TEST_PASSED
+        except Exception as e:  # pylint: disable=broad-except
+            test_ctx[self.NOT_CACHEABLE] = True
+            return self.failed(shape, "%s%s", whose, e)
+        stats = answer.get("stats") or {}
+        seconds = stats.get("print_time")
+        if seconds is None:
+            test_ctx[self.NOT_CACHEABLE] = True
+            return self.failed(shape, "%sits route could not be timed", whose)
+        return float(seconds), stats, answer.get("declared")
+
+    async def _assembly(self, ctx, shape, limit, test_ctx) -> bool:
+        counts, parts = {}, {}
+        await _walk(shape, counts, parts)
+        if not parts:
+            return self.not_applicable(shape, "none of its parts is printed ('manufacturing: method: additive')")
+
+        times = {}
+        for name in sorted(parts):
+            part = parts[name]
+            problem = await pc_printability.subject_problem(ctx, part)
+            if problem is not None:
+                return self.failed(shape, "'%s' cannot be timed: %s", part.name, problem)
+            timed = await self._time(ctx, shape, part, test_ctx)
+            if not isinstance(timed, tuple):
+                return timed
+            times[name] = timed[0]
+
+        placed = sum(counts.values())
+        total = sum(times[name] * counts[name] for name in times)
+        longest = max(sorted(times), key=lambda name: times[name])
+        label = parts[longest].name if parts[longest].project_name == shape.project_name else longest
+        if placed == 1:
+            self.info(
+                shape,
+                "its one printed part, '%s', takes about %s to print",
+                label,
+                pc_print_time.describe(total),
+            )
+        else:
+            self.info(
+                shape,
+                "its %d printed parts take about %s to print; the longest is '%s', %s",
+                placed,
+                pc_print_time.describe(total),
+                label,
+                pc_print_time.describe(times[longest]),
+            )
+        if limit is not None and total > limit * 60.0:
+            return self.failed(
+                shape,
+                "its printed parts take about %s to print, longer than the %s min it allows",
+                pc_print_time.describe(total),
+                pc_printability.number(limit),
+            )
+        return self.TEST_PASSED

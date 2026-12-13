@@ -113,8 +113,9 @@ pc --no-ansi -v qual test -f requirements <object> 2>&1    # every requirement, 
 The first is the whole suite, every subtype of qualification test: whether the
 object builds, and everything else PartCAD asks of it -- basic tests (words),
 topology tests (places on the object: parts that overlap, faces and edges of a
-part to be made that nothing tolerances, faces and edges that are badly made),
-its simulations, and the tests other
+part to be made that nothing tolerances, faces and edges that are badly made,
+and on a printed part the walls too thin to print, what hangs over air and the
+bridges too long to hold up), its simulations, and the tests other
 tools supply through plugins that it declares under `qual: other:`. Every
 built-in test, what it asks and what to do when it fails, is listed in PartCAD's
 documentation (Digital Thread → Qualification → Qualification tests), and the
@@ -129,6 +130,17 @@ The second lists each port, interface and physical property: a met one at
 cannot find out — a mass with no density to work it out from, an assembly one of
 whose parts weighs nothing known — fails as "not known". Report it that way; it is not met as
 far as anybody can show.
+
+A printed part (`manufacturing: method: additive`), and an assembly of them, is
+also told how the print goes (`pc --no-ansi qual test -f print <object> 2>&1`):
+`printability` warns of a wall thinner than the printer's line, which is missing
+from the print (a warning only until a later release fails it: treat it as a
+failure), and of an overhang that needs support or a bridge that
+sags, each in the orientation `fff:` names; `print-time` says how long PartCAD's
+own route takes (no supports, no heating), and fails only above a stated
+`maxMinutes`. A requirement that the part "prints without support" or "prints in
+under an hour" takes these verdicts as its evidence; say that the time is
+PartCAD's estimate, not a slicer's.
 
 ## 3. Run the simulations
 

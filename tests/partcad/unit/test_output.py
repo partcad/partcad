@@ -1101,6 +1101,19 @@ def test_wrapper_runs_a_script_that_sets_output(wrapper_export, tmp_path):
     assert open(out).read() == "hi"
 
 
+def test_wrapper_hands_back_where_a_print_fails(wrapper_export, tmp_path):
+    """A printer's route answers 'printability' beside its stats when asked: passed back, as they are."""
+    script = _script(
+        tmp_path,
+        "open(path, 'w').write('M30')\n"
+        "output = {'success': True, 'stats': {'layers': 3}, 'printability': {'overhang_area': 200.0}, 'other': 1}\n",
+    )
+    result = wrapper_export.process(script, str(tmp_path / "out.nc"), {})
+    assert result["printability"] == {"overhang_area": 200.0}
+    assert result["stats"] == {"layers": 3}
+    assert "other" not in result
+
+
 def test_wrapper_reports_a_script_that_raises(wrapper_export, tmp_path):
     script = _script(tmp_path, "raise RuntimeError('nope')\n")
     result = wrapper_export.process(script, str(tmp_path / "out.txt"), {})

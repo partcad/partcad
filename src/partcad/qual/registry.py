@@ -41,6 +41,7 @@ from .basic.manufacturability_laser import ManufacturabilityLaserTest
 from .basic.manufacturability_sheet_metal import ManufacturabilitySheetMetalTest
 from .basic.manufacturability_subtractive import ManufacturabilitySubtractiveTest
 from .basic.materialize import MaterializeTest
+from .basic.print_time import PrintTimeTest
 from .basic.requirements import RequirementsTest
 from .basic.shell import ShellTest
 from .basic.solidity import SolidityTest
@@ -50,6 +51,7 @@ from .qualification import Qualification
 from .sim import SimTest
 from .topology.defects import DefectsTest
 from .topology.interference import InterferenceTest
+from .topology.printability import PrintabilityTest
 from .topology.tolerance import ToleranceEdgesTest, ToleranceSurfacesTest
 
 _global_tests: list[Qualification] = []
@@ -132,6 +134,15 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
                 # makes.
                 ToleranceSurfacesTest(),
                 ToleranceEdgesTest(),
+                # A printed part's layers: where they hang over air, span too
+                # far or are too thin to print, and how long the print takes.
+                # One sandbox run per printed part -- the route, sectioned once
+                # -- which the two share through the route cache, so after the
+                # nearly free checks and side by side. Nothing for a part that
+                # is not printed. Both names start with 'print', so 'pc qual
+                # test -f print' selects the pair.
+                PrintabilityTest(),
+                PrintTimeTest(),
                 # Only ever run for an object that declares the matching
                 # section; see 'qual/basic/cae.py' and 'qual/basic/cam.py'. A package with
                 # no 'cam:' and no analysis section in it pays nothing for

@@ -260,7 +260,10 @@ apart from itself, and say how it is filled:
   other pattern rather than drawing a different one; a slicer package named by
   ``implementation:`` can draw the rest. ``pc cam --json`` reports the layers,
   the filament the route feeds, and the volume it deposits -- which, at the
-  material's density, is what the print weighs. A part that names no printer is
+  material's density, is what the print weighs -- and how long the route takes
+  (``print_time``, in seconds, with the printer limits it was timed by in
+  ``print_time_model``), which ``pc cam`` also says (``about 1 h 09 min to
+  print``). A part that names no printer is
   printed with the usual settings when it is asked for by name (``pc cam -m fff
   :knob``), and passed over by ``pc cam`` over a package, as a part only a saw
   cuts is.
@@ -283,6 +286,52 @@ and the print settings the part states (``request["cart"]`` item
 ``pc qual test`` checks that the declaration can be read and that the design is a
 closed solid (``manufacturability-additive``), and that a part with a geometry
 of its own is what the printer makes of the design (``materialize``).
+
+**And it says how the print will go** (``pc qual test -f print``), asked of the
+same layers ``pc cam`` writes the route from, in the orientation ``fff:`` names:
+
+- ``printability`` **warns** of a wall thinner than the line the printer lays --
+  the route has nothing to put there, so the feature is missing from the print
+  (``a wall 0.30 mm thick, thinner than the 0.45 mm line this printer lays, from
+  z 2.0 to 12.0 mm: nothing is printed there``). For now: a later release fails
+  the part for it, once the printed parts in the index are fixed, and the
+  warning says so. It also **warns** of what hangs more
+  than 45° past vertical with a free edge, which needs a support PartCAD's route
+  does not lay, and of a bridge longer than 10 mm, which sags. Each is drawn on
+  the part in the IDE's Topology tab.
+- ``print-time`` says how long the route takes (``prints in about 1 h 09 min on
+  PartCAD's own route (...)``), and on an assembly how long all of its printed
+  parts take, each as often as it is placed. It fails only where the part or the
+  assembly says how long it may take.
+
+**The orientation decides overhangs and bridges.** A T printed stem down hangs its
+plate over air; printed plate down (``fff: along: +Z``), nothing hangs. So the
+first remedy for an overhang is often a different ``along:``, and then a 45°
+chamfer under the hanging edge, or a round hole printed on its side made a
+teardrop. The limits are the part's own, under ``qual:``:
+
+.. code-block:: yaml
+
+    bracket-printed:
+      manufacturing:
+        method: additive
+        source: bracket
+        fff: {along: -Y}
+      qual:
+        topology:
+          printability:
+            maxOverhangAngle: 50   # degrees from vertical (45)
+            maxOverhangArea: 20    # mm² allowed to hang (0)
+            maxBridge: 15          # mm (10)
+            minWall: 0.4           # mm (the printer's lineWidth)
+        basic:
+          print-time:
+            maxMinutes: 90         # no limit unless stated
+
+What either says is about PartCAD's own route: a slicer adds supports, brims and
+seams PartCAD does not see, and its program for the same part takes a different
+time (-3% to +25% of PartCAD's in the comparison). A feature thinner than a layer
+along the build direction can fall between two layers and go unseen.
 
 **An analysis of a print is an analysis of its design, at the print's density.**
 The print itself -- tens of thousands of beads that touch without sharing a node

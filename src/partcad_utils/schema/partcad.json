@@ -836,7 +836,8 @@
           "description": "Basic tests: the parameters of the built-in ones that take any, and the tests plugins supply",
           "properties": {
             "connectivity": { "$ref": "#/definitions/check-connectivity" },
-            "cmf": { "$ref": "#/definitions/check-cmf" }
+            "cmf": { "$ref": "#/definitions/check-cmf" },
+            "print-time": { "$ref": "#/definitions/check-print-time" }
           },
           "additionalProperties": { "$ref": "#/definitions/qual-plugin-entry" }
         },
@@ -847,7 +848,8 @@
             "interference": { "$ref": "#/definitions/check-interference" },
             "tolerance-surfaces": { "$ref": "#/definitions/check-tolerance-surfaces" },
             "tolerance-edges": { "$ref": "#/definitions/check-tolerance-edges" },
-            "defects": { "$ref": "#/definitions/check-defects" }
+            "defects": { "$ref": "#/definitions/check-defects" },
+            "printability": { "$ref": "#/definitions/check-printability" }
           },
           "additionalProperties": { "$ref": "#/definitions/qual-plugin-entry" }
         },
@@ -911,6 +913,25 @@
       "type": "object",
       "properties": {
         "minLength": { "type": "number", "minimum": 0, "description": "mm: an edge shorter than this, or a face narrower than it, is a sliver (0.001 by default, the 'degenerate' check's threshold)" }
+      },
+      "additionalProperties": false
+    },
+    "check-printability": {
+      "description": "What 'printability' holds a printed part to: where its layers may hang over air, span air, and how thin a wall may be.",
+      "type": "object",
+      "properties": {
+        "maxOverhangAngle": { "type": "number", "minimum": 0, "exclusiveMaximum": 90, "default": 45, "description": "Degrees from vertical past which a layer's edge hangs over air and needs support" },
+        "maxOverhangArea": { "type": "number", "minimum": 0, "default": 0, "description": "mm^2 of overhang the part allows before it warns: 0, any overhang larger than the noise floor" },
+        "maxBridge": { "type": "number", "minimum": 0, "default": 10, "description": "mm: the longest span over air between two anchors the part allows before it warns" },
+        "minWall": { "type": "number", "minimum": 0, "description": "mm: the thinnest wall the part means to have; by default the printer's 'lineWidth', below which nothing is printed" }
+      },
+      "additionalProperties": false
+    },
+    "check-print-time": {
+      "description": "What 'print-time' holds a printed part, or an assembly's printed parts, to.",
+      "type": "object",
+      "properties": {
+        "maxMinutes": { "type": "number", "exclusiveMinimum": 0, "description": "Minutes the print may take on PartCAD's own route; longer fails. No limit unless stated" }
       },
       "additionalProperties": false
     },

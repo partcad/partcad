@@ -312,6 +312,21 @@ def sandbox_note(ctx, impl) -> str:
     return "\n" + note if note else ""
 
 
+def _storable_answer(result: dict):
+    """A route's answer as the artifact cache keeps it -- JSON, its geometry encoded -- or None if it cannot be.
+
+    A route's own answer is plain data already, and encodes to itself. A
+    print's printability answer carries its highlights as shapes, whose BREP
+    bytes become base64 here and bytes again where it is read back
+    ('shape_envelope.decode' in '_route_run_async').
+    """
+    try:
+        return shape_envelope.encode(result)
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("A route's answer will not be cached: %s" % e)
+        return None
+
+
 def _held_by_current_task(shape) -> bool:
     """Whether the task this is called from holds 'shape.locked()' already.
 
@@ -4676,6 +4691,10 @@ class Shape(ShapeConfiguration):
                 )
                 route = {"route": final_filepath}
                 result = None if materializing else await cache_artifacts.restore_async(cache, artifact, files=route)
+                if result is not None:
+                    # Kept as JSON, with what it holds of geometry encoded: a
+                    # print's printability answer carries its highlights.
+                    result = shape_envelope.decode(result)
                 cached = result is not None
                 if not cached:
                     # In a directory of its own, nobody else writes the file:
@@ -4695,11 +4714,24 @@ class Shape(ShapeConfiguration):
                             sandbox_note(ctx, impl),
                         )
                     )
+                if request.get(pc_cam.PRINTABILITY_KEY) is not None and not isinstance(
+                    result.get(pc_cam.PRINTABILITY_KEY), dict
+                ):
+                    # Asked where the print fails and answered with only the
+                    # route: an implementation that does not know the question,
+                    # and an answer that must not be remembered as this one.
+                    raise Exception("The '%s' implementation said nothing about the print: %s" % (format_name, script))
                 written = os.path.exists(final_filepath)
+                if written:
+                    # How long a print takes, read off the program it runs:
+                    # before it is remembered, so a second ask reads that too.
+                    await self._time_print_async(result, request, final_filepath)
                 if written and not cached and not materializing:
                     # Only an answer is remembered: everything that failed has
                     # raised by now (see 'partcad.cache_artifacts').
-                    await cache_artifacts.store_async(cache, artifact, result, files=route)
+                    storable = _storable_answer(result)
+                    if storable is not None:
+                        await cache_artifacts.store_async(cache, artifact, storable, files=route)
 
         if not written:
             # The meta-wrapper reports what the script returned and does not look
@@ -4723,9 +4755,57 @@ class Shape(ShapeConfiguration):
             "warnings": list(result.get("warnings") or []),
             "notes": output.messages(result, output.NOTES_KEY),
             # What the machine makes by following the route, where it was
-            # asked for (see 'materialize_async').
+            # asked for (see 'materialize_async'), and where a print hangs over
+            # air or is thinner than a line (see 'printability_async').
             **{key: result[key] for key in pc_cam.PRODUCT_KEYS if result.get(key) is not None},
+            **(
+                {pc_cam.PRINTABILITY_KEY: result[pc_cam.PRINTABILITY_KEY]}
+                if result.get(pc_cam.PRINTABILITY_KEY)
+                else {}
+            ),
         }
+
+    async def _time_print_async(self, result: dict, request: dict, path: str) -> None:
+        """Add how long a print takes to a printer's route's stats, read off the program it runs.
+
+        'stats["print_time"]' is seconds, and 'stats["print_time_model"]' the
+        limits it was timed by (see 'partcad.print_time'), which is what a
+        reader needs to make sense of the figure. Read off the file rather than
+        asked of the implementation, so that one estimator times PartCAD's own
+        route and any other implementation's. A route remembered with a time
+        from this version of the estimator keeps it; any other is timed again.
+
+        CPU work, so on a thread of its own: a daemon's event loop does not wait
+        on a two-million-line program. Never raises: a route that cannot be
+        timed is still a route.
+        """
+        from . import print_time
+        from .part_config_manufacturing import MACHINE_FFF
+
+        stats = result.get("stats")
+        if not isinstance(stats, dict):
+            return
+        if (request.get("machine") or stats.get("machine")) != MACHINE_FFF:
+            return
+        model = stats.get("print_time_model")
+        if (
+            isinstance(model, dict)
+            and model.get("version") == print_time.VERSION
+            and stats.get("print_time") is not None
+        ):
+            return
+
+        def timed():
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                return print_time.summary(f.read())
+
+        try:
+            answer = await asyncio.to_thread(timed)
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("%s:%s: the print could not be timed: %s" % (self.project_name, self.name, e))
+            return
+        stats["print_time"] = answer["seconds"]
+        stats["print_time_model"] = answer["model"]
 
     async def _route_subject_async(self, ctx):
         """What the route is written from: the design a print or a molding is made after, the instructions a cut follows, or the shape itself.
@@ -4976,6 +5056,118 @@ class Shape(ShapeConfiguration):
             raise
         made["written"] = target
         return made
+
+    # Who answers 'printability_async': PartCAD's rules, asked of PartCAD's own
+    # sections, whoever the part names to write its route. When a slicer writes
+    # a part's route, the time is read off *its* program; these questions stay
+    # PartCAD's (docs/design/additive.md, section 9.3).
+    PRINTABILITY_IMPLEMENTATION = "//builtin/cam:gcode"
+
+    # The parameters of the question, and nothing else, travel in the request:
+    # they are what keys its answer.
+    PRINTABILITY_PARAMS = ("maxOverhangAngle", "minWall", "maxBridge")
+
+    async def printability_async(
+        self, ctx: Context, params: Optional[dict] = None, machine: Optional[str] = None
+    ) -> dict:
+        """Where this print hangs over air, spans air and is thinner than a line, and how long it takes.
+
+        Asked of the print as its printer makes it: the part's design (or the
+        part itself), in its build orientation (`fff: toolAxis`/`along`), at
+        its layer height and line width, PartCAD's defaults filling what the
+        part does not state. The same implementation that writes the route
+        answers, from the same layer sections (`//builtin/cam`'s
+        `cam_printability`), so the answer and the route cannot disagree --
+        modelled on 'materialize_async', which asks it for the product the same
+        way.
+
+        The route run is cached under its request, which carries 'params', so
+        the same question asked again of an unchanged part is a read; asked at
+        once by two callers (the two checks of one 'pc qual test'), it is run
+        once and both are answered.
+
+        Args:
+            params: 'maxOverhangAngle' (degrees from vertical), 'minWall'
+                (mm) and 'maxBridge' (mm, which bridges are drawn); what is
+                left out is the analysis's default. Any other key is the
+                caller's and is not asked.
+            machine: the printer, where the part names it; 'fff' is the only one.
+
+        Returns:
+            '{printability, stats, declared, settings}': the answer (see
+            'cam_printability.analyse'), its highlights as shape envelopes; the
+            route's stats, 'print_time' among them; whether the part names its
+            printer, or the defaults stand in; and the settings printed with.
+
+        Raises:
+            partcad.cam.CamConfigError: the part is not printed, its printer
+                cannot be read, or what it is printed from is not found.
+            partcad.cam.CamFailed: the implementation was asked and answered
+                nothing.
+            partcad.runtime.SandboxUnavailable: it could not be asked.
+        """
+        from .part import Part
+        from .part_config import PartConfiguration
+        from .part_config_manufacturing import MACHINE_FFF, METHOD_ADDITIVE
+
+        name = "%s:%s" % (self.project_name, self.name)
+        data = PartConfiguration.get_manufacturing_data(self) if isinstance(self, Part) else None
+        if data is None or data.method != METHOD_ADDITIVE:
+            raise pc_cam.CamConfigError(
+                "%s is not printed: only a part made by 'manufacturing: method: additive' is" % name
+            )
+        if data.machine_error:
+            raise pc_cam.CamConfigError("%s: %s" % (name, data.machine_error))
+        if machine is not None and machine != MACHINE_FFF:
+            raise pc_cam.CamConfigError("%s is printed on an '%s', not on a '%s'" % (name, MACHINE_FFF, machine))
+        chosen = data.machine_named(MACHINE_FFF)
+        if chosen is None:
+            raise pc_cam.CamConfigError("%s names no printer this can ask: it reads '%s:'" % (name, MACHINE_FFF))
+
+        request = {key: (params or {}).get(key) for key in self.PRINTABILITY_PARAMS}
+        key = json.dumps(request, sort_keys=True, default=str)
+        loop = asyncio.get_running_loop()
+        pending = self.__dict__.setdefault("_printability_pending", {})
+        entry = pending.get(key)
+        if entry is None or entry["loop"] is not loop:
+            entry = {"loop": loop, "lock": asyncio.Lock(), "waiters": 0, "answer": None}
+            pending[key] = entry
+        entry["waiters"] += 1
+        try:
+            async with entry["lock"]:
+                if entry["answer"] is None:
+                    entry["answer"] = await self._printability_run_async(ctx, request)
+                answer = dict(entry["answer"])
+        finally:
+            entry["waiters"] -= 1
+            if entry["waiters"] == 0 and pending.get(key) is entry:
+                pending.pop(key, None)
+        answer["declared"] = bool(chosen.declared)
+        answer["settings"] = chosen.settings()
+        return answer
+
+    async def _printability_run_async(self, ctx: Context, request: dict) -> dict:
+        """'printability_async''s one route run, into a scratch directory thrown away after."""
+        import shutil
+
+        from .part_config_manufacturing import MACHINE_FFF
+
+        scratch = tempfile.mkdtemp(prefix="partcad-printability-")
+        try:
+            result = await self.route_async(
+                ctx,
+                implementation=self.PRINTABILITY_IMPLEMENTATION,
+                output_dir=scratch,
+                # Named, so that a printer the part does not name is printed on
+                # with the usual settings, as 'materialize_async' prints it.
+                machine=MACHINE_FFF,
+                own_directory=True,
+                **{pc_cam.PRINTABILITY_KEY: request},
+            )
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+        # '_route_run_async' refuses an answer without it, so it is here.
+        return {"printability": result[pc_cam.PRINTABILITY_KEY], "stats": result.get("stats") or {}}
 
     async def _product_run_async(self, ctx, chosen, implementation, extra, output_dir, own_directory=False) -> dict:
         """What a machine that runs no program makes -- a saw, a mold -- asked of the 'pc cam' implementation.

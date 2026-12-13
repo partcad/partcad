@@ -1,0 +1,83 @@
+desc: Printed parts the two print checks are held to (tests/partcad/unit/test_print_checks.py)
+
+parts:
+  tee-design:
+    type: build123d
+    path: tee.py
+    desc: A T, its stem 10 mm square and 20 mm tall, its plate 30 x 10 x 3 mm on top
+    manufacturable: false
+  tee:
+    desc: The T printed as drawn, stem down, so that its plate hangs over air on both sides
+    manufacturing:
+      method: additive
+      source: tee-design
+  tee-upright:
+    desc: The same T printed plate down, which hangs nothing
+    manufacturing:
+      method: additive
+      source: tee-design
+      fff:
+        along: +Z
+
+  fin-030:
+    type: build123d
+    path: fin_030.py
+    desc: A 0.3 mm fin on a plate, thinner than the 0.45 mm line PartCAD prints
+    manufacturing:
+      method: additive
+  fin-080:
+    type: build123d
+    path: fin_080.py
+    desc: A 0.8 mm fin on a plate, two lines wide
+    manufacturing:
+      method: additive
+
+  tunnel-25:
+    type: build123d
+    path: tunnel_25.py
+    desc: A block with a tunnel 25 mm wide under it, which the roof bridges
+    manufacturing:
+      method: additive
+  tunnel-8:
+    type: build123d
+    path: tunnel_8.py
+    desc: The same block with a tunnel 8 mm wide
+    manufacturing:
+      method: additive
+
+  block:
+    type: build123d
+    path: block.py
+    desc: A 10 x 10 x 4 mm block
+    manufacturing:
+      method: additive
+  block-slow:
+    type: build123d
+    path: block.py
+    desc: The block, allowed a minute to print
+    manufacturing:
+      method: additive
+    qual:
+      basic:
+        print-time:
+          maxMinutes: 1
+  block-quick:
+    type: build123d
+    path: block.py
+    desc: The block, allowed ten hours to print
+    manufacturing:
+      method: additive
+    qual:
+      basic:
+        print-time:
+          maxMinutes: 600
+
+assemblies:
+  kit:
+    type: assy
+    desc: The block placed twice, the 0.8 mm fin, a T nobody prints, and a sub-assembly bought whole
+  bought:
+    type: assy
+    desc: A tunnel block, sold assembled
+    vendor: partcad
+    sku: BOUGHT-1

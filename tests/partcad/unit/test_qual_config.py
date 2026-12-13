@@ -140,6 +140,7 @@ def test_every_built_in_check_is_of_a_subtype_and_those_that_point_at_geometry_a
         "interference",
         "tolerance-surfaces",
         "tolerance-edges",
+        "printability",
     }
     assert subtypes["sim"] == "sim"
     assert subtypes["cad"] == subtypes["manufacturability"] == "basic"
@@ -152,7 +153,9 @@ def test_a_run_of_one_subtype_selects_its_checks():
         "interference",
         "tolerance-surfaces",
         "tolerance-edges",
+        "printability",
     ]
+    assert [qual.name for qual in registry.select(quals, None, "print")] == ["printability", "print-time"]
     assert [qual.name for qual in registry.select(quals, None, "tolerance")] == [
         "tolerance-surfaces",
         "tolerance-edges",

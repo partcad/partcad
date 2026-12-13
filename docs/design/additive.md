@@ -166,7 +166,7 @@ writer, and a slicer is a 2.5D program writer run once per layer. Of what a rout
 
 | Piece | In `//builtin/cam` | For a printer |
 | --- | --- | --- |
-| The section at a height | `_faces_at(obj, z)` (`b3d.section`) | the same, once per layer |
+| The section at a height | `_faces_at(obj, z)` (`b3d.section`) | the same plane through only the faces whose heights span the layer (`_Slicer`), once per layer |
 | The outline as a polyline within a tolerance | `_wire_points` (`GCPnts_QuasiUniformDeflection`) | the same |
 | Concentric offsets until nothing is left | `_pocket_paths` (`Wire.offset_2d`, `Kind.ARC`) | perimeters, and concentric infill - **but** a pocket refuses an island, and a printer's every hole is one |
 | The program, byte-stable, units and precision | `Program` | the same, plus the `E` word |
@@ -351,7 +351,7 @@ To find out what is practical rather than what is published, a route writer and 
 `sdf-fork` (the library the `sdf` part type meshes with) and its scikit-image. Not part of this branch: the code is a
 scratch prototype, and the numbers are what the proposal rests on.
 
-**The route.** Per layer at `z_i = z_min + (i + 1/2) h`: the section by `cam_gcode._faces_at`, its wires as polylines by
+**The route.** Per layer at `z_i = z_min + (i + 1/2) h`: the section by `cam_gcode._Slicer`, its wires as polylines by
 `cam_gcode._wire_points`; perimeters as Clipper offsets of the whole section (islands and all) at `w/2 + k s`, `s = w -
 h (1 - pi/4)` being Slic3r's line spacing for a stadium bead; the region left, less the intersection of the 4 sections
 above (below), is solid skin, filled with lines `s` apart; the rest is sparse, filled with lines `s / infill` apart,
@@ -485,10 +485,25 @@ whose geometry is its route's deposit:
 - **Picture**: the design, by the part-level visual rule already built - a print is drawn as what it looks like from
   outside, and a section of it as what it is.
 - **Keyed** on the design's key, `MachineConfig.key()` and the route implementation's code version, as a route is.
-- **Printability** for free: a feature thinner than a line deposits nothing, so comparing the print with the design
-  inside the design's tolerance (`wrapper_compare` measures the difference already) reports a wall too thin to print, a
-  hole too small for the nozzle, a pin that vanishes - `manufacturability-additive`'s next question, asked of what the
-  printer will actually do.
+- **Printability**, read off the route's own sections rather than off a print compared with its design: the layers
+  `cam_fff.layers()` cuts for the route are what `cam_printability` asks, in the build orientation (`fff: along:`/
+  `toolAxis:`) and at the printer's layer height and line width. A *thin wall* is what a morphological opening by the
+  line width (or `minWall`) takes off a layer - the route lays nothing there - its thickness found by bisection; an
+  *overhang* is layer area with nothing under it once the layer below is grown by what a print holds up on its own
+  (`h·tan(maxOverhangAngle)` plus the tolerance), with a free edge; a *bridge* is such area anchored at both ends of
+  every chord in one of 36 directions, 5° apart, its span the shortest of them. Pieces smaller than a line squared are
+  noise, and pieces that touch from one layer to the next are one feature. `Shape.printability_async` asks
+  `//builtin/cam:gcode` for it beside the route (`printability:` in the request), cached as the route is, with
+  highlight prisms in the design's frame. It costs what the route costs: on the largest printed part in the index,
+  openvmp's `hook` (a STEP of 8034 faces, 645 layers), 49 s for the route and every question asked of it, 35 s of
+  that the sections (`cam_gcode._Slicer`; sectioning the whole part at every layer took 11 minutes, and ordering
+  each outline's edges with build123d's `order_edges()` 2 more). The `printability` check warns of a thin wall (and is
+  to fail it, once the index's printed parts are fixed: `ENFORCED`), an overhang or a long bridge, and `print-time`
+  says how long the route takes, read off its program by `partcad.print_time` (a firmware-like planner, within 1% of PrusaSlicer's own estimate of PrusaSlicer's program). What it does not see:
+  a feature thinner than a layer along the build direction can fall between two sections, the overhang area near the
+  threshold angle is a few percent low (7% on a sphere) from the noise floor, lines are taken to be of fixed width
+  unless `minWall` says otherwise, and the time is PartCAD's own route's - a slicer's route of the same part took -3%
+  to +25% of it, and heating, homing and supports are not counted.
 
 ### 9.4 Where SDF parts fit
 
@@ -560,6 +575,22 @@ its file. (`tests/partcad/unit/test_materialize.py`.)
 **Requirement: what is printed is checked.** `manufacturability-additive` SHALL ask the design, not the part's own
 geometry, whether it is a closed solid, and SHALL key its verdict on the design and the printer.
 
+**Requirement: what is printed is checked layer by layer.** `printability` SHALL ask the layer sections the route is
+written from, in the orientation the printer names, of the design where the part names one; it SHALL fail a wall thinner
+than the printer's line (or `minWall`) -- warn of it, saying so, while `printability.ENFORCED` is off, which it is until
+the index's printed parts with such walls (openvmp's motor mounts and enclosures) are fixed -- and warn of an overhang past `maxOverhangAngle` larger than `maxOverhangArea` and
+of a bridge longer than `maxBridge`. `print-time` SHALL say how long the route takes, fail above `maxMinutes`, and on an
+assembly sum its printed parts as often as each is placed, not entering a sub-assembly bought whole. Both SHALL key
+their verdict on the design, the printer and their parameters. (Also `tests/partcad/unit/test_print_checks.py`, which
+runs them end to end, `test_cam_printability.py` and `test_print_time.py`.)
+- *Scenario:* a 0.3 mm fin → `printability` warns (fails, once enforced), "a wall 0.30 mm thick, thinner than the 0.45 mm
+  line ...: nothing is printed there (a warning for now; ...)"; a 0.8 mm fin passes.
+- *Scenario:* a T printed stem down → warns "200 mm² hangs more than 45° past vertical ..."; with `fff: along: +Z` →
+  passes.
+- *Scenario:* a block over a 25 mm tunnel → warns "a bridge spans 25.0 mm ..."; over an 8 mm one → passes.
+- *Scenario:* `maxMinutes: 1` → `print-time` fails; `600` → passes; an assembly of a part placed twice and another
+  → "its 3 printed parts take about ..."; a sub-assembly with a `vendor:` and an `sku:` is not counted.
+
 **Requirement: instructions and suppliers.** The instructions SHALL say the design and the stated settings only; a cart
 item SHALL carry them as `manufacturing`; a manufacturer SHALL be sent the design's geometry.
 
@@ -578,6 +609,11 @@ its stock's) material and tolerance where it states none.
 | The route's volume and filament in its stats ([9.2](#92-what-the-print-weighs)) | built |
 | The part's mass from the route rather than from the deposit's geometry | proposed |
 | `manufactured` part type: the print, the cut, the molding as the part; `pc cam --materialize`; the `materialize` check ([9.3](#93-the-print-is-the-part)) | built |
+| `printability`: thin walls, overhangs and bridges read off the route's sections, highlighted in the design's frame ([9.3](#93-the-print-is-the-part)) | built |
+| `print-time`: the route timed by a firmware-like planner; an assembly's printed parts summed | built |
+| Suggest the orientation that needs the least support: route the six axes, cached like any route | proposed |
+| The printer's limits (accelerations, jerk, top speeds) stated in `fff:` and read by `print-time` | proposed |
+| A slicer's route timed, and its own estimate compared, where a slicer writes the part's route | proposed |
 | A print kept as an SDF (`type: sdf`) ([9.4](#94-where-sdf-parts-fit)) | built |
 | SDF sections and details of a print; gyroid infill as a field | proposed |
 | `pc import` of G-code as a print; 3MF Slice export ([9.5](#95-pc-export-and-pc-import)) | proposed |

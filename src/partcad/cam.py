@@ -168,6 +168,15 @@ REPRESENTATION_KEY = "representation"
 # shape, as STEP text, and a print as an SDF script.
 PRODUCT_KEYS = ("product", "product_step", "sdf_script")
 
+# The request key that asks a printer's route implementation, beside the route,
+# where the print hangs over air, spans air and is thinner than a line (see
+# 'Shape.printability_async' and '//builtin/cam''s 'cam_printability'); its
+# value is the check's parameters, '{"maxOverhangAngle": 45, "minWall": null}'.
+# The answer comes back under the same key. It is in the request, so a route
+# asked with it is cached apart from one asked without, and the same question
+# asked again is a read.
+PRINTABILITY_KEY = "printability"
+
 
 def value_parsers() -> dict:
     """Which parser reads each key, for whoever holds a section of these.
@@ -783,6 +792,8 @@ def route_report(name: str, result: dict) -> str:
     how many passes that took. An implementation that reports none of them is
     still reported -- the file and where it went is the answer to the command.
     """
+    from . import print_time
+
     lines = ["%s: %s" % (name, result.get("filepath", ""))]
     stats = result.get("stats") or {}
     described = (
@@ -790,6 +801,8 @@ def route_report(name: str, result: dict) -> str:
         ("passes", "%s pass(es)"),
         ("depth", "%.3f mm deep"),
         ("cut_length", "%.1f mm of cutting moves"),
+        # A printer's, read off the program (see 'Shape._time_print_async').
+        ("print_time", lambda seconds: "about %s to print" % print_time.describe(seconds)),
     )
     details = []
     for key, template in described:
@@ -797,7 +810,7 @@ def route_report(name: str, result: dict) -> str:
         if value is None:
             continue
         try:
-            details.append(template % value)
+            details.append(template(value) if callable(template) else template % value)
         except (TypeError, ValueError):
             details.append("%s: %s" % (key, value))
     if details:

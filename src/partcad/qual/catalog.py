@@ -836,6 +836,108 @@ which an edge is not reported, and `general: false`, as for
 `tolerance-surfaces`.
 """,
     ),
+    "printability": Entry(
+        "Prints without support or missing walls",
+        "a part with `manufacturing: method: additive`",
+        """
+Whether a printed part prints as it is drawn, asked of the layers PartCAD's own
+route lays down (the same sections `pc cam` writes the route from), in the
+orientation the printer's subsection names (`fff: along:` or `toolAxis:`) and at
+its layer height and line width - PartCAD's defaults for what it does not state.
+What is asked is the part's design (`manufacturing: source:`) where it names
+one, and the part itself otherwise. Three things are looked for:
+
+- a **thin wall**: narrower than the line the printer lays (or than `minWall`).
+  The route has nothing to put there, so the feature is missing from the print.
+  A warning for now, which says so: printed parts in the index have such walls,
+  and a later release makes it a failure once they are fixed.
+- an **overhang**: layer area with nothing under it, hanging more than
+  `maxOverhangAngle` past vertical, with a free edge. It needs support, which a
+  slicer adds and PartCAD's route does not lay. A warning, above
+  `maxOverhangArea`.
+- a **long bridge**: area spanning air between two anchors, longer than
+  `maxBridge`. It prints, and sags. A warning.
+
+The orientation decides the last two: a T printed stem down hangs its plate over
+air, and printed plate down hangs nothing. Each kind found is left behind to
+look at - the layers it is on, drawn in red, with a callout on each place - in
+the IDE's Topology tab. A finding that is all of the part is said and not drawn.
+
+It does not see what a slicer adds (supports, brims, seams), does not judge the
+finish of a surface or the strength of a print, does not know about a second
+material, and reads the roof of a round hole printed on its side as the
+overhang it is.
+
+### When it does not apply
+
+Anything that is not a part made by `additive`. A part whose additive
+declaration cannot be read, whose design is not found, does not build or is not a
+closed solid: `manufacturability-additive` reports those.
+
+### When it fails
+
+- `a wall 0.30 mm thick, thinner than the 0.45 mm line this printer lays, ...:
+  nothing is printed there` (a warning, for now): thicken the wall in the design,
+  narrow the line (`fff: lineWidth:`, with a nozzle that lays it), or state the
+  thinnest wall the part means to have (`minWall:`). Walls alike - one
+  thickness over one stretch of height, such as the four beside a motor's screw
+  holes - are one sentence (`4 walls 0.30 mm thick, ...`), and so are bridges
+  alike.
+- `... hangs more than 45° past vertical with a free edge ...` (a warning): print
+  it along another axis (`fff: along:`), turn the hanging edge into a 45°
+  chamfer, make a round hole printed on its side a teardrop, or let a slicer
+  support it.
+- `a bridge spans 25.0 mm ...` (a warning): shorten the span, add a pillar under
+  it, or print it along another axis.
+- A sentence about a parameter: it is not the number it has to be.
+- A verdict remembered from an earlier run says so; `pc --cache-bypass qual test`
+  asks again.
+
+### Settings
+
+On the part, under `qual: topology: printability:`: `maxOverhangAngle:` (degrees
+from vertical, from 0 to under 90, default 45), `maxOverhangArea:` (mm², default
+0: any overhang larger than the noise floor), `maxBridge:` (mm, default 10) and
+`minWall:` (mm, default the printer's `lineWidth`).
+""",
+    ),
+    "print-time": Entry(
+        "How long it takes to print",
+        "a part made by `additive`, and an assembly holding one",
+        """
+How long PartCAD's own route for a printed part takes to run, said on every
+printed part: a planner of the kind a printer's firmware runs (accelerating and
+slowing at corners), over the moves of that program, with a common printer's
+limits. It is that program's time - no supports, no heating, the feed
+`//builtin/cam` prints at - and the message says so. Held to within 1 % of
+PrusaSlicer's own estimate of PrusaSlicer's program; a slicer's program for the
+same part is a different program and takes a different time.
+
+On an assembly it is the sum over the printed parts it holds, each counted as
+often as it is placed, not counting what is inside a sub-assembly that is bought
+whole (`vendor:` and `sku:`).
+
+### When it does not apply
+
+Anything that is not a printed part, and an assembly none of whose parts is
+printed. A printed part `printability` does not apply to, for the reasons it
+gives.
+
+### When it fails
+
+- `prints in about 1 h 09 min, longer than the 60 min it allows`: raise the speed
+  (`fff: feed:`, in mm/min), the layer height (`fff: layerHeight:`) or the line
+  width, print less infill, or allow more time.
+- `its printed parts take about ...` on an assembly: the same, for the parts that
+  take longest - the message names the longest.
+- A route that could not be written or timed: `pc cam` on the part says why.
+
+### Settings
+
+On a part or an assembly, under `qual: basic: print-time:`: `maxMinutes:`
+(minutes, above 0). No limit unless it is stated.
+""",
+    ),
     "cam": Entry(
         "A machine route can be produced",
         "parts and sketches that name a machine to be cut or printed on",
