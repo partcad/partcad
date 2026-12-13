@@ -1100,6 +1100,12 @@ assembly link that places it says which ports it runs between
 (:ref:`route: <assembly-route>`), and its shape follows them. Move either end,
 and the next build reroutes it.
 
+On its own, a routed part has nothing to be built from. A run of
+``pc qual test``, ``pc render`` or ``pc export`` over its whole package skips it
+and says so. The README lists it without a picture. The assemblies that route
+it build it, draw it and qualify it. Asking for it by name is an error that
+says the same thing.
+
 .. code-block:: yaml
 
   parts:

@@ -104,6 +104,26 @@ def test_a_step_placed_by_coordinates_cannot_be_followed():
     assert asyncio.run(assembly.get_step_problems(include_located=False)) == []
 
 
+def test_a_routed_step_is_joined_by_its_ends(tmp_path):
+    """A cable placed by its 'route:' (issue #975) has no 'connect' section of its own."""
+    (tmp_path / "partcad.yaml").write_text(
+        "parts:\n"
+        "  socket:\n    type: basic\n    cuboid: 10\n    ports:\n      out: [[0, 0, 5], [1, 0, 0], 180]\n"
+        "  cable:\n    type: routed\n    diameter: 2\n"
+        "assemblies:\n  rig:\n    type: assy\n    path: rig.assy\n"
+    )
+    (tmp_path / "rig.assy").write_text(
+        "links:\n"
+        "  - part: socket\n"
+        "  - part: cable\n    route:\n      ends:\n"
+        "        - connectPorts: {name: socket, to: out}\n"
+        "        - location: [[0, 0, 60], [1, 0, 0], 180]\n"
+    )
+    assembly = pc.Context(str(tmp_path))._get_assembly(":rig")
+
+    assert asyncio.run(assembly.get_step_problems()) == []
+
+
 #
 # A mating's own 'how'
 #

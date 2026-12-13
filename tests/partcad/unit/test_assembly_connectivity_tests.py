@@ -248,6 +248,23 @@ def test_the_first_item_is_what_everything_else_hangs_from():
     assert _run(ConnectivityTest(), _Assembly(children), ctx=_Ctx())
 
 
+def _routed(name):
+    """A cable placed by a 'route:' (issue #975): by neither 'location:' nor 'connect:'."""
+    child = _Child(name, _Item(name), HERE)
+    child.route = {"ends": [], "through": []}
+    return child
+
+
+def test_a_routed_item_among_connected_ones_is_held_by_its_ends():
+    children = [_Child("base", _Item("base"), HERE), _connected("a", "base", "c0r0"), _routed("cable")]
+    assert _run(ConnectivityTest(), _Assembly(children), ctx=_Ctx())
+
+
+def test_a_routed_item_in_an_assembly_to_be_made_is_held_by_its_ends():
+    children = [_Child("base", _Item("base"), HERE), _connected("a", "base", "c0r0"), _routed("cable")]
+    assert _run(ConnectivityTest(), _Assembly(children, is_manufacturable=True), ctx=_Ctx())
+
+
 def test_requiring_an_anchor_can_be_turned_off():
     config = {"qual": {"basic": {"connectivity": {"requireAnchored": False}}}}
     children = [

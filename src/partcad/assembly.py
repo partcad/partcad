@@ -816,7 +816,7 @@ class Assembly(Shape):
         snapped or screwed in, said by that section's 'how' or by the mating or
         the interfaces it connects through (see 'ConnectHow.motion_declared()').
         The first item of each list of links is what the rest is added to, and
-        is joined to nothing.
+        is joined to nothing. A routed item is joined by its ends.
 
         'include_located' also reports items placed by 'location:', the first
         included: a coordinate says where a thing ends up and not what holds it
@@ -832,7 +832,12 @@ class Assembly(Shape):
         def walk(assembly):
             for index, child in enumerate(assembly.children):
                 name = child.name or getattr(child.item, "name", None) or "item %d" % (index + 1)
-                if child.located:
+                if child.route is not None:
+                    # Placed by its 'route:' (issue #975): joined to what its
+                    # ends and 'through' entries connect to, each of which says
+                    # its own 'how', and laid in along the route.
+                    pass
+                elif child.located:
                     if include_located:
                         problems.append((name, "it is placed by 'location:', which does not say what it is joined to"))
                 elif index > 0 and child.connection is None:

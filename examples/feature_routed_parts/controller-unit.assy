@@ -1,0 +1,8 @@
+links:
+  - part: controller
+  # Plugged in by the interfaces the two implement: the plug's cable leaves it
+  # at its 'cable-exit' port, where the cable in 'rig' starts.
+  - part: usb-plug
+    connect:
+      name: controller
+      to: usb-a-socket

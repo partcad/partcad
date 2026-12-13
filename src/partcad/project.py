@@ -507,6 +507,10 @@ def _named_objects(sketches, interfaces, parts, assemblies, scenes) -> list:
     ]
 
 
+# Why a routed part with no route of its own is left out (see '_unfinalized_reason').
+_ROUTED_REASON = "a routed part is built by the assembly that routes it"
+
+
 def _unfinalized_reason(shape) -> typing.Optional[str]:
     """Why a run over its whole package leaves 'shape' out, or None when it does not.
 
@@ -517,7 +521,19 @@ def _unfinalized_reason(shape) -> typing.Optional[str]:
     every example were kept from building the board when 'finalized' was
     introduced (#354, "handle test lock up"). Naming the object is asking for
     it, and 'render_async' then writes it like any other.
+
+    A routed part that was given no route is left out the same way: its shape
+    comes from the assembly that routes it (issue #975), which builds and
+    qualifies it there, and on its own it has nothing to be built from. Named,
+    it is refused with the reason ('PartFactoryRouted.instantiate').
     """
+    config = getattr(shape, "config", None) or {}
+    if getattr(shape, "kind", None) == "part" and config.get("type") == "routed":
+        # Imported here, as the factories are: they import this module's own imports.
+        from .part_factory_routed import route_of
+
+        if not route_of(config):
+            return _ROUTED_REASON
     if getattr(shape, "finalized", True):
         return None
     if "finalized" in (shape.config or {}):
@@ -535,6 +551,9 @@ def _leaves_out_unfinalized(shape, hint: typing.Optional[str] = None) -> bool:
     reason = _unfinalized_reason(shape)
     if reason is None:
         return False
+    if reason == _ROUTED_REASON:
+        # Naming it does not help: it is refused for the same reason.
+        hint = None
     pc_logging.info(
         "Skipping the %s '%s:%s': %s%s"
         % (shape.kind, shape.project_name, shape.name, reason, "; %s" % hint if hint else "")
@@ -6119,18 +6138,26 @@ class Project(project_config.Configuration):
                 path = None
 
             columns = []
+            # A routed part with no route has no picture of its own: it is drawn
+            # where the assembly that routes it is (see '_unfinalized_reason').
+            # Listed all the same, so that a reader sees what the package has.
+            routed = _unfinalized_reason(shape) == _ROUTED_REASON
             img_text, test_image_path = self._readme_image(name, render_cfg, return_path, config)
 
-            if img_text is None or not os.path.exists(os.path.join(output_dir, test_image_path)):
+            if routed:
+                pass
+            elif img_text is None or not os.path.exists(os.path.join(output_dir, test_image_path)):
                 pc_logging.warn("Skipping rendering of %s: no image found at %s" % (name, test_image_path))
                 return []
-
-            if path:
-                img_text = '<a href="%s">%s</a>' % (path, img_text)
-            columns += [img_text]
+            else:
+                if path:
+                    img_text = '<a href="%s">%s</a>' % (path, img_text)
+                columns += [img_text]
 
             if "desc" in config:
                 columns += [config["desc"]]
+            if routed:
+                columns += ["A routed part: drawn in the assemblies that route it."]
 
             if "parameters" in config:
                 # The values the picture beside them was made with: an enrich's

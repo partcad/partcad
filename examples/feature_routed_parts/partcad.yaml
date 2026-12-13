@@ -1,0 +1,179 @@
+desc: |
+  This example demonstrates routed parts: tubes, hoses and cables that an
+  assembly places by where they run rather than by where they sit. Each is
+  built along a path through the ports at its ends, the ports it passes through
+  on the way, and the points it is led past.
+partcad: ">=0.10.85"
+
+cover:
+  assembly: rig
+
+docs:
+  intro: |
+
+    A routed part is declared by its profile - a `diameter` (hollow with an
+    `innerDiameter`), a `sketch`, or a script of its own - and placed by the
+    assembly's `route:`: two `ends`, each a port it connects to or a free
+    `location`, and the ports it passes `through` on the way. `via` points shape
+    each stretch, and a `lead` runs it straight out of a port first.
+
+    - `tube` runs from the pump's outlet, straight out for 10 mm and over a point
+      above, to the inlet of the tank inside the `tank-stand` sub-assembly.
+    - `usb-cable` starts at the `cable-exit` of a USB plug that is connected into
+      the controller by interface, inside the `controller-unit` sub-assembly,
+      passes through the panel's grommet and a clip, and ends at the pump.
+    - `drain-hose` is pushed onto a fitting by an interface that mates with the
+      fitting's, and its other end is left free, over a drain.
+    - `power-cord` is built by a build123d script that is handed the route.
+
+    Where a joint says the cable shares space with what it is joined to - a hose
+    over a barb, a grommet gripping a cable - the interference check allows for
+    it there, and only there.
+
+  usage: |
+    ```shell
+    pc ide view -a rig
+    pc info -a rig
+    pc qual test -a rig
+    pc render -a -t svg rig
+    ```
+
+sketches:
+  usb-boundary:
+    type: basic
+    rectangle:
+      side-x: 12
+      side-y: 5
+
+interfaces:
+  usb-a-socket:
+    desc: The receptacle a USB plug goes into
+    ports:
+      contact:
+        sketch: usb-boundary
+  usb-a-plug:
+    desc: A USB plug's mating face
+    ports:
+      contact:
+        sketch: usb-boundary
+    mates:
+      usb-a-socket:
+        snapIn: true
+  push-fit-socket:
+    desc: A barb a hose is pushed onto
+    ports:
+      seat:
+  push-fit-end:
+    desc: The end of a hose that is pushed onto a barb
+    ports:
+      seat:
+    mates:
+      push-fit-socket:
+        snapIn: true
+
+parts:
+  pump:
+    desc: A pump, with an outlet for the tube and sockets for its cables.
+    type: basic
+    cuboid: [30, 20, 20]
+    ports:
+      outlet: [[15, 0, 0], [0, 1, 0], -90]
+      power: [[0, 0, 10], [1, 0, 0], 180]
+      mains: [[-15, 0, 0], [0, 1, 0], 90]
+  stand:
+    type: basic
+    cuboid: [60, 40, 30]
+  tank:
+    type: basic
+    cuboid: [30, 30, 40]
+    ports:
+      inlet: [[0, 0, 20], [1, 0, 0], 180]
+  fitting:
+    desc: A barb on the stand, which the drain hose is pushed onto.
+    type: basic
+    cylinder: {radius: 2.25, height: 8}
+    implements:
+      push-fit-socket: [[0, 0, -4], [1, 0, 0], 180]
+  panel:
+    desc: A panel the USB cable passes through, by its grommet.
+    type: basic
+    cuboid: [80, 4, 60]
+    ports:
+      grommet: [[-10, 0, 0], [1, 0, 0], -90]
+  clip:
+    desc: A clip that holds the USB cable on its way to the pump.
+    type: basic
+    cuboid: [6, 6, 6]
+    ports:
+      hold: [[0, 0, 0], [1, 0, 0], -90]
+  controller:
+    type: basic
+    cuboid: [40, 30, 16]
+    implements:
+      usb-a-socket: [[20, 0, 0], [0, 1, 0], -90]
+  usb-plug:
+    desc: A USB plug, a part of its own; the cable leaves it at its back.
+    type: basic
+    cuboid: [12, 8, 5]
+    implements:
+      usb-a-plug: [[-6, 0, 0], [0, 1, 0], 90]
+    ports:
+      cable-exit: [[6, 0, 0], [0, 1, 0], -90]
+  wall-socket:
+    type: basic
+    cuboid: [10, 30, 30]
+    ports:
+      mains: [[5, 0, 0], [0, 1, 0], -90]
+
+  tube:
+    desc: A tube from the pump to the tank.
+    type: routed
+    diameter: 8
+    innerDiameter: 6
+    length: 250
+  usb-cable:
+    desc: A USB cable from the plug to the pump.
+    type: routed
+    diameter: 3
+    minBendRadius: 6
+  drain-hose:
+    desc: A hose pushed onto the fitting, left free over a drain.
+    type: routed
+    diameter: 6
+    innerDiameter: 4
+    implements:
+      push-fit-end: [[0, 0, 0], [0, 0, 1], 0]
+  power-cord:
+    desc: A power cord built by a build123d script, which is handed the route.
+    type: build123d
+    path: power_cord.py
+    parameters:
+      route:
+        type: string
+        default: ""
+      radius:
+        type: float
+        default: 2.5
+
+assemblies:
+  controller-unit:
+    desc: The controller with a USB plug plugged into it.
+    type: assy
+    path: controller-unit.assy
+  tank-stand:
+    desc: The tank on its stand.
+    type: assy
+    path: tank-stand.assy
+  rig:
+    desc: A pump, a tank and a controller, joined by routed parts.
+    type: assy
+    path: rig.assy
+
+render:
+  readme:
+  svg:
+    # This drawing is checked in, so it has to be the same file every time it
+    # is rendered. See 'reproducible' in '//builtin/render', and the note at
+    # the top of 'examples/partcad.yaml' for what that settles and what it
+    # cannot.
+    reproducible: true

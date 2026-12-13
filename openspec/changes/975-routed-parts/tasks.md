@@ -106,7 +106,7 @@ Tests marked *(sandbox)* run OCP in the Python sandbox and are kept few. Everyth
 
 ## 6. Example and integration
 
-- [ ] 6.1 Add `examples/feature_routed_parts`:
+- [x] 6.1 Add `examples/feature_routed_parts`:
   - two blocks with ports, one of them inside a sub-assembly;
   - a tube routed between them with `lead` and `via`;
   - a cable through a panel grommet and a clip (`through`), with `via` points on each stretch;
@@ -116,11 +116,14 @@ Tests marked *(sandbox)* run OCP in the Python sandbox and are kept few. Everyth
   - a drain hose with one free end;
   - an SVG render in its README.
   Register it in `examples/partcad.yaml`. Verify that `pc test` and `pc render` succeed in it.
-- [ ] 6.2 Add `features/routed_parts.feature` with these scenarios: build and inspect; move an end by editing `location:` and rebuild, with the route changed; `pc qual test` reports a cable that is too short; a `via` point too close gives the refusal message; a `via` point on the wrong stretch fails `pc qual test` with an interference naming the cable and the panel. Verify with `poetry run behave features/routed_parts.feature`.
-- [ ] 6.3 Run the unit suite (`poetry run pytest tests -x -n logical --dist worksteal`), `features/routed_parts.feature` and the lint hooks, and verify that all pass.
+  Done: subdirectories of `examples/` are its dependencies already, so it is listed in `examples/README.md`; `pc qual test` and `pc render` pass in it. It found three gaps, settled in D16: a routed part with no route is left out of runs over its package and listed in the README without a picture, and neither `connectivity` nor the steps `manufacturability` reads report a routed link as placed by nothing.
+- [x] 6.2 Add `features/routed_parts.feature` with these scenarios: build and inspect; move an end by editing `location:` and rebuild, with the route changed; `pc qual test` reports a cable that is too short; a `via` point too close gives the refusal message; a `via` point on the wrong stretch fails `pc qual test` with an interference naming the cable and the panel. Verify with `poetry run behave features/routed_parts.feature`.
+- [x] 6.3 Run the unit suite (`poetry run pytest tests -x -n logical --dist worksteal`), `features/routed_parts.feature` and the lint hooks, and verify that all pass.
+  Done on Windows with `-n 4` (`-n logical` ran out of memory): it found one regression of 5.3, the interference test doubles in `test_assembly_geometry_tests.py` not taking `routes`, now fixed. What else failed is the machine: symlinks not materialized and no privilege to create them, no OpenSCAD, Node.js 18, no S3 client, a cp1251 locale. `test_a_two_metre_route_is_checked_in_under_a_second` is at its 1 s budget here and passes two runs in three. `features/routed_parts.feature` passes, and so do black, flake8 and isort.
 
 ## Workflow follow-up
 
 - Open a PR against `devel` from branch `975-routed-parts` pushed to origin, with "Closes #975" in its description, listing the behave features that were run.
 - Archive the change once the PR is merged.
+- Draw routed parts smooth: the ruled loft (D6) leaves an edge at every section, every 2° of bend, and drawings show each one, so a tube reads as a corrugated hose (`examples/feature_routed_parts/rig.svg`). Hiding edges between nearly tangent faces in the renderer is the likely fix. Accepted for this PR.
 - Adopt `route:` for the MicroLab tubes and thermistor cable in the 4tv project, as a separate change.

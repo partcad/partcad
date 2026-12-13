@@ -712,6 +712,24 @@ cable first. That order is a limitation of the second pass, not of the exploded
 view; an entry's `how` or `comment` can say so, and a step order of its own is a
 follow-up.
 
+### D16. A routed part is not an object of its package on its own (settled in 6.1)
+
+The example (6.1) was the first package to declare routed parts beside other
+objects, and every run over a whole package tried to build each of them with
+no route and failed. A routed part with no route is now left out of those runs
+the way a part that is not finalized is (`_unfinalized_reason` in
+`project.py`): `pc qual test`, `pc render` and `pc export` naming no object
+skip it with the reason, and the README lists it with its description and no
+picture. Named, it is still refused, in the words the build uses. A script part
+that declares a `route` parameter is not left out: its script decides what it
+is without a route (the example's cord is a straight one).
+
+The same example showed that two checks read a link with neither `location:`
+nor `connect:` as one placed by nothing. A routed link is held by its ends:
+the `connectivity` check does not report it as unanchored, and the steps
+`manufacturability` reads (`Assembly.get_step_problems`) do not report it as
+connected to nothing, each `how` being on its ends.
+
 ## Risks / Trade-offs
 
 - **[Extracting the connection resolver regresses ordinary connections]** → It
