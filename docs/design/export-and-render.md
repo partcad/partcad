@@ -11,8 +11,9 @@ Status words, as in [`cmf.md`](cmf.md) and [`additive.md`](additive.md): **built
 settled in review and is not built; **proposed** is written here and not agreed yet; **open** is not decided at all.
 *Unverified* marks a claim that could not be confirmed from a primary source.
 [Section 16](#16-decisions-taken-in-review) lists what the review decided, and
-[section 18](#18-open-questions) what is still open. **Nothing in this record is implemented, and nothing is to be
-until it is approved.**
+[section 18](#18-open-questions) says that nothing is still open. **Approved for implementation**, a stage of
+[section 17](#17-roadmap) at a time with a review between stages; stage 1 - the commands - is implemented on the
+branch this record is on.
 
 ## Contents
 
@@ -477,7 +478,8 @@ run, not into the bundle.
 ### 6.1 The drawing
 
 **Decided:** "Drawn by" goes, and the Draft tab draws with one implementation, in `//builtin`, the one that is best
-in the IDE. **Proposed:** which. None of the three there are can be moved into `//builtin` as it is:
+in the IDE - and which one is decided too ([16](#16-decisions-taken-in-review), decision 21). None of the three there
+are can be moved into `//builtin` as it is:
 
 | | draftwright | SolidCraft | CADCraft |
 |---|---|---|---|
@@ -491,7 +493,7 @@ in the IDE. **Proposed:** which. None of the three there are can be moved into `
 
 The Draft tab's default today is draftwright, for being first in the list. It refuses a sketch, which the tab offers.
 
-**Proposed: PartCAD's own drawing, from the half of the CADCraft package that is PartCAD's.** That package's
+**Decided: PartCAD's own drawing, from the half of the CADCraft package that is PartCAD's.** That package's
 `render_sheet.py` already works out, in Python and with build123d alone, which views to draw and how to arrange them
 (first or third angle), the largest ISO 5455 scale they fit at, where the holes are, where each dimension goes and
 what the title block says; only drawing those entities and plotting the sheet goes through `cadcraft-cli`. The
@@ -544,10 +546,14 @@ pc qual sim render -f climbs -t glb :rover                 # the run, to walk ar
 - `pc design` is a new group, and **`pc cam` moves into it** as `pc design cam`, where the Digital Thread has it
   (decided). `pc cae` gains `export` and `render` beside `fea`, `dynamic`, `thermal` and `cfd`. `pc qual` gains a
   `sim` group beside `test` and `add`; it has no `run` (decided: not now).
-- **Each command accepts its own verb's file types and names the other command for the rest** (decided):
-  `pc design export -t png` answers "'png' is a render type: pc design render -t png". With no `-t`, `export` writes
-  the declared `export:` types and `render` the declared `render:` types and the documents. `svg` and `dxf` are both
-  ([3.1](#31-the-verbs)).
+- **Each command accepts its own verb's file types and names the other command for the rest** (decided; built):
+  `pc design export -t png` answers "'png' is a render type, not an export one: pc design render -t png". With no
+  `-t`, `export` writes the declared `export:` types and `render` the declared `render:` types and the documents.
+  `svg` and `dxf` are both ([3.1](#31-the-verbs)). Which verb a type is of is the one answer `Shape` already gave for
+  which section its configuration is layered from, now `output.type_section`: a type the built-in packages own is
+  theirs wherever a package lists it - a `render: stl:` from before `export:` existed is the STL export, re-tuned, and
+  `pc design export` writes it - and a type of a package's own is the section it declares it in. So `pc design export`
+  and `pc design render` together write what `pc render` writes.
 - `pc cae export|render` choose the analysis with `--fea`, `--dynamic`, `--thermal`, `--cfd`, combinable, the way
   `pc qual test` chooses subtypes; none of them is every analysis the part declares. `-f` names a scenario and `-i` an
   implementation, as on `pc cae fea`. `--set KEY=VALUE` is a parameter of the implementation for this run, spelled as
@@ -581,10 +587,23 @@ gains a group by a decorator and cannot spell it differently. Each option is als
 | data | `--field`, `--range`, `--colormap`, `--deformation`, `--no-legend` | | | | yes | | `--no-legend` |
 | moment | `--at`, `--step` | | | `--step` | yes | `--at` | `--at` |
 | video | `--fps`, `--duration`, `--speed`, `--from`, `--to`, `--playback`, `--preset`, `--append` | | yes | | yes | | yes |
+| documents | `--ignore-manufacturability` | | yes | | | | |
 
-A file type says which groups it reads, the way a `cae:` type says `reads: [force, gravity]` today. Asked for an
-option it does not read, PartCAD says so, where today the option is handed over and silently ignored. The same
-answer is what tells a tab which controls to enable, in place of the reasons hard-coded in the webview.
+`documents` is not a group of fields: it is the one option `pc render` had that is no field of a file type but of
+the README and the instruction book a render writes beside its files, which no script writes. It is a module like
+the rest (`documents.py`), so that `pc design render` is made of groups and nothing else (built).
+
+A file type says which groups it reads, the way a `cae:` type says `reads: [force, gravity]` today - under the same
+key, `reads:`, and as groups or as single options of a group, so that a file type that reads one option of a group
+and not the next can say so: a video reads `[camera, look, size, quality, video]` - a size and a quality, and nothing
+`reproducible` would change - and a DXF `[camera, reproducible, overlays]` (built: `output.OPTION_GROUPS`,
+`option_reads`). Like `visuals`, it is the implementing package's word; a type that says nothing reads whatever it is
+handed, as far as PartCAD can tell, and is warned about nothing, which keeps every package of the index as it is.
+The subset and the cut are PartCAD's to do to the shape before any script is handed it, so every type takes them and
+none lists them. Asked for an option it does not read, PartCAD says so, where today the option is handed over and
+silently ignored; with no `-t`, an option is said only when no type the run writes reads it, since `--style shaded`
+over an SVG and a PNG is the PNG's. The same answer is what tells a tab which controls to enable, in place of the
+reasons hard-coded in the webview.
 
 ### 7.3 The commands there are
 
@@ -605,7 +624,7 @@ With `pc cam` moved, the groups of the command line are the groups of the Digita
 | Requirements | `pc req` |
 | Design | `pc design` |
 | Analysis | `pc cae` |
-| Manufacturing | `pc bom`, `pc instructions`, `pc supply` - three top-level commands ([18](#18-open-questions), question 1) |
+| Manufacturing | `pc bom`, `pc instructions`, `pc supply` - three top-level commands ([16](#16-decisions-taken-in-review), decision 20) |
 | Qualification | `pc qual` |
 | Operations | `pc ops` |
 
@@ -667,11 +686,15 @@ assemblies:
 - **View options are said once.** A scene's `render: png: viewport_origin` already aims a simulation's pictures
   (built). That becomes the rule: the object's own `render:` entry of the same type is a layer under the domain's, for
   the camera, the canvas and the background.
-- **`nickname`** (decided) is a new key of every declaration that a person picks from a list - an output type, a
-  `cae:` implementation, a `simulation:` plugin: a few words, shown as `<nickname> (<package>)`. It is added to
-  `output-type`, `cae-implementation` and `simulation-type` in `src/partcad_utils/schema/partcad.json` and to
-  `output.RESERVED_KEYS`, so that it is never handed to a script as a parameter. A declaration without one is shown
-  under its name.
+- **`nickname`** (decided; built in the schema and on the built-in types) is a new key of every declaration that a
+  person picks from a list - an output type, a `cae:` implementation, a `simulation:` plugin: a few words, shown as
+  `<nickname> (<package>)`. It is added to `output-type` and `simulation-type` in
+  `src/partcad_utils/schema/partcad.json` - `output-type` is what a `cae:` type is declared as, as an `export:`, a
+  `render:` and a `cam:` one are; `cae-implementation` is the string a part names one by, which has nowhere to put a
+  nickname - and to `output.RESERVED_KEYS`, so that it is never handed to a script as a parameter. A declaration
+  without one is shown under its name. Neither it nor a render type's `reads:` is in the cache key of what a type
+  writes (`Implementation.keyed_config`): naming a type, or saying what it reads, writes nothing again, and declaring
+  both on every built-in type would otherwise have emptied every cache once.
 - **`credit`** and **`legend`** are fields of a render type, `true` unless said otherwise.
 - `render` and `export` become reserved names inside `cae:` and `simulation:`, and inside a scenario and a
   `qual: sim:` entry, as `output_dir` is reserved in a section today. `keeps:` and `feed:` are new reserved keys of an
@@ -696,6 +719,10 @@ Method names mirror the commands, as the registry says they do:
 - `output.formats` is what "Save to ..." lists ([section 10](#10-the-digital-thread)). It reads declarations and
   builds nothing, so it is asked whenever the dialog opens. `render.formats`, which answers for one package, stays.
 - `live: true` on a render asks for the feed's events ([4.3](#43-a-feed-is-live-and-its-frames-live-in-the-cache)).
+- Built in stage 1: `verb` and `section` on `render.objects`, each sent only when it says something, so that `pc
+  render`, `pc export` and every older client are answered as they were. The method names of the table are not
+  registered yet; `pc design export|render` send `render.objects`, which a daemon from before the verb answers as it
+  always did.
 - `render.objects`, `render.inline`, `render.formats` and `export.part|assembly|scene` stay, answering as they do
   today; `cae.analyze` and `qual.simulate` keep `inline`, so an older extension still gets its model, its pictures and
   its recording. The protocol stays additive: a parameter is sent only when it says something.
@@ -984,6 +1011,12 @@ Each is a requirement and the scenario that pins it.
 | 17 | Every simulation and CAE plugin in the index is updated. | [11](#11-the-plugins-in-the-index) |
 | 18 | The documentation is updated with it. | [12](#12-documentation) |
 | 19 | What was found on the way is fixed in this project. | [17](#17-roadmap) |
+| 20 | `pc bom`, `pc instructions` and `pc supply` stay where they are: moving them under one group is three more shims and no part of export or render, and not this project. | [7.3](#73-the-commands-there-are) |
+| 21 | The drawing is PartCAD's own, `//builtin/draft`, from the layout half of the CADCraft package, drawn with what `//builtin/render` has; none of the three packages is carried whole. | [6.1](#61-the-drawing) |
+| 22 | Draft's toolbar is "Save" alone: no "Draw" button is added for the sake of the row. | [10.1](#101-save) |
+| 23 | Every example is rendered again with the credit line, once, in stage 2, rather than `credit: false` in `examples/partcad.yaml`. | [5.3](#53-rendered-by-partcad) |
+| 24 | A package's render type is handed `credit` and the function that draws it; PartCAD does not stamp the pictures it is handed back. | [5.3](#53-rendered-by-partcad) |
+| 25 | "Every plugin, in full" stops where 11.4 says: no transient analysis is added, and CalculiX's `cfd` is not made to work, by this project. | [11.4](#114-what-all-of-it-does-not-reach) |
 
 ## 17. Roadmap
 
@@ -1002,7 +1035,7 @@ Each stage ships on its own and leaves everything before it working. The documen
 | 8 | **The Digital Thread** ([section 10](#10-the-digital-thread)), and the MCP tools | `ide/vscode`, `mcp_server` | 19, 20; the viewer suites; retaken screenshots |
 | 9 | **The mesh feed and `vmesh`**, as a package | a new `partcad-render-vdmc` | a round trip through the reference decoder |
 
-Stage 1 is the only one this record asks to start on, once approved.
+Each stage starts when the review of the one before it says so.
 
 **The corrections** (decided: part of this project). Found while reading; each is fixed in the stage named.
 
@@ -1015,24 +1048,10 @@ Stage 1 is the only one this record asks to start on, once approved.
 | Requirements is said to appear "only for an object that declares any"; it is offered for every object that can declare one | `ide/vscode/src/webview/messages.ts`; `docs/source/digital_thread/lifecycle/index.rst` | 1 |
 | A simulation plugin is said to be named in `simulation:`; the key is `path` | `docs/source/cli.rst`; `docs/design/simulation.md` | 1 |
 | The command file `commands/sim.py` and the chapter `docs/source/simulation.rst` are named, and neither exists; the request, the result and the cache key are listed without `snapshot` and `video` | `docs/design/simulation.md` | 1, and rewritten at 5 |
-| A scenario's `params:` are said to sit "under what `-p` says for one run"; `-p` is a parameter of the object, and nothing sets one of the implementation for one run | `docs/source/cli.rst`; and `--set` | 1; 3 |
+| A scenario's `params:` are said to sit "under what `-p` says for one run"; `-p` is a parameter of the object, and nothing sets one of the implementation for one run | `docs/source/cli.rst` (already corrected on `devel` by `-I`/`--impl-param`, which sets one of the implementation for one run); and `--set` | 1; 3 |
 | CalculiX is said to be the default CFD implementation; OpenFOAM is | `partcad-cae-calculix/README.md` | 3 |
 
 ## 18. Open questions
 
-Each with what is recommended, so that an approval without comment is an answer.
-
-1. **Do `pc bom`, `pc instructions` and `pc supply` move under one group too?** They are the last commands outside
-   the Digital Thread's groups ([7.3](#73-the-commands-there-are)). Recommended: not in this project. It is three
-   more shims and no part of export or render.
-2. **The drawing.** None of the three can be built in as it is ([6.1](#61-the-drawing)). Recommended: PartCAD's own,
-   from the CADCraft package's layout. The alternative that keeps one of them whole is to carry `cadcraft-cli` - in
-   the bundles, as OpenSCAD is carried, or fetched on first use - and declare its sheet in `//builtin`.
-3. **Draft has no button that runs.** Recommended: its toolbar is "Save" alone; no "Draw" button is added for the
-   sake of the row.
-4. **The examples.** Recommended: render all of them again with the credit line, once, in stage 2. The alternative is
-   `credit: false` in `examples/partcad.yaml`, beside `reproducible: true`.
-5. **A package's own pictures.** Recommended: a package's render type is handed `credit` and the function that draws
-   it. The alternative is that PartCAD stamps every PNG and JPEG it is handed back, whoever drew it.
-6. **Where "every plugin, in full" stops** ([11.4](#114-what-all-of-it-does-not-reach)). Recommended: as written
-   there - no transient analysis is added, and CalculiX's `cfd` is not made to work, by this project.
+None. The six this section held were answered as it recommended - an approval without comment is an answer - and are
+decisions 20 to 25 of [section 16](#16-decisions-taken-in-review).
