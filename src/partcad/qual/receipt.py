@@ -373,6 +373,18 @@ def _digest(value) -> str:
     return hashlib.sha256(_canonical(value).encode("utf-8")).hexdigest()
 
 
+def _section(by_kind, kind) -> dict:
+    """The '<kind>' section of a project's mapping of them, or an empty one.
+
+    A section can be there and hold nothing -- a package whose objects a
+    repository plugin serves has 'None' for the parts it declares none of --
+    and a kind can be one nobody knows: a dependency made from a shape that
+    does not say what it is.
+    """
+    section = by_kind.get(kind) if isinstance(by_kind, dict) else None
+    return section if isinstance(section, dict) else {}
+
+
 def _base(name: str) -> str:
     return name.partition(";")[0]
 
@@ -423,7 +435,7 @@ class Hashes:
         from .. import serialize
 
         try:
-            if (getattr(project, "broken_objects", None) or {}).get(kind, {}).get(_base(name)) is not None:
+            if _section(getattr(project, "broken_objects", None), kind).get(_base(name)) is not None:
                 # Could not be made, and said so as the run asked for it: its
                 # declaration as the package holds it, rather than as 'pc copy'
                 # writes it, which makes the object to find its file -- failing,
@@ -475,7 +487,7 @@ class Hashes:
                 if not package or not used or (package == project.name and used == name):
                     continue
                 found.setdefault((package, used), (getattr(made_from, "kind", None), made_from))
-        raw = (getattr(project, "_object_configs", None) or {}).get(kind, {}).get(_base(name))
+        raw = _section(getattr(project, "_object_configs", None), kind).get(_base(name))
         if raw is None:
             try:
                 raw = project.object_config(kind, _base(name))

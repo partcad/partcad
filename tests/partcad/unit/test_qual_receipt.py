@@ -321,6 +321,24 @@ def test_a_remembered_verdict_is_recorded_as_the_one_worked_out(check, expected,
         assert test.runs == 1
 
 
+@pytest.mark.parametrize("kind", ["part", None])
+def test_a_package_that_declares_none_of_a_kind_is_asked_after_its_objects_all_the_same(kind):
+    """A repository plugin's package has 'None' for the parts it serves rather than declares (the examples' trees)."""
+
+    def object_config(kind, name):
+        raise KeyError(name)
+
+    project = types.SimpleNamespace(
+        name="//pub/collection/trees",
+        _object_configs={"part": None},
+        broken_objects={"part": None},
+        object_config=object_config,
+    )
+    hashes = receipt.Hashes(types.SimpleNamespace())
+    assert asyncio.run(hashes._uses(project, kind, "oak", None)) == {}
+    assert hashes._declaration(project, kind, "oak") is None
+
+
 def test_an_interface_is_recorded_as_built_or_not():
     recorder = receipt.Recorder()
     interface = types.SimpleNamespace(name="mount", project=types.SimpleNamespace(name="//pkg"))
