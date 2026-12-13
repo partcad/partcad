@@ -16,7 +16,7 @@ container is read in that container's frame.
 import os
 import sys
 
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
 from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
 
@@ -118,13 +118,13 @@ def test_the_sweep_reaches_past_an_obstacle_further_out_than_its_push_distance()
 
 def test_an_excused_pair_is_never_measured(monkeypatch):
     asked = []
-    real = swept_volume.BRepAlgoAPI_Common
+    real = swept_volume.common_volume
 
     def common(a, b):
         asked.append(round(assembly_tree.box(b).Get()[2], 3))
         return real(a, b)
 
-    monkeypatch.setattr(swept_volume, "BRepAlgoAPI_Common", common)
+    monkeypatch.setattr(swept_volume, "common_volume", common)
     result = _check([_base(), _wall(), _board()], [_insert()], excused=[["board", "wall"]])
     assert result["blocked"] == []
     assert 6.0 not in asked  # the wall, whose underside is at z=6
@@ -188,6 +188,42 @@ def test_a_hole_wider_than_the_tool_lets_it_through():
     assert result["blocked"] == [] and result["indeterminate"] == []
 
 
+def test_what_a_nut_is_driven_onto_is_not_in_its_tools_way():
+    """A ring on a bolt standing up through it: the socket goes over the bolt."""
+    bolt = _part("bolt", _cylinder(5, 5, -2, 1.5, 30))
+    nut = _part("nut", BRepAlgoAPI_Cut(_cylinder(5, 5, 0, 5, 4), _cylinder(5, 5, -1, 1.5, 6)).Shape())
+    tool = dict(_tool(obstacles=("bolt",)), item="nut", point=[5.0, 5.0, 0.0])
+    [blocked] = _check([bolt, nut], [tool])["blocked"]
+    assert blocked["b"] == "bolt"
+    assert _check([bolt, nut], [dict(tool, excused=[["nut", "bolt"]])])["blocked"] == []
+
+
+def test_links_of_one_name_are_each_moved_on_their_own_past_the_others():
+    """Two screws nobody named, so both are called 'screw': each is 'screw~1' or 'screw~2' to a step."""
+    left = _part("screw", _cylinder(5, 5, 0, 3, 12))
+    right = _part("screw", _cylinder(40, 5, 0, 3, 12))
+    lid = _part("lid", _box(30, -5, 20, 20, 20, 2))
+    tools = [
+        dict(_tool(obstacles=("lid", "screw~2")), item="screw~1"),
+        dict(_tool(obstacles=("lid", "screw~1")), item="screw~2", point=[40.0, 5.0, 0.0]),
+    ]
+    blocked = _check([lid, left, right], tools)["blocked"]
+    # Each tool as wide as its own screw, and only the right one under the lid.
+    assert [(b["item"], b["b"], round(b["diameter"], 1)) for b in blocked] == [("screw~2", "lid", 6.0)]
+
+
+def test_a_pair_a_joint_excuses_by_name_is_excused_for_every_link_of_that_name():
+    near = _part("screw", _cylinder(5, 5, 0, 3, 12))
+    far = _part("screw", _cylinder(40, 5, 0, 3, 12))
+    wall = _part("wall", _box(-5, -5, 20, 60, 20, 1))
+    steps = [
+        _insert(item="screw~1", obstacles=["wall"], min_length=3.0),
+        _insert(item="screw~2", obstacles=["wall"], min_length=3.0),
+    ]
+    assert len(_check([wall, near, far], steps)["blocked"]) == 2
+    assert _check([wall, near, far], steps, excused=[["screw", "wall"]])["blocked"] == []
+
+
 def test_a_pair_reported_on_the_way_in_is_not_reported_again_for_the_tool():
     steps = [_insert(item="screw", obstacles=["base", "lid"]), _tool()]
     result = _check([_base(), _lid(), _screw()], steps)
@@ -217,6 +253,16 @@ def test_a_button_that_bottoms_out_before_the_end_of_its_stroke_is_reported_wher
     [blocked] = result["blocked"]
     assert (blocked["kind"], blocked["b"]) == ("travel", "panel")
     assert abs(blocked["at"] - 1.5) < 0.1
+
+
+def test_where_a_travel_is_stopped_is_read_off_the_values_it_runs_between():
+    # Swept from where it is assembled (no 'start': the identity), towards the
+    # low end of a range declared the other way round.
+    step = dict(_travel(), values=[0.0, -3.0])
+    del step["start"]
+    result = _check([_part("panel", _box(-5, -5, -2.5, 20, 20, 1)), _cap()], [step])
+    [blocked] = result["blocked"]
+    assert abs(blocked["at"] + 1.5) < 0.1
 
 
 def test_a_button_with_room_for_its_whole_stroke_is_clear():
@@ -257,3 +303,77 @@ def test_what_is_kept_places_the_item_where_it_first_touches():
     assert blocked["solids"]
     translation, _, angle = blocked["moved"]
     assert abs(translation[2] - 7.0) < 0.1 and abs(angle) < 1e-9
+
+
+def test_steps_the_time_runs_out_before_are_named_and_not_answered():
+    """A budget too small for anything: no step is started, and none is called clear."""
+    result = _check([_base(), _wall(), _board()], [_insert(), _insert()], budget=1e-9)
+    assert result["success"], result
+    assert result["unfinished"] == [0, 1]
+    assert result["blocked"] == [] and result["indeterminate"] == []
+
+
+def test_a_step_the_time_runs_out_in_is_not_answered_and_the_rest_are_not_started(monkeypatch):
+    """The clock moves ten seconds each time it is read, against a budget of fifteen: the first step
+    starts in time and runs out before its first boolean."""
+    now = [0.0]
+
+    def monotonic():
+        now[0] += 10.0
+        return now[0]
+
+    monkeypatch.setattr(wrapper_insertion.time, "monotonic", monotonic)
+    booleans = []
+    real = swept_volume.common_volume
+    monkeypatch.setattr(swept_volume, "common_volume", lambda a, b: booleans.append(1) or real(a, b))
+    result = _check([_base(), _wall(), _board()], [_insert(), _insert()], budget=15)
+    assert result["unfinished"] == [0, 1]
+    assert result["blocked"] == [] and booleans == []
+
+
+def test_with_no_budget_every_step_is_answered():
+    result = _check([_base(), _wall(), _board()], [_insert(), _insert()])
+    assert result["unfinished"] == []
+    assert [b["step"] for b in result["blocked"]] == [0, 1]
+
+
+def _grooved_screw():
+    """A 3 mm screw 6 mm long, seated at z = 0..6, with one groove of its thread at z = 1..1.5."""
+    groove = BRepAlgoAPI_Cut(_cylinder(0, 0, 1.0, 1.5, 0.5), _cylinder(0, 0, 1.0, 1.2, 0.5)).Shape()
+    return _part("screw", BRepAlgoAPI_Cut(_cylinder(0, 0, 0, 1.5, 6), groove).Shape())
+
+
+def _tapped_block():
+    """What the screw screws into: a block with a 3 mm hole, and a tooth of its thread in the screw's groove."""
+    block = BRepAlgoAPI_Cut(_box(-5, -5, 0, 10, 10, 3), _cylinder(0, 0, 0, 1.5, 3)).Shape()
+    tooth = BRepAlgoAPI_Cut(_cylinder(0, 0, 1.1, 1.5, 0.3), _cylinder(0, 0, 1.1, 1.25, 0.3)).Shape()
+    return _part("block", BRepAlgoAPI_Fuse(block, tooth).Shape())
+
+
+def _screw_in(threaded, obstacles=("block",)):
+    step = _insert(item="screw", obstacles=obstacles)
+    step["target"] = "plate"
+    if threaded:
+        step["threaded"] = True
+    return step
+
+
+def test_a_thread_is_not_in_the_way_of_the_thread_it_screws_into_whatever_part_it_is_in():
+    """Driven through a clearance hole of what it connects to and into a part behind it, no declaration names:
+    what it meets only within the room it takes at its seat is thread meeting thread."""
+    result = _check([_tapped_block(), _grooved_screw()], [_screw_in(threaded=True)])
+    assert result["success"], result
+    assert result["blocked"] == [] and result["indeterminate"] == []
+
+
+def test_the_same_shapes_pushed_in_rather_than_screwed_in_are_in_each_others_way():
+    result = _check([_tapped_block(), _grooved_screw()], [_screw_in(threaded=False)])
+    assert [(b["a"], b["b"]) for b in result["blocked"]] == [("screw", "block")]
+
+
+def test_a_thread_is_still_stopped_by_what_is_in_its_way_above_its_seat():
+    plate = _part("plate", _box(-5, -5, 8, 10, 10, 1))
+    result = _check(
+        [_tapped_block(), plate, _grooved_screw()], [_screw_in(threaded=True, obstacles=("block", "plate"))]
+    )
+    assert [(b["a"], b["b"]) for b in result["blocked"]] == [("screw", "plate")]

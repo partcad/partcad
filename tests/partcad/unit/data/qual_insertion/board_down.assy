@@ -1,0 +1,16 @@
+links:
+  - part: floor
+  - part: wall
+    name: wall_left
+    connectPorts: {with: foot, name: floor, to: wall_left}
+  - part: wall
+    name: wall_right
+    connectPorts: {with: foot, name: floor, to: wall_right}
+  - part: lip
+    name: lip_left
+    connectPorts: {with: under, name: floor, to: lip_left}
+  - part: lip
+    name: lip_right
+    connectPorts: {with: under, name: floor, to: lip_right}
+  - part: board
+    connectPorts: {with: bottom, name: floor, to: top}

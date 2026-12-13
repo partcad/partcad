@@ -1,0 +1,4 @@
+links:
+  - part: carrier
+  - part: board
+    connectPorts: {with: bottom, name: carrier, to: top}

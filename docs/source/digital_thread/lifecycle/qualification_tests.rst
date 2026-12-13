@@ -742,6 +742,46 @@ Settings
 
 On the assembly, under ``qual: topology: interference:``: ``minVolume:`` (in mm^3, default 0.05), below which an overlap is taken for the arithmetic of two surfaces that touch, and ``minFraction:``, the same floor as a share of the smaller part.
 
+.. _test-insertion:
+
+``insertion``: Each part can be put in, fastened and moved
+----------------------------------------------------------
+
+**Applies to** assemblies. ``pc qual test -f insertion <object>`` runs it alone.
+
+Whether each item of an assembly can get to where it is. Three questions, all answered by sweeping what moves along a straight line and intersecting what it sweeps with what is in its way:
+
+* **Insertion.** Each connected item travels into place along the direction its connection gives it (its push direction: the target port's +Z, which points into the object the port belongs to), from outside everything placed before its stage began, in a straight line to its seat. The order of a ``links:`` list is the order it is built in; links of one ``how: stage:`` go in together and are not in each other's way. The item a list starts with is what the rest hang from, and is not swept. What it connects to is in its way like anything else, which is what turns a port declared the wrong way round into a finding.
+* **Tool access.** A driven connection - screwed (``threadStep``), turned (``turnTorqueMax``) or cutting its own way in (``selfScrew``) - needs a straight, open way for the tool along the fastener's axis, from outside the assembly, with everything placed by the end of its stage there. The tool is a cylinder as wide as the fastener. Nothing a joint excuses is excused for it, and only what the fastener is driven into or onto is not in its way: a nut's socket goes over the bolt standing up through it.
+* **Travel.** What slides on a limited joint - the joint's child, and what is connected to it - moves from where it is assembled to each end of its range, past everything else. A screw joint is swept for the distance it advances, as though what turns were round about its axis.
+
+A declared sub-assembly goes in as one piece and answers for its own inside with its own verdict; one bought whole (``vendor:`` and ``sku:``) is not entered at all. A nested ``links:`` list is a sequence of its own. What a joint says passes through is excused as for ``interference`` (``selfScrew``, ``snapIn``, ``interferes:``), and a modelled thread is excused against what it screws into, on the way in: what it connects to, and whatever it meets only within the room it takes up where it ends - a tapped hole behind the clearance hole of what it connects to, which nothing declares. A pair that overlaps where it is assembled is left to ``interference``, which reports it.
+
+It does not fail anything yet: what it finds is said as a warning, while the packages of the index are brought into line with it. It is the most expensive check there is - a boolean for each face of what moves against each part in its way - so it is given 120 seconds per assembly, or as long as the assembly declares building it may take (``timeout:``); what it has not got to by then is said, and not called clear.
+
+When it does not apply
+^^^^^^^^^^^^^^^^^^^^^^
+
+Anything but an assembly. A scene is a world rather than something put together, so it does not apply to one either.
+
+When it fails
+^^^^^^^^^^^^^
+
+* ``'x' cannot go in along -X, as its connection to 'y' says: it runs into 'z' N mm before it is seated``: fix the port's direction, so that its +Z points into its object, or the order of the links, so that 'x' goes in before 'z' does. Each such finding leaves an assembly to look at (``<assembly>/insertion/<x>+<z>``): 'x' where it first touches, 'z', and in red what the rest of the way would share with it.
+* ``the tool that drives 'x' (N mm across, along -Z) cannot reach it: 'z' is in the way``: put a hole for the tool in 'z', or drive 'x' in an earlier stage.
+* ``'x' cannot travel its full range of A to B mm: at N mm it runs into 'z'``: change the joint's limits, or make room for it. The range and where it stops are in the terms its ``limits:`` were written in.
+* ``'x' could not be checked: ...``: the sweep of 'x' could not be trusted (a curved face that still faces both ways along its path, a prism that is not a valid solid). Not a pass: the verdict is not remembered.
+* ``the check stopped after N s with K of its M steps not checked: ...``: the assembly is larger than the check could get through in its time. Declare a ``timeout:`` on it to give it longer (which ``--fast-only`` then passes over). As above, the verdict is not remembered.
+* ``'...' does not pass on its own``: a sub-assembly cannot be put together on its own; test it, or put it in as a sub-assembly fitted as one piece.
+* ``'x' is placed by coordinates, so it has no direction to go in along: not checked``, and the same of a hinge or a joint that does not slide in a straight line: said, not failed.
+
+Its limits: straight lines only, so an item that has to be tilted in, turned in a bayonet or flexed past something cannot be described yet; items of one stage are not checked against each other on the way in; flexible parts are rigid; the tool is as wide as the fastener; hinges are not swept yet.
+
+Settings
+^^^^^^^^
+
+On the assembly, under ``qual: topology: insertion:``: ``minVolume:`` (in mm^3, default 0.05), the floor under the arithmetic as for ``interference``; ``tools:`` (default true), whether to check tool access; ``travel:`` (default true), whether to check the travel of sliding joints. There is no list of excused pairs: as for ``interference``, the joint is where an exception is stated.
+
 .. _test-tolerance-surfaces:
 
 ``tolerance-surfaces``: Every face of a part to be made is toleranced

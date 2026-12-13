@@ -77,6 +77,50 @@ def join(prefix, label):
     return "%s/%s" % (prefix, label) if prefix else label
 
 
+# What tells apart the links of one list that are called the same -- the same
+# part placed four times with no 'name:' -- where each has to be addressed on
+# its own: 'screw~2' is the second link of its list called 'screw'.
+REPEATED = "%s~%d"
+
+
+def unique_labels(labels):
+    """Each label of one list, the ones that repeat told apart by which of them it is.
+
+    A label that occurs once is left as it is. Repeated in
+    'wrappers/assembly_tree.py', which names the nodes of the tree the sandbox
+    is handed the same way when asked to, and held equal to it by a test.
+    """
+    counts = {}
+    for label in labels:
+        counts[label] = counts.get(label, 0) + 1
+    seen, found = {}, []
+    for label in labels:
+        if counts[label] > 1:
+            seen[label] = seen.get(label, 0) + 1
+            found.append(REPEATED % (label, seen[label]))
+        else:
+            found.append(label)
+    return found
+
+
+def groups(assembly, prefix=""):
+    """Each 'links:' list of 'assembly' as '(prefix, level, children)', in the order they are written.
+
+    The assembly's own children first, then every nested 'links:' list among
+    them, each with the path of the container that holds it ('' at the top).
+    A declared sub-assembly is not entered: it is one item of the list that
+    places it, and what is inside it is its own to answer for. The same walk
+    'plan' makes, for a check that reads the lists in order -- the order a list
+    is written in is the order it is built in.
+    """
+    links = children(assembly)
+    yield prefix, assembly, links
+    for index, child in enumerate(links):
+        item = getattr(child, "item", None)
+        if is_container(item):
+            yield from groups(item, join(prefix, link_name(assembly, index, child)))
+
+
 def named_links(assembly, prefix, address="", found=None):
     """{address: path} of every link an 'interferes:' written in 'assembly' can name.
 
@@ -209,20 +253,18 @@ async def plan(ctx, shape):
         # The children, and the connections on them, exist only once the
         # assembly has been instantiated.
         await instantiate()
-    await _plan_level(ctx, shape, "", found, shape)
+    for prefix, level, links in groups(shape):
+        await _plan_level(ctx, level, prefix, links, found)
     return found
 
 
-async def _plan_level(ctx, level, prefix, found, root):
-    links = children(level)
+async def _plan_level(ctx, level, prefix, links, found):
     paths = {}
     for index, child in enumerate(links):
         path = join(prefix, link_name(level, index, child))
         paths[id(child)] = path
         item = getattr(child, "item", None)
-        if is_container(item):
-            await _plan_level(ctx, item, path, found, root)
-        elif is_assembly(item):
+        if is_assembly(item) and not is_container(item):
             found.opaque.append(path)
             found.subassemblies.append((path, item))
 

@@ -1,0 +1,22 @@
+links:
+  - part: plate
+  - part: half_lid
+    name: lid_left
+    connectPorts:
+      with: under
+      name: plate
+      to: roof_left
+      how: {stage: close}
+  - part: half_lid
+    name: lid_right
+    connectPorts:
+      with: under
+      name: plate
+      to: roof_right
+      how: {stage: close}
+  - part: screw
+    connectPorts:
+      with: tip
+      name: plate
+      to: boss
+      how: {stage: close, threadStep: 0.5}

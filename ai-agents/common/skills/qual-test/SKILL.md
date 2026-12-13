@@ -123,6 +123,22 @@ verdicts test by test. A failure there that is not a requirement still matters t
 the features — a part that is a surface rather than a solid (`shell`) is not
 going to "carry a load", whatever the renders look like.
 
+For an assembly, the `insertion` topology test asks whether it can be put
+together in the order it is written: each connected item comes in along its push
+direction (the target port's +Z) from outside what was placed before its stage,
+a screwed or self-cutting fastener needs a straight way for its tool, and what
+slides on a limited joint has to travel its whole range. Each finding names the
+item, the way it comes, and what it runs into and how far from its seat
+(`'board' cannot go in along -X, as its connection to 'floor' says: it runs into
+'wall' 21 mm before it is seated`). It warns rather than fails for now, and a
+warning there is still an assembly nobody can make: fix the port's direction,
+the order of the links, the stage, or the clearance, rather than reporting the
+assembly as qualified. Each finding leaves `<assembly>/insertion/<item>+<other>`
+to render: the item where it first touches, and in red what the rest of the way
+would share. It is given 120 seconds an assembly, or the `timeout:` the assembly
+declares; `the check stopped after N s with K of its M steps not checked` is not
+a pass for the steps it names.
+
 The second lists each port, interface and physical property: a met one at
 `DEBUG` (hence `-v`) and one that is not as `Qualification failed: ...: requirements:
 <section>: <name>: <required>: <found>`. A requirement on something PartCAD

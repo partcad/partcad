@@ -351,8 +351,8 @@ at all).
   one of four subtypes told apart by what it produces and so by how it is shown (`qual/config.py`): `basic`
   (words), `topology` (a place on the object, left behind as geometry), `sim` (a simulation run) and `other` (a
   report of another tool's own). The built-in checks are `qual/registry.py`'s list, each subtype by its class
-  (`BasicQualification`, `TopologyQualification`, ...): `defects`, `interference`, `tolerance-surfaces` and
-  `tolerance-edges` are topology, `sim` is sim, the rest basic. They are always applied; what an object says
+  (`BasicQualification`, `TopologyQualification`, ...): `defects`, `interference`, `insertion`, `tolerance-surfaces`
+  and `tolerance-edges` are topology, `sim` is sim, the rest basic. They are always applied; what an object says
   about them is its `qual:` section -- `<object>.qual.<subtype>.<test>.<param>` is a built-in check's parameter,
   read through `Qualification.params()`, and an entry with `path:` is a check a **plugin** supplies, declared by
   a package's own `qual:` section (`qual/plugin.py`, `wrappers/wrapper_qual.py`) and run only where an object

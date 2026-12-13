@@ -106,7 +106,18 @@ pc --no-ansi lint 2>&1                                       # or: lint --file <
 pc --no-ansi qual test -f connect <assembly> 2>&1            # can the instructions be followed
 pc --no-ansi qual test -f connectivity <assembly> 2>&1       # is everything held in place
 pc --no-ansi qual test -f manufacturability <assembly> 2>&1  # "Step '...' can't be followed"
+pc --no-ansi qual test -f insertion <assembly> 2>&1          # can each part get where it is, in this order
 ```
+
+The order of the links is the build order, and `insertion` holds the assembly
+to it: each part comes in along its push direction from outside what is already
+there, links of one `how: stage:` together, a screwed fastener needs a straight
+way for its tool with its whole stage in place, and what slides on a limited
+joint has to travel its whole range. A step it reports cannot be followed as
+written, however clearly it reads: move the link earlier, put it in a stage
+with what it has to go in with, fit it on a carrier as a sub-assembly put
+together first, or fix the port whose +Z points the wrong way. Reordering links
+reorders the book; write it again afterwards.
 
 An assembly that is to be made has every link after the first connected to
 something, never placed by coordinates. `pc lint` reports each such link

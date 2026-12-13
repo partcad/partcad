@@ -746,6 +746,25 @@ def test_schema_a_scene_configures_the_checks_it_runs_as_an_assembly_does(check)
     validate({"scenes": {"hung": dict({"type": "assy"}, **check)}})
 
 
+def test_schema_an_assembly_configures_the_insertion_check():
+    validate(
+        {
+            "assemblies": {
+                "box": {
+                    "type": "assy",
+                    "qual": {"topology": {"insertion": {"minVolume": 0.1, "tools": False, "travel": True}}},
+                }
+            }
+        }
+    )
+
+
+@pytest.mark.parametrize("settings", [{"ignore": [["a", "b"]]}, {"minVolume": -1}, {"tools": "no"}])
+def test_schema_the_insertion_check_takes_nothing_else(settings):
+    """No list of pairs to excuse: the joint is where that is said."""
+    assert failures({"assemblies": {"box": {"type": "assy", "qual": {"topology": {"insertion": settings}}}}})
+
+
 @pytest.mark.parametrize("value", [0, -1, "1800", 2.5, True])
 def test_schema_a_timeout_is_a_whole_positive_number_of_seconds(value):
     assert failures({"assemblies": {"tower": {"type": "assy", "timeout": value}}})

@@ -29,6 +29,11 @@ from .sync_threads import threadpool_manager
 # BREP-envelope object with child placements carried as plain data, and the
 # geometry is only realized (with OCP) later, inside a sandbox wrapper.
 
+# Seconds a client is told to wait for the insertion sandbox beyond the budget
+# it was given: one boolean is not stopped once started, and the answer has to
+# travel back (see 'get_insertion_async').
+INSERTION_WINDOW_MARGIN = 120.0
+
 
 class AssemblyChild:
     """One item placed into an assembly.
@@ -780,6 +785,97 @@ class Assembly(Shape):
                 "parts": result.get("parts", 0),
             }
 
+    async def get_insertion_async(self, ctx, steps, excused=(), min_volume=0.05, keep_common=False, budget=None):
+        """Which of 'steps' run something into something on the way: an item coming in, a tool, a slide.
+
+        'steps' are what the 'insertion' check works out from the declarations
+        (see 'qual/topology/insertion_plan.py'): which item moves, which way and
+        how far, past what. Each is answered in a sandbox, like every other
+        operation on geometry, by sweeping what moves and intersecting what it
+        sweeps with what is in its way (see 'wrappers/swept_volume.py').
+
+        Returned as {"blocked": [...], "indeterminate": [...], "unchecked":
+        [...], "steps": n}, or None when the assembly could not be realized.
+        Each blocked entry names the step, the two leaves ('a' moving, 'b' in
+        its way) and, for an insertion, how far before its seat the item first
+        touches ('distance'); for a slide, where in its range ('at'); for a
+        tool, how wide it is ('diameter').
+
+        'excused' is the pairs whose joint says they share space, as interference
+        takes them: never measured. 'min_volume' is the same floor under the
+        arithmetic. 'keep_common' asks for what each blocked pair would share as
+        well, and the two as {'object', 'location'} ('members'), the moving one
+        where it first touches -- what the check leaves behind to look at.
+
+        'budget' is how many seconds the sandbox may take over all of it, None
+        for as long as it takes; the steps it did not get to are returned as
+        'unfinished' (their indices), and are not answered.
+        """
+        obj = await self.get_wrapped(ctx)
+        if obj is None:
+            return None
+
+        # The sandbox says nothing until it is done, and a client gives up on a
+        # daemon silent for five minutes: told to wait for as long as it may
+        # take, and a minute to hand the answer back. With no budget, for the
+        # time this assembly declares building it may take, if any.
+        window = budget + INSERTION_WINDOW_MARGIN if budget else self.timeout
+        reason = "checking how '%s' is put together" % self.name if budget else None
+        with (
+            pc_logging.Action("Insertion", self.project_name, self.name),
+            pc_logging.Timeout(window, self.project_name, self.name, reason=reason),
+        ):
+            # The tree travels as itself and is decoded leaf by leaf by the
+            # wrapper, names and all, exactly as for interference -- and through
+            # shape_envelope, never json.dumps, which cannot encode the bytes the
+            # envelope carries (see 'get_interference_async').
+            request = {
+                "tree": obj,
+                "steps": list(steps),
+                "excused": [list(pair) for pair in excused],
+                "min_volume": min_volume,
+                "keep_common": bool(keep_common),
+                "budget": budget,
+            }
+
+            runtime = ctx.get_python_runtime(version="3.11")
+            await runtime.ensure_async(sandbox_versions.OCP)
+
+            with tempfile.TemporaryDirectory(prefix="partcad-insertion-") as unused_dir:
+                command = [wrapper.get("insertion.py"), os.path.join(unused_dir, "unused.txt")]
+                exitcode, response_serialized, errors = await runtime.run_async(
+                    command, lambda: shape_envelope.serialize(request)
+                )
+            if exitcode != 0 and len(errors) == 0:
+                errors = command_failure(command, exitcode)
+            if errors:
+                pc_logging.error(errors)
+                raise Exception(errors)
+
+            if not response_serialized or not response_serialized.strip():
+                pc_logging.error("Empty response from wrapper: %s" % command[0])
+                return None
+            result = shape_envelope.deserialize(response_serialized)
+
+            if not result.get("success", False):
+                pc_logging.error(
+                    "Insertion failed for %s:%s: %s"
+                    % (self.project_name, self.name, result.get("exception", "Unknown error"))
+                )
+                return None
+            blocked = result.get("blocked", [])
+            if keep_common:
+                leaves = placed_leaves(obj, unique=True)
+                for finding in blocked:
+                    finding["members"] = _insertion_members(leaves, finding)
+            return {
+                "blocked": blocked,
+                "indeterminate": result.get("indeterminate", []),
+                "unchecked": result.get("unchecked", []),
+                "unfinished": result.get("unfinished", []),
+                "steps": result.get("steps", 0),
+            }
+
     async def get_step_problems(self, include_located: bool = True):
         """What keeps the steps of this assembly from being followed by hand.
 
@@ -1374,7 +1470,27 @@ def _bom_detailed_merge(bom: dict, other: dict):
             bom[name] = dict(entry)
 
 
-def placed_leaves(tree) -> dict:
+def _insertion_members(leaves, finding) -> dict:
+    """The two leaves of an 'insertion' finding as {'object', 'location'}, the moving one where it first touches.
+
+    'moved' is what the wrapper says puts the moving leaf there: a placement
+    composed on the left of the one the assembly gives it, in the frame the
+    leaves are in (see 'placed_leaves').
+    """
+    members = {}
+    for side in ("a", "b"):
+        leaf = leaves.get(finding.get(side))
+        if leaf is None:
+            continue
+        member = dict(leaf)
+        moved = finding.get("moved") if side == "a" else None
+        if moved is not None:
+            member["location"] = (Location(moved) * Location(leaf["location"])).as_packed()
+        members[side] = member
+    return members
+
+
+def placed_leaves(tree, unique=False) -> dict:
     """{path: {'object', 'location'}} of every part in an assembly's tree, named and placed as the interference wrapper does.
 
     The paths are link names from the root's children down ('tub/battery'),
@@ -1384,25 +1500,35 @@ def placed_leaves(tree) -> dict:
     here is the frame the solids the wrapper hands back are in. 'object' is the
     object placed there ('//pkg:battery'), the identity 'Assembly._place' stamps
     on every node.
+
+    With 'unique', links of one list that are called the same are told apart as
+    the insertion wrapper tells them apart ('assembly_plan.unique_labels').
     """
+    from .qual.topology.assembly_plan import unique_labels
+
     found = {}
 
-    def walk(node, prefix, outer):
-        label = node.get("label") or node.get("name") or ""
+    def labels(nodes):
+        found_labels = [node.get("label") or node.get("name") or "" for node in nodes]
+        return unique_labels(found_labels) if unique else found_labels
+
+    def walk(node, prefix, outer, label):
         path = "%s/%s" % (prefix, label) if prefix else label
         own = node.get(shape_envelope.KEY_LOCATION)
         here = outer * Location(own) if own is not None else outer
         if shape_envelope.is_assembly_object(node):
-            for child in node[shape_envelope.KEY_ASSEMBLY]:
-                walk(child, path, here)
+            children = node[shape_envelope.KEY_ASSEMBLY]
+            for child, child_label in zip(children, labels(children)):
+                walk(child, path, here, child_label)
         elif shape_envelope.is_shape_object(node):
             found[path] = {"object": node.get("name"), "location": here.as_packed()}
 
     root_location = tree.get(shape_envelope.KEY_LOCATION) if isinstance(tree, dict) else None
     root = Location(root_location) if root_location is not None else Location()
     if shape_envelope.is_assembly_object(tree):
-        for child in tree[shape_envelope.KEY_ASSEMBLY]:
-            walk(child, "", root)
+        children = tree[shape_envelope.KEY_ASSEMBLY]
+        for child, child_label in zip(children, labels(children)):
+            walk(child, "", root, child_label)
     elif isinstance(tree, dict):
-        walk(tree, "", root)
+        walk(tree, "", root, labels([tree])[0])
     return found

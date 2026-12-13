@@ -1,0 +1,16 @@
+# The lid and the screw go on in one stage, so the lid is there while the screw
+# is driven: it is not in the screw's way in, and it is in its tool's.
+links:
+  - part: plate
+  - part: lid
+    connectPorts:
+      with: under
+      name: plate
+      to: roof
+      how: {stage: close}
+  - part: screw
+    connectPorts:
+      with: tip
+      name: plate
+      to: boss
+      how: {stage: close, threadStep: 0.5}

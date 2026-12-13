@@ -584,6 +584,11 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                         record[key] = list(placement.transform_point(record[key]))
                 if record.get("direction") is not None:
                     record["direction"] = list(placement.rotate_vector(record["direction"]))
+            # And the way it goes in, which is deduced beside them and read
+            # beside them: by the instruction book, and by the 'insertion' check,
+            # which sweeps the child along it.
+            if child.how is not None:
+                child.how.place_within(placement)
 
     def link_names(self, node_list) -> list:
         """What each link of one ``links:`` list is called, in file order.

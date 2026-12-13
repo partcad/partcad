@@ -194,6 +194,7 @@ def test_every_test_names_the_wrappers_it_runs():
     reaches = {
         "get_solidity_async": "solidity.py",
         "get_interference_async": "interference.py",
+        "get_insertion_async": "insertion.py",
         "manufacturability_analysis": "manufacturability.py",
     }
     checked = 0

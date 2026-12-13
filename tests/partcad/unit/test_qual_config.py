@@ -138,6 +138,7 @@ def test_every_built_in_check_is_of_a_subtype_and_those_that_point_at_geometry_a
     assert {name for name, subtype in subtypes.items() if subtype == "topology"} == {
         "defects",
         "interference",
+        "insertion",
         "tolerance-surfaces",
         "tolerance-edges",
     }
@@ -150,6 +151,7 @@ def test_a_run_of_one_subtype_selects_its_checks():
     assert [qual.name for qual in registry.select(quals, ["topology"])] == [
         "defects",
         "interference",
+        "insertion",
         "tolerance-surfaces",
         "tolerance-edges",
     ]

@@ -227,6 +227,36 @@ def test_a_face_that_turns_round_is_split_into_faces_that_do_not():
     assert len(faces) >= 2
 
 
+def test_only_the_faces_that_lead_are_kept_when_asked():
+    """Going down, a cube's underside leads and its top trails; a sphere's lower half leads."""
+    faces, problems = swept_volume.split_for(CUBE, DOWN, leading=True)
+    assert problems == []
+    [bottom] = faces
+    assert assembly_tree.box(bottom).Get()[5] == pytest.approx(0.0, abs=1e-6)
+
+    faces, problems = swept_volume.split_for(_sphere(), DOWN, leading=True)
+    assert problems == [] and faces
+    centre = assembly_tree.box(_sphere()).Get()
+    middle = 0.5 * (centre[2] + centre[5])
+    assert all(assembly_tree.box(face).Get()[5] <= middle + 1e-3 for face in faces)
+
+
+@pytest.mark.parametrize("name,obstacle", POSTS, ids=[post[0] for post in POSTS])
+def test_the_leading_faces_and_the_start_find_what_every_face_finds(name, obstacle):
+    """Starting clear of the obstacle, the prisms of the faces that lead are what decides."""
+    body = filleted(box(0, 0, 0, 20, 14, 10), 3)
+    vector = tuple(-40 * c for c in ANGLED)
+    start = moved(body, vector)
+    wall = obstacle()
+    every, problems = swept_volume.sweep(start, tuple(40 * c for c in ANGLED))
+    assert problems == []
+    faces, problems = swept_volume.split_for(start, ANGLED, leading=True)
+    assert problems == []
+    leading, problems = swept_volume.prisms(faces, tuple(40 * c for c in ANGLED))
+    assert problems == []
+    assert bool(swept_volume.swept_into(leading, wall, FLOOR)) == bool(swept_volume.swept_into(every, wall, FLOOR))
+
+
 def test_a_prism_that_is_not_a_valid_solid_is_never_clear(monkeypatch):
     class _Invalid:
         def __init__(self, shape):
@@ -250,6 +280,35 @@ def test_the_first_contact_is_found_where_it_is():
     distance = swept_volume.first_contact(faces, DOWN, 30, plate, FLOOR)
     assert distance is not None
     assert abs(distance - 21.0) < 0.1
+
+
+def test_the_first_contact_is_found_against_what_each_whole_prism_shares():
+    """Halved against what each face's whole prism shares with the plate, not the plate: the same answer."""
+    plate = box(-5, -5, 20, 20, 20, 1)
+    start = moved(CUBE, (0, 0, 30))
+    faces, _ = swept_volume.split_for(start, DOWN, leading=True)
+    pieces, _ = swept_volume.prisms(faces, (0, 0, -30))
+    found = swept_volume.hits(pieces, plate, FLOOR)
+    distance = swept_volume.first_contact(
+        [faces[index] for index, _, _ in found], DOWN, 30, [common for _, _, common in found], FLOOR
+    )
+    assert abs(distance - 21.0) < 0.1
+    with pytest.raises(ValueError):
+        swept_volume.first_contact(faces, DOWN, 30, [plate, plate, plate], FLOOR)
+
+
+def test_a_caller_with_a_clock_stops_between_booleans():
+    class Stop(Exception):
+        pass
+
+    def before():
+        raise Stop()
+
+    pieces, _ = swept_volume.sweep(moved(CUBE, (0, 0, 30)), (0, 0, -30))
+    with pytest.raises(Stop):
+        swept_volume.hits(pieces, box(-5, -5, 20, 20, 20, 1), FLOOR, before=before)
+    # Nothing in the way is nothing to stop for.
+    assert swept_volume.hits(pieces, box(100, 100, 100, 1, 1, 1), FLOOR, before=before) == []
 
 
 # --- a turn about an axis ---------------------------------------------------

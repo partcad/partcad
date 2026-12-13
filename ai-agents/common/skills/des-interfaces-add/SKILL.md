@@ -222,7 +222,10 @@ View the PNG and read it against what you wrote:
 - Each port is a coordinate frame. The **long arrow is `+Z`** — the direction a
   part travels along when it is connected through that port. A male port's `+Z`
   points out of the material, a female port's points into it. An arrow pointing
-  the wrong way is the single most common mistake, and it is obvious here.
+  the wrong way is the single most common mistake, and it is obvious here. It
+  is also what `pc qual test`'s `insertion` check moves the connected part
+  along: a part joined to a port whose `+Z` points the wrong way is reported as
+  coming in through what it is joined to.
 - The frame sits at the port's origin. If it is off the feature it is supposed
   to name — beside the hole rather than in it, on the wrong face, at the part
   origin because the `location:` was omitted — the coordinates are wrong.

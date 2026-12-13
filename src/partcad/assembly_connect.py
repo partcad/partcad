@@ -154,7 +154,10 @@ def _push_direction(mated_frame):
     """
     if mated_frame is None:
         return None
-    axis = mated_frame.rotate_vector((0.0, 0.0, -1.0))
+    return _unit_direction(mated_frame.rotate_vector((0.0, 0.0, -1.0)))
+
+
+def _unit_direction(axis):
     length = math.sqrt(sum(value * value for value in axis))
     if length == 0.0:
         return None
@@ -663,6 +666,18 @@ class ConnectHow:
             if number is not None:
                 return number, True
         return default, False
+
+    def place_within(self, placement) -> None:
+        """Carry 'push_direction' into the frame 'placement' puts the connection in.
+
+        What an ASSY file's root 'location:' does to everything the file holds
+        (see 'AssemblyFactoryAssy.apply_root_placement'): the direction was
+        deduced in the frame the file is written in, and is read -- beside the
+        connection's 'point' and 'direction', which move with it -- in the one
+        the file ends up in. A distance does not change.
+        """
+        if self.push_direction is not None:
+            self.push_direction = _unit_direction(placement.rotate_vector(self.push_direction))
 
     async def resolve_push_distance(self, ctx):
         """Fill in 'push_distance' from the object's geometry, if it was not given.
