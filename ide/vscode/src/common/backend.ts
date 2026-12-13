@@ -35,8 +35,17 @@ import { identity, INSTANTIATE_METHOD, pendingSubassemblies, requestParams } fro
 import { cliBeside, ensureServiceExecutable, locateCommand, resolveServicePath, ServiceResolution } from './provision';
 import { writeTerminal } from '../terminal';
 import { refreshToolsPath } from './terminalPath';
+import { utf8Env } from './utf8Env';
 import { initInvocation } from './workspaceFolderEnv';
-import { getDevelIndexFromSetting, getServiceChannelFromSetting } from './settings';
+import { getDevelIndexFromSetting, getInternalStateDirFromSetting, getServiceChannelFromSetting } from './settings';
+import {
+    fallbackStateDir,
+    parseStateDirReport,
+    ResolvedStateDir,
+    setStateDirResolution,
+    StateDirNotAbsolute,
+    stateDirArgs,
+} from './stateDir';
 import { checkoutService, debugCheckout, DEBUG_STATUS_METHOD, DebugStatus, needsReplacing } from './debug';
 
 /** The subset of the language client the extension depends on. */
@@ -108,6 +117,13 @@ type CliAccess = {
      * care either way: it acts on a file, not on a daemon.
      */
     sharedDaemon?: boolean;
+    /**
+     * Global options every `pc` this backend runs is given: the internal state
+     * directory the service was started with, so that `pc daemon stop` stops the
+     * daemon this window connected to rather than one in the default directory,
+     * and `pc lint`, `pc init` and `pc ide open` use the caches it uses.
+     */
+    globalArgs?: string[];
 };
 
 /**
@@ -165,6 +181,7 @@ class JsonRpcBackend implements PartcadBackend {
     private readonly cliPath: string | undefined;
     private readonly cwd: string;
     private readonly sharedDaemon: boolean;
+    private readonly globalArgs: string[];
 
     constructor(
         private readonly connection: MessageConnection,
@@ -178,6 +195,7 @@ class JsonRpcBackend implements PartcadBackend {
         this.cliPath = cli.cliPath;
         this.cwd = cli.cwd ?? process.cwd();
         this.sharedDaemon = cli.sharedDaemon ?? false;
+        this.globalArgs = cli.globalArgs ?? [];
         this.connection.onNotification((method: string, params: any) => this.fire(method, params));
         this.connection.onError((e) => traceError(`PartCAD service connection error: ${JSON.stringify(e)}`));
         this.connection.onClose(() => {
@@ -289,7 +307,7 @@ class JsonRpcBackend implements PartcadBackend {
         this.closeWatch.expect();
         if (this.sharedDaemon) {
             try {
-                await runCli(this.cliPath, ['daemon', 'stop'], this.cwd, this.outputChannel);
+                await runCli(this.cliPath, [...this.globalArgs, 'daemon', 'stop'], this.cwd, this.outputChannel);
                 return;
             } catch (e) {
                 traceInfo(`PartCAD: 'pc daemon stop' unavailable (${e}); asking the daemon directly`);
@@ -400,7 +418,10 @@ class JsonRpcBackend implements PartcadBackend {
         const init = initInvocation(packagePath, this.cwd);
         let failure: string | undefined;
         try {
-            await runCli(this.cliPath, init.args, init.directory, this.outputChannel, { ...process.env, ...init.env });
+            await runCli(this.cliPath, [...this.globalArgs, ...init.args], init.directory, this.outputChannel, {
+                ...process.env,
+                ...init.env,
+            });
         } catch (e) {
             failure = `${e}`;
         }
@@ -434,6 +455,7 @@ class JsonRpcBackend implements PartcadBackend {
     }): Promise<{ path: string; diagnostics: any[] }> {
         const path = arg?.path ?? '';
         const args = [
+            ...this.globalArgs,
             // A global option rather than one of 'lint's: it is the one every
             // `pc` command takes to override an object's parameters, and the
             // checker reads the overrides it leaves, as PartCAD does.
@@ -494,6 +516,7 @@ class JsonRpcBackend implements PartcadBackend {
         const config = vscode.workspace.getConfiguration('partcad');
         const image = (config.get<string>('open.dockerImage') ?? '').trim();
         const args = [
+            ...this.globalArgs,
             'ide',
             'open',
             '--with',
@@ -658,6 +681,8 @@ class JsonRpcBackend implements PartcadBackend {
                     params: a.params,
                     // eslint-disable-next-line @typescript-eslint/naming-convention
                     stop_at_purchasable: a.stopAtPurchasable,
+                    // The Build vs Buy choices, kept on this machine (see 'garage.ts').
+                    bvb: a.bvb,
                 },
                 a.cancellation,
             ),
@@ -832,7 +857,8 @@ class JsonRpcBackend implements PartcadBackend {
         reg('partcad.supplyQuote', (a) =>
             this.send(
                 'supply.quote',
-                { package: a.pkg, object: a.name, qos: a.qos, recursive: a.recursive },
+                // As for 'bom' above: what the user builds is not quoted.
+                { package: a.pkg, object: a.name, qos: a.qos, recursive: a.recursive, bvb: a.bvb },
                 a.cancellation,
             ),
         );
@@ -856,6 +882,9 @@ class JsonRpcBackend implements PartcadBackend {
                     // The panel has no file system in reach, so the model comes back
                     // as bytes rather than as a path on the daemon's machine.
                     inline: a.inline === true,
+                    // Cut to the analysis tab's section, from the result the daemon
+                    // already has; left out for the whole result.
+                    section: a.section ?? undefined,
                     // The findings are drawn by the panel, so the daemon need not
                     // also print the table it prints for the CLI.
                     json: true,
@@ -999,14 +1028,41 @@ class JsonRpcBackend implements PartcadBackend {
         reg('partcad.exportScene', (type, path, pkg, name, params) =>
             this.send('export.scene', { type, path, package: pkg, name, params }),
         );
+        // 'pc convert part|sketch|assembly <name> -t <type>': the object written
+        // out as a file of another type, and its declaration rewritten to name
+        // it. What the Inspector's Type list and the Explorer's "Convert to"
+        // menu run once the user has confirmed it (see 'convertObject.ts').
+        reg('partcad.convertObject', (a) =>
+            this.send('convert.object', {
+                kind: a.kind,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                object_name: a.name,
+                package: a.pkg,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                target_format: a.target,
+            }),
+        );
+        // Refused where the package declares the name already, unless
+        // `replace` (see `common/declare.ts`, which asks the user).
         reg('partcad.addPartReal', (a) =>
-            this.send('add.part', { kind: a.kind, path: a.path, package: a.packageName, config: a.config }),
+            this.send('add.part', {
+                kind: a.kind,
+                path: a.path,
+                package: a.packageName,
+                config: a.config,
+                replace: a.replace === true,
+            }),
         );
         reg('partcad.addAssemblyReal', (a) =>
-            this.send('add.assembly', { kind: a.kind, path: a.path, package: a.packageName }),
+            this.send('add.assembly', {
+                kind: a.kind,
+                path: a.path,
+                package: a.packageName,
+                replace: a.replace === true,
+            }),
         );
         reg('partcad.addSceneReal', (a) =>
-            this.send('add.scene', { kind: a.kind, path: a.path, package: a.packageName }),
+            this.send('add.scene', { kind: a.kind, path: a.path, package: a.packageName, replace: a.replace === true }),
         );
         reg('partcad.packagePath', (a) => this.send('package.path', { package: a.packageName, callback: a.callback }));
         reg('partcad.inspectFile', (path) => this.send('inspect.file', { path: typeof path === 'string' ? path : '' }));
@@ -1043,7 +1099,19 @@ class JsonRpcBackend implements PartcadBackend {
     }
 }
 
-function serviceArgs(serverId: string, develIndex: boolean | undefined): string[] {
+/**
+ * The options the service is started with, `pc daemon start` and
+ * `partcad-json-rpc --stdio` alike.
+ *
+ * `stateDir` is `partcad.internalStateDir` as read for the workspace folder the
+ * service runs in: a folder may give itself a directory, and with it a daemon,
+ * of its own. Throws `StateDirNotAbsolute` for one that is not an absolute path
+ * -- starting without it would put the daemon, the caches and the garage
+ * somewhere the user did not ask for, and say nothing.
+ *
+ * Exported for the test suite.
+ */
+export function serviceArgs(serverId: string, develIndex: boolean | undefined, stateDir: string): string[] {
     const config = vscode.workspace.getConfiguration(serverId);
     const args: string[] = [];
     const verbosity = config.get<string>('verbosity') ?? 'info';
@@ -1069,6 +1137,7 @@ function serviceArgs(serverId: string, develIndex: boolean | undefined): string[
     if (develIndex === true) {
         args.push('--devel-index');
     }
+    args.push(...stateDirArgs(stateDir));
     return args;
 }
 
@@ -1088,36 +1157,27 @@ function serviceEnv(develIndex: boolean | undefined): NodeJS.ProcessEnv {
 }
 
 /**
- * The environment a `pc` invocation runs in: the caller's, with the child's
- * text encoding pinned to UTF-8.
- *
- * What travels between the two processes is UTF-8 either way -- Node writes a
- * string to a pipe as UTF-8 and decodes what comes back the same way -- but
- * Python chooses the encoding of its own streams from the locale, which is
- * UTF-8 on Linux and macOS and the ANSI code page on Windows. So a `pc lint
- * --stdin` there was handed an editor buffer it decoded with cp1252: a
- * description with an umlaut in it arrived as mojibake, and a byte the code
- * page has no character for killed the decoder and took the findings with it.
- * `pc` reads its own end as UTF-8 as well (see `_lint_files`); this is the
- * other half of the same agreement, and covers every `pc` this runs.
- */
-function utf8Env(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-    return {
-        ...(env ?? process.env),
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        PYTHONUTF8: '1',
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        PYTHONIOENCODING: 'utf-8',
-    };
-}
-
-/**
  * Run a `pc` subcommand and resolve with its stdout.
  *
  * `--no-ansi` because the progress renderer would otherwise interleave control
  * characters into the very line this parses; it also routes logging to stderr,
  * leaving stdout to the command's own output.
  */
+/**
+ * `pc` ran and exited with a failure. `exitCode` is its exit status when it
+ * exited (execFile's `code`), and something else -- a string such as `ENOENT`
+ * -- when it never ran.
+ */
+export class CliFailed extends Error {
+    constructor(
+        message: string,
+        public readonly exitCode: number | string | null | undefined,
+        public readonly stderr: string,
+    ) {
+        super(message);
+    }
+}
+
 function runCli(
     cliPath: string | undefined,
     args: string[],
@@ -1147,7 +1207,7 @@ function runCli(
                     return;
                 }
                 if (err && !options?.allowFailure) {
-                    reject(new Error(`pc ${args.join(' ')} failed: ${err.message}: ${stderr}`));
+                    reject(new CliFailed(`pc ${args.join(' ')} failed: ${err.message}: ${stderr}`, err.code, stderr));
                     return;
                 }
                 resolve(stdout);
@@ -1169,6 +1229,37 @@ function runCli(
  * only makes it warm and shared.
  */
 class NoDaemonChannel extends Error {}
+
+/**
+ * The internal state directory is one no daemon can serve from: a socket path
+ * in it would be too long, or this user's directory in it is not theirs alone.
+ * Like `NoDaemonChannel`, a reason to run a service over stdio -- with the same
+ * directory -- rather than none at all; unlike it, a setting the user can fix.
+ */
+class NoDaemonHere extends NoDaemonChannel {}
+
+/**
+ * The exit status of `pc daemon start` when no daemon can serve from the
+ * internal state directory (`partcad_utils.workspace.ENDPOINT_EXIT_STATUS`).
+ */
+export const NO_DAEMON_HERE_EXIT_STATUS = 3;
+
+/**
+ * Why `pc daemon start` said no daemon can serve from here, or undefined for
+ * any other failure -- which is reported, not worked around.
+ *
+ * Exported for the test suite, for the reason `daemonEndpointIn` is.
+ */
+export function noDaemonHereReason(e: unknown): string | undefined {
+    if (!(e instanceof CliFailed) || e.exitCode !== NO_DAEMON_HERE_EXIT_STATUS) {
+        return undefined;
+    }
+    const said = e.stderr
+        .split(/\r?\n/)
+        .map((line) => line.trim().replace(/^Error:\s*/, ''))
+        .filter((line) => line.length > 0);
+    return said[said.length - 1] ?? 'no PartCAD daemon can serve from the internal state directory';
+}
 
 /**
  * The endpoint in `pc daemon start`'s output, or undefined if it printed none.
@@ -1207,7 +1298,16 @@ async function daemonEndpoint(
     env: NodeJS.ProcessEnv,
     outputChannel: vscode.LogOutputChannel,
 ): Promise<string> {
-    const stdout = await runCli(cliPath, [...args, 'daemon', 'start'], cwd, outputChannel, env);
+    let stdout: string;
+    try {
+        stdout = await runCli(cliPath, [...args, 'daemon', 'start'], cwd, outputChannel, env);
+    } catch (e) {
+        const reason = noDaemonHereReason(e);
+        if (reason !== undefined) {
+            throw new NoDaemonHere(reason);
+        }
+        throw e;
+    }
     const endpoint = daemonEndpointIn(stdout);
     if (!endpoint) {
         const said = stdout.trim().split(/\r?\n/)[0];
@@ -1258,6 +1358,7 @@ async function connectEndpoint(endpoint: string): Promise<net.Socket> {
 async function connectSocket(
     execPath: string,
     args: string[],
+    globalArgs: string[],
     cwd: string,
     env: NodeJS.ProcessEnv,
     outputChannel: vscode.LogOutputChannel,
@@ -1286,7 +1387,7 @@ async function connectSocket(
             socket.destroy();
         },
         outputChannel,
-        { cliPath, cwd, sharedDaemon: true },
+        { cliPath, cwd, sharedDaemon: true, globalArgs },
     );
 }
 
@@ -1337,6 +1438,7 @@ async function terminate(proc: cp.ChildProcess): Promise<void> {
 function connectStdio(
     execPath: string,
     args: string[],
+    globalArgs: string[],
     cwd: string,
     env: NodeJS.ProcessEnv,
     outputChannel: vscode.LogOutputChannel,
@@ -1367,7 +1469,7 @@ function connectStdio(
         outputChannel,
         // A private service process, so `pc daemon stop` must not be used on it
         // -- but `pc lint --file` still is: it acts on a file, not on a daemon.
-        { cliPath: cliBeside(execPath), cwd },
+        { cliPath: cliBeside(execPath), cwd, globalArgs },
     );
 }
 
@@ -1423,11 +1525,12 @@ async function connectDaemon(
     checkout: string | undefined,
     execPath: string,
     args: string[],
+    globalArgs: string[],
     cwd: string,
     env: NodeJS.ProcessEnv,
     outputChannel: vscode.LogOutputChannel,
 ): Promise<JsonRpcBackend> {
-    const backend = await connectSocket(execPath, args, cwd, env, outputChannel);
+    const backend = await connectSocket(execPath, args, globalArgs, cwd, env, outputChannel);
     if (!checkout || debugChecked) {
         return backend;
     }
@@ -1446,7 +1549,7 @@ async function connectDaemon(
     try {
         await backend.stopDaemon();
         await backend.stop();
-        const replacement = await connectSocket(execPath, args, cwd, env, outputChannel);
+        const replacement = await connectSocket(execPath, args, globalArgs, cwd, env, outputChannel);
         // Checked, not assumed: the old daemon may not have gone (a stop whose
         // answer was lost closes only the connection), or the new one may not
         // have reached the listener. Either way the window keeps a working
@@ -1467,6 +1570,72 @@ async function connectDaemon(
         debugChecked = false;
         throw e;
     }
+}
+
+/**
+ * The `pc` the last start of the backend found, and the directory it ran it in:
+ * for what is asked of this machine's PartCAD rather than of a daemon.
+ */
+let localCli: { cliPath: string | undefined; cwd: string } | undefined;
+
+/**
+ * Where the backend that is starting keeps its data (see `stateDir.ts`).
+ *
+ * The setting, when there is one: it is passed as `--internal-state-dir`, which
+ * outranks everything else, so there is nothing to ask. Otherwise `pc` says,
+ * with the environment the service starts with -- a `PC_INTERNAL_STATE_DIR`
+ * VS Code inherited is one the daemon inherits too. Only a `pc` that cannot
+ * answer (none beside the service, or one from before the question existed)
+ * leaves `~/.partcad`, which is where such a PartCAD keeps everything anyway.
+ */
+async function askStateDir(
+    cliPath: string | undefined,
+    stated: string,
+    cwd: string,
+    env: NodeJS.ProcessEnv,
+    outputChannel: vscode.LogOutputChannel,
+): Promise<ResolvedStateDir> {
+    if (stated) {
+        return { path: stated, origin: 'flag' };
+    }
+    try {
+        const stdout = await runCli(
+            cliPath,
+            ['system', 'get', 'internal-state-dir', '--json'],
+            cwd,
+            outputChannel,
+            env,
+        );
+        const answer = parseStateDirReport(stdout);
+        if (answer) {
+            traceInfo(`PartCAD keeps its data in ${answer.path} (${answer.origin})`);
+            return answer;
+        }
+        throw new Error(`it printed ${JSON.stringify(stdout.trim())}`);
+    } catch (e) {
+        const fallback = fallbackStateDir();
+        traceError(`PartCAD: could not ask \`pc\` where its data is (${e}); using ${fallback.path}`);
+        return fallback;
+    }
+}
+
+/**
+ * Make `directory` the internal state directory of every PartCAD client of this
+ * user: `pc system set internal-state-dir`, which writes it to
+ * `~/.partcad/config.yaml`, stops the daemons in the old one and copies the
+ * garage across. Resolves with what it printed.
+ *
+ * Without `--internal-state-dir`, even where the setting gives one: this is
+ * the default being changed, and the old directory is the default's, whatever
+ * this window was started with.
+ */
+export async function setDefaultStateDir(directory: string, outputChannel: vscode.LogOutputChannel): Promise<string> {
+    if (!localCli?.cliPath) {
+        throw new Error('there is no `pc` beside the PartCAD service to change it with');
+    }
+    return (
+        await runCli(localCli.cliPath, ['system', 'set', 'internal-state-dir', directory], localCli.cwd, outputChannel)
+    ).trim();
 }
 
 /**
@@ -1538,15 +1707,33 @@ export async function restartBackend(
         return undefined;
     }
     const execPath = resolution.execPath;
-    const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    const cwd = folder?.uri.fsPath ?? process.cwd();
     const develIndex = getDevelIndexFromSetting(serverId, context.extensionMode !== vscode.ExtensionMode.Production);
-    const args = serviceArgs(serverId, develIndex);
     const env = serviceEnv(develIndex);
+    const cliPath = cliBeside(execPath);
+    localCli = { cliPath, cwd };
+    const statedStateDir = getInternalStateDirFromSetting(serverId, folder?.uri);
+    let args: string[];
+    let globalArgs: string[];
+    try {
+        args = serviceArgs(serverId, develIndex, statedStateDir);
+        globalArgs = stateDirArgs(statedStateDir);
+    } catch (e) {
+        if (!(e instanceof StateDirNotAbsolute)) {
+            throw e;
+        }
+        setStateDirResolution(Promise.resolve(fallbackStateDir()));
+        traceError(`PartCAD: ${e.message}`);
+        writeTerminal(`ERROR: ${e.message}\r\n`, e.message);
+        return undefined;
+    }
+    setStateDirResolution(askStateDir(cliPath, statedStateDir, cwd, env, outputChannel));
     try {
         if (getServiceChannelFromSetting(serverId) === 'stdio') {
-            return connectStdio(execPath, args, cwd, env, outputChannel);
+            return connectStdio(execPath, args, globalArgs, cwd, env, outputChannel);
         }
-        return await connectDaemon(checkout, execPath, args, cwd, env, outputChannel);
+        return await connectDaemon(checkout, execPath, args, globalArgs, cwd, env, outputChannel);
     } catch (e) {
         if (e instanceof NoDaemonChannel) {
             // The installation has no daemon for this platform. That is a
@@ -1557,10 +1744,14 @@ export async function restartBackend(
             // not get it.
             traceInfo(`PartCAD: ${e.message}; running a dedicated service over stdio instead`);
             writeTerminal(
-                `WARNING: This PartCAD has no daemon to share, so this window runs a service of its own.\r\n` +
+                (e instanceof NoDaemonHere
+                    ? 'WARNING: No PartCAD daemon can serve from the data folder, so this window runs a service of ' +
+                      'its own, which keeps nothing warm. Choose another folder with "PartCAD: Change Data Folder" ' +
+                      'to have one.\r\n'
+                    : `WARNING: This PartCAD has no daemon to share, so this window runs a service of its own.\r\n`) +
                     `WARNING: ${e.message}\r\n`,
             );
-            return connectStdio(execPath, args, cwd, env, outputChannel);
+            return connectStdio(execPath, args, globalArgs, cwd, env, outputChannel);
         }
         // Invisible for the same reason as the case above: this leaves the
         // window with no backend, and the output channel is not open.

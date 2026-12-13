@@ -29,6 +29,8 @@ import os
 from jinja2 import FileSystemLoader
 from jinja2.sandbox import SandboxedEnvironment
 
+from partcad_utils.parameters import parameter_value
+
 from . import logging as pc_logging
 
 
@@ -177,11 +179,12 @@ class TemplateSourceFile(SourceFile):
         parameter is in the expanded form and carries the value to use: the
         declared default, overridden by '~/.partcad/config.yaml' or
         '--extra_param', overridden by the values given in the object name
-        (e.g. '//package:assembly;length=96').
+        (e.g. '//package:assembly;length=96') -- its 'value' (see
+        'partcad_utils.parameters.parameter_value').
         """
         params = {}
         for param_name, param in (self.config.get("parameters") or {}).items():
-            params["param_" + param_name] = param["default"]
+            params["param_" + param_name] = parameter_value(param)
         params["name"] = self.config["name"]
         return params
 

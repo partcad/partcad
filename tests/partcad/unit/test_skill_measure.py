@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""`measure.py`, the helper the `gen-sketch` skill ships beside its `SKILL.md`.
+"""`measure.py`, the helper the `des-sketch-gen` skill ships beside its `SKILL.md`.
 
 It is what turns a drawing into numbers, and an agent comparing those numbers
 against a target has no way to tell a wrong reading from a right one: a radius
@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-HELPER = Path(__file__).resolve().parents[3] / "ai-agents" / "common" / "skills" / "gen-sketch" / "measure.py"
+HELPER = Path(__file__).resolve().parents[3] / "ai-agents" / "common" / "skills" / "des-sketch-gen" / "measure.py"
 
 
 @pytest.fixture(scope="module")

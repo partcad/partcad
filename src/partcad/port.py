@@ -7,7 +7,9 @@
 # Licensed under Apache License, Version 2.0.
 #
 
-from . import assembly_ports, interface_config, telemetry
+from partcad_utils import expression_sites
+
+from . import interface_config, telemetry
 from .interface import Interface, port_location
 
 
@@ -93,14 +95,11 @@ class WithPorts(Interface):
             self.ports.update(self.mapped.ports)
         self.instantiate_declared_ports()
 
-    # A shape's declaration is not an interface's: 'desc' is prose, 'fileUrl'
-    # is a URL that may be percent-encoded, and neither has parameters
-    # substituted into it. What a shape does declare about connections is where
-    # its ports are, which interfaces it implements, and - for an assembly -
-    # which of the ones inside it are its own; all three are worth writing in
-    # terms of the shape's own parameters, since an assembly parametrized by how
-    # many of something it holds names its nodes after them.
-    EXPRESSION_SECTIONS = ("ports", "implements", assembly_ports.MAP)
+    # Where a shape's declaration has its expressions resolved: where its ports
+    # are, which interfaces it implements and, for an assembly, which of the
+    # ones inside it are its own -- not its prose or its URLs. See
+    # 'partcad_utils.expression_sites', which 'pc lint' reads too.
+    EXPRESSION_SECTIONS = expression_sites.SHAPE_SECTIONS
 
     def declared_construction_params(self, config: dict) -> dict:
         """A shape's 'parameters:', all of it.

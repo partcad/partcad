@@ -46,7 +46,7 @@ from ... import logging as pc_logging
 from ... import output
 from ...project import Project
 from ...utils import resolve_resource_path
-from ..assembly.convert import _location, _section, _yaml, apply_config
+from ..assembly.convert import _location, _section, _yaml, apply_config, manufacturable_of
 
 # PartCAD's own arrangement format, and the one end of every conversion here.
 # It is not resolved through 'import:' because nothing reads it *in*: it is
@@ -203,6 +203,7 @@ def file_to_assy(project: Project, scene_name: str, config: dict, out_dir: Path)
     scene_config = CommentedMap({"type": "assy"})
     if config.get("desc"):
         scene_config["desc"] = config["desc"]
+    scene_config["manufacturable"] = manufacturable_of(project, "scene", config)
     scene_config["path"] = _relative_to_package(project, assy_path)
 
     return {"scenes": {scene_name: scene_config}, "parts": parts}
@@ -233,6 +234,7 @@ def assy_to_file(project: Project, scene_name: str, config: dict, out_dir: Path,
     scene_config = CommentedMap({"type": target_format})
     if config.get("desc"):
         scene_config["desc"] = config["desc"]
+    scene_config["manufacturable"] = manufacturable_of(project, "scene", config)
     scene_config["path"] = _relative_to_package(project, file_path)
 
     return {"scenes": {scene_name: scene_config}}

@@ -95,6 +95,8 @@ IN_PROCESS = {
     "system/set/telemetry/detail.py": "writes the client's own user configuration",
     "system/set/telemetry/env.py": "writes the client's own user configuration",
     "system/set/telemetry/sentryDsn.py": "writes the client's own user configuration",
+    "system/set/internal_state_dir.py": "writes the client's own user configuration, and stops its daemons",
+    "system/get/internal_state_dir.py": "reports the client's own resolved internal state directory",
 }
 
 # The one thing an in-process command may ask the daemon for, and what it may
@@ -126,11 +128,8 @@ IN_PROCESS_DAEMON_CALLS = {
 # command that needs the package graph or a CAD wrapper is written as a thin
 # client from the start.
 NOT_YET_MIGRATED = {
-    "add/sketch.py": "not migrated yet; still builds the sketch through an in-process context",
-    "supply/caps.py": "supply/* is not migrated yet; still drives providers in-process",
-    "supply/find.py": "supply/* is not migrated yet; still drives providers in-process",
-    "supply/order.py": "supply/* is not migrated yet; still drives providers in-process",
-    "supply/quote.py": "supply/* is not migrated yet; still drives providers in-process",
+    "supply/caps.py": "not migrated yet; still drives providers in-process",
+    "supply/order.py": "not migrated yet; still drives providers in-process",
 }
 
 MAY_IMPORT_PARTCAD = {**IN_PROCESS, **NOT_YET_MIGRATED}

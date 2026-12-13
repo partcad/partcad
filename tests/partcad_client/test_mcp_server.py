@@ -24,6 +24,7 @@ from partcad_client.client import DaemonError
 from partcad_client.mcp_server import Bridge, PathScope
 from partcad_client.mcp_server import server as mcp_server
 from partcad_client.mcp_server.server import build_server
+from partcad_utils import agent_skills, app_image
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
 
@@ -117,6 +118,12 @@ def test_the_tools_are_the_curated_set_and_the_escape_hatch(tmp_path):
             "export",
             "qual_test",
             "qual_add",
+            "cae",
+            "cae_info",
+            "cae_params",
+            "sim_info",
+            "sim_params",
+            "params",
             "comment_list",
             "comment_add",
             "lint",
@@ -161,6 +168,11 @@ def test_the_annotations_do_not_claim_less_than_the_truth(tmp_path):
         "info",
         "render",
         "qual_test",
+        "cae_info",
+        "cae_params",
+        "sim_info",
+        "sim_params",
+        "params",
         "lint",
         "bom",
         "search",
@@ -200,6 +212,12 @@ def test_the_instructions_name_only_real_tools(tmp_path):
         assert word in names, word
     for name in ("list_objects", "info", "render", "qual_test", "export", "list_methods", "execute"):
         assert re.search(r"\b%s\b" % name, text), name
+
+
+def test_the_instructions_say_the_requirements_are_not_the_agents_to_change(tmp_path):
+    """The rule every skill carries, for an agent that reaches PartCAD through tools alone."""
+    text = mcp_server.instructions(Bridge(str(tmp_path)), PathScope([str(tmp_path)]))
+    assert agent_skills.requirements_instruction() in text
 
 
 # --- Requests ----------------------------------------------------------------
@@ -346,6 +364,24 @@ def test_an_error_line_is_a_failed_result(tmp_path):
     reply = body(result)
     assert reply["ok"] is False
     assert reply["errors"] == ["Part //pkg:box failed to build"]
+
+
+def test_a_qualification_the_daemon_says_did_not_pass_is_a_failed_result_without_an_error_line(tmp_path):
+    """The verdict is the results': a check can fail without a word, and a warm daemon does not say again what a
+    package said as it loaded."""
+    _, server = serve(tmp_path, {"qual.run": lambda params, emit: {"ok": False, "failed": ["//pkg:box: cad"]}})
+    result = call(server, "qual_test", {"object": "box"})
+    assert result.is_error
+    reply = body(result)
+    assert reply["ok"] is False
+    assert reply["result"]["failed"] == ["//pkg:box: cad"]
+
+
+def test_a_qualification_that_passed_is_a_result_that_did(tmp_path):
+    _, server = serve(tmp_path, {"qual.run": lambda params, emit: {"ok": True, "failed": []}})
+    result = call(server, "qual_test", {"object": "box"})
+    assert not result.is_error
+    assert body(result)["ok"] is True
 
 
 def test_a_daemon_error_is_a_result_and_not_a_protocol_error(tmp_path):
@@ -589,6 +625,20 @@ def test_execute_hands_on_path_parameters_absolute_and_checked(tmp_path):
     result = call(server, "execute", {"method": "add.object", "params": {"path": "/etc/passwd"}})
     assert result.is_error
     assert len(requests(daemon, "add.object")) == 1
+
+
+def test_execute_leaves_the_name_of_a_basic_sketch_alone(tmp_path):
+    """A 'basic' sketch's 'path' is the name it is declared under, not a file in the workspace."""
+    daemon, server = serve(tmp_path, {"add.object": lambda params, emit: {"name": "outline"}})
+    call(
+        server,
+        "execute",
+        {"method": "add.object", "params": {"obj_kind": "sketch", "kind": "basic", "path": "outline"}},
+    )
+    call(server, "execute", {"method": "add.object", "params": {"obj_kind": "sketch", "kind": "dxf", "path": "a.dxf"}})
+    named, filed = requests(daemon, "add.object")
+    assert named["path"] == "outline"
+    assert filed["path"] == str((tmp_path / "a.dxf").resolve())
 
 
 def test_execute_leaves_a_network_url_alone_and_checks_a_file_url(tmp_path):
@@ -908,7 +958,7 @@ def test_qual_add_declares_a_test_as_pc_qual_add_does(tmp_path):
 
 
 def test_every_skill_is_a_prompt_named_as_it_is_outside_the_claude_plugin(tmp_path):
-    """`/pc:gen-part` in the Claude plugin is `pc-gen-part` everywhere else, a prompt included."""
+    """`/pc:des-part-gen` in the Claude plugin is `pc-des-part-gen` everywhere else, a prompt included."""
     from partcad_utils import agent_skills
 
     _, server = serve(tmp_path)
@@ -922,7 +972,7 @@ def test_every_skill_is_a_prompt_named_as_it_is_outside_the_claude_plugin(tmp_pa
 
 def test_a_prompt_is_the_skill_with_the_request_in_place_of_its_arguments(tmp_path):
     _, server = serve(tmp_path)
-    got = using(server, lambda client: client.get_prompt("pc-add-interfaces", {"request": "//pub/x:bolt"}))
+    got = using(server, lambda client: client.get_prompt("pc-des-interfaces-add", {"request": "//pub/x:bolt"}))
     text = got.messages[0].content.text
     assert "$ARGUMENTS" not in text
     assert "//pub/x:bolt" in text
@@ -932,11 +982,11 @@ def test_a_prompt_is_the_skill_with_the_request_in_place_of_its_arguments(tmp_pa
 
 
 def test_a_skill_names_other_skills_as_they_are_served_here(tmp_path):
-    """A `/pc:gen-sketch` left in the text names a namespace that exists only in Claude Code."""
+    """A `/pc:des-sketch-gen` left in the text names a namespace that exists only in Claude Code."""
     _, server = serve(tmp_path)
-    text = body_text(call(server, "skill", {"name": "pc-gen-part"}))
-    assert "pc:gen-sketch" not in text
-    assert "/pc-gen-sketch" in text
+    text = body_text(call(server, "skill", {"name": "pc-des-part-gen"}))
+    assert "pc:des-sketch-gen" not in text
+    assert "/pc-des-sketch-gen" in text
 
 
 def test_the_skill_tool_says_where_the_skills_files_are(tmp_path):
@@ -944,18 +994,37 @@ def test_the_skill_tool_says_where_the_skills_files_are(tmp_path):
     from partcad_utils import agent_skills
 
     _, server = serve(tmp_path)
-    text = body_text(call(server, "skill", {"name": "gen-sketch"}))
-    directory = os.path.join(agent_skills.SKILLS_DIR, "gen-sketch")
+    text = body_text(call(server, "skill", {"name": "des-sketch-gen"}))
+    directory = os.path.join(agent_skills.SKILLS_DIR, "des-sketch-gen")
     assert directory in text
     assert os.path.isfile(os.path.join(directory, "measure.py"))
 
 
-@pytest.mark.parametrize("name", ["gen-part", "pc-gen-part", "pc:gen-part", "/pc:gen-part", "/pc-gen-part"])
+@pytest.mark.parametrize(
+    "name", ["des-part-gen", "pc-des-part-gen", "pc:des-part-gen", "/pc:des-part-gen", "/pc-des-part-gen"]
+)
 def test_a_skill_is_found_however_it_is_spelled(tmp_path, name):
     _, server = serve(tmp_path)
     result = call(server, "skill", {"name": name})
     assert not result.is_error
-    assert "'pc-gen-part'" in body_text(result)
+    assert "'pc-des-part-gen'" in body_text(result)
+
+
+@pytest.mark.parametrize("name", ["gen-part", "pc-gen-part", "/pc:gen-part", "/pc-gen-part"])
+def test_a_skill_is_found_by_its_former_name(tmp_path, name):
+    """`/pc:gen-part` is in instructions written before the skills were named after their tab."""
+    _, server = serve(tmp_path)
+    result = call(server, "skill", {"name": name})
+    assert not result.is_error
+    assert "'pc-des-part-gen'" in body_text(result)
+
+
+def test_every_former_name_is_of_a_skill_that_ships():
+    from partcad_utils import agent_skills
+
+    shipped = set(agent_skills.available_skills())
+    assert set(agent_skills.FORMER_NAMES.values()) <= shipped
+    assert not set(agent_skills.FORMER_NAMES) & shipped
 
 
 def test_the_skill_tool_lists_the_skills_when_asked_for_none(tmp_path):
@@ -971,7 +1040,7 @@ def test_an_unknown_skill_is_a_failed_result_naming_the_real_ones(tmp_path):
     _, server = serve(tmp_path)
     result = call(server, "skill", {"name": "pc-nope"})
     assert result.is_error
-    assert "pc-gen-part" in body(result)["error"]
+    assert "pc-des-part-gen" in body(result)["error"]
 
 
 def test_a_skill_is_a_resource_too(tmp_path):
@@ -981,12 +1050,12 @@ def test_a_skill_is_a_resource_too(tmp_path):
         templates = await client.list_resource_templates()
         return (
             [str(template.uri_template) for template in templates.resource_templates],
-            await client.read_resource("partcad://skills/pc-render"),
+            await client.read_resource("partcad://skills/pc-des-render"),
         )
 
     templates, render = using(server, read)
     assert templates == ["partcad://skills/{name}"]
-    assert "'pc-render'" in render.contents[0].text
+    assert "'pc-des-render'" in render.contents[0].text
 
 
 def test_the_instructions_point_at_the_skills(tmp_path):
@@ -1019,7 +1088,7 @@ def test_claude_code_is_told_of_an_argument_per_word(tmp_path):
     _, server = serve(tmp_path)
     prompts = using_as(server, "claude-code", lambda client: client.list_prompts()).prompts
 
-    skill = next(prompt for prompt in prompts if prompt.name == "pc-gen-part")
+    skill = next(prompt for prompt in prompts if prompt.name == "pc-des-part-gen")
     names = [argument.name for argument in skill.arguments]
     assert names[0] == "request"
     assert len(names) == mcp_server.REQUEST_WORDS
@@ -1035,12 +1104,12 @@ def test_every_other_client_is_told_of_one(tmp_path):
 
 
 def test_the_words_are_put_back_together_into_the_request(tmp_path):
-    """What Claude Code sends for `/mcp__partcad__pc-add-interfaces //pub/x:bolt so it fits an M4 nut`."""
+    """What Claude Code sends for `/mcp__partcad__pc-des-interfaces-add //pub/x:bolt so it fits an M4 nut`."""
     _, server = serve(tmp_path)
     words = "//pub/x:bolt so it fits an M4 nut".split(" ")
     arguments = {"request": words[0], **{str(index + 1): word for index, word in enumerate(words) if index}}
 
-    got = using_as(server, "claude-code", lambda client: client.get_prompt("pc-add-interfaces", arguments))
+    got = using_as(server, "claude-code", lambda client: client.get_prompt("pc-des-interfaces-add", arguments))
 
     text = got.messages[0].content.text
     assert "The request: //pub/x:bolt so it fits an M4 nut\n" in text
@@ -1072,12 +1141,12 @@ def test_gemini_cli_is_told_the_request_is_required(tmp_path):
     _, server = serve(tmp_path)
     prompts = using_as(server, "gemini-cli-mcp-client", lambda client: client.list_prompts()).prompts
 
-    skill = next(prompt for prompt in prompts if prompt.name == "pc-gen-part")
+    skill = next(prompt for prompt in prompts if prompt.name == "pc-des-part-gen")
     assert [(argument.name, argument.required) for argument in skill.arguments] == [("request", True)]
 
 
 def test_no_other_client_is_made_to_give_a_request(tmp_path):
-    """Visual Studio Code would refuse to run `/pc-setup` until something was typed into its box."""
+    """Visual Studio Code would refuse to run `/pc-sys-setup` until something was typed into its box."""
     _, server = serve(tmp_path)
     for name in ("Visual Studio Code", "opencode", "claude-code"):
         prompts = using_as(server, name, lambda client: client.list_prompts()).prompts
@@ -1201,12 +1270,17 @@ def test_ops_deps_tools_send_what_pc_ops_deps_sends(tmp_path):
     daemon, server = serve(tmp_path, answers)
 
     call(server, "ops_deps_add", {"name": "std", "location": "https://x/std.git", "track": "main"})
+    call(server, "ops_deps_add", {"name": "std", "location": "https://x/std.tgz", "rel_path": "pkg"})
+    # '--replace', which a dependency of that name declared already needs.
+    call(server, "ops_deps_add", {"name": "std", "location": "../std", "replace": True})
     call(server, "ops_deps_remove", {"name": "std", "package": "//lib"})
     call(server, "ops_deps_update", {"names": ["std"]})
     call(server, "ops_deps_update", {"all": True})
 
     assert requests(daemon, "ops.deps.add") == [
-        {"package": ".", "name": "std", "location": "https://x/std.git", "track": "main", "context": "ctx-1"}
+        {"package": ".", "name": "std", "location": "https://x/std.git", "track": "main", "context": "ctx-1"},
+        {"package": ".", "name": "std", "location": "https://x/std.tgz", "relPath": "pkg", "context": "ctx-1"},
+        {"package": ".", "name": "std", "location": "../std", "replace": True, "context": "ctx-1"},
     ]
     assert requests(daemon, "ops.deps.remove") == [{"package": "//lib", "name": "std", "context": "ctx-1"}]
     assert requests(daemon, "ops.deps.update") == [
@@ -1354,6 +1428,91 @@ def test_an_error_the_package_caused_is_not_partcads_defect(tmp_path):
     assert "partcad_defect" not in body(call(server, "bom", {"object": "nope"}))
 
 
+# --- A workspace mounted read-only ---------------------------------------------
+
+_EROFS = "[Errno 30] Read-only file system: '/workspace/partcad.yaml'"
+
+
+@pytest.fixture
+def outside_the_image(monkeypatch):
+    monkeypatch.delenv(app_image.MANAGED_BY_ENV, raising=False)
+
+
+def test_a_write_a_read_only_mount_refused_is_said_so_and_not_called_partcads_defect(tmp_path, outside_the_image):
+    """The daemon passes the OSError on as an exception it did not expect: the shape of a defect, in the mount."""
+
+    def refused(params, emit):
+        raise DaemonError({"code": -32603, "message": _EROFS, "data": {"traceback": "OSError: " + _EROFS}})
+
+    _, server = serve(tmp_path, {"bom": refused})
+    reply = body(call(server, "bom", {"object": "box"}))
+    assert reply["ok"] is False and reply["error"] == _EROFS
+    assert "partcad_defect" not in reply
+    assert "not a defect" in reply["read_only"] and "tell the user" in reply["read_only"]
+    assert "MCP_GATEWAY" not in reply["read_only"], "nothing says this is Docker's gateway"
+
+
+def test_a_read_only_mount_an_error_line_reports_is_said_so(tmp_path, outside_the_image):
+    """A wrapper's write fails in the sandbox, and reaches the agent as an error line rather than an exception."""
+
+    def refused(params, emit):
+        emit("log", log(40, "Export of //pkg:box failed: " + _EROFS))
+        return None
+
+    _, server = serve(tmp_path, {"qual.run": refused})
+    assert "read_only" in body(call(server, "qual_test", {"object": "box"}))
+
+
+def test_in_the_image_the_advice_names_what_docker_mounted_it_read_only(tmp_path, monkeypatch):
+    monkeypatch.setenv(app_image.MANAGED_BY_ENV, app_image.MANAGED_BY_IMAGE)
+
+    def refused(params, emit):
+        raise DaemonError({"code": -32603, "message": _EROFS})
+
+    _, server = serve(tmp_path, {"bom": refused})
+    advice = body(call(server, "bom", {"object": "box"}))["read_only"]
+    assert "MCP_GATEWAY_DOCKER_BIND_ALLOW_WRITABLE_PATHS" in advice and "docker mcp gateway run" in advice
+
+
+def test_other_failures_carry_no_read_only_advice(tmp_path):
+    def crashing(params, emit):
+        raise DaemonError({"code": -32603, "message": "'width'", "data": {"traceback": _TRACEBACK}})
+
+    _, server = serve(tmp_path, {"bom": crashing})
+    assert "read_only" not in body(call(server, "bom", {"object": "box"}))
+
+
+def test_a_read_only_workspace_is_in_the_instructions_naming_only_real_tools(tmp_path, monkeypatch):
+    """Told at the start, an agent does not spend a call finding out, nor edits files it cannot save."""
+    assert mcp_server.read_only(str(tmp_path)) is False
+    plain = mcp_server.instructions(Bridge(str(tmp_path)), PathScope([str(tmp_path)]))
+    assert "read-only" not in plain
+
+    monkeypatch.setattr(mcp_server, "read_only", lambda path: path == Bridge(str(tmp_path)).root)
+    text = mcp_server.instructions(Bridge(str(tmp_path)), PathScope([str(tmp_path)]))
+    assert "read-only file system" in text
+    _, server = serve(tmp_path)
+    names = {tool.name for tool in using(server, lambda client: client.list_tools()).tools}
+    for word in re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", text):
+        assert word in names, word
+
+
+@pytest.mark.skipif(not hasattr(os, "statvfs"), reason="POSIX asks a mount whether it is read-only; Windows cannot")
+def test_read_only_asks_the_mount(tmp_path, monkeypatch):
+    class Mounted:
+        f_flag = os.ST_RDONLY
+
+    monkeypatch.setattr(os, "statvfs", lambda path: Mounted())
+    assert mcp_server.read_only(str(tmp_path)) is True
+    assert mcp_server.read_only(str(tmp_path / "missing")) is True, "statvfs is the one asked"
+
+    def gone(path):
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(os, "statvfs", gone)
+    assert mcp_server.read_only(str(tmp_path)) is False
+
+
 def test_known_issues_is_the_search_and_a_refusal_is_a_result(tmp_path, monkeypatch):
     asked = []
     monkeypatch.setattr(mcp_server.issues, "search", lambda *args: asked.append(args) or {"issues": []})
@@ -1412,3 +1571,121 @@ def test_the_issue_tools_refuse_as_results(tmp_path, monkeypatch):
     monkeypatch.setattr(user_config, "agent_issues", "off")
     result = call(server, "draft_issue", {"error": "x"})
     assert result.is_error and "'agentIssues' is 'off'" in body(result)["error"]
+
+
+def test_qual_test_sends_the_implementation_parameters_as_pc_qual_test_does(tmp_path):
+    """'impl_params' is '-I': the same '<name>=<value>' list, beside the object's own 'params'."""
+    daemon, server = serve(tmp_path, {"qual.run": lambda params, emit: None})
+    call(server, "qual_test", {"object": "box", "params": {"width": 10}, "impl_params": {"fea.mesh_size": 0.02}})
+    (request,) = requests(daemon, "qual.run")
+    assert request["params"] == ["width=10"]
+    # The mapping, typed: the daemon reads it as it reads the list 'pc' sends.
+    assert request["impl_params"] == {"fea.mesh_size": 0.02}
+
+
+def test_qual_test_without_implementation_parameters_sends_none(tmp_path):
+    daemon, server = serve(tmp_path, {"qual.run": lambda params, emit: None})
+    call(server, "qual_test", {"object": "box"})
+    (request,) = requests(daemon, "qual.run")
+    assert "impl_params" not in request
+
+
+def test_cae_sends_what_pc_cae_json_sends(tmp_path):
+    daemon, server = serve(tmp_path, {"cae.analyze": lambda params, emit: {"findings": [], "ok": True}})
+    result = call(
+        server,
+        "cae",
+        {
+            "analysis": "fea",
+            "object": "bracket",
+            "scenario": "loaded",
+            "params": {"length": 30},
+            "impl_params": {"mesh_size": 0.02, "self_weight": False},
+        },
+    )
+    assert not result.is_error
+    (request,) = requests(daemon, "cae.analyze")
+    assert request["analysis"] == "fea"
+    assert (request["object"], request["scenario"]) == ("bracket", "loaded")
+    assert request["params"] == ["length=30"]
+    assert request["impl_params"] == {"mesh_size": 0.02, "self_weight": False}
+    assert request["implementation"] is None
+    assert request["json"] is True
+
+
+def test_cae_params_sends_what_pc_cae_params_json_sends(tmp_path):
+    answer = {"analysis": "cfd", "implementation": "//pkg:cfd", "parameters": [{"name": "viscosity"}]}
+    daemon, server = serve(tmp_path, {"cae.params": lambda params, emit: answer})
+    result = call(server, "cae_params", {"analysis": "cfd", "implementation": "//pkg:cfd"})
+    assert not result.is_error
+    (request,) = requests(daemon, "cae.params")
+    assert (request["analysis"], request["implementation"], request["json"]) == ("cfd", "//pkg:cfd", True)
+    assert request["object"] is None
+
+
+def test_cae_info_sends_what_pc_cae_info_json_sends(tmp_path):
+    daemon, server = serve(tmp_path, {"cae.info": lambda params, emit: {"analysis": "fea"}})
+    result = call(server, "cae_info", {"analysis": "fea", "object": "bracket", "scenario": "loaded"})
+    assert not result.is_error
+    (request,) = requests(daemon, "cae.info")
+    assert (request["analysis"], request["object"], request["scenario"], request["json"]) == (
+        "fea",
+        "bracket",
+        "loaded",
+        True,
+    )
+
+
+@pytest.mark.parametrize("tool, method", [("sim_info", "sim.info"), ("sim_params", "sim.params")])
+def test_the_sim_tools_send_what_pc_sim_sends(tmp_path, tool, method):
+    daemon, server = serve(tmp_path, {method: lambda params, emit: {"engine": "//p:mujoco"}})
+    result = call(server, tool, {"object": "stack", "kind": "scene", "simulation": "stands"})
+    assert not result.is_error
+    (request,) = requests(daemon, method)
+    assert (request["object"], request["simulation"], request["scene"], request["assembly"]) == (
+        "stack",
+        "stands",
+        True,
+        False,
+    )
+    assert request["engine"] is None and request["json"] is True
+
+
+@pytest.mark.parametrize("tool", ["sim_info", "sim_params"])
+def test_a_sim_tool_with_neither_engine_nor_object_is_refused_without_asking(tmp_path, tool):
+    daemon, server = serve(tmp_path, {})
+    result = call(server, tool, {})
+    assert result.is_error
+    assert "no default engine" in body(result)["error"]
+    assert daemon.calls == [] or all(name != "sim.info" and name != "sim.params" for name, _ in daemon.calls)
+
+
+def test_params_sends_what_pc_params_json_sends(tmp_path):
+    daemon, server = serve(tmp_path, {"params.object": lambda params, emit: {"parameters": []}})
+    result = call(server, "params", {"object": "bolt", "kind": "assembly"})
+    assert not result.is_error
+    (request,) = requests(daemon, "params.object")
+    assert (request["object"], request["assembly"], request["json"]) == ("bolt", True, True)
+
+
+@pytest.mark.parametrize(
+    "answer, ok",
+    [
+        ({"ok": True, "findings": [], "failed": 0}, True),
+        ({"ok": False, "findings": [{"message": "too thin"}], "failed": 0}, False),
+        ({"ok": False, "findings": [], "failed": 1}, False),
+    ],
+)
+def test_cae_is_not_ok_when_the_analysis_found_something(tmp_path, answer, ok):
+    """A finding is the answer "no", as it is to 'pc cae', which exits non-zero on one."""
+    _, server = serve(tmp_path, {"cae.analyze": lambda params, emit: answer})
+    result = call(server, "cae", {"analysis": "fea", "object": "bracket"})
+    assert result.is_error is (not ok)
+    assert body(result)["ok"] is ok
+
+
+def test_an_array_of_arrays_reaches_the_daemon_whole(tmp_path):
+    daemon, server = serve(tmp_path, {"cae.analyze": lambda params, emit: {"ok": True}})
+    call(server, "cae", {"analysis": "fea", "object": "b", "impl_params": {"tensor": [[2, 0], [0, 2]]}})
+    (request,) = requests(daemon, "cae.analyze")
+    assert request["impl_params"] == {"tensor": [[2, 0], [0, 2]]}

@@ -21,16 +21,19 @@ The cut is a CAD operation, so it is done where every other one is: in the
 sandbox, by 'wrappers/wrapper_section.py', on the BREP form of the tree, node by
 node - so a cut object is still the same tree of nodes, and the viewer, a
 filter and a render implementation all read it as they read the whole one. Two
-callers, two ways in:
+callers, one cut:
 
-  * the 3D view's glTF is cut and tessellated in one sandbox, by handing the
-    section to the glTF wrapper with the tree (see 'shape_gltf.convert_async');
+  * the 3D view's glTF is made of the cut tree, its shapes tessellated as any
+    are (see 'shape_gltf.convert_async');
   * a file - the 2D tab's picture, the Draft tab's drawing - is written by an
     implementation that is handed a BREP tree, so the tree is cut first, here
     ('section_async'), and the implementation is handed the cut.
 
-Either answer is cached on exactly what the sandbox was handed, the section
-included, so moving a slider back to where it was is a read.
+What the box is, and what it does to a node before any boolean, is the rule
+every cut PartCAD makes shares, an analysis result's included
+('wrappers/section_box.py'); so is how a cut is run - one at a time for an
+object, remembered in memory and never on disk, and stopped when the request
+that asked for it is ('section_cuts').
 """
 
 import math
@@ -38,8 +41,7 @@ from typing import Optional
 
 from . import cache_artifacts
 from . import logging as pc_logging
-from . import sandbox_versions, shape_envelope, wrapper
-from .process_crash import describe_exit_code
+from . import sandbox_versions, section_cuts, shape_envelope
 
 # The axes a section names, in the order of a point's coordinates.
 AXES = ("x", "y", "z")
@@ -100,7 +102,57 @@ def describe(section) -> str:
     return ", ".join("%s %g..%g" % (axis, section[axis][0], section[axis][1]) for axis in AXES if axis in section)
 
 
-async def section_async(ctx, tree, section, cacheable: bool = True, keep_empty: bool = True):
+def owner_of(tree, owner=None) -> str:
+    """What a cut of 'tree' is a cut of, for taking turns and for remembering it: 'owner', or the tree's name."""
+    if owner:
+        return str(owner)
+    if isinstance(tree, dict):
+        return str(tree.get("name") or "tree")
+    return "tree"
+
+
+async def cut_async(ctx, tree, section, cacheable: bool = True, keep_empty: bool = True, owner=None):
+    """'tree' cut by 'section', as the 'section_cuts.Cut' every caller of it is handed; None for no cut at all.
+
+    'section' is normalized first; one that cuts nothing, or no tree, is None.
+    The cut is shared: 'section_async' is what hands a caller a tree of its
+    own. 'owner' names the object it is a cut of (see 'section_cuts');
+    'cacheable' and 'keep_empty' are 'section_async''s.
+    """
+    section = normalize(section)
+    if section is None or tree is None:
+        return None
+    if ctx is None:
+        raise ValueError("A context is required to cut a shape tree")
+    if not shape_envelope.is_node(tree):
+        raise ValueError("Not a shape tree: %r" % (list(tree) if isinstance(tree, dict) else type(tree),))
+
+    request = {"section": section, "tree": tree}
+    if not keep_empty:
+        # Only when asked, so that a cut for a reader that decodes the tree is
+        # asked as it always was.
+        request["keepEmpty"] = False
+
+    def check(cut):
+        # Kept empty or not, what comes back is a node: one with nothing left in
+        # the box and not kept empty is a node with no geometry, for its reader
+        # to say so.
+        if not (shape_envelope.is_node(cut.cut) or (not keep_empty and isinstance(cut.cut, dict))):
+            raise Exception("Cutting produced no shape tree")
+
+    return await section_cuts.run_async(
+        ctx,
+        owner_of(tree, owner),
+        "section.py",
+        request,
+        key=cache_artifacts.request_key(request) if cacheable else None,
+        dependencies=_DEPENDENCIES,
+        failed="Failed to cut the shape tree",
+        check=check,
+    )
+
+
+async def section_async(ctx, tree, section, cacheable: bool = True, keep_empty: bool = True, owner=None):
     """'tree' - the BREP form - with the geometry of every node cut by 'section'.
 
     'section' is normalized first; one that cuts nothing hands back 'tree' as
@@ -109,65 +161,21 @@ async def section_async(ctx, tree, section, cacheable: bool = True, keep_empty: 
     shapes - a render implementation decoding it - reads every node it had; a
     node that would not cut is left whole, and said so in the log.
 
-    'cacheable' False - a subject with `cache: false` - cuts every time.
+    'cacheable' False - a subject with `cache: false` - cuts every time; any
+    other cut is remembered in memory, a few for each object ('section_cuts'),
+    for 'owner' - the object's name; the tree's own when not given.
 
     'keep_empty' False leaves such a node with no geometry at all instead, for
     a reader that draws the tree rather than decodes it (see
     'shape_gltf.convert_async').
 
-    Raises if the sandbox could not be run or answered a failure.
+    Raises if the sandbox could not be run or answered a failure, and
+    ``partcad_utils.interruption.Interrupted`` if the request it was cut for
+    was cancelled meanwhile.
     """
-    section = normalize(section)
-    if section is None or tree is None:
+    cut = await cut_async(ctx, tree, section, cacheable=cacheable, keep_empty=keep_empty, owner=owner)
+    if cut is None:
         return tree
-    if ctx is None:
-        raise ValueError("A context is required to cut a shape tree")
-    if not shape_envelope.is_node(tree):
-        raise ValueError("Not a shape tree: %r" % (list(tree) if isinstance(tree, dict) else type(tree),))
-
-    request = {"tree": tree, "section": section}
-    if not keep_empty:
-        # Only when asked, so that a cut for a reader that decodes the tree is
-        # asked - and cached - as it always was.
-        request["keepEmpty"] = False
-
-    cache = getattr(ctx, "cache_artifacts", None)
-    artifact = cache_artifacts.wrapper_hash(
-        "%s#section" % (tree.get("name") or "tree"),
-        "section.py",
-        cache_artifacts.request_key(request) if cacheable else None,
-        _DEPENDENCIES,
-    )
-    response_serialized = await cache_artifacts.restore_response_async(cache, artifact)
-    cached = response_serialized is not None
-    if not cached:
-        runtime = ctx.get_python_runtime(version=sandbox_versions.DEFAULT_PYTHON_VERSION)
-        for dep in _DEPENDENCIES:
-            await runtime.ensure_async(dep)
-        # argv[1] is required of every wrapper and unused by this one, which
-        # answers over the pipe: it carries the operation name. The tree's
-        # repeated payloads travel once each, attached to the frame raw (see
-        # 'shape_envelope.serialize'), serialized when the process starts (see
-        # 'shape_gltf.convert_async').
-        exitcode, response_serialized, errors = await runtime.run_async(
-            [wrapper.get("section.py"), "section"],
-            lambda: shape_envelope.serialize(request),
-        )
-        if exitcode != 0 and not errors:
-            errors = "Failed to cut the shape tree (%s)" % describe_exit_code(exitcode)
-        if errors:
-            raise Exception(errors)
-
-    result = shape_envelope.deserialize(response_serialized)
-    if not result.get("success", False):
-        raise Exception(result.get("exception") or "Failed to cut the shape tree")
-    for reason in result.get("errors") or []:
+    for reason in cut.errors:
         pc_logging.warning("Shown uncut, because it could not be cut (%s): %s" % (describe(section), reason))
-    cut = result.get("tree")
-    # Kept empty or not, what comes back is a node: one with nothing left in the
-    # box and not kept empty is a node with no geometry, for its reader to say so.
-    if not (shape_envelope.is_node(cut) or (not keep_empty and isinstance(cut, dict))):
-        raise Exception("Cutting produced no shape tree")
-    if not cached:
-        await cache_artifacts.store_response_async(cache, artifact, response_serialized)
-    return cut
+    return section_cuts.fresh(cut.cut)

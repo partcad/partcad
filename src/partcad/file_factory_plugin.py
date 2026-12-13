@@ -50,7 +50,13 @@ class FileFactoryPlugin(FileFactory):
 
         data = await get_data_async("files/" + self.plugin_path)
         if data is None:
-            raise Exception("The plugin did not provide the file: %s" % self.plugin_path)
+            # With the plugin's reason where it gave one: a site that refused
+            # the file, or wants a login, is what the user has to act on.
+            refusal = getattr(self.project, "refusal", None)
+            why = refusal("files/" + self.plugin_path) if callable(refusal) else None
+            raise Exception(
+                "The plugin did not provide the file: %s%s" % (self.plugin_path, ": %s" % why if why else "")
+            )
         content = base64.b64decode(data) if isinstance(data, str) else bytes(data)
 
         dirs = os.path.dirname(path)

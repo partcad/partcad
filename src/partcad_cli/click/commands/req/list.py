@@ -21,6 +21,8 @@ import json
 import rich_click as click
 import yaml
 
+from partcad_utils.parameters import is_prose
+
 from ... import object_kind
 from ...parameters import param_option, param_params
 from ...requirement_args import object_options, object_params
@@ -29,10 +31,12 @@ from ...service import run
 # The kinds of requirement, as '--kind' names them, and the key of the section each is under.
 KINDS = {
     "feature": "features",
+    "param": "parameters",
     "port": "ports",
     "interface": "interfaces",
     "physics": "physics",
     "match": "match",
+    "price": "price",
     # The yes-or-no requirements, each a key of the section itself.
     "has": "has_",
 }
@@ -51,13 +55,23 @@ _Dumper.add_representer(list, _represent_list)
 
 
 def _only(section, kinds):
-    """The parts of 'section' the kinds asked for name, in the order it holds them."""
+    """The parts of 'section' the kinds asked for name, in the order it holds them.
+
+    A sentence under 'parameters:' is the feature 'parameters', as it was before
+    that section named parameters (see 'partcad_utils.parameters.is_prose'): a
+    feature, and not a parameter. So is a sentence under 'price:', which is
+    said under a currency when it is a price.
+    """
     if not kinds or not isinstance(section, dict):
         return section
     keys = [KINDS[kind] for kind in kinds]
-    return {
-        key: item for key, item in section.items() if key in keys or ("has_" in keys and str(key).startswith("has_"))
-    }
+
+    def wanted(key, item) -> bool:
+        if (key == "parameters" and is_prose(item)) or (key == "price" and isinstance(item, str)):
+            return "features" in keys
+        return key in keys or ("has_" in keys and str(key).startswith("has_"))
+
+    return {key: item for key, item in section.items() if wanted(key, item)}
 
 
 def listing(result: dict, kinds=(), verify: bool = False) -> dict:

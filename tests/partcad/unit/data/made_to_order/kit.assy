@@ -1,0 +1,7 @@
+links:
+  - part: knob
+    location: [[0, 0, 0], [0, 0, 1], 0]
+  - part: panel
+    location: [[0, 0, 10], [0, 0, 1], 0]
+  - part: bent
+    location: [[0, 0, 20], [0, 0, 1], 0]

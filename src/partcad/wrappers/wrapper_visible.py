@@ -72,13 +72,15 @@ import pyexpat  # noqa: F401
 
 sys.path.append(os.path.dirname(__file__))
 import ocp_serialize
-import wrapper_common
+import section_box
 import wrapper_section
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
-# raise it with any change that changes that, and everything it produced
-# before is produced again.
-CACHE_VERSION = 1
+# raise it with any change that changes that. Nothing it produces is kept on
+# disk - the daemon keeps an object's last few cuts in memory
+# ('partcad.section_cuts') - but every wrapper PartCAD runs states one.
+# 2: answers as every cut wrapper does ('section_box.answer'): the tree is 'cut'.
+CACHE_VERSION = 2
 
 # How many points of the grid a layer is sampled at, at most: the cell grows past
 # half a layer's height where a print is so large that a finer one would be more.
@@ -676,7 +678,7 @@ def visible_tree(tree, section, errors, counts):
     """
     if not isinstance(tree, dict):
         return tree
-    return _walk(tree, None, wrapper_section.limits(section), errors, counts)
+    return _walk(tree, None, section_box.limits(section), errors, counts)
 
 
 def _walk(node, parent, slabs, errors, counts):
@@ -701,7 +703,7 @@ def _walk(node, parent, slabs, errors, counts):
                 prisms = deposit_of(shape)
                 if prisms is not None:
                     loose = []
-                    if wrapper_section.cuts_anything(slabs):
+                    if section_box.cuts_anything(slabs):
                         prisms, loose = cut_deposit(prisms, placement, slabs)
                     if prisms or loose:
                         compound, kept, dropped = visible(prisms, loose)
@@ -729,7 +731,7 @@ def _walk(node, parent, slabs, errors, counts):
 
 def _cut_node(brep, shape, placement, slabs):
     """A node's payload cut by the section, as 'wrapper_section' cuts it: its CMF carried; None where nothing is left."""
-    if not wrapper_section.cuts_anything(slabs):
+    if not section_box.cuts_anything(slabs):
         return brep
     history = []
     result = wrapper_section._cut(shape, placement, slabs, history)
@@ -744,30 +746,19 @@ def _cut_node(brep, shape, placement, slabs):
 
 
 def process(request):
+    """What can be seen of the tree 'request' carries: '{"cut": tree, "errors": [...], ...}' (see 'section_box.answer').
+
+    'kept' and 'dropped' add up the faces of prints drawn and left out.
+    """
     tree = request.get("tree")
     if not isinstance(tree, dict):
         raise Exception("No shape tree to look at")
     errors = []
     counts = [0, 0]
     result = visible_tree(tree, request.get("section"), errors, counts)
-    return {
-        "success": True,
-        "exception": None,
-        "tree": result,
-        "errors": errors,
-        "kept": counts[0],
-        "dropped": counts[1],
-    }
+    return {"cut": result, "errors": errors, "kept": counts[0], "dropped": counts[1]}
 
 
 if __name__ == "__main__":
     # The tree arrives undecoded, for the reason it does in 'wrapper_section.py'.
-    # argv[1] is required by handle_input() and unused: the answer comes back
-    # over the pipe, and the caller passes the operation name there.
-    _, request = wrapper_common.handle_input(decode=False)
-    try:
-        model = process(request)
-    except Exception as e:
-        wrapper_common.handle_exception(e)
-        model = {"success": False, "exception": str(e), "tree": None, "errors": []}
-    wrapper_common.handle_output(model)
+    section_box.serve(process)

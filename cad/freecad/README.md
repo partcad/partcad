@@ -77,6 +77,18 @@ that release publishes no bundle for it — the **latest `devel` build**. Downlo
 GitHub Actions artifact API, which rejects anonymous requests even for a public repository, so it needs a token
 in `PC_CAD_GITHUB_TOKEN` (or `GITHUB_TOKEN` / `GH_TOKEN`) with public repository read access.
 
+## Where PartCAD keeps its data
+
+PartCAD keeps its sandboxes, caches, git clones and your Build vs Buy choices in one folder, which can grow to
+tens of gigabytes: `~/.partcad`, unless `pc system set internal-state-dir` or a PartCAD installer chose another.
+The addon uses that one too, so it shares all of it with `pc`, the IDE and the VS Code extension.
+
+To give the addon a folder of its own, set **Data folder** in **Edit → Preferences → PartCAD** to an absolute
+path (the addon refuses a relative one). It is passed to the PartCAD service as `--internal-state-dir`, and so
+gets services of its own, beside any the other tools run for the same package; it applies to packages opened
+after the change. Leave it empty for PartCAD's default. The same value is `InternalStateDir` under
+`BaseApp/Preferences/Mod/PartCAD` in FreeCAD's parameter editor.
+
 ## Environment variables
 
 | variable | effect |
@@ -94,7 +106,7 @@ in `PC_CAD_GITHUB_TOKEN` (or `GITHUB_TOKEN` / `GH_TOKEN`) with public repository
 - Sketches and interfaces are listed for orientation but cannot be imported: there is no solid to hand FreeCAD.
 - The import is geometry, not a live link — changing a parameter means importing again.
 - The addon shares the PartCAD daemon with `pc` and the VS Code extension, so a package one of them updates is
-  what the others see.
+  what the others see -- as long as all of them use the same data folder (see above).
 
 ## License
 

@@ -6,17 +6,17 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PartCAD\n"
+"Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 03:22+0000\n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: de <LL@li.org>\n"
 "Language: de\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
+"Language-Team: de <LL@li.org>\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
 #: ../../source/plugins/repositories.rst:3
@@ -25,34 +25,35 @@ msgstr "Repositories"
 
 #: ../../source/plugins/repositories.rst:5
 msgid ""
-"A **repository plugin** serves the contents of a package: its objects, its "
-"child packages and its metadata. It is what backs an ``external`` dependency"
-" -- a package that is not a directory, not a git clone and not a tarball, "
-"but a script PartCAD asks."
+"A **repository plugin** serves the contents of a package: its objects, "
+"its child packages and its metadata. It is what backs an ``external`` "
+"dependency -- a package that is not a directory, not a git clone and not "
+"a tarball, but a script PartCAD asks."
 msgstr ""
-"Ein **Repository-Plugin** bedient den Inhalt eines Pakets: seine Objekte, "
-"seine Kindpakete und seine Metadaten. Es ist das, was eine "
-"``external``-Abhängigkeit unterlegt -- ein Paket, das kein Verzeichnis, kein"
-" Git-Klon und kein Tarball ist, sondern ein Skript, das PartCAD fragt."
+"Ein **Repository-Plugin** bedient den Inhalt eines Pakets: seine Objekte,"
+" seine Kindpakete und seine Metadaten. Es ist das, was eine "
+"``external``-Abhängigkeit unterlegt -- ein Paket, das kein Verzeichnis, "
+"kein Git-Klon und kein Tarball ist, sondern ein Skript, das PartCAD "
+"fragt."
 
 #: ../../source/plugins/repositories.rst:10
 msgid ""
 "It is the most unusual of the plugin kinds, because it does not add a "
-"capability to a package you write: it **replaces the package**. Everything "
-"else in PartCAD reads a ``partcad.yaml`` and the files beside it; a plugin-"
-"backed package has no source tree at all, and answers questions about itself"
-" instead."
+"capability to a package you write: it **replaces the package**. "
+"Everything else in PartCAD reads a ``partcad.yaml`` and the files beside "
+"it; a plugin-backed package has no source tree at all, and answers "
+"questions about itself instead."
 msgstr ""
-"Es ist die ungewöhnlichste der Plugin-Arten, denn es fügt einem Paket, das "
-"Sie schreiben, keine Fähigkeit hinzu: es **ersetzt das Paket**. Alles andere"
-" in PartCAD liest eine ``partcad.yaml`` und die Dateien daneben; ein Paket, "
-"das von einem Plugin unterlegt wird, hat überhaupt keinen Quellbaum und "
-"beantwortet stattdessen Fragen über sich selbst."
+"Es ist die ungewöhnlichste der Plugin-Arten, denn es fügt einem Paket, "
+"das Sie schreiben, keine Fähigkeit hinzu: es **ersetzt das Paket**. Alles"
+" andere in PartCAD liest eine ``partcad.yaml`` und die Dateien daneben; "
+"ein Paket, das von einem Plugin unterlegt wird, hat überhaupt keinen "
+"Quellbaum und beantwortet stattdessen Fragen über sich selbst."
 
 #: ../../source/plugins/repositories.rst:15
 msgid ""
-":ref:`repositories` is the reference for the declaration and for every key "
-"the protocol defines."
+":ref:`repositories` is the reference for the declaration and for every "
+"key the protocol defines."
 msgstr ""
 ":ref:`repositories` ist die Referenz für die Deklaration und für jeden "
 "Schlüssel, den das Protokoll definiert."
@@ -63,23 +64,24 @@ msgstr "Wofür ein Repository da ist"
 
 #: ../../source/plugins/repositories.rst:21
 msgid ""
-"**A catalogue nobody wants to check in.** A supplier's whole range is tens "
-"of thousands of parts; a plugin turns the supplier's own data into PartCAD "
-"objects on demand, and nothing is copied."
+"**A catalogue nobody wants to check in.** A supplier's whole range is "
+"tens of thousands of parts; a plugin turns the supplier's own data into "
+"PartCAD objects on demand, and nothing is copied."
 msgstr ""
 "**Ein Katalog, den niemand einchecken will.** Das ganze Sortiment eines "
-"Lieferanten sind Zehntausende Teile; ein Plugin verwandelt die eigenen Daten"
-" des Lieferanten bei Bedarf in PartCAD-Objekte, und nichts wird kopiert."
+"Lieferanten sind Zehntausende Teile; ein Plugin verwandelt die eigenen "
+"Daten des Lieferanten bei Bedarf in PartCAD-Objekte, und nichts wird "
+"kopiert."
 
 #: ../../source/plugins/repositories.rst:24
 msgid ""
-"**A live source.** An ERP system, a PLM database, an internal part register "
-"-- the authority is the system, and the package is a view of it that is "
-"never out of date."
+"**A live source.** An ERP system, a PLM database, an internal part "
+"register -- the authority is the system, and the package is a view of it "
+"that is never out of date."
 msgstr ""
-"**Eine lebende Quelle.** Ein ERP-System, eine PLM-Datenbank, ein internes "
-"Teileregister -- die Autorität ist das System, und das Paket ist eine Sicht "
-"darauf, die nie veraltet ist."
+"**Eine lebende Quelle.** Ein ERP-System, eine PLM-Datenbank, ein internes"
+" Teileregister -- die Autorität ist das System, und das Paket ist eine "
+"Sicht darauf, die nie veraltet ist."
 
 #: ../../source/plugins/repositories.rst:27
 msgid ""
@@ -87,143 +89,200 @@ msgid ""
 "every length of a profile: the plugin answers for the one that was asked "
 "for."
 msgstr ""
-"**Eine erzeugte Familie, die zu groß ist, um sie aufzuzählen.** Jede Größe "
-"eines Verbindungselements, jede Länge eines Profils: das Plugin antwortet "
-"für das, wonach gefragt wurde."
+"**Eine erzeugte Familie, die zu groß ist, um sie aufzuzählen.** Jede "
+"Größe eines Verbindungselements, jede Länge eines Profils: das Plugin "
+"antwortet für das, wonach gefragt wurde."
 
 #: ../../source/plugins/repositories.rst:29
 msgid ""
-"**A format that is already a table.** A CSV, a spreadsheet, a JSON dump: one"
-" short script turns it into a package."
+"**A format that is already a table.** A CSV, a spreadsheet, a JSON dump: "
+"one short script turns it into a package."
 msgstr ""
 "**Ein Format, das schon eine Tabelle ist.** Eine CSV, eine "
-"Tabellenkalkulation, ein JSON-Dump: ein kurzes Skript verwandelt es in ein "
-"Paket."
+"Tabellenkalkulation, ein JSON-Dump: ein kurzes Skript verwandelt es in "
+"ein Paket."
 
-#: ../../source/plugins/repositories.rst:33
+#: ../../source/plugins/repositories.rst:31
+msgid ""
+"**A model site.** Thingiverse, GrabCAD, MakerWorld: a catalog nobody "
+"lists, searched with the site's own search and fetched one model at a "
+"time. Such a package serves no enumeration at all -- it answers a search,"
+" and the names the search hands back."
+msgstr ""
+"**Eine Modellseite.** Thingiverse, GrabCAD, MakerWorld: ein Katalog, den "
+"niemand auflistet, durchsucht mit der eigenen Suche der Seite und Modell "
+"für Modell abgeholt. Ein solches Paket liefert gar keine Aufzählung -- es"
+" beantwortet eine Suche und die Namen, die die Suche zurückgibt."
+
+#: ../../source/plugins/repositories.rst:37
 msgid "Using one"
 msgstr "Eines verwenden"
 
-#: ../../source/plugins/repositories.rst:35
+#: ../../source/plugins/repositories.rst:39
 msgid "A dependency of ``type: external`` names the plugin that serves it:"
 msgstr ""
-"Eine Abhängigkeit des ``type: external`` nennt das Plugin, das sie bedient:"
+"Eine Abhängigkeit des ``type: external`` nennt das Plugin, das sie "
+"bedient:"
 
-#: ../../source/plugins/repositories.rst:44
+#: ../../source/plugins/repositories.rst:48
 msgid ""
-"Everything below that is ordinary. The objects the plugin serves are listed,"
-" inspected, rendered, tested and put into assemblies like any others:"
+"Everything below that is ordinary. The objects the plugin serves are "
+"listed, inspected, rendered, tested and put into assemblies like any "
+"others:"
 msgstr ""
-"Alles darunter ist gewöhnlich. Die Objekte, die das Plugin bedient, werden "
-"aufgelistet, inspiziert, gerendert, getestet und in Baugruppen eingesetzt "
-"wie alle anderen:"
+"Alles darunter ist gewöhnlich. Die Objekte, die das Plugin bedient, "
+"werden aufgelistet, inspiziert, gerendert, getestet und in Baugruppen "
+"eingesetzt wie alle anderen:"
 
-#: ../../source/plugins/repositories.rst:55
+#: ../../source/plugins/repositories.rst:59
 msgid "Writing one"
 msgstr "Eines schreiben"
 
-#: ../../source/plugins/repositories.rst:73
+#: ../../source/plugins/repositories.rst:77
 msgid ""
-"``basic`` repositories are Python scripts, run the way a provider script is "
-"-- with the input in the global ``request`` and the output in the global "
-"``output``. ``enrich`` repositories are references to another repository "
-"with some parameters fixed, which is how one script serves several packages."
+"``basic`` repositories are Python scripts, run the way a provider script "
+"is -- with the input in the global ``request`` and the output in the "
+"global ``output``. ``enrich`` repositories are references to another "
+"repository with some parameters fixed, which is how one script serves "
+"several packages."
 msgstr ""
-"``basic``-Repositories sind Python-Skripte, ausgeführt so, wie ein Anbieter-"
-"Skript es ist -- mit der Eingabe im globalen ``request`` und der Ausgabe im "
-"globalen ``output``. ``enrich``-Repositories sind Referenzen auf ein anderes"
-" Repository mit einigen festgelegten Parametern, und so bedient ein Skript "
-"mehrere Pakete."
+"``basic``-Repositories sind Python-Skripte, ausgeführt so, wie ein "
+"Anbieter-Skript es ist -- mit der Eingabe im globalen ``request`` und der"
+" Ausgabe im globalen ``output``. ``enrich``-Repositories sind Referenzen "
+"auf ein anderes Repository mit einigen festgelegten Parametern, und so "
+"bedient ein Skript mehrere Pakete."
 
-#: ../../source/plugins/repositories.rst:78
+#: ../../source/plugins/repositories.rst:82
 msgid ""
-"**A repository script answers one generic key/value request.** There is no "
-"method per kind of object:"
+"The repository an ``enrich`` points at may be another package's -- which "
+"is how a user sets a plugin's parameters in a package of their own, "
+"without touching the package that declares it:"
+msgstr ""
+"Das Repository, auf das ein ``enrich`` zeigt, darf das eines anderen "
+"Pakets sein -- womit ein Benutzer die Parameter eines Plugins in einem "
+"eigenen Paket setzt, ohne das Paket anzufassen, das es deklariert:"
+
+#: ../../source/plugins/repositories.rst:98
+msgid ""
+"It runs as that package's plugin -- its script, the "
+"``pythonRequirements`` its sandbox is prepared with, its directory -- "
+"with the parameters the ``enrich`` gives it, and it is made when it is "
+"first asked for, once that package can be loaded. The other way to set "
+"them is the user's own ``~/.partcad/config.yaml``, under ``parameters``, "
+"by the plugin's name; PartCAD keys what it caches of a plugin's answers "
+"on those overrides, so a change to one is not answered from what was "
+"cached before it."
+msgstr ""
+"Es läuft als Plugin dieses Pakets -- sein Skript, die "
+"``pythonRequirements``, mit denen seine Sandbox vorbereitet wird, sein "
+"Verzeichnis -- mit den Parametern, die das ``enrich`` ihm gibt, und wird "
+"gemacht, wenn es zum ersten Mal verlangt wird, sobald dieses Paket "
+"geladen werden kann. Der andere Weg, sie zu setzen, ist die eigene "
+"``~/.partcad/config.yaml`` des Benutzers, unter ``parameters``, über den "
+"Namen des Plugins; PartCAD schlüsselt, was es von den Antworten eines "
+"Plugins cacht, auf diese Überschreibungen, sodass eine Änderung an einer "
+"nicht aus dem beantwortet wird, was vorher gecacht war."
+
+#: ../../source/plugins/repositories.rst:104
+msgid ""
+"**A repository script answers one generic key/value request.** There is "
+"no method per kind of object:"
 msgstr ""
 "**Ein Repository-Skript beantwortet eine generische Schlüssel/Wert-"
 "Anfrage.** Es gibt keine Methode je Objektart:"
 
-#: ../../source/plugins/repositories.rst:81
-msgid "``request[\"api\"] == \"get\"``, ``request[\"key\"]`` is the key being asked for"
+#: ../../source/plugins/repositories.rst:107
+msgid ""
+"``request[\"api\"] == \"get\"``, ``request[\"key\"]`` is the key being "
+"asked for"
 msgstr ""
 "``request[\"api\"] == \"get\"``, ``request[\"key\"]`` ist der Schlüssel, "
 "nach dem gefragt wird"
 
-#: ../../source/plugins/repositories.rst:82
+#: ../../source/plugins/repositories.rst:108
+msgid ""
+"``request[\"query\"]`` is the same key taken apart, so a script need not "
+"parse it (see below)"
+msgstr ""
+"``request[\"query\"]`` ist derselbe Schlüssel, auseinandergenommen, "
+"sodass ein Skript ihn nicht parsen muss (siehe unten)"
+
+#: ../../source/plugins/repositories.rst:109
 msgid "``output[\"result\"]`` is the value, or ``null`` when the key is unknown"
 msgstr ""
 "``output[\"result\"]`` ist der Wert, oder ``null``, wenn der Schlüssel "
 "unbekannt ist"
 
-#: ../../source/plugins/repositories.rst:84
+#: ../../source/plugins/repositories.rst:111
 msgid ""
-"The keys address every kind of data uniformly, which is why serving a new "
-"kind of object or a new piece of metadata needs no new API:"
+"The keys address every kind of data uniformly, which is why serving a new"
+" kind of object or a new piece of metadata needs no new API:"
 msgstr ""
-"Die Schlüssel adressieren jede Art von Daten einheitlich, und darum braucht "
-"es keine neue API, um eine neue Objektart oder ein neues Stück Metadaten zu "
-"bedienen:"
+"Die Schlüssel adressieren jede Art von Daten einheitlich, und darum "
+"braucht es keine neue API, um eine neue Objektart oder ein neues Stück "
+"Metadaten zu bedienen:"
 
-#: ../../source/plugins/repositories.rst:87
+#: ../../source/plugins/repositories.rst:114
 msgid "``objects/<kind>``"
 msgstr "``objects/<kind>``"
 
-#: ../../source/plugins/repositories.rst:88
+#: ../../source/plugins/repositories.rst:115
+#, python-brace-format
 msgid ""
-"Every object of a kind, as ``{name: config, ...}``. The kinds are the ten in"
-" ``Project.OBJECT_KINDS``: ``material``, ``interface``, ``sketch``, "
-"``part``, ``assembly``, ``scene``, ``provider``, ``repository``, "
-"``software``, ``partType``."
+"Every object of a kind, as ``{name: config, ...}``. The kinds are those "
+"in ``Project.OBJECT_KINDS``: ``material``, ``color``, ``finish``, "
+"``interface``, ``sketch``, ``part``, ``assembly``, ``scene``, "
+"``provider``, ``repository``, ``software``, ``partType``, ``sketchType``."
 msgstr ""
-"Jedes Objekt einer Art, als ``{name: config, ...}``. Die Arten sind die zehn"
-" in ``Project.OBJECT_KINDS``: ``material``, ``interface``, ``sketch``, "
-"``part``, ``assembly``, ``scene``, ``provider``, ``repository``, "
-"``software``, ``partType``."
+"Jedes Objekt einer Art, als ``{name: config, ...}``. Die Arten sind die "
+"in ``Project.OBJECT_KINDS``: ``material``, ``color``, ``finish``, "
+"``interface``, ``sketch``, ``part``, ``assembly``, ``scene``, "
+"``provider``, ``repository``, ``software``, ``partType``, ``sketchType``."
 
-#: ../../source/plugins/repositories.rst:93
+#: ../../source/plugins/repositories.rst:120
 msgid "``objects/<kind>/<name>``"
 msgstr "``objects/<kind>/<name>``"
 
-#: ../../source/plugins/repositories.rst:94
+#: ../../source/plugins/repositories.rst:121
 msgid ""
-"One object's config, fetched without listing the whole repository. Answer "
-"this one and a package of ten thousand parts costs one request per part "
+"One object's config, fetched without listing the whole repository. Answer"
+" this one and a package of ten thousand parts costs one request per part "
 "used."
 msgstr ""
 "Die Konfiguration eines Objekts, geholt, ohne das ganze Repository "
-"aufzulisten. Beantworten Sie diesen, und ein Paket mit zehntausend Teilen "
-"kostet eine Anfrage je verwendetem Teil."
+"aufzulisten. Beantworten Sie diesen, und ein Paket mit zehntausend Teilen"
+" kostet eine Anfrage je verwendetem Teil."
 
-#: ../../source/plugins/repositories.rst:97
+#: ../../source/plugins/repositories.rst:124
 msgid "``deps``"
 msgstr "``deps``"
 
-#: ../../source/plugins/repositories.rst:98
+#: ../../source/plugins/repositories.rst:125
 msgid "The names of the child packages."
 msgstr "Die Namen der Kindpakete."
 
-#: ../../source/plugins/repositories.rst:100
+#: ../../source/plugins/repositories.rst:127
 msgid "``meta``"
 msgstr "``meta``"
 
-#: ../../source/plugins/repositories.rst:101
+#: ../../source/plugins/repositories.rst:128
 msgid ""
 "Package-level properties -- ``desc``, ``render``, ``manufacturable``, "
 "``suppliers`` -- and ``objectKinds``."
 msgstr ""
-"Eigenschaften auf Paketebene -- ``desc``, ``render``, ``manufacturable``, "
-"``suppliers`` -- und ``objectKinds``."
+"Eigenschaften auf Paketebene -- ``desc``, ``render``, ``manufacturable``,"
+" ``suppliers`` -- und ``objectKinds``."
 
-#: ../../source/plugins/repositories.rst:104
+#: ../../source/plugins/repositories.rst:131
 msgid "``files/<path>``"
 msgstr "``files/<path>``"
 
-#: ../../source/plugins/repositories.rst:105
+#: ../../source/plugins/repositories.rst:132
 msgid ""
 "The base64-encoded content of a file an object references by ``path``. A "
-"plugin-backed package has no source tree, so a file-backed object's file is "
-"fetched from the plugin and materialized into the package's cache directory "
-"when the object is built."
+"plugin-backed package has no source tree, so a file-backed object's file "
+"is fetched from the plugin and materialized into the package's cache "
+"directory when the object is built."
 msgstr ""
 "Der base64-kodierte Inhalt einer Datei, die ein Objekt über ``path`` "
 "referenziert. Ein Paket, das von einem Plugin unterlegt wird, hat keinen "
@@ -231,7 +290,75 @@ msgstr ""
 "geholt und in das Cache-Verzeichnis des Pakets materialisiert, wenn das "
 "Objekt gebaut wird."
 
-#: ../../source/plugins/repositories.rst:110
+#: ../../source/plugins/repositories.rst:137
+msgid "``search/<kind>?q=<text>&limit=<n>``"
+msgstr "``search/<kind>?q=<text>&limit=<n>``"
+
+#: ../../source/plugins/repositories.rst:138
+#, python-brace-format
+msgid ""
+"The objects the repository finds for a search, ``{name: config, ...}`` "
+"best first, for a package whose ``meta`` lists the kind under "
+"``searchKinds``. ``pc search parts`` then asks the plugin rather than "
+"matching what it lists, which is what makes a catalog nobody can list "
+"searchable at all."
+msgstr ""
+"Die Objekte, die das Repository für eine Suche findet, ``{name: config, "
+"...}``, die besten zuerst, für ein Paket, dessen ``meta`` die Art unter "
+"``searchKinds`` auflistet. ``pc search parts`` fragt dann das Plugin, "
+"statt das zu vergleichen, was es auflistet, wodurch ein Katalog, den "
+"niemand auflisten kann, überhaupt durchsuchbar wird."
+
+#: ../../source/plugins/repositories.rst:143
+msgid ""
+"A search is recursive by default, so each package of the plugin's tree is"
+" asked in turn. A plugin whose search at the top already finds everything"
+" below it -- a distributor's catalog, whose categories are only that "
+"search narrowed -- says ``\"searchScope\": \"tree\"`` in its ``meta``, "
+"and is then asked once, at the top of the tree the search reaches, rather"
+" than once for each of its categories. One whose packages hold what their"
+" parents do not (IKEA's categories) leaves it out, and each is asked. A "
+"package that searches counts as having something in it, so ``pc list "
+"packages -r`` shows it even when it lists nothing."
+msgstr ""
+"Eine Suche ist standardmäßig rekursiv, sodass jedes Paket im Baum des "
+"Plugins der Reihe nach gefragt wird. Ein Plugin, dessen Suche an der "
+"Spitze schon alles darunter findet -- der Katalog eines Distributors, "
+"dessen Kategorien nur diese Suche eingeengt sind --, sagt "
+"``\"searchScope\": \"tree\"`` in seinem ``meta`` und wird dann einmal "
+"gefragt, an der Spitze des Baums, den die Suche erreicht, statt einmal "
+"für jede seiner Kategorien. Eines, dessen Pakete enthalten, was ihre "
+"Eltern nicht enthalten (IKEAs Kategorien), lässt es weg, und jedes wird "
+"gefragt. Ein Paket, das sucht, zählt als etwas enthaltend, sodass ``pc "
+"list packages -r`` es auch zeigt, wenn es nichts auflistet."
+
+#: ../../source/plugins/repositories.rst:153
+msgid "``objects/<kind>/<name>;<param>=<value>,...``"
+msgstr "``objects/<kind>/<name>;<param>=<value>,...``"
+
+#: ../../source/plugins/repositories.rst:154
+msgid ""
+"One parametrized instance, for a package whose ``meta`` lists the kind "
+"under ``instanceKinds``: the plugin resolves it itself, so a parameter "
+"can choose another file or another format rather than only another value."
+msgstr ""
+"Eine parametrisierte Instanz, für ein Paket, dessen ``meta`` die Art "
+"unter ``instanceKinds`` auflistet: das Plugin löst sie selbst auf, sodass"
+" ein Parameter eine andere Datei oder ein anderes Format wählen kann und "
+"nicht nur einen anderen Wert."
+
+#: ../../source/plugins/repositories.rst:158
+msgid ""
+"A repository script may also answer ``login`` -- the api ``pc login`` "
+"asks, and every kind of plugin may answer -- to get the user's "
+"credentials for the service it is a client of. See :ref:`plugin-login`."
+msgstr ""
+"Ein Repository-Skript kann auch ``login`` beantworten -- die API, die "
+"``pc login`` abfragt und die jede Art von Plugin beantworten darf --, um "
+"die Zugangsdaten des Benutzers für den Dienst zu erhalten, dessen Client "
+"es ist. Siehe :ref:`plugin-login`."
+
+#: ../../source/plugins/repositories.rst:162
 msgid ""
 "For a hierarchy, a child package's requests are **prefixed with its "
 "subfolder**: a child in ``motors`` asks for ``motors/objects/part``, "
@@ -239,56 +366,136 @@ msgid ""
 msgstr ""
 "Bei einer Hierarchie werden die Anfragen eines Kindpakets **mit seinem "
 "Unterordner präfigiert**: ein Kind in ``motors`` fragt nach "
-"``motors/objects/part``, ``motors/deps`` und so weiter, alles von demselben "
-"Skript bedient."
+"``motors/objects/part``, ``motors/deps`` und so weiter, alles von "
+"demselben Skript bedient."
 
-#: ../../source/plugins/repositories.rst:115
+#: ../../source/plugins/repositories.rst:166
+msgid ""
+"**PartCAD takes the key apart for the script**, in "
+"``request[\"query\"]``, the way it reads a name everywhere else -- so a "
+"value a name carries percent-encoded (``%2C`` for a ``,`` that would "
+"split it, ``%3B`` for a ``;``) arrives decoded, and a script has no "
+"parser of its own to get that wrong:"
+msgstr ""
+"**PartCAD nimmt den Schlüssel für das Skript auseinander**, in "
+"``request[\"query\"]``, so wie es einen Namen überall sonst liest -- ein "
+"Wert, den ein Name prozentkodiert trägt (``%2C`` für ein ``,``, das ihn "
+"teilen würde, ``%3B`` für ein ``;``), kommt also dekodiert an, und ein "
+"Skript hat keinen eigenen Parser, der das falsch machen könnte:"
+
+#: ../../source/plugins/repositories.rst:180
+msgid ""
+"``request[\"key\"]`` is still there, and a script written before "
+"``query`` existed goes on reading it. A name a script *writes* -- a "
+"search hit's -- has to be spelled the way PartCAD spells one, which "
+"escapes only what would be misread: a ``,`` in a value that also holds an"
+" ``=`` (``%2C``), and every ``%`` of a value holding something that reads"
+" as an escape (``%25``)."
+msgstr ""
+"``request[\"key\"]`` ist weiterhin da, und ein Skript, das geschrieben "
+"wurde, bevor es ``query`` gab, liest es weiter. Ein Name, den ein Skript "
+"*schreibt* -- der eines Suchtreffers --, muss so geschrieben werden, wie "
+"PartCAD einen schreibt, was nur das maskiert, was falsch gelesen würde: "
+"ein ``,`` in einem Wert, der auch ein ``=`` enthält (``%2C``), und jedes "
+"``%`` eines Werts, der etwas enthält, das sich wie ein Escape liest "
+"(``%25``)."
+
+#: ../../source/plugins/repositories.rst:187
+msgid "Model sites"
+msgstr "Modellseiten"
+
+#: ../../source/plugins/repositories.rst:189
+msgid ""
+"A repository for a website of downloadable models -- Thingiverse, "
+"Printables, Sketchfab and the like -- answers for a name rather than "
+"listing a catalog, and picks one of a model's files to build. PartCAD "
+"gives such a script a toolkit, ``plugin_models``, which it imports like "
+"any module wherever PartCAD runs it:"
+msgstr ""
+"Ein Repository für eine Website mit herunterladbaren Modellen -- "
+"Thingiverse, Printables, Sketchfab und dergleichen -- antwortet für einen"
+" Namen, statt einen Katalog aufzulisten, und wählt eine der Dateien eines"
+" Modells zum Bauen. PartCAD gibt einem solchen Skript ein Toolkit, "
+"``plugin_models``, das es wie jedes Modul importiert, wo auch immer "
+"PartCAD es ausführt:"
+
+#: ../../source/plugins/repositories.rst:211
+msgid ""
+"The script says how its site is asked; ``plugin_models`` says what "
+"PartCAD is answered. It names a model ``763622``, its files "
+"``763622;file=<id or name>``, ``763622;format=stl`` and "
+"``763622;source=preview``; it picks a file by the formats PartCAD builds "
+"from, an exact format before a mesh, which the user orders with the "
+"plugin's ``formats`` parameter; it serves the geometry as "
+"``files/<path>``, because the plugin is where the user's credentials are;"
+" and it answers ``login`` (:ref:`plugin-login`). Its formats are "
+"PartCAD's own part types, and a test fails when PartCAD reads a format "
+"the toolkit does not offer. The ``partcad-repo-*`` plugins under "
+"`github.com/partcad <https://github.com/partcad>`_ are written this way; "
+"see the module's docstring for the rest."
+msgstr ""
+"Das Skript sagt, wie seine Seite gefragt wird; ``plugin_models`` sagt, "
+"was PartCAD geantwortet wird. Es nennt ein Modell ``763622``, seine "
+"Dateien ``763622;file=<id or name>``, ``763622;format=stl`` und "
+"``763622;source=preview``; es wählt eine Datei nach den Formaten, aus "
+"denen PartCAD baut, ein exaktes Format vor einem Mesh, was der Benutzer "
+"mit dem Parameter ``formats`` des Plugins ordnet; es liefert die "
+"Geometrie als ``files/<path>``, weil das Plugin der Ort ist, wo die "
+"Zugangsdaten des Benutzers sind; und es beantwortet ``login`` (:ref"
+":`plugin-login`). Seine Formate sind PartCADs eigene Teiletypen, und ein "
+"Test schlägt fehl, wenn PartCAD ein Format liest, das das Toolkit nicht "
+"anbietet. Die ``partcad-repo-*``-Plugins unter `github.com/partcad "
+"<https://github.com/partcad>`_ sind so geschrieben; den Rest siehe im "
+"Docstring des Moduls."
+
+#: ../../source/plugins/repositories.rst:224
 msgid "Examples"
 msgstr "Beispiele"
 
-#: ../../source/plugins/repositories.rst:117
+#: ../../source/plugins/repositories.rst:226
 msgid "Three example packages, in increasing order of realism."
 msgstr "Drei Beispielpakete, in zunehmender Reihenfolge der Realitätsnähe."
 
-#: ../../source/plugins/repositories.rst:119
+#: ../../source/plugins/repositories.rst:228
 msgid "``examples/plugin_repository_basic``"
 msgstr "``examples/plugin_repository_basic``"
 
-#: ../../source/plugins/repositories.rst:120
+#: ../../source/plugins/repositories.rst:229
 msgid ""
-"A flat package of parts read from a CSV file. The whole plugin is one short "
-"script, ``csv.py``, and the data is ``example.csv`` beside it. It declares "
-"the repository twice -- a ``basic`` one taking a ``filename`` parameter, and"
-" an ``enrich`` of it with the filename fixed -- which is the pattern to "
-"copy."
+"A flat package of parts read from a CSV file. The whole plugin is one "
+"short script, ``csv.py``, and the data is ``example.csv`` beside it. It "
+"declares the repository twice -- a ``basic`` one taking a ``filename`` "
+"parameter, and an ``enrich`` of it with the filename fixed -- which is "
+"the pattern to copy. It also answers ``search/part``, so ``pc search`` "
+"asks it."
 msgstr ""
-"Ein flaches Paket von Teilen, die aus einer CSV-Datei gelesen werden. Das "
-"ganze Plugin ist ein kurzes Skript, ``csv.py``, und die Daten sind "
+"Ein flaches Paket von Teilen, die aus einer CSV-Datei gelesen werden. Das"
+" ganze Plugin ist ein kurzes Skript, ``csv.py``, und die Daten sind "
 "``example.csv`` daneben. Es deklariert das Repository zweimal -- ein "
 "``basic``-Repository, das einen ``filename``-Parameter nimmt, und ein "
-"``enrich`` davon mit festgelegtem Dateinamen --, und das ist das Muster zum "
-"Übernehmen."
+"``enrich`` davon mit festgelegtem Dateinamen --, und das ist das Muster "
+"zum Übernehmen. Es beantwortet auch ``search/part``, sodass ``pc search``"
+" es fragt."
 
-#: ../../source/plugins/repositories.rst:131
+#: ../../source/plugins/repositories.rst:242
 msgid ""
-"The part it serves is an ordinary part in the Digital Thread -- the package "
-"it belongs to simply has no source tree:"
+"The part it serves is an ordinary part in the Digital Thread -- the "
+"package it belongs to simply has no source tree:"
 msgstr ""
-"Das Teil, das es bedient, ist ein gewöhnliches Teil im Digital Thread -- das"
-" Paket, zu dem es gehört, hat einfach keinen Quellbaum:"
+"Das Teil, das es bedient, ist ein gewöhnliches Teil im Digital Thread -- "
+"das Paket, zu dem es gehört, hat einfach keinen Quellbaum:"
 
-#: ../../source/plugins/repositories.rst:134
-msgid ""
-"A part served by the CSV repository plugin, shown in the Digital Thread"
+#: ../../source/plugins/repositories.rst:245
+msgid "A part served by the CSV repository plugin, shown in the Digital Thread"
 msgstr ""
 "Ein Teil, das vom CSV-Repository-Plugin bedient wird, im Digital Thread "
 "gezeigt"
 
-#: ../../source/plugins/repositories.rst:142
+#: ../../source/plugins/repositories.rst:253
 msgid "``examples/plugin_repository_tree``"
 msgstr "``examples/plugin_repository_tree``"
 
-#: ../../source/plugins/repositories.rst:143
+#: ../../source/plugins/repositories.rst:254
 msgid ""
 "The same idea with a hierarchy, which is where the subfolder prefix is "
 "exercised:"
@@ -296,21 +503,22 @@ msgstr ""
 "Dieselbe Idee mit einer Hierarchie, und dort wird das Unterordner-Präfix "
 "erprobt:"
 
-#: ../../source/plugins/repositories.rst:153
+#: ../../source/plugins/repositories.rst:264
 msgid "``examples/plugin_repository_full``"
 msgstr "``examples/plugin_repository_full``"
 
-#: ../../source/plugins/repositories.rst:154
+#: ../../source/plugins/repositories.rst:265
 msgid ""
-"The realistic one: the data is served by an HTTP endpoint (``server.py``) "
-"that the plugin (``remote.py``) calls, rather than hardcoded in the script. "
-"This is the shape an ERP or a PLM integration has. The endpoint has pytests "
-"of its own, independent of PartCAD, which is the other half of the lesson --"
-" a plugin that talks to a service is two things to test, not one."
+"The realistic one: the data is served by an HTTP endpoint (``server.py``)"
+" that the plugin (``remote.py``) calls, rather than hardcoded in the "
+"script. This is the shape an ERP or a PLM integration has. The endpoint "
+"has pytests of its own, independent of PartCAD, which is the other half "
+"of the lesson -- a plugin that talks to a service is two things to test, "
+"not one."
 msgstr ""
-"Das realitätsnahe: die Daten werden von einem HTTP-Endpunkt (``server.py``) "
-"bedient, den das Plugin (``remote.py``) aufruft, statt im Skript "
-"festgeschrieben zu sein. Das ist die Form, die eine ERP- oder PLM-"
-"Integration hat. Der Endpunkt hat eigene Pytests, unabhängig von PartCAD, "
-"und das ist die andere Hälfte der Lehre -- ein Plugin, das mit einem Dienst "
-"spricht, sind zwei Dinge zu testen und nicht eines."
+"Das realitätsnahe: die Daten werden von einem HTTP-Endpunkt "
+"(``server.py``) bedient, den das Plugin (``remote.py``) aufruft, statt im"
+" Skript festgeschrieben zu sein. Das ist die Form, die eine ERP- oder "
+"PLM-Integration hat. Der Endpunkt hat eigene Pytests, unabhängig von "
+"PartCAD, und das ist die andere Hälfte der Lehre -- ein Plugin, das mit "
+"einem Dienst spricht, sind zwei Dinge zu testen und nicht eines."

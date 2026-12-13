@@ -154,12 +154,12 @@ working beside you reads.
 Agent skills
 ============
 
-``/pc:gen-part``, ``/pc:gen-assembly``, ``/pc:gen-sketch``
+``/pc:des-part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``
   Model from a description, and check what they wrote by rendering it from
   several angles rather than by looking at one. With this view open,
-  ``/pc:gen-part`` and ``/pc:gen-assembly`` show every version that builds and
+  ``/pc:des-part-gen`` and ``/pc:des-assy-gen`` show every version that builds and
   renders here as they go.
 
-``/pc:add-interfaces``
+``/pc:des-interfaces-add``
   Works the ports out of the geometry and proves them twice -- drawn on the
   part, and mated in a throwaway assembly -- which is what this tab shows.

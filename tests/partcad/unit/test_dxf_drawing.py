@@ -346,78 +346,78 @@ def test_what_a_reference_says_its_elements_inherit_and_the_innermost_wins():
 
 
 #
-# Faces where outlines close, wires where they do not
+# Faces where lines enclose something, wires where they do not
 #
 
 
-class _Wire:
-    def __init__(self, name, closed):
-        self.name, self.closed = name, closed
+def _outline(edges):
+    """A kernel that names what it builds: 'rim', 'lid' and 'hole' enclose something, the rest does not."""
+    faces = ["face(%s)" % edge for edge in edges if edge in ("rim", "lid", "hole")]
+    return faces, [edge for edge in edges if edge not in ("rim", "lid", "hole")]
 
 
-def test_closed_wires_stay_with_their_layer_and_open_ones_go_together():
-    wires = {
-        "OUTLINE": [_Wire("rim", True), _Wire("gap", False)],
-        "BENDS": [_Wire("up", False)],
-    }
-
-    closed, open_wires = dxf_drawing.split_closed(wires, lambda wire: wire.closed)
-
-    assert {layer: [w.name for w in found] for layer, found in closed.items()} == {"OUTLINE": ["rim"], "BENDS": []}
-    assert [w.name for w in open_wires] == ["gap", "up"]
-
-
-def _sketch(wires, faces_of=None):
+def _sketch(edges_by_layer, outline=_outline):
     """'dxf_drawing.sketch' with a kernel that names what it builds."""
 
-    def faces(layer_wires):
-        assert layer_wires, "a layer with no closed wire is not handed over"
-        return ["face(%s)" % wire.name for wire in layer_wires]
+    def checked(edges):
+        assert edges, "a layer that draws nothing is not handed over"
+        return outline(edges)
 
-    return dxf_drawing.sketch(
-        wires,
-        lambda wire: wire.closed,
-        faces_of or faces,
-        lambda shapes: ("compound", [shape if isinstance(shape, str) else shape.name for shape in shapes]),
-    )
+    return dxf_drawing.sketch(edges_by_layer, checked, lambda shapes: ("compound", list(shapes)))
 
 
 def test_one_closed_outline_is_that_face_and_says_nothing():
-    assert _sketch({"0": [_Wire("rim", True)]}) == ("face(rim)", None)
+    assert _sketch({"0": ["rim"]}) == ("face(rim)", None)
 
 
 def test_outlines_on_several_layers_are_every_face():
-    shape, warning = _sketch({"A": [_Wire("rim", True)], "B": [_Wire("lid", True)]})
+    shape, warning = _sketch({"A": ["rim"], "B": ["lid"], "EMPTY": []})
 
     assert shape == ("compound", ["face(rim)", "face(lid)"])
     assert warning is None
 
 
-def test_open_lines_stay_wires_beside_the_faces_and_are_counted():
-    shape, warning = _sketch({"OUTLINE": [_Wire("rim", True)], "BENDS": [_Wire("up", False), _Wire("down", False)]})
+def test_each_layer_is_read_on_its_own():
+    """Bend lines on a layer of their own bound nothing, whatever they cross on another."""
+    seen = []
+
+    def outline(edges):
+        seen.append(list(edges))
+        return _outline(edges)
+
+    _sketch({"OUTLINE": ["rim", "hole"], "BENDS": ["up", "down"]}, outline=outline)
+
+    assert seen == [["rim", "hole"], ["up", "down"]]
+
+
+def test_lines_that_bound_nothing_stay_wires_beside_the_faces_and_are_counted():
+    shape, warning = _sketch({"OUTLINE": ["rim"], "BENDS": ["up", "down"]})
 
     assert shape == ("compound", ["face(rim)", "up", "down"])
     assert (
         warning
-        == "2 wire(s) of the DXF file do not close, and were imported as wires beside the 1 face(s) the rest bound"
+        == "2 wire(s) of the DXF file bound no face, and were imported as wires beside the 1 face(s) the rest bound"
     )
 
 
-def test_a_drawing_of_open_lines_alone_is_its_wires():
-    shape, warning = _sketch({"BENDS": [_Wire("up", False)]})
+def test_a_drawing_of_lines_alone_is_its_wires():
+    shape, warning = _sketch({"BENDS": ["up"]})
 
     assert shape == ("compound", ["up"])
-    assert warning == "1 wire(s) of the DXF file do not close, and were imported as wires"
+    assert warning == "1 wire(s) of the DXF file bound no face, and were imported as wires"
 
 
-def test_a_closed_wire_that_makes_no_face_makes_the_drawing_wires():
-    def unflat(_layer_wires):
-        raise ValueError("not planar")
+def test_lines_that_make_no_face_make_the_drawing_its_lines():
+    def unflat(_edges):
+        raise ValueError("its lines close an outline, but do not lie in one plane")
 
-    shape, warning = _sketch({"0": [_Wire("rim", True), _Wire("up", False)]}, faces_of=unflat)
+    shape, warning = _sketch({"0": ["rim"], "BENDS": ["up"]}, outline=unflat)
 
     assert shape == ("compound", ["rim", "up"])
-    assert warning == "no face could be built from the DXF file (not planar); imported the wires it draws instead"
+    assert warning == (
+        "no face could be built from the DXF file (its lines close an outline, but do not lie in one plane);"
+        " imported the lines it draws instead"
+    )
 
 
 @pytest.mark.parametrize("version", ["R12", "R2010"])

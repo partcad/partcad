@@ -274,6 +274,23 @@ def find_message(data, start: int = 0) -> Optional[int]:
         at += 1
 
 
+def cut_off(data) -> bool:
+    """Whether a message begins in ``data`` and none in it is whole: its writer stopped part way through one.
+
+    Part way through its first header too: what is no more than the start of
+    that header is the start of a message. Text as much as bytes, for what is
+    read as text because there was no whole message in it (see
+    ``partcad.process_output.answer``): the first header is ASCII, and survives
+    any decoding.
+    """
+    header = _FIRST_HEADER.decode("ascii") if isinstance(data, str) else _FIRST_HEADER
+    if 0 < len(data) < len(header) and header.startswith(data):
+        return True
+    if isinstance(data, str):
+        return header in data
+    return header in data and find_message(data) is None
+
+
 def message_at(data, at: int = 0) -> tuple:
     """The message framed at ``at`` in ``data``, and the offset just past it: ``(message, end)``.
 

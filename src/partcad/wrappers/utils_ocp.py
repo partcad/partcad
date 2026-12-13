@@ -55,7 +55,7 @@ def tessellate(
     from OCP.BRep import BRep_Tool
     from OCP.BRepTools import BRepTools
 
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    import instances
 
     if tolerance is None:
         tolerance = 0.1
@@ -63,13 +63,8 @@ def tessellate(
         angularTolerance = 0.1
 
     if not BRepTools.Triangulation_s(shape, tolerance):
-        BRepMesh_IncrementalMesh(
-            shape,
-            theLinDeflection=tolerance,
-            isRelative=False,
-            theAngDeflection=angularTolerance,
-            isInParallel=True,
-        )
+        # Each part once, however many times the assembly places it.
+        instances.mesh(shape, tolerance, angularTolerance)
     vertices: List[Tuple[float, float, float]] = []
     triangles: List[Tuple[int, int, int]] = []
     offset = 0

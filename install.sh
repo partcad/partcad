@@ -30,6 +30,7 @@ BIN_DIR="${PARTCAD_BIN_DIR:-}"
 PLATFORM="${PARTCAD_PLATFORM:-}"
 APP_DIR="${PARTCAD_APP_DIR:-}"
 IDE="${PARTCAD_IDE:-0}"
+INTERNAL_STATE_DIR="${PARTCAD_INTERNAL_STATE_DIR:-}"
 UNINSTALL=0
 
 # The name of the application bundle, as `ide/standalone/build.sh` packs
@@ -74,12 +75,22 @@ Options:
                         (default: partcad/partcad).
   --platform <id>       Install this exact build instead of the one that
                         matches this machine, e.g. ubuntu-22.04-x86_64.
+  --internal-state-dir <dir>
+                        Where PartCAD keeps what it builds and downloads: CAD
+                        sandboxes, caches, git clones, the daemons' sockets and
+                        the Build vs Buy choices. It can grow to tens of GB, so
+                        pick a filesystem with room. Saved as internalStateDir
+                        in ~/.partcad/config.yaml, the default for every
+                        PartCAD of this user; change it later with
+                        'pc system set internal-state-dir <dir>'. Without it,
+                        what is configured is kept (default: ~/.partcad).
+                        With --uninstall: where the daemons to stop are.
   --uninstall           Remove an installation made by this script.
   --help                Show this message.
 
 Every option also has an environment variable: PARTCAD_VERSION,
 PARTCAD_INSTALL_DIR, PARTCAD_BIN_DIR, PARTCAD_APP_DIR, PARTCAD_BASE_URL,
-PARTCAD_REPOSITORY, PARTCAD_IDE, PARTCAD_PLATFORM.
+PARTCAD_REPOSITORY, PARTCAD_IDE, PARTCAD_PLATFORM, PARTCAD_INTERNAL_STATE_DIR.
 EOF
 }
 
@@ -89,6 +100,46 @@ fail() {
   printf 'error: %s\n' "$*" >&2
   exit 1
 }
+
+# A path made absolute: a leading "~" is the home directory, and anything else
+# that does not start with "/" is relative to where this script was run. Done
+# here rather than left to `pc`, which would resolve it against whatever
+# directory it happens to be started in -- this one only by accident.
+absolute_path() {
+  ap_path="$1"
+  case "${ap_path}" in
+  \~) ap_path="${HOME}" ;;
+  \~/*) ap_path="${HOME}/${ap_path#\~/}" ;;
+  esac
+  case "${ap_path}" in
+  /*) ;;
+  *) ap_path="${PWD}/${ap_path}" ;;
+  esac
+  printf '%s' "${ap_path}"
+}
+
+# Where an installation's `pc` -- the command and its global options, as
+# arguments -- says PartCAD keeps its state, or nothing when it cannot say: a
+# release older than `pc system get internal-state-dir` does not know the
+# command. Only the line that is a path is kept, whatever else is printed.
+state_dir_of() {
+  "$@" system get internal-state-dir 2>/dev/null | sed -n '/^\//p' | tail -n 1
+}
+
+# Free space, in kilobytes, on the filesystem a directory is on -- or would be
+# on, for one that does not exist yet: its nearest existing parent's.
+free_kb() {
+  fk_path="$1"
+  while [ ! -e "${fk_path}" ] && [ "${fk_path}" != "/" ]; do
+    fk_path="$(dirname "${fk_path}")"
+  done
+  df -Pk "${fk_path}" 2>/dev/null | awk 'NR == 2 { print $4 }'
+}
+
+# Below this much free space where PartCAD keeps its state, the installer says
+# so: one CAD sandbox is a few GB on its own. The same floor `pc system set
+# internal-state-dir` warns at, 5 GB, in the kilobytes `df -Pk` counts in.
+STATE_DIR_LOW_KB=4882813
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -124,6 +175,11 @@ while [ $# -gt 0 ]; do
     PLATFORM="${2:-}"
     shift 2
     ;;
+  --internal-state-dir)
+    [ -n "${2:-}" ] || fail "--internal-state-dir needs a directory"
+    INTERNAL_STATE_DIR="$2"
+    shift 2
+    ;;
   --uninstall)
     UNINSTALL=1
     shift
@@ -138,6 +194,9 @@ done
 
 : "${INSTALL_DIR:=${XDG_DATA_HOME:-${HOME}/.local/share}/partcad}"
 : "${BIN_DIR:=${HOME}/.local/bin}"
+if [ -n "${INTERNAL_STATE_DIR}" ]; then
+  INTERNAL_STATE_DIR="$(absolute_path "${INTERNAL_STATE_DIR}")"
+fi
 
 ##############################################  UNINSTALL  ###################################################
 
@@ -169,15 +228,27 @@ if [ "${UNINSTALL}" = "1" ]; then
   # points here, and otherwise any this installation holds -- the link may
   # point at another installation by now, and this one's daemons still have to
   # stop. Never one from elsewhere on PATH, which is not this installation's.
-  # `--all` stops every daemon on the machine whichever `pc` runs it, so one
-  # that succeeds is enough. An older `pc` without `--all` just fails here, and
-  # the removal goes ahead as it always did.
+  # `--all` stops every daemon this user has in one internal state directory --
+  # the one --internal-state-dir names, and otherwise the one configured --
+  # whichever installation's `pc` runs it, so one that succeeds is enough.
+  # Daemons in another state directory are not reached: name that one with
+  # --internal-state-dir. An older `pc` without `--all` just fails here, and the
+  # removal goes ahead as it always did.
+  #
+  # The same `pc` is asked, first, where that directory is, so that what this
+  # says it kept is what was kept.
+  if [ -n "${INTERNAL_STATE_DIR}" ]; then
+    set -- --internal-state-dir "${INTERNAL_STATE_DIR}" --no-ansi
+  else
+    set -- --no-ansi
+  fi
   pc_linked=""
   if [ -L "${BIN_DIR}/pc" ]; then
     pc_linked="$(readlink "${BIN_DIR}/pc")"
   fi
   pc_found=""
   pc_stopped=""
+  STATE_DIR=""
   for pc in "${pc_linked}" "${INSTALL_DIR}"/*/pc "${INSTALL_DIR}"/*/resources/partcad-cli/pc \
     ${APP_PATH:+"${APP_PATH}/Contents/Resources/partcad-cli/pc"}; do
     case "${pc}" in
@@ -189,7 +260,8 @@ if [ "${UNINSTALL}" = "1" ]; then
     esac
     [ -x "${pc}" ] || continue
     pc_found=1
-    if "${pc}" --no-ansi daemon stop --all; then
+    [ -n "${STATE_DIR}" ] || STATE_DIR="$(state_dir_of "${pc}" "$@")"
+    if "${pc}" "$@" daemon stop --all; then
       pc_stopped=1
       break
     fi
@@ -197,6 +269,8 @@ if [ "${UNINSTALL}" = "1" ]; then
   if [ -n "${pc_found}" ] && [ -z "${pc_stopped}" ]; then
     warn "a PartCAD daemon may still be running from the files being removed; 'pc daemon stop --all' did not stop it"
   fi
+  # When no `pc` could say: the directory asked for, or the default.
+  [ -n "${STATE_DIR}" ] || STATE_DIR="${INTERNAL_STATE_DIR:-${HOME}/.partcad}"
 
   for command_name in pc partcad partcad-ide; do
     link="${BIN_DIR}/${command_name}"
@@ -246,8 +320,14 @@ if [ "${UNINSTALL}" = "1" ]; then
     log "Removed ${INSTALL_DIR}"
   fi
   log ""
-  log "PartCAD is uninstalled. Its cache and configuration in ~/.partcad were kept;"
-  log "remove that directory too if you want nothing left behind."
+  if [ "${STATE_DIR}" = "${HOME}/.partcad" ]; then
+    log "PartCAD is uninstalled. Its caches and configuration in ~/.partcad were kept;"
+    log "remove that directory too if you want nothing left behind."
+  else
+    log "PartCAD is uninstalled. Its caches in ${STATE_DIR} and its configuration"
+    log "in ~/.partcad were kept; remove those too if you want nothing left behind"
+    log "and nothing else uses them."
+  fi
   exit 0
 fi
 
@@ -754,8 +834,54 @@ else
   done
 fi
 
+# The `pc` this run installed. Asked by path, never found on PATH: the link to
+# it may have been left out (something else was in the way), and a `pc` on PATH
+# can be another installation of another release.
+if [ "${IDE}" = "1" ]; then
+  INSTALLED_PC="${TOOLS_DIR}/pc"
+else
+  INSTALLED_PC="${TARGET}/pc"
+fi
+
+# Saved through `pc` rather than written into the configuration here: it checks
+# the directory can be used, stops this user's daemons that are still in the
+# old one, and knows the file's format.
+if [ -n "${INTERNAL_STATE_DIR}" ]; then
+  [ -x "${INSTALLED_PC}" ] || fail "${WHAT} is installed in ${TARGET}, but it has no 'pc' to set
+       its internal state directory with."
+  log "Setting PartCAD's internal state directory to ${INTERNAL_STATE_DIR}..."
+  "${INSTALLED_PC}" --no-ansi system set internal-state-dir "${INTERNAL_STATE_DIR}" ||
+    fail "${WHAT} is installed in ${TARGET}, but ${INTERNAL_STATE_DIR} could not be made
+       its internal state directory (see above). Fix that and run this installer
+       again, or run 'pc system set internal-state-dir <dir>'."
+fi
+
 log ""
 log "Installed ${WHAT} ${VERSION} (${PLATFORM}) in ${TARGET}."
+
+# Where all of that goes, and whether it fits: the sandboxes alone take a few
+# GB, and a home directory on a small root filesystem is a common way to fill
+# it. Asked of the installed `pc`, so it is what that `pc` will actually use.
+STATE_DIR=""
+if [ -x "${INSTALLED_PC}" ]; then
+  STATE_DIR="$(state_dir_of "${INSTALLED_PC}" --no-ansi)"
+fi
+if [ -n "${STATE_DIR}" ]; then
+  log "PartCAD keeps its sandboxes, caches and git clones in ${STATE_DIR}."
+  STATE_FREE_KB="$(free_kb "${STATE_DIR}")"
+  case "${STATE_FREE_KB}" in
+  '' | *[!0-9]*) ;;
+  *)
+    log "That filesystem has $((STATE_FREE_KB * 1024 / 1000000000)) GB free."
+    # Said once: when the directory was just set, `pc` has already warned.
+    if [ -z "${INTERNAL_STATE_DIR}" ] && [ "${STATE_FREE_KB}" -lt "${STATE_DIR_LOW_KB}" ]; then
+      warn "that is less than 5 GB, and one CAD sandbox takes a few GB. Put PartCAD's
+         state on a filesystem with room: run this installer again with
+         --internal-state-dir <dir>, or run 'pc system set internal-state-dir <dir>'."
+    fi
+    ;;
+  esac
+fi
 
 if [ "${IDE}" = "1" ]; then
   log "Start it from your applications, or run 'partcad-ide'."

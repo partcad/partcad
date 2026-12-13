@@ -305,6 +305,7 @@ def test_documents_are_read_in_process(in_process):
 
 
 @pytest.mark.slow
+@pytest.mark.cad
 def test_the_script_answers_with_a_shape_or_an_exception(in_process):
     _script_module, cache_dir = in_process
     data = os.path.dirname(PACKAGE)

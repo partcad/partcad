@@ -254,6 +254,68 @@ def test_the_users_overrides_of_the_plugin_are_part_of_the_cache_key(monkeypatch
                 shutil.rmtree(backend.cache_dir, ignore_errors=True)
 
 
+def test_a_credential_is_part_of_the_cache_key_by_whether_it_is_set_and_not_by_what_it_is(monkeypatch):
+    """A new token - Printables' last minutes - is answered from what the one before it fetched.
+
+    The file a site hands over is the same whichever token asked for it, and
+    keyed on the token's value, every 'pc login' would fetch everything again.
+    Logging in, logging out and a preference still count.
+    """
+    from partcad import project_external_repository as per
+
+    ctx = pc.Context("examples")
+    cache = Cache("external/test_credentials_%s" % uuid.uuid4().hex, ctx.user_config)
+    overrides = {}
+    monkeypatch.setattr(per, "parameter_overrides", lambda user_config=None: overrides)
+    try:
+
+        def asked(name):
+            """Whether the plugin was asked, for a package answering 'name' if it is."""
+            repo = ProjectExternalRepository(ctx, "//ext", "/tmp/ext", plugin_ref="//site:site_repo", cache=cache)
+            repo._repository = FakeRepository({"objects/part": {name: {"type": "step"}}})
+            names = repo.object_names("part")
+            return bool(repo._repository.keys), names
+
+        assert asked("anonymous") == (True, ["anonymous"])
+        # Set to nothing is not set: the plugin asks as nobody.
+        overrides["//site:site_repo"] = {"token": ""}
+        assert asked("unasked") == (False, ["anonymous"])
+        overrides["//site:site_repo"] = {"token": "first-token"}
+        assert asked("signed-in") == (True, ["signed-in"])
+        overrides["//site:site_repo"] = {"token": "renewed-token"}
+        assert asked("unasked") == (False, ["signed-in"])
+        overrides["//site:site_repo"] = {"token": "renewed-token", "formats": "stl"}
+        assert asked("stl") == (True, ["stl"])
+
+        # And the key says nothing of the token, wherever it was set.
+        overrides["//site"] = {"session": "package-wide-secret"}
+        repo = ProjectExternalRepository(ctx, "//ext", "/tmp/ext", plugin_ref="//site:site_repo", cache=cache)
+        said = repo._plugin_overrides()
+        assert "renewed-token" not in said and "package-wide-secret" not in said
+        assert json.loads(said) == {"token": "<set>", "formats": "stl", "": {"session": "<set>"}}
+
+        # A credential kept as a mapping is set or not as a whole: a renewed session is not a new key.
+        overrides.pop("//site")
+        overrides["//site:site_repo"] = {"session": {"id": "first-session", "expires": 1}}
+        assert asked("signed-in-again") == (True, ["signed-in-again"])
+        overrides["//site:site_repo"] = {"session": {"id": "renewed-session", "expires": 2}}
+        assert asked("unasked") == (False, ["signed-in-again"])
+        repo = ProjectExternalRepository(ctx, "//ext", "/tmp/ext", plugin_ref="//site:site_repo", cache=cache)
+        assert json.loads(repo._plugin_overrides()) == {"session": "<set>"}
+
+        # And one in a list, as an array parameter may hold: its name still counts, its value does not.
+        overrides["//site:site_repo"] = {"accounts": [{"name": "ann", "token": "first"}]}
+        assert asked("ann") == (True, ["ann"])
+        overrides["//site:site_repo"] = {"accounts": [{"name": "ann", "token": "renewed"}]}
+        assert asked("unasked") == (False, ["ann"])
+        overrides["//site:site_repo"] = {"accounts": [{"name": "bob", "token": "renewed"}]}
+        assert asked("bob") == (True, ["bob"])
+    finally:
+        for backend in cache.backends:
+            if isinstance(backend, FilesCacheBackend):
+                shutil.rmtree(backend.cache_dir, ignore_errors=True)
+
+
 def test_a_package_that_says_persist_false_keeps_its_answers_for_the_process_only():
     """Its plugin's answers are not written to disk, nor read from it; its metadata is, since it says so."""
     ctx = pc.Context("examples")
@@ -1302,7 +1364,7 @@ def test_a_package_that_resolves_no_instances_is_asked_for_none_by_the_warm_up(t
 
     part = asyncio.run(repo.get_part_async("widget;width=3", quiet=True))
 
-    assert part is not None and part.config["parameters"]["width"]["default"] == 3.0
+    assert part is not None and part.config["parameters"]["width"]["value"] == 3.0
     assert stopped == []
     assert not any(";" in key for key in fake.keys)
 
@@ -1339,7 +1401,7 @@ def test_a_repository_that_does_not_resolve_instances_is_never_asked_for_one(tmp
 
     assert part is not None
     assert not any(";" in key for key in fake.keys)
-    assert part.config["parameters"]["width"]["default"] == 3.0
+    assert part.config["parameters"]["width"]["value"] == 3.0
 
 
 def test_an_instance_the_repository_has_no_answer_for_does_not_exist(tmp_path):
@@ -1778,3 +1840,69 @@ def test_two_projects_with_a_plugin_of_one_name_are_each_answered_by_their_own(t
         for state, path in made:
             shutil.rmtree(path, ignore_errors=True)
             shutil.rmtree(os.path.join(state, "cache", "external", os.path.basename(path)), ignore_errors=True)
+
+
+# --------------------------------------------------------------------------- #
+# A file that did not come says why                                           #
+# --------------------------------------------------------------------------- #
+
+
+def test_a_plugins_reason_for_answering_nothing_is_kept_by_key():
+    """'Repository.get_data' keeps what the wrapper handed back as 'error', and forgets it on an answer."""
+    from partcad.plugin_repository import Repository
+
+    answers = {
+        "files/a.stl": {"result": None, "error": {"kind": "Refused", "message": "a human check"}},
+        "files/b.stl": {"result": "Yg=="},
+        "files/c.stl": {"result": None},
+    }
+
+    async def query_data(key, query=None):
+        return answers[key]
+
+    repository = Repository("test", {})
+    repository.query_data = query_data
+    for key in answers:
+        asyncio.run(repository.get_data(key))
+    assert repository.refusal("files/a.stl") == {"kind": "Refused", "message": "a human check"}
+    assert repository.refusal("files/b.stl") is None
+    assert repository.refusal("files/c.stl") is None
+    answers["files/a.stl"] = {"result": "YQ=="}
+    asyncio.run(repository.get_data("files/a.stl"))
+    assert repository.refusal("files/a.stl") is None
+
+
+def test_a_package_reads_its_plugins_reason_under_its_own_scope():
+    ctx = pc.Context("examples")
+    repo, fake = _make_repo(ctx, {})
+    repo._subfolder = "models"
+    fake.refusal = lambda key: {"kind": "NeedsCredentials", "message": "log in"} if key == "models/files/x" else None
+    assert repo.refusal("files/x") == "log in"
+    assert repo.refusal("files/y") is None
+    # A repository that keeps no reasons is one that gave none.
+    repo._repository = FakeRepository({})
+    assert repo.refusal("files/x") is None
+
+
+def test_a_file_the_plugin_did_not_provide_is_reported_with_its_reason(tmp_path):
+    from partcad import file_factory_plugin
+
+    class Package:
+        def __init__(self, why):
+            self.why = why
+
+        async def get_data_async(self, key):
+            return None
+
+        def refusal(self, key):
+            assert key == "files/556482/tree.stl"
+            return self.why
+
+    said = "printables: tree.stl takes a signed-in Printables user: run 'pc login'"
+    factory = file_factory_plugin.FileFactoryPlugin(None, Package(said), None, {"path": "556482/tree.stl"})
+    with pytest.raises(Exception, match="did not provide the file: 556482/tree.stl: printables: .* run 'pc login'"):
+        asyncio.run(factory.download(str(tmp_path / "tree.stl")))
+    # And as before where the plugin gave no reason.
+    factory = file_factory_plugin.FileFactoryPlugin(None, Package(None), None, {"path": "556482/tree.stl"})
+    with pytest.raises(Exception, match=r"did not provide the file: 556482/tree.stl$"):
+        asyncio.run(factory.download(str(tmp_path / "tree.stl")))

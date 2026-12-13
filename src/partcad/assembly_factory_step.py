@@ -24,6 +24,20 @@ assembly_step_reader: STEP-CAF is OCCT, which the core process never loads. What
 comes back here is plain data plus one STEP file per distinct shape, written
 under PartCAD's own state directory.
 
+A file that states how its parts move -- AP242's kinematics, ISO 10303-105 --
+is a mechanism when it is used this way too, and is the same one 'pc import
+assembly' writes: 'partcad.step_mechanism' lays it out for both. Each link is a
+sub-assembly here, holding its parts where the file draws them, and each pair a
+joint between two of them, stated on the child the way a reader of any other
+format states one ('Joint.from_envelope'), so that an exporter -- URDF, MJCF,
+SDFormat -- finds the joints, their ranges and where they start without an
+'.assy' ever being written. A link no pair places is welded to the link it is
+found in, and the ground and whatever no link holds to the assembly.
+
+What the file says each product is (its PRODUCT's description) is the
+description of the part made of it, and the root product's the assembly's,
+unless 'partcad.yaml' gives it one.
+
 This is the standing half of reading a STEP assembly. 'pc import assembly' is
 the one-shot half: it runs the same reader but writes the parts and an '.assy'
 file into the package, after which the package owns them and the STEP file is no
@@ -37,8 +51,9 @@ import hashlib
 import os
 
 from . import assembly_step_reader
+from . import joint as pc_joint
 from . import logging as pc_logging
-from . import telemetry
+from . import step_mechanism, telemetry
 from .assembly import Assembly, AssemblyChild
 from .assembly_factory_file import AssemblyFactoryFile
 from .geom import Location
@@ -71,18 +86,22 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         await super().instantiate(assembly)
 
         with pc_logging.Action("STEP", assembly.project_name, assembly.name):
-            root = await self._read_async()
+            root, mechanism = await self._read_async()
+            if not self.config.get("desc") and root.get("description"):
+                assembly.desc = root["description"]
 
-            # This assembly *is* the STEP file's root, so what it holds are the
-            # root's own components rather than the root wrapped in one more
-            # level. A file whose root is a single shape becomes an assembly of
-            # that one part - which is what 'pc import assembly' writes too.
-            if root["type"] == "assembly":
-                await self.handle_node_list(assembly, root.get("links") or [])
+            laid = None
+            if mechanism:
+                laid = step_mechanism.layout(root, mechanism)
+                for warning in laid.warnings:
+                    pc_logging.warning("%s: %s" % (self.name, warning))
+                if not laid.trees:
+                    laid = None
+
+            if laid is None:
+                await self.handle_tree(assembly, root)
             else:
-                child = await self.handle_node(assembly, root)
-                if child is not None:
-                    assembly.children.append(child)
+                await self.handle_mechanism(assembly, laid)
 
             if not assembly.children:
                 pc_logging.warning("Assembly is empty")
@@ -90,13 +109,109 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             self.count_instantiated()
 
     async def _read_async(self):
-        """Run the STEP reader in a sandbox and return its data tree."""
+        """Run the STEP reader in a sandbox: its data tree, and the mechanism the file states (None if none)."""
         return await assembly_step_reader.read_assembly_tree(
             self.ctx,
             self.path,
             self._generated_dir(),
             precision=self.config.get("precision", 5),
+            mechanism=True,
         )
+
+    async def handle_tree(self, assembly, root):
+        """Add what a tree holds to 'assembly'.
+
+        This assembly *is* the STEP file's root, so what it holds are the
+        root's own components rather than the root wrapped in one more level. A
+        file whose root is a single shape becomes an assembly of that one part
+        - which is what 'pc import assembly' writes too.
+        """
+        if root is None:
+            return
+        if root["type"] == "assembly":
+            await self.handle_node_list(assembly, root.get("links") or [])
+        else:
+            child = await self.handle_node(assembly, root)
+            if child is not None:
+                assembly.children.append(child)
+
+    async def handle_mechanism(self, assembly, laid):
+        """Add a mechanism's links to 'assembly', each a sub-assembly, joined as 'laid' says.
+
+        Every link sits at the origin, since it holds its parts where the file
+        draws them, and its joint's steps multiply out to nothing at the values
+        the file draws it at (see 'step_mechanism.envelope').
+        """
+        await self.handle_tree(assembly, laid.unclaimed)
+        taken = {child.name for child in assembly.children}
+        names = {}
+        for link, _ in laid.order:
+            name, suffix = link, 2
+            while name in taken:
+                name, suffix = "%s_%d" % (link, suffix), suffix + 1
+            taken.add(name)
+            names[link] = name
+
+        built = set()
+        for link, how in laid.order:
+            item = Assembly(
+                assembly.project_name,
+                {
+                    "name": "%s:%s" % (self.name, names[link]),
+                    "desc": "The link '%s' of %s"
+                    % (link, "the mechanism '%s'" % laid.name if laid.name else "the mechanism"),
+                    "child": True,
+                    "cache": self.ctx.user_config.cache,
+                    "cache_dependencies_ignore": self.ctx.user_config.cache_dependencies_ignore,
+                },
+            )
+            item.cacheable = False
+            item.instantiate = lambda _self: True
+            await self.handle_tree(item, laid.trees[link])
+            if not item.children:
+                pc_logging.warning(
+                    "%s: the link '%s' has no part that could be read, and is left out" % (self.name, link)
+                )
+                continue
+            built.add(link)
+
+            attachment = {}
+            if how is not None and how.parent not in built:
+                # Joined to a link that is not there: held where the file draws
+                # it, as a link nothing leads to is, rather than by a joint to
+                # nothing.
+                pc_logging.warning(
+                    "%s: the link '%s' is joined to '%s', which is left out: it is held where the file draws it"
+                    % (self.name, link, how.parent)
+                )
+            elif isinstance(how, step_mechanism.Joint):
+                record = step_mechanism.envelope(how)
+                record.update(parent=names[how.parent], child=names[link])
+                if any(entry["type"] == "free" for entry in record["steps"]):
+                    attachment["joint"] = pc_joint.Joint.from_envelope(record)
+                else:
+                    attachment["attached"] = names[how.parent]
+            elif isinstance(how, step_mechanism.Weld):
+                attachment["attached"] = names[how.parent]
+            assembly.children.append(AssemblyChild(item, names[link], Location(), **attachment))
+
+    def info(self, shape):
+        """The usual shape info, plus the joints of the mechanism the file states, as an ASSY assembly shows its own.
+
+        The file is read for it -- the parts it is split into come from the
+        cache once it has been -- because nothing short of reading it says which
+        of its parts move.
+        """
+        info = super().info(shape)
+        try:
+            asyncio.run(shape.do_instantiate())
+        except Exception as e:
+            pc_logging.error("%s: could not read the STEP file: %s" % (self.name, e))
+            return info
+        joints = {joint.name: joint.info(prefix) for prefix, joint in shape.joints()}
+        if joints:
+            info["Joints"] = joints
+        return info
 
     def _generated_dir(self):
         """Where the STEP file written for each distinct shape goes.
@@ -125,11 +240,17 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
 
         if node["type"] == "assembly":
             config = {
-                "name": "%s:%s" % (self.name, name),
+                # Named after the assembly it is in, as an ASSY file's container
+                # is: a link of a mechanism holds what of a group is in it, so
+                # two links can hold a group of one name, and two objects of one
+                # name in one place are one object placed twice.
+                "name": "%s:%s" % (assembly.name, name),
                 "child": True,
                 "cache": self.ctx.user_config.cache,
                 "cache_dependencies_ignore": self.ctx.user_config.cache_dependencies_ignore,
             }
+            if node.get("description"):
+                config["desc"] = node["description"]
             item = Assembly(assembly.project_name, config)
             # Keep it uncacheable before the parts info is in the hashing context
             item.cacheable = False
@@ -141,6 +262,12 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             item = self.part_for(node)
             if item is None:
                 return None
+            # Products that share their geometry share a part, described as
+            # the first of them is: each of the others the file describes
+            # otherwise says so itself, as an imported link does.
+            description = node.get("description")
+            if description and description != item.desc:
+                return AssemblyChild(item, name, location, description=description)
 
         return AssemblyChild(item, name, location)
 
@@ -172,7 +299,8 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             "name": part_name,
             "orig_name": part_name,
             "path": part_file,
-            "desc": "Component '%s' of the STEP assembly '%s'" % (node.get("name") or part_name, self.name),
+            "desc": node.get("description")
+            or "Component '%s' of the STEP assembly '%s'" % (node.get("name") or part_name, self.name),
         }
 
         full_name = "%s:%s" % (self.project.name, part_name)

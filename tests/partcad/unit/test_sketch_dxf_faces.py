@@ -285,12 +285,12 @@ def test_the_declaration_says_what_a_drawing_saved_wrongly_is(tmp_path):
 
 
 #
-# Faces where outlines close, wires where they do not
+# Faces where lines enclose something, wires where they do not
 #
 
 
 def test_an_outline_and_its_bend_lines_are_a_face_and_two_lines(tmp_path, caplog):
-    """Not three lines: the outline closes, the bend lines do not, and each is what it is."""
+    """Not three lines: the outline encloses the plate, the bend lines across it bound nothing."""
 
     def draw(doc):
         _square(doc.modelspace(), 0, 0, 100, layer="OUTLINE")
@@ -300,7 +300,60 @@ def test_an_outline_and_its_bend_lines_are_a_face_and_two_lines(tmp_path, caplog
     shape = _sketch(tmp_path, draw)
     assert _faces(shape) == [(10000.0, (50.0, 50.0))]
     assert _count(shape, TopAbs_EDGE) == 4 + 2
-    assert "2 wire(s) of the DXF file do not close" in caplog.text
+    assert "2 wire(s) of the DXF file bound no face" in caplog.text
+
+
+def test_an_outline_drawn_in_pieces_that_meet_a_bend_line_is_still_the_plate(tmp_path, caplog):
+    """Where three lines meet, joining them end to end went whichever way it met first.
+
+    The outline stops at both ends of the bend line, as a flat pattern drawn
+    line by line does, so each of those points is where three lines meet: the
+    join that took the bend line there left two open wires and no face, or a
+    face of whichever half closed first.
+    """
+
+    def draw(doc):
+        space = doc.modelspace()
+        for start, end in [
+            ((0, 0), (100, 0)),
+            ((100, 0), (100, 30)),
+            ((0, 30), (100, 30)),
+            ((100, 30), (100, 100)),
+            ((100, 100), (0, 100)),
+            ((0, 100), (0, 30)),
+            ((0, 30), (0, 0)),
+        ]:
+            space.add_line(start, end)
+        space.add_circle((50, 70), 10)
+
+    shape = _sketch(tmp_path, draw)
+    [(area, centre)] = _faces(shape)
+    assert area == pytest.approx(100 * 100 - math.pi * 100, abs=1e-3)
+    assert "1 wire(s) of the DXF file bound no face" in caplog.text
+
+
+def test_outlines_that_overlap_are_the_area_they_cover_together(tmp_path, caplog):
+    def draw(doc):
+        _square(doc.modelspace(), 0, 0, 10)
+        _square(doc.modelspace(), 5, 5, 10)
+
+    shape = _sketch(tmp_path, draw)
+    [(area, _centre)] = _faces(shape)
+    assert area == pytest.approx(175)
+    # The two corners drawn inside the area, which meet: the outline of where
+    # the squares overlap, kept as the one closed wire it is.
+    assert "1 wire(s) of the DXF file bound no face" in caplog.text
+
+
+def test_an_island_in_a_hole_is_a_face_of_its_own(tmp_path, caplog):
+    def draw(doc):
+        _square(doc.modelspace(), 0, 0, 100)
+        _square(doc.modelspace(), 20, 20, 60)
+        _square(doc.modelspace(), 40, 40, 20)
+
+    shape = _sketch(tmp_path, draw)
+    assert sorted(area for area, _centre in _faces(shape)) == pytest.approx([400, 100 * 100 - 60 * 60])
+    assert "bound no face" not in caplog.text
 
 
 def test_an_outline_with_a_gap_beside_a_closed_one_is_said_out_loud(tmp_path, caplog):

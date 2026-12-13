@@ -1,0 +1,16 @@
+# Written by 'pc import assembly', which writes over it when the same file is imported again.
+# The interfaces the import declared it implementing: ["Arm/pair-plug"]
+name: bolts
+description: The link 'bolts' of the mechanism 'arm'
+links:
+  - type: assembly
+    name: upper
+    links:
+      - type: part
+        name: bolt
+        part: Arm/bolt
+        location: [[5.0, 5.0, 12.0], [1.0, 0.0, 0.0], 0.0]
+      - type: part
+        name: bolt 2
+        part: Arm/bolt
+        location: [[15.0, 5.0, 12.0], [1.0, 0.0, 0.0], 0.0]

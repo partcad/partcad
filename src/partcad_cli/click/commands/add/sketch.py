@@ -4,15 +4,21 @@
 # Licensed under Apache License, Version 2.0.
 #
 
-import asyncio
+import os
 from pathlib import Path
 
 import rich_click as click
 
-import partcad as pc
-from partcad.actions.add import add_object_from_url_async, looks_like_url
+from partcad_utils.part_kinds import SKETCHES_BY_NAME
+from partcad_utils.utils import looks_like_url
 
-from ...cli_context import CliContext
+from ...replacing import replace_option
+from ...service import run
+
+# The sketch types that are a file in the package, or that 'basic' names one.
+SKETCH_KINDS = ["cadquery", "build123d", "dxf", "svg", "basic"]
+# The types whose PATH is the sketch's name rather than a file (see there).
+NOT_A_FILE = SKETCHES_BY_NAME
 
 
 @click.command(help="Add a sketch from a file or a URL")
@@ -24,54 +30,41 @@ from ...cli_context import CliContext
     required=False,
     show_envvar=True,
 )
+@replace_option("the sketch")
 # TODO-93: @alexanderilyin: Make this optional and detect the kind from the PATH
-@click.argument(
-    "kind",
-    type=click.Choice(
-        [
-            "cadquery",
-            "build123d",
-            "dxf",
-            "svg",
-            "basic",
-        ]
-    ),
-    # help="Type of the sketch",
-)
+@click.argument("kind", type=click.Choice(SKETCH_KINDS))  # help="Type of the sketch"
 @click.argument("path", type=str)  # help="Path to the file, or a URL to fetch it from"
 @click.pass_context
-def cli(click_ctx: click.Context, desc: str | None, kind: str, path: str):
-    package = click_ctx.parent.params["package"]
-    cli_ctx: CliContext = click_ctx.obj
+def cli(click_ctx: click.Context, desc: str | None, replace: bool, kind: str, path: str):
+    """Declare a sketch of the package: a file it has, or one fetched from a URL.
 
-    with pc.telemetry.set_context(cli_ctx.otel_context):
-        ctx: pc.Context = cli_ctx.get_partcad_context()
+    Daemon work ('add.object'), as 'pc add part' is: the daemon is what refuses a
+    name the package declares already, and what the editor extension and an
+    agent reach without this command. A URL is fetched once so the declaration
+    can be pinned with the 'fileHash' of what came back; the fetched copy is not
+    kept (see 'partcad.actions.add').
+    """
+    cli_ctx = click_ctx.obj
 
-        package = ctx.resolve_package_path(package)
-        package_obj: pc.Project = ctx.get_project(package)
-        if not package_obj:
-            pc.logging.error(f"Package {package} is not found")
-            return
-        package = package_obj.name  # '//' may end up having a different name
+    params = {"obj_kind": "sketch", "kind": kind}
+    if looks_like_url(path):
+        params["url"] = path
+    elif kind in NOT_A_FILE:
+        # PATH is the name the sketch is declared under, not a file.
+        params["path"] = path
+    else:
+        if not Path(path).exists():
+            raise click.UsageError(f"ERROR: The sketch file '{path}' does not exist.")
+        # Absolute for the daemon (see add/part.py); reported back package-relative.
+        params["path"] = os.path.abspath(path)
+    package = click_ctx.parent.params.get("package")
+    if package is not None:
+        params["package"] = package
+    if desc:
+        params["desc"] = desc
+    if replace:
+        params["replace"] = True
 
-        config = {}
-        if desc:
-            config["desc"] = desc
-
-        if looks_like_url(path):
-            # Fetched once so the declaration can be pinned with the 'fileHash'
-            # of what came back; the fetched copy is not kept (see
-            # 'partcad.actions.add'). In this process rather than through the
-            # daemon, because everything else this command does is here too.
-            try:
-                name = asyncio.run(
-                    add_object_from_url_async(ctx, package_obj, "sketches", path, kind=kind, config=config)
-                )
-            except Exception as e:  # pylint: disable=broad-except
-                raise click.UsageError(f"ERROR: Failed to fetch '{path}': {e}")
-            click.echo(f"Sketch '{name}' added to the project.")
-            return
-
-        with pc.logging.Process("AddSketch", package):
-            if package_obj.add_sketch(kind, path, config):
-                Path(path).touch()
+    result = run(cli_ctx, "add.object", params, span_name="add sketch", needs_context=True)
+    if result and result.get("name"):
+        click.echo(f"Sketch '{result['name']}' added to the project.")

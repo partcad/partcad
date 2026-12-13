@@ -10,6 +10,7 @@ import rich_click as click
 
 from partcad_utils.utils import looks_like_url
 
+from ...replacing import replace_option
 from ...service import run
 
 # The assembly types that are a file in the package. 'alias' is deliberately
@@ -18,10 +19,11 @@ ASSEMBLY_KINDS = ["assy", "step", "gltf", "urdf"]
 
 
 @click.command(help="Add an assembly")
+@replace_option("the assembly")
 @click.argument("kind", type=click.Choice(ASSEMBLY_KINDS))  # help="Type of the assembly"
 @click.argument("path", type=str)  # help="Path to the file"
 @click.pass_context
-def cli(click_ctx: click.Context, kind: str, path: str):
+def cli(click_ctx: click.Context, replace: bool, kind: str, path: str):
     """Declare an existing file in the package as an assembly.
 
     The file is used where it lies and is not converted: a STEP, a glTF or a
@@ -43,5 +45,9 @@ def cli(click_ctx: click.Context, kind: str, path: str):
     package = click_ctx.parent.params.get("package")
     if package is not None:
         params["package"] = package
+    if replace:
+        params["replace"] = True
 
-    run(cli_ctx, "add.object", params, span_name="add assembly", needs_context=True)
+    result = run(cli_ctx, "add.object", params, span_name="add assembly", needs_context=True)
+    if result and result.get("name"):
+        click.echo(f"Assembly '{result['name']}' added to the project.")

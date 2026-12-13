@@ -5,7 +5,7 @@ Three historic estates of more than 20 acres each, their houses as the Historic 
 ## Usage
 Each estate is a package of its own, written by `make_estate.py` from what was
 read off the survey's measured drawings (`estate.json`, beside it), with the
-landscape around it from the gen-landscape skill:
+landscape around it from the des-landscape-gen skill:
 
 ```shell
 python3 make_estate.py site gunston_hall      # fetch the ground, grade it, write 'landscape'

@@ -49,6 +49,7 @@ from partcad.remote_sandbox import execute
 from partcad.remote_sandbox import forward as _forward
 from partcad_utils import container_service
 from partcad_utils import logging as pc_logging
+from partcad_utils import stdio_encoding
 
 # The stdlib rather than a web framework, like the service inside every
 # container (`partcad_utils.container_service`): this one ships in the wheel,
@@ -211,6 +212,11 @@ def _loopback(host: str) -> bool:
 
 
 def main(argv=None) -> int:
+    # Its log is on its standard error, and a service is usually started with
+    # that redirected to a file, which on Windows would be in the ANSI code page
+    # (see 'partcad_utils.stdio_encoding'). The user's own PYTHONIOENCODING
+    # was swept as this module imported 'partcad', so here it is never kept.
+    stdio_encoding.configure()
     parser = argparse.ArgumentParser(
         prog="partcad-service-remote-docker",
         description="Run PartCAD sandbox containers on this machine for clients elsewhere.",

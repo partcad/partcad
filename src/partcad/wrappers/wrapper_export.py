@@ -478,7 +478,22 @@ def process(script, path, request):
     # shape. Encoded on the way out like any shape in an answer.
     # With it, as 'product_step' and 'sdf_script', the same product as text in
     # the format the part keeps it in.
-    for key in ("warnings", "unsupported", "findings", "stats", "viewport", "product", "product_step", "sdf_script"):
+    #
+    # 'notes' is what an implementation says about a run that is neither a
+    # problem nor a finding -- a summary of the numbers an analysis that found
+    # nothing worth reporting arrived at -- and is logged as INFO where
+    # 'warnings' is logged as WARNING (see 'output.report_messages').
+    for key in (
+        "warnings",
+        "notes",
+        "unsupported",
+        "findings",
+        "stats",
+        "viewport",
+        "product",
+        "product_step",
+        "sdf_script",
+    ):
         if output.get(key):
             result[key] = output[key]
     # Passed on when it is a list at all, empty included: see FILES_KEY. A value

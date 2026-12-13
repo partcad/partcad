@@ -12,8 +12,11 @@ from typing import Optional
 from ... import assembly_file
 from ... import logging as pc_logging
 from ...adhoc.convert import convert_cad_file
+from ...exception import AlreadyDeclared
+from ...part_factory_file import companion_inside
 from ...part_factory_gltf import GLB_MAGIC, gltf_companions
-from ...project import Project
+from ...part_factory_obj import obj_companions
+from ...project import Project, already_declared
 from .add import add_part_action
 
 
@@ -25,23 +28,48 @@ def _is_glb(source_path: Path) -> bool:
         return False
 
 
-def _companions_to_copy(source_path: Path, target_path: Path) -> list:
-    """(source, target) of every file a '.gltf' names, refusing any that would replace another's."""
+# The files a part of each type is read with, beside the one it is: a '.gltf''s
+# buffers and images, an OBJ's material libraries.
+COMPANIONS = {"gltf": gltf_companions, "obj": obj_companions}
+
+
+def _companions_to_copy(source_path: Path, target_path: Path, kind: str) -> list:
+    """(source, target) of every file the part's file names beside itself, refusing any that would replace another's."""
     package_dir = target_path.parent.resolve()
     pairs = []
-    for relative in gltf_companions(source_path):
+    companions = COMPANIONS.get(kind)
+    for relative in companions(source_path) if companions is not None else []:
         source = source_path.parent / relative
+        # What each type names is held to this already; said again here, where
+        # the copy is made, for every type there is and will be: a link out of
+        # the file's directory would copy what it leads to into the package.
+        if not companion_inside(source_path.parent, relative):
+            raise ValueError(f"'{relative}', which '{source_path.name}' names, is not a file beside it")
         target = (target_path.parent / relative).resolve()
         if not target.is_relative_to(package_dir):
             raise ValueError(f"'{relative}', which '{source_path.name}' names, would be written outside the package")
         if not target.exists():
             pairs.append((source, target))
         elif not source.samefile(target) and source.read_bytes() != target.read_bytes():
+            # Not even with '--replace': what '.gltf' files name beside them is
+            # theirs to share, and another part of the package may name this one.
             raise ValueError(
-                f"'{relative}', which '{source_path.name}' names, would replace the package's own; "
-                "rename it in the file and beside it, or import it into another package"
+                f"'{relative}', which '{source_path.name}' names, would replace the package's own, which "
+                "'--replace' does not replace; rename it in the file and beside it, or import it into another package"
             )
     return pairs
+
+
+def part_file_path(project: Project, kind: str, name: str, source_path) -> Path:
+    """Where importing the file 'source_path' as the part 'name' of type 'kind' writes it in 'project'."""
+    # Under the name the type looks for a file under: 'fcstd' parts are
+    # '.FCStd' files, and a CadQuery script is a '.py' one.
+    extension = project.extension_for("parts", kind)
+    if kind == "gltf" and _is_glb(Path(source_path)):
+        # A binary glTF keeps its own extension: '<name>.glb' is what the type
+        # finds by default too (see 'part_factory_gltf').
+        extension = "glb"
+    return (Path(project.path) / f"{name}.{extension}").resolve()
 
 
 def import_part_action(
@@ -52,6 +80,7 @@ def import_part_action(
     config: Optional[dict] = None,
     target_format: Optional[str] = None,
     compound: bool = False,
+    replace: bool = False,
 ):
     """Import an existing part into the project, optionally converting it first using ad-hoc conversion.
 
@@ -63,6 +92,10 @@ def import_part_action(
     file into one shape; a URDF, which no part type reads, is written into the
     package as the STEP of its compound - or converted to 'target_format', if one
     is given.
+
+    Refused, with ValueError and before anything is copied, where the package
+    declares the name already, of any kind, or where a different file is at the
+    path the part would be copied to -- unless 'replace', which replaces both.
     """
     config = config or {}
     source_path = Path(source_path).resolve()
@@ -72,6 +105,16 @@ def import_part_action(
 
     if not source_path.exists():
         raise ValueError(f"Source file '{source_path}' not found.")
+
+    # Of the file as it is on disk: what was declared since the package was
+    # loaded is there and not in it, and a refusal after the copy would leave
+    # the copy behind.
+    refused = already_declared(
+        [project.conflict_on_disk("part", name)],
+        f"Not importing '{source_path.name}' as the part '{name}'",
+    )
+    if refused is not None and (not replace or not refused.replaceable):
+        raise refused
 
     holds = assembly_file.assembly_in(source_path, kind)
     if holds is not None and not compound:
@@ -85,52 +128,75 @@ def import_part_action(
         # Here and not at the top: the assembly import imports this module.
         from ..assembly.import_assy import import_compound_action
 
-        return import_compound_action(project, kind, str(source_path), config, name=name)
+        return import_compound_action(project, kind, str(source_path), config, name=name, replace=replace)
 
-    # If a target format is specified, perform ad-hoc conversion before adding to project
-    if target_format and target_format != kind:
-        temp_dir = Path(tempfile.mkdtemp())
-        converted_path = temp_dir / f"{name}.{target_format}"
+    temp_dir = None
+    try:
+        # If a target format is specified, perform ad-hoc conversion before adding to project
+        if target_format and target_format != kind:
+            temp_dir = Path(tempfile.mkdtemp())
+            converted_path = temp_dir / f"{name}.{target_format}"
 
-        pc_logging.info(f"Performing ad-hoc conversion: {kind} -> {target_format}")
-        if kind in assembly_file.ASSEMBLY_ONLY_TYPES:
-            # Read as the assembly it is, and written as its compound.
-            convert_cad_file(str(source_path), kind, str(converted_path), target_format, compound=True)
-        else:
-            convert_cad_file(str(source_path), kind, str(converted_path), target_format)
+            pc_logging.info(f"Performing ad-hoc conversion: {kind} -> {target_format}")
+            if kind in assembly_file.ASSEMBLY_ONLY_TYPES:
+                # Read as the assembly it is, and written as its compound.
+                convert_cad_file(str(source_path), kind, str(converted_path), target_format, compound=True)
+            else:
+                convert_cad_file(str(source_path), kind, str(converted_path), target_format)
 
-        if not converted_path.exists():
-            raise RuntimeError(f"Ad-hoc conversion failed: {source_path} -> {converted_path}")
+            if not converted_path.exists():
+                raise RuntimeError(f"Ad-hoc conversion failed: {source_path} -> {converted_path}")
 
-        kind, source_path = target_format, converted_path
-        pc_logging.info(f"Ad-hoc conversion successful: {converted_path}")
+            kind, source_path = target_format, converted_path
+            pc_logging.info(f"Ad-hoc conversion successful: {converted_path}")
 
-    # Under the name the type looks for a file under: 'fcstd' parts are
-    # '.FCStd' files, and a CadQuery script is a '.py' one.
-    extension = project.extension_for("parts", kind)
-    if kind == "gltf" and _is_glb(source_path):
-        # A binary glTF keeps its own extension: '<name>.glb' is what the type
-        # finds by default too (see 'part_factory_gltf').
-        extension = "glb"
-    target_path = (Path(project.path) / f"{name}.{extension}").resolve()
-    if not target_path.exists() or not source_path.samefile(target_path):
-        # Checked before anything is copied, so a refusal leaves nothing behind.
-        companions = _companions_to_copy(source_path, target_path) if kind == "gltf" else []
-        try:
-            shutil.copy2(source_path, target_path)
-        except shutil.Error as e:
-            raise ValueError(f"Failed to copy '{source_path}' -> '{target_path}': {e}")
-        for companion_source, companion_target in companions:
-            companion_target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(companion_source, companion_target)
+        # From the last question to the declaration, under the lock every writer
+        # of 'partcad.yaml' takes: what was asked is what is still true when the
+        # file is copied in and declared, so a refusal leaves nothing behind.
+        with project._editing():
+            refused = already_declared(
+                [project.conflict_on_disk("part", name)],
+                f"Not importing '{original_source.name}' as the part '{name}'",
+            )
+            if refused is not None and (not replace or not refused.replaceable):
+                raise refused
+            target_path = part_file_path(project, kind, name, source_path)
+            if target_path.is_dir():
+                raise ValueError(
+                    f"Not importing '{original_source.name}' as the part '{name}': "
+                    f"'{project.rel_path(target_path)}' is a folder, where the part's file is written"
+                )
+            if (
+                not replace
+                and target_path.exists()
+                and not source_path.samefile(target_path)
+                and source_path.read_bytes() != target_path.read_bytes()
+            ):
+                raise AlreadyDeclared(
+                    f"Not importing '{original_source.name}' as the part '{name}': "
+                    f"'{project.rel_path(target_path)}' is in the package already and is a different file: "
+                    "say '--replace' to replace it"
+                )
+            if not target_path.exists() or not source_path.samefile(target_path):
+                # Checked before anything is copied, so a refusal leaves nothing behind.
+                companions = _companions_to_copy(source_path, target_path, kind)
+                try:
+                    shutil.copy2(source_path, target_path)
+                except shutil.Error as e:
+                    raise ValueError(f"Failed to copy '{source_path}' -> '{target_path}': {e}")
+                for companion_source, companion_target in companions:
+                    companion_target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(companion_source, companion_target)
 
-    add_part_action(project, kind, str(target_path), config)
-    pc_logging.info(f"Part '{name}' imported successfully.")
-
-    # Cleanup temporary files if ad-hoc conversion was performed
-    if source_path != original_source:
-        try:
-            shutil.rmtree(temp_dir)
-            pc_logging.info(f"Cleaned up temporary conversion directory: {temp_dir}")
-        except Exception as e:
-            pc_logging.warning(f"Failed to remove temp directory '{temp_dir}': {e}")
+            if not add_part_action(project, kind, str(target_path), config, replace=replace):
+                # Said why already; the copy stays, being the file it would declare.
+                raise ValueError(f"The part '{name}' was not declared in '{project.name}'")
+        pc_logging.info(f"Part '{name}' imported successfully.")
+    finally:
+        # Whether or not the import went through: the conversion is PartCAD's own.
+        if temp_dir is not None:
+            try:
+                shutil.rmtree(temp_dir)
+                pc_logging.info(f"Cleaned up temporary conversion directory: {temp_dir}")
+            except Exception as e:
+                pc_logging.warning(f"Failed to remove temp directory '{temp_dir}': {e}")

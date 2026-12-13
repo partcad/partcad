@@ -91,7 +91,18 @@ would put a name on a file whose contents are something else.
 
 **The implementation reports findings.** Beside ``success`` it returns
 ``findings``, a JSON array of what it has to say about the part. An empty one is
-a pass, and is what the analysis checks of ``pc qual test`` require.
+a pass, and is what the analysis checks of ``pc qual test`` require. A summary
+of the numbers -- the peak stress, the element count -- is not a finding and
+not a problem: return it as ``notes``, a list of sentences PartCAD logs as
+``INFO`` and hands a client with the model. ``warnings`` are logged as
+``WARNING``, so a summary there reads as something to fix on every run that
+passed.
+
+**It declares its parameters**, on its file type, as a default each
+(``mesh_size: 0.05``) or in the long form under ``parameters:``, with a type,
+bounds, allowed values and a description. ``pc cae params`` and ``pc cae info``
+list them, and ``-I``/``--impl-param`` is checked against them; see
+:ref:`cae-section`.
 
 A plugin that needs a solver ``pip`` cannot install names a ``dockerImage``
 carrying it, which is the one case where a check that could not run is excused

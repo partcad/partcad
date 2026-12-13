@@ -394,9 +394,21 @@ def is_document_format(format_name: str, section_obj) -> bool:
 # hides it from every implementation - including the ones packages write.
 # 'packageFiles' is the implementation's too: which of its fields name files of
 # the object's package (see 'Implementation.package_files'), and so is
-# 'visuals': whether what it writes is a picture (see VISUALS_KEY).
+# 'visuals': whether what it writes is a picture (see VISUALS_KEY), and 'look':
+# whether that picture is drawn against what a scene says it is seen against
+# (see LOOK_KEY).
 IMPLEMENTATION_KEYS = frozenset(
-    {"path", "package", "pythonRequirements", "pythonVersion", "dockerImage", "container", "packageFiles", "visuals"}
+    {
+        "path",
+        "package",
+        "pythonRequirements",
+        "pythonVersion",
+        "dockerImage",
+        "container",
+        "packageFiles",
+        "visuals",
+        "look",
+    }
 )
 OUTPUT_KEYS = frozenset({"extension", "prefix", "exclude", "output_dir"})
 # What a reader is told about the declaration, and not the implementation:
@@ -468,6 +480,12 @@ IMPORT_BINARY_KEY = "binary"
 # checks an analysis against before asking, rather than a parameter of the run.
 ANALYSIS_KEYS = frozenset({"reads"})
 
+# The long form of an implementation's own parameter declarations -- a type,
+# bounds, a description -- on an analysis's or a simulation engine's file type,
+# whose defaults are handed on under each parameter's name rather than as the
+# declaration (see 'partcad.implementation_parameters').
+IMPLEMENTATION_PARAMETERS_KEY = "parameters"
+
 # The request key an import reader's script travels under: the two positional
 # arguments of a wrapper are already spent on the output path and the working
 # directory. Like every path a request names, it is on the command line as well,
@@ -512,6 +530,31 @@ CMF_KEY = "cmf"
 # twin, 'wrapper_export.WORLD_KEY', is spelled out there because a wrapper runs
 # in a sandbox and cannot import this.
 WORLD_KEY = "world"
+
+# The request key a look travels to a picture under: what a scene says it is
+# seen against and lit by ('Scene.look_facts()', 'partcad.scene_look'), over
+# what this machine's configuration says of everything ('look' in it,
+# 'scene_look.configured').
+#
+# Asked for by the file type's declaration saying 'look: true', which is the
+# implementing package's word, read from its own declaration and from no other
+# layer, as 'visuals' is ('Implementation.look'), and only in a 'render:'
+# section: it is a fact about what the script draws - '//builtin/render' says it
+# of its PNG, its JPEG and its videos - and not an option of one run. Reserved,
+# so the declaration itself is never handed to the script.
+#
+# What is handed is '{"background": "#RRGGBB", "lighting": {...}}' as
+# 'scene_look.facts()' says it, the scene's over the configuration's field by
+# field ('scene_look.beneath'), each key only where one of them says it: the
+# picture is drawn on that background and lit by that lighting wherever the
+# file type's own configuration (the package's, the shape's, the command
+# line's) leaves 'background' and 'lighting' unset - the latter read and
+# resolved by PartCAD first, as a scene's is. A request for a picture that
+# nobody said anything about goes without the key, so it is asked the question
+# it always was and keeps the cached answer it had.
+#
+# Its twin is 'LOOK_KEY' in 'builtin/render/render_raster.py'.
+LOOK_KEY = "look"
 
 # The request key that says whether this file has to come out the same every
 # time it is produced, from the same object.
@@ -569,6 +612,90 @@ WORLD_KEY = "world"
 # and so does a shape overriding its package. It is not one of RESERVED_KEYS
 # precisely because implementations are meant to see it.
 REPRODUCIBLE_KEY = "reproducible"
+
+# The file-type field that names the hidden-line algorithm a 2D projection goes
+# through: 'exact', which keeps the curves the surfaces have, or 'polygonal',
+# which draws a triangulation of them. Unset, 'reproducible' decides (exact when
+# it is true). '//builtin/render' reads it ('render_svg.exact_projection', its
+# twin there), and its 'dxf' is asked for 'exact' ('IMPLIED_PROJECTIONS').
+#
+# The exact algorithm can crash the process it runs in: every released
+# OpenCASCADE reads past the end of an array in it (Open-Cascade-SAS/OCCT#1546),
+# which brings a sandbox down at random on a model with many edges. So a file
+# asked for the exact way whose sandbox dies of a fault in native code is drawn
+# again the polygonal way, with a warning saying why and what the file lost
+# ('projection_fallback'), rather than not drawn at all.
+PROJECTION_KEY = "projection"
+PROJECTIONS = ("exact", "polygonal")
+
+# The projection a script of '//builtin/render' is asked for when no layer of
+# its file type names one: the DXF's circles, arcs and curves are written as
+# CIRCLE, ARC, ELLIPSE and SPLINE entities, which a laser cuts and another CAD
+# tool edits, and only the exact projection has them to give.
+#
+# It is filled into the request ('implied_projection') rather than declared on
+# the 'dxf' file type in '//builtin/render/partcad.yaml', because what that
+# package declares is the bottom layer of *every* implementation of the file
+# type, another package's included, and 'projection' is a common word in a
+# drawing: '//pub/feature/render/draftwright' reads it as first- or
+# third-angle projection, and was handed 'exact'.
+IMPLIED_PROJECTIONS = {"render_dxf.py": PROJECTIONS[0]}
+
+# Set on the result of a file drawn again the polygonal way after the exact way
+# crashed: what is not remembered in the cache, so that the next time the file
+# is asked for the exact way is tried again rather than the fallback handed back.
+PROJECTION_FALLBACK_KEY = "projection_fallback"
+
+
+def implied_projection(impl) -> Optional[str]:
+    """The projection 'impl' is asked for when no layer of its file type names one, or None.
+
+    Only PartCAD's own scripts have one (see IMPLIED_PROJECTIONS): a package
+    that re-tunes the built-in 'dxf' still has it drawn the exact way, and one
+    that writes its own 'dxf', or names another package's, is told nothing.
+    """
+    if impl.config.get("package") != BUILTIN_PACKAGES[RENDER]:
+        return None
+    return IMPLIED_PROJECTIONS.get(posixpath.basename(str(impl.script or "")))
+
+
+def projection_fallback(request: dict):
+    """The request to draw 'request' again with, after its sandbox died of a native fault; or None.
+
+    Only a request that asked for the exact projection has one: the same
+    request, asking for the polygonal projection, which does not go anywhere
+    near the array the exact one overruns. Anything else that crashed would
+    crash again, and is reported as it is.
+    """
+    if request.get(PROJECTION_KEY) != "exact":
+        return None
+    retry = dict(request)
+    retry[PROJECTION_KEY] = "polygonal"
+    return retry
+
+
+def projection_fallback_warning(format_name: str, ended: str, reproducible: bool) -> str:
+    """What is said of a file drawn again the polygonal way: what crashed, what was done, and what it costs this file."""
+    kind = format_name.upper()
+    message = (
+        "The %s was drawn with the polygonal hidden-line projection instead of the exact one it asked for, "
+        "because the sandbox drawing it the exact way crashed (%s). "
+        "The cause: every released OpenCASCADE reads past the end of an array in its exact hidden-line algorithm "
+        "(Open-Cascade-SAS/OCCT#1546), which takes the process down at random on a model with many edges. "
+        "The effect on this file: its curves are chains of short straight lines drawn from a triangulation of "
+        "the surfaces, rather than the circles, arcs and splines the exact projection writes"
+    ) % (kind, ended)
+    if reproducible:
+        message += (
+            ", and it is not reproducible: the polygonal projection can draw a slightly different silhouette "
+            "on another machine, though it was asked for with 'reproducible: true'"
+        )
+    message += (
+        ". The crash is intermittent, so rendering it again may succeed the exact way; "
+        "'projection: polygonal' on the file type draws it the polygonal way without trying."
+    )
+    return message
+
 
 # The file-type field that says what the implementation writes is a *picture* of
 # an object - what it looks like - rather than its geometry: 'true', and every
@@ -762,16 +889,31 @@ class Implementation:
             return False
 
     @property
+    def look(self) -> bool:
+        """Whether this file type is handed what a scene says it is seen against: see LOOK_KEY.
+
+        Read as 'visuals' is, from the implementing package's own declaration,
+        and taken as 'false' - reported - when it is no boolean.
+        """
+        if self.section != RENDER:
+            return False
+        try:
+            return as_flag(self._declared(LOOK_KEY), LOOK_KEY)
+        except ValueError as e:
+            pc_logging.error("The '%s' file type: %s" % (self.format_name, e))
+            return False
+
+    @property
     def reserved(self) -> frozenset:
         """The fields of this configuration that are not parameters."""
         if self.section == SIMULATE:
-            return RESERVED_KEYS | SIMULATION_KEYS
+            return RESERVED_KEYS | SIMULATION_KEYS | {IMPLEMENTATION_PARAMETERS_KEY}
         if self.section == QUAL:
             return RESERVED_KEYS | QUAL_KEYS
         if self.section == IMPORT:
             return RESERVED_KEYS | IMPORT_KEYS
         if self.section in ANALYSIS_SECTIONS:
-            return RESERVED_KEYS | ANALYSIS_KEYS
+            return RESERVED_KEYS | ANALYSIS_KEYS | {IMPLEMENTATION_PARAMETERS_KEY}
         if self.section in SECTIONS:
             return RESERVED_KEYS | SELECTION_KEYS
         return RESERVED_KEYS
@@ -813,8 +955,24 @@ class Implementation:
 
     @property
     def parameters(self) -> dict:
-        """The fields handed to the implementation as its 'request'."""
-        return {key: value for key, value in self.config.items() if key not in self.reserved}
+        """The fields handed to the implementation as its 'request'.
+
+        For an analysis or a simulation engine, a parameter declared in the
+        long form under 'parameters:' is handed its 'default', under any value
+        a layer writes for it by name (see 'partcad.implementation_parameters').
+        """
+        result = {}
+        if self.section in ANALYSIS_SECTIONS or self.section == SIMULATE:
+            long_forms = self.config.get(IMPLEMENTATION_PARAMETERS_KEY)
+            if isinstance(long_forms, dict):
+                for name, declaration in long_forms.items():
+                    if isinstance(declaration, dict):
+                        if "default" in declaration:
+                            result[str(name)] = declaration["default"]
+                    elif declaration is not None:
+                        result[str(name)] = declaration
+        result.update({key: value for key, value in self.config.items() if key not in self.reserved})
+        return result
 
     def extension(self, default: str) -> str:
         return self.config.get("extension") or default
@@ -826,7 +984,9 @@ class Implementation:
         options: the layers below this one are the built-in defaults and the
         layers above are callers, and neither is describing the environment this
         script needs. The file type is looked up in both sections, owning
-        section last, which is the order the options themselves are layered in.
+        section last, which is the order the options themselves are layered in:
+        what the owning section states wins, 'false' included, and only what it
+        leaves unsaid is the other section's.
         """
         if self.project is None:
             return None
@@ -834,7 +994,9 @@ class Implementation:
         for section_name in config_sections(self.section):
             section_obj = self.project.config_obj.get(section_name)
             if isinstance(section_obj, dict):
-                value = normalize(section_obj.get(self.format_name)).get(key) or value
+                stated = normalize(section_obj.get(self.format_name)).get(key)
+                if stated is not None:
+                    value = stated
         return value
 
     def python_version(self) -> str:
@@ -1028,6 +1190,36 @@ class Implementation:
         if self.project is None:
             raise ValueError("The '%s' implementation has no package to key its sources on" % self.format_name)
         return source_key.package_key(self.project)
+
+
+# What an implementation's result says beside its answer, and how loud each is.
+# 'warnings' are what the user should look at: something the file could not
+# hold, a condition that landed nowhere. 'notes' are what is worth reading and
+# asks nothing of anybody: the peak stress of an analysis that found nothing to
+# report, how long a route is. A note said as a warning is a warning nobody can
+# act on, and teaches a reader to skip the real ones.
+WARNINGS_KEY = "warnings"
+NOTES_KEY = "notes"
+
+
+def messages(result, key: str) -> list:
+    """The messages a result carries under 'key', as a list of strings: one string is one message."""
+    value = (result or {}).get(key)
+    if not value:
+        return []
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        return [str(each) for each in value if each]
+    return [str(value)]
+
+
+def report_messages(result, prefix: str) -> None:
+    """Log what a result says beside its answer: 'warnings' as WARNING, 'notes' as INFO, each led by 'prefix'."""
+    for warning in messages(result, WARNINGS_KEY):
+        pc_logging.warning("%s: %s" % (prefix, warning))
+    for note in messages(result, NOTES_KEY):
+        pc_logging.info("%s: %s" % (prefix, note))
 
 
 def normalize(config) -> dict:

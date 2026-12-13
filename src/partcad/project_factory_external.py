@@ -18,7 +18,7 @@ from . import logging as pc_logging
 from . import project_factory as pf
 from . import telemetry
 from .cache import Cache
-from .cache_hash import file_stat
+from .cache_hash import file_fingerprint, fingerprint_changed
 from .project import Project
 from .project_external_repository import ProjectExternalRepository
 from .utils import resolve_resource_path
@@ -128,6 +128,17 @@ def _read_declared_cache_version(path: str) -> int:
     return code_version.declared(path)
 
 
+def repository_hash(plugin_path: str, cache_version: int = 0) -> str:
+    """The name of a plugin-served repository's cache: its plugin's object path, the plugin's version and PartCAD's.
+
+    See 'code_version.package_code_key', which keys every object such a
+    repository serves on the same two numbers.
+    """
+    key = plugin_path if not cache_version else "%s@v%d" % (plugin_path, cache_version)
+    key += "+%s@%d" % (code_version.PARTCAD, code_version.PACKAGE_CODE_VERSION)
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
 def declared_cache_version(ctx, parent: Project, plugin_ref: str) -> int:
     """The version the plugin states, read once per reference per context.
 
@@ -139,25 +150,26 @@ def declared_cache_version(ctx, parent: Project, plugin_ref: str) -> int:
     lookup, the root's included, reading 0 from a plugin that states a version.
 
     For the same reason a failure to locate the script is not remembered: there
-    is nothing to stat, so the entry could never expire, and the first caller
+    is nothing to fingerprint, so the entry could never expire, and the first caller
     that happened not to see the package would settle the answer for the rest.
     """
     with _declared_versions_lock:
         known = _declared_versions.setdefault(ctx, {})
         entry = known.get(plugin_ref)
     if entry is not None:
-        path, stat, version = entry
-        if file_stat(path) != stat:
-            version = _read_declared_cache_version(path)
-        else:
+        path, fingerprint, version = entry
+        if not fingerprint_changed(path, fingerprint):
             return version
     else:
         path = _locate_plugin_script(ctx, parent, plugin_ref)
         if path is None:
             return 0
-        version = _read_declared_cache_version(path)
+    fingerprint = file_fingerprint(path)
+    # Read after its fingerprint is taken: an edit in between is then seen as a
+    # change the next time, rather than remembered as the script that was read.
+    version = _read_declared_cache_version(path)
     with _declared_versions_lock:
-        known[plugin_ref] = (path, file_stat(path), version)
+        known[plugin_ref] = (path, fingerprint, version)
     return version
 
 
@@ -201,11 +213,13 @@ class ProjectFactoryExternal(pf.ProjectFactory, ExternalImportConfiguration):
         # so do two projects whose plugins share a name (see
         # 'plugin_object_path'). The version the plugin states in its own code
         # is folded in too, so raising it moves this repository and every child
-        # of it to a fresh cache namespace at once.
+        # of it to a fresh cache namespace at once - and so is PartCAD's own
+        # for what it gives such code ('code_version.PACKAGE_CODE_VERSION'):
+        # the objects it serves are keyed on that number, and an answer cached
+        # before it moved would rebuild them as they were.
         self.cache_version = declared_cache_version(ctx, parent, self.plugin)
         self.plugin_path = plugin_object_path(ctx, parent, self.plugin)
-        repo_key = self.plugin_path if not self.cache_version else "%s@v%d" % (self.plugin_path, self.cache_version)
-        repo_hash = hashlib.sha256(repo_key.encode()).hexdigest()[:16]
+        repo_hash = repository_hash(self.plugin_path, self.cache_version)
         self.path = os.path.join(ctx.user_config.internal_state_dir, "external", repo_hash)
         # The package is served by a plugin and has no source tree of its own,
         # but it still needs a real directory: it is the base into which

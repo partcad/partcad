@@ -59,6 +59,13 @@ _OPERATIONS = {
     "manufacturing.details": operations.manufacturing_details,
     "manufacturing.plan": operations.manufacturing_plan,
     "supply.quote": operations.supply_quote,
+    # 'pc supply find' and 'pc supply quote': on the daemon because a provider
+    # is a plugin, whose code runs in a sandbox or a container the daemon owns.
+    # 'supply.quote' above is the Buy tab's quote of each line item on its own;
+    # 'supply.quote.cart' puts the whole cart to the suppliers, as ordering it
+    # would.
+    "supply.find": operations.supply_find,
+    "supply.quote.cart": operations.supply_quote_cart,
     "supply.prices": operations.supply_prices,
     # Not a CLI command: what the IDE's CMF tab is drawn from -- an object's
     # colour, material and finish as 'pc info' says them, item by item, and
@@ -101,6 +108,15 @@ _OPERATIONS = {
     "qual.add": operations.qual_add,
     "cae.analyze": operations.cae_analyze,
     "cae.defaults": operations.cae_defaults,
+    # 'pc cae info' and 'pc cae params': everything about the implementation an
+    # analysis runs under, and the parameters it declares alone.
+    "cae.info": operations.cae_info,
+    "cae.params": operations.cae_params,
+    # 'pc sim info' and 'pc sim params': the same, for a simulation engine.
+    "sim.info": operations.sim_info,
+    "sim.params": operations.sim_params,
+    # 'pc params': the parameters an object declares.
+    "params.object": operations.params_object,
     # Not a CLI command: the scenarios a part declares for each analysis, read
     # rather than run -- what the IDE's Analysis tabs are enabled by and list.
     "cae.list": operations.cae_list,

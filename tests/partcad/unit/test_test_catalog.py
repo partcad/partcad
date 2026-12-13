@@ -85,5 +85,12 @@ key: value
     assert catalog._rst_inline("a `b_` c_ d*e") == "a ``b_`` c\\_ d\\*e"
 
 
+def test_bold_stays_bold_and_a_lone_asterisk_is_escaped():
+    # '**free**' printed as four asterisks and a word until the page kept it.
+    assert catalog._rst_inline("the **free** edges (**Show**)") == "the **free** edges (**Show**)"
+    assert catalog._rst_inline("**free_** and *c") == "**free\\_** and \\*c"
+    assert catalog._rst_inline("2**3 and `**x**`") == "2\\*\\*3 and ``**x**``"
+
+
 def test_a_check_with_no_entry_is_described_as_nothing():
     assert catalog.describe("no-such-check") is None

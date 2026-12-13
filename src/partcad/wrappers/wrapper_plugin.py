@@ -38,6 +38,11 @@ def process(path, request):
         import plugin_login
 
         init_globals["partcad_login"] = plugin_login.LoginCallback(request.get("login"))
+    # What a model-site plugin's toolkit says went wrong ('plugin_models.serve'),
+    # forgotten first: a process can answer more than one request.
+    toolkit = sys.modules.get("plugin_models")
+    if toolkit is not None:
+        toolkit._refusal = None
     try:
         result = runpy.run_path(
             path,
@@ -65,6 +70,14 @@ def process(path, request):
         output = result["output"]
     else:
         output = {}
+
+    # Handed back beside an answer of nothing, so that what that nothing is
+    # reported as can say why ('FileFactoryPlugin'): a site that refused, a
+    # login it wants. Read now, since the plugin imports the toolkit itself.
+    toolkit = sys.modules.get("plugin_models")
+    refusal = getattr(toolkit, "refusal", None)
+    if isinstance(output, dict) and output.get("result") is None and callable(refusal) and refusal():
+        output["error"] = refusal()
 
     if "exception" in result:
         output["exception"] = wrapper_common.exception_to_str(result["exception"])

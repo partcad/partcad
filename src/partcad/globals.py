@@ -45,6 +45,7 @@ from .part_factory_sdf import PartFactorySdf
 from .part_factory_step import PartFactoryStep
 from .part_factory_stl import PartFactoryStl
 from .part_factory_sweep import PartFactorySweep
+from .part_factory_threejs import PartFactoryThreejs
 from .part_factory_wall import PartFactoryWall
 from .part_factory_wrapper import PartFactoryWrapper
 from .plugin_factory_provider_enrich import PluginFactoryProviderEnrich
@@ -100,6 +101,7 @@ factory.register("part", "stl", PartFactoryStl)
 factory.register("part", "3mf", PartFactory3mf)
 factory.register("part", "obj", PartFactoryObj)
 factory.register("part", "gltf", PartFactoryGltf)
+factory.register("part", "threejs", PartFactoryThreejs)
 factory.register("part", "scad", PartFactoryScad)
 factory.register("part", "kicad", PartFactoryKicad)
 factory.register("part", "extrude", PartFactoryExtrude)

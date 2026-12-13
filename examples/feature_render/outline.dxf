@@ -549,7 +549,7 @@ $SPLINESEGS
   9
 $HANDSEED
   5
-36
+38
   9
 $SURFTAB1
  70
@@ -1373,7 +1373,7 @@ AcDbSymbolTable
   0
 VPORT
   5
-23
+34
 330
 8
 100
@@ -1421,7 +1421,7 @@ AcDbViewportTableRecord
  37
 0.0
  40
-1000.0
+12.0
  41
 1.34
  42
@@ -1453,6 +1453,26 @@ AcDbViewportTableRecord
 281
 0
  65
+1
+110
+0.0
+120
+0.0
+130
+0.0
+111
+1.0
+121
+0.0
+131
+0.0
+112
+0.0
+122
+1.0
+132
+0.0
+ 79
 0
 146
 0.0
@@ -1549,7 +1569,7 @@ LAYER
 100
 AcDbSymbolTable
  70
-2
+3
   0
 LAYER
   5
@@ -1594,6 +1614,32 @@ Defpoints
 Continuous
 290
 0
+370
+-3
+390
+13
+347
+21
+  0
+LAYER
+  5
+2F
+330
+1
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+Visible
+ 70
+0
+ 62
+7
+420
+14329120
+  6
+Continuous
 370
 -3
 390
@@ -1701,7 +1747,7 @@ ACAD
   0
 APPID
   5
-33
+35
 330
 3
 100
@@ -1715,7 +1761,7 @@ HATCHBACKGROUNDCOLOR
   0
 APPID
   5
-34
+36
 330
 3
 100
@@ -1783,7 +1829,7 @@ Standard
 142
 0.0
 143
-0.03937007874
+0.0393700787
 144
 1.0
 145
@@ -2025,13 +2071,13 @@ ENTITIES
   0
 LINE
   5
-2F
+30
 330
 17
 100
 AcDbEntity
   8
-0
+Visible
 100
 AcDbLine
  10
@@ -2042,30 +2088,6 @@ AcDbLine
 0.0
  11
 10.0
- 21
--6.0
- 31
-0.0
-  0
-LINE
-  5
-30
-330
-17
-100
-AcDbEntity
-  8
-0
-100
-AcDbLine
- 10
-10.0
- 20
--6.0
- 30
-0.0
- 11
--10.0
  21
 -6.0
  31
@@ -2079,7 +2101,31 @@ LINE
 100
 AcDbEntity
   8
-0
+Visible
+100
+AcDbLine
+ 10
+10.0
+ 20
+-6.0
+ 30
+0.0
+ 11
+-10.0
+ 21
+-6.0
+ 31
+0.0
+  0
+LINE
+  5
+32
+330
+17
+100
+AcDbEntity
+  8
+Visible
 100
 AcDbLine
  10
@@ -2097,13 +2143,13 @@ AcDbLine
   0
 LINE
   5
-32
+33
 330
 17
 100
 AcDbEntity
   8
-0
+Visible
 100
 AcDbLine
  10
@@ -3109,7 +3155,7 @@ CREATED_BY_EZDXF
   3
 WRITTEN_BY_EZDXF
 350
-35
+37
   0
 DICTIONARYVAR
   5
@@ -3125,7 +3171,7 @@ DictionaryVariables
   0
 DICTIONARYVAR
   5
-35
+37
 330
 2D
 100

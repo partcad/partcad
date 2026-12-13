@@ -36,7 +36,8 @@ been applied; the second says what the environment asked for. They disagree
 whenever a command-line option won, a variable was misspelled, or a value was
 rejected -- which covers most of the cases where somebody runs either of them.
 Variables whose names say they carry a credential are listed but printed as
-``<scrubbed>``, so the output is something you can attach to a bug report.
+``<scrubbed>``, and so are the credentials ``pc login`` saved among the
+``parameters``, so the output is something you can attach to a bug report.
 
 If the work is being done by a daemon -- which it is for most commands -- ask
 the daemon the same two questions:

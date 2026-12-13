@@ -6,7 +6,8 @@
 """What a command line says about parameters.
 
 An override (`partcad_utils.parameters.parse_override`), and the values a
-request assigns to the object it names (`assignments`, `assign`).
+request assigns to the object it names (`assignments`, `assign`) -- and which
+of what a parameter's 'enum' lists a value is (`enum_lists`).
 """
 
 import pytest
@@ -17,6 +18,8 @@ from partcad_utils.parameters import (
     assign,
     assignments,
     coerce_parameter_value,
+    enum_lists,
+    enum_problem,
     format_assignment,
     parse_override,
 )
@@ -178,3 +181,67 @@ def test_an_array_with_no_declared_item_type_is_text(value):
 def test_an_array_item_that_is_not_its_declared_type_is_refused():
     with pytest.raises(ValueError):
         coerce_parameter_value("array", "1.5,2", "holes", "plate", item_type="int")
+
+
+# An 'int' or a 'float' parameter's 'enum' may list the numbers it allows as
+# numbers ('[8.8, 10.9]') or as the text that spells them ('["8.8", "10.9"]'),
+# and means one thing by either: each is read as the parameter reads a value.
+
+
+@pytest.mark.parametrize(
+    "kind, item, value",
+    [
+        ("float", 8.8, 8.8),
+        ("float", "8.8", 8.8),
+        ("float", "10.90", 10.9),
+        ("float", 10, 10.0),
+        ("float", "10", 10.0),
+        ("float", "10.0", 10.0),
+        ("float", 12.5, "12.50"),
+        ("int", 3, 3),
+        ("int", "3", 3),
+        ("int", 3.0, 3),
+        ("int", "3.0", 3),
+        # A declaration that states no type is a float.
+        (None, "8.8", 8.8),
+        # A string parameter compares the text: the integer 3 is the '3' listed.
+        ("string", 3, "3"),
+        ("string", "plain", "plain"),
+    ],
+)
+def test_an_enum_item_is_the_value_it_spells(kind, item, value):
+    declaration = {} if kind is None else {"type": kind}
+    assert enum_lists(declaration, item, value)
+
+
+@pytest.mark.parametrize(
+    "kind, item, value",
+    [
+        ("float", 8.8, 9.8),
+        ("float", "8.8", 8.81),
+        ("int", 3, 4),
+        ("int", "3.5", 3),
+        # Text that is no number is compared as text, and is no number's.
+        ("float", "eight", 8.0),
+        # A string parameter's '1.50' is not its '1.5': it compares what was written.
+        ("string", "1.50", "1.5"),
+        ("string", 10.0, "10.0"),
+    ],
+)
+def test_an_enum_item_is_not_another_value(kind, item, value):
+    assert not enum_lists({"type": kind}, item, value)
+
+
+@pytest.mark.parametrize("value", [8.8, 10.9, "10.90"])
+def test_a_float_s_enum_of_numbers_and_of_text_allow_the_same_values(value):
+    numbers = {"type": "float", "enum": [8.8, 9.8, 10.9, 12.9]}
+    text = {"type": "float", "enum": ["8.8", "9.8", "10.9", "12.9"]}
+    value = coerce_parameter_value("float", value, "grade", "bolt")
+    assert enum_problem(numbers, value, "grade", "bolt") is None
+    assert enum_problem(text, value, "grade", "bolt") is None
+    assert enum_problem(numbers, 11.0, "grade", "bolt") == (
+        "The parameter 'grade' of 'bolt' cannot be 11: its 'enum' allows 8.8, 9.8, 10.9, 12.9"
+    )
+    assert enum_problem(text, 11.0, "grade", "bolt") == (
+        "The parameter 'grade' of 'bolt' cannot be 11: its 'enum' allows '8.8', '9.8', '10.9', '12.9'"
+    )

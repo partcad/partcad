@@ -12,6 +12,8 @@ for one: its configuration, and what it says of itself the way a part's
 'Material' says it -- an alias as itself, with the facts of what it resolves to.
 """
 
+import re
+
 import pytest
 import yaml
 
@@ -196,8 +198,10 @@ def test_a_parametric_material_is_rendered_with_the_values_it_is_named_with(sess
     facts = log.facts()
     assert facts["Density"] == "'%s kg/m^3'" % density
     assert facts["Full"] == "'Resin at %s kg/m^3'" % density
-    # The configuration printed is the instance's, with the value in it.
-    assert "'default': %s" % density in log.info()[0]
+    # The configuration printed is the instance's: the value it is rendered with
+    # (a float once a name or '-p' gave it), beside the default it declares.
+    assert re.search(r"'value': %s(\.0)?\b" % density, log.info()[0])
+    assert "'default': 1100" in log.info()[0]
 
 
 def test_an_alias_is_shown_as_itself_with_the_facts_of_what_it_resolves_to(session, log):

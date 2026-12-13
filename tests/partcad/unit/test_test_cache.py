@@ -469,3 +469,74 @@ def test_a_remembered_pass_says_what_it_found(caplog):
 def test_a_pass_that_said_nothing_is_still_one_byte():
     assert Qualification._record(Qualification.TEST_PASSED, []) == bytes([True])
     assert Qualification._record(Qualification.TEST_PASSED, [{"warning": "w"}])[:1] == bytes([True])
+
+
+# --------------------------------------------------------------------------- #
+# A check that raises fails, and fails alone                                  #
+# --------------------------------------------------------------------------- #
+
+
+class _RaisingTest(Qualification):
+    async def test(self, tests_to_run, ctx, shape, test_ctx={}):
+        raise Exception("The plugin did not provide the file: 556482/tree.stl")
+
+
+class _RecordingCache(_FakeCache):
+    def __init__(self):
+        super().__init__()
+        self.writes = []
+
+    async def write_data_async(self, shape_hash, data):
+        self.writes.append(data)
+
+
+def test_a_check_that_raises_is_a_failure_of_that_check_and_is_not_kept():
+    """Raised, it ended every check of a package-wide run with it ('asyncio.gather').
+
+    Which is how one model site refusing one file failed 'pc qual test -r' over
+    every example. Not kept, since what raised may not raise again.
+    """
+    ctx = _FakeCtx()
+    ctx.cache_tests = _RecordingCache()
+    not_kept = []
+    shapes = [_FakeShape(True), _FakeShape(True)]
+    shapes[1].name = "other"
+
+    async def run():
+        return await asyncio.gather(
+            _RaisingTest("cad").test_cached([], ctx, shapes[0], {Qualification.NOT_KEPT: not_kept}),
+            _PassTest("cad").test_cached([], ctx, shapes[1]),
+        )
+
+    failed, passed = asyncio.run(run())
+    assert failed == Qualification.TEST_FAILED
+    assert passed == Qualification.TEST_PASSED
+    # Only the pass was kept.
+    assert len(ctx.cache_tests.writes) == 1
+    assert not_kept == ["pkg:part"]
+
+
+def test_an_interruption_is_not_a_failure_and_still_stops_the_run():
+    from partcad_utils.interruption import Interrupted
+
+    class _Interrupted(Qualification):
+        async def test(self, tests_to_run, ctx, shape, test_ctx={}):
+            raise Interrupted("superseded")
+
+    import pytest
+
+    with pytest.raises(Interrupted):
+        asyncio.run(_Interrupted("cad").test_cached([], _FakeCtx(), _FakeShape(True)))
+
+
+def test_the_cad_check_fails_a_shape_that_will_not_build_and_says_why(caplog):
+    from partcad.qual.basic.cad import CadTest
+
+    class _Unbuildable(_FakeShape):
+        async def get_wrapped(self, ctx):
+            raise Exception("The plugin did not provide the file: 556482/tree.stl: printables: a login")
+
+    test_ctx = {}
+    assert asyncio.run(CadTest().test([], _FakeCtx(), _Unbuildable(True), test_ctx)) == Qualification.TEST_FAILED
+    assert test_ctx[Qualification.NOT_CACHEABLE] is True
+    assert "printables: a login" in caplog.text

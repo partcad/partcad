@@ -259,3 +259,30 @@ print(sibling.ORIGIN)
     )
 
     assert out.stdout.strip() == "WRAPPER"
+
+
+def test_a_child_prints_utf_8_which_is_what_it_is_read_as():
+    """What PartCAD reads off a child's pipe it decodes as UTF-8 (`process_output`), so the child writes UTF-8.
+
+    Without it a Python child writes the locale's encoding to a pipe -- on
+    Windows the ANSI code page, where a part's script printing an arrow died of
+    it and pip's messages arrived marked unreadable. The child here is real and
+    runs in the environment the sweep leaves; on Linux and macOS its locale is
+    UTF-8 already, so it is on Windows that this one fails without the setting.
+    """
+    from partcad import process_output
+
+    env = python_env.sanitize(dict(os.environ))
+    assert env["PYTHONIOENCODING"] == "utf-8"
+
+    text = "Bracket → M3 ✓ Иван"
+    script = "import sys; print(sys.stdout.encoding); print(%s); print(%s, file=sys.stderr)" % (
+        ascii(text),
+        ascii(text),
+    )
+    result = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, timeout=60)
+
+    assert result.returncode == 0, process_output.decode(result.stderr)
+    encoding, printed = process_output.decode(result.stdout).splitlines()
+    assert (encoding, printed) == ("utf-8", text)
+    assert process_output.decode(result.stderr).strip() == text

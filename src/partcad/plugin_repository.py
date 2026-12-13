@@ -25,6 +25,9 @@ class Repository(Plugin):
 
     def __init__(self, name: str, config: dict[str, typing.Any] = {}, target_project_name=None):
         super().__init__(name, config, target_project_name)
+        # What the plugin said went wrong, by key, where it answered a key with
+        # nothing and said why ('error'): see 'refusal'.
+        self.refusals: dict[str, dict] = {}
 
     async def get_caps(self) -> dict[str, typing.Any]:
         if not self.caps:
@@ -45,4 +48,18 @@ class Repository(Plugin):
         response = await (self.query_data(key, query) if query is not None else self.query_data(key))
         if response is None:
             return None
-        return response.get("result")
+        result = response.get("result")
+        error = response.get("error")
+        if result is None and isinstance(error, dict) and error.get("message"):
+            self.refusals[key] = error
+        else:
+            self.refusals.pop(key, None)
+        return result
+
+    def refusal(self, key: str) -> typing.Optional[dict]:
+        """What the plugin said when it last answered 'key' with nothing, in this process, or None.
+
+        {'kind': ..., 'message': ...}: see 'plugin_models.refusal', which is what
+        a model-site plugin's toolkit says it with.
+        """
+        return self.refusals.get(key)

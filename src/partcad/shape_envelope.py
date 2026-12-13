@@ -117,6 +117,12 @@ KEY_GEOMETRY = "geometry"
 # or KEY_GLTF, never both - a sketch in the KEY_SKETCHES table carries the geometry
 # itself, since its table already holds one copy per sketch.
 KEY_GLTF_REF = "gltfRef"
+# On the root of a glTF tree drawn cut by a section: what of it is drawn whole
+# because it could not be cut, a sentence for each - a node the cut could not be
+# made in, or the whole tree when the cut itself failed (see
+# 'shape_gltf.convert_async'). Taken off before the tree is shown, and sent
+# beside it for the viewer to say ('Shape.show_async').
+KEY_UNCUT = "uncut"
 # On the top level of a serialized document: every BREP payload the document
 # carries, once each, keyed by a digest of the payload; and on a node, which
 # entry of that table is this node's geometry, in place of KEY_BREP.
@@ -257,6 +263,13 @@ KEY_METADATA = "metadata"
 METADATA_MEASUREMENTS = "measurements"
 METADATA_ANNOTATIONS = "annotations"
 METADATA_SECTIONS = "sections"
+# Which edges of a drawing are drawn at which line weight, as a reader of a DXF
+# (or of an SVG PartCAD drew from one) recorded them: '[{"weight": <mm>,
+# "edges": [[midpoint, end, end, quarter, quarter], ...]}, ...]', each point
+# '[x, y, z]' in the shape's own frame. The sandbox's 'line_weights.KEY' is its twin, and says
+# what it is for. The core reads it only to move it with the shape (see
+# 'moved_annotations').
+METADATA_LINE_WEIGHTS = "line_weights"
 # What the shape's CMF comes to (docs/design/cmf.md): the sets of colour,
 # material and finish it is in, with how many faces and solids each covers, and
 # what is unspecified. A summary of the CMF section the payload carries after its
@@ -737,9 +750,15 @@ def moved_annotations(metadata, move_point):
     three numbers is left as it stands rather than guessed at. The 'sections'
     are not touched - they are what the source said about *itself*, reported as
     it said it.
+
+    The edges METADATA_LINE_WEIGHTS names are moved the same way, for the same
+    reason: each is the points it is found again by, and a drawing of the moved
+    sketch is drawn from the moved edges. The weights are not scaled: a line
+    weight is how wide a line is plotted, whatever the size of what it draws.
     """
     annotations = metadata_section(metadata, METADATA_ANNOTATIONS)
-    if not annotations:
+    weights = metadata_section(metadata, METADATA_LINE_WEIGHTS)
+    if not annotations and not weights:
         return metadata
 
     def moved(point):
@@ -750,14 +769,25 @@ def moved_annotations(metadata, move_point):
                 return point
         return point
 
-    records = []
-    for record in annotations:
-        if isinstance(record, dict) and isinstance(record.get("points"), list):
-            record = dict(record)
-            record["points"] = [moved(point) for point in record["points"]]
-        records.append(record)
     result = dict(metadata)
-    result[METADATA_ANNOTATIONS] = records
+    if annotations:
+        records = []
+        for record in annotations:
+            if isinstance(record, dict) and isinstance(record.get("points"), list):
+                record = dict(record)
+                record["points"] = [moved(point) for point in record["points"]]
+            records.append(record)
+        result[METADATA_ANNOTATIONS] = records
+    if isinstance(weights, list):
+        entries = []
+        for entry in weights:
+            if isinstance(entry, dict) and isinstance(entry.get("edges"), list):
+                entry = dict(entry)
+                entry["edges"] = [
+                    [moved(point) for point in edge] if isinstance(edge, list) else edge for edge in entry["edges"]
+                ]
+            entries.append(entry)
+        result[METADATA_LINE_WEIGHTS] = entries
     return result
 
 

@@ -49,9 +49,12 @@ class ServiceFailure(RuntimeError):
 class PartCadService:
     """A connection to the PartCAD service, scoped to one package directory."""
 
-    def __init__(self, executable: str, package_dir: str, log: Optional[LogSink] = None, client=None):
+    def __init__(self, executable: str, package_dir: str, log: Optional[LogSink] = None, client=None, extra_args=()):
         self.executable = executable
         self.package_dir = package_dir
+        # Options for every service this starts: the preferences' ones
+        # ('settings.service_args'), such as the data folder.
+        self.extra_args = list(extra_args)
         self.root = "//"
         self.config_path: Optional[str] = None
         self._log = log
@@ -68,7 +71,7 @@ class PartCadService:
     def connect(self) -> None:
         """Connect to (starting if needed) the daemon for this package directory."""
         if self._conn is None:
-            self._conn = _client.connect(self.executable, self.package_dir)
+            self._conn = _client.connect(self.executable, self.package_dir, self.extra_args)
 
     def close(self) -> None:
         """Drop this client's connection. The shared daemon keeps running, so the

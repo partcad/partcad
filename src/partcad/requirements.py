@@ -17,8 +17,21 @@ terms whoever asked for the design thinks in:
                 scenario of an engineering analysis (``fea: <name>:``, see
                 'partcad.cae') -- "carries a full shelf" is demonstrated by the
                 stress analysis under one. Everything else is for a reader -- a
-                person, or an LLM running ``/pc:validate`` -- to judge against
+                person, or an LLM running ``/pc:qual-test`` -- to judge against
                 the renders, the bill of materials and the instructions.
+    parameters  the parameters the object has to take, by name, and as much of
+                their declaration as matters: the 'type', the range ('min' and
+                'max'), the 'default' and the 'enum', each a required value --
+                so 'min: 10' is a range that starts at 10 exactly, and
+                'min: "<=10"' one that reaches down to 10, or further. A parameter required is
+                one the design has to declare *and use*: one its script or its
+                template reads, one an expression of its declaration is worked
+                out from, or one PartCAD acts on itself (see
+                'partcad.parameter_use'). And 'value', what the value the object
+                is built with has to be -- its default, or what an instance was
+                given -- which is where a constraint between parameters is
+                said ('thickness: value: "<=%width / 4%"'). A 'desc' says what
+                it is for, in the words of whoever asked, and is not checked.
     ports       the ports the object has to have, by name, and as much of where
                 each one is as matters. Every part of that may be null, and most
                 of it should be: "a port called 'top' that faces down" is a
@@ -27,7 +40,10 @@ terms whoever asked for the design thinks in:
     interfaces  the interfaces the object has to implement, and as much of
                 where each instance is as matters, in the same terms.
     physics     what the object's physical properties have to be: any of the
-                fields of a 'physics:' section, in the same terms.
+                fields of a 'physics:' section, in the same terms -- and its
+                'dimensions', the size of its bounding box along its own X, Y
+                and Z in millimetres, which no 'physics:' section states and
+                PartCAD measures (see 'dimensions_async').
     match       how closely the object's volume, displacement and mass have
                 to match another object's, in percent of that object's: "no
                 more than 5% heavier or lighter than the bracket it replaces".
@@ -35,6 +51,14 @@ terms whoever asked for the design thinks in:
                 object's package the way any reference is, and read by the rules
                 'pc compare' reads two objects by (see 'partcad.compare');
                 'weight' is accepted for 'mass'.
+    price       what buying one of the object may cost, under the ISO 4217
+                code of the currency it is in ('price: USD: "<=25"'): the total
+                of its quote in that currency, each thing to order from the
+                cheapest supplier quoting it in it (see 'price_async'). PartCAD
+                has no exchange rate, so several currencies are alternatives,
+                and the object is held to each it can be bought in. A sentence
+                under 'price:' is the feature it was before the key had a
+                meaning.
     has_color, has_material, has_finish, has_weight
                 yes-or-no requirements on what the object is specified
                 with, each true (it has to be) or false (it must not be):
@@ -55,7 +79,7 @@ terms whoever asked for the design thinks in:
                 object that is going to be published says that everything it
                 needs is published too.
 
-The last five are what ``pc qual test`` checks (the ``requirements`` test, see
+All but the features are what ``pc qual test`` checks (the ``requirements`` test, see
 'qual/basic/requirements.py'), and this module is the one place that says what they
 mean -- the test, the daemon's ``requirements.check`` that the IDE's
 Requirements tab is drawn from, and anything else that asks, all go through
@@ -70,6 +94,20 @@ all required at once (``">0,<=1"`` is a value in (0, 1]). A value given both
 has to be one of the constants *and* meet every comparison. Numbers are compared
 with a tolerance of 'TOLERANCE', because a direction worked out from a rotation
 is never exactly the one written down.
+
+**What a constraint is.** A required value may be written in terms of the
+object's parameters, with the '%...%' expressions every other part of a
+declaration is written with (see 'partcad_utils.expr'): 'mass: "<=%width *
+0.002%"', 'dimensions: ["%width%", null, "<=%height + 2%"]', 'price: USD:
+"<=%count * 1.5%"'. Each expression is worked out over the values the object is
+built with -- its defaults, or an instance's values -- and the value is then
+read as it would have been written: '<=%width / 4%' with a width of 20 is
+'<=5'. What a parameter requirement says of the declaration ('min', 'max',
+'default') is worked out over what the declaration defaults to instead, since
+it is the declaration it is held to. A parameter's 'type' and 'enum' are
+names, never worked out. A value that cannot be worked out -- a parameter
+nobody declares -- fails its requirement, saying why, and a report says what
+each one came to beside what it was written as.
 
 **What a location requirement is.** A port and an interface instance are
 coordinate frames, and a requirement on one is three things, each of which may
@@ -101,6 +139,8 @@ import math
 import re
 import typing
 
+from partcad_utils import expr as pc_expr
+
 from . import logging as pc_logging
 from . import shape_envelope
 from .geom import Location
@@ -109,17 +149,31 @@ from .geom import Location
 SECTION = "requirements"
 
 FEATURES = "features"
+PARAMETERS = "parameters"
 PORTS = "ports"
 INTERFACES = "interfaces"
 PHYSICS = "physics"
 MATCH = "match"
+PRICE = "price"
+# The physical property no shape states, which every one with geometry has: the
+# size of its bounding box ('physics: dimensions: [x, y, z]', see 'dimensions_async').
+DIMENSIONS = "dimensions"
 # The yes-or-no requirements, listed under one heading: each is a key of the
 # section itself ('has_material: true'), not of a mapping of its own.
 HAS = "has"
 
 # The sections 'pc qual test' verifies against the model, in the order a report
 # lists them. 'features' is not one of them: a feature is prose.
-STRUCTURED = (PORTS, INTERFACES, PHYSICS, MATCH, HAS)
+STRUCTURED = (PARAMETERS, PORTS, INTERFACES, PHYSICS, MATCH, PRICE, HAS)
+
+# What a parameter requirement may say of a parameter: the fields of a parameter
+# declaration it holds the design's to (see 'partcad_utils.parameters'); 'value',
+# what the value the object is built with has to be -- its default, or what an
+# instance was given -- which is where a constraint between parameters is said
+# ('value: "<=%width / 4%"'); and 'desc', what the parameter is for in the words
+# of whoever asked -- prose, as a feature is, and not checked.
+PARAMETER_FIELDS = ("type", "min", "max", "default", "enum", "value")
+PARAMETER_KEYS = ("desc",) + PARAMETER_FIELDS
 
 # Each yes-or-no requirement, by the key it is written with: the CMF component
 # it is about and whether that is said of faces or of solids, or None for the
@@ -220,16 +274,32 @@ class ValueSpec:
     Parsed once, from what the declaration says. A term that cannot be read is
     recorded in 'error' rather than raised: the requirement then fails, saying
     why, instead of taking the rest of the report down with it.
+
+    A value with '%...%' expressions in it ('<=%width / 4%') is a constraint:
+    what it requires depends on the object's parameters, so it is read as far
+    as it can be without them -- each expression parses, and the value parses
+    with a number standing for each -- and 'bind' works it out once the values
+    are known. Until then it matches nothing.
     """
 
-    def __init__(self, raw):
+    def __init__(self, raw, literal: bool = False):
+        """'literal' reads a string as it is, '%' and all: what an expression came to is not worked out again."""
         self.raw = raw
         self.constants: list = []
         # (operator, operand): '>', '>=', '<', '<=' with a number, '!' with
         # anything a constant can be.
         self.conditions: list = []
         self.error: typing.Optional[str] = None
+        # Whether this is still to be worked out over parameter values ('bind').
+        self.expressions = not literal and has_expressions(raw)
+        # What a bound value was written as: '<=%width / 4%', of the '<=5' it came to.
+        self.written = None
+        # A bound value that came to nothing: no requirement, which anything meets.
+        self.anything = False
 
+        if self.expressions:
+            self.error = _expressions_problem(raw)
+            return
         if isinstance(raw, bool) or _is_number(raw):
             self.constants.append(raw if isinstance(raw, bool) else float(raw))
         elif isinstance(raw, str):
@@ -290,7 +360,10 @@ class ValueSpec:
         the value in (-180, 180]. 'equal' replaces equality for a value that
         has several spellings (a sketch's name).
         """
-        if self.error is not None or actual is None:
+        if self.anything:
+            # No requirement, which holds of anything -- even what is not known.
+            return True
+        if self.error is not None or actual is None or self.expressions:
             return False
         if equal is None:
 
@@ -322,15 +395,166 @@ class ValueSpec:
                 return False
         return True
 
+    def bind(self, values: dict) -> "ValueSpec":
+        """This value with its expressions worked out over 'values' (the object's parameters); itself when it has none.
+
+        What an expression comes to is read as a value written that way:
+        '<=%width / 4%' with a width of 20 is '<=5', and '%width%' alone is the
+        number 20. One that comes to nothing (None, or text that is empty) is
+        no requirement, as an empty field is anywhere else an expression is
+        worked out. Raises 'BindError' saying what cannot be worked out.
+        """
+        if not self.expressions:
+            return self
+        if self.error is not None:
+            raise BindError(self.error)
+        try:
+            value = _worked_out(self.raw, values)
+        except pc_expr.ExpressionError as e:
+            raise BindError("'%s' cannot be worked out with its parameters: %s" % (self.raw, _cause(e))) from e
+        if value is None or (isinstance(value, str) and not value.strip()):
+            bound = ValueSpec(None, literal=True)
+            bound.error, bound.anything = None, True
+        elif isinstance(value, (list, tuple, dict)):
+            raise BindError("'%s' comes to %s, which is not one value" % (self.raw, _fmt(value)))
+        else:
+            bound = ValueSpec(value, literal=True)
+            if bound.error is not None:
+                raise BindError("'%s' comes to '%s': %s" % (self.raw, _fmt(value), bound.error))
+        bound.written = self.raw
+        return bound
+
     def __str__(self) -> str:
+        if self.anything:
+            return "anything"
         if isinstance(self.raw, str):
             return self.raw
         return _fmt(self.raw)
 
 
+class BindError(ValueError):
+    """A requirement whose '%...%' expressions cannot be worked out with the object's parameters."""
+
+
+def has_expressions(value) -> bool:
+    """Whether a required value as written holds a '%...%' expression: a constraint over the parameters."""
+    return isinstance(value, str) and pc_expr.PATTERN.search(value) is not None
+
+
+def _cause(error) -> str:
+    """Why an expression failed, without the "failed to evaluate" its message starts with."""
+    cause = getattr(error, "cause", None)
+    return str(cause) if cause is not None else str(error)
+
+
+def _expression_syntax(expression: str) -> typing.Optional[str]:
+    """What is wrong with the text of one expression, or None: whether it is one, not whether it works out.
+
+    The historical '%name:expression%' form is an expression after its colon.
+    """
+    import ast
+
+    try:
+        ast.parse(expression.strip(), mode="eval")
+        return None
+    except SyntaxError as e:
+        head, colon, tail = expression.partition(":")
+        if colon and head.strip().isidentifier():
+            try:
+                ast.parse(tail.strip(), mode="eval")
+                return None
+            except SyntaxError:
+                pass
+        return e.msg
+
+
+def _expressions_problem(raw: str) -> typing.Optional[str]:
+    """What is wrong with a value holding expressions that no parameter value can put right, or None.
+
+    Each expression has to be one, and the value has to read with a number in
+    place of each: '>%width%' is a comparison whatever the width, and
+    '>%width%,' has an empty term whatever it is.
+    """
+    for match in pc_expr.PATTERN.finditer(raw):
+        problem = _expression_syntax(match.group(1))
+        if problem is not None:
+            return "'%s' is not an expression: %s" % (match.group(0), problem)
+    probe = ValueSpec(pc_expr.PATTERN.sub("0", raw), literal=True)
+    if probe.error is None:
+        return None
+    return "'%s' is no requirement whatever its expressions come to -- with 0 for each, %s" % (raw, probe.error)
+
+
+def bound_text(spec) -> str:
+    """A bound value as a report says it: what it came to, and what it was written as when that differs."""
+    if spec is None:
+        return "null"
+    if spec.written is not None and str(spec) != spec.written:
+        return "%s (%s)" % (spec, spec.written)
+    return str(spec)
+
+
 def parse_value(raw) -> typing.Optional[ValueSpec]:
     """A required value, or None for null - which requires nothing."""
     return None if raw is None else ValueSpec(raw)
+
+
+def _worked_out(raw: str, values: dict):
+    """'expr.substitute' of a required value, a number put back into its text as a person would write it.
+
+    '<=%size * 0.79%' with a size of 0.027 is '<=0.02133', and not the
+    '<=0.021330000000000002' of the float's every digit: the text is what a
+    check says it required. Twelve significant digits are far finer than the
+    tolerance a value is compared to ('TOLERANCE').
+    """
+    whole = pc_expr.PATTERN.fullmatch(raw)
+    if whole is not None:
+        return pc_expr.evaluate(whole.group(1), values)
+    return pc_expr.PATTERN.sub(lambda match: _number_text(pc_expr.evaluate(match.group(1), values)), raw)
+
+
+def _number_text(value) -> str:
+    if isinstance(value, float) and math.isfinite(value):
+        value = float("%.12g" % value)
+    return pc_expr.format_value(value)
+
+
+def bind_value(spec, values: dict):
+    """'spec.bind(values)', and None -- no requirement -- for None and for a value that comes to nothing.
+
+    What an expression that comes to nothing leaves is what null written there
+    would have said: no requirement on a coordinate, no bound on a range, and
+    of a physical property or a price, nothing to check at all
+    ('nothing_required').
+    """
+    if spec is None:
+        return None
+    bound = spec.bind(values)
+    return None if bound.anything else bound
+
+
+def nothing_required(requirement) -> bool:
+    """Whether a requirement worked out requires nothing: a physical property or a price whose value came to nothing.
+
+    Of a vector, every component: one that still requires something of one
+    coordinate is measured, the others then taking any value.
+    """
+    if isinstance(requirement, PhysicsRequirement):
+        vector = requirement.vector
+        return requirement.spec is None and (vector is None or all(spec is None for spec in vector))
+    if isinstance(requirement, PriceRequirement):
+        return requirement.spec is None
+    return False
+
+
+def bind_vector(specs, values: dict):
+    """Three required values bound, or None for a vector that is null."""
+    return None if specs is None else [bind_value(spec, values) for spec in specs]
+
+
+def specs_have_expressions(specs) -> bool:
+    """Whether any of 'specs' (values, or None) is still to be worked out."""
+    return any(spec is not None and spec.expressions for spec in specs or [])
 
 
 def parse_vector(raw, what: str):
@@ -474,6 +698,23 @@ class LocationSpec:
 
         return none(self.position) and none(self.direction) and self.angle is None
 
+    @property
+    def expressions(self) -> bool:
+        """Whether any part of it is still to be worked out over the object's parameters."""
+        return (
+            specs_have_expressions(self.position)
+            or specs_have_expressions(self.direction)
+            or (self.angle is not None and self.angle.expressions)
+        )
+
+    def bind(self, values: dict) -> "LocationSpec":
+        """This location with its expressions worked out ('ValueSpec.bind'); itself when it has none."""
+        if not self.expressions:
+            return self
+        return LocationSpec(
+            bind_vector(self.position, values), bind_vector(self.direction, values), bind_value(self.angle, values)
+        )
+
     def describe(self) -> str:
         parts = []
         if self.position is not None and any(spec is not None for spec in self.position):
@@ -514,6 +755,75 @@ def _rounded(vector) -> list:
 # ---------------------------------------------------------------------------
 
 
+class ParameterRequirement:
+    """A parameter the object has to declare and use, and what is required of its declaration and its value.
+
+    'specs' holds a 'ValueSpec' per field required of the declaration's 'type',
+    'min', 'max' and a scalar 'default', and of the scalar 'value' the object is
+    built with; 'default_items' and 'value_items' one per item of a list (an
+    'array' parameter's); 'enum' the values the declaration's 'enum' has to be,
+    in any order. None of them means no requirement on it.
+    """
+
+    def __init__(self, name: str, desc=None, specs=None, default_items=None, enum=None, value_items=None):
+        self.name = name
+        self.desc = desc
+        self.specs: dict = specs or {}
+        self.default_items: typing.Optional[list] = default_items
+        self.value_items: typing.Optional[list] = value_items
+        self.enum: typing.Optional[list] = enum
+
+    def describe(self) -> str:
+        parts = []
+        if "type" in self.specs:
+            parts.append(str(self.specs["type"]))
+        for field in ("min", "max"):
+            if field in self.specs:
+                parts.append("%s %s" % (field, self.specs[field]))
+        for field, items in (("default", self.default_items), ("value", self.value_items)):
+            if items is not None:
+                parts.append("%s %s" % (field, _vector_text(items)))
+            elif field in self.specs:
+                parts.append("%s %s" % (field, self.specs[field]))
+        if self.enum is not None:
+            parts.append("enum %s" % _fmt(self.enum))
+        return ", ".join(parts) if parts else "declared and used"
+
+    @property
+    def expressions(self) -> bool:
+        return (
+            specs_have_expressions(self.specs.values())
+            or specs_have_expressions(self.default_items)
+            or specs_have_expressions(self.value_items)
+        )
+
+    def bind(self, values: dict, declared: typing.Optional[dict] = None) -> "ParameterRequirement":
+        """This requirement with its expressions worked out.
+
+        What is required of the declaration -- its range and its default -- is
+        worked out over what the declaration's parameters default to
+        ('declared'); what is required of the value, over the values the object
+        is built with ('values'), which an instance has of its own.
+        """
+        if not self.expressions:
+            return self
+        declared = values if declared is None else declared
+        specs = {}
+        for field, spec in self.specs.items():
+            # A field that comes to nothing is one not written: no bound, no default required.
+            bound = bind_value(spec, values if field == "value" else declared)
+            if bound is not None:
+                specs[field] = bound
+        return ParameterRequirement(
+            self.name,
+            desc=self.desc,
+            specs=specs,
+            default_items=None if self.default_items is None else bind_vector(self.default_items, declared),
+            enum=self.enum,
+            value_items=None if self.value_items is None else bind_vector(self.value_items, values),
+        )
+
+
 class PortRequirement:
     """A port the object has to have, and what is required of it."""
 
@@ -530,6 +840,18 @@ class PortRequirement:
             parts.append("sketch %s" % self.sketch)
         return ", ".join(parts) if parts else "present"
 
+    @property
+    def expressions(self) -> bool:
+        return (self.location is not None and self.location.expressions) or (
+            self.sketch is not None and self.sketch.expressions
+        )
+
+    def bind(self, values: dict) -> "PortRequirement":
+        if not self.expressions:
+            return self
+        location = None if self.location is None else self.location.bind(values)
+        return PortRequirement(self.name, location, bind_value(self.sketch, values))
+
 
 class InterfaceRequirement:
     """An interface the object has to implement, and its instances.
@@ -544,9 +866,19 @@ class InterfaceRequirement:
         self.instances = instances
         self.anywhere = anywhere
 
+    @property
+    def expressions(self) -> bool:
+        return self.anywhere is not None and self.anywhere.expressions
+
+    def bind(self, values: dict) -> "InterfaceRequirement":
+        """The location any instance has to be at, worked out; one instance's is bound where it is checked."""
+        if not self.expressions:
+            return self
+        return InterfaceRequirement(self.name, self.instances, self.anywhere.bind(values))
+
 
 class PhysicsRequirement:
-    """One physical property, by its path in a 'physics:' section ('mass', 'inertia.ixx')."""
+    """One physical property, by its path in a 'physics:' section ('mass', 'inertia.ixx', 'dimensions')."""
 
     def __init__(self, path: str, spec=None, vector=None):
         self.path = path
@@ -555,6 +887,17 @@ class PhysicsRequirement:
 
     def describe(self) -> str:
         return _vector_text(self.vector) if self.vector is not None else str(self.spec)
+
+    @property
+    def expressions(self) -> bool:
+        return specs_have_expressions(self.vector) or (self.spec is not None and self.spec.expressions)
+
+    def bind(self, values: dict) -> "PhysicsRequirement":
+        if not self.expressions:
+            return self
+        return PhysicsRequirement(
+            self.path, spec=bind_value(self.spec, values), vector=bind_vector(self.vector, values)
+        )
 
 
 class MatchRequirement:
@@ -580,6 +923,45 @@ class MatchRequirement:
         return "within %s%%" % _fmt(self.limit)
 
 
+class PriceRequirement:
+    """What buying one of the object may cost, in one currency: 'price: USD: "<=25"'.
+
+    A price is a number in a currency, and PartCAD has no exchange rate: the
+    requirement is said under the currency's code, and is held to what the
+    object is quoted in that currency. Several currencies are alternatives --
+    the object is held to the one it is quoted in.
+    """
+
+    def __init__(self, currency: str, spec: ValueSpec):
+        self.currency = currency
+        self.spec = spec
+
+    @property
+    def name(self) -> str:
+        return self.currency
+
+    def describe(self) -> str:
+        return "%s %s" % (self.spec, self.currency)
+
+    @property
+    def expressions(self) -> bool:
+        return self.spec.expressions
+
+    def bind(self, values: dict) -> "PriceRequirement":
+        """This price worked out; one that comes to nothing has a spec of None, and is no requirement.
+
+        Held to what a price written that way is held to as it is read: a
+        number of its currency, or comparisons with one ('_price_problem').
+        '!%style%' with a style of 'oak' is no price, whatever reads it.
+        """
+        if not self.expressions:
+            return self
+        bound = bind_value(self.spec, values)
+        if bound is not None and _price_problem(bound, self.currency) is not None:
+            raise BindError("'%s' comes to '%s', which is not a number of %s" % (self.spec.raw, bound, self.currency))
+        return PriceRequirement(self.currency, bound)
+
+
 class HasRequirement:
     """A yes-or-no requirement: 'has_material: true' - the object has to have every solid in a material."""
 
@@ -595,8 +977,8 @@ def address(kind: str, name: str, instance=None, amount=None) -> dict:
     """Which requirement something is about, as 'pc req add' and 'pc req remove' address it (see 'requirements_edit').
 
     'kind' is a kind of requirement as those commands name it -- 'feature',
-    'port', 'interface', 'physics', 'match' or 'has' -- and 'name' its name
-    within that kind; 'instance' is one instance of an interface, 'amount' one
+    'param', 'port', 'interface', 'physics', 'match', 'price' or 'has' -- and 'name'
+    its name within that kind; 'instance' is one instance of an interface, 'amount' one
     amount of a match. What the IDE's Requirements tab edits and removes a row by.
     """
     found = {"requirement": kind, "name": name}
@@ -626,17 +1008,28 @@ class Declaration:
 
     def __init__(self):
         self.features: dict = {}
+        self.parameters: list = []
         self.ports: list = []
         self.interfaces: list = []
         self.physics: list = []
         self.match: list = []
+        self.price: list = []
         self.has: list = []
         self.problems: list = []
 
     @property
     def structured(self) -> bool:
         """Whether anything here is for 'pc qual test' to check."""
-        return bool(self.ports or self.interfaces or self.physics or self.match or self.has or self.problems)
+        return bool(
+            self.parameters
+            or self.ports
+            or self.interfaces
+            or self.physics
+            or self.match
+            or self.price
+            or self.has
+            or self.problems
+        )
 
     @property
     def empty(self) -> bool:
@@ -649,8 +1042,9 @@ def _physics_fields() -> dict:
     Read off PartCAD's own configuration schema rather than listed here again:
     'requirement-physics' is what may be required, and it is 'physics' less the
     properties of a connection, which a shape does not state (see
-    'shape-physics'). A field added to the schema is a field that can be
-    required without anyone remembering this module.
+    'shape-physics'), and 'dimensions', which no shape states and PartCAD
+    measures. A field added to the schema is a field that can be required
+    without anyone remembering this module.
     """
     from partcad_utils.assy_lint import PARTCAD_SCHEMA, get_schema
 
@@ -794,6 +1188,196 @@ def _parse_match(raw, declaration: Declaration) -> None:
             declaration.match.append(MatchRequirement(reference, amount, limit, str(key)))
 
 
+# A currency, as a price requirement is said under it: its ISO 4217 code, which
+# is how every quote says what it is in (see 'plugin_provider.with_currency').
+_CURRENCY = re.compile(r"^[A-Z]{3}$")
+
+
+def _parse_price(raw, declaration: Declaration) -> None:
+    """Read a 'price:' section: a requirement per currency, a problem per entry that cannot be read."""
+    if not isinstance(raw, dict):
+        declaration.problems.append(
+            Problem(
+                PRICE,
+                PRICE,
+                "'%s' is not a price: a price is in a currency, so it is said under the currency's code, as in "
+                "\"price: USD: '<=25'\"" % _fmt(raw),
+            )
+        )
+        return
+    for currency, value in raw.items():
+        currency = str(currency)
+        if value is None:
+            continue
+        where = address("price", currency)
+        if not _CURRENCY.match(currency):
+            declaration.problems.append(
+                Problem(
+                    PRICE,
+                    currency,
+                    "'%s' is not a currency: a price is said under the three capital letters of its ISO 4217 code, "
+                    "as in 'USD' or 'EUR'" % currency,
+                    where,
+                )
+            )
+            continue
+        if isinstance(value, (list, tuple, dict)):
+            declaration.problems.append(
+                Problem(PRICE, currency, "the price in %s, '%s', is one value" % (currency, _fmt(value)), where)
+            )
+            continue
+        spec = ValueSpec(value)
+        problem = _price_problem(spec, currency)
+        if problem is not None:
+            declaration.problems.append(Problem(PRICE, currency, problem, where))
+            continue
+        declaration.price.append(PriceRequirement(currency, spec))
+
+
+def _price_problem(spec: ValueSpec, currency: str) -> typing.Optional[str]:
+    """Why 'spec' is not a price in 'currency' -- a number, or comparisons with one -- or None when it is.
+
+    Of a value as it is read, and again of what a constraint comes to
+    ('PriceRequirement.bind'): until then a constraint has no terms to say
+    anything of.
+    """
+    if spec.error is not None:
+        return spec.error
+    if any(not _is_number(c) for c in spec.constants) or any(not _is_number(o) for _, o in spec.conditions):
+        return "'%s' is not a number of %s" % (spec, currency)
+    return None
+
+
+def _scalar_spec(value, what: str):
+    """(ValueSpec, error) for one field of a parameter requirement that is one value."""
+    if isinstance(value, (list, tuple, dict)):
+        return None, "the %s '%s' is one value" % (what, _fmt(value))
+    spec = ValueSpec(value)
+    if spec.error is not None:
+        return None, "the %s: %s" % (what, spec.error)
+    return spec, None
+
+
+def _parameter_requirement(name: str, value):
+    """(ParameterRequirement, error) of one entry of 'parameters:'."""
+    from partcad_utils.parameters import NUMERIC_TYPES, VALUE_TYPES
+
+    if value is None:
+        return ParameterRequirement(name), None
+    if not isinstance(value, dict):
+        return None, "'%s' is not a parameter requirement: it is null, or a mapping of %s" % (
+            _fmt(value),
+            ", ".join(PARAMETER_KEYS),
+        )
+    unknown = sorted(str(key) for key in value if key not in PARAMETER_KEYS)
+    if unknown:
+        return None, "%s: not a part of a parameter requirement, which is %s" % (
+            ", ".join("'%s'" % key for key in unknown),
+            ", ".join(PARAMETER_KEYS),
+        )
+    desc = value.get("desc")
+    specs = {}
+    for field in ("type", "min", "max"):
+        if value.get(field) is None:
+            continue
+        spec, error = _scalar_spec(value[field], field)
+        if error is not None:
+            return None, error
+        specs[field] = spec
+    if "type" in specs and specs["type"].expressions:
+        return None, "the type '%s' is a type's name, not worked out: write one of %s" % (
+            specs["type"],
+            ", ".join(VALUE_TYPES),
+        )
+    if "type" in specs:
+        unknown_types = [str(c) for c in specs["type"].constants if str(c) not in VALUE_TYPES]
+        unknown_types += [str(o) for op, o in specs["type"].conditions if op == "!" and str(o) not in VALUE_TYPES]
+        if unknown_types:
+            return None, "'%s' is not a type of parameter: it is one of %s" % (
+                unknown_types[0],
+                ", ".join(VALUE_TYPES),
+            )
+        if any(op != "!" for op, _ in specs["type"].conditions):
+            return None, "the type '%s' is not one: write one of %s, several with commas, or '!' one" % (
+                specs["type"],
+                ", ".join(VALUE_TYPES),
+            )
+    for field in ("min", "max"):
+        spec = specs.get(field)
+        if spec is not None and (
+            any(not _is_number(c) for c in spec.constants) or any(not _is_number(o) for _, o in spec.conditions)
+        ):
+            return None, "the %s '%s' is not a number: only an %s parameter has a range" % (
+                field,
+                spec,
+                " or ".join(NUMERIC_TYPES),
+            )
+    low, high = (specs[field].numeric_constant if field in specs else None for field in ("min", "max"))
+    if low is not None and high is not None and low > high:
+        return None, "the min %s is above the max %s: no value is both" % (_fmt(low), _fmt(high))
+
+    items = {}
+    for field in ("default", "value"):
+        given = value.get(field)
+        if isinstance(given, (list, tuple)):
+            items[field] = []
+            for item in given:
+                spec, error = _scalar_spec(item, field)
+                if error is not None:
+                    return None, error
+                items[field].append(spec)
+        elif given is not None:
+            spec, error = _scalar_spec(given, field)
+            if error is not None:
+                return None, error
+            specs[field] = spec
+
+    enum = value.get("enum")
+    if enum is not None:
+        if not isinstance(enum, (list, tuple)) or not enum:
+            return None, "the enum '%s' is not a list of the values the parameter takes" % _fmt(enum)
+        if any(isinstance(item, (list, tuple, dict)) or item is None for item in enum):
+            return None, "the enum '%s' lists something that is not one value" % _fmt(enum)
+        enum = list(enum)
+    return (
+        ParameterRequirement(
+            name,
+            desc=None if desc is None else str(desc).strip(),
+            specs=specs,
+            default_items=items.get("default"),
+            enum=enum,
+            value_items=items.get("value"),
+        ),
+        None,
+    )
+
+
+def _parse_parameters(raw, declaration: Declaration) -> None:
+    if isinstance(raw, str):
+        raw = {raw: None}
+    elif isinstance(raw, list):
+        raw = {name: None for name in raw if isinstance(name, str)}
+    if not isinstance(raw, dict):
+        declaration.problems.append(
+            Problem(PARAMETERS, PARAMETERS, "'%s' is not a mapping of parameter names" % _fmt(raw))
+        )
+        return
+    for name, value in raw.items():
+        name = str(name)
+        requirement, error = _parameter_requirement(name, value)
+        if error is not None:
+            declaration.problems.append(Problem(PARAMETERS, name, error, address("param", name)))
+        else:
+            declaration.parameters.append(requirement)
+
+
+def _legacy_paragraph(value) -> bool:
+    """Whether a 'parameters:' value is prose -- a heading of the free-form section -- rather than names."""
+    from partcad_utils.parameters import is_prose
+
+    return is_prose(value)
+
+
 def _parse_ports(raw, declaration: Declaration) -> None:
     if isinstance(raw, str):
         raw = {raw: None}
@@ -904,8 +1488,9 @@ def parse(raw) -> typing.Optional[Declaration]:
 
     The free-form shapes the section had before it had structure are still
     read, as features: a paragraph is one feature ('LEGACY_FEATURE'), a list
-    is one per item, and a key of the mapping that is not one of the five
-    sections is a feature named by it.
+    is one per item, and a key of the mapping that is not one of the
+    sections is a feature named by it -- 'parameters:' too, where what it holds
+    is a sentence rather than the names of parameters.
     """
     if raw is None:
         return None
@@ -924,12 +1509,21 @@ def parse(raw) -> typing.Optional[Declaration]:
 
     _parse_features(raw.get(FEATURES), declaration)
     for key, value in raw.items():
+        if (key == PARAMETERS and _legacy_paragraph(value)) or (key == PRICE and isinstance(value, str)):
+            # 'parameters:' and 'price:' were headings like any other before
+            # they had a meaning, and a sentence under one is still the
+            # feature it was. A price is said under its currency, so nothing
+            # written straight under 'price:' as text is one.
+            declaration.features.setdefault(str(key), _fmt(value).strip())
+            continue
         if key in (FEATURES,) + STRUCTURED or key in HAS_KEYS or value is None:
             continue
         # A free-form paragraph under a heading of its own: the mapping form of
         # the section before it had structure. A feature by another name, and
         # one the structured section has not already named.
         declaration.features.setdefault(str(key), _fmt(value).strip())
+    if raw.get(PARAMETERS) is not None and not _legacy_paragraph(raw[PARAMETERS]):
+        _parse_parameters(raw[PARAMETERS], declaration)
     if raw.get(PORTS) is not None:
         _parse_ports(raw[PORTS], declaration)
     if raw.get(INTERFACES) is not None:
@@ -938,6 +1532,8 @@ def parse(raw) -> typing.Optional[Declaration]:
         _parse_physics(raw[PHYSICS], declaration)
     if raw.get(MATCH) is not None:
         _parse_match(raw[MATCH], declaration)
+    if raw.get(PRICE) is not None and not isinstance(raw[PRICE], str):
+        _parse_price(raw[PRICE], declaration)
     _parse_has(raw, declaration)
     return declaration
 
@@ -1055,6 +1651,14 @@ async def resolve_physics_async(ctx, shape, paths) -> dict:
     """
     from . import physics as pc_physics
 
+    answers = {}
+    if DIMENSIONS in paths:
+        # Measured, not stated: no 'physics:' section has it to say.
+        answers[DIMENSIONS] = await dimensions_async(ctx, shape)
+        paths = [path for path in paths if path != DIMENSIONS]
+        if not paths:
+            return answers
+
     resolved = await pc_physics.resolved_async(ctx, shape)
     if resolved is None:
         stated = _stated_physics(shape)
@@ -1070,7 +1674,6 @@ async def resolve_physics_async(ctx, shape, paths) -> dict:
     # says what the solid is made of.
     partial = unknown is not None and getattr(shape, "kind", None) == "assembly"
 
-    answers = {}
     for path in paths:
         head, _, member = path.partition(".")
         value = physics.get(head)
@@ -1093,6 +1696,46 @@ async def resolve_physics_async(ctx, shape, paths) -> dict:
     return answers
 
 
+# What 'dimensions_async' says its numbers are.
+MEASURED = "its bounding box, measured"
+
+# The kinds of object with geometry to measure.
+_MEASURED_KINDS = ("part", "assembly", "scene", "sketch")
+
+
+async def dimensions_async(ctx, shape):
+    """(the size of 'shape' along its own X, Y and Z in millimetres, or None; where that is from, or why it is None).
+
+    The size of its axis-aligned bounding box, in its own frame -- what 'pc
+    info' reports as its 'BoundingBox: size'. A part's and a sketch's is the box
+    it recorded as it was built ('Shape.get_bounding_box_async'). An assembly's
+    and a scene's is the box around the tree it is built as, measured by the
+    same code in one sandbox trip ('measure.bbox'): the box an assembly composes
+    from its children's for the exploded view is never smaller than what it
+    holds, and larger where a child is turned, which a requirement on its size
+    would read as a size it does not have.
+    """
+    from . import measure
+
+    kind = getattr(shape, "kind", None)
+    if kind not in _MEASURED_KINDS:
+        return None, "a %s has no geometry to measure" % kind
+    try:
+        if kind in ("part", "sketch"):
+            box = await shape.get_bounding_box_async(ctx)
+        else:
+            tree = await shape.get_wrapped(ctx)
+            if tree is None:
+                return None, "it did not build"
+            cacheable = getattr(shape, "artifacts_cacheable", None)
+            box = await measure.bbox(ctx, tree, cacheable=cacheable() if callable(cacheable) else True)
+    except Exception as e:  # pylint: disable=broad-except
+        return None, "it could not be measured: %s" % e
+    if box is None:
+        return None, "it is empty, or did not build"
+    return [box[axis + 3] - box[axis] for axis in range(3)], MEASURED
+
+
 # ---------------------------------------------------------------------------
 # The verdicts
 # ---------------------------------------------------------------------------
@@ -1105,7 +1748,7 @@ class Check:
     the requirements, which is what the IDE shows while a check is running.
     """
 
-    def __init__(self, section: str, name: str, requirement: str, passed=None, detail=None, address=None):
+    def __init__(self, section: str, name: str, requirement: str, passed=None, detail=None, address=None, desc=None):
         self.section = section
         self.name = name
         self.requirement = requirement
@@ -1114,9 +1757,12 @@ class Check:
         # The requirement checked, as 'address()' says it; None for a check of
         # no one requirement - a 'feature:' that names nothing.
         self.address: typing.Optional[dict] = address
+        # What the requirement is for, in words, where it says: a parameter's
+        # 'desc'. Prose, and never part of the verdict.
+        self.desc: typing.Optional[str] = desc
 
     def to_dict(self) -> dict:
-        return {
+        found = {
             "section": self.section,
             "name": self.name,
             "requirement": self.requirement,
@@ -1124,6 +1770,9 @@ class Check:
             "detail": self.detail,
             "address": self.address,
         }
+        if self.desc:
+            found["desc"] = self.desc
+        return found
 
     def __repr__(self) -> str:
         return "<requirement %s:%s %s: %s>" % (self.section, self.name, self.requirement, self.passed)
@@ -1222,7 +1871,16 @@ def _feature_references(shape, declaration: typing.Optional[Declaration], report
 
 def _declared_checks(declaration: Declaration) -> dict:
     """{section: [(requirement, Check)]} with nothing verified yet."""
-    checks = {PORTS: [], INTERFACES: [], PHYSICS: [], MATCH: [], HAS: []}
+    checks = {section: [] for section in STRUCTURED}
+    for parameter in declaration.parameters:
+        check = Check(
+            PARAMETERS,
+            parameter.name,
+            parameter.describe(),
+            address=address("param", parameter.name),
+            desc=parameter.desc,
+        )
+        checks[PARAMETERS].append((parameter, check))
     for port in declaration.ports:
         checks[PORTS].append((port, Check(PORTS, port.name, port.describe(), address=address("port", port.name))))
     for interface in declaration.interfaces:
@@ -1251,9 +1909,309 @@ def _declared_checks(declaration: Declaration) -> dict:
             address=address("match", matched.reference, amount=matched.amount),
         )
         checks[MATCH].append((matched, check))
+    for price in declaration.price:
+        check = Check(PRICE, price.currency, price.describe(), address=address("price", price.currency))
+        checks[PRICE].append((price, check))
     for has in declaration.has:
         checks[HAS].append((has, Check(HAS, has.name, has.describe(), address=address("has", has.name))))
     return checks
+
+
+# How deep a chain of aliases and enriches is followed to the instance it is of.
+_MAX_REFERENCES = 16
+
+
+def declared_object(ctx, shape):
+    """The object 'shape' is an instance of -- itself, unless it is one with other parameter values.
+
+    Requirements are of the declaration, which every instance shares: what an
+    instance ('bracket;width=20') is required to declare is what 'bracket'
+    declares, whose default is not the 20 the instance was asked for. An alias
+    of an instance ('source: ":bracket;width=20"') is that instance under a name
+    of its own, and so is every enrich (an alias to the instance its 'with'
+    asks for): each is held to what 'bracket' declares too, as the instance is.
+    An alias of 'bracket' itself is itself, which answers for 'bracket' anyway.
+    """
+    from partcad_utils.utils import parse_parameterized_name
+
+    from .reference import REFERENCE_TYPES
+
+    getters = {"part": "_get_part", "assembly": "_get_assembly", "sketch": "_get_sketch", "scene": "_get_scene"}
+    getter = getattr(ctx, getters.get(getattr(shape, "kind", "part"), ""), None)
+    if getter is None:
+        return shape
+
+    def look_up(name):
+        try:
+            return getter(name)
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("%s: it could not be looked up: %s" % (name, e))
+            return None
+
+    base, values = parse_parameterized_name(getattr(shape, "name", "") or "")
+    if values:
+        found = look_up("%s:%s" % (shape.project_name, base))
+        return found if found is not None else shape
+
+    current, seen = shape, set()
+    for _ in range(_MAX_REFERENCES):
+        config = current.config if isinstance(getattr(current, "config", None), dict) else {}
+        source = config.get("source_resolved")
+        if config.get("type") not in REFERENCE_TYPES or config.get("type") == "compound" or not source:
+            return shape
+        if source in seen:
+            return shape
+        seen.add(source)
+        base, values = parse_parameterized_name(source)
+        if values:
+            found = look_up(base)
+            return found if found is not None else shape
+        current = look_up(source)
+        if current is None:
+            return shape
+    return shape
+
+
+def declared_parameters(shape) -> dict:
+    """{name: declaration} of the parameters 'shape' declares, each expanded ('size: 3' is a float of 3)."""
+    import copy
+
+    from partcad_utils.parameters import normalize_parameters
+
+    from .shape_config import final_config
+
+    config = final_config(shape)
+    raw = config.get("parameters") if isinstance(config, dict) else None
+    if not isinstance(raw, dict):
+        return {}
+    expanded = normalize_parameters(copy.deepcopy(dict(raw)))
+    return {str(name): value for name, value in expanded.items() if isinstance(value, dict)}
+
+
+def _spelled(value) -> str:
+    """A value as a parameter's name spells it: the integer 3 and the text '3' are one value of an 'enum'."""
+    from partcad_utils.parameters import format_assignment
+
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return format_assignment(value)
+
+
+def _a(noun) -> str:
+    """'a float', 'an int'."""
+    noun = str(noun)
+    return "%s %s" % ("an" if noun[:1] in "aeiou" else "a", noun)
+
+
+def _declared_text(declaration: typing.Optional[dict], object_type=None, kind: str = "object") -> str:
+    """What a parameter's declaration says, the way a requirement says it: 'float, min 10, max 100, default 50'."""
+    if declaration is None:
+        return "not declared: a parameter every '%s' %s takes" % (object_type, kind)
+    parts = [str(declaration.get("type", "float"))]
+    for field in ("min", "max"):
+        if declaration.get(field) is not None:
+            parts.append("%s %s" % (field, _fmt(declaration[field])))
+    if "default" in declaration:
+        parts.append("default %s" % _fmt(declaration["default"]))
+    if declaration.get("enum") is not None:
+        parts.append("enum %s" % _fmt(declaration["enum"]))
+    return ", ".join(parts)
+
+
+def _default_matches(spec: typing.Optional[ValueSpec], value) -> bool:
+    """'spec.matches(value)', and a string the same text as a constant written: a string parameter's '10' is '10'.
+
+    A required '10' is read as the number, which a string never equals; it is
+    compared as it was written instead, so '010' is not '10'.
+
+    No spec -- an item whose expression came to nothing -- requires nothing of
+    its value, as a coordinate of a vector that does is not compared.
+    """
+    if spec is None:
+        return True
+    if spec.matches(value):
+        return True
+    if not isinstance(value, str) or spec.conditions:
+        return False
+    if isinstance(spec.raw, str):
+        return value in (term.strip() for term in spec.raw.split(","))
+    return _spelled(spec.raw) == value
+
+
+def parameter_mismatches(requirement: ParameterRequirement, declaration: typing.Optional[dict]) -> list:
+    """What about a parameter's declaration is not what 'requirement' requires of it, as sentences.
+
+    An absent bound is no bound: a parameter with no 'min' takes any value below,
+    which a requirement that the 'min' be at most 10 ('<=10') allows and one that
+    it be 10 does not. An absent default and an absent 'enum' are nothing to
+    compare, and fail anything required of them.
+    """
+    from partcad_utils.parameters import NUMERIC_TYPES
+
+    declaration = declaration if isinstance(declaration, dict) else {}
+    problems = []
+    spec = requirement.specs.get("type")
+    declared_type = declaration.get("type", "float") if declaration else None
+    if spec is not None and not spec.matches(declared_type):
+        if declared_type is None:
+            problems.append("it states no type, and has to be %s" % spec)
+        else:
+            problems.append("it is %s, and has to be %s" % (_a(declared_type), spec))
+    ranged = [field for field in ("min", "max") if field in requirement.specs]
+    if ranged and declared_type is not None and declared_type not in NUMERIC_TYPES:
+        # What 'min' and 'max' bound is a number: one of a string bounds nothing.
+        problems.append(
+            "it is %s, and only %s parameter has the %s required of it"
+            % (_a(declared_type), " or ".join(_a(t) for t in NUMERIC_TYPES), " and ".join(ranged))
+        )
+        ranged = []
+    for field, unbounded, side in (("min", -math.inf, "below"), ("max", math.inf, "above")):
+        spec = requirement.specs.get(field)
+        if spec is None or field not in ranged:
+            continue
+        bound = declaration.get(field)
+        if not spec.matches(bound if _is_number(bound) else unbounded):
+            if _is_number(bound):
+                problems.append("its %s is %s, and has to be %s" % (field, _fmt(bound), spec))
+            else:
+                problems.append(
+                    "it states no %s (it takes any value %s), and its %s has to be %s" % (field, side, field, spec)
+                )
+    has_default = "default" in declaration and declaration.get("default") is not None
+    default = declaration.get("default")
+    if requirement.default_items is not None:
+        if not has_default:
+            problems.append("it states no default, and has to default to %s" % _vector_text(requirement.default_items))
+        elif (
+            not isinstance(default, (list, tuple))
+            or len(default) != len(requirement.default_items)
+            or not all(_default_matches(item, value) for item, value in zip(requirement.default_items, default))
+        ):
+            problems.append(
+                "it defaults to %s, and has to default to %s" % (_fmt(default), _vector_text(requirement.default_items))
+            )
+    elif "default" in requirement.specs:
+        spec = requirement.specs["default"]
+        if not has_default:
+            problems.append("it states no default, and has to default to %s" % spec)
+        elif not _default_matches(spec, default):
+            problems.append("it defaults to %s, and has to default to %s" % (_fmt(default), spec))
+    if requirement.enum is not None:
+        allowed = declaration.get("enum")
+        required = sorted({_spelled(item) for item in requirement.enum})
+        if not isinstance(allowed, (list, tuple)) or not allowed:
+            problems.append("it states no enum (it takes any value), and has to take only %s" % _fmt(requirement.enum))
+        elif sorted({_spelled(item) for item in allowed}) != required:
+            problems.append("its enum is %s, and has to be %s" % (_fmt(list(allowed)), _fmt(requirement.enum)))
+    return problems
+
+
+def value_mismatches(requirement: ParameterRequirement, value, known: bool = True) -> list:
+    """What about the value a parameter is built with is not what 'requirement' requires of it, as sentences.
+
+    'known' is False where the object has no value for it at all (an
+    object-type parameter nothing set), which fails anything required of it.
+    """
+    problems = []
+    if requirement.value_items is not None:
+        required = _vector_text(requirement.value_items)
+        if not known:
+            problems.append("it has no value, and its value has to be %s" % required)
+        elif (
+            not isinstance(value, (list, tuple))
+            or len(value) != len(requirement.value_items)
+            or not all(_default_matches(item, each) for item, each in zip(requirement.value_items, value))
+        ):
+            problems.append("its value is %s, and has to be %s" % (_fmt(value), required))
+    elif "value" in requirement.specs:
+        spec = requirement.specs["value"]
+        if not known:
+            problems.append("it has no value, and its value has to be %s" % spec)
+        elif not _default_matches(spec, value):
+            problems.append("its value is %s, and has to be %s" % (_fmt(value), spec))
+    return problems
+
+
+def _requires_value(requirement: ParameterRequirement) -> bool:
+    return requirement.value_items is not None or "value" in requirement.specs
+
+
+def _built_value(shape, built: dict, accepted: dict, name: str, kind: str):
+    """(value, known) of the parameter 'name' as 'shape' is built: declared, or one its type takes."""
+    from partcad_utils.parameters import has_value, parameter_value
+
+    from .shape_config import final_config, object_type_parameter
+
+    declaration = built.get(name)
+    if declaration is not None:
+        return parameter_value(declaration), has_value(declaration)
+    if name in accepted:
+        value = object_type_parameter(final_config(shape), accepted, name, kind, getattr(shape, "name", ""))
+        return value, value is not None
+    return None, False
+
+
+async def _verify_parameters(ctx, shape, entries) -> None:
+    """Hold the object's declared parameters to 'parameters:', and its design to using each one.
+
+    Of the declaration rather than of an instance (see 'declared_object'). A
+    parameter the object does not declare and its type takes anyway -- an
+    object-type parameter, 'tolerance' of a homogeneous part, the CMF ones of
+    every part -- is one it has; it states nothing about it, so whatever is
+    required of its type, range, default or enum fails.
+    """
+    from . import factory, parameter_use
+    from .shape_config import final_config
+
+    declaring = declared_object(ctx, shape)
+    declared = declared_parameters(declaring)
+    config = final_config(declaring)
+    object_type = config.get("type") if isinstance(config, dict) else None
+    kind = getattr(declaring, "kind", "part")
+    accepted = factory.accepted_object_type_parameters(kind, object_type) or {}
+
+    present = [
+        requirement.name for requirement, _ in entries if requirement.name in declared or requirement.name in accepted
+    ]
+    if present:
+        # What its design is made by, fetched as a build would fetch it, so a
+        # fresh checkout of a package whose file comes from a URL can be read.
+        # Nothing is built. What cannot be fetched is said by 'uses': it cannot
+        # be read, and so whether it is used is not known.
+        made_by, _ = parameter_use.source_of(ctx, kind, declaring)
+        prepare = getattr(made_by, "prepare_async", None)
+        if prepare is not None:
+            try:
+                await prepare(wait=True)
+            except Exception as e:  # pylint: disable=broad-except
+                pc_logging.debug("%s could not be prepared to be read: %s" % (getattr(made_by, "name", made_by), e))
+    uses = parameter_use.uses(ctx, declaring, present) if present else {}
+    # What the object at hand is built with, which an instance has of its own:
+    # what a requirement on the value is held to.
+    built = declared_parameters(shape) if any(_requires_value(requirement) for requirement, _ in entries) else {}
+    for requirement, check in entries:
+        name = requirement.name
+        if name not in declared and name not in accepted:
+            check.passed = False
+            check.detail = "it declares no parameter '%s'; %s" % (
+                name,
+                ("its parameters are %s" % ", ".join(sorted(declared))) if declared else "it declares no parameters",
+            )
+            continue
+        declaration = declared.get(name)
+        problems = parameter_mismatches(requirement, declaration)
+        said = _declared_text(declaration, object_type, kind)
+        if _requires_value(requirement):
+            value, known = _built_value(shape, built, accepted, name, kind)
+            problems.extend(value_mismatches(requirement, value, known))
+            said = "%s; its value is %s" % (said, _fmt(value))
+        use = uses.get(name) or parameter_use.Use(None, "it could not be looked at")
+        if use.used is False:
+            problems.append("it is not used: %s" % use.how)
+        elif use.used is None:
+            problems.append("not known whether it is used: %s" % use.how)
+        check.passed = not problems
+        check.detail = "; ".join(problems) if problems else "%s; %s" % (said, use.how)
 
 
 async def _verify_ports(ctx, shape, entries) -> None:
@@ -1412,6 +2370,7 @@ def _instance_list(instances: dict) -> str:
 # number: the units 'physics' states its fields in (see the schema). A property
 # that is dimensionless, a count or a flag has none.
 _PHYSICS_UNITS = {
+    DIMENSIONS: "mm",
     "mass": "kg",
     "density": "kg/m^3",
     "centerOfMass": "mm",
@@ -1526,6 +2485,109 @@ async def _verify_match(ctx, shape, entries) -> None:
             continue
         entry = pc_compare.amount_entry(side, own, requirement.amount)
         check.passed, check.detail = pc_compare.within(entry, requirement.limit)
+
+
+# What can be bought, and so priced (as 'supply.prices' says).
+_PRICED = ("part", "assembly", "scene")
+
+
+async def price_async(ctx, shape):
+    """({currency: (what buying one of 'shape' costs in it, [whom from])}, or None; why it is None, or None).
+
+    Its quote ('partcad.supply_quote'), as the IDE's Buy tab and 'pc supply
+    quote' ask for it, with no Build vs Buy choices -- what the object costs
+    bought as it is procured -- added up once for each currency it can be
+    bought in whole: every line item from the cheapest supplier quoting it in
+    that currency ('supply_quote.total_in'). Not across currencies, since
+    which of two is cheaper takes an exchange rate. None where any line item
+    has no price at all, or where no one currency buys all of it: a total that
+    leaves something out is not what it costs.
+    """
+    from . import supply_quote
+
+    kind = getattr(shape, "kind", None)
+    if kind not in _PRICED:
+        return None, "a %s is not bought" % kind
+    path = "%s:%s" % (shape.project_name, shape.name)
+    try:
+        quote = await supply_quote.quote_async(ctx, path)
+    except supply_quote.QuoteError as e:
+        return None, str(e)
+    items = quote.get("items") or []
+    if not items:
+        return None, "nothing of it is bought"
+    missing = supply_quote.unpriced(items)
+    if missing:
+        return None, "nobody quoted %s" % _first_few(missing)
+    prices = {}
+    for currency in supply_quote.currencies(items):
+        total = supply_quote.total_in(items, currency)
+        if total is not None:
+            prices[currency] = total
+    if not prices:
+        mixed = ", ".join(_price_text(entry["price"], entry["currency"]) for entry in quote.get("totals") or [])
+        return None, (
+            "no one currency buys all of it: it is quoted as %s, which cannot be added up without an exchange rate"
+            % mixed
+        )
+    return prices, None
+
+
+def _price_text(price: float, currency) -> str:
+    from .render_overlay import price_text
+
+    return price_text(price, currency)
+
+
+def _quoted_text(prices: dict) -> str:
+    """Every total of 'price_async', as a report says them: '12.00 USD, 11.00 EUR'."""
+    return ", ".join(_price_text(total, currency) for currency, (total, _whom) in sorted(prices.items()))
+
+
+async def _verify_price(ctx, shape, entries) -> None:
+    """Hold what buying one of the object costs to 'price:', in each currency it can be bought in.
+
+    The currencies a requirement names are alternatives: one the object can be
+    bought in holds it to the price under it, and one it cannot be bought in
+    says which of the others does. Bought in none of them -- or only in a
+    currency its suppliers do not name -- the price is not known in any of them:
+    PartCAD has no exchange rate.
+    """
+    prices, why = await price_async(ctx, shape)
+    if prices is None:
+        for _, check in entries:
+            check.passed = False
+            check.detail = "not known: %s" % why
+        return
+    named = {currency: total for currency, total in prices.items() if currency}
+    if not named:
+        # A store that declares no currency quotes a bare number (see
+        # 'supply_quote.provider_currency'): a price, in nothing anyone can name.
+        for _, check in entries:
+            check.passed = False
+            check.detail = "not known: it is quoted as %s, in a currency its suppliers do not name" % _quoted_text(
+                prices
+            )
+        return
+    held = sorted(requirement.currency for requirement, _ in entries if requirement.currency in named)
+    for requirement, check in entries:
+        if requirement.currency in named:
+            total, whom = named[requirement.currency]
+            check.passed = requirement.spec.matches(total)
+            check.detail = "%s (quoted by %s)" % (_price_text(total, requirement.currency), ", ".join(whom))
+        elif held:
+            check.passed = True
+            check.detail = "it is not quoted in %s, and it is in %s, which 'price: %s' holds it to" % (
+                requirement.currency,
+                held[0],
+                held[0],
+            )
+        else:
+            check.passed = False
+            check.detail = "not known in %s: it is quoted as %s, and PartCAD has no exchange rate" % (
+                requirement.currency,
+                _quoted_text(named),
+            )
 
 
 def _sets_of(summary: dict, where: str) -> list:
@@ -1781,14 +2843,17 @@ async def check_async(ctx, shape, verify: bool = True) -> Report:
         return report
 
     verifiers = {
+        PARAMETERS: _verify_parameters,
         PORTS: _verify_ports,
         INTERFACES: _verify_interfaces,
         PHYSICS: _verify_physics,
         MATCH: _verify_match,
+        PRICE: _verify_price,
         HAS: _verify_has,
     }
+    bound = _bind_sections(ctx, shape, sections)
     for section in STRUCTURED:
-        entries = sections[section]
+        entries = [(requirement, check) for requirement, check, _ in bound[section]]
         if not entries:
             continue
         try:
@@ -1799,8 +2864,80 @@ async def check_async(ctx, shape, verify: bool = True) -> Report:
                 if check.passed is None:
                     check.passed = False
                     check.detail = "could not be checked: %s" % e
+        for requirement, check, worked_out in bound[section]:
+            if worked_out and check.detail is not None:
+                # What the requirement came to, beside what it is written as:
+                # the report's requirement is the text with its expressions.
+                check.detail = "%s; with its parameters, it requires %s" % (check.detail, _described(requirement))
     report.verified = True
     return report
+
+
+def expression_values(shape) -> dict:
+    """{name: value} that a requirement's '%...%' expressions of 'shape' are worked out over.
+
+    The values its parameters have as it is built: what each defaults to, or
+    what an instance ('bracket;width=20') or an enrich's 'with' gave it --
+    the values every other expression in its declaration is worked out over.
+    """
+    from partcad_utils.parameters import has_value, parameter_value
+
+    return {
+        name: parameter_value(declared) for name, declared in declared_parameters(shape).items() if has_value(declared)
+    }
+
+
+def _described(requirement) -> str:
+    """What a requirement as 'check_async' holds it says it requires: an interface's instance is a tuple."""
+    if isinstance(requirement, tuple):
+        location = requirement[2]
+        return location.describe() if location is not None else "present"
+    if isinstance(requirement, InterfaceRequirement):
+        return requirement.anywhere.describe() if requirement.anywhere is not None else "implemented"
+    return requirement.describe()
+
+
+def _bind_sections(ctx, shape, sections: dict) -> dict:
+    """{section: [(requirement, Check, worked out)]}: each requirement with its expressions worked out.
+
+    Over the object's parameters (see 'expression_values'); what a parameter
+    requirement says of the declaration, over what the object it is an instance
+    of defaults to (see 'declared_object'). A requirement that cannot be worked
+    out fails, saying why, and is not checked: there is nothing to check it
+    against. One with no expressions is handed on as it is.
+    """
+    bound = {section: [] for section in sections}
+    values = declared = None
+    for section, entries in sections.items():
+        for requirement, check in entries:
+            location = requirement[2] if isinstance(requirement, tuple) else None
+            has = location.expressions if location is not None else getattr(requirement, "expressions", False)
+            if not has:
+                bound[section].append((requirement, check, False))
+                continue
+            if values is None:
+                values = expression_values(shape)
+                declared = expression_values(declared_object(ctx, shape))
+            try:
+                if isinstance(requirement, tuple):
+                    worked_out = (requirement[0], requirement[1], location.bind(values))
+                elif section == PARAMETERS:
+                    worked_out = requirement.bind(values, declared)
+                else:
+                    worked_out = requirement.bind(values)
+            except BindError as e:
+                check.passed = False
+                check.detail = str(e)
+                continue
+            if nothing_required(worked_out):
+                # As if null had been written: nothing to hold the object to,
+                # whether what it would have been held to is known or not.
+                check.passed = True
+                written = requirement.spec if getattr(requirement, "spec", None) is not None else check.requirement
+                check.detail = "no requirement: with its parameters, '%s' comes to nothing" % written
+                continue
+            bound[section].append((worked_out, check, True))
+    return bound
 
 
 # ---------------------------------------------------------------------------
@@ -1810,9 +2947,9 @@ async def check_async(ctx, shape, verify: bool = True) -> Report:
 # The sections a package's own 'requirements:' may have: the features it has to
 # provide, in words, and the yes-or-no requirements, which of a package are
 # said of every part it declares -- as of an assembly they are said of every
-# part in it. Ports, interfaces, physical properties and a match are properties
-# of one object's geometry, and a package has none: they are required of its
-# objects, each in its own declaration.
+# part in it. Parameters, ports, interfaces, physical properties and a match are
+# properties of one object's design, and a package has none: they are required
+# of its objects, each in its own declaration.
 PACKAGE_SECTIONS = (FEATURES, HAS)
 
 
@@ -1826,21 +2963,26 @@ def parse_package(raw) -> typing.Optional[Declaration]:
     declaration = parse(raw)
     if declaration is None:
         return None
-    for section, entries in ((PORTS, declaration.ports), (INTERFACES, declaration.interfaces)):
+    for section, entries in (
+        (PARAMETERS, declaration.parameters),
+        (PORTS, declaration.ports),
+        (INTERFACES, declaration.interfaces),
+    ):
         if entries:
             declaration.problems.append(
                 Problem(
                     section, section, "a package has no %s of its own: require them of the objects that do" % section
                 )
             )
-    for section, entries in ((PHYSICS, declaration.physics), (MATCH, declaration.match)):
+    for section, entries in ((PHYSICS, declaration.physics), (MATCH, declaration.match), (PRICE, declaration.price)):
         if entries:
             declaration.problems.append(
                 Problem(
                     section, section, "a package is not one object: require '%s' of the objects it declares" % section
                 )
             )
-    declaration.ports, declaration.interfaces, declaration.physics, declaration.match = [], [], [], []
+    declaration.parameters, declaration.ports, declaration.interfaces = [], [], []
+    declaration.physics, declaration.match, declaration.price = [], [], []
     return declaration
 
 

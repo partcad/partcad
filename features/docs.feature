@@ -5,8 +5,10 @@ Feature: `pc render` command
     Given I am in "/tmp/sandbox/behave" directory
     Given I have temporary $HOME in "/tmp/sandbox/home"
 
-  @docs-tutorial
-  Scenario: Tutorial
+  # The commands of docs/source/howto: setup.rst ("Create a package"),
+  # packages.rst and design.rst ("Model a part", "Export a file").
+  @docs-howto
+  Scenario: How-to: a first package
     When I run "pc init -p"
     Then the command should exit with a status code of "0"
     When a file named "partcad.yaml" is written with content:
@@ -18,9 +20,9 @@ Feature: `pc render` command
           url: https://github.com/partcad/partcad-index.git
           track: main
       """
-    # The tutorial's 'pc update' is left to 'update.feature': here it would load
+    # The how-to's 'pc ops deps update' is left to 'update.feature': here it would load
     # the whole public index, every plugin of it included, before the first part.
-    And I run "pc --no-ansi list"
+    And I run "pc --no-ansi list packages"
     Then the command should exit with a status code of "0"
     When a file named "test.scad" is written with content:
       """

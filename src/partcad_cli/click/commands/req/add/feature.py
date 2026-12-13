@@ -9,7 +9,7 @@
 
 Written as `requirements: features: <NAME>: <DESCRIPTION>`. A feature is prose:
 `pc qual test` does not measure it, a simulation or an analysis scenario may
-name it (`feature:`), and `/pc:validate` judges the rest.
+name it (`feature:`), and `/pc:qual-test` judges the rest.
 """
 
 import rich_click as click

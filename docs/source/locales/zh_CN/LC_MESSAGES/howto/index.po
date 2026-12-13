@@ -1,0 +1,566 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh_CN\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/index.rst:5
+msgid "How-to"
+msgstr "操作指南"
+
+#: ../../source/howto/index.rst:7
+msgid ""
+"Each page here answers \"how do I ...?\" for one part of a product's "
+"life, and every answer comes three ways:"
+msgstr "这里的每一页都针对产品生命周期的某一部分回答“我该如何……？”，而每个回答都有三种方式："
+
+#: ../../source/howto/index.rst:9 ../../source/howto/index.rst:48
+msgid "In the IDE"
+msgstr "在 IDE 中"
+
+#: ../../source/howto/index.rst:10
+msgid ""
+"where to click in the :ref:`PartCAD IDE <partcad-ide>` (or Visual Studio "
+"Code with the PartCAD extension), and which tab of the Digital Thread "
+"shows the result;"
+msgstr ""
+"在 :ref:`PartCAD IDE <partcad-ide>` （或装有 PartCAD 扩展的 Visual Studio "
+"Code）中点击哪里，以及 Digital Thread 的哪个标签页显示结果；"
+
+#: ../../source/howto/index.rst:13 ../../source/howto/index.rst:49
+msgid "On the command line"
+msgstr "在命令行中"
+
+#: ../../source/howto/index.rst:14
+msgid "the ``pc`` commands that do the same, for a terminal, a script or CI;"
+msgstr "做同样事情的 ``pc`` 命令，用于终端、脚本或 CI；"
+
+#: ../../source/howto/index.rst:16 ../../source/howto/index.rst:50
+msgid "With an agent"
+msgstr "借助智能体"
+
+#: ../../source/howto/index.rst:17
+msgid ""
+"the :doc:`agent skill </ai_agents/skills>` that does it for you, typed as"
+" ``/pc:<skill>`` in Claude Code and as ``/pc-<skill>`` everywhere else."
+msgstr ""
+"替你完成这件事的 :doc:`智能体技能 </ai_agents/skills>`，在 Claude Code 中输入为 "
+"``/pc:<skill>``，在其他任何地方输入为 ``/pc-<skill>``。"
+
+#: ../../source/howto/index.rst:20
+msgid ""
+"The three are the same thing done three ways: the IDE, ``pc`` and the "
+"skills all ask the one PartCAD daemon, so what one of them writes the "
+"other two read. A skill is named after the tab where you would do its job"
+" by hand (see :ref:`skill-names`), which is also the page it is on here."
+msgstr ""
+"这三者是用三种方式做同一件事：IDE、``pc`` 和各个技能都向同一个 PartCAD "
+"守护进程发出请求，所以其中一个写入的内容，另外两个都能读到。技能以你手工完成其工作时所在的标签页命名（参见 :ref:`skill-names` "
+"），那也正是它在本页所属的位置。"
+
+#: ../../source/howto/index.rst:24
+msgid ""
+"To follow a whole product from an empty directory to a verdict instead, "
+"take a :doc:`tutorial </tutorials/index>`."
+msgstr "如果想从一个空目录出发，沿着整个产品一路走到结论，请参阅 :doc:`教程 </tutorials/index>` 。"
+
+#: ../../source/howto/index.rst:40
+msgid "All of it"
+msgstr "全部内容"
+
+#: ../../source/howto/index.rst:47
+msgid "How to"
+msgstr "如何做"
+
+#: ../../source/howto/index.rst:51
+msgid ":ref:`Install PartCAD <howto-install>`"
+msgstr ":ref:`安装 PartCAD <howto-install>`"
+
+#: ../../source/howto/index.rst:52
+msgid "the extension's **Install or find PartCAD**"
+msgstr "扩展的 **Install or find PartCAD**"
+
+#: ../../source/howto/index.rst:53
+msgid "``pip install partcad``"
+msgstr "``pip install partcad``"
+
+#: ../../source/howto/index.rst:54
+msgid "``/pc:sys-setup``"
+msgstr "``/pc:sys-setup``"
+
+#: ../../source/howto/index.rst:55
+msgid ":ref:`Create a package <howto-create-package>`"
+msgstr ":ref:`创建一个包 <howto-create-package>`"
+
+#: ../../source/howto/index.rst:56
+msgid "**Initialize new package**"
+msgstr "**Initialize new package**"
+
+#: ../../source/howto/index.rst:57
+msgid "``pc init``"
+msgstr "``pc init``"
+
+#: ../../source/howto/index.rst:58
+msgid "``/pc:sys-init``"
+msgstr "``/pc:sys-init``"
+
+#: ../../source/howto/index.rst:59
+msgid ":ref:`Check and repair PartCAD <howto-healthcheck>`"
+msgstr ":ref:`检查并修复 PartCAD <howto-healthcheck>`"
+
+#: ../../source/howto/index.rst:60
+msgid "**Restart PartCAD**, **Update PartCAD**"
+msgstr "**Restart PartCAD**、**Update PartCAD**"
+
+#: ../../source/howto/index.rst:61
+msgid "``pc healthcheck``, ``pc upgrade``"
+msgstr "``pc healthcheck``、``pc upgrade``"
+
+#: ../../source/howto/index.rst:62
+msgid "``/pc:sys-healthcheck``"
+msgstr "``/pc:sys-healthcheck``"
+
+#: ../../source/howto/index.rst:63
+msgid ":ref:`Report a problem with PartCAD <howto-report-issue>`"
+msgstr ":ref:`报告 PartCAD 的问题 <howto-report-issue>`"
+
+#: ../../source/howto/index.rst:64 ../../source/howto/index.rst:148
+msgid "--"
+msgstr "--"
+
+#: ../../source/howto/index.rst:65
+msgid "``pc system issue``"
+msgstr "``pc system issue``"
+
+#: ../../source/howto/index.rst:66
+msgid "``/pc:sys-issue-report``"
+msgstr "``/pc:sys-issue-report``"
+
+#: ../../source/howto/index.rst:67
+msgid ":ref:`Use another package <howto-dependency>`"
+msgstr ":ref:`使用另一个包 <howto-dependency>`"
+
+#: ../../source/howto/index.rst:68
+msgid "Operations > **Dependencies**"
+msgstr "Operations > **Dependencies**"
+
+#: ../../source/howto/index.rst:69
+msgid "``pc ops deps add``"
+msgstr "``pc ops deps add``"
+
+#: ../../source/howto/index.rst:70
+msgid "``/pc:ops-deps-add``"
+msgstr "``/pc:ops-deps-add``"
+
+#: ../../source/howto/index.rst:71
+msgid ":ref:`Find an object to reuse <howto-search>`"
+msgstr ":ref:`查找可复用的对象 <howto-search>`"
+
+#: ../../source/howto/index.rst:72
+msgid "the Explorer"
+msgstr "Explorer"
+
+#: ../../source/howto/index.rst:73
+msgid "``pc search``, ``pc list``"
+msgstr "``pc search``、``pc list``"
+
+#: ../../source/howto/index.rst:74
+msgid "``/pc:des-search``"
+msgstr "``/pc:des-search``"
+
+#: ../../source/howto/index.rst:75
+msgid ":ref:`Model a part <howto-part>`"
+msgstr ":ref:`为零件建模 <howto-part>`"
+
+#: ../../source/howto/index.rst:76
+msgid "Explorer > **Add** > **Add a part**"
+msgstr "Explorer > **Add** > **Add a part**"
+
+#: ../../source/howto/index.rst:77
+msgid "``pc add part``"
+msgstr "``pc add part``"
+
+#: ../../source/howto/index.rst:78
+msgid "``/pc:des-part-gen``"
+msgstr "``/pc:des-part-gen``"
+
+#: ../../source/howto/index.rst:79
+msgid ":ref:`Import a CAD file <howto-import>`"
+msgstr ":ref:`导入 CAD 文件 <howto-import>`"
+
+#: ../../source/howto/index.rst:80
+msgid "Explorer > **Import**"
+msgstr "Explorer > **Import**"
+
+#: ../../source/howto/index.rst:81
+msgid "``pc import``, ``pc add part``"
+msgstr "``pc import``、``pc add part``"
+
+#: ../../source/howto/index.rst:82
+msgid "``/pc:des-import``"
+msgstr "``/pc:des-import``"
+
+#: ../../source/howto/index.rst:83
+msgid ":ref:`Make dimensions adjustable <howto-parameters>`"
+msgstr ":ref:`让尺寸可调 <howto-parameters>`"
+
+#: ../../source/howto/index.rst:84
+msgid "the Inspector"
+msgstr "Inspector"
+
+#: ../../source/howto/index.rst:85
+msgid "``parameters:``, ``-p name=value``"
+msgstr "``parameters:``、``-p name=value``"
+
+#: ../../source/howto/index.rst:86
+msgid "``/pc:des-params-add``"
+msgstr "``/pc:des-params-add``"
+
+#: ../../source/howto/index.rst:87
+msgid ":ref:`Draw a sketch <howto-sketch>`"
+msgstr ":ref:`绘制草图 <howto-sketch>`"
+
+#: ../../source/howto/index.rst:88
+msgid "Explorer > **Add** > **Add a sketch**"
+msgstr "Explorer > **Add** > **Add a sketch**"
+
+#: ../../source/howto/index.rst:89
+msgid "``pc add sketch``"
+msgstr "``pc add sketch``"
+
+#: ../../source/howto/index.rst:90
+msgid "``/pc:des-sketch-gen``"
+msgstr "``/pc:des-sketch-gen``"
+
+#: ../../source/howto/index.rst:91
+msgid ":ref:`Give a part ports and interfaces <howto-interfaces>`"
+msgstr ":ref:`给零件添加端口和接口 <howto-interfaces>`"
+
+#: ../../source/howto/index.rst:92
+msgid "Explorer > **Add** > **Add an interface**"
+msgstr "Explorer > **Add** > **Add an interface**"
+
+#: ../../source/howto/index.rst:93
+msgid "``interfaces:``, ``pc render --with-ports``"
+msgstr "``interfaces:``、``pc render --with-ports``"
+
+#: ../../source/howto/index.rst:94
+msgid "``/pc:des-interfaces-add``"
+msgstr "``/pc:des-interfaces-add``"
+
+#: ../../source/howto/index.rst:95
+msgid ":ref:`Put parts together in an assembly <howto-assembly>`"
+msgstr ":ref:`在装配体中把零件组装起来 <howto-assembly>`"
+
+#: ../../source/howto/index.rst:96
+msgid "Explorer > **Add** > **Add an assembly**"
+msgstr "Explorer > **Add** > **Add an assembly**"
+
+#: ../../source/howto/index.rst:97
+msgid "``pc add assembly``"
+msgstr "``pc add assembly``"
+
+#: ../../source/howto/index.rst:98
+msgid "``/pc:des-assy-gen``"
+msgstr "``/pc:des-assy-gen``"
+
+#: ../../source/howto/index.rst:99
+msgid ":ref:`Lay out a scene <howto-scene>`"
+msgstr ":ref:`布置场景 <howto-scene>`"
+
+#: ../../source/howto/index.rst:100
+msgid "Explorer > **Add** > **Add a scene**"
+msgstr "Explorer > **Add** > **Add a scene**"
+
+#: ../../source/howto/index.rst:101
+msgid "``pc add scene``"
+msgstr "``pc add scene``"
+
+#: ../../source/howto/index.rst:102
+msgid "``/pc:des-scene-gen``, ``/pc:des-landscape-gen``"
+msgstr "``/pc:des-scene-gen``、``/pc:des-landscape-gen``"
+
+#: ../../source/howto/index.rst:103
+msgid ":ref:`Choose colour, material and finish <howto-cmf>`"
+msgstr ":ref:`选择颜色、材料和表面处理 <howto-cmf>`"
+
+#: ../../source/howto/index.rst:104
+msgid "Design > **CMF**"
+msgstr "Design > **CMF**"
+
+#: ../../source/howto/index.rst:105
+msgid "``pc list materials``, ``pc info``"
+msgstr "``pc list materials``、``pc info``"
+
+#: ../../source/howto/index.rst:106
+msgid "``/pc:des-cmf``"
+msgstr "``/pc:des-cmf``"
+
+#: ../../source/howto/index.rst:107
+msgid ":ref:`Look at an object and describe it <howto-describe>`"
+msgstr ":ref:`查看对象并描述它 <howto-describe>`"
+
+#: ../../source/howto/index.rst:108
+msgid "**Display**"
+msgstr "**Display**"
+
+#: ../../source/howto/index.rst:109
+msgid "``pc ide view``, ``pc info``"
+msgstr "``pc ide view``、``pc info``"
+
+#: ../../source/howto/index.rst:110
+msgid "``/pc:des-describe``"
+msgstr "``/pc:des-describe``"
+
+#: ../../source/howto/index.rst:111
+msgid ":ref:`Render a picture <howto-render>`"
+msgstr ":ref:`渲染图片 <howto-render>`"
+
+#: ../../source/howto/index.rst:112
+msgid "Design > **2D**, **Draft**"
+msgstr "Design > **2D**、**Draft**"
+
+#: ../../source/howto/index.rst:113
+msgid "``pc render``"
+msgstr "``pc render``"
+
+#: ../../source/howto/index.rst:114
+msgid "``/pc:des-render``"
+msgstr "``/pc:des-render``"
+
+#: ../../source/howto/index.rst:115
+msgid ":ref:`Export a file <howto-export>`"
+msgstr ":ref:`导出文件 <howto-export>`"
+
+#: ../../source/howto/index.rst:116
+msgid "Explorer > **Export**"
+msgstr "Explorer > **Export**"
+
+#: ../../source/howto/index.rst:117
+msgid "``pc export``"
+msgstr "``pc export``"
+
+#: ../../source/howto/index.rst:118
+msgid "``/pc:des-export``"
+msgstr "``/pc:des-export``"
+
+#: ../../source/howto/index.rst:119
+msgid ":ref:`Convert an object to another format <howto-convert>`"
+msgstr ":ref:`把对象转换为另一种格式 <howto-convert>`"
+
+#: ../../source/howto/index.rst:120
+msgid "Explorer > **Convert**"
+msgstr "Explorer > **Convert**"
+
+#: ../../source/howto/index.rst:121
+msgid "``pc convert``, ``pc adhoc convert``"
+msgstr "``pc convert``、``pc adhoc convert``"
+
+#: ../../source/howto/index.rst:122
+msgid "``/pc:des-convert``"
+msgstr "``/pc:des-convert``"
+
+#: ../../source/howto/index.rst:123
+msgid ":ref:`Write down what it must be <howto-requirements>`"
+msgstr ":ref:`写下它必须是什么样 <howto-requirements>`"
+
+#: ../../source/howto/index.rst:124
+msgid "**Requirements**"
+msgstr "**Requirements**"
+
+#: ../../source/howto/index.rst:125
+msgid "``pc req add``"
+msgstr "``pc req add``"
+
+#: ../../source/howto/index.rst:126
+msgid "``/pc:req-add``"
+msgstr "``/pc:req-add``"
+
+#: ../../source/howto/index.rst:127
+msgid ":ref:`Analyse it <howto-analysis>`"
+msgstr ":ref:`分析它 <howto-analysis>`"
+
+#: ../../source/howto/index.rst:128
+msgid "**Analysis** > FEA, Dynamic FEA, Heat Transfer, CFD"
+msgstr "**Analysis** > FEA、Dynamic FEA、Heat Transfer、CFD"
+
+#: ../../source/howto/index.rst:129
+msgid "``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``"
+msgstr "``pc cae fea``、``thermal``、``cfd``、``dynamic``"
+
+#: ../../source/howto/index.rst:130
+msgid "``/pc:cae-add``"
+msgstr "``/pc:cae-add``"
+
+#: ../../source/howto/index.rst:131
+msgid ""
+":ref:`Analyse it under the loads a simulation measured <howto-fea-from-"
+"sim>`"
+msgstr ":ref:`在仿真所测得的载荷下进行分析 <howto-fea-from-sim>`"
+
+#: ../../source/howto/index.rst:132
+msgid "**Analysis** > FEA"
+msgstr "**Analysis** > FEA"
+
+#: ../../source/howto/index.rst:133
+msgid "``pc qual test --simulation``, ``pc cae fea``"
+msgstr "``pc qual test --simulation``、``pc cae fea``"
+
+#: ../../source/howto/index.rst:134
+msgid "``/pc:cae-fea-from-sim``"
+msgstr "``/pc:cae-fea-from-sim``"
+
+#: ../../source/howto/index.rst:135
+msgid ":ref:`Say how it is made <howto-make>`"
+msgstr ":ref:`说明它是如何制造的 <howto-make>`"
+
+#: ../../source/howto/index.rst:136
+msgid "Design > **CAM**, Manufacturing > **Build**"
+msgstr "Design > **CAM**，Manufacturing > **Build**"
+
+#: ../../source/howto/index.rst:137
+msgid "``pc cam``"
+msgstr "``pc cam``"
+
+#: ../../source/howto/index.rst:138
+msgid "``/pc:mfg-add``"
+msgstr "``/pc:mfg-add``"
+
+#: ../../source/howto/index.rst:139
+msgid ":ref:`Decide what to build and what to buy <howto-bvb>`"
+msgstr ":ref:`决定哪些自制、哪些外购 <howto-bvb>`"
+
+#: ../../source/howto/index.rst:140
+msgid "Manufacturing > **Build vs Buy**"
+msgstr "Manufacturing > **Build vs Buy**"
+
+#: ../../source/howto/index.rst:141
+msgid "``pc supply find``"
+msgstr "``pc supply find``"
+
+#: ../../source/howto/index.rst:142
+msgid "``/pc:mfg-bvb``"
+msgstr "``/pc:mfg-bvb``"
+
+#: ../../source/howto/index.rst:143
+msgid ":ref:`List what to procure and get quotes <howto-buy>`"
+msgstr ":ref:`列出要采购的东西并获取报价 <howto-buy>`"
+
+#: ../../source/howto/index.rst:144
+msgid "Manufacturing > **Bill of Materials**, **Buy**"
+msgstr "Manufacturing > **Bill of Materials**、**Buy**"
+
+#: ../../source/howto/index.rst:145
+msgid "``pc bom``, ``pc supply quote``"
+msgstr "``pc bom``、``pc supply quote``"
+
+#: ../../source/howto/index.rst:146
+msgid "``/pc:mfg-buy``"
+msgstr "``/pc:mfg-buy``"
+
+#: ../../source/howto/index.rst:147
+msgid ":ref:`Order what was quoted <howto-order>`"
+msgstr ":ref:`为已报价的东西下单 <howto-order>`"
+
+#: ../../source/howto/index.rst:149
+msgid "``pc supply quote`` (ordering: not yet)"
+msgstr "``pc supply quote`` （下单：尚未支持）"
+
+#: ../../source/howto/index.rst:150
+msgid "``/pc:mfg-buy-order``"
+msgstr "``/pc:mfg-buy-order``"
+
+#: ../../source/howto/index.rst:151
+msgid ":ref:`Write the assembly instructions <howto-instructions>`"
+msgstr ":ref:`编写装配说明 <howto-instructions>`"
+
+#: ../../source/howto/index.rst:152
+msgid "Manufacturing > **Assembly**"
+msgstr "Manufacturing > **Assembly**"
+
+#: ../../source/howto/index.rst:153
+msgid "``pc instructions``"
+msgstr "``pc instructions``"
+
+#: ../../source/howto/index.rst:154
+msgid "``/pc:mfg-assy-instructions``"
+msgstr "``/pc:mfg-assy-instructions``"
+
+#: ../../source/howto/index.rst:155
+msgid ":ref:`Test it <howto-test>`"
+msgstr ":ref:`测试它 <howto-test>`"
+
+#: ../../source/howto/index.rst:156
+msgid "**Qualification**, **Test**"
+msgstr "**Qualification**、**Test**"
+
+#: ../../source/howto/index.rst:157
+msgid "``pc qual test``"
+msgstr "``pc qual test``"
+
+#: ../../source/howto/index.rst:158
+msgid "``/pc:qual-test``"
+msgstr "``/pc:qual-test``"
+
+#: ../../source/howto/index.rst:159
+msgid ":ref:`Check a behaviour in simulation <howto-simulation>`"
+msgstr ":ref:`在仿真中检查某个行为 <howto-simulation>`"
+
+#: ../../source/howto/index.rst:160
+msgid "Qualification > **Simulation**"
+msgstr "Qualification > **Simulation**"
+
+#: ../../source/howto/index.rst:161
+msgid "``pc qual add --simulation``"
+msgstr "``pc qual add --simulation``"
+
+#: ../../source/howto/index.rst:162
+msgid "``/pc:qual-sim-add``"
+msgstr "``/pc:qual-sim-add``"
+
+#: ../../source/howto/index.rst:163
+msgid ":ref:`Act on review comments <howto-comments>`"
+msgstr ":ref:`依据评审意见采取行动 <howto-comments>`"
+
+#: ../../source/howto/index.rst:164
+msgid "**Comments** in the 3D view"
+msgstr "3D 视图中的 **Comments**"
+
+#: ../../source/howto/index.rst:165
+msgid "``pc comment list``, ``pc comment add``"
+msgstr "``pc comment list``、``pc comment add``"
+
+#: ../../source/howto/index.rst:166
+msgid "``/pc:ops-comments``"
+msgstr "``/pc:ops-comments``"
+
+#: ../../source/howto/index.rst:167
+msgid ":ref:`See what a change reaches <howto-impact>`"
+msgstr ":ref:`查看一项更改会波及什么 <howto-impact>`"
+
+#: ../../source/howto/index.rst:168
+msgid "Operations > **Impact**, **Used By**, **Revisions**"
+msgstr "Operations > **Impact**、**Used By**、**Revisions**"
+
+#: ../../source/howto/index.rst:169
+msgid "``pc ops impact``, ``pc ops rev``"
+msgstr "``pc ops impact``、``pc ops rev``"
+
+#: ../../source/howto/index.rst:170
+msgid "``/pc:ops-impact``"
+msgstr "``/pc:ops-impact``"

@@ -159,6 +159,23 @@ starts decides for itself: `devel` in the dev container, whose PartCAD is an edi
 bundle. `inspect()`, not `get()`, is what tells the two apart, since `get()` hands back the declared `false` for
 a setting nobody set.
 
+**`partcad.internalStateDir` is a flag, and only a flag; everything else about where PartCAD keeps its data is
+PartCAD's.** Set, it is passed as `--internal-state-dir` to every `pc` and `partcad-json-rpc` the extension runs --
+the launch (`serviceArgs`) and, through `CliAccess.globalArgs`, `pc daemon stop`, `pc lint`, `pc init` and `pc ide
+open`, so that a stop reaches the daemon this window connected to rather than one in the default directory -- and as
+`PC_INTERNAL_STATE_DIR` to the terminals of each workspace folder (`workspaceFolderEnv.ts`; it is
+`machine-overridable`, so a folder may give itself storage and a daemon of its own, and it is a
+`restrictedConfiguration`, so an untrusted folder cannot point the user's PartCAD somewhere). A relative value is
+refused and the backend is not started, rather than started somewhere the user did not ask for. Empty, nothing is
+passed, and the extension asks `pc system get internal-state-dir --json` once per backend start where the data is
+(`stateDir.ts`) instead of re-implementing PartCAD's order -- flag, `PC_INTERNAL_STATE_DIR`, `internalStateDir` in
+`config.yaml`, `~/.partcad`. That answer is what the garage is read from and written to
+(`<state dir>/garage/default/bvb/`); a `pc` that cannot answer leaves `~/.partcad`, and says so in the log. When the
+answer's origin is `default` -- nothing chose it -- the extension says once per installation where the data goes and
+how much room is left, and offers another folder (`dataFolder.ts`); choosing one, then or later with "PartCAD: Change
+Data Folder…", runs `pc system set internal-state-dir`, which changes the default for every client of this user
+rather than a setting of this extension's, and starts the backend again.
+
 ### There used to be a second backend
 
 A Python language server under `bundled/tool`, with PartCAD's dependencies vendored into `bundled/libs`,
@@ -249,7 +266,10 @@ asked about on every show (`requirements.check`, a declaration read) and verifie
 `pc req test`. Its forms and row buttons are `pc req add` and `pc req remove`: the webview posts `editRequirement`,
 the host runs `partcad.requirementsEdit` (`requirements.add` / `requirements.remove`) and answers
 `requirementEdited`, and the tab then checks the model again. A form's fields are sent as typed (`text: true`) and
-read by the daemon as `partcad.yaml` is read, so no value is parsed in TypeScript; a row is addressed by the
+read by the daemon as `partcad.yaml` is read, so no value is parsed in TypeScript -- prose apart: a feature's sentence
+is sent with `text: false`, and a parameter's `desc` is left as typed by the daemon (`_typed_requirement`) -- and a
+parameter's **Enum** is only split at its commas into the values it lists, each still read by the daemon; a row is
+addressed by the
 `address` its check carries, never by parsing its label. The Basic, Topology and Other tabs are `qual.report`, each asking for its own `subtypes` (the
 host's `QUAL_TEST_TABS`), listed and then run by the same tests and cache as `pc qual test`, beside the text of
 `partcad/qual/catalog.py`, which is also what the documentation lists the tests with -- edit a test's text there,
@@ -381,7 +401,20 @@ the geometry on the stage clipped to the box - WebGL by the renderer's own plane
 WebGPU by the group the model sits in, which says it is a `ClippingGroup` (three's own is in its WebGPU build only)
 - with what the clip opens drawn as an unlit back face of each mesh's colour, so a part reads as solid; the painter
 cannot clip, and the panel says so. Let go, the daemon is asked as before, and the preview ends when its show is on
-the stage (or the ask fails). A view drawn without perspective is drawn by an orthographic copy of the orbit camera (`matchOrthographic`), never
+the stage (or the ask fails). Let go again before that, and the daemon drops the older ask itself -- answered
+`-32800` while still queued, its cut killed if it is running (`core/lanes.py`) -- which `showSection` answers the
+panel as done rather than as a failure: the panel is waiting for the newer one. What PartCAD could not cut is drawn
+whole and the show says which (`uncut`, `KEY_UNCUT`); the panel says it under the sliders (`uncutNote` in
+`section.ts`), in place of the note that would say nothing. **An analysis tab is the one place a section is not a show again**: its result is the
+solver's mesh, which PartCAD cuts from the cells `cae_support` keeps inside the GLB (`cae.analyze` with `section`
+and `inline`, in the sandbox by `partcad/wrappers/wrapper_cae_section.py`), without solving again, by the box and
+the runner the 3D view's cut is made by (`partcad/wrappers/section_box.py`, `partcad/section_cuts.py`), and the
+daemon remembers each part's last three cuts in memory. So `AnalysisView` keeps a section per tab
+and a cut per run and section, `MeshView` in `cae.ts` holds the whole result and the cut side by side and clips the
+whole one (its own `ClippingGroup`, from `surface.ts`) while a slider moves and until the cut comes back, one cut
+of a run out at a time. A result without the cells - an implementation writing its own surface - is cut hollow,
+and previewed and noted so (`CaeData.solid`); a picture, or a model PartCAD cannot read, offers no sliders and
+says why (`uncutReason`). A view drawn without perspective is drawn by an orthographic copy of the orbit camera (`matchOrthographic`), never
 by moving the controls onto another camera: navigation, Fit and the SpaceMouse go on moving and reading the
 perspective one, so nothing about them has two versions. The panel starts folded, and the screenshot script drives
 Animate, Opacity and Reset by the ids the 3D tab's panel keeps (`animate-checkbox`, `opacity-slider`,
@@ -619,9 +652,26 @@ Four things about it are load-bearing:
   it (`releaseTemplate`); `disposeMaterial` leaves a texture marked `cached` alone. A primitive whose CMF set says
   a finish (`extras.partcadFinish`, also written by `_with_looks`) keeps it in `userData` beside its colour, and is
   still drawn with the viewer's Phong material -- set as `finish.ts` says, to agree with a shaded `pc render`'s
-  `finished_light`: shininess `2 / r^4 - 2` (three's 30 at the default 0.5), the specular colour the dielectric's
-  0.04 blended into the colour by the metalness, the diffuse colour times `1 - metallic`, and the room's
-  reflection - the rig's lights evaluated along the mirrored view direction. Not `MeshStandardMaterial`: a different
+  `finished_light`: shininess `2 / r^4 - 2` (three's 30 at the default 0.5), the specular colour what a dielectric
+  reflects head on (`dielectricF0`: `((n - 1) / (n + 1))^2` times the specular strength, the 0.04 of the defaults)
+  blended into the colour by the metalness, three's `specularStrength` the share reflected at a glance
+  (`(1 - metallic) * specular + metallic`), the diffuse colour times `(1 - metallic) * (1 - transmission)`, the
+  emission as three's `emissive` (linear, times its strength), and the room's reflection - the rig's lights
+  evaluated along the mirrored view direction. `extras.partcadFinish` says the roughness and metallic always and the
+  specular, ior, transmission and emission only where they are said; `parseFinish` fills in the defaults, and
+  `finishKey` (`appearance.ts`) adds to a material's key only what differs from them, so a finish that says no more
+  than before shares the material it did. What a face lets through is a blend, not a refraction (`transmissionBlend`):
+  `CustomBlending` with `SrcAlphaFactor` and `ConstantColorFactor`, the constant `(1 - opacity) + opacity *
+  transmission * (1 - metallic) * colour` - not `ConstantAlphaFactor`, which three's WebGPU backend maps to the whole
+  constant colour - and the alpha left alone. Every pane draws its background into the frame, opaque
+  (`Surface.setBackground`, from `look.ts`), rather than leaving the page to show through: the painter multiplies, then
+  adds, over it, since a multiply over a transparent pixel is the tint itself and painted clear glass white; and on
+  WebGPU it is what lets a clear face's light reach the screen at all, since three's output pass unpremultiplies before
+  it tone maps and a pixel of alpha 0 - glass with nothing behind it - came out empty. WebGPU clears to the colour the
+  Neutral tone mapping turns back into the background (`untoneMapped`), WebGL clears to it untouched (its clear colour
+  is not tone mapped), and the browser render test checks both the background and a glow over it. WebGPU blends into a
+  linear target before tone mapping, so what shows through differs from WebGL there, and the finish render test leaves
+  transmission out. Not `MeshStandardMaterial`: a different
   lighting model would make a finished face of the default roughness look unlike an unfinished one beside it. That
   last term is one formula given to each renderer its own way, and **all three have to keep agreeing**: WebGL by a
   shader patch (`ROOM_REFLECTION`, `onBeforeCompile`), WebGPU by a lighting model of its own (`finishNode.ts`, loaded
@@ -629,8 +679,8 @@ Four things about it are load-bearing:
   the extension host's tests cannot load), the painter per triangle (`painter.ts`, `roomFresnel`, `blinnPhong`).
   Under WebGPU a finished material reads its own values through `materialReference`, not uniform nodes made per
   material: three builds one program for every material whose nodes look alike and keeps the first one's nodes, so
-  per-material uniforms drew every finish as the first. Below 100% on the Opacity slider a finish is drawn plain
-  (`setFinishShown`, a change of values and never of program). A primitive with no finish is drawn exactly as
+  per-material uniforms drew every finish as the first. Below 100% on the Opacity slider a finish is drawn plain, with no
+  glow and nothing let through (`setFinishShown`, a change of values and never of program). A primitive with no finish is drawn exactly as
   before. **A set chosen in the CMF tab** ("Show in 3D", `choice.ts`) is drawn as it always is and everything else
   faint, by swapping in a faded material per material (`Geometry.fadedMaterial`) and back; the Opacity slider goes on
   setting the swapped-out ones meanwhile. A set's faces are found by the mesh `extras.partcadSets` PartCAD writes for
@@ -1061,6 +1111,67 @@ npm run pretest && PARTCAD_TEST_WITH_CSPELL=streetsidesoftware.code-spell-checke
 `npm test` runs that test too rather than skipping it. Take it out again with the downloaded editor's
 `bin/code --extensions-dir .vscode-test/extensions --uninstall-extension streetsidesoftware.code-spell-checker`.
 
+## Changing an object's type: the Inspector's Type list and "Convert to"
+
+A part's, a sketch's or an assembly's **Type** row in the Inspector is a `<select>` of its own type and every type
+`convert.object` converts that kind of object into, and the Explorer's per-item **"Convert to"** menu lists the
+same types. Both end in one sequence. The targets are the CLI's lists (`pc convert part|sketch|assembly -t`),
+copied into `PART_CONVERT_TARGETS`, `SKETCH_CONVERT_TARGETS` and `ASSEMBLY_CONVERT_TARGETS` in
+`src/conversions.ts` with the extension each one is written in. `tests/partcad_client/test_vscode_conversions.py`
+reads that file and fails when a copy disagrees with the CLI, with `object_types.PART_TYPE_EXTENSION`,
+`SKETCH_TYPE_EXTENSION` or `ASSY_EXTENSION`, or when its `MESH_TYPES` are not `PART_TYPE_IS_MESH`'s. A new
+conversion target is a line there, and an entry in `package.json` (below), and nothing else here.
+
+Two conversions the daemon makes are **not offered, by choice**, and `pc convert` still makes both. An ASSY
+assembly is converted into nothing: it is PartCAD's own way of stating an assembly, and every other form holds
+less of it -- so of an assembly's conversions only URDF into ASSY is offered (`ASSEMBLY_SOURCE_TYPES`), and
+`convertObject` refuses any other whoever asks. And an object whose parameters make it what it is -- a script, a
+type a package implements, a `basic` sketch -- is not offered while it declares any (`PARAMETRIC_TYPES`), since
+the conversion would make one fixed shape of their default values. An alias or an enrich declares no parameters
+of its own (it is one instance of what it points at), so it is offered, and warned that it stops following it.
+
+Picking another type asks before anything is done, in a modal dialog whose detail is the **potential issues of that
+pair of types**: `PART_CONVERSION_ISSUES`, `SKETCH_CONVERSION_ISSUES` and `ASSEMBLY_CONVERSION_ISSUES`, hardcoded
+tables in the same file. A row names the source types and the destination types it is about -- a list, `'any'`,
+`{ except: [...] }`, or a predicate (`isPackageDefined`) -- with an optional `when` (the file-left-behind one only
+applies to an object that has one), and every row a pair matches is shown, worst first. They are written per *kind*
+of type (`SCRIPT_TYPES`, `MESH_TYPES`, `REFERENCE_TYPES`, ...) rather than per pair, because a matrix of forty
+source types by eight targets is one nobody keeps up to date. Keep every row something a conversion was seen to do
+or a property of the format: each was run with `pc convert` on a scratch package when the table was written. The
+ones that used to be there and are not any more are worth knowing about, because each went with a fix rather than
+a rewording: an OBJ part is read as a solid (as an STL is), a three.js part loads, the declaration keeps its
+comments (`partcad.yaml_edit`), and no `manufacturable:` the declaration did not state is written into it
+(`Project._as_declared`), so an object the package does not call manufacturable stays that way.
+`conversions.test.ts` checks that every row is reachable and that every placeholder is filled in for every pair.
+
+Which objects get the list is `whyNotConvertible`, and the reason is the row's tooltip for the ones that do not:
+a part with no file (`basic`, `extrude`, ...) is refused by the conversion ("Source file ... does not exist"),
+while a sketch without one is drawn by PartCAD and converted from that drawing; an object whose file is outside
+the workspace belongs to a package the workspace imports, which the daemon would rewrite in place (it refuses only
+a revision); and one with no file at all -- an alias, an enrich, a `basic` sketch -- is offered only in `//`, the
+one package known to be the workspace's without a file to go by.
+
+The menu is one submenu, `partcad.submenu.convert`, with an entry per type something can become
+(`OFFERED_TARGETS`, one `partcad.convertTo.<type>` command each, hidden from the Command Palette, where there is no
+row to convert). A menu is declared once for every row, so what a row can become travels on the row:
+`PartcadItem` appends `;convertTo:<type>` for each of them to its context value (`convertToTokens`), the submenu
+is attached where `viewItem =~ /;convertTo:/`, and each entry shows where its own type is named. Every other clause
+compares the value **before** those tokens -- `viewItem =~ /^part(;|$)/`, never `viewItem == part`, which would
+stop matching a part the moment it could become something. `src/test/suite/convertMenu.test.ts` holds every clause
+in `package.json` to that, and the entries to the commands and the labels.
+
+The sequence is `src/convertObject.ts`: refused while something is open in another application
+(`PartcadExplorer.editing`), asked, then `partcad.convertObject` under a progress notification, then
+`partcad.loadPackageContents` for the package -- **whether or not the conversion worked**, since one that fails
+part-way may already have rewritten the declaration -- and the object handed back as the Explorer now lists it
+(`PartcadExplorer.findObject`, built by `expandItems` like the row). The Inspector forgets what it is showing and
+inspects that, so the view is drawn again with the new type and the Digital Thread renders the converted file; when
+nothing was converted it posts `typeUnchanged`, naming the object, and the webview puts the list back only if that
+object is still the one shown. The menu reaches the same sequence through `PartcadInspector.changeType`, which
+draws the Inspector again only when the converted object is the one it shows -- the user may have moved on while it
+was converted. `convert.object` reloads the package it wrote itself, as `filter.object` and `copy.object` do, so the
+reload does not depend on a stat noticing a write inside one tick.
+
 ## Opening a file in a third-party application
 
 The Explorer's per-item **"Open in > ..."** menu hands the item's file to `partcad.openExternal`, which runs
@@ -1071,11 +1182,11 @@ applications, each offered for the objects it can actually open:
 | --- | --- | --- |
 | FreeCAD | `partcad.openInFreeCAD` | parts and assemblies |
 | Blender | `partcad.openInBlender` | parts and assemblies |
-| Gazebo | `partcad.openInGazebo` | scenes of type `world` (`viewItem == sceneWorld`) |
-| MuJoCo | `partcad.openInMuJoCo` | scenes of type `mjcf` (`viewItem == sceneMjcf`) |
-| KiCad | `partcad.openInKiCad` | parts of type `kicad` (`viewItem == partKicad`) |
+| Gazebo | `partcad.openInGazebo` | scenes of type `world` (`sceneWorld`) |
+| MuJoCo | `partcad.openInMuJoCo` | scenes of type `mjcf` (`sceneMjcf`) |
+| KiCad | `partcad.openInKiCad` | parts of type `kicad` (`partKicad`) |
 | SolidCraft | `partcad.openInSolidCraft` | parts and assemblies |
-| CADCraft | `partcad.openInCADCraft` | every sketch with a file -- DXF as it is, SVG and CadQuery/build123d scripts drawn as DXF -- and parts and assemblies of a DWG or DXF type (`viewItem == sketchDrawing`, `sketchWithCode`, `sketchScript`, `partDrawing`, `assemblyDrawing`) |
+| CADCraft | `partcad.openInCADCraft` | every sketch with a file -- DXF as it is, SVG and CadQuery/build123d scripts drawn as DXF -- and parts and assemblies of a DWG or DXF type (`sketchDrawing`, `sketchWithCode`, `sketchScript`, `partDrawing`, `assemblyDrawing`) |
 
 SolidCraft and CADCraft, like Gazebo and MuJoCo, are not PartCAD's own: each one's `open:` entry is declared by
 the plugin package for it ([`partcad-solidcraft`](https://github.com/partcad/partcad-solidcraft),
@@ -1093,12 +1204,12 @@ for every sketch, because a `cadquery` type is a part or a sketch depending on w
 an SVG sketch's DXF goes back into the SVG; an edit to a script's is kept beside it. A script sketch has a file
 this tree does not open for editing, so it gets a value of its own (`sketchScript`) rather than `sketchWithCode`.
 A solid would have to be drawn first, and an edit to that drawing would have nowhere to go back to, so solid parts
-are not offered; and the applications that open solids are kept off every sketch (`viewItem != sketchDrawing`,
-`sketchWithCode`, `sketchScript`).
+are not offered; and the applications that open solids are kept off every sketch (none of `sketchDrawing`,
+`sketchWithCode` and `sketchScript`).
 
-The narrow ones are why `PartcadItem` gives those objects a context value of their own: `viewItem` is one
-string compared exactly, so "a scene Gazebo can open" and "a part KiCad can open" have to *be* separate
-values. Each is then added back to every other clause that names their kind, because a world scene is a scene
+The narrow ones are why `PartcadItem` gives those objects a context value of their own: a clause compares the
+value a row starts with as a whole (`viewItem =~ /^partKicad(;|$)/`, see the tokens the "Convert to" menu reads
+after it), so "a scene Gazebo can open" and "a part KiCad can open" have to *be* separate values. Each is then added back to every other clause that names their kind, because a world scene is a scene
 everywhere else and a KiCad part is a part. `src/test/suite/openIn.test.ts` holds every clause to that, which is
 how an MJCF scene was found to have no "Open in" menu at all, and so no way to reach MuJoCo.
 
@@ -1409,7 +1520,7 @@ since the editor lowercases the directory it installs into), `.devcontainer/devc
 `ide/standalone/tests/` asserts on it, and `src/test/suite/extension.test.ts` activates the extension by it.
 `ide/vscode-shim/package.json` depends on it. Those are the places to change together if it ever moves again,
 along with the install instructions in `README.md`, `docs/source/installation.rst` and
-`ai-agents/common/skills/setup/SKILL.md`.
+`ai-agents/common/skills/sys-setup/SKILL.md`.
 
 ## Commit
 

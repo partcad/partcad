@@ -1,0 +1,229 @@
+---
+name: cae-add
+description: Add an engineering-analysis scenario to a PartCAD part - static stress (FEA), natural frequencies (dynamic), heat (thermal) or flow (CFD) - from conditions the user states (what holds it, what loads it and how much, the material, the limit it must stay under), as a named entry of the part's `fea:`, `dynamic:`, `thermal:` or `cfd:` beside any already there; run it with `pc cae`, read the result against its limits, and show it in the IDE's Analysis tab. Use for /pc:cae-add or when the user asks to add an FEA, a stress check, a load case, a modal or vibration check, a thermal or heat check, or a flow analysis to a part ("check it holds 5 kg at the tip", "make sure it stays under 85 C"). When the loads come from a simulation use /pc:cae-fea-from-sim; when the question is how the whole object behaves (stands, tips, reaches) use /pc:qual-sim-add.
+---
+
+# pc:cae-add
+Add one analysis scenario to a part, run it, and say what it found.
+`$ARGUMENTS` names the part and the question.
+
+A scenario is a set of boundary conditions -- what is held, what is pushed,
+heated or driven -- and the answer is only as good as they are. How a part is
+really held and loaded is an engineering judgement, and a plausible-looking guess
+at it produces a plausible-looking number that is wrong. So this skill **never
+guesses a condition**: every one comes from the user, or from a measurement
+(`/pc:cae-fea-from-sim`), and the skill's job is to write it down exactly, run
+it, and read the result honestly.
+
+## The requirements are not yours to change
+
+An object's `requirements:` are the requirements for its design -- what whoever
+asked for it needs -- and not a description of the design. Never change a
+requirement you did not introduce yourself in the task at hand, whatever its
+kind (a feature, a parameter, a port, an interface, a physical property, a
+match, a `has_` requirement): do not edit, relax, tighten, rename or remove it
+-- in `partcad.yaml`, with `pc req`, or with any tool that writes it -- and
+never to make a check pass. A requirement the design does not meet is a finding:
+change the design, or report it with what was found instead. One that looks
+wrong, contradictory or impossible is for whoever wrote it to change: say why,
+and ask.
+
+## 1. Work out the case
+
+1. **Which part?** `pc --no-ansi info <part> 2>&1`. Analyses belong to parts.
+   A part from a dependency (a bought bracket) is analysed through an alias of
+   it in this package (`type: alias`, `source: <path>`), since the loads are a
+   fact about this product, not about the part.
+2. **Which analysis?**
+
+   | The question | Analysis | `pc cae` |
+   | --- | --- | --- |
+   | Does it break or bend too far under a load? | static stress | `fea` |
+   | At what frequencies does it ring, held so? | modal | `dynamic` |
+   | How hot does it get? | heat conduction | `thermal` |
+   | How does a fluid flow through it? (the part *is* the fluid volume) | flow | `cfd` |
+
+3. **Where do the loads come from?** From a simulation the package already
+   declares: stop and use `/pc:cae-fea-from-sim`, which measures them. From a
+   description ("strong enough for a shelf"): ask for the conditions (§3). If the
+   question is whether the whole object stands, tips or reaches something, it is
+   a simulation check: `/pc:qual-sim-add`.
+
+## 2. Make sure PartCAD is available
+
+Resolve a command as `/pc:sys-init` does (`pc`, then `partcad`, then
+`python -m partcad_cli.click.command`). If none is found, stop and run
+`/pc:sys-setup executable` first. Pass `--no-ansi` and read both streams
+(`2>&1`). Ask once whether an IDE is watching: `TERM_PROGRAM` is `vscode`, or
+`pc --no-ansi ide state > /dev/null` answers rather than saying that no PartCAD
+IDE is running.
+
+## 3. Get the conditions, and what they hang on
+
+`pc --no-ansi info <part> 2>&1` lists, under **Ports**, every interface the part
+implements, its instances and their ports, and under **Material** what it is
+analysed as (`Youngs modulus`, `Yield strength`, `Thermal conductivity`).
+
+Ask the user for each of these, in their terms, and write down their answer:
+
+- **Held**: which interface, instance or port is fixed (`fea`, `dynamic`, a wall
+  in `cfd`), or held at a temperature (`thermal`).
+- **Loaded**: where, how much and which way. A force (`30 N`, `0.5 kN`), a mass
+  (`2 kg`, or a bare number, read as kg) pulling straight down, or three values,
+  a force with a direction in the part's own frame (`[0 N, 0 N, -77 N]`). Heat in
+  watts (`1 W`), a film coefficient in W/(m²·K) for convection, temperatures in
+  °C (`20 C`, `300 K` and `100 F` are converted).
+- **Gravity** (`fea` only): `gravity: [x, y, z]` in m/s² in the part's frame, when
+  it does not stand the way it is drawn.
+- **The limit**: what makes the answer a failure (§5).
+
+If a place it is held or loaded is not a port yet, add one first with
+`/pc:des-interfaces-add`; a condition names an interface, or an instance or port
+under one, never a face. If the material is missing or wrong, say so: a part with
+none is analysed with the implementation's default, which is steel.
+
+Show the user the scenario before writing it. Do not fill in a condition they
+did not give.
+
+## 4. Write the scenario
+
+Into the part's declaration in `partcad.yaml`, by hand: there is no command that
+adds one. Read the section first; every scenario already there stays exactly as
+it is. A scenario of the same name is replaced only on the user's word. An old
+unnamed section (`fea:` holding `fix:` itself) is read as a scenario `default`:
+move it under that name before adding yours, and say so.
+
+From `examples/feature_cae/partcad.yaml`, one of each:
+
+```yaml
+parts:
+  cantilever:
+    implements:
+      beam-root: [[-50, 0, 0], [0, 0, 1], 0]
+      beam-tip: [[50, 0, 0], [0, 0, 1], 0]
+    fea:
+      tip-load:
+        desc: Clamped at the root and pulled down by 100 N at the tip
+        implementation: //pub/feature/cae/calculix:fea
+        fix:
+          - beam-root
+        load:
+          beam-tip: 100 N
+    dynamic:
+      clamped:
+        desc: Clamped at the root and left to ring
+        implementation: //pub/feature/cae/elmer:dynamic
+        fix:
+          - beam-root
+    thermal:
+      tip-heated:
+        desc: Held at 20 C at the root and heated by 1 W at the tip
+        implementation: //pub/feature/cae/elmer:thermal
+        temperature:
+          beam-root: 20 C
+        heat:
+          beam-tip: 1 W
+  pipe:
+    cfd:
+      poiseuille:
+        desc: Driven by 5 mN at the inlet and leaving at the outlet
+        implementation: //pub/feature/cae/openfoam:cfd
+        load:
+          pipe-inlet: 0.005 N
+        outlet:
+          - pipe-outlet
+```
+
+Keys of every scenario: `desc:` (the conditions in words, and where they came
+from), `feature:` (the requirement it is evidence for: a name or a list, declared
+by `/pc:req-add`), `implementation:` (who runs it; left out, the
+configuration's `caeFeaImplementation`, `caeDynamicImplementation`,
+`caeThermalImplementation` or `caeCfdImplementation` decides, which
+`pc --no-ansi config 2>&1` prints as `cae_fea_implementation` and so on), and
+`params:` (§5). Conditions: `fea` takes `fix`, `load`, `gravity`; `dynamic`
+`fix`; `thermal` `temperature`, `heat`, `convection` (every other surface is
+insulated); `cfd` `load`, `outlet`, `fix` (every unnamed surface is a wall). A
+name under an interface is an instance or a port: `load: {rail: {left: 30 N}}`.
+A scenario cannot be named after any of these keys. A directed force or a
+`gravity:` needs an implementation that reads them; CalculiX, Elmer, Code_Aster
+and MOOSE do, and PartCAD refuses the rest rather than pull every load straight
+down.
+
+## 5. Set the limits
+
+A scenario passes when the implementation reports no **finding**, and what
+counts as a finding is set by the implementation's parameters. Set the limits
+from the user's requirement, not from the result. Three places, each overriding the one before: the package's
+`cae: <analysis>:`, the part's `cae: <analysis>:`, and the scenario's `params:`.
+`null` switches a check off.
+
+```yaml
+    cae:
+      fea:
+        max_displacement: 2       # every fea scenario of this part
+    fea:
+      hung-kilo:
+        params:
+          max_displacement: 0.5   # this scenario alone
+        fix: [root]
+        load:
+          tip: 1 kg
+```
+
+| Analysis | Limits (default) | Other parameters |
+| --- | --- | --- |
+| `fea` | `safety_factor` (1.5: stress over yield / 1.5 is a finding), `max_displacement` (1.0 mm) | `mesh_size`, `self_weight`, `youngs_modulus`, `yield_strength` (Pa), `density` |
+| `dynamic` | `min_frequency` (Hz; unset) | `modes` (6) |
+| `thermal` | `max_temperature` (°C; unset) | `ambient_temperature`, `conductivity` |
+| `cfd` | `max_velocity` (50 m/s), `min_flow_rate` (m³/s; unset) | |
+
+A `dynamic` or `thermal` scenario with no limit set finds nothing whatever it
+measures: set one. No command lists an implementation's parameters; after a
+first run they are commented in its own `partcad.yaml`, fetched under
+`~/.partcad/git/` (`grep -ln '^cae:' ~/.partcad/git/*/partcad.yaml`).
+
+## 6. Run it and read it
+
+```sh
+pc --no-ansi cae fea -f <scenario> :<part> 2>&1          # one scenario; dynamic, thermal, cfd the same
+pc --no-ansi cae fea -f <scenario> :<part> --json 2>/dev/null   # the findings alone, as JSON
+```
+
+Options: `-f` one scenario by name (otherwise every one), `-i <package>:<type>`
+another implementation for this run, `-O <dir>` where the model goes (it must
+exist; otherwise beside the package, as `<part>.<analysis>.<scenario>.glb`),
+`-P` the package, `-p name=value` the part's own `parameters:` (not the
+implementation's). Exit status is 1 on any finding or a scenario that did not
+run. The first run fetches the implementation and builds its sandbox: minutes.
+
+Read three things in the log:
+
+- the measurement, logged as a warning even when it passes:
+  `Peak von Mises stress 5.95 MPa (15% of the allowable 40 MPa), peak displacement 1.04 mm`;
+- the findings, or `... found nothing to report`;
+- every other warning: a condition that reached no surface did nothing, and the
+  analysis then answered another question.
+
+`--json` prints a list, each finding with `severity`, `message`, `where` and
+`scenario`; `[]` is a pass. A pass says nothing about conditions the scenario
+does not state. A failure is a finding about the design: report it, and change
+neither the limit nor the conditions to make it pass unless the user asks.
+`pc --no-ansi qual test -f <analysis> :<part> 2>&1` runs every scenario as a
+check, which is what `/pc:qual-test` does.
+
+## 7. Show it in the IDE
+
+Where an IDE is watching, open the tab with your scenario selected; opening it
+runs the scenario, as clicking it does:
+
+```sh
+pc --no-ansi ide view --analysis-fea --scenario <scenario> :<part> 2>&1   # --analysis-dynamic, -thermal, -cfd
+```
+
+Elsewhere, give the path of the model file.
+
+## 8. Report
+
+The scenario as written, with whose conditions they were; the limits and where
+they are set; what it measured against the allowable; the findings, verbatim;
+and every warning that bears on whether the answer means anything.

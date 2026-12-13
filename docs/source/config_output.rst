@@ -255,10 +255,11 @@ today:
   bytes below the projection are svglib's, reportlab's and Pillow's.
 
 ``dxf``
-  The same, plus fixed header metadata: a DXF is otherwise stamped on every save
-  with the time it was written and a fresh pair of GUIDs, and ezdxf derives the
-  order of its ``CLASSES`` section from a ``set``, so it emits differently per
-  process.
+  The same rounding, plus fixed header metadata: a DXF is otherwise stamped on
+  every save with the time it was written and a fresh pair of GUIDs, and ezdxf
+  derives the order of its ``CLASSES`` section from a ``set``, so it emits
+  differently per process. Its projection is the exact one either way, unless
+  its ``projection`` says otherwise (see below).
 
 It is off by default because it is not free. The exact projection is the slower
 of the two by a wide margin on anything large, and it is the one that can take
@@ -285,6 +286,66 @@ the same file. So two renders on one machine are the same file, and two
 machines agree on everything but the hardest subjects. That is why PartCAD's own
 ``Examples (PartCAD)`` job compares the checked-in drawings on one cell of its
 matrix rather than on all of them.
+
+.. _output-projection:
+
+``projection`` names the hidden-line algorithm a 2D projection goes through, for
+the four file types ``//builtin/render`` draws in lines and for a package's own
+that names ``render_svg.py`` or ``render_dxf.py``:
+
+``exact``
+  OpenCASCADE's exact algorithm, which works from the surfaces: a hole is drawn
+  as a circle, a fillet as an arc, a curved edge as the curve it is -- and a
+  DXF writes them as ``CIRCLE``, ``ARC``, ``ELLIPSE`` and ``SPLINE`` entities.
+
+``polygonal``
+  The polygonal algorithm, which draws the edges of a triangulation of the
+  surfaces: every curve is a chain of short straight lines. It is much faster on
+  a large assembly, and it does not crash.
+
+Unset, ``reproducible`` decides: exact when it is true, polygonal when it is
+not. That is what ``svg``, ``png`` and ``jpeg`` do. ``dxf`` is drawn the
+``exact`` way, whatever ``reproducible`` says, because a DXF is what a laser
+cuts and another CAD tool edits, and a circle there has to be a circle.
+
+That default belongs to PartCAD's own DXF, not to the ``dxf`` file type: a
+package that writes ``dxf`` with an implementation of its own, or names another
+package's, is handed no ``projection`` it did not declare, since another
+implementation may mean something else by the word (a technical drawing reads
+it as first- or third-angle projection).
+
+.. code-block:: yaml
+
+  render:
+    dxf:
+      projection: polygonal     # a large assembly, drawn in seconds and never crashing
+    svg:
+      projection: exact         # circles as circles, without fixing the bytes
+
+The exact algorithm is the one that can take the sandbox down (the bug is the
+one ``reproducible`` describes above). When the sandbox drawing a file the exact
+way dies of a crash in native code, PartCAD does not report the file as failed:
+it draws it again the polygonal way and warns, saying what crashed, why, and
+what the file lost::
+
+  WARNING: :bracket: The DXF was drawn with the polygonal hidden-line projection
+  instead of the exact one it asked for, because the sandbox drawing it the exact
+  way crashed (killed by signal 11 (SIGSEGV)). The cause: every released
+  OpenCASCADE reads past the end of an array in its exact hidden-line algorithm
+  (Open-Cascade-SAS/OCCT#1546), which takes the process down at random on a model
+  with many edges. The effect on this file: its curves are chains of short
+  straight lines drawn from a triangulation of the surfaces, rather than the
+  circles, arcs and splines the exact projection writes. The crash is
+  intermittent, so rendering it again may succeed the exact way;
+  'projection: polygonal' on the file type draws it the polygonal way without
+  trying.
+
+A file drawn that way is not remembered in the cache, so the next render tries
+the exact way again. It is a file whose ``projection`` says ``exact`` that is
+drawn again: one drawn the exact way only because it is ``reproducible: true``
+fails as it always has, because a drawing kept to be compared is not the same
+drawing drawn another way. A ``dxf`` that says both falls back, and the warning
+adds that it is not reproducible either.
 
 .. _output-visuals:
 
@@ -765,7 +826,30 @@ own, ``Visible`` for goldenrod and ``Visible-RRGGBB`` for any other, and a
 ``color`` that is not ``#RRGGBB`` or ``#RRGGBBAA`` is drawn in goldenrod with a
 warning saying so. That holds as much for a file type of a package's own that
 names ``render_svg.py`` as its implementation, as ``examples/feature_interface``
-does. ``dxf`` carries no colour at all.
+does. ``dxf`` is the same drawing, with the same layers in the same colours (each
+layer's true colour), written from the projected edges themselves: a line as a
+``LINE``, a circle or an arc as a ``CIRCLE`` or an ``ARC``, an ellipse as an
+``ELLIPSE`` and any other curve as a ``SPLINE``. How round a curve comes out is
+the projection's to decide (see :ref:`projection <output-projection>`): the exact
+one, which ``dxf`` asks for, draws a hole as a circle, and the polygonal one,
+which works from a triangulation, as the straight edges of the triangles around
+it.
+
+.. _output-line-weights:
+
+A sketch that records the **line weights** of its edges -- one read from a DXF
+that states them, or from an SVG PartCAD drew from one (see
+:ref:`sketch-line-weights`) -- is drawn at them. Each weight is a layer of its
+own, beside the layer of the edges no weight was stated for:
+``Visible-0.35mm`` for the edges drawn at 0.35 mm, in the same colour. A ``dxf``
+writes the weight as the layer's line weight, the nearest of the values DXF has,
+and turns on ``$LWDISPLAY`` so that an editor shows it; an ``svg`` strokes the
+layer at the weight, in millimetres of the page, and marks the layer with
+``data-partcad-line-weight``, which is what reading it back as a sketch reads.
+The exact projection draws every edge at its own weight; the polygonal one draws
+a face's edges from the face, so a face whose edges are of several weights is
+drawn at the one most of them are. A drawing of anything that records none is
+drawn as it always was.
 
 The export file types write a part's colours, materials and finishes face by face where the format has room for them
 -- ``step`` with its product structure, its names and PartCAD's own references, ``gltf`` as a material per set,
@@ -794,6 +878,38 @@ parameter handed to the script:
       extension: glb          # required: PartCAD has no default to guess at
       mesh_size: 2.0          # a parameter of this implementation
 
+Each such field declares a parameter, with its value as the default and its
+type read off that value. To say more about one -- what it is, its bounds, the
+values it may take -- declare it under ``parameters:`` instead, in the long form
+a part's parameters take. PartCAD keeps ``parameters:`` for itself and hands the
+script each declaration's ``default`` under the parameter's name, so a script
+reads ``mesh_size`` either way:
+
+.. code-block:: yaml
+
+  cae:
+    fea:
+      path: solve_fea.py
+      extension: glb
+      parameters:
+        mesh_size:
+          type: float
+          default: 2.0
+          min: 0.1
+          desc: The element size, in millimetres
+        element:
+          type: string
+          default: tet10
+          enum: [tet4, tet10]
+
+Both forms are read from the implementing package alone: what a package using
+it writes in its own ``cae:`` section is a value for a parameter, not a
+declaration of one. ``pc cae params`` lists the declarations, ``pc cae info``
+describes the implementation whole, and ``-I``/``--impl-param`` is checked
+against them (see :ref:`pc cae <cae-params>`). A simulation engine's
+``simulation:`` file type declares its parameters the same two ways, which
+``pc sim params`` and ``pc sim info`` list.
+
 Three things are different from ``export:`` and ``render:``, and all three
 follow from an analysis not being a file type of the object:
 
@@ -810,7 +926,10 @@ follow from an analysis not being a file type of the object:
   behalf would put a name on a file whose contents are something else.
 * **The implementation reports findings.** Beside ``success`` it returns
   ``findings``, a JSON array of what it has to say about the part. An empty one
-  is a pass, and is what the analysis checks of ``pc qual test`` require.
+  is a pass, and is what the analysis checks of ``pc qual test`` require. What
+  it has to say that is no finding -- the peak stress of a run that found
+  nothing -- goes in ``notes``, which PartCAD logs as ``INFO``; ``warnings``
+  are logged as ``WARNING``, and are for what the reader has to look at.
 
 The file it writes is named after the analysis and the scenario as well as the
 object -- ``bracket.fea.loaded.glb`` -- because a part has as many results as it
@@ -883,6 +1002,30 @@ crosses a stop of the colour ramp or the top or bottom of its scale, so that the
 colour a viewer blends across a triangle is the colour of the value there: a
 region past the top of the scale is drawn in the top colour all the way out to
 where the field crosses it.
+
+A result can also be **cut**: the Digital Thread's section sliders, on an analysis
+tab, show the inside of the part. PartCAD does not solve again for that, and it
+does not ask the implementation. It cuts the result itself, in its own process,
+from the volume the result keeps beside its surface. ``cae_support`` keeps it
+whenever the triangles it draws are what ``outer_triangles()`` returned, so an
+implementation built on it needs no change. One that writes its glTF some other
+way can be cut by writing the same, under ``extras.partcad`` of its one
+primitive:
+
+* ``field`` -- ``{low, high}``, the scale the colours are drawn on, which a cut
+  is drawn on too;
+* ``volume`` -- ``{values, cells, corners, points}``: the index of an accessor
+  holding the value at every position (float), the index of one holding the
+  corners of every cell (unsigned int, ``corners`` per cell, which is 4, 5, 6
+  or 8, in gmsh's order), and how many positions -- the first ones -- the
+  cells index. Those two accessors are the file's last two, behind the last two
+  buffer views, so that PartCAD can send a result without them, the cut being
+  made where the file is.
+
+A result without them -- any other glTF, or an STL -- is cut as the surface it
+is: clipped to the box with everything a point of it carries, colours and
+texture included, and drawn hollow, the inside of its own walls showing where
+the cut face would be. A cut result says what it was cut to, under ``section``.
 
 .. _cam-section:
 
@@ -1083,7 +1226,8 @@ picks and ``pc render --style`` picks for one run:
 takes too (``square``, ``reels``, ``1080p``, ...); ``width`` and ``height`` each
 override a side of it. A drawing of lines is fitted into it and keeps its own
 proportions; a shaded picture is exactly that size. ``background`` is white for
-both.
+both, unless -- for a shaded picture only -- a scene states one or the PartCAD
+configuration's ``look: background`` says one (see :ref:`scenes-look`).
 
 ``margin`` is how much of the picture is left empty on each side of the object:
 ``0.075`` -- 7.5% on each side, so that the object spans 85% of the picture. That
@@ -1113,6 +1257,28 @@ The rest is a shaded picture's alone:
   shape it is -- not the corner a drawing of lines is looked at from. ``--view``
   and ``--turn`` aim it as they aim any projection.
 
+``lighting``
+  What lights it, written as a scene's ``lighting:`` is: ``studio`` (how
+  strongly PartCAD's own lights light it, 1 as the 3D view does and 0 off),
+  ``ambient`` (light from everywhere alike, as a colour) and ``lights`` of its
+  own, each ``directional``, ``point`` or ``spot`` in its colour (see
+  :ref:`scenes-look`). It stands over a scene's own lighting and over the
+  configuration's ``look: lighting``, field by field. Unset, the picture is lit as
+  the 3D view lights what it shows, so the two look alike:
+
+  .. code-block:: yaml
+
+    render:
+      png:
+        style: shaded
+        lighting:
+          studio: 0.6
+          ambient: "#303030"
+          lights:
+            - type: directional
+              direction: [-1, 1, -2]
+              color: "#FFF4E0"
+
 ``antialias`` and ``line_weight``
   How many samples each way a pixel is the mean of (2; 1 is about four times as
   fast and has harder edges), and how wide a line that bounds no face is: so
@@ -1130,7 +1296,9 @@ Videos
 
 ``//builtin/render`` writes a video of an object turning, as the Digital
 Thread's 3D view shows it with *Animate* ticked: every frame is a shaded picture
-(see `Pictures: lines or shaded`_) over the editor's background, ``#1F1F1F``. It
+(see `Pictures: lines or shaded`_) over the editor's background, ``#1F1F1F`` --
+unless a scene, the file type's ``background`` or the PartCAD configuration's
+``look: background`` says another -- and lit as that picture is. It
 turns about its middle, at thirty degrees a second about the vertical unless told
 otherwise -- one turn every twelve seconds, which is how long a video is by
 default -- and is encoded by `GStreamer <https://gstreamer.freedesktop.org/>`_

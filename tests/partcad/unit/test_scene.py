@@ -286,7 +286,7 @@ class _FakeLeaf:
     def get_store_data(self):
         return _FakeStoreData()
 
-    async def get_mcft(self, _which):
+    async def get_mcft(self, _which, warn=True):
         return None
 
 
@@ -299,7 +299,7 @@ class _FakeHolder(_FakeLeaf):
     def is_declared_purchasable(self):
         return True
 
-    async def get_supply_bom(self, ctx=None):
+    async def get_supply_bom(self, ctx=None, build=frozenset()):
         return dict(self._bom)
 
     async def get_bom(self):

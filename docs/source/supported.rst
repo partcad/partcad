@@ -68,6 +68,7 @@ Using CAD files:
 - OBJ
 - glTF (``.gltf`` with its buffers, or ``.glb``), compressed web assets included: Draco, meshoptimizer
   (``EXT_meshopt_compression``, ``KHR_meshopt_compression``), quantized and GPU-instanced meshes
+- three.js JSON: the JSON model, a ``BufferGeometry``, or an ``Object`` as the three.js editor saves it
 - FreeCAD (``.FCStd``)
 - Autodesk Fusion (``.f3d``)
 - SolidWorks parts (``.SLDPRT``)
@@ -88,6 +89,8 @@ own:
 
 - `SolidCraft`_ designs (``.solidcraft``), Rhino (``.3dm``) and IGES, from the SolidCraft plugin package
   (`partcad-solidcraft`_), which downloads SolidCraft on first use or runs in its own container image
+- `µcad`_ source files (``.mu``), from the µcad plugin package (`partcad-mucad`_), which downloads the build of
+  µcad's command line tool it publishes on first use
 
 ==================================
 Part and interface blueprints (2D)
@@ -185,7 +188,8 @@ Manufacturing
 
 How it gets made, and the program that makes it.
 
-- Manufacturing methods: ``additive``, ``subtractive``, ``sheet_metal`` and ``forming``
+- Manufacturing methods: ``additive``, ``subtractive``, ``sheet_metal`` and ``forming``, and ``engraving`` and
+  ``etching``, which are ``subtractive`` on a router said in the words of the process
 - ``pcbBasic`` *(in progress: the schema accepts it; the manufacturability test is not implemented yet)*
 - ``pc cam`` produces the route files: the object's outline offset by the cutter radius and cut at a series
   of depths, the 2.5D program a CNC router or a mill runs
@@ -207,20 +211,20 @@ Tooling for AI agents doing mechanical design. See :doc:`/ai_agents/mcp`.
 - Agent Skills any ``SKILL.md``-aware coding agent can load (``ai-agents/`` in the repository), installed by
   ``pc init``, and distributed as the ``pc`` plugin for Claude Code (see :ref:`claude-plugin`)
 
-  - Generate a part, an assembly or a 2D sketch (``/pc:gen``, ``/pc:gen-part``, ``/pc:gen-assembly``,
-    ``/pc:gen-sketch``): the agent settles every dimension on a sketch it measures and iterates, authors the CAD
+  - Generate a part, an assembly or a 2D sketch (``/pc:des-gen``, ``/pc:des-part-gen``, ``/pc:des-assy-gen``,
+    ``/pc:des-sketch-gen``): the agent settles every dimension on a sketch it measures and iterates, authors the CAD
     script from those numbers, and validates it by rendering it and measuring its projections
-  - Lay out a scene (``/pc:gen-scene``): a room on its floor plan, a building with solid walls, doors and windows, a
+  - Lay out a scene (``/pc:des-scene-gen``): a room on its floor plan, a building with solid walls, doors and windows, a
     workcell or a world to simulate in, with every object a ``basic`` primitive unless it needs more detail, placed
     by ``location:`` and fixed to the world unless it is mobile
-  - Make a landscape at a real place (``/pc:gen-landscape``): the terrain from a public elevation model, and the
+  - Make a landscape at a real place (``/pc:des-landscape-gen``): the terrain from a public elevation model, and the
     roads, buildings, fences, trees and signs from OpenStreetMap, as a scene to test objects in
-  - Describe an existing object (``/pc:describe``), search the catalog (``/pc:search``), add interfaces
-    (``/pc:add-interfaces``)
-  - Validate an object against its ``requirements:`` (``/pc:validate``): ``pc qual test`` for the ports,
+  - Describe an existing object (``/pc:des-describe``), search the catalog (``/pc:des-search``), add interfaces
+    (``/pc:des-interfaces-add``)
+  - Validate an object against its ``requirements:`` (``/pc:qual-test``): ``pc qual test`` for the ports,
     interfaces and physics it measures, and the agent's judgement of every feature from simulations,
     renders, the bill of materials and the assembly instructions
-  - Set a project up (``/pc:init``, ``/pc:setup``)
+  - Set a project up (``/pc:sys-init``, ``/pc:sys-setup``)
 
 - An MCP server (``pc mcp``) any MCP client can drive PartCAD through: list, inspect, render (as an image),
   test and export objects, and every other daemon method behind one ``execute`` tool. It is in the MCP
@@ -288,5 +292,7 @@ Output types a package implements itself, for both ``render:`` and ``export:``. 
 .. _KiCad EDA: https://www.kicad.org/
 .. _SolidCraft: https://github.com/tangency-labs/solidcraft
 .. _partcad-solidcraft: https://github.com/partcad/partcad-solidcraft
+.. _µcad: https://mucad.org
+.. _partcad-mucad: https://github.com/partcad/partcad-mucad
 .. _partcad-sim-gazebo: https://github.com/partcad/partcad-sim-gazebo
 .. _partcad-sim-mujoco: https://github.com/partcad/partcad-sim-mujoco

@@ -6,17 +6,17 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PartCAD\n"
+"Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 03:22+0000\n"
+"POT-Creation-Date: 2026-12-06 23:27+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: zh_CN <LL@li.org>\n"
 "Language: zh_CN\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
+"Language-Team: zh_CN <LL@li.org>\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
 #: ../../source/config_objects.rst:3
@@ -33,25 +33,25 @@ msgstr "PartCAD :ref:`packages` 可以包含以下对象："
 
 #: ../../source/config_objects.rst:13
 msgid ""
-":ref:`sketches` are 2D objects that can be used to create 3D objects (e.g. "
-"using :ref:`extrude` or :ref:`sweep`), but can also be used to aid "
-"visualization of :ref:`interfaces` or to provide detailed instructions for "
-"AI actors."
+":ref:`sketches` are 2D objects that can be used to create 3D objects "
+"(e.g. using :ref:`extrude` or :ref:`sweep`), but can also be used to aid "
+"visualization of :ref:`interfaces` or to provide detailed instructions "
+"for AI actors."
 msgstr ""
-":ref:`sketches` 是二维对象，可用于创建三维对象（例如使用 :ref:`extrude` 或 :ref:`sweep` ），也可用于辅助 "
-":ref:`interfaces` 的可视化，或为 AI 参与者提供详细的说明。"
+":ref:`sketches` 是二维对象，可用于创建三维对象（例如使用 :ref:`extrude` 或 :ref:`sweep` "
+"），也可用于辅助 :ref:`interfaces` 的可视化，或为 AI 参与者提供详细的说明。"
 
 #: ../../source/config_objects.rst:16
 msgid ""
 ":ref:`interfaces` are abstract objects that describe the endpoint of a "
-"connection between parts and provide sufficient information to automatically"
-" determine the mating of parts."
+"connection between parts and provide sufficient information to "
+"automatically determine the mating of parts."
 msgstr ":ref:`interfaces` 是抽象对象，用于描述零件之间连接的端点，并提供足够的信息以自动确定零件的配合。"
 
 #: ../../source/config_objects.rst:19
 msgid ""
-":ref:`parts` are 3D objects that are meant to be available for purchase or "
-"manufacturing."
+":ref:`parts` are 3D objects that are meant to be available for purchase "
+"or manufacturing."
 msgstr ":ref:`parts` 是三维对象，旨在可供购买或制造。"
 
 #: ../../source/config_objects.rst:21
@@ -62,8 +62,8 @@ msgstr ":ref:`assemblies` 是关于如何将零件和其他装配体组合成一
 
 #: ../../source/config_objects.rst:23
 msgid ""
-":ref:`scenes` are placed arrangements of objects - a workcell, a table, a "
-"simulation world - stating where things are and not how they got there."
+":ref:`scenes` are placed arrangements of objects - a workcell, a table, a"
+" simulation world - stating where things are and not how they got there."
 msgstr ":ref:`scenes` 是对象的摆放布置——一个工作单元、一张工作台、一个仿真世界——它说明的是东西在哪里，而不是它们是怎么到那里的。"
 
 #: ../../source/config_objects.rst:26
@@ -74,753 +74,1473 @@ msgstr ":ref:`software` 是产品随附的、并非几何体的那部分内容�
 
 #: ../../source/config_objects.rst:29
 msgid ""
-":ref:`providers` are implementations of a way to get parts and assemblies "
-"(to purchase them or to manufacture them)."
+":ref:`providers` are implementations of a way to get parts and assemblies"
+" (to purchase them or to manufacture them)."
 msgstr ":ref:`providers` 是获取零件和装配体（购买或制造它们）的某种方式的实现。"
 
 #: ../../source/config_objects.rst:35
-msgid "One name, one object"
-msgstr "一个名称，一个对象"
+msgid "Where to read about it"
+msgstr "在哪里阅读相关内容"
 
 #: ../../source/config_objects.rst:37
 msgid ""
-"Within a package a name means **one** object, whatever kind it is. A package"
-" may not declare a part and an assembly both called ``bracket``, and it may "
-"not give one object an ``aliases:`` entry that takes another object's name. "
-"PartCAD keeps the name for one of them and refuses the other as the package "
-"loads, naming both; ``pc lint`` and the editor report it where the second "
-"one is written."
+"Every object may say where to read about it with ``url:`` -- a vendor's "
+"product page, a datasheet, the standard an interface is part of -- and so"
+" may every declaration a package makes besides its objects: a part type, "
+"a provider, a repository, a reader of a file format (``import:``), a file"
+" type (``render:``, ``export:``, ``cae:``, ``cam:``), a simulator "
+"(``simulation:``), a qualification test (``qual:``), an application "
+"(``open:``), and a colour, a material or a finish (see :ref:`cmf`)."
+msgstr ""
+"每个对象都可以用 ``url:`` 说明在哪里阅读它的相关内容 -- 供应商的产品页面、数据表、接口所属的标准 -- "
+"包除对象之外所做的每个声明也可以：零件类型、提供方、仓库、文件格式的读取器（``import:`` "
+"）、文件类型（``render:``、``export:``、``cae:``、``cam:`` ）、模拟器（``simulation:`` "
+"）、验证测试（``qual:`` ）、应用程序（``open:`` ），以及颜色、材料或表面处理（参见 :ref:`cmf` ）。"
+
+#: ../../source/config_objects.rst:51
+msgid ""
+"``pc info`` says it as ``Url``, and the package's own ``url:`` for an "
+"object that states none. It is for a reader: a plugin's script is never "
+"handed it as a parameter, as it is never handed ``desc``."
+msgstr ""
+"``pc info`` 把它显示为 ``Url`` ，而对没有声明它的对象则显示包自己的 ``url:`` "
+"。它是给读者看的：插件的脚本绝不会把它作为参数拿到，就像绝不会拿到 ``desc`` 一样。"
+
+#: ../../source/config_objects.rst:58
+msgid "Comments"
+msgstr "评论"
+
+#: ../../source/config_objects.rst:60
+msgid ""
+"Every object -- a part, an assembly, a scene, a sketch, an interface, "
+"software, a provider, a repository, a part or sketch type, a colour, a "
+"material, a finish -- and the package itself may carry ``comments:``: the"
+" discussion of it, as a list of **threads**, each an ordered list of "
+"comments, oldest first."
+msgstr ""
+"每个对象 -- 零件、装配体、场景、草图、接口、软件、提供方、仓库、零件或草图类型、颜色、材料、表面处理 -- 以及包本身都可以带有 "
+"``comments:`` ：对它的讨论，形式是 **评论串** 的列表，每个评论串是有序的评论列表，最早的在前。"
+
+#: ../../source/config_objects.rst:84
+msgid ""
+"Each comment says who wrote it (``name``, what ``git config user.name`` "
+"says on the writer's machine), when (``date``, in UTC and to the second),"
+" what (``text``, in Markdown) and, where anything goes with it, which "
+"files (``attachments``, relative to the package). ``ref`` says what "
+"*inside* the object it is about, in the terms of the object's kind; a "
+"comment without one is about the object as a whole, and a thread is about"
+" what its first comment is about:"
+msgstr ""
+"每条评论都会说明：谁写的（ ``name`` ，即作者机器上 ``git config user.name`` 的值）、何时写的（ "
+"``date`` ，UTC 时间，精确到秒）、写了什么（ ``text`` ，Markdown 格式），以及在有附带内容时，涉及哪些文件（ "
+"``attachments`` ，相对于包的路径）。 ``ref`` 说明评论针对的是对象 *内部* "
+"的什么，以该对象所属类型的术语来表述；没有它的评论针对的是整个对象，而一个讨论串针对的是它的第一条评论所针对的东西："
+
+#: ../../source/config_objects.rst:90
+msgid ""
+"a part or a sketch: one of its faces or edges, ``face:<n>`` or "
+"``edge:<n>``, numbered from one in the order OCCT numbers them -- the "
+"numbering a topology finding's \"face 3\" uses. A number belongs to the "
+"shape it was written against: a model edited so that its faces are "
+"numbered differently leaves a thread on a face it was not about, and one "
+"numbered past its last face is shown on the part as a whole. Or a "
+"**selection**, written the way a script selects, which outlives an edit "
+"that renumbers the faces:"
+msgstr ""
+"零件或草图：它的某个面或某条边，即 ``face:<n>`` 或 ``edge:<n>`` ，按 OCCT 的编号顺序从一开始编号 -- "
+"与拓扑检查结果中的“face "
+"3”所用的编号相同。编号属于它被写下时所针对的形体：模型经过编辑而使面的编号发生变化后，讨论串就会落在一个它本来并不针对的面上，而编号超过最后一个面的讨论串则会显示在整个零件上。也可以是一个"
+" **选择** ，按脚本选择的写法书写，即使编辑使面重新编号，它依然有效："
+
+#: ../../source/config_objects.rst:96
+msgid ""
+"a CadQuery one -- a chain of ``Workplane`` selections, each with a string"
+" selector, and ``first()``, ``last()`` or ``item(<n>)``: "
+"``faces(\">Z\")``, ``edges(\"|Z and >X\")``, "
+"``faces(\"%PLANE\").faces(\">Z[-2]\")``;"
+msgstr ""
+"CadQuery 的写法 -- 一串 ``Workplane`` 选择，每一个带有字符串选择器，最后以 ``first()`` 、 "
+"``last()`` 或 ``item(<n>)`` 结束： ``faces(\">Z\")`` 、 ``edges(\"|Z and "
+">X\")`` 、 ``faces(\"%PLANE\").faces(\">Z[-2]\")`` ；"
+
+#: ../../source/config_objects.rst:98
+msgid ""
+"a build123d one -- ``faces()``, ``edges()``, ``vertices()``... and the "
+"``ShapeList`` methods after it, with numbers, ``Axis``, ``GeomType``, "
+"``SortBy``, ``Plane`` and ``Vector`` for arguments: "
+"``faces().sort_by(Axis.Z)[-1]``, "
+"``edges().filter_by(GeomType.CIRCLE).group_by(Axis.Z)[0]``."
+msgstr ""
+"build123d 的写法 -- ``faces()`` 、 ``edges()`` 、 ``vertices()`` ……以及其后的 "
+"``ShapeList`` 方法，参数可以是数字、 ``Axis`` 、 ``GeomType`` 、 ``SortBy`` 、 "
+"``Plane`` 和 ``Vector`` ： ``faces().sort_by(Axis.Z)[-1]`` 、 "
+"``edges().filter_by(GeomType.CIRCLE).group_by(Axis.Z)[0]`` 。"
+
+#: ../../source/config_objects.rst:102
+msgid ""
+"The first call tells the two apart: a CadQuery selection hands it a "
+"selector, a build123d one hands it nothing. A selection is evaluated "
+"against the shape, in a sandbox, with Python's ``eval()`` -- held to that"
+" grammar first, so that it can call the library's selectors and nothing "
+"else -- and a thread about one is pinned to what it selects. Clicking a "
+"part made by CadQuery or by build123d in the 3D view writes a selection "
+"in that library's terms, the shortest one that selects the clicked face "
+"or edge alone, with its number beside it in the dialog; a part made any "
+"other way, or a face no short selection singles out, gets its number;"
+msgstr ""
+"第一次调用即可区分二者：CadQuery 的选择会传入一个选择器，而 build123d 的选择什么也不传。选择会在沙箱中针对该形体用 "
+"Python 的 ``eval()`` 求值 -- 求值前先要符合上述语法，因此它只能调用该库的选择器，而不能调用别的东西 -- "
+"关于它的讨论串会固定在它所选中的东西上。在 3D 视图中点击一个由 CadQuery 或 build123d "
+"制作的零件时，会写入一个以该库的术语表示的选择，即能单独选中被点击的面或边的最短写法，其编号会显示在对话框中它的旁边；以其他方式制作的零件，或者没有任何简短选择能单独选中的面，则会使用它的编号；"
+
+#: ../../source/config_objects.rst:108
+msgid ""
+"an assembly or a scene: a link, by the name the ASSY file addresses it by"
+" (its ``name:``, the object it places, or ``link#2``), or something "
+"deeper by the link names down to it joined with ``:``, the way a port of "
+"something inside is named;"
+msgstr ""
+"装配体或场景：一个链接，用 ASSY 文件称呼它的名称来表示（它的 ``name:`` 、它所放置的对象，或 ``link#2`` "
+"）；对于更深层的东西，则用一路向下到达它的各个链接名称并以 ``:`` 连接来表示，就像称呼内部某个东西的端口那样；"
+
+#: ../../source/config_objects.rst:111
+msgid ""
+"a provider, a repository, a part type or a sketch type -- a plugin -- its"
+" entry point: the request it answers (``quote``, ``search``) or a "
+"function of its script;"
+msgstr ""
+"提供者、仓库、零件类型或草图类型 -- 即插件 -- 它的入口点：它所响应的请求（ ``quote`` 、 ``search`` "
+"），或其脚本的某个函数；"
+
+#: ../../source/config_objects.rst:113
+msgid "an interface: a port; the package itself: an object or a dependency of it."
+msgstr "接口：一个端口；包本身：它的某个对象或某个依赖。"
+
+#: ../../source/config_objects.rst:115
+msgid ""
+"Comments say nothing about what an object is. Nothing PartCAD builds, "
+"caches or qualifies reads them, so writing one rebuilds nothing."
+msgstr "评论不说明对象是什么。PartCAD 构建、缓存或检验的任何东西都不会读取它们，因此写一条评论不会触发任何重新构建。"
+
+#: ../../source/config_objects.rst:118
+msgid ""
+"``pc comment add`` writes one and ``pc comment list`` reads them (see "
+":doc:`cli`). In the IDE, the Digital Thread's 3D view shows every thread "
+"of the objects it draws in a callout when **Comments** is ticked under "
+"its tree; while it is ticked, clicking a face or an edge of a part, or a "
+"part of an assembly, starts a thread about it, and clicking a thread "
+"answers it (see :doc:`tools_vscode`). Either way the comment is written "
+"into the ``partcad.yaml`` that declares the object, the rest of the file "
+"kept as it was; an object a plugin supplies, or one declared in a Jinja2 "
+"template, can be read but not commented on."
+msgstr ""
+"``pc comment add`` 写入一条评论， ``pc comment list`` 读取评论（参见 :doc:`cli` ）。在 IDE"
+" 中，勾选 Digital Thread 树下方的 **Comments** 后，3D "
+"视图会以标注的形式显示它所绘制对象的每个讨论串；勾选期间，点击零件的某个面或某条边，或装配体的某个零件，就会开始一个关于它的讨论串，点击一个讨论串则是回复它（参见"
+" :doc:`tools_vscode` ）。无论哪种方式，评论都会写入声明该对象的 ``partcad.yaml`` "
+"，文件的其余部分保持原样；由插件提供的对象，或在 Jinja2 模板中声明的对象，可以被读取，但不能被评论。"
+
+#: ../../source/config_objects.rst:129
+msgid "One name, one object"
+msgstr "一个名称，一个对象"
+
+#: ../../source/config_objects.rst:131
+msgid ""
+"Within a package a name means **one** object, whatever kind it is. A "
+"package may not declare a part and an assembly both called ``bracket``, "
+"and it may not give one object an ``aliases:`` entry that takes another "
+"object's name. PartCAD keeps the name for one of them and refuses the "
+"other as the package loads, naming both; ``pc lint`` and the editor "
+"report it where the second one is written."
 msgstr ""
 "在一个包内，一个名称意味着 **一个** 对象，不管它是哪种类型。一个包不得把一个零件和一个装配体都声明为 ``bracket`` "
 "，也不得给某个对象一个占用了另一个对象名称的 ``aliases:`` 条目。PartCAD "
 "会在包加载时把这个名称留给其中一个，并拒绝另一个，同时把两者都指出来；``pc lint`` 和编辑器则会在写下第二个的地方报告它。"
 
-#: ../../source/config_objects.rst:42
+#: ../../source/config_objects.rst:136
 msgid ""
-"The kinds that share this namespace are the ones a command can name: parts, "
-"interfaces, assemblies, sketches, scenes and software. :ref:`Materials "
-"<materials>`, :ref:`providers <providers>`, :ref:`repositories "
-"<repositories>` and :ref:`part types <part-types>` have namespaces of their "
-"own, because nothing names one of them without also saying what it is -- a "
-"part's ``material:``, ``pc supply --provider``, a part's ``type:``."
+"The kinds that share this namespace are the ones a command can name: "
+"parts, interfaces, assemblies, sketches, scenes and software. "
+":ref:`Materials <materials>`, :ref:`providers <providers>`, "
+":ref:`repositories <repositories>` and :ref:`part types <part-types>` "
+"have namespaces of their own, because nothing names one of them without "
+"also saying what it is -- a part's ``material:``, ``pc supply "
+"--provider``, a part's ``type:``."
 msgstr ""
 "共用这个命名空间的那些类型，就是命令可以指名的那些：零件、接口、装配体、草图、场景和软件。:ref:`材料 <materials>` 、 "
-":ref:`提供方 <providers>` 、 :ref:`仓库 <repositories>` 和 :ref:`零件类型 <part-types>`"
-" 各有自己的命名空间，因为指名它们当中任何一个时，都必然同时说明了它是什么 -- 零件的 ``material:`` 、 ``pc supply "
-"--provider`` 、零件的 ``type:`` 。"
+":ref:`提供方 <providers>` 、 :ref:`仓库 <repositories>` 和 :ref:`零件类型 <part-"
+"types>` 各有自己的命名空间，因为指名它们当中任何一个时，都必然同时说明了它是什么 -- 零件的 ``material:`` 、 ``pc "
+"supply --provider`` 、零件的 ``type:`` 。"
 
-#: ../../source/config_objects.rst:48
+#: ../../source/config_objects.rst:142
 msgid ""
-"What that buys on the command line -- naming an object without saying its "
-"kind -- is in :ref:`object-names`."
+"What that buys on the command line -- naming an object without saying its"
+" kind -- is in :ref:`object-names`."
 msgstr "这一点在命令行上换来的好处 -- 指名一个对象而不必说明它的类型 -- 见 :ref:`object-names` 。"
 
-#: ../../source/config_objects.rst:53
+#: ../../source/config_objects.rst:149
+msgid "Private objects"
+msgstr "私有对象"
+
+#: ../../source/config_objects.rst:151
+msgid ""
+"Any of those objects -- a part, an interface, an assembly, a sketch, a "
+"scene, software -- may be kept to its package:"
+msgstr "上述任何对象 -- 零件、接口、装配体、草图、场景、软件 -- 都可以只限于它所在的包内使用："
+
+#: ../../source/config_objects.rst:161
+msgid ""
+"Every object *of the same package* can still build on it: name it in an "
+"ASSY link, alias or enrich it, extrude it, place it as the wall of a "
+"``walls`` scene, draw a part as it with :ref:`visual <part-visual>`, ship"
+" it as ``software:``. A reference written in **another** package cannot, "
+"and is refused where it is written, naming the object, the package it is "
+"private to and the package the reference is in:"
+msgstr ""
+"*同一个包* 的每个对象仍然可以基于它来构建：在 ASSY 链接中指名它、给它起别名或对它进行 enrich、拉伸它、把它放置为 "
+"``walls`` 场景的墙、用 :ref:`visual <part-visual>` 让某个零件以它的样子绘制，或者把它作为 "
+"``software:`` 发布。而写在 **另一个** "
+"包中的引用则不能，它在被写下的地方就会被拒绝，并指出该对象、它所私有的包，以及该引用所在的包："
+
+#: ../../source/config_objects.rst:172
+msgid ""
+"It is how a package keeps an object it needs for its own work -- the "
+"surface a wall is drawn as, a helper sketch, a fixture -- from becoming "
+"something other packages depend on, and so from becoming something it can"
+" no longer change. ``//builtin/building`` keeps the one-sided surface of "
+"a wall private for exactly that reason: it is a picture, not a wall, and "
+"a room built out of it would have no walls."
+msgstr ""
+"包借此保留自己工作所需的对象 -- 墙所绘制成的曲面、辅助草图、夹具 -- 使它们不会变成其他包所依赖的东西，从而不会变成包再也无法更改的东西。 "
+"``//builtin/building`` 正是出于这个原因把墙的单面曲面设为私有：它只是一幅图，而不是一堵墙，用它建起来的房间不会有墙。"
+
+#: ../../source/config_objects.rst:177
+msgid ""
+"What is checked is a **reference**: a name a package writes, which "
+"PartCAD resolves on behalf of one of its objects. A **command** is not "
+"one: ``pc render``, ``pc qual test``, ``pc info``, the IDE's Explorer and"
+" an agent's MCP tools reach a private object by name like any other, "
+"because that is how its own package is developed, and ``pc qual test -r``"
+" and ``pc render -r`` go on covering everything a package declares. (This"
+" is where Bazel, whose ``//package:target`` names PartCAD's follow, draws"
+" the same line.)"
+msgstr ""
+"被检查的是 **引用** ：包写下的一个名称，由 PartCAD 代表它的某个对象来解析。 **命令** 则不是：``pc render`` 、 "
+"``pc qual test`` 、 ``pc info`` 、IDE 的 Explorer 以及智能体的 MCP "
+"工具，都像对待其他对象一样按名称访问私有对象，因为包自身的开发正是这样进行的，而 ``pc qual test -r`` 和 ``pc "
+"render -r`` 仍会覆盖包所声明的一切。（Bazel 的 ``//package:target`` 命名方式正是 PartCAD "
+"所沿用的，它在这里划出的也是同样的界线。）"
+
+#: ../../source/config_objects.rst:183
+msgid ""
+"A public object built on a private one is usable everywhere: another "
+"package places ``//builtin/building:wall`` and gets the private ``wall-"
+"surface`` drawn as its visual, because that reference was written in "
+"``//builtin/building``."
+msgstr ""
+"基于私有对象构建的公共对象可以在任何地方使用：另一个包放置 ``//builtin/building:wall`` ，并得到以私有的 "
+"``wall-surface`` 绘制的可视外观，因为这个引用是写在 ``//builtin/building`` 中的。"
+
+#: ../../source/config_objects.rst:187
+msgid ""
+"The same rule decides the other way round. A value a package hands to "
+"another package's parametrized object -- the ``openings:`` of an "
+"``enrich`` of ``//builtin/building:wall``, the ``sketch:`` of "
+"``//builtin/building:room`` -- is resolved by that object, in its own "
+"package: ``//builtin/building:wall;openings=//my/house:door`` is an "
+"instance of ``//builtin/building``, which any package can ask for by "
+"name. So a sketch handed over that way has to be public; a private one is"
+" refused, naming ``//builtin/building`` as the package the reference is "
+"in. A ``type: wall`` part or a ``walls`` scene declared in the sketch's "
+"own package builds on a private one."
+msgstr ""
+"同一条规则在反方向上同样适用。一个包交给另一个包的参数化对象的值 -- 对 ``//builtin/building:wall`` 做 "
+"``enrich`` 时的 ``openings:`` 、 ``//builtin/building:room`` 的 ``sketch:`` "
+"-- 由该对象在它自己的包中解析： ``//builtin/building:wall;openings=//my/house:door`` 是 "
+"``//builtin/building`` 的一个实例，任何包都可以按名称请求它。因此以这种方式交出的草图必须是公共的；私有的会被拒绝，并指出 "
+"``//builtin/building`` 是该引用所在的包。在草图自己的包中声明的 ``type: wall`` 零件或 ``walls`` "
+"场景，则可以基于私有草图构建。"
+
+#: ../../source/config_objects.rst:194
+msgid ""
+"A private object's parametrized instances (``wall-surface;length=4200``) "
+"are as private as it is, and so is every name its ``aliases:`` give it. "
+"An alias the package declares under a name of its own, without "
+"``private:``, is public: that is the package choosing to publish the "
+"object under that name, which only it can do."
+msgstr ""
+"私有对象的参数化实例（ ``wall-surface;length=4200`` ）与它一样是私有的，它的 ``aliases:`` "
+"赐予它的每个名称也是如此。包以自己专有的名称声明、且不带 ``private:`` "
+"的别名则是公共的：这是包选择以该名称发布这个对象，而这只有包自己能做到。"
+
+#: ../../source/config_objects.rst:198
+msgid ""
+"``private:`` on an object is not the package's own top-level ``private:``"
+" (see :ref:`packages`), which says that the package does not track the "
+"public index and makes none of its objects private."
+msgstr ""
+"对象上的 ``private:`` 不同于包自己顶层的 ``private:`` （参见 :ref:`packages` "
+"）；后者表示该包不跟踪公共索引，并不会使它的任何对象成为私有。"
+
+#: ../../source/config_objects.rst:203
 msgid "Common Metadata"
 msgstr "通用元数据"
 
-#: ../../source/config_objects.rst:55
+#: ../../source/config_objects.rst:205
 msgid "All :ref:`objects` in PartCAD may carry the following metadata:"
 msgstr "PartCAD 中的所有 :ref:`objects` 都可以携带以下元数据："
 
-#: ../../source/config_objects.rst:60
+#: ../../source/config_objects.rst:210
 msgid "Tags"
 msgstr "标签"
 
-#: ../../source/config_objects.rst:62
+#: ../../source/config_objects.rst:212
 msgid ""
-"Not everything a package can be built out of exists everywhere. The KiCad "
-"example is the case this was introduced for: KiCad publishes its official "
-"container images for ``linux/amd64`` only, so the sandbox PartCAD runs "
-"``kicad-cli`` in cannot be pulled on an Arm host at all. That is a property "
-"of the design, not a fault in it, and the package saying so is better than "
-"every consumer of it finding out at use."
+"Not everything a package can be built out of exists everywhere. The KiCad"
+" example is the case this was introduced for: KiCad publishes its "
+"official container images for ``linux/amd64`` only, so the sandbox "
+"PartCAD runs ``kicad-cli`` in cannot be pulled on an Arm host at all. "
+"That is a property of the design, not a fault in it, and the package "
+"saying so is better than every consumer of it finding out at use."
 msgstr ""
 "构建一个包所需的一切，并非在任何地方都存在。KiCad 的例子正是引入这一机制的起因：KiCad 只为 ``linux/amd64`` "
 "发布官方容器镜像，因此 PartCAD 用来运行 ``kicad-cli`` 的沙箱在 Arm "
 "主机上根本拉取不到。这是设计本身的属性，而不是设计的缺陷；由包自己把这一点说明出来，好过让它的每一个使用者在用到时才发现。"
 
-#: ../../source/config_objects.rst:69
+#: ../../source/config_objects.rst:219
 msgid ""
-"A **tag** is a short string naming something that is true of *here*. Every "
-"context carries the tags true of itself."
+"A **tag** is a short string naming something that is true of *here*. "
+"Every context carries the tags true of itself."
 msgstr "**标签** 是一个短字符串，用来指明在 *此处* 成立的某件事。每个上下文都携带对其自身成立的那些标签。"
 
-#: ../../source/config_objects.rst:72
+#: ../../source/config_objects.rst:222
 msgid "What the machine is:"
 msgstr "这台机器是什么："
 
-#: ../../source/config_objects.rst:74
+#: ../../source/config_objects.rst:224
 msgid ""
 "the CPU architecture -- ``x86_64`` and ``amd64`` on 64-bit Intel/AMD, "
 "``arm64``, ``aarch64`` and ``arm`` on 64-bit Arm (all of them, so that a "
 "package need not know which spelling the host happens to report);"
 msgstr ""
-"CPU 架构——在 64 位 Intel/AMD 上是 ``x86_64`` 和 ``amd64`` ，在 64 位 Arm 上是 ``arm64`` "
-"、 ``aarch64`` 和 ``arm`` （这几种写法都会给出，这样包就不必知道主机恰好报告的是哪一种）；"
+"CPU 架构——在 64 位 Intel/AMD 上是 ``x86_64`` 和 ``amd64`` ，在 64 位 Arm 上是 "
+"``arm64`` 、 ``aarch64`` 和 ``arm`` （这几种写法都会给出，这样包就不必知道主机恰好报告的是哪一种）；"
 
-#: ../../source/config_objects.rst:77
+#: ../../source/config_objects.rst:227
 msgid ""
-"the operating system -- ``linux``, ``macos`` (also ``darwin``), ``windows``;"
+"the operating system -- ``linux``, ``macos`` (also ``darwin``), "
+"``windows``;"
 msgstr "操作系统—— ``linux`` 、 ``macos`` （也包括 ``darwin`` ）、 ``windows`` ；"
 
-#: ../../source/config_objects.rst:78
+#: ../../source/config_objects.rst:228
 msgid ""
-"the operating system and its version, as ``<os>-<version>``. On Linux that "
-"is the distribution rather than the kernel, read from ``/etc/os-release``: "
-"``ubuntu`` and ``ubuntu-24.04``, plus whatever ``ID_LIKE`` names "
-"(``debian``). On macOS, ``macos-26`` and ``macos-26.1``. On Windows, "
-"``windows-11``."
+"the operating system and its version, as ``<os>-<version>``. On Linux "
+"that is the distribution rather than the kernel, read from ``/etc/os-"
+"release``: ``ubuntu`` and ``ubuntu-24.04``, plus whatever ``ID_LIKE`` "
+"names (``debian``). On macOS, ``macos-26`` and ``macos-26.1``. On "
+"Windows, ``windows-11``."
 msgstr ""
 "操作系统及其版本，形式为 ``<os>-<version>`` 。在 Linux 上，这指的是发行版而不是内核，从 ``/etc/os-"
 "release`` 读取： ``ubuntu`` 和 ``ubuntu-24.04`` ，再加上 ``ID_LIKE`` 所指明的名称（ "
 "``debian`` ）。在 macOS 上是 ``macos-26`` 和 ``macos-26.1`` 。在 Windows 上是 "
 "``windows-11`` 。"
 
-#: ../../source/config_objects.rst:83
+#: ../../source/config_objects.rst:233
 msgid ""
-"How PartCAD is configured to work -- one tag per boolean option, carried in "
-"one of two spellings, the option's name when it is on and that name prefixed"
-" with ``!`` when it is off:"
-msgstr ""
-"PartCAD 被配置成如何工作——每个布尔选项对应一个标签，并以两种写法之一出现：选项打开时是选项名本身，关闭时则是在该名称前加上 ``!`` ："
+"How PartCAD is configured to work -- one tag per boolean option, carried "
+"in one of two spellings, the option's name when it is on and that name "
+"prefixed with ``!`` when it is off:"
+msgstr "PartCAD 被配置成如何工作——每个布尔选项对应一个标签，并以两种写法之一出现：选项打开时是选项名本身，关闭时则是在该名称前加上 ``!`` ："
 
-#: ../../source/config_objects.rst:87
-msgid ""
-"``useDocker`` / ``!useDocker`` -- whether PartCAD may use Docker at all;"
+#: ../../source/config_objects.rst:237
+msgid "``useDocker`` / ``!useDocker`` -- whether PartCAD may use Docker at all;"
 msgstr "``useDocker`` / ``!useDocker`` ——PartCAD 是否可以使用 Docker；"
 
-#: ../../source/config_objects.rst:88
+#: ../../source/config_objects.rst:238
 msgid "``useDockerPython`` / ``!useDockerPython``;"
 msgstr "``useDockerPython`` / ``!useDockerPython`` ；"
 
-#: ../../source/config_objects.rst:89
+#: ../../source/config_objects.rst:239
 msgid "``useDockerKicad`` / ``!useDockerKicad``."
 msgstr "``useDockerKicad`` / ``!useDockerKicad`` 。"
 
-#: ../../source/config_objects.rst:91
+#: ../../source/config_objects.rst:241
 msgid ""
 "These report each option **as configured**, not as it ends up applying: "
-"``useDocker`` is a master switch over the other two, so ``useDockerKicad`` "
-"and ``!useDocker`` can hold at once. Both spellings exist so that either "
-"answer can be named -- a package that cares which way an option is set "
-"should not have to guess what an absent tag meant. Note that ``!`` is part "
-"of a tag's name, not an operator: a tag is matched, never evaluated, and "
-"``!`` means nothing anywhere else."
+"``useDocker`` is a master switch over the other two, so "
+"``useDockerKicad`` and ``!useDocker`` can hold at once. Both spellings "
+"exist so that either answer can be named -- a package that cares which "
+"way an option is set should not have to guess what an absent tag meant. "
+"Note that ``!`` is part of a tag's name, not an operator: a tag is "
+"matched, never evaluated, and ``!`` means nothing anywhere else."
 msgstr ""
 "它们报告的是每个选项 **配置时的取值** ，而不是它最终生效的结果： ``useDocker`` 是另外两个选项的总开关，因此 "
 "``useDockerKicad`` 和 ``!useDocker`` "
 "可以同时成立。两种写法都存在，是为了让任何一种答案都能被指明——关心某个选项是怎么设置的包，不应该还要去猜测标签缺失意味着什么。注意 ``!`` "
 "是标签名称的一部分，而不是运算符：标签只做匹配，从不求值，而 ``!`` 在其他任何地方都没有含义。"
 
-#: ../../source/config_objects.rst:99
+#: ../../source/config_objects.rst:249
 msgid ""
 "Anything PartCAD cannot work out for itself -- that this is the build "
-"machine, that this host is behind a proxy -- is added by the user, through "
-"the ``tags`` user configuration option (``pc config`` shows it) or the "
-"``PC_TAGS`` environment variable. ``pc system status`` prints the whole "
-"resolved set:"
+"machine, that this host is behind a proxy -- is added by the user, "
+"through the ``tags`` user configuration option (``pc config`` shows it) "
+"or the ``PC_TAGS`` environment variable. ``pc system status`` prints the "
+"whole resolved set:"
 msgstr ""
-"PartCAD 自己无法判断的信息——比如这是构建机器、这台主机位于代理之后——由用户添加，方式是使用 ``tags`` 用户配置选项（ ``pc "
-"config`` 会显示它）或 ``PC_TAGS`` 环境变量。 ``pc system status`` 会打印出完整的解析结果："
+"PartCAD 自己无法判断的信息——比如这是构建机器、这台主机位于代理之后——由用户添加，方式是使用 ``tags`` 用户配置选项（ ``pc"
+" config`` 会显示它）或 ``PC_TAGS`` 环境变量。 ``pc system status`` 会打印出完整的解析结果："
 
-#: ../../source/config_objects.rst:109
+#: ../../source/config_objects.rst:259
 msgid ""
-"Tags are matched case-insensitively, and are shown in the spelling PartCAD "
-"names them by -- which is why ``useDocker`` is camelCase (it is an option "
-"name) and ``arm64`` is not."
+"Tags are matched case-insensitively, and are shown in the spelling "
+"PartCAD names them by -- which is why ``useDocker`` is camelCase (it is "
+"an option name) and ``arm64`` is not."
 msgstr ""
-"标签匹配时不区分大小写，显示时则使用 PartCAD 为它们命名时所用的写法——这就是为什么 ``useDocker`` 是驼峰式（它是一个选项名），而"
-" ``arm64`` 不是。"
+"标签匹配时不区分大小写，显示时则使用 PartCAD 为它们命名时所用的写法——这就是为什么 ``useDocker`` "
+"是驼峰式（它是一个选项名），而 ``arm64`` 不是。"
 
-#: ../../source/config_objects.rst:113
+#: ../../source/config_objects.rst:263
 msgid ""
-"A package, or any object of a package, may then declare the conditions it "
-"does **not** work under, using ``unless``:"
+"A package, or any object of a package, may then declare the conditions it"
+" does **not** work under, using ``unless``:"
 msgstr "于是，一个包或包中的任何对象，都可以用 ``unless`` 声明它 **不** 适用的条件："
 
-#: ../../source/config_objects.rst:128
+#: ../../source/config_objects.rst:278
 msgid ""
 "``unless`` is a list of **clauses**, and *any one* of them excluding is "
-"enough (OR). A clause is either a single tag, or a list of tags that must "
-"*all* hold together (AND). Either level may be written as a bare tag when "
-"there is only one, so all of these are valid:"
+"enough (OR). A clause is either a single tag, or a list of tags that must"
+" *all* hold together (AND). Either level may be written as a bare tag "
+"when there is only one, so all of these are valid:"
 msgstr ""
 "``unless`` 是一个 **子句** 列表，其中 *任意一个* 子句成立就足以排除（OR）。子句要么是单个标签，要么是一组必须 *全部* "
 "同时成立的标签（AND）。某一层只有一项时可以直接写成一个裸标签，因此下面这些写法都是有效的："
 
-#: ../../source/config_objects.rst:139
-msgid ""
-"An empty clause is refused rather than ignored: it would hold everywhere."
+#: ../../source/config_objects.rst:289
+msgid "An empty clause is refused rather than ignored: it would hold everywhere."
 msgstr "空子句会被拒绝，而不是被忽略：因为它在任何地方都会成立。"
 
-#: ../../source/config_objects.rst:141
+#: ../../source/config_objects.rst:291
 msgid ""
-"Wherever a clause holds, the declaration is skipped -- it is not enumerated,"
-" not listed, and not instantiated -- and PartCAD says so once, at ``INFO``, "
-"naming the clause that did it:"
+"Wherever a clause holds, the declaration is skipped -- it is not "
+"enumerated, not listed, and not instantiated -- and PartCAD says so once,"
+" at ``INFO``, naming the clause that did it:"
 msgstr ""
 "只要有子句成立，该声明就会被跳过——它不会被枚举、不会被列出，也不会被实例化——并且 PartCAD 会以 ``INFO`` "
 "级别说明一次，指出是哪个子句造成的："
 
-#: ../../source/config_objects.rst:149
+#: ../../source/config_objects.rst:299
 msgid ""
-"Skipping a package skips what it brings in: its subfolders and its declared "
-"dependencies are not imported either."
+"Skipping a package skips what it brings in: its subfolders and its "
+"declared dependencies are not imported either."
 msgstr "跳过一个包，也会跳过它所引入的内容：它的子目录和它声明的依赖同样不会被导入。"
 
-#: ../../source/config_objects.rst:152
+#: ../../source/config_objects.rst:302
 msgid ""
 "Note that there is deliberately no inverse condition (\"only on\"). A "
-"declaration is expected to work everywhere; naming the exceptions keeps the "
-"common case unwritten, and keeps a platform that does not exist yet from "
-"silently excluding everything written before it."
-msgstr ""
-"注意，这里刻意没有提供相反的条件（“仅在……上”）。声明应当在任何地方都能工作；只指明例外情况，既能让常见情形无需书写，也能避免一个尚不存在的平台悄无声息地把在它之前写下的一切都排除掉。"
+"declaration is expected to work everywhere; naming the exceptions keeps "
+"the common case unwritten, and keeps a platform that does not exist yet "
+"from silently excluding everything written before it."
+msgstr "注意，这里刻意没有提供相反的条件（“仅在……上”）。声明应当在任何地方都能工作；只指明例外情况，既能让常见情形无需书写，也能避免一个尚不存在的平台悄无声息地把在它之前写下的一切都排除掉。"
 
-#: ../../source/config_objects.rst:157
+#: ../../source/config_objects.rst:307
 msgid ""
-"A reference to an object that was skipped does not resolve. An alias or an "
-"``enrich`` built on an object excluded here has to carry the same "
+"A reference to an object that was skipped does not resolve. An alias or "
+"an ``enrich`` built on an object excluded here has to carry the same "
 "``unless``, or it will be left pointing at nothing."
 msgstr ""
 "指向被跳过对象的引用无法解析。基于在此被排除的对象构建的别名或 ``enrich`` ，必须携带同样的 ``unless`` "
 "，否则它将指向不存在的东西。"
 
-#: ../../source/config_objects.rst:164
+#: ../../source/config_objects.rst:314
 msgid "Requirements"
 msgstr "需求"
 
-#: ../../source/config_objects.rst:166
+#: ../../source/config_objects.rst:316
 msgid ""
-"A part, an assembly, a scene or a sketch may say what it is required to be. "
-"Requirements are written before the design is, from the point of view of "
-"whoever asked for it, and they are what the design is judged against: by "
-"``pc test``, by the simulations that name them, and by whoever reads the "
-"evidence -- a person, or an AI agent running ``/pc:validate``. The PartCAD "
-"extension for Visual Studio Code shows them on a tab of their own, in front "
-"of the others, with a mark beside each that ``pc test`` checks."
+"A part, an assembly, a scene or a sketch may say what it is required to "
+"be, and so may a package (see below). Requirements are written before the"
+" design is, from the point of view of whoever asked for it, and they are "
+"what the design is judged against: by ``pc qual test``, by the "
+"simulations that name them, and by whoever reads the evidence -- a "
+"person, or an AI agent running ``/pc:qual-test``. The PartCAD extension "
+"for Visual Studio Code shows them on a tab of their own, in front of the "
+"others, with a mark beside each that ``pc qual test`` checks."
 msgstr ""
-"零件、装配体、场景或草图可以说明它必须是什么样。需求是在设计之前写下的，站在提出要求那一方的角度，而它们正是设计被拿来对照评判的依据：由 ``pc "
-"test`` 评判、由指名它们的那些仿真评判，以及由阅读依据的人评判 -- 可以是一个人，也可以是运行 ``/pc:validate`` 的 AI "
-"智能体。用于 Visual Studio Code 的 PartCAD 扩展会把它们显示在一个单独的标签页上，放在其他标签页之前，并在每一项旁边加上 "
-"``pc test`` 所检查出来的标记。"
+"零件、装配体、场景或草图可以说明它必须是什么样，包也可以（见下文）。需求是在设计之前写下的，站在提出要求那一方的角度，而它们正是设计被拿来对照评判的依据：由"
+" ``pc qual test`` 评判、由指名它们的那些仿真评判，以及由阅读依据的人评判 -- 可以是一个人，也可以是运行 ``/pc"
+":qual-test`` 的 AI 智能体。用于 Visual Studio Code 的 PartCAD "
+"扩展会把它们显示在一个单独的标签页上，放在其他标签页之前，并在每一项旁边加上 ``pc qual test`` 所检查项的标记。"
 
-#: ../../source/config_objects.rst:174
+#: ../../source/config_objects.rst:325
 msgid ""
-"They are from the user's perspective and serve to guide the design. Once the"
-" design is complete it may impose further requirements of its own -- on "
-"manufacturing, say -- but those are not part of this section."
+"They are from the user's perspective and serve to guide the design. Once "
+"the design is complete it may impose further requirements of its own -- "
+"on manufacturing, say -- but those are not part of this section."
 msgstr "这些需求是从用户的角度出发的，用于指导设计。一旦设计完成，它可能会带来进一步的需求（例如对制造的需求），但那些并不属于本小节的内容。"
 
-#: ../../source/config_objects.rst:194
+#: ../../source/config_objects.rst:363
 msgid "``features``"
 msgstr "``features``"
 
-#: ../../source/config_objects.rst:195
+#: ../../source/config_objects.rst:364
 msgid ""
-"What the object has to have or do: a name for each, and a sentence saying "
-"what. Most of what anybody asks of a product is said this way, and PartCAD "
-"does not judge it. A ``simulate:`` entry may name the feature it "
-"demonstrates (``feature:``, see "
-":doc:`/digital_thread/lifecycle/simulation`); every feature, demonstrated or"
-" not, is for whoever reads the evidence to judge -- the renders, the "
-"simulations, the bill of materials and the assembly instructions. That is "
-"what the ``/pc:validate`` agent skill does."
+"What the object has to have or do: a name for each, and a sentence saying"
+" what. Most of what anybody asks of a product is said this way, and "
+"PartCAD does not judge it. A ``qual: sim:`` entry may name the feature it"
+" demonstrates (``feature:``, see "
+":doc:`/digital_thread/lifecycle/simulation`); every feature, demonstrated"
+" or not, is for whoever reads the evidence to judge -- the renders, the "
+"simulations, the bill of materials and the assembly instructions. That is"
+" what the ``/pc:qual-test`` agent skill does."
 msgstr ""
 "该对象必须具备或必须做到的东西：每一项有一个名称，以及一句说明它是什么的话。别人对一个产品所提的要求，大部分都是这样表述的，而 PartCAD "
-"不去判定它。一个 ``simulate:`` 条目可以指名它所证明的那项特性（ ``feature:`` ，参见 "
-":doc:`/digital_thread/lifecycle/simulation` ）；而每一项特性，无论有没有被证明过，都要由阅读依据的人来判定 "
-"-- 那些渲染图、那些仿真、物料清单和装配说明。``/pc:validate`` 智能体技能做的就是这件事。"
+"不去判定它。一个 ``qual: sim:`` 条目可以指名它所证明的那项特性（ ``feature:`` ，参见 "
+":doc:`/digital_thread/lifecycle/simulation` "
+"）；而每一项特性，无论有没有被证明过，都要由阅读依据的人来判定 -- 那些渲染图、那些仿真、物料清单和装配说明。 ``/pc:qual-"
+"test`` 智能体技能做的就是这件事。"
 
-#: ../../source/config_objects.rst:203
+#: ../../source/config_objects.rst:372
+msgid "``parameters``"
+msgstr "``parameters``"
+
+#: ../../source/config_objects.rst:373
+msgid ""
+"The parameters the object has to take: each one declared in its own "
+"``parameters:`` (see :ref:`parameters`), and *used* by its design. A "
+"parameter the design never reads is a promise nobody keeps -- the width a"
+" customer was told they could set, handed to a script that ignores it -- "
+"and fails as \"not used\". Whether it is used is found out without "
+"building anything:"
+msgstr ""
+"对象必须接受的参数：每一个都在它自己的 ``parameters:`` 中声明（参见 :ref:`parameters`），并且被它的设计 "
+"*使用* 。设计从不读取的参数是一个没人兑现的承诺 -- 客户被告知可以设置的宽度，却交给了一个忽略它的脚本 -- "
+"会以“未使用”判为失败。是否被使用，无需构建任何东西就能查明："
+
+#: ../../source/config_objects.rst:379
+msgid ""
+"a CadQuery, build123d or SDF script, of a part or a sketch, uses it where"
+" it reads the name -- anywhere but where it assigns it, which is how the "
+"value is handed over -- or an attribute or a string by that name "
+"(``params.width``, ``params[\"width\"]``). An OpenSCAD model the same "
+"way, other than where it is assigned or defaulted; a JavaScript one where"
+" it names it at all;"
+msgstr ""
+"CadQuery、build123d 或 SDF 脚本（零件或草图的）在读取该名称的地方使用了它 -- "
+"除了赋值的地方（那是传递取值的方式）之外的任何地方 -- "
+"或者使用了同名的属性或字符串（``params.width``、``params[\"width\"]``）。OpenSCAD "
+"模型同样如此，除了被赋值或取默认值的地方；JavaScript 模型则只要提到该名称就算；"
+
+#: ../../source/config_objects.rst:385
+msgid ""
+"an ASSY file, and any other declaration rendered as a template, uses it "
+"where it names ``param_<name>``;"
+msgstr "ASSY 文件以及任何其他作为模板渲染的声明，在提到 ``param_<name>`` 的地方使用了它；"
+
+#: ../../source/config_objects.rst:387
+msgid ""
+"any object uses one that a ``%...%`` expression in its declaration is "
+"worked out from;"
+msgstr "任何对象，只要其声明中的 ``%...%`` 表达式由它算出，就使用了它；"
+
+#: ../../source/config_objects.rst:389
+msgid ""
+"a parameter every object of its type has -- the CMF ones (``color``, "
+"``material``, ``finish``), a homogeneous part's ``tolerance``, an "
+"assembly's ``exploded`` -- is one PartCAD acts on itself, and is used."
+msgstr ""
+"每个同类型对象都有的参数 -- CMF 类参数（``color``、``material``、``finish``）、同质零件的 "
+"``tolerance``、装配体的 ``exploded`` -- 是 PartCAD 自己会处理的参数，视为已使用。"
+
+#: ../../source/config_objects.rst:393
+msgid ""
+"An alias and an enrich are asked about what they are of. An object made "
+"by nothing PartCAD reads -- a STEP file, a mesh, a type a plugin supplies"
+" -- cannot be asked, and fails as \"not known\". An instance "
+"(``bracket;width=40``) is held to what its object declares."
+msgstr ""
+"别名和 enrich 会按它们所指向的对象来查询。由 PartCAD 不读取的东西生成的对象 -- STEP 文件、网格、插件提供的类型 -- "
+"无法查询，会以“未知”判为失败。实例（``bracket;width=40``）以其对象的声明为准。"
+
+#: ../../source/config_objects.rst:398
+msgid ""
+"Each entry may also say what the declaration has to be, by the keys a "
+"declaration has: ``type`` (``float``, ``int``, ``string``, ``bool`` or "
+"``array``), ``min`` and ``max``, ``default``, and ``enum`` -- each a "
+"required value as below, so ``min: \"<=30\"`` requires that its range "
+"reaches down to 30 or further, ``min: 30`` that its ``min`` is 30, and an"
+" absent ``min`` takes any value below; an ``enum`` is the list of values "
+"it has to take, in any order. ``desc`` says what the parameter is for, "
+"and is shown beside it rather than checked. ``null`` is \"declared and "
+"used\", and so is a list of names, or one name."
+msgstr ""
+"每个条目还可以通过声明所具有的键来说明声明必须是什么样：``type`` "
+"（``float``、``int``、``string``、``bool`` 或 ``array``）、``min`` 和 "
+"``max``、``default`` 以及 ``enum`` -- 每一项都是如下所述的必需取值，所以 ``min: \"<=30\"`` "
+"要求其范围下探到 30 或更低，``min: 30`` 要求其 ``min`` 为 30，而没有 ``min`` "
+"则接受任何更低的值；``enum`` 是它必须取的值的列表，顺序不限。``desc`` "
+"说明该参数的用途，会显示在它旁边而不做检查。``null`` 表示“已声明且已使用”，名称列表或单个名称也是如此。"
+
+#: ../../source/config_objects.rst:407
 msgid "``ports``"
 msgstr "``ports``"
 
-#: ../../source/config_objects.rst:204
+#: ../../source/config_objects.rst:408
 msgid ""
-"The ports the object has to have, by name, and as much of where each one is "
-"as matters. ``null`` only requires that the port is there."
+"The ports the object has to have, by name, and as much of where each one "
+"is as matters. ``null`` only requires that the port is there."
 msgstr "该对象必须具备的那些端口，按名称给出，并且对每一个给出有意义的那部分位置信息。``null`` 只要求这个端口存在。"
 
-#: ../../source/config_objects.rst:207
+#: ../../source/config_objects.rst:411
 msgid "``interfaces``"
 msgstr "``interfaces``"
 
-#: ../../source/config_objects.rst:208
+#: ../../source/config_objects.rst:412
 msgid ""
-"The interfaces the object has to implement, named the way ``implements:`` "
-"names them. Implementing an interface that inherits a required one counts: "
-"something that implements ``m3-thru`` implements ``m3``. ``null`` requires "
-"any instance, anywhere; a location requires that some instance is there; an "
-"instance name, a list of them, or a mapping of instance names to locations "
-"requires those instances (``\"\"`` is the unnamed one)."
+"The interfaces the object has to implement, named the way ``implements:``"
+" names them. Implementing an interface that inherits a required one "
+"counts: something that implements ``m3-thru`` implements ``m3``. ``null``"
+" requires any instance, anywhere; a location requires that some instance "
+"is there; an instance name, a list of them, or a mapping of instance "
+"names to locations requires those instances (``\"\"`` is the unnamed "
+"one)."
 msgstr ""
 "该对象必须实现的那些接口，指名方式与 ``implements:`` 指名它们的方式相同。实现一个继承了某个被要求接口的接口也算：实现了 "
 "``m3-thru`` 的东西就实现了 ``m3`` 。``null`` "
 "要求的是任意位置上的任意一个实例；一个位置要求某个实例位于那里；一个实例名称、一组实例名称，或者一个从实例名称到位置的映射，则要求那些特定实例（ "
 "``\"\"`` 指的是那个无名实例）。"
 
-#: ../../source/config_objects.rst:215
+#: ../../source/config_objects.rst:419
 msgid "``physics``"
 msgstr "``physics``"
 
-#: ../../source/config_objects.rst:216
+#: ../../source/config_objects.rst:420
 msgid ""
-"The physical properties the object has to have: any field of a ``physics`` "
-"section a shape may state (see :doc:`/digital_thread/lifecycle/simulation`) "
-"-- ``mass``, ``centerOfMass``, ``inertia``, ``density``, ``friction`` and "
-"the rest. The value checked is the one ``pc info`` reports: what the object "
-"states in ``properties: physics:``; failing that, what its material lends "
-"(its ``density``, and its ``mu`` as the ``friction``); failing that, what "
-"its solid works out to -- the mass at that density, the centre of mass, the "
-"inertia -- or for an assembly what its parts add up to. A property PartCAD "
-"cannot find out fails the requirement: not known is not met, and that "
-"includes the mass of an assembly one of whose parts weighs nothing PartCAD "
-"knows, since what the others add up to is not what it weighs."
+"The physical properties the object has to have: any field of a "
+"``physics`` section a shape may state (see "
+":doc:`/digital_thread/lifecycle/simulation`) -- ``mass``, "
+"``centerOfMass``, ``inertia``, ``density``, ``friction`` and the rest. "
+"The value checked is the one ``pc info`` reports: what the object states "
+"in ``properties: physics:``; failing that, what its material lends (its "
+"``density``, and its ``mu`` as the ``friction``); failing that, what its "
+"solid works out to -- the mass at that density, the centre of mass, the "
+"inertia -- or for an assembly what its parts add up to. A property "
+"PartCAD cannot find out fails the requirement: not known is not met, and "
+"that includes the mass of an assembly one of whose parts weighs nothing "
+"PartCAD knows, since what the others add up to is not what it weighs."
 msgstr ""
 "该对象必须具备的那些物理属性：形状可以写明的 ``physics`` 小节中的任何字段（参见 "
 ":doc:`/digital_thread/lifecycle/simulation` ）-- "
-"``mass``、``centerOfMass``、``inertia``、``density``、``friction`` 等等。被检查的那个值就是 "
-"``pc info`` 所报告的那个：也就是该对象在 ``properties: physics:`` "
+"``mass``、``centerOfMass``、``inertia``、``density``、``friction`` "
+"等等。被检查的那个值就是 ``pc info`` 所报告的那个：也就是该对象在 ``properties: physics:`` "
 "中写明的值；没有写明时，取它的材料所提供的值（它的 ``density`` ，以及作为 ``friction`` 的 ``mu`` "
 "）；还没有时，取它的实体算出来的值 -- 那个密度下的质量、质心、惯量 -- 或者对于装配体，取它各零件叠加出来的值。PartCAD "
 "查不出来的属性会让该需求失败：不知道就不算满足，这也包括某个装配体的质量，如果它某个零件的重量是 PartCAD "
 "不知道的，那么其余各零件叠加出来的结果并不等于它的重量。"
 
-#: ../../source/config_objects.rst:228
-msgid ""
-"``pc test`` checks the last three against the model -- its ``requirements`` "
-"check, ``pc test -f requirements`` to run it alone -- and says, for each one"
-" that is not met, what it found instead."
-msgstr ""
-"``pc test`` 会拿最后三项与模型作对照 -- 也就是它的 ``requirements`` 检查项，用 ``pc test -f "
-"requirements`` 可以单独运行它 -- 并对每一项未被满足的需求说明它实际发现了什么。"
+#: ../../source/config_objects.rst:432
+msgid "``match``"
+msgstr "``match``"
 
-#: ../../source/config_objects.rst:233
+#: ../../source/config_objects.rst:433
+#, python-format
+msgid ""
+"How closely the object's volume, displacement and mass have to match "
+"another object's, in percent of that object's, either way: \"no more than"
+" 5% heavier or lighter than the bracket it replaces\". Keyed by the other"
+" object's name, resolved from this object's package the way any reference"
+" is (``:bracket-v1`` is a sibling); each is a mapping of ``volume``, "
+"``displacement`` and ``mass`` -- ``weight`` is accepted for ``mass`` -- "
+"to a percentage, written ``5`` or ``\"5%\"``. The numbers are the ones "
+"``pc compare <that object> <this one>`` reports (see :ref:`compare`): the"
+" volume in mm³, an assembly's its parts' added up; the displacement in "
+"mm³, the volume and every void sealed inside it; and the mass as "
+"``physics`` resolves it. Only a part or an assembly has them, so naming a"
+" sketch fails the requirement, and so does an amount PartCAD cannot find "
+"out -- of either object. The displacement is measured in a sandbox, and "
+"only of the objects a ``displacement`` names."
+msgstr ""
+"该对象的体积、排开体积和质量，必须与另一个对象的相应数值有多接近，以相对于那个对象的百分比表示，偏大偏小皆可：“比它所替代的支架重或轻不超过 "
+"5%”。以另一个对象的名称为键，按解析任何引用的方式从本对象所在的包中解析（ ``:bracket-v1`` 是同级对象）；每一项都是一个映射，把"
+" ``volume`` 、 ``displacement`` 和 ``mass`` 映射到一个百分比（ ``weight`` 可以代替 "
+"``mass`` ），写作 ``5`` 或 ``\"5%\"`` 。这些数字就是 ``pc compare <that object> <this"
+" one>`` 所报告的（参见 :ref:`compare` ）：体积以 mm³ 计，装配体的体积是其各零件体积之和；排开体积以 mm³ "
+"计，即体积加上其内部封闭的每一处空腔；质量则是 ``physics`` "
+"所解析出的结果。只有零件或装配体才有这些数值，因此指名草图会使该需求失败，任何一个对象的某个数值是 PartCAD "
+"无法得知的，也同样会失败。排开体积在沙箱中测量，并且只针对 ``displacement`` 所指名的对象。"
+
+#: ../../source/config_objects.rst:447
+msgid "``has_color``, ``has_material``, ``has_finish`` and ``has_weight``"
+msgstr "``has_color`` 、 ``has_material`` 、 ``has_finish`` 和 ``has_weight``"
+
+#: ../../source/config_objects.rst:448
+msgid ""
+"Yes-or-no requirements on what the object is specified with, each "
+"``true`` (it has to be) or ``false`` (it must not be):"
+msgstr "关于该对象是用什么来规定的“是或否”需求，每一项为 ``true`` （必须有）或 ``false`` （不得有）："
+
+#: ../../source/config_objects.rst:451
+msgid ""
+"``has_color``: every face is in a colour, ``has_material``: every solid "
+"is in a material, ``has_finish``: every face is in a finish -- each one a"
+" CMF declaration that claims it can be had (see :ref:`cmf`). A material's"
+" colour claim counts as the colour of the faces of a part made of it; a "
+"colour that is only a picture does not -- an ``rgba``, or a colour the "
+"part's source file states that no declaration claims -- and neither does "
+"no finish, which is as produced. So a part whose colour is required and "
+"whose file's colours are dropped (``sourceCmf``) declares the colour it "
+"is in."
+msgstr ""
+"``has_color`` ：每个面都有颜色； ``has_material`` ：每个实体都有材料； ``has_finish`` "
+"：每个面都有表面处理 -- 每一项都要求有一个声称可以获得它的 CMF 声明（参见 :ref:`cmf` "
+"）。材料所声称的颜色，算作由它制成的零件各面的颜色；仅仅是一幅图的颜色则不算 -- 比如 ``rgba`` "
+"，或者零件的源文件中写明、却没有任何声明认领的颜色 -- "
+"而没有表面处理（即保持加工后的状态）也不算。因此，如果某个零件要求有颜色，而它文件中的颜色被丢弃了（ ``sourceCmf`` "
+"），它就要声明它所具有的颜色。"
+
+#: ../../source/config_objects.rst:459
+msgid ""
+"``has_weight`` (``has_mass`` is the same): PartCAD knows what the object "
+"weighs -- stated in ``properties: physics:``, or its solid at its "
+"material's density -- as ``physics`` above resolves it."
+msgstr ""
+"``has_weight`` （ ``has_mass`` 与之相同）：PartCAD 知道该对象有多重 -- 在 ``properties: "
+"physics:`` 中给出，或者由它的实体按其材料的密度算出 -- 即上文 ``physics`` 所解析出的结果。"
+
+#: ../../source/config_objects.rst:463
+msgid ""
+"Of an assembly, each is required of every part in it, inside the sub-"
+"assemblies it holds too, bought whole or not; ``has_weight`` of what the "
+"whole of it weighs."
+msgstr ""
+"对于装配体，每一项都是对其中每个零件的要求，包括它所含子装配体内的零件，无论该零件是整件采购的与否； ``has_weight`` "
+"则针对整个装配体的重量。"
+
+#: ../../source/config_objects.rst:467
+msgid ""
+"None of them is required unless the object says so: they are for a "
+"package's maintainer to opt into, object by object, and a package that "
+"declares none is tested exactly as it was. What they are for is a package"
+" of parts that are bought: the ``cmf`` check (see :ref:`cmf-check`) "
+"leaves a bought part alone, since its vendor decides what it is in, and a"
+" maintainer who wants each of them to say what that is requires it here."
+msgstr ""
+"除非对象这样声明，否则它们都不是必需的：它们由包的维护者逐个对象地选择启用，而不声明任何一项的包，其测试方式与以前完全一样。它们主要用于由采购件组成的包："
+" ``cmf`` 检查（参见 :ref:`cmf-check` "
+"）不管采购件，因为它是什么材质由供应商决定，而希望其中每一件都说明这一点的维护者，就在这里提出该要求。"
+
+#: ../../source/config_objects.rst:474
+msgid "``has_dependencies`` and ``has_private_dependencies``"
+msgstr "``has_dependencies`` 和 ``has_private_dependencies``"
+
+#: ../../source/config_objects.rst:475
+msgid ""
+"Yes-or-no requirements on what the object is *built from*, in the same "
+"way:"
+msgstr "同样是关于该对象 *由什么构成* 的“是或否”需求："
+
+#: ../../source/config_objects.rst:477
+msgid ""
+"``has_dependencies``: the object draws on a package other than its own --"
+" what an alias or an enrich is of, every part, assembly and scene an "
+"assembly or a scene holds, the colours, materials and finishes a part's "
+"faces and solids are in, the interfaces it implements and every one they "
+"inherit, and a scene's medium -- followed all the way down, so a part of "
+"a sub-assembly from another package counts."
+msgstr ""
+"``has_dependencies`` ：该对象用到了自己所在包之外的包 -- 别名或 enrich "
+"所针对的对象、装配体或场景所含的每个零件、装配体和场景、零件的面和实体所用的颜色、材料和表面处理、它所实现的接口以及这些接口所继承的每一个接口，还有场景的介质"
+" -- 一路向下追溯，因此来自另一个包的子装配体中的零件也算在内。"
+
+#: ../../source/config_objects.rst:483
+msgid ""
+"``has_private_dependencies``: the same, of the packages outside "
+"``//pub``, the public index. ``has_private_dependencies: false`` says "
+"that whoever can get this object can get everything it needs, which is "
+"what a package about to be published wants to be true and cannot see from"
+" its own ``partcad.yaml``."
+msgstr ""
+"``has_private_dependencies`` ：同上，但针对 ``//pub`` （公共索引）之外的包。 "
+"``has_private_dependencies: false`` "
+"表示，能获取这个对象的人就能获取它所需要的一切；这是即将发布的包希望成立的事，却无法从它自己的 ``partcad.yaml`` 看出来。"
+
+#: ../../source/config_objects.rst:489
+msgid ""
+"PartCAD's own ``//builtin`` packages are part of PartCAD, and are no "
+"dependency. A part is built to be asked, since what it is in is recorded "
+"with its geometry; one that does not build fails either requirement as "
+"\"not known\", as for the ones above."
+msgstr ""
+"PartCAD 自己的 ``//builtin`` 包是 PartCAD "
+"的一部分，不算依赖。零件是为了被询问而构建的，因为它是什么材质会与其几何形状一起记录下来；无法构建的零件，会像上面那几项一样，因“未知”而使这两项需求失败。"
+
+#: ../../source/config_objects.rst:494
+msgid ""
+"``pc qual test`` checks every one of these but ``features`` against the "
+"model -- its ``requirements`` check, ``pc req test`` to run it alone -- "
+"and says, for each one that is not met, what it found instead. ``pc req "
+"add`` and ``pc req remove`` change the section one requirement at a time "
+"(see :ref:`pc-req`)."
+msgstr ""
+"``pc qual test`` 会拿除 ``features`` 之外的每一项与模型作对照 -- 也就是它的 ``requirements`` "
+"检查项，用 ``pc req test`` 可以单独运行它 -- 并对每一项未被满足的需求说明它实际发现了什么。 ``pc req add`` 和"
+" ``pc req remove`` 一次更改该小节中的一项需求（参见 :ref:`pc-req` ）。"
+
+#: ../../source/config_objects.rst:500
 msgid "Required values"
 msgstr "被要求的取值"
 
-#: ../../source/config_objects.rst:235
+#: ../../source/config_objects.rst:502
 msgid ""
 "Almost anything in a port, an interface or a physical property can be "
 "``null``, and most of it should be: ``null`` is no requirement. \"A port "
-"called ``top`` that faces down\" is a requirement; \"a port at these exact "
-"coordinates\" is usually a design decision written down too early."
+"called ``top`` that faces down\" is a requirement; \"a port at these "
+"exact coordinates\" is usually a design decision written down too early."
 msgstr ""
-"端口、接口或物理属性里的几乎任何东西都可以是 ``null`` ，而其中大部分本来就应该是：``null`` 表示没有要求。“一个叫 ``top`` "
-"、朝下的端口”是一项需求；而“一个位于这些确切坐标处的端口”，通常是一项过早写下来的设计决定。"
+"端口、接口或物理属性里的几乎任何东西都可以是 ``null`` ，而其中大部分本来就应该是：``null`` 表示没有要求。“一个叫 "
+"``top`` 、朝下的端口”是一项需求；而“一个位于这些确切坐标处的端口”，通常是一项过早写下来的设计决定。"
 
-#: ../../source/config_objects.rst:240
+#: ../../source/config_objects.rst:507
 msgid ""
-"What is not ``null`` is a constant -- a number, a string or a boolean -- or "
-"a comparison: ``>0``, ``>=1``, ``<10``, ``<=1``, ``!0`` (not 0, also "
-"``!=0``) or ``=5``. Several are joined with commas, and the two kinds join "
-"differently: constants are alternatives, comparisons all have to hold, and a"
-" value given both has to be one of the constants *and* meet every "
-"comparison."
+"What is not ``null`` is a constant -- a number, a string or a boolean -- "
+"or a comparison: ``>0``, ``>=1``, ``<10``, ``<=1``, ``!0`` (not 0, also "
+"``!=0``) or ``=5``. Several are joined with commas, and the two kinds "
+"join differently: constants are alternatives, comparisons all have to "
+"hold, and a value given both has to be one of the constants *and* meet "
+"every comparison."
 msgstr ""
 "不是 ``null`` 的东西，要么是一个常量 -- 一个数字、一个字符串或一个布尔值 -- "
-"要么是一个比较：``>0``、``>=1``、``<10``、``<=1``、``!0`` （不等于 0，也可写作 ``!=0`` ）或者 ``=5``"
-" 。多个之间用逗号连接，而这两类的连接方式不同：常量之间是可选其一，而各个比较必须全都成立；至于同时给了两类的取值，它必须既是那些常量之一，*又* "
+"要么是一个比较：``>0``、``>=1``、``<10``、``<=1``、``!0`` （不等于 0，也可写作 ``!=0`` ）或者 "
+"``=5`` "
+"。多个之间用逗号连接，而这两类的连接方式不同：常量之间是可选其一，而各个比较必须全都成立；至于同时给了两类的取值，它必须既是那些常量之一，*又* "
 "满足每一个比较。"
 
-#: ../../source/config_objects.rst:254
+#: ../../source/config_objects.rst:523
 msgid ""
-"Quote a comparison: YAML reads ``>`` and ``!`` at the start of a value as "
-"syntax of its own."
-msgstr "比较要加引号：YAML 会把值开头处的 ``>`` 和 ``!`` 当作它自己的语法来读。"
+"**Quote a comparison.** YAML reads a few characters at the start of a "
+"value as syntax of its own, and the comparisons start with two of them:"
+msgstr "**比较要加引号。** YAML 会把值开头的少数几个字符当作它自己的语法来读，而比较恰好以其中的两个开头："
 
-#: ../../source/config_objects.rst:258
+#: ../../source/config_objects.rst:526
+msgid ""
+"``>`` (and ``|``) opens a block of text. ``mass: >0`` and ``mass: >=1`` "
+"are refused -- the file does not load -- and ``mass: >5`` is worse: YAML "
+"reads it as an *empty* block, so the value is the empty string rather "
+"than ``>5``."
+msgstr ""
+"``>`` （以及 ``|`` ）开启一个文本块。 ``mass: >0`` 和 ``mass: >=1`` 会被拒绝 -- 文件无法加载 -- "
+"而 ``mass: >5`` 更糟：YAML 把它读成一个 *空* 块，于是值是空字符串，而不是 ``>5`` 。"
+
+#: ../../source/config_objects.rst:529
+msgid "``!`` is a tag. ``mass: !0`` is refused: no tag ``!0`` is defined."
+msgstr "``!`` 是一个标签。 ``mass: !0`` 会被拒绝：没有定义名为 ``!0`` 的标签。"
+
+#: ../../source/config_objects.rst:531
+msgid ""
+"Write each of them in quotes, single or double: ``mass: '>5'``, ``mass: "
+"\"!0\"``. ``<`` and ``=`` mean nothing to YAML at the start of a value, "
+"so ``mass: <0.5`` reads as it is written -- quoting it does no harm, and "
+"is the habit that keeps the rest right. The same holds for the other "
+"characters YAML reserves at the start of a value (``&``, ``*``, ``%``, "
+"``@``, a backtick, ``[`` and ``{``), though no comparison starts with "
+"one. PartCAD names the fix when it meets an unquoted one: loading the "
+"package says to quote it, and ``pc lint`` points at the value, the "
+"misread ``>5`` included."
+msgstr ""
+"把它们每一个都写在引号里，单引号或双引号均可： ``mass: '>5'`` 、 ``mass: \"!0\"`` 。 ``<`` 和 ``=``"
+" 出现在值的开头时，对 YAML 没有任何意义，因此 ``mass: <0.5`` 会按字面读取 -- "
+"给它加上引号也无妨，而且这个习惯能让其余的写法保持正确。YAML 在值开头所保留的其他字符（ ``&`` 、 ``*`` 、 ``%`` 、 "
+"``@`` 、反引号、 ``[`` 和 ``{`` ）也是如此，不过没有哪个比较以它们开头。遇到没有加引号的情形时，PartCAD "
+"会指出修正办法：加载包时会提示加上引号，而 ``pc lint`` 会指向该值，包括被误读的 ``>5`` 。"
+
+#: ../../source/config_objects.rst:540
+msgid ""
+"On the command line no quoting for YAML is needed (see :ref:`pc-req`): "
+"``pc req add`` reads each word as one value, so ``--value '>5'`` is "
+"quoted only for the shell, which would otherwise read ``>`` as a "
+"redirection (in Windows' ``cmd.exe``, where a single quote quotes "
+"nothing, that is ``--value \">5\"``). What ``pc req add --stdin`` reads "
+"*is* YAML (or JSON with ``--json``), and is quoted as above."
+msgstr ""
+"在命令行上不需要为 YAML 加引号（参见 :ref:`pc-req` ）： ``pc req add`` 把每个词读作一个值，因此 "
+"``--value '>5'`` 的引号只是为 shell 而加的，否则 shell 会把 ``>`` 读作重定向（在 Windows 的 "
+"``cmd.exe`` 中，单引号不起任何引用作用，应写成 ``--value \">5\"`` ）。 ``pc req add "
+"--stdin`` 所读取的 *就是* YAML（加 ``--json`` 时则是 JSON），要按上面所说的方式加引号。"
+
+#: ../../source/config_objects.rst:547
 msgid "Where a port or an interface instance is"
 msgstr "端口或接口实例在哪里"
 
-#: ../../source/config_objects.rst:260
+#: ../../source/config_objects.rst:549
 msgid "A location requirement is three things, each of which may be ``null``:"
 msgstr "一项位置需求由三样东西构成，其中每一样都可以是 ``null`` ："
 
-#: ../../source/config_objects.rst:262
+#: ../../source/config_objects.rst:551
 msgid "``position``"
 msgstr "``position``"
 
-#: ../../source/config_objects.rst:263
-msgid ""
-"Where the frame's origin is, in millimetres, in the object's own frame."
+#: ../../source/config_objects.rst:552
+msgid "Where the frame's origin is, in millimetres, in the object's own frame."
 msgstr "该坐标系的原点在哪里，以毫米为单位，在该对象自身的坐标系中。"
 
-#: ../../source/config_objects.rst:264
+#: ../../source/config_objects.rst:553
 msgid "``direction``"
 msgstr "``direction``"
 
-#: ../../source/config_objects.rst:265
+#: ../../source/config_objects.rst:554
 msgid ""
 "The way the frame's Z axis points -- the way a port *faces*. Three plain "
 "numbers are compared as the unit vector they point along."
 msgstr "该坐标系的 Z 轴指向哪个方向 -- 也就是端口 *朝* 哪边。三个纯数字会按它们所指向的那个单位向量来作比较。"
 
-#: ../../source/config_objects.rst:267
+#: ../../source/config_objects.rst:556
 msgid "``angle``"
 msgstr "``angle``"
 
-#: ../../source/config_objects.rst:268
+#: ../../source/config_objects.rst:557
 msgid ""
-"How far, in degrees, the frame is turned about that direction: how far its X"
-" axis is from where the shortest turn from +Z to the direction leaves it. "
-"For a port written as a turn about Z, that is the angle it was written with."
+"How far, in degrees, the frame is turned about that direction: how far "
+"its X axis is from where the shortest turn from +Z to the direction "
+"leaves it. For a port written as a turn about Z, that is the angle it was"
+" written with."
 msgstr ""
 "该坐标系绕那个方向转了多少度：也就是它的 X 轴，距离“从 +Z 到该方向的最短转动”所留下的那个位置有多远。对于写成绕 Z "
 "转动的端口，那就是它当初写下时所用的那个角度。"
 
-#: ../../source/config_objects.rst:272
+#: ../../source/config_objects.rst:561
 msgid ""
-"They are written as a mapping by those names, or as a list of three in that "
-"order -- the order a port's own location is written in:"
+"They are written as a mapping by those names, or as a list of three in "
+"that order -- the order a port's own location is written in:"
 msgstr "它们可以写成按上述名称的映射，也可以写成按那个顺序排列的三元列表 -- 也就是端口自身位置所用的书写顺序："
 
-#: ../../source/config_objects.rst:288
+#: ../../source/config_objects.rst:577
 msgid ""
-"The middle element of a *port's* location is the axis it is rotated about, "
-"and of a requirement it is the direction the port faces. They are not the "
-"same thing, deliberately: a port facing down is written ``[[0, 0, 0], [1, 0,"
-" 0], 180]`` -- half a turn about X -- and it meets the requirement ``[null, "
-"[0, 0, -1], null]``."
+"The middle element of a *port's* location is the axis it is rotated "
+"about, and of a requirement it is the direction the port faces. They are "
+"not the same thing, deliberately: a port facing down is written ``[[0, 0,"
+" 0], [1, 0, 0], 180]`` -- half a turn about X -- and it meets the "
+"requirement ``[null, [0, 0, -1], null]``."
 msgstr ""
-"*端口* 位置的中间那一项是它所绕的那个轴，而需求中的中间那一项则是端口所朝的方向。两者有意不是同一回事：一个朝下的端口写作 ``[[0, 0, 0],"
-" [1, 0, 0], 180]`` -- 绕 X 转半圈 -- 而它满足需求 ``[null, [0, 0, -1], null]`` 。"
+"*端口* 位置的中间那一项是它所绕的那个轴，而需求中的中间那一项则是端口所朝的方向。两者有意不是同一回事：一个朝下的端口写作 ``[[0, 0, "
+"0], [1, 0, 0], 180]`` -- 绕 X 转半圈 -- 而它满足需求 ``[null, [0, 0, -1], null]`` 。"
 
-#: ../../source/config_objects.rst:295
+#: ../../source/config_objects.rst:584
 msgid "Earlier spellings"
 msgstr "早先的写法"
 
-#: ../../source/config_objects.rst:297
+#: ../../source/config_objects.rst:586
 msgid ""
 "The section used to be free-form text, and that is still read -- as "
-"features: a paragraph is the feature ``general``, a list is one feature per "
-"item, and a key of the mapping that is not one of the four above is a "
-"feature named after it."
+"features: a paragraph is the feature ``general``, a list is one feature "
+"per item, and a key of the mapping that is not one of the sections above "
+"is a feature named after it. That includes ``parameters`` when what is "
+"under it is a sentence rather than names: a paragraph headed "
+"``parameters:`` is the feature ``parameters``, as it was before the key "
+"had a meaning."
 msgstr ""
 "这个小节过去是自由格式的文本，而那种写法仍然会被读取 -- 按特性来读：一个段落就是名为 ``general`` "
-"的特性，一个列表就是每一项一个特性，而映射中不属于上面那四个的键，则是一个以它命名的特性。"
+"的特性，一个列表就是每一项一个特性，而映射中不属于上面那些小节的键，则是一个以它命名的特性。当 ``parameters`` "
+"之下是一个句子而不是名称时也是如此：以 ``parameters:`` 为标题的段落就是特性 ``parameters`` "
+"，和这个键有含义之前一样。"
 
-#: ../../source/config_objects.rst:314
+#: ../../source/config_objects.rst:603
+msgid ""
+"**A package may state requirements of its own**, at the top of its "
+"``partcad.yaml``, and they are a subset of an object's: the ``features`` "
+"it has to provide, in words, and the yes-or-no ``has_color``, "
+"``has_material``, ``has_finish`` and ``has_weight`` (``has_mass``), which"
+" of a package are said of **every part it declares** -- as of an assembly"
+" they are said of every part in it. Parameters, ports, interfaces, "
+"physical properties and ``match`` are properties of one object, and are "
+"required of the objects themselves; written on a package, each is "
+"reported as a requirement that cannot be read. The Digital Thread shows a"
+" package's requirements on its Requirements tab when the package is "
+"selected in the Package Explorer, and checks the yes-or-no ones there."
+msgstr ""
+"**包也可以声明它自己的需求** ，写在它的 ``partcad.yaml`` 顶部，它们是对象需求的一个子集：它必须提供的 "
+"``features`` （用文字表述），以及“是或否”的 ``has_color`` 、 ``has_material`` 、 "
+"``has_finish`` 和 ``has_weight`` （ ``has_mass`` ），它们针对包而言，是对 **它所声明的每个零件**"
+" 提出的 -- 如同对装配体而言，是对其中的每个零件提出的。参数、端口、接口、物理属性和 ``match`` "
+"是单个对象的属性，要对对象本身提出；写在包上时，每一项都会被报告为无法读取的需求。在 Package Explorer 中选中包时，Digital"
+" Thread 会在它的 Requirements 标签页上显示该包的需求，并在那里检查其中“是或否”的那几项。"
+
+#: ../../source/config_objects.rst:627
 msgid "Files"
 msgstr "文件"
 
-#: ../../source/config_objects.rst:316
+#: ../../source/config_objects.rst:629
 msgid ""
-"For objects that are defined using a source file, the default file path is "
-"the name of the object plus the extension of that file type."
+"For objects that are defined using a source file, the default file path "
+"is the name of the object plus the extension of that file type."
 msgstr "对于使用源文件定义的对象，默认的文件路径是对象的名称加上该文件类型的扩展名。"
 
-#: ../../source/config_objects.rst:319
+#: ../../source/config_objects.rst:632
 msgid ""
-"An alternative file path (absolute or relative to the package path) can be "
-"defined explicitly using the `path` parameter:"
+"An alternative file path (absolute or relative to the package path) can "
+"be defined explicitly using the `path` parameter:"
 msgstr "可以使用 `path` 参数显式定义一个替代的文件路径（绝对路径，或相对于包路径的相对路径）："
 
-#: ../../source/config_objects.rst:329
+#: ../../source/config_objects.rst:642
 msgid ""
-"When the source file is not kept in the package source repository but has to"
-" be pulled from a remote location (a STEP file published by the part vendor,"
-" for example), declare where to get it from using ``fileFrom`` and "
-"``fileUrl``:"
+"When the source file is not kept in the package source repository but has"
+" to be pulled from a remote location (a STEP file published by the part "
+"vendor, for example), declare where to get it from using ``fileFrom`` and"
+" ``fileUrl``:"
 msgstr ""
 "当源文件没有保存在包的源代码仓库中，而必须从远程位置拉取时（例如零件供应商发布的 STEP 文件），请用 ``fileFrom`` 和 "
 "``fileUrl`` 声明从哪里获取它："
 
-#: ../../source/config_objects.rst:342
+#: ../../source/config_objects.rst:655
 msgid ""
-"The file is fetched lazily: nothing is downloaded until the object is used "
-"for the first time, and the downloaded file is reused afterwards. Since the "
-"file is not expected to be a part of the package, PartCAD does not complain "
-"about it being missing while the package is loaded."
+"The file is fetched lazily: nothing is downloaded until the object is "
+"used for the first time, and the downloaded file is reused afterwards. "
+"Since the file is not expected to be a part of the package, PartCAD does "
+"not complain about it being missing while the package is loaded."
 msgstr ""
 "文件是惰性获取的：在对象第一次被使用之前不会下载任何内容，下载后的文件之后会被复用。由于该文件本就不应是包的一部分，PartCAD "
 "在加载包时不会因为它缺失而报错。"
 
-#: ../../source/config_objects.rst:347
+#: ../../source/config_objects.rst:660
 msgid ""
-"``fileFrom`` and ``fileUrl`` must be declared together. They are recognized "
-"in :ref:`parts`, :ref:`sketches`, :ref:`assemblies` (an assembly's source "
-"file is pulled the same way, whether it is an ``.assy`` file or a CAD file),"
-" :ref:`scenes` and :ref:`software`."
+"``fileFrom`` and ``fileUrl`` must be declared together. They are "
+"recognized in :ref:`parts`, :ref:`sketches`, :ref:`assemblies` (an "
+"assembly's source file is pulled the same way, whether it is an ``.assy``"
+" file or a CAD file), :ref:`scenes` and :ref:`software`."
 msgstr ""
 "``fileFrom`` 和 ``fileUrl`` 必须一起声明。它们在 :ref:`parts` 、 :ref:`sketches` 、 "
 ":ref:`assemblies` （装配体的源文件以同样的方式拉取，无论它是 ``.assy`` 文件还是 CAD 文件）、 "
 ":ref:`scenes` 和 :ref:`software` 中都会被识别。"
 
-#: ../../source/config_objects.rst:355
+#: ../../source/config_objects.rst:668
 msgid "Pinning what is downloaded"
 msgstr "固定下载到的内容"
 
-#: ../../source/config_objects.rst:357
+#: ../../source/config_objects.rst:670
 msgid ""
 "A URL serves whatever it serves at the moment it is fetched. The same "
-"declaration can produce a different file tomorrow -- the vendor revises the "
-"model, the branch moves, the host is not the one you thought. ``fileHash``, "
-"beside ``fileUrl``, pins the bytes:"
+"declaration can produce a different file tomorrow -- the vendor revises "
+"the model, the branch moves, the host is not the one you thought. "
+"``fileHash``, beside ``fileUrl``, pins the bytes:"
 msgstr ""
 "URL 在被获取的那一刻提供什么，就是什么。同一份声明明天可能产生不同的文件——供应商修订了模型、分支发生了移动、主机并不是你以为的那一台。写在 "
 "``fileUrl`` 旁边的 ``fileHash`` 把字节内容固定下来："
 
-#: ../../source/config_objects.rst:371
+#: ../../source/config_objects.rst:684
 msgid ""
-"The download is refused unless the file hashes to this, and the bytes that "
-"were refused are deleted rather than left behind -- the next run skips the "
-"download when the file is already there, and would otherwise reuse the file "
-"the hash had just rejected."
-msgstr ""
-"除非文件的哈希值与之相符，否则下载会被拒绝；而被拒绝的字节会被删除，不会留在本地——因为下次运行时如果文件已经存在就会跳过下载，否则就会复用刚刚被哈希校验拒绝的那个文件。"
+"The download is refused unless the file hashes to this, and the bytes "
+"that were refused are deleted rather than left behind -- the next run "
+"skips the download when the file is already there, and would otherwise "
+"reuse the file the hash had just rejected."
+msgstr "除非文件的哈希值与之相符，否则下载会被拒绝；而被拒绝的字节会被删除，不会留在本地——因为下次运行时如果文件已经存在就会跳过下载，否则就会复用刚刚被哈希校验拒绝的那个文件。"
 
-#: ../../source/config_objects.rst:376
+#: ../../source/config_objects.rst:689
 msgid ""
-"Write it as ``<algorithm>:<digest>`` over ``md5``, ``sha1``, ``sha256`` or "
-"``sha512``. A bare digest works too, and the algorithm is read from its "
-"length, which is the form most vendors publish."
+"Write it as ``<algorithm>:<digest>`` over ``md5``, ``sha1``, ``sha256`` "
+"or ``sha512``. A bare digest works too, and the algorithm is read from "
+"its length, which is the form most vendors publish."
 msgstr ""
 "写成 ``<algorithm>:<digest>`` 的形式，算法可以是 ``md5`` 、 ``sha1`` 、 ``sha256`` 或 "
 "``sha512`` 。也可以只写摘要本身，算法会根据其长度推断出来——大多数供应商发布的正是这种形式。"
 
-#: ../../source/config_objects.rst:380
+#: ../../source/config_objects.rst:693
 msgid ""
-"``fileHash`` is recognized wherever ``fileFrom`` is, and it is **optional "
-"but required for reproducibility**. The schema never demands one, of any "
-"kind of object, and nothing refuses to load, build or lint an object that "
-"omits it. What such an object cannot do is promise that the next run "
-"produces the same thing, and manufacturing is repetition -- so ``pc test`` "
-"refuses to call it manufacturable (see :ref:`reproducibility`). Pull a "
-"vendor's model down and never claim it can be made, and none of this touches"
-" you."
+"``fileHash`` is recognized wherever ``fileFrom`` is, and it is **optional"
+" but required for reproducibility**. The schema never demands one, of any"
+" kind of object, and nothing refuses to load, build or lint an object "
+"that omits it. What such an object cannot do is promise that the next run"
+" produces the same thing, and manufacturing is repetition -- so ``pc qual"
+" test`` refuses to call it manufacturable (see :ref:`reproducibility`). "
+"Pull a vendor's model down and never claim it can be made, and none of "
+"this touches you."
 msgstr ""
 "凡是能使用 ``fileFrom`` 的地方都能识别 ``fileHash`` ，它 **是可选的，但要做到可复现就必须提供** "
 "。无论对哪一类对象，schema "
-"都不会强制要求它，也没有任何环节会因为对象省略了它而拒绝加载、构建或检查该对象。这样的对象做不到的，是保证下一次运行产出同样的东西；而制造就是重复——所以"
-" ``pc test`` 拒绝把它称为可制造的（参见 :ref:`reproducibility` "
+"都不会强制要求它，也没有任何环节会因为对象省略了它而拒绝加载、构建或检查该对象。这样的对象做不到的，是保证下一次运行产出同样的东西；而制造就是重复"
+" -- 所以 ``pc qual test`` 拒绝把它称为可制造的（参见 :ref:`reproducibility` "
 "）。如果只是把供应商的模型下载下来，而从不声称它可以被制造出来，那么这一切都与你无关。"
 
-#: ../../source/config_objects.rst:388
+#: ../../source/config_objects.rst:701
 msgid ""
-"``pc add`` writes one for you. Given a URL instead of a path it fetches the "
-"file once and records the hash of what came back, so an object added that "
-"way is pinned from the moment it exists."
+"``pc add`` writes one for you. Given a URL instead of a path it fetches "
+"the file once and records the hash of what came back, so an object added "
+"that way is pinned from the moment it exists."
 msgstr ""
 "``pc add`` 会替你写好它。如果给出的是 URL "
 "而不是路径，它会先获取一次文件，并记录下所得内容的哈希值，因此以这种方式添加的对象从诞生那一刻起就是被固定的。"
 
-#: ../../source/config_objects.rst:392
+#: ../../source/config_objects.rst:705
 msgid ""
-"A file served by a repository plugin -- what PartCAD uses for a package with"
-" no source tree of its own -- may carry a ``fileHash`` too, and it is "
-"verified the same way. It is not yet required, because nothing has been put "
-"in place for such a package to pin what its plugin serves."
+"A file served by a repository plugin -- what PartCAD uses for a package "
+"with no source tree of its own -- may carry a ``fileHash`` too, and it is"
+" verified the same way. It is not yet required, because nothing has been "
+"put in place for such a package to pin what its plugin serves."
 msgstr ""
 "由仓库插件提供的文件——PartCAD 对于没有自己源码树的包所采用的方式——同样可以带有 ``fileHash`` "
 "，并且会以相同的方式校验。它目前还不是必需的，因为尚未为这类包准备好固定其插件所提供内容的手段。"
 
-#: ../../source/config_objects.rst:397
+#: ../../source/config_objects.rst:710
 msgid ""
 "This has nothing to do with the hashes PartCAD computes for itself -- a "
 "shape's cache key, or the commit a package was read at. Those identify "
-"something PartCAD built or fetched; ``fileHash`` states, in advance, which "
-"bytes a package is asking for."
+"something PartCAD built or fetched; ``fileHash`` states, in advance, "
+"which bytes a package is asking for."
 msgstr ""
 "这与 PartCAD 为自身计算的那些哈希值无关——例如形状的缓存键，或读取某个包时所处的提交。那些哈希值标识的是 PartCAD "
 "已经构建或获取到的东西；而 ``fileHash`` 是预先声明一个包所要求的是哪些字节。"
 
-#: ../../source/config_objects.rst:405
+#: ../../source/config_objects.rst:718
 msgid "Reproducibility and manufacturability"
 msgstr "可复现性与可制造性"
 
-#: ../../source/config_objects.rst:407
+#: ../../source/config_objects.rst:720
 msgid ""
-"Manufacturing is repetition: the run after this one has to produce the same "
-"thing, so everything that goes into a product has to be gettable a second "
-"time and be the same thing. There are three ways an object can promise that,"
-" and the ``manufacturability`` check of ``pc test`` fails one that offers "
-"none of them:"
+"Manufacturing is repetition: the run after this one has to produce the "
+"same thing, so everything that goes into a product has to be gettable a "
+"second time and be the same thing. There are three ways an object can "
+"promise that, and the ``manufacturability`` check of ``pc qual test`` "
+"fails one that offers none of them:"
 msgstr ""
-"制造就是重复：下一次运行必须产出同样的东西，因此进入产品的每一项内容都必须能够第二次获取到，并且是同一个东西。对象有三种方式可以作出这样的保证，而 "
-"``pc test`` 的 ``manufacturability`` 检查会让三者都不具备的对象失败："
+"制造就是重复：下一次运行必须产出同样的东西，因此进入产品的每一项内容都必须能够第二次获取到，并且是同一个东西。对象有三种方式可以作出这样的保证，而"
+" ``pc qual test`` 的 ``manufacturability`` 检查会让三者都不具备的对象失败："
 
-#: ../../source/config_objects.rst:412
+#: ../../source/config_objects.rst:725
 msgid ""
 "**It is bought.** A ``vendor`` and an ``sku`` name a thing to order, and "
-"ordering it again is what \"the same again\" means for it -- whatever file "
-"the declaration also carries is a drawing of what arrives rather than the "
-"identity of it. Only :ref:`parts` and :ref:`assemblies` can say this; the "
-"schema gives ``vendor``/``sku`` to those two alone."
+"ordering it again is what \"the same again\" means for it -- whatever "
+"file the declaration also carries is a drawing of what arrives rather "
+"than the identity of it. Only :ref:`parts` and :ref:`assemblies` can say "
+"this; the schema gives ``vendor``/``sku`` to those two alone."
 msgstr ""
 "**它是买来的。** ``vendor`` 和 ``sku`` "
 "指明了要订购的东西，而再次订购它，就是“同样的东西”对它而言的含义——声明中附带的任何文件都只是对到货之物的图示，而不是它的身份标识。只有 "
-":ref:`parts` 和 :ref:`assemblies` 可以这样声明；schema 只把 ``vendor``/``sku`` 给了这两者。"
+":ref:`parts` 和 :ref:`assemblies` 可以这样声明；schema 只把 ``vendor``/``sku`` "
+"给了这两者。"
 
-#: ../../source/config_objects.rst:417
+#: ../../source/config_objects.rst:730
 msgid ""
-"**The package carries the file.** Its revision identifies the file exactly."
+"**The package carries the file.** Its revision identifies the file "
+"exactly."
 msgstr "**包中就带着这个文件。** 包的修订版本精确地标识了该文件。"
 
-#: ../../source/config_objects.rst:418
+#: ../../source/config_objects.rst:731
 msgid "**The file is pinned** with a ``fileHash``."
 msgstr "**文件被固定住了** ，用的是 ``fileHash`` 。"
 
-#: ../../source/config_objects.rst:420
+#: ../../source/config_objects.rst:733
 msgid ""
-"A :ref:`sketch <sketches>` cannot be bought, so for it the second and third "
-"are the whole of it -- nothing manufactures a drawing, but a part extruded "
-"from one is no more repeatable than the drawing was. :ref:`software` is the "
-"same case, and for the same reason: a firmware image nobody can identify "
-"makes the bill of materials that names it worthless."
+"A :ref:`sketch <sketches>` cannot be bought, so for it the second and "
+"third are the whole of it -- nothing manufactures a drawing, but a part "
+"extruded from one is no more repeatable than the drawing was. "
+":ref:`software` is the same case, and for the same reason: a firmware "
+"image nobody can identify makes the bill of materials that names it "
+"worthless."
 msgstr ""
 ":ref:`草图 <sketches>` "
 "无法购买，所以对它而言只有第二种和第三种方式——没有人会去制造一张图纸，但由图纸拉伸而成的零件，其可重复性不会超过图纸本身。 "
 ":ref:`software` 也是同样的情形，原因也相同：一个谁都无法确认身份的固件镜像，会让指名它的物料清单变得毫无价值。"
 
-#: ../../source/config_objects.rst:432
+#: ../../source/config_objects.rst:745
 msgid ""
-"The rule is about being *identified*, not about being available -- the file "
-"may download perfectly well and still be a different file than it was last "
-"month."
+"The rule is about being *identified*, not about being available -- the "
+"file may download perfectly well and still be a different file than it "
+"was last month."
 msgstr "这条规则关心的是能否被 *确认身份* ，而不是能否获取到——文件完全可以正常下载，却仍然和上个月的那个文件不是同一个。"
 
-#: ../../source/config_objects.rst:435
+#: ../../source/config_objects.rst:748
 msgid ""
-"Software is the one kind of object where a missing ``fileHash`` is reported "
-"by ``pc lint`` as well, before anything is built or fetched at all."
+"Software is the one kind of object where a missing ``fileHash`` is "
+"reported by ``pc lint`` as well, before anything is built or fetched at "
+"all."
 msgstr "软件是唯一一类对象：在还没有构建或获取任何东西之前，缺少 ``fileHash`` 就会被 ``pc lint`` 一并报告出来。"
 
-#: ../../source/config_objects.rst:438
+#: ../../source/config_objects.rst:751
 msgid ""
-"A file served by a repository plugin is exempt from all of this for now. A "
-"``fileHash`` given for one is verified like any other; it is simply not "
-"required yet, because nothing has been put in place for a plugin-backed "
+"A file served by a repository plugin is exempt from all of this for now. "
+"A ``fileHash`` given for one is verified like any other; it is simply not"
+" required yet, because nothing has been put in place for a plugin-backed "
 "package to pin what its plugin serves."
 msgstr ""
 "由仓库插件提供的文件目前不受这一切约束。为这类文件给出的 ``fileHash`` "
 "会和其他文件一样被校验；只是它还不是必需的，因为尚未为插件支撑的包准备好固定其插件所提供内容的手段。"
 
-#: ../../source/config_objects.rst:444
+#: ../../source/config_objects.rst:757
 msgid "Parameters"
 msgstr "参数"
 
-#: ../../source/config_objects.rst:446
+#: ../../source/config_objects.rst:759
 msgid ""
-"Objects may declare parameters. Once parameters are declared, each use of "
-"such objects may be accompanied by a set of parameter values. The parameter "
-"values are resolved and applied to the object to create a parametrized "
-"variant of the object. The parametrized variant remains stored (e.g. at "
-"runtime) as a separate object in the same package where the original object "
-"is declared. This allows for the same parametrized object to be used "
-"multiple times."
-msgstr ""
-"对象可以声明参数。一旦声明了参数，每次使用这类对象时都可以附带一组参数值。这些参数值会被解析并应用到对象上，从而创建该对象的一个参数化变体。参数化变体会（例如在运行时）作为一个单独的对象，存储在声明原始对象的同一个包中。这使得同一个参数化对象可以被多次使用。"
+"Objects may declare parameters. Once parameters are declared, each use of"
+" such objects may be accompanied by a set of parameter values. The "
+"parameter values are resolved and applied to the object to create a "
+"parametrized variant of the object. The parametrized variant remains "
+"stored (e.g. at runtime) as a separate object in the same package where "
+"the original object is declared. This allows for the same parametrized "
+"object to be used multiple times."
+msgstr "对象可以声明参数。一旦声明了参数，每次使用这类对象时都可以附带一组参数值。这些参数值会被解析并应用到对象上，从而创建该对象的一个参数化变体。参数化变体会（例如在运行时）作为一个单独的对象，存储在声明原始对象的同一个包中。这使得同一个参数化对象可以被多次使用。"
 
-#: ../../source/config_objects.rst:461
+#: ../../source/config_objects.rst:776
 msgid ""
-"The short form ``<param name>: <default value>`` may be used whenever the "
-"type can be inferred from the value."
+"The short form ``<param name>: <default value>`` may be used whenever the"
+" type can be inferred from the value."
 msgstr "只要类型可以从值中推断出来，就可以使用简写形式 ``<param name>: <default value>`` 。"
 
-#: ../../source/config_objects.rst:464
+#: ../../source/config_objects.rst:779
 msgid ""
-"Assemblies declare parameters the same way. Their values are passed to the "
-"``.assy`` file as ``param_<param name>`` when its Jinja templates are "
-"resolved:"
+"An ``int`` or a ``float`` parameter may state the range it may take, both"
+" ends included, in ``min`` and ``max``, and any parameter the values it "
+"may take, in ``enum``. A value outside them -- given by a reference, by "
+"an override, or as the default -- is refused with the parameter, the "
+"value, the bound or the allowed values, and the object named; see "
+":ref:`parameters`."
 msgstr ""
-"装配体以同样的方式声明参数。当 ``.assy`` 文件的 Jinja 模板被解析时，这些参数的值会以 ``param_<param name>`` "
-"的形式传入该文件："
+"``int`` 或 ``float`` 类型的参数可以用 ``min`` 和 ``max`` "
+"声明它可以取的范围（两端都包含在内），任何参数都可以用 ``enum`` 声明它可以取的值。超出这些限制的值 -- "
+"无论是通过引用、覆盖，还是作为默认值给出 -- 都会被拒绝，并指出参数、该值、边界或允许的值，以及所涉及的对象；参见 "
+":ref:`parameters` 。"
 
-#: ../../source/config_objects.rst:481
+#: ../../source/config_objects.rst:785
+msgid ""
+"Assemblies declare parameters the same way. Their values are passed to "
+"the ``.assy`` file as ``param_<param name>`` when its Jinja templates are"
+" resolved:"
+msgstr ""
+"装配体以同样的方式声明参数。当 ``.assy`` 文件的 Jinja 模板被解析时，这些参数的值会以 ``param_<param "
+"name>`` 的形式传入该文件："
+
+#: ../../source/config_objects.rst:802
 msgid ""
 "One parameter of an ``assy`` assembly is PartCAD's own rather than the "
-"file's: ``exploded``, ``false`` unless something sets it. Set, the assembly "
-"is drawn with its items pulled apart -- each one backed out of what it is "
-"connected to, along the connection, by the ``exploded:`` of its ``connect:``"
-" or ``connectPorts:`` section (see :doc:`assy`) or by half of the larger of "
-"the two, and carried along with whatever it is connected to that has moved "
-"itself. It is the same gap an assembly instruction book shows each step "
-"with."
+"file's: ``exploded``, ``false`` unless something sets it. Set, the "
+"assembly is drawn with its items pulled apart -- each one backed out of "
+"what it is connected to, along the connection, by the ``exploded:`` of "
+"its ``connect:`` or ``connectPorts:`` section (see :doc:`assy`) or by "
+"half of the larger of the two, and carried along with whatever it is "
+"connected to that has moved itself. It is the same gap an assembly "
+"instruction book shows each step with."
 msgstr ""
 "``assy`` 装配体有一个参数属于 PartCAD 本身而不属于文件：``exploded``，在没有设置时为 "
 "``false``。设置后，装配体会以拆开的形式绘制 -- 每个零件沿连接方向从与其相连的零件中退出，距离为其 ``connect:`` 或 "
 "``connectPorts:`` 部分中的 ``exploded:``\\ （参见 "
 ":doc:`assy`），或两者中较大者尺寸的一半，并随与其相连且自身已移动的零件一起移动。这与装配说明书展示每个步骤时使用的间隙相同。"
 
-#: ../../source/config_objects.rst:489
+#: ../../source/config_objects.rst:810
 msgid ""
-"Only the assembly's own items move. An item that is an assembly itself -- a "
-"sub-assembly, or a nested ``links:`` list -- moves as one piece, with "
-"everything in it where it was. Whatever belongs to an item moves with it: "
-"its ports are drawn on it where it is drawn (``--with-ports``, ``--with-"
+"Only the assembly's own items move. An item that is an assembly itself --"
+" a sub-assembly, or a nested ``links:`` list -- moves as one piece, with "
+"everything in it where it was. Whatever belongs to an item moves with it:"
+" its ports are drawn on it where it is drawn (``--with-ports``, ``--with-"
 "internals``), and so is a port the assembly's ``map:`` takes from it."
 msgstr ""
 "只有装配体自己的项目会移动。本身就是装配体的项目 -- 子装配体或嵌套的 ``links:`` 列表 -- "
-"作为一个整体移动，其内部的一切保持原位。属于某个项目的东西随它一起移动：它的端口画在它被画出的位置上（``--with-"
-"ports``、``--with-internals``），装配体的 ``map:`` 从它那里取得的端口也是如此。"
+"作为一个整体移动，其内部的一切保持原位。属于某个项目的东西随它一起移动：它的端口画在它被画出的位置上（``--with-ports"
+"``、``--with-internals``），装配体的 ``map:`` 从它那里取得的端口也是如此。"
 
-#: ../../source/config_objects.rst:495
+#: ../../source/config_objects.rst:816
 msgid ""
-"``logo;exploded=true`` is a parametrized variant like any other: an object "
-"of its own, with a cache key of its own, so it is built, rendered and "
-"exported once and read back from the cache afterwards. ``pc render logo -p "
-"exploded=true`` asks for it from the command line (see :ref:`parameter-"
-"values`), and an alias gives it a name of its own:"
+"``logo;exploded=true`` is a parametrized variant like any other: an "
+"object of its own, with a cache key of its own, so it is built, rendered "
+"and exported once and read back from the cache afterwards. ``pc render "
+"logo -p exploded=true`` asks for it from the command line (see :ref"
+":`parameter-values`), and an alias gives it a name of its own:"
 msgstr ""
 "``logo;exploded=true`` "
 "与其他参数化变体一样：是一个拥有自己缓存键的独立对象，因此它只构建、渲染和导出一次，之后从缓存中读取。``pc render logo -p "
 "exploded=true`` 在命令行中请求它（参见 :ref:`parameter-values`），别名则为它提供一个自己的名称："
 
-#: ../../source/config_objects.rst:512
+#: ../../source/config_objects.rst:833
 msgid ""
-"Only the ``assy`` type accepts it, because only an ASSY file says what each "
-"item is connected to; declaring ``exploded`` on an assembly read from a STEP"
-" file is an error."
+"An exploded assembly is never manufacturable, whatever it or its package "
+"says: it is a picture of the assembly, with every item where nothing "
+"holds it, not one more thing to make. So ``logo;exploded=true`` and "
+"``logo_exploded`` above drop ``manufacturable``, and ``pc qual test`` "
+"treats them as it treats anything marked ``manufacturable: false``. "
+"``logo`` itself keeps its own."
 msgstr ""
-"只有 ``assy`` 类型接受它，因为只有 ASSY 文件说明了每个零件与什么相连；在从 STEP 文件读取的装配体上声明 ``exploded`` "
-"是错误的。"
+"展开的装配体永远不可制造，无论它或它的包怎么说：它只是装配体的一幅图，其中每一项都处在没有任何东西固定它的位置上，而不是又多出来一样要制造的东西。因此上面的"
+" ``logo;exploded=true`` 和 ``logo_exploded`` 会丢掉 ``manufacturable`` ，而 "
+"``pc qual test`` 对待它们，就像对待任何标记为 ``manufacturable: false`` 的东西一样。 ``logo``"
+" 本身则保留它自己的设置。"
 
-#: ../../source/config_objects.rst:517
+#: ../../source/config_objects.rst:839
+msgid ""
+"Only the ``assy`` type accepts it, because only an ASSY file says what "
+"each item is connected to; declaring ``exploded`` on an assembly read "
+"from a STEP file is an error."
+msgstr ""
+"只有 ``assy`` 类型接受它，因为只有 ASSY 文件说明了每个零件与什么相连；在从 STEP 文件读取的装配体上声明 "
+"``exploded`` 是错误的。"
+
+#: ../../source/config_objects.rst:846
+msgid "Package-level parameters"
+msgstr "包级参数"
+
+#: ../../source/config_objects.rst:848
+msgid ""
+"A parameter is its object's own: two objects declaring ``size`` have a "
+"``size`` each. A declaration that says ``shared: true`` is the package's "
+"instead. Every object of the package that declares a parameter of that "
+"name with ``shared: true`` has the one value, and setting it through any "
+"of them sets it for all of them."
+msgstr ""
+"参数属于它自己的对象：两个声明了 ``size`` 的对象，各自有一个 ``size`` 。而声明中写了 ``shared: true`` "
+"的，则属于包。包中每个声明了该名称参数且带有 ``shared: true`` "
+"的对象都共用同一个值，通过其中任何一个设置它，就会为所有这些对象设置它。"
+
+#: ../../source/config_objects.rst:853
+msgid ""
+"The case it is made for is plugins. A package of plugins for one website "
+"-- a repository serving its models and a provider ordering from it -- "
+"needs one API token for both, and logging in once has to serve both:"
+msgstr ""
+"它是为插件而设的。一个面向某个网站的插件包 -- 一个提供其模型的仓库，加上一个从该网站下单的提供者 -- 两者需要同一个 API "
+"令牌，而登录一次就必须同时满足两者："
+
+#: ../../source/config_objects.rst:876
+msgid ""
+"Any kind of object may share a parameter -- a part, an assembly, a "
+"sketch, an interface (a construction parameter, never its freedom of "
+"movement), a scene, software, a provider or a repository -- and a name "
+"may be shared across kinds."
+msgstr ""
+"任何类型的对象都可以共享参数 -- 零件、装配体、草图、接口（构造参数，绝不是它的运动自由度）、场景、软件、提供者或仓库 -- "
+"并且一个名称可以跨类型共享。"
+
+#: ../../source/config_objects.rst:880
+msgid ""
+"**Every declaration of a name agrees.** Within one package, every "
+"declaration of a parameter name says ``shared: true``, or none of them "
+"does (absent is ``false``): a name that is one value for some objects and"
+" a value of its own for others would mean two things depending on which "
+"object it was set through. The shared declarations of a name are one "
+"parameter, so they also agree on everything else -- ``type``, "
+"``default``, ``enum`` and the rest -- and may differ only in ``desc``. "
+"PartCAD refuses every object declaring a name the package breaks this "
+"for, as it loads the package, and says why; ``pc lint`` and the editor "
+"report each of those declarations where it is written."
+msgstr ""
+"**同一名称的每个声明必须一致。** 在一个包内，某个参数名称的每个声明要么都写 ``shared: true`` ，要么都不写（缺省为 "
+"``false`` "
+"）：一个名称对某些对象是同一个值，而对另一些对象是它自己的值，就会因通过哪个对象设置它而有两种含义。同一名称的共享声明是一个参数，因此它们在其他方面也要一致"
+" -- ``type`` 、 ``default`` 、 ``enum`` 等等 -- 只有 ``desc`` 可以不同。加载包时，PartCAD"
+" 会拒绝每一个声明了违反此规则的名称的对象，并说明原因； ``pc lint`` 和编辑器会在每个这样的声明被写下的地方报告它们。"
+
+#: ../../source/config_objects.rst:890
+msgid ""
+"**Where the value comes from.** The declared default, unless the user's "
+"configuration sets it. It does so in ``~/.partcad/config.yaml``, with "
+"``--extra-param`` on top, in either of two ways:"
+msgstr ""
+"**值从哪里来。** 来自声明的默认值，除非用户的配置另行设置。它在 ``~/.partcad/config.yaml`` 中设置，再叠加 "
+"``--extra-param`` ，有两种方式："
+
+#: ../../source/config_objects.rst:905
+msgid ""
+"An object's entry is the more specific and wins over the package's, so "
+"``--extra-param //pub/sites/example:site_repo.token=...`` overrides what "
+"the file says for the package (``--extra-param "
+"//pub/sites/example.token=...`` sets the package's own). Two object "
+"entries that set the parameter to different values cannot both be the "
+"package's value: neither is used, PartCAD says so, and the package's "
+"entry or the declared default stands. Entries written before a parameter "
+"was shared keep working: an object's entry sets it for every object "
+"sharing it."
+msgstr ""
+"对象的条目更具体，优先于包的条目，因此 ``--extra-param "
+"//pub/sites/example:site_repo.token=...`` 会覆盖文件中为该包设置的值（ ``--extra-param "
+"//pub/sites/example.token=...`` "
+"设置的是包自己的值）。两个把参数设为不同值的对象条目不可能都是包的值：两者都不会被采用，PartCAD "
+"会说明这一点，而包的条目或声明的默认值依然有效。在参数被共享之前写下的条目仍然有效：对象的条目会为每个共享该参数的对象设置它。"
+
+#: ../../source/config_objects.rst:914
+msgid ""
+"``pc login`` saves a value the plugin shares under the package, and "
+"removes the parameter from the entries of the package's objects -- an "
+"older login through another plugin of the package would otherwise go on "
+"winning over it. Values the plugin does not share are saved under the "
+"plugin, as they always were."
+msgstr ""
+"``pc login`` 把插件所共享的值保存在包之下，并从包中各对象的条目里移除该参数 -- "
+"否则，通过该包的另一个插件所做的较早登录会继续压过它。插件不共享的值则照常保存在插件之下。"
+
+#: ../../source/config_objects.rst:919
+msgid ""
+"**A value for one instance is refused.** A shared parameter is package "
+"state, not a property of one instance. ``site_repo;token=...`` in a name,"
+" or a ``with:`` of an alias or an enrich, describes one object: letting "
+"it set the package's value would make every other object's value depend "
+"on which object was asked for first, and letting it apply to that one "
+"instance would be exactly what ``shared`` says cannot happen. So it is an"
+" error -- unless the value is the one the package already has, which "
+"changes nothing and is accepted, so that a client sending every parameter"
+" of an object back is not refused for it. Set the package's value in the "
+"configuration instead."
+msgstr ""
+"**为单个实例给出的值会被拒绝。** 共享参数是包的状态，而不是某一个实例的属性。名称中的 ``site_repo;token=...`` "
+"，或别名或 enrich 的 ``with:`` "
+"，描述的是一个对象：让它设置包的值，会使每个其他对象的值取决于先请求了哪个对象；而让它只应用于那一个实例，恰恰是 ``shared`` "
+"所说的不可能发生的事。所以这是一个错误 -- "
+"除非这个值就是包已有的那个值，那样不会改变任何东西，也会被接受，这样，把某个对象的每个参数都发回来的客户端就不会因此被拒绝。请改为在配置中设置包的值。"
+
+#: ../../source/config_objects.rst:929
+msgid ""
+"An object an ``enrich`` makes belongs to the package the enrich is "
+"declared in, and shares with that package's objects."
+msgstr "由 ``enrich`` 生成的对象属于声明该 enrich 的包，并与该包的对象共享。"
+
+#: ../../source/config_objects.rst:932
+msgid ""
+"Every cache keyed on an object's parameters keys on the package's value: "
+"a changed shared value is a new key for every object sharing it, "
+"including the answers a plugin-backed package keeps of what its "
+"repository plugin served."
+msgstr "每一个以对象的参数为键的缓存都以包的值为键：共享值的变化，对共享它的每个对象都是一个新的键，包括由插件支持的包所保存的、其仓库插件所提供内容的答案。"
+
+#: ../../source/config_objects.rst:937
 msgid "Other"
 msgstr "其他"
 
-#: ../../source/config_objects.rst:519
+#: ../../source/config_objects.rst:939
 msgid "There are other optional fields that are common to all objects:"
 msgstr "还有一些对所有对象都通用的其他可选字段："
 
-#: ../../source/config_objects.rst:521
+#: ../../source/config_objects.rst:941
 msgid "``desc``: <text>"
 msgstr "``desc``：<text>"
 
-#: ../../source/config_objects.rst:523
+#: ../../source/config_objects.rst:943
 msgid "Description of the object."
 msgstr "对象的描述。"
 
-#: ../../source/config_objects.rst:525
+#: ../../source/config_objects.rst:945
 msgid "``offset``: <OCCT Location object>"
 msgstr "``offset``：<OCCT Location 对象>"
 
-#: ../../source/config_objects.rst:527
+#: ../../source/config_objects.rst:947
 msgid "Defines the offset to apply to the CAD model when this object is used."
 msgstr "定义在使用该对象时要应用到 CAD 模型上的偏移量。"
 
-#: ../../source/config_objects.rst:529
+#: ../../source/config_objects.rst:949
 msgid "``cache``: <bool> (default: `True`)"
 msgstr "``cache``：<bool>（默认为 `True` ）"
 
-#: ../../source/config_objects.rst:531
+#: ../../source/config_objects.rst:951
 msgid ""
 "The value `false` indicates the intent to exclude this object from any "
-"caching behavior. It may be due to storage size or time considerations, or "
-"due to known issues with dependency tracking. It does not override any "
-"global caching settings."
+"caching behavior. It may be due to storage size or time considerations, "
+"or due to known issues with dependency tracking. It does not override any"
+" global caching settings."
 msgstr ""
 "值 `false` "
 "表示希望将该对象排除在任何缓存行为之外。这可能是出于存储大小或时间方面的考虑，也可能是由于依赖跟踪存在已知问题。它不会覆盖任何全局缓存设置。"
 
 #~ msgid ""
-#~ "Objects may contain a list of requirements in free form (any YAML syntax "
-#~ "works). These requirements help describe the object in more detail. They are"
-#~ " not used by PartCAD itself, but by AI or human actors to create, improve, "
-#~ "or better understand the object."
+#~ "Objects may contain a list of "
+#~ "requirements in free form (any YAML "
+#~ "syntax works). These requirements help "
+#~ "describe the object in more detail. "
+#~ "They are not used by PartCAD "
+#~ "itself, but by AI or human actors"
+#~ " to create, improve, or better "
+#~ "understand the object."
 #~ msgstr ""
-#~ "对象可以包含一份自由格式的需求列表（任何 YAML 语法都可以）。这些需求有助于更详细地描述该对象。它们不会被 PartCAD 本身使用，而是供 AI "
-#~ "或人类参与者用来创建、改进或更好地理解该对象。"
+#~ "对象可以包含一份自由格式的需求列表（任何 YAML 语法都可以）。这些需求有助于更详细地描述该对象。它们不会被"
+#~ " PartCAD 本身使用，而是供 AI 或人类参与者用来创建、改进或更好地理解该对象。"

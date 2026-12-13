@@ -7,6 +7,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 
+import hashlib
 import importlib._bootstrap
 import importlib._bootstrap_external
 import importlib.machinery
@@ -306,6 +307,56 @@ class TelemetryConfig(dict):
                 properties.append((name, val.__get__(self, TelemetryConfig)))
         return str({k: v for k, v in properties})
 
+    def summary(self) -> dict:
+        """The telemetry this configuration asks for, as a client sends it to a daemon.
+
+        Telemetry is set up once per process (`partcad_utils.telemetry`), so a
+        daemon reports with the settings it was started with, whoever it then
+        serves. A client sends this with `context.create`, and a daemon whose own
+        summary differs says so (`TELEMETRY_KEYS`). The DSN goes as a digest:
+        equality is all that is compared, and the value is nobody else's business.
+        """
+        return {
+            "type": str(self.type),
+            "detail": str(self.detail),
+            "env": str(self.env),
+            "performance": bool(to_bool(self.performance)),
+            "failures": bool(to_bool(self.failures)),
+            "debug": bool(to_bool(self.debug)),
+            "sentryDsn": hashlib.sha256(str(self.sentry_dsn).encode("utf-8")).hexdigest()[:16],
+            "sentryAttachStacktrace": bool(to_bool(self.sentry_attach_stacktrace)),
+            "sentryTracesSampleRate": float(self.sentry_traces_sample_rate),
+            "sentryShutdownTimeout": float(self.sentry_shutdown_timeout),
+        }
+
+
+# The telemetry settings, by the name the configuration file and `summary` give
+# them, with the environment variable that sets each: what a client hands a
+# daemon it starts, since a daemon has no command line flags for them.
+TELEMETRY_KEYS = {
+    "type": "PC_TELEMETRY_TYPE",
+    "detail": "PC_TELEMETRY_DETAIL",
+    "env": "PC_TELEMETRY_ENV",
+    "performance": "PC_TELEMETRY_PERFORMANCE",
+    "failures": "PC_TELEMETRY_FAILURES",
+    "debug": "PC_TELEMETRY_DEBUG",
+    "sentryDsn": "PC_TELEMETRY_SENTRY_DSN",
+    "sentryShutdownTimeout": "PC_TELEMETRY_SENTRY_SHUTDOWN_TIMEOUT",
+    "sentryAttachStacktrace": "PC_TELEMETRY_SENTRY_ATTACH_STACKTRACE",
+    "sentryTracesSampleRate": "PC_TELEMETRY_SENTRY_TRACES_SAMPLE_RATE",
+}
+
+
+def telemetry_differences(ours: dict, theirs: dict) -> list:
+    """The keys on which two telemetry summaries disagree, in `TELEMETRY_KEYS` order.
+
+    A key only one of them has is not a difference: a client from another
+    release may send fewer, or more.
+    """
+    if not isinstance(ours, dict) or not isinstance(theirs, dict):
+        return []
+    return [key for key in TELEMETRY_KEYS if key in ours and key in theirs and ours[key] != theirs[key]]
+
 
 def read_config_text(path) -> str:
     """The text of a configuration file PartCAD keeps for the user, which it writes as UTF-8.
@@ -323,7 +374,23 @@ def read_config_text(path) -> str:
     try:
         return data.decode("utf-8")
     except UnicodeDecodeError:
-        return data.decode(locale.getpreferredencoding(False))
+        return data.decode(locale_encoding())
+
+
+def locale_encoding() -> str:
+    """The encoding of the locale itself, which is what older versions wrote files in.
+
+    Not 'locale.getpreferredencoding()': in Python's UTF-8 mode that answers
+    "utf-8" whatever the locale is, and from Python 3.15 UTF-8 mode is on by
+    default (PEP 686). Asked there, the fallback above would decode as UTF-8 a
+    second time and fail on exactly the files it exists for. 'getencoding()'
+    ignores UTF-8 mode. It arrived in 3.11; below that UTF-8 mode is off unless
+    somebody turned it on, so 'getpreferredencoding()' still means the locale.
+    """
+    getencoding = getattr(locale, "getencoding", None)
+    if getencoding is not None:
+        return getencoding()
+    return locale.getpreferredencoding(False)
 
 
 def _positive_seconds(value):
@@ -379,6 +446,88 @@ def _seconds_or(value, default):
     return value if math.isfinite(value) and value >= 0 else default
 
 
+# The 'look' section and the variables that set each of its fields, by the
+# field's path in it. Read by hand rather than bound with vyper: binding a
+# variable to a key two levels down makes vyper raise KeyError on reading it
+# whenever the configuration file has the section without that key (see
+# SECTION_PATHS), which is the ordinary way to write one.
+LOOK_OPTION = "look"
+LOOK_ENVIRONMENT = (
+    (("background",), "PC_LOOK_BACKGROUND"),
+    (("lighting", "studio"), "PC_LOOK_LIGHTING_STUDIO"),
+    (("lighting", "ambient"), "PC_LOOK_LIGHTING_AMBIENT"),
+)
+
+
+def look_section(section, environ=None):
+    """The 'look' section as this machine says it: the file's, with each 'PC_LOOK_*' variable set over it.
+
+    A copy, and None where neither says anything. What is not a mapping is kept
+    as it is, for 'partcad.scene_look.configured' to say what is wrong with it;
+    so is every value, the text of a variable included - that is where the
+    grammar is (a scene's own look's).
+    """
+    environ = os.environ if environ is None else environ
+    if section is not None and not isinstance(section, dict):
+        if hasattr(section, "to_dict"):
+            section = section.to_dict()
+        elif not hasattr(section, "items"):
+            return section
+    look = {key: (dict(value) if hasattr(value, "items") else value) for key, value in (section or {}).items()}
+    for path, variable in LOOK_ENVIRONMENT:
+        text = environ.get(variable)
+        if text is None or not text.strip():
+            continue
+        where = look
+        for key in path[:-1]:
+            if not isinstance(where.get(key), dict):
+                where[key] = {}
+            where = where[key]
+        where[path[-1]] = text.strip()
+    return look or None
+
+
+def absolute_state_dir(value, base: str = None) -> str:
+    """An internal state directory as the absolute path every process means by it.
+
+    '~' is expanded, and a relative path is joined to ``base`` -- the working
+    directory when none is given. The directory is handed from a client to the
+    daemon it starts, and the daemon serves from '/', so a relative path is one
+    that two processes would read as two directories: the daemon's files
+    (see 'partcad_utils.workspace') in one and the client looking for them in
+    the other.
+    """
+    value = os.path.expanduser(str(value))
+    if not os.path.isabs(value):
+        value = os.path.join(base or os.getcwd(), value)
+    return os.path.normpath(value)
+
+
+# The attributes a command line sets ('pc --offline', '--internal-state-dir',
+# ...), and the option each is read from. Setting the attribute alone changed
+# this process and nothing else: 'to_dict' reads the options, so the daemon
+# doing the work was handed the configuration file's value and never the flag's.
+# 'UserConfig.apply' sets both. 'python_sandbox' and 'threads_max' are absent
+# because they are properties that 'to_dict' reads already.
+ATTRIBUTE_OPTIONS = {
+    "cache": "cacheFiles",
+    "cache_dependencies_ignore": "cacheDependenciesIgnore",
+    "cache_max_entry_size": "cacheFilesMaxEntrySize",
+    "cache_memory": "cacheMem",
+    "cache_memory_double_cache_max_entry_size": "cacheMemoryDoubleCacheMaxEntrySize",
+    "cache_memory_max_entry_size": "cacheMemoryMaxEntrySize",
+    "cache_min_entry_size": "cacheFilesMinEntrySize",
+    "cache_remote": "cacheRemote",
+    "cache_remote_server": "cacheRemoteServer",
+    "devel_index": "develIndex",
+    "force_update": "forceUpdate",
+    "ignore_bundled_openscad": "ignoreBundledOpenscad",
+    "internal_state_dir": "internalStateDir",
+    "javascript_sandbox": "javascriptSandbox",
+    "offline": "offline",
+}
+
+
 # The options a user configuration resolves to, by their configuration-file
 # names. This is what travels when one process hands its configuration to
 # another; a new option belongs here, or the daemon will keep resolving it from
@@ -409,6 +558,7 @@ OPTION_KEYS = (
     "cacheS3MinBuildTime",
     "cacheDependenciesIgnore",
     "cacheBypass",
+    "fileFingerprintSampleSize",
     "pythonSandbox",
     "pythonSandboxZygote",
     "remoteSandbox",
@@ -465,11 +615,16 @@ OPTION_KEYS = (
 # of an environment-bound key. 'git.clone.timeout' and the 'git.clone.retry.*'
 # pair hang off 'git', which is why 'git' is never read whole -- only
 # 'git.config' and 'git.auth' are.
+#
+# 'look' is here although variables set its fields: they are read by hand
+# rather than bound (see 'look_section'), so nothing makes vyper merge them, and
+# what travels is the section as this process resolved it, variables and all.
 SECTION_PATHS = (
     "git.config",
     "git.auth",
     "parameters",
     "user",
+    LOOK_OPTION,
 )
 
 
@@ -529,6 +684,29 @@ DEFAULT_CAM_IMPLEMENTATION = "//builtin/cam:gcode"
 # raised all the same: the floor is about how much PartCAD does at once, not
 # about whether it finishes.
 THREADS_MAX_MINIMUM = 4
+
+# How many bytes from each end of a file are read to tell whether it changed,
+# and half of the largest file read whole for it ('fileFingerprintSampleSize',
+# read by 'partcad.cache_hash.file_fingerprint').
+FILE_FINGERPRINT_SAMPLE_SIZE = 64 * 1024
+
+
+def positive_int_or(value, default):
+    """'value' as a whole number above nought, or 'default' if it is not one.
+
+    Read the way '_positive_seconds' reads a duration: text from the
+    environment that is a number is one, and a boolean is not, although Python
+    would count it as one. A fraction is not a count of bytes either.
+    """
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(number) or number < 1 or number != int(number):
+        return default
+    return int(number)
 
 
 def cpu_cores() -> int:
@@ -673,6 +851,38 @@ class UserConfig(vyper.Vyper):
         """Whether the sandbox above was asked for rather than picked."""
         return self._python_sandbox_declared
 
+    def apply(self, attribute: str, value) -> None:
+        """Set an option the way a command line does: for this process and for the daemon it asks.
+
+        See 'ATTRIBUTE_OPTIONS'. A state directory is made absolute here, where
+        the working directory it is relative to is still the one it was typed in.
+        """
+        if attribute == "internal_state_dir" and value is not None:
+            value = absolute_state_dir(value)
+        setattr(self, attribute, value)
+        option = ATTRIBUTE_OPTIONS.get(attribute)
+        if option is not None:
+            self.set(option, value)
+
+    def apply_telemetry(self, key: str, value) -> None:
+        """Set one telemetry option the way a command line flag does, and remember it.
+
+        Remembered for :meth:`telemetry_launch_environment`: a daemon is its own
+        process, set up its telemetry when it started, and has no flags for it --
+        the environment is how a client starting one hands its flags on. What the
+        configuration file or the environment says needs no handing on: a local
+        daemon reads the same file, and inherits the same environment.
+        """
+        self.set("telemetry." + key, value)
+        if not hasattr(self, "telemetry_flags"):
+            self.telemetry_flags = {}
+        self.telemetry_flags[key] = value
+
+    def telemetry_launch_environment(self) -> dict:
+        """The `PC_TELEMETRY_*` variables a daemon started for this process has to be given."""
+        flags = getattr(self, "telemetry_flags", {})
+        return {TELEMETRY_KEYS[key]: str(value) for key, value in flags.items() if key in TELEMETRY_KEYS}
+
     def get_bool(self, key):
         """Read a boolean option, believing "0", "no" and "off".
 
@@ -710,10 +920,6 @@ class UserConfig(vyper.Vyper):
         somebody is using it to find out why an option did not take.
         """
         return os.path.join(UserConfig.get_config_dir(), "config.yaml")
-
-    @staticmethod
-    def get_cache_dir():
-        return os.path.join(Path.home(), ".cache", "partcad")
 
     @staticmethod
     def get_generated_id_path():
@@ -905,6 +1111,7 @@ class UserConfig(vyper.Vyper):
         self.set_default("cacheS3MinBuildTime", 0.05)
         self.set_default("cacheDependenciesIgnore", False)
         self.set_default("cacheBypass", False)
+        self.set_default("fileFingerprintSampleSize", FILE_FINGERPRINT_SAMPLE_SIZE)
 
         # Whether the *user* said which sandbox to use, as opposed to PartCAD
         # picking one below. Captured before the default is set, because
@@ -1234,6 +1441,30 @@ class UserConfig(vyper.Vyper):
         self.bind_env("cacheBypass", "PC_CACHE_BYPASS")
         self.cache_bypass = self.get_bool("cacheBypass")
 
+        # option: fileFingerprintSampleSize
+        # description: how a file PartCAD has read something from is compared,
+        #              before each command a daemon serves, with what it was:
+        #              a file of up to twice this many bytes by a digest of all
+        #              of it, a bigger one by its size, its times and a digest
+        #              of this many bytes from its start and from its end
+        #              (partcad.cache_hash.file_fingerprint). Larger costs more
+        #              reading per command and sees more of an edit that keeps
+        #              a big file's size, inside one tick of the file system's
+        #              clock; it is not what a cache key is worked out from,
+        #              which is always the whole content.
+        # values: >=1 bytes; anything else is the default
+        # default: 64*1024 (64KiB, so files of up to 128KiB are read whole)
+        self.bind_env("fileFingerprintSampleSize", "PC_FILE_FINGERPRINT_SAMPLE_SIZE")
+        sample = self.get("fileFingerprintSampleSize")
+        self.file_fingerprint_sample_size = positive_int_or(sample, None)
+        if self.file_fingerprint_sample_size is None:
+            pc_logging.warning_once(
+                ("fileFingerprintSampleSize", repr(sample)),
+                "fileFingerprintSampleSize %r is not a whole number of bytes above nought; using %d instead"
+                % (sample, FILE_FINGERPRINT_SAMPLE_SIZE),
+            )
+            self.file_fingerprint_sample_size = FILE_FINGERPRINT_SAMPLE_SIZE
+
         # option: pythonSandbox
         # description: sandboxing environment for invoking python scripts
         # values: [docker | none | venv | pypy | conda | remote]
@@ -1309,11 +1540,28 @@ class UserConfig(vyper.Vyper):
         self.ignore_bundled_openscad = self.get_bool("ignoreBundledOpenscad")
 
         # option: internalStateDir
-        # description: folder to store all temporary files
-        # values: <path>
+        # description: folder to store everything PartCAD keeps that can grow:
+        #              sandboxes, caches, git and tar clones, the Build vs Buy
+        #              choices, and the daemons serving each workspace (under
+        #              'workspaces/'). Not this file, nor the telemetry id.
+        # values: <absolute path>; '~' is expanded, and a relative path is
+        #         taken relative to this file's folder
         # default: '.partcad' folder in the home directory
+        # Set with `pc system set internal-state-dir`, which is what the
+        # installers run. Overridden by PC_INTERNAL_STATE_DIR, and by the
+        # command line's --internal-state-dir (which is how the IDE's
+        # 'partcad.internalStateDir' arrives).
         self.bind_env("internalStateDir", "PC_INTERNAL_STATE_DIR")
-        self.internal_state_dir = self.get_string("internalStateDir")
+        raw_state_dir = self.get_string("internalStateDir")
+        # Relative to the working directory when the environment or a caller
+        # said it, and to the folder of the file that said it otherwise: a
+        # path in a configuration file read by processes started from anywhere
+        # has nothing else it could be relative to.
+        said_by_file = not os.environ.get("PC_INTERNAL_STATE_DIR") and not (settings and "internalStateDir" in settings)
+        self.internal_state_dir = absolute_state_dir(raw_state_dir, cfg_dir if said_by_file else None)
+        if self.internal_state_dir != raw_state_dir:
+            # So that 'to_dict' hands the daemon the path this process means.
+            self.set("internalStateDir", self.internal_state_dir)
 
         # option: logLevel
         # description: verbosity of the daemon's persistent rotating log file,
@@ -1405,6 +1653,42 @@ class UserConfig(vyper.Vyper):
         # default: hd
         self.bind_env("simulation.videoResolution", "PC_SIMULATION_VIDEO_RESOLUTION")
         self.simulation_video_resolution = self.get("simulation.videoResolution")
+
+        # option: look
+        # description: how what PartCAD draws shaded is seen where nothing
+        #              nearer says: the colour it stands against and what
+        #              lights it, written as a scene writes its own (see
+        #              'partcad.scene_look'):
+        #                look:
+        #                  background: "#FFFFFF"   # any CSS colour, or [r, g, b]
+        #                  lighting:
+        #                    studio: 0.8           # PartCAD's own lights, scaled
+        #                    ambient: "#202020"    # light from everywhere alike
+        #              It is the Digital Thread's 3D view's and a shaded
+        #              picture's or a video's alike ('pc render'), so that the
+        #              two draw one thing one way. Under what is nearer: a
+        #              scene's own look over it everywhere, the 3D view's
+        #              settings ('partcad.viewer.*') over it in the IDE, and a
+        #              file type's own 'background' and 'lighting' (a package's
+        #              'render:', a shape's, '--background') over all of it in
+        #              a render. Each field left unsaid is PartCAD's default
+        #              for what is drawn: the editor's '#1F1F1F' behind the 3D
+        #              view and a video, white behind a picture, the studio at
+        #              1 and no ambient light. A drawing of lines keeps its
+        #              white paper. 'PC_LOOK_BACKGROUND',
+        #              'PC_LOOK_LIGHTING_STUDIO' and 'PC_LOOK_LIGHTING_AMBIENT'
+        #              set a field each over the file. What cannot be made
+        #              sense of is said and left to PartCAD.
+        # values: <dict>
+        # default: unset
+        handed = settings.get(LOOK_OPTION) if settings else None
+        # A caller's section as it resolved it, and not this process's
+        # variables over it: see 'settings' above.
+        self.look = look_section(
+            handed if handed is not None else self.get(LOOK_OPTION), {} if handed is not None else None
+        )
+        if self.look is not None:
+            self.set(LOOK_OPTION, self.look)
 
         # option: telemetry
         # description: Telemetry configuration
@@ -1666,7 +1950,16 @@ class UserConfig(vyper.Vyper):
             # The 'or' still stands: a configuration file may carry the key
             # with nothing under it, and an analysis with no implementation at
             # all is a worse answer than the default one.
-            setattr(self, "cae_%s_implementation" % analysis, self.get_string(option) or default)
+            attribute = "cae_%s_implementation" % analysis
+            setattr(self, attribute, self.get_string(option) or default)
+            # The attribute's spelling in the file configures nothing. Said
+            # rather than ignored, because it is the spelling a report printed
+            # for a long time (see 'config_report.REPORTED_AS').
+            if self.get(attribute) is not None:
+                pc_logging.warning(
+                    "The user configuration sets '%s', which is not an option: the option is '%s' (or %s)"
+                    % (attribute, option, "PC_CAE_%s_IMPLEMENTATION" % analysis.upper())
+                )
 
         # option: camImplementation
         # description: which implementation produces a route for "pc cam", as

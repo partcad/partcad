@@ -6,7 +6,14 @@ Tests: `./tests/partcad_service_json_rpc`. It is one of the packages inside the 
 commands below from the repo root unless noted.
 
 By default the service runs a per-workspace **daemon**, served over an AF_UNIX socket at
-`~/.partcad/workspaces/<hash>/socket` (a named pipe on Windows). `--stdio` serves one foreground connection over
+`<internal state dir>/workspaces/<uid>/<hash>/socket` (a named pipe on Windows, named after the user, the state
+directory and the workspace). A daemon belongs to one user, one internal state directory and one workspace: the
+launcher is told the state directory (`--internal-state-dir`, which every client passes -- see
+`partcad_client.client.daemon_args`), computes every path from it (`partcad_utils.workspace`), and the daemon
+keeps its caches there and uses it whatever a request says. A state directory no daemon can serve from -- a socket
+path too long for the platform, a `<uid>` directory that is not this user's and private -- makes the launcher exit
+with `ENDPOINT_EXIT_STATUS` and start nothing; a client then runs the command in a `--stdio` service and says
+why. `--stdio` serves one foreground connection over
 stdin/stdout, and `--http [ADDR]` serves JSON-RPC at `POST /rpc` with notifications over Server-Sent Events at
 `GET /events` (no auth yet). The `ide/vscode` extension and the `pc` CLI are both clients of the daemon.
 
@@ -15,16 +22,28 @@ The daemon owns two things its clients do not, and both decide what belongs on w
 1. **A warm PartCAD context** — the loaded package graph, so a client does not pay `import partcad` (~1.6s) and
    a package reload per command. It also means the daemon's copy of a package is the *authoritative* one: a
    package-mutating command (`add`, `import`) must be a daemon client and evict the context it changed
-   (`_invalidate_context`). A `partcad.yaml` edited by hand is caught on the way in instead: `_ctx`, which every
-   operation on a context goes through, calls `Context.reload_changed_packages()` for the packages the request is
-   about (`_config_check_targets`) and everything they declare as dependencies, transitively. A package whose
-   configuration changed size or modification time is reloaded with the packages underneath it -- not the whole
-   context. The packages the request is about are compared on every request, so that an edit saved a moment before
-   is what the next command sees; their dependencies, and with `-r` everything underneath them, at most once per
-   `CONFIG_CHECK_INTERVAL` (15 s), so that a burst of commands over a large tree does not stat the same files again
-   and again. A package reached without being declared is not checked; that is accepted. An edit to a file a part is
-   built from reloads nothing: a part hashes its files once, so a warm context that has already keyed it keeps that
-   key until its package is reloaded or the daemon is restarted.
+   (`_invalidate_context`). A file edited by hand is caught on the way in instead: `_ctx`, which every operation on
+   a context goes through, calls `Context.reload_changed_packages()` for the packages the request is about
+   (`_config_check_targets`) and everything they declare as dependencies, transitively. A package is reloaded with
+   the packages underneath it -- not the whole context -- when its `partcad.yaml` changed, or when an object it has
+   already made something of is stale (`partcad.stale_objects`): a file its key was worked out from changed, or an
+   object it was made out of is stale or belongs to a package reloaded since -- so an assembly is reloaded with an
+   edited part it places, in whichever package that is. An object is worked out once, its key from its files as they
+   were and its geometry from that key, so without this a warm context answered with the part as it was before the
+   edit, and `pc export` exited 0 having written it (#1019). Every one of those files is compared the same way,
+   `cache_hash.file_fingerprint`: up to twice `fileFingerprintSampleSize` (64 KiB, so 128 KiB), by all of its
+   content, so that an edit of the same size inside one tick of the file system's clock is seen and a file saved
+   unchanged is not a change; above it, by its status and its first and last `fileFingerprintSampleSize` bytes,
+   which misses only an edit of the same length confined to the middle inside one tick. That size is the
+   process's, so `_ctx` and `context.create` set it from each request's configuration (`cache_hash.follow`), as
+   they do the sandbox slots below; and every fingerprint carries the size it was taken with and is compared with
+   one taken the same way (`fingerprint_changed`), so moving the setting -- or two clients that disagree about it
+   -- reloads nothing by itself.
+   The packages the request is about are compared on every request, so that an edit saved a moment before is what
+   the next command sees; their dependencies, and with `-r` everything underneath them, at most once per
+   `CONFIG_CHECK_INTERVAL` (15 s), so that a burst of commands over a large tree does not read the same files again
+   and again -- except what an object checked was made out of, which is followed whatever package it is in. A
+   package reached without being declared is not checked by its configuration; that is accepted.
    A **failed** load is not kept either, for a reason of its own: the errors saying why are logged while the
    context is being built, so a cached one would be a single command reporting "configuration file is not
    found" and exiting non-zero followed by any number of commands answering with nothing and exiting zero --
@@ -76,13 +95,15 @@ credential before logging it, so a value the client has no business holding neve
 
 Building the context from the caller's configuration covers whatever the context reads. It does not cover what
 the **process** owns, and an option that sizes something process-wide has to be re-applied per request instead.
-`threadsMax` is the one so far: the sandbox process slots (`partcad.sandbox_lock`) are the daemon's, sized at
+`threadsMax` was the first: the sandbox process slots (`partcad.sandbox_lock`) are the daemon's, sized at
 import from its own configuration, and were deaf to every `PC_THREADS_MAX` and `--threads-max` sent afterwards.
 So `context.create` calls `pc.sandbox_lock.follow()` with the configuration it is about to build from, and `_ctx`
 calls it again with the context's own -- requests are served one at a time, and another client's may have
 moved the slots in between. A request that names no context at all carries no configuration either, and is
 served with the slots the last one left. `--http` is the exception to "one at a time": it dispatches requests
-concurrently, so there the ceiling is the one the most recent request set. The thread pools (`partcad.sync_threads`) are not resized: they are not
+concurrently, so there the ceiling is the one the most recent request set. `fileFingerprintSampleSize` is the
+second such option, followed the same way at the same two places (`cache_hash.follow`): how much of a file is
+read to tell whether it changed since a warm context read it (see "A warm PartCAD context" above). The thread pools (`partcad.sync_threads`) are not resized: they are not
 a strict limit, and nothing about them needs to follow the configuration -- nested work cannot starve a pool of
 any size (see `partcad.sync_threads`), and what does decide how much of the machine a command takes, the sandbox
 processes, already follows every request.
@@ -126,7 +147,19 @@ processes, already follows every request.
   found nothing left to stage), and the turn of each item of a recursive render, a CAM route, a Build vs Buy
   table, a recursive test, each CAE scenario and each simulation. Safe points are between units of work, never
   inside one, and `RequestCancelled` is a `BaseException` so that an operation reporting one object's failure and
-  carrying on cannot swallow it. One that reaches no safe point is answered as usual. A client that can no longer
+  carrying on cannot swallow it. What *can* be stopped mid-way is, too: every request is served inside a
+  `partcad_utils.interruption.Scope` (the token's `scope`), and a cancel interrupts it, which kills the sandbox of
+  a section being cut (`partcad.section_cuts`) and answers `-32800` from wherever that was. One that reaches no
+  safe point and runs nothing interruptible is answered as usual.
+
+  **A newer cut supersedes an older one of the same client** (`core/lanes.py`). A request that asks for a section
+  -- `inspect.object` with `section` at all, `cae.analyze` with one -- is in a *lane*: its method and its
+  parameters other than the section (and, for a show, `cam`, `extra_details` and `detail`). When a connection
+  tracks a request in a lane it already has one in, the older is dropped (`Requests.track`): answered `-32800`
+  (`lanes.SUPERSEDED`) at once if it was queued, cancelled -- its cut killed -- if it was running. So a slider let
+  go three times quickly cuts once, at the last place. Another connection's request is never stale: it is what
+  that client waits for. Two cuts of one part never run at once either way: the daemon serves one request at a
+  time, and PartCAD takes a part's cuts in turn whoever asks. A client that can no longer
   be reached -- a write to it failed, as for `pc` interrupted with Ctrl-C -- has its requests cancelled the same
   way; one that only closed its sending half (stdin of `--stdio` at the end of a pipe) is still answered.
 
@@ -237,7 +270,8 @@ at all).
 
 Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|assembly|scene|file`,
 `export.part|assembly|scene`, `ai.regenerate|change`, `add.part|assembly|scene`, `package.load|path|refresh`, `init`,
-`list.all`, `bom`, `assembly.guide`, `supply.quote`, `cae.analyze|defaults|list`, `cam.route`, `filter.object`,
+`list.all`, `bom`, `assembly.guide`, `supply.find`, `supply.quote.cart` (`pc supply quote`), `supply.quote`,
+`cae.analyze|defaults|list`, `cam.route`, `filter.object`,
 `copy.object`, `test`, `info`, `activate`, and `rpc.discover`. These mirror no subcommand:
 
 * `ops.views`, `ops.rev.list|diff|status|stage|new`, `ops.deps.list|add|remove|update`, `ops.used_by` and
@@ -256,8 +290,19 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   asks for the workspace. `ops.rev.new` commits with the author the client sends (a daemon may be somebody
   else's), runs lint and the qualification tests of what is staged first, and refuses with `data.code` saying
   what the client can ask the user to agree to.
+* Every method that declares something -- `add.object`, `add.part|assembly|scene` (the editor extension's),
+  `import.object` and `ops.deps.add` -- refuses a name the package declares already, of any kind
+  (`Project.declared_conflict`, `Project.dependency_conflict`), as a usage error with `data.code: "exists"`, and
+  replaces it only when the request says `replace: true` (`pc ... --replace`). A name another declaration's
+  `aliases:` asks for is the exception: it is refused with no `data` at all, and `replace: true` is refused the
+  same way, since replacing it would change that other object; so is a declaration whose key only a template in
+  `partcad.yaml` spells (`Project.replacing`), which an edit by name would leave behind -- so a client asks about
+  `exists` and nothing else (`partcad.exception.AlreadyDeclared.replaceable`). The refusal is the daemon's, not
+  the CLI's, because the extension and an MCP agent's `execute` never pass through the CLI; the extension asks the
+  user and sends the request again (`ide/vscode/src/common/declare.ts`). Each answers with the name it declared
+  (`Project.object_name_for`): the path in the package without the type's extension, not the file's stem.
 * `copy.object` is `pc copy`, a daemon method for the reason `filter.object` is one: it writes a declaration.
-  It reloads the package it wrote into before answering, because a stat may not show the write.
+  It reloads the package it wrote into before answering, because a fingerprint may not show the write.
 * `requirements.check` with `kind: package` is a package's own `requirements:`, the subset an object's has that a
   package can mean (`requirements.check_package_async`): features, and the yes-or-no ones said of every part
   the package declares.
@@ -364,9 +409,20 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   `partcad/qual/catalog.py`. Without `verify` nothing is run and only the tests that do not apply have a verdict;
   with it the tests run through the same cache `pc qual test` reads, so the two give the same answer
   (`partcad/qual/report.py`). An assembly or a scene is staged first when it is run. `qual.run` (and `test.run`) is
-  `pc qual test` itself, with the same `subtypes`; `qual.add` writes an entry of an object's `qual:` section, as
-  `pc qual add` asks, resolving a plugin's test before anything is written, and refusing one of that name that is
-  there already unless `replace`.
+  `pc qual test` itself, with the same `subtypes`, and answers the verdict read from the results -- `ok`, and
+  `failed`, what did not pass by name -- which `pc qual test` and the MCP `qual_test` tool fail on whether or not an
+  error was logged (a warm daemon does not repeat what a package said as it loaded). It also writes the
+  qualification receipt of each package of the workspace it qualified anything of (`partcad/qual/receipt.py`) --
+  here, whoever asked, so the editor and an agent leave the receipt `pc qual test` does -- and answers what it
+  wrote as `receipts`: `package`, `file`, `path`, `changed`, and `error` for one it could not write. `qual.report`
+  with `verify` writes it too, for the object it ran, and so do `requirements.check` with `verify` (as the
+  `requirements` check; of the package itself for a package) and `qual.simulate` (each run, as the object's
+  `simulations`; not one run with another `plugin`, which answers `receipts` too), so every qualification run
+  of the IDE's leaves what the command line does. Whether
+  a receipt is staged is not the daemon's question: `pc qual test --pre-commit` prints the paths, and the git hook
+  `pc init` installs asks git on the client. `qual.add` writes an entry of
+  an object's `qual:` section, as `pc qual add` asks, resolving a plugin's test before anything is written, and
+  refusing one of that name that is there already unless `replace`.
 
 Server-to-client
 notifications carry the same semantics as the extension's legacy `?/partcad/*` events (`info`/`warn`/`error`, `items`,
@@ -382,6 +438,15 @@ fills and quotes each line item on its own, because a cart of the whole assembly
 all of it. Note that `supply.quote` deliberately does *not* go through `Context.find_suppliers()`: that reports "no
 suppliers" as an error, and in the IDE an error is a modal popup, one per part.
 
+`pc supply quote` itself is `supply.quote.cart`, not `supply.quote`: it puts the whole cart to the suppliers chosen
+for its items, a cart per supplier, as ordering it would, and its `--json` has always printed those carts' quotes.
+It and `supply.find` are daemon methods because a provider is a plugin -- asking one runs its code in a sandbox or
+a container the daemon owns, and a manufacturer is handed a model a CAD wrapper exports. All three take the
+client's Build vs Buy choices (`bvb`, or the Buy tab's `choices`) and fill the cart with them, so that what the user
+builds is not quoted (see `partcad_utils.garage`). The two CLI ones do their work inside a waiting window of
+`SUPPLY_WINDOW_SECONDS` with a `reason` (see `timeouts` in the root `AGENTS.md`): a supplier's first request can be
+minutes of silence starting its sandbox, and the client's default five minutes gave up on exactly that on Windows.
+
 `supply.prices` is that same quote shared out over the object's components -- what each one costs as its share of
 what the object costs to buy, by the rule in `partcad/component_prices.py` -- which is what the 3D view's "Component
 prices" callouts write. The same function (`_component_prices_async`) is the price source every render's overlay
@@ -395,7 +460,8 @@ what the 3D view's "Materials" callouts write. It asks a sandbox (`partcad.measu
 `wrapper_materials.py`), because it is geometry, and that sandbox runs the very `material_clusters.py` the SVG renderer
 runs for `pc render --with-materials`, so the 3D view and a picture cannot gather one object's faces two ways. Each
 cluster names the nodes it is of by their index path in the object's tree, which is how the viewer names them; a
-`section` the view is cut to cuts the tree first (`shape_section.section_async`), which keeps every node in place.
+`section` the view is cut to cuts the tree first (`shape_section.section_async`, run as every cut is:
+`partcad.section_cuts`), which keeps every node in place.
 
 `cae.analyze` is the odd one of the six: it *runs* something rather than answering a question about the
 package, and it is the same `Shape.analyze_async()` that `pc cae fea` runs -- for every scenario of the
@@ -407,8 +473,29 @@ its scenario. What leaves nothing to run at all (no such part, no such section, 
 `USAGE_ERROR`. `cae.list` is `qual.simulations`'s twin: what each analysis declares, read and not run, which is
 what enables and fills each analysis tab. Two things about `cae.analyze` are for the webview specifically.
 `inline` asks for the model's bytes beside the path it was written to, because a panel
-with no file system cannot open a path -- and the daemon may not even be on the viewer's machine. And
-`cae.defaults` exists at all because the field over the model has to be *pre-filled*: which implementation runs
+with no file system cannot open a path -- and the daemon may not even be on the viewer's machine. With `inline`
+an entry also says whether its model can be cut (`sectionable`) and whether a cut shows the inside of the part
+(`solid`), and a `section` (refused without `inline`) sends the model cut to it rather than whole, or says in
+`section_error` why it is whole (`pc.cae.client_model_async`). The section is not part of what is run, and it is cut from
+the last result sent back for that run: the session keeps the whole model and the entry of the last few runs sent
+back (`operations.CAE_RESULTS_KEPT`, in memory), and a section of one of those runs nothing -- through the artifact
+cache it would be a whole solve again for every slider let go wherever the cache cannot read the result back (`cache:
+false`, a cache turned off or emptied), and need not even be the same result. A run not kept is run as it would be
+without a section, from the cache when it has run before. What is kept is the *run's*, by what it was asked with, and
+not a client's: every connection shares the session, so a client that ran the same scenario since has its result cut,
+not the one on the first client's screen -- the same artifact where the cache holds one, a solve of the same input
+where it does not. Cutting exactly what one client was sent needs an identity for that result, which the protocol
+does not carry yet. The cut is made afterwards in the sandbox
+(`wrappers/wrapper_cae_section.py`, handed the result's bytes): solid from the cells `cae_support` keeps inside the
+GLB, or hollow from the surface of any other glTF or STL. In the sandbox because it is geometry: half a million cells
+is a second of work every other request of the daemon would wait on. It is run as an object's own section is
+(`partcad.section_cuts`), by the same box (`wrappers/section_box.py`): one cut of a part at a time, killed when the
+request is cancelled or superseded, and the last three of each part kept in memory and nowhere else
+(`section_cuts.CUTS_PER_PART`), keyed on the digest of the result and the section, so a slider dragged back is a
+read and a result solved again is cut afresh. Those cells are several times the size of the surface, so a
+model sent whole is sent without them: the file keeps them. A glTF, whole or cut, is sent as a `.glb` holding
+everything it draws (`cae_section.as_glb`), because the webview's CSP lets it fetch nothing, not even a `data:` URI
+-- which is how another writer's `.gltf` carries its buffers and its textures. And `cae.defaults` exists at all because the field over the model has to be *pre-filled*: which implementation runs
 an analysis is user configuration, not a property of the object on screen, so there is nothing in the object's
 answer to fill it from -- least of all when the answer is the failure of a solver that is not installed, which
 is exactly when the user needs to see what was tried.

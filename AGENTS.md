@@ -36,9 +36,15 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   The lightweight pieces **every** package shares without a CAD-kernel dependency: logging, telemetry, user
   configuration — and the client/daemon rendezvous, `framing` and `workspace` (which socket serves which
-  workspace, and whether anything is answering on it). The rendezvous lives here precisely because neither end
+  workspace, and whether anything is answering on it). A daemon belongs to a user, an internal state directory and
+  a workspace, and lives in `<state dir>/workspaces/<uid>/<hash>/`; the state directory is an argument of every
+  function there, and a client hands the one it resolved to every service it starts (`--internal-state-dir`), so
+  the two ends cannot come to different answers. The rendezvous lives here precisely because neither end
   owns it: a copy on each side is a copy that can disagree, and a disagreement is a client silently starting a
-  second daemon.
+  second daemon. A state directory can be shared by several users, so a checked path is never trusted for long:
+  one others can write to has to be sticky, the daemon writes its lock, pid file and logs only through a
+  descriptor of its directory it opened without following a link and checked (`open_daemon_dir`), and a client
+  asks the kernel who answered on the socket before it sends anything (`peer_problem`).
 
   `framing` is also how a file crosses: as raw bytes after the message (an *attachment*) to a client that says it
   reads them, and as base64 to any other, under the same key -- so a reader takes both (`framing.as_bytes`). The
@@ -63,8 +69,34 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   (`runtime_python.INSTALL_WINDOW_SECONDS`): `pip` is silent while it downloads, and without it a slow network
   ended in "the service stopped responding" before `pip` could say what was wrong.
 
+  `interruption` is how a request's work is stopped from outside the thread doing it: the daemon serves every
+  request inside a `Scope` and interrupts it on `$/cancelRequest` or when a newer request of the same client
+  supersedes it (`core.lanes`), and PartCAD registers what can be stopped -- the sandbox cutting a section, killed
+  (`partcad.section_cuts`). It is here because the daemon reloads `partcad` in place, modules and all: a context
+  variable kept on PartCAD's side would be a new one after every reload, and nothing would ever be found in it.
+
+  `stdio_encoding` is how both ends set up their standard streams as they start -- `pc` in `Loader.main`, before
+  click parses (`--help` is written while it does), and `partcad-json-rpc` in `main`: a stream that is not a
+  terminal is written as UTF-8, which is what Python's UTF-8 mode does and what Python 3.15 makes the default.
+  On Windows it was otherwise the ANSI code page, which has no code for the banner of `pc --help`, nor for most
+  of what a package can be called: help died with `UnicodeEncodeError`, the ANSI log renderer's thread died on the
+  first such log line and took every later one with it, and `--no-ansi` logs said `\u2192` for an arrow. A
+  terminal, and an encoding `PYTHONIOENCODING` names, keep theirs and write `?` for what they lack. Standard input
+  gets the same answer the other way round: a pipe is read as UTF-8, strictly, so that a requirement piped to
+  `pc req add --stdin` is not stored as mojibake, and a byte that is not UTF-8 is refused where it is read
+  (`not_utf8` is the one wording). It is here because the two ends write one stream between them -- a `--stdio`
+  service's standard error is that of the `pc` that started it.
+
+  `output_lost` is what a log renderer does when a write fails: it stops writing and goes on running, says so
+  once on standard error unless the reader has simply gone (`pc list | head`), points a standard stream that
+  failed at the null device, and `Loader.main` turns the command's successful exit into 1. The ANSI renderer
+  writes from a thread of its own, and nothing caught its failures: its thread died with a traceback, every
+  later line was lost, and the command exited 0.
+
   `garage` is the one piece here that only *clients* touch: the user's Build vs Buy choices, one file per
-  object under `~/.partcad/garage/default/bvb/`, written by the IDE and read by `pc instructions`, and sent to
+  object under `<internal state dir>/garage/default/bvb/` (the client's state directory, so that a workload
+  given one of its own keeps its choices there too), written by the IDE and read by `pc instructions`, `pc bom` and
+  `pc supply find|quote` (and by the IDE for its Bill of Materials and Buy tabs), and sent to
   the daemon with the request that needs them rather than read by it — a daemon can be remote, and these are
   the decisions of whoever sits at the client. The editor extension has a TypeScript copy of its path and
   escaping (`ide/vscode/src/common/garage.ts`), which is why the escaping is the one both languages have
@@ -110,6 +142,16 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   rendered with and whether it is marked manufacturable, worked out from the `partcad.yaml` files above it --
   the daemon asks it too, so the editor and `pc lint` cannot disagree) and `template_render` (rendering with
   the way back from each rendered character to the template line and column it came from).
+
+  A rendered `partcad.yaml` still holds `%...%` expressions, which PartCAD works out only as it makes the object
+  they belong to -- a material's density over its parameters, an interface's ports over its size -- and logs, and
+  carries on past, one that fails. `assy_lint.check_expressions` works out every one of them where PartCAD would,
+  with each object's default parameters, and reports what fails, or comes to what its field does not take, on
+  the expression's own line and column. So the evaluator is here too, as `expr` (`partcad.expr` is the same
+  module object, aliased in `partcad/__init__.py`), and so is `expression_sites`, which fields of which kind of
+  declaration PartCAD works expressions out in and over which values: `Interface.EXPRESSION_SECTIONS` and
+  `WithPorts.EXPRESSION_SECTIONS` are its tuples, and `tests/partcad/unit/test_expression_sites.py` holds the
+  rest of it to the factories that read those fields.
 
 * [src/partcad_client](./src/partcad_client):
 
@@ -268,6 +310,14 @@ and every user). That is how a feature and the unreleased packages written for i
 follows suit when no settings file sets it: on for an extension running from its sources, and otherwise passed
 on as nothing, so the PartCAD it starts decides (see "The backend" in `ide/vscode/AGENTS.md`).
 
+**PartCAD running from a source checkout with changes in it counts as the next release** when it checks a
+package's `partcad:` (and answers `partcad_version_at_least()` in a template): files modified locally, or commits
+after the `Version updated` commit that wrote its version, make it the next patch release
+(`partcad_utils.source_version`, asked of git once per process). That is what lets a package written for an
+unmerged feature say `partcad: ">=N"` and be tried against the branch. `pc version` and `__version__` stay the
+version in the sources, and the test suite sees that one too (`partcad_at_its_own_version` in `tests/conftest.py`):
+whether a checkout has changes is a fact about the machine -- CI checks out a merge commit -- not about a test.
+
 ### Where commands run
 
 **Validation and commits run inside the dev container, not on the host.** The container is the only environment
@@ -412,14 +462,17 @@ project commands with `poetry run`.
 
 Pass the global `--no-ansi` flag whenever `pc` is run non-interactively — in scripts, in batch jobs, and
 especially when an LLM agent parses the output. Without it, `pc` draws animated ANSI progress bars whose control
-characters corrupt captured output; with it, output is plain text with `INFO:`/`ERROR:` prefixes, each line led
-by the UTC time the daemon logged it (`2026-10-02T14:31:01.816Z INFO:partcad:...`). Every process ends in a
+characters corrupt captured output; with it (or with `NO_COLOR` set, or `PC_NO_ANSI=1`), nothing `pc` writes
+carries an escape code -- help, usage errors and "Aborted." included -- and output is plain text with
+`INFO:`/`ERROR:` prefixes, each line led by the UTC time the daemon logged it
+(`2026-10-02T14:31:01.816Z INFO:partcad:...`). Every process ends in a
 `DONE: <op>: <package>[: <item>]: <seconds>s` line, in either mode, and with `--verbose` so does every action; a
 recursive `pc qual test` runs each package as an action, so a verbose log of a long run says what each package took.
 Note that
 `--no-ansi` routes those logs to **stderr** (plain `logging`), whereas the default ANSI renderer writes to
 **stdout** — so capture both streams (`2>&1`) when parsing. The flag is global and goes before the subcommand:
-`poetry run pc --no-ansi info`.
+`poetry run pc --no-ansi info`. Both streams are UTF-8 whenever they are not a terminal, on Windows as well
+(`partcad_utils.stdio_encoding`), so decode what you capture as UTF-8 and pin no `PYTHONIOENCODING` for it.
 
 Note that `poetry.toml` sets `in-project = true`, so the virtualenv lives at `./.venv` inside the bind-mounted
 workspace and is shared between host and container. Running `poetry` on the host after running it in the
@@ -459,6 +512,17 @@ The suites that cannot be parallel run in jobs of their own, one file each and i
 browser drawing the 3D view's finishes; Linux, in the same job) and `tests/partcad/unit/test_docker_sandbox_live.py`
 (`PC_TEST_SANDBOX_IMAGE`). All three skip in the parallel run.
 
+**On Python 3.15 the suite runs with no CAD stack in process**, because build123d, OCP, ocpsvg, usd-core and
+pyclipper have no release for it (`sandbox_versions.MAX_PYTHON_VERSION_CAD` is 3.14; `requirements-dev.in` and the
+Poetry groups install them below 3.15 only). PartCAD itself runs there -- the wheel needs none of them, and its
+sandboxes are built at the pinned versions -- so the `Pytest` job runs on 3.15 and skips what drives the stack in
+process (the hooks at the end of `tests/conftest.py`): a test module, helper, wrapper or `//builtin` script that
+imports it, as it is collected or as it runs, and a test marked `@pytest.mark.cad` -- one that reaches the stack
+through PartCAD, by rendering in the `none` sandbox (the interpreter running the test) or by asking for a live
+build123d object. PartCAD's own modules are not excused: one that cannot be imported without OCP fails there, which
+is the point of running the job. A new test that fails on 3.15 only with `No module named 'OCP'` (or `build123d`)
+reached the stack through PartCAD: mark it `cad`.
+
 **A warm daemon outlives a checkout, and one test says so.** `pc version` reports the version of the
 `partcad` the *daemon* loaded, which is the useful answer and not this process's — so after anything that moves
 the tree across a version bump (a rebase, a branch switch), a daemon still running the old code fails
@@ -474,7 +538,9 @@ which answer two different questions.
 except macOS, and the oldest and newest supported Python only. Both Windows images stay on every tier and
 that is deliberate — Windows is where a path separator written on Linux goes wrong, so it is the platform a
 pull request most needs, not the one to economise on. The merge queue gets `queue`, which is what a pull
-request used to get — every current image, macOS included, and the full Python range — so the coverage a
+request used to get — every current image, macOS included, and every Python in `PYTHONS` (3.10, 3.12, 3.14,
+3.15: both ends of the supported range and every other release between; 3.11 and 3.13 are supported, not
+run, and the `docker` sandbox still has an image of each, `SANDBOX_IMAGE_PYTHONS`) — so the coverage a
 pull request drops is coverage the commit still earns before it lands, once per merge rather than once per
 push. Everything else gets `deep`: the nightly schedule, a manual dispatch, any push, and a pull request
 whose title or description contains `#deepTest`. `#deepTest` runs exactly what it ran before any of this

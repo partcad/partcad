@@ -299,6 +299,9 @@ def show(
     section=None,
     extra_details=None,
     cam=None,
+    uncut=None,
+    look=None,
+    configured_look=None,
 ) -> dict:
     """Display one already-tessellated object in the IDE's Digital Thread.
 
@@ -334,12 +337,20 @@ def show(
     and needs a tab that lists them.
 
     'section' is the cross-section 'obj' was cut to (see 'protocol.KEY_SECTION'),
-    or None for the whole object. Sent either way.
+    or None for the whole object. Sent either way. 'uncut' is what of it is
+    drawn whole because it could not be cut, a sentence for each
+    ('protocol.KEY_UNCUT'); sent only when there is any.
 
     'extra_details' is what the 3D view's "Extra details" box said when 'obj' was
     drawn (see 'protocol.KEY_EXTRA_DETAILS'), and 'cam' what the CAM tab asked
     for when 'obj' is what a part's machine makes (see 'protocol.KEY_CAM'); each
     is sent only when given.
+
+    'look' is what the object says about how it is seen - a scene's background
+    and lighting (see 'protocol.KEY_LOOK') - sent only when it says something.
+    'configured_look' is what the configuration of the PartCAD showing it says
+    about how everything is seen (see 'protocol.KEY_CONFIGURED_LOOK'), sent
+    only when it says something too: its absence says nothing is configured.
     """
     if tab is not None and tab not in protocol.viewer_tab_ids():
         raise ValueError("not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(protocol.viewer_tab_ids())))
@@ -373,6 +384,12 @@ def show(
         message[protocol.KEY_EXTRA_DETAILS] = bool(extra_details)
     if cam is not None:
         message[protocol.KEY_CAM] = cam
+    if section and uncut:
+        message[protocol.KEY_UNCUT] = [str(reason) for reason in uncut]
+    if look:
+        message[protocol.KEY_LOOK] = look
+    if configured_look:
+        message[protocol.KEY_CONFIGURED_LOOK] = configured_look
     return _exchange(lambda connection: _show(connection, message, reply_timeout))
 
 

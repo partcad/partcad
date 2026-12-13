@@ -135,6 +135,7 @@ _EXTENSIONS = {
     "obj": (".obj",),
     "brep": (".brep",),
     "gltf": (".gltf", ".glb"),
+    "threejs": (".json",),
     "scad": (".scad",),
     "svg": (".svg",),
     "dxf": (".dxf",),
@@ -222,7 +223,8 @@ def _digest(path: str, repository=None) -> typing.Optional[str]:
             within = os.path.relpath(os.path.realpath(path), workdir).replace(os.sep, "/")
             return str(repository.repo.hashfile(path, as_path=within))
         return str(pygit2.hashfile(path))
-    except (OSError, ValueError, pygit2.GitError):
+    except (OSError, ValueError, KeyError, pygit2.GitError):
+        # 'KeyError' is how pygit2 says a file is not there ('GIT_ENOTFOUND').
         return None
 
 

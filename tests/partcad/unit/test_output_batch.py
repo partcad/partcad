@@ -236,7 +236,7 @@ def test_a_section_cuts_every_file_type_of_a_batch_and_is_part_of_each_key(batch
     part = ctx.get_part("//:bracket")
     cuts = []
 
-    async def section_async(_ctx, tree, section, cacheable=True):
+    async def section_async(_ctx, tree, section, cacheable=True, owner=None):
         cuts.append(section)
         return dict(tree, cut=section)
 
@@ -676,7 +676,7 @@ def test_a_render_cancelled_before_every_file_type_is_handed_in_starts_no_sandbo
     async def scenario():
         cutting = asyncio.Event()
 
-        async def section_async(_ctx, tree, section, cacheable=True):
+        async def section_async(_ctx, tree, section, cacheable=True, owner=None):
             cuts.append(section)
             if len(cuts) > 1:
                 cutting.set()

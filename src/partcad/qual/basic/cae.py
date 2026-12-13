@@ -41,6 +41,8 @@ collection rather than running anything.
 import hashlib
 import json
 
+from partcad_utils import impl_params as pc_impl_params
+
 from ... import cae as pc_cae
 from ... import output
 from ... import runtime as pc_runtime
@@ -150,6 +152,18 @@ class CaeTest(ImplementationTest):
                 # belonging to a run that did resolve.
                 parts.append("unresolved:%s" % e)
         return "." + self.analysis + "=" + hashlib.md5("\n".join(parts).encode()).hexdigest()
+
+    def _impl_params(self, test_ctx: dict) -> dict:
+        """The '--impl-param' values that are for this analysis, as written (see 'partcad_utils.impl_params')."""
+        return pc_impl_params.for_analysis((test_ctx or {}).get(self.IMPL_PARAMS), self.analysis)
+
+    def cache_key_context(self, test_ctx: dict) -> str:
+        """'--impl-param' changes the question, so it changes the key; nothing is added without it."""
+        values = self._impl_params(test_ctx)
+        if not values:
+            return ""
+        text = json.dumps(values, sort_keys=True, default=str)
+        return ".impl_params=" + hashlib.md5(text.encode()).hexdigest()
 
     async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = None) -> bool:
         """Run every scenario of the analysis, and pass the shape only if none found anything.
@@ -276,7 +290,10 @@ class CaeTest(ImplementationTest):
             )
 
         try:
-            result = await shape.analyze_async(ctx, self.analysis, scenario=scenario.name)
+            given = self._impl_params(test_ctx)
+            result = await shape.analyze_async(
+                ctx, self.analysis, scenario=scenario.name, **({"impl_params": given} if given else {})
+            )
         except pc_cae.CaeConfigError as e:
             return self.failed(shape, "%s", e)
         except pc_runtime.SandboxUnavailable as e:

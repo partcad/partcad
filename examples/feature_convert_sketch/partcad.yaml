@@ -19,9 +19,10 @@ sketches:
     type: dxf
     path: dxf/t-slot.dxf
     include: ["0"]
-  cylinder_svg:
+  plate_svg:
     type: svg
-    path: svg/cylinder.svg
+    path: svg/plate.svg
+    desc: A mounting plate, drawn as an editor saves a drawing for a laser cutter
   clock_build123d:
     type: build123d
     path: build123d/clock.py

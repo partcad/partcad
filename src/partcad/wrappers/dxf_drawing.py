@@ -227,6 +227,12 @@ def explode_blocks(document):
             outer = origins.pop(insert.dxf.handle, None) or {"references": [], "metadata": {}}
             references = outer["references"] + [outer.get("source") or insert.dxf.handle]
             metadata = {**outer["metadata"], **dxf_metadata.metadata_of(insert)}
+            # What an element drawn 'BYBLOCK' is drawn at: the reference's own
+            # weight, or its layer's when it says 'BYLAYER' -- read here, before
+            # exploding the reference destroys it. A reference that is itself
+            # an element of an outer block has had its own 'BYBLOCK' resolved
+            # the same way on the pass before.
+            weight = dxf_metadata.lineweight_of(insert, document)
             if insert.dxf.name.lower() in endless:
                 why = 'block "%s" places itself, directly or through other blocks' % insert.dxf.name
                 left_out[why] = left_out.get(why, 0) + 1
@@ -242,6 +248,8 @@ def explode_blocks(document):
             for entity in exploded:
                 if entity.dxf.layer == "0":
                     entity.dxf.layer = layer
+                if entity.dxf.get("lineweight", None) == -2:
+                    entity.dxf.lineweight = -3 if weight is None else weight
                 origins[entity.dxf.handle] = {
                     "source": _source_of(entity),
                     "references": references,
@@ -339,61 +347,54 @@ def read(path, include=None, exclude=None, units=None):
     return Drawing(document, layers(document, include, exclude), warnings, origins, factor, unit)
 
 
-def split_closed(wires_by_layer, is_closed):
-    """The wires that close, per layer, and the ones that do not, all together.
-
-    Returns '(closed, open)'. A closed outline bounds a face and is built into
-    one; an open line -- a bend line, an outline with a gap in it -- does not,
-    and stays a wire beside the faces rather than turning every face of the
-    drawing into wires too. The closed ones stay grouped by layer because a face
-    is built out of one layer's outlines and the holes inside them.
-    """
-    closed = {}
-    open_wires = []
-    for layer, wires in wires_by_layer.items():
-        closed[layer] = [wire for wire in wires if is_closed(wire)]
-        open_wires.extend(wire for wire in wires if not is_closed(wire))
-    return closed, open_wires
-
-
-def sketch(wires_by_layer, is_closed, faces_of, compound):
-    """What the selected layers draw, as faces where they close and wires where they do not.
+def sketch(edges_by_layer, outline, compound):
+    """What the selected layers draw, as faces where their lines enclose something and wires where they do not.
 
     Returns '(shape, warning)'. The CAD kernel is handed in, so that what is
-    decided here is decided the same way wherever it is asked: 'is_closed(wire)'
-    says whether a wire closes, 'faces_of(wires)' builds the faces one layer's
-    closed wires bound -- each outline with the holes inside it -- and
-    'compound(shapes)' joins several shapes into one. Every face is kept, not
-    whichever one an importer listed first, and one face comes back as that
-    face, as it always has ('one_shape').
+    decided here is decided the same way wherever it is asked:
+    'outline(edges)' says what one layer's lines draw, as '(faces, wires)' --
+    'outlines.faces_and_wires', the rule the SVG reader follows too: lines that
+    touch or cross are one group, each group encloses what its outer boundary
+    does, a group inside another is a hole in it, and the lines that bound no
+    face stay wires -- and 'compound(shapes)' joins several shapes into one.
+    Every face is kept, not whichever one an importer listed first, and one
+    face comes back as that face, as it always has ('one_shape').
 
-    A wire that does not close bounds nothing, and stays a wire beside the
-    faces ('split_closed'): two parallel lines across a blank are where it is
-    folded, and a drawing of an outline and its bend lines is a sketch of one
-    face and two lines, not of three lines. That is said out loud, because the
-    other way to arrive there is an outline with a gap in it, which is a
-    mistake rather than a drawing of lines.
+    Each layer is read on its own: an outline on one layer and the bend lines
+    across it on another are a face and its lines whatever the lines touch, and
+    a drawing of several outlines, one on each of several layers, is a sketch of
+    several faces.
 
-    A closed wire that still will not make a face -- one that is not flat -- is
-    the one case left for the whole drawing to come back as wires, as every
-    drawing with an open line in it once did.
+    A line that bounds no face stays a wire beside the faces: two parallel
+    lines across a blank are where it is folded, and a drawing of an outline
+    and its bend lines is a sketch of one face and two lines, not of three
+    lines. That is said out loud, because the other way to arrive there is an
+    outline with a gap in it, which is a mistake rather than a drawing of lines.
+
+    Lines that close an outline but are not flat are the one case left for the
+    whole drawing to come back as wires, as every drawing with an open line in
+    it once did.
     """
-    closed, open_wires = split_closed(wires_by_layer, is_closed)
+    faces = []
+    loose = []
     try:
-        # A layer with no closed wire is skipped rather than handed over:
-        # CadQuery sorts nothing into one empty set of wires, not into none.
-        faces = [face for layer_wires in closed.values() if layer_wires for face in faces_of(layer_wires)]
+        for edges in edges_by_layer.values():
+            if not edges:
+                continue
+            layer_faces, layer_wires = outline(edges)
+            faces.extend(layer_faces)
+            loose.extend(layer_wires)
     except Exception as e:
-        everything = [wire for layer_wires in wires_by_layer.values() for wire in layer_wires]
+        everything = [edge for edges in edges_by_layer.values() for edge in edges]
         return (
             one_shape(everything, compound, always_compound=True),
-            "no face could be built from the DXF file (%s); imported the wires it draws instead" % e,
+            "no face could be built from the DXF file (%s); imported the lines it draws instead" % e,
         )
-    if not open_wires:
+    if not loose:
         return one_shape(faces, compound), None
-    return one_shape(faces + open_wires, compound, always_compound=True), (
-        "%d wire(s) of the DXF file do not close, and were imported as wires%s"
-        % (len(open_wires), " beside the %d face(s) the rest bound" % len(faces) if faces else "")
+    return one_shape(faces + loose, compound, always_compound=True), (
+        "%d wire(s) of the DXF file bound no face, and were imported as wires%s"
+        % (len(loose), " beside the %d face(s) the rest bound" % len(faces) if faces else "")
     )
 
 

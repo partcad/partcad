@@ -1,0 +1,576 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ru\n"
+"Language-Team: ru <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/design.rst:3
+msgid "Design"
+msgstr "Design"
+
+#: ../../source/howto/design.rst:5
+msgid ""
+"The object itself: its shape, how it connects, and what it is made of. "
+"These are the **Design** tabs of the Digital Thread, and the skills are "
+"``des-``. The kinds of object are described in :doc:`/config_objects`; "
+"this page is about getting one into a package and looking at it."
+msgstr ""
+"Сам объект: его форма, как он соединяется и из чего сделан. Это вкладки "
+"**Design** Digital Thread, а навыки называются ``des-``. Виды объектов "
+"описаны в :doc:`/config_objects`; эта страница -- о том, как поместить "
+"объект в пакет и посмотреть на него."
+
+#: ../../source/howto/design.rst:9
+msgid ""
+"When it does not matter which kind of object a request is -- \"model me a"
+" shelf bracket\", \"lay out my living room\" -- ``/pc:des-gen`` decides "
+"whether it is a part, an assembly, a scene or a sketch, and follows the "
+"skill for that."
+msgstr ""
+"Когда не важно, какого вида объект в запросе -- «смоделируй мне кронштейн"
+" для полки», «спланируй мою гостиную», -- ``/pc:des-gen`` решает, деталь "
+"это, сборка, сцена или эскиз, и следует навыку для этого вида."
+
+#: ../../source/howto/design.rst:16
+msgid "Model a part"
+msgstr "Смоделируйте деталь"
+
+#: ../../source/howto/design.rst:18
+msgid ""
+"A part is one piece: a script that builds it (CadQuery, build123d, "
+"OpenSCAD, ...), a file that holds it (STEP, STL, ...), or a ``basic`` "
+"shape declared in ``partcad.yaml`` (see :ref:`parts`)."
+msgstr ""
+"Деталь -- это один элемент: скрипт, который её строит (CadQuery, "
+"build123d, OpenSCAD, ...), файл, который её содержит (STEP, STL, ...), "
+"или форма ``basic``, объявленная в ``partcad.yaml`` (см. :ref:`parts`)."
+
+#: ../../source/howto/design.rst:21 ../../source/howto/design.rst:54
+#: ../../source/howto/design.rst:94 ../../source/howto/design.rst:121
+#: ../../source/howto/design.rst:147 ../../source/howto/design.rst:171
+#: ../../source/howto/design.rst:210 ../../source/howto/design.rst:236
+#: ../../source/howto/design.rst:260 ../../source/howto/design.rst:282
+#: ../../source/howto/design.rst:307 ../../source/howto/design.rst:329
+msgid "In the IDE"
+msgstr "В IDE"
+
+#: ../../source/howto/design.rst:22
+msgid ""
+"In the Explorer's toolbar, **Add** > **Add a part** asks for the part's "
+"type and then its file. A script may be a new file started from a "
+"template -- **build123d**, then ``Example 3: Bead``, opens the new script"
+" in an editor. Saving a script used by the package displays the part in "
+"the Digital Thread on its own, so the shape follows each save."
+msgstr ""
+"На панели инструментов Explorer **Add** > **Add a part** спрашивает тип "
+"детали, а затем её файл. Скрипт может быть новым файлом, созданным из "
+"шаблона -- **build123d**, затем ``Example 3: Bead`` -- и новый скрипт "
+"открывается в редакторе. Сохранение скрипта, используемого пакетом, само "
+"показывает деталь в Digital Thread, так что форма следует за каждым "
+"сохранением."
+
+#: ../../source/howto/design.rst:27
+msgid ""
+"To use another part inside a script, select it in the Explorer, type "
+"``pc.get_`` in the script, and take the completion: it inserts the code "
+"that loads the selected part, which the script can then combine with its "
+"own shape -- for instance ``Compound([art, other_part])`` before "
+"``show_object``."
+msgstr ""
+"Чтобы использовать другую деталь внутри скрипта, выберите её в Explorer, "
+"наберите в скрипте ``pc.get_`` и примите автодополнение: оно вставит код,"
+" загружающий выбранную деталь, который скрипт затем может объединить с "
+"собственной формой -- например, ``Compound([art, other_part])`` перед "
+"``show_object``."
+
+#: ../../source/howto/design.rst:31 ../../source/howto/design.rst:59
+#: ../../source/howto/design.rst:98 ../../source/howto/design.rst:125
+#: ../../source/howto/design.rst:151 ../../source/howto/design.rst:189
+#: ../../source/howto/design.rst:214 ../../source/howto/design.rst:241
+#: ../../source/howto/design.rst:265 ../../source/howto/design.rst:287
+#: ../../source/howto/design.rst:310 ../../source/howto/design.rst:332
+msgid "On the command line"
+msgstr "В командной строке"
+
+#: ../../source/howto/design.rst:38
+msgid ""
+"``pc add part`` declares the file where it is; nothing is read until the "
+"part is built."
+msgstr ""
+"``pc add part`` объявляет файл там, где он лежит; ничего не читается, "
+"пока деталь не собрана."
+
+#: ../../source/howto/design.rst:40 ../../source/howto/design.rst:79
+#: ../../source/howto/design.rst:108 ../../source/howto/design.rst:132
+#: ../../source/howto/design.rst:158 ../../source/howto/design.rst:196
+#: ../../source/howto/design.rst:221 ../../source/howto/design.rst:250
+#: ../../source/howto/design.rst:272 ../../source/howto/design.rst:294
+#: ../../source/howto/design.rst:316 ../../source/howto/design.rst:344
+msgid "With an agent"
+msgstr "С агентом"
+
+#: ../../source/howto/design.rst:41
+msgid ""
+"``/pc:des-part-gen`` models a part from a description: it writes the "
+"requirements first, settles the dimensions on a sketch, writes the "
+"script, then renders the part from several angles and measures it against"
+" what was asked, until they agree. Beside an IDE every version that "
+"builds is shown as it takes shape."
+msgstr ""
+"``/pc:des-part-gen`` моделирует деталь по описанию: сначала записывает "
+"требования, устанавливает размеры на эскизе, пишет скрипт, затем "
+"отображает деталь с нескольких ракурсов и сверяет её с запрошенным, пока "
+"они не совпадут. Рядом с IDE каждая собираемая версия показывается по "
+"мере того, как принимает форму."
+
+#: ../../source/howto/design.rst:49
+msgid "Import a CAD file"
+msgstr "Импорт файла CAD"
+
+#: ../../source/howto/design.rst:51
+msgid ""
+"There are two ways to bring a file someone else made into a package, and "
+"the difference is whether the package keeps the file or PartCAD's own "
+"objects made from it."
+msgstr ""
+"Есть два способа внести в пакет файл, созданный кем-то другим, и разница "
+"в том, хранит ли пакет сам файл или собственные объекты PartCAD, "
+"сделанные из него."
+
+#: ../../source/howto/design.rst:55
+msgid ""
+"**Import** in the Explorer's toolbar (or on a package's context menu) "
+"takes a part, an assembly, a scene or a sketch from a file. **Add** > "
+"**Add a part** declares a file where it lies instead, and offers every "
+"format PartCAD reads, CAD applications' own files included (see :ref"
+":`cad-files`)."
+msgstr ""
+"**Import** на панели инструментов Explorer (или в контекстном меню "
+"пакета) берёт деталь, сборку, сцену или эскиз из файла. **Add** > **Add a"
+" part** вместо этого объявляет файл там, где он лежит, и предлагает все "
+"форматы, которые читает PartCAD, включая собственные файлы приложений CAD"
+" (см. :ref:`cad-files`)."
+
+#: ../../source/howto/design.rst:70
+msgid ""
+"The format is taken from the file's extension. An import leaves the "
+"package holding PartCAD's own objects -- parts it can render on their "
+"own, and an assembly that places them -- rather than a declaration "
+"pointing back at the foreign file. From a STEP file each distinct solid "
+"becomes a STEP part in a folder of its own, a solid that recurs becomes "
+"one part placed several times, and the assembly records where each goes; "
+"a STEP file holding a single solid is refused as an assembly -- import it"
+" as a part -- and ``--compound`` takes a whole assembly as one part. A "
+"URDF becomes an ``stl`` part per link, carrying the mass, inertia, "
+"friction and colour the URDF stated, and the generated assembly connects "
+"them through interfaces rather than coordinates (see :ref:`assembly-urdf`"
+" and :ref:`sim-urdf-round-trip`)."
+msgstr ""
+"Формат определяется по расширению файла. После импорта в пакете остаются "
+"собственные объекты PartCAD -- детали, которые он может отображать сам, и"
+" сборка, которая их размещает, -- а не объявление, указывающее обратно на"
+" чужой файл. Из файла STEP каждое отдельное тело становится деталью STEP "
+"в собственной папке, повторяющееся тело становится одной деталью, "
+"размещённой несколько раз, а сборка записывает, куда что идёт; файл STEP "
+"с единственным телом как сборка отклоняется -- импортируйте его как "
+"деталь, -- а ``--compound`` принимает целую сборку как одну деталь. URDF "
+"становится деталью ``stl`` на каждое звено, несущей массу, инерцию, "
+"трение и цвет, указанные в URDF, а сгенерированная сборка соединяет их "
+"через интерфейсы, а не через координаты (см. :ref:`assembly-urdf` и :ref"
+":`sim-urdf-round-trip`)."
+
+#: ../../source/howto/design.rst:80
+msgid ""
+"``/pc:des-import`` chooses between declaring and importing, brings the "
+"file in, and checks that what arrived builds and looks like the file -- "
+"then suggests ``/pc:des-interfaces-add`` to give it ports, and ``/pc:des-"
+"describe`` to say what it is."
+msgstr ""
+"``/pc:des-import`` выбирает между объявлением и импортом, вносит файл и "
+"проверяет, что пришедшее собирается и выглядит как файл, -- а затем "
+"предлагает ``/pc:des-interfaces-add``, чтобы дать ему порты, и ``/pc:des-"
+"describe``, чтобы сказать, что это такое."
+
+#: ../../source/howto/design.rst:88
+msgid "Make dimensions adjustable"
+msgstr "Сделайте размеры настраиваемыми"
+
+#: ../../source/howto/design.rst:90
+msgid ""
+"A part's ``parameters:`` are the values that may change from one use of "
+"it to the next -- a length, a hole size, a thread -- declared with their "
+"types, defaults and limits, and handed to the script that builds the part"
+" (see :ref:`parameters`)."
+msgstr ""
+"``parameters:`` детали -- это значения, которые могут меняться от одного "
+"её использования к другому -- длина, размер отверстия, резьба, -- "
+"объявленные с типами, значениями по умолчанию и пределами и передаваемые "
+"скрипту, строящему деталь (см. :ref:`parameters`)."
+
+#: ../../source/howto/design.rst:95
+msgid ""
+"Select the part: the Inspector lists its parameters, and **Update** "
+"redraws it with the values you type. The 3D tab and every other tab show "
+"the part with those values."
+msgstr ""
+"Выберите деталь: Inspector перечисляет её параметры, а **Update** "
+"перерисовывает её с введёнными вами значениями. Вкладка 3D и все "
+"остальные вкладки показывают деталь с этими значениями."
+
+#: ../../source/howto/design.rst:105
+msgid ""
+"``-p name=value`` is accepted by every command that builds the object; "
+"the second spelling puts the values in the object's name, which is how an"
+" assembly refers to a part with parameters (see :ref:`parameter-values`)."
+msgstr ""
+"``-p name=value`` принимает каждая команда, которая собирает объект; "
+"второй вариант записи помещает значения в имя объекта, и именно так "
+"сборка ссылается на деталь с параметрами (см. :ref:`parameter-values`)."
+
+#: ../../source/howto/design.rst:109
+msgid ""
+"``/pc:des-params-add`` picks the dimensions worth exposing, declares them"
+" with sensible limits, wires them into the script, and checks that the "
+"part builds at the default and at both ends of every range."
+msgstr ""
+"``/pc:des-params-add`` выбирает размеры, которые стоит открыть, объявляет"
+" их с разумными пределами, подключает их в скрипт и проверяет, что деталь"
+" собирается со значением по умолчанию и на обоих концах каждого "
+"диапазона."
+
+#: ../../source/howto/design.rst:116
+msgid "Draw a sketch"
+msgstr "Нарисуйте эскиз"
+
+#: ../../source/howto/design.rst:118
+msgid ""
+"A sketch is a 2D shape: a profile to extrude, a hole pattern, the outline"
+" of a port, a floor plan (see :ref:`sketches`)."
+msgstr ""
+"Эскиз -- это двумерная форма: профиль для выдавливания, схема отверстий, "
+"контур порта, план помещения (см. :ref:`sketches`)."
+
+#: ../../source/howto/design.rst:122
+msgid ""
+"**Add** > **Add a sketch**, or **Import** > **Import a sketch** for an "
+"SVG or DXF that already exists. A sketch is displayed flat, and its 2D "
+"tab renders it as ``pc render`` does."
+msgstr ""
+"**Add** > **Add a sketch**, или **Import** > **Import a sketch** для уже "
+"существующего SVG или DXF. Эскиз показывается плоским, а его вкладка 2D "
+"отображает его так, как это делает ``pc render``."
+
+#: ../../source/howto/design.rst:133
+msgid ""
+"``/pc:des-sketch-gen`` draws a sketch from a description and measures "
+"every dimension of the result against the one asked for, iterating until "
+"they match. The part and assembly skills use it to settle dimensions "
+"before any 3D geometry."
+msgstr ""
+"``/pc:des-sketch-gen`` рисует эскиз по описанию и сверяет каждый размер "
+"результата с запрошенным, повторяя, пока они не совпадут. Навыки для "
+"деталей и сборок используют его, чтобы установить размеры до какой-либо "
+"трёхмерной геометрии."
+
+#: ../../source/howto/design.rst:141
+msgid "Give a part ports and interfaces"
+msgstr "Дайте детали порты и интерфейсы"
+
+#: ../../source/howto/design.rst:143
+msgid ""
+"A **port** is a place where a part connects -- a hole, a shaft, a face --"
+" and an **interface** is a kind of connection, such as an M3 screw hole, "
+"that ports can implement. They are what lets an assembly say what holds "
+"each part rather than where each part sits (see "
+":doc:`/config_interfaces`)."
+msgstr ""
+"**Порт** -- это место, где деталь соединяется, -- отверстие, вал, грань, "
+"-- а **интерфейс** -- это вид соединения, например отверстие под винт M3,"
+" который порты могут реализовывать. Именно они позволяют сборке сказать, "
+"что удерживает каждую деталь, а не где каждая деталь расположена (см. "
+":doc:`/config_interfaces`)."
+
+#: ../../source/howto/design.rst:148
+msgid ""
+"**Add** > **Add an interface** declares one. In the 3D view the list down"
+" the left shows every port and interface of what is on screen, each drawn"
+" as a coordinate frame; tick and untick them to see where they are."
+msgstr ""
+"**Add** > **Add an interface** объявляет интерфейс. В 3D-виде список "
+"слева показывает каждый порт и интерфейс того, что на экране, каждый "
+"нарисован как система координат; отмечайте и снимайте отметки, чтобы "
+"увидеть, где они."
+
+#: ../../source/howto/design.rst:159
+msgid ""
+"``/pc:des-interfaces-add`` finds where a part connects, declares the "
+"ports and the interfaces they implement, and renders the part with them "
+"drawn on it to check that each is where it should be."
+msgstr ""
+"``/pc:des-interfaces-add`` находит, где деталь соединяется, объявляет "
+"порты и интерфейсы, которые они реализуют, и отображает деталь с "
+"нарисованными на ней портами, чтобы проверить, что каждый на своём месте."
+
+#: ../../source/howto/design.rst:166
+msgid "Put parts together in an assembly"
+msgstr "Соберите детали вместе в сборку"
+
+#: ../../source/howto/design.rst:168
+msgid ""
+"An assembly is an ``.assy`` file listing its parts under ``links:``, each"
+" placed by where it sits or, better, by what it is connected to (see "
+":ref:`assemblies`)."
+msgstr ""
+"Сборка -- это файл ``.assy``, перечисляющий свои детали в ``links:``, "
+"каждая из которых размещена тем, где она находится, или, лучше, тем, с "
+"чем она соединена (см. :ref:`assemblies`)."
+
+#: ../../source/howto/design.rst:172
+msgid ""
+"**Add** > **Add an assembly**, and choose an existing ``.assy`` file or "
+"name a new one. An empty assembly is::"
+msgstr ""
+"**Add** > **Add an assembly**, и выберите существующий файл ``.assy`` или"
+" назовите новый. Пустая сборка выглядит так::"
+
+#: ../../source/howto/design.rst:176
+msgid ""
+"To add a part, select it in the Explorer, go to the next line under "
+"``links:``, type ``- pa`` (the start of a child item named ``part``) and "
+"take the completion PartCAD offers:"
+msgstr ""
+"Чтобы добавить деталь, выберите её в Explorer, перейдите на следующую "
+"строку под ``links:``, наберите ``- pa`` (начало дочернего элемента с "
+"именем ``part``) и примите автодополнение, которое предлагает PartCAD:"
+
+#: ../../source/howto/design.rst:182
+msgid "It inserts the part, or the assembly, selected in the Explorer:"
+msgstr "Оно вставляет деталь или сборку, выбранную в Explorer:"
+
+#: ../../source/howto/design.rst:187
+msgid "Saving the file displays the assembly in the Digital Thread."
+msgstr "Сохранение файла показывает сборку в Digital Thread."
+
+#: ../../source/howto/design.rst:197
+msgid ""
+"``/pc:des-assy-gen`` models an assembly from a description: it takes an "
+"inventory of the parts that exist, generates only what is missing, places"
+" the parts on layout sketches, writes the ``.assy``, and then replaces "
+"the coordinates with connections, so that the assembly survives a change "
+"to one of its parts."
+msgstr ""
+"``/pc:des-assy-gen`` моделирует сборку по описанию: составляет опись "
+"существующих деталей, генерирует только недостающее, размещает детали на "
+"эскизах компоновки, пишет ``.assy``, а затем заменяет координаты "
+"соединениями, чтобы сборка пережила изменение одной из своих деталей."
+
+#: ../../source/howto/design.rst:205
+msgid "Lay out a scene"
+msgstr "Скомпонуйте сцену"
+
+#: ../../source/howto/design.rst:207
+msgid ""
+"A scene is an arrangement rather than a product -- a room, a workcell, a "
+"world to simulate something in. It says where things are and nothing "
+"about putting them together (see :ref:`scenes`)."
+msgstr ""
+"Сцена -- это расположение, а не изделие: комната, рабочая ячейка, мир, в "
+"котором что-то моделируется. Она говорит, где что находится, и ничего не "
+"говорит о том, как это соединяется (см. :ref:`scenes`)."
+
+#: ../../source/howto/design.rst:211
+msgid ""
+"**Add** > **Add a scene**, or **Import** > **Import a scene** from a "
+"file. A scene is displayed like an assembly."
+msgstr ""
+"**Add** > **Add a scene**, или **Import** > **Import a scene** из файла. "
+"Сцена показывается как сборка."
+
+#: ../../source/howto/design.rst:222
+msgid ""
+"``/pc:des-scene-gen`` lays out a scene with objects at their real size, "
+"standing on a floor at the right height, welded down unless they move. "
+"``/pc:des-landscape-gen`` puts the ground of a real place around it, "
+"graded from elevation data, with what OpenStreetMap maps on it."
+msgstr ""
+"``/pc:des-scene-gen`` компонует сцену с объектами в их реальном размере, "
+"стоящими на полу на правильной высоте и приваренными, если только они не "
+"движутся. ``/pc:des-landscape-gen`` помещает вокруг неё грунт реального "
+"места, спланированный по данным о высотах, с тем, что нанесено на карту "
+"OpenStreetMap."
+
+#: ../../source/howto/design.rst:230
+msgid "Choose colour, material and finish"
+msgstr "Выберите цвет, материал и отделку"
+
+#: ../../source/howto/design.rst:232
+msgid ""
+"What an object is made of is more than how it looks: the material gives a"
+" part its mass, and its stiffness and strength in an analysis, and says "
+"what it is made from when it is built or bought (see "
+":doc:`/digital_thread/lifecycle/design_cmf`)."
+msgstr ""
+"То, из чего сделан объект, -- это больше, чем его внешний вид: материал "
+"придаёт детали массу, а в анализе -- жёсткость и прочность, и говорит, из"
+" чего она делается или покупается (см. "
+":doc:`/digital_thread/lifecycle/design_cmf`)."
+
+#: ../../source/howto/design.rst:237
+msgid ""
+"**Design** > **CMF** lists the colour, material and finish of each item "
+"the object is made of, with what is unspecified and what keeps it from "
+"being made; **Show in 3D** picks the items out on the model. The Explorer"
+" lists the colours, materials and finishes each package declares, after "
+"its objects."
+msgstr ""
+"**Design** > **CMF** перечисляет цвет, материал и отделку каждого "
+"элемента, из которых состоит объект, с тем, что не задано и что мешает "
+"его изготовить; **Show in 3D** выделяет элементы на модели. Explorer "
+"перечисляет цвета, материалы и отделки, которые объявляет каждый пакет, "
+"после его объектов."
+
+#: ../../source/howto/design.rst:251
+msgid ""
+"``/pc:des-cmf`` finds a colour, material or finish to reuse, or declares "
+"one, assigns it to the part, the assembly item or the scene item it is "
+"for, and checks what that changed."
+msgstr ""
+"``/pc:des-cmf`` находит цвет, материал или отделку для повторного "
+"использования либо объявляет их, назначает их детали, элементу сборки или"
+" элементу сцены, для которых они предназначены, и проверяет, что это "
+"изменило."
+
+#: ../../source/howto/design.rst:258
+msgid "Look at an object and describe it"
+msgstr "Рассмотрите объект и опишите его"
+
+#: ../../source/howto/design.rst:261
+msgid ""
+"**Display** (on any object in the Explorer) opens it in the Digital "
+"Thread. Turn it with the mouse, cut it open with the **section** sliders "
+"in the view panel, and zoom in on a detail with **Auto-fit** unticked "
+"(see :ref:`view panel <vscode-view-panel>`). **Display and edit** opens "
+"its source beside it."
+msgstr ""
+"**Display** (на любом объекте в Explorer) открывает его в Digital Thread."
+" Поворачивайте его мышью, разрезайте ползунками **section** на панели "
+"вида и приближайте деталь при снятой отметке **Auto-fit** (см. "
+":ref:`панель вида <vscode-view-panel>`). **Display and edit** открывает "
+"его источник рядом."
+
+#: ../../source/howto/design.rst:273
+msgid ""
+"``/pc:des-describe`` looks at an object from several sides and in "
+"section, says what it is in words, and writes that into the object's "
+"``summary:``, where the IDE shows it."
+msgstr ""
+"``/pc:des-describe`` осматривает объект с нескольких сторон и в разрезе, "
+"словами говорит, что это, и записывает это в ``summary:`` объекта, где "
+"его показывает IDE."
+
+#: ../../source/howto/design.rst:280
+msgid "Render a picture"
+msgstr "Отобразите изображение"
+
+#: ../../source/howto/design.rst:283
+msgid ""
+"**Design** > **2D** renders the object as ``pc render`` does, as PNG, "
+"JPEG or SVG, from the view panel's viewpoint; **Draft** makes a "
+"dimensioned technical drawing. Each has **Save…** (see "
+":doc:`/digital_thread/lifecycle/design_2d`)."
+msgstr ""
+"**Design** > **2D** отображает объект так, как это делает ``pc render``, "
+"в PNG, JPEG или SVG, с точки обзора панели вида; **Draft** создаёт "
+"технический чертёж с размерами. У каждой есть **Save…** (см. "
+":doc:`/digital_thread/lifecycle/design_2d`)."
+
+#: ../../source/howto/design.rst:295
+msgid ""
+"``/pc:des-render`` renders an object, a package or a bare file, picks the"
+" views that show what was asked about, and looks at the pictures before "
+"handing them over."
+msgstr ""
+"``/pc:des-render`` отображает объект, пакет или отдельный файл, выбирает "
+"виды, показывающие то, о чём спрашивали, и просматривает изображения, "
+"прежде чем отдать их."
+
+#: ../../source/howto/design.rst:302
+msgid "Export a file"
+msgstr "Экспортируйте файл"
+
+#: ../../source/howto/design.rst:304
+msgid ""
+"Writing a file out of a package -- for a printer, a supplier or another "
+"CAD tool -- changes nothing in the package."
+msgstr ""
+"Запись файла из пакета -- для принтера, поставщика или другого "
+"инструмента CAD -- ничего не меняет в пакете."
+
+#: ../../source/howto/design.rst:308
+msgid ""
+"**Export** on a part's context menu in the Explorer: SVG, PNG, JPEG, "
+"STEP, STL, 3MF, ThreeJS, OBJ, IGES or glTF."
+msgstr ""
+"**Export** в контекстном меню детали в Explorer: SVG, PNG, JPEG, STEP, "
+"STL, 3MF, ThreeJS, OBJ, IGES или glTF."
+
+#: ../../source/howto/design.rst:317
+msgid ""
+"``/pc:des-export`` exports an object to the format asked for, or to the "
+"one the recipient needs when the request names a recipient instead."
+msgstr ""
+"``/pc:des-export`` экспортирует объект в запрошенный формат или в тот, "
+"который нужен получателю, когда запрос называет получателя вместо "
+"формата."
+
+#: ../../source/howto/design.rst:324
+msgid "Convert an object to another format"
+msgstr "Преобразуйте объект в другой формат"
+
+#: ../../source/howto/design.rst:326
+msgid ""
+"Converting changes what the object *is*: the file is rewritten in the new"
+" format and the declaration's type is changed with it. To get a file out "
+"and leave the package as it was, export instead."
+msgstr ""
+"Преобразование меняет то, чем объект *является*: файл переписывается в "
+"новом формате, и вместе с ним меняется тип объявления. Чтобы получить "
+"файл и оставить пакет как был, экспортируйте вместо этого."
+
+#: ../../source/howto/design.rst:330
+msgid "**Convert** on a part's context menu in the Explorer."
+msgstr "**Convert** в контекстном меню детали в Explorer."
+
+#: ../../source/howto/design.rst:341
+msgid ""
+"A part converts to STEP, BREP, STL, 3MF, ThreeJS, OBJ, glTF or IGES. A "
+"part or sketch of type ``enrich`` or ``alias`` needs no ``-t``: it is "
+"converted to the format of the object it is made from."
+msgstr ""
+"Деталь преобразуется в STEP, BREP, STL, 3MF, ThreeJS, OBJ, glTF или IGES."
+" Деталь или эскиз типа ``enrich`` или ``alias`` не нуждается в ``-t``: "
+"она преобразуется в формат объекта, из которого сделана."
+
+#: ../../source/howto/design.rst:345
+msgid ""
+"``/pc:des-convert`` converts an object, or a bare file when there is no "
+"package, and says when an export is what was really wanted."
+msgstr ""
+"``/pc:des-convert`` преобразует объект, а при отсутствии пакета -- "
+"отдельный файл, и говорит, когда на самом деле нужен был экспорт."

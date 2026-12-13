@@ -1,0 +1,60 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh_CN\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/tutorials/index.rst:3
+msgid "Tutorials"
+msgstr "教程"
+
+#: ../../source/tutorials/index.rst:5
+msgid ""
+"A tutorial builds one product from an empty directory to a verdict, a "
+"step at a time, and every step is shown three ways: in the :ref:`PartCAD "
+"IDE <partcad-ide>`, on the command line, and through an AI agent's "
+"skills. Each one is written to be followed from beginning to end; to look"
+" up how one particular thing is done, see the the :doc:`how-to guides "
+"</howto/index>` instead."
+msgstr ""
+"教程会从一个空目录出发，一步一步地构建一件产品，直到得出结论，每一步都以三种方式展示：在 :ref:`PartCAD IDE <partcad-"
+"ide>` 中、在命令行上，以及通过 AI 智能体的技能。每个教程都是为了从头到尾跟着做而写的；如果想查某件具体的事情怎么做，请改看 "
+":doc:`操作指南 </howto/index>` 。"
+
+#: ../../source/tutorials/index.rst:16
+msgid ":doc:`A printed stand under load <printed_stand>`"
+msgstr ":doc:`受载的打印支架 <printed_stand>`"
+
+#: ../../source/tutorials/index.rst:17
+msgid ""
+"A 3D-printed stand, shaped like a table, carries a block of steel in the "
+"middle of its top. You model the stand and the block, say how the stand "
+"is printed, put the two together in an assembly, show in a simulation "
+"that nothing moves, and turn what the simulation measured into a stress "
+"analysis of the stand. The analysis first finds that a light print would "
+"break, which printing denser fixes; then that the top sags too far, which"
+" no infill fixes and a thicker top does. It teaches materials and "
+"interfaces, ``basic`` and ``boolean`` parts, a part that *is* its print, "
+"an assembly, a simulation, an FEA scenario -- written by an agent skill "
+"or by hand -- strength and stiffness as two separate questions, and ``pc "
+"qual test`` failing and passing for the same reasons the IDE shows."
+msgstr ""
+"一个 3D "
+"打印的支架，形状像一张桌子，在其顶面中央承载着一块钢块。你要为支架和钢块建模，说明支架如何打印，把两者组合成装配体，在仿真中证明没有任何东西移动，并把仿真所测得的结果转化为对支架的应力分析。分析首先发现轻量打印会断裂，用更密的打印可以解决；然后发现顶面下垂过多，任何填充都解决不了，加厚顶面才行。它涵盖材料和接口、``basic``"
+" 和 ``boolean`` 零件、一个 *就是* 其打印结果的零件、装配体、仿真、FEA "
+"场景——由智能体技能或手工编写——强度与刚度作为两个独立的问题，以及 ``pc qual test`` 因 IDE 所显示的同样原因而失败和通过。"

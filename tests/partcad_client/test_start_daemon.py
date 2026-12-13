@@ -17,11 +17,13 @@ because which of a child's streams survive into the message is exactly the
 thing under test.
 """
 
+import os
 import sys
 
 import pytest
 
 from partcad_client import client
+from partcad_utils.workspace import ENDPOINT_EXIT_STATUS, EndpointError
 
 
 def _launcher(script: str):
@@ -49,9 +51,39 @@ def test_a_launcher_that_fails_reports_what_it_printed(monkeypatch):
 def test_a_launcher_that_fails_silently_says_so(monkeypatch):
     # Nothing to report is worth reporting: it rules out reading past the end of
     # a message for a reason that was never there.
-    monkeypatch.setattr(client, "launcher_argv", _launcher("raise SystemExit(3)"))
-    with pytest.raises(RuntimeError, match=r"exited with status 3:\n\(no output\)"):
+    monkeypatch.setattr(client, "launcher_argv", _launcher("raise SystemExit(4)"))
+    with pytest.raises(RuntimeError, match=r"exited with status 4:\n\(no output\)"):
         client.start_daemon()
+
+
+def test_a_launcher_that_cannot_serve_from_the_state_directory_says_why(monkeypatch):
+    # Its own exit status, so that a client can tell "no daemon can live there"
+    # -- which it reports and works around without one -- from any other failure.
+    monkeypatch.setattr(
+        client,
+        "launcher_argv",
+        _launcher(
+            "import sys; sys.stderr.write('the directory is too long\\n'); raise SystemExit(%d)" % ENDPOINT_EXIT_STATUS
+        ),
+    )
+    with pytest.raises(EndpointError, match="the directory is too long"):
+        client.start_daemon()
+
+
+def test_the_launcher_is_told_the_state_directory(monkeypatch, tmp_path):
+    # Always, and the one the client looks for the daemon in: a launcher left to
+    # resolve it for itself can come to another answer.
+    record = tmp_path / "argv"
+    monkeypatch.setattr(
+        client,
+        "launcher_argv",
+        _launcher("import sys; open(%r, 'w').write('\\n'.join(sys.argv[1:])); print('/s')" % str(record)),
+    )
+    # Absolute on this platform -- a drive on Windows, where "/elsewhere" is not
+    # one -- and short, so that no socket path made from it is too long.
+    state = os.path.abspath(os.path.join(os.sep, "elsewhere", "state"))
+    client.start_daemon(extra_args=["--offline"], state_dir=state)
+    assert record.read_text().splitlines()[-3:] == ["--offline", "--internal-state-dir", state]
 
 
 def test_a_launcher_that_prints_no_endpoint_reports_its_output(monkeypatch):
@@ -78,3 +110,27 @@ def test_the_endpoint_is_the_first_line_the_launcher_prints(monkeypatch):
         client, "launcher_argv", _launcher("import os; print('\\n' + os.environ['PC_TEST_ENDPOINT'] + '\\n')")
     )
     assert client.start_daemon() == r"\\.\pipe\partcad-0123"
+
+
+def test_a_state_directory_named_with_an_equals_sign_is_the_one_used(monkeypatch, tmp_path):
+    # `--internal-state-dir=<dir>` is one argument: the launcher is not told a
+    # second, different directory after it.
+    record = tmp_path / "argv"
+    monkeypatch.setattr(
+        client,
+        "launcher_argv",
+        _launcher("import sys; open(%r, 'w').write('\\n'.join(sys.argv[1:])); print('/s')" % str(record)),
+    )
+    state = os.path.abspath(os.path.join(os.sep, "elsewhere", "state"))
+    client.start_daemon(extra_args=["--internal-state-dir=" + state])
+    argv = record.read_text().splitlines()
+    assert argv[-1] == "--internal-state-dir=" + state
+    assert "--internal-state-dir" not in argv
+
+
+def test_a_state_directory_no_daemon_can_serve_from_starts_nothing(monkeypatch):
+    # Found out here, before a launcher is run at all.
+    monkeypatch.setattr(client, "endpoint_problem", lambda state_dir: "the socket path would be too long")
+    monkeypatch.setattr(client, "launcher_argv", lambda: pytest.fail("a launcher was started"))
+    with pytest.raises(EndpointError, match="the socket path would be too long"):
+        client.start_daemon(state_dir=os.path.abspath(os.path.join(os.sep, "elsewhere", "state")))

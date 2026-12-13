@@ -21,6 +21,8 @@ import time
 import warnings
 from typing import TYPE_CHECKING, Optional
 
+from partcad_utils import interruption
+from partcad_utils import parameters as pc_parameters
 from partcad_utils import timeouts
 
 from . import cache_artifacts
@@ -28,13 +30,14 @@ from . import cae as pc_cae
 from . import cae_material as pc_cae_material
 from . import cam as pc_cam
 from . import code_version
+from . import implementation_parameters as pc_impl_parameters
 from . import logging as pc_logging
 from . import material as pc_material
 from . import output
 from . import physics as pc_physics
 from . import render_overlay
 from . import runtime as pc_runtime
-from . import sandbox_versions, scene_world, shape_ports, shape_section, source_key
+from . import sandbox_versions, scene_look, scene_world, shape_ports, shape_section, source_key
 from . import surface as pc_surface
 from . import sync_threads, wrapper, wrapper_container
 from .cache_hash import CacheHash
@@ -52,7 +55,7 @@ if TYPE_CHECKING:
 # get_wrapped(), and convert()/show() which hand a live object to a CAD library
 # - can import the OCP codec lazily.
 sys.path.append(os.path.join(os.path.dirname(__file__), "wrappers"))
-from . import shape_envelope, telemetry
+from . import process_crash, shape_envelope, telemetry
 from .process_crash import command_failure
 
 PART_EXTENSION_MAPPING = {
@@ -209,6 +212,9 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
     {
         "aliases",
         "author",
+        # How a scene is seen -- what it stands against -- not what it is (see
+        # 'partcad.scene_look'), like 'lighting' below.
+        "background",
         "cache",
         "cache_dependencies_ignore",
         "category",
@@ -233,6 +239,8 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         "images",
         "label",
         "license",
+        # What lights a scene, for the reason 'background' is above.
+        "lighting",
         "manufacturable",
         "manufacturing",
         # A shape's own name is not what it is made of: two parts alike but for
@@ -764,6 +772,16 @@ class Shape(ShapeConfiguration):
         # cache it. See 'get_metadata_async()'.
         self._metadata = None
 
+        # The shapes this one is made out of, as its key takes theirs in
+        # ('add_cache_key_of', 'take_cache_key_from'); an assembly's children
+        # besides. Kept so that a context kept warm can tell this one is stale
+        # when one of them is (see 'partcad.stale_objects').
+        self.made_from = []
+        # Set once the package this shape was created in has been reloaded
+        # from disk ('Context._drop_packages'): what the package declares now
+        # is another object, and whatever was made out of this one is stale.
+        self.superseded = False
+
         # Set by the factory (see ShapeFactory.prepare_async): everything that has
         # to happen before this shape's cache key means anything - 'fileFrom'
         # downloads and cross-package references - without building the shape.
@@ -787,6 +805,9 @@ class Shape(ShapeConfiguration):
 
         if self.cacheable:
             cad_config = {key: value for key, value in self.config.items() if key not in _NON_GEOMETRIC_CONFIG_KEYS}
+            if isinstance(cad_config.get("parameters"), dict):
+                # What it is built with, not what it declares it defaults to.
+                cad_config["parameters"] = pc_parameters.as_built(cad_config["parameters"])
             self.hash.add_dict(cad_config)
 
     def set_environment_cache_key(self, environment_cache_key: str) -> None:
@@ -1041,7 +1062,12 @@ class Shape(ShapeConfiguration):
             section=section,
             detail=detail,
             hidden_stripped=hidden_stripped,
+            owner=self.section_owner(),
         )
+
+    def section_owner(self) -> str:
+        """What a cut of this shape is a cut of: its package and name, as an analysis result's is ('section_cuts')."""
+        return "%s:%s" % (self.project_name, self.name)
 
     def prepare(self):
         return asyncio.run(self.prepare_async())
@@ -1261,6 +1287,7 @@ class Shape(ShapeConfiguration):
         of something that does - which leaves this shape's content unaccounted
         for: the caller must not cache it either.
         """
+        self.made_from.append(source)
         await source.prepare_async()
         key = await source.get_cache_key_async()
         if key is None:
@@ -1288,6 +1315,7 @@ class Shape(ShapeConfiguration):
         moment there is a key to take, and still before anything asks this
         shape for its own (see the alias factories' 'prepare_async').
         """
+        self.made_from.append(source)
         source_key = await source.get_cache_key_async()
         if source_key is None:
             # Nothing to share: what this points at is not cached either.
@@ -1303,7 +1331,9 @@ class Shape(ShapeConfiguration):
         # 'source.hash' carries everything the source is keyed on by now - the
         # call above is what hashed the files it depends on - so continuing it
         # is the source's key with this shape's own contribution after it.
-        self.hash = CacheHash(f"{self.project_name}:{self.name}", hasher=source.hash.hasher, cache=True)
+        self.hash = CacheHash(
+            f"{self.project_name}:{self.name}", hasher=source.hash.hasher, cache=True, files=self.hash.files
+        )
         self.hash.add_dict(transform)
         # The move or the scale is done by a wrapper (see 'get_wrapped'), whose
         # version is part of what this entry is.
@@ -1435,6 +1465,11 @@ class Shape(ShapeConfiguration):
             # it (see 'Cache.write_data_async'): something built in milliseconds
             # costs about as much to fetch from a tier as to build again.
             build_started = time.perf_counter()
+            # What the files it is built from are, before the build reads them:
+            # the key notes them as it is worked out, but a shape that is not
+            # cached never asks for its key, and is kept in memory all the same
+            # (see 'CacheHash.note_file').
+            self.hash.note_dependencies()
             shape = await self.get_shape(ctx)
 
             # Normalize whatever the factory produced into a BREP envelope so
@@ -1741,6 +1776,17 @@ class Shape(ShapeConfiguration):
         """
         return None
 
+    def look_facts(self, ctx) -> Optional[dict]:
+        """How this shape says it is seen, or None: nothing, unless it is a scene.
+
+        What it stands against and what lights it are a scene's to say (see
+        'partcad.scene_look'); a part, a sketch or an assembly is seen however
+        the viewer, or the file type a picture of it is drawn as, sees things.
+        'Scene' overrides this. Asked of every shape, as 'world_facts()' is, so
+        that the viewer and '_output_request()' have one question to ask.
+        """
+        return None
+
     async def get_cached_properties_async(self, ctx):
         """What the cache recorded beside this shape's geometry, or None.
 
@@ -2030,6 +2076,11 @@ class Shape(ShapeConfiguration):
 
         'section' cuts it by a box first ('shape_section'): what the viewer's
         section sliders ask for, by asking for the object to be shown again.
+        What could not be cut is drawn whole, and the viewer is told which
+        ('partcad_ide_client.protocol.KEY_UNCUT'). A request cancelled while the
+        cut runs stops it, and one cancelled before what it made is shown shows
+        nothing either (``partcad_utils.interruption.Interrupted``, which this
+        raises): a newer request is what is shown.
 
         'extra_details' is the 3D view's "Extra details" box: the object as it
         is, finely, rather than each part drawn as its visual - None for what
@@ -2082,6 +2133,7 @@ class Shape(ShapeConfiguration):
                     section=section,
                     detail=drawn.detail,
                     hidden_stripped=drawn.stripped,
+                    owner=self.section_owner(),
                 )
             else:
                 # TODO(clairbee): consider removing this exception handler permanently
@@ -2099,6 +2151,11 @@ class Shape(ShapeConfiguration):
                     pc_logging.exception(e)
 
             if tree is not None:
+                # What could not be cut rides beside the tree, not in it.
+                uncut = tree.pop(shape_envelope.KEY_UNCUT, None)
+                # Superseded or cancelled since it was cut: not shown over what
+                # the newer request shows, should that one fail before it does.
+                interruption.check()
                 await viewer.show(
                     ctx,
                     tree,
@@ -2110,10 +2167,25 @@ class Shape(ShapeConfiguration):
                     section=section,
                     extra_details=drawn.extra_details,
                     cam=cam,
+                    uncut=uncut,
+                    look=self._look_for_viewer(ctx) if cam is None else None,
                 )
         if made is not None:
             return {"stats": made.get("stats") or {}}
         return None
+
+    def _look_for_viewer(self, ctx) -> Optional[dict]:
+        """How the viewer is to see this shape, as far as it says (see 'look_facts()'), or None.
+
+        A declaration that cannot be made sense of is said, and the shape is
+        still shown - as the viewer sees things - rather than not at all: a
+        show is how somebody looks at what they are writing.
+        """
+        try:
+            return self.look_facts(ctx)
+        except scene_look.LookError as e:
+            pc_logging.error("%s" % e)
+            return None
 
     def show(self, ctx=None, tab=None, scenario=None, section=None, extra_details=None, detail=None, cam=None):
         return asyncio.run(
@@ -2412,6 +2484,13 @@ class Shape(ShapeConfiguration):
             "package_name": self.project_name,
         }
         request.update(impl.parameters)
+        # The projection PartCAD's own DXF is drawn with, unless a layer named
+        # one: filled in here rather than declared by '//builtin/render', where
+        # it would reach every implementation of 'dxf' (see
+        # 'output.IMPLIED_PROJECTIONS').
+        implied = output.implied_projection(impl)
+        if implied is not None:
+            request.setdefault(output.PROJECTION_KEY, implied)
         if overlay is not None:
             request["with_ports"] = overlay.ports
             request["with_interfaces"] = overlay.interfaces
@@ -2472,6 +2551,31 @@ class Shape(ShapeConfiguration):
             from . import cmf as pc_cmf
 
             request[output.CMF_KEY] = pc_cmf.export_facts(ctx, obj, self.project_name)
+        # How it is seen, for a picture whose file type draws it so (see
+        # 'output.LOOK_KEY'): what a scene says over what this machine's
+        # configuration says ('scene_look.configured'), field by field, and only
+        # what either says, so that a picture nobody said anything about is the
+        # request it always was. A scene's background or light that cannot be
+        # made sense of raises, as a world that is no world does above: a
+        # picture on some other colour is not the one asked for.
+        if getattr(impl, "look", False):
+            look = scene_look.beneath(self.look_facts(ctx), scene_look.configured(getattr(ctx, "user_config", None)))
+            if look:
+                request[output.LOOK_KEY] = look
+            # And the file type's own 'lighting' - a package's 'render:', a
+            # shape's - which stands over both as its 'background' does: read
+            # here, where a colour it names by reference can be looked up, and
+            # handed on as 'facts()' says a scene's.
+            if request.get(scene_look.LIGHTING_KEY) is not None:
+                where = "%s:%s: '%s: %s'" % (
+                    self.project_name,
+                    self.name,
+                    getattr(impl, "section", output.RENDER),
+                    getattr(impl, "format_name", "?"),
+                )
+                request[scene_look.LIGHTING_KEY] = scene_look.lighting_of(
+                    {scene_look.LIGHTING_KEY: request[scene_look.LIGHTING_KEY]}, where, ctx, self.project_name
+                )
         return request
 
     async def _overlay_ports_async(self, ctx, overlay, cache):
@@ -2703,6 +2807,32 @@ class Shape(ShapeConfiguration):
             exitcode, response_serialized, errors = await runtime.run_async(command, request_serialized, **extra)
             if exitcode != 0 and len(errors) == 0:
                 errors = command_failure(command, exitcode)
+            # A projection asked for the exact way, whose sandbox died of a
+            # fault in native code: drawn again the polygonal way, and the file
+            # says why (see 'output.projection_fallback'). One file at a time:
+            # several written together that die are each written again on their
+            # own first, and come through here.
+            retry = (
+                output.projection_fallback(outputs[0].request)
+                if errors and not together and process_crash.native_fault(exitcode)
+                else None
+            )
+            if retry is not None:
+                pc_logging.debug("%s:%s: %s" % (self.project_name, self.name, errors.strip()))
+                (result,) = await self._run_together_locked(
+                    ctx, [_Output(impl, script, retry, outputs[0].path, outputs[0].artifact)]
+                )
+                if isinstance(result, dict):
+                    # What the file says already is a string or a list of them.
+                    result[output.WARNINGS_KEY] = output.messages(result, output.WARNINGS_KEY) + [
+                        output.projection_fallback_warning(
+                            impl.format_name,
+                            process_crash.describe_native_fault(exitcode),
+                            output.as_flag(outputs[0].request.get(output.REPRODUCIBLE_KEY, False)),
+                        )
+                    ]
+                    result[output.PROJECTION_FALLBACK_KEY] = True
+                return [result]
             if errors and not together:
                 errors = errors.rstrip() + sandbox_note(ctx, impl)
                 pc_logging.error(errors)
@@ -3021,6 +3151,10 @@ class Shape(ShapeConfiguration):
                     if output_.artifact is None or not isinstance(result, dict) or not result.get("success", False):
                         # Only an answer is remembered (see 'partcad.cache_artifacts').
                         continue
+                    if result.get(output.PROJECTION_FALLBACK_KEY):
+                        # Nor one drawn the second-best way after a crash: the
+                        # next time, the way asked for is tried again.
+                        continue
                     written = self._written_besides(output_.impl, result, output_.path, output_.before)
                     if written is not None:
                         await cache_artifacts.store_files_async(cache, output_.artifact, result, output_.path, written)
@@ -3206,7 +3340,9 @@ class Shape(ShapeConfiguration):
         # are found on the subject itself, uncut - a port is where it is whether
         # or not the solid around it is drawn.
         if section is not None:
-            obj = await shape_section.section_async(ctx, obj, section, cacheable=self.artifacts_cacheable())
+            obj = await shape_section.section_async(
+                ctx, obj, section, cacheable=self.artifacts_cacheable(), owner=self.section_owner()
+            )
 
         effective_overlay = render_overlay.effective(overlay, impl)
         ports = None
@@ -3231,9 +3367,10 @@ class Shape(ShapeConfiguration):
             request = await subject._output_request(
                 ctx, obj, impl, kwargs, overlay=effective_overlay, ports=ports, prices=prices
             )
-        except scene_world.WorldError as e:
+        except (scene_world.WorldError, scene_look.LookError) as e:
             # What a scene states about its world, stated wrongly: a gravity that
-            # is not a vector, a medium nothing answers to. The declaration's
+            # is not a vector, a medium nothing answers to, a background that is
+            # no colour. The declaration's
             # mistake rather than the implementation's, reported the way a bad
             # filter is above and with nothing written. Raised again, unlike the
             # filter: a caller that converts a scene in place reads back the file
@@ -3274,8 +3411,7 @@ class Shape(ShapeConfiguration):
         # An implementation may report what it could not represent in the target
         # format without that being a failure (URDF, for one, cannot hold
         # everything a PartCAD assembly knows).
-        for warning in result.get("warnings") or []:
-            pc_logging.warning("%s:%s: %s" % (self.project_name, self.name, warning))
+        output.report_messages(result, "%s:%s" % (self.project_name, self.name))
 
         # Properties PartCAD holds that the target format has no way to state.
         # Not a warning - the file is correct, it just says less than the package
@@ -3757,7 +3893,11 @@ class Shape(ShapeConfiguration):
                 implementation = ctx.user_config.cae_implementation(analysis)
         implementation = str(implementation).strip()
         if not implementation:
-            raise Exception("No '%s' implementation is configured" % analysis)
+            raise Exception(
+                "No '%s' implementation is configured: set 'cae%sImplementation' in the user configuration "
+                "(or PC_CAE_%s_IMPLEMENTATION), or name one with '-i'"
+                % (analysis, analysis.capitalize(), analysis.upper())
+            )
 
         package, separator, format_name = implementation.rpartition(":")
         if not separator:
@@ -3840,6 +3980,7 @@ class Shape(ShapeConfiguration):
         filepath=None,
         output_dir=None,
         scenario: Optional[str] = None,
+        impl_params: Optional[dict] = None,
         **kwargs,
     ) -> dict:
         """Run one scenario of one CAE analysis on this shape and report what it found.
@@ -3860,6 +4001,12 @@ class Shape(ShapeConfiguration):
                 fea -f'. None is the only one it declares, and is refused for a
                 section that declares several -- which one is meant is the
                 caller's to say (see 'partcad.cae.choose').
+            impl_params: The implementation's parameters as this run gives
+                them -- '--impl-param', by name, each value as written -- checked
+                against what the implementation declares (an unknown name, a
+                value of the wrong type or out of bounds is a 'CaeConfigError')
+                and then over everything else, 'kwargs' included. See
+                'partcad.implementation_parameters'.
             kwargs: Analysis parameters, overriding what the configuration and
                 the scenario's own 'params:' say.
 
@@ -3898,6 +4045,17 @@ class Shape(ShapeConfiguration):
         options_project, format_name = self._analysis_implementation(
             ctx, analysis, implementation, declared=config.implementation
         )
+        if impl_params:
+            # Checked against the implementation that will run, which is only
+            # known now: a scenario may name its own. Refused before anything
+            # is asked, as the part's own section is when it is wrong.
+            kwargs.update(
+                pc_impl_parameters.check(
+                    pc_impl_parameters.declarations(options_project, format_name),
+                    impl_params,
+                    "%s:%s" % (options_project.name, format_name),
+                )
+            )
 
         try:
             result = await self._analysis_run_async(
@@ -4095,8 +4253,7 @@ class Shape(ShapeConfiguration):
                 "%s produced no model for %s:%s: %s was not written"
                 % (analysis.upper(), self.project_name, self.name, final_filepath)
             )
-        for warning in result.get("warnings") or []:
-            pc_logging.warning("%s:%s: %s" % (self.project_name, self.name, warning))
+        output.report_messages(result, "%s:%s" % (self.project_name, self.name))
 
         return {
             "object": "%s:%s" % (self.project_name, self.name),
@@ -4105,6 +4262,9 @@ class Shape(ShapeConfiguration):
             "filepath": final_filepath,
             "extension": os.path.splitext(final_filepath)[1].lstrip("."),
             "findings": pc_cae.normalize_findings(result.get("findings")),
+            # What it said beside them, already logged: the summary of the
+            # numbers, for a client that shows the run rather than the log.
+            "notes": output.messages(result, output.NOTES_KEY),
             # Without the sketches: they are geometry for the sandbox, and a
             # client -- the CLI's '--json', the IDE's tab -- is told where each
             # condition landed, not handed a BREP of every port outline.
@@ -4548,8 +4708,7 @@ class Shape(ShapeConfiguration):
             # it to a machine opens it -- so a path to nothing is worse than a
             # refusal. Sound only because the path was cleared above.
             raise Exception("The route for %s:%s was not written: %s" % (self.project_name, self.name, final_filepath))
-        for warning in result.get("warnings") or []:
-            pc_logging.warning("%s:%s: %s" % (self.project_name, self.name, warning))
+        output.report_messages(result, "%s:%s" % (self.project_name, self.name))
 
         return {
             "object": "%s:%s" % (self.project_name, self.name),
@@ -4562,6 +4721,7 @@ class Shape(ShapeConfiguration):
             # PartCAD deciding that on their behalf (see 'cam.route_report').
             "stats": result.get("stats") or {},
             "warnings": list(result.get("warnings") or []),
+            "notes": output.messages(result, output.NOTES_KEY),
             # What the machine makes by following the route, where it was
             # asked for (see 'materialize_async').
             **{key: result[key] for key in pc_cam.PRODUCT_KEYS if result.get(key) is not None},

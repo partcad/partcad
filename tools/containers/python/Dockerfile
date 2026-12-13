@@ -55,9 +55,27 @@ RUN apt-get update \
 # sandbox-provision time, and a version fixed here that stopped satisfying it
 # would be a wheel pip ignores -- back to compiling, in an image with no
 # compiler. `--no-deps` keeps it to the one extension that needs building.
+#
+# Pillow beside it, which every sandbox in a container installs into its base
+# (see `EXTRA_BASE_REQUIREMENTS` in `runtime_python_remote.py`): what decodes an
+# image that is not a PNG -- a JPEG metallic-roughness image a 3MF export
+# splits, a texture a shaded picture draws. The environment is not this image's
+# interpreter (see the top of this file), so it is carried the way `pycairo` is,
+# as a wheel pip finds here rather than downloads, for this image's interpreter
+# and architecture. Pinned, unlike `pycairo`: it has to be the very version
+# `sandbox_versions.PILLOW` asks for, and a test holds the two together. One
+# `RUN` for both, as hadolint asks of consecutive ones (DL3059).
+#
+# Not above `sandbox_versions.MAX_PYTHON_VERSION_CAD` (the "3, 14" below, which
+# a test holds to it): the pin has no wheel there, and no sandbox there is given
+# Pillow, because a sandbox above the ceiling carries neither the CAD stack nor
+# these extras (`sandbox_base_requirements` in `runtime_python.py`). The image
+# of such a Python is a sandbox for a plugin, a simulation or a check.
 # hadolint ignore=DL3013
-RUN pip wheel --no-deps --wheel-dir /wheels pycairo
-
+RUN pip wheel --no-deps --wheel-dir /wheels pycairo \
+  && if python3 -c 'import sys; sys.exit(sys.version_info[:2] > (3, 14))'; then \
+       pip download --no-deps --only-binary=:all: --dest /wheels pillow==12.2.0; \
+     fi
 
 FROM python:${PYTHON_VERSION}-slim AS runtime
 

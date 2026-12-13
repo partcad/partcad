@@ -8,20 +8,26 @@ Get a quote:
 $ pc supply quote cylinder#1
 ...
 INFO:  The following quotes are received:
-INFO:  		//pub/examples/partcad/provider_manufacturer:my3dPrinter: 12345: $100.00
+INFO:  		//pub/examples/partcad/provider_manufacturer:my3dPrinter: cartId: $100.00
 INFO:  			//pub/examples/partcad/provider_manufacturer:cylinder#1
 ...
 ```
 
-Make an order (assuming the cart id is "12345"):
+Check that it would print the part, as `pc qual test` asks of every part
+bought from it -- here, that the part fits the printer's build volume:
 ```shell
-$ pc supply order 12345
-...
+$ pc qual test -f manufacturability cylinder
 ```
 
-See the generated G-code:
+Order that quote: the printer says what it comes to, and prints it once
+you say yes ('--yes' says it for you):
 ```shell
-$ ls -l nut_m4_0_7mm.gcode
+$ pc supply order --provider my3dPrinter cartId
+...
+INFO:  //pub/examples/partcad/provider_manufacturer:my3dPrinter would order cartId for $100.00
+INFO:  	1 cylinder, printed in red PLA
+Order it, for $100.00? [y/N]: y
+...
 ```
 
 

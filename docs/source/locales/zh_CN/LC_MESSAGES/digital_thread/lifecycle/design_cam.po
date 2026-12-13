@@ -1,0 +1,167 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh_CN\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:5
+msgid "CAM"
+msgstr "CAM"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:7
+msgid ""
+"**CAM** is what a part's machine makes of it: the print a filament "
+"printer lays down along its route, what a router, a laser or a drill "
+"leaves of the stock, the part a mold gives back of its cavity. It is "
+"there for a part that says it is made that way -- ``manufacturing: "
+"method:`` ``additive``, ``subtractive`` or ``forming`` (see "
+":doc:`/config_making`) -- and disabled, saying why, for anything else."
+msgstr ""
+"**CAM** "
+"是零件的机器所制造出的它的样子：熔丝打印机沿它的路径铺设出的打印件、铣床、激光或钻头从毛坯上留下的部分、模具由它的型腔给出的零件。它面向声明自己是以那种方式制造的零件"
+" -- ``manufacturing: method:`` 为 ``additive`` 、 ``subtractive`` 或 "
+"``forming`` （参见 :doc:`/config_making` ） -- 对其他任何东西则是禁用的，并说明原因。"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:14
+msgid ""
+"The 3D tab draws a part as it is; this tab draws it as it comes off the "
+"machine, with every setting that machine takes beside it, to change, to "
+"look at the result of, and to save."
+msgstr "3D 标签页按零件本来的样子绘制它；这个标签页按它从机器上下来的样子绘制它，旁边是那台机器所接受的每一项设置，可以更改它们、查看结果并保存。"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:19
+msgid "In the UI"
+msgstr "在界面中"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:21
+msgid ""
+"The middle is the 3D view, of the product rather than of the part, drawn "
+"at the finer level of detail (see :ref:`Extra details <dt-design-3d-"
+"extra>`). A print is drawn as the beads it is made of, and with only the "
+"faces anything can see: its skin while it is whole, and what a section "
+"opens once it is cut -- the walls, the skins and the infill, as sparse or"
+" as full as the settings make it."
+msgstr ""
+"中间是 3D 视图，显示的是产品而不是零件，以更精细的细节层次绘制（参见 :ref:`Extra details <dt-design-3d-"
+"extra>` ）。打印件绘制成它所由构成的熔丝线条，并且只画任何东西能看到的面：完整时是它的表皮，剖开后是剖切所打开的部分 -- "
+"壁、表皮和填充，疏密随设置而定。"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:27
+msgid ""
+"Down the right is the same **view panel** as on the 3D tab -- the gizmo, "
+"the axis views, the viewpoint, the sections, Animate, Auto-fit and "
+"Opacity -- without **Extra details**, since what this tab draws is always"
+" the product, finely. The sections are the Design group's, as they are on"
+" every other tab of it: a part cut on the 3D tab is cut here too."
+msgstr ""
+"右侧是与 3D 标签页相同的 **视图面板** -- 小控件、各轴视图、视角、各个剖切、Animate、Auto-fit 和 Opacity --"
+" 但没有 **Extra details** ，因为这个标签页绘制的始终是产品，且是精细地绘制。剖切是 Design "
+"组的，与它的其他每个标签页一样：在 3D 标签页上剖开的零件，在这里也是剖开的。"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:33
+msgid "Down the left is **how it is made**:"
+msgstr "左侧是 **它是如何制造的** ："
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:35
+msgid "what the part is, in its own words (its ``desc:``);"
+msgstr "零件是什么，用它自己的话来说（它的 ``desc:`` ）；"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:36
+msgid ""
+"how it is made, by what and from what: printed on a filament printer "
+"after its design, cut on a router from its stock along a drawing, molded "
+"in a mold from its cavity;"
+msgstr "它是如何制造的，用什么、由什么制成：按它的设计在熔丝打印机上打印、沿图纸在铣床上从毛坯切割、在模具中由它的型腔模塑；"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:39
+msgid ""
+"where its geometry is kept: in the file ``pc cam --materialize`` wrote, "
+"or made on demand;"
+msgstr "它的几何形状保存在哪里：在 ``pc cam --materialize`` 写出的文件中，或按需生成；"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:41
+msgid ""
+"a field per **setting** of its machine, each in the units PartCAD reads "
+"it in (``0.2``, ``0.2 mm``, ``20%``), empty where the part states nothing"
+" and with what is taken then shown in it. Which settings a machine takes "
+"is what its schema says it takes, so a printer offers its axis, nozzle, "
+"filament, layer height, line width, walls, top and bottom layers, infill,"
+" infill pattern and feed; a router its cutter, depths, feeds, speed, "
+"stepover and operation; a mold its shrinkage. Pointing at a setting says "
+"what it is."
+msgstr ""
+"它的机器的每一项 **设置** 各有一个字段，单位是 PartCAD 读取它时所用的单位（ ``0.2`` 、 ``0.2 mm`` 、 "
+"``20%`` ），零件没有声明时为空，并在其中显示此时所采用的值。机器接受哪些设置，取决于它的 schema "
+"说它接受什么，所以打印机提供它的轴、喷嘴、耗材、层高、线宽、壁、顶层和底层、填充、填充图案和进给；铣床提供它的刀具、深度、进给、转速、步距和操作；模具提供它的收缩率。指向某项设置会说明它是什么。"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:48
+msgid ""
+"**Save** and **Revert**, and under them what the product comes to: its "
+"layers, how much of its design a print deposits, how much filament that "
+"takes."
+msgstr "**Save** 和 **Revert** ，以及它们下面产品的总体情况：它的层数、打印沉积了它设计的多少、这需要多少耗材。"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:51
+msgid ""
+"A setting changed is a setting **tried**: once the fields have settled, "
+"PartCAD makes the part again with it -- nothing is written -- and the "
+"view shows what that makes. So making the infill sparser and cutting the "
+"part through shows the inside change. While it is made, the cursor and a "
+"notification say so; a setting the machine does not take is said, in the "
+"words ``pc qual test`` uses, in place of a picture."
+msgstr ""
+"更改过的设置就是被 **试用** 的设置：字段稳定下来之后，PartCAD 会用它重新制造零件 -- 不会写入任何东西 -- "
+"视图显示的就是由此制造出来的东西。所以把填充调稀并把零件剖开，就能看到内部发生变化。制造期间，光标和通知会说明这一点；机器不接受的设置，会以 "
+"``pc qual test`` 所用的措辞说明，代替图片显示。"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:58
+msgid ""
+"**Save** writes what is tried into the part's ``manufacturing:`` section "
+"of its ``partcad.yaml`` -- under the machine's own subsection, ``fff:`` "
+"or ``mold:`` or ``cnc:`` -- keeping the rest of the file as it was "
+"written, comments included. A field emptied takes that setting out. If "
+"the part's geometry has been materialized -- its file is there -- Save "
+"writes it again too, with what was saved, so that the declaration and the"
+" file cannot come to disagree; where it cannot be made again, nothing is "
+"saved, and the line under the buttons says why. While Save is under way "
+"the fields cannot be changed. **Revert** puts every field back to what "
+"the part states."
+msgstr ""
+"**Save** 把试用的内容写入零件 ``partcad.yaml`` 的 ``manufacturing:`` 小节 -- "
+"写在机器自己的子小节之下， ``fff:`` 、 ``mold:`` 或 ``cnc:`` -- "
+"文件的其余部分保持原样，包括注释。清空的字段会把那项设置移除。如果零件的几何形状已被具体化 -- 它的文件存在 -- Save "
+"也会用保存的内容把它重新写一遍，这样声明和文件就不会出现不一致；无法重新制造时，不会保存任何东西，按钮下面的那一行会说明原因。Save "
+"进行期间，字段无法更改。 **Revert** 把每个字段恢复为零件所声明的内容。"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:68
+msgid ""
+"The CAM tab: how a print is made and its settings, the print cut through "
+"to show its infill, and the view panel"
+msgstr "CAM 标签页：打印件是如何制造的及其设置、剖开以显示填充的打印件，以及视图面板"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:74
+msgid "On the command line"
+msgstr "在命令行中"
+
+#: ../../source/digital_thread/lifecycle/design_cam.rst:83
+msgid ""
+"Save is what editing the ``manufacturing:`` section by hand does, "
+"followed by ``pc cam --materialize`` where the part was materialized."
+msgstr ""
+"Save 所做的，就是手工编辑 ``manufacturing:`` 小节，然后在零件已被具体化时执行 ``pc cam "
+"--materialize`` 。"

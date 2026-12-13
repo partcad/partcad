@@ -20,4 +20,4 @@ workspace. `pc init` put it there when it created the package.
 
 * [`pc render`, `pc export` and their options](https://partcad.readthedocs.io/en/latest/cli.html)
 * [What a package declares to render](https://partcad.readthedocs.io/en/latest/config_output.html)
-* [Tutorial: export the part](https://partcad.readthedocs.io/en/latest/tutorial.html)
+* [How to export a file](https://partcad.readthedocs.io/en/latest/howto/design.html#export-a-file)

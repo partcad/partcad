@@ -14,6 +14,7 @@ import threading
 import time
 from logging.handlers import QueueHandler, QueueListener
 
+from . import output_lost
 from .logging import error, ops
 
 
@@ -154,6 +155,26 @@ class AnsiTerminalProgressHandler(logging.Handler):
 
         self.last_output = 0.0
 
+        # The write that failed, after which this renderer writes nothing more
+        # (see 'partcad_utils.output_lost').
+        self.lost = None
+
+    def _write(self, output: str) -> None:
+        """Write and flush ``output``, unless a write has failed already.
+
+        A failure must not leave this method: it would end the thread writing --
+        the queue listener's, or the footer's own -- and every line after it would
+        be lost while the command went on as if nothing had happened.
+        """
+        if not output or self.lost is not None:
+            return
+        try:
+            self.stream.write(output)
+            self.stream.flush()
+        except Exception as e:  # noqa: BLE001 -- whatever stopped the output, the renderer goes on
+            self.lost = e
+            output_lost.report(self.stream, e)
+
     def clear_footer(self):
         return "\u001b[1A\u001b[2K" * self.footer_size
 
@@ -210,9 +231,7 @@ class AnsiTerminalProgressHandler(logging.Handler):
 
                     th.join()
 
-                    if len(output) > 0:
-                        self.stream.write(output)
-                        self.stream.flush()
+                    self._write(output)
                     return
 
                 elif record.pc_event == "action_start":
@@ -297,9 +316,7 @@ class AnsiTerminalProgressHandler(logging.Handler):
 
         self.last_output = now
         self.thread_lock.release()
-        if len(output) > 0:
-            self.stream.write(output)
-            self.stream.flush()
+        self._write(output)
         if complaint is not None:
             error(complaint)
 

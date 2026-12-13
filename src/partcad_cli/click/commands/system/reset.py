@@ -12,6 +12,7 @@ import rich_click as click
 import partcad as pc
 from partcad.user_config import user_config
 from partcad_utils import conda as pc_conda
+from partcad_utils import state_dir
 
 
 @click.option(
@@ -32,9 +33,16 @@ from partcad_utils import conda as pc_conda
     default=False,
     help="Remove the filesystem caches only.",
 )
+@click.option(
+    "--yes",
+    is_flag=True,
+    default=False,
+    help="Do not ask before resetting an internal state directory other users share.",
+)
 @click.command(help="Reset all internal states maintained by PartCAD")
 @click.pass_obj
-def cli(cli_ctx, repo_only: bool, sandbox_only: bool, cache_only: bool) -> None:
+def cli(cli_ctx, repo_only: bool, sandbox_only: bool, cache_only: bool, yes: bool) -> None:
+    state_dir.confirm_reset(user_config.internal_state_dir, yes)
     with pc.telemetry.set_context(cli_ctx.otel_context):
         with pc.logging.Process("Reset", "global"):
             if repo_only or not (cache_only or sandbox_only):
@@ -43,7 +51,7 @@ def cli(cli_ctx, repo_only: bool, sandbox_only: bool, cache_only: bool) -> None:
                     cache_dir = os.path.join(user_config.internal_state_dir, import_type)
                     if os.path.exists(cache_dir):
                         with pc.logging.Action("Repos", import_type):
-                            shutil.rmtree(cache_dir)
+                            state_dir.remove_or_empty(cache_dir)
                             pc.logging.info(f"Removed cached {import_type} dependencies: '{cache_dir}'")
 
             if sandbox_only or not (repo_only or cache_only):
@@ -64,7 +72,7 @@ def cli(cli_ctx, repo_only: bool, sandbox_only: bool, cache_only: bool) -> None:
                 conda_dir = os.path.join(user_config.internal_state_dir, pc_conda.ROOT_PREFIX_SUBDIR)
                 if os.path.exists(conda_dir):
                     with pc.logging.Action("Sandbox", "conda"):
-                        shutil.rmtree(conda_dir)
+                        state_dir.remove_or_empty(conda_dir)
                         pc.logging.info(f"Removed the conda package cache: '{conda_dir}'")
 
             if cache_only or not (repo_only or sandbox_only):

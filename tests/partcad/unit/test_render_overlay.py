@@ -359,7 +359,10 @@ def test_the_request_says_only_what_differs_from_a_request_without_callouts():
     from partcad.shape import Shape
 
     class _Impl:
+        # As 'output.Implementation' has them: none of PartCAD's own.
         parameters = {}
+        config = {}
+        script = None
 
     class _Fake:
         name = "top"
@@ -424,7 +427,10 @@ def test_the_request_asks_for_the_materials_with_how_close_is_one_cluster():
     from partcad.shape import Shape
 
     class _Impl:
+        # As 'output.Implementation' has them: none of PartCAD's own.
         parameters = {}
+        config = {}
+        script = None
 
     class _Fake:
         name = "top"

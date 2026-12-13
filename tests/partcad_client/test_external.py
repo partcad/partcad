@@ -166,7 +166,7 @@ def workspace_socket(monkeypatch, tmp_path):
     """Put the workspace's daemon socket where a test can see it get mounted."""
     socket_dir = tmp_path / ".partcad" / "workspaces" / "hash"
     socket_dir.mkdir(parents=True)
-    monkeypatch.setattr(external, "socket_path", lambda _root: str(socket_dir / "socket"))
+    monkeypatch.setattr(external, "socket_path", lambda _root, _state_dir: str(socket_dir / "socket"))
     return socket_dir
 
 
@@ -242,7 +242,7 @@ def test_the_socket_directory_is_made_so_a_later_daemon_is_visible(part, docker,
     # outlives the daemon several times over: waiting for one to exist would
     # mean a container that can never see the one that eventually starts.
     socket_dir = tmp_path.parent / (tmp_path.name + "-state") / "workspaces" / "hash"
-    monkeypatch.setattr(external, "socket_path", lambda _root: str(socket_dir / "socket"))
+    monkeypatch.setattr(external, "socket_path", lambda _root, _state_dir: str(socket_dir / "socket"))
     external.open_file(str(part), use_docker=True, mode="mount")
     assert socket_dir.is_dir()
     assert _visible(docker.spec, socket_dir)

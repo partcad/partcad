@@ -95,7 +95,7 @@ def prepared(shape):
 
 
 def medium_of(scene):
-    return scene.config["parameters"]["medium"]["default"]
+    return scene.config["parameters"]["medium"]["value"]
 
 
 #
@@ -127,7 +127,7 @@ def test_a_reference_can_name_that_instance_itself(package):
 def test_an_enrich_of_a_part_takes_a_url_as_a_value(package):
     plate = prepared(package.get_part("plate_online"))
     assert plate.config["source"] == "//test:plate;url=https://example.com/a:b"
-    assert plate.config["parameters"]["url"]["default"] == "https://example.com/a:b"
+    assert plate.config["parameters"]["url"]["value"] == "https://example.com/a:b"
 
 
 #

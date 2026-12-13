@@ -52,13 +52,18 @@ class Entry:
 TESTS: typing.Dict[str, Entry] = {
     "cad": Entry(
         "Builds",
-        "every part, assembly, scene and sketch",
+        "every part, assembly, scene, sketch and interface",
         """
 Whether the object builds: its script runs, its file reads, its assembly puts
 together, and something comes out. It is the first question, and every other
 check that looks at geometry takes it as answered - a check that finds no shape
 to measure passes and leaves the failure here, so that one broken object is one
 failure and not a dozen.
+
+An interface has no geometry, so this is the one question it is asked: whether
+its ports and everything it inherits, implements or mates with can be built. A
+run that leaves this check out - `-f requirements`, `--topology` - asks nothing
+of an interface.
 
 ### When it does not apply
 
@@ -165,8 +170,8 @@ or `along`, `nozzle`, `filament`, `layerHeight`, `lineWidth`, `walls`,
     ),
     "materialize": Entry(
         "Made as it says it is",
-        "a part with `manufacturing: method: additive`, `subtractive` or `forming` that names a `source:` and has "
-        "a geometry of its own",
+        "a part with `manufacturing: method: additive`, `subtractive` (or `engraving` or `etching`, which are "
+        "subtractive) or `forming` that names a `source:` and has a geometry of its own",
         """
 Whether a part is what its machine makes by following its instructions: the
 print its design's route deposits, what a router, a laser, a drill or a saw
@@ -213,12 +218,13 @@ the part's `tolerance`.
     ),
     "manufacturability-subtractive": Entry(
         "Subtractive: cut from its stock",
-        "a part with `manufacturing: method: subtractive`",
+        "a part with `manufacturing: method: subtractive`, or `engraving` or `etching`, which are subtractive",
         """
-Whether a part to be cut out of stock can be: the stock is named, the machine
-sections can be read, the part is a closed solid, and it lies inside its stock
+Whether a part to be cut out of stock can be: the machine sections can be
+read, the stock is named, the part is a closed solid, and it lies inside its stock
 with material to take away. Cutting removes material and never adds it, so a
-part that sticks out of its stock cannot be cut from it.
+part that sticks out of its stock cannot be cut from it. An engraved or etched
+part is cut from its stock like any other, and is checked the same way.
 
 ### When it does not apply
 
@@ -226,11 +232,28 @@ Anything but a part, and a part made by any other method.
 
 ### When it fails
 
-- `The subtractive declaration states no 'source'`: name the stock the part is
-  cut from under `manufacturing: source:`.
-- `The subtractive declaration says ...`: a `cnc:`, `laser:`, `drill:` or `cut:`
-  section has a key it does not take, or a value it cannot read; the sentence
-  names it.
+- `The subtractive declaration says ...`: asked first, and of a part however
+  it is had, bought included: a `cnc:`, `laser:`, `drill:` or `cut:` section
+  has a key it does not take, or a value it cannot read; the sentence names it.
+- `The engraving declaration says ...`, `The etching declaration says ...`:
+  asked first too, and either the part says something its method is not -- an
+  engraving with no `depth:`, an etching with one, a machine other than `cnc:`,
+  an `operation:` other than `engrave` -- which is corrected as the sentence
+  says, or by saying `method: subtractive` for a cut of another kind; or its
+  `cnc:` is not a section, or has a key it does not take or a value it cannot
+  read, as for a subtractive part, and the sentence names it.
+- `The subtractive declaration states no 'source', and it is built here: ...`
+  (`The engraving declaration ...` or `The etching declaration ...` for a part
+  that says so): name the stock the part is cut from under
+  `manufacturing: source:` - or have it bought. A stock is used only to build,
+  so a part that is bought may name none: one bought by its SKU passes this
+  question, and one bought made to order from a manufacturer that cuts it from
+  its own stock makes this check depend on
+  `manufacturability`: it runs that check for the part, even where `-f` did not
+  ask for it, and fails with what it found if no manufacturer would make it
+  (`... finds it is not made: ...`). The sentence says why it is built here:
+  marked "build" in Build vs Buy, an SKU no supplier carries, or nobody to buy
+  it from at all.
 - `It does not fit the stock '...': ... mm3 of it is outside`: make the stock
   larger, or place it so that it encloses the part.
 - `The stock '...' is the same solid as the part, so nothing is cut from it`:
@@ -269,8 +292,12 @@ Anything but a part, and a part made by any other method.
 
 ### When it fails
 
-- `The sheet metal declaration states no 'source'` (or `'instructions'`): name
-  the flat blank and the sketch of the bend lines.
+- `The sheet metal declaration states no 'source' (or 'instructions'), and it
+  is built here: ...`: name the flat blank and the sketch of the bend lines - or
+  have it bought. A part that is bought may name neither: by its SKU, or made
+  to order from a manufacturer that cuts and bends it from its own sheet, and
+  then this check depends on `manufacturability`, as
+  `manufacturability-subtractive` does.
 - `... is not flat on the bottom` (or `top`): `source:` has to be the flat blank,
   not the bent part.
 - `... draws no bend lines`: the sketch has to draw each bend as a line; a layer
@@ -435,44 +462,78 @@ items placed by coordinates.
     ),
     "requirements": Entry(
         "Meets its requirements",
-        "objects whose `requirements:` require ports, interfaces, physical properties or a match with another object",
+        "objects whose `requirements:` require parameters, ports, interfaces, physical properties, a match with"
+        " another object or a price",
         """
 Whether the model is what its `requirements:` say it has to be, as far as that
-can be measured: each required port is there, facing where it has to; each
+can be measured: each required parameter is declared, with the type, the range
+(`min` and `max`), the default and the `enum` required of it, and is used by the
+design - read by its script or its template, worked out into an expression of
+its declaration, or acted on by PartCAD itself; each required port is there,
+facing where it has to; each
 required interface is implemented, its instances where they have to be; and each
 required physical property - its mass, its centre of mass, its inertia, its
-friction - has a value that meets the requirement; and its volume, its
-displacement and its mass are within the percentage `match:` allows of each
-object it names - the numbers `pc compare <that object> <this one>` reports. Asked again every time,
-never read from the cache.
+friction, its overall dimensions - has a value that meets the requirement; its
+volume, its displacement and its mass are within the percentage `match:` allows
+of each object it names - the numbers `pc compare <that object> <this one>`
+reports; and what buying one costs, the total of its supply quote, is within the
+`price:` required in the currency it is quoted in. A required value that is a
+constraint (`%...%`) is worked out first, over the parameters of the instance
+being tested. Asked again every time, never read from the cache.
 
 The `features:` are sentences rather than measurements, and are judged by the
-`/pc:validate` agent skill. What this check asks of them is only that a
+`/pc:qual-test` agent skill. What this check asks of them is only that a
 `qual: sim:` entry or an analysis scenario naming one (`feature:`) names one that
 is declared.
 
 ### When it does not apply
 
-An object that requires no port, interface, physical property, match with
-another object or `has_` fact (`has_color`, `has_material`, `has_finish`,
+An object that requires no parameter, port, interface, physical property, match
+with another object, price or `has_` fact (`has_color`, `has_material`, `has_finish`,
 `has_weight`, `has_dependencies`, `has_private_dependencies`), and whose
 simulations and analysis scenarios name no feature.
 
 ### When it fails
 
 Each failure is `<section>: <name>: <required>: <found>` - what was asked for and
-what is there instead.
+what is there instead. The requirements are what the design was asked to be, so
+what fails is the design, and the design is what changes. A requirement that is
+itself wrong is for whoever wrote it to change - never to make this check pass.
 
+- `parameters: <name>: ...: it declares no parameter '<name>'`: declare it under
+  the object's `parameters:`, with the type and the range required.
+- `parameters: <name>: ...: its min is 0, and has to be 10` (or its `max`, its
+  type, its default, its `enum`): change the declaration to say what is
+  required, and the design to take it. A required `min: 10` is a range that starts
+  at 10 exactly; `min: '<=10'` is one that reaches down to 10, or further.
+- `parameters: <name>: ...: it is not used: its script, x.py, never reads it`:
+  the design declares the parameter and ignores its value. Make the script (or
+  the template, as `param_<name>`) use it.
+- `parameters: <name>: ...: not known whether it is used: ...`: the object is
+  made by something PartCAD does not read - a file read as it is, a type a
+  plugin supplies - and nothing in its declaration names the parameter. Make the
+  design use it where PartCAD can see it: a `%...%` expression of the
+  declaration, or a script or a template it reads.
 - A port or an interface instance that is missing, or faces the wrong way: move
-  it in the model, or correct the requirement if the requirement is what is
-  wrong.
+  it in the model.
 - `not known: ...`: PartCAD could not find out the value - a mass with no
   density to work it out from. State the value in a `physics:` section, or give
   the part a `material:` with a density. "Not known" is not "met".
 - `match: <amount> of <object>: within N%: ... more than N%`: the volume, the
   displacement or the mass is further from the other object's than the
   requirement allows. Run `pc compare --displacement <object> <this one>` for
-  the whole comparison, and change the model or the limit, whichever is wrong.
+  the whole comparison, and change the model.
+- `...; with its parameters, it requires <value>`: the requirement is a
+  constraint, and that is what it came to for the instance tested. Change the
+  model, or test the instance it was meant for (`-p <name>=<value>`).
+- `'<value>' cannot be worked out with its parameters: name '<x>' is not
+  defined`: a constraint names a parameter the object does not declare.
+  `pc lint` points at it.
+- `price: <currency>: ...: not known in <currency>: it is quoted as ...`:
+  PartCAD has no exchange rate. Require the price in a currency the object can
+  be bought in (`pc supply quote <object>` says which), or have it quoted in the
+  one required. `no one currency buys all of it` is the same, for an object
+  whose parts are sold in different currencies.
 - `unreadable`: the requirement itself cannot be read; the detail says why.
 """,
     ),
@@ -1027,6 +1088,14 @@ def describe(name: str) -> typing.Optional[dict]:
 _RST_SPECIAL = re.compile(r"([*|\\])")
 # A word ending in an underscore is a reference.
 _RST_TRAILING_UNDERSCORE = re.compile(r"(\w)_(?=\W|$)")
+# '**words**' is bold in an entry and in reStructuredText alike, so it is kept
+# as markup rather than escaped into asterisks the page would print.
+_STRONG = re.compile(r"\*\*([^*\s](?:[^*]*[^*\s])?)\*\*")
+
+
+def _rst_escape(text: str) -> str:
+    text = _RST_SPECIAL.sub(r"\\\1", text)
+    return _RST_TRAILING_UNDERSCORE.sub(r"\1\\_", text)
 
 
 def _rst_inline(text: str) -> str:
@@ -1035,8 +1104,10 @@ def _rst_inline(text: str) -> str:
         if index % 2:
             parts[index] = "``%s``" % part
         else:
-            part = _RST_SPECIAL.sub(r"\\\1", part)
-            parts[index] = _RST_TRAILING_UNDERSCORE.sub(r"\1\\_", part)
+            pieces = _STRONG.split(part)
+            parts[index] = "".join(
+                "**%s**" % _rst_escape(piece) if odd % 2 else _rst_escape(piece) for odd, piece in enumerate(pieces)
+            )
     return "".join(parts)
 
 

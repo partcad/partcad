@@ -189,11 +189,14 @@ def test_windows_commands_use_the_pipe_daemon_rather_than_a_service_of_their_own
 
     with _pretending_to_be_windows():
         conn = client_module.connect(cwd=str(tmp_path))
+        # Named as Windows names it: the user part of a pipe's name is the
+        # account's there, and this process's uid anywhere else.
+        expected = pipe_name(str(tmp_path), client_module.resolved_state_dir())
     try:
         assert conn.call("version") == {"partcad": "x"}
     finally:
         conn.close()
-    assert opened == [pipe_name(str(tmp_path))]
+    assert opened == [expected]
 
 
 def test_windows_starts_the_pipe_daemon_when_none_answers(monkeypatch, tmp_path):
@@ -205,9 +208,9 @@ def test_windows_starts_the_pipe_daemon_when_none_answers(monkeypatch, tmp_path)
             raise FileNotFoundError(2, "No such file or directory", name)
         return pipe
 
-    def start_daemon(cwd=None, extra_args=(), replace_different=False):
+    def start_daemon(cwd=None, extra_args=(), replace_different=False, state_dir=None):
         started.append((cwd, replace_different))
-        return pipe_name(str(tmp_path))
+        return pipe_name(str(tmp_path), state_dir)
 
     monkeypatch.setattr(client_module, "_pipe_file", pipe_file)
     monkeypatch.setattr(client_module, "start_daemon", start_daemon)
@@ -247,7 +250,7 @@ def test_a_pipe_that_stays_busy_is_given_up_on(monkeypatch):
 def test_falling_back_to_a_service_of_its_own_is_said(monkeypatch, caplog):
     """A command that stopped using the daemon would otherwise give no sign of why."""
 
-    def no_daemon(cwd, extra_args):
+    def no_daemon(cwd, extra_args, state_dir):
         raise RuntimeError("partcad-json-rpc exited with status 1")
 
     fallback = object()

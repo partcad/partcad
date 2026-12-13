@@ -32,17 +32,31 @@ simulation of it is a simulation under that gravity, through that fluid. Both
 are optional and both defaults are what a scene has always meant -- Earth's
 gravity as the engine states it, and vacuum. See 'partcad.scene_world' for the
 units and why they are those.
+
+And a scene is something *seen*, which an assembly is not either: it may say
+what it stands against and what lights it (``background:``, ``lighting:``), and
+the 3D view and every picture of it are drawn so. See 'partcad.scene_look' for
+the keys and the defaults a scene that says nothing is seen with.
 """
 
 import typing
 
-from . import scene_world, telemetry
+from . import scene_look, scene_world, telemetry
 from .assembly import Assembly
+
+
+def _without(config: typing.Optional[dict], keys: typing.Collection[str]) -> dict:
+    """'config' less 'keys'."""
+    return {key: value for key, value in (config or {}).items() if key not in keys}
 
 
 @telemetry.instrument()
 class Scene(Assembly):
     path: typing.Optional[str] = None
+    # Set by the factory of a scene that refers to another - an alias, an
+    # enrich - to what 'look_facts()' asks of it: the scene it points at, or
+    # None, and what it declares itself (see 'scene_factory.SceneReference').
+    look_reference: typing.Optional[typing.Callable[[], tuple]] = None
 
     def __init__(self, project_name: str, config: typing.Optional[dict] = None):
         # A fresh dictionary rather than a shared default: 'ShapeConfiguration'
@@ -103,14 +117,46 @@ class Scene(Assembly):
         """
         return scene_world.facts(ctx, self.project_name, self.config, self._where())
 
+    def look_facts(self, ctx, leave: typing.Collection[str] = ()) -> typing.Optional[dict]:
+        """How this scene says it is seen, or None if it says nothing about it.
+
+        See 'scene_look.facts()' for the shape of it. Colours a scene names by
+        reference are resolved against its own package, as its medium is.
+
+        A scene that refers to another - an alias, an enrich - is seen as that
+        one is, under what it states itself (see 'scene_look.layered()'): the
+        one it points at answers for its own declaration, so a colour it names
+        by reference is the one its own package catalogues, whichever package
+        the reference is in. It is asked only for what the reference leaves
+        unsaid: what the reference replaces is not its look, and a colour there
+        that nothing answers to is no reason to refuse the reference's own.
+
+        'leave' names the keys a reference to this scene states itself, which
+        are left out of the answer and so never resolved.
+
+        Raises:
+            scene_look.LookError: what is declared cannot be made sense of.
+        """
+        where = self._where()
+        if self.look_reference is None:
+            return scene_look.facts(_without(self.config, leave), where, ctx, self.project_name)
+        source, declaration = self.look_reference()
+        declaration = _without(declaration, leave)
+        own = scene_look.facts(declaration, where, ctx, self.project_name)
+        replaced = set(leave) | {key for key in scene_look.LOOK_KEYS if key in declaration}
+        inherited = source.look_facts(ctx, leave=replaced) if source is not None else None
+        return scene_look.layered(inherited, own)
+
     def shape_info(self, ctx):
-        """'pc info' of an assembly, plus the world: what it is filled with, and its gravity.
+        """'pc info' of an assembly, plus the world - what it is filled with, its gravity - and how it is seen.
 
         Reported as the facts the simulation will use rather than as the
         declaration, which is printed beside this already: the question somebody
         running 'pc info' on an underwater scene is asking is what density the
-        water was taken to be, and which package said so. Nothing is added for a
-        scene that states neither, which is most of them.
+        water was taken to be, and which package said so. Its background and
+        lighting are said as they resolved, colours named by reference as the
+        colour they are drawn in. Nothing is added for a scene that states none
+        of it, which is most of them.
         """
         info = super().shape_info(ctx)
         try:
@@ -123,5 +169,9 @@ class Scene(Assembly):
         except scene_world.WorldError as e:
             # Reported in the answer rather than raised out of it: 'pc info' is
             # how somebody finds out what is wrong with the declaration.
+            info.setdefault("Errors", []).append(str(e))
+        try:
+            info.update(scene_look.words(self.look_facts(ctx) or {}))
+        except scene_look.LookError as e:
             info.setdefault("Errors", []).append(str(e))
         return info

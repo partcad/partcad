@@ -90,10 +90,39 @@ On the command line
   pc cae fea -i //pub/feature/cae/elmer:fea :bracket    # with another solver
   pc ide view --analysis-fea --scenario loaded :bracket # the same, shown in the panel
   pc qual test -f fea :bracket                               # as the check pc qual test runs
+  pc cae info fea :bracket                              # who analyses it, with what, and its scenarios
+  pc cae params fea                                     # what the solver can be tuned with
+  pc cae fea -I mesh_size=0.02 :bracket                 # a finer mesh, for this run only
 
 What comes back is the model -- ``bracket.fea.loaded.glb``, in whichever format
 the implementation chose -- and the **findings**, which ``pc qual test`` reports as
-its ``fea`` check: a part any of whose scenarios found something fails.
+its ``fea`` check: a part any of whose scenarios found something fails. A run
+that found nothing still says what it measured -- CalculiX logs the peak stress
+as a share of the allowable, the peak displacement and the element count -- as
+an ``INFO`` line, since a pass asks nothing of the reader.
+
+Tuning the solver
+=================
+
+The solver's own settings -- ``mesh_size``, ``safety_factor``,
+``max_displacement`` and the rest -- are parameters its package declares.
+``pc cae params fea`` lists them, with each one's type, default, and bounds,
+allowed values and description where the package gives them; ``pc info -P
+//pub/feature/cae/calculix`` does too, and ``pc cae info fea :bracket``
+describes the solver whole, with the value each parameter ends up with for the
+bracket.
+
+Each is set in three places, each over the one before: a ``cae: fea:`` section
+of the package (for every part of it), a scenario's ``params:`` (for that
+question), and ``-I``/``--impl-param <name>=<value>`` on ``pc cae fea`` or
+``pc qual test`` (for one run). ``-p`` sets the *part's* parameters instead. A
+name the solver does not declare is an error, and a value is checked against
+its type and bounds before anything runs::
+
+  pc cae fea -I mesh_size=0.02 :bracket          # is the answer the same on a finer mesh?
+  pc qual test -f fea -I fea.mesh_size=0.02 :bracket
+
+See :ref:`pc cae <cae-params>` for the details.
 
 Who runs it
 ===========
@@ -119,7 +148,7 @@ answer -- which is how an implementation is checked rather than believed.
 Agent skills
 ============
 
-``/pc:sim-assembly-fea``
+``/pc:cae-fea-from-sim``
   Writes an ``fea:`` scenario from what a simulation of the assembly measured:
   it reads the forces and moments acting on the body the part is welded into,
   works out which of them load the part and where, and adds a scenario named
@@ -127,10 +156,13 @@ Agent skills
   produces a load case, and it produces it from a measurement rather than from a
   description.
 
-``/pc:validate``
+``/pc:qual-test``
   Runs every scenario as part of giving each requirement a verdict, and reports
   one that names a ``feature:`` as evidence for that feature.
 
-There is deliberately no skill that writes an ``fea:`` section from prose. How
-a part is really held and loaded is an engineering judgement, and a
-plausible-looking guess at it produces a plausible-looking number that is wrong.
+``/pc:cae-add``
+  Writes an ``fea:`` scenario from the conditions you state, and asks for each
+  one you do not: how a part is really held and loaded is an engineering
+  judgement, and a plausible-looking guess at it produces a plausible-looking
+  number that is wrong. It never invents a support or a load from a description
+  of what the part is for.

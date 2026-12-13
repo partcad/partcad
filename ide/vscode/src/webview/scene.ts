@@ -71,9 +71,11 @@ import {
     DEFAULT_COLOR,
     OWN_APPEARANCE,
     OwnAppearance,
+    SurfaceMaps,
     appearanceKey,
     appearanceOf,
     edgeColor,
+    mapTextures,
     ownAppearance,
     primitiveAppearance,
 } from './appearance';
@@ -82,6 +84,7 @@ import { CmfChoice, chosen, setsOf } from './choice';
 import { ThreadPin, renderThread } from './comments';
 import {
     SceneFrame,
+    clippingPlanes,
     enclosingRadius,
     fitDistance,
     fitProgress,
@@ -98,6 +101,7 @@ import { GeometryCache, geometryCache } from './geometryCache';
 import { geometryMissing, reportError } from './host';
 import { MaterialCluster, ShowMessage, ShowNode, TopologyFeature } from './messages';
 import { LABEL_DEFAULTS, LabelChoices } from './labels';
+import { LOOK_CHANGED, Look, SceneLight, SceneLook, linearOf, sceneLookOf } from './look';
 import {
     ItemId,
     PORT_COLOR,
@@ -114,11 +118,14 @@ import {
 import { Bounds } from './section';
 import { Navigable, onScreen, spaceMouse } from './spacemouse';
 import {
+    ClippingGroup,
     SOFTWARE_TRIANGLE_BUDGET,
     Surface,
     boxesOf,
     createSurface,
     disposeBoxes,
+    lookOf,
+    setConfiguredLook,
     softwareNotice,
     trianglesOf,
 } from './surface';
@@ -244,22 +251,9 @@ const scene = new THREE.Scene();
 
 /**
  * What the model is put on the stage in: a group three's WebGPU renderer clips
- * what it holds by, while a section slider is being moved ('previewSection').
- *
- * Three's 'ClippingGroup' is in its WebGPU build only, which this file cannot
- * import (see 'finishNode.ts'), and the renderer knows one by what it says it is
- * - 'isClippingGroup', and the four fields below - so a group saying so is one.
- * WebGL ignores all of it and clips by the renderer's own planes instead
- * ('Surface.setClippingPlanes'); the painter clips nothing.
+ * what it holds by, while a section slider is being moved ('previewSection'),
+ * as WebGL clips by the renderer's own planes ('surface.ts').
  */
-class ClippingGroup extends THREE.Group {
-    public readonly isClippingGroup = true;
-    public enabled = false;
-    public clippingPlanes: THREE.Plane[] = [];
-    public clipIntersection = false;
-    public clipShadows = false;
-}
-
 const stage = new ClippingGroup();
 scene.add(stage);
 
@@ -377,10 +371,14 @@ const ROOM_RIG = { probe: roomLight, ambient: ambientLight, hemisphere: hemisphe
 // reads instead is a light that moves with the viewer, so that faces turned
 // away from it darken as they turn, and enough ambient light that none goes
 // black.
+//
+// Each light's strength here is what it has at a 'studio' of 1, which
+// 'applyLook' scales: the rig is PartCAD's default lighting, which a scene and
+// the user's settings may dim, brighten or turn off.
+const headlight = new THREE.DirectionalLight(0xffffff, 0.85);
 if (software) {
     scene.remove(roomLight, spotLight, stagePointLight, hemisphereLight, partPointLight);
     ambientLight.intensity = 0.2;
-    const headlight = new THREE.DirectionalLight(0xffffff, 0.85);
     // From above and to the left of the viewer rather than from the viewer: a
     // light from the eye lights every face it can see about equally, and flat
     // faces that differ by their angle alone then read as one.
@@ -389,6 +387,118 @@ if (software) {
     camera.add(headlight.target);
     headlight.target.position.set(0, 0, -1);
     scene.add(camera);
+}
+
+/** Every light of the studio rig, and the strength it has at a 'studio' of 1: what 'applyLook' scales. */
+const STUDIO_RIG: [THREE.Light, number][] = (
+    software ? [headlight] : [roomLight, spotLight, stagePointLight, hemisphereLight, partPointLight]
+).map((light) => [light, light.intensity]);
+/** The studio's ambient light at a 'studio' of 1, white: 'applyLook' adds the scene's to it. */
+const STUDIO_AMBIENT = ambientLight.intensity;
+
+/**
+ * How the stage is seen now: what the shown object says (a scene's own), over
+ * the user's settings, over PartCAD's ('look.ts'). Applied on the first show
+ * and again on every one after it, and when a setting changes.
+ */
+let shownLook: SceneLook | undefined;
+let drawnLook: Look = lookOf(undefined);
+/** The scene's own lights, in the model's group: put on the stage with the model. */
+let sceneLights: THREE.Group | undefined;
+
+/** Look again: a setting changed, or the object did. */
+function refreshLook(): void {
+    applyLook(lookOf(shownLook));
+}
+window.addEventListener(LOOK_CHANGED, refreshLook);
+
+/**
+ * Draw the stage as 'look' says: against its background, the studio scaled,
+ * the ambient light the studio's and the scene's together, and the scene's own
+ * lights placed in the model's frame.
+ */
+function applyLook(look: Look): void {
+    drawnLook = look;
+    surface.setBackground(look.background);
+    for (const [light, strength] of STUDIO_RIG) {
+        light.intensity = strength * look.studio;
+    }
+    // One ambient light, the studio's white and the scene's colour added up. In
+    // three's units - the GPU's Lambert divides by pi, which a colour of light
+    // that draws a face 'in that colour' has to undo - and the painter's, which
+    // does not divide (see 'shade' in 'painter.ts').
+    const scale = software ? 1 : Math.PI;
+    const ambient = linearOf(look.ambient).map((channel) => STUDIO_AMBIENT * look.studio + scale * channel);
+    const strongest = Math.max(...ambient);
+    if (strongest > 0) {
+        ambientLight.color.setRGB(
+            ambient[0] / strongest,
+            ambient[1] / strongest,
+            ambient[2] / strongest,
+            THREE.LinearSRGBColorSpace,
+        );
+    }
+    ambientLight.intensity = strongest;
+    placeSceneLights();
+    invalidate();
+}
+
+/**
+ * The scene's own lights, as three's: in the model's group, whose frame is
+ * PartCAD's turned to glTF's and in metres, so that they stand where the scene
+ * says however the model is framed. Every one has no falloff ('decay' 0), as
+ * the studio's lights have none - a light that dims with the square of the
+ * distance lights a 10 mm part and a 10 m hall alike in no way the scene could
+ * say - and an intensity of 1 draws a face turned to it in its own colour.
+ *
+ * The painter knows directional lights alone, so there a point light shines
+ * from where it is towards the middle of the model, and a spot along its axis.
+ */
+function placeSceneLights(): void {
+    sceneLights?.removeFromParent();
+    sceneLights = undefined;
+    if (content === undefined || drawnLook.lights.length === 0) {
+        return;
+    }
+    const group = new THREE.Group();
+    const frame: SceneFrame = { size: MM_TO_M, yUp: true, offset: [0, 0, 0] };
+    const at = (point: [number, number, number]) => new THREE.Vector3(...toStage(point, frame));
+    // The middle of the model, in the group's frame: where the painter's point lights aim.
+    const middle = framedCentre.clone().sub(content.position);
+    for (const light of drawnLook.lights) {
+        group.add(...sceneLight(light, at, middle));
+    }
+    content.add(group);
+    sceneLights = group;
+}
+
+function sceneLight(
+    light: SceneLight,
+    at: (point: [number, number, number]) => THREE.Vector3,
+    middle: THREE.Vector3,
+): THREE.Object3D[] {
+    const color = new THREE.Color(light.color);
+    const intensity = (software ? 1 : Math.PI) * light.intensity;
+    const reach = light.range !== undefined ? light.range * MM_TO_M : 0;
+    const position = light.position !== undefined ? at(light.position) : new THREE.Vector3();
+    // Which way it shines, on the stage: a unit vector, turned as a point is.
+    const along =
+        light.direction !== undefined ? at(light.direction).normalize() : middle.clone().sub(position).normalize();
+    let made: THREE.DirectionalLight | THREE.SpotLight | THREE.PointLight;
+    if (light.type === 'directional' || software) {
+        made = new THREE.DirectionalLight(color, intensity);
+    } else if (light.type === 'spot') {
+        const angle = THREE.MathUtils.degToRad(light.angle ?? 45);
+        made = new THREE.SpotLight(color, intensity, reach, angle, light.penumbra ?? 0, 0);
+    } else {
+        const point = new THREE.PointLight(color, intensity, reach, 0);
+        point.position.copy(position);
+        return [point];
+    }
+    // A light with a target shines from where it is towards it.
+    made.position.copy(light.type === 'directional' ? along.clone().negate() : position);
+    made.target.position.copy(made.position).add(along);
+    return [made, made.target];
 }
 
 /**
@@ -993,6 +1103,10 @@ let shownGeometry: Geometry | undefined;
 let framedRadius = 1;
 const framedCentre = new THREE.Vector3();
 
+// Against PartCAD's background, or the one the settings say, from the start:
+// what the panel shows before anything is in it.
+applyLook(drawnLook);
+
 /**
  * A "Fit" on its way: where the camera started from, and when.
  *
@@ -1302,14 +1416,21 @@ function keepOwnColors(gltf: GLTF): void {
         const material = mesh.material as THREE.Material;
         const own = ownAppearance(material, gltf.parser.associations.get(material)?.materials !== undefined);
         if (own !== undefined) {
-            const { map, ...plain } = own as OwnAppearance & { map?: THREE.Texture };
+            const { map, maps, ...plain } = own as OwnAppearance & { map?: THREE.Texture; maps?: SurfaceMaps };
             mesh.userData[OWN_APPEARANCE] = plain;
-            if (map !== undefined) {
+            if (map !== undefined || maps !== undefined) {
                 // Not in 'userData', which a clone copies through JSON and a
                 // texture does not survive: by the geometry, which every clone
                 // of the template shares. The template's to free, not a show's.
-                map.userData.cached = true;
-                ownTextures.set(mesh.geometry, map);
+                for (const texture of [map, ...mapTextures(maps)]) {
+                    if (texture !== undefined) {
+                        texture.userData.cached = true;
+                    }
+                }
+                ownTextures.set(mesh.geometry, {
+                    ...(map === undefined ? {} : { map }),
+                    ...(maps === undefined ? {} : { maps }),
+                });
             }
         }
     });
@@ -1320,7 +1441,7 @@ function keepOwnColors(gltf: GLTF): void {
  * drawn with one (see 'ownAppearance'), by the primitive's geometry: what every
  * clone of a template shares. Freed with the template ('releaseTemplate').
  */
-const ownTextures = new WeakMap<THREE.BufferGeometry, THREE.Texture>();
+const ownTextures = new WeakMap<THREE.BufferGeometry, { map?: THREE.Texture; maps?: SurfaceMaps }>();
 
 /**
  * The materials a cached shape carries while nothing draws it. Never drawn with:
@@ -1380,9 +1501,13 @@ async function parseTemplate(buffer: ArrayBuffer): Promise<THREE.Group> {
 function releaseOwnTextures(geometries: Iterable<THREE.BufferGeometry>): void {
     const textures = new Set<THREE.Texture>();
     for (const geometry of geometries) {
-        const texture = ownTextures.get(geometry);
-        if (texture !== undefined) {
-            textures.add(texture);
+        const kept = ownTextures.get(geometry);
+        if (kept !== undefined) {
+            for (const texture of [kept.map, ...mapTextures(kept.maps)]) {
+                if (texture !== undefined) {
+                    textures.add(texture);
+                }
+            }
             ownTextures.delete(geometry);
         }
     }
@@ -1488,6 +1613,9 @@ export function clearGeometry(): void {
     shownGeometry?.disposeMaterials();
     shownGeometry = undefined;
     shownCut = false;
+    shownLook = undefined;
+    sceneLights = undefined;
+    refreshLook();
     fitting = undefined;
     drawnBy.clear();
     shownNodes = [];
@@ -1897,9 +2025,12 @@ function paint(group: THREE.Object3D, geometry: Geometry, appearance: Appearance
         let material: THREE.Material;
         if ((drawable as THREE.Mesh).isMesh) {
             const own = drawable.userData[OWN_APPEARANCE] as OwnAppearance | undefined;
-            const map = ownTextures.get(drawable.geometry);
+            const kept = ownTextures.get(drawable.geometry);
             material = geometry.faceMaterial(
-                primitiveAppearance(own?.color !== undefined && map !== undefined ? { ...own, map } : own, appearance),
+                primitiveAppearance(
+                    own?.color !== undefined && kept !== undefined ? { ...own, ...kept } : own,
+                    appearance,
+                ),
             );
         } else if ((drawable as THREE.Line).isLine) {
             material = geometry.lineMaterial(appearance);
@@ -1978,21 +2109,36 @@ class Geometry {
      * multiplies the two - and remembers the colour it is drawn as where an
      * image cannot be in 'userData.flatColor' (see 'painter.ts').
      *
-     * A colour drawn with a finish - a face whose CMF set says how rough or how
-     * metallic it is - is drawn as a shaded 'pc render' draws it ('finish.ts'):
-     * the same Phong material, with its diffuse colour, specular colour and
-     * shininess from the finish and the room's reflection added. On an image,
-     * the image is its colour, white under it, as the render takes it.
+     * A colour drawn with a finish - a face whose CMF set says how it is lit
+     * beyond its colour: how rough or how metallic, how strong its specular
+     * reflection, its index, what it lets through and gives off - is drawn as a
+     * shaded 'pc render' draws it ('finish.ts'): the same Phong material, with
+     * its diffuse colour, specular colour and strength, shininess and emissive
+     * colour from the finish, the room's reflection added, and blended with what
+     * is behind it as far as it lets light through. On an image, the image is
+     * its colour, multiplied by its tint (white where it has none), as the
+     * render takes it.
      */
     faceMaterial(appearance: Appearance): THREE.Material {
         const key = appearanceKey(appearance);
         let material = this.faces.get(key);
         if (material === undefined) {
-            // White under an image: three multiplies the two.
-            const albedo = appearance.map === undefined ? appearance.color : 0xffffff;
+            // Under an image, what the file multiplied it by: three multiplies the two.
+            const albedo = appearance.map === undefined ? appearance.color : (appearance.tint ?? 0xffffff);
             const parameters: THREE.MeshPhongMaterialParameters = {
                 color: albedo,
                 map: appearance.map ?? null,
+                // Its other images, as the file lays them ('SurfaceMaps').
+                normalMap: appearance.maps?.normal ?? null,
+                ...(appearance.maps?.normalScale === undefined
+                    ? {}
+                    : { normalScale: new THREE.Vector2(...appearance.maps.normalScale) }),
+                aoMap: appearance.maps?.occlusion ?? null,
+                // A finish is drawn with its metallic-roughness image in the
+                // specular map's place ('METAL_ROUGHNESS' in 'finish.ts'); a
+                // face drawn without one has no use for it.
+                specularMap: appearance.finish !== undefined ? (appearance.maps?.metallicRoughness ?? null) : null,
+                emissiveMap: appearance.maps?.emissive ?? null,
                 side: appearance.oneSided ? THREE.FrontSide : this.side,
                 transparent: appearance.opacity < 1,
                 opacity: appearance.opacity,
@@ -2520,6 +2666,14 @@ export async function showGeometry(message: ShowMessage): Promise<void> {
     pinFindingCallouts();
     shownCut = cut;
     stage.add(group);
+    // How it is seen: as it says, if it is a scene that says, and otherwise as
+    // the settings and PartCAD's defaults say. Its own lights go in its group.
+    shownLook = sceneLookOf(message.look);
+    // And what PartCAD's configuration says of every pane's look, which the
+    // other panes look again for when it changed.
+    if (setConfiguredLook(sceneLookOf(message.configuredLook))) {
+        window.dispatchEvent(new Event(LOOK_CHANGED));
+    }
     // Framed on every shape the show carries, whether or not it is switched on:
     // the camera has to stay where it is when an item is unchecked, and a model
     // that reframed itself on every checkbox would be unusable.
@@ -2531,6 +2685,7 @@ export async function showGeometry(message: ShowMessage): Promise<void> {
     // is a model centred on something nobody can see. An interface has no shape
     // but its ports, and is framed on those.
     frame(group, geometryBox.isEmpty() ? new THREE.Box3().setFromObject(group) : geometryBox, first, centred);
+    refreshLook();
     // Every show of another object after the first is fitted, over a second,
     // from where the camera is ('fit'); and so is the same one again - an edit
     // saved, an agent's next version of it, which may have grown or shrunk -
@@ -2826,8 +2981,9 @@ export function setAutoFit(enabled: boolean): void {
  *
  * Below 100%, a face with a finish is drawn as the plain material of its colour,
  * on every renderer: the slider is for seeing into the model, and a half-clear
- * metal is black where it should let the inside show (see 'finish.ts'). At 100%
- * the finish is back, and a see-through colour keeps its own.
+ * metal is black where it should let the inside show (see 'finish.ts'). What a
+ * face lets through and gives off goes with it. At 100% the finish is back, and a
+ * see-through colour keeps its own.
  */
 export function setOpacity(opacity: number): void {
     if (content === undefined) {
@@ -2894,34 +3050,7 @@ export function previewSection(box: Bounds | null): boolean {
         endPreview();
         return box === null;
     }
-    const frame = stageFrame();
-    const origin = new THREE.Vector3(...toStage([0, 0, 0], frame));
-    const planes: THREE.Plane[] = [];
-    for (let axis = 0; axis < 3; axis++) {
-        const along: [number, number, number] = [0, 0, 0];
-        along[axis] = 1;
-        // A unit along the axis on the stage: the turn and the scale of the frame, and not its offset.
-        const normal = new THREE.Vector3(...toStage(along, frame)).sub(origin).normalize();
-        // Three keeps what is on the side a plane's normal points to. An end
-        // that is not finite is not cut at.
-        if (Number.isFinite(box.min[axis])) {
-            const low: [number, number, number] = [0, 0, 0];
-            low[axis] = box.min[axis];
-            planes.push(
-                new THREE.Plane().setFromNormalAndCoplanarPoint(normal, new THREE.Vector3(...toStage(low, frame))),
-            );
-        }
-        if (Number.isFinite(box.max[axis])) {
-            const high: [number, number, number] = [0, 0, 0];
-            high[axis] = box.max[axis];
-            planes.push(
-                new THREE.Plane().setFromNormalAndCoplanarPoint(
-                    normal.clone().negate(),
-                    new THREE.Vector3(...toStage(high, frame)),
-                ),
-            );
-        }
-    }
+    const planes = clippingPlanes(box, stageFrame());
     if (preview === undefined) {
         preview = { caps: [], materials: new Map(), turned: new Set() };
         const made = preview;

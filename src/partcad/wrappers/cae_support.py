@@ -40,7 +40,11 @@ code_saturne all keep them by name.
 
 **The answer.** 'write_glb()' draws a surface coloured by a field as the binary
 glTF the Digital Thread shows, and 'outer_triangles()' finds that surface in a
-volume mesh.
+volume mesh. Handed the volume as well - its cells, which the surface that
+'outer_triangles()' returns carries with it - the glTF keeps the inside of the
+part beside its surface: the corners of every cell and the value at every
+point, under 'extras' ('VOLUME_KEY'). That is what a cross-section of the result
+is cut from, without the solver ('cae_section.py').
 
 Imported by 'wrapper_export.py' for 'prepare()', and by implementation scripts
 for the rest: the meta-wrapper's directory is on 'sys.path' when a script runs.
@@ -54,12 +58,29 @@ the metres every solver's material constants are written in.
 
 import json
 import math
+import numbers
 import os
 import signal
 import struct
 import tempfile
+from array import array
 
 MM_PER_M = 1000.0
+
+# Where in a result's glTF PartCAD says what the colours stand for: the
+# 'extras' of its one primitive, under this key. 'FIELD_KEY' is the scale the
+# colours were drawn on ('low' and 'high'); 'VOLUME_KEY', when the result was
+# drawn from a volume mesh, is that mesh - the accessors of a value per point
+# ('values', one per POSITION) and of the corners of every cell ('cells',
+# 'corners' to a cell, indexing the first 'points' positions, which are the
+# solver's own points) - so that it can be cut ('cae_section.py');
+# 'SECTION_KEY' is what a cut result was cut to. The volume's buffer views are
+# the last in the file, so that a reader that has no use for them - the
+# Digital Thread's view of the whole result - can be sent the file without them.
+EXTRAS_KEY = "partcad"
+FIELD_KEY = "field"
+VOLUME_KEY = "volume"
+SECTION_KEY = "section"
 
 # What a boundary record carries its sketch under, as 'render_overlay' puts it
 # there. Consumed by 'prepare()': the faces it resolves to are what an
@@ -830,12 +851,33 @@ _RAMP = (
 # The faces of each volume cell kind, by corner, outward. Enough for every cell a
 # solver here writes back: tetrahedra, hexahedra, prisms and pyramids, first or
 # second order -- a second-order cell lists its corners first.
-_CELL_FACES = {
+#
+# A face of four corners is drawn as two triangles fanned from its first corner,
+# and each starts at a corner of the diagonal 'CELL_TETRAHEDRA' splits that face
+# along: the outside of a result and a section cut of it are then the same
+# triangles where they meet, and a value is interpolated the same way on both.
+CELL_FACES = {
     4: ((0, 2, 1), (0, 1, 3), (1, 2, 3), (0, 3, 2)),
-    8: ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)),
-    6: ((0, 2, 1), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)),
+    8: ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (3, 7, 6, 2), (0, 4, 7, 3)),
+    6: ((0, 2, 1), (3, 4, 5), (1, 4, 3, 0), (2, 5, 4, 1), (2, 0, 3, 5)),
     5: ((0, 3, 2, 1), (0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)),
 }
+
+
+class OuterSurface(list):
+    """The triangles 'outer_triangles()' found, and the volume they are the outside of.
+
+    A list of triangles like any other, which is all an implementation that
+    draws it sees; 'write_glb()' handed one also keeps the volume ('cells', the
+    corners of every cell, flat, and 'corners' to a cell) in the glTF, so that
+    a section can be cut of the result. A list made of it - a filter, a
+    concatenation - is a plain list again, and draws the surface alone.
+    """
+
+    def __init__(self, triangles, cells, corners):
+        super().__init__(triangles)
+        self.cells = cells
+        self.corners = corners
 
 
 def outer_triangles(cells, corners):
@@ -845,10 +887,16 @@ def outer_triangles(cells, corners):
     exactly one cell owns. 'cells' is an iterable of point-index lists and
     'corners' how many of each list are corners (4 for a tetrahedron of either
     order, 8 for a hexahedron, 6 for a prism, 5 for a pyramid).
+
+    What comes back is an 'OuterSurface': the triangles, carrying the corners of
+    every cell with them, which 'write_glb()' keeps so that the result can be
+    cut.
     """
     owners = {}
+    kept = array("I")
     for cell in cells:
-        for face in _CELL_FACES[corners]:
+        kept.extend(int(cell[k]) for k in range(corners))
+        for face in CELL_FACES[corners]:
             points = tuple(int(cell[k]) for k in face)
             key = tuple(sorted(points))
             owners[key] = None if key in owners else points
@@ -858,7 +906,7 @@ def outer_triangles(cells, corners):
             continue
         for k in range(1, len(points) - 1):
             triangles.append((points[0], points[k], points[k + 1]))
-    return triangles
+    return OuterSurface(triangles, kept, corners)
 
 
 def colours_for(values, low=None, high=None):
@@ -957,8 +1005,14 @@ def split_at_levels(points, triangles, values, levels):
     return points, result, values
 
 
-def write_glb(path, points, triangles, values, low=None, high=None):
-    """A surface coloured by a field, as a binary glTF.
+def write_glb(path, points, triangles, values, low=None, high=None, cells=None, corners=None):
+    """A surface coloured by a field, as a binary glTF: 'glb_bytes()', written to 'path'."""
+    with open(path, "wb") as f:
+        f.write(glb_bytes(points, triangles, values, low=low, high=high, cells=cells, corners=corners))
+
+
+def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corners=None, section=None):
+    """A surface coloured by a field, as the bytes of a binary glTF.
 
     'points' are in metres and Z-up, as every solver here writes them; glTF is
     Y-up, so they are turned here -- (x, y, z) -> (x, z, -y), the rotation
@@ -973,7 +1027,18 @@ def write_glb(path, points, triangles, values, low=None, high=None):
     across a triangle is the colour of the value there and not an average of
     two colours: a region past 'high' is drawn wholly in the top colour, out to
     where the field crosses it.
+
+    'cells' is the volume the surface is the outside of, as the corners of every
+    cell (flat, or a list per cell, of which the first 'corners' are read), and
+    is taken from 'triangles' when that is what 'outer_triangles()' returned.
+    With it the file also keeps the value at every point and those corners
+    ('VOLUME_KEY'), which is what a section is cut from; without it the file is
+    the surface alone, and cannot be cut. 'section' says what a cut was cut to,
+    for the file to say as well ('cae_section.py').
     """
+    if cells is None and isinstance(triangles, OuterSurface):
+        cells, corners = triangles.cells, triangles.corners
+    count = len(points)
     values = [float(value) for value in values]
     low, high = _range(values, low, high)
     # What 'colours_for' draws a value it cannot place in: the bottom colour.
@@ -991,46 +1056,116 @@ def write_glb(path, points, triangles, values, low=None, high=None):
     position_bytes = b"".join(struct.pack("<3f", *p) for p in positions)
     colour_bytes = b"".join(struct.pack("<4B", *c) for c in colours)
     index_bytes = struct.pack("<%dI" % len(indices), *indices)
+    blobs = [(position_bytes, 34962), (colour_bytes, 34962), (index_bytes, 34963)]
+    lows = [min(p[c] for p in positions) for c in range(3)]
+    highs = [max(p[c] for p in positions) for c in range(3)]
+    accessors = [
+        {
+            "bufferView": 0,
+            "componentType": 5126,
+            "count": len(positions),
+            "type": "VEC3",
+            "min": lows,
+            "max": highs,
+        },
+        {"bufferView": 1, "componentType": 5121, "normalized": True, "count": len(colours), "type": "VEC4"},
+        {"bufferView": 2, "componentType": 5125, "count": len(indices), "type": "SCALAR"},
+    ]
+    extras = {FIELD_KEY: {"low": low, "high": high}}
+    if section is not None:
+        extras[SECTION_KEY] = section
+    volume = _volume_corners(cells, corners, count)
+    if volume is not None:
+        # Last, so that 'cae_section.strip()' can take them off the end.
+        blobs.append((struct.pack("<%df" % len(values), *values), None))
+        blobs.append((struct.pack("<%dI" % len(volume), *volume), None))
+        accessors.append({"bufferView": 3, "componentType": 5126, "count": len(values), "type": "SCALAR"})
+        accessors.append({"bufferView": 4, "componentType": 5125, "count": len(volume), "type": "SCALAR"})
+        extras[VOLUME_KEY] = {"values": 3, "cells": 4, "corners": int(corners), "points": count}
 
     def padded(blob):
         return blob + b"\0" * (-len(blob) % 4)
 
-    chunks = [padded(position_bytes), padded(colour_bytes), padded(index_bytes)]
-    offsets = [0, len(chunks[0]), len(chunks[0]) + len(chunks[1])]
-    binary = b"".join(chunks)
-    lows = [min(p[c] for p in positions) for c in range(3)]
-    highs = [max(p[c] for p in positions) for c in range(3)]
+    binary = b""
+    views = []
+    for blob, target in blobs:
+        view = {"buffer": 0, "byteOffset": len(binary), "byteLength": len(blob)}
+        if target is not None:
+            view["target"] = target
+        views.append(view)
+        binary += padded(blob)
     document = {
         "asset": {"version": "2.0", "generator": "PartCAD"},
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": [{"mesh": 0}],
-        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "COLOR_0": 1}, "indices": 2, "mode": 4}]}],
-        "buffers": [{"byteLength": len(binary)}],
-        "bufferViews": [
-            {"buffer": 0, "byteOffset": offsets[0], "byteLength": len(position_bytes), "target": 34962},
-            {"buffer": 0, "byteOffset": offsets[1], "byteLength": len(colour_bytes), "target": 34962},
-            {"buffer": 0, "byteOffset": offsets[2], "byteLength": len(index_bytes), "target": 34963},
-        ],
-        "accessors": [
+        "meshes": [
             {
-                "bufferView": 0,
-                "componentType": 5126,
-                "count": len(positions),
-                "type": "VEC3",
-                "min": lows,
-                "max": highs,
-            },
-            {"bufferView": 1, "componentType": 5121, "normalized": True, "count": len(colours), "type": "VEC4"},
-            {"bufferView": 2, "componentType": 5125, "count": len(indices), "type": "SCALAR"},
+                "primitives": [
+                    {
+                        "attributes": {"POSITION": 0, "COLOR_0": 1},
+                        "indices": 2,
+                        "mode": 4,
+                        "extras": {EXTRAS_KEY: extras},
+                    }
+                ]
+            }
         ],
+        "buffers": [{"byteLength": len(binary)}],
+        "bufferViews": views,
+        "accessors": accessors,
     }
+    return pack_glb(document, binary)
+
+
+def pack_glb(document, binary):
+    """A glTF document and its binary chunk, as the bytes of a '.glb'."""
     header = json.dumps(document, separators=(",", ":")).encode()
     header += b" " * (-len(header) % 4)
+    binary = binary + b"\0" * (-len(binary) % 4)
     total = 12 + 8 + len(header) + 8 + len(binary)
-    with open(path, "wb") as f:
-        f.write(struct.pack("<4sII", b"glTF", 2, total))
-        f.write(struct.pack("<I4s", len(header), b"JSON"))
-        f.write(header)
-        f.write(struct.pack("<I4s", len(binary), b"BIN\0"))
-        f.write(binary)
+    return b"".join(
+        (
+            struct.pack("<4sII", b"glTF", 2, total),
+            struct.pack("<I4s", len(header), b"JSON"),
+            header,
+            struct.pack("<I4s", len(binary), b"BIN\0"),
+            binary,
+        )
+    )
+
+
+def _volume_corners(cells, corners, count):
+    """The corners of every cell, flat, as 32-bit indices; None when there is no volume to keep.
+
+    'cells' is flat already (what 'outer_triangles()' keeps) or a list per cell,
+    of which the first 'corners' are the corners. A volume whose corners name a
+    point that is not among the 'count' the solver wrote is not one this result
+    can be cut from, and is not kept.
+    """
+    if cells is None or corners not in CELL_TETRAHEDRA:
+        return None
+    if not isinstance(cells, array):
+        cells = list(cells)
+    if isinstance(cells, array) or (cells and isinstance(cells[0], numbers.Integral)):
+        flat = array("I", (int(k) for k in cells))
+    else:
+        flat = array("I")
+        for cell in cells:
+            flat.extend(int(cell[k]) for k in range(corners))
+    if not flat or len(flat) % corners or max(flat) >= count:
+        return None
+    return flat
+
+
+# Every cell kind 'outer_triangles()' reads, as tetrahedra of its corners: what a
+# cell is cut as ('cae_section.py'). A tetrahedron is itself; a hexahedron is
+# the six about its diagonal from corner 0 to corner 6, a prism three and a
+# pyramid two - in the corner order gmsh, meshio and every solver here number
+# them in (bottom face, then the top face above it, then the apex).
+CELL_TETRAHEDRA = {
+    4: ((0, 1, 2, 3),),
+    8: ((0, 1, 2, 6), (0, 2, 3, 6), (0, 3, 7, 6), (0, 7, 4, 6), (0, 4, 5, 6), (0, 5, 1, 6)),
+    6: ((0, 1, 2, 3), (1, 2, 3, 4), (2, 3, 4, 5)),
+    5: ((0, 1, 2, 4), (0, 2, 3, 4)),
+}

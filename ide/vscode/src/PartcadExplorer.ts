@@ -350,7 +350,46 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
 
     setItems(name: string, items: ItemMetadata) {
         this.packages[name] = items;
+        this.listings[name] = (this.listings[name] ?? 0) + 1;
         this.refresh();
+    }
+
+    /** How many listings of each package the tree has been handed: see 'listed'. */
+    private listings: Record<string, number> = {};
+
+    /**
+     * How many listings of 'pkg' the tree has been handed. What tells a read of
+     * a package that listed it from one that did not: the daemon reports a
+     * package it cannot load and answers the read all the same, and the rows
+     * the tree has then are the ones from before (see 'convertObject').
+     */
+    listed(pkg: string): number {
+        return this.listings[pkg] ?? 0;
+    }
+
+    /**
+     * The object 'name' of the kind 'kind' ('part', 'sketch', 'assembly', ...)
+     * of the package 'pkg' as the tree lists it, in the shape its row hands
+     * 'partcad.inspectPart' and the others; undefined if the tree does not have
+     * it.
+     *
+     * Built by 'expandItems', as the row is, so that the file the Inspector is
+     * told about is decided in one place: the Inspector asks for it after a
+     * conversion, when the object's type and file have just changed.
+     */
+    findObject<Kind extends string>(
+        kind: Kind,
+        pkg: string,
+        name: string,
+    ): { kind: Kind; name: string; pkg: string; config: PartConfig; itemPath?: string } | undefined {
+        const items = this.packages[pkg];
+        if (items === undefined) {
+            return undefined;
+        }
+        const row = this.expandItems(items.dir, items).find((item) => item.itemType === kind && item.name === name);
+        return row === undefined
+            ? undefined
+            : { kind, name: row.name, pkg: row.pkg, config: row.config, itemPath: row.itemPath };
     }
 
     /**

@@ -1,0 +1,124 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh_CN\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/analysis.rst:3
+msgid "Analysis"
+msgstr "分析"
+
+#: ../../source/howto/analysis.rst:5
+msgid ""
+"What engineering analysis says about a part: how it bends and where it is"
+" stressed (FEA), how it moves and rings (Dynamic FEA), how it heats (Heat"
+" Transfer) and how something flows through or around it (CFD). These are "
+"the **Analysis** tabs of the Digital Thread, and the skills are ``cae-``."
+" See :doc:`/digital_thread/lifecycle/analysis`."
+msgstr ""
+"工程分析对零件有什么说法：它如何弯曲、应力在哪里（FEA），它如何运动和振铃（Dynamic FEA），它如何发热（Heat "
+"Transfer），以及有东西如何从它内部或周围流过（CFD）。这些就是 Digital Thread 的 **Analysis** "
+"标签页，相应的技能以 ``cae-`` 开头。参见 :doc:`/digital_thread/lifecycle/analysis` 。"
+
+#: ../../source/howto/analysis.rst:9
+msgid ""
+"An analysis is declared on the part as a set of **scenarios** -- the "
+"loads, where they act and where the part is held, given at its ports -- "
+"each with the limits it must stay within. The material says how stiff and"
+" how strong the part is, so a part without one cannot be analysed (see "
+":ref:`howto-cmf`)."
+msgstr ""
+"分析是以一组 **场景** "
+"的形式声明在零件上的——载荷、它们作用在哪里、零件被固定在哪里，都在它的端口处给出——每个场景都带有它必须保持在其内的限值。材料决定零件有多刚、多强，所以没有材料的零件无法分析（参见"
+" :ref:`howto-cmf` ）。"
+
+#: ../../source/howto/analysis.rst:17
+msgid "Analyse it"
+msgstr "分析它"
+
+#: ../../source/howto/analysis.rst:19 ../../source/howto/analysis.rst:52
+msgid "In the IDE"
+msgstr "在 IDE 中"
+
+#: ../../source/howto/analysis.rst:20
+msgid ""
+"Display the part and open **Analysis** > **FEA** (or **Dynamic FEA**, "
+"**Heat Transfer**, **CFD**): the scenarios the part declares are listed "
+"on the left, and selecting one runs it, as ``pc cae fea -f <scenario>`` "
+"does, and shows the model coloured by the result with the findings under "
+"it. **Analysed by** chooses the solver, and **Analyse** runs the scenario"
+" again. A tab is enabled only for a part that declares scenarios of its "
+"analysis."
+msgstr ""
+"显示该零件并打开 **Analysis** > **FEA** （或 **Dynamic FEA**、**Heat "
+"Transfer**、**CFD**）：零件所声明的场景列在左侧，选中其中一个就会运行它，与 ``pc cae fea -f "
+"<scenario>`` 的做法相同，并显示按结果着色的模型，下方是各项发现。**Analysed by** 选择求解器，**Analyse** "
+"则重新运行该场景。只有声明了相应分析场景的零件，才会启用对应的标签页。"
+
+#: ../../source/howto/analysis.rst:25 ../../source/howto/analysis.rst:56
+msgid "On the command line"
+msgstr "在命令行中"
+
+#: ../../source/howto/analysis.rst:36
+msgid "See :ref:`cae` for the scenarios' keys and what each analysis reports."
+msgstr "各场景的键以及每种分析报告什么，参见 :ref:`cae` 。"
+
+#: ../../source/howto/analysis.rst:38 ../../source/howto/analysis.rst:63
+msgid "With an agent"
+msgstr "借助智能体"
+
+#: ../../source/howto/analysis.rst:39
+msgid ""
+"``/pc:cae-add`` turns a load case in words (\"a 20 kg shelf on the top "
+"flange, screwed to the wall\") into a scenario on the right ports, with "
+"limits from the requirements or the material, runs it, and reads the "
+"result against them."
+msgstr ""
+"``/pc:cae-add`` 把用文字描述的载荷工况（“顶部法兰上的一个 20 kg "
+"搁板，用螺钉固定在墙上”）变成作用在正确端口上的场景，限值取自需求或材料，运行它，并对照这些限值读取结果。"
+
+#: ../../source/howto/analysis.rst:47
+msgid "Analyse it under the loads a simulation measured"
+msgstr "在仿真所测得的载荷下进行分析"
+
+#: ../../source/howto/analysis.rst:49
+msgid ""
+"A simulation of the whole assembly knows what each part carries -- the "
+"weight on a shelf, the pull of a joint -- and a stress analysis of one "
+"part needs exactly that."
+msgstr "对整个装配体的仿真知道每个零件承载着什么——搁板上的重量、关节的拉力——而对某一个零件的应力分析恰恰需要这些。"
+
+#: ../../source/howto/analysis.rst:53
+msgid ""
+"**Qualification** > **Simulation** runs the simulation and shows, under "
+"**After**, the loads it measured; the scenario made from them is then on "
+"the part's **Analysis** > **FEA** tab, like any other."
+msgstr ""
+"**Qualification** > **Simulation** 运行该仿真，并在 **After** "
+"下显示它测得的载荷；由这些载荷生成的场景随后就像其他场景一样出现在该零件的 **Analysis** > **FEA** 标签页上。"
+
+#: ../../source/howto/analysis.rst:64
+msgid ""
+"``/pc:cae-fea-from-sim`` runs the simulation, reads every load on the "
+"part's body, turns each into a condition at one of its ports, writes the "
+"scenario, and runs it. The :doc:`/tutorials/printed_stand` tutorial does "
+"this step by step."
+msgstr ""
+"``/pc:cae-fea-from-sim`` "
+"运行仿真，读取作用在该零件所属刚体上的每一个载荷，把每一个转换成它某个端口处的条件，写出场景并运行它。:doc:`/tutorials/printed_stand`"
+" 教程会一步一步地做这件事。"

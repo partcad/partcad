@@ -14,11 +14,12 @@ import sys
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader
 
 from partcad_utils import config_yaml
+from partcad_utils.source_version import compatibility_version
 
 from . import config_template
 from . import logging as pc_logging
 from . import telemetry
-from .cache_hash import file_stat
+from .cache_hash import file_fingerprint
 from .project import Project
 
 
@@ -36,6 +37,28 @@ def partcad_version() -> str:
 DEFAULT_CONFIG_FILENAME = "partcad.yaml"
 
 
+def render_config(text: str, config_dir: str, include_paths, name: str) -> str:
+    """The text of a package's 'partcad.yaml' as Jinja2 renders it on its way to being parsed.
+
+    The one rendering of it: what loads the package and what asks, before it
+    writes into one, which files its declarations name (see 'pc import
+    assembly') must read the same declarations.
+    """
+    loaders = [FileSystemLoader(config_dir + os.path.sep)]
+    # TODO(clairbee): mark the build as non-hermetic if includePaths is used
+    for include_path in include_paths or []:
+        include_path = os.path.join(config_dir, include_path) + os.path.sep
+        loaders.append(FileSystemLoader(include_path))
+    template = Environment(loader=ChoiceLoader(loaders)).from_string(text)
+    # What the template may name, including which PartCAD is reading it -
+    # see 'partcad.config_template', which is also where a package that has
+    # to serve two of them is shown how.
+    # Checked against the same version a package's 'partcad:' is, so that a
+    # template asking 'partcad_version_at_least()' and a requirement agree about
+    # a source checkout with changes in it (see 'partcad_utils.source_version').
+    return template.render(config_template.render_context(name, compatibility_version(partcad_version())))
+
+
 @telemetry.instrument()
 class ProjectLocal(Project):
     def __init__(self, ctx, name, path, include_paths=None, inherited_config=None):
@@ -43,6 +66,11 @@ class ProjectLocal(Project):
         # Kept for a revision of this package, which is read with the same ones
         # (see 'Context._load_revision').
         self.include_paths = list(include_paths or [])
+        # What 'partcad.yaml' is rendered with as 'package_name': where the
+        # package is loaded, which for the root is not the name it then takes
+        # (see 'ProjectConfiguration'). Kept so that whatever renders the file
+        # again renders what loading it did ('render_config').
+        self.render_name = name
         # 'partcad.yaml' as Jinja2 rendered it, before it was parsed: what the
         # Revisions tab compares two revisions of a package by, so that the text
         # it shows is the text PartCAD read rather than a second rendering of it.
@@ -59,11 +87,11 @@ class ProjectLocal(Project):
             config_dir = os.path.dirname(os.path.abspath(path))
             config_path = path
         self.config_path = config_path
-        # What the file looked like when it was read - None if it was not there
-        # - so that a context kept warm can tell it has been edited, created or
+        # What the file was when it was read - None if it was not there - so
+        # that a context kept warm can tell it has been edited, created or
         # removed since (see 'Context.reload_changed_packages'). Taken before
         # the read, so that an edit racing it is seen as one.
-        self.config_stat = file_stat(config_path)
+        self.config_fingerprint = file_fingerprint(config_path)
 
         if not os.path.isfile(config_path):
             pc_logging.error("PartCAD configuration file is not found: '%s'" % config_path)
@@ -81,17 +109,7 @@ class ProjectLocal(Project):
         fp.close()
 
         # Resolve Jinja templates
-        loaders = [FileSystemLoader(config_dir + os.path.sep)]
-        # TODO(clairbee): mark the build as non-hermetic if includePaths is used
-        for include_path in include_paths or []:
-            include_path = os.path.join(config_dir, include_path) + os.path.sep
-            loaders.append(FileSystemLoader(include_path))
-        loader = ChoiceLoader(loaders)
-        template = Environment(loader=loader).from_string(config)
-        # What the template may name, including which PartCAD is reading it -
-        # see 'partcad.config_template', which is also where a package that has
-        # to serve two of them is shown how.
-        config = template.render(config_template.render_context(name, partcad_version()))
+        config = render_config(config, config_dir, include_paths, name)
         self.rendered_config = config
 
         # Parse the config, an int keeping the text it was written as where

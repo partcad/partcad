@@ -64,6 +64,26 @@ CAD_CONSTANTS = {
 }
 
 
+# What makes Jinja2 read on: an expression, a statement, a comment.
+DELIMITERS = ("{{", "{%", "{#")
+
+
+def literal(text):
+    """'text', written so that rendering it gives 'text' back.
+
+    For what a package is told rather than what its author wrote -- a STEP
+    file's description of a product, imported. 'partcad.yaml' and an '.assy'
+    file are rendered before they are parsed, so a description holding '{{'
+    would be rendered, and one holding '{%' could stop the package loading.
+    Every '{' of such a text becomes '{% raw %}{{% endraw %}', which renders as
+    one and holds no quote for the YAML around it to escape; a text with none
+    of the delimiters is returned as it is, which is nearly every text.
+    """
+    if not isinstance(text, str) or not any(delimiter in text for delimiter in DELIMITERS):
+        return text
+    return text.replace("{", "{% raw %}{{% endraw %}")
+
+
 def version_components(version: str) -> tuple[int, int, int]:
     """A version string as the three numbers it is made of.
 

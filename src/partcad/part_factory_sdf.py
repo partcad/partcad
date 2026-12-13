@@ -1,5 +1,7 @@
 import os
 
+from partcad_utils.parameters import parameter_value
+
 from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, transform, wrapper
 from .part_factory_python import PartFactoryPython
@@ -37,7 +39,7 @@ class PartFactorySdf(PartFactoryPython):
             request = {"build_parameters": {}}
             if "parameters" in self.config:
                 for param_name, param in self.config["parameters"].items():
-                    request["build_parameters"][param_name] = param["default"]
+                    request["build_parameters"][param_name] = parameter_value(param)
 
             patch = {}
             if "show" in self.config:

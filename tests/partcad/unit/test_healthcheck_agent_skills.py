@@ -31,7 +31,7 @@ def workspace(tmp_path, monkeypatch):
     return tmp_path
 
 
-def age_the_cursor_skill(workspace, name="pc-init", version="0.0.1"):
+def age_the_cursor_skill(workspace, name="pc-sys-init", version="0.0.1"):
     """Rewrite one Cursor skill's stamp, the way an older install left it."""
     path = workspace / ".cursor" / "skills" / name / "SKILL.md"
     path.write_text(
@@ -77,7 +77,7 @@ def test_it_reports_older_cursor_skills_by_name(workspace):
 
     findings = AgentSkillsCheck().test().findings
 
-    assert any("pc-init" in finding for finding in findings)
+    assert any("pc-sys-init" in finding for finding in findings)
 
 
 def test_it_says_nothing_about_skills_it_did_not_write(workspace):
@@ -186,7 +186,7 @@ def test_the_version_is_the_running_one_rather_than_a_literal(workspace):
     assert any(monkeyed in finding for finding in AgentSkillsCheck().test().findings)
 
 
-def age_a_skill(workspace, directory, name="pc-init", version="0.0.1"):
+def age_a_skill(workspace, directory, name="pc-sys-init", version="0.0.1"):
     """`age_the_cursor_skill` for any agent's directory."""
     path = workspace.joinpath(*directory.split("/")) / name / "SKILL.md"
     path.write_text(
@@ -203,7 +203,7 @@ def test_it_reports_older_skills_in_every_agents_directory(workspace, agent, dir
     check = AgentSkillsCheck()
     assert check.is_applicable()
     findings = check.test().findings
-    assert any("pc-init" in finding and directory.split("/")[0] in finding for finding in findings)
+    assert any("pc-sys-init" in finding and directory.split("/")[0] in finding for finding in findings)
 
     assert check.fix()
     assert check.test().findings == []

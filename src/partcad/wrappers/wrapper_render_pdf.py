@@ -30,7 +30,9 @@ from wrapper_layout import wrap as layout_wrap
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again.
-CACHE_VERSION = 2
+# 3: a node's location composes onto its geometry's root location rather
+# than replacing it ('ocp_serialize.placed').
+CACHE_VERSION = 3
 
 PAGE_SIZES = {"A4": A4, "letter": letter}
 

@@ -229,6 +229,12 @@ export interface ViewerMessage {
      */
     section?: Record<string, [number, number]> | null;
     /**
+     * On a show cut by a section: what of the object is drawn whole because it
+     * could not be cut, a sentence for each. Absent when everything was cut. See
+     * KEY_UNCUT in the Python module.
+     */
+    uncut?: string[];
+    /**
      * On a show: whether the object was drawn with the 3D view's "Extra details"
      * box ticked. Absent from a PartCAD that does not know the box. See
      * KEY_EXTRA_DETAILS in the Python module.
@@ -239,6 +245,21 @@ export interface ViewerMessage {
      * the settings tried, as they were asked for. See KEY_CAM in the Python module.
      */
     cam?: { machine?: string; settings?: Record<string, string | number | null> } | null;
+    /**
+     * On a show: how the object says it is seen - a scene's background and
+     * lighting, each only when it states it - or absent for an object that says
+     * nothing about it. Passed on as it came: the renderer lays it over the
+     * user's settings and PartCAD's defaults ('look.ts'). See KEY_LOOK in the
+     * Python module.
+     */
+    look?: unknown;
+    /**
+     * On a show: what the configuration of the PartCAD that showed it says of
+     * how everything is seen ('look' in it), or absent when it says nothing.
+     * Passed on as it came: the renderer lays it under the user's settings
+     * ('look.ts'). See KEY_CONFIGURED_LOOK in the Python module.
+     */
+    configuredLook?: unknown;
     /** The object itself, as the root node of its tree. */
     object?: ViewerNode | null;
     /** On an offer: the digests of the geometry the show will name. */

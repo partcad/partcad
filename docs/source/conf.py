@@ -56,6 +56,7 @@ html_js_files = [
     ),
     "js/analytics.js",
 ]
+html_css_files = ["css/tables.css"]
 
 
 source_suffix = ".rst"

@@ -49,11 +49,11 @@ them once for every object in it rather than on each command.
 Agent skills
 ============
 
-``/pc:render``
+``/pc:des-render``
   Produces the pictures -- several views of one object, since a single
   projection hides whatever is behind it. It is how every generating skill
-  checks what it wrote, and how ``/pc:validate`` gathers the evidence for a
+  checks what it wrote, and how ``/pc:qual-test`` gathers the evidence for a
   requirement nothing can measure.
 
-``/pc:describe``
+``/pc:des-describe``
   Writes an object's ``summary:`` from its measured size and these renders.

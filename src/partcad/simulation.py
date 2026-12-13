@@ -42,7 +42,7 @@ link:
                 simulation demonstrates, by name (or a list of them). Optional,
                 and read by nothing that runs the simulation: it is what lets a
                 reader of the requirements - the IDE's Requirements tab,
-                ``/pc:validate`` - see which of them a simulation stands behind
+                ``/pc:qual-test`` - see which of them a simulation stands behind
                 (see 'partcad.requirements').
 
 ``scene`` does not have to be named -- the default is the built-in empty world
@@ -1370,7 +1370,10 @@ async def _run_plugin_async(
     # (see 'Shape._run_implementation_locked'): a simulator that is not a wheel
     # - Gazebo - can only arrive in a sandbox built from an image that carries
     # it.
-    runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image)
+    #
+    # Not held down to the CAD ceiling: the scene goes in as a file and JSON
+    # comes out, so the wrapper never imports OCP (see 'wrapper_simulate').
+    runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image, cad=False)
     # In a layer over the sandbox's own environment, as an output
     # implementation's are (see 'Shape._run_implementation_locked').
     session = runtime.get_session("%s:%s" % (impl.section, impl.format_name))
@@ -1443,8 +1446,7 @@ async def _run_plugin_async(
         raise SimulationCrash(crash_report(plugin_name, "exited cleanly and produced no result", errors), exitcode)
     if not result.get("success", False):
         raise Exception(result.get("exception") or "the simulation failed")
-    for warning in result.get("warnings") or []:
-        pc_logging.warning("%s: %s" % (declaration.name, warning))
+    output.report_messages(result, declaration.name)
     return result
 
 

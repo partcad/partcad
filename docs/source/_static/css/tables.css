@@ -1,0 +1,10 @@
+/*
+ * The Read the Docs theme keeps every table cell on one line, so a wide table
+ * scrolls sideways instead of fitting the page. A table given ':class: wrap'
+ * wraps its cells instead (the how-to index's, which has four columns of
+ * prose).
+ */
+.wy-table-responsive table.wrap td,
+.wy-table-responsive table.wrap th {
+    white-space: normal;
+}

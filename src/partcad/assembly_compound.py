@@ -136,6 +136,10 @@ class CompoundView(Part):
     async def get_shape(self, ctx):
         return await flatten_async(ctx, self, self.source)
 
+    def look_facts(self, ctx):
+        """How the object it is the compound of is seen: a picture of a scene's compound is a picture of the scene."""
+        return self.source.look_facts(ctx)
+
 
 def view(source) -> Part:
     """'source' as one part, if it is an assembly or a scene; 'source' itself otherwise.

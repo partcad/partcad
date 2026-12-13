@@ -1,0 +1,157 @@
+#############
+Manufacturing
+#############
+
+What making the object takes: how each part is made, what is made and what is bought, where to buy it, and how
+it goes together. These are the **Manufacturing** tabs of the Digital Thread, and **CAM** on the Design tabs; the
+skills are ``mfg-``. See :doc:`/digital_thread/lifecycle/manufacturing` and :doc:`/config_making`.
+
+.. _howto-make:
+
+==================
+Say how it is made
+==================
+
+A part that is made says so in a ``manufacturing:`` section: the method (``additive``, ``subtractive`` or
+``forming``), what it is made from -- the design for a print, the stock for a cut, the cavity for a mold -- and
+the machine's settings. A part declared that way *is* what the machine makes: a print weighs what the printer
+deposits, with its walls, skins and infill.
+
+.. code-block:: yaml
+
+  parts:
+    bracket-printed:
+      manufacturing:
+        method: additive
+        source: bracket          # the design
+        fff:                     # the printer's settings
+          layerHeight: 0.2 mm
+          walls: 3
+          infill: 20%
+
+In the IDE
+  **Design** > **CAM** draws the part as it comes off the machine -- a print as the beads it is made of, so that a
+  section shows the walls, the skins and the infill -- with every setting of the machine beside it, to change, to
+  look at the result of, and to **Save** into ``partcad.yaml`` (see :doc:`/digital_thread/lifecycle/design_cam`).
+  **Manufacturing** > **Build** lists what is built in the order to build it, with the instructions for each step.
+
+On the command line
+  .. code-block:: shell
+
+    pc cam :bracket-printed                  # the route its machine follows: G-code for a printer
+    pc cam --materialize :bracket-printed    # and write what the machine makes into the part's file
+    pc cam -m laser :gasket                  # for one of the machines a part can be made on
+    pc cam                                   # every object of this package that says how it is made
+    pc info :bracket-printed                 # what the print weighs, against the design
+
+  See :ref:`cam` for the machines and their settings.
+
+With an agent
+  ``/pc:mfg-add`` declares how a part is made, chooses the machine's settings for what the part has to do, produces
+  the route, and looks at the result in section.
+
+.. _howto-bvb:
+
+=====================================
+Decide what to build and what to buy
+=====================================
+
+The one decision in the Digital Thread that is not in the package: which of the things an object is made of *you*
+are going to make, and which you will buy. It depends on who has which machines, so it is kept on the machine of
+whoever made it (see :doc:`/digital_thread/lifecycle/manufacturing_bvb`).
+
+In the IDE
+  **Manufacturing** > **Build vs Buy** lists every part, piece of stock and sub-assembly the object is made of, each
+  with a **Build** / **Buy** switch. A line that can only be one of the two has its switch fixed and says why; one
+  that can be neither is marked **Incomplete**, which is where a part nobody can obtain shows itself.
+
+On the command line
+  .. code-block:: shell
+
+    pc bom robot                     # what is in it, as a list
+    pc supply find robot             # what of it can be bought, and from whom
+    pc cam --json :bracket-printed   # what making a part takes
+
+  No command sets the choices: they are made in the IDE, or written by the skill below on your word. ``pc
+  instructions`` reads them, to write the steps for what you build.
+
+With an agent
+  ``/pc:mfg-bvb`` works out what can be bought and what can be made, weighs the two for each line, and records the
+  choices where the IDE and ``pc instructions`` read them.
+
+.. _howto-buy:
+
+====================================
+List what to procure and get quotes
+====================================
+
+In the IDE
+  **Manufacturing** > **Bill of Materials** is what has to be procured to have the object, as ``pc bom`` lists it,
+  with the colour, material and finish of each line: a made part is the stock it is made from. **Buy** lists what
+  is bought, what each line can be bought from, and a quote per supplier.
+
+On the command line
+  .. code-block:: shell
+
+    pc bom robot                                 # what has to be procured
+    pc bom -p size=M4 robot                      # of a parametrized variant
+    pc supply find robot                         # who supplies each line
+    pc supply quote robot                        # what it costs, per supplier
+    pc supply quote --cheapest robot             # every way each line can be ordered, priced
+    pc list providers -r                         # the stores and services this package can ask
+
+  A store that needs an account of yours is signed into once with ``pc login <plugin>`` (see
+  :doc:`/config_bom`).
+
+With an agent
+  ``/pc:mfg-buy`` lists what has to be procured, asks every supplier that can provide it, and lays the quotes side
+  by side. It never orders.
+
+.. _howto-order:
+
+=====================
+Order what was quoted
+=====================
+
+Ordering spends money, so it is never done for you: it is done on your word, for the exact items, quantities,
+supplier and price you agreed to. PartCAD cannot place an order yet -- the order is placed with each supplier
+yourself, from the list a quote gives -- and it keeps no inventory of what was ordered.
+
+In the IDE
+  There is no ordering in the IDE: the **Buy** tab is where the quotes are compared.
+
+On the command line
+  .. code-block:: shell
+
+    pc supply quote --json robot     # what to order, from whom, at what price
+
+  ``pc supply order`` is reserved for ordering and does nothing yet.
+
+With an agent
+  ``/pc:mfg-buy-order`` quotes again, leaves out what you chose to build, and lays out exactly what to order from
+  each supplier and at what price. With your explicit yes to that list it hands it over for you to place, and it
+  never fills in a checkout or a payment.
+
+.. _howto-instructions:
+
+===============================
+Write the assembly instructions
+===============================
+
+In the IDE
+  **Manufacturing** > **Assembly** shows the assembly instructions of an assembly, as PDF or HTML, to read and
+  save.
+
+On the command line
+  .. code-block:: shell
+
+    pc instructions robot                            # robot.pdf: this assembly's own steps
+    pc instructions -b robot                         # with how to make each built part, where it is needed
+    pc instructions -t html -r -b -O docs/ robot     # every sub-assembly and every part made, as HTML
+
+  The steps follow the assembly's links in order, and what is built is what was chosen in Build vs Buy (see
+  :doc:`/digital_thread/lifecycle/manufacturing_assembly`).
+
+With an agent
+  ``/pc:mfg-assy-instructions`` writes the instructions, reads them against the bill of materials and the Build vs
+  Buy choices, looks at every step's picture, and fixes the assembly where a step cannot be followed.

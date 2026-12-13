@@ -347,6 +347,9 @@ def test_deps_add_remove_and_update_ask_the_daemon(monkeypatch):
         "ops.deps.add",
         {"package": ".", "name": "std", "location": "https://x/std.git", "track": "main"},
     )
+    recorder = _record(monkeypatch, "ops.deps.add", {"package": "//", "added": True})
+    _invoke("ops", "deps", "add", "std", "https://x/std.tgz", "--rel-path", "pkg")
+    assert recorder.calls[0][1] == {"package": ".", "name": "std", "location": "https://x/std.tgz", "relPath": "pkg"}
 
     recorder = _record(monkeypatch, "ops.deps.remove", {"package": "//", "removed": True, "users": ["//:frame"]})
     result = _invoke("ops", "deps", "remove", "std")
@@ -497,8 +500,9 @@ def test_summary_lists_the_views_the_subject_has(monkeypatch):
         ("copy", "copy.object", ["copy"]),
     ],
 )
-def test_every_command_naming_an_object_takes_its_parameter_values(monkeypatch, module, method, command):
-    """'-p' as every command that names an object takes it (see 'test_param_option.py')."""
+def test_the_commands_that_take_parameter_values_send_them(monkeypatch, module, method, command):
+    """'-p' where it is taken: all the same by these 'pc ops' commands, which answer for the declaration whatever
+    the values, and by 'pc copy', which copies the instance (see 'test_param_option.py')."""
     recorder = _record(monkeypatch, module, {"same": True, "unified": "", "objects": [], "dependencies": []})
     extra = ["big"] if command == ["copy"] else []
 

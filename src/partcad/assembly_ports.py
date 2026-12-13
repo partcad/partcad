@@ -275,7 +275,7 @@ def _item_placement(item, placement: Location) -> Location:
     """Where an item's *ports* are, given where the assembly put the item.
 
     A sub-assembly carries a placement of its own on the envelope it renders as
-    (its 'location:'), and its ports move with its geometry, so that placement
+    (its 'location'), and its ports move with its geometry, so that placement
     is part of the answer. A part has none.
     """
     root = item._root_location() if hasattr(item, "_root_location") else None

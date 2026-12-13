@@ -16,9 +16,12 @@
 import * as THREE from 'three';
 import * as WEBGPU from 'three/webgpu';
 
-import { applyFinish, setFinishShown } from '../../../ide/vscode/src/webview/finish';
+import { DEFAULT_IOR, DEFAULT_SPECULAR, Finish, applyFinish, setFinishShown } from '../../../ide/vscode/src/webview/finish';
 import { finishedNodeMaterial } from '../../../ide/vscode/src/webview/finishNode';
-import { createSurface } from '../../../ide/vscode/src/webview/surface';
+import { opaqueRgb, pageRgb } from '../../../ide/vscode/src/webview/background';
+import { SceneLight, linearOf } from '../../../ide/vscode/src/webview/look';
+import { CanvasPainter } from '../../../ide/vscode/src/webview/painter';
+import { Surface, createSurface } from '../../../ide/vscode/src/webview/surface';
 
 // 'ROOM_LIGHT' and 'STAGE_INTENSITY' of 'scene.ts', and the rig 'frame()' places
 // for an object of radius 1.
@@ -29,9 +32,33 @@ const STEP = 6;
 
 interface Case {
     color: number;
-    finish?: { roughness: number; metallic: number };
+    /** Roughness and metallic, and any of the rest of a finish: the default for each it leaves out. */
+    finish?: Partial<Finish> & { roughness: number; metallic: number };
     plain?: boolean;
     textured?: boolean;
+    /** The green and blue, 0 to 255, of a one-pixel metallic-roughness image: what the roughness and metalness are scaled by. */
+    metalRoughness?: [number, number];
+    /** How it is lit beyond the rig: a look as 'look.ts' resolves one, its lights in the stage's frame (Y up). */
+    look?: CaseLook;
+}
+
+/** A case's lighting: the studio's scale, the ambient colour, and lights of its own, as 'applyLook' takes them. */
+interface CaseLook {
+    studio?: number;
+    ambient?: string;
+    lights?: SceneLight[];
+}
+
+/** A case's finish, the rest as a finish that says no more is read ('parseFinish'). */
+function finishOf(c: Case): Finish | undefined {
+    return (
+        c.finish && {
+            specular: DEFAULT_SPECULAR,
+            ior: DEFAULT_IOR,
+            transmission: 0,
+            ...c.finish,
+        }
+    );
 }
 
 function stage() {
@@ -43,13 +70,71 @@ function stage() {
     spot.position.set(2, 4, 2);
     const point = new THREE.PointLight(0xffffff, STAGE, 0, 0);
     point.position.set(-2, 1, -2);
-    scene.add(probe, ambient, spot, spot.target, point, hemisphere, new THREE.PointLight(0xffffff, 1, 0, 0));
+    const middle = new THREE.PointLight(0xffffff, 1, 0, 0);
+    scene.add(probe, ambient, spot, spot.target, point, hemisphere, middle);
     scene.updateMatrixWorld(true);
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
     camera.position.set(1.5, 1.2, 3.5);
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
-    return { scene, camera, rig: { probe, ambient, hemisphere } };
+    // Each light of the studio and its strength at a 'studio' of 1, as 'STUDIO_RIG' in 'scene.ts'.
+    const studio: [THREE.Light, number][] = [probe, spot, point, hemisphere, middle].map((light) => [
+        light,
+        light.intensity,
+    ]);
+    return { scene, camera, rig: { probe, ambient, hemisphere }, studio };
+}
+
+/**
+ * Light 'scene' as a case's look says, as 'applyLook' and 'sceneLight' in
+ * 'scene.ts' light the 3D view: the studio scaled, the ambient light the
+ * studio's white and the look's colour (times pi) added up, and the look's own
+ * lights in their colours at pi times their intensity, with no decay. Undone
+ * by what it answers.
+ */
+function lightAs(lit: ReturnType<typeof stage>, look: CaseLook | undefined): () => void {
+    const studio = look?.studio ?? 1;
+    for (const [light, strength] of lit.studio) {
+        light.intensity = strength * studio;
+    }
+    const ambient = linearOf(opaqueRgb(look?.ambient ?? '#000000') ?? [0, 0, 0]).map(
+        (channel) => (STAGE / 3) * studio + Math.PI * channel,
+    );
+    const strongest = Math.max(...ambient);
+    const unit = strongest > 0 ? ambient.map((channel) => channel / strongest) : [1, 1, 1];
+    lit.rig.ambient.color.setRGB(unit[0], unit[1], unit[2], THREE.LinearSRGBColorSpace);
+    lit.rig.ambient.intensity = strongest;
+    const added: THREE.Object3D[] = [];
+    for (const light of look?.lights ?? []) {
+        const color = new THREE.Color(light.color);
+        const intensity = Math.PI * light.intensity;
+        const reach = light.range ?? 0;
+        let made: THREE.DirectionalLight | THREE.SpotLight | THREE.PointLight;
+        if (light.type === 'directional') {
+            made = new THREE.DirectionalLight(color, intensity);
+            made.position.set(...light.direction!).negate();
+        } else if (light.type === 'spot') {
+            const angle = THREE.MathUtils.degToRad(light.angle ?? 45);
+            made = new THREE.SpotLight(color, intensity, reach, angle, light.penumbra ?? 0, 0);
+            made.position.set(...light.position!);
+        } else {
+            made = new THREE.PointLight(color, intensity, reach, 0);
+            made.position.set(...light.position!);
+        }
+        added.push(made);
+        if (made instanceof THREE.DirectionalLight || made instanceof THREE.SpotLight) {
+            made.target.position.copy(made.position).add(new THREE.Vector3(...(light.direction ?? [0, -1, 0])));
+            added.push(made.target);
+        }
+    }
+    if (added.length) {
+        lit.scene.add(...added);
+    }
+    lit.scene.updateMatrixWorld(true);
+    return () => {
+        lit.scene.remove(...added);
+        lightAs(lit, undefined);
+    };
 }
 
 /** An image of one pixel, in 'color': drawn with it, a face is that colour, as the render takes it. */
@@ -65,12 +150,29 @@ function pixelOf(color: number): THREE.Texture {
     return texture;
 }
 
+/** A one-pixel metallic-roughness image: numbers, not a colour, so in no colour space. */
+function packedOf([green, blue]: [number, number]): THREE.Texture {
+    const texture = new THREE.DataTexture(new Uint8Array([0, green, blue, 255]), 1, 1, THREE.RGBAFormat);
+    texture.needsUpdate = true;
+    return texture;
+}
+
+/** The Phong parameters a case's face is drawn with: its colour, or white under an image of it, and its maps. */
+function parametersOf(c: Case): THREE.MeshPhongMaterialParameters {
+    return {
+        ...(c.textured ? { color: 0xffffff, map: pixelOf(c.color) } : { color: c.color }),
+        ...(c.metalRoughness ? { specularMap: packedOf(c.metalRoughness) } : {}),
+    };
+}
+
 /** Where on the unit sphere each sampled pixel is, and what it was drawn as. */
 function samples(camera: THREE.Camera, pixels: Float32Array, rowsDown: boolean) {
     const found: { p: number[]; rgb: number[] }[] = [];
     for (let y = STEP / 2; y < SIZE; y += STEP) {
         for (let x = STEP / 2; x < SIZE; x += STEP) {
-            const far = new THREE.Vector3(((x + 0.5) / SIZE) * 2 - 1, ((y + 0.5) / SIZE) * 2 - 1, 0.5).unproject(camera);
+            const far = new THREE.Vector3(((x + 0.5) / SIZE) * 2 - 1, ((y + 0.5) / SIZE) * 2 - 1, 0.5).unproject(
+                camera,
+            );
             const ray = far.sub(camera.position).normalize();
             const along = camera.position.dot(ray);
             const disc = along * along - (camera.position.lengthSq() - 1);
@@ -81,29 +183,37 @@ function samples(camera: THREE.Camera, pixels: Float32Array, rowsDown: boolean) 
             const point = camera.position.clone().addScaledVector(ray, -along - Math.sqrt(disc));
             const row = rowsDown ? SIZE - 1 - y : y;
             const i = (row * SIZE + x) * 4;
-            found.push({ p: point.toArray(), rgb: [pixels[i], pixels[i + 1], pixels[i + 2]] });
+            found.push({
+                p: point.toArray(),
+                rgb: [pixels[i], pixels[i + 1], pixels[i + 2]],
+            });
         }
     }
     return found;
 }
 
 async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
-    const { scene, camera, rig } = stage();
+    const lit = stage();
+    const { scene, camera, rig } = lit;
     const geometry = new THREE.SphereGeometry(1, 256, 128);
     const drawn: { eye: number[]; samples: { p: number[]; rgb: number[] }[] }[] = [];
     if (backend === 'webgl') {
-        const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') });
+        const renderer = new THREE.WebGLRenderer({
+            canvas: document.createElement('canvas'),
+        });
         renderer.toneMapping = THREE.NoToneMapping;
-        const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.FloatType });
+        const target = new THREE.WebGLRenderTarget(SIZE, SIZE, {
+            type: THREE.FloatType,
+        });
         for (const c of cases) {
-            const material = new THREE.MeshPhongMaterial(
-                c.textured ? { color: 0xffffff, map: pixelOf(c.color) } : { color: c.color },
-            );
-            if (c.finish) {
-                applyFinish(material, c.textured ? 0xffffff : c.color, c.finish, c.color);
+            const material = new THREE.MeshPhongMaterial(parametersOf(c));
+            const finish = finishOf(c);
+            if (finish) {
+                applyFinish(material, c.textured ? 0xffffff : c.color, finish, c.color);
             }
             const mesh = new THREE.Mesh(geometry, material);
             scene.add(mesh);
+            const unlight = lightAs(lit, c.look);
             renderer.setRenderTarget(target);
             renderer.render(scene, camera);
             // Switched after its program is built: the switch is values, not a program.
@@ -114,28 +224,39 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
             const pixels = new Float32Array(SIZE * SIZE * 4);
             renderer.readRenderTargetPixels(target, 0, 0, SIZE, SIZE, pixels);
             scene.remove(mesh);
-            drawn.push({ eye: camera.position.toArray(), samples: samples(camera, pixels, false) });
+            unlight();
+            drawn.push({
+                eye: camera.position.toArray(),
+                samples: samples(camera, pixels, false),
+            });
         }
         return { backend, drawn };
     }
-    const renderer = new WEBGPU.WebGPURenderer({ canvas: document.createElement('canvas') } as never);
+    const renderer = new WEBGPU.WebGPURenderer({
+        canvas: document.createElement('canvas'),
+    } as never);
     try {
         await renderer.init();
     } catch (error) {
         return { backend, unavailable: String(error) };
     }
     if (!(renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
-        return { backend, unavailable: 'three fell back to WebGL 2: this browser has no WebGPU adapter' };
+        return {
+            backend,
+            unavailable: 'three fell back to WebGL 2: this browser has no WebGPU adapter',
+        };
     }
     renderer.toneMapping = THREE.NoToneMapping;
     const target = new WEBGPU.RenderTarget(SIZE, SIZE, { type: THREE.FloatType });
     for (const c of cases) {
-        const parameters = c.textured ? { color: 0xffffff, map: pixelOf(c.color) } : { color: c.color };
-        const material = c.finish
-            ? finishedNodeMaterial(parameters, c.textured ? 0xffffff : c.color, c.finish, c.color, rig)
+        const parameters = parametersOf(c);
+        const finish = finishOf(c);
+        const material = finish
+            ? finishedNodeMaterial(parameters, c.textured ? 0xffffff : c.color, finish, c.color, rig)
             : new THREE.MeshPhongMaterial(parameters);
         const mesh = new THREE.Mesh(geometry, material);
         scene.add(mesh);
+        const unlight = lightAs(lit, c.look);
         renderer.setRenderTarget(target);
         renderer.render(scene, camera);
         if (c.plain) {
@@ -144,10 +265,30 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
         }
         const pixels = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, SIZE, SIZE)) as Float32Array;
         scene.remove(mesh);
+        unlight();
         // A WebGPU texture's rows run top to bottom.
-        drawn.push({ eye: camera.position.toArray(), samples: samples(camera, pixels, true) });
+        drawn.push({
+            eye: camera.position.toArray(),
+            samples: samples(camera, pixels, true),
+        });
     }
     return { backend, drawn };
+}
+
+/** A pane as a window with no WebGL gets one: WebGPU, on or off the screen, else the painter ('surface()'). */
+async function withoutWebGL(): Promise<Surface> {
+    const real = HTMLCanvasElement.prototype.getContext;
+    const blocked = (kind: string) => kind === 'webgl' || kind === 'webgl2' || kind === 'experimental-webgl';
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+        return blocked(kind) ? null : (real as (...args: unknown[]) => unknown).call(this, kind, ...rest);
+    } as typeof real;
+    try {
+        return await createSurface('the test', {
+            toneMapping: THREE.NeutralToneMapping,
+        });
+    } finally {
+        HTMLCanvasElement.prototype.getContext = real;
+    }
 }
 
 /**
@@ -157,17 +298,7 @@ async function run(backend: 'webgl' | 'webgpu', cases: Case[]) {
  * SwiftShader cannot - else the painter.
  */
 async function surface() {
-    const real = HTMLCanvasElement.prototype.getContext;
-    const blocked = (kind: string) => kind === 'webgl' || kind === 'webgl2' || kind === 'experimental-webgl';
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
-        return blocked(kind) ? null : (real as (...args: unknown[]) => unknown).call(this, kind, ...rest);
-    } as typeof real;
-    let drawn;
-    try {
-        drawn = await createSurface('the test', { toneMapping: THREE.NeutralToneMapping });
-    } finally {
-        HTMLCanvasElement.prototype.getContext = real;
-    }
+    const drawn = await withoutWebGL();
     document.body.appendChild(drawn.domElement);
     // Odd, so that a row of the frame is no multiple of 256 bytes.
     drawn.setSize(301, 203);
@@ -190,8 +321,144 @@ async function surface() {
         centre = Array.from(context.getImageData(150, 101, 1, 1).data);
     }
     drawn.dispose();
-    return { backend: drawn.backend, readsBack: drawn.readsBack === true, onCpu: drawn.onCpu === true, centre };
+    return {
+        backend: drawn.backend,
+        readsBack: drawn.readsBack === true,
+        onCpu: drawn.onCpu === true,
+        centre,
+    };
+}
+
+/** The middle of 'canvas', drawn into a transparent probe of its size: '[r, g, b, a]', 0-255. */
+function middleOf(canvas: HTMLCanvasElement, width: number, height: number): number[] {
+    const probe = document.createElement('canvas');
+    probe.width = width;
+    probe.height = height;
+    const context = probe.getContext('2d') as CanvasRenderingContext2D;
+    context.clearRect(0, 0, width, height);
+    context.drawImage(canvas, 0, 0, width, height);
+    return Array.from(context.getImageData(Math.floor(width / 2), Math.floor(height / 2), 1, 1).data);
+}
+
+/**
+ * The middle of a box of clear white glass - no specular, no diffuse colour -
+ * with nothing behind it, painted by the painter on a page whose background is a
+ * dark grey: what the painter lets through is the page's background
+ * ('background.ts').
+ */
+function glass() {
+    const { scene } = stage();
+    const camera = new THREE.PerspectiveCamera(50, 301 / 203, 0.1, 10);
+    camera.position.set(1.5, 1.5, 3);
+    camera.lookAt(0, 0, 0);
+    const material = new THREE.MeshPhongMaterial({ color: 0xffffff });
+    applyFinish(material, 0xffffff, {
+        roughness: 1,
+        metallic: 0,
+        specular: 0,
+        ior: 1.5,
+        transmission: 1,
+    });
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+    document.body.style.background = 'rgb(30, 30, 30)';
+    try {
+        const painter = new CanvasPainter();
+        painter.setPixelRatio(1);
+        painter.setSize(301, 203);
+        painter.render(scene, camera);
+        return { centre: middleOf(painter.domElement, 301, 203) };
+    } finally {
+        document.body.style.background = '';
+    }
+}
+
+/** A box of clear white glass - no specular, no diffuse colour - giving off 'glow' (0xRRGGBB, or none). */
+function glassBox(backend: Surface['backend'], glow: number | undefined) {
+    const { scene, rig } = stage();
+    const camera = new THREE.PerspectiveCamera(50, 301 / 203, 0.1, 10);
+    camera.position.set(1.5, 1.5, 3);
+    camera.lookAt(0, 0, 0);
+    const finish: Finish = {
+        roughness: 1,
+        metallic: 0,
+        specular: 0,
+        ior: 1.5,
+        transmission: 1,
+        ...(glow === undefined ? {} : { emission: { color: glow, strength: 1 } }),
+    };
+    let material: THREE.Material;
+    if (backend === 'webgpu') {
+        material = finishedNodeMaterial({ color: 0xffffff }, 0xffffff, finish, 0xffffff, rig);
+    } else {
+        const phong = new THREE.MeshPhongMaterial({ color: 0xffffff });
+        applyFinish(phong, 0xffffff, finish);
+        material = phong;
+    }
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+    return { scene, camera };
+}
+
+/**
+ * The middle of a box of clear glass, with nothing behind it but the pane's
+ * background, as a window with no WebGL draws it: plain, and giving off a grey
+ * glow. 'unset' is the glowing box drawn as the pane drew before it had a
+ * background - WebGPU, cleared to nothing - for the log: three's output pass
+ * divides a pixel's colour by its alpha before it tone maps, so what a clear
+ * face adds where nothing is behind it, alpha 0, did not reach the screen.
+ */
+async function glassOnTheSurface(background: [number, number, number], glow: number) {
+    const centres: number[][] = [];
+    let backend: Surface['backend'] | undefined;
+    // A surface of its own for each box: the offscreen surface shows a frame
+    // once it has read it back, and until then the one before it - opaque now
+    // that it has a background - would pass for the frame waited on.
+    for (const giving of [undefined, glow]) {
+        const drawn = await withoutWebGL();
+        document.body.appendChild(drawn.domElement);
+        drawn.setSize(301, 203);
+        drawn.setBackground(background);
+        backend = drawn.backend;
+        const box = glassBox(drawn.backend, giving);
+        let centre = [0, 0, 0, 0];
+        // Twice past the first frame that shows, which on a new surface is this box's.
+        for (let attempt = 0, shown = 0; attempt < 50 && shown < 2; attempt++) {
+            drawn.render(box.scene, box.camera);
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            centre = middleOf(drawn.domElement as HTMLCanvasElement, 301, 203);
+            shown += centre[3] === 0 ? 0 : 1;
+        }
+        centres.push(centre);
+        drawn.dispose();
+        drawn.domElement.remove();
+    }
+    let unset: number[] | undefined;
+    if (backend === 'webgpu') {
+        const renderer = new WEBGPU.WebGPURenderer({
+            canvas: document.createElement('canvas'),
+        } as never);
+        await renderer.init();
+        renderer.toneMapping = THREE.NeutralToneMapping;
+        const target = new WEBGPU.RenderTarget(301, 203, {
+            type: THREE.UnsignedByteType,
+            depthBuffer: true,
+        });
+        renderer.setOutputRenderTarget(target);
+        renderer.setClearColor(0x000000, 0);
+        const box = glassBox('webgpu', glow);
+        renderer.render(box.scene, box.camera);
+        unset = Array.from((await renderer.readRenderTargetPixelsAsync(target, 150, 101, 1, 1)) as Uint8Array);
+        renderer.dispose();
+    }
+    return {
+        backend,
+        plain: centres[0],
+        glowing: centres[1],
+        unset,
+    };
 }
 
 (window as unknown as { run: typeof run; surface: typeof surface }).run = run;
 (window as unknown as { surface: typeof surface }).surface = surface;
+(window as unknown as { glass: typeof glass }).glass = glass;
+(window as unknown as { glassOnTheSurface: typeof glassOnTheSurface }).glassOnTheSurface = glassOnTheSurface;
+(window as unknown as { pageRgb: typeof pageRgb }).pageRgb = pageRgb;

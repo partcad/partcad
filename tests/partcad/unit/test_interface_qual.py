@@ -134,3 +134,57 @@ def test_an_alias_fails_with_what_the_interface_it_names_passed_over(tmp_path):
     assert project.get_interface("mount-alias-2").test() is False
     assert project.get_interface("mount-alias").test() is False
     assert project.get_interface("mount").test() is False
+
+
+# What a run asks is what '-f' and the subtype flags select, and of an interface
+# only one question can be asked: whether it builds, which is the 'cad' check.
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [{"prefix": "requirements"}, {"prefix": "interference"}, {"subtypes": ["topology"]}, {"subtypes": ["other"]}],
+    ids=["filter-requirements", "filter-interference", "topology", "other"],
+)
+def test_a_run_that_does_not_ask_whether_things_build_asks_nothing_of_an_interface(tmp_path, selection):
+    """'pc req test' is '--basic -f requirements': it failed every package with an interface that does not build."""
+    ctx, project = _project(tmp_path, MISSING_PARENT)
+    assert project.test(ctx, **selection) is True
+    assert project.test_log_wrapper(ctx, **selection) is True
+    assert not pc_logging.had_errors
+    # Not built either: the interface was not asked anything.
+    assert project.get_interface("mount").ports is None
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [{}, {"prefix": "cad"}, {"prefix": "c"}, {"subtypes": ["basic"]}, {"subtypes": ["basic"], "prefix": "cad"}],
+    ids=["everything", "filter-cad", "filter-c", "basic", "basic-cad"],
+)
+def test_a_run_that_asks_whether_things_build_asks_it_of_an_interface(tmp_path, selection):
+    ctx, project = _project(tmp_path, MISSING_PARENT)
+    assert project.test(ctx, **selection) is False
+    assert pc_logging.had_errors
+
+
+def test_an_interface_answers_the_cad_check_in_its_report(tmp_path):
+    """The IDE's Qualification tab: of the checks, 'cad' is the one asked of an interface, and says why it failed."""
+    from partcad.qual import report
+
+    ctx, project = _project(
+        tmp_path, {"interfaces": {**GOOD["interfaces"], **{"broken": MISSING_PARENT["interfaces"]["mount"]}}}
+    )
+
+    listed = {
+        result.name: result
+        for result in asyncio.run(report.run_async(ctx, project.get_interface("mount"), verify=False))
+    }
+    assert listed["cad"].status is None
+    assert {result.status for name, result in listed.items() if name != "cad"} == {report.NOT_APPLICABLE}
+
+    good = {r.name: r for r in asyncio.run(report.run_async(ctx, project.get_interface("mount")))}
+    assert good["cad"].status == report.PASSED
+
+    broken = {r.name: r for r in asyncio.run(report.run_async(ctx, project.get_interface("broken")))}
+    assert broken["cad"].status == report.FAILED
+    assert any("Failed to find the interface to inherit: nowhere" in f["text"] for f in broken["cad"].findings)
+    assert broken["interference"].status == report.NOT_APPLICABLE

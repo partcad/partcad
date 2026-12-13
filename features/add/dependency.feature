@@ -19,6 +19,18 @@ Feature: `pc add dep` command
   #   Then the command should exit with a non-zero status code
   #   And STDERR should contain "Dependency already exists"
 
+  @failure @pc-init
+  Scenario: A local path that is not a package is not added
+    Given a file named "partcad.yaml" does not exist
+    When I run "partcad --no-ansi init -p"
+    Then the command should exit with a status code of "0"
+    When I run "partcad --no-ansi ops deps add bad ../nothere"
+    Then the command should exit with a non-zero status code
+    And STDERR should contain "'../nothere' does not exist"
+    And a file named "partcad.yaml" should not contain "nothere"
+    When I run "partcad --no-ansi list packages"
+    Then the command should exit with a status code of "0"
+
   @success @pc-init @pc-install @pc-list
   Scenario: Add and verify dependency in uninitialized directory
     Given a file named "partcad.yaml" does not exist

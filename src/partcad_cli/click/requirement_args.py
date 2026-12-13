@@ -31,7 +31,7 @@ import sys
 import rich_click as click
 import yaml
 
-from partcad_utils import config_yaml
+from partcad_utils import config_yaml, stdio_encoding
 
 from . import object_kind
 
@@ -80,7 +80,11 @@ def stdin_options(command):
 
 def read_stdin(as_json: bool):
     """The value standard input holds: YAML (as PartCAD reads 'partcad.yaml'), or JSON."""
-    text = sys.stdin.read()
+    try:
+        # UTF-8 when it is a pipe, whatever the code page (partcad_utils.stdio_encoding).
+        text = sys.stdin.read()
+    except UnicodeDecodeError as e:
+        raise click.BadParameter(stdio_encoding.not_utf8(e), param_hint="--stdin")
     try:
         value = json.loads(text) if as_json else config_yaml.load(text)
     except (ValueError, yaml.YAMLError) as e:

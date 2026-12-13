@@ -34,7 +34,7 @@ Get a quote for a minimum order to get 1 part:
 $ pc supply quote --provider myGarage //pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm#1
 ...
 INFO:  The following quotes are received:
-INFO:  		//pub/examples/partcad/provider_store:myGarage: 123456: $0.01
+INFO:  		//pub/examples/partcad/provider_store:myGarage: gobilda:2811-0004-0007:1: $0.01
 INFO:  			//pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm#1
 ...
 ```
@@ -50,9 +50,17 @@ $ pc -q supply quote --provider myGarage --json //pub/robotics/parts/gobilda:har
 0.01
 ```
 
-Make an order (assuming the cart id is '123456') before the quote expires:
+Order that quote: the store says what it comes to now, and is asked to
+order it for no more than that once you say yes ('--yes' says it for you,
+'--dry-run' only asks). The cart id this store answers is what to order:
 ```shell
-$ pc supply order 123456
+$ pc supply order --provider myGarage gobilda:2811-0004-0007:1
+...
+INFO:  //pub/examples/partcad/provider_store:myGarage would order gobilda:2811-0004-0007:1 for $0.01
+INFO:  	1 of gobilda 2811-0004-0007, picked up from the garage
+Order it, for $0.01? [y/N]: y
+INFO:  //pub/examples/partcad/provider_store:myGarage: ordered as garage-20261206232341, for $0.01
+...
 ```
 
 

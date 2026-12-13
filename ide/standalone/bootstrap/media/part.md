@@ -27,5 +27,5 @@ parts together, and are added the same way.
 ### Documentation
 
 * [Parts, and every type of them](https://partcad.readthedocs.io/en/latest/config_parts.html)
-* [Tutorial: add a part](https://partcad.readthedocs.io/en/latest/tutorial.html)
+* [How to model a part](https://partcad.readthedocs.io/en/latest/howto/design.html#model-a-part)
 * [Parameters and interfaces](https://partcad.readthedocs.io/en/latest/config_interfaces.html)

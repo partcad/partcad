@@ -32,6 +32,7 @@ import types
 import psutil
 import pytest
 
+from partcad import process_crash
 from partcad import runtime as pc_runtime
 from partcad import runtime_python, sandbox_lock
 from partcad_utils import container_service
@@ -923,3 +924,111 @@ def test_the_daemon_answers_with_the_death_and_goes_on_answering(python_runtime,
     finally:
         server.stop()
         shutil.rmtree(directory, ignore_errors=True)
+
+
+# --------------------------------------------------------------------------- #
+# A Windows fault on the way out                                               #
+# --------------------------------------------------------------------------- #
+
+
+def _ends_in(python_runtime, monkeypatch, code):
+    """As if the interpreter had ended with 'code', a status only Windows gives, however it really ended."""
+
+    async def ended_async(returncode, stderr):
+        return code, stderr
+
+    monkeypatch.setattr(python_runtime, "_ended_async", ended_async)
+    monkeypatch.setattr(python_runtime, "_ended", lambda returncode, stderr: (code, stderr))
+
+
+@pytest.mark.parametrize("code", sorted(process_crash.WINDOWS_FAULTS))
+def test_a_windows_fault_after_the_answer_is_the_answer(python_runtime, monkeypatch, code):
+    """Importing cadquery leaves the interpreter to die on its way out (CadQuery/cadquery#1564), having answered."""
+    _ends_in(python_runtime, monkeypatch, code)
+
+    exitcode, stdout, stderr = asyncio.run(python_runtime.run_async_onced(["-c", "print('answer')"], ""))
+    assert (exitcode, stdout.strip()) == (0, "answer"), stderr
+    exitcode, stdout, stderr = python_runtime.run_onced(["-c", "print('answer')"], "")
+    assert (exitcode, stdout.strip()) == (0, "answer"), stderr
+
+
+@pytest.mark.parametrize("code", sorted(process_crash.WINDOWS_FAULTS))
+def test_a_windows_fault_before_any_answer_is_the_fault(python_runtime, monkeypatch, code):
+    """A crash in the CAD kernel on Windows, said as one: what an exact projection is drawn again after.
+
+    Read as success, it was an empty answer with no reason given, and nothing
+    downstream could tell that the kernel had crashed.
+    """
+    _ends_in(python_runtime, monkeypatch, code)
+
+    exitcode, stdout, stderr = asyncio.run(python_runtime.run_async_onced(["-c", "pass"], "a request"))
+    assert exitcode == code
+    assert process_crash.native_fault(exitcode)
+    assert process_crash.WINDOWS_FAULTS[code] in stderr
+    exitcode, stdout, stderr = python_runtime.run_onced(["-c", "pass"], "a request")
+    assert exitcode == code
+    assert process_crash.WINDOWS_FAULTS[code] in stderr
+
+
+# --------------------------------------------------------------------------- #
+# What a crashed sandbox said is the caller's to call an error                 #
+# --------------------------------------------------------------------------- #
+
+# Says something, as a library warning does on its way to standard error, and
+# then dies of a fault in native code.
+SAYS_AND_CRASHES = (
+    "import os, signal, sys\n"
+    "sys.stderr.write('a warning on the way\\n')\n"
+    "sys.stderr.flush()\n"
+    "os.kill(os.getpid(), signal.SIGSEGV)\n"
+)
+
+
+@pytest.fixture
+def errors(monkeypatch):
+    """Whether anything was logged as an error, from a clean start, put back afterwards."""
+    from partcad_utils import logging as pc_logging
+
+    monkeypatch.setattr(pc_logging, "had_errors", False)
+    monkeypatch.setattr(pc_logging, "first_error", None)
+    return lambda: pc_logging.had_errors
+
+
+@posix
+@pytest.mark.parametrize("how", ["async", "sync", "base"])
+def test_a_crash_that_said_something_is_the_caller_s_to_call_an_error(python_runtime, tmp_path, errors, how):
+    """What a sandbox said before a native fault is handed back with the crash, and not logged as an error here.
+
+    The caller may yet recover: an exact projection that crashed is drawn again
+    the polygonal way, and an error logged here failed the command although its
+    file was written -- 'pc render' exits on any error logged. A caller that does
+    not recover reports what it was handed as the error, as every factory does.
+    """
+    if how == "async":
+        exitcode, _, stderr = asyncio.run(python_runtime.run_async_onced(["-c", SAYS_AND_CRASHES], ""))
+    elif how == "sync":
+        exitcode, _, stderr = python_runtime.run_onced(["-c", SAYS_AND_CRASHES], "")
+    else:
+        made = pc_runtime.Runtime(_ctx(tmp_path), "plain")
+        exitcode, _, stderr = made.run([sys.executable, "-c", SAYS_AND_CRASHES])
+
+    assert exitcode == -signal.SIGSEGV
+    assert "a warning on the way" in stderr
+    assert "SIGSEGV" in stderr
+    assert not errors()
+
+
+@pytest.mark.parametrize("how", ["async", "sync", "base"])
+def test_a_failure_that_said_something_is_still_an_error(python_runtime, tmp_path, errors, how):
+    fails = "import sys; sys.stderr.write('it broke\\n'); sys.exit(3)"
+    if how == "async":
+        exitcode, _, stderr = asyncio.run(python_runtime.run_async_onced(["-c", fails], ""))
+    elif how == "sync":
+        exitcode, _, stderr = python_runtime.run_onced(["-c", fails], "")
+    else:
+        made = pc_runtime.Runtime(_ctx(tmp_path), "plain")
+        exitcode, _, stderr = made.run([sys.executable, "-c", fails])
+
+    assert exitcode == 3
+    assert "it broke" in stderr
+    assert errors()

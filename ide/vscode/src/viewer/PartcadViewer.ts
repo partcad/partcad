@@ -10,9 +10,10 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { InFlight, isCancellation } from '../common/cancellation';
 import { bytesOf } from '../common/framing';
-import { readChoices, writeChoices } from '../common/garage';
+import { readAllChoices, readChoices, writeChoices } from '../common/garage';
 import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
-import { getViewerPerformanceDebugFromSetting } from '../common/settings';
+import { ViewerLookSettings, getViewerLookFromSetting, getViewerPerformanceDebugFromSetting } from '../common/settings';
+import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
 import { NO_AUTHOR, attachmentNames, gitAuthor } from './comments';
 import { WebviewLedger } from './geometryStore';
@@ -311,7 +312,12 @@ export class PartcadViewer implements vscode.Disposable {
                 if (event.affectsConfiguration('partcad.spaceMouse')) {
                     this.updateSpaceMouse();
                 }
-                if (event.affectsConfiguration('partcad.viewer.performanceDebug')) {
+                if (
+                    event.affectsConfiguration('partcad.viewer.performanceDebug') ||
+                    event.affectsConfiguration('partcad.viewer.background') ||
+                    event.affectsConfiguration('partcad.viewer.studioLighting') ||
+                    event.affectsConfiguration('partcad.viewer.ambientLight')
+                ) {
                     this.updateViewerConfig();
                 }
             }),
@@ -432,13 +438,6 @@ export class PartcadViewer implements vscode.Disposable {
         const { send, evict } = this.ledger.plan(sizes);
         const object = message.object ? forWebview(message.object, send) : null;
 
-        let performanceDebug = false;
-        try {
-            performanceDebug = getViewerPerformanceDebugFromSetting('partcad');
-        } catch (error: any) {
-            traceVerbose(`Digital Thread: failed to read performanceDebug setting: ${error?.message ?? error}`);
-        }
-
         const delivered = panel.webview.postMessage({
             type: 'show',
             name: message.name ?? null,
@@ -460,11 +459,21 @@ export class PartcadViewer implements vscode.Disposable {
             // as it came, absent included: a PartCAD that does not send it
             // cannot cut, and the view panel offers it no section sliders.
             section: message.section === undefined ? undefined : (message.section ?? null),
+            // What of a cut could not be cut, the sentences as PartCAD said them.
+            uncut: Array.isArray(message.uncut)
+                ? message.uncut.filter((reason): reason is string => typeof reason === 'string')
+                : undefined,
             // How it was drawn - the "Extra details" box - and, for the CAM
             // tab's drawing, what of the part's machine: each as it came, absent
             // from a PartCAD that does not say.
             extraDetails: typeof message.extraDetails === 'boolean' ? message.extraDetails : undefined,
             cam: message.cam ?? undefined,
+            // How it says it is seen - a scene's background and lighting - as it
+            // came: the renderer lays it over the settings below ('look.ts').
+            look: message.look ?? undefined,
+            // And what PartCAD's configuration says of every pane's look,
+            // which it lays under the settings: absent says nothing is set.
+            configuredLook: message.configuredLook ?? undefined,
             // The object as it arrived, geometry aside: the hierarchy, the
             // placements, the ports and the interfaces are PartCAD's account of
             // what is on screen, and this side knows nothing about assemblies,
@@ -473,11 +482,7 @@ export class PartcadViewer implements vscode.Disposable {
             // What the webview is to let go of, which it does before it reads
             // the rest; see 'WebviewLedger'.
             evict,
-            config: {
-                viewer: {
-                    performanceDebug,
-                },
-            },
+            config: this.viewerConfig(),
         });
         // Not delivered, the ledger says the webview holds what it was never
         // given; the next show then sends everything.
@@ -608,7 +613,10 @@ export class PartcadViewer implements vscode.Disposable {
                 // The daemon names the object in full; that name, not the one
                 // the viewer was shown under, is what the choices are kept by.
                 const object = data?.object ?? `${target.package}:${target.name}`;
-                post({ data: data ? { ...data, choices: readChoices(object) } : data });
+                // In the internal state directory the backend reported, which
+                // may still be on its way: see 'common/stateDir.ts'.
+                const stateDir = (await resolvedStateDir()).path;
+                post({ data: data ? { ...data, choices: readChoices(object, stateDir) } : data });
                 return;
             }
             if (tab === 'design' || tab === '3d') {
@@ -701,6 +709,13 @@ export class PartcadViewer implements vscode.Disposable {
                 });
                 return;
             }
+            if (tab === 'bom' || tab === 'supply') {
+                // What the user builds is listed and quoted as what it is made
+                // of: the choices are sent, as 'pc bom' and 'pc supply quote'
+                // send them, every object's, for the daemon to pick the ones of
+                // the name it resolves this one to (see 'common/garage.ts').
+                args.bvb = readAllChoices((await resolvedStateDir()).path);
+            }
             if (analysis) {
                 args.analysis = tab;
                 args.scenario = message.scenario;
@@ -714,6 +729,9 @@ export class PartcadViewer implements vscode.Disposable {
                 // model has to arrive as bytes rather than as the path the
                 // daemon wrote it to -- which may not even be this machine.
                 args.inline = true;
+                // What the view panel's section sliders cut the result to: the
+                // daemon draws the cut from the result it already has.
+                args.section = message.section;
             }
             post({ data: await vscode.commands.executeCommand(command, args) });
         } catch (error: any) {
@@ -778,6 +796,13 @@ export class PartcadViewer implements vscode.Disposable {
             // What a product came to, for the CAM tab; nothing for any other drawing.
             post(answer?.stats !== undefined && answer?.stats !== null ? { stats: answer.stats } : {});
         } catch (error: any) {
+            if (isCancellation(error)) {
+                // A newer drawing of the same object replaced this one on the
+                // daemon, which then stopped it ('core.lanes'): nothing went
+                // wrong, and the panel is waiting for that one rather than this.
+                post({});
+                return;
+            }
             traceError(`Digital Thread: failed to draw the object again: ${error?.message ?? error}`);
             void vscode.window.showErrorMessage(`PartCAD could not draw ${target.name}: ${error?.message ?? error}`);
             post({ error: `${error?.message ?? error}` });
@@ -1204,9 +1229,9 @@ export class PartcadViewer implements vscode.Disposable {
     }
 
     /** Keep what the user chose to build and to buy, on this machine. */
-    private saveChoices(object: string, choices: Record<string, 'build' | 'buy'>): void {
+    private async saveChoices(object: string, choices: Record<string, 'build' | 'buy'>): Promise<void> {
         try {
-            writeChoices(object, choices);
+            writeChoices(object, choices, (await resolvedStateDir()).path);
         } catch (error: any) {
             traceError(`Digital Thread: failed to save the Build vs Buy choices: ${error?.message ?? error}`);
             void vscode.window.showErrorMessage(`Could not save the Build vs Buy choices: ${error?.message ?? error}`);
@@ -1439,7 +1464,7 @@ export class PartcadViewer implements vscode.Disposable {
                     }
                 } else if (message.type === 'saveChoices') {
                     if (message.object) {
-                        this.saveChoices(message.object, message.choices ?? {});
+                        void this.saveChoices(message.object, message.choices ?? {});
                     }
                 } else if (message.type === 'fetchFormats') {
                     void this.fetchFormats(message.token ?? 0, message.plugin ?? '');
@@ -1616,7 +1641,8 @@ export class PartcadViewer implements vscode.Disposable {
         });
     }
 
-    private updateViewerConfig(): void {
+    /** What the renderer is told of the 'partcad.viewer.*' settings, with every show and when one changes. */
+    private viewerConfig(): { viewer: { performanceDebug: boolean; look?: ViewerLookSettings } } {
         let performanceDebug = false;
         try {
             performanceDebug = getViewerPerformanceDebugFromSetting('partcad');
@@ -1625,14 +1651,19 @@ export class PartcadViewer implements vscode.Disposable {
                 `Digital Thread: failed to read performanceDebug setting: ${(error as Error)?.message ?? error}`,
             );
         }
-        void this.panel?.webview.postMessage({
-            type: 'updateConfig',
-            config: {
-                viewer: {
-                    performanceDebug,
-                },
-            },
-        });
+        let look: ViewerLookSettings | undefined;
+        try {
+            look = getViewerLookFromSetting('partcad');
+        } catch (error) {
+            traceVerbose(
+                `Digital Thread: failed to read the 3D view's look settings: ${(error as Error)?.message ?? error}`,
+            );
+        }
+        return { viewer: { performanceDebug, look } };
+    }
+
+    private updateViewerConfig(): void {
+        void this.panel?.webview.postMessage({ type: 'updateConfig', config: this.viewerConfig() });
     }
 
     private webviewOptions(): vscode.WebviewPanelOptions & vscode.WebviewOptions {

@@ -71,16 +71,16 @@ Feature: `pc init` command
     When I run "pc --no-ansi init"
     Then the command should exit with a status code of "0"
     # Claude Code gets the plugin, which is what puts the skills in one
-    # namespace: "/pc:init" rather than "/init".
+    # namespace: "/pc:sys-init" rather than "/init".
     And a file named ".claude/skills/pc/.claude-plugin/plugin.json" should be created
-    And a file named ".claude/skills/pc/skills/init/SKILL.md" should be created
+    And a file named ".claude/skills/pc/skills/sys-init/SKILL.md" should be created
     # Cursor has no plugin, so the prefix is the namespace.
-    And a file named ".cursor/skills/pc-init/SKILL.md" should be created
-    And a file named ".cursor/skills/init/SKILL.md" should not exist
-    And the skill "pc-init" should be named after its directory
+    And a file named ".cursor/skills/pc-sys-init/SKILL.md" should be created
+    And a file named ".cursor/skills/sys-init/SKILL.md" should not exist
+    And the skill "pc-sys-init" should be named after its directory
     # GitHub Copilot, Codex, Gemini CLI, Zed, OpenCode and Devin all read this
     # one directory, so it is written once, for all of them.
-    And a file named ".agents/skills/pc-init/SKILL.md" should be created
+    And a file named ".agents/skills/pc-sys-init/SKILL.md" should be created
     And STDERR should contain "Installed the 'pc' plugin"
     # And the project instructions nearly every agent reads first.
     And a file named "AGENTS.md" should be created
@@ -95,7 +95,7 @@ Feature: `pc init` command
     Given a file named "partcad.yaml" does not exist
     When I run "pc --no-ansi init --no-mcp"
     Then the command should exit with a status code of "0"
-    And a file named ".cursor/skills/pc-init/SKILL.md" should be created
+    And a file named ".cursor/skills/pc-sys-init/SKILL.md" should be created
     And a file named ".mcp.json" should not exist
     And a file named ".cursor/mcp.json" should not exist
 
@@ -104,7 +104,7 @@ Feature: `pc init` command
     Given a file named "partcad.yaml" does not exist
     When I run "pc --no-ansi init --skills-only --agents all"
     Then the command should exit with a status code of "0"
-    And a file named ".kiro/skills/pc-init/SKILL.md" should be created
+    And a file named ".kiro/skills/pc-sys-init/SKILL.md" should be created
     And a file named ".codex/config.toml" should be created
     And a file named ".gemini/settings.json" should be created
     And a file named ".zed/settings.json" should be created
@@ -117,7 +117,7 @@ Feature: `pc init` command
     Given a file named "partcad.yaml" does not exist
     When I run "pc --no-ansi init --no-instructions"
     Then the command should exit with a status code of "0"
-    And a file named ".cursor/skills/pc-init/SKILL.md" should be created
+    And a file named ".cursor/skills/pc-sys-init/SKILL.md" should be created
     And a file named "AGENTS.md" should not exist
 
   @pc-init @agent-skills @mcp
@@ -185,7 +185,7 @@ Feature: `pc init` command
     Then the command should exit with a status code of "0"
     And the MCP server "partcad" in ".mcp.json" should serve "robot/hw"
     And the MCP server "partcad" in ".cursor/mcp.json" should serve "robot/hw"
-    And a file named ".cursor/skills/pc-init/SKILL.md" should be created
+    And a file named ".cursor/skills/pc-sys-init/SKILL.md" should be created
     And the file ".vscode/launch.json" should hold the "Render" run command
     And a file named "robot/.mcp.json" should not exist
 
@@ -225,7 +225,7 @@ Feature: `pc init` command
     When I run "pc --no-ansi init --skills-only"
     Then the command should exit with a status code of "0"
     And STDERR should not contain "File already exists"
-    And a file named ".cursor/skills/pc-init/SKILL.md" should be created
+    And a file named ".cursor/skills/pc-sys-init/SKILL.md" should be created
 
   @pc-init @agent-skills @skills-only
   Scenario: Install the skills where there is no package at all
@@ -241,7 +241,7 @@ Feature: `pc init` command
     Given a file named "partcad.yaml" does not exist
     When I run "pc --no-ansi init --agents cursor"
     Then the command should exit with a status code of "0"
-    And a file named ".cursor/skills/pc-init/SKILL.md" should be created
+    And a file named ".cursor/skills/pc-sys-init/SKILL.md" should be created
     And a directory named ".claude" should not exist
 
   @pc-init @agent-skills @agents @failure

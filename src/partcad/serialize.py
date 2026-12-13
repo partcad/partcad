@@ -39,7 +39,7 @@ import io
 import os
 import typing
 
-from partcad_utils.parameters import normalize_parameters
+from partcad_utils.parameters import DEFAULT, VALUE, as_declared, normalize_parameters
 
 from .assembly_config_manufacturing import METHOD_ASSY as ASSEMBLY_METHOD_ASSY
 from .config import declared_parameter_type
@@ -77,13 +77,12 @@ def compact_parameter(declared):
         return declared
     result = dict(declared)
     declared_type = result.get("type")
-    if set(result) <= {"type", "default"} and "default" in result:
-        value = result["default"]
+    if set(result) <= {"type", DEFAULT} and DEFAULT in result:
+        value = result[DEFAULT]
         if value is not None and declared_parameter_type(value) == declared_type:
             # Read back by 'normalize_parameters' as exactly this.
-            probe = {"p": copy.deepcopy(value)}
-            normalize_parameters(probe)
-            if probe["p"] == {"type": declared_type, "default": value}:
+            probe = as_declared(normalize_parameters({"p": copy.deepcopy(value)}))
+            if probe["p"] == {"type": declared_type, DEFAULT: value}:
                 return value
     if declared_type == "float":
         del result["type"]
@@ -342,15 +341,15 @@ def config_of(project, kind: str, name: str):
     """The declaration of 'name' as the context holds it, normalized; None if there is none.
 
     An instance named with parameter values ('bracket;length=10') is the
-    declaration as that instance has it: the values as its parameters'
-    defaults.
+    declaration as that instance has it, with its values: 'declaration' makes
+    them its parameters' defaults.
     """
     if ";" in name:
         if kind in ("sketch", "part", "assembly", "scene"):
             instance = _object(project, kind, name)
         elif kind in ("color", "material", "finish"):
             # Its fields rendered with the values, which are its parameters'
-            # defaults ('cmf.with_parameters').
+            # values ('cmf.with_parameters').
             try:
                 instance = project.get_cmf(kind, name, quiet=True)
             except Exception:  # pylint: disable=broad-except
@@ -415,8 +414,20 @@ def declaration(project, kind: str, name: str, target_project=None, target_name:
             result.pop("properties", None)
         else:
             result["properties"] = declared
-    if isinstance(result.get("parameters"), dict) and kind != "interface":
-        result["parameters"] = {key: compact_parameter(value) for key, value in result["parameters"].items()}
+    parameters = result.get("parameters")
+    if isinstance(parameters, dict):
+        if ";" in name:
+            # What an instance is named with ('bracket;length=10') is what a
+            # copy of it declares as its defaults.
+            for param in parameters.values():
+                if isinstance(param, dict) and VALUE in param:
+                    param[DEFAULT] = param[VALUE]
+        # And nothing else of what this process builds an object with: an
+        # override from the user's configuration is theirs, not the package's.
+        parameters = as_declared(parameters)
+        if kind != "interface":
+            parameters = {key: compact_parameter(value) for key, value in parameters.items()}
+        result["parameters"] = parameters
 
     if kind in _FILE_KINDS:
         path = _file_path(project, kind, declared_name, config, target_project, target_name)

@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""`landscape.py`, the helper the `gen-landscape` skill ships beside its `SKILL.md`.
+"""`landscape.py`, the helper the `des-landscape-gen` skill ships beside its `SKILL.md`.
 
 What an agent cannot check for itself is whether a number the helper hands it is
 right: a height a few centimetres off still looks like a height, and an object
@@ -30,7 +30,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-HELPER = Path(__file__).resolve().parents[3] / "ai-agents" / "common" / "skills" / "gen-landscape" / "landscape.py"
+HELPER = Path(__file__).resolve().parents[3] / "ai-agents" / "common" / "skills" / "des-landscape-gen" / "landscape.py"
 
 
 @pytest.fixture(scope="module")
@@ -309,16 +309,12 @@ def test_the_package_places_every_prop_on_the_ground(landscape, tmp_path):
 
     declared = yaml.safe_load((out / "partcad.yaml").read_text())
     assert declared["manufacturable"] is False
-    assert set(declared["parts"]) == {"ground", "bench", "boulder", "sign", "tree", "tree-look"}
+    # No prop here has an openly licensed look: each is drawn as its solid.
+    assert set(declared["parts"]) == {"ground", "bench", "boulder", "sign", "tree"}
+    assert not any("visual" in part for part in declared["parts"].values())
     ground = declared["parts"]["ground"]
     assert ground["path"] == "ground.py" and ground["parameters"]["layer"]["default"] == "all"
     assert ground["parameters"]["layer"]["enum"] == ["all", "terrain", "water", "roads", "paths", "buildings", "fences"]
-    assert declared["parts"]["tree"]["visual"] == "tree-look"
-    look = declared["parts"]["tree-look"]
-    assert look["source"] == landscape.PROPS["tree"]["look"]["part"] and look["private"] is True
-    assert look["scale"] == "%height / 20.513%"
-    # Not openly licensed: drawn only under --all-looks.
-    assert "cone-look" not in declared["parts"] and "bollard-look" not in declared["parts"]
     assert declared["scenes"]["landscape"]["path"] == "landscape.assy"
     assert any("OpenStreetMap" in line for line in declared["docs"]["usage"].splitlines())
 
@@ -352,6 +348,93 @@ def test_the_package_places_every_prop_on_the_ground(landscape, tmp_path):
     # turned towards it is -Y itself.
     sign = next(link for link in props if link["part"] == "sign")
     assert sign["location"][2] % 360.0 == pytest.approx(0.0, abs=1e-6)
+
+
+def test_a_look_is_drawn_and_never_built_by_a_run_over_the_package(landscape, tmp_path, monkeypatch):
+    """A look is fetched from a model site, which can refuse it: only a picture of the prop asks for it.
+
+    The tree's look was a Printables model, built by every 'pc qual test -r' of
+    the examples until Printables stopped handing it to anybody not signed in,
+    and every check of the run failed with it. 'finalized: false' leaves the
+    look out of a run over its whole package; a visual that cannot be had is
+    drawn as the prop's own solid.
+    """
+    (tmp_path / "partcad.yaml").write_text("name: //\n")
+    site = site_json(landscape, tmp_path)
+    out = tmp_path / "place"
+    part = "//pub/collection/printables/models:556482"
+    monkeypatch.setattr(
+        landscape, "probe_bbox", lambda part, where: [-7.2735, -9.9299, -0.3052, 7.1888, 9.8549, 20.208]
+    )
+    landscape.package(package_args(site, out, look=["tree=" + part]))
+
+    declared = yaml.safe_load((out / "partcad.yaml").read_text())
+    assert declared["parts"]["tree"]["visual"] == "tree-look"
+    look = declared["parts"]["tree-look"]
+    assert look["source"] == part and look["private"] is True and look["finalized"] is False
+    assert look["scale"] == "%height / 20.513%"
+    assert look["offset"] == [[0.042, 0.037, 0.305], [0, 0, 1], 0]
+    assert any(part in line for line in declared["docs"]["usage"].splitlines())
+
+
+def test_with_all_looks_a_tree_is_nvidias_oak_standing_on_its_trunk(landscape, tmp_path):
+    """The oak's trunk is at its origin and its limbs are not centred over it, so it stands on its trunk.
+
+    Its roots reach below that point, under the ground; scaled by how high it
+    reaches above it, the crown's top is the prop's height. A look with no
+    'base' of its own - the bollard - still stands on the centre of its bottom.
+    """
+    (tmp_path / "partcad.yaml").write_text("name: //\n")
+    site = site_json(landscape, tmp_path)
+    out = tmp_path / "place"
+    landscape.package(package_args(site, out, all_looks=True, scatter=["bollard=1"]))
+
+    text = (out / "partcad.yaml").read_text()
+    declared = yaml.safe_load(text)
+    assert declared["parts"]["tree"]["visual"] == "tree-look"
+    look = declared["parts"]["tree-look"]
+    # Its trunk and limbs: in leaf it is millions of triangles, too many to draw a landscape's trees with.
+    assert (
+        look["source"] == "//pub/collection/openusd/nvidia/assets/vegetation:Scarlet_Oak;prim=/Root/Scarlet_Oak_trunk"
+    )
+    assert look["finalized"] is False and "color" not in look["parameters"]
+    assert look["offset"] == [[0, 0, 0], [0, 0, 1], 0]
+    assert look["scale"] == "%height / 9673.763%"
+    bollard = declared["parts"]["bollard-look"]
+    (x, y, z), _, _ = bollard["offset"]
+    assert (x, y) == (0, 0) and z == pytest.approx(-1.193)
+    assert "[-0," not in text and ", -0," not in text, "a centred look is offset by 0, not -0"
+    assert any(
+        "Scarlet_Oak;prim=/Root/Scarlet_Oak_trunk: NVIDIA Omniverse" in line
+        for line in declared["docs"]["usage"].splitlines()
+    )
+
+
+def test_the_trees_of_a_wood_come_in_five_sizes(landscape, tmp_path):
+    """Each height a tree is drawn at is a build of its look: five, rather than one for every tree."""
+    (tmp_path / "partcad.yaml").write_text("name: //\n")
+    site = site_json(landscape, tmp_path)
+    data = json.loads(site.read_text())
+    wood = [[-60000.0, -60000.0], [0.0, -60000.0], [0.0, 0.0], [-60000.0, 0.0]]
+    data["features"]["areas"].append({"kind": "wood", "outline": wood})
+    site.write_text(json.dumps(data))
+    out = tmp_path / "place"
+    landscape.package(package_args(site, out, no_looks=True))
+
+    links = yaml.safe_load((out / "landscape.assy").read_text())["links"]
+    heights = [link["params"]["height"] for link in links if link["part"] == "tree"]
+    assert len(heights) > 10
+    # The one the map has is as tall as the map says; the wood's are 0.8 to 1.2 of a tree, a tenth apart.
+    assert set(heights) - {12000} <= {8000, 9000, 10000, 11000, 12000}
+
+
+def test_every_look_the_helper_knows_is_a_pub_model_measured_and_licensed(landscape):
+    """What 'write_yaml' turns into the alias above, for each prop that has a look of its own."""
+    for kind, spec in landscape.PROPS.items():
+        look = spec.get("look")
+        if look:
+            assert look["part"].startswith("//pub/"), kind
+            assert len(look["bbox"]) == 6 and look["license"], kind
 
 
 # -- The ground, built ------------------------------------------------------------------------------------------

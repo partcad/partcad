@@ -8,10 +8,16 @@
     pc req add physics bracket mass --value '>0,<=0.05'                # kg
     pc req add physics bracket centerOfMass --vector null null '<5'    # mm, one value per axis
     pc req add physics bracket inertia.ixx --value '>0'                # one member of a mapping
+    pc req add physics bracket dimensions --vector '<=100' '<=50' null # mm, the size of its bounding box
+    pc req add physics bracket mass --value '<=%width * 0.002%'        # a constraint on its parameters
 
 Written as `requirements: physics: <FIELD>:`. FIELD is any field of a
-`physics:` section a shape states, in its units; a member of a mapping one is
-`<field>.<member>`, or the whole mapping is given with `--stdin`.
+`physics:` section a shape states, in its units, or `dimensions`, which PartCAD
+measures; a member of a mapping one is `<field>.<member>`, or the whole mapping
+is given with `--stdin`. A value may be a constraint on the object's
+parameters: each `%...%` in it is worked out over the values the object is built
+with before it is compared (`'<=%width * 0.002%'` with a width of 20 is
+`'<=0.04'`).
 """
 
 import rich_click as click
@@ -32,8 +38,8 @@ from ....requirement_args import vector as typed_vector
 
 @click.command(
     help=(
-        "Require a physical property of OBJECT: FIELD ('mass', 'centerOfMass', 'inertia.ixx', ...), in the units "
-        "a 'physics:' section states it in. " + object_kind.LOOKED_UP
+        "Require a physical property of OBJECT: FIELD ('mass', 'centerOfMass', 'inertia.ixx', 'dimensions', ...), in "
+        "the units a 'physics:' section states it in. " + object_kind.LOOKED_UP
     )
 )
 @object_options

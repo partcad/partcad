@@ -35,15 +35,19 @@ function contextOf(
     // The daemon's spelling of the field, which is not this language's.
     // eslint-disable-next-line @typescript-eslint/naming-convention
     const config = { name: 'thing', type: type, item_path: file ?? undefined };
-    return new PartcadItem(undefined, 'thing', '//', config, itemPath, itemType).contextValue;
+    // The value the menus compare, without the "Convert to" menu's tokens after it.
+    return new PartcadItem(undefined, 'thing', '//', config, itemPath, itemType).contextValue?.split(';')[0];
 }
 
 // Every `viewItem` value a sketch can have that has a file PartCAD can draw as a DXF.
 const CONVERTIBLE_SKETCHES = ['sketchDrawing', 'sketchScript', 'sketchWithCode'];
 
-// The `viewItem` values a clause names, `viewItem == x` only.
+// The `viewItem` values a clause names, `viewItem =~ /^x(;|$)/` only: every
+// clause compares the value before the "Convert to" menu's tokens (see
+// `PartcadItem`), which an exact `viewItem == x` would not find on a row that
+// has any.
 function named(when: string | undefined): Set<string> {
-    return new Set([...(when ?? '').matchAll(/viewItem == (\w+)/g)].map((match) => match[1]));
+    return new Set([...(when ?? '').matchAll(/viewItem =~ \/\^(\w+)\(;\|\$\)\//g)].map((match) => match[1]));
 }
 
 function whenOf(menu: MenuEntry[], command: string): string {
@@ -80,7 +84,7 @@ suite('Opening an object in another application', () => {
 
     test('a narrow value is added back to every clause that names its kind', () => {
         // A world scene is a scene everywhere else, and a KiCad part is a part:
-        // `viewItem` is one string compared exactly, so a value of its own for
+        // `viewItem`'s value is compared whole, so a value of its own for
         // the objects one application can open takes them off every other
         // entry unless each names it again.
         const narrow: { [broad: string]: string[] } = {
@@ -123,7 +127,10 @@ suite('Opening an object in another application', () => {
     test('an application that opens solids is not offered a sketch', () => {
         for (const command of ['partcad.openInFreeCAD', 'partcad.openInBlender', 'partcad.openInSolidCraft']) {
             for (const value of CONVERTIBLE_SKETCHES) {
-                assert.ok(whenOf(openWithMenu, command).includes(`viewItem != ${value}`), `${command}: ${value}`);
+                assert.ok(
+                    whenOf(openWithMenu, command).includes(`!(viewItem =~ /^${value}(;|$)/)`),
+                    `${command}: ${value}`,
+                );
             }
         }
     });

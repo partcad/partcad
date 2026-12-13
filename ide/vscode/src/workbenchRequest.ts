@@ -27,7 +27,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
-import { partcadHome } from './common/garage';
+import { partcadHome } from './common/stateDir';
 import { traceError, traceVerbose } from './common/log/logging';
 
 /** `REQUEST_TTL` in `partcad_client.ide`. */

@@ -42,6 +42,9 @@ from . import (
     cmf,
 )
 from . import config as pc_config
+from . import (
+    dependency_location,
+)
 from . import document as pc_document
 from . import (
     edit_lock,
@@ -68,6 +71,7 @@ from . import (
     privacy,
     project_config,
     reference,
+    round_trip_yaml,
     scene,
     scene_config,
 )
@@ -89,7 +93,7 @@ from .config import Configuration
 from .dependency_pin import plain_reads_back
 from .document_pdf import render_pdf_async
 from .enrich import enriched_source_name
-from .exception import EmptyShapesError, NeedsUpdateException, ObjectNameTakenError
+from .exception import AlreadyDeclared, EmptyShapesError, NeedsUpdateException, ObjectNameTakenError
 from .part import Part
 from .render import render_cfg_merge
 from .shape_config import NO_DEFAULT
@@ -99,6 +103,7 @@ from .utils import (
     format_parameterized_name,
     normalize_resource_path,
     parse_parameterized_name,
+    redacted_url,
     resolve_resource_path,
 )
 
@@ -265,6 +270,53 @@ def _has_running_loop() -> bool:
     return True
 
 
+# What every refusal to replace a declaration ends with: the one spelling of the
+# option, '--replace', across 'pc add', 'pc import', 'pc ops deps add' and
+# 'pc qual add' (and 'replace' in the daemon's requests, and in the MCP tools').
+# Only a refusal '--replace' gets past ends with it, which is what
+# 'already_declared' tells a replaceable one by.
+REPLACE_HINT = "say '--replace' to replace it"
+
+
+def _written_key(written, section: str, name: str) -> bool:
+    """Whether the document an edit reads has 'name' as a key of its own under 'section'.
+
+    Not a key a template spells, which is a different key until it renders,
+    and not one a YAML merge ('<<: *base') provides -- alone, or beneath a key
+    of the mapping's own that overrides it: taking either out by name would
+    leave the merged declaration where it is written.
+    """
+    keys = written.get(section) if isinstance(written, dict) else None
+    if not isinstance(keys, dict) or name not in keys:
+        return False
+    own = getattr(keys, "non_merged_items", None)
+    if own is not None and not any(key == name for key, _ in own()):
+        return False
+    for merged in getattr(keys, "merge", None) or ():
+        # ruamel's merge is the merged mappings, or (position, mapping) pairs.
+        merged = merged[1] if isinstance(merged, tuple) else merged
+        if isinstance(merged, dict) and name in merged:
+            return False
+    return True
+
+
+def already_declared(conflicts, what: typing.Optional[str] = None) -> typing.Optional[AlreadyDeclared]:
+    """The refusal of 'what' over 'conflicts' (each from 'Project.declared_conflict', or None); None for none.
+
+    One error for every name in the way, so that an import says all of them at
+    once rather than one per attempt. Replaceable only where '--replace' gets
+    past every one of them (see 'REPLACE_HINT').
+    """
+    conflicts = [conflict for conflict in conflicts if conflict]
+    if not conflicts:
+        return None
+    text = "; ".join(conflicts)
+    return AlreadyDeclared(
+        "%s: %s" % (what, text) if what else text,
+        replaceable=all(conflict.endswith(REPLACE_HINT) for conflict in conflicts),
+    )
+
+
 # The file extension each object kind is written to, where it is not the kind's
 # own name. 'None' means the kind is not file-backed at all, so what the user
 # names is the object rather than a path. Lifted out of the 'add_*' methods
@@ -292,6 +344,27 @@ def _one_edit_at_a_time(method):
             return method(self, *args, **kwargs)
 
     return locked
+
+
+class _Restoring:
+    """A 'Project.restored_on_failure' guard: the file as it opened, and what each write under it wrote.
+
+    'overtaken' is that something else changed the file while it was open: a
+    write found the file other than the guard last knew it -- as it opened,
+    or as its last write left it -- and so wrote that change back with its
+    own. Putting the file back as it opened would then lose the change.
+    """
+
+    def __init__(self, before):
+        self.thread = threading.get_ident()
+        self.before = before
+        self.written = []
+        self.overtaken = False
+
+    def replacing(self, found) -> None:
+        """A write under this guard is about to replace 'found', the file as it is now."""
+        if found != (self.written[-1] if self.written else self.before):
+            self.overtaken = True
 
 
 def _as_read(value):
@@ -644,6 +717,8 @@ class Project(project_config.Configuration):
 
         # Protect the critical sections from access in different threads
         self.lock = threading.Lock()
+        # The 'restored_on_failure' guards open on this package (see '_Restoring').
+        self._restoring = []
 
         # Objects this package declares but could not instantiate, as
         # {kind: {name: reason}}. They are kept rather than dropped so that the
@@ -794,6 +869,11 @@ class Project(project_config.Configuration):
         # made under a name that is not its own would already be in use. See
         # '_refuse_duplicate_names'.
         self._refused_names: dict[str, dict[str, str]] = {}
+        # What this package's own top-level 'mates:' section asked for and could
+        # not have, as the sentences that said so (see 'init_mates'). Said once,
+        # as the package loads, and kept so that qualifying the package says it
+        # again: a warm daemon loaded it for an earlier command.
+        self.mate_problems: list[str] = []
         self._refuse_duplicate_names()
         # The package-level parameters: one value per name for every object
         # declaring it 'shared: true', and the declarations refused for not
@@ -1344,6 +1424,14 @@ class Project(project_config.Configuration):
         the configuration to look in, which is the file about to be written when
         the caller has it open; the package's own otherwise.
         """
+        claimed = self.claimed_by_another_kind(kind, name, config_obj)
+        if claimed is None:
+            return None
+        other, alias_of = claimed
+        return object_names.message(object_names.Duplicate(kind, name, None, other, alias_of))
+
+    def claimed_by_another_kind(self, kind: str, name: str, config_obj=None) -> typing.Optional[tuple]:
+        """'(kind, alias_of)' of the object of another kind than 'kind' that has 'name' here, or None."""
         if kind not in NAMED_OBJECT_KINDS:
             return None
         if config_obj is None:
@@ -1353,8 +1441,177 @@ class Project(project_config.Configuration):
                 continue
             for claimed, alias_of in object_names.claimed_names(config_obj.get(object_names.SECTIONS[other])):
                 if claimed == name:
-                    return object_names.message(object_names.Duplicate(kind, name, None, other, alias_of))
+                    return other, alias_of
         return None
+
+    def replacing(self, kind: str, name: str, rendered: dict, written) -> tuple:
+        """What replacing whatever has 'name' with the '<kind>' 'name' takes out of 'written'.
+
+        '(taken_out, why)': '(kind, section)' of every declaration of 'name' of
+        another kind than 'kind' -- all of them, so that the package is left with one object of
+        the name however many claimed it -- and why it cannot be replaced, or
+        None. 'rendered' is 'partcad.yaml' as loading reads it, which says what
+        has the name; 'written' is the document an edit is made to, whose keys
+        are what is taken out or written over. A declaration whose key only a
+        template spells is not in 'written' under the name, and editing by the
+        name would leave it there, so it is refused rather than left behind.
+        """
+        own = object_names.SECTIONS.get(kind) or OBJECT_KIND_SECTIONS.get(kind)
+        taken_out = []
+        # Across the kinds that share one namespace; a material, a provider and
+        # the like keep their own, and replacing one touches nothing else.
+        sections = object_names.SECTIONS.items() if kind in NAMED_OBJECT_KINDS else ([(kind, own)] if own else [])
+        for other, section in sections:
+            declared = rendered.get(section) if isinstance(rendered, dict) else None
+            if not any(
+                claimed == name and alias_of is None for claimed, alias_of in object_names.claimed_names(declared)
+            ):
+                continue
+            if not _written_key(written, section, name):
+                return taken_out, (
+                    "'%s' declares %s named '%s' through a template or a YAML merge, which only an edit of "
+                    "'partcad.yaml' can replace" % (self.name, object_names.describe(other), name)
+                )
+            if section != own:
+                taken_out.append((other, section))
+        return taken_out, None
+
+    def config_on_disk(self, strict: bool = False) -> dict:
+        """'partcad.yaml' as it is on disk: what was declared since the package was loaded is there and not in it.
+
+        Rendered as loading the package renders it, so that a path a template
+        spells is the path the package loads ('project_local.render_config').
+        What the commands that add or import ask 'declared_conflict' of before
+        they write anything, under the edit lock where they hold it.
+
+        Where the file cannot be read that way, the package's own configuration
+        -- unless 'strict', which raises ValueError instead. A check of what a
+        write would replace is strict: the configuration loaded before is the
+        one thing it must not be asked of, since the declaration in the way is
+        the one written since, and the write that follows reads the file anew.
+        """
+        from jinja2 import TemplateError
+        from ruamel.yaml.error import YAMLError
+
+        from .project_local import render_config
+
+        try:
+            with open(self.config_path, encoding="utf-8") as f:
+                text = f.read()
+        except FileNotFoundError:
+            # No 'partcad.yaml' declares nothing: there is nothing a write
+            # could replace. Only the file itself: a template it includes that
+            # is not found is a file that cannot be read, below.
+            return {} if strict else self.config_obj
+        except OSError as e:
+            return self._unreadable(e, strict)
+        try:
+            rendered = render_config(
+                text,
+                self.config_dir,
+                getattr(self, "include_paths", None),
+                getattr(self, "render_name", self.name),
+            )
+            return ruamel.yaml.YAML(typ="safe").load(rendered) or {}
+        except (OSError, YAMLError, TemplateError) as e:
+            return self._unreadable(e, strict)
+
+    def _unreadable(self, error: Exception, strict: bool) -> dict:
+        """What 'config_on_disk' answers for a 'partcad.yaml' it cannot read: see there."""
+        if strict:
+            raise ValueError(
+                "'%s' cannot be read as loading the package reads it (%s), so what it declares cannot be "
+                "checked and nothing is written into it" % (self.config_path, error)
+            ) from error
+        return self.config_obj
+
+    def declared_conflict(self, kind: str, name: str, config_obj=None, written=None) -> typing.Optional[str]:
+        """What declaring a new 'kind' called 'name' would replace here, said as a refusal; None if nothing.
+
+        The question every command that adds an object asks before it writes:
+        'pc add', 'pc import', the daemon's 'add.object' and 'import.object'.
+        Each used to replace what was there without a word -- a part declared by
+        hand, an assembly of the same name -- and now refuses unless it is told
+        to replace it ('--replace', 'replace' in a request), which is what the
+        message says. A name another declaration's 'aliases:' asks for cannot be
+        replaced by replacing anything, and the message says that instead (see
+        'name_taken'); neither can one whose key only a template spells, given
+        'written', the document an edit would be made to (see 'replacing').
+
+        'config_obj' is 'partcad.yaml' as loading renders it; by default the
+        file as it is now ('config_on_disk'), with 'written' read beside it, so
+        that what a client is first told -- replaceable or not -- is what
+        replacing would find.
+        """
+        if config_obj is None:
+            config_obj = self.config_on_disk()
+            if written is None:
+                written = self.written_on_disk()
+        conflict = self._declared_conflict(kind, name, config_obj)
+        if conflict is not None and written is not None and conflict.endswith(REPLACE_HINT):
+            _, why = self.replacing(kind, name, config_obj, written)
+            if why is not None:
+                return why
+        return conflict
+
+    def conflict_on_disk(self, kind: str, name: str) -> typing.Optional[str]:
+        """'declared_conflict' of 'partcad.yaml' as it is now, read strictly: refused where it cannot be read.
+
+        The question an import asks before it copies anything: a file that
+        renders but cannot be edited raises here, rather than in the write
+        after the copy.
+        """
+        return self.declared_conflict(kind, name, self.config_on_disk(strict=True), self.written_on_disk(strict=True))
+
+    def written_on_disk(self, strict: bool = False):
+        """'partcad.yaml' as an edit reads it: its keys as written, templates unrendered.
+
+        A file that is not there declares nothing. One that does not parse
+        without rendering -- a '{% if %}' around a section -- cannot be edited
+        by key at all: 'strict', as a write asks before it writes anything, it
+        is refused; otherwise it reads as declaring no key an edit could
+        replace.
+        """
+        try:
+            with open(self.config_path, encoding="utf-8") as fp:
+                return round_trip_yaml.editor(width=4096).load(fp) or {}
+        except FileNotFoundError:
+            return {}
+        except (OSError, ruamel.yaml.YAMLError) as e:
+            if strict:
+                raise ValueError(
+                    "'%s' cannot be read as an edit reads it, without rendering its templates (%s), so nothing "
+                    "is written into it" % (self.config_path, e)
+                )
+            return {}
+
+    def _declared_conflict(self, kind: str, name: str, config_obj) -> typing.Optional[str]:
+        # An alias first, the same kind's included: what replacing takes out is
+        # declarations, and an 'aliases:' asking for the name would be left
+        # claiming it beside the new one, whatever else has it too. Across the
+        # kinds that share one namespace only; a material, a provider and the
+        # like keep their own, where only their own kind's aliases count.
+        section = object_names.SECTIONS.get(kind) or OBJECT_KIND_SECTIONS.get(kind)
+        owners = object_names.SECTIONS.items() if kind in NAMED_OBJECT_KINDS else ([(kind, section)] if section else [])
+        for owner_kind, owner_section in owners:
+            for claimed_name, alias_of in object_names.claimed_names(config_obj.get(owner_section)):
+                if claimed_name == name and alias_of is not None:
+                    return object_names.message(object_names.Duplicate(kind, name, None, owner_kind, alias_of))
+        declared = config_obj.get(section) if section else None
+        if isinstance(declared, dict) and name in declared:
+            return "'%s' already declares the %s '%s': %s" % (self.name, kind, name, REPLACE_HINT)
+        claimed = self.claimed_by_another_kind(kind, name, config_obj)
+        if claimed is None:
+            return None
+        other, alias_of = claimed
+        if alias_of is not None:
+            return self.name_taken(kind, name, config_obj)
+        return "'%s' already declares %s named '%s', and a name means one object of a package whatever its kind: %s" % (
+            self.name,
+            object_names.describe(other),
+            name,
+            REPLACE_HINT,
+        )
 
     # Hooks for plugin-backed packages. Never reached for a local package,
     # whose '_object_configs' are all populated at construction.
@@ -1474,6 +1731,18 @@ class Project(project_config.Configuration):
             if config is not None:
                 configs[name] = config
         return list(configs.items())
+
+    def known_declarations(self, kind: str) -> list:
+        """The '(name, declaration)' of every object of a kind this package is known to declare, as written.
+
+        'known_object_configs' without the objects made so far: a made object
+        reports the configuration it was made from, and for an 'enrich' that is
+        the configuration of what it enriches - its type, and whatever else
+        that says about itself, an 'abstract: true' included. What the package
+        wrote is what is asked here (see 'procurement.loaded_manufacturer_names').
+        Nothing is enumerated or fetched to answer.
+        """
+        return list((self._object_configs.get(kind) or {}).items())
 
     def known_object_count(self, kind: str) -> int:
         """A number that changes whenever 'known_object_configs(kind)' gains an entry, and is cheap to ask."""
@@ -1647,6 +1916,12 @@ class Project(project_config.Configuration):
         return children
 
     def init_mates(self):
+        def report(message: str) -> None:
+            # Logged as it always was, and kept: a mating this package declares
+            # and cannot have keeps it from qualifying ('_run_test_async').
+            self.mate_problems.append(message)
+            pc_logging.error(message)
+
         mates = self.config_obj.get("mates", {})
         for source_interface_name, mate_config in mates.items():
             if ":" not in source_interface_name:
@@ -1663,7 +1938,7 @@ class Project(project_config.Configuration):
             source_interface = source_package.get_interface(short_source_interface_name)
             if source_interface is None:
                 raise Exception("Failed to find the source interface to mate: %s" % source_interface_name)
-            source_interface.add_mates(self, mate_config)
+            source_interface.add_mates(self, mate_config, report=report)
 
     def get_interface_config(self, interface_name):
         return self.object_config("interface", interface_name)
@@ -2116,44 +2391,9 @@ class Project(project_config.Configuration):
     def get_sketch_config(self, sketch_name):
         return self.object_config("sketch", sketch_name)
 
-    @_one_edit_at_a_time
     def set_sketch_config(self, sketch_name, sketch_config):
-        """
-        Save the updated sketch configuration to the project configuration file.
-        """
-        self._refuse_if_not_written_to("the sketch '%s'" % sketch_name)
-        if "name" in sketch_config:
-            del sketch_config["name"]
-        if "orig_name" in sketch_config:
-            del sketch_config["orig_name"]
-
-        if "offset" in sketch_config and isinstance(sketch_config["offset"], list):
-            sketch_config["offset"] = ruamel.yaml.comments.CommentedSeq(sketch_config["offset"])
-            sketch_config["offset"].fa.set_flow_style()
-
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
-
-        with self.lock:
-            try:
-                with open(self.config_path, encoding="utf-8") as fp:
-                    package_config = yaml.load(fp)
-
-                if "sketches" in package_config:
-                    sketches = package_config["sketches"]
-                    sketches[sketch_name] = sketch_config
-                else:
-                    package_config["sketches"] = {sketch_name: sketch_config}
-
-                with open(self.config_path, "w", encoding="utf-8") as fp:
-                    yaml.dump(package_config, fp)
-
-            except (IOError, OSError) as e:
-                pc_logging.error(f"Failed to update sketch configuration: {e}")
-                raise
-            except Exception as e:
-                pc_logging.error(f"Unexpected error updating sketch configuration: {e}")
-                raise
+        """Write 'sketch_config' as the sketch's declaration: see 'replace_object_declaration'."""
+        self.replace_object_declaration("sketch", sketch_name, sketch_config)
 
     def get_part_config(self, part_name):
         return self.object_config("part", part_name)
@@ -3437,8 +3677,15 @@ class Project(project_config.Configuration):
 
         self.suppliers = cfg
 
-    def add_import(self, alias, location, track=None) -> bool:
+    def add_import(self, alias, location, track=None, rel_path=None, replace: bool = False) -> bool:
         """Declare a dependency in this package's 'partcad.yaml'.
+
+        What 'location' is -- a path, a git URL, a tarball URL -- is
+        'dependency_location.classify's to say. A path has to be a package
+        already, relative to this package's directory: declaring one that is
+        not would leave every later command in the package failing on it.
+        'rel_path' is the 'relPath:' of a git or tarball dependency, the
+        directory within the repository or archive the package is in.
 
         A git dependency is added pinned: it tracks a branch ('track', or the
         one the remote calls its default) and its 'revision' is the commit that
@@ -3448,25 +3695,56 @@ class Project(project_config.Configuration):
         fails nothing is added, because a declaration without the pin is the
         unpinned one this exists to avoid (the same rule 'pc add part <url>'
         follows for a file's 'fileHash').
+
+        A dependency of that name already declared is refused, unless 'replace'
+        (see 'dependency_conflict'): asked first, before the remote is, and
+        again under the edit lock, before anything is written.
         """
         why = self.not_written_to()
         if why is not None:
             pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, why))
             return False
-        if ":" in location:
-            location_param = "url"
-            if location.endswith(".tar.gz"):
-                location_type = "tar"
-            else:
-                location_type = "git"
-        else:
-            location_param = "path"
-            location_type = "local"
+        # Of the file as it is now: a dependency taken out since the package was
+        # loaded is not in the way of declaring it again.
+        conflict = self.dependency_conflict(alias)
+        if conflict is not None and (not replace or not conflict.endswith(REPLACE_HINT)):
+            pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, conflict))
+            return False
+        try:
+            location_type, location_param = dependency_location.classify(location)
+        except dependency_location.UnsupportedLocation as e:
+            pc_logging.error("Not adding %s: %s" % (alias, e))
+            return False
+        if location_type == dependency_location.LOCAL:
+            problem = dependency_location.local_package_problem(self.config_dir, location)
+            if problem is not None:
+                pc_logging.error("Not adding %s: %s" % (alias, problem))
+                return False
+            if rel_path:
+                pc_logging.error(
+                    "Not adding %s: a relPath is a directory within a git repository or a tarball; for a local "
+                    "dependency, name that directory in its path" % alias
+                )
+                return False
+            # The local import reads '/' on every OS ('ProjectFactoryLocal'),
+            # and a '\\' written on Windows is a path nobody else can read.
+            if os.path.sep != "/" and not os.path.isabs(location):
+                location = location.replace(os.path.sep, "/")
+        elif rel_path:
+            problem = dependency_location.rel_path_problem(rel_path)
+            if problem is not None:
+                pc_logging.error("Not adding %s: %s" % (alias, problem))
+                return False
 
         entry = {
             location_param: location,
             "type": location_type,
         }
+        if rel_path:
+            # Quoted where a plain value would not read back as itself, as
+            # 'track' and 'revision' are below: a directory named 'on', say.
+            rel_path = dependency_location.normal_rel_path(rel_path)
+            entry["relPath"] = rel_path if plain_reads_back(rel_path) else SingleQuotedScalarString(rel_path)
         if location_type == "git":
             # Not at the top: 'project_factory_git' imports this module.
             from . import project_factory_git as rfg
@@ -3497,8 +3775,7 @@ class Project(project_config.Configuration):
         # Only now, with the remote asked: the lock is for the read, the change
         # and the write, and a remote can take minutes to answer.
         with self._editing():
-            yaml = ruamel.yaml.YAML()
-            yaml.preserve_quotes = True
+            yaml = round_trip_yaml.editor()
             with open(self.config_path, encoding="utf-8") as fp:
                 config = yaml.load(fp)
                 fp.close()
@@ -3511,11 +3788,50 @@ class Project(project_config.Configuration):
             # a legacy one instead of migrating it).
             if config.get("dependencies") is None:
                 config["dependencies"] = {}
+            # Asked of the file as loading renders it, where a key a template
+            # spells is the name it renders to, and of the document written back.
+            try:
+                rendered = self.config_on_disk(strict=True)
+            except ValueError as e:
+                pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, e))
+                return False
+            conflict = self.dependency_conflict(alias, rendered, config)
+            if conflict is not None and (not replace or not conflict.endswith(REPLACE_HINT)):
+                pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, conflict))
+                return False
             config["dependencies"][alias] = entry
             with open(self.config_path, "w", encoding="utf-8") as fp:
                 yaml.dump(config, fp)
                 fp.close()
         return True
+
+    def dependency_conflict(self, alias, config_obj=None, written=None) -> typing.Optional[str]:
+        """Why declaring the dependency 'alias' would replace one, said as a refusal; None if it would not.
+
+        'config_obj' is 'partcad.yaml' as loading renders it -- the file as it
+        is now by default -- and 'written' the document an edit is made to. A
+        dependency whose key only a template spells is not one an edit by name
+        replaces, and the refusal says so rather than offering '--replace'.
+        """
+        if config_obj is None:
+            config_obj = self.config_on_disk()
+            if written is None:
+                written = self.written_on_disk()
+        declared = config_obj.get("dependencies")
+        if not isinstance(declared, dict) or alias not in declared:
+            return None
+        if written is not None and not _written_key(written, "dependencies", alias):
+            return (
+                "'%s' declares the dependency '%s' through a template or a YAML merge, which only an edit of "
+                "'partcad.yaml' can replace" % (self.name, alias)
+            )
+        existing = declared[alias]
+        where = ""
+        if isinstance(existing, dict):
+            location = existing.get("url") or existing.get("path")
+            if location:
+                where = " (%s)" % redacted_url(str(location))
+        return "'%s' already declares the dependency '%s'%s: %s" % (self.name, alias, where, REPLACE_HINT)
 
     def remove_import(self, alias) -> bool:
         """Take the dependency 'alias' out of this package's 'partcad.yaml'; False, said why, where it cannot be."""
@@ -3559,7 +3875,7 @@ class Project(project_config.Configuration):
             return os.path.relpath(abs_path, root).replace("\\", "/")
         return abs_path
 
-    def _validate_path(self, path, extension) -> tuple[bool, str, str]:
+    def _validate_path(self, path, extension, quiet: bool = False) -> tuple[bool, str, str]:
         if not os.path.isabs(path):
             path = os.path.abspath(path)
         root = self.config_dir
@@ -3571,7 +3887,8 @@ class Project(project_config.Configuration):
         # '../pkg-other/fw.bin' to be written down as the object's path. This is
         # the test 'rel_path()' above already makes.
         if not (path == root or path.startswith(root + os.sep)):
-            pc_logging.error("Can't add files outside of the package")
+            if not quiet:
+                pc_logging.error("Can't add files outside of the package")
             return False, None, None
 
         path = os.path.relpath(path, root).replace("\\", "/")
@@ -3583,14 +3900,26 @@ class Project(project_config.Configuration):
 
         return True, path, name
 
-    def _add_component(
-        self,
-        kind: str,
-        path: str,
-        section: str,
-        ext_by_kind: dict[str, str],
-        component_config,
-    ) -> bool:
+    # The extensions '_add_component' is handed per section: a scene's is never
+    # one of 'SECTION_EXTENSIONS'.
+    def _ext_by_kind(self, section: str) -> dict:
+        return {} if section == "scenes" else SECTION_EXTENSIONS.get(section, {})
+
+    def object_name_for(self, section: str, kind: str, path: str) -> typing.Optional[str]:
+        """The name adding 'path' as an object of 'section' of type 'kind' declares it under; None for no such file.
+
+        What 'pc add' says it added: the path relative to the package without
+        the type's extension ('cad/Bracket_v2' for 'cad/Bracket_v2.STL'), not the
+        file's stem. Software has no extension to strip and is named by its stem.
+        """
+        if section == "software":
+            valid, rel_path, _ = self._validate_path(path, None, quiet=True)
+            return os.path.splitext(os.path.basename(rel_path))[0] if valid else None
+        component = self._component_name(kind, path, section, self._ext_by_kind(section), quiet=True)
+        return component[1] if component is not None else None
+
+    def _component_name(self, kind: str, path: str, section: str, ext_by_kind: dict, quiet: bool = False):
+        """'(path, name, ext)' an object of 'section' of type 'kind' at 'path' is declared with; None outside the package."""
         if kind in ext_by_kind:
             ext = ext_by_kind[kind]
         else:
@@ -3599,9 +3928,9 @@ class Project(project_config.Configuration):
         if ext:
             # This is a file type.
             # Remove the extension from the name.
-            valid, path, name = self._validate_path(path, ext)
+            valid, path, name = self._validate_path(path, ext, quiet=quiet)
             if not valid:
-                return False
+                return None
             if name == path:
                 # Not in the extension the type is named by, but perhaps in
                 # another spelling of it ('plate.igs' for 'iges', 'body.sab' for
@@ -3616,6 +3945,21 @@ class Project(project_config.Configuration):
             # The user provided value is not a path. It's just the name itself.
             name = path
             path = None
+        return path, name, ext
+
+    def _add_component(
+        self,
+        kind: str,
+        path: str,
+        section: str,
+        ext_by_kind: dict[str, str],
+        component_config,
+        replace: bool = False,
+    ) -> bool:
+        component = self._component_name(kind, path, section, ext_by_kind)
+        if component is None:
+            return False
+        path, name, ext = component
 
         obj = {"type": kind, **component_config}
         # The path is left out only where it is the one the object would be
@@ -3625,7 +3969,7 @@ class Project(project_config.Configuration):
         if name == path or (path is not None and path != "%s.%s" % (name, ext)):
             obj["path"] = path
 
-        return self.add_object_config(section, name, obj)
+        return self.add_object_config(section, name, obj, replace=replace)
 
     def _part_type_extension(self, section: str, kind: str):
         """The extension a built-in 'partType' declares, for a part of one; None for anything else.
@@ -3682,30 +4026,34 @@ class Project(project_config.Configuration):
         )
 
     @_one_edit_at_a_time
-    def add_object_config(self, section: str, name: str, obj: dict, replace: bool = True) -> bool:
+    def add_object_config(self, section: str, name: str, obj: dict, replace: bool = False) -> bool:
         """Write one object declaration into this package's 'partcad.yaml'.
 
         The one place a declaration is added, so that a locally added file and
         one fetched from a URL land in the file the same way, and so that
         'ruamel' keeps the rest of the document as the author wrote it.
 
-        Refused, with the reason logged and False returned, for a name another
-        kind of object of the package already has (see 'name_taken'), and -- with
-        'replace' off -- for one this section declares already, in the file as it
-        is read here, under the edit lock: a declaration written since the
-        package was loaded is not replaced by one that never saw it.
+        Refused, with the reason logged and False returned, for a name the
+        package already declares, of this kind or another (see
+        'declared_conflict'), in the file as it is read here, under the edit
+        lock: a declaration written since the package was loaded is not replaced
+        by one that never saw it. With 'replace', what has the name is replaced:
+        a declaration of this section is written over, and every one of another
+        kind is taken out, since a name is one object of a package whatever its
+        kind. A name another declaration's 'aliases:' asks for is refused all the
+        same: replacing it would change that other object. So is one whose key
+        only a template spells (see 'replacing'), and anything at all where the
+        file cannot be rendered as loading renders it.
         """
         why = self.not_written_to()
         if why is not None:
             pc_logging.error("Not adding '%s' to '%s': %s" % (name, self.name, why))
             return False
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
         # Wide enough that nothing here is ever folded onto a second line. The
         # default wraps at about 80 columns, which is narrower than a URL and
         # narrower than a sha256 'fileHash' - and a URL split across two lines is
         # both hard to read and easy to break while editing it by hand.
-        yaml.width = 4096
+        yaml = round_trip_yaml.editor(width=4096)
         with open(self.config_path, encoding="utf-8") as fp:
             config = yaml.load(fp)
             fp.close()
@@ -3715,21 +4063,42 @@ class Project(project_config.Configuration):
             config = {}
 
         kind = next((kind for kind, named in OBJECT_KIND_SECTIONS.items() if named == section), None)
-        taken = self.name_taken(kind, name, config) if kind is not None else None
-        if taken is not None:
-            pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind, name, self.name, taken))
+        # What has the name is asked of the file as loading renders it, where
+        # a key a template spells is the name it renders to; what is taken out
+        # is taken out of the document written back (see 'replacing').
+        try:
+            rendered = self.config_on_disk(strict=True)
+        except ValueError as e:
+            pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind or section, name, self.name, e))
             return False
+        conflict = self.declared_conflict(kind or section, name, rendered)
+        if conflict is not None and (not replace or not conflict.endswith(REPLACE_HINT)):
+            # Without 'replace', anything with the name; with it, a name an
+            # alias asks for, which no replacing frees.
+            pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind or section, name, self.name, conflict))
+            return False
+        if conflict is not None and kind is not None:
+            taken_out, why = self.replacing(kind, name, rendered, config)
+            if why is not None:
+                pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind, name, self.name, why))
+                return False
+            for other, other_section in taken_out:
+                del config[other_section][name]
+                if not config[other_section]:
+                    del config[other_section]
+                pc_logging.info("Replacing %s '%s' of '%s'" % (object_names.describe(other), name, self.name))
 
         config_section = config.get(section)
         if config_section is None:
             config_section = {}
-        if not replace and name in config_section:
-            pc_logging.error(
-                "Not adding the %s '%s' to '%s': it declares one of that name already"
-                % (kind or section, name, self.name)
-            )
-            return False
-        config_section[name] = obj
+        if name in config_section:
+            pc_logging.info("Replacing the %s '%s' of '%s'" % (kind or section, name, self.name))
+        # A declaration added again is changed into the new one rather than
+        # written over: what it says already stays as it is written, comments
+        # and all (see 'partcad.yaml_edit').
+        from . import yaml_edit
+
+        yaml_edit.replace_entry(config_section, name, obj)
         config[section] = config_section
 
         with open(self.config_path, "w", encoding="utf-8") as fp:
@@ -3767,10 +4136,8 @@ class Project(project_config.Configuration):
         was going to be written, for that message.
         """
         self._refuse_if_not_written_to(what)
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
         # Wide enough that nothing is folded onto a second line: see 'add_object_config'.
-        yaml.width = 4096
+        yaml = round_trip_yaml.editor(width=4096)
         with open(self.config_path, encoding="utf-8") as fp:
             text = fp.read()
         if any(opening in text for opening in ("{{", "{%", "{#")):
@@ -3790,15 +4157,38 @@ class Project(project_config.Configuration):
         """
         return edit_lock.editing(self.config_path, self.ctx.user_config.internal_state_dir)
 
-    def _write_edited(self, config, yaml, text: typing.Optional[str] = None) -> None:
+    def _write_edited(
+        self, config, yaml, text: typing.Optional[str] = None, only_over: typing.Optional[str] = None
+    ) -> bool:
         """Replace this package's 'partcad.yaml' with 'config', once the new one is written in full beside it.
 
         Opening the file for writing would empty the package's declaration
         before the dump, and a dump that fails then leaves nothing. 'text' is
         'config' dumped already, when the caller has read it back first.
+
+        With 'only_over', the file is replaced only if it still reads as that
+        once the new one is written beside it, and False is returned when it
+        does not: what a file is put back with after a failure is written over
+        the failure's own last write and nothing else (see 'restored_on_failure').
         """
         target = os.path.realpath(self.config_path)
         temporary = "%s.%d.%d.tmp" % (target, os.getpid(), threading.get_ident())
+        noting = [guard for guard in getattr(self, "_restoring", ()) if guard.thread == threading.get_ident()]
+        if text is None and noting:
+            dumped = io.StringIO()
+            yaml.dump(config, dumped)
+            text = dumped.getvalue()
+        if noting:
+            # What this write replaces, which a guard has to have known: what
+            # the read-modify-write read was the file as it is, and a change
+            # saved since the guard last knew it is in what is written now.
+            try:
+                with open(target, encoding="utf-8") as fp:
+                    replaced = fp.read()
+            except OSError:
+                replaced = None
+            for guard in noting:
+                guard.replacing(replaced)
         try:
             with open(temporary, "w", encoding="utf-8") as fp:
                 if text is None:
@@ -3807,11 +4197,23 @@ class Project(project_config.Configuration):
                     fp.write(text)
             with contextlib.suppress(OSError):
                 shutil.copymode(target, temporary)
+            if only_over is not None:
+                try:
+                    with open(target, encoding="utf-8") as fp:
+                        unchanged = fp.read() == only_over
+                except OSError:
+                    unchanged = False
+                if not unchanged:
+                    os.remove(temporary)
+                    return False
             os.replace(temporary, target)
         except BaseException:
             with contextlib.suppress(OSError):
                 os.remove(temporary)
             raise
+        for guard in noting:
+            guard.written.append(text)
+        return True
 
     @_one_edit_at_a_time
     def edit_package_declaration(self, edit, what: str = "the change", keys=None, read_back=None):
@@ -3963,7 +4365,10 @@ class Project(project_config.Configuration):
                     "'%s: %s: %s' is declared already: say '--replace' to replace it"
                     % (qual_config.SECTION, subtype, name)
                 )
-            entries[name] = entry
+            # Replaced in place, so that what is said the same way keeps its comments.
+            from . import yaml_edit
+
+            yaml_edit.replace_entry(entries, name, entry)
 
         try:
             self.edit_object_declaration(kind, object_name, add, "its qualification", keys=(qual_config.SECTION,))
@@ -4209,7 +4614,7 @@ class Project(project_config.Configuration):
         expanded.update(expand(declaration))
         return expanded
 
-    def add_sketch(self, kind: str, path: str, config={}) -> bool:
+    def add_sketch(self, kind: str, path: str, config={}, replace: bool = False) -> bool:
         pc_logging.info("Adding the sketch %s of type %s" % (self.rel_path(path), kind))
         return self._add_component(
             kind,
@@ -4217,9 +4622,10 @@ class Project(project_config.Configuration):
             "sketches",
             SECTION_EXTENSIONS["sketches"],
             config,
+            replace=replace,
         )
 
-    def add_part(self, kind: str, path: str, config={}) -> bool:
+    def add_part(self, kind: str, path: str, config={}, replace: bool = False) -> bool:
         pc_logging.info("Adding the part %s of type %s" % (self.rel_path(path), kind))
         return self._add_component(
             kind,
@@ -4227,9 +4633,10 @@ class Project(project_config.Configuration):
             "parts",
             SECTION_EXTENSIONS["parts"],
             config,
+            replace=replace,
         )
 
-    def add_software(self, path: str, config={}) -> bool:
+    def add_software(self, path: str, config={}, replace: bool = False) -> bool:
         """Declare a file of this package as software of it.
 
         No 'kind' argument: 'raw' is the only type there is, and the types that
@@ -4251,9 +4658,9 @@ class Project(project_config.Configuration):
             pc_logging.error("Software must be a file: %s" % self.rel_path(path))
             return False
         name = os.path.splitext(os.path.basename(rel_path))[0]
-        return self.add_object_config("software", name, {**config, "path": rel_path})
+        return self.add_object_config("software", name, {**config, "path": rel_path}, replace=replace)
 
-    def add_assembly(self, kind: str, path: str, config={}) -> bool:
+    def add_assembly(self, kind: str, path: str, config={}, replace: bool = False) -> bool:
         pc_logging.info("Adding the assembly %s of type %s" % (self.rel_path(path), kind))
         return self._add_component(
             kind,
@@ -4261,9 +4668,10 @@ class Project(project_config.Configuration):
             "assemblies",
             SECTION_EXTENSIONS["assemblies"],
             config,
+            replace=replace,
         )
 
-    def add_scene(self, kind: str, path: str, config={}) -> bool:
+    def add_scene(self, kind: str, path: str, config={}, replace: bool = False) -> bool:
         pc_logging.info("Adding the scene %s of type %s" % (self.rel_path(path), kind))
         ext_by_kind = {}
         return self._add_component(
@@ -4272,115 +4680,348 @@ class Project(project_config.Configuration):
             "scenes",
             ext_by_kind,
             config,
+            replace=replace,
         )
 
-    @_one_edit_at_a_time
-    def set_part_config(self, part_name, part_config):
-        self._refuse_if_not_written_to("the part '%s'" % part_name)
-        if "name" in part_config:
-            del part_config["name"]
-        if "orig_name" in part_config:
-            del part_config["orig_name"]
+    @contextlib.contextmanager
+    def restored_on_failure(self):
+        """Put this package's 'partcad.yaml' back as it was when what is done inside raises.
 
-        if "offset" in part_config and isinstance(part_config["offset"], list):
-            part_config["offset"] = ruamel.yaml.comments.CommentedSeq(part_config["offset"])
-            part_config["offset"].fa.set_flow_style()
+        What a conversion is done in: it writes the object's declaration more
+        than once on the way (an alias is first made a copy of what it points
+        at), and one that fails half way should not leave the object as neither.
+        The files it wrote beside it are left; nothing reads them.
 
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
-        with open(self.config_path, encoding="utf-8") as fp:
-            package_config = yaml.load(fp)
-            fp.close()
+        Only what it wrote is taken back. One that fails before writing has
+        nothing to take back, and a file changed by anything else while it ran
+        -- saved from an editor while it rendered -- is left as it is, with a
+        warning saying so: putting the file back as it was would lose that
+        change. That is a change saved since its last write, and also one saved
+        before any of its writes, which read the file as it was then and wrote
+        the change back with its own.
 
-        if "parts" in package_config:
-            parts = package_config["parts"]
-            parts[part_name] = part_config
+        The file is read once more just before it is put back, after what puts
+        it back is written beside it, so a change saved while that is written is
+        left too. One saved between that read and the replace is still lost: no
+        file system PartCAD runs on replaces a file only if it reads as expected,
+        so that window is narrowed, not closed.
+        """
+        try:
+            with open(self.config_path, encoding="utf-8") as fp:
+                before = fp.read()
+        except OSError:
+            before = None
+        guard = _Restoring(before)
+        self._restoring.append(guard)
+        try:
+            yield
+        except BaseException:
+            self._restoring.remove(guard)
+            written = guard.written
+            if before is not None and written:
+                with self._editing():
+                    try:
+                        with open(self.config_path, encoding="utf-8") as fp:
+                            now = fp.read()
+                    except OSError:
+                        now = None
+                    restored = (
+                        now == written[-1] and not guard.overtaken and self._write_edited(None, None, before, now)
+                    )
+                    if not restored and now != before:
+                        pc_logging.warning(
+                            "'%s' changed while a conversion that failed was writing it, so it is left as it is"
+                            " rather than put back as it was before the conversion: check what the conversion left"
+                            " in it" % self.config_path
+                        )
+            raise
         else:
-            package_config["parts"] = {part_name: part_config}
+            self._restoring.remove(guard)
 
-        with open(self.config_path, "w", encoding="utf-8") as fp:
-            yaml.dump(package_config, fp)
-            fp.close()
+    def set_part_config(self, part_name, part_config):
+        """Write 'part_config' as the part's declaration: see 'replace_object_declaration'."""
+        self.replace_object_declaration("part", part_name, part_config)
 
     @_one_edit_at_a_time
     def update_part_config(self, part_name, part_config_update: dict[str, typing.Any]):
-        self._refuse_if_not_written_to("the part '%s'" % part_name)
+        """Set the keys of 'part_config_update' in the part's declaration, and delete those it sets to None.
+
+        Every other key, and every comment, stays as it is written (see
+        'partcad.yaml_edit').
+        """
+        from . import yaml_edit
+
         pc_logging.debug("Updating part config: %s: %s" % (part_name, part_config_update))
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
-        with open(self.config_path, encoding="utf-8") as fp:
-            config = yaml.load(fp)
-            fp.close()
+        config, yaml = self._load_to_edit("the part '%s'" % part_name)
+        parts = config.get("parts") if isinstance(config, dict) else None
+        declaration = parts.get(part_name) if isinstance(parts, dict) else None
+        if not isinstance(declaration, dict):
+            return
+        self._refuse_shared(config, "part", part_name, declaration, part_config_update)
+        for key, value in part_config_update.items():
+            if value is not None:
+                yaml_edit.set_value(declaration, key, value)
+            elif key in declaration:
+                yaml_edit.delete(declaration, key)
+        self._write_edited(config, yaml)
 
-        if "parts" in config:
-            parts = config["parts"]
-            if part_name in parts:
-                part_config = parts[part_name]
-                for key, value in part_config_update.items():
-                    if value is not None:
-                        part_config[key] = value
-                    else:
-                        if key in part_config:
-                            del part_config[key]
+    def _refuse_shared(self, config, kind: str, object_name: str, declaration, keys) -> None:
+        """Refuse, with ValueError, to change what 'declaration' shares with another one through a YAML anchor."""
+        shared = _shared_by_alias(config, declaration, keys or ())
+        if shared is not None:
+            raise ValueError(
+                "The %s '%s' shares %s with another declaration through a YAML anchor or a merge key, so writing"
+                " it would change both: write it by hand" % (kind, object_name, shared)
+            )
 
-                with open(self.config_path, "w", encoding="utf-8") as fp:
-                    yaml.dump(config, fp)
-                    fp.close()
+    def declared_default(self, kind: str, key: str):
+        """What a declaration of a 'kind' in this package is read as saying of 'key' when it says nothing.
+
+        Only the keys normalizing a declaration adds to it are answered; None
+        for any other. 'manufacturable' is what the package says of what it
+        produces, and a scene is no product unless it says so.
+        """
+        if key == "manufacturable":
+            return False if kind == "scene" else bool(self.is_manufacturable)
+        return None
+
+    def _as_declared(self, kind: str, written, declaration: dict) -> dict:
+        """'declaration', as normalized, in the terms of the declaration 'written' that it replaces.
+
+        What PartCAD derives is left out (the name, the reference an alias
+        resolved to), and so is a value normalizing filled in -- 'manufacturable'
+        as the package says it -- unless 'written' states it. A parameter that
+        means what it was written as is that very value, so it is left as
+        written; any other is written in the shortest form that reads back as
+        it ('serialize.compact_parameter').
+        """
+        from partcad_utils.parameters import normalize_parameters
+
+        from . import serialize, yaml_edit
+
+        written = written if isinstance(written, dict) else {}
+        result = {key: value for key, value in declaration.items() if key not in serialize.DERIVED_KEYS}
+        for key in ("manufacturable",):
+            if key in result and key not in written and yaml_edit.equal(result[key], self.declared_default(kind, key)):
+                del result[key]
+        parameters = result.get("parameters")
+        if isinstance(parameters, dict) and kind != "interface":
+            # What it is declared with, not what this process built it with: an
+            # override from the user's configuration is theirs, not the package's.
+            parameters = pc_parameters.as_declared(parameters)
+            old = written.get("parameters") if isinstance(written.get("parameters"), dict) else {}
+            compacted = {}
+            for name, value in parameters.items():
+                if name in old:
+                    probe_old, probe_new = {"p": copy.deepcopy(old[name])}, {"p": copy.deepcopy(value)}
+                    normalize_parameters(probe_old)
+                    normalize_parameters(probe_new)
+                    if yaml_edit.equal(probe_old, probe_new):
+                        compacted[name] = old[name]
+                        continue
+                compacted[name] = serialize.compact_parameter(value)
+            result["parameters"] = compacted
+        if isinstance(result.get("offset"), list):
+            offset = ruamel.yaml.comments.CommentedSeq(result["offset"])
+            offset.fa.set_flow_style()
+            result["offset"] = offset
+        return result
+
+    @_one_edit_at_a_time
+    def replace_object_declaration(self, kind: str, object_name: str, declaration: dict, what=None) -> None:
+        """Make the declaration of the 'kind' 'object_name' in this package's 'partcad.yaml' say 'declaration'.
+
+        What a conversion writes an object's new declaration with. 'declaration'
+        may be a normalized one: what normalizing added is not written
+        ('_as_declared'). The declaration already in the file is changed into it
+        in place rather than written over (see 'partcad.yaml_edit'): a key that
+        says the same is left as written, comments and quoting included, and so
+        is everything else in the file. Refused, with ValueError, for a package
+        that is not written to, a template (see '_load_to_edit'), and a
+        declaration that shares what would change with another one through a
+        YAML anchor.
+        """
+        from . import yaml_edit
+
+        section = OBJECT_KIND_SECTIONS.get(kind)
+        if section is None:
+            raise ValueError("A %s has no declaration of its own to write" % kind)
+        config, yaml = self._load_to_edit(what or "the %s '%s'" % (kind, object_name))
+        declarations = config.get(section)
+        if not isinstance(declarations, dict):
+            declarations = ruamel.yaml.comments.CommentedMap()
+            config[section] = declarations
+        written = declarations.get(object_name)
+        if isinstance(written, dict):
+            self._refuse_shared(config, kind, object_name, written, set(written) | set(declaration))
+        yaml_edit.replace_entry(declarations, object_name, self._as_declared(kind, written, declaration))
+        self._write_edited(config, yaml)
 
     async def _run_test_async(
-        self, ctx, tests: list, use_wrapper: bool = False, fast_only: bool = False, subtypes=None, prefix=None
+        self,
+        ctx,
+        tests: list,
+        use_wrapper: bool = False,
+        fast_only: bool = False,
+        subtypes=None,
+        prefix=None,
+        test_ctx=None,
+        recorder=None,
     ) -> bool:
         """Qualify every object of this package: the built-in checks 'tests', and what each object declares.
 
         'subtypes' are the subtypes of qualification asked for (all of them for
         none), which is also which of the checks plugins supply that an object
         declares are asked of it ('partcad.qual.registry.for_shape'), and
-        'prefix' the start of the name of the ones asked for ('-f').
+        'prefix' the start of the name of the ones asked for ('-f'), and
+        'test_ctx' what every check of a shape is handed beside it (see
+        'Qualification.IMPL_PARAMS').
+
+        'recorder' is the 'partcad.qual.receipt.Recorder' of a run that leaves a
+        receipt: every verdict reached here is noted on it, with what could not
+        be made and what was wrong with the package as a whole.
+
+        A run that asks the 'requirements' check holds the package to its own
+        'requirements:' as well -- the yes-or-no ones it says of every part it
+        declares -- and records that as the package's own check.
+
+        A package that did not load as it is declared does not qualify, whatever
+        was asked: a declaration it refused or could not make, which nothing was
+        asked of, and a mating its own 'mates:' section asked for and could not
+        have (see '_unmade_objects'). Each is said here as a qualification failure,
+        and again on every run: it was said as the package loaded, and a warm
+        daemon loaded it for an earlier command.
         """
+        from .qual import receipt as qual_receipt
         from .qual import registry as qual_registry
+        from .qual.basic import requirements as requirements_check
 
         if tests is None:
             tests = qual_registry.select(ctx.get_all_tests(), subtypes, prefix)
 
         tasks = []
+        # Not of a package excluded by 'unless', which serves nothing to hold to them.
+        if qual_registry.asks(tests, requirements_check.NAME) and not self.skipped:
+            tasks.append(asyncio.create_task(self._test_requirements_async(ctx, recorder)))
         test_method = "test_log_wrapper" if use_wrapper else "test_cached"
+        # Declared, and not made when asked for: (kind, name) -> why.
+        unmade = {}
 
-        def get_objects(config_dict, getter):
+        def get_objects(kind, config_dict, getter):
             # Over a copy of the names: asking for an object normalizes its
             # declaration, and one refused there (a default outside its own
             # bounds) is dropped from 'config_dict' as it is asked for.
             for name in list(config_dict):
                 obj = getter(name)
+                if obj is None:
+                    # Nothing can be asked of what was not made. A type PartCAD
+                    # retired is nobody's to fix, and is passed over with the
+                    # warning every command gives it.
+                    if not self.is_retired_object(kind, name):
+                        unmade[(kind, name)] = self.get_broken_object_reason(kind, name) or "it could not be made"
+                    continue
                 # Skip testing objects that are not finalized, and say so (an
                 # interface has no such attribute, and is always tested).
-                if obj and not _leaves_out_unfinalized(obj):
+                if not _leaves_out_unfinalized(obj):
                     if fast_only and fast_only_mod.leaves_out(obj):
                         continue
                     yield obj
 
         # An interface has no geometry for a check to look at: qualifying it is
-        # building it ('Interface.test'), under the same log wrapper as a shape.
-        interface_method = "test_log_wrapper_async" if use_wrapper else "test_async"
-        tasks.extend(
-            asyncio.create_task(getattr(obj, interface_method)(ctx, tests))
-            for obj in get_objects(self.interface_configs, self.get_interface)
-        )
+        # building it ('Interface.test'), which is what the 'cad' check asks of
+        # a shape, and is asked when that check is (see 'asks_interfaces').
+        # Under the same log wrapper as a shape. Looked up either way, so that
+        # one that could not be made is found.
+        interfaces = list(get_objects("interface", self.interface_configs, self.get_interface))
+        if qual_registry.asks_interfaces(tests):
+            interface_method = "test_log_wrapper_async" if use_wrapper else "test_async"
+            tasks.extend(
+                asyncio.create_task(
+                    qual_receipt.recorded_interface_async(recorder, obj, getattr(obj, interface_method)(ctx, tests))
+                )
+                for obj in interfaces
+            )
 
-        for config_dict, getter in [
-            (self.sketch_configs, self.get_sketch),
-            (self.part_configs, self.get_part),
-            (self.assembly_configs, self.get_assembly),
-            (self.scene_configs, self.get_scene),
+        for kind, config_dict, getter in [
+            ("sketch", self.sketch_configs, self.get_sketch),
+            ("part", self.part_configs, self.get_part),
+            ("assembly", self.assembly_configs, self.get_assembly),
+            ("scene", self.scene_configs, self.get_scene),
         ]:
             # Each check is handed the built-in list as what "the suite" is,
             # and is asked of the object beside the checks it declares itself.
             tasks.extend(
-                asyncio.create_task(getattr(t, test_method)(tests, ctx, obj))
-                for obj in get_objects(config_dict, getter)
+                asyncio.create_task(
+                    qual_receipt.recorded_async(
+                        recorder, t, obj, getattr(t, test_method)(tests, ctx, obj, *([test_ctx] if test_ctx else []))
+                    )
+                )
+                for obj in get_objects(kind, config_dict, getter)
                 for t in qual_registry.for_shape(tests, obj, subtypes, prefix)
             )
 
-        return all(await asyncio.gather(*tasks))
+        unmade_objects = self._unmade_objects(unmade)
+        problems = [
+            "%s:%s: the %s was not made, so nothing was asked of it: %s" % (self.name, name, kind, reason)
+            for (kind, name), reason in unmade_objects
+        ] + ["%s: mates: %s" % (self.name, problem) for problem in self.mate_problems]
+        for problem in problems:
+            pc_logging.error("Qualification failed: %s" % problem)
+        if recorder is not None and not self.skipped:
+            # A declaration refused for a name another object of the package
+            # has is not that object: the receipt's entry under the name is the
+            # one the package serves, and the refusal is the package's problem.
+            served = {
+                "interface": self.interface_configs,
+                "sketch": self.sketch_configs,
+                "part": self.part_configs,
+                "assembly": self.assembly_configs,
+                "scene": self.scene_configs,
+            }
+            refused = []
+            for (kind, name), _reason in unmade_objects:
+                # Declared under the name, or claimed by another's 'aliases:'.
+                if any(
+                    name in (configs or {}) or self.alias_declared_by(other, name) is not None
+                    for other, configs in served.items()
+                    if other != kind
+                ):
+                    refused.append("%s: declared again, as a %s, and refused" % (name, kind))
+                else:
+                    recorder.unmade(self, kind, name)
+            # What was wrong with the package as a whole, in words that are the
+            # same wherever it is qualified: a reason an object was not made can
+            # name a file by where it is on this machine, and is not written.
+            recorder.walked(self, refused + ["mates: %s" % problem for problem in self.mate_problems])
+
+        return all(await asyncio.gather(*tasks)) and not problems
+
+    async def _test_requirements_async(self, ctx, recorder=None) -> bool:
+        """The package's own 'requirements:' (see 'qual.basic.requirements.package_report_async'): whether it meets them."""
+        from .qual.basic import requirements as requirements_check
+
+        report = await requirements_check.package_report_async(ctx, self)
+        if report is None:
+            return True
+        if recorder is not None:
+            recorder.record_package(self, requirements_check.NAME, requirements_check.verdict_of(report))
+        return not report.failed
+
+    def _unmade_objects(self, unmade: dict) -> list:
+        """What this package declares and does not serve, as ((kind, name), reason), by name.
+
+        A declaration refused as the package loaded -- a name another kind of
+        object of the package has, parameters that do not hold their own
+        bounds, a shared parameter the package's declarations disagree about --
+        is dropped from what the package serves, so nothing asks for it again,
+        and nothing said so after the load. 'unmade' is what a run asked for and
+        could not have made, as {(kind, name): reason}.
+        """
+        found = dict(unmade)
+        for kind, refused in self._refused_names.items():
+            for name, reason in refused.items():
+                found.setdefault((kind, name), reason)
+        return sorted(found.items(), key=lambda item: (item[0][1], item[0][0]))
 
     async def test_async(self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:
         return await self._run_test_async(
@@ -4391,10 +5032,17 @@ class Project(project_config.Configuration):
         return asyncio.run(self.test_async(ctx, tests, fast_only=fast_only, subtypes=subtypes, prefix=prefix))
 
     async def test_log_wrapper_async(
-        self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None
+        self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None, test_ctx=None, recorder=None
     ) -> bool:
         return await self._run_test_async(
-            ctx, tests, use_wrapper=True, fast_only=fast_only, subtypes=subtypes, prefix=prefix
+            ctx,
+            tests,
+            use_wrapper=True,
+            fast_only=fast_only,
+            subtypes=subtypes,
+            prefix=prefix,
+            test_ctx=test_ctx,
+            recorder=recorder,
         )
 
     def test_log_wrapper(self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:
@@ -5485,18 +6133,23 @@ class Project(project_config.Configuration):
                 columns += [config["desc"]]
 
             if "parameters" in config:
+                # The values the picture beside them was made with: an enrich's
+                # 'with:', and what an alias is named with ('cube;width=20'), are
+                # what that object is, whatever the object it points at defaults to.
                 parameters = "Parameters:<br/><ul>\n"
                 for param_name, param in config["parameters"].items():
+                    built_with = pc_parameters.parameter_value(param)
                     if "enum" in param:
                         value = "<ul>\n"
                         for enum_value in param["enum"]:
-                            if enum_value == param["default"]:
+                            # As a value is held to its 'enum': a float's '8.8' is 8.8.
+                            if pc_parameters.enum_lists(param, enum_value, built_with):
                                 value += "<li><b>%s</b></li>\n" % enum_value
                             else:
                                 value += "<li>%s</li>" % enum_value
                         value += "</ul>\n"
                     else:
-                        value = param["default"]
+                        value = built_with
                     parameters += "<li>%s: %s</li>\n" % (param_name, value)
                 parameters += "</ul>\n"
                 columns += [parameters]

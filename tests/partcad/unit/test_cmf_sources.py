@@ -850,7 +850,8 @@ def test_a_part_type_says_how_rough_and_how_metallic_its_faces_look(tmp_path):
     byte = pytest.approx
     assert by_color["//src:Glaze"]["roughness"] == byte(0.15, abs=1 / 255)
     assert by_color["//src:Glaze"]["metallic"] == 0.0
-    steel = by_color["//builtin/color:rgba;color=BCBCBCFF"]
+    # Unclaimed, the colour the file draws, under the name it gave the material.
+    steel = by_color["//builtin/color:rgba;color=BCBCBCFF,name=Steel"]
     assert (steel["roughness"], steel["metallic"]) == (byte(0.3, abs=1 / 255), 1.0)
     odd = [entry for entry in by_color.values() if entry.get("faces") == 1]
     assert all("roughness" not in entry and "metallic" not in entry for entry in odd)
@@ -917,6 +918,17 @@ def test_a_part_type_s_cmf_rides_on_the_shape_it_builds(tmp_path, monkeypatch, c
     assert [module._fraction(v) for v in (0.25, "0.5", -1, 7)] == [0.25, 0.5, 0.0, 1.0]
     for bad in (True, None, "rough", float("nan"), [0.5]):
         assert module._fraction(bad) is None, bad
+
+    # And how a face is lit beyond its colour and finish, each where it is said and is what it says.
+    lit = {"color": "4", "specular": 0.5, "ior": 1.49, "transmission": 2, "emission": [300, 40.4, -1, 2.5]}
+    section = module._section({"faces": [lit] + [None] * 5}, box)
+    face = section.face_set(0)
+    assert (face.specular, face.ior, face.transmission, face.emission) == (0.5, 1.49, 1.0, (255, 40, 0, 2.5))
+    assert [module._ior(v) for v in (1, 2.4)] == [1.0, 2.4]
+    for bad in (0.5, True, "1.5", float("nan"), None):
+        assert module._ior(bad) is None, bad
+    for bad in ([255, 0, 0], [255, 0, 0, 0], [255, 0, 0, -1], ["red", 0, 0, 1], [True, 0, 0, 1], "#FF0000"):
+        assert module._emission(bad) is None, bad
 
 
 def test_a_step_file_the_colour_reader_refuses_is_read_as_it_always_was(tmp_path, monkeypatch, capsys):

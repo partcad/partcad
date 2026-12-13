@@ -23,6 +23,7 @@ import {
     computeRows,
     effectiveChoice,
     isMissing,
+    lockReason,
     massOf,
     offersLine,
     pruneChoices,
@@ -299,5 +300,25 @@ suite('The Build vs Buy table', () => {
         assert.strictEqual(massOf(robot, details), 615);
         details.set(':eye', { name: ':eye', mass: null });
         assert.strictEqual(massOf(robot, details), undefined);
+    });
+
+    test('a part a manufacturer makes to order can be bought or built, and is bought until it is switched', () => {
+        const knob = { ...part(':knob', { buy: true, build: true }), manufacturers: ['//shops:printer'] };
+        const rows = computeRows(assembly(':kit', [knob]), {} as Choices).rows;
+        const line = rows.find((row) => row.name === ':knob');
+
+        assert.ok(line);
+        assert.strictEqual(line.choice, 'buy');
+        assert.strictEqual(line.locked, undefined);
+        assert.strictEqual(lockReason(knob), undefined);
+    });
+
+    test('a part only built says nobody makes it to order either', () => {
+        const reason = lockReason(part(':bracket', { build: true }));
+
+        assert.ok(reason?.startsWith('Built: '));
+        assert.ok(reason?.endsWith('and no manufacturer makes it to order.'));
+        // An assembly is put together, never made to order: it says nothing of manufacturers.
+        assert.ok(!lockReason(assembly(':kit', [part(':bracket', { build: true })]))?.includes('manufacturer'));
     });
 });

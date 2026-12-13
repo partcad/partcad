@@ -9,6 +9,8 @@
 
 import typing
 
+from partcad_utils.parameters import parameter_value
+
 from . import cmf, factory
 from . import logging as pc_logging
 from . import shape_envelope, telemetry
@@ -284,7 +286,7 @@ class PartFactory(ShapeFactory):
             declared = parameters.get(name)
             if not isinstance(declared, dict):
                 continue
-            value = declared.get("default")
+            value = parameter_value(declared)
             if not isinstance(value, str) or not value:
                 continue
             properties = config.get(shape_envelope.KEY_PROPERTIES)
@@ -311,7 +313,7 @@ class PartFactory(ShapeFactory):
         a reader found in the file outranks the declaration's.
         """
         declared = parameters.get("color")
-        value = declared.get("default") if isinstance(declared, dict) else None
+        value = parameter_value(declared) if isinstance(declared, dict) else None
         ctx = getattr(self, "ctx", None)
         package = getattr(self.project, "name", "") if getattr(self, "project", None) is not None else ""
         if not isinstance(value, str) or not value.strip():
@@ -353,7 +355,7 @@ class PartFactory(ShapeFactory):
         against, as 'cmf.declared_set' resolves it.
         """
         declared = parameters.get("material")
-        value = declared.get("default") if isinstance(declared, dict) else None
+        value = parameter_value(declared) if isinstance(declared, dict) else None
         if not isinstance(value, str) or not value.strip():
             return None, None
         material = cmf.lookup(ctx, "material", value, package, quiet=True)

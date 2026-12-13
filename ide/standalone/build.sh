@@ -354,7 +354,12 @@ zip)
     # is made of; `ditto` is what Apple ships for exactly this.
     ditto -x -k "${VSCODIUM_ARCHIVE}" "${STAGE_DIR}"
   else
-    unzip -q "${VSCODIUM_ARCHIVE}" -d "${STAGE_DIR}"
+    # Python's own zipfile rather than `unzip`, which the Windows runner
+    # image's Git Bash stopped carrying (20261207) -- the same answer as the
+    # workflow's "Unpack the command line tools". This script needs Python
+    # anyway, and only the Windows build is a .zip here: Windows keeps no
+    # executable bits for `unzip` to have restored.
+    "${PYTHON}" -m zipfile -e "${VSCODIUM_ARCHIVE}" "${STAGE_DIR}"
   fi
   ;;
 esac

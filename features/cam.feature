@@ -53,6 +53,20 @@ Feature: `pc cam` command
             source: knob
             fff:
               infill: 20%
+        # Etched into the stock along a drawing, with no geometry of its own:
+        # 'etching' is a router engraving the drawing's lines 0.001 in deep.
+        plate-etched:
+          manufacturing:
+            method: etching
+            source: stock
+            instructions: logo
+            diameter: 0.3 mm
+      sketches:
+        logo:
+          type: basic
+          rectangle:
+            side-x: 30
+            side-y: 20
       """
     And a file named "panel.py" with content:
       """
@@ -119,6 +133,14 @@ Feature: `pc cam` command
     # And it is checked against what the printer makes, which it is.
     When I run "pc --no-ansi qual test -f materialize :knob-printed"
     Then the command should exit with a status code of "0"
+    # An etching is routed as the engraving it stands for: along the drawing's
+    # lines themselves, a thousandth of an inch (0.0254 mm) into the top of the
+    # stock, in one pass. And what that leaves of the stock is the part.
+    When I run "pc --no-ansi cam --materialize :plate-etched"
+    Then the command should exit with a status code of "0"
+    And a file named "plate-etched.nc" should contain "operation: engrave climb"
+    And a file named "plate-etched.nc" should contain "depth 0.025 in 1 passes"
+    And a file named "plate-etched.brep" should be created
 
   # ------------------------------------------------------------------------ #
   # Everything below is settled by the declaration alone                      #
@@ -152,6 +174,40 @@ Feature: `pc cam` command
     # Saying nothing would look exactly like a route that went somewhere the
     # user did not notice.
     And STDERR should contain "declares how it is made, so no route was produced"
+
+  @success @pc-cam
+  Scenario: An engraving that does not say how deep is refused rather than cut through
+    Given a file named "partcad.yaml" with content:
+      """
+      parts:
+        stock:
+          type: build123d
+          path: panel.py
+        nameplate:
+          type: build123d
+          path: panel.py
+          manufacturing:
+            method: engraving
+            source: stock
+            cnc:
+              diameter: 0.5 mm
+      """
+    And a file named "panel.py" with content:
+      """
+      import build123d as bd
+
+      with bd.BuildPart() as result:
+          bd.Box(10, 10, 10)
+
+      if "show_object" in locals():
+          show_object(result.part.wrapped, name="panel")
+      """
+    When I run "pc --no-ansi cam :nameplate"
+    Then the command should exit with a status code of "1"
+    # Without a depth the router would go through the stock, which is a cut
+    # and not an engraving: so it is not routed at all.
+    And STDERR should contain ":nameplate: 'method: engraving' says how deep it goes"
+    And a file named "nameplate.nc" should not exist
 
   @success @pc-cam
   Scenario: A value that cannot be read as a length is refused, by object and by key

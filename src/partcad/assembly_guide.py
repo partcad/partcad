@@ -1263,7 +1263,12 @@ async def build_guide_async(
         section.count = item.count
         sections[item.container] = section
 
-    grouped = await assembly.get_bom_grouped_async(ctx)
+    # The book's bill of materials follows the same choices its plan does: the
+    # parts it says how to make are the parts whose stock it lists, and nothing
+    # inside a sub-assembly that is bought whole is made (see
+    # 'Assembly.get_bom_grouped_async'). Whether its steps are written ('-r',
+    # '-b') is how much the book explains, not what has to be procured.
+    grouped = await assembly.get_bom_grouped_async(ctx, build=build_plan.chosen_builds(tree, choices))
 
     # Which coroutine writes the page of which items, in the order the pages
     # are read in. The base of an assembly - the first link, which no step adds

@@ -776,3 +776,36 @@ def test_a_file_is_served_whatever_its_model_is_called(model_id):
     # The ids the sites have - digits and slugs - are spelled as they were.
     if model_id in ("763622", "bolt-m8_1"):
         assert path.startswith(model_id + "/")
+
+
+# --- what went wrong, kept for PartCAD ----------------------------------------
+
+
+def test_what_serve_said_went_wrong_is_kept_until_the_next_answer(capsys):
+    """PartCAD's plugin wrapper hands it back beside an answer of nothing ('wrapper_plugin')."""
+    site = Site({"1": _model()})
+    assert rm.serve(site, "objects/part/1;file=nope.stl") is None
+    said = rm.refusal()
+    assert said["kind"] == "NotFound" and "has no file 'nope.stl'" in said["message"]
+    assert said["message"] in capsys.readouterr().err
+    # An answer is an answer: nothing went wrong in it.
+    assert rm.serve(site, "objects/part/1") is not None
+    assert rm.refusal() is None
+
+
+@pytest.mark.parametrize(
+    "error, kind",
+    [
+        (lambda: rm.NeedsCredentials("log in"), "NeedsCredentials"),
+        (lambda: rm.Refused("a human check"), "Refused"),
+        (lambda: rm.SiteError("the site is down"), "SiteError"),
+        (lambda: KeyError("files"), "unexpected"),
+    ],
+)
+def test_what_went_wrong_says_what_kind_of_thing_it_was(error, kind):
+    class Failing(Site):
+        def get(self, key):
+            raise error()
+
+    assert rm.serve(Failing({}), "files/1/x.stl") is None
+    assert rm.refusal()["kind"] == kind

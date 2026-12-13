@@ -18,15 +18,31 @@ and `--before`, `--after` and `--video` saving what one run started from, ended
 in and recorded (see 'simulation_output'). A simulation whose `validation:` does
 not hold exits non-zero, because a simulation nobody notices failing is not a
 check.
+
+Either way the exit status is the verdict the daemon read from the results
+(`ok`), as well as whether anything was logged as an error: a run that did not
+pass ends naming what did not.
+
+Every run leaves a qualification receipt in the packages of the workspace it
+qualified something of ('partcad.qual.receipt'). `--pre-commit` is the run a git
+pre-commit hook makes (`pc init` installs one): the same run, with the same exit
+status -- a test that does not pass fails it -- that also prints where each
+receipt it left is, one per line on standard output, so that the hook can ask
+git whether the commit carries it as it is. Standard output holds nothing else
+under `--no-ansi`, which sends the log to standard error.
 """
 
 import json
+import os
 import sys
 
 import rich_click as click
 
+from partcad_utils import garage
+
 from ... import fast_only, object_kind
 from ...exclude import exclude_option, exclude_params
+from ...impl_params import impl_param_option, impl_param_params
 from ...parameters import param_option, param_params
 from ...service import run
 from ...simulation_output import save_state, save_video
@@ -127,8 +143,19 @@ SIMULATION_OPTIONS = ("--json", "--plugin", "--before", "--after", "--video")
         "(PC_SIMULATION_VIDEO_RESOLUTION), HD by default"
     ),
 )
+@click.option(
+    "--pre-commit",
+    "pre_commit",
+    is_flag=True,
+    help=(
+        "Print where each qualification receipt the run left is, one per line on standard output, for a git "
+        "pre-commit hook to check that the commit carries it ('pc init' installs one). Use with '--no-ansi', "
+        "which keeps the log off standard output"
+    ),
+)
 @exclude_option
 @param_option
+@impl_param_option
 @click.argument("object", type=str, required=False)
 @click.pass_obj
 def cli(
@@ -150,8 +177,10 @@ def cli(
     before_path,
     after_path,
     video_path,
+    pre_commit,
     exclude,
     params,
+    impl_params,
     object,
 ):
     subtypes = [
@@ -160,6 +189,10 @@ def cli(
         if chosen
     ]
     if subtypes == ["sim"]:
+        if pre_commit and as_json:
+            raise click.UsageError("'--json' and '--pre-commit' both print to standard output; ask for one of them")
+        if impl_params:
+            raise click.UsageError("'--impl-param' is for the analysis checks, which '--simulation' does not run")
         if sketch or interface:
             raise click.UsageError("A sketch and an interface declare no simulations: '--simulation' takes -a or -S")
         if assembly and scene:
@@ -185,6 +218,7 @@ def cli(
             before_path,
             after_path,
             video_path,
+            pre_commit,
         )
         return
     asked = [
@@ -192,7 +226,7 @@ def cli(
     ]
     if asked:
         raise click.UsageError("%s apply to '--simulation' on its own" % ", ".join(asked))
-    run(
+    result = run(
         cli_ctx,
         "qual.run",
         {
@@ -206,14 +240,72 @@ def cli(
             "assembly": assembly,
             "scene": scene,
             "object": object,
+            # The Build vs Buy choices, which decide whether a part a
+            # manufacturer makes to order is tested as bought from it: saved
+            # by the client that made them, on this machine (see
+            # 'partcad_utils.garage'), and keyed by the fully qualified names
+            # only the daemon resolves - so all of them go, as 'pc instructions'
+            # sends them.
+            "bvb": garage.load_all_bvb(),
             **param_params(params),
+            **impl_param_params(impl_params),
             **exclude_params(exclude),
         },
         needs_context=True,
     )
+    if pre_commit:
+        # Before the verdict decides the exit status: a run that did not pass
+        # still left its receipts, and the hook says which.
+        print_receipts(result)
+    # The verdict is the results', which the daemon answers: a check can fail
+    # without logging an error, and a failure said as a package loaded is not
+    # said again on a warm daemon's next run. Nothing answered is a package
+    # that did not load, which the daemon has said already.
+    if isinstance(result, dict) and result.get("ok") is False:
+        raise click.ClickException(not_qualified(result.get("failed") or []))
 
 
-def simulate(cli_ctx, request: dict, as_json: bool, before_path, after_path, video_path) -> None:
+def print_receipts(result) -> None:
+    """`--pre-commit`: where each receipt the run left is, one per line on standard output.
+
+    Relative to the current directory, which is where a git hook runs git from:
+    the top of the work tree. A receipt that could not be written is not
+    printed; the daemon has said why, as an error.
+    """
+    if not isinstance(result, dict):
+        return
+    for receipt in result.get("receipts") or []:
+        path = receipt.get("path")
+        if path and not receipt.get("error"):
+            click.echo(shown_path(path))
+
+
+def shown_path(path: str) -> str:
+    """'path' relative to the current directory, both as the file system has them, or absolute on another drive.
+
+    With '/' between its parts on every platform: git takes it so on Windows too,
+    and the `sh` a hook runs in reads a backslash as an escape.
+    """
+    try:
+        shown = os.path.relpath(os.path.realpath(path), os.path.realpath(os.getcwd()))
+    except ValueError:
+        shown = os.path.abspath(path)
+    return shown.replace(os.sep, "/")
+
+
+# How many of what did not pass the closing line names; the log above it has all of them.
+NAMED_FAILURES = 10
+
+
+def not_qualified(failed: list) -> str:
+    """The line a run that did not pass ends with: what did not, a package by its name and an object by its check."""
+    named = ", ".join(str(name) for name in failed[:NAMED_FAILURES])
+    if len(failed) > NAMED_FAILURES:
+        named += " and %d more" % (len(failed) - NAMED_FAILURES)
+    return "Qualification failed: %s" % (named or "see the errors above")
+
+
+def simulate(cli_ctx, request: dict, as_json: bool, before_path, after_path, video_path, pre_commit=False) -> None:
     """Every simulation the object declares, run and reported as it ran: `qual.simulate`."""
     result = run(cli_ctx, "qual.simulate", request, needs_context=True)
 
@@ -240,6 +332,8 @@ def simulate(cli_ctx, request: dict, as_json: bool, before_path, after_path, vid
             save_state(result, moment, path, as_json)
     if video_path:
         save_video(result, recordings, video_path)
+    if pre_commit:
+        print_receipts(result)
 
     if not result.get("ok", True):
         raise click.ClickException(

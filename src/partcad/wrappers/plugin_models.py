@@ -1138,16 +1138,49 @@ def login(site, partcad_login):
         raise RuntimeError(str(e)) from None
 
 
+# What the last 'serve' said went wrong, until the next one: see 'refusal'.
+_refusal = None
+
+
+def refusal():
+    """What the last 'serve' said went wrong, as {'kind': ..., 'message': ...}, or None.
+
+    PartCAD's plugin wrapper reads it once the plugin has answered, and hands it
+    back beside an answer of nothing as 'error' - so that a file that did not
+    come is reported with the site's reason, where it used to be reported as
+    "the plugin did not provide the file" with the reason only in a warning
+    some lines before it. 'kind' is the class of the error: 'NeedsCredentials',
+    'Refused', 'NotFound', another 'SiteError', or 'unexpected'.
+    """
+    return _refusal
+
+
+def _kind(error):
+    for kind in (NeedsCredentials, Refused, NotFound):
+        if isinstance(error, kind):
+            return kind.__name__
+    return "SiteError"
+
+
 def serve(site, key):
-    """'site.get(key)', with what went wrong said on stderr rather than raised."""
+    """'site.get(key)', with what went wrong said on stderr rather than raised, and kept for 'refusal'."""
+    global _refusal
+    _refusal = None
     try:
         return site.get(key)
     except SiteError as e:
+        _refusal = {"kind": _kind(e), "message": str(e)}
         warn(str(e))
     except Exception as e:  # a site changed under us: say what, and where
         frame = traceback.extract_tb(e.__traceback__)[-1]
-        warn(
-            "%s: unexpected %s answering '%s': %s (%s:%d)"
-            % (site.NAME, type(e).__name__, key, e, os.path.basename(frame.filename), frame.lineno)
+        message = "%s: unexpected %s answering '%s': %s (%s:%d)" % (
+            site.NAME,
+            type(e).__name__,
+            key,
+            e,
+            os.path.basename(frame.filename),
+            frame.lineno,
         )
+        _refusal = {"kind": "unexpected", "message": message}
+        warn(message)
     return None

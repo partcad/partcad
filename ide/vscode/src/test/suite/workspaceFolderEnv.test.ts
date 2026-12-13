@@ -5,7 +5,8 @@
 //
 // The folder each terminal's window has open, as `pc init` is told it: one value
 // per workspace folder, in a collection scoped to that folder, and taken away
-// with the folder.
+// with the folder. And `partcad.internalStateDir`, as every `pc` in that folder's
+// terminals is told it, the same way.
 //
 
 import * as assert from 'assert';
@@ -63,8 +64,14 @@ function advertise(
     collection: ScopingCollection,
     added: vscode.WorkspaceFolder[],
     removed: vscode.WorkspaceFolder[] = [],
+    stateDirOf: (folder: vscode.WorkspaceFolder) => string = () => '',
 ) {
-    advertiseWorkspaceFolders(collection as unknown as vscode.GlobalEnvironmentVariableCollection, added, removed);
+    advertiseWorkspaceFolders(
+        collection as unknown as vscode.GlobalEnvironmentVariableCollection,
+        added,
+        removed,
+        stateDirOf,
+    );
 }
 
 suite('Workspace folder for pc init', () => {
@@ -84,9 +91,11 @@ suite('Workspace folder for pc init', () => {
 
         assert.deepStrictEqual(collection.scopes.get('robot')!.calls, [
             `replace PARTCAD_WORKSPACE_FOLDER=${robot.uri.fsPath}`,
+            'delete PC_INTERNAL_STATE_DIR',
         ]);
         assert.deepStrictEqual(collection.scopes.get('jigs')!.calls, [
             `replace PARTCAD_WORKSPACE_FOLDER=${jigs.uri.fsPath}`,
+            'delete PC_INTERNAL_STATE_DIR',
         ]);
         // Never the window-wide collection: one value there would be wrong for
         // every folder but one.
@@ -101,7 +110,7 @@ suite('Workspace folder for pc init', () => {
         advertise(collection, [], [jigs]);
 
         assert.deepStrictEqual(collection.scopes.get('jigs')!.calls.slice(-1), ['clear']);
-        assert.strictEqual(collection.scopes.get('robot')!.calls.length, 1);
+        assert.strictEqual(collection.scopes.get('robot')!.calls.length, 2);
     });
 
     test('a folder that is not on disk is told nothing', () => {
@@ -111,7 +120,40 @@ suite('Workspace folder for pc init', () => {
         advertise(collection, [virtual]);
 
         assert.strictEqual(workspaceFolderValue(virtual), undefined);
-        assert.deepStrictEqual(collection.scopes.get('remote')!.calls, ['delete PARTCAD_WORKSPACE_FOLDER']);
+        assert.deepStrictEqual(collection.scopes.get('remote')!.calls, [
+            'delete PARTCAD_WORKSPACE_FOLDER',
+            'delete PC_INTERNAL_STATE_DIR',
+        ]);
+    });
+
+    test("each folder's terminals are told the data folder its setting names, and none where it names none", () => {
+        const collection = new ScopingCollection();
+        const robotData = path.resolve('/data/robot');
+
+        advertise(collection, [robot, jigs], [], (folder) => (folder.name === 'robot' ? robotData : ''));
+
+        assert.deepStrictEqual(collection.scopes.get('robot')!.calls, [
+            `replace PARTCAD_WORKSPACE_FOLDER=${robot.uri.fsPath}`,
+            `replace PC_INTERNAL_STATE_DIR=${robotData}`,
+        ]);
+        assert.strictEqual(collection.scopes.get('robot')!.options[1]?.applyAtProcessCreation, true);
+        assert.match(`${collection.scopes.get('robot')!.description}`, /PartCAD's data/);
+        // Nothing set is nothing said: that terminal's `pc` uses PartCAD's
+        // default, as the editor's backend does.
+        assert.deepStrictEqual(collection.scopes.get('jigs')!.calls.slice(-1), ['delete PC_INTERNAL_STATE_DIR']);
+        assert.deepStrictEqual(collection.globalCalls, []);
+
+        // The setting cleared: the value goes with it.
+        advertise(collection, [robot], [], () => '');
+        assert.deepStrictEqual(collection.scopes.get('robot')!.calls.slice(-1), ['delete PC_INTERNAL_STATE_DIR']);
+    });
+
+    test('a relative data folder is not passed to a terminal', () => {
+        const collection = new ScopingCollection();
+
+        advertise(collection, [robot], [], () => 'data');
+
+        assert.deepStrictEqual(collection.scopes.get('robot')!.calls.slice(-1), ['delete PC_INTERNAL_STATE_DIR']);
     });
 
     test('the daemon is told the folder a new package is in, and nothing for one outside every folder', () => {

@@ -233,16 +233,30 @@ def _textured(node) -> bool:
     return any(entry.get("texture") for entry in _summary_sets(node))
 
 
+# What a finish is, in the order 'finish_of' answers it: how a surface is lit
+# beyond its colour (see 'cmf_section.OPTICS').
+FINISH = ("roughness", "metallic", "specular", "ior", "transmission", "emission")
+
+
 def _finished(node) -> bool:
-    """Whether the CMF summary recorded with a node's geometry says how rough or how metallic any of it looks."""
-    return any("roughness" in entry or "metallic" in entry for entry in _summary_sets(node))
+    """Whether the CMF summary recorded with a node's geometry says how any of it is lit beyond its colour."""
+    return any(any(name in entry for name in FINISH) for entry in _summary_sets(node))
 
 
 def finish_of(cmf_set):
-    """'(roughness, metallic)' a set says its surface looks, each None where it does not say; None where it says neither."""
-    if cmf_set is None or (cmf_set.roughness is None and cmf_set.metallic is None):
+    """How a set says its surface is lit beyond its colour, or None where it says none of it.
+
+    '(roughness, metallic, specular, ior, transmission, emission)', each None
+    where the set does not say it: the first four from 0 to 1 but the index
+    (from 1), and the emission '(red, green, blue, strength)', the channels
+    0-255 in sRGB. What a finish, the colour and the material say together
+    (docs/design/cmf.md, section 9); called a finish here because it is what
+    draws a surface apart from the plain one of its colour.
+    """
+    if cmf_set is None:
         return None
-    return cmf_set.roughness, cmf_set.metallic
+    finish = tuple(getattr(cmf_set, name, None) for name in FINISH)
+    return finish if any(value is not None for value in finish) else None
 
 
 def colors_of(tree, warnings=None, memo=None):
@@ -301,7 +315,8 @@ def _placed_leaves(tree, memo, looks=False, finishes=False):
 
     A piece is a shape node's geometry, or - where its CMF section colours its
     faces one by one - the faces of it in one colour ('_pieces'), exactly as
-    'split_by_color' gathers them. Each placed by its node's own location and
+    'split_by_color' gathers them. Each placed by its node's own location,
+    composed onto its geometry's root location ('ocp_serialize.placed'), and
     every location above it, innermost first - which is what placing the
     compound of a node's children at the node's location does to each of them -
     so the pieces are the very shapes the whole was built of, placed the same
@@ -311,32 +326,32 @@ def _placed_leaves(tree, memo, looks=False, finishes=False):
     is drawn with, if any - where the node's section draws any face with an
     image ('payload_looks'), and 'texture' says which image; without, every
     texture is None and the pieces are by colour alone, as a drawing of lines
-    draws them. With 'finishes' as well, a look is also how rough and how
-    metallic the faces look, and each leaf is
+    draws them. With 'finishes' as well, a look is also how the faces are lit
+    beyond their colour ('finish_of'), and each leaf is
     '(colour, one_sided, shape, texture, finish)' (see 'split_by_look').
     """
     leaves = []
-
-    def placed(shape, packed):
-        if packed is None:
-            return shape
-        return shape.Located(ocp_serialize.toploc_from_packed(packed))
 
     def walk(node, color, one_sided, above):
         color = own_color(node, None) or color
         stated = _stated_one_sided(node)
         one_sided = one_sided if stated is None else stated
         if ocp_serialize.is_shape_object(node):
-            node_looks = _node_looks(node, color, memo, finishes) if looks else None
+            node_looks = _node_looks(node, color, memo, finishes, laid=True) if looks else None
             plain = (None, None) if finishes else (None,)
             if node_looks is None:
                 pieces = [((face_color,) + plain, piece) for face_color, piece in _pieces(node, color, memo)]
             elif node_looks[0] == WHOLE:
                 pieces = [(node_looks[1], node[ocp_serialize.KEY_SHAPE])]
             else:
-                pieces = faces_by_look(node[ocp_serialize.KEY_SHAPE], node_looks[1], (color,) + plain)
+                pieces = _shared_pieces(
+                    node,
+                    memo,
+                    ("looks", finishes, look_key((color,) + plain)),
+                    lambda: faces_by_look(node[ocp_serialize.KEY_SHAPE], node_looks[1], (color,) + plain),
+                )
             for look, piece in pieces:
-                shape = placed(piece, node.get(ocp_serialize.KEY_LOCATION))
+                shape = ocp_serialize.placed(piece, node.get(ocp_serialize.KEY_LOCATION))
                 for packed in reversed(above):
                     shape = shape.Moved(ocp_serialize.toploc_from_packed(packed))
                 leaves.append((look[0], one_sided, shape) + tuple(look[1:]))
@@ -557,22 +572,18 @@ def split_by_color(tree, whole, warnings=None):
 
     leaves = {color: [] for color in colors}
 
-    def placed(shape, packed):
-        if packed is None:
-            return shape
-        return shape.Located(ocp_serialize.toploc_from_packed(packed))
-
     def walk(node, inherited, above):
         # Asked of each node a second time, without the warnings: 'colors_of'
         # has said everything there is to say about them.
         color = own_color(node, None) or inherited
         if ocp_serialize.is_shape_object(node):
-            # Placed at its own location as 'decode_shape' places it, and then
-            # by every location above it, innermost first - which is what
+            # Placed by its own location as 'decode_shape' places it - composed
+            # onto its geometry's root location ('ocp_serialize.placed') - and
+            # then by every location above it, innermost first, which is what
             # placing the compound of a node's children at the node's location
             # does to each of them.
             for face_color, piece in _pieces(node, color, memo):
-                shape = placed(piece, node.get(ocp_serialize.KEY_LOCATION))
+                shape = ocp_serialize.placed(piece, node.get(ocp_serialize.KEY_LOCATION))
                 for packed in reversed(above):
                     shape = shape.Moved(ocp_serialize.toploc_from_packed(packed))
                 # 'setdefault': a section written for other geometry is ignored
@@ -596,8 +607,36 @@ def _pieces(node, color, memo):
     by one, which is nearly always; otherwise its faces gathered by colour, a
     compound per colour, each face where it is in the geometry. A face the
     section leaves uncoloured is in 'color', the node's.
+
+    The compounds are made once per payload and colour and handed to every node
+    carrying that payload (see '_shared_pieces'), so that every placement of a
+    part is still the same piece, meshed once (see 'instances').
     """
-    return faces_by_color(node[ocp_serialize.KEY_SHAPE], face_colors(node, memo), color)
+    colors = face_colors(node, memo)
+    if colors is None:
+        return [(color, node[ocp_serialize.KEY_SHAPE])]
+    return _shared_pieces(
+        node, memo, ("pieces", color), lambda: faces_by_color(node[ocp_serialize.KEY_SHAPE], colors, color)
+    )
+
+
+def _shared_pieces(node, memo, kind, make):
+    """'make()', made once for every node carrying the payload 'node' carries, and remembered in 'memo' under 'kind'.
+
+    The nodes carrying one payload share its 'TShape' ('ocp_serialize'), so the
+    compounds of its faces one node is split into are as true of every other,
+    and handing each the same ones keeps every placement of a part one piece:
+    made again, each placement's compounds would be pieces of their own, and
+    every placement of the part would be meshed again.
+    """
+    if memo is None:
+        return make()
+    payload = node[ocp_serialize.KEY_BREP]
+    # And which piece of the payload the node is, where it is one (KEY_CHILD).
+    key = (kind, node.get(ocp_serialize.KEY_CHILD), payload if isinstance(payload, (str, bytes)) else bytes(payload))
+    if key not in memo:
+        memo[key] = make()
+    return memo[key]
 
 
 def faces_by_color(shape, colors, color):
@@ -606,6 +645,10 @@ def faces_by_color(shape, colors, color):
     'colors' is what 'section_face_colors' answers; a face it leaves uncoloured
     is in 'color'. A list that is not as long as the shape has faces was written
     for other geometry, says nothing true of this one, and is ignored.
+
+    Each group is a compound of its faces as they are under the root, at the
+    root location of 'shape' ('gathered'): where they are in 'shape', and
+    placed by a node's location exactly as 'shape' is ('ocp_serialize.placed').
     """
     if colors is None:
         return [(color, shape)]
@@ -613,8 +656,9 @@ def faces_by_color(shape, colors, color):
     from OCP.TopExp import TopExp
     from OCP.TopTools import TopTools_IndexedMapOfShape
 
+    unplaced, root = root_frame(shape)
     faces = TopTools_IndexedMapOfShape()
-    TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
+    TopExp.MapShapes_s(unplaced, TopAbs_FACE, faces)
     if faces.Extent() != len(colors):
         # A section written for other geometry: it says nothing true of this one.
         return [(color, shape)]
@@ -628,11 +672,31 @@ def faces_by_color(shape, colors, color):
     from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
 
     edge_faces = TopTools_IndexedDataMapOfShapeListOfShape()
-    TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, edge_faces)
+    TopExp.MapShapesAndAncestors_s(unplaced, TopAbs_EDGE, TopAbs_FACE, edge_faces)
     for index in range(1, edge_faces.Extent() + 1):
         if edge_faces.FindFromIndex(index).Extent() == 0:
             groups.setdefault(color, []).append(edge_faces.FindKey(index))
-    return [(face_color, ocp_serialize.compound_of(members)) for face_color, members in groups.items()]
+    return [(face_color, gathered(members, root)) for face_color, members in groups.items()]
+
+
+def root_frame(shape):
+    """'(unplaced, root)': 'shape' with its root location taken off, and that location.
+
+    What a shape's faces are gathered from ('faces_by_color', 'faces_by_look'):
+    each group is a compound of faces as they are under the root, put where the
+    root puts them ('gathered') - the same place as before, and the one frame
+    whatever takes a piece's location off to lay an image on it meets a part's
+    faces in, gathered or whole ('texture_mapping.Layout').
+    """
+    from OCP.TopLoc import TopLoc_Location
+
+    return shape.Located(TopLoc_Location()), shape.Location()
+
+
+def gathered(members, root):
+    """A compound of 'members', sub-shapes of a shape unplaced ('root_frame'), at that shape's root location."""
+    compound = ocp_serialize.compound_of(members)
+    return compound if root.IsIdentity() else compound.Located(root)
 
 
 # --------------------------------------------------------------------------- #
@@ -668,8 +732,8 @@ def payload_looks(section, color=None, piece=False, finishes=False):
     and otherwise as if no image were there.
 
     With 'finishes', a look is '(colour, texture, finish)', 'finish' being
-    '(roughness, metallic)' or None ('finish_of'), and a payload is drawn as
-    looks wherever its section says either an image or a finish.
+    what 'finish_of' answers, and a payload is drawn as looks wherever its
+    section says either an image or a finish.
     """
     if section is None:
         return None
@@ -691,10 +755,42 @@ def payload_looks(section, color=None, piece=False, finishes=False):
     return None
 
 
-def _node_looks(node, color, memo, finishes=False):
+def laid_looks(looks, shape, section):
+    """'looks' ('payload_looks' of 'section') with each image the file lays handed the faces of 'shape' to lay it by.
+
+    An image a file lays itself ('cmf_section.Texture.laid') is laid face by
+    face as the section's 'uvs' say: each such texture of 'looks' is replaced by
+    a copy carrying the 'texture_mapping.Layout' of 'shape' - the payload's
+    shape, whose faces the section addresses - which whatever draws it asks of
+    each face it meets ('texture_mapping.uv_of'). Every other look is as it was;
+    so is everything where the section says no face's map. Reaches OCP.
+    """
+    if looks is None or section is None or not section.uvs:
+        return looks
+    import cmf_section
+    import texture_mapping
+
+    layout = texture_mapping.Layout().add(shape, section.uvs)
+    if not layout:
+        return looks
+
+    def laid(look):
+        texture = look[1]
+        if texture is None or texture.laid != cmf_section.UV:
+            return look
+        return (look[0], texture.with_layout(layout)) + tuple(look[2:])
+
+    if looks[0] == WHOLE:
+        return WHOLE, laid(looks[1])
+    return FACES, [laid(look) for look in looks[1]]
+
+
+def _node_looks(node, color, memo, finishes=False, laid=False):
     """'payload_looks' of a shape node, read off its section only where its summary says it draws an image.
 
-    Or, with 'finishes', where it says how rough or how metallic any of it looks.
+    Or, with 'finishes', where it says how any of it is lit beyond its colour.
+    With 'laid', the images the file lays are handed the node's faces to lay
+    them by ('laid_looks'), which decodes nothing but reaches OCP.
     """
     if not ocp_serialize.is_shape_object(node) or not (_textured(node) or (finishes and _finished(node))):
         return None
@@ -707,7 +803,17 @@ def _node_looks(node, color, memo, finishes=False):
         section = ocp_serialize.cmf_of_payload(payload)
         if memo is not None:
             memo[memo_key] = section
-    return payload_looks(section, color, piece=node.get(ocp_serialize.KEY_CHILD) is not None, finishes=finishes)
+    piece = node.get(ocp_serialize.KEY_CHILD) is not None
+    looks = payload_looks(section, color, piece=piece, finishes=finishes)
+    if not laid or piece or looks is None or section is None or not section.uvs:
+        return looks
+    laid_key = ("laid", key, color, finishes)
+    if memo is not None and laid_key in memo:
+        return memo[laid_key]
+    looks = laid_looks(looks, node[ocp_serialize.KEY_SHAPE], section)
+    if memo is not None:
+        memo[laid_key] = looks
+    return looks
 
 
 def looks_of(tree, warnings=None, memo=None, finishes=False):
@@ -761,9 +867,9 @@ def split_by_look(tree, whole, warnings=None, finishes=False):
     are sub-assemblies as often as parts.
 
     With 'finishes', each group is '(colour, one_sided, shape, texture,
-    finish)', 'finish' being '(roughness, metallic)' or None ('finish_of'): the
-    faces a CMF section says the finish of are drawn apart, and where nothing
-    says one this is 'split_by_sides' exactly, with None for each.
+    finish)', 'finish' being what 'finish_of' answers: the faces a CMF section
+    says the finish of are drawn apart, and where nothing says one this is
+    'split_by_sides' exactly, with None for each.
     """
     memo = {}
     looks = looks_of(tree, warnings, memo, finishes)
@@ -776,11 +882,27 @@ def split_by_look(tree, whole, warnings=None, finishes=False):
     for leaf in _placed_leaves(tree, memo, looks=True, finishes=finishes):
         color, one_sided, shape, rest = leaf[0], leaf[1], leaf[2], leaf[3:]
         key = (look_key((color,) + tuple(rest)), bool(one_sided))
+        if key in groups:
+            groups[key] = (color, _with_both_layouts(groups[key][1], rest), groups[key][2])
         groups.setdefault(key, (color, rest, []))[2].append(shape)
     return [
         (color, one_sided, ocp_serialize.compound_of(shapes)) + tuple(rest)
         for (_key, one_sided), (color, rest, shapes) in groups.items()
     ]
+
+
+def _with_both_layouts(rest, other):
+    """A group's '(texture, ...)' laying the faces of both 'rest' and 'other', which are one look.
+
+    The parts drawn with one image the file lays each say where their own
+    faces are on it ('laid_looks'); a group of them lays each face as its own
+    part says.
+    """
+    texture, more = rest[0], getattr(other[0], "layout", None) if other and other[0] is not None else None
+    if texture is None or not more or texture.layout is more:
+        return rest
+    merged = more if texture.layout is None else texture.layout.merged(more)
+    return (texture.with_layout(merged),) + tuple(rest[1:])
 
 
 def faces_by_look(shape, looks, look):
@@ -794,8 +916,9 @@ def faces_by_look(shape, looks, look):
     from OCP.TopExp import TopExp
     from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape, TopTools_IndexedMapOfShape
 
+    unplaced, root = root_frame(shape)
     faces = TopTools_IndexedMapOfShape()
-    TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
+    TopExp.MapShapes_s(unplaced, TopAbs_FACE, faces)
     if faces.Extent() != len(looks):
         return [(look, shape)]
     groups = {}
@@ -803,8 +926,8 @@ def faces_by_look(shape, looks, look):
         face_look = looks[index] if looks[index][0] is not None else (look[0],) + tuple(looks[index][1:])
         groups.setdefault(look_key(face_look), (face_look, []))[1].append(faces.FindKey(index + 1))
     edge_faces = TopTools_IndexedDataMapOfShapeListOfShape()
-    TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, edge_faces)
+    TopExp.MapShapesAndAncestors_s(unplaced, TopAbs_EDGE, TopAbs_FACE, edge_faces)
     for index in range(1, edge_faces.Extent() + 1):
         if edge_faces.FindFromIndex(index).Extent() == 0:
             groups.setdefault(look_key(look), (look, []))[1].append(edge_faces.FindKey(index))
-    return [(face_look, ocp_serialize.compound_of(members)) for face_look, members in groups.values()]
+    return [(face_look, gathered(members, root)) for face_look, members in groups.values()]

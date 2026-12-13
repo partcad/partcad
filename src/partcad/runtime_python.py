@@ -18,7 +18,12 @@ import sys
 
 from . import logging as pc_logging
 from . import runtime, sandbox_lock, sandbox_versions, sandbox_zygote, telemetry
-from .process_crash import describe_exit_code, describe_termination, killed_by_signal  # noqa: F401  (re-exported)
+from .process_crash import (  # noqa: F401  (re-exported)
+    describe_exit_code,
+    describe_termination,
+    faulted_after_answering,
+    killed_by_signal,
+)
 from .process_output import answer as stdout_of
 from .process_output import decode as decode_output
 from .process_output import loggable
@@ -348,7 +353,16 @@ def base_requirements(version: str) -> list:
     The 'remote' sandbox installs this into its one environment and CadQuery's
     OCP after it when asked; see sandbox_versions.GUARD_INVALIDATED_BY. zstd is
     not here; see 'ensure_zstd_onced_locked'.
+
+    'version' is the one the sandbox was asked for, and above
+    sandbox_versions.MAX_PYTHON_VERSION_CAD the answer is nothing: no wheel of
+    the stack exists there, and only what exchanges no shapes with PartCAD is
+    given such a sandbox (see sandbox_versions.carries_cad_stack). A wrapper
+    still runs in one, because 'ocp_serialize' imports OCP only to read or write
+    a shape.
     """
+    if not sandbox_versions.carries_cad_stack(version):
+        return []
     return [
         sandbox_versions.OCP_TESSELLATE,
         sandbox_versions.NLOPT,
@@ -495,6 +509,11 @@ class PythonRuntime(runtime.Runtime):
         covers both.
         """
         return self.python_provisioning_flags if cmd and cmd[0] == "-m" else self.python_flags
+
+    @property
+    def carries_cad_stack(self) -> bool:
+        """Whether this sandbox holds the CAD stack PartCAD pins (see sandbox_versions.carries_cad_stack)."""
+        return sandbox_versions.carries_cad_stack(self.version)
 
     def interpreter_version(self) -> str:
         """The 'major.minor' of the interpreter this sandbox really runs.
@@ -706,7 +725,11 @@ class PythonRuntime(runtime.Runtime):
                 # is completed by the next process to use it -- rather than
                 # left short of part of its base, which every layer over it
                 # would then install a copy of.
-                for requirement in base_requirements(self.interpreter_version()):
+                #
+                # The version asked for, not the interpreter's: whether the
+                # stack belongs here is a question about what runs in this
+                # sandbox (see sandbox_versions.carries_cad_stack).
+                for requirement in self.sandbox_base_requirements(self.version):
                     self.ensure_onced_locked(requirement)
                 self.initialized = True
         self.provisioned = True
@@ -718,10 +741,26 @@ class PythonRuntime(runtime.Runtime):
             async with self.async_lock_install():
                 await self.ensure_zstd_onced_locked_async()
                 # See the note beside the same lines in 'once'.
-                for requirement in base_requirements(self.interpreter_version()):
+                for requirement in self.sandbox_base_requirements(self.version):
                     await self.ensure_async_onced_locked(requirement)
                 self.initialized = True
         self.provisioned = True
+
+    # What this kind of sandbox holds beyond 'base_requirements', installed with
+    # it. Nothing, unless the sandbox runs in one of PartCAD's own containers.
+    EXTRA_BASE_REQUIREMENTS = ()
+
+    def sandbox_base_requirements(self, version: str) -> list:
+        """'base_requirements', and what this kind of sandbox adds to it (EXTRA_BASE_REQUIREMENTS).
+
+        Neither above sandbox_versions.MAX_PYTHON_VERSION_CAD, in a sandbox
+        without the CAD stack: what the extras are for is drawing what the stack
+        made (Pillow decodes a texture), and their pins have no wheel there
+        either (see sandbox_versions.carries_cad_stack).
+        """
+        if not sandbox_versions.carries_cad_stack(version):
+            return []
+        return base_requirements(version) + list(self.EXTRA_BASE_REQUIREMENTS)
 
     def _subprocess_env(self):
         """Environment for a spawned sandbox process, or None to inherit ours.
@@ -805,7 +844,7 @@ class PythonRuntime(runtime.Runtime):
                     pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
                     stderr = ""
                 else:
-                    pc_logging.error("Error in %s: %s" % (cmd, stderr))
+                    runtime.log_failure_output(cmd, stderr, returncode)
 
             # TODO(clairbee): remove the below when a better troubleshooting mechanism is introduced
             # f = open("/tmp/log", "w")
@@ -816,9 +855,9 @@ class PythonRuntime(runtime.Runtime):
             # f.close()
 
             # [Temporary Fix] Ignore exit code 3221226356(0xc0000374) and 3221225477(0xc0000005)
-            # This is a known and open issue on Windows related to the cadquery import
-            # For more information, see: https://github.com/CadQuery/cadquery/issues/1564
-            exitcode = 0 if returncode in [3221226356, 3221225477] else returncode
+            # once the process has answered. This is a known and open issue on Windows related
+            # to the cadquery import: https://github.com/CadQuery/cadquery/issues/1564
+            exitcode = 0 if faulted_after_answering(returncode, stdout) else returncode
 
             if exitcode != 0:
                 # A negative exit code means the interpreter was killed rather
@@ -935,7 +974,7 @@ class PythonRuntime(runtime.Runtime):
                     pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
                     stderr = ""
                 else:
-                    pc_logging.error("Error in %s: %s" % (cmd, stderr))
+                    runtime.log_failure_output(cmd, stderr, returncode)
 
             # TODO(clairbee): remove the below when a better troubleshooting mechanism is introduced
             # f = open("/tmp/log", "w")
@@ -946,9 +985,9 @@ class PythonRuntime(runtime.Runtime):
             # f.close()
 
             # [Temporary Fix] Ignore exit code 3221226356(0xc0000374) and 3221225477(0xc0000005)
-            # This is a known and open issue on Windows related to the cadquery import
-            # For more information, see: https://github.com/CadQuery/cadquery/issues/1564
-            exitcode = 0 if returncode in [3221226356, 3221225477] else returncode
+            # once the process has answered. This is a known and open issue on Windows related
+            # to the cadquery import: https://github.com/CadQuery/cadquery/issues/1564
+            exitcode = 0 if faulted_after_answering(returncode, stdout) else returncode
 
             if exitcode != 0:
                 # A negative exit code means the interpreter was killed rather
@@ -1016,6 +1055,8 @@ class PythonRuntime(runtime.Runtime):
     def reconcile_requirement(self, python_package):
         """Hold the CAD stack in a sandbox to the versions PartCAD pins.
 
+        Only in a sandbox that carries that stack (see 'carries_cad_stack').
+
         A part that asks for its own version of cadquery-ocp, build123d,
         cadquery, ocp-tessellate, ocpsvg or nlopt would otherwise get it in a
         layer of its own, over a sandbox holding the pinned one -- a second CAD
@@ -1029,6 +1070,12 @@ class PythonRuntime(runtime.Runtime):
         warning - once per runtime, not once per part - says what was overridden
         so a package that genuinely needs another version is not left guessing.
         """
+        if not self.carries_cad_stack:
+            # Nothing to hold it to: a sandbox above the CAD ceiling has no
+            # stack of PartCAD's for a second one to collide with, and the pins
+            # have no wheel there. What runs in it asked for what it needs, at
+            # versions that may well install where PartCAD's do not.
+            return python_package
         python_package, superseded = sandbox_versions.reconcile_requirement(python_package)
         if superseded is not None and superseded not in self.superseded_requirements:
             self.superseded_requirements.add(superseded)

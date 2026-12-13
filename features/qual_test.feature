@@ -834,6 +834,40 @@ Feature: `pc qual test` command
     Then the command should exit with a status code of "1"
     And STDOUT should contain "Qualification failed: //:broken"
     And STDOUT should not contain "Qualification failed: //:mount"
+    # Building it is the 'cad' check's question, and a run that does not ask
+    # that asks nothing of an interface: 'pc req test' is '-f requirements'.
+    When I run "pc req test"
+    Then the command should exit with a status code of "0"
+    And STDOUT should not contain "Qualification failed"
+    When I run "pc qual test --topology -i broken"
+    Then the command should exit with a status code of "0"
+    And STDOUT should not contain "Qualification failed"
+
+  @success @pc-qual-test @pc-qual-test-refused
+  Scenario: A package that refused a declaration does not qualify, on the first run or the next
+    # The refusal was said as the package loaded, and the run passed over what
+    # it refused: so a daemon that had loaded the package for an earlier
+    # command passed it without a word.
+    Given a file named "partcad.yaml" with content:
+      """
+      sketches:
+        disc:
+          type: basic
+          circle: 5
+        mount:
+          type: basic
+          circle: 3
+      interfaces:
+        mount:
+          ports:
+            top:
+      """
+    When I run "pc qual test -f cad"
+    Then the command should exit with a status code of "1"
+    And STDOUT should contain "Qualification failed: //:mount: the sketch was not made"
+    When I run "pc qual test -f cad"
+    Then the command should exit with a status code of "1"
+    And STDOUT should contain "Qualification failed: //:mount: the sketch was not made"
 
   @wip
   Scenario: Test with invalid configuration

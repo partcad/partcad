@@ -15,7 +15,9 @@ import wrapper_common
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 2: says that the CMF of what it writes is not in the file.
-CACHE_VERSION = 2
+# 3: a node's location composes onto its geometry's root location rather
+# than replacing it ('ocp_serialize.placed').
+CACHE_VERSION = 3
 
 
 def process(path, request):
@@ -27,6 +29,7 @@ def process(path, request):
         write_pcurves = 1 if request.get("write_pcurves", True) else 0
         precision_mode = request.get("precision_mode", 0)
 
+        wrapper_common.quiet_occt()
         writer = IGESControl_Writer()
         Interface_Static.SetIVal_s("write.surfacecurve.mode", write_pcurves)
         Interface_Static.SetIVal_s("write.precision.mode", precision_mode)

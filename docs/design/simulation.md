@@ -135,7 +135,7 @@ A named section of a part, an assembly or a scene (section 7). Each entry states
 | `params` | Overrides of the plugin's parameters for this run (`duration`, `samples`, `gravity`, ...). |
 | `validation` | A Python expression over `before`, `after` and `result`. Evaluated with a fixed set of builtins and no modules -- not a security boundary (a package can declare a CadQuery part), but what keeps a validation readable as an assertion. |
 | `desc` | For whoever reads the report. |
-| `feature` | The feature (or features) of the object's `requirements:` this simulation demonstrates. Read by nothing that runs it: it is what the IDE's Requirements tab and the `/pc:validate` skill read to say which features a simulation stands behind, and `pc qual test`'s `requirements` check fails a name the requirements do not declare (`partcad/requirements.py`). |
+| `feature` | The feature (or features) of the object's `requirements:` this simulation demonstrates. Read by nothing that runs it: it is what the IDE's Requirements tab and the `/pc:qual-test` skill read to say which features a simulation stands behind, and `pc qual test`'s `requirements` check fails a name the requirements do not declare (`partcad/requirements.py`). |
 
 There is deliberately no unnamed short form: the name is what `-f` selects, what the report prints beside the verdict
 and what names the run directory.
@@ -255,7 +255,7 @@ in the body's frame (`kinematics.parts_entry()`) -- and a run reports them as `r
 body, placement}` (`naming.parts_of()`). The body's pose and the placement are where the part is; the loads that act
 *on the part* are those whose `at` is on it -- a joint at one of its ports, a contact on its faces -- and the rest
 reach it through the parts it is welded to, which a rigid simulation does not see. Turning that into the part's
-boundary conditions is a modelling decision, and is the `/pc:sim-assembly-fea` skill's: it adds the part an
+boundary conditions is a modelling decision, and is the `/pc:cae-fea-from-sim` skill's: it adds the part an
 FEA scenario -- one named entry of its `fea:`, beside any it has, named after the simulation and the reading --
 with each load as a force with a direction in the part's frame and `gravity:` as `g - a` there, the two things a
 stress analysis needed and could not say until this (`partcad.cae`, `reads:`).
@@ -1856,7 +1856,7 @@ Each step is useful on its own, which is the test of whether the decomposition i
 | 17 | Named frames (8.10) and named configurations of an assembly | planned |
 | 18 | Closed loops (8.9); a free water surface (6.1); USD export | planned |
 | 19 | Unit-suffixed values through one parser | planned |
-| 20 | Loads in every reading (4.2.1); which body a part is in; directed loads and `gravity:` in `fea:`, read by implementations that say so (`reads:`); analyses on a reference; the `/pc:sim-assembly-fea` skill | built (sim-mujoco, sim-gazebo, partcad-cae-calculix) |
+| 20 | Loads in every reading (4.2.1); which body a part is in; directed loads and `gravity:` in `fea:`, read by implementations that say so (`reads:`); analyses on a reference; the `/pc:cae-fea-from-sim` skill | built (sim-mujoco, sim-gazebo, partcad-cae-calculix) |
 
 ## 14. Open questions
 

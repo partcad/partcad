@@ -44,6 +44,7 @@
     "features/list/software.feature": 6.4,
     "features/monorepo.feature": 115.7,
     "features/ide_open.feature": 9.4,
+    "features/params.feature": 8.0,
     "features/pc.feature": 14.3,
     "features/qual.feature": 17.0,
     "features/recursive_packages.feature": 122.0,

@@ -325,6 +325,12 @@ KEY_SCENARIO = "scenario"
 # daemon to show the object again with one ('inspect.object' with 'section'),
 # and this is how it learns what the geometry on screen was cut to.
 KEY_SECTION = "section"
+# On a show message whose object was cut by a KEY_SECTION: what of it is drawn
+# whole because it could not be cut -- a sentence for each node the cut could not
+# be made in, or one for the whole object when the cut itself failed. Absent when
+# everything was cut. The section is still the one asked for: the viewer keeps
+# its sliders where they are, and says this beside them rather than asking again.
+KEY_UNCUT = "uncut"
 # On a show message: whether the object was drawn with the 3D view's "Extra
 # details" box ticked -- as it is, finely, rather than each part drawn as its
 # visual (see 'partcad.cam_view.representation'). Sent by a PartCAD that knows
@@ -338,6 +344,25 @@ KEY_EXTRA_DETAILS = "extraDetails"
 # '{"machine": "fff", "settings": {"infill": "40%"}}', the machine and the
 # settings tried in place of what the part states. Absent from every other show.
 KEY_CAM = "cam"
+# On a show message: how the object says it is seen -- what a scene says it
+# stands against and what lights it, as 'partcad.scene_look.facts()' resolved
+# it: '{"background": "#20232A", "lighting": {"studio": 0, "ambient":
+# "#404040", "lights": [...]}}', each key only when the scene states it.
+# Absent for an object that says nothing about it, which is everything but such
+# a scene: the viewer then sees it as its own settings say, and where they say
+# nothing as PartCAD's defaults ('scene_look.defaults()') do. A viewer that does
+# not know the key draws as it always did.
+KEY_LOOK = "look"
+# On a show message: how the configuration of the PartCAD that showed it says
+# everything is seen -- its 'look' section, as 'partcad.scene_look.configured()'
+# read it: '{"background": "#FFFFFF", "lighting": {"studio": 0.8, "ambient":
+# "#202020"}}', each key only when it is set, and never any lights. The farthest
+# layer but PartCAD's defaults: the viewer lays its own settings over it and the
+# object's 'look' over those. Absent when nothing is configured, which the
+# viewer takes as just that: it keeps the most recent show's, since it is about
+# every pane and not about the object. A viewer that does not know the key draws
+# as it always did.
+KEY_CONFIGURED_LOOK = "configuredLook"
 
 # The tabs whose pane is a list of what the object declares, one of which is
 # selected and run: its simulations, and its scenarios of each analysis.

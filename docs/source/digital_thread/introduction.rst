@@ -35,7 +35,7 @@ declaration of the same object:
      - In the UI
    * - :doc:`Requirements </digital_thread/lifecycle/requirements>`
      - ``requirements:`` -- features, ports, interfaces, physical properties
-     - ``pc qual test``, ``/pc:validate``
+     - ``pc qual test``, ``/pc:qual-test``
      - **Requirements**
    * - :doc:`Design </digital_thread/lifecycle/design>`
      - the part's script or file, its parameters, ports and interfaces; an
@@ -54,7 +54,7 @@ declaration of the same object:
      - **Manufacturing**
    * - :doc:`Qualification </digital_thread/lifecycle/qualification>`
      - the claims all of the above make, checked
-     - ``pc qual test``, ``pc qual test --simulation``, ``/pc:validate``
+     - ``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test``
      - **Qualification**
 
 Because every phase is written into one declaration, nothing is copied from one
@@ -88,7 +88,7 @@ Every claim can be checked
 A declaration states claims: this part is made by laser cutting, this assembly's
 parts do not overlap, this mass is under 50 grams, this robot does not tip over.
 ``pc qual test`` checks every claim that can be measured, ``pc qual test --simulation`` every claim about
-behaviour that a simulation can show, and the ``/pc:validate`` agent skill
+behaviour that a simulation can show, and the ``/pc:qual-test`` agent skill
 judges the rest from evidence it gathers and names. See :doc:`/digital_thread/lifecycle/qualification`.
 
 Packages build on packages

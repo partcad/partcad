@@ -30,9 +30,20 @@
 // whichever `pc` a terminal runs -- the extension's, or one the user installed
 // -- is told it.
 //
+// The same collections carry `PC_INTERNAL_STATE_DIR` where
+// `partcad.internalStateDir` is set, for the same reason and per folder for the
+// same reason again: the setting may be given per workspace folder, and a `pc`
+// typed into a folder's terminal has to reach the daemon, the caches and the
+// garage the editor uses for that folder. Nothing is set where the setting is
+// empty, which leaves the terminal's `pc` to PartCAD's own default -- the one
+// the editor's backend gets too.
+//
 
 import * as path from 'path';
 import * as vscode from 'vscode';
+
+import { getInternalStateDirFromSetting } from './settings';
+import { STATE_DIR_ENV, stateDirEnvValue } from './stateDir';
 
 /**
  * The variable. Kept in step with `WORKSPACE_FOLDER_ENV` in
@@ -45,19 +56,28 @@ export function workspaceFolderValue(folder: { uri: { scheme: string; fsPath: st
     return folder.uri.scheme === 'file' ? folder.uri.fsPath : undefined;
 }
 
+/** `partcad.internalStateDir` as a folder's terminals read it: the folder's own value, or the window's. */
+export function stateDirSettingOf(folder: vscode.WorkspaceFolder): string {
+    return getInternalStateDirFromSetting('partcad', folder.uri);
+}
+
 /**
- * Set the variable on the terminals of each folder in `added`, and take it off
- * those of each folder in `removed`.
+ * Set the variables on the terminals of each folder in `added`, and take them
+ * off those of each folder in `removed`.
  *
  * `getScoped` returns a collection of its own for each folder, which another
  * folder's does not touch. The window-wide collection's `clear()` would: with no
  * scope it empties every scope, which is why `refreshToolsPath` deletes the
  * variables it owns instead.
+ *
+ * `stateDirOf` is `stateDirSettingOf`, a parameter so that a test need not
+ * write settings.
  */
 export function advertiseWorkspaceFolders(
     collection: vscode.GlobalEnvironmentVariableCollection,
     added: readonly vscode.WorkspaceFolder[],
     removed: readonly vscode.WorkspaceFolder[] = [],
+    stateDirOf: (folder: vscode.WorkspaceFolder) => string = stateDirSettingOf,
 ): void {
     for (const folder of removed) {
         collection.getScoped({ workspaceFolder: folder }).clear();
@@ -67,14 +87,30 @@ export function advertiseWorkspaceFolders(
         const value = workspaceFolderValue(folder);
         if (value === undefined) {
             scoped.delete(WORKSPACE_FOLDER_ENV);
-            continue;
+        } else {
+            scoped.replace(WORKSPACE_FOLDER_ENV, value, { applyAtProcessCreation: true });
         }
-        scoped.description = 'Tells `pc init` which folder this window has open';
-        scoped.replace(WORKSPACE_FOLDER_ENV, value, { applyAtProcessCreation: true });
+        // A relative setting is not passed on: the backend refuses to start
+        // with one and says why, and a terminal handed it would resolve it
+        // against wherever it happened to be.
+        const stateDir = stateDirEnvValue(stateDirOf(folder));
+        if (stateDir === undefined) {
+            scoped.delete(STATE_DIR_ENV);
+        } else {
+            scoped.replace(STATE_DIR_ENV, stateDir, { applyAtProcessCreation: true });
+        }
+        scoped.description =
+            [
+                ...(value === undefined ? [] : ['Tells `pc init` which folder this window has open']),
+                ...(stateDir === undefined ? [] : [`Tells \`pc\` to keep PartCAD's data in ${stateDir}`]),
+            ].join('; ') || undefined;
     }
 }
 
-/** Advertise every workspace folder now, and each one added or removed later. */
+/**
+ * Advertise every workspace folder now, each one added or removed later, and
+ * all of them again when `partcad.internalStateDir` changes.
+ */
 export function registerWorkspaceFolderVariable(context: vscode.ExtensionContext): void {
     const collection = context.environmentVariableCollection;
     advertiseWorkspaceFolders(collection, vscode.workspace.workspaceFolders ?? []);
@@ -82,6 +118,11 @@ export function registerWorkspaceFolderVariable(context: vscode.ExtensionContext
         vscode.workspace.onDidChangeWorkspaceFolders((event) =>
             advertiseWorkspaceFolders(collection, event.added, event.removed),
         ),
+        vscode.workspace.onDidChangeConfiguration((event) => {
+            if (event.affectsConfiguration('partcad.internalStateDir')) {
+                advertiseWorkspaceFolders(collection, vscode.workspace.workspaceFolders ?? []);
+            }
+        }),
     );
 }
 

@@ -1,0 +1,145 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh_CN\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/howto/operations.rst:3
+msgid "Operations"
+msgstr "运营"
+
+#: ../../source/howto/operations.rst:5
+msgid ""
+"What becomes of an object once it exists: what people say about it, and "
+"what changing it reaches. These are the **Operations** tabs of the "
+"Digital Thread and the comments drawn on the 3D view; the skills are "
+"``ops-``. See :doc:`/digital_thread/lifecycle/operations`. Adding a "
+"dependency, which is the **Dependencies** tab, is on :doc:`packages`."
+msgstr ""
+"对象存在之后会发生什么：人们对它有什么说法，以及更改它会波及什么。这些就是 Digital Thread 的 **Operations** "
+"标签页和画在 3D 视图上的评论；相应的技能以 ``ops-`` 开头。参见 "
+":doc:`/digital_thread/lifecycle/operations` 。添加依赖（即 **Dependencies** "
+"标签页）见 :doc:`packages` 。"
+
+#: ../../source/howto/operations.rst:14
+msgid "Act on review comments"
+msgstr "依据评审意见采取行动"
+
+#: ../../source/howto/operations.rst:16
+msgid ""
+"A comment is a thread on a package or on any object in it, about the "
+"whole of it or about one face, edge or part, written into the "
+"``partcad.yaml`` that declares the object -- so it is reviewed, versioned"
+" and merged with the design it is about (see :ref:`comments`)."
+msgstr ""
+"评论是包上或其中任何对象上的一个讨论线程，可以针对整个对象，也可以针对某个面、某条边或某个零件，写入声明该对象的 ``partcad.yaml``"
+" 中——所以它与它所针对的设计一起被评审、做版本管理和合并（参见 :ref:`comments` ）。"
+
+#: ../../source/howto/operations.rst:20 ../../source/howto/operations.rst:53
+msgid "In the IDE"
+msgstr "在 IDE 中"
+
+#: ../../source/howto/operations.rst:21
+msgid ""
+"Tick **Comments** under the list down the left of the 3D view: every "
+"thread on what is on screen is written in a callout pinned to the face, "
+"edge or part it is about. A click on a face, an edge or a part starts a "
+"thread about it, and a click on a thread answers it. A comment is "
+"Markdown, may have files of the package attached, and is signed with "
+"``git config user.name`` on your machine."
+msgstr ""
+"勾选 3D 视图左侧列表下方的 "
+"**Comments**：屏幕上内容的每个线程都写在一个标注里，固定在它所针对的面、边或零件上。点击一个面、一条边或一个零件会开启关于它的线程，点击一个线程则是回复它。评论是"
+" Markdown，可以附上包里的文件，并以你机器上的 ``git config user.name`` 署名。"
+
+#: ../../source/howto/operations.rst:26 ../../source/howto/operations.rst:62
+msgid "On the command line"
+msgstr "在命令行中"
+
+#: ../../source/howto/operations.rst:35
+msgid ""
+"``--ref`` takes a face or an edge by its index, a link path inside an "
+"assembly, or a CadQuery or build123d selection such as "
+"``'faces(\">Z\")'``."
+msgstr ""
+"``--ref`` 接受按索引给出的面或边、装配体内的链接路径，或者 CadQuery 或 build123d 的选择表达式，例如 "
+"``'faces(\">Z\")'``。"
+
+#: ../../source/howto/operations.rst:38 ../../source/howto/operations.rst:76
+msgid "With an agent"
+msgstr "借助智能体"
+
+#: ../../source/howto/operations.rst:39
+msgid ""
+"``/pc:ops-comments`` reads the open threads on an object, makes the "
+"change each one asks for, checks it, and answers the thread saying what "
+"was changed -- signed as you, since you are the one it works for, and "
+"saying that an agent made the change."
+msgstr ""
+"``/pc:ops-comments`` "
+"读取对象上尚未处理的线程，做出每个线程所要求的更改，检查它，并在线程中回复所做的更改——以你的名义署名，因为它是为你工作的，并说明这是由智能体做出的更改。"
+
+#: ../../source/howto/operations.rst:47
+msgid "See what a change reaches"
+msgstr "查看一项更改会波及什么"
+
+#: ../../source/howto/operations.rst:49
+msgid ""
+"A part is used by assemblies, an assembly by scenes and by other packages"
+" that pin it. Before a change is committed -- or after, since a revision "
+"-- see everything it reaches, what each of those risks, and whether they "
+"still pass their tests."
+msgstr "零件被装配体使用，装配体被场景以及固定了它的其他包使用。在提交更改之前——或者之后，针对某个修订——查看它波及的一切、其中每一项面临什么风险，以及它们是否仍然通过测试。"
+
+#: ../../source/howto/operations.rst:54
+msgid "Display the object, or the package, and open **Operations**:"
+msgstr "显示该对象或包，并打开 **Operations**："
+
+#: ../../source/howto/operations.rst:56
+msgid ""
+"**Impact** -- what a change reaches: not committed, staged, not staged, "
+"or since a revision, and what each object reached risks;"
+msgstr "**Impact** —— 一项更改波及什么：未提交、已暂存、未暂存，或自某个修订以来，以及被波及的每个对象面临什么风险；"
+
+#: ../../source/howto/operations.rst:58
+msgid "**Used By** -- what refers to it, how and how many times;"
+msgstr "**Used By** —— 什么引用了它、如何引用以及引用了多少次；"
+
+#: ../../source/howto/operations.rst:59
+msgid ""
+"**Revisions** -- its revisions, newest first, any one compared side by "
+"side with another state; **Stage all** and **New revision…** commit the "
+"change, after the lint and the tests pass."
+msgstr ""
+"**Revisions** —— 它的各个修订，最新的在前，任何一个都可以与另一个状态并排比较；**Stage all** 和 **New "
+"revision…** 会在 lint 和测试通过之后提交这项更改。"
+
+#: ../../source/howto/operations.rst:74
+msgid ""
+"See :doc:`/digital_thread/lifecycle/operations` for the states a change "
+"can be compared at."
+msgstr "更改可以在哪些状态下进行比较，参见 :doc:`/digital_thread/lifecycle/operations` 。"
+
+#: ../../source/howto/operations.rst:77
+msgid ""
+"``/pc:ops-impact`` finds what a change reaches, runs the tests of "
+"everything it reached, and says which of them the change breaks -- and "
+"makes a revision of it only when you ask."
+msgstr ""
+"``/pc:ops-impact`` "
+"找出一项更改波及什么，运行所有被波及对象的测试，并说明这项更改破坏了其中哪些——并且只在你要求时才为它创建修订。"

@@ -3,49 +3,45 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""Tests for `pc supply find` when it is not told which provider to ask.
+"""Tests for `pc supply find` and `pc supply quote`, through the daemon.
 
-That branch finds the suppliers itself, through 'Context.find_suppliers()'. It
-used to pass the QoS to that method as an argument it does not take, and died
-on a TypeError before finding anything; the QoS belongs on the cart, which is
-where every supplier is asked about it. The answer is keyed by '<name>#<count>',
-the same as the '--provider' branch, because the count is what a supplier is
-asked whether it can supply.
+Both are daemon commands ('supply.find', 'supply.quote.cart'): a provider is a
+plugin, and its code runs in a sandbox or a container the daemon owns. What the
+daemon does with a request is tested in-process in
+'tests/partcad_service_json_rpc/test_supply_commands.py'; this is the command
+line end of it, against a real daemon and a real store plugin.
+
+The answer of 'find' is keyed by '<name>#<count>', the same with and without
+'--provider', because the count is what a supplier is asked whether it can
+supply.
 """
 
 import json
 
-from partcad.plugin_provider import Provider
 from partcad_cli.click.command import cli
 
 PART = "//pub/examples/partcad/provider_store:screw_m8_35mm#3"
 PROVIDER = "//pub/examples/partcad/provider_store:myGarage"
 
 
-def _find(click_runner, *args):
+def _supply(click_runner, command, *args):
     return click_runner.invoke(
         cli,
-        ["--no-ansi", "--path", "examples/provider_store", "supply", "find", "--json", *args, PART],
+        ["--no-ansi", "--path", "examples/provider_store", "supply", command, "--json", *args, PART],
     )
 
 
 def test_find_without_provider_lists_suppliers_by_spec(click_runner):
-    result = _find(click_runner)
+    result = _supply(click_runner, "find")
     assert result.exit_code == 0, result.output
     suppliers = json.loads(result.stdout.strip().splitlines()[-1])
     assert suppliers == {PART: [PROVIDER]}
 
 
-def test_find_without_provider_asks_suppliers_about_the_qos(click_runner, monkeypatch):
-    asked = []
-
-    def is_qos_available(self, qos):
-        asked.append(qos)
-        return qos == "priority"
-
-    monkeypatch.setattr(Provider, "is_qos_available", is_qos_available)
-
-    result = _find(click_runner, "--qos", "priority")
+def test_quote_prints_one_quote_per_supplier(click_runner):
+    """The JSON '--json' has always printed: the quotes by supplier, the model a manufacturer was sent left out."""
+    result = _supply(click_runner, "quote")
     assert result.exit_code == 0, result.output
-    assert asked and set(asked) == {"priority"}
-    assert json.loads(result.stdout.strip().splitlines()[-1]) == {PART: [PROVIDER]}
+    quotes = json.loads(result.stdout[result.stdout.index("{") :])
+    assert list(quotes) == [PROVIDER]
+    assert "binary" not in json.dumps(quotes)

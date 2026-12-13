@@ -6,17 +6,17 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PartCAD\n"
+"Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 03:22+0000\n"
+"POT-Creation-Date: 2026-12-06 23:27+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: zh_CN <LL@li.org>\n"
 "Language: zh_CN\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
+"Language-Team: zh_CN <LL@li.org>\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
 #: ../../source/ai_agents/skills.rst:3
@@ -26,20 +26,20 @@ msgstr "技能"
 #: ../../source/ai_agents/skills.rst:5
 msgid ""
 "PartCAD ships a library of `Agent Skills "
-"<https://code.claude.com/docs/en/skills>`_ -- a directory of ``SKILL.md`` "
-"files, each one a procedure an AI coding agent follows to do a job with "
-"PartCAD. They are vendor-neutral: anything that reads ``SKILL.md`` can use "
-"them."
+"<https://code.claude.com/docs/en/skills>`_ -- a directory of ``SKILL.md``"
+" files, each one a procedure an AI coding agent follows to do a job with "
+"PartCAD. They are vendor-neutral: anything that reads ``SKILL.md`` can "
+"use them."
 msgstr ""
-"PartCAD 附带一个 `Agent Skills <https://code.claude.com/docs/en/skills>`_ 库 -- "
-"一个装满 ``SKILL.md`` 文件的目录，每一个文件都是一套 AI 编码智能体用 PartCAD "
+"PartCAD 附带一个 `Agent Skills <https://code.claude.com/docs/en/skills>`_ 库 "
+"-- 一个装满 ``SKILL.md`` 文件的目录，每一个文件都是一套 AI 编码智能体用 PartCAD "
 "完成某项工作所遵循的流程。它们与厂商无关：任何能读 ``SKILL.md`` 的东西都可以用它们。"
 
 #: ../../source/ai_agents/skills.rst:9
 msgid ""
 "They are not a different PartCAD. Each skill runs the same commands "
-"documented in :doc:`/cli`, so nothing a skill produces depends on the agent "
-"that produced it, and anything a skill does you can do by hand."
+"documented in :doc:`/cli`, so nothing a skill produces depends on the "
+"agent that produced it, and anything a skill does you can do by hand."
 msgstr ""
 "它们不是另一个 PartCAD。每一项技能运行的都是 :doc:`/cli` "
 "中所记载的那些同样的命令，所以技能产出的任何东西都不取决于是哪个智能体产出的，而技能所做的任何事你都可以手工做。"
@@ -56,374 +56,1080 @@ msgstr "这些技能就装在 ``partcad`` wheel 里面，所以只要你有 Part
 
 #: ../../source/ai_agents/skills.rst:24
 msgid ""
-"``pc init`` writes the Claude Code plugin into the repository and "
-"``pc-``-prefixed copies into ``.cursor/skills``, so an agent opening that "
-"repository finds them with nothing to install. :doc:`/ai_agents/plugins` "
-"covers the other way in -- installing the published plugin into the agent "
-"instead of into the repository."
-msgstr ""
-"``pc init`` 会把 Claude Code 插件写进仓库，并把带 ``pc-`` 前缀的副本写进 ``.cursor/skills`` "
-"，于是打开那个仓库的智能体不需要安装任何东西就能找到它们。:doc:`/ai_agents/plugins` 讲的是另一条路 -- "
-"把已发布的插件安装到智能体里，而不是安装到仓库里。"
+"``pc init`` installs them into the repository, where each agent looks for"
+" a project's skills, so an agent opening that repository finds them with "
+"nothing to install:"
+msgstr "``pc init`` 会把它们安装到仓库中各智能体查找项目技能的地方，所以打开该仓库的智能体无需安装任何东西就能找到它们："
 
-#: ../../source/ai_agents/skills.rst:28
-msgid ""
-"Re-running ``pc init`` updates the installed copies and **removes the skills"
-" PartCAD has stopped shipping**. A retired skill left behind goes on "
-"describing a command line that has moved, and an agent follows it anyway. "
-"Under ``.cursor/skills`` only copies PartCAD stamped are removed, since the "
-"``pc-`` prefix is not proof of authorship."
-msgstr ""
-"重新运行 ``pc init`` 会更新已安装的那些副本，并且 **移除 PartCAD "
-"已经不再附带的技能**。一个被留下来的退役技能会继续描述一套已经变动过的命令行，而智能体照样会照着它做。在 ``.cursor/skills`` "
-"下面，只有带 PartCAD 戳记的副本才会被移除，因为 ``pc-`` 前缀并不能证明作者是谁。"
+#: ../../source/ai_agents/skills.rst:31
+msgid "Directory"
+msgstr "目录"
+
+#: ../../source/ai_agents/skills.rst:32
+msgid "Read by"
+msgstr "读取方"
 
 #: ../../source/ai_agents/skills.rst:33
+msgid "``.claude/skills/pc/``"
+msgstr "``.claude/skills/pc/``"
+
+#: ../../source/ai_agents/skills.rst:34
+msgid "Claude Code, as the ``pc`` plugin: ``/pc:<name>``"
+msgstr "Claude Code，作为 ``pc`` 插件：``/pc:<name>``"
+
+#: ../../source/ai_agents/skills.rst:35
+msgid "``.cursor/skills/pc-<name>/``"
+msgstr "``.cursor/skills/pc-<name>/``"
+
+#: ../../source/ai_agents/skills.rst:36
+msgid "Cursor"
+msgstr "Cursor"
+
+#: ../../source/ai_agents/skills.rst:37
+msgid "``.agents/skills/pc-<name>/``"
+msgstr "``.agents/skills/pc-<name>/``"
+
+#: ../../source/ai_agents/skills.rst:38
 msgid ""
-"``pc healthcheck`` reports installed skills that came from an older PartCAD "
-"than the one now installed: ``pc upgrade`` replaces PartCAD and leaves the "
-"skills where they are, so something has to notice."
+"GitHub Copilot, Codex, Gemini CLI, Zed, OpenCode and Devin Desktop "
+"(Windsurf) -- one copy for all six"
 msgstr ""
-"``pc healthcheck`` 会报告那些来自比当前所装 PartCAD 更老版本的已安装技能：``pc upgrade`` 替换的是 "
-"PartCAD，而把技能原样留在那里，所以总得有东西来留意这件事。"
+"GitHub Copilot、Codex、Gemini CLI、Zed、OpenCode 和 Devin Desktop (Windsurf) "
+"-- 六者共用一份副本"
 
 #: ../../source/ai_agents/skills.rst:39
+msgid "``.kiro/skills/pc-<name>/``"
+msgstr "``.kiro/skills/pc-<name>/``"
+
+#: ../../source/ai_agents/skills.rst:40
+msgid "Kiro"
+msgstr "Kiro"
+
+#: ../../source/ai_agents/skills.rst:42
+msgid ""
+"Every agent but Claude Code has no plugin to put the skills in a "
+"namespace of their own, so there they are ``pc-``-prefixed, and the "
+"``/pc:<name>`` references between them are rewritten to match."
+msgstr ""
+"除 Claude Code 之外的每个智能体都没有插件可以把技能放进它们自己的命名空间，所以在那里它们带有 ``pc-`` 前缀，它们之间的 "
+"``/pc:<name>`` 引用也会相应改写。"
+
+#: ../../source/ai_agents/skills.rst:45
+msgid ""
+"Which of them ``pc init`` writes is ``--agents``. By default it is Claude"
+" Code, Cursor and ``.agents/skills``, plus every other agent the "
+"repository already shows signs of -- a ``.kiro``, a ``.codex``, a "
+"``.gemini`` or a ``GEMINI.md``, a ``.zed``, a ``.devin`` or "
+"``.windsurf``, an ``opencode.json`` -- so a new repository is not given a"
+" directory for every agent there is. ``--agents all`` writes every one, "
+"and ``--agents kiro,codex`` just those (``windsurf`` is accepted for "
+"``devin``)."
+msgstr ""
+"``pc init`` 写入其中哪些，由 ``--agents`` 决定。默认是 Claude Code、Cursor 和 "
+"``.agents/skills`` ，外加仓库中已经显示出迹象的其他每个智能体 -- "
+"``.kiro``、``.codex``、``.gemini`` 或 ``GEMINI.md``、``.zed``、``.devin`` 或 "
+"``.windsurf``、``opencode.json`` -- 这样新仓库就不会得到为每个现有智能体准备的目录。``--agents "
+"all`` 写入全部，``--agents kiro,codex`` 只写入这些（``windsurf`` 可作为 ``devin`` 的别名）。"
+
+#: ../../source/ai_agents/skills.rst:51
+msgid "Beside the skills it writes, unless told not to:"
+msgstr "除了技能，除非另行说明，它还会写入："
+
+#: ../../source/ai_agents/skills.rst:53
+msgid ""
+"**the MCP server**, ``pc mcp``, into each agent's project configuration "
+"-- ``.mcp.json``, ``.cursor/mcp.json``, ``.codex/config.toml``, "
+"``.gemini/settings.json``, ``.zed/settings.json``, "
+"``.kiro/settings/mcp.json``, ``.devin/mcp_config.json``, "
+"``opencode.json`` -- merged in beside whatever servers are there already "
+"(``--no-mcp`` skips it; see :doc:`/ai_agents/mcp`);"
+msgstr ""
+"**MCP 服务器** ``pc mcp`` ，写入每个智能体的项目配置 -- "
+"``.mcp.json``、``.cursor/mcp.json``、``.codex/config.toml``、``.gemini/settings.json``、``.zed/settings.json``、``.kiro/settings/mcp.json``、``.devin/mcp_config.json``、``opencode.json``"
+" -- 并合并到已有的任何服务器旁边（``--no-mcp`` 会跳过它；参见 :doc:`/ai_agents/mcp` ）；"
+
+#: ../../source/ai_agents/skills.rst:57
+msgid ""
+"**a PartCAD section of** ``AGENTS.md``, the project instructions nearly "
+"every agent reads before anything else (``--no-instructions`` skips it). "
+"It says what the package is and where, how to run ``pc`` so its output "
+"can be read, how to check a change, that an object's requirements are not"
+" the agent's to change (see :ref:`skills-requirements`), and which skills"
+" there are and where. Only the text between its ``<!-- BEGIN partcad ... "
+"-->`` and ``<!-- END partcad -->`` markers is PartCAD's: a re-run "
+"replaces that and keeps everything around it. Claude Code reads "
+"``AGENTS.md`` itself only where there is no ``CLAUDE.md``, so an existing"
+" ``CLAUDE.md`` gets one line, ``@AGENTS.md``, which imports it; and "
+"Gemini CLI, which reads ``GEMINI.md`` unless told otherwise, is told to "
+"read ``AGENTS.md`` too, in ``.gemini/settings.json``."
+msgstr ""
+"**一个 PartCAD 小节，位于** ``AGENTS.md`` **中**，也就是几乎每个智能体首先读取的项目指示（``--no-"
+"instructions`` 会跳过它）。它说明这个包是什么、在哪里，如何运行 ``pc`` "
+"以便读取它的输出，如何检查一项改动，对象的需求不归智能体修改（参见 :ref:`skills-"
+"requirements`），以及有哪些技能、在哪里。只有位于 ``<!-- BEGIN partcad ... -->`` 与 ``<!-- "
+"END partcad -->`` 标记之间的文本属于 PartCAD：重新运行时会替换这一部分，并保留它周围的一切。Claude Code "
+"只有在没有 ``CLAUDE.md`` 的地方才会自己读取 ``AGENTS.md`` ，所以已有的 ``CLAUDE.md`` 会得到一行 "
+"``@AGENTS.md`` ，把它导入进来；而 Gemini CLI 除非另有指示否则读取 ``GEMINI.md`` ，它会在 "
+"``.gemini/settings.json`` 中被告知也读取 ``AGENTS.md`` 。"
+
+#: ../../source/ai_agents/skills.rst:66
+msgid ""
+":doc:`/ai_agents/plugins` covers the other ways in -- installing the "
+"published plugin into Claude Code, or the extension into Gemini CLI, "
+"instead of into the repository. And an agent with none of these gets the "
+"skills from the MCP server: ``pc mcp`` serves every one of them as a "
+"prompt, ``pc-<name>``, and through its ``skill`` tool (see :ref:`mcp-"
+"skills`), read from the PartCAD that is running, so they are never older "
+"than it."
+msgstr ""
+":doc:`/ai_agents/plugins` 介绍其他的途径 -- 把已发布的插件安装进 Claude Code，或把扩展安装进 "
+"Gemini CLI，而不是安装进仓库。而这些都没有的智能体则从 MCP 服务器获得技能：``pc mcp`` 把每一项技能都作为提示词 "
+"``pc-<name>`` 提供，也通过它的 ``skill`` 工具提供（参见 :ref:`mcp-skills` ），它们是从正在运行的 "
+"PartCAD 中读取的，所以绝不会比它更旧。"
+
+#: ../../source/ai_agents/skills.rst:71
+msgid ""
+"Re-running ``pc init`` updates the installed copies and **removes the "
+"skills PartCAD has stopped shipping**. A retired skill left behind goes "
+"on describing a command line that has moved, and an agent follows it "
+"anyway. Outside the Claude plugin only copies PartCAD stamped are "
+"removed, since the ``pc-`` prefix is not proof of authorship."
+msgstr ""
+"重新运行 ``pc init`` 会更新已安装的那些副本，并且 **移除 PartCAD 已经不再附带的技能** "
+"。一个被留下来的退役技能会继续描述一套已经变动过的命令行，而智能体照样会照着它做。在 Claude 插件之外，只有带 PartCAD "
+"戳记的副本才会被移除，因为 ``pc-`` 前缀并不能证明作者是谁。"
+
+#: ../../source/ai_agents/skills.rst:76
+msgid ""
+"``pc healthcheck`` reports installed skills, and an ``AGENTS.md`` "
+"section, that came from an older PartCAD than the one now installed: ``pc"
+" upgrade`` replaces PartCAD and leaves them where they are, so something "
+"has to notice."
+msgstr ""
+"``pc healthcheck`` 会报告那些来自比当前所装 PartCAD 更老版本的已安装技能和 ``AGENTS.md`` 小节：``pc"
+" upgrade`` 替换的是 PartCAD，而把它们原样留在那里，所以总得有东西来留意这件事。"
+
+#: ../../source/ai_agents/skills.rst:84
+msgid "The requirements are not theirs to change"
+msgstr "需求不归它们修改"
+
+#: ../../source/ai_agents/skills.rst:86
+msgid ""
+"An object's ``requirements:`` are the requirements *for* its design -- "
+"what whoever asked for it needs -- and not a description of what was "
+"designed (see :doc:`/digital_thread/lifecycle/requirements`). So no skill"
+" changes a requirement it did not introduce itself, of any kind: the "
+"generating skills write down what a description asks for, beside whatever"
+" the object requires already, and never edit, relax, tighten, rename or "
+"remove a requirement that was there before -- least of all to make ``pc "
+"qual test`` pass. A requirement the design does not meet is reported, "
+"with what was found instead, and the design is what changes; one that "
+"looks wrong is for whoever wrote it to change. Every skill that changes a"
+" declaration says so in a section of its own, in the same words as the "
+"``AGENTS.md`` section and the instructions of ``pc mcp``, so an agent "
+"working without a skill is told it too."
+msgstr ""
+"对象的 ``requirements:`` 是针对其设计的需求 -- 即提出它的人所需要的 -- 而不是对已设计出的东西的描述（参见 "
+":doc:`/digital_thread/lifecycle/requirements`）。因此，任何技能都不会修改并非它自己引入的需求，无论是哪一种：生成类技能会把描述所要求的内容写在对象已有的需求旁边，并且绝不会编辑、放宽、收紧、重命名或移除之前就存在的需求"
+" -- 尤其不会为了让 ``pc qual test`` "
+"通过而这样做。设计未满足的需求会被报告出来，并附上实际发现的情况，而被修改的是设计；看起来有错的需求，则应由写下它的人去修改。每个会修改声明的技能都在自己的一个小节中这样说明，措辞与"
+" ``AGENTS.md`` 小节以及 ``pc mcp`` 的指示相同，所以不使用技能的智能体也会被告知这一点。"
+
+#: ../../source/ai_agents/skills.rst:98
 msgid "The skills PartCAD ships"
 msgstr "PartCAD 附带的那些技能"
 
-#: ../../source/ai_agents/skills.rst:41
+#: ../../source/ai_agents/skills.rst:100
 msgid ""
-"Fourteen of them. The name in each heading is what you type in Claude Code; "
-"under Cursor the same skill is ``pc-<name>``, and an agent that chooses "
-"skills by their description will reach for the right one without being told."
+"Thirty-two of them. The name in each heading is what you type in Claude "
+"Code; under every other agent, and as a prompt of ``pc mcp``, the same "
+"skill is ``pc-<name>``, and an agent that chooses skills by their "
+"description will reach for the right one without being told."
 msgstr ""
-"一共十四项。每个标题里的名称就是你在 Claude Code 里输入的内容；在 Cursor 下，同一项技能叫 "
-"``pc-<name>``，而一个按描述来挑选技能的智能体，不用别人告诉它也会伸手去取正确的那一个。"
+"一共三十二项。每个标题里的名称就是你在 Claude Code 里输入的内容；在其他每个智能体下，以及作为 ``pc mcp`` "
+"的提示词时，同一项技能叫 ``pc-<name>`` ，而一个按描述来挑选技能的智能体，不用别人告诉它也会伸手去取正确的那一个。"
 
-#: ../../source/ai_agents/skills.rst:47
+#: ../../source/ai_agents/skills.rst:108
+msgid "How they are named"
+msgstr "它们如何命名"
+
+#: ../../source/ai_agents/skills.rst:110
+msgid ""
+"A skill is named after the place in the Digital Thread where you would do"
+" the same job by hand, as ``<phase>-<tab>-<verb>``:"
+msgstr "技能是以 Digital Thread 中你手动做同样工作的位置来命名的，形式为 ``<phase>-<tab>-<verb>`` ："
+
+#: ../../source/ai_agents/skills.rst:113
+msgid ""
+"**phase** is the Digital Thread's top-level tab, abbreviated the way "
+"``pc`` abbreviates it: ``req`` (Requirements), ``des`` (Design), ``cae`` "
+"(Analysis), ``mfg`` (Manufacturing), ``qual`` (Qualification), ``ops`` "
+"(Operations) -- and ``sys`` for the machine and the workspace, which no "
+"tab shows."
+msgstr ""
+"**phase** 是 Digital Thread 的顶层标签页，缩写方式与 ``pc`` 的缩写一致：``req`` "
+"(Requirements)、``des`` (Design)、``cae`` (Analysis)、``mfg`` "
+"(Manufacturing)、``qual`` (Qualification)、``ops`` (Operations) -- 以及 "
+"``sys`` ，表示机器和工作区，没有哪个标签页显示它们。"
+
+#: ../../source/ai_agents/skills.rst:116
+msgid ""
+"**tab** is the tab under it, spelled the way ``partcad.yaml`` and ``pc`` "
+"spell it (``fea``, ``bvb``, ``assy``), and left out when the skill works "
+"the whole phase."
+msgstr ""
+"**tab** 是它之下的标签页，拼写方式与 ``partcad.yaml`` 和 ``pc`` "
+"一致（``fea``、``bvb``、``assy`` ），当技能负责整个阶段时则省略。"
+
+#: ../../source/ai_agents/skills.rst:118
+msgid ""
+"**verb** is what the skill does there (``gen``, ``add``, ``test``), and "
+"is left out when the skill is the whole of the tab's work."
+msgstr "**verb** 是技能在那里做的事（``gen``、``add``、``test`` ），当技能就是该标签页的全部工作时则省略。"
+
+#: ../../source/ai_agents/skills.rst:121
+msgid ""
+"So the skills sort by phase in any listing, ``/pc:des-`` completes to "
+"everything that makes geometry, and the name says where in the IDE to "
+"look at what the skill did. Until 0.10.50 the skills had shorter names "
+"(``gen-part``, ``render``, ``validate``); ``pc mcp`` still finds a skill "
+"asked for by its former name."
+msgstr ""
+"因此在任何列表中，技能都按阶段排序，``/pc:des-`` 会补全为一切生成几何体的技能，而名称也说明了到 IDE "
+"的哪里去查看该技能所做的事。在 0.10.50 之前，技能的名称更短（``gen-part``、``render``、``validate`` "
+"）；``pc mcp`` 仍然能找到按旧名称请求的技能。"
+
+#: ../../source/ai_agents/skills.rst:127
 msgid "Setting up"
 msgstr "搭建环境"
 
-#: ../../source/ai_agents/skills.rst:49
-msgid "``/pc:setup``"
-msgstr "``/pc:setup``"
+#: ../../source/ai_agents/skills.rst:129
+msgid "``/pc:sys-setup``"
+msgstr "``/pc:sys-setup``"
 
-#: ../../source/ai_agents/skills.rst:50
+#: ../../source/ai_agents/skills.rst:130
 msgid ""
-"Puts ``pc`` on this machine so the other skills have something to run, and "
-"does nothing if a working one is already there -- the first thing it does is"
-" check, because the common case is that PartCAD is installed and the agent "
-"should get on with the job."
+"Puts ``pc`` on this machine so the other skills have something to run, "
+"and does nothing if a working one is already there -- the first thing it "
+"does is check, because the common case is that PartCAD is installed and "
+"the agent should get on with the job."
 msgstr ""
 "把 ``pc`` 装到本机上，让其他技能有东西可以运行；而如果已经有一个能用的了，它什么都不做 -- 它做的第一件事就是检查，因为常见情形是 "
 "PartCAD 已经装好了，智能体应该直接去干正事。"
 
-#: ../../source/ai_agents/skills.rst:55
+#: ../../source/ai_agents/skills.rst:135
 msgid ""
-"It installs one of two ways and asks which if it matters: the **standalone "
-"build** from the GitHub releases, which carries its own Python and needs "
-"none on the machine, or the **wheel** into the Python environment that is "
-"currently active, which is the one to pick if anything is going to ``import "
-"partcad``. When the agent is running inside Visual Studio Code or VSCodium "
-"it also installs the PartCAD extension into that editor -- and works out "
-"which editor it is in rather than guessing, stopping early when there is "
-"nothing to do."
+"It installs one of two ways and asks which if it matters: the "
+"**standalone build** from the GitHub releases, which carries its own "
+"Python and needs none on the machine, or the **wheel** into the Python "
+"environment that is currently active, which is the one to pick if "
+"anything is going to ``import partcad``. When the agent is running inside"
+" Visual Studio Code or VSCodium it also installs the PartCAD extension "
+"into that editor -- and works out which editor it is in rather than "
+"guessing, stopping early when there is nothing to do."
 msgstr ""
-"它有两种安装方式，并在这件事有影响时询问选哪一种：来自 GitHub 发布页的 **standalone 构建**，它自带 Python，机器上不需要有"
-" Python；或者把 **wheel** 装进当前激活的那个 Python 环境，如果后面有东西要 ``import partcad`` "
-"，就该选这一种。当智能体运行在 Visual Studio Code 或 VSCodium 里面时，它还会把 PartCAD 扩展装进那个编辑器 -- "
-"而且它会去弄清楚自己身处哪个编辑器，而不是靠猜；在没什么可做时就提前停下。"
+"它有两种安装方式，并在这件事有影响时询问选哪一种：来自 GitHub 发布页的 **standalone 构建**，它自带 "
+"Python，机器上不需要有 Python；或者把 **wheel** 装进当前激活的那个 Python 环境，如果后面有东西要 ``import"
+" partcad`` ，就该选这一种。当智能体运行在 Visual Studio Code 或 VSCodium 里面时，它还会把 PartCAD"
+" 扩展装进那个编辑器 -- 而且它会去弄清楚自己身处哪个编辑器，而不是靠猜；在没什么可做时就提前停下。"
 
-#: ../../source/ai_agents/skills.rst:63
-msgid "``/pc:init``"
-msgstr "``/pc:init``"
+#: ../../source/ai_agents/skills.rst:143
+msgid "``/pc:sys-init``"
+msgstr "``/pc:sys-init``"
 
-#: ../../source/ai_agents/skills.rst:64
+#: ../../source/ai_agents/skills.rst:144
 msgid ""
 "Creates a package in the current directory by running ``pc init``, which "
-"writes a ``partcad.yaml`` and installs the skills into the repository. It "
-"locates the command first and falls back to ``/pc:setup`` when there is "
-"nothing installed."
+"writes a ``partcad.yaml`` and installs the skills into the repository. It"
+" locates the command first and falls back to ``/pc:sys-setup`` when there"
+" is nothing installed."
 msgstr ""
 "通过运行 ``pc init`` 在当前目录中创建一个包，这会写出一个 ``partcad.yaml`` "
-"并把那些技能安装进仓库。它会先定位这条命令，而在什么都没装的情况下退回到 ``/pc:setup`` 。"
+"并把那些技能安装进仓库。它会先定位这条命令，而在什么都没装的情况下退回到 ``/pc:sys-setup`` 。"
 
-#: ../../source/ai_agents/skills.rst:70
+#: ../../source/ai_agents/skills.rst:148
+msgid "``/pc:sys-healthcheck``"
+msgstr "``/pc:sys-healthcheck``"
+
+#: ../../source/ai_agents/skills.rst:149
+msgid ""
+"Finds out what is wrong with the machine or the workspace PartCAD runs "
+"on, and repairs it with the least destructive step that does: ``pc "
+"healthcheck`` and its fixes, the daemon (a warm one running older code is"
+" the commonest cause of \"it ignores my change\"), its configuration and "
+"its logs. It knows exactly what ``pc daemon reset``, ``pc system reset`` "
+"and ``pc system prune`` each delete, and runs those, a fix that installs "
+"software, or ``pc upgrade`` only once you have said yes to that exact "
+"command."
+msgstr ""
+"找出 PartCAD 所运行的机器或工作区出了什么问题，并用破坏性最小的有效步骤修复它：``pc healthcheck`` "
+"及其修复、守护进程（运行着旧代码的暖启动守护进程是“它无视了我的改动”最常见的原因）、它的配置和日志。它确切知道 ``pc daemon "
+"reset``、``pc system reset`` 和 ``pc system prune`` "
+"各自会删除什么，只有在你对那条确切的命令说了可以之后，才会运行这些命令、会安装软件的修复，或 ``pc upgrade`` 。"
+
+#: ../../source/ai_agents/skills.rst:157
+msgid "``/pc:ops-deps-add``"
+msgstr "``/pc:ops-deps-add``"
+
+#: ../../source/ai_agents/skills.rst:158
+msgid ""
+"Adds a dependency -- a folder beside the package, a git repository, a "
+"tarball -- with ``pc ops deps add``, pinned to a commit and tracking a "
+"branch; fetches it, and checks that it loads and that the objects you "
+"meant to use resolve through it. Later it moves the pin, lists or removes"
+" it. A repository you did not name is added only on your word, since its "
+"scripts run in the sandbox."
+msgstr ""
+"用 ``pc ops deps add`` 添加一个依赖 -- 包旁边的一个文件夹、一个 git 仓库、一个 tar 包 -- "
+"固定到某个提交并跟踪某个分支；获取它，并检查它能加载，以及你打算使用的对象能通过它解析。之后它会移动固定点、列出或移除它。你没有指名的仓库只有在你同意之后才会添加，因为它的脚本会在沙箱中运行。"
+
+#: ../../source/ai_agents/skills.rst:166
 msgid "Generating geometry"
 msgstr "生成几何"
 
-#: ../../source/ai_agents/skills.rst:72
-msgid "``/pc:gen``"
-msgstr "``/pc:gen``"
+#: ../../source/ai_agents/skills.rst:168
+msgid "``/pc:des-gen``"
+msgstr "``/pc:des-gen``"
 
-#: ../../source/ai_agents/skills.rst:73
+#: ../../source/ai_agents/skills.rst:169
 msgid ""
-"The one to use when it does not matter which kind of object the request is. "
-"It decides whether what was asked for is a single part, a multi-part "
-"assembly or a 2D sketch, and then follows the matching skill below. \"Model "
-"me a shelf bracket\" is a part; \"model me a gearbox\" is an assembly; "
-"\"draw me the profile\" is a sketch."
+"The one to use when it does not matter which kind of object the request "
+"is. It decides whether what was asked for is a single part, a multi-part "
+"assembly, a scene or a 2D sketch, and then follows the matching skill "
+"below. \"Model me a shelf bracket\" is a part; \"model me a gearbox\" is "
+"an assembly; \"lay out my living room\" is a scene; \"draw me the "
+"profile\" is a sketch."
 msgstr ""
-"当请求属于哪一类对象并不要紧时，就用这一个。它会判断所要求的东西是单个零件、一个多零件装配体，还是一张 2D "
-"草图，然后遵循下面相应的那项技能。“给我建个搁板支架”是零件；“给我建个齿轮箱”是装配体；“把那个轮廓画给我”是草图。"
+"当请求属于哪一类对象并不要紧时，就用这一个。它会判断所要求的东西是单个零件、多零件装配体、场景还是 2D "
+"草图，然后遵循下面相应的那项技能。“给我建个搁板支架”是零件；“给我建个齿轮箱”是装配体；“布置一下我的客厅”是场景；“把那个轮廓画给我”是草图。"
 
-#: ../../source/ai_agents/skills.rst:79
-msgid "``/pc:gen-part``"
-msgstr "``/pc:gen-part``"
+#: ../../source/ai_agents/skills.rst:175
+msgid "``/pc:des-part-gen``"
+msgstr "``/pc:des-part-gen``"
 
-#: ../../source/ai_agents/skills.rst:80
+#: ../../source/ai_agents/skills.rst:176
 msgid ""
-"Models one part from a description, and the order it works in is the point:"
+"Models one part from a description, and the order it works in is the "
+"point:"
 msgstr "根据一段描述建出一个零件，而它的工作顺序正是关键所在："
 
-#: ../../source/ai_agents/skills.rst:82
+#: ../../source/ai_agents/skills.rst:178
 msgid ""
-"It reads the request, and chooses a representation -- build123d, CadQuery, "
-"OpenSCAD, or a primitive -- rather than defaulting to one."
+"It reads the request, and chooses a representation -- build123d, "
+"CadQuery, OpenSCAD, or a primitive -- rather than defaulting to one."
 msgstr "它读取请求，并选择一种表示方式 -- build123d、CadQuery、OpenSCAD，或者一个基本体 -- 而不是默认用某一种。"
 
-#: ../../source/ai_agents/skills.rst:84
+#: ../../source/ai_agents/skills.rst:180
 msgid ""
 "**It writes down what the part is required to be before it writes any "
-"geometry**, as the ``requirements:`` section, in the terms of the request "
-"(\"four M3 holes on a 40 mm square\") rather than in terms of the model it "
-"is about to build. Requirements written afterwards describe the design, and "
-"then everything meets them."
+"geometry**, as the ``requirements:`` section, in the terms of the request"
+" (\"four M3 holes on a 40 mm square\") rather than in terms of the model "
+"it is about to build. Requirements written afterwards describe the "
+"design, and then everything meets them."
 msgstr ""
 "**它在写出任何几何之前先把这个零件必须是什么样写下来**，作为 ``requirements:`` 小节，用请求里的说法（“在 40 mm "
 "方形上的四个 M3 孔”），而不是用它即将构建的那个模型的说法。事后才写的需求描述的是设计本身，于是什么都能满足它们。"
 
-#: ../../source/ai_agents/skills.rst:89
+#: ../../source/ai_agents/skills.rst:185
 msgid ""
-"It authors and registers the script, then validates it with ``pc test``."
-msgstr "它编写并注册脚本，然后用 ``pc test`` 校验它。"
-
-#: ../../source/ai_agents/skills.rst:90
-msgid ""
-"It renders the part **from several angles and compares each view against the"
-" description**, because a single projection hides whatever is behind it -- "
-"then iterates on what the comparison found."
+"**It settles the dimensions in 2D before any geometry**: it runs ``/pc"
+":des-sketch-gen`` on a temporary sketch of each view that carries "
+"dimensions, and iterates each until its measured dimensions match the "
+"ones stated, derived or measured from the reference. A part that is one "
+"constant profile is then simply an extrusion of the sketch that was "
+"validated."
 msgstr ""
-"它 **从多个角度渲染该零件，并把每一个视图都与描述作对比**，因为单独一张投影会把它背后的东西全都藏起来 -- 然后根据对比所发现的问题进行迭代。"
+"**它在生成任何几何体之前先在 2D 中确定尺寸** ：它对每个带有尺寸的视图的临时草图运行 ``/pc:des-sketch-gen`` "
+"，并不断迭代每一个，直到它测得的尺寸与所述的、由参照推导或测得的尺寸相符。只由一个恒定轮廓构成的零件，随后就只是把那个已验证的草图拉伸出来。"
 
-#: ../../source/ai_agents/skills.rst:94
-msgid "``/pc:gen-assembly``"
-msgstr "``/pc:gen-assembly``"
-
-#: ../../source/ai_agents/skills.rst:95
+#: ../../source/ai_agents/skills.rst:190
 msgid ""
-"Models an assembly, and is the longest of the skills because putting things "
-"together is where the hard-won rules live. It decomposes the request, takes "
-"an inventory of parts that already exist and generates only what is missing,"
-" authors the ``.assy``, and groups whatever repeats into sub-assemblies."
+"It authors and registers the script from those numbers, then validates it"
+" with ``pc qual test``."
+msgstr "它根据这些数值编写并注册脚本，然后用 ``pc qual test`` 验证它。"
+
+#: ../../source/ai_agents/skills.rst:192
+msgid ""
+"It renders the part **from several angles and compares each view against "
+"the description**, because a single projection hides whatever is behind "
+"it, and **measures the same dimensions again on the part's own "
+"projections** -- then iterates on what the comparison found. A part made "
+"to reproduce a 3D file is also read against that file itself with ``pc "
+"compare --surface-distance`` (see :ref:`compare`): how their volumes and "
+"masses differ, and how far the part's surface is from the reference's "
+"along the reference's normals, point by point."
 msgstr ""
-"建出一个装配体，它是这些技能中最长的一项，因为把东西装到一起正是那些来之不易的规则所在之处。它会分解请求、清点已经存在的零件并只生成缺少的那些、编写 "
-"``.assy`` ，并把任何重复出现的东西归并成子装配体。"
+"它 **从多个角度渲染零件，并把每个视图与描述对照** ，因为单一投影会遮住它背后的一切，并 **在零件自己的投影上再次测量同样的尺寸** -- "
+"然后根据对照所发现的问题进行迭代。为复现某个 3D 文件而做的零件，还会用 ``pc compare --surface-distance`` "
+"对照该文件本身来读取（参见 :ref:`compare` ）：它们的体积和质量有何不同，以及零件表面沿参照的法线逐点距参照表面有多远。"
 
-#: ../../source/ai_agents/skills.rst:100
+#: ../../source/ai_agents/skills.rst:201
 msgid ""
-"Its last step is the valuable one: it **replaces the coordinates it started "
-"with by connections**, so the assembly ends up saying what holds each item "
-"rather than where each item happens to sit. That is what makes the assembly "
-"survive a change to one of its parts. The rules it follows there are the "
-"ones that are easy to get wrong -- find the pairs by where the ports "
-"actually are; grow the order outwards from what is already placed rather "
-"than following the order the thing is built in; the first item needs no "
-"location at all; a turn is a *difference* between two ports, not an "
-"orientation; let sub-assemblies join each other; and, above all, **do not "
-"predict a mate -- try it**, and look at the result."
+"When the PartCAD IDE (or VS Code with the PartCAD extension) is running "
+"beside the agent, every version of the part that builds and renders is "
+"also shown in the Digital Thread's 3D view as soon as it does. Each one "
+"takes up the turn of the one before, and the view eases in or out until "
+"it fits (unless you have unticked **Auto-fit** to stay zoomed in on a "
+"detail), so you watch the part take shape rather than a series of "
+"restarts. A version that fails is never shown: the view holds the last "
+"one that worked."
+msgstr ""
+"当 PartCAD IDE（或装有 PartCAD 扩展的 VS Code）在智能体旁边运行时，零件每个能构建并渲染的版本，一旦完成就会同时显示在"
+" Digital Thread 的 3D 视图中。每一个都接续前一个的转动，视图会缓缓拉近或拉远直到合适（除非你取消勾选 **Auto-fit**"
+" 以保持放大在某个细节上），所以你看到的是零件逐渐成形，而不是一连串的重新开始。失败的版本绝不会显示：视图停留在最后一个成功的版本上。"
+
+#: ../../source/ai_agents/skills.rst:209
+msgid "``/pc:des-assy-gen``"
+msgstr "``/pc:des-assy-gen``"
+
+#: ../../source/ai_agents/skills.rst:210
+msgid ""
+"Models an assembly, and is the longest of the skills because putting "
+"things together is where the hard-won rules live. It decomposes the "
+"request, takes an inventory of parts that already exist and generates "
+"only what is missing, settles the placements on temporary layout sketches"
+" (a footprint and an elevation, measured like any other sketch), authors "
+"the ``.assy`` from them, and groups whatever repeats into sub-assemblies."
+" The finished assembly's projections are measured against the same "
+"layout."
+msgstr ""
+"建出一个装配体，它是这些技能中最长的一项，因为把东西装到一起正是那些来之不易的规则所在之处。它会分解请求，清点已经存在的零件并只生成缺少的那些，在临时的布局草图上确定放置（一张俯视图和一张立面图，与其他草图一样进行测量），据此编写"
+" ``.assy`` ，并把任何重复出现的东西归并成子装配体。完成的装配体的投影会对照同样的布局进行测量。"
+
+#: ../../source/ai_agents/skills.rst:218
+msgid ""
+"Its last step is the valuable one: it **replaces the coordinates it "
+"started with by connections**, so the assembly ends up saying what holds "
+"each item rather than where each item happens to sit. That is what makes "
+"the assembly survive a change to one of its parts. The rules it follows "
+"there are the ones that are easy to get wrong -- find the pairs by where "
+"the ports actually are; grow the order outwards from what is already "
+"placed rather than following the order the thing is built in; the first "
+"item needs no location at all; a turn is a *difference* between two "
+"ports, not an orientation; let sub-assemblies join each other; and, above"
+" all, **do not predict a mate -- try it**, and look at the result."
 msgstr ""
 "它的最后一步才是最有价值的：它会 "
 "**把一开始所用的坐标替换成连接**，于是这个装配体最终说的是什么固定住每一个项目，而不是每一个项目恰好摆在哪里。正是这一点让装配体能在它某个零件发生改动之后依然成立。它在那里遵循的规则，都是容易弄错的那些"
-" -- 按端口实际所在的位置去找配对；从已经放置好的东西向外扩展顺序，而不是照着东西的装配顺序来；第一个项目完全不需要位置；转动是两个端口之间的 *差*"
-" ，而不是一个朝向；让子装配体彼此接合；而最重要的是，**不要去预测一个配合 -- 去试它**，并且看结果。"
+" -- 按端口实际所在的位置去找配对；从已经放置好的东西向外扩展顺序，而不是照着东西的装配顺序来；第一个项目完全不需要位置；转动是两个端口之间的 "
+"*差* ，而不是一个朝向；让子装配体彼此接合；而最重要的是，**不要去预测一个配合 -- 去试它**，并且看结果。"
 
-#: ../../source/ai_agents/skills.rst:111
-msgid "``/pc:gen-sketch``"
-msgstr "``/pc:gen-sketch``"
-
-#: ../../source/ai_agents/skills.rst:112
+#: ../../source/ai_agents/skills.rst:229
 msgid ""
-"Authors a 2D sketch -- build123d, CadQuery, DXF, SVG or a basic outline -- "
-"and validates it by rendering it to SVG and comparing that against the "
-"description. Sketches are what parts are extruded and swept from, and what a"
-" port's boundary is drawn with."
+"Beside an IDE it shows its progress the way ``/pc:des-part-gen`` does: "
+"each part it generates as it takes shape, then every version of the "
+"assembly that builds and renders, all on one continuous turn of the 3D "
+"view."
 msgstr ""
-"编写一张 2D 草图 -- build123d、CadQuery、DXF、SVG 或者一个基本轮廓 -- 并通过把它渲染成 SVG "
-"再与描述作对比来校验它。草图是零件被拉伸和扫掠出来的依据，也是端口边界用来绘制的东西。"
+"在 IDE 旁边时，它显示进度的方式与 ``/pc:des-part-gen`` "
+"相同：先是它生成的每个零件随其成形而显示，然后是装配体每个能构建并渲染的版本，全都在 3D 视图的同一次连续转动中。"
 
-#: ../../source/ai_agents/skills.rst:117
-msgid "``/pc:add-interfaces``"
-msgstr "``/pc:add-interfaces``"
+#: ../../source/ai_agents/skills.rst:233
+msgid "``/pc:des-scene-gen``"
+msgstr "``/pc:des-scene-gen``"
 
-#: ../../source/ai_agents/skills.rst:118
+#: ../../source/ai_agents/skills.rst:234
 msgid ""
-"Adds ``interfaces``, ports and ``implements:`` to a part that has none, so "
-"that PartCAD can mate it by connection instead of by hand-written "
+"Lays out a :ref:`scene <scenes>`: an arrangement of objects rather than a"
+" product -- a room, a building inside or out, a workcell, a world to "
+"simulate something in. It says where things are, and nothing about "
+"putting them together, and what it has to get right is the surfaces that "
+"are seen or that something in the scene touches, and its physical "
+"conditions -- not the inside of a volume nothing interacts with. So the "
+"rules it follows are not the assembly's:"
+msgstr ""
+"布置一个 :ref:`场景 <scenes>` ：一组对象的安排，而不是一件产品 -- "
+"一个房间、建筑的内部或外部、一个工作单元、一个用来模拟某种情形的世界。它说明各物体在哪里，对如何把它们装到一起则只字不提，它必须做对的是看得见的或场景中有东西接触的表面，以及它的物理条件"
+" -- 而不是没有任何东西与之交互的体积内部。所以它遵循的规则不同于装配体的："
+
+#: ../../source/ai_agents/skills.rst:242
+msgid ""
+"Every object is a ``basic`` cuboid or cylinder at its real size, unless "
+"more detail can reasonably be expected: you asked for it, the catalog "
+"already has the object, it is what the scene is about, or something in "
+"the scene interacts with its shape."
+msgstr ""
+"每个对象都是按真实尺寸的 ``basic`` "
+"长方体或圆柱体，除非有理由期待更多细节：你要求了、目录中已经有该对象、场景讲的就是它，或者场景中有东西与它的形状发生交互。"
+
+#: ../../source/ai_agents/skills.rst:246
+msgid ""
+"Everything is placed with ``location:``, and is ``fixed: true`` -- welded"
+" to the world -- unless it is said to move or obviously does."
+msgstr "一切都用 ``location:`` 放置，并且是 ``fixed: true`` -- 焊接在世界上 -- 除非说明它会动或显然会动。"
+
+#: ../../source/ai_agents/skills.rst:248
+msgid ""
+"The scene stands on a bottom surface whose underside is at z = 0 or "
+"above, where every simulator writes its ground plane, unless it is in "
+"space, where there is none and the gravity is ``[0, 0, 0]``."
+msgstr ""
+"场景立在一个底面上，其下表面位于 z = 0 或更高，这是每个模拟器写入其地平面的位置；除非在太空中，那里没有地面，重力是 ``[0, 0, "
+"0]`` 。"
+
+#: ../../source/ai_agents/skills.rst:251
+msgid ""
+"A building whose inside only is wanted stands on floor plans: :ref:`walls"
+" scenes <scenes-walls>`, whose walls are see-through from outside, nested"
+" in the scene -- a single one where one outline can hold the space. A "
+"``walls`` scene cuts no openings, so a room with doors or windows is the "
+"same walls placed by hand, by the ``walls`` scene's own rule."
+msgstr ""
+"只需要内部的建筑立在平面图上：:ref:`墙体场景 <scenes-walls>` ，其墙体从外面看是透明的，嵌套在场景中 -- "
+"一个轮廓就能容纳该空间时只用一个。``walls`` 场景不开任何洞口，所以带门窗的房间就是由 ``walls`` "
+"场景自身的规则手动放置的同样那些墙。"
+
+#: ../../source/ai_agents/skills.rst:256
+msgid ""
+"A building whose outside is modelled too gets solid walls instead, "
+"modelled first: each one an extrusion of its elevation sketch with the "
+"doors and windows as holes, placed side by side along the building's "
+"outline."
+msgstr "外部也要建模的建筑则改用实心墙，并先建模：每面墙都是它的立面草图的拉伸，门窗作为孔洞，沿建筑的轮廓并排放置。"
+
+#: ../../source/ai_agents/skills.rst:260
+msgid ""
+"It settles the placements on a layout sketch the way ``/pc:des-assy-gen``"
+" does, renders four views and measures the distances again on the scene's"
+" projections. Since a scene is not manufacturable, ``pc qual test`` only "
+"warns when two of its objects overlap, and the skill judges each warning "
+"by what the overlap touches: walls sharing a corner are left alone, a "
+"mobile object inside another never is."
+msgstr ""
+"它像 ``/pc:des-assy-gen`` 那样在布局草图上确定放置，渲染四个视图，并在场景的投影上再次测量距离。由于场景不可制造，``pc "
+"qual test`` "
+"在其两个对象重叠时只给出警告，而该技能会根据重叠接触到什么来判断每条警告：共用一个角的墙体不予理会，而一个位于另一个内部的可动对象则绝不放过。"
+
+#: ../../source/ai_agents/skills.rst:267
+msgid "``/pc:des-landscape-gen``"
+msgstr "``/pc:des-landscape-gen``"
+
+#: ../../source/ai_agents/skills.rst:268
+msgid ""
+"Makes a landscape: a piece of the real world at an address, a point or "
+"between two corners, as a package of its own, to drop objects into and "
+"test them there. The ground comes from a public elevation model -- the "
+"AWS Terrain Tiles by default, or Open Topo Data -- and roads, paths, "
+"buildings, fences, walls, hedges, water, trees, signs, street lamps, "
+"benches and bollards from OpenStreetMap. The ground is one smooth solid "
+"on a flat base at z = 0; what lies on it follows it exactly; each prop is"
+" a ``basic`` solid, drawn through a model from the ``//pub`` collections "
+"scaled to its size. The helper it ships beside itself, ``landscape.py``, "
+"needs nothing but Python, and its ``place`` command gives the "
+"``location:`` that stands an object on the ground, at the height of the "
+"very surface PartCAD builds. Nothing is taken from Google, whose terms "
+"forbid keeping or deriving models from its data."
+msgstr ""
+"制作一个地形景观：现实世界中某个地址、某个点或两个角点之间的一块区域，作为一个独立的包，可以把对象放进去并在那里测试。地面来自公开的高程模型 --"
+" 默认是 AWS Terrain Tiles，或 Open Topo Data -- "
+"而道路、小径、建筑、围栏、墙、树篱、水体、树木、标志、路灯、长凳和护柱则来自 OpenStreetMap。地面是平坦底面（z = "
+"0）上的一个光滑实体；其上的一切都精确贴合它；每个道具都是一个 ``basic`` 实体，通过 ``//pub`` "
+"集合中的某个模型按其尺寸缩放后绘制。它自带的辅助脚本 ``landscape.py`` 只需要 Python，它的 ``place`` "
+"命令会给出把对象放在地面上的 ``location:`` ，其高度正是 PartCAD 所构建的那个表面的高度。不使用任何来自 Google "
+"的内容，因为其条款禁止保存或从其数据派生模型。"
+
+#: ../../source/ai_agents/skills.rst:281
+msgid "``/pc:des-sketch-gen``"
+msgstr "``/pc:des-sketch-gen``"
+
+#: ../../source/ai_agents/skills.rst:282
+msgid ""
+"Authors a 2D sketch -- build123d, CadQuery, DXF, SVG or a basic outline "
+"-- whose dimensions are **measured rather than estimated**. Whatever it "
+"is given becomes a 2D drawing it can measure: a description is written "
+"down as a table of target dimensions; a DXF or SVG file is re-rendered "
+"the way PartCAD reads it; a 3D description becomes a throwaway part that "
+"``pc adhoc render`` projects, and so does a 3D file; a drawing or a photo"
+" is measured in pixels, with the projection it was drawn in -- "
+"orthographic in first or third angle, isometric, oblique, perspective -- "
+"taken into account."
+msgstr ""
+"编写一张 2D 草图 -- build123d、CadQuery、DXF、SVG 或基本轮廓 -- 其尺寸是 **测量出来的而不是估计出来的** "
+"。给它的任何东西都会变成它能测量的 2D 图纸：描述会被写成一张目标尺寸表；DXF 或 SVG 文件会按 PartCAD "
+"读取它的方式重新渲染；3D 描述会变成一个由 ``pc adhoc render`` 投影的临时零件，3D "
+"文件也一样；图纸或照片则以像素测量，并考虑它所用的投影方式 -- 第一角或第三角的正投影、等轴测、斜投影、透视。"
+
+#: ../../source/ai_agents/skills.rst:291
+msgid ""
+"Then it draws a candidate, renders it, and measures the same dimensions "
+"on the rendering with the helper it ships beside itself, ``measure.py``, "
+"which reads a PartCAD SVG render as the millimetres it is made of (and "
+"fits the polygons the default projection draws curves as). Every "
+"dimension is compared, as a number, with its target and tolerance, and "
+"the sketch is corrected from the error until none is out."
+msgstr ""
+"然后它画出一个候选，渲染它，并用自带的辅助脚本 ``measure.py`` 在渲染结果上测量同样的尺寸，该脚本把 PartCAD 的 SVG "
+"渲染结果读作构成它的毫米数（并拟合默认投影把曲线画成的多边形）。每个尺寸都作为数值与它的目标和公差相比较，并根据误差修正草图，直到没有任何一项超差。"
+
+#: ../../source/ai_agents/skills.rst:298
+msgid ""
+"Every size is read off **both** of PartCAD's projections -- "
+"``reproducible:`` true and false -- because they draw the same geometry "
+"as different shapes and different numbers of them: one arc where the "
+"other has several, an arc where the other has a run of short lines, an "
+"edge whole or broken. ``measure.py compare`` reads the two against each "
+"other, and a reading only one of them supports is resolved before it is "
+"trusted. Its 3D counterpart, for two parts or assemblies rather than two "
+"drawings, is ``pc compare``."
+msgstr ""
+"每个尺寸都要从 PartCAD 的 **两种** 投影 -- ``reproducible:`` 为 true 和 false -- "
+"中读取，因为它们把同样的几何体画成不同的形状、不同的数量：一个圆弧在另一种里是好几个、一个圆弧在另一种里是一串短线、一条边完整或被打断。``measure.py"
+" compare`` 把两者相互对照读取，只有其中一种支持的读数在被信任之前要先弄清楚。它在 3D 中对应的是 ``pc compare`` "
+"，用于两个零件或装配体而不是两张图纸。"
+
+#: ../../source/ai_agents/skills.rst:306
+msgid ""
+"``/pc:des-part-gen`` and ``/pc:des-assy-gen`` run the same loop first, on"
+" temporary sketches, to settle a part's dimensions and an assembly's "
+"placements before they model anything. Sketches are also what parts are "
+"extruded and swept from, and what a port's boundary is drawn with."
+msgstr ""
+"``/pc:des-part-gen`` 和 ``/pc:des-assy-gen`` "
+"先在临时草图上运行同样的循环，以便在建模之前确定零件的尺寸和装配体的放置。草图也是零件被拉伸和扫掠所依据的东西，以及端口边界所用的绘制依据。"
+
+#: ../../source/ai_agents/skills.rst:311
+msgid "``/pc:des-interfaces-add``"
+msgstr "``/pc:des-interfaces-add``"
+
+#: ../../source/ai_agents/skills.rst:312
+msgid ""
+"Adds ``interfaces``, ports and ``implements:`` to a part that has none, "
+"so that PartCAD can mate it by connection instead of by hand-written "
 "coordinates."
 msgstr ""
 "给一个还没有接口的零件添加 ``interfaces`` 、端口和 ``implements:`` ，这样 PartCAD "
 "就能用连接而不是手写坐标来给它配合。"
 
-#: ../../source/ai_agents/skills.rst:121
+#: ../../source/ai_agents/skills.rst:315
 msgid ""
-"It works the port positions out of the geometry -- by rendering the part and"
-" by reading its source -- and then **proves them twice**: by drawing the "
-"ports on the part and looking at them, and by mating two instances of the "
-"part in a throwaway assembly and looking at that. A port that is in the "
-"wrong place or facing the wrong way is invisible in the declaration and "
-"obvious in either picture."
+"It works the port positions out of the geometry -- by rendering the part "
+"and by reading its source -- and then **proves them twice**: by drawing "
+"the ports on the part and looking at them, and by mating two instances of"
+" the part in a throwaway assembly and looking at that. A port that is in "
+"the wrong place or facing the wrong way is invisible in the declaration "
+"and obvious in either picture."
 msgstr ""
 "它从几何中算出各端口的位置 -- 通过渲染该零件以及阅读它的源码 -- 然后 "
 "**两次验证它们**：一次是把端口画在零件上并看一看，另一次是在一个用完即弃的装配体里把该零件的两个实例配合起来再看一看。一个位置不对或朝向不对的端口，在声明里是看不出来的，而在这两张图里任何一张上都一目了然。"
 
-#: ../../source/ai_agents/skills.rst:130
+#: ../../source/ai_agents/skills.rst:324
+msgid "Importing and adjusting"
+msgstr "导入与调整"
+
+#: ../../source/ai_agents/skills.rst:326
+msgid "``/pc:des-import``"
+msgstr "``/pc:des-import``"
+
+#: ../../source/ai_agents/skills.rst:327
+msgid ""
+"Brings an existing CAD file into a package: declared where it lies with "
+"``pc add``, or copied in with ``pc import`` -- an assembly split into a "
+"part per solid and an ASSY that places them, or kept whole with "
+"``--compound``. The difference is whether the package keeps the file or "
+"PartCAD's own objects made from it, and that is the first thing it "
+"settles. Then it builds, renders and tests what arrived."
+msgstr ""
+"把已有的 CAD 文件带入包中：用 ``pc add`` 原地声明，或用 ``pc import`` 复制进来 -- "
+"一个装配体被拆成每个实体一个零件，并由一个 ASSY 把它们放置好，或者用 ``--compound`` "
+"保持整体。区别在于包保留的是文件，还是由它生成的 PartCAD 自己的对象，这是它首先要确定的事。然后它构建、渲染并测试送来的东西。"
+
+#: ../../source/ai_agents/skills.rst:334
+msgid "``/pc:des-params-add``"
+msgstr "``/pc:des-params-add``"
+
+#: ../../source/ai_agents/skills.rst:335
+msgid ""
+"Exposes an object's dimensions and options as ``parameters:`` -- each "
+"with its type, default, description, and the range or the values it is "
+"valid within -- and wires them to whatever builds the object: a script, "
+"an OpenSCAD model, an ASSY file. Then it builds the object at the "
+"defaults, at the minimums and at the maximums, and tries a value that has"
+" to be refused."
+msgstr ""
+"把对象的尺寸和选项作为 ``parameters:`` 公开 -- 每个带有类型、默认值、描述，以及有效的范围或取值 -- "
+"并把它们接到构建该对象的东西上：脚本、OpenSCAD 模型、ASSY 文件。然后它用默认值、最小值和最大值构建该对象，并尝试一个必须被拒绝的值。"
+
+#: ../../source/ai_agents/skills.rst:341
+msgid "``/pc:des-cmf``"
+msgstr "``/pc:des-cmf``"
+
+#: ../../source/ai_agents/skills.rst:342
+msgid ""
+"Gives an object its colour, material and finish: finds one to reuse (the "
+"index's catalogue of materials included) or declares one, and assigns it "
+"to a part, to an item of an assembly or a scene, or to a variant. A "
+"material is more than how a part looks -- it is its mass, its stiffness "
+"and strength in an analysis, and what it is made from -- so it checks "
+"what PartCAD now weighs."
+msgstr ""
+"为对象赋予颜色、材料和表面处理：找到一个可复用的（包括索引中的材料目录）或声明一个，并把它指派给零件、装配体或场景的某个条目，或某个变体。材料不只是零件的外观"
+" -- 它决定零件的质量、分析中的刚度和强度，以及它由什么制成 -- 所以它会检查 PartCAD 现在算出的重量。"
+
+#: ../../source/ai_agents/skills.rst:350
 msgid "Finding and describing"
 msgstr "查找与描述"
 
-#: ../../source/ai_agents/skills.rst:132
-msgid "``/pc:search``"
-msgstr "``/pc:search``"
+#: ../../source/ai_agents/skills.rst:352
+msgid "``/pc:des-search``"
+msgstr "``/pc:des-search``"
 
-#: ../../source/ai_agents/skills.rst:133
+#: ../../source/ai_agents/skills.rst:353
 msgid ""
-"Finds parts and assemblies in the catalog whose name, description or source "
-"matches a natural-language query, by running ``pc search``; then presents "
-"the matches and, if you pick one, inspects or renders it. The reason to "
-"reach for it first is that the public repository already has the fastener, "
-"the bearing or the motor, and a part that is reused is a part nobody has to "
-"validate."
+"Finds parts and assemblies in the catalog whose name, description or "
+"source matches a natural-language query, by running ``pc search``; then "
+"presents the matches and, if you pick one, inspects or renders it. The "
+"reason to reach for it first is that the public repository already has "
+"the fastener, the bearing or the motor, and a part that is reused is a "
+"part nobody has to validate."
 msgstr ""
 "通过运行 ``pc search`` "
 "，在目录中查找名称、描述或源码与某个自然语言查询相匹配的零件和装配体；然后把匹配项呈现出来，如果你挑中一个，就去检视或渲染它。之所以值得先伸手去用它，是因为公共仓库里已经有那个紧固件、那个轴承或那个电机了，而被复用的零件就是谁都不必再去校验的零件。"
 
-#: ../../source/ai_agents/skills.rst:139
-msgid "``/pc:describe``"
-msgstr "``/pc:describe``"
+#: ../../source/ai_agents/skills.rst:359
+msgid "``/pc:des-describe``"
+msgstr "``/pc:des-describe``"
 
-#: ../../source/ai_agents/skills.rst:140
+#: ../../source/ai_agents/skills.rst:360
 msgid ""
 "Writes a narratable, accessibility-oriented description of an existing "
-"object and stores it in the object's ``summary:``, where ``pc ide view`` and"
-" the Explorer show it. It does not guess from the name: it measures the "
-"bounding box and the volume, renders three views, renders a dimensioned "
-"drawing where one is available, and writes the description from those."
+"object and stores it in the object's ``summary:``, where ``pc ide view`` "
+"and the Explorer show it. It does not guess from the name: it measures "
+"the bounding box and the volume, renders three views, renders a "
+"dimensioned drawing where one is available, and writes the description "
+"from those."
 msgstr ""
 "为一个已有对象写出一段可供朗读、面向无障碍访问的描述，并把它保存在该对象的 ``summary:`` 中，``pc ide view`` 和 "
 "Explorer 会显示它。它不会凭名字去猜：它会测量包围盒和体积、渲染三个视图、在有带尺寸图纸可用时渲染一张，并据此写出描述。"
 
-#: ../../source/ai_agents/skills.rst:148
+#: ../../source/ai_agents/skills.rst:368
 msgid "Producing files"
 msgstr "产出文件"
 
-#: ../../source/ai_agents/skills.rst:150
-msgid "``/pc:render``"
-msgstr "``/pc:render``"
+#: ../../source/ai_agents/skills.rst:370
+msgid "``/pc:des-render``"
+msgstr "``/pc:des-render``"
 
-#: ../../source/ai_agents/skills.rst:151
+#: ../../source/ai_agents/skills.rst:371
 msgid ""
-"Draws an object as a PNG, JPEG, SVG or DXF. It handles both cases -- ``pc "
-"render`` for an object a package declares, ``pc adhoc render`` for a file "
-"that belongs to no package -- and that distinction is the first thing it "
-"works out."
+"Draws an object as a PNG, JPEG, SVG or DXF. It handles both cases -- ``pc"
+" render`` for an object a package declares, ``pc adhoc render`` for a "
+"file that belongs to no package -- and that distinction is the first "
+"thing it works out."
 msgstr ""
 "把一个对象画成 PNG、JPEG、SVG 或 DXF。它能处理两种情形 -- 对于包所声明的对象用 ``pc render`` "
 "，对于不属于任何包的文件用 ``pc adhoc render`` -- 而它首先要弄清楚的就是这个区别。"
 
-#: ../../source/ai_agents/skills.rst:155
+#: ../../source/ai_agents/skills.rst:375
 msgid ""
-"What it adds over the bare command is the judgement: which angle answers the"
-" question (front, top, iso, or an arbitrary direction), rendering several "
-"angles at once when one will not do, drawing the ports and interfaces on top"
-" when the question is about how something connects, and rendering part of an"
-" assembly when the whole of it would be unreadable."
-msgstr ""
-"它在裸命令之上加的是判断力：哪个角度能回答这个问题（正面、俯视、等轴，或者任意方向）、在一个角度不够时一次渲染多个角度、在问题关乎某样东西如何连接时在上面画出端口和接口，以及在整个装配体会看不清时只渲染它的一部分。"
+"What it adds over the bare command is the judgement: which angle answers "
+"the question (front, top, iso, or an arbitrary direction), rendering "
+"several angles at once when one will not do, drawing the ports and "
+"interfaces on top when the question is about how something connects, and "
+"rendering part of an assembly when the whole of it would be unreadable."
+msgstr "它在裸命令之上加的是判断力：哪个角度能回答这个问题（正面、俯视、等轴，或者任意方向）、在一个角度不够时一次渲染多个角度、在问题关乎某样东西如何连接时在上面画出端口和接口，以及在整个装配体会看不清时只渲染它的一部分。"
 
-#: ../../source/ai_agents/skills.rst:161
-msgid "``/pc:export``"
-msgstr "``/pc:export``"
+#: ../../source/ai_agents/skills.rst:381
+msgid "``/pc:des-export``"
+msgstr "``/pc:des-export``"
 
-#: ../../source/ai_agents/skills.rst:162
+#: ../../source/ai_agents/skills.rst:382
 msgid ""
-"Writes a CAD file out of an object a package declares -- STEP, BREP, STL, "
-"3MF, OBJ, IGES, glTF, three.js, URDF, or a file type the package implements "
-"itself -- and **changes nothing in** ``partcad.yaml``. It can export part of"
-" an assembly rather than all of it. Use it to hand something to somebody "
-"else."
+"Writes a CAD file out of an object a package declares -- STEP, BREP, STL,"
+" 3MF, OBJ, IGES, glTF, three.js, URDF, or a file type the package "
+"implements itself -- and **changes nothing in** ``partcad.yaml``. It can "
+"export part of an assembly rather than all of it. Use it to hand "
+"something to somebody else."
 msgstr ""
 "把包所声明的某个对象写成一个 CAD 文件 -- "
-"STEP、BREP、STL、3MF、OBJ、IGES、glTF、three.js、URDF，或者某个包自行实现的文件类型 -- 并且 **完全不改动**"
-" ``partcad.yaml`` 。它可以只导出装配体的一部分而不是全部。要把东西交给别人时用它。"
+"STEP、BREP、STL、3MF、OBJ、IGES、glTF、three.js、URDF，或者某个包自行实现的文件类型 -- 并且 "
+"**完全不改动** ``partcad.yaml`` 。它可以只导出装配体的一部分而不是全部。要把东西交给别人时用它。"
 
-#: ../../source/ai_agents/skills.rst:167
-msgid "``/pc:convert``"
-msgstr "``/pc:convert``"
+#: ../../source/ai_agents/skills.rst:387
+msgid "``/pc:des-convert``"
+msgstr "``/pc:des-convert``"
 
-#: ../../source/ai_agents/skills.rst:168
+#: ../../source/ai_agents/skills.rst:388
 msgid ""
-"Changes what something *is*, which is the difference from exporting. For an "
-"object in a package it rewrites the declaration to point at the new file, so"
-" the package now says the object is a STEP where it used to say it was a "
-"script. For a bare file it converts the file and touches no package."
+"Changes what something *is*, which is the difference from exporting. For "
+"an object in a package it rewrites the declaration to point at the new "
+"file, so the package now says the object is a STEP where it used to say "
+"it was a script. For a bare file it converts the file and touches no "
+"package."
 msgstr ""
 "改变某样东西 *是什么*，这正是它与导出的区别。对于包中的对象，它会改写声明，让它指向新的文件，于是这个包现在说该对象是一个 "
 "STEP，而从前它说那是一个脚本。对于一个裸文件，它只转换这个文件，不碰任何包。"
 
-#: ../../source/ai_agents/skills.rst:175
+#: ../../source/ai_agents/skills.rst:395
 msgid "Checking and analysing"
 msgstr "检查与分析"
 
-#: ../../source/ai_agents/skills.rst:177
-msgid "``/pc:validate``"
-msgstr "``/pc:validate``"
+#: ../../source/ai_agents/skills.rst:397
+msgid "``/pc:qual-test``"
+msgstr "``/pc:qual-test``"
 
-#: ../../source/ai_agents/skills.rst:178
+#: ../../source/ai_agents/skills.rst:398
 msgid ""
-"The skill for the :doc:`Validation phase "
-"</digital_thread/lifecycle/validation>`, and the only one that judges a "
-"requirement no program can measure."
+"The skill for the :doc:`Qualification phase "
+"</digital_thread/lifecycle/qualification>`, and the only one that judges "
+"a requirement no program can measure."
 msgstr ""
-":doc:`校验阶段 </digital_thread/lifecycle/validation>` "
+":doc:`验证阶段 </digital_thread/lifecycle/qualification>` "
 "所用的技能，也是唯一一项会去判定任何程序都无法测量的那类需求的技能。"
 
-#: ../../source/ai_agents/skills.rst:181
+#: ../../source/ai_agents/skills.rst:401
 msgid ""
 "It reads what the object's ``requirements:`` section asks for, runs ``pc "
-"test`` for the ports, interfaces and physical properties PartCAD measures, "
-"runs every simulation and every engineering analysis scenario, renders the "
-"object from every angle that matters with its ports and interfaces drawn, "
-"and -- for an assembly -- reads the bill of materials and the assembly "
-"instructions. Then it gives every requirement a verdict: **met, not met, or "
-"\"cannot tell\"**, with the evidence named for each. The third verdict is "
-"what keeps it honest; a feature it has no evidence for is reported as "
-"unjudged rather than passed."
+"qual test`` for the parameters, ports, interfaces and physical properties"
+" PartCAD measures, runs every simulation and every engineering analysis "
+"scenario, renders the object from every angle that matters with its ports"
+" and interfaces drawn, and -- for an assembly -- reads the bill of "
+"materials and the assembly instructions. Then it gives every requirement "
+"a verdict: **met, not met, or \"cannot tell\"**, with the evidence named "
+"for each. The third verdict is what keeps it honest; a feature it has no "
+"evidence for is reported as unjudged rather than passed."
 msgstr ""
-"它读取该对象 ``requirements:`` 小节所要求的内容、对 PartCAD 能测量的端口、接口和物理属性运行 ``pc test`` "
-"、运行每一个仿真和每一个工程分析场景、从每一个重要的角度渲染该对象并画出它的端口和接口，而对于装配体还会读取物料清单和装配说明。然后它给每一项需求下一个结论：**满足、不满足，或者“无法判定”**，并为每一项指明依据。第三种结论正是让它保持诚实的东西；一项它找不到任何依据的特性会被报告为未判定，而不是算作通过。"
+"它读取对象的 ``requirements:`` 小节所要求的内容，对 PartCAD 所测量的参数、端口、接口和物理属性运行 ``pc qual"
+" test`` ，运行每一个仿真和每一个工程分析场景，从每个重要的角度渲染该对象并画出它的端口和接口，并且 -- 对装配体而言 -- "
+"读取物料清单和装配说明。然后它给每条需求一个结论： **满足、不满足，或“无法判断”** "
+"，并为每一条指明证据。第三种结论使它保持诚实；没有证据的特性会被报告为未判定，而不是通过。"
 
-#: ../../source/ai_agents/skills.rst:190
-msgid "``/pc:sim-assembly-fea``"
-msgstr "``/pc:sim-assembly-fea``"
+#: ../../source/ai_agents/skills.rst:410
+msgid "``/pc:cae-fea-from-sim``"
+msgstr "``/pc:cae-fea-from-sim``"
 
-#: ../../source/ai_agents/skills.rst:191
+#: ../../source/ai_agents/skills.rst:411
 msgid ""
-"Turns what a simulation measured into a stress analysis of one part, which "
-"is a thing neither tool does on its own."
+"Turns what a simulation measured into a stress analysis of one part, "
+"which is a thing neither tool does on its own."
 msgstr "把仿真所测得的结果变成对某一个零件的应力分析，而这件事两个工具单独都做不到。"
 
-#: ../../source/ai_agents/skills.rst:194
+#: ../../source/ai_agents/skills.rst:414
 msgid ""
-"It runs the assembly's ``simulate:`` entry, reads the forces and moments "
-"acting at the end of the run on the body the part is welded into, works out "
-"which of them actually load that part and where they land, and writes a new "
-"named scenario into the part's ``fea:`` section beside any already there. "
-"Then it runs ``pc cae fea`` on it and shows the result where there is "
-"somewhere to show it. The step that matters is the third: a force on a "
-"welded body is not a force on the part until somebody decides which of it "
-"the part carries."
+"It runs the assembly's ``qual: sim:`` entry, reads the forces and moments"
+" acting at the end of the run on the body the part is welded into, works "
+"out which of them actually load that part and where they land, and writes"
+" a new named scenario into the part's ``fea:`` section beside any already"
+" there. Then it runs ``pc cae fea`` on it and shows the result where "
+"there is somewhere to show it. The step that matters is the third: a "
+"force on a welded body is not a force on the part until somebody decides "
+"which of it the part carries."
 msgstr ""
-"它运行该装配体的 ``simulate:`` "
-"条目，读取运行结束时作用在该零件被焊接进去的那个刚体上的力和力矩，算出其中哪些确实加在那个零件上以及它们落在哪里，然后在该零件的 ``fea:`` "
-"小节中写入一个新的具名场景，与已有的场景并列。随后它对这个场景运行 ``pc cae fea`` "
+"它运行装配体的 ``qual: sim:`` "
+"条目，读取运行结束时作用在该零件被焊接进去的那个刚体上的力和力矩，算出其中哪些确实加在那个零件上以及它们落在哪里，然后在该零件的 ``fea:``"
+" 小节中写入一个新的具名场景，与已有的场景并列。随后它对这个场景运行 ``pc cae fea`` "
 "，并在有地方可以显示结果时把结果显示出来。真正要紧的是第三步：作用在一个焊接刚体上的力，在有人判定该零件承担了其中哪一部分之前，还不是作用在这个零件上的力。"
+
+#: ../../source/ai_agents/skills.rst:422
+msgid "``/pc:req-add``"
+msgstr "``/pc:req-add``"
+
+#: ../../source/ai_agents/skills.rst:423
+msgid ""
+"Writes the requirements of an object that already exists, in terms of "
+"what it is for rather than how it happens to be modelled now: features in"
+" words, the ports and interfaces it must have, the physical properties it"
+" must stay within. It proposes them as a table and writes only those you "
+"agree to, and a requirement the object fails is a finding, never a reason"
+" to loosen it."
+msgstr "为已有的对象写下需求，按它是用来做什么的，而不是按它现在碰巧是怎么建模的来写：用文字描述的特性、它必须具有的端口和接口、它必须保持在其内的物理属性。它把这些作为表格提出，只写入你同意的那些，而对象不满足的需求是一项发现，绝不是放宽它的理由。"
+
+#: ../../source/ai_agents/skills.rst:429
+msgid "``/pc:cae-add``"
+msgstr "``/pc:cae-add``"
+
+#: ../../source/ai_agents/skills.rst:430
+msgid ""
+"Adds an analysis scenario -- FEA, dynamic, thermal or CFD -- from the "
+"conditions *you* state: where the part is held, what loads it and where, "
+"and the limits. It never guesses a condition, because a plausible-looking"
+" guess produces a plausible-looking number that is wrong; it asks for "
+"each one it is not given. Then it runs the scenario and reads the result "
+"against its limits."
+msgstr ""
+"根据 *你* 陈述的条件添加一个分析场景 -- FEA、动力学、热或 "
+"CFD：零件在哪里被固定、什么对它加载以及加在哪里，还有限值。它绝不猜测条件，因为看似合理的猜测会产生看似合理却错误的数字；对于没有给出的每一项，它都会询问。然后它运行该场景，并对照限值读取结果。"
+
+#: ../../source/ai_agents/skills.rst:436
+msgid "``/pc:qual-sim-add``"
+msgstr "``/pc:qual-sim-add``"
+
+#: ../../source/ai_agents/skills.rst:437
+msgid ""
+"Turns a behaviour you state -- \"it does not tip over\", \"the float "
+"rights itself\" -- into a simulation check tied to the requirement it "
+"demonstrates. It declares the simulation, runs it once to see what the "
+"engine reports, writes the ``validation:`` against that with a threshold "
+"well clear of both outcomes, and runs it until it says what the behaviour"
+" means."
+msgstr ""
+"把你陈述的某个行为 -- “它不会倾倒”、“浮子会自行扶正” -- "
+"变成一项与它所证明的需求相关联的仿真检查。它声明仿真，运行一次看引擎报告什么，据此写下 ``validation:`` "
+"，阈值与两种结果都相距甚远，并反复运行，直到它能说明这个行为意味着什么。"
+
+#: ../../source/ai_agents/skills.rst:443
+msgid "``/pc:sys-issue-report``"
+msgstr "``/pc:sys-issue-report``"
+
+#: ../../source/ai_agents/skills.rst:444
+msgid ""
+"When PartCAD itself fails, finds the defect's issue on GitHub, upvotes it"
+" or files it, and applies the workaround PartCAD's maintainers give "
+"there. ``agentIssues`` in the user configuration (``PC_AGENT_ISSUES``) is"
+" ``auto`` (the default: no asking), ``ask``, or ``off``."
+msgstr ""
+"当 PartCAD 本身失败时，在 GitHub 上找到该缺陷的 issue，给它点赞或提交它，并应用 PartCAD "
+"维护者在那里给出的变通办法。用户配置中的 ``agentIssues`` （``PC_AGENT_ISSUES`` ）可以是 ``auto`` "
+"（默认：不询问）、``ask`` 或 ``off`` 。"
+
+#: ../../source/ai_agents/skills.rst:450
+msgid "Making and buying"
+msgstr "制造与采购"
+
+#: ../../source/ai_agents/skills.rst:452
+msgid "``/pc:mfg-add``"
+msgstr "``/pc:mfg-add``"
+
+#: ../../source/ai_agents/skills.rst:453
+msgid ""
+"Declares how a part is made, in its ``manufacturing:`` section -- "
+"printed, cut, molded; from its design, its stock or its cavity; with the "
+"machine's settings -- and produces the route with ``pc cam``. It chooses "
+"the settings for what the part has to do, and looks at what the machine "
+"makes in section, where the walls, the skins and the infill show."
+msgstr ""
+"在零件的 ``manufacturing:`` 小节中声明它是如何制造的 -- "
+"打印、切削、模塑；从它的设计、它的坯料或它的型腔出发；以及机器的设置 -- 并用 ``pc cam`` "
+"生成工艺路线。它根据零件必须完成的功能选择设置，并查看机器所做出来的剖面，壁、表层和填充都显示在那里。"
+
+#: ../../source/ai_agents/skills.rst:459
+msgid "``/pc:mfg-bvb``"
+msgstr "``/pc:mfg-bvb``"
+
+#: ../../source/ai_agents/skills.rst:460
+msgid ""
+"Works out, for every line an object is made of, what can be bought and "
+"what can be made, recommends one or the other with the reasons, and "
+"records the choices you agree to where the IDE's Build vs Buy tab and "
+"``pc instructions`` read them. It recommends; you decide."
+msgstr ""
+"针对对象所由构成的每一行，判断哪些可以买、哪些可以做，连同理由推荐其中之一，并把你同意的选择记录在 IDE 的 Build vs Buy 标签页和"
+" ``pc instructions`` 读取的地方。它只做推荐；决定权在你。"
+
+#: ../../source/ai_agents/skills.rst:465
+msgid "``/pc:mfg-buy``"
+msgstr "``/pc:mfg-buy``"
+
+#: ../../source/ai_agents/skills.rst:466
+msgid ""
+"Lists what has to be procured (``pc bom``), asks every supplier that can "
+"provide it (``pc supply find`` and ``quote``), and lays the quotes side "
+"by side. It never orders."
+msgstr ""
+"列出必须采购的东西（``pc bom`` ），向每个能提供它的供应商询问（``pc supply find`` 和 ``quote`` "
+"），并把报价并排摆出。它绝不下单。"
+
+#: ../../source/ai_agents/skills.rst:470
+msgid "``/pc:mfg-buy-order``"
+msgstr "``/pc:mfg-buy-order``"
+
+#: ../../source/ai_agents/skills.rst:471
+msgid ""
+"Turns a quote into an order you place: quotes again, leaves out what you "
+"chose to build, and lays out exactly what to order from each supplier, at"
+" what price and when it would arrive. It goes no further without your "
+"explicit yes to that list, and never fills in a checkout or a payment. "
+"PartCAD cannot place an order itself yet, and keeps no inventory."
+msgstr ""
+"把报价变成由你下达的订单：再次报价，剔除你选择自己制造的部分，并确切列出要向每个供应商订什么、价格多少以及何时到货。没有你对该清单明确的同意，它不会再往前一步，也绝不会填写结账或付款信息。PartCAD"
+" 目前还不能自己下单，也不保存库存。"
+
+#: ../../source/ai_agents/skills.rst:477
+msgid "``/pc:mfg-assy-instructions``"
+msgstr "``/pc:mfg-assy-instructions``"
+
+#: ../../source/ai_agents/skills.rst:478
+msgid ""
+"Writes the assembly instructions with ``pc instructions``, reads every "
+"page -- its pictures included -- against the bill of materials and the "
+"Build vs Buy choices, and fixes the assembly where a step cannot be "
+"followed."
+msgstr ""
+"用 ``pc instructions`` 编写装配说明，对照物料清单和 Build vs Buy 的选择阅读每一页 -- 包括其中的图片 -- "
+"并在某一步无法照做时修正装配体。"
+
+#: ../../source/ai_agents/skills.rst:484
+msgid "Reviewing and changing"
+msgstr "审阅与修改"
+
+#: ../../source/ai_agents/skills.rst:486
+msgid "``/pc:ops-comments``"
+msgstr "``/pc:ops-comments``"
+
+#: ../../source/ai_agents/skills.rst:487
+msgid ""
+"Reads the review comments on an object, sorts what each thread asks for, "
+"makes the changes you agree to, and answers each thread saying what was "
+"changed -- signed as the client signs, with ``git config user.name``, and"
+" saying an agent made the change. Questions and disagreements are left to"
+" you."
+msgstr ""
+"读取对象上的审阅评论，整理每个评论串所要求的内容，做出你同意的修改，并回复每个评论串，说明改了什么 -- 以客户端署名的方式署名，即 ``git "
+"config user.name`` ，并说明这是由智能体做出的修改。疑问和分歧留给你。"
+
+#: ../../source/ai_agents/skills.rst:492
+msgid "``/pc:ops-impact``"
+msgstr "``/pc:ops-impact``"
+
+#: ../../source/ai_agents/skills.rst:493
+msgid ""
+"Before a change, finds what uses an object; after it, what the change "
+"reaches and what each of those risks (``pc ops used-by``, ``pc ops "
+"impact``, ``pc ops rev diff``), and runs the tests of what it reached. It"
+" stages and makes a revision only when you ask."
+msgstr ""
+"在改动之前，找出什么在使用某个对象；改动之后，找出这项改动波及什么以及其中每一项有什么风险（``pc ops used-by``、``pc ops"
+" impact``、``pc ops rev diff`` ），并运行被波及对象的测试。只有当你要求时，它才会暂存并创建修订。"
+
+#~ msgid ""
+#~ "``pc init`` writes the Claude Code "
+#~ "plugin into the repository and "
+#~ "``pc-``-prefixed copies into ``.cursor/skills``, "
+#~ "so an agent opening that repository "
+#~ "finds them with nothing to install. "
+#~ ":doc:`/ai_agents/plugins` covers the other way"
+#~ " in -- installing the published "
+#~ "plugin into the agent instead of "
+#~ "into the repository."
+#~ msgstr ""
+#~ "``pc init`` 会把 Claude Code 插件写进仓库，并把带"
+#~ " ``pc-`` 前缀的副本写进 ``.cursor/skills`` "
+#~ "，于是打开那个仓库的智能体不需要安装任何东西就能找到它们。:doc:`/ai_agents/plugins` 讲的是另一条路"
+#~ " -- 把已发布的插件安装到智能体里，而不是安装到仓库里。"
+
+#~ msgid ""
+#~ "It renders the part **from several "
+#~ "angles and compares each view against"
+#~ " the description**, because a single "
+#~ "projection hides whatever is behind it"
+#~ " -- then iterates on what the "
+#~ "comparison found."
+#~ msgstr ""
+#~ "它 **从多个角度渲染该零件，并把每一个视图都与描述作对比**，因为单独一张投影会把它背后的东西全都藏起来 --"
+#~ " 然后根据对比所发现的问题进行迭代。"
+
+#~ msgid "``/pc:gen-assembly``"
+#~ msgstr "``/pc:gen-assembly``"
+
+#~ msgid ""
+#~ "Authors a 2D sketch -- build123d, "
+#~ "CadQuery, DXF, SVG or a basic "
+#~ "outline -- and validates it by "
+#~ "rendering it to SVG and comparing "
+#~ "that against the description. Sketches "
+#~ "are what parts are extruded and "
+#~ "swept from, and what a port's "
+#~ "boundary is drawn with."
+#~ msgstr ""
+#~ "编写一张 2D 草图 -- build123d、CadQuery、DXF、SVG "
+#~ "或者一个基本轮廓 -- 并通过把它渲染成 SVG "
+#~ "再与描述作对比来校验它。草图是零件被拉伸和扫掠出来的依据，也是端口边界用来绘制的东西。"

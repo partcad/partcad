@@ -96,7 +96,7 @@ def keyed_on(base: CacheHash, listed: list[str], base_dir: str) -> CacheHash:
     """
     if not listed or base.hasher is None or base.get() is None:
         return base
-    key = CacheHash(base.name, hasher=base.hasher, cache=True)
+    key = CacheHash(base.name, hasher=base.hasher, cache=True, files=base.files)
     key.add_string(_TAG)
     for entry, path in zip(listed, resolved(listed, base_dir)):
         key.add_string(entry)

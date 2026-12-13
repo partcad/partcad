@@ -12,6 +12,7 @@ with something the caller can read. The container itself is
 `partcad.remote_docker`'s business, and is tested there.
 """
 
+import io
 import json
 import threading
 import types
@@ -481,6 +482,23 @@ def test_serving_a_reachable_address_without_a_token_is_refused(monkeypatch, cap
 
     assert not started
     assert "--token" in caplog.text
+
+
+def test_its_standard_streams_are_utf_8_where_they_are_not_a_terminal(monkeypatch, caplog):
+    """As `pc`'s and the daemon's are: a log redirected to a file on Windows would otherwise be in the code page."""
+    streams = {
+        name: io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors=errors)
+        for name, errors in (("stdout", "strict"), ("stderr", "backslashreplace"))
+    }
+    for name, stream in streams.items():
+        monkeypatch.setattr("sys." + name, stream)
+    monkeypatch.setattr(service, "ThreadingHTTPServer", lambda *a, **k: None)
+    monkeypatch.delenv("PC_REMOTE_SANDBOX_TOKEN", raising=False)
+
+    with caplog.at_level("ERROR"):
+        assert service.main(["--host", "0.0.0.0"]) == 1  # Refused, which is as far as this needs to go.
+
+    assert {name: stream.encoding for name, stream in streams.items()} == {"stdout": "utf-8", "stderr": "utf-8"}
 
 
 def test_a_token_that_is_not_ascii_is_refused_rather_than_raised(guarded, upstream):

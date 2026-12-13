@@ -1,0 +1,8 @@
+{# 'gap' is named in this comment only, as param_gap, and that is not reading it. #}
+# Nor is this YAML comment, param_gap, which Jinja2 copies out as text.
+links:
+{%- for i in range(param_count) %}
+  - part: shelf
+    name: shelf-{{ i }}
+    location: [[0, 0, {{ i * 300 }}], [0, 0, 1], 0]
+{%- endfor %}

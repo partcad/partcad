@@ -70,8 +70,34 @@ def context(ctx, name=None):
     return _partcad_context
 
 
+def _configured_look(ctx):
+    """What 'ctx''s configuration says things are seen as, for a show ('protocol.KEY_CONFIGURED_LOOK'), or None.
+
+    Never raises, as a show does not: a configuration that cannot be read
+    leaves the viewer to its settings and PartCAD's defaults.
+    """
+    try:
+        from . import scene_look
+
+        return scene_look.configured(getattr(ctx, "user_config", None))
+    except Exception as e:
+        pc_logging.debug("The configuration's 'look' was not read for the Digital Thread: %s" % e)
+        return None
+
+
 async def show(
-    ctx, tree, name=None, kind=None, package=None, tab=None, scenario=None, section=None, extra_details=None, cam=None
+    ctx,
+    tree,
+    name=None,
+    kind=None,
+    package=None,
+    tab=None,
+    scenario=None,
+    section=None,
+    extra_details=None,
+    cam=None,
+    uncut=None,
+    look=None,
 ):
     """Display one shape tree in the IDE's Digital Thread.
 
@@ -90,13 +116,23 @@ async def show(
     ('partcad_ide_client.protocol.KEY_SCENARIO'), or None for its first.
 
     'section' is the cross-section 'tree' was cut to ('partcad.shape_section'),
-    or None for the whole object; the viewer keeps its sliders by it.
+    or None for the whole object; the viewer keeps its sliders by it. 'uncut'
+    is what of it is drawn whole because it could not be cut, a sentence for
+    each ('partcad_ide_client.protocol.KEY_UNCUT'), which the viewer says.
 
     'extra_details' is what the 3D view's "Extra details" box said when 'tree'
     was drawn ('partcad_ide_client.protocol.KEY_EXTRA_DETAILS'), and 'cam' the
     machine and settings it is the product of, for the CAM tab
     ('protocol.KEY_CAM'): see 'cam_view'. Both are passed on as they are, so
     that the viewer knows what is on screen.
+
+    'look' is how the object says it is seen - what a scene says it stands
+    against and what lights it ('partcad.scene_look.facts()') - or None for
+    an object that says nothing about it, which the viewer sees as its
+    settings, and PartCAD's defaults, say ('protocol.KEY_LOOK'). What this
+    machine's configuration says ('look' in it, see
+    'partcad.scene_look.configured') goes with every show, beneath both
+    ('protocol.KEY_CONFIGURED_LOOK').
 
     Never raises: a show is a side effect of browsing a package, and neither a
     missing IDE nor a shape that will not tessellate should fail the command
@@ -132,6 +168,9 @@ async def show(
             section=section,
             extra_details=extra_details,
             cam=cam,
+            **({"uncut": uncut} if uncut else {}),
+            **({"look": look} if look else {}),
+            configured_look=_configured_look(ctx),
         )
         return True
     except client.ViewerNotAvailable as e:

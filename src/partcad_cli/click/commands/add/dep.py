@@ -11,6 +11,7 @@ before doing exactly what it does.
 
 import rich_click as click
 
+from ...replacing import replace_option
 from ..ops.deps.add import add
 
 
@@ -26,7 +27,10 @@ from ..ops.deps.add import add
     default=None,
     help="The branch of a git dependency to track. Defaults to the one the repository calls its default.",
 )
+@replace_option(
+    "ALIAS", help_text="Replace the dependency the package declares as ALIAS already; without this, it is refused"
+)
 @click.pass_context
-def cli(click_ctx: click.Context, alias: str, location: str, track: str):
+def cli(click_ctx: click.Context, alias: str, location: str, track: str, replace: bool):
     click.echo("'pc add dep' is 'pc ops deps add' now", err=True)
-    add(click_ctx.obj, click_ctx.parent.params.get("package") or "", alias, location, track)
+    add(click_ctx.obj, click_ctx.parent.params.get("package") or "", alias, location, track, replace=replace)

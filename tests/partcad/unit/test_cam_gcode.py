@@ -52,11 +52,12 @@ MODULE_NAME = "partcad.builtin.cam.cam_gcode"
 
 
 class _WrapperCommonStub:
-    """The two helpers `cam_gcode` imports from `wrapper_common`.
+    """The helpers `cam_gcode` imports from `wrapper_common`.
 
     The real one pulls in `ocp_serialize` and with it a CAD stack that the
-    sandbox has and this process need not, and neither helper is what is under
-    test -- they turn an exception into a string on its way back to PartCAD.
+    sandbox has and this process need not, and no helper is what is under test
+    -- two turn an exception into a string on its way back to PartCAD, and one
+    keeps OCCT's chatter off the console.
     """
 
     @staticmethod
@@ -65,6 +66,12 @@ class _WrapperCommonStub:
 
     @staticmethod
     def handle_exception(exc, script=None):
+        pass
+
+    @staticmethod
+    def quiet_occt():
+        # OCCT's messenger is the process's: quietening it here would change
+        # what every later test in this worker sees.
         pass
 
 

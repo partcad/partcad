@@ -8,6 +8,8 @@ import os
 
 import rich_click as click
 
+from partcad_utils import stdio_encoding
+
 from .. import SystemCommands
 
 
@@ -26,7 +28,11 @@ def read(path):
     if path is None:
         return None
     if path == "-":
-        return click.get_text_stream("stdin").read()
+        # UTF-8 when it is a pipe, whatever the code page (partcad_utils.stdio_encoding).
+        try:
+            return click.get_text_stream("stdin").read()
+        except UnicodeDecodeError as e:
+            raise click.BadParameter(stdio_encoding.not_utf8(e)) from e
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         return f.read()
 

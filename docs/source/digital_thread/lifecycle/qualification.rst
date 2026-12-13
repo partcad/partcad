@@ -145,7 +145,22 @@ the ones named:
 An interface has no geometry for a test to look at, so qualifying one
 (``pc qual test -i <interface>``, and every interface of a package a package's
 run reaches) is building it: its ports and everything it inherits, implements
-or mates with. One that cannot be built fails with the reason, like a test.
+or mates with. That is the ``cad`` test's question, "Builds", and it is asked of
+an interface when ``cad`` is: ``-f requirements`` (which is ``pc req test``) or
+``--topology`` asks nothing of one. One that cannot be built fails with the
+reason, like a test.
+
+A package qualifies only if it loaded as it is declared. A declaration it
+refused as it loaded -- a name another kind of object of the package has, a
+parameter whose default its own bounds refuse -- or could not make, and a
+mating its own ``mates:`` section asks for and cannot have, fail its run
+whatever tests were asked, each saying why: nothing was asked of what is not
+there.
+
+The command exits non-zero when anything it ran did not pass, and its last line
+names what did not: a package run as a whole by its name, an object by the test.
+That is the verdict the tests answered, not whether an error was logged, so a
+daemon that loaded the package for an earlier command still fails it.
 
 ``pc qual add`` declares a test, writing ``<object>.qual.<subtype>.<name>`` into
 the object's package:
@@ -165,6 +180,121 @@ analyses, whose findings are basic tests of their own (see
 
 Every verdict is cached under everything it depends on, so the command line, the
 panel and CI give the same answer and an unchanged object costs a lookup.
+
+.. _qualification-receipt:
+
+The receipt
+-----------
+
+Every run leaves a **receipt** in each package of the workspace it qualified
+anything of: ``partcad-qual.yaml`` beside its ``partcad.yaml``, a record of every
+object the run asked anything of, what that object *is*, and the verdict of each
+test on it. That is every qualification run, wherever it was asked from -- ``pc
+qual test``, ``pc qual test --simulation``, the IDE's Requirements, Basic,
+Topology, Other and Simulation tabs as they run, an AI agent's ``qual_test``. It is meant to be committed with the package, so that what a commit
+holds and the verdicts on it travel together:
+
+.. code-block:: yaml
+
+  package: //bracket
+  hash: 4b9e...                    # the package's own declaration
+  verdict: failed
+  objects:
+    bracket:
+      kind: part
+      hash: 9f2c...
+      dependencies:
+        //pub/std/metric/m3:nut: 41ab...
+      verdict: failed
+      tests:
+        cad: passed
+        manufacturability: failed
+        tolerance-edges: not-applicable
+      simulations:
+        stands-up: passed
+
+An object's ``hash`` is what it is made of, and nothing about where or when it
+was looked at: its declaration as ``pc copy`` writes it, less what people say
+about it (``desc``, ``docs``, ``comments``); the files it is built from, by the
+id git gives their content, so a checkout with other line endings is no change
+(a symbolic link by its target and by what that holds);
+and the hashes of what it uses, which ``dependencies`` lists -- the sketch a part
+is extruded from, the parts an assembly places, the interfaces it implements.
+So the same files give the same hash on every machine, and changing a part moves
+the hash of every assembly it is in. PartCAD's own ``//builtin`` packages are not
+dependencies.
+
+A verdict is one of the five the UI shows: ``passed``, ``failed``, ``warned``,
+``skipped`` or ``not-applicable``; an object that could not be made at all is
+``not-made``. The file is sorted and holds no time, version or machine, so a run
+that finds nothing new leaves it exactly as it was.
+
+``simulations`` is each simulation of the object's ``qual: sim:`` that ran on its
+own -- ``pc qual test --simulation``, the Simulation tab -- by name: ``passed`` or
+``failed`` by its ``validation:`` (a run that did not deliver is ``failed``), and
+``skipped`` for one with no ``validation:`` to judge it by. The ``sim`` check, which
+runs them all, is under ``tests`` like any other. A run with another plugin than
+the simulation names (``--plugin``) is not recorded: it is not what the object
+claims. A package's own ``requirements:`` are the package's ``requirements``
+check, in a ``tests`` of its own beside its ``verdict``.
+
+A run of one object, or of some tests (``-f``, ``--basic``, one of the IDE's
+tabs, one simulation), rewrites only what it ran: the other objects keep their
+entries, and an object keeps the verdicts of the tests and simulations not asked
+-- unless its hash moved, which makes them verdicts on something else. The
+package's own verdicts go once its hash moves, and once a run finds any object
+of it moved or gone, since they are said of everything it declares. A run over a
+whole package also drops the objects it no longer declares. Keys PartCAD did not
+write are left where they are.
+
+Only packages that are the user's get one -- inside the workspace's root, and
+not a copy PartCAD downloaded -- and a package names another file, or none, in
+its own ``qual:`` section (which is why no qualification plugin can be called
+``receipt``):
+
+.. code-block:: yaml
+
+  qual:
+    receipt: qualification/receipt.yaml   # or false, for none
+
+The file has to be inside the package, a symbolic link on the way to it included.
+A file that is there and is not a receipt -- not YAML, or not laid out as one
+(``package``, ``hash``, ``verdict`` and ``objects``), like the package's own
+``partcad.yaml`` -- is left as it is, and the run says it could not write the
+receipt. Which package a receipt names is not asked: one that moved keeps it.
+
+Before a commit
+^^^^^^^^^^^^^^^
+
+``pc init`` installs a git **pre-commit hook** into the repository holding the
+PartCAD root, which runs ``pc qual test --pre-commit`` there before every commit,
+and stops the commit in two cases:
+
+* a test did not pass, or the receipt could not be written -- ``--pre-commit``
+  exits as a run without it does, so a failing test stops the commit;
+* the receipt has changes that are not staged. ``--pre-commit`` prints where
+  each receipt the run left is, one per line on standard output, and the hook
+  asks git whether each one is committed as it is on disk: a receipt the run
+  just rewrote, one an earlier run wrote and nobody added, and one edited since
+  it was staged all stop the commit. One that ``.gitignore`` names does not.
+
+So a commit that changes a part stops once, with the receipt rewritten for it --
+review it, ``git add`` it and commit again:
+
+.. code-block:: shell
+
+  $ git commit -m "Thicker bracket"
+  ...
+  The qualification receipt has changes that are not staged:
+      partcad-qual.yaml
+  Review it, 'git add' it and commit again.
+  $ git add partcad-qual.yaml && git commit -m "Thicker bracket"
+
+The hook qualifies the files in the working tree, which is what is committed
+when everything is staged. A commit that has to go in anyway is git's to allow:
+``git commit --no-verify`` runs no pre-commit hook at all, PartCAD's included.
+``pc init --pre-commit-hook-only`` installs it beside a package that exists
+already; ``--no-pre-commit-hook`` leaves it out.
 
 In the UI
 =========
@@ -257,7 +387,7 @@ again regardless.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:qual-test``
   The skill for this phase. It runs ``pc qual test`` and ``pc qual test --simulation``, renders the
   object from every angle that matters with its ports and interfaces drawn, reads
   the bill of materials and the assembly instructions of an assembly, and gives
@@ -265,11 +395,15 @@ Agent skills
   the requirements -- prose, which no program can measure -- is judged there and
   nowhere else.
 
-``/pc:sim-assembly-fea``
+``/pc:cae-fea-from-sim``
   Turns the forces a simulation measured into an FEA scenario on one part, which
   is then checked like any other (see :doc:`/digital_thread/lifecycle/analysis`).
 
-``/pc:render``
+``/pc:qual-sim-add``
+  Turns a behaviour you state into a simulation check with a validation, and
+  runs it.
+
+``/pc:des-render``
   Produces the views that are the evidence for a feature nothing can measure.
 
 A skill runs the same commands, through the same cache, so a verdict an agent

@@ -84,7 +84,7 @@ CONTEXT = """# PartCAD
 (build123d, CadQuery, OpenSCAD, ...) or read from a file (STEP, STL, ...). Objects are named
 `//package/path:name`.
 
-- This extension needs PartCAD's command line tool, `pc`, on `PATH`. Where it is missing, follow the `pc-setup`
+- This extension needs PartCAD's command line tool, `pc`, on `PATH`. Where it is missing, follow the `pc-sys-setup`
   skill to install it.
 - Drive PartCAD with the `partcad` MCP server this extension starts (`pc mcp`), or with `pc` in a shell: run it
   as `pc --no-ansi <command>` and capture both streams (`2>&1`), or its progress bars corrupt the output.

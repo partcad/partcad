@@ -128,9 +128,13 @@ accepts.
 Agent skills
 ============
 
-``/pc:export`` and ``/pc:convert``
+``/pc:mfg-add``
+  Declares how a part is made and produces its route, which is what this tab
+  lists for each part that is built.
+
+``/pc:des-export`` and ``/pc:des-convert``
   Write the file a machine or a shop is given, in the format it asks for.
 
-``/pc:validate``
+``/pc:qual-test``
   Reads the assembly instructions these steps become, as part of giving a
   requirement its verdict.

@@ -758,3 +758,98 @@ def test_only_timeout_markers_move_the_bound():
     client._observe("log", {"kind": timeouts.START, "seconds": "soon", "package": "//pkg", "item": "a"})
     client._observe("info", timeouts.event(timeouts.START, 900.0, "//pkg", "a"))
     assert client._timeout == 300.0
+
+
+# ---------------------------------------------------------------------------
+# Who answered. The path was checked before connecting, but in a state
+# directory others can write to an entry can be renamed between that check and
+# the connection; the kernel's answer about the connection itself cannot be.
+# ---------------------------------------------------------------------------
+
+
+def _listening(socket_dir):
+    """A socket something listens on, and nothing serves: enough to connect to."""
+    path = str(socket_dir / "socket")
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(path)
+    server.listen(4)
+    return server, path
+
+
+def test_a_daemon_of_this_user_s_is_connected_to(socket_dir):
+    server, path = _listening(socket_dir)
+    try:
+        client_module._open_socket(path).close()
+    finally:
+        server.close()
+
+
+def test_a_daemon_another_user_runs_is_refused_before_anything_is_sent(socket_dir, monkeypatch):
+    from partcad_utils import workspace
+    from partcad_utils.workspace import EndpointError
+
+    monkeypatch.setattr(workspace, "peer_uid", lambda sock: os.geteuid() + 1)
+    server, path = _listening(socket_dir)
+    try:
+        with pytest.raises(EndpointError, match="runs as user %d, not as this user" % (os.geteuid() + 1)):
+            client_module._open_socket(path)
+        # Nothing was sent: the connection was closed without a byte on it.
+        peer, _ = server.accept()
+        peer.settimeout(5)
+        assert peer.recv(1) == b""
+        peer.close()
+    finally:
+        server.close()
+
+
+def test_a_daemon_whose_user_cannot_be_told_is_refused(socket_dir, monkeypatch):
+    from partcad_utils import workspace
+    from partcad_utils.workspace import EndpointError
+
+    monkeypatch.setattr(workspace, "peer_uid", lambda sock: None)
+    server, path = _listening(socket_dir)
+    try:
+        with pytest.raises(EndpointError, match="cannot tell which user runs the PartCAD daemon"):
+            client_module._open_socket(path)
+    finally:
+        server.close()
+
+
+def test_verify_endpoint_has_nothing_to_check_without_af_unix(monkeypatch):
+    """Windows' Python has no AF_UNIX: what `pc daemon start` prints there is a pipe, and there is nothing to ask."""
+    monkeypatch.delattr(socket, "AF_UNIX")
+    client_module.verify_endpoint("/run/partcad/socket")
+
+
+def test_connect_runs_a_one_shot_service_rather_than_talk_to_someone_else_s_daemon(monkeypatch, caplog):
+    from partcad_utils.workspace import EndpointError
+
+    def refused(cwd, extra_args, state_dir):
+        raise EndpointError("the PartCAD daemon at /x runs as user 4242, not as this user")
+
+    monkeypatch.setattr(client_module, "_connect_daemon", refused)
+    monkeypatch.setattr(client_module, "_connect_stdio", lambda cwd, extra_args: "one-shot")
+    with caplog.at_level(logging.WARNING, logger="partcad_client.client"):
+        assert client_module.connect(extra_args=["--internal-state-dir", "/s"]) == "one-shot"
+    assert "runs as user 4242" in caplog.text
+
+
+def test_verify_endpoint_refuses_another_user_s_daemon(socket_dir, monkeypatch):
+    from partcad_utils import workspace
+    from partcad_utils.workspace import EndpointError
+
+    server, path = _listening(socket_dir)
+    try:
+        client_module.verify_endpoint(path)  # this user's
+        monkeypatch.setattr(workspace, "peer_uid", lambda sock: os.geteuid() + 1)
+        with pytest.raises(EndpointError):
+            client_module.verify_endpoint(path)
+    finally:
+        server.close()
+
+
+def test_verify_endpoint_leaves_what_it_cannot_check_to_the_caller(socket_dir):
+    # A named pipe has no peer to ask about; a socket nobody takes the
+    # connection on is the caller's to find out about.
+    client_module.verify_endpoint("\\\\.\\pipe\\partcad-0123456789abcdef")
+    client_module.verify_endpoint(str(socket_dir / "nothing-here"))

@@ -110,6 +110,57 @@ def test_every_skill_says_when_to_use_it(name):
     )
 
 
+# --- The requirements are not the skills' to change ---
+#
+# An object's `requirements:` are the requirements *for* its design, and an
+# agent that may rewrite them can make any check pass by relaxing what failed.
+# So every skill says, in one shared wording, that it never changes a
+# requirement it did not introduce itself -- the same wording `AGENTS.md` and
+# `pc mcp` carry (`partcad_utils/agent_requirements.md`). A skill that never
+# touches an object's declaration is named here instead, with why; a new skill
+# is neither until someone decides which, and this is where that is noticed.
+
+REQUIREMENTS_HEADING = "## The requirements are not yours to change"
+
+CHANGES_NO_DECLARATION = {
+    "des-export": "writes files out of a package; `pc export` changes nothing in partcad.yaml",
+    "des-render": "writes pictures; nothing it runs changes partcad.yaml",
+    "des-search": "reads the package and the public index",
+    "mfg-buy": "reads the bill of materials and asks suppliers for quotes; it writes nothing",
+    "mfg-buy-order": "lays out an order for the user to place; it writes nothing",
+    "mfg-bvb": "records Build vs Buy choices under ~/.partcad/garage, never in partcad.yaml",
+    "sys-healthcheck": "repairs the machine and the daemon; nothing it runs changes partcad.yaml",
+    "sys-init": "runs `pc init`, which creates a package with no objects in it",
+    "sys-setup": "installs PartCAD",
+}
+
+
+def _words(text: str) -> str:
+    """Text with its line breaks and indentation folded, as markdown reads it."""
+    return " ".join(text.split())
+
+
+def test_every_exemption_from_the_requirements_rule_is_a_skill():
+    """An exemption outliving its skill is one a new skill of that name inherits."""
+    assert set(CHANGES_NO_DECLARATION) <= set(_skill_ids())
+
+
+@pytest.mark.parametrize("name", [name for name in _skill_ids() if name not in CHANGES_NO_DECLARATION])
+def test_every_skill_leaves_requirements_it_did_not_introduce_alone(name):
+    """Word for word, so that tightening the rule in one place tightens it everywhere."""
+    from partcad_utils import agent_skills
+
+    text = (SKILLS / name / "SKILL.md").read_text(encoding="utf-8")
+    assert REQUIREMENTS_HEADING in text.splitlines(), (
+        "%s/SKILL.md has no %r section: add it, or name the skill in CHANGES_NO_DECLARATION with the reason it "
+        "never changes an object's declaration" % (name, REQUIREMENTS_HEADING)
+    )
+    section = text.split(REQUIREMENTS_HEADING, 1)[1].split("\n## ", 1)[0]
+    assert agent_skills.requirements_instruction() in _words(section), (
+        "%s/SKILL.md does not carry partcad_utils/agent_requirements.md word for word" % name
+    )
+
+
 def test_the_marketplace_entry_and_the_plugin_manifest_agree():
     """`claude plugin tag` refuses to tag a release where these disagree.
 
@@ -150,7 +201,7 @@ def _library_files():
     """Every file the library and the manifest consist of, as the wheel sees them.
 
     Relative to the data package, which is what a `package-data` pattern is
-    matched against: `skills/init/SKILL.md`, `plugin.json`.
+    matched against: `skills/sys-init/SKILL.md`, `plugin.json`.
     """
     names = [p.relative_to(SKILLS.parent).as_posix() for p in SKILLS.rglob("*") if p.is_file()]
     return sorted(names + [MANIFEST_LINK.name])

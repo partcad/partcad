@@ -46,10 +46,12 @@ import base64
 import os
 import tempfile
 
+from partcad_utils.parameters import parameter_value
+
 from . import code_version, discovered_dependencies
 from . import logging as pc_logging
 from . import output, request_paths, sandbox_versions, shape_envelope, wrapper, wrapper_container
-from .cache_hash import CacheHash
+from .cache_hash import CacheHash, fingerprint_changed
 from .process_crash import describe_exit_code
 from .runtime import SandboxUnavailable
 from .runtime_python import environment_requirements
@@ -356,7 +358,9 @@ class TypeWrapperFactory:
         found = await self.ctx.cache_shapes.read_data_async(self._declared_key, [discovered_dependencies.KEY])
         listed = discovered_dependencies.parse(found.get(discovered_dependencies.KEY))
         if listed:
+            previous = shape.hash
             shape.hash = discovered_dependencies.keyed_on(self._declared_key, listed, self._discovered_base_dir())
+            shape.hash.inherit_files(previous)
 
     async def _record_discovered(self, shape, reported) -> None:
         """Keep the files a build of 'shape' reported reading, and key it on them from now on.
@@ -370,19 +374,48 @@ class TypeWrapperFactory:
         await self.ctx.cache_shapes.write_data_async(
             self._declared_key, {discovered_dependencies.KEY: discovered_dependencies.serialize(listed)}
         )
+        # A file the key had before the build - the object's own, and those the
+        # last build reported ('_key_on_discovered') - is remembered as it was
+        # then ('inherit_files'). One it did not have is noted now, after the
+        # build read it: nobody knew of it before, and an edit landing during
+        # the build is missed until the next one, exactly as the key misses it.
+        previous = shape.hash
         shape.hash = discovered_dependencies.keyed_on(self._declared_key, listed, base_dir)
+        shape.hash.inherit_files(previous)
+        # And one of those edited since the build began was read by it in one
+        # state and is keyed on in the other: kept, what was built from the
+        # file before the edit would be served for the file after it. It is
+        # not kept, then; and it is stale, so the next command builds it again.
+        # Checked after the key is worked out, so that an edit between the two
+        # is not missed either.
+        if any(fingerprint_changed(path, previous.files[path]) for path in shape.hash.files if path in previous.files):
+            pc_logging.info(
+                "%s: a file it is made from changed while it was being built, so it is not cached" % shape.name
+            )
+            shape.hash = CacheHash(shape.hash.name, files=shape.hash.files)
 
     def _type_versions(self):
+        """The versions of the type's code: its plugin's, else its script's - and PartCAD's own for such code.
+
+        PartCAD's ('code_version.PACKAGE_CODE_VERSION') is in the key already
+        for an object a plugin serves ('ShapeFactory.code_versions'), and is
+        not added a second time.
+        """
         type_project = self.ctx.get_project(self.type_package)
         if type_project is None:
             return None  # 'instantiate()' says so, where it can fail the object
+        served = getattr(self.project, "plugin_ref", None) is not None
+
+        def key(versions):
+            return code_version.key(versions) if served else code_version.package_code_key(versions)
+
         plugin_version = getattr(type_project, "plugin_cache_version", 0)
         if plugin_version:
             # Already in the key when the object is served by the same plugin -
             # an LDraw part and the partType that builds it are.
             if getattr(self.project, "plugin_ref", None) == type_project.plugin_ref:
                 return None
-            return code_version.key([(type_project.plugin_ref, plugin_version)])
+            return key([(type_project.plugin_ref, plugin_version)])
         type_config = self._type_config(type_project, self.type_name)
         if type_config is None:
             return None
@@ -390,7 +423,7 @@ class TypeWrapperFactory:
             script = self._script_path(type_project, type_config.get("path", self.type_name + ".py"))
         except ValueError:
             return None  # 'instantiate()' says so, where it can fail the object
-        return code_version.key([(self.type_ref, code_version.declared(script))])
+        return key([(self.type_ref, code_version.declared(script))])
 
     def _script_path(self, type_project, script_rel) -> str:
         """The absolute path of the type's script, or ValueError if it is outside the type's package.
@@ -486,7 +519,7 @@ class TypeWrapperFactory:
         if self.path:
             request["path"] = os.path.abspath(self.path)
         for param_name, param in (self.config.get("parameters") or {}).items():
-            request["parameters"][param_name] = param.get("default") if isinstance(param, dict) else param
+            request["parameters"][param_name] = parameter_value(param)
         return request
 
     async def run_type_async(self, shape, type_project, type_config):
@@ -621,6 +654,6 @@ class TypeWrapperFactory:
             # key that leaves those files out would be served after one of them
             # changed. Not cached, then, and so built again.
             pc_logging.warning("%s: what it is read from could not be told, so it is not cached" % shape.name)
-            shape.hash = CacheHash(shape.hash.name)
+            shape.hash = CacheHash(shape.hash.name, files=shape.hash.files)
         else:
             await self._record_discovered(shape, response.get("dependencies") or [])

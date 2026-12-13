@@ -8,7 +8,8 @@
 //
 
 import * as vscode from 'vscode';
-import { PartcadBackend, restartBackend, terminalText } from './common/backend';
+import { PartcadBackend, restartBackend, setDefaultStateDir, terminalText } from './common/backend';
+import { declare } from './common/declare';
 import { registerLogger, traceError, traceInfo, traceLog, traceVerbose } from './common/log/logging';
 import {
     checkIfConfigurationChanged,
@@ -32,11 +33,14 @@ import { PartcadContext } from './PartcadContext';
 import { PartcadLint } from './PartcadLint';
 import { registerSpellingDictionary } from './spelling';
 import { registerWorkbenchRequests } from './workbenchRequest';
+import { changeDataFolder, offerDataFolder } from './dataFolder';
 import { PartcadViewer } from './viewer/PartcadViewer';
 import { PartcadViewerServer } from './viewer/PartcadViewerServer';
 import { ExplorerItemLike, collectIdeState } from './ideState';
 import * as PartcadItem from './PartcadItem';
 import { examples } from './examples';
+import { convertObject } from './convertObject';
+import { OFFERED_TARGETS, asConvertible, isConvertKind, whyNotConvertible } from './conversions';
 import { PART_TYPE_CHOICES, partTypeChoice, partTypeDescription, partTypeFilters } from './partTypes';
 import { PartcadTerminals, setTerminalWriter, TERMINAL_PROFILE_ID, writeTerminal } from './terminal';
 import * as utils from './utils';
@@ -57,6 +61,50 @@ let currentItemName: string = '//';
 let currentItemPackage: string = '//';
 let currentItemParams: { [id: string]: string } = {};
 let itemToSelectOnRestart: string | undefined = undefined;
+
+/**
+ * Run one of the `partcad.add*Real` commands, asking before it replaces a declaration of the same name.
+ *
+ * The service refuses a name the package declares already, and says what has
+ * it (see `common/declare.ts`); this turns that into a modal "Replace?" and
+ * reports any other failure. False when nothing was declared, so the caller
+ * neither opens the file as the new object nor reloads the package. `created`
+ * is a file the caller has just written from a template for the object. When
+ * the object was refused, or the user declined to replace one, it is left where
+ * it is and the user is told so: by then the file is the user's, who may have
+ * opened and saved it while the answer was on screen, and no check before a
+ * delete can rule out a save landing between the two.
+ */
+async function declareObject(
+    command: string,
+    args: { [key: string]: unknown },
+    created?: vscode.Uri,
+): Promise<boolean> {
+    const declared = await declare(
+        (replace) => Promise.resolve(vscode.commands.executeCommand(command, { ...args, replace })),
+        {
+            confirmReplace: async (message) =>
+                (await vscode.window.showWarningMessage(
+                    message.replace(/: say '--replace' to replace it$/, '.'),
+                    {
+                        modal: true,
+                        detail: 'Replacing it changes what its name means for everything that uses it.',
+                    },
+                    'Replace',
+                )) === 'Replace',
+            reportFailure: (message) => vscode.window.showErrorMessage(`PartCAD: ${message}`),
+        },
+    );
+    // Said only where nothing was added: a request that got no answer may have
+    // declared the object, whose file it then is.
+    if (declared === 'refused' && created) {
+        void vscode.window.showInformationMessage(
+            `PartCAD: ${vscode.workspace.asRelativePath(created)} was written from a template for the object that ` +
+                'was not added. It is left where it is: rename it and add it again, or delete it.',
+        );
+    }
+    return declared === 'declared';
+}
 
 // Which packages this workspace has already had installed, keyed by the config
 // file the install ran against, so that opening the same directory again is not
@@ -203,6 +251,9 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 return undefined;
             },
         );
+        // Once per installation, where nothing chose where PartCAD's data goes
+        // (see 'dataFolder.ts'). Not awaited: it waits for an answer.
+        void offerDataFolder(context, serverId, () => changeFolder());
         if (lsClient !== undefined) {
             // This backend, not whichever `lsClient` is by the time an event
             // arrives: an event from a backend that has since been replaced is
@@ -581,7 +632,19 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
         await handleRestartServer(serverId, serverName, outputChannel);
     };
 
+    /** "PartCAD: Change Data Folder...", and "Choose Folder..." on the notice that offers it. */
+    const changeFolder = () =>
+        changeDataFolder(serverId, {
+            stop: async () => {
+                await resetView();
+                await lsClient?.stop();
+            },
+            set: (directory) => setDefaultStateDir(directory, outputChannel),
+            restart: () => handleRestartServer(serverId, serverName, outputChannel),
+        });
+
     context.subscriptions.push(
+        registerCommand('partcad.changeDataFolder', () => changeFolder()),
         onDidChangeConfiguration(async (e: vscode.ConfigurationChangeEvent) => {
             // Cheap and idempotent, so it is not worth working out which of the
             // settings that decide the directory was the one that changed.
@@ -812,6 +875,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 return;
             }
 
+            let created: vscode.Uri | undefined = undefined;
             try {
                 await vscode.workspace.fs.stat(uri);
             } catch {
@@ -828,15 +892,24 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
 
                     const wsedit = new vscode.WorkspaceEdit();
                     wsedit.createFile(uri, { ignoreIfExists: false, contents: exampleContents });
-                    await vscode.workspace.applyEdit(wsedit);
+                    if (await vscode.workspace.applyEdit(wsedit)) {
+                        created = uri;
+                    }
                 }
             }
 
-            await vscode.commands.executeCommand('partcad.addPartReal', {
-                kind: choice.kind,
-                path: uri.fsPath,
-                packageName: packageName,
-            });
+            const declared = await declareObject(
+                'partcad.addPartReal',
+                {
+                    kind: choice.kind,
+                    path: uri.fsPath,
+                    packageName: packageName,
+                },
+                created,
+            );
+            if (!declared) {
+                return;
+            }
             itemToSelectOnRestart = uri.fsPath;
 
             await vscode.commands.executeCommand('vscode.open', uri);
@@ -909,13 +982,21 @@ connect:
 `),
             });
 
-            await vscode.workspace.applyEdit(wsedit);
+            // Only a file this wrote is taken away again if nothing is declared.
+            const created = (await vscode.workspace.applyEdit(wsedit)) ? uri : undefined;
 
-            await vscode.commands.executeCommand('partcad.addAssemblyReal', {
-                kind: 'assy',
-                path: uri.fsPath,
-                packageName: packageName,
-            });
+            const declared = await declareObject(
+                'partcad.addAssemblyReal',
+                {
+                    kind: 'assy',
+                    path: uri.fsPath,
+                    packageName: packageName,
+                },
+                created,
+            );
+            if (!declared) {
+                return;
+            }
             itemToSelectOnRestart = uri.fsPath;
 
             await vscode.commands.executeCommand('vscode.open', uri);
@@ -981,13 +1062,21 @@ location: [[100, 0, 0], [0, 0, 1], 0]
 `),
             });
 
-            await vscode.workspace.applyEdit(wsedit);
+            // Only a file this wrote is taken away again if nothing is declared.
+            const created = (await vscode.workspace.applyEdit(wsedit)) ? uri : undefined;
 
-            await vscode.commands.executeCommand('partcad.addSceneReal', {
-                kind: 'assy',
-                path: uri.fsPath,
-                packageName: packageName,
-            });
+            const declared = await declareObject(
+                'partcad.addSceneReal',
+                {
+                    kind: 'assy',
+                    path: uri.fsPath,
+                    packageName: packageName,
+                },
+                created,
+            );
+            if (!declared) {
+                return;
+            }
             itemToSelectOnRestart = uri.fsPath;
 
             await vscode.commands.executeCommand('vscode.open', uri);
@@ -1063,6 +1152,37 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             await partcadInspector?.inspectPart(part, params);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
+        // An object's type, changed: the user is asked, the object is
+        // converted, and what it is afterwards is returned for the Inspector to
+        // show (see 'convertObject.ts').
+        registerCommand(`partcad.changeType`, async (object, to) =>
+            convertObject(object, to, {
+                editing: () => partcadExplorer?.editing,
+                find: (kind, pkg, name) => partcadExplorer?.findObject(kind, pkg, name),
+                listed: (pkg) => partcadExplorer?.listed(pkg),
+                whyNot: (now) =>
+                    whyNotConvertible(
+                        asConvertible(now.kind, now),
+                        (file) => vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file)) !== undefined,
+                    ),
+            }),
+        ),
+        // The Explorer's "Convert to" menu: one command per type, each shown on
+        // the rows that can become it (see 'PartcadItem'). Through the
+        // Inspector, so that it shows the object again if it is the one on
+        // screen, as it does when the type is changed there.
+        ...OFFERED_TARGETS.map((type) =>
+            registerCommand(`partcad.convertTo.${type}`, async (row?: PartcadItem.PartcadItem) => {
+                if (row === undefined || !isConvertKind(row.itemType)) {
+                    return;
+                }
+                await partcadInspector?.changeType(
+                    row.itemType,
+                    { name: row.name, pkg: row.pkg, config: row.config, itemPath: row.itemPath },
+                    type,
+                );
+            }),
+        ),
         registerCommand(`partcad.inspectAssembly`, async (assy, params, doNotMemorize) => {
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_ASSEMBLY;

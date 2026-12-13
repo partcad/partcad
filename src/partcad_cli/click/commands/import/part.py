@@ -13,6 +13,7 @@ import partcad_utils.logging as pc_logging
 from partcad_client import object_types
 
 from ...commands.convert.part import SUPPORTED_CONVERT_FORMATS
+from ...replacing import replace_option
 from ...service import run
 
 # part_type: [file_extensions], lowercased: the extension of the file given is
@@ -70,8 +71,15 @@ SUPPORTED_IMPORT_FORMATS_WITH_EXT = {
         "and import the whole of it as one part, its compound. Without it such a file is refused."
     ),
 )
+@replace_option(
+    "the part",
+    help_text=(
+        "Replace what the package declares under the names the import declares, and a different file at a path it "
+        "copies to; without this, either is refused and nothing is imported"
+    ),
+)
 @click.pass_obj
-def cli(cli_ctx, package: str, existing_part: str, target_format: str, desc: str, compound: bool):
+def cli(cli_ctx, package: str, existing_part: str, target_format: str, desc: str, compound: bool, replace: bool):
     """
     CLI command to import a part by copying and adding it to the project, with optional format conversion.
 
@@ -113,8 +121,12 @@ def cli(cli_ctx, package: str, existing_part: str, target_format: str, desc: str
     if compound:
         params["compound"] = True
 
+    if replace:
+        params["replace"] = True
+
     result = run(cli_ctx, "import.object", params, span_name="import part", needs_context=True)
-    click.echo(f"Part '{(result or {}).get('name', file_path.stem)}' imported successfully.")
+    if result and result.get("name"):
+        click.echo(f"Part '{result['name']}' imported successfully.")
 
 
 def __detect_script_type(file_path: Path, lines_check_range: int = 50) -> str | None:

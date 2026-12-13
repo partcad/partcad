@@ -152,6 +152,9 @@ export function lockReason(node: TreeNode): string | undefined {
         return `Bought: ${declares}, and it has no ${instructions} to build it with.`;
     }
     if (node.build && !node.buy) {
+        if (node.kind === 'part') {
+            return `Built: it declares ${instructions}, no vendor or SKU to order it by, and no manufacturer makes it to order.`;
+        }
         return `Built: it declares ${instructions}, and no vendor or SKU to order it by.`;
     }
     return undefined;

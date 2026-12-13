@@ -9,7 +9,8 @@ import signal
 
 import pytest
 
-from partcad import process_crash
+from partcad import process_crash, process_output
+from partcad_utils import framing
 
 
 def test_killed_by_signal_only_for_a_signal():
@@ -92,3 +93,39 @@ def test_a_failure_that_said_nothing_still_says_how_it_ended():
 
 def test_a_failure_that_spoke_and_exited_plainly_reads_as_it_did():
     assert process_crash.failure_detail("  boom  ", 1) == "boom (exit code 1)"
+
+
+@pytest.mark.parametrize("code", sorted(process_crash.WINDOWS_FAULTS))
+def test_a_windows_fault_is_forgiven_only_once_the_process_has_answered(code):
+    # Text, or the bytes of a frame (see 'process_output.answer').
+    assert process_crash.faulted_after_answering(code, "answer")
+    assert process_crash.faulted_after_answering(code, b"answer")
+    for nothing in ("", b"", None):
+        assert not process_crash.faulted_after_answering(code, nothing)
+
+
+def _frame(answer) -> bytes:
+    """An answer of PartCAD's own Python wrappers, framed as they write it."""
+    return b"".join(framing.encode_message(answer))
+
+
+@pytest.mark.parametrize("code", sorted(process_crash.WINDOWS_FAULTS))
+def test_a_windows_fault_is_forgiven_after_a_whole_frame_and_not_one_cut_off(code):
+    """A process that died part way through writing its answer did not answer: the fault is what says how it ended."""
+    whole = _frame({"result": "the drawing"})
+    # As the runtimes hand it on: a whole frame as its bytes, and anything else as text.
+    assert process_crash.faulted_after_answering(code, process_output.answer(whole))
+    # Part way through the payload, the body, the length, and the first header itself.
+    for cut in (len(whole) - 1, len(whole) // 2, len(b"Content-Length: 1"), len(b"Content"), 1):
+        answer = process_output.answer(whole[:cut])
+        assert isinstance(answer, str)
+        assert not process_crash.faulted_after_answering(code, answer)
+        assert not process_crash.faulted_after_answering(code, whole[:cut])
+    # Several answers written one after another, the last of them cut off: the
+    # call answered for what it finished, and what it did not is asked again.
+    assert process_crash.faulted_after_answering(code, process_output.answer(whole + whole[:-1]))
+
+
+def test_no_other_ending_is_forgiven_for_having_answered():
+    for code in (0, 1, -signal.SIGSEGV, 128 + signal.SIGSEGV):
+        assert not process_crash.faulted_after_answering(code, "answer")

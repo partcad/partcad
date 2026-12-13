@@ -90,8 +90,9 @@ at all).
 
   A package that breaks the rule keeps the name for the declaration of the kind earliest in that order -- the one
   a bare name finds -- and refuses every other one as it loads: dropped from what the package serves, and
-  recorded through `record_broken_object` with the reason, so the log, `pc qual test` and the Explorer all say it. An
-  alias (`aliases:`) is a name like a declaration, and is refused the same way. A plugin-backed package is
+  recorded through `record_broken_object` with the reason, so the log, `pc qual test` and the Explorer all say it --
+  `pc qual test` on every run, failing the package (`Project._run_test_async`), since nothing was asked of what it
+  refused. An alias (`aliases:`) is a name like a declaration, and is refused the same way. A plugin-backed package is
   checked again each time it lists a kind, which can take a name away from a kind listed earlier.
   `add_object_config` (every `pc add`, `pc import`, `pc filter`) refuses a taken name before writing it, and
   `assy_lint.check_unique_names` says the same where the refused one is written, in the words of
@@ -386,9 +387,40 @@ at all).
   `validity` (OCCT will not certify it) and `degenerate` (it is flat) -- the faces and edges OCCT rejects, the free
   edges, and the slivers thinner than `degenerate`'s threshold, reported and never failed.
 
+- **What a run of `pc qual test` leaves behind is `qual/receipt.py`: the qualification receipt.** `qual.run` hands
+  a `Recorder` to every place a run puts a check to an object of its own accord -- a package's walk
+  (`Project._run_test_async`) and an object named on the command line -- and nowhere else (`qual.report` with
+  `verify`, the IDE's tabs, records its lines with `record_results`; `requirements.check` with `verify` records
+  the `requirements` check's verdict, `qual.basic.requirements.verdict_of`; `qual.simulate` records each run
+  under the object's `simulations`, `simulation_verdict`), so a check that asks
+  the others of what an object is made of is not recorded as verdicts on those parts. Each verdict is read the way
+  the report reads it (`qualification.status_of`, beside the notes it reads, so the file and the IDE's tabs cannot
+  read one run two ways), and the receipt of each package of the workspace is written after the last verdict, in
+  the same event loop, under a lock per file so that two requests at once cannot lose each other's entries; a
+  receipt that cannot be written is an error. An object's hash is machine-independent on purpose -- `serialize.declaration` less what
+  people say about it, its files by git blob id through the repository's filters (`changes`), and the hashes of
+  what `Shape.made_from` and `usage.references_how` say it uses -- because the file is committed and read on other
+  machines. The file holds nothing that changes when nothing did, which is why a check's runtime "not
+  applicable" is kept with its cached verdict (`RECORD_VERSION`): replayed as a bare pass it made every warm run
+  rewrite the receipt. `pc qual test --pre-commit` exits as any run does and prints where each receipt is,
+  and the git hook `pc init` installs (`pre_commit_hook.py`) asks git, in shell, whether each one is staged as
+  it is on disk: git is the client's, on the client's machine, and the hook is where a commit is.
+
 - **What an object is required to be is one module** (`requirements.py`): the `requirements:` section of a
-  part, an assembly, a scene or a sketch -- `features` in words, `ports`, `interfaces` and `physics` where
-  any part of each may be null and the rest is a constant or a comparison (`>0`, `!0`, joined with commas). Its
+  part, an assembly, a scene or a sketch -- `features` in words, `parameters`, `ports`, `interfaces`, `physics`
+  and `price` where any part of each may be null and the rest is a constant or a comparison (`>0`, `!0`, joined with
+  commas). Any such value may be a *constraint*: `%...%` expressions over the object's parameters
+  (`ValueSpec.bind`, by `partcad_utils.expr` like every other expression), worked out as the object is checked --
+  over the values the instance is built with (`expression_values`), except a parameter's `min`/`max`/`default`,
+  which are of the declaration and worked out over its defaults. A value that is no requirement whatever its
+  expressions come to is refused as it is read; one that cannot be worked out fails its check, saying why; and
+  where they are is in `partcad_utils.expression_sites` (`REQUIREMENT_SECTIONS`), so `pc lint` works them out too.
+  `physics: dimensions:` is the size of the bounding box, always measured (`dimensions_async`: a part's recorded
+  box, an assembly's tree measured in one trip, since the box it composes for the exploded view is conservative).
+  `price:` is keyed by ISO 4217 code and held to the total of the object's supply quote in that currency
+  (`supply_quote.total_in`, of `supply_quote.py`, the one quote engine, which the daemon's `supply.quote` wraps too):
+  with no exchange rate there is no "cheapest" across currencies, so a total is of one currency, the currencies
+  named are alternatives, and each one the object can be bought in holds it to its price. Its
   `check_async()` is what `pc qual test`'s `requirements` check runs *and* what the daemon's `requirements.check`
   answers the IDE's Requirements tab with, so the two cannot disagree; nothing else reads the section. Two rules
   in it are deliberate. A location requirement's middle element is the direction a frame *faces* (its Z axis),
@@ -407,7 +439,12 @@ at all).
   rather than what it is in: `has_dependencies` and `has_private_dependencies` (a package outside `//pub`), worked
   out by `object_dependencies.py` -- an alias's source, every part of an assembly, the colours, materials and
   finishes recorded with a part's geometry, the interfaces implemented, all the way down; `//builtin` is PartCAD
-  and counts as nothing.
+  and counts as nothing. A required parameter is held to the object's own `parameters:` declaration (of the
+  object, not of an instance: `declared_object()`) and to being *used*, which `parameter_use.py` finds out
+  statically -- a script's AST, an OpenSCAD or JavaScript model's identifiers, a template's `param_<name>`, a
+  `%...%` expression of the declaration, or a parameter the object's type takes and PartCAD acts on itself
+  (`factory.accepted_object_type_parameters`). Which reader applies is decided by the factory class a type is
+  built by, so a new type built like a CadQuery script is read like one; anything else is "not known".
 
 - **Changing the section is one module too** (`requirements_edit.py`), behind `pc req add`/`pc req remove` and the
   Requirements tab's forms (`requirements.add`, `requirements.remove`): one requirement written or taken out by
@@ -993,6 +1030,25 @@ at all).
   lets a package say "this 4x4 of the standard's is cut off a store's 8 ft. one". And a reference answers
   `get_tolerance()` with its source's, since it has nothing of its own to state one in.
 
+- **`engraving` and `etching` are `subtractive`, said in the words of the process** (`part_config_manufacturing.py`:
+  `SHORTHAND_METHODS`, `expand_shorthand`): neither is a method of its own. `expand_shorthand` turns a section naming
+  one into the `subtractive` section it stands for -- `cnc:` named, `operation: engrave` in it, and for `etching`
+  `depth: 0.001 in` (`ETCHING_DEPTH`) -- with what the part wrote under `cnc:` over that, and every reader of a
+  part's method goes through it: `PartConfigManufacturing` (which keeps the word in `shorthand` and `method_name`,
+  only to speak in the part's own words -- the instruction book's "Engraved into ...", the subtractive check's "The
+  etching declaration says ..."), `implied_type`, `cam_view.method_of`, and the manufactured part's cache key
+  (`_hash_declaration` hashes the expanded section, so an etching's depth is in its key, while every other section
+  comes back as the same object and hashes as it always did). A new reader of a raw `method:` string has to go
+  through it too, or it will not know an engraving is a cut. Because the router is named by the word, it is
+  `declared`: routed by `pc cam` over a package, and listed in the instructions, without a `cnc:` written.
+
+  What the word says, the part cannot contradict, and `_shorthand_error` records it as the `machine_error` -- so
+  `pc cam`, `--materialize` and the CAM tab refuse it, not only `pc qual test`: an engraving with no `depth:` (it
+  would be cut through its stock, which is a cut and not an engraving -- the reason a sketch has to state one), an
+  etching with one, any machine but `cnc:` (a laser never moves in Z; a drill and a saw follow no line), a shared
+  key only those read (`kerf`, `power`, `peck`), and an `operation:` other than `engrave`. The schema says the same
+  as `if`/`then`s on the method, so `pc lint` agrees. A sketch's section has no `method:`, so it has neither word.
+
 - **A made part is procured as its stock** (`procurement.py`): a part with a `manufacturing:` method is made, and
   the user is taken at their word that they can make it -- so no supplier is asked for it. `procured_as` is the
   one rule: bought -> itself; made -> the `source:` of its `manufacturing:` section, followed down the chain; made
@@ -1166,10 +1222,39 @@ at all).
   cache entry and merges it into `pc info` **as the wrapper named it**, so the sections stay the format's own
   vocabulary and the core never learns one.
 
+- **A STEP file's mechanism comes in as joints** (`wrappers/step_kinematics.py`, `wrappers/wrapper_import_assy.py`,
+  `actions/assembly/import_mechanism.py`): AP242's kinematics (ISO 10303-105) -- links, the pairs between them, their
+  frames, ranges and state -- read as text in the import wrapper, for `step_metadata`'s reason and one more: OCP binds
+  neither OCCT's `StepKinematics` package nor the transfer map, and returns copies of entities, so nothing on the OCCT
+  side can say which XCAF label a `NEXT_ASSEMBLY_USAGE_OCCURRENCE` became. The wrapper therefore reads a copy of the
+  file whose every NAUO *description* is rewritten to `PCOCC<record>:` plus the text OCCT would have named the label
+  after (`tag_text`), and reads the record back off each label (`untag`). Do not "simplify" that into matching labels by
+  name: names repeat. A link can be an occurrence at any depth, so with a mechanism the wrapper reads a component that
+  places an assembly *as* that assembly (`descend`), its shapes moved into the file's coordinates, where a plain import
+  splits it into solids.
+
+  `import_mechanism.plan` then makes each link an assembly of its own and each pair a connection between two of them,
+  with the pair's kind, axis and range as the connection's `motion:`, through a `pair-socket`/`pair-plug` interface
+  pair at the pair's frames; the test that matters is that PartCAD's own connection solver puts every link back where
+  the file draws it (`tests/partcad/unit/test_import_mechanism.py`). A pair's freedoms are read off its six flags,
+  not its entity name, because Part 105 contradicts itself about the prismatic pair's axis. A screw drawn off its
+  zero states its move beside its turn in `toParams`: PartCAD places a coupled step at the value it is given.
+
+  Both ways of using the file share one layout, `step_mechanism.layout`: which parts each link holds, the joints as a
+  tree from the ground, the freedoms of each in order with their ranges and the values the file draws them at, and
+  the welds of links no pair reaches (a sub-assembly's own mechanism). The import writes it (`import_mechanism.plan`,
+  a pair bounded freedom by freedom getting a plug of its own, `<file>/pairs/<pair>`); a `type: step` assembly builds
+  it (`assembly_factory_step.handle_mechanism`, each joint `Joint.from_envelope(step_mechanism.envelope(joint))`), so
+  the two export as one URDF -- `tests/partcad/unit/test_step_mechanism.py` holds every kind, either way round, to
+  that, and to what `wrappers/kinematics.classify` makes of it for the MJCF and SDFormat exporters. A bounded
+  non-commuting pair's freedoms are in Part 105's order (a ball's yaw, pitch, roll), reversed with the values negated
+  when the pair is joined from its second link; a reversed universal pair keeps its order in a contact frame turned
+  by `SWAP_Z_AND_X` instead.
+
 - **How big it is and how much of it there is** (`shape_measure.py`, `ocp_serialize.encode_shape`,
   `Shape.get_measurements_async`): `pc info` reports a shape's `BoundingBox` and, where it holds a solid, its
   `Volume` and `Solids`. Neither can be read off a declaration - a part is a script, a file or a boolean of
-  two others - so building it is the only way to know, and it is where `/pc:describe` gets the size it would
+  two others - so building it is the only way to know, and it is where `/pc:des-describe` gets the size it would
   otherwise estimate off a projection rendered to fit its frame.
 
   It is measured **as the shape is encoded**, in the process that built the geometry, and comes back in the
@@ -1648,8 +1733,8 @@ at all).
   a `connect:`, and every reader of the tree had to know to ignore. A `links:` list *inside* the file is still a
   node of its own: it is addressable by `name` from a `map:`, and what it holds belongs to it. `location:` on
   the root is composed onto every item the file holds rather than onto the assembly's own placement, because
-  that one is re-stamped from the declaration on every materialization — including a cache hit, where nothing
-  has read the file at all.
+  that one is stamped on every payload that is materialized — including on a cache hit, where nothing has read
+  the file at all.
 
 - **A view of an assembly is an assembly** (`./src/partcad/assembly_filter.py`). Two things show part of one
   rather than the whole of it -- an instruction book's "the sub-assembly so far", and
@@ -1882,8 +1967,31 @@ at all).
   layer by layer on a grid, and keeps a face only where what lies in front of it is open space with a way in
   from outside -- the outside, a ring the cut opened, a layer with nothing over it. The wrapper's description
   says exactly what that approximation keeps and drops; a shape that is not a deposit is cut as
-  `wrapper_section` cuts it. Cached on what it was handed, the section included; its glTF is then cached like
-  any other, per shape and per level of detail.
+  `wrapper_section` cuts it.
+
+  **Every section is cut one way** (`section_cuts`), whether it is of an object's geometry (`shape_section`,
+  `shape_visible`) or of an analysis result (`cae.cut_async`). The box itself -- what a section is, and whether it
+  leaves a thing whole, takes all of it or passes through it -- is one sandbox-side module,
+  `wrappers/section_box.py`, which every cut wrapper imports, and every cut wrapper answers alike:
+  `{success, exception, cut, errors}` (`section_box.serve`). Around the wrapper, `section_cuts.run_async` is the
+  one runner: **one cut of a part at a time** (a part's cuts take turns, keyed on its `package:name`; the same
+  question asked meanwhile is cut once), **remembered in memory and never on disk** (`CUTS_PER_PART` of each kind
+  for each of the last `PARTS_KEPT` parts; a cut is cheap to make again and every slider release is a new one, so
+  a disk cache of them only grows -- a cut tree's glTF is kept with the cut, `Cut.drawn`, and only the whole
+  object's shapes go into the tessellation cache on disk), and **killed when its request is**: a cut registers
+  with the request's `partcad_utils.interruption.Scope`, which the daemon interrupts on `$/cancelRequest` or when a
+  newer request of the same client supersedes it (`partcad_service_json_rpc.core.lanes`); the task awaiting the
+  sandbox is cancelled, `runtime` kills its process tree -- in the `docker` sandbox that tree is the `docker exec`
+  client, so the interpreter it started is marked (`runtime_python_docker.RUN_MARK`) and killed over there too,
+  before the part's next cut is let start; a stop not seen through within its bound (a daemon that does not
+  answer) is a warning, since that next cut may run beside it, rather than a part never cut again -- and
+  `Interrupted` -- a `BaseException`, so no `except Exception` on the way turns it into "drawn uncut" -- is what
+  the request is answered with. What could not be
+  cut is drawn whole and said so: `shape_gltf.convert_async` puts a sentence per node, or one for a cut that
+  failed altogether, under `shape_envelope.KEY_UNCUT`, and `Shape.show_async` sends it to the viewer beside the
+  tree (`partcad_ide_client.protocol.KEY_UNCUT`). So is a section that keeps nothing of the object
+  (`shape_gltf.NOTHING_INSIDE`), as an analysis result's is: the sliders have gone past it, which is neither a
+  failure nor an empty view.
 
   **That size is read, not measured** (`shape_gltf.size_of`). Every shape a wrapper returned carries the box it
   was measured in as it was built (`metadata.measurements.bbox`), so sizing a tree is arithmetic over numbers
@@ -1941,8 +2049,8 @@ at all).
   **The BREP form gets the same sharing where it is decoded** (`ocp_serialize._shared_shape`, used by
   `decode_shape`, `decode_tree` and `decode`): every node of one decoding that carries the same payload gets the
   same `TShape`, each in a `TopoDS_Shape` handle of its own placed where its node says. That is OCCT's own
-  instancing, and it is what makes a big drawing affordable: meshing and hidden-line removal work per `TShape`,
-  so the LEGO castle (731 placements of 9 bricks) is meshed as nine bricks. Its `pc render` took 3.4 GB and
+  instancing, and it is what makes a big drawing affordable: a triangulation is kept per `TShape`, so the LEGO
+  castle (731 placements of 9 bricks) holds nine of them. Its `pc render` took 3.4 GB and
   104 s decoded a node at a time, and 1.4 GB and 57 s shared; the car, 6.0 GB and 141 s against 1.7 GB and
   57 s. The exact (`reproducible`) algorithm keeps its data per placement and barely moves (3.0 to 2.9 GB on
   `f1/tub`). Keyed by the payload's content, never by object identity. The rule it implies is part of the
@@ -1953,6 +2061,20 @@ at all).
   (39 of 218,112 for partcad-ldraw-examples' `castle-front.png`, none for the other 32 pictures there or for
   anything under `examples/`). `wrapper_interference.py` still decodes a node at a time, on purpose: it takes
   booleans between placements, and between two placements of one `TShape` that is a change of its own to make.
+
+  **OCCT's mesher does not see that sharing, so nothing meshes a shape with it directly**
+  (`src/partcad/wrappers/instances.py`). `BRepMesh_IncrementalMesh` over a compound meshes every placement again,
+  into the face they share -- a thousand placements of a sphere take 15 s where one takes 0.07 s -- and
+  `BRepBuilderAPI_Copy` of a compound makes a part of every placement. `instances.pieces` says what a shape is made
+  of: each largest piece of it that holds no repeat, and every place each piece is in, in the order its faces are
+  met. `instances.mesh` meshes each piece once, where it has no location, and is what the glTF, the polygonal
+  drawing, STL and `utils_ocp.tessellate` mesh with; the shaded picture (`raster_scene.triangles`) copies, meshes
+  and reads each piece once and moves its triangles to every place it is in. A shape in which nothing repeats is
+  meshed whole, as before, so a picture of one part is the picture it was. A placement turned against its part is
+  drawn with the part's own triangles turned: OCCT meshes a turned part a little differently, and before, every
+  placement was meshed into the one face at once and the picture came from whichever finished last.
+  `appearance` keeps that sharing too: the compounds a part whose faces are coloured one by one is split into are
+  made once per payload and handed to every node carrying it.
 
   **The sketches the ports are drawn with come with the representation** (`./src/partcad/port_sketches.py`), on
   the root node, keyed by the reference the ports already name. A port is a coordinate frame and is drawn as a
@@ -2060,7 +2182,24 @@ at all).
   `with_ports:`/`with_interfaces:`/`with_internals:` — which is `render_overlay.effective()`, and is how
   `examples/feature_interface` keeps four such drawings checked in.
 
-- **Parametric interfaces and ports** (`./src/partcad/expr.py`, `interface_config.py`, `interface.py`,
+- **A parameter's `default` is what its package declares; its `value` is what the object is built with**
+  (`partcad_utils.parameters`: `VALUE`, `parameter_value`, `as_declared`, `as_built`). `normalize_parameters`
+  starts `value` at the default, and everything that gives a parameter another value sets `value` and leaves
+  `default` alone: a reference (`apply_parameter_values`, which `;width=20` and an enrich's `with:` go through),
+  the plugin enrich's `with:`, the package's value of a shared parameter (`shared_parameters`), and the user's
+  overrides (`apply_user_parameter_overrides`). Each of those used to write over `default`, so what an object
+  was checked against (a requirement on a `default`), written back into its package (`pc convert`) or copied
+  from (`pc copy`) was whatever this process last built it with -- an override from one user's
+  `~/.partcad/config.yaml` among them. So read a value with `parameter_value` (it falls back to `default` for a
+  declaration made in code and never normalized), never `["default"]`; read `default` only where the
+  declaration is meant (the bounds and the `enum` it is checked against, the README `pc` generates, a
+  requirement). `value` is never written in `partcad.yaml` (the schema has no such key): the writers drop it
+  (`as_declared`, in `set_part_config`/`set_sketch_config` and `serialize.declaration`, which makes an
+  instance's values the copy's defaults), and a shape is keyed on `as_built`, which puts each value where the
+  default was -- the key a shape had before there was a `value`, and one that `bracket;width=20` shares with a
+  `bracket` declared to default to 20.
+
+- **Parametric interfaces and ports** (`../partcad_utils/expr.py`, `interface_config.py`, `interface.py`,
   `Project.get_interface`): an interface is parametrized the way a part or a sketch is —
   `m-thru;size=4,depth=3` names an instance, `Project.get_interface` builds it from the declaration as a
   template, and the shared `parse_parameterized_name`/`format_parameterized_name`/`apply_parameter_values`
@@ -2134,6 +2273,14 @@ at all).
   parameters at all — a package written before this must not start reporting errors about a percent sign it
   has always had.
 
+  The evaluator lives in `partcad_utils` (`partcad.expr` is that module, aliased in `__init__.py`), and so does
+  the table of where each kind of declaration has its expressions worked out (`partcad_utils.expression_sites`,
+  which those two tuples are): `pc lint` works out every expression there with the object's default
+  parameters, in a client as well as on the daemon, and reports one that fails where it is written
+  (`assy_lint.check_expressions`). A new place that resolves expressions -- a factory reading a field
+  through `expr.resolve` -- goes into that table too, or `pc lint` goes on saying nothing about it, and
+  `tests/partcad/unit/test_expression_sites.py` holds the fields the factories read to it.
+
   **What an expression may do is a whitelist over the syntax tree, and it is wider than arithmetic.** The
   form it replaced was an unrestricted `eval`, and one published package uses it as one:
   `//pub/std/metric/cqwarehouse` names its screw interface `%size:value[1:value.index('-')]%`, reading
@@ -2189,7 +2336,10 @@ at all).
   `-I` it used to: `-I` implies `-E`, and `-E` would have made the sandbox ignore PartCAD's own
   `PYTHONHASHSEED=0` along with the user's `PYTHONPATH`. So do not reintroduce `-I`/`-E` on a sandbox command
   the environment already covers, and add anything a sandbox interpreter has to be told through the environment
-  to `PARTCAD_PYTHON_ENV`, where the sweep cannot take it away again.
+  to `PARTCAD_PYTHON_ENV`, where the sweep cannot take it away again. `PYTHONIOENCODING=utf-8` is there for that
+  reason: what PartCAD reads off a child's pipe it decodes as UTF-8 (`process_output`), and a Python child on
+  Windows otherwise prints in the ANSI code page -- where a part's script that printed an arrow died of it.
+  It is the standard streams only; `PYTHONUTF8` would also change what `open()` reads a user's file as.
 
   Below `sandbox_versions.MIN_PYTHON_VERSION_SAFE_PATH` the environment does *not* cover it: `PYTHONSAFEPATH`
   arrived in 3.11 and an older interpreter ignores it, which would leave the directory PartCAD runs from first

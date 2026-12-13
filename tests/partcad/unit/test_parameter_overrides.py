@@ -46,7 +46,7 @@ def declared(**parameters):
 def test_an_override_takes_the_declared_type(overrides, kind, default, text, expected):
     overrides({"value": text})
     config = apply_user_parameter_overrides(declared(value=(kind, default)), OBJECT)
-    assert config["parameters"]["value"]["default"] == expected
+    assert config["parameters"]["value"]["value"] == expected
     assert type(config["parameters"]["value"]["default"]) is type(expected)
 
 
@@ -60,8 +60,10 @@ def test_an_override_that_is_not_its_type_is_an_error_and_the_default_stands(ove
 def test_a_value_from_the_configuration_file_keeps_its_type(overrides):
     overrides({"count": 4, "scale": 2})
     config = apply_user_parameter_overrides(declared(count=("int", 3), scale=("float", 1.0)), OBJECT)
-    assert config["parameters"]["count"]["default"] == 4
-    assert config["parameters"]["scale"]["default"] == 2.0
+    assert config["parameters"]["count"]["value"] == 4
+    assert config["parameters"]["scale"]["value"] == 2.0
+    # What the package declares is left as it declares it.
+    assert (config["parameters"]["count"]["default"], config["parameters"]["scale"]["default"]) == (3, 1.0)
 
 
 # ---- whose overrides: the process's, and the context's on top ---------------
@@ -94,7 +96,7 @@ def test_the_context_s_overrides_are_layered_over_the_process_s_one_parameter_at
 def test_an_override_only_the_context_holds_is_applied():
     caller = caller_config({OBJECT: {"value": "60"}})
     config = apply_user_parameter_overrides(declared(value=("int", 1)), OBJECT, user_config=caller)
-    assert config["parameters"]["value"]["default"] == 60
+    assert config["parameters"]["value"]["value"] == 60
 
 
 def test_a_part_of_a_context_built_from_a_caller_s_configuration_takes_its_overrides(tmp_path):
@@ -113,5 +115,5 @@ def test_a_part_of_a_context_built_from_a_caller_s_configuration_takes_its_overr
 
     ctx = pc.Context(str(tmp_path), search_root=False, user_config=caller)
 
-    assert ctx.get_project("//test").get_part_config("cube")["parameters"]["size"]["default"] == 20.0
+    assert ctx.get_project("//test").get_part_config("cube")["parameters"]["size"]["value"] == 20.0
     assert "//test:cube" not in (user_config.parameter_config.to_dict() or {})

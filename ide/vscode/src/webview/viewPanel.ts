@@ -259,6 +259,12 @@ export class ViewPanel {
     private section: Section | null = null;
     /** What the section sliders are showing while one is being moved, before it is let go. */
     private ranges: Partial<Record<SectionAxis, Range>> = {};
+    /**
+     * A preview was reported and not yet ended: a slider moved and not let go.
+     * A slider disabled under the pointer is never let go - no 'change' - so
+     * 'apply' ends it then, or what was previewed would stay drawn ('endPreview').
+     */
+    private previewing = false;
 
     constructor(
         private readonly callbacks: ViewPanelCallbacks,
@@ -591,6 +597,7 @@ export class ViewPanel {
             for (const each of SECTION_AXES) {
                 ranges[each] = previewRange(this.ranges[each] ?? rangeOf(this.section, each, bounds), each, bounds);
             }
+            this.previewing = true;
             this.callbacks.onSectionPreview(ranges);
         }
     }
@@ -607,6 +614,7 @@ export class ViewPanel {
         }
         const section = sectionOf(ranges, bounds);
         this.ranges = {};
+        this.previewing = false;
         if (sameSection(section, this.section)) {
             this.drawSliders();
             // Let go where it was: nothing to ask for, and nothing to preview.
@@ -616,6 +624,20 @@ export class ViewPanel {
         this.section = section;
         this.drawSliders();
         this.callbacks.onSection(section);
+    }
+
+    /**
+     * The sliders went out from under a drag - the object's size went with what
+     * was shown, or the tab can no longer cut: it is over, and said to be, as
+     * if let go where the section is.
+     */
+    private endPreview(): void {
+        if (!this.previewing) {
+            return;
+        }
+        this.previewing = false;
+        this.ranges = {};
+        this.callbacks.onSectionPreview?.(null);
     }
 
     private resetSection(): void {
@@ -817,6 +839,9 @@ export class ViewPanel {
         for (const row of this.sliders.values()) {
             row.low.disabled = !cutting;
             row.high.disabled = !cutting;
+        }
+        if (!cutting) {
+            this.endPreview();
         }
         this.groups.section.classList.toggle('disabled', !cutting);
         this.drawNotes();

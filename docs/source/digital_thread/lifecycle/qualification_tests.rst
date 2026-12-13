@@ -98,9 +98,11 @@ Checks whose findings are words. ``pc qual test --basic`` runs these alone.
 ``cad``: Builds
 ---------------
 
-**Applies to** every part, assembly, scene and sketch. ``pc qual test -f cad <object>`` runs it alone.
+**Applies to** every part, assembly, scene, sketch and interface. ``pc qual test -f cad <object>`` runs it alone.
 
 Whether the object builds: its script runs, its file reads, its assembly puts together, and something comes out. It is the first question, and every other check that looks at geometry takes it as answered - a check that finds no shape to measure passes and leaves the failure here, so that one broken object is one failure and not a dozen.
+
+An interface has no geometry, so this is the one question it is asked: whether its ports and everything it inherits, implements or mates with can be built. A run that leaves this check out - ``-f requirements``, ``--topology`` - asks nothing of an interface.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -179,9 +181,9 @@ Settings
 ``manufacturability-subtractive``: Subtractive: cut from its stock
 ------------------------------------------------------------------
 
-**Applies to** a part with ``manufacturing: method: subtractive``. ``pc qual test -f manufacturability-subtractive <object>`` runs it alone.
+**Applies to** a part with ``manufacturing: method: subtractive``, or ``engraving`` or ``etching``, which are subtractive. ``pc qual test -f manufacturability-subtractive <object>`` runs it alone.
 
-Whether a part to be cut out of stock can be: the stock is named, the machine sections can be read, the part is a closed solid, and it lies inside its stock with material to take away. Cutting removes material and never adds it, so a part that sticks out of its stock cannot be cut from it.
+Whether a part to be cut out of stock can be: the machine sections can be read, the stock is named, the part is a closed solid, and it lies inside its stock with material to take away. Cutting removes material and never adds it, so a part that sticks out of its stock cannot be cut from it. An engraved or etched part is cut from its stock like any other, and is checked the same way.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -191,8 +193,9 @@ Anything but a part, and a part made by any other method.
 When it fails
 ^^^^^^^^^^^^^
 
-* ``The subtractive declaration states no 'source'``: name the stock the part is cut from under ``manufacturing: source:``.
-* ``The subtractive declaration says ...``: a ``cnc:``, ``laser:``, ``drill:`` or ``cut:`` section has a key it does not take, or a value it cannot read; the sentence names it.
+* ``The subtractive declaration says ...``: asked first, and of a part however it is had, bought included: a ``cnc:``, ``laser:``, ``drill:`` or ``cut:`` section has a key it does not take, or a value it cannot read; the sentence names it.
+* ``The engraving declaration says ...``, ``The etching declaration says ...``: asked first too, and either the part says something its method is not -- an engraving with no ``depth:``, an etching with one, a machine other than ``cnc:``, an ``operation:`` other than ``engrave`` -- which is corrected as the sentence says, or by saying ``method: subtractive`` for a cut of another kind; or its ``cnc:`` is not a section, or has a key it does not take or a value it cannot read, as for a subtractive part, and the sentence names it.
+* ``The subtractive declaration states no 'source', and it is built here: ...`` (``The engraving declaration ...`` or ``The etching declaration ...`` for a part that says so): name the stock the part is cut from under ``manufacturing: source:`` - or have it bought. A stock is used only to build, so a part that is bought may name none: one bought by its SKU passes this question, and one bought made to order from a manufacturer that cuts it from its own stock makes this check depend on ``manufacturability``: it runs that check for the part, even where ``-f`` did not ask for it, and fails with what it found if no manufacturer would make it (``... finds it is not made: ...``). The sentence says why it is built here: marked "build" in Build vs Buy, an SKU no supplier carries, or nobody to buy it from at all.
 * ``It does not fit the stock '...': ... mm3 of it is outside``: make the stock larger, or place it so that it encloses the part.
 * ``The stock '...' is the same solid as the part, so nothing is cut from it``: ``source:`` names the part itself, or a copy of it; name the blank instead.
 * ``The shape is not solid``: close the model, as for ``manufacturability-additive``.
@@ -234,7 +237,7 @@ Anything but a part, and a part made by any other method.
 When it fails
 ^^^^^^^^^^^^^
 
-* ``The sheet metal declaration states no 'source'`` (or ``'instructions'``): name the flat blank and the sketch of the bend lines.
+* ``The sheet metal declaration states no 'source' (or 'instructions'), and it is built here: ...``: name the flat blank and the sketch of the bend lines - or have it bought. A part that is bought may name neither: by its SKU, or made to order from a manufacturer that cuts and bends it from its own sheet, and then this check depends on ``manufacturability``, as ``manufacturability-subtractive`` does.
 * ``... is not flat on the bottom`` (or ``top``): ``source:`` has to be the flat blank, not the bent part.
 * ``... draws no bend lines``: the sketch has to draw each bend as a line; a layer can be picked with parameters (``bends;include=BEND_UP,BEND_DOWN``).
 * ``The bend drawn by the ... cannot be made: ...``: annotate the line with an ``angle`` above 0 and below 360 degrees, a ``radius`` above 0 (a bend, not a fold), and a ``direction`` of ``up`` or ``down``.
@@ -320,7 +323,7 @@ Settings
 ``materialize``: Made as it says it is
 --------------------------------------
 
-**Applies to** a part with ``manufacturing: method: additive``, ``subtractive`` or ``forming`` that names a ``source:`` and has a geometry of its own. ``pc qual test -f materialize <object>`` runs it alone.
+**Applies to** a part with ``manufacturing: method: additive``, ``subtractive`` (or ``engraving`` or ``etching``, which are subtractive) or ``forming`` that names a ``source:`` and has a geometry of its own. ``pc qual test -f materialize <object>`` runs it alone.
 
 Whether a part is what its machine makes by following its instructions: the print its design's route deposits, what a router, a laser, a drill or a saw leaves of its stock, what a mold gives back of its cavity. ``pc cam --materialize`` writes that into the part's own file; this asks whether the file - or a model somebody drew, or an as-printed scan - still is it. Compared by volume and extent, within the part's tolerance; a print may also match its outside (its sections stacked up), which is what a part modelled solid is. A cut part or a molding that is the right size is compared by shape as well, since a hole moved across a plate changes neither: what either has that the other has not may be no deeper than the tolerance anywhere.
 
@@ -401,25 +404,32 @@ On the assembly, under ``qual: basic: connectivity:``: ``allowDuplicates: true``
 ``requirements``: Meets its requirements
 ----------------------------------------
 
-**Applies to** objects whose ``requirements:`` require ports, interfaces, physical properties or a match with another object. ``pc qual test -f requirements <object>`` runs it alone.
+**Applies to** objects whose ``requirements:`` require parameters, ports, interfaces, physical properties, a match with another object or a price. ``pc qual test -f requirements <object>`` runs it alone.
 
-Whether the model is what its ``requirements:`` say it has to be, as far as that can be measured: each required port is there, facing where it has to; each required interface is implemented, its instances where they have to be; and each required physical property - its mass, its centre of mass, its inertia, its friction - has a value that meets the requirement; and its volume, its displacement and its mass are within the percentage ``match:`` allows of each object it names - the numbers ``pc compare <that object> <this one>`` reports. Asked again every time, never read from the cache.
+Whether the model is what its ``requirements:`` say it has to be, as far as that can be measured: each required parameter is declared, with the type, the range (``min`` and ``max``), the default and the ``enum`` required of it, and is used by the design - read by its script or its template, worked out into an expression of its declaration, or acted on by PartCAD itself; each required port is there, facing where it has to; each required interface is implemented, its instances where they have to be; and each required physical property - its mass, its centre of mass, its inertia, its friction, its overall dimensions - has a value that meets the requirement; its volume, its displacement and its mass are within the percentage ``match:`` allows of each object it names - the numbers ``pc compare <that object> <this one>`` reports; and what buying one costs, the total of its supply quote, is within the ``price:`` required in the currency it is quoted in. A required value that is a constraint (``%...%``) is worked out first, over the parameters of the instance being tested. Asked again every time, never read from the cache.
 
-The ``features:`` are sentences rather than measurements, and are judged by the ``/pc:validate`` agent skill. What this check asks of them is only that a ``qual: sim:`` entry or an analysis scenario naming one (``feature:``) names one that is declared.
+The ``features:`` are sentences rather than measurements, and are judged by the ``/pc:qual-test`` agent skill. What this check asks of them is only that a ``qual: sim:`` entry or an analysis scenario naming one (``feature:``) names one that is declared.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
 
-An object that requires no port, interface, physical property, match with another object or ``has_`` fact (``has_color``, ``has_material``, ``has_finish``, ``has_weight``, ``has_dependencies``, ``has_private_dependencies``), and whose simulations and analysis scenarios name no feature.
+An object that requires no parameter, port, interface, physical property, match with another object, price or ``has_`` fact (``has_color``, ``has_material``, ``has_finish``, ``has_weight``, ``has_dependencies``, ``has_private_dependencies``), and whose simulations and analysis scenarios name no feature.
 
 When it fails
 ^^^^^^^^^^^^^
 
-Each failure is ``<section>: <name>: <required>: <found>`` - what was asked for and what is there instead.
+Each failure is ``<section>: <name>: <required>: <found>`` - what was asked for and what is there instead. The requirements are what the design was asked to be, so what fails is the design, and the design is what changes. A requirement that is itself wrong is for whoever wrote it to change - never to make this check pass.
 
-* A port or an interface instance that is missing, or faces the wrong way: move it in the model, or correct the requirement if the requirement is what is wrong.
+* ``parameters: <name>: ...: it declares no parameter '<name>'``: declare it under the object's ``parameters:``, with the type and the range required.
+* ``parameters: <name>: ...: its min is 0, and has to be 10`` (or its ``max``, its type, its default, its ``enum``): change the declaration to say what is required, and the design to take it. A required ``min: 10`` is a range that starts at 10 exactly; ``min: '<=10'`` is one that reaches down to 10, or further.
+* ``parameters: <name>: ...: it is not used: its script, x.py, never reads it``: the design declares the parameter and ignores its value. Make the script (or the template, as ``param_<name>``) use it.
+* ``parameters: <name>: ...: not known whether it is used: ...``: the object is made by something PartCAD does not read - a file read as it is, a type a plugin supplies - and nothing in its declaration names the parameter. Make the design use it where PartCAD can see it: a ``%...%`` expression of the declaration, or a script or a template it reads.
+* A port or an interface instance that is missing, or faces the wrong way: move it in the model.
 * ``not known: ...``: PartCAD could not find out the value - a mass with no density to work it out from. State the value in a ``physics:`` section, or give the part a ``material:`` with a density. "Not known" is not "met".
-* ``match: <amount> of <object>: within N%: ... more than N%``: the volume, the displacement or the mass is further from the other object's than the requirement allows. Run ``pc compare --displacement <object> <this one>`` for the whole comparison, and change the model or the limit, whichever is wrong.
+* ``match: <amount> of <object>: within N%: ... more than N%``: the volume, the displacement or the mass is further from the other object's than the requirement allows. Run ``pc compare --displacement <object> <this one>`` for the whole comparison, and change the model.
+* ``...; with its parameters, it requires <value>``: the requirement is a constraint, and that is what it came to for the instance tested. Change the model, or test the instance it was meant for (``-p <name>=<value>``).
+* ``'<value>' cannot be worked out with its parameters: name '<x>' is not defined``: a constraint names a parameter the object does not declare. ``pc lint`` points at it.
+* ``price: <currency>: ...: not known in <currency>: it is quoted as ...``: PartCAD has no exchange rate. Require the price in a currency the object can be bought in (``pc supply quote <object>`` says which), or have it quoted in the one required. ``no one currency buys all of it`` is the same, for an object whose parts are sold in different currencies.
 * ``unreadable``: the requirement itself cannot be read; the detail says why.
 
 .. _test-cmf:
@@ -682,11 +692,11 @@ Checks whose findings are places on the object, left behind as geometry to look 
 
 Which faces and edges of a part are badly made, shown where they are. ``validity`` says that the geometry kernel will not certify a part, and ``degenerate`` that a part has no size in some direction; both are about the whole of it. This finds the pieces that are the reason, and leaves them behind to look at:
 
-* \*\*free\*\* edges of a solid - an edge that bounds one face only, which is a hole in its skin (a part meshed from triangles that were never joined has hundreds);
-* \*\*slivers\*\* - an edge shorter than a thousandth of a millimetre, or a face narrower than that, which a mesher chokes on and a CAM path stalls at: the ``degenerate`` question asked of each piece;
+* **free** edges of a solid - an edge that bounds one face only, which is a hole in its skin (a part meshed from triangles that were never joined has hundreds);
+* **slivers** - an edge shorter than a thousandth of a millimetre, or a face narrower than that, which a mesher chokes on and a CAM path stalls at: the ``degenerate`` question asked of each piece;
 * faces and edges the kernel finds fault with on their own - a wire that crosses itself, a curve that leaves its surface - by the kernel's own name for it.
 
-The faces and the edges (as tubes along them) are left behind in an assembly of the part and, in a sub-assembly named ``focus``, the pieces, drawn in red and orange. The IDE's Topology tab shows them with the rest of the part faded and a callout on each (\*\*Show\*\*). Like ``validity``, it reports and never fails.
+The faces and the edges (as tubes along them) are left behind in an assembly of the part and, in a sub-assembly named ``focus``, the pieces, drawn in red and orange. The IDE's Topology tab shows them with the rest of the part faded and a callout on each (**Show**). Like ``validity``, it reports and never fails.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -722,7 +732,7 @@ Anything but an assembly or a scene.
 When it fails
 ^^^^^^^^^^^^^
 
-* ``'a' and 'b' share N mm^3``: the two are in each other. Each such failure leaves an assembly to look at: the two parts where the assembly places them, and a sub-assembly named ``interference`` holding what they share, one part per volume, drawn in red. The IDE's Topology tab shows it with everything but the overlap faded (\*\*Show\*\*); ``pc ide view`` and its name (``<assembly>/interference/<a>+<b>``) shows it whole, and switching the two parts off leaves the overlap alone. Then move one of them - or, if the overlap is the joint, say so on the joint.
+* ``'a' and 'b' share N mm^3``: the two are in each other. Each such failure leaves an assembly to look at: the two parts where the assembly places them, and a sub-assembly named ``interference`` holding what they share, one part per volume, drawn in red. The IDE's Topology tab shows it with everything but the overlap faded (**Show**); ``pc ide view`` and its name (``<assembly>/interference/<a>+<b>``) shows it whole, and switching the two parts off leaves the overlap alone. Then move one of them - or, if the overlap is the joint, say so on the joint.
 * ``'...' does not pass on its own``: a sub-assembly has overlaps of its own; test it.
 * ``'...' names '...' in 'interferes:', which is not a link``: correct the name; it is a link of the same ``links:`` list as the connection.
 * An object marked ``manufacturable: false`` (a scene, unless it says otherwise) is told what overlaps rather than failed for it.
@@ -741,7 +751,7 @@ On the assembly, under ``qual: topology: interference:``: ``minVolume:`` (in mm^
 
 Whether every face of a part that is to be made says how precisely it has to be made. A face is covered by the part's general tolerance - its ``tolerance:``, or the ``tolerance`` parameter of a type that takes one, which is a drawing's "unless otherwise stated" - or by a dimension or a geometric tolerance of the STEP file the part is read from that refers to it. ``manufacturability`` asks only whether the part states a tolerance at all, and passes a file that tolerances some of its features; this asks which.
 
-The faces nothing covers are counted, the largest is named, and all of them are left behind to look at: an assembly of the part and, in a sub-assembly named ``focus``, the faces themselves, drawn in red. The IDE's Topology tab shows it with the rest of the part faded and a callout on each of the largest (\*\*Show\*\*).
+The faces nothing covers are counted, the largest is named, and all of them are left behind to look at: an assembly of the part and, in a sub-assembly named ``focus``, the faces themselves, drawn in red. The IDE's Topology tab shows it with the rest of the part faded and a callout on each of the largest (**Show**).
 
 Only some of its faces, though. A part that tolerances nothing at all has every face untoleranced, and showing all of them singles nothing out: that part states no tolerance, which is ``manufacturability``'s finding, and this check does not apply to it.
 
@@ -834,7 +844,7 @@ Checks of other tools' own, which plugins supply. None is built in.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:qual-test``
   Runs ``pc qual test`` as the first thing it does, and then goes beyond it: it runs
   every simulation and every analysis scenario, renders the object from every
   angle that matters with its ports and interfaces drawn, reads the bill of
@@ -843,7 +853,7 @@ Agent skills
   named. The ``features:`` half of a requirement is prose, which no check here
   can measure, and it is judged there and nowhere else.
 
-``/pc:sim-assembly-fea``
+``/pc:cae-fea-from-sim``
   Produces the ``fea:`` scenario that the ``fea`` check below then holds the
   part to, out of what a simulation of its assembly measured.
 

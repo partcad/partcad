@@ -56,5 +56,5 @@ On the command line
 Agent skills
 ============
 
-``/pc:render``
+``/pc:des-render``
   Asks for a drawing like any other rendered file.

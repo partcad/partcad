@@ -9,12 +9,21 @@ import rich_click as click
 from partcad_client import daemon
 
 
-@click.command(help="Stop the PartCAD daemon serving this workspace, or with --all every one on this machine")
+@click.command(
+    help=(
+        "Stop the PartCAD daemon serving this workspace, or with --all every one of yours in the internal state "
+        "directory that applies"
+    )
+)
 @click.option(
     "--all",
     "stop_all",
     is_flag=True,
-    help="Stop every PartCAD daemon running on this machine and wait for each to exit",
+    help=(
+        "Stop every workspace's PartCAD daemon of this user in the internal state directory that applies, and "
+        "those of releases that kept them in ~/.partcad/workspaces, and wait for each to exit. Daemons started "
+        "under another state directory are stopped with 'pc --internal-state-dir <dir> daemon stop --all'"
+    ),
 )
 def cli(stop_all: bool) -> None:
     if stop_all:
@@ -40,12 +49,17 @@ def _stop_all() -> None:
     by name: each daemon is told to stop and then waited for, which a kill
     would not do.
 
+    "Every one" is every one of this user's in the state directory that applies
+    -- the uninstallers run this from the installation they remove, so it is the
+    configured default -- plus any an older release left in
+    `~/.partcad/workspaces` (`partcad_client.daemon`).
+
     Exits non-zero when a daemon did not go, so that the caller knows to deal
     with it before deleting anything.
     """
-    running = daemon.live_daemon_dirs()
+    running = daemon.live_daemon_dirs(include_legacy=True)
     if not running:
-        click.echo("No PartCAD daemon was running")
+        click.echo("No PartCAD daemon was running in %s" % daemon.resolved_state_dir())
         return
     # Counted against what was running here, not just counted: the helper looks
     # again before it stops anything, and a daemon that started in between and

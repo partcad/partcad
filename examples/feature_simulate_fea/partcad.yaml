@@ -29,7 +29,7 @@ docs:
     bolted to its hub and pushed at tooth 13, where the worm holds it, by the
     force that holds that moment, and analysed under it.
 
-    That last step is what the `/pc:sim-assembly-fea` skill does, and the
+    That last step is what the `/pc:cae-fea-from-sim` skill does, and the
     `dropped` scenario of `knee-gear`'s `fea:` is what it wrote; see README.md
     for every number, where it came from, and what the analysis found.
 
@@ -141,7 +141,7 @@ parts:
   # are this arm's. A reference keeps the gear's geometry and its ports -- each
   # of its teeth is one -- and states the analysis of it in this product.
   #
-  # Written by /pc:sim-assembly-fea from the 'after' reading of 'dropped', at
+  # Written by /pc:cae-fea-from-sim from the 'after' reading of 'dropped', at
   # t = 1.0 s, in MuJoCo; README.md has the run's numbers and the arithmetic.
   knee-gear:
     type: alias

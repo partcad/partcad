@@ -34,7 +34,7 @@ def test_part_enrich_get_2():
     assert asyncio.run(cube_enrich.get_wrapped(ctx)) is not None
 
     # Check whether the parameter change is in effect
-    assert cube_enrich.config["parameters"]["width"]["default"] == 20.0
+    assert cube_enrich.config["parameters"]["width"]["value"] == 20.0
 
 
 def test_part_enrich_get_3():
@@ -56,7 +56,7 @@ def test_part_enrich_get_3():
     assert asyncio.run(cube_alias_enrich.get_wrapped(ctx)) is not None
 
     # Check whether the parameter change is in effect
-    assert cube_alias_enrich.get_final_config()["parameters"]["width"]["default"] == 20.0
+    assert cube_alias_enrich.get_final_config()["parameters"]["width"]["value"] == 20.0
 
 
 def test_part_enrich_get_4():
@@ -67,5 +67,5 @@ def test_part_enrich_get_4():
     assert asyncio.run(cube_enrich_enrich.get_wrapped(ctx)) is not None
 
     # Check whether the parameter change is in effect
-    assert cube_enrich_enrich.config["parameters"]["width"]["default"] == 20.0
-    assert cube_enrich_enrich.config["parameters"]["length"]["default"] == 5.0
+    assert cube_enrich_enrich.config["parameters"]["width"]["value"] == 20.0
+    assert cube_enrich_enrich.config["parameters"]["length"]["value"] == 5.0

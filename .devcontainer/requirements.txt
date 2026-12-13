@@ -1,16 +1,16 @@
-aioboto3==15.5.0 ; python_version >= "3.10" and python_version < "3.15" \
+aioboto3==15.5.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:cc880c4d6a8481dd7e05da89f41c384dbd841454fc1998ae25ca9c39201437a6 \
     --hash=sha256:ea8d8787d315594842fbfcf2c4dce3bac2ad61be275bc8584b2ce9a3402a6979
-aiobotocore==2.25.1 ; python_version >= "3.10" and python_version < "3.15" \
+aiobotocore==2.25.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:ea9be739bfd7ece8864f072ec99bb9ed5c7e78ebb2b0b15f29781fbe02daedbc \
     --hash=sha256:eb6daebe3cbef5b39a0bb2a97cffbe9c7cb46b2fcc399ad141f369f3c2134b1f
-aiofiles==25.1.0 ; python_version >= "3.10" and python_version < "3.15" \
+aiofiles==25.1.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:a8d728f0a29de45dc521f18f07297428d56992a742f0cd2701ba86e44d23d5b2 \
     --hash=sha256:abe311e527c862958650f9438e859c1fa7568a141b22abcd015e120e86a85695
-aiohappyeyeballs==2.7.1 ; python_version >= "3.10" and python_version < "3.15" \
+aiohappyeyeballs==2.7.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:065665c041c42a5938ed220bdcd7230f22527fbec085e1853d2402c8a3615d9d \
     --hash=sha256:9243213661e29250eb41368e5daa826fc017156c3b8a11440826b2e3ed376472
-aiohttp==3.14.3 ; python_version >= "3.10" and python_version < "3.15" \
+aiohttp==3.14.3 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:03cd2bde3d7f085b64e549c985f4bb928cad7e8ecf5323bfca320db548d81b39 \
     --hash=sha256:041badb8f84396357c4d3ad26de6afd7a32b112f43d3c63045c0c8278cfd2043 \
     --hash=sha256:0a5ff2dfbb9ce645fa5b8ef3e02c6c0b9cc3f6030ff863d0c51fffc50cb5541b \
@@ -130,52 +130,52 @@ aiohttp==3.14.3 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:f8fb78a83c9e5f741ca3a68cfb455c1f5bb83b4e7249a3848b3cd78d0a8563b0 \
     --hash=sha256:fa9467a8113aa69d3d7c55a70ef0b7c636010a40993f3df9d9d0d73b3eb7ef24 \
     --hash=sha256:fd51ebf9d3a00c074df4ede271023f4d2dba289bcc740b88191872716014e3c5
-aioitertools==0.13.0 ; python_version >= "3.10" and python_version < "3.15" \
+aioitertools==0.13.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0be0292b856f08dfac90e31f4739432f4cb6d7520ab9eb73e143f4f2fa5259be \
     --hash=sha256:620bd241acc0bbb9ec819f1ab215866871b4bbd1f73836a55f799200ee86950c
-aiomcache==0.8.2 ; python_version >= "3.10" and python_version < "3.15" \
+aiomcache==0.8.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:43b220d7f499a32a71871c4f457116eb23460fa216e69c1d32b81e3209e51359 \
     --hash=sha256:9d78d6b6e74e775df18b350b1cddfa96bd2f0a44d49ad27fa87759a3469cef5e
-aiosignal==1.4.0 ; python_version >= "3.10" and python_version < "3.15" \
+aiosignal==1.4.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e \
     --hash=sha256:f47eecd9468083c2029cc99945502cb7708b082c232f9aca65da147157b251c7
-alabaster==1.0.0 ; python_version >= "3.10" and python_version < "3.15" \
+alabaster==1.0.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:c00dca57bca26fa62a6d7d0a9fcce65f3e026e9bfe33e9c538fd3fbb2144fd9e \
     --hash=sha256:fc6786402dc3fcb2de3cabd5fe455a2db534b371124f1f21de8731783dec828b
-allure-behave==2.16.0 ; python_version >= "3.10" and python_version < "3.15" \
+allure-behave==2.16.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:1e0e99c511317d3f42879ecfb8855725eee273b8aa09eacbd0ac7ba9325dcf21 \
     --hash=sha256:2f9e7d27624b2492c7c6c797f252941f912be13ec8ae5260e65416c0387d8dd6
-allure-pytest==2.16.0 ; python_version >= "3.10" and python_version < "3.15" \
+allure-pytest==2.16.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:3cc883595b1ce4280b0b9a5fdaa0ce3bb5cdbaa1b43c7269d8b82e825e6e107c \
     --hash=sha256:e5035a3b1f541b0c2ee566822df6fec20e0628b8536780e5bdfe39060ac0c71b
-allure-python-commons==2.16.0 ; python_version >= "3.10" and python_version < "3.15" \
+allure-python-commons==2.16.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:6d42a500078aca8a2e68823075c1ffc2396987bb268d62b19af82390b205ce88 \
     --hash=sha256:ecdc92bafea074bab96b5f2c4eb3100825340188f5aece608ae80eced709b36f
-annotated-types==0.8.0 ; python_version >= "3.10" and python_version < "3.15" \
+annotated-types==0.8.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7 \
     --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
-anyio==4.14.2 ; python_version >= "3.10" and python_version < "3.15" \
+anyio==4.14.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:9f505dda5ac9f0c8309b5e8bd445a8c2bf7246f3ce950121e45ea15bc41d1494 \
     --hash=sha256:cfa139f3ed1a23ee8f88a145ddb5ac7605b8bbfd8592baacd7ce3d8bb4313c7f
-anytree==2.13.0 ; python_version >= "3.10" and python_version < "3.15" \
+anytree==2.13.0 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:4cbcf10df36b1f1cba131b7e487ff3edafc9d6e932a3c70071b5b768bab901ff \
     --hash=sha256:c9d3aa6825fdd06af7ebb05b4ef291d2db63e62bb1f9b7d9b71354be9d362714
-argcomplete==3.7.0 ; python_version >= "3.10" and python_version < "3.15" \
+argcomplete==3.7.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:afde224f753f874807b1dc1414e883ab8fe0cda9c04807b6047dcb8e1ac23913 \
     --hash=sha256:d8f0f22d2a8a7caa383be1e22b6caf1ecaf0ebd10d8f83cc125e36540c95830c
-asttokens==3.0.2 ; python_version >= "3.10" and python_version < "3.15" \
+asttokens==3.0.2 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:3ecdbd8f2cc195f53ccada3a613538bb5f9ef6f6869129f13e03c30a677b8fe2 \
     --hash=sha256:9da13157f5b28becde0bd374fc677dcd3c290614264eff096f167c469cd9f933
-async-lru==2.3.0 ; python_version >= "3.10" and python_version < "3.15" \
+async-lru==2.3.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:89bdb258a0140d7313cf8f4031d816a042202faa61d0ab310a0a538baa1c24b6 \
     --hash=sha256:eea27b01841909316f2cc739807acea1c623df2be8c5cfad7583286397bb8315
 async-timeout==5.0.1 ; python_version == "3.10" \
     --hash=sha256:39e3809566ff85354557ec2398b55e096c8364bacac9405a7a1fa429e77fe76c \
     --hash=sha256:d9321a7a3d5a6a5e187e824d2fa0793ce379a202935782d555d6e9d2735677d3
-attrs==26.1.0 ; python_version >= "3.10" and python_version < "3.15" \
+attrs==26.1.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309 \
     --hash=sha256:d03ceb89cb322a8fd706d4fb91940737b6642aa36998fe130a9bc96c985eff32
-babel==2.18.0 ; python_version >= "3.10" and python_version < "3.15" \
+babel==2.18.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:b80b99a14bd085fcacfa15c9165f651fbb3406e66cc603abf11c5750937c992d \
     --hash=sha256:e2b422b277c2b9a9630c1d7903c2a00d0830c409c59ac8cae9081c92f1aeba35
 backports-tarfile==1.2.0 ; python_version >= "3.10" and python_version < "3.12" \
@@ -268,26 +268,26 @@ backports-zstd==1.6.0 ; python_version >= "3.10" and python_version < "3.14" \
     --hash=sha256:f8f5c1c7c69a4b00889e52d9304a918a5b49010f9645768eb5fd0ad404f790ba \
     --hash=sha256:fa305a84087e10d7a85e8a8a3dcba8cdbda4868f2180173b264b7b488fd37c55 \
     --hash=sha256:fbb746522ebfc11155f1cd688e2c48ef3d74125e38b63eabdaab068a055c3e88
-backrefs==7.0 ; python_version >= "3.10" and python_version < "3.15" \
+backrefs==7.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:4989bb9e1e99eb23647c7160ed51fb21d0b41b5d200f2d3017da41e023097e82 \
     --hash=sha256:a0fa7360c63509e9e077e174ef4e6d3c21c8db94189b9d957289ae6d794b9475 \
     --hash=sha256:a6448b28180e3ca01134c9cf09dcebafad8531072e09903c5451748a05f24bc9 \
     --hash=sha256:b57cd227ea556b0aed3dc9b8da4628db4eabc0402c6d7fcfc69283a93955f7e9 \
     --hash=sha256:ca42ce6a49ace3d75684dfa9937f3373902a63284ecb385ce36d15e5dcb41c12 \
     --hash=sha256:f2c52955d631b9e1ac4cd56209f0a3a946d592b98e7790e77699339ae01c102a
-bashlex==0.18 ; python_version >= "3.10" and python_version < "3.15" \
+bashlex==0.18 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:5bb03a01c6d5676338c36fd1028009c8ad07e7d61d8a1ce3f513b7fff52796ee \
     --hash=sha256:91d73a23a3e51711919c1c899083890cdecffc91d8c088942725ac13e9dcfffa
-behave==1.2.6 ; python_version >= "3.10" and python_version < "3.15" \
+behave==1.2.6 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:b9662327aa53294c1351b0a9c369093ccec1d21026f050c3bd9b3e5cccf81a86 \
     --hash=sha256:ebda1a6c9e5bfe95c5f9f0a2794e01c7098b3dde86c10a95d8621c5907ff6f1c
-behavex-images==3.3.1 ; python_version >= "3.10" and python_version < "3.15" \
+behavex-images==3.3.1 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:ac8274ac67f956fd78a1b8af54306618e842bc19c26e19b4fe488b58a77f5aea \
     --hash=sha256:bf296daf33c1591c24eed3970757581095f5ec6f37eec360d789154bd9b9c7fa
-behavex==4.6.5 ; python_version >= "3.10" and python_version < "3.15" \
+behavex==4.6.5 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:50c888b6a0b125fe942ba085c0e019703707a84eeba1390a4d8561e97a92d28b \
     --hash=sha256:eac88b1a4c2bdc61ae27af86fb9c1db0ec7b98f25c7dfe69f3ba1eab4ff22f16
-black==26.5.1 ; python_version >= "3.10" and python_version < "3.15" \
+black==26.5.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0e48b87e03bf109288e55cfceadcfa15ff5470aca2851a851950ed2926f450d7 \
     --hash=sha256:1037d5ac7b7b310b2632ad867ec8d0e4c4819dcdb0b820f63135da746a24e418 \
     --hash=sha256:1ef92b76f7733f282fd096ea406200b5a286c42947412b0eaff3a74e3616cefe \
@@ -315,28 +315,28 @@ black==26.5.1 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:ea8d16dc41655aa113cd64665e7219446cd7e4ff2248d7178eaa905190c86b18 \
     --hash=sha256:ecb3e624844c798144e9bd986954e0adc81d8911a1f30f375e1252fe26e8c294 \
     --hash=sha256:ed1a20af114c301a0269bf01163d51dbef72737fd65f850001e7cbe7f3c7abae
-blinker==1.9.0 ; python_version >= "3.10" and python_version < "3.15" \
+blinker==1.9.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:b4ce2265a7abece45e7cc896e98dbebe6cead56bcf805a3d23136d145f5445bf \
     --hash=sha256:ba0efaa9080b619ff2f3459d1d500c57bddea4a6b424b60a91141db6fd2f08bc
-boto3==1.40.61 ; python_version >= "3.10" and python_version < "3.15" \
+boto3==1.40.61 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:6b9c57b2a922b5d8c17766e29ed792586a818098efe84def27c8f582b33f898c \
     --hash=sha256:d6c56277251adf6c2bdd25249feae625abe4966831676689ff23b4694dea5b12
-botocore==1.40.61 ; python_version >= "3.10" and python_version < "3.15" \
+botocore==1.40.61 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:17ebae412692fd4824f99cde0f08d50126dc97954008e5ba2b522eb049238aa7 \
     --hash=sha256:a2487ad69b090f9cccd64cf07c7021cd80ee9c0655ad974f87045b02f3ef52cd
-bracex==3.0.1 ; python_version >= "3.10" and python_version < "3.15" \
+bracex==3.0.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:4e38e32392e4a4780fe15d644bfc7c8514057cfc3861e060b11814ce829c25e4 \
     --hash=sha256:6523ad83aeb5098a4ee597cff0f964442ff74e460bd3fafaffab6a013ff2288c
-build123d==0.11.1 ; python_version >= "3.10" and python_version < "3.15" \
+build123d==0.11.1 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:4e95fa7ccbdc83e624313be492e7c4f5f0eb2ea1df36130eb718bb0c25a89e10 \
     --hash=sha256:9647c3fc7e1ef11d9c335787a54cf26e9bbc2191186342fe9755ec24a480033b
-build==1.5.0 ; python_version >= "3.10" and python_version < "3.15" \
+build==1.5.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:13f3eecb844759ab66efec90ca17639bbf14dc06cb2fdf37a9010322d9c50a6f \
     --hash=sha256:302c22c3ba2a0fd5f3911918651341ebb3896176cbdec15bd421f80b1afc7647
-cachecontrol==0.14.4 ; python_version >= "3.10" and python_version < "3.15" \
+cachecontrol==0.14.4 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:b7ac014ff72ee199b5f8af1de29d60239954f223e948196fa3d84adaffc71d2b \
     --hash=sha256:e6220afafa4c22a47dd0badb319f84475d79108100d04e26e8542ef7d3ab05a1
-cadquery-ocp-novtk==7.9.3.1.1 ; python_version >= "3.10" and python_version < "3.15" \
+cadquery-ocp-novtk==7.9.3.1.1 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:0b566f9e00f0e4255996b2bcb18b580dc758f451fd2b7546542fae08261db535 \
     --hash=sha256:13e33a0c86171e517a3f5d6e191322ec8e69916051fd224ca78b6cc0e49878a7 \
     --hash=sha256:156dd9233d90b520103d9dc7c8854ba0b9e891b4f6e604546cde20a795122247 \
@@ -362,12 +362,12 @@ cadquery-ocp-novtk==7.9.3.1.1 ; python_version >= "3.10" and python_version < "3
     --hash=sha256:e2969d2129bf21067f44953117cc18f1426f5aacaed8bcc074228eb50f3179b2 \
     --hash=sha256:eabb9e4eceb4d44b1555981aec8821c3b133300ed4a3929e4fea4510b6737cd5 \
     --hash=sha256:ffcd04d4efa087d3aa942360020265a1ac0e12407bd7bcfeb37e70b4d1ee72df
-cadquery-ocp-proxy==7.9.3.1.1 ; python_version >= "3.10" and python_version < "3.15" \
+cadquery-ocp-proxy==7.9.3.1.1 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:ca4164ec4b54956d9fc3e68c67d555b5486cb963c2f71e18df005ba16b921c91
-certifi==2026.7.22 ; python_version >= "3.10" and python_version < "3.15" \
+certifi==2026.7.22 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775 \
     --hash=sha256:741e2c3b351ddf169a738da9f2c048608ff7f2c5cc02f1ebc6b118bb090d5d55
-cffi==2.1.0 ; python_version >= "3.10" and python_version < "3.15" \
+cffi==2.1.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:02cb7ff33ded4f1532476731f89ede53e2e488a8e6205515a82144246ffa7dcc \
     --hash=sha256:03e9810d18c646077e501f661b682fbf5dee4676048527ca3cffe66faa9960dd \
     --hash=sha256:0520e1f4c35f44e209cbbb421b67eec42e6a157f59444dfb6058874ff3610e5d \
@@ -468,7 +468,7 @@ cffi==2.1.0 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:f9912624a0c0b834b7520d7769b3644453aabc0a7e1c839da7359f050750e9bc \
     --hash=sha256:fb62edb5bb52cca65fab91a63afa7561607120d26090a7e8fda6fb9f064726da \
     --hash=sha256:ff067a8d8d880e7809e4ac88eb009bb848870115317b306666502ccad30b147f
-charset-normalizer==3.4.9 ; python_version >= "3.10" and python_version < "3.15" \
+charset-normalizer==3.4.9 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0327fcd59a935777d83410750c50600ee9571af2846f71ce40f25b13da1ef380 \
     --hash=sha256:03d07803992c6c7bbc976327f34b18b6160327fc81cb82c9d504720ac0be3b62 \
     --hash=sha256:04ce310cb89c15df659582aee80a0603788732a5e017d5bd5c81158106ce249c \
@@ -565,25 +565,25 @@ charset-normalizer==3.4.9 ; python_version >= "3.10" and python_version < "3.15"
 cibuildwheel==2.23.4 ; python_version == "3.10" \
     --hash=sha256:2f4300e9709bff0a83fd89d88f418df2c8da69bf40c010aa4a4b80156be3fbd5 \
     --hash=sha256:5a3e4a3d9c18e77838c37c483642e4f071da06ec05c05336826cc46c97abb708
-cibuildwheel==4.1.0 ; python_version >= "3.11" and python_version < "3.15" \
+cibuildwheel==4.1.0 ; python_version >= "3.11" and python_version < "3.16" \
     --hash=sha256:aac6f526c0c06039feedd09f9bbceb989ab244ef0543eaea84c8abdeafb81858 \
     --hash=sha256:b9dabe7713f16aec4e7064d031daa2da010e7431d58964e0b97b3eb346952454
-cleo==2.1.0 ; python_version >= "3.10" and python_version < "3.15" \
+cleo==2.1.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0b2c880b5d13660a7ea651001fb4acb527696c01f15c9ee650f377aa543fd523 \
     --hash=sha256:4a31bd4dd45695a64ee3c4758f583f134267c2bc518d8ae9a29cf237d009b07e
-click==8.4.2 ; python_version >= "3.10" and python_version < "3.15" \
+click==8.4.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:9a6cea6e60b17ebe0a44c5cc636d94f09bd66142c1cd7d8b4cd731c4917a15f6 \
     --hash=sha256:e6f9f66136c816745b9d65817da91d61d957fb16e02e4dcd0552553c5a197b76
-colorama==0.4.6 ; python_version >= "3.10" and python_version < "3.15" \
+colorama==0.4.6 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44 \
     --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
-colorlog==6.12.0 ; python_version >= "3.10" and python_version < "3.15" \
+colorlog==6.12.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:2a7924c1dadf18b22a0eb8b06d1c7b01d5341707ec1641eb6fcc4fde0c3e8e5f \
     --hash=sha256:30d392604e9110045a2c2aeefc27d7a017abbab63f3a8aee594eac0801df784e
-configobj==5.0.9 ; python_version >= "3.10" and python_version < "3.15" \
+configobj==5.0.9 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:03c881bbf23aa07bccf1b837005975993c4ab4427ba57f959afdd9d1a2386848 \
     --hash=sha256:1ba10c5b6ee16229c79a05047aeda2b55eb4e80d7c7d8ecf17ec1ca600c79882
-coverage==7.15.2 ; python_version >= "3.10" and python_version < "3.15" \
+coverage==7.15.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:075560438765b7a2ef43bf7aa7758661b53d889df47f062a31bda6c1ade553a2 \
     --hash=sha256:0901cfe6c13bcd2302da4f83e884555d2a22bda6e4c476f09ef204ba20ca536e \
     --hash=sha256:094dd37f3ef7b2da8b068b583d1f4c40f91c65197e16c52a71962d5d537fc5db \
@@ -675,10 +675,10 @@ coverage==7.15.2 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:eb6bcae8d1a9d305351ecb108232441d11c5cfe9de840a04388ba5d2db8d735c \
     --hash=sha256:f653e5d7248c1191ec988a85c72edeab46c3ff44f90639a4ed4874ec0be90243 \
     --hash=sha256:fe41909c9515c3bfdb5f02c4d1f857dba322d9a9a1178069b91eea77889df63a
-crashtest==0.4.1 ; python_version >= "3.10" and python_version < "3.15" \
+crashtest==0.4.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:80d7b1f316ebfbd429f648076d6275c877ba30ba48979de4191714a75266f0ce \
     --hash=sha256:8d23eac5fa660409f57472e3851dab7ac18aba459a8d19cbbba86d3d5aecd2a5
-cryptography==50.0.2 ; python_version >= "3.10" and python_version < "3.15" \
+cryptography==50.0.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0ddc924c04591c2811ca024d62ecad4f7f6f08af8939c211438f48a16bd23602 \
     --hash=sha256:0ec5f09541743261e66e291b4a0cbf0fb2997aeaab6d9e9c740b9dba1b58d1c2 \
     --hash=sha256:0ecbc5652bdb6fc9eaf89a7d196e20941adfe812f43bc4ca05d9150496821047 \
@@ -738,9 +738,9 @@ cryptography==50.0.2 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:f9f6143a8c75945eb960d9eb98905a441394abfa24afaae239d514ffb2586480 \
     --hash=sha256:fa8f5efb344d6908a1ce62f4a24e2e5780f825d6f53f5f50ec5ffacac72936cb \
     --hash=sha256:fdd28f912fccfec1846a94e2e1e8f9b0012f557f0c46fe4f3eb0d7a87afcf90b
-csscompressor==0.9.5 ; python_version >= "3.10" and python_version < "3.15" \
+csscompressor==0.9.5 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:afa22badbcf3120a4f392e4d22f9fff485c044a1feda4a950ecc5eba9dd31a05
-debugpy==1.8.22 ; python_version >= "3.10" and python_version < "3.15" \
+debugpy==1.8.22 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0c1104233340196e5cbf5514e7dfdbb98968e730cfd7fdd6f3d72a082be838a9 \
     --hash=sha256:12bc7f368182b517cf26c76a2393fff65354e365fa1552b6241e66edff17997b \
     --hash=sha256:192b73e8d53bbd60225220c0943627bf249ac93d0ea3090e23c45f3e0ceb6a35 \
@@ -771,28 +771,28 @@ debugpy==1.8.22 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:fa47099176d1d612bef69e9f74658a5687a9f05bd80fb5710f99959bace85735 \
     --hash=sha256:feea785c7bbeb8cfd5b01a63f9061c899dc468c8be81671141a29305774fa294 \
     --hash=sha256:ffeeaf4dfe1534375902040df32a4c48f721fd35a4d4d337ac72a44d4176075b
-decorator==5.3.1 ; python_version >= "3.10" and python_version < "3.15" \
+decorator==5.3.1 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:4cbcdd55a6efadb9dbea26b858f4fb3264567b52d69ca0d25b721b553f60ea82 \
     --hash=sha256:f47fe6fdbd2edd623ecfe36875d37aba411624e2670dd395dddae1358689bb3c
-dependency-groups==1.3.1 ; python_version >= "3.10" and python_version < "3.15" \
+dependency-groups==1.3.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:51aeaa0dfad72430fcfb7bcdbefbd75f3792e5919563077f30bc0d73f4493030 \
     --hash=sha256:78078301090517fd938c19f64a53ce98c32834dfe0dee6b88004a569a6adfefd
-distconfig3==1.0.1 ; python_version >= "3.10" and python_version < "3.15" \
+distconfig3==1.0.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:7d2c7f30a57ef494c5683270587ba7593318746c6e22b9b8953e288c9c303c65 \
     --hash=sha256:823e35ae044677e8aa77bed8d9be0780862a2500c63cf95ce85544b9d3d9fc89
-distlib==0.4.3 ; python_version >= "3.10" and python_version < "3.15" \
+distlib==0.4.3 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:4b0ce306c966eb73bc3a7b6abad017c556dadd92c44701562cd528ac7fde4d5b \
     --hash=sha256:f152097224a0ae24be5a0f6bae1b9359af82133bce63f98a95f86cae1aede9ed
-docker==7.2.0 ; python_version >= "3.10" and python_version < "3.15" \
+docker==7.2.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:a3f45fdeb9165e2d25d9a1d02ddf3bc70fb572cf5ebbf9b58558c22caf29b71f \
     --hash=sha256:cebb93773d334f778e023a7ee352a8d6e13ab1bd3b863a4d4a59dec897df43ac
 docutils==0.21.2 ; python_version >= "3.10" and python_version < "3.12" \
     --hash=sha256:3a6b18732edf182daa3cd12775bbb338cf5691468f91eeeb109deff6ebfa986f \
     --hash=sha256:dafca5b9e384f0e419294eb4d2ff9fa826435bf15f15b7bd45723e8ad76811b2
-docutils==0.22.4 ; python_version >= "3.12" and python_version < "3.15" \
+docutils==0.22.4 ; python_version >= "3.12" and python_version < "3.16" \
     --hash=sha256:4db53b1fde9abecbb74d91230d32ab626d94f6badfc575d6db9194a49df29968 \
     --hash=sha256:d0013f540772d1420576855455d050a2180186c91c15779301ac2ccb3eeb68de
-dulwich==1.2.12 ; python_version >= "3.10" and python_version < "3.15" \
+dulwich==1.2.12 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:1278d8ddb0a92fa4bc9f2e9b14edf0a2e140248bccc4c7c9752a1390e2ab4c64 \
     --hash=sha256:1b3f05a0f4d090c06308da294ece0356b40a6136f3c211bd13a3cf45d68b2299 \
     --hash=sha256:1d45f2b3023425a8f1d40fb4e097410f8b367f4d4e9f9e698a2daa9fd07d99e2 \
@@ -838,13 +838,13 @@ dulwich==1.2.12 ; python_version >= "3.10" and python_version < "3.15" \
 exceptiongroup==1.3.1 ; python_version == "3.10" \
     --hash=sha256:8b412432c6055b0b7d14c310000ae93352ed6754f70fa8f7c34141f91c4e3219 \
     --hash=sha256:a7a39a3bd276781e98394987d3a5701d0c4edffb633bb7a5144577f82c773598
-execnet==2.1.2 ; python_version >= "3.10" and python_version < "3.15" \
+execnet==2.1.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:63d83bfdd9a23e35b9c6a3261412324f964c2ec8dcd8d3c6916ee9373e0befcd \
     --hash=sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec
-executing==2.2.1 ; python_version >= "3.10" and python_version < "3.15" \
+executing==2.2.1 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:3632cc370565f6648cc328b32435bd120a1e4ebb20c77e3fdde9a13cd1e533c4 \
     --hash=sha256:760643d3452b4d777d295bb167ccc74c64a81df23fb5e08eff250c425a4b2017
-ezdxf==1.4.4 ; python_version >= "3.10" and python_version < "3.15" \
+ezdxf==1.4.4 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:02a097794625e9fc948e637dfe07057e98167b4fe215357a59645759fef6db3f \
     --hash=sha256:080d487ff8f9cdda79b4c7743683d103235cf831da6ef473edfa80170d1bc61d \
     --hash=sha256:0eec8a2095b645420a67560e99041c0d25afefd39eab5bff8c736fdb32211a75 \
@@ -879,24 +879,24 @@ ezdxf==1.4.4 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:edbd0c0350361104834688034fecb97eefaff486c872f83809c71ec6988e0236 \
     --hash=sha256:f093bd2228f5782d483aed3bd89cdb74b672b5f90c677c4125cd236ee5649151 \
     --hash=sha256:fbd70284ac9c39581e4973589d10afd941bc6c64c1cdd087ecd387ce7697bd50
-fastjsonschema==2.21.2 ; python_version >= "3.10" and python_version < "3.15" \
+fastjsonschema==2.21.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:1c797122d0a86c5cace2e54bf4e819c36223b552017172f32c5c024a6b77e463 \
     --hash=sha256:b1eb43748041c880796cd077f1a07c3d94e93ae84bba5ed36800a33554ae05de
-filelock==3.32.0 ; python_version >= "3.10" and python_version < "3.15" \
+filelock==3.32.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:7be2ad23a14607ccc71808e68fe30848aeace7058ace17852f68e2a68e310402 \
     --hash=sha256:d396bea984af47333ef05e50eae7eff88c84256de6112aea0ec48a233c064fe3
-findpython==0.8.0 ; python_version >= "3.10" and python_version < "3.15" \
+findpython==0.8.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:4a61ee1618a8b55014f7d41f59345d322be93f6ce62395bdccccc651b3f7e28a \
     --hash=sha256:53b32264874dfa5990bd09d717819386d8db3149d89fe20f88fe1078de286bae
-flake8-pyproject==1.2.4 ; python_version >= "3.10" and python_version < "3.15" \
+flake8-pyproject==1.2.4 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:ea34c057f9a9329c76d98723bb2bb498cc6ba8ff9872c4d19932d48c91249a77
-flake8==7.3.0 ; python_version >= "3.10" and python_version < "3.15" \
+flake8==7.3.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:b9696257b9ce8beb888cdbe31cf885c90d31928fe202be0889a7cdafad32f01e \
     --hash=sha256:fe044858146b9fc69b551a4b490d69cf960fcb78ad1edcb84e7fbb1b4a8e3872
-flask==3.1.3 ; python_version >= "3.10" and python_version < "3.15" \
+flask==3.1.3 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0ef0e52b8a9cd932855379197dd8f94047b359ca0a78695144304cb45f87c9eb \
     --hash=sha256:f4bcbefc124291925f1a26446da31a5178f9483862233b23c0c96a20701f670c
-fonttools==4.63.0 ; python_version >= "3.10" and python_version < "3.15" \
+fonttools==4.63.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:032038247a96c1690f9f31e377c389383c902531b085aa4e4dabd6f57f870e69 \
     --hash=sha256:063e08bd17bd5a90127a14123de0d6a952dbc847695fd98b63c043d58057f90c \
     --hash=sha256:0c18358a155d75034911c5ee397a5b44cd19dd325dbb8b35fb60bf421d6a72ac \
@@ -947,7 +947,7 @@ fonttools==4.63.0 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:ee08ebfa58f6e1aeff5697ab9582105bb620008c1caafb681e4c557e7483027b \
     --hash=sha256:ef3048ef05dbb552b89817713d9cac912e00d0fde4a3105c00d29e52e10c89af \
     --hash=sha256:fd1e3094f42d806d3d7c79162fc59e5910fcbe3a7360c385b8da969bc4493745
-frozenlist==1.8.0 ; python_version >= "3.10" and python_version < "3.15" \
+frozenlist==1.8.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0325024fe97f94c41c08872db482cf8ac4800d80e79222c6b0b7b162d5b13686 \
     --hash=sha256:032efa2674356903cd0261c4317a561a6850f3ac864a63fc1583147fb05a79b0 \
     --hash=sha256:03ae967b4e297f58f8c774c7eabcce57fe3c2434817d4385c50661845a058121 \
@@ -1078,104 +1078,104 @@ frozenlist==1.8.0 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:fa47e444b8ba08fffd1c18e8cdb9a75db1b6a27f17507522834ad13ed5922b93 \
     --hash=sha256:fb30f9626572a76dfe4293c7194a09fb1fe93ba94c7d4f720dfae3b646b45027 \
     --hash=sha256:fe3c58d2f5db5fbd18c2987cba06d51b0529f52bc3a6cdc33d3f4eab725104bd
-ghp-import==2.1.0 ; python_version >= "3.10" and python_version < "3.15" \
+ghp-import==2.1.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:8337dd7b50877f163d4c0289bc1f1c7f127550241988d568c1db512c4324a619 \
     --hash=sha256:9c535c4c61193c2df8871222567d7fd7e5014d835f97dc7b7439069e2413d343
-h11==0.16.0 ; python_version >= "3.10" and python_version < "3.15" \
+h11==0.16.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:4e35b956cf45792e4caa5885e69fba00bdbc6ffafbfa020300e549b208ee5ff1 \
     --hash=sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86
-httpcore2==2.14.0 ; python_version >= "3.10" and python_version < "3.15" and sys_platform != "emscripten" \
+httpcore2==2.14.0 ; python_version >= "3.10" and python_version < "3.16" and sys_platform != "emscripten" \
     --hash=sha256:4c4f64f4b544afeb778c42c0ffb5941b29e671157e90ed3f6dc787c4bca90cd1 \
     --hash=sha256:4f57a1a8249fe6af589d935cfd456f1d13bbdcb0f0fc72af9142368fc94811d7
-httpcore==1.0.9 ; python_version >= "3.10" and python_version < "3.15" \
+httpcore==1.0.9 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55 \
     --hash=sha256:6e34463af53fd2ab5d807f399a9b45ea31c3dfa2276f15a2c3f00afff6e176e8
-httpx2-jsfetch==1.0 ; python_version >= "3.12" and python_version < "3.15" and sys_platform == "emscripten" \
+httpx2-jsfetch==1.0 ; python_version >= "3.12" and python_version < "3.16" and sys_platform == "emscripten" \
     --hash=sha256:70a0e3eabfef7cce5ad9c629f7d01ca05e418f586646f4ddf14782e4c1454c60 \
     --hash=sha256:cb916b707601e69a07721aabc8f3f6659be3a6893bc1ff5c6f9e02241df2da32
-httpx2==2.14.0 ; python_version >= "3.10" and python_version < "3.15" \
+httpx2==2.14.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:47ad61a3c40282cd8d0dc96311531f00f5bfc71a066c6fe3b36d8f63fb9e4f6e \
     --hash=sha256:9d20c13a10bae1773a0be3b0f1e5beeb4bdd549bc3a2ba18efa32897c65403e4
-httpx==0.28.1 ; python_version >= "3.10" and python_version < "3.15" \
+httpx==0.28.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:75e98c5f16b0f35b567856f597f06ff2270a374470a5c2392242528e3e3e42fc \
     --hash=sha256:d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad
-humanize==4.16.0 ; python_version >= "3.10" and python_version < "3.15" \
+humanize==4.16.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:353eb2f34c09d098b2880eee8bef21832eae6d174f48c5762fff7e5fcb74d01d \
     --hash=sha256:7dc2244a2f84a4bfb1d36c37bac80cd78e35cdc5c119206d87b018e1445f3a3f
-idna==3.18 ; python_version >= "3.10" and python_version < "3.15" \
+idna==3.18 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:7f952cbe720b688055e3f87de14f5c3e5fdaa8bc3928985c4077ca689de849a2 \
     --hash=sha256:ffb385a7e039654cef1ab9ef32c6fafe283c0c0467bba1d9029738ce4a14a848
-imagesize==2.0.0 ; python_version >= "3.10" and python_version < "3.15" \
-    --hash=sha256:5667c5bbb57ab3f1fa4bc366f4fbc971db3d5ed011fd2715fd8001f782718d96 \
-    --hash=sha256:8e8358c4a05c304f1fccf7ff96f036e7243a189e9e42e90851993c558cfe9ee3
+imagesize==2.0.1 ; python_version >= "3.10" and python_version < "3.16" \
+    --hash=sha256:b2ba6a4dea487a7ebcd53248d3476aca449d30db12a2dde5e0c5ca9624fd77e5 \
+    --hash=sha256:ea0c9a0384df69ed86a943a15cde37d0360b82491b3910dc2215e202e62b5b02
 importlib-metadata==9.0.0 ; python_version >= "3.10" and python_version < "3.12" \
     --hash=sha256:2d21d1cc5a017bd0559e36150c21c830ab1dc304dedd1b7ea85d20f45ef3edd7 \
     --hash=sha256:a4f57ab599e6a2e3016d7595cfd72eb4661a5106e787a95bcc90c7105b831efc
-iniconfig==2.3.0 ; python_version >= "3.10" and python_version < "3.15" \
+iniconfig==2.3.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:c76315c77db068650d49c5b56314774a7804df16fee4402c1f19d6d15d8c4730 \
     --hash=sha256:f631c04d2c48c52b84d0d0549c99ff3859c98df65b3101406327ecc7d53fbf12
-installer==1.0.1 ; python_version >= "3.10" and python_version < "3.15" \
+installer==1.0.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:011d045df8b954ced7dde3a7e42ae4418da40ecda7990f2d11d5ed7c146fd98b \
     --hash=sha256:052c7fc3721d54c696e2dea019be67539d7b144e924f559f54beb3121831c364
-ipython-pygments-lexers==1.1.1 ; python_version >= "3.11" and python_version < "3.15" \
+ipython-pygments-lexers==1.1.1 ; python_version >= "3.11" and python_version <= "3.14" \
     --hash=sha256:09c0138009e56b6854f9535736f4171d855c8c08a563a0dcd8022f78355c7e81 \
     --hash=sha256:a9462224a505ade19a605f71f8fa63c2048833ce50abc86768a0d81d876dc81c
 ipython==8.39.0 ; python_version == "3.10" \
     --hash=sha256:4110ae96012c379b8b6db898a07e186c40a2a1ef5d57a7fa83166047d9da7624 \
     --hash=sha256:bb3c51c4fa8148ab1dea07a79584d1c854e234ea44aa1283bcb37bc75054651f
-ipython==9.15.0 ; python_version >= "3.11" and python_version < "3.15" \
+ipython==9.15.0 ; python_version >= "3.11" and python_version <= "3.14" \
     --hash=sha256:515ad9c3cdf0c932a5a9f6245419e8aba706b7bd03c3e1d3a1c83d9351d6aa6e \
     --hash=sha256:da2819ce2aa83135257df830660b1176d986c3d2876db24df01974fa955b2756
-isort==8.0.1 ; python_version >= "3.10" and python_version < "3.15" \
+isort==8.0.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:171ac4ff559cdc060bcfff550bc8404a486fee0caab245679c2abe7cb253c78d \
     --hash=sha256:28b89bc70f751b559aeca209e6120393d43fbe2490de0559662be7a9787e3d75
-itsdangerous==2.2.0 ; python_version >= "3.10" and python_version < "3.15" \
+itsdangerous==2.2.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:c6242fc49e35958c8b15141343aa660db5fc54d4f13a1db01a3f5891b98700ef \
     --hash=sha256:e0050c0b7da1eea53ffaf149c0cfbb5c6e2e2b69c4bef22c81fa6eb73e5f6173
-jaraco-classes==3.4.0 ; python_version >= "3.10" and python_version < "3.15" \
+jaraco-classes==3.4.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:47a024b51d0239c0dd8c8540c6c7f484be3b8fcf0b2d85c13825780d3b3f3acd \
     --hash=sha256:f662826b6bed8cace05e7ff873ce0f9283b5c924470fe664fff1c2f00f581790
-jaraco-context==6.1.2 ; python_version >= "3.10" and python_version < "3.15" \
+jaraco-context==6.1.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:bf8150b79a2d5d91ae48629d8b427a8f7ba0e1097dd6202a9059f29a36379535 \
     --hash=sha256:f1a6c9d391e661cc5b8d39861ff077a7dc24dc23833ccee564b234b81c82dfe3
-jaraco-functools==4.6.0 ; python_version >= "3.10" and python_version < "3.15" \
+jaraco-functools==4.6.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:880c577ec9720b3a052d5bc611fb9f2269b3d87902ef42440df443b88e443280 \
     --hash=sha256:99e3dc0060c5cbe8fcd1cdb36258e2a65ca40f1566b2033b12abb1bb44dd3c30
-jedi==0.20.0 ; python_version >= "3.10" and python_version < "3.15" \
+jedi==0.20.0 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:7bdd9c2634f56713299976f4cbd59cb3fa92165cc5e05ea811fb253480728b67 \
     --hash=sha256:c3f4ccbd276696f4b19c54618d4fb18f9fc24b0aef02acf704b23f487daa1011
-jeepney==0.9.0 ; python_version >= "3.10" and python_version < "3.15" and sys_platform == "linux" \
+jeepney==0.9.0 ; python_version >= "3.10" and python_version < "3.16" and sys_platform == "linux" \
     --hash=sha256:97e5714520c16fc0a45695e5365a2e11b81ea79bba796e26f9f1d178cb182683 \
     --hash=sha256:cf0e9e845622b81e4a28df94c40345400256ec608d0e55bb8a3feaa9163f5732
-jinja2==3.1.6 ; python_version >= "3.10" and python_version < "3.15" \
+jinja2==3.1.6 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d \
     --hash=sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67
-jmespath==1.1.0 ; python_version >= "3.10" and python_version < "3.15" \
+jmespath==1.1.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:472c87d80f36026ae83c6ddd0f1d05d4e510134ed462851fd5f754c8c3cbb88d \
     --hash=sha256:a5663118de4908c91729bea0acadca56526eb2698e83de10cd116ae0f4e97c64
-joblib==1.5.3 ; python_version >= "3.10" and python_version < "3.15" \
+joblib==1.5.3 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:5fc3c5039fc5ca8c0276333a188bbd59d6b7ab37fe6632daa76bc7f9ec18e713 \
     --hash=sha256:8561a3269e6801106863fd0d6d84bb737be9e7631e33aaed3fb9ce5953688da3
-jsonschema-specifications==2025.9.1 ; python_version >= "3.10" and python_version < "3.15" \
+jsonschema-specifications==2025.9.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe \
     --hash=sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d
-jsonschema==4.26.0 ; python_version >= "3.10" and python_version < "3.15" \
+jsonschema==4.26.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0c26707e2efad8aa1bfc5b7ce170f3fccc2e4918ff85989ba9ffa9facb2be326 \
     --hash=sha256:d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce
-keyring==25.7.0 ; python_version >= "3.10" and python_version < "3.15" \
+keyring==25.7.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:be4a0b195f149690c166e850609a477c532ddbfbaed96a404d4e43f8d5e2689f \
     --hash=sha256:fe01bd85eb3f8fb3dd0405defdeac9a5b4f6f0439edbb3149577f244a2e8245b
-lib3mf==2.5.0 ; python_version >= "3.10" and python_version < "3.15" and (sys_platform != "linux" or platform_machine != "aarch64") \
+lib3mf==2.5.0 ; python_version >= "3.10" and python_version <= "3.14" and (sys_platform != "linux" or platform_machine != "aarch64") \
     --hash=sha256:b4c00033c47cfeac93b7daa069fb46e8dea4391d5522b79cd6e9f6af75e33013 \
     --hash=sha256:e378470855d634708c6ae7f2f2c6fcd89e4996350de86020849e7b2d51ffe6ac \
     --hash=sha256:f7dc57ea22214fa92dac728ba66e58c4b24b775d467888262a820338d7d84145
-markdown-it-py==4.2.0 ; python_version >= "3.10" and python_version < "3.15" \
+markdown-it-py==4.2.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:04a21681d6fbb623de53f6f364d352309d4094dd4194040a10fd51833e418d49 \
     --hash=sha256:9f7ebbcd14fe59494226453aed97c1070d83f8d24b6fc3a3bcf9a38092641c4a
-markdown==3.10.2 ; python_version >= "3.10" and python_version < "3.15" \
+markdown==3.10.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:994d51325d25ad8aa7ce4ebaec003febcce822c3f8c911e3b17c52f7f589f950 \
     --hash=sha256:e91464b71ae3ee7afd3017d9f358ef0baf158fd9a298db92f1d4761133824c36
-markupsafe==3.0.3 ; python_version >= "3.10" and python_version < "3.15" \
+markupsafe==3.0.3 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0303439a41979d9e74d18ff5e2dd8c43ed6c6001fd40e5bf2e43f7bd9bbc523f \
     --hash=sha256:068f375c472b3e7acbe2d5318dea141359e6900156b5b2ba06a30b169086b91a \
     --hash=sha256:0bf2a864d67e76e5c9a34dc26ec616a66b9888e25e7b9460e1c76d3293bd9dbf \
@@ -1265,28 +1265,28 @@ markupsafe==3.0.3 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:f71a396b3bf33ecaa1626c255855702aca4d3d9fea5e051b41ac59a9c1c41edc \
     --hash=sha256:f9e130248f4462aaa8e2552d547f36ddadbeaa573879158d721bbd33dfe4743a \
     --hash=sha256:fed51ac40f757d41b7c48425901843666a6677e3e8eb0abcff09e4ba6e664f50
-matplotlib-inline==0.2.2 ; python_version >= "3.10" and python_version < "3.15" \
+matplotlib-inline==0.2.2 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:3c821cf1c209f59fb2d2d64abbf5b23b67bcb2210d663f9918dd851c6da1fcf6 \
     --hash=sha256:72f3fe8fce36b70d4a5b612f899090cd0401deddc4ea90e1572b9f4bfb058c79
-mccabe==0.7.0 ; python_version >= "3.10" and python_version < "3.15" \
+mccabe==0.7.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:348e0240c33b60bbdf4e523192ef919f28cb2c3d7d5c7794f74009290f236325 \
     --hash=sha256:6c2d30ab6be0e4a46919781807b4f0d834ebdd6c6e3dca0bda5a15f863427b6e
-mcp-types==2.3.0 ; python_version >= "3.10" and python_version < "3.15" \
+mcp-types==2.3.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:968efdbdaedfab06adae40d378a34395f1090c5921d4be3c9cde283aaf76d91d \
     --hash=sha256:d1e46549edb35ee19a94940fcee6d1addd7e589ab7ea92dda83f5d84781fc362
-mcp==2.3.0 ; python_version >= "3.10" and python_version < "3.15" \
+mcp==2.3.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:8b147a50441cf059dc88c684e0aeed3687f0aa0f39c6cde7b90330effd2b34d8 \
     --hash=sha256:dd0c44c089d16453e8ae31a3877a0054d7a2314caaa81f5e0541b9b1734b2377
-mdurl==0.1.2 ; python_version >= "3.10" and python_version < "3.15" \
+mdurl==0.1.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8 \
     --hash=sha256:bb413d29f5eea38f31dd4754dd7377d4465116fb207585f97bf925588687c1ba
-mdx-truly-sane-lists==1.3 ; python_version >= "3.10" and python_version < "3.15" \
+mdx-truly-sane-lists==1.3 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:b661022df7520a1e113af7c355c62216b384c867e4f59fb8ee7ad511e6e77f45 \
     --hash=sha256:b9546a4c40ff8f1ab692f77cee4b6bfe8ddf9cccf23f0a24e71f3716fe290a37
-mergedeep==1.3.4 ; python_version >= "3.10" and python_version < "3.15" \
+mergedeep==1.3.4 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0096d52e9dad9939c3d975a774666af186eda617e6ca84df4c94dec30004f2a8 \
     --hash=sha256:70775750742b25c0d8f36c55aed03d24c3384d17c951b3175d898bd778ef0307
-minify-html==0.18.1 ; python_version >= "3.10" and python_version < "3.15" \
+minify-html==0.18.1 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:00f407d32f3f8369901f0e6c92610f351f69dacf4ed594d373924f54fbf01ded \
     --hash=sha256:01ac739abdf9da1ce253afc060f04e7704f3288b96c14fa301957757a3c06780 \
     --hash=sha256:045dd5640e988cc385d350e224e13f609a606a6cf9fa5f5011a1d860d4ebe607 \
@@ -1337,25 +1337,25 @@ minify-html==0.18.1 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:f8354721d4b3ace0400d7b4302b14f080cdb8acaf28f6891d9318a2b4623de57 \
     --hash=sha256:f8fca598b171ee603b8ed399bedd2de00d202cfcb0e98feadb21deb11d5d669b \
     --hash=sha256:fe625fae576d20f0fe5981f0f7a5fe6d96608bbb8daf4815f7a0b28be7d62472
-mkdocs-get-deps==0.2.2 ; python_version >= "3.10" and python_version < "3.15" \
+mkdocs-get-deps==0.2.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:8ee8d5f316cdbbb2834bc1df6e69c08fe769a83e040060de26d3c19fad3599a1 \
     --hash=sha256:e7878cbeac04860b8b5e0ca31d3abad3df9411a75a32cde82f8e44b6c16ff650
-mkdocs-material-extensions==1.3.1 ; python_version >= "3.10" and python_version < "3.15" \
+mkdocs-material-extensions==1.3.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:10c9511cea88f568257f960358a467d12b970e1f7b2c0e5fb2bb48cab1928443 \
     --hash=sha256:adff8b62700b25cb77b53358dad940f3ef973dd6db797907c49e3c2ef3ab4e31
-mkdocs-material==9.7.7 ; python_version >= "3.10" and python_version < "3.15" \
+mkdocs-material==9.7.7 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:8ea9bb1737a5b524a5f9dcf2e1b4ebda8274ae3008aa7845720a97083bef708f \
     --hash=sha256:c0649c065b1b0512d60aad8c10f947f8e455284475239b364b610f2deb4d0855
-mkdocs==1.6.1 ; python_version >= "3.10" and python_version < "3.15" \
+mkdocs==1.6.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:7b432f01d928c084353ab39c57282f29f92136665bdd6abf7c1ec8d822ef86f2 \
     --hash=sha256:db91759624d1647f3f34aa0c3f327dd2601beae39a366d6e064c03468d35c20e
-more-itertools==11.1.0 ; python_version >= "3.10" and python_version < "3.15" \
+more-itertools==11.1.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:48e8f4d9e7e5878571ecf6f2b4e57634f93cd474cc8cfbd2376f2d11b396e30d \
     --hash=sha256:4b65538ae22f6fed0ce4874efd317463a7489796a0939fa66824dd542125a192
-mpmath==1.3.0 ; python_version >= "3.10" and python_version < "3.15" \
+mpmath==1.3.0 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:7a28eb2a9774d00c7bc92411c19a89209d5da7c4c9a9e227be8330a23a25b91f \
     --hash=sha256:a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c
-msgpack==1.2.1 ; python_version >= "3.10" and python_version < "3.15" \
+msgpack==1.2.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:01e2dd6c9b19d333a00282330cc8a73d38d8dabc306dc5b42cd668c3ac82e833 \
     --hash=sha256:020e881a764b20d8d7ca1a54fc01b8175519d108e3c3f194fddc200bda95951a \
     --hash=sha256:04c721c2c7448767e9e3f2520a475663d8ee0f09c31890f6d2bd70fd636a9647 \
@@ -1422,7 +1422,7 @@ msgpack==1.2.1 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:f12038a35fabd52e56a3547bab42401af49a45caa6dd00b34c44de235bc93ee2 \
     --hash=sha256:f310233ef7fb9c14e201c93639fe5f5260b005f56f0b29048e999c30935596cc \
     --hash=sha256:f9389552ecf4784886345ead0647e4edc96bee37cbab05b75540f542f766c48c
-multidict==6.7.1 ; python_version >= "3.10" and python_version < "3.15" \
+multidict==6.7.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:026d264228bcd637d4e060844e39cdc60f86c479e463d49075dedc21b18fbbe0 \
     --hash=sha256:03ede2a6ffbe8ef936b92cb4529f27f42be7f56afcdab5ab739cd5f27fb1cbf9 \
     --hash=sha256:0458c978acd8e6ea53c81eefaddbbee9c6c5e591f41b3f5e8e194780fe026581 \
@@ -1569,16 +1569,16 @@ multidict==6.7.1 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:fa263a02f4f2dd2d11a7b1bb4362aa7cb1049f84a9235d31adf63f30143469a0 \
     --hash=sha256:fc5907494fccf3e7d3f94f95c91d6336b092b5fc83811720fae5e2765890dfba \
     --hash=sha256:fcee94dfbd638784645b066074b338bc9cc155d4b4bffa4adce1615c5a426c19
-mypy-extensions==1.1.0 ; python_version >= "3.10" and python_version < "3.15" \
+mypy-extensions==1.1.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:1be4cccdb0f2482337c4743e60421de3a356cd97508abadd57d47403e94f5505 \
     --hash=sha256:52e68efc3284861e772bbcd66823fde5ae21fd2fdb51c62a211403730b916558
-narwhals==2.24.0 ; python_version >= "3.11" and python_version < "3.15" \
+narwhals==2.24.0 ; python_version >= "3.11" and python_version <= "3.14" \
     --hash=sha256:42fdedf44e5b2ca7505630d45b4ac3058f38d8485cba9fe1652ca23152df7489 \
     --hash=sha256:b5c0f684ccd9d7475b564111e319a4964abcf2baf79d3cf6b1003d06ac9b828d
-nox-poetry==1.2.0 ; python_version >= "3.10" and python_version < "3.15" \
+nox-poetry==1.2.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:2531a404e3a21eb73fc1a587a548506a8e2c4c1e6e7ef0c1d0d8d6453b7e5d26 \
     --hash=sha256:266eea7a0ab3cad7f4121ecc05b76945036db3b67e6e347557f05010a18e2682
-nox==2026.7.11 ; python_version >= "3.10" and python_version < "3.15" \
+nox==2026.7.11 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:dec9bd2c854540a2d5c0b841eaaf1d23a7c26cd90af36d9f1f1668b34524bfd9 \
     --hash=sha256:f5e811693ee8374d269396204eb39990d2084da67ed968239f94301805c9a169
 numpy==2.2.6 ; python_version == "3.10" \
@@ -1710,7 +1710,7 @@ numpy==2.4.6 ; python_version == "3.11" \
     --hash=sha256:f3a3570c4a2a16746ac2c31a7c7c7b0c186b95ce902e33db6f28094ed7387dda \
     --hash=sha256:f407cb6b8e9d6d8c626bc73c945db1706035af8fd632295547bf1c9e46d092d6 \
     --hash=sha256:f74a575920ab21fe304421a3fc28793d82e299cae9eccb37084e9fc7f3617c20
-numpy==2.5.1 ; python_version >= "3.12" and python_version < "3.15" \
+numpy==2.5.1 ; python_version >= "3.12" and python_version < "3.16" \
     --hash=sha256:08d60c810432eb83360958dea0999ac4cfb94531ea8efcbf0b7f277c2068aeb2 \
     --hash=sha256:09e9bfd8d2cf479c7d174804fb3811c53a8e9f20a37444008606b57d6b7a826d \
     --hash=sha256:0bfebd8695f9863592fe744be833a258120b14a9f39da255e8aa8fade2c0ddd1 \
@@ -1755,52 +1755,52 @@ numpy==2.5.1 ; python_version >= "3.12" and python_version < "3.15" \
     --hash=sha256:f7119ebff1a9829e9f431a4f9d28e703023bb6b9fe7c8f724467dbfc27c94ab3 \
     --hash=sha256:f7d60026c0bdb1380e83bfa7a0419c4577ee4b9a08880afcb6dadeb74c649fa2 \
     --hash=sha256:f7feb014281029e628ba2d5a007407443b06e418b6fe451d1e2adcbc8eba0107
-ocp-gordon==0.2.2 ; python_version >= "3.10" and python_version < "3.15" \
+ocp-gordon==0.2.2 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:403c2628a8de9b694f18ecd2d98c1956d3aaf7c869f72e3556575d33d8df03f1 \
     --hash=sha256:6414e901a11065a56e839c81b56f418100b4d0b81eb5aa23bb1f8f72f97ff099
-ocpsvg==0.6.0 ; python_version >= "3.10" and python_version < "3.15" \
+ocpsvg==0.6.0 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:5cfc6deb2f602ded845596409e41fe8f5e1b389e14e8cc727db0955f0e88de7b \
     --hash=sha256:f08da4347cc90ecd3565395e9bda5746d46ab8aafd6a2681bb03a9c321b54039
-opentelemetry-api==1.44.0 ; python_version >= "3.10" and python_version < "3.15" \
+opentelemetry-api==1.44.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:67647e5e9566edcf421166fdf022b3537f818635daa852b289e34604dc6fb33a \
     --hash=sha256:94b98c893a91b88657eaac1e3ba89618cdb85be6918196705354f34728b2cdef
-opentelemetry-distro==0.65b0 ; python_version >= "3.10" and python_version < "3.15" \
+opentelemetry-distro==0.65b0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0e15bb1a54c638e6c361bc66bc43e9de9ead442e1ae06f8099a2c1d27b6ef845 \
     --hash=sha256:e2fef26fdf72978ab172530c13338aff367edae41ae8d90b7f6133efedde10ab
-opentelemetry-instrumentation==0.65b0 ; python_version >= "3.10" and python_version < "3.15" \
+opentelemetry-instrumentation==0.65b0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:071d9d9eced9bd6460444ec3b0c77229870ed05a881c22c84fdede58e4eed09b \
     --hash=sha256:ea967a72b9939b5fcfdad572753b4306c59dcb99e3f382d95dae04286805e137
-opentelemetry-sdk==1.44.0 ; python_version >= "3.10" and python_version < "3.15" \
+opentelemetry-sdk==1.44.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:cebe7f65dc12f26ead75c6064de12fd2a9052e5060c0272d402cfa203aae123b \
     --hash=sha256:df081c4c6bcfdb1211e3e86140376792643128a25f8d72d1d27675936e7e96ad
-opentelemetry-semantic-conventions==0.65b0 ; python_version >= "3.10" and python_version < "3.15" \
+opentelemetry-semantic-conventions==0.65b0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:1cacde7b0ad306f84c5ef08c3dbe1bbaf20165bba6f8bff43b670e555a086bcb \
     --hash=sha256:f9b2b81e9d5b64f11bc952075e7e9c7fb0aab075c7fd1c46d597f1b919852d60
-packaging==26.2 ; python_version >= "3.10" and python_version < "3.15" \
+packaging==26.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:5fc45236b9446107ff2415ce77c807cee2862cb6fac22b8a73826d0693b0980e \
     --hash=sha256:ff452ff5a3e828ce110190feff1178bb1f2ea2281fa2075aadb987c2fb221661
-paginate==0.5.7 ; python_version >= "3.10" and python_version < "3.15" \
+paginate==0.5.7 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:22bd083ab41e1a8b4f3690544afb2c60c25e5c9a63a30fa2f483f6c60c8e5945 \
     --hash=sha256:b885e2af73abcf01d9559fd5216b57ef722f8c42affbb63942377668e35c7591
-parse-type==0.6.6 ; python_version >= "3.10" and python_version < "3.15" \
+parse-type==0.6.6 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:3ca79bbe71e170dfccc8ec6c341edfd1c2a0fc1e5cfd18330f93af938de2348c \
     --hash=sha256:513a3784104839770d690e04339a8b4d33439fcd5dd99f2e4580f9fc1097bfb2
-parse==1.22.1 ; python_version >= "3.10" and python_version < "3.15" \
+parse==1.22.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:20f0925a46f06602485ac90d751764d0697fd8455aaa97489ba8953a4b66de32 \
     --hash=sha256:d3a4740ec3da338e2b258b2d69741b731eadfddca59e24a14bc4ee5fce38c911
-parso==0.8.7 ; python_version >= "3.10" and python_version < "3.15" \
+parso==0.8.7 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:a8926eb2a1b915486941fdbd31e86a4baf88fe8c210f25f2f35ecec5b574ca1c \
     --hash=sha256:eaaac4c9fdd5e9e8852dc778d2d7405897ec510f2a298071453e5e3a07914bb1
-pathspec==1.1.1 ; python_version >= "3.10" and python_version < "3.15" \
+pathspec==1.1.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:17db5ecd524104a120e173814c90367a96a98d07c45b2e10c2f3919fff91bf5a \
     --hash=sha256:a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189
-pbs-installer==2026.7.18 ; python_version >= "3.10" and python_version < "3.15" \
+pbs-installer==2026.7.18 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:e3093353d371ce3ae620e927beb47558589f3a88eb332f6d7ef394f9b543fa66 \
     --hash=sha256:fefa193fa55bfe1a09aedbb8fc24ba2fc05252985f3e90ffbf89175e9490aa9a
-pexpect==4.9.0 ; python_version >= "3.10" and python_version < "3.15" \
+pexpect==4.9.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:7236d1e080e4936be2dc3e326cec0af72acf9212a7e1d060210e70a47e253523 \
     --hash=sha256:ee7d41123f3c9911050ea2c2dac107568dc43b2d3b0c7557a33212c398ead30f
-pillow==12.2.0 ; python_version >= "3.10" and python_version < "3.15" \
+pillow==12.2.0 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:00a2865911330191c0b818c59103b58a5e697cae67042366970a6b6f1b20b7f9 \
     --hash=sha256:01afa7cf67f74f09523699b4e88c73fb55c13346d212a59a2db1f86b0a63e8c5 \
     --hash=sha256:03e7e372d5240cc23e9f07deca4d775c0817bffc641b01e9c3af208dbd300987 \
@@ -1892,28 +1892,112 @@ pillow==12.2.0 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:f490f9368b6fc026f021db16d7ec2fbf7d89e2edb42e8ec09d2c60505f5729c7 \
     --hash=sha256:fb043ee2f06b41473269765c2feae53fc2e2fbf96e5e22ca94fb5ad677856f06 \
     --hash=sha256:fc3d34d4a8fbec3e88a79b92e5465e0f9b842b628675850d860b8bd300b159f5
-pkginfo==1.12.1.2 ; python_version >= "3.10" and python_version < "3.15" \
+pillow==13.0.0 ; python_version == "3.15" \
+    --hash=sha256:02464da86f561f410e13b061ec37c3068a9cb557a095494157742d07b3c24a27 \
+    --hash=sha256:04a63720f79e22fd54d897c233a68314c50ca0603360f54ce2bd5db8f0f43782 \
+    --hash=sha256:05cd2cd39055d0b9650060e4513ef4a9a0aea870083950bd046a0d6490f93a22 \
+    --hash=sha256:06903aac074d00c988e77a1fc435286dc498506d4ca8d6f69df9babddf4ecc15 \
+    --hash=sha256:08b826a9bf1265c76de04a42061d61ea6b109418b7826f28ff1ecdfaa26c5502 \
+    --hash=sha256:0d1a9cf7bc6917538b20f8d06b9ab2147e542f68849e96fc58eb66bdf6acc692 \
+    --hash=sha256:10b5019883c98f1dd819ca48ffc6f33a91cee04948fe637c605f4345c7cafd6f \
+    --hash=sha256:12b0fa15879fe5a9d9eebe66e4e2d74128a773b1a4448010c9c714f45e04b9d8 \
+    --hash=sha256:12fbb851cf323cc19aac3eea1df5ad17b57e91e9fe3cfd06100dba7bb8208c13 \
+    --hash=sha256:149a1c323ba366f90b48e6f1a6db6582eb50512df374588de56fc909abc0f0f3 \
+    --hash=sha256:19b66ca0a4d25cc0200b381ce824c7ea090db61427315e73cfb05dbf1b35c369 \
+    --hash=sha256:1c774b9c0ba0d0b356f71530677b39028878a2cae5a93e0a13779cfd17120f88 \
+    --hash=sha256:20722cd5375533ad754053363a80b8fb30c79d37930a6f7228030e237ce3bd5d \
+    --hash=sha256:20822140c9a2ba9c5e42df342b0a892ab2e102fc0e3db967a133bb9ce3f898bb \
+    --hash=sha256:21c32061a5512dc13f87cc7303e120e4d77c2f70df89a35af0e3ce246e5ac57f \
+    --hash=sha256:2310e2adfc13c6d457d7d0f2ffdd5c56a74a317650cf765887df8d515a647ac0 \
+    --hash=sha256:23edf4ec4b6f4f240e8df6e4985e9ee2ced86474632433e55fb1e2548744bf40 \
+    --hash=sha256:2d50500a4a3bc6469adcdb319cf05d688b08ca3bf0f22a05339f3b25b433a599 \
+    --hash=sha256:2e31c4e68cffd7b1f116127626813b82fcba19edf6b940a7b0c266d6484d0055 \
+    --hash=sha256:34fb3db1149c879343861831728c243c432d4a5afc8f1878ca7612ef8de2a033 \
+    --hash=sha256:37290fbef0c73e2d51d594eb78fded7dc7170d1c3ad0a890269e6fd8c8c4e061 \
+    --hash=sha256:405be6058e206a86fedce2f715ecc2343f94072d7925251632dffa2c05f70dca \
+    --hash=sha256:40a266371ece581e5de13b6635ef78d7487824af80561b6ca27694a88c19bc0f \
+    --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca \
+    --hash=sha256:44629d4498c9cb6b2051806155f22141df0d8a929c56134b166655232dfb2f8c \
+    --hash=sha256:49c12af515073e9bf511e4ef736743bf70d531a643668722279314b937742ba4 \
+    --hash=sha256:4a25756244bdcce3b50580baadf320fa48297f0eeb8e114ba64139a40d4d0fc8 \
+    --hash=sha256:4bd024d567eca931b668978d672dba914d4b8e2628e2c3073a2ad178de8a2620 \
+    --hash=sha256:4f8db54177035a2b5f717f94475b74907e12a96dc74f6d487f3966b0a4694071 \
+    --hash=sha256:51ebb529fc5e8abdd55302f6c3f8943037348ec2384329a3e55677f69ae2fdfc \
+    --hash=sha256:567f20f1c75897d7663830da6ea8af719e03d712b1d9ee7f813319f9ece42e5a \
+    --hash=sha256:5933fcea5a5ba64c686f55c886a115cbfd92f2900460784a1e79909fdbafd7b6 \
+    --hash=sha256:5bdb38ba220b61b4ec31dd1046dea6b016d3c6850a23f43ed8b58332b2fc668e \
+    --hash=sha256:5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582 \
+    --hash=sha256:67871a13cf47275201553b536c025da777f997fa562a19eb798af4ad4b97c18f \
+    --hash=sha256:67c8d44ad89fa7eb88de5d6ef6199b1e03dd24974f85a67639fc8badb801fe79 \
+    --hash=sha256:6a0920cb55df5a4d3f6862964908078c0bd59332bdd1bcd20d14e8c70ef27cc5 \
+    --hash=sha256:6bce6a29c3898191f4c9998e4d4e8f69790caeabde46e54da4bc235ce5bde683 \
+    --hash=sha256:6f38f3f885a09cafc93fd667b1173a92f379e43785d635e7983c893f0da319fb \
+    --hash=sha256:73ee25cf8cf8b75d5a5aeed7cb6588f5e5dbfbb0fde51707b630bbb23897645c \
+    --hash=sha256:7b999816b5850a35ada08443e6e03945f1f6488144a83afe2d37b240a552aafa \
+    --hash=sha256:7c88c10dd432f3b39ccdafc9ed81d0c21b8fd634502574da76d1bfa4fe2c76d0 \
+    --hash=sha256:7d5e097eabd5d4915c27ac9f6e9325bb1e01a7c94d7348b5c4451d3fc30e8521 \
+    --hash=sha256:7e91e97a929232cdb828889ee6ad0e48d7f40f4ec38818f4e4a8968b2b1af22e \
+    --hash=sha256:7f6299e494e46253d40c34653cac369412f44ca53b5f85d848d3f95b1ed0546c \
+    --hash=sha256:816752a5ef76a80484c8c441c85593b7ea9304f6231fc5776ad1fbff7e773058 \
+    --hash=sha256:83b37abd87b590acd8f47ca8a61f70893322b11834d36e07c2298dacad4d14d2 \
+    --hash=sha256:8619685cad8efc4c38c66d3b36aad854523297c43d748b3b6f0cc03c90ba3463 \
+    --hash=sha256:8bf295fe459343bc6093c8e5e0df60bfa189e0fcb775a22e2c2488fdeccc6c0d \
+    --hash=sha256:8e459b613cf31f8980f584387b4fe47bf08e076e288d61aa8eba1f7fd4ddbb81 \
+    --hash=sha256:8f36aa77f74b14a2103622b196402c71330e4e7cf4122ee45c854e9a01e0eecf \
+    --hash=sha256:93ff9c9c3663ce23aaa5d0b6b6abac55359e2a0c06c7e30f3771829af816be63 \
+    --hash=sha256:9a635068d9793c7f0d929f39f18b58f1bd86c236e8e7b64167b86af9232ebca0 \
+    --hash=sha256:9dda0788a9932776a75d8bcc020076edc308ce2508b51f6739a45e3158b3fc42 \
+    --hash=sha256:a192360d512305fe92d3053e4f7627bbad1f7708f1f4ad38cccd9336acabe9ad \
+    --hash=sha256:a2a14cd73d5e6c927f644b0110ee81f59c4ef506259ec9183904747f2caacc81 \
+    --hash=sha256:a625df9a2a5597fa5e5266e01aefc82604bb85d291e3547981e863560d75da6c \
+    --hash=sha256:a6aaa7871aebca081eb5c45f83e845bbd9712ae99fa9286dbfdcee835e63f4b4 \
+    --hash=sha256:aa694c49787040943570d61c9b8fc01271bd2a2cfdd55f0d896f8aecdce1a981 \
+    --hash=sha256:adb3c2124c68e480f4632d06cb7caa3b48a51678475f483b4edb1c6dee29ea43 \
+    --hash=sha256:b84be41387fc00db28c13c02e30d42b02d8d8f6a4a741a1aee6012ca7f1f6039 \
+    --hash=sha256:bf97ba1b5542050e9b0c74e632323b6d8136cc99d64e193abebee22fe6013c76 \
+    --hash=sha256:c3bc8ee0271387e0b1e3ad0ff893645990a656e79bf9c42f4f734a3642b11d51 \
+    --hash=sha256:c50c80e3591e5cf9a8dfa6007d4f10732f02e32263850999286e56ccd650cfb2 \
+    --hash=sha256:c6fd031333dedcad7ce3e03d244093f43504f209e86925ebdb2b868fa4037630 \
+    --hash=sha256:c87a04e7f152ee4db5dbe15f0bfa3fe628a1aeedbe66b81c43b87f52c813f9ac \
+    --hash=sha256:cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510 \
+    --hash=sha256:d4737f50d23ddd11d6685faacbb9252887dde0bc7997127757247983d74399d6 \
+    --hash=sha256:d7710eb676e9bb68965cb045be0d333b4c0d7f9dfbaa7fbf121385b1588683d3 \
+    --hash=sha256:d9b0a2bee3f3e03e9f29057aedb807dbf1e1d96ee1b9d0f422d9db6c8583271d \
+    --hash=sha256:e65dd6e75de67b2362a4fa3e16aa627595f65054dc4ec73d64680c84d592fa61 \
+    --hash=sha256:e892354a424b1e82a78ba16785822bdd40de06f19446a3d4a28047df1a4f8932 \
+    --hash=sha256:e8ca8f69b7c77fa96dad99f8638c1fc4f1c0bed4acaa1baf7a3c31bdb80a0ab1 \
+    --hash=sha256:e91c2b1cbeae768c98752e67e717e283d68dae45717b41f2d91eaee648e37b7d \
+    --hash=sha256:e98b4f91f99b24b1da72e10621ba181f7281922384a7403094debb4199de6c00 \
+    --hash=sha256:ef5fe6b7db3f501c56000ba8fe7c7e1a35ca1d45824fbeb95a67daa85cff4dbe \
+    --hash=sha256:f11a3c1358bb3c68012a7b1f41b223c3db9f7bfde90b481df028cfe1c3363313 \
+    --hash=sha256:f391dc92a015c478745192fe4f2e120c2af2aba18d9fe0616341cbf537599806 \
+    --hash=sha256:f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a \
+    --hash=sha256:f9bd7d260d986f3553518c5d723544346fa48031f8aef3265d786aeb59845bc0 \
+    --hash=sha256:fc481f742ccda20e9ed760b8f978dff50f2a4e9bc253ac167fb0a05b0783ef52 \
+    --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b \
+    --hash=sha256:ffea6b2986a797c84b6d1d27d4f43e0b83c73fc16281a930891cd237cf0d08fe
+pkginfo==1.12.1.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:5cd957824ac36f140260964eba3c6be6442a8359b8c48f4adf90210f33a04b7b \
     --hash=sha256:c783ac885519cab2c34927ccfa6bf64b5a704d7c69afaea583dd9b7afe969343
-platformdirs==4.11.0 ; python_version >= "3.10" and python_version < "3.15" \
+platformdirs==4.11.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0555d18370482847566ffabcaa53ad7c6c1c29f195989ae1ed634a05f76ea1e0 \
     --hash=sha256:360ccded2b7fce0af0ff80cc8f5942a1c5d99b0e856033acb030bfc634709e74
-pluggy==1.6.0 ; python_version >= "3.10" and python_version < "3.15" \
+pluggy==1.6.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:7dcc130b76258d33b90f61b658791dede3486c3e6bfb003ee5c9bfb396dd22f3 \
     --hash=sha256:e920276dd6813095e9377c0bc5566d94c932c33b27a3e3945d8389c374dd4746
-poetry-core==2.4.0 ; python_version >= "3.10" and python_version < "3.15" \
+poetry-core==2.4.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:4305848477da00272bebd3f615bbec87f64bd117cdb858ab660b626a06a9d96c \
     --hash=sha256:4e8c7496cf797998ffc493f2e23eba4b038c894c08eadacdcdf688945de6b43a
-poetry-plugin-shell==1.0.1 ; python_version >= "3.10" and python_version < "3.15" \
+poetry-plugin-shell==1.0.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:2c2f878f2dbf488cdfd990fc7205af858280942f4ff766d7bbc5aa8b198a1762 \
     --hash=sha256:9d862799a31fa710b5e52f91415ae3b9e3374e302b7646b3829c6d776ffe2c36
-poetry==2.4.1 ; python_version >= "3.10" and python_version < "3.15" \
+poetry==2.4.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:189399b80347ecf908244b2564a7b1d92b648fa1fe2a204888f94a472fec0cac \
     --hash=sha256:a91f13279a3c9add0d12c5ca5c7cb173622930a5c8272fee68c751cb5c72f951
-prompt-toolkit==3.0.52 ; python_version >= "3.10" and python_version < "3.15" \
+prompt-toolkit==3.0.52 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:28cde192929c8e7321de85de1ddbe736f1375148b02f2e17edd840042b1be855 \
     --hash=sha256:9aac639a3bbd33284347de5ad8d68ecc044b91a762dc39b7c21095fcd6a19955
-propcache==0.5.2 ; python_version >= "3.10" and python_version < "3.15" \
+propcache==0.5.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:01c4fc7480cd0598bb4b57022df55b9ca296da7fc5a8760bd8451a7e63a7d427 \
     --hash=sha256:04dc2390d9edbbaef7461f33322555976ffddf0b650a038649d026358714e6c5 \
     --hash=sha256:06187263ddad280d05b4d8a8b3bb7d164cbebd469236544a42e6d9b28ac6a4fa \
@@ -2035,7 +2119,7 @@ propcache==0.5.2 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:fc76378c62a0f04d0cd82fbb1a2cd2d7e28fcb40d5873f28a6c44e388aaa2751 \
     --hash=sha256:fc88b26f08d634f7bc819a7852e5214f5802641ab8d9fd5326892292eee1993e \
     --hash=sha256:fe67a3d11cd9b4efabfa45c3d00ffba2b26811442a73a581a94b67c2b5faccf6
-psutil==7.2.2 ; python_version >= "3.10" and python_version < "3.15" \
+psutil==7.2.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0746f5f8d406af344fd547f1c8daa5f5c33dbc293bb8d6a16d80b4bb88f59372 \
     --hash=sha256:076a2d2f923fd4821644f5ba89f059523da90dc9014e85f8e45a5774ca5bc6f9 \
     --hash=sha256:11fe5a4f613759764e79c65cf11ebdf26e33d6dd34336f8a337aa2996d71c841 \
@@ -2057,25 +2141,62 @@ psutil==7.2.2 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:ed0cace939114f62738d808fdcecd4c869222507e266e574799e9c0faa17d486 \
     --hash=sha256:eed63d3b4d62449571547b60578c5b2c4bcccc5387148db46e0c2313dad0ee00 \
     --hash=sha256:fd04ef36b4a6d599bbdb225dd1d3f51e00105f6d48a28f006da7f9822f2606d8
-ptyprocess==0.7.0 ; python_version >= "3.10" and python_version < "3.15" \
+ptyprocess==0.7.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:4b41f3967fce3af57cc7e94b888626c18bf37a083e3651ca8feeb66d492fef35 \
     --hash=sha256:5c5d0a3b48ceee0b48485e0c26037c0acd7d29765ca3fbb5cb3831d347423220
-pure-eval==0.2.3 ; python_version >= "3.10" and python_version < "3.15" \
+pure-eval==0.2.3 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:1db8e35b67b3d218d818ae653e27f06c3aa420901fa7b081ca98cbedc874e0d0 \
     --hash=sha256:5f4e983f40564c576c7c8635ae88db5956bb2229d7e9237d03b3c0b0190eaf42
-py-lib3mf==2.5.0 ; python_version >= "3.10" and python_version < "3.15" and sys_platform == "linux" and platform_machine == "aarch64" \
+py-lib3mf==2.5.0 ; python_version >= "3.10" and python_version <= "3.14" and sys_platform == "linux" and platform_machine == "aarch64" \
     --hash=sha256:5c55ecae456769c8fca2bbaf98f2352794638435020e31162df0ba421d241d6d \
     --hash=sha256:adce079346b31234d95d75f08efa83a903e115ca0e4cbf9c2d363b424b75d74d \
     --hash=sha256:b7d85abc8495107c00c0a8d8cda3f7f36d212d5661b8771780661bf3ddb10b76 \
     --hash=sha256:bcdc9eb3606c66ab336fcadba59681602887d05df787cfd7432622307f4a4362 \
     --hash=sha256:c163ed423f7cc35ebd08dec3e7fc8ea5cc9096cb2a9867b317a3032fda356e7c
-pycodestyle==2.14.0 ; python_version >= "3.10" and python_version < "3.15" \
+pyclipper==1.4.0 ; python_version >= "3.10" and python_version <= "3.14" \
+    --hash=sha256:0a4d2736fb3c42e8eb1d38bf27a720d1015526c11e476bded55138a977c17d9d \
+    --hash=sha256:0b74a9dd44b22a7fd35d65fb1ceeba57f3817f34a97a28c3255556362e491447 \
+    --hash=sha256:0b8c2105b3b3c44dbe1a266f64309407fe30bf372cf39a94dc8aaa97df00da5b \
+    --hash=sha256:14c8bdb5a72004b721c4e6f448d2c2262d74a7f0c9e3076aeff41e564a92389f \
+    --hash=sha256:1b6c8d75ba20c6433c9ea8f1a0feb7e4d3ac06a09ad1fd6d571afc1ddf89b869 \
+    --hash=sha256:222ac96c8b8281b53d695b9c4fedc674f56d6d4320ad23f1bdbd168f4e316140 \
+    --hash=sha256:29dae3e0296dff8502eeb7639fcfee794b0eec8590ba3563aee28db269da6b04 \
+    --hash=sha256:37bfec361e174110cdddffd5ecd070a8064015c99383d95eb692c253951eee8a \
+    --hash=sha256:3ef44b64666ebf1cb521a08a60c3e639d21b8c50bfbe846ba7c52a0415e936f4 \
+    --hash=sha256:58e29d7443d7cc0e83ee9daf43927730386629786d00c63b04fe3b53ac01462c \
+    --hash=sha256:6a97b961f182b92d899ca88c1bb3632faea2e00ce18d07c5f789666ebb021ca4 \
+    --hash=sha256:6c317e182590c88ec0194149995e3d71a979cfef3b246383f4e035f9d4a11826 \
+    --hash=sha256:773c0e06b683214dcfc6711be230c83b03cddebe8a57eae053d4603dd63582f9 \
+    --hash=sha256:7c87480fc91a5af4c1ba310bdb7de2f089a3eeef5fe351a3cedc37da1fcced1c \
+    --hash=sha256:81d8bb2d1fb9d66dc7ea4373b176bb4b02443a7e328b3b603a73faec088b952e \
+    --hash=sha256:8d42b07a2f6cfe2d9b87daf345443583f00a14e856927782fde52f3a255e305a \
+    --hash=sha256:9882bd889f27da78add4dd6f881d25697efc740bf840274e749988d25496c8e1 \
+    --hash=sha256:98b2a40f98e1fc1b29e8a6094072e7e0c7dfe901e573bf6cfc6eb7ce84a7ae87 \
+    --hash=sha256:9bc45f2463d997848450dbed91c950ca37c6cf27f84a49a5cad4affc0b469e39 \
+    --hash=sha256:a8d2b5fb75ebe57e21ce61e79a9131edec2622ff23cc665e4d1d1f201bc1a801 \
+    --hash=sha256:a9f11ad133257c52c40d50de7a0ca3370a0cdd8e3d11eec0604ad3c34ba549e9 \
+    --hash=sha256:adcb7ca33c5bdc33cd775e8b3eadad54873c802a6d909067a57348bcb96e7a2d \
+    --hash=sha256:b3b3630051b53ad2564cb079e088b112dd576e3d91038338ad1cc7915e0f14dc \
+    --hash=sha256:bafad70d2679c187120e8c44e1f9a8b06150bad8c0aecf612ad7dfbfa9510f73 \
+    --hash=sha256:bbc827b77442c99deaeee26e0e7f172355ddb097a5e126aea206d447d3b26286 \
+    --hash=sha256:c9a3faa416ff536cee93417a72bfb690d9dea136dc39a39dbbe1e5dadf108c9c \
+    --hash=sha256:ce1f83c9a4e10ea3de1959f0ae79e9a5bd41346dff648fee6228ba9eaf8b3872 \
+    --hash=sha256:d1e5498d883b706a4ce636247f0d830c6eb34a25b843a1b78e2c969754ca9037 \
+    --hash=sha256:d1f807e2b4760a8e5c6d6b4e8c1d71ef52b7fe1946ff088f4fa41e16a881a5ca \
+    --hash=sha256:d49df13cbb2627ccb13a1046f3ea6ebf7177b5504ec61bdef87d6a704046fd6e \
+    --hash=sha256:d4b2d7c41086f1927d14947c563dfc7beed2f6c0d9af13c42fe3dcdc20d35832 \
+    --hash=sha256:e9b973467d9c5fa9bc30bb6ac95f9f4d7c3d9fc25f6cf2d1cc972088e5955c01 \
+    --hash=sha256:f160a2c6ba036f7eaf09f1f10f4fbfa734234af9112fb5187877efed78df9303 \
+    --hash=sha256:f2a50c22c3a78cb4e48347ecf06930f61ce98cf9252f2e292aa025471e9d75b1 \
+    --hash=sha256:f3672dbafbb458f1b96e1ee3e610d174acb5ace5bd2ed5d1252603bb797f2fc6 \
+    --hash=sha256:fd24849d2b94ec749ceac7c34c9f01010d23b6e9d9216cf2238b8481160e703d
+pycodestyle==2.14.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:c4b5b517d278089ff9d0abdec919cd97262a3367449ea1c8b49b91529167b783 \
     --hash=sha256:dd6bf7cb4ee77f8e016f9c8e74a35ddd9f67e1d5fd4184d86c3b98e07099f42d
-pycparser==3.0 ; python_version >= "3.10" and python_version < "3.15" and implementation_name != "PyPy" \
+pycparser==3.0 ; python_version >= "3.10" and python_version < "3.16" and implementation_name != "PyPy" \
     --hash=sha256:600f49d217304a5902ac3c37e1281c9fe94e4d0489de643a9504c5cdfdfc6b29 \
     --hash=sha256:b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992
-pydantic-core==2.50.1 ; python_version >= "3.10" and python_version < "3.15" \
+pydantic-core==2.50.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0036473f5583e6a60e50b8b21651511564277a3f05cc5dab8cf579f552cd5f6c \
     --hash=sha256:0048b6dddc8ef4b64fccaad878bd143b0c3882ea9936279dc11d613f6b7dd1bc \
     --hash=sha256:009634b83993777ddcd69cad0ffcace43dabde692109528e35f0fde91e386a8b \
@@ -2213,10 +2334,10 @@ pydantic-core==2.50.1 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:f5187624823423e1d1b82b1072ac41dc837389e18d3d0572cc19bbee46cd550a \
     --hash=sha256:f77ac30b19221cd9bd3fcfa3d4614eff93140d0572ab730cded17b64adca05f3 \
     --hash=sha256:fe90228920fd8ff2be62622b6bb8a2b11acd65046d50c6b130614b5879605a20
-pydantic==2.14.1 ; python_version >= "3.10" and python_version < "3.15" \
+pydantic==2.14.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:9195d967ec791692a04438115466764fb8b9a27b31f14a760437694f40d6b454 \
     --hash=sha256:94f478203dd03404682a1ada216965651dd74b1d2d5ffd62e00e0837caab5c26
-pyflakes==3.4.0 ; python_version >= "3.10" and python_version < "3.15" \
+pyflakes==3.4.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:b24f96fafb7d2ab0ec5075b7350b3d2d2218eab42003821c06344973d3ea2f58 \
     --hash=sha256:f742a7dbd0d9cb9ea41e9a24a918996e8170c799fa528688d40dd582c8265f4f
 pygit2==1.18.2 ; python_version == "3.10" \
@@ -2257,125 +2378,154 @@ pygit2==1.18.2 ; python_version == "3.10" \
     --hash=sha256:ee5dd227e4516577d9edc2b476462db9f0428d3cc1ad5de32e184458f25046ee \
     --hash=sha256:f65d6114d96cb7a21cc09e8cb0622d0388619adf9cdb5d77d94589a41996b0a8 \
     --hash=sha256:ff1c99f2f342c3a3ec1847182d236088f1eb32bc6c4f93fbb5cb2514ccbe29f3
-pygit2==1.20.0 ; python_version >= "3.11" and python_version < "3.15" \
-    --hash=sha256:00415a2aad3a4e1eeeb1da5c0d805e992971e849a1a7d9f604c8e0381dff70fa \
-    --hash=sha256:055057b36ce141ccc6ce600475c3f8ce0edadad45c78b480cdcb61da29f7ecf7 \
-    --hash=sha256:0bba0fd1568d9ba2948cdfe0680019cb0b8c1d58e54825856b6e31ebf13a1398 \
-    --hash=sha256:0c7fba542df37ef208dba315579df6ea62c841ed60101154e15e811480f3f5ae \
-    --hash=sha256:115580869b6c78bbf07b24f389c8a146c6f080e55121ada2506b3ca29710dead \
-    --hash=sha256:12a837854f1e7fc2c141eb2ac193a316e26812ca04ad4ed977ed9be92e598d27 \
-    --hash=sha256:15907f5b6e28dafd54062e41e9375cb4dc2f9cc37ffad58b0195dfeab58b3325 \
-    --hash=sha256:20dd3576c05cc94dd6ad6650d0a937593de6115bcbfeba37414dd57fa33c9b8a \
-    --hash=sha256:223be35205f6dd4ed9fd35ae9feca59fb1a98913de090d8716c5830495e31901 \
-    --hash=sha256:229bbd20bde6a9fcceee732ca4bc30360d375b0db439e19c6b9a0e1d3bb4311e \
-    --hash=sha256:23a1879065591b65b26f58048450629c2cdbdaa2a65328eee27d908614b963db \
-    --hash=sha256:254e0b61201c78b1cabe87d06d60891676311da07b5393a04e0ac813c130d583 \
-    --hash=sha256:2c16126d27218e7b5d059e5072b15819261ec3ad515ff45ed611fa1687993c25 \
-    --hash=sha256:2ec2ade07eb56515f8fa4864efafb472ffac1715431338c985039273852aee8e \
-    --hash=sha256:37e0db3a58603531d6ceef3b36b0bab645a2a81b91c1b8e0e1111f34d67fa61d \
-    --hash=sha256:3831bf91550c487540f3e2d5cea211689b8e65b4589e812d3c335cb5500a5eae \
-    --hash=sha256:3f7b97f577d7d15d59fbef8e3f6f6943bdc5e315cbf6d4c0478984858e55b0ea \
-    --hash=sha256:4207f901c377410f3d85df259d32903af1523258150968a1add805f40daad8bc \
-    --hash=sha256:451bfe3ec1719419157f49423d1a13a90788df78d2e97fe53efd2c872dbdf8a1 \
-    --hash=sha256:45403d9f0c38df1ab2219d22e5e3fca6a7d40c27784a2a771a629a1c05a6a055 \
-    --hash=sha256:4600c5cf14895bd7a4ffac14932969c02b6fd7ce2a047b004f3397bdc040425c \
-    --hash=sha256:46b6bac662c55cfbdc137f131050317d56e508a4506ab2e8ac01518f33a29bcd \
-    --hash=sha256:4ae51387c4016966703f990fad2a1adf60f594239d8a0f5b308ec82921e3b582 \
-    --hash=sha256:4e51e9a9a4aa15bd570d57c5febc0142b86a19c4f2b579e9a33d6c170189ff9b \
-    --hash=sha256:5c23e5405d6837760d3de58635492221067ee2d89c000c7b53e39e679b378ee1 \
-    --hash=sha256:5d6cfc3684ac7ca944e7172f0518adcbc93c1d7711705c4b36ef70218fc721ce \
-    --hash=sha256:62bd32dcfc1982e1cb2218ca38c14c511caf970ec64ae2d39e6aa0d9d62dc4f0 \
-    --hash=sha256:68b4cc2a442b59202c038214aa93ea9db8bb222429552e545afe0a98a5ccb004 \
-    --hash=sha256:7150878d113dee6291ca2d17876729b739e762d1585d90459aa61b34bd662de7 \
-    --hash=sha256:7253735629c22fff412a72c48c204b19c206fda9fcb01e51113d9689194cb1cf \
-    --hash=sha256:79dece6a15fee4e0c1fc9231b3156327933adbdd6d21c2070e3c06c26add3d73 \
-    --hash=sha256:7cb0607755a251ca5ab942f1f45796dddb03b8499770f8c97d8de5f3616233ee \
-    --hash=sha256:7fb2becd2cee9b610da613902aeca5426ac8c4a09e16344e1f75802f2ffe2bf3 \
-    --hash=sha256:8108f420748549807603e5463f46df123844a7b5c0123d990d1107f308a3171f \
-    --hash=sha256:8119ef9b00587f243ee5462dfe5dc71aad600cf1b25b268bffa67065d3412439 \
-    --hash=sha256:82006722c4aacd4f5e4c93cd8914d1dd1521ec77a71c37f50ac58bc4f6b563f4 \
-    --hash=sha256:83f1ccb0455e801b70dc13b4fec6dcc5ed0412ab7a38b986e0f559c9ed0bf7e2 \
-    --hash=sha256:8c9073e38f216e937cfc69d8d93e97a59c59f06dfa67c557134b10f8927503d2 \
-    --hash=sha256:9217790892f6c9faf38737a078ac36203bd082b226e0b0ba68d8930f4ba7737b \
-    --hash=sha256:93ed5d0c305c265b97337844b2cecc8075ff05f657475ffcefbe985de8b04134 \
-    --hash=sha256:97619aa269f31f2b94e83078b5c6df4e7a0cc9bdfe5b672378c10ed09d50c360 \
-    --hash=sha256:97a903fdd3e6e99d22bac87f0aaf439ccb9ad86bb4c9e15655188e97c0e53513 \
-    --hash=sha256:a455a1d9714b49ba36fc45985d58debe3d6d07fbaa187cd217f79713ae1d1af7 \
-    --hash=sha256:a79cf9048797997cc3610726b7b2827d6459961208553b187522786ab5ffc0f2 \
-    --hash=sha256:a9a540410f9f893c5e68e221d1df21319fe5add04e45d51b2329ce0fa14516b7 \
-    --hash=sha256:aff3a6312006e668ce35983ef3c8d3c27115a37ce9ceb6ce316422f25d44b01d \
-    --hash=sha256:b2be2e29283268a2842342c7d4e206e1d8326dfc71598743fa8ef61ef6d744d5 \
-    --hash=sha256:b9374c6f8d8ee0ba01a58238416ed2b24d4c154a8823ebc6b638a7ee4a480415 \
-    --hash=sha256:c21715780541121c9784a7e4372c32b440b3ac67452b5364af738f5f4b82f8e1 \
-    --hash=sha256:c4800ad2643e0cb540f802973866b16480d45da2c8237a56c0b9405460ea97e6 \
-    --hash=sha256:c7ec615560faf3a4f868263df680954bf3deb74cefd24be63a2caad4ffadf6f9 \
-    --hash=sha256:cbbe502c735ee630be31be1c6e20f9ef35f980c492301c77969ce3d883242ffc \
-    --hash=sha256:cf93fd9dea38087f6642837bfeb6db722b661ea9dd90b604d06810063ff030e6 \
-    --hash=sha256:d3b2db875ff92b288bb23cdb4bd398b045869e98c8dde55ba49d9abf264f19fc \
-    --hash=sha256:d458c50de33f5d0f086122ecf87651aba4291a89d99d79ef46976ed9088cbd0b \
-    --hash=sha256:d49d7bb4987fabece611f4f873bfe490e574f0bb5bb4fafe557d4d504efe3026 \
-    --hash=sha256:d4b99f40e2b3ea98e8ff905958db279d21e735d2fb5888818b359480f0883c2d \
-    --hash=sha256:db972efa0a0f3bd2f3f215cb5cbb3cca68b11fd638400167e0ec4c4d5726fb15 \
-    --hash=sha256:de6729361800d312f9062c53a218f141af8909bad44c4d0064995728a284e8ae \
-    --hash=sha256:dec857dcd64cfb3f52d2e79faa53ff9fc34a6db2ed5d3f865bf5a7239177de56 \
-    --hash=sha256:e063d809e5ae8624a3c29a9743417670f2f57ab27fcf300f4e35575f9f30be79 \
-    --hash=sha256:e4cf13d0b12fc1df25953a23c3112f4cb8abed1802b0479b317086f79f5d1511 \
-    --hash=sha256:e6432cf4eb368366affb1bce4eaac750f03ee440defe5ee185557ba7e656909a \
-    --hash=sha256:e9b7f915c8a555f2300ec231652e91303b67654465f26669fb86a6c7b2d2dcc8 \
-    --hash=sha256:e9c63594002feaa4b406dd3b133b4d40a1c53dd285f9bbf3156af89647f2ddf2 \
-    --hash=sha256:e9f715e5ddef14eb4ba344b1deca8a82a2015acb01f6aa0a79eaea122dfc9384
-pygments==2.20.0 ; python_version >= "3.10" and python_version < "3.15" \
+pygit2==1.21.0 ; python_version >= "3.11" and python_version < "3.16" \
+    --hash=sha256:050c93716a90323026e09f2a2d4508497304d0a407bd4b5c17e39905f20e2d85 \
+    --hash=sha256:0640b8bbfff07e6ff30fb3468637e04e7ecd6ae6b14084cd84836525b4d043e7 \
+    --hash=sha256:09fa2dcf5a52b1e670af7ea0c5f222d0c209643858532695b730e052a116b270 \
+    --hash=sha256:0ac8f494a14a4eaccbb5e81720516a2dde68e4670b0559e07b94736f9e728930 \
+    --hash=sha256:0bfd6139d8cc70e61eb4cbb8b6aeb8d1b7d7c33d41418c9cc8eb017999b2e161 \
+    --hash=sha256:0f01f7bb6e5a846ffa72224f512965587c052f7bd5983b421b3290baf931a501 \
+    --hash=sha256:1e27ef871005f4063e02fabf96ef5d54be16daa84689ce51fd4cee2d99f7f26c \
+    --hash=sha256:1e987fbef899d1bf12aecc10b33acc917d60266ca114428dfc260df4451a555f \
+    --hash=sha256:1fd4e97c91733248336a14f93b8e7dc090a112b3a1890c92e635ad9528bd5161 \
+    --hash=sha256:24196f1938c4743f4906a2ffca44b6f229e92fdcffb690c3309f6bcb11120118 \
+    --hash=sha256:26815af93d9afa219389da473dd47099145c7896a75626d1cdc399f556e318f4 \
+    --hash=sha256:2907f0cdffaf203edaad43f2660ab311826b2fc43c4da21aa716edb359755889 \
+    --hash=sha256:2ed86febd4a11e62df5d55abd95588f88a65e6fac5888d3d2dbf9ec7a58a9f61 \
+    --hash=sha256:2f863077879a97f143c576ab61118a1e75f1b5b45af06c7019ab87803cd77030 \
+    --hash=sha256:3197cb7b2acda83f578974b6f43a725e3ba20bd64c65b2cd7b79913201e019e9 \
+    --hash=sha256:32c77e6e4c767916df2a8dfc1f55fc94360bc1835412d861dfd4054fb969da88 \
+    --hash=sha256:33ff0c54476d519ae477ad7e7429b4bbad94bcf19cfcf21814d31b32c91cc2e4 \
+    --hash=sha256:36fd709e01cd92d6cafb7e1e2fcbec261be536c932df550c972ff8c5481737a8 \
+    --hash=sha256:3e318c9ce3e8f288991bba75135cef4d9c2b82c22d378bdc7f9dcb999b72e5ab \
+    --hash=sha256:43c85394844689764d8871ce3926f59d756aeb9c4e5767e33daf7787e31c7c41 \
+    --hash=sha256:443d4a42764a3f6e8fd4921aac01d6cdfba7edbfaf6b623e1773c66e98c385e7 \
+    --hash=sha256:44594e63eedc10d20263b605bee01d691c4e895b86fe5ee1886077edd2102b3c \
+    --hash=sha256:464028f2240302b4f98fcf93b9e5c70efa88fc85cd7d0d857019e243d208f07f \
+    --hash=sha256:48fe4c5b9ea0c64fd24230454e8eb457b816b53b350f4bc1b07904deb98745e2 \
+    --hash=sha256:492ca0687b88b10f154b80cfeaca33018111337237cd9016296f80ecb22f8e2a \
+    --hash=sha256:4d0b1e9964e9045cd22f0274c613e15cc80de05067c1d44a49eac223feecf6c8 \
+    --hash=sha256:4d73982a65b4622f435ec38c10573dcf7649cba0048d68c2326409cb46d12609 \
+    --hash=sha256:50dadc5feb1763df8371b358044cc1370156a5fdfc8fd277628d9a17224867e3 \
+    --hash=sha256:50e9175cd7e14649b761eb5b81958bdbbc3b7c5840e2205a7ace8edb95a435ef \
+    --hash=sha256:54385e2fc06925062190dafe5f861be68de260eb83efc6926a51e36c9c376eb6 \
+    --hash=sha256:54e840217eec65d87edcbbf7f262c56ceca7905733ed582d3e30b3fb9fae0f30 \
+    --hash=sha256:54f4ee4c05f4054d0b963f41c1824b1f6ab6467515a03b23b396b2413561716b \
+    --hash=sha256:5c4fd435b46686059e7a1212746d94fd4dcd83152c1bef410a4bbe4f60109549 \
+    --hash=sha256:5d2cc96a545dcc8e31342fc1b6ac7a74b8c5c761bd447c39d77f868194ae3389 \
+    --hash=sha256:5fb4d28403b1d54e2d9221f969c320d44a9494c9aa2de75a67133437c2d5ede2 \
+    --hash=sha256:6a667659924a25ad65218da9591a899836daf748ba8232a6d26142297ed2cb16 \
+    --hash=sha256:6c3b8c36d696474c03d98cdee6ef3d4c4c6e98f327343391d8a37eef0a744ff4 \
+    --hash=sha256:6d38c9206aa7fd3fd078950e2a4a09078f688349163ad6d340917a7605aa6185 \
+    --hash=sha256:7328e28f34d3eb2e16e48de7ecb864c05d1c4a9ea68d05d1e771ca606962e169 \
+    --hash=sha256:7723fe2924871b1b17d591849400d962a5a7522e5456812bca870c8a6294e3be \
+    --hash=sha256:773f3ecc7a303488437b637f4de873c8d81b3626468d1e8ab6bac487bf6ac480 \
+    --hash=sha256:7811cbe7b233cb09519ac6d92ce1ff6f5d808b9f564ba354df3c9d3dbe902b2b \
+    --hash=sha256:788c262ebf3887d97fdd7bd9080915fec814d1d5c91be444d2d4f388b8839e1d \
+    --hash=sha256:79976b23d4e8c115aa0c3dfee0a914703e4809dad6ae2b9767dadb811e73ee21 \
+    --hash=sha256:7abe2ac0a1dcd16ab3dca36bae681be6be9bc9ecd6b56a9a8155bb215aa4107b \
+    --hash=sha256:7c444803615cb98f1bc6206c1cfb82c8a0525063855fadc55845fed0383be82a \
+    --hash=sha256:7d31c53b4b674af963c80779689d1f3b496e48cec27fb421dfd37f8d34786c7f \
+    --hash=sha256:800430642dfc7db1c6d8224f4082d1220eaf4ce04f93f4f03bf9d4e681bd15dd \
+    --hash=sha256:80bf39d9d7f40ea3f2f7a7ee3459fd009e799c663f7ec8f737fc259b55c70873 \
+    --hash=sha256:80c99ce097406d09e3e599facc241356711fc25de9fc09a0374b8832ab0a1916 \
+    --hash=sha256:80db9b3d431cfdae5ca81458589600f9048e295cf51ed9a52b70ac26cbe3bb3b \
+    --hash=sha256:8666cf7234d012c7a3860db2575ebd44b0a3e4955ad193376e50e118301b4dc7 \
+    --hash=sha256:8e174b2aca515b5999510fb4b3c045343da077d9ab41fd205973ca43dd89e5f0 \
+    --hash=sha256:9536a8ba560967d1cfd4204d72f1760588092d872107ab7463a825472096573b \
+    --hash=sha256:95f7b6fc7824046979c6244a199306df8e4a6d133085a913c65797005519ad43 \
+    --hash=sha256:979cab50336c052e755451ce17ff0d10c5750af69e592472b8c1a07dfe5518aa \
+    --hash=sha256:9c27d28d640faaeb08b29bf4c2dd7765208f76a05b02685f8939a24bc46ec2a1 \
+    --hash=sha256:9e84f111a903026ace5cba18dbb8466d842ee187873ebbaad766f7e2edd63ce6 \
+    --hash=sha256:9f81669d37fe6675ead2cffa959947f31bf51bb03c46556d253ae58bdabe5698 \
+    --hash=sha256:a0127e93db7c7bdce9e8add44acf053cee3a10f8e248803d8bb47c22b4d04103 \
+    --hash=sha256:a014f031152791ec763bd03de76e0aa7f82b41244ae4b61901dd54e253273b64 \
+    --hash=sha256:a3aa0ab1b8891ece863dd7f431ff20590901f0e8e2796ed5bfabbe2601f25738 \
+    --hash=sha256:a5e02582c208635d6ab39f60fff99ac82a9056defa9d1cf6d46f88c854995aa1 \
+    --hash=sha256:a8e150a9b61a3ea81131f013f53e9c5b6fe4f1f2eb6e7adcee6111f3d6836461 \
+    --hash=sha256:aa7a4566b7b1b14944efe67b2dd1e1db7d4287cb6584e5607afa8abb010cc91e \
+    --hash=sha256:abc510a7c1de632d8b5e68fe3f3a92c91994bc6dc51764a496575e1b9197d1ca \
+    --hash=sha256:b570ff916491c62ab8fedde826283f83295c843e68711e1efc1b68689ef32bf0 \
+    --hash=sha256:b5db0c9cc91d7ee33c8609859240f91b139d8f58b70ac13c1326e48362af70bf \
+    --hash=sha256:b65bc113685bf287c0c4ac6272fce4ea210ca76a72d037f869056464e73785c0 \
+    --hash=sha256:b9af8ba169eede2ef354e50ca10b218a51e0e8e2e7d55dde0e15635a07e2647f \
+    --hash=sha256:bae9be6141ac2656b0da16283783f68b2954628de3579a4fdf1c42e65943b717 \
+    --hash=sha256:bb04cc66c327008196e7da9c0199f5de4125ebfdfdd9653e0e001bd35478015d \
+    --hash=sha256:c1a23cb69615f764d617d579cba25ea699c94dc9500ee41a860f6c1e707e34af \
+    --hash=sha256:c42b29813081ae5453458c17c7c4957e88e8a9c01a3de4bd4c25b8760c4cadc9 \
+    --hash=sha256:c4c23e89a0e4ddd79745d33d3b1cd59e2769e34e8d75f39d1ea92e323497cb88 \
+    --hash=sha256:c63e1acc67fa5a1caf59e8750a35782a522dcbc11dfd301bdce5c534f4f99193 \
+    --hash=sha256:d01c3155f448d83ffc56a08652a9a92a957847284e4e51cbe175ee5e92218a6d \
+    --hash=sha256:d0679add953c34b6d42a7559825d0d6f03e4b36dfad130b099185d14c7156f40 \
+    --hash=sha256:d0b591e488dcfb5fa8e31ddfea5c1139cbf8b3a69263660081e2a36095c5ed15 \
+    --hash=sha256:d0bc23311ebd1394e7aaaf3c98212fb41b26448a802806111205888c4b5fdbca \
+    --hash=sha256:da21417ae9f83051ccbab160f7f50708d2885585c2a2b7095d6e6e0d9487e188 \
+    --hash=sha256:da25b9d0607e0ea2ba64f4dfed93a9cc13be12137f4cbf7d83e3ce8a071e9839 \
+    --hash=sha256:dd29d05e5e9c32669d91852f15fa9f18b1d104900d7e652c4e56ef229fcad88b \
+    --hash=sha256:e1220b5820aba42fcb921c9039a937f062a116a949f5e0b94ea9f9953a013df0 \
+    --hash=sha256:e18a298f6f03b121c6b2d64812f9c1507873ce818b3d48715e1f3ae1cdaf7296 \
+    --hash=sha256:e3d3e788d70b9227f61f629ab3e1075dc2b4f14f1d451df711d506d67939fdc1 \
+    --hash=sha256:f3506d6d7f059f56781bbfac6367106eb0c8c603552e35a62c0352af8f7933f3 \
+    --hash=sha256:f70535db8f62c44eb25cf3bdf11b23e5436355ad610057d7da9534431b7efea2 \
+    --hash=sha256:f71e9475c2151209e5cb3cacfeb82c4a5d55a142deb9240d0d072fb71ac10732 \
+    --hash=sha256:f7a7903fc799b0b7557599c8d119110084368e21ce3bf1ed697cadc35559fa01 \
+    --hash=sha256:f7e7facef7f8c69a8c01e521e4075d01a30e21a3954e387bbfbdb3e7ca2dfc70 \
+    --hash=sha256:f853b0819e136be6096f25c05fe6075f0c829fac80ee359c3006f51162a8751f \
+    --hash=sha256:f8e3ef4b8ae1d68339c94e2e0e2349998d77df8a287416b056918210ad94fdde \
+    --hash=sha256:fdfc37da0d969d5bd53ebe21b99c2a36b67bef124bd02c23a29c1f136b197c7d \
+    --hash=sha256:ff5a0054bf1fb97106322287b83cb689377a0809ad9c4f1b9dfcc489f14f826f
+pygments==2.20.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:6757cd03768053ff99f3039c1a36d6c0aa0b263438fcab17520b30a303a82b5f \
     --hash=sha256:81a9e26dd42fd28a23a2d169d86d7ac03b46e2f8b59ed4698fb4785f946d0176
-pyhamcrest==2.1.0 ; python_version >= "3.10" and python_version < "3.15" \
+pyhamcrest==2.1.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:c6acbec0923d0cb7e72c22af1926f3e7c97b8e8d69fc7498eabacaf7c975bd9c \
     --hash=sha256:f6913d2f392e30e0375b3ecbd7aee79e5d1faa25d345c8f4ff597665dcac2587
-pyjwt==2.15.1 ; python_version >= "3.10" and python_version < "3.15" \
+pyjwt==2.15.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193 \
     --hash=sha256:4f259e80cdfb6b3fc18a7de51fd1ef9ec79652f25019bae68975ca2468a34df8
-pymdown-extensions==11.0.1 ; python_version >= "3.10" and python_version < "3.15" \
+pymdown-extensions==11.0.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:db3943a62bab7e03af1364f0c4083e64b91fb097675a4b6cceccfbe9a77e5eb2 \
     --hash=sha256:dd2905ae6fc5b75582fafb139a1266ffc754705efa902aa50067fa7ff4f94ec0
-pyparsing==3.3.2 ; python_version >= "3.10" and python_version < "3.15" \
+pyparsing==3.3.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:850ba148bd908d7e2411587e247a1e4f0327839c40e2e5e6d05a007ecc69911d \
     --hash=sha256:c777f4d763f140633dcb6d8a3eda953bf7a214dc4eff598413c070bcdc117cbc
-pyproject-hooks==1.2.0 ; python_version >= "3.10" and python_version < "3.15" \
+pyproject-hooks==1.2.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:1e859bd5c40fae9448642dd871adf459e5e2084186e8d2c2a79a824c970da1f8 \
     --hash=sha256:9e5c6bfa8dcc30091c74b0cf803c81fdd29d94f01992a7707bc97babb1141913
-pytest-cov==7.1.0 ; python_version >= "3.10" and python_version < "3.15" \
+pytest-cov==7.1.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:30674f2b5f6351aa09702a9c8c364f6a01c27aae0c1366ae8016160d1efc56b2 \
     --hash=sha256:a0461110b7865f9a271aa1b51e516c9a95de9d696734a2f71e3e78f46e1d4678
-pytest-durations==1.7.0 ; python_version >= "3.10" and python_version < "3.15" \
+pytest-durations==1.7.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:a5b8964d6f25ec31620878cd7cd5cfd84a3d97e193fd24fcd8fb294e524b9328 \
     --hash=sha256:a7988555da405058b27201d5156ac75b34d79db114441826e7a364444912aa79
-pytest-html==4.2.0 ; python_version >= "3.10" and python_version < "3.15" \
+pytest-html==4.2.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:b6a88cba507500d8709959201e2e757d3941e859fd17cfd4ed87b16fc0c67912 \
     --hash=sha256:ff5caf3e17a974008e5816edda61168e6c3da442b078a44f8744865862a85636
-pytest-metadata==3.1.1 ; python_version >= "3.10" and python_version < "3.15" \
+pytest-metadata==3.1.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:c8e0844db684ee1c798cfa38908d20d67d0463ecb6137c72e91f418558dd5f4b \
     --hash=sha256:d2a29b0355fbc03f168aa96d41ff88b1a3b44a3b02acbe491801c98a048017c8
-pytest-timeout==2.4.0 ; python_version >= "3.10" and python_version < "3.15" \
+pytest-timeout==2.4.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:7e68e90b01f9eff71332b25001f85c75495fc4e3a836701876183c4bcfd0540a \
     --hash=sha256:c42667e5cdadb151aeb5b26d114aff6bdf5a907f176a007a30b940d3d865b5c2
-pytest-xdist==3.8.0 ; python_version >= "3.10" and python_version < "3.15" \
+pytest-xdist==3.8.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:202ca578cfeb7370784a8c33d6d05bc6e13b4f25b5053c30a152269fd10f0b88 \
     --hash=sha256:7e578125ec9bc6050861aa93f2d59f1d8d085595d6551c2c90b6f4fad8d3a9f1
-pytest==9.1.1 ; python_version >= "3.10" and python_version < "3.15" \
+pytest==9.1.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:1088fbde8f2b49d95a549a195707afa7a76a3ce9bcadc26b6d71f0ffda5fe313 \
     --hash=sha256:37a86b45efb9a47a61a36449063e8e18d0cab3161329fc099eb21783169c4f0c
-python-dateutil==2.9.0.post0 ; python_version >= "3.10" and python_version < "3.15" \
+python-dateutil==2.9.0.post0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:37dd54208da7e1cd875388217d5e00ebd4179249f90fb72437e91a35459a0ad3 \
     --hash=sha256:a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427
-python-discovery==1.5.0 ; python_version >= "3.10" and python_version < "3.15" \
+python-discovery==1.5.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:3e014c6327154d3dda27939a9a0dc9c5c000439f1906d3f303b48f984bd2ecef \
     --hash=sha256:70c4fc61b4e7404e44f01d6fc44a715c4d685ca6cea83d295922f05891877c98
-python-jsonrpc-server==0.4.0 ; python_version >= "3.10" and python_version < "3.15" \
+python-jsonrpc-server==0.4.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:62c543e541f101ec5b57dc654efc212d2c2e3ea47ff6f54b2e7dcb36ecf20595 \
     --hash=sha256:e5a908ff182e620aac07db5f57887eeb0afe33993008f57dc1b85b594cea250c
-python-multipart==0.0.32 ; python_version >= "3.10" and python_version < "3.15" \
+python-multipart==0.0.32 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:be54b7f3fa167bb83e4fcd936b887b708f4e57fe75911c02aebf53efaf8d938e \
     --hash=sha256:ff6d3f776f16878c894e52e107296ffc890e913c611b1a4ec6c44e2821fe2e23
-pytokens==0.4.1 ; python_version >= "3.10" and python_version < "3.15" \
+pytokens==0.4.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0fc71786e629cef478cbf29d7ea1923299181d0699dbe7c3c0f4a583811d9fc1 \
     --hash=sha256:11edda0942da80ff58c4408407616a310adecae1ddd22eef8c692fe266fa5009 \
     --hash=sha256:140709331e846b728475786df8aeb27d24f48cbcf7bcd449f8de75cae7a45083 \
@@ -2418,10 +2568,10 @@ pytokens==0.4.1 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:dcafc12c30dbaf1e2af0490978352e0c4041a7cde31f4f81435c2a5e8b9cabb6 \
     --hash=sha256:ee44d0f85b803321710f9239f335aafe16553b39106384cef8e6de40cb4ef2f6 \
     --hash=sha256:f66a6bbe741bd431f6d741e617e0f39ec7257ca1f89089593479347cc4d13324
-pywin32-ctypes==0.2.3 ; python_version >= "3.10" and python_version < "3.15" and sys_platform == "win32" \
+pywin32-ctypes==0.2.3 ; python_version >= "3.10" and python_version < "3.16" and sys_platform == "win32" \
     --hash=sha256:8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8 \
     --hash=sha256:d162dc04946d704503b2edc4d55f3dba5c1d539ead017afa00142c38b9885755
-pywin32==312 ; python_version >= "3.10" and python_version < "3.15" and sys_platform == "win32" \
+pywin32==312 ; python_version >= "3.10" and python_version < "3.16" and sys_platform == "win32" \
     --hash=sha256:02ebca0f0242b75292e218065004310d6a477407c09fa449bfe4f6022bc0c0fc \
     --hash=sha256:17948aeadbdb091f0ced6ef0841620794e68327b94ee415571c1203594b7215c \
     --hash=sha256:3020656e34f1cf7faeb7bccd2b84653a607c6ff0c55ada85e6487d61716deabd \
@@ -2443,10 +2593,10 @@ pywin32==312 ; python_version >= "3.10" and python_version < "3.15" and sys_plat
     --hash=sha256:d620900033cc7531e50727c3c8333091df5dd3ffe6d68cdca38c03f5821408d5 \
     --hash=sha256:dab4f65ac9c4e48400a2a0530c46c3c579cd5905ecd11b80692373915269208b \
     --hash=sha256:dc90147579a905b8635e1b0ec6514967dcb07e6e0d9c42f1477feef14cac23bb
-pyyaml-env-tag==1.1 ; python_version >= "3.10" and python_version < "3.15" \
+pyyaml-env-tag==1.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:17109e1a528561e32f026364712fee1264bc2ea6715120891174ed1b980d2e04 \
     --hash=sha256:2eb38b75a2d21ee0475d6d97ec19c63287a7e140231e4214969d0eac923cd7ff
-pyyaml==6.0.3 ; python_version >= "3.10" and python_version < "3.15" \
+pyyaml==6.0.3 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:00c4bdeba853cc34e7dd471f16b4114f4162dc03e6b7afcc2128711f0eca823c \
     --hash=sha256:0150219816b6a1fa26fb4699fb7daa9caf09eb1999f3b70fb6e786805e80375a \
     --hash=sha256:02893d100e99e03eda1c8fd5c441d8c60103fd175728e23e431db1b589cf5ab3 \
@@ -2520,7 +2670,7 @@ pyyaml==6.0.3 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:f7057c9a337546edc7973c0d3ba84ddcdf0daa14533c2065749c9075001090e6 \
     --hash=sha256:fa160448684b4e94d80416c0fa4aac48967a969efe22931448d853ada8baf926 \
     --hash=sha256:fc09d0aa354569bc501d4e787133afc08552722d3ab34836a80547331bb5d4a0
-rapidfuzz==3.14.5 ; python_version >= "3.10" and python_version < "3.15" \
+rapidfuzz==3.14.5 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0084b687b02b4e569b46d8d6d4ad25659528e6081cd6d067ca453a69035f07e4 \
     --hash=sha256:01550fe5f60fd176aa66b7611289d46dc4aa4b1b904874c7b6d1d54e581c5ec1 \
     --hash=sha256:0298d357e2bc59d572da4db0bc631009b6f8f6c9bc8c11e99a12b833f16b6575 \
@@ -2604,28 +2754,28 @@ rapidfuzz==3.14.5 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:f9fff308486bbd2c8c24f25e8e152c7594d3fe8db265a2d6a1ce24d58671127f \
     --hash=sha256:fbf1b8bb2695415b347f3727da1addca2acb82c9b97ac86bebf8b1bead1eb12d \
     --hash=sha256:feedf219672eef83ea6be6f3bb093bba396a8560fc75be85ba225f082903df0a
-readthedocs-sphinx-search==0.3.2 ; python_version >= "3.10" and python_version < "3.15" \
+readthedocs-sphinx-search==0.3.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:277773bfa28566a86694c08e568d5a648cd80f22826545555a764d6d20c365fb \
     --hash=sha256:58716fd21f01581e6e67bf3bc02e79c77e10dc58b5f8e4c7cc1977e013eda173
-referencing==0.37.0 ; python_version >= "3.10" and python_version < "3.15" \
+referencing==0.37.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231 \
     --hash=sha256:44aefc3142c5b842538163acb373e24cce6632bd54bdb01b21ad5863489f50d8
-requests-toolbelt==1.0.0 ; python_version >= "3.10" and python_version < "3.15" \
+requests-toolbelt==1.0.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:7681a0a3d047012b5bdc0ee37d7f8f07ebe76ab08caeccfc3921ce23c88d5bc6 \
     --hash=sha256:cccfdd665f0a24fcf4726e690f65639d272bb0637b9b92dfd91a5568ccf6bd06
-requests==2.34.2 ; python_version >= "3.10" and python_version < "3.15" \
+requests==2.34.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0 \
     --hash=sha256:f288924cae4e29463698d6d60bc6a4da69c89185ad1e0bcc4104f584e960b9ed
-rich-click==1.9.8 ; python_version >= "3.10" and python_version < "3.15" \
+rich-click==1.9.8 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:12873865396e6927835d4eabb1cc3996edcd65b7ac9b2391a29eca4f335a2f93 \
     --hash=sha256:4008f921da88b5d91646c134ec881c1500e5a6b3f093e90e8f29400e09608371
-rich==15.0.0 ; python_version >= "3.10" and python_version < "3.15" \
+rich==15.0.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb \
     --hash=sha256:edd07a4824c6b40189fb7ac9bc4c52536e9780fbbfbddf6f1e2502c31b068c36
 roman-numerals-py==4.1.0 ; python_version == "3.11" \
     --hash=sha256:553114c1167141c1283a51743759723ecd05604a1b6b507225e91dc1a6df0780 \
     --hash=sha256:f5d7b2b4ca52dd855ef7ab8eb3590f428c0b1ea480736ce32b01fef2a5f8daf9
-roman-numerals==4.1.0 ; python_version >= "3.11" and python_version < "3.15" \
+roman-numerals==4.1.0 ; python_version >= "3.11" and python_version < "3.16" \
     --hash=sha256:1af8b147eb1405d5839e78aeb93131690495fe9da5c91856cb33ad55a7f1e5b2 \
     --hash=sha256:647ba99caddc2cc1e55a51e4360689115551bf4476d90e8162cf8c345fe233c7
 rpds-py==0.30.0 ; python_version == "3.10" \
@@ -2744,7 +2894,7 @@ rpds-py==0.30.0 ; python_version == "3.10" \
     --hash=sha256:f83424d738204d9770830d35290ff3273fbb02b41f919870479fab14b9d303b2 \
     --hash=sha256:f8d1736cfb49381ba528cd5baa46f82fdc65c06e843dab24dd70b63d09121b3f \
     --hash=sha256:fe5fa731a1fa8a0a56b0977413f8cacac1768dad38d16b3a296712709476fbd5
-rpds-py==2026.6.3 ; python_version >= "3.11" and python_version < "3.15" \
+rpds-py==2026.6.3 ; python_version >= "3.11" and python_version < "3.16" \
     --hash=sha256:0be972be84cfcaf46c8c6edf690ca0f154ac17babf1f6a955a51579b34ad2dc5 \
     --hash=sha256:127565fead0a10943b282957bd5447804ff3160ad79f2ad2635e6d249e380680 \
     --hash=sha256:127e08c0642d880cf32ca47ec2a4a77b901f7e2dd1ad9762adb13955d72ffcc9 \
@@ -2861,10 +3011,10 @@ rpds-py==2026.6.3 ; python_version >= "3.11" and python_version < "3.15" \
     --hash=sha256:f8f23ead891a3b762f35ab3b04623da7056545b48aa60d59957e6789914545da \
     --hash=sha256:f90938e92afda60266da758ee7d363447f7f0138c9559f9e1811629580582d90 \
     --hash=sha256:faa679d19a6696fd54259ad321251ad77a13e70e03dd834daa762a44fb6196ef
-ruamel-yaml==0.19.1 ; python_version >= "3.10" and python_version < "3.15" \
+ruamel-yaml==0.19.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:27592957fedf6e0b62f281e96effd28043345e0e66001f97683aa9a40c667c93 \
     --hash=sha256:53eb66cd27849eff968ebf8f0bf61f46cdac2da1d1f3576dd4ccee9b25c31993
-ruff==0.15.22 ; python_version >= "3.10" and python_version < "3.15" \
+ruff==0.15.22 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:11c1c715af53a09f714e011106bffc419751ec8232fcb5da42173284ea3fec6f \
     --hash=sha256:1877d63b9d24ed278744f1523fd11b85540566d54641f97c566d7d9dc5ca5296 \
     --hash=sha256:1e0dd1b2e4d3d585f897a0d137cbf4eaf6223bef4e8ce34d6bb12556c5f9249e \
@@ -2883,7 +3033,7 @@ ruff==0.15.22 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:e5ba0e4a13fd14abbed2a77b517a3911290c6c6c59ef67784328d1668fab76cf \
     --hash=sha256:e8b9b3f8779a4f08c969defc3c8c35abffaa757e601ed5ae66d6d1db6519969a \
     --hash=sha256:fabfd168afdf29fee5be98b831efa9683c94d7c5a3b58b9ce5a2e38444589a74
-s3transfer==0.14.0 ; python_version >= "3.10" and python_version < "3.15" \
+s3transfer==0.14.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:ea3b790c7077558ed1f02a3072fb3cb992bbbd253392f4b6e9e8976941c7d456 \
     --hash=sha256:eff12264e7c8b4985074ccce27a3b38a485bb7f7422cc8046fee9be4983e4125
 scikit-learn==1.7.2 ; python_version == "3.10" \
@@ -2918,7 +3068,7 @@ scikit-learn==1.7.2 ; python_version == "3.10" \
     --hash=sha256:e5bf3d930aee75a65478df91ac1225ff89cd28e9ac7bd1196853a9229b6adb0b \
     --hash=sha256:f95dc55b7902b91331fa4e5845dd5bde0580c9cd9612b1b2791b7e80c3d32615 \
     --hash=sha256:fa8f63940e29c82d1e67a45d5297bdebbcb585f5a5a50c4914cc2e852ab77f33
-scikit-learn==1.9.0 ; python_version >= "3.11" and python_version < "3.15" \
+scikit-learn==1.9.0 ; python_version >= "3.11" and python_version <= "3.14" \
     --hash=sha256:051075bda8b7aab87b1906ab3d4740a1e1224a19d7b3781a576736edc94e76aa \
     --hash=sha256:056c92bb67ad4c28463c2f2653d9701449201e7e7a9e94e321be0f71c4fef2b8 \
     --hash=sha256:147e9329ef0e39f75d4cffa02b2aa48d827832684926cd5210d9a2cb5c57246b \
@@ -3059,7 +3209,7 @@ scipy==1.17.1 ; python_version == "3.11" \
     --hash=sha256:f590cd684941912d10becc07325a3eeb77886fe981415660d9265c4c418d0bea \
     --hash=sha256:f8885db0bc2bffa59d5c1b72fad7a6a92d3e80e7257f967dd81abb553a90d293 \
     --hash=sha256:fcb310ddb270a06114bb64bbe53c94926b943f5b7f0842194d585c65eb4edd76
-scipy==1.18.0 ; python_version >= "3.12" and python_version < "3.15" \
+scipy==1.18.0 ; python_version >= "3.12" and python_version <= "3.14" \
     --hash=sha256:09143f676d157d9f546d663504ef9c1becb819824f1afc018814176411942446 \
     --hash=sha256:0d13bca67c096d89fb95ced0d8921807300fce0275643aef9533cc63a0773468 \
     --hash=sha256:18e9575f1569b2c54174e6159d32942e03731177f63dce7975f0a0c88d102f5b \
@@ -3101,49 +3251,49 @@ scipy==1.18.0 ; python_version >= "3.12" and python_version < "3.15" \
     --hash=sha256:e40baea28ae7f5475c779741e2d90b1247c78531207b49c7030e698ff81cee3f \
     --hash=sha256:f2a6af57bd9e4a75d70e4117e78a1bbee84f79ae3fbb6d0111005d6ebcc4cb8d \
     --hash=sha256:f351e0dd702687d12a402b867a1b4146a256923e1c38317cbc472f6372b94707
-secretstorage==3.5.0 ; python_version >= "3.10" and python_version < "3.15" and sys_platform == "linux" \
+secretstorage==3.5.0 ; python_version >= "3.10" and python_version < "3.16" and sys_platform == "linux" \
     --hash=sha256:0ce65888c0725fcb2c5bc0fdb8e5438eece02c523557ea40ce0703c266248137 \
     --hash=sha256:f04b8e4689cbce351744d5537bf6b1329c6fc68f91fa666f60a380edddcd11be
-sentry-sdk==2.66.1 ; python_version >= "3.10" and python_version < "3.15" \
+sentry-sdk==2.66.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:86002793161d9a95ef04bdd8d442e9bfece5d989b755f05d6360215094a7aff6 \
     --hash=sha256:f882fb08710c5f8bfc603aafa3e901b384009a19cc3f76a572b863392ee81cdc
-setuptools==83.0.0 ; python_version >= "3.10" and python_version < "3.15" \
+setuptools==83.0.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:025bccbbf0fa05b6192bc64ae1e7b16e001fd6d6d4d5de03c97b1c1ade523bef \
     --hash=sha256:29b23c360f22f414dc7336bb39178cc7bcbf6021ed2733cde173f09dba19abb3
-shellingham==1.5.4 ; python_version >= "3.10" and python_version < "3.15" \
+shellingham==1.5.4 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686 \
     --hash=sha256:8dbca0739d487e5bd35ab3ca4b36e11c4078f3a234bfce294b0a0291363404de
-six==1.17.0 ; python_version >= "3.10" and python_version < "3.15" \
+six==1.17.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274 \
     --hash=sha256:ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81
-snowballstemmer==3.1.1 ; python_version >= "3.10" and python_version < "3.15" \
+snowballstemmer==3.1.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:7e207fa178741da09cdee59d3ecec3827ad5f92b1fc5c9ff3755b639f71f5752 \
     --hash=sha256:e07bbc54a0d798fe6010a12398422e62a8bfbba95c394fd0956ef58cb4d3e260
 sphinx-autobuild==2024.10.3 ; python_version == "3.10" \
     --hash=sha256:158e16c36f9d633e613c9aaf81c19b0fc458ca78b112533b20dafcda430d60fa \
     --hash=sha256:248150f8f333e825107b6d4b86113ab28fa51750e5f9ae63b59dc339be951fb1
-sphinx-autobuild==2025.8.25 ; python_version >= "3.11" and python_version < "3.15" \
+sphinx-autobuild==2025.8.25 ; python_version >= "3.11" and python_version < "3.16" \
     --hash=sha256:9cf5aab32853c8c31af572e4fecdc09c997e2b8be5a07daf2a389e270e85b213 \
     --hash=sha256:b750ac7d5a18603e4665294323fd20f6dcc0a984117026d1986704fa68f0379a
 sphinx-autodoc-typehints==3.0.1 ; python_version >= "3.10" and python_version < "3.12" \
     --hash=sha256:4b64b676a14b5b79cefb6628a6dc8070e320d4963e8ff640a2f3e9390ae9045a \
     --hash=sha256:b9b40dd15dee54f6f810c924f863f9cf1c54f9f3265c495140ea01be7f44fa55
-sphinx-autodoc-typehints==3.13.0 ; python_version >= "3.12" and python_version < "3.15" \
+sphinx-autodoc-typehints==3.13.0 ; python_version >= "3.12" and python_version < "3.16" \
     --hash=sha256:59eb4fe26f71ccd7a8f10caadddcb3c3b31df7016f91bda546da2a333bae4e12 \
     --hash=sha256:d71c388c865f3bedc1f32416febb0f8886b3051a4cd8bd8677e64b8b65c9b475
-sphinx-copybutton==0.5.2 ; python_version >= "3.10" and python_version < "3.15" \
+sphinx-copybutton==0.5.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:4cf17c82fb9646d1bc9ca92ac280813a3b605d8c421225fd9913154103ee1fbd \
     --hash=sha256:fb543fd386d917746c9a2c50360c7905b605726b9355cd26e9974857afeae06e
 sphinx-design==0.6.1 ; python_version == "3.10" \
     --hash=sha256:b11f37db1a802a183d61b159d9a202314d4d2fe29c163437001324fe2f19549c \
     --hash=sha256:b44eea3719386d04d765c1a8257caca2b3e6f8421d7b3a5e742c0fd45f84e632
-sphinx-design==0.7.0 ; python_version >= "3.11" and python_version < "3.15" \
+sphinx-design==0.7.0 ; python_version >= "3.11" and python_version < "3.16" \
     --hash=sha256:d2a3f5b19c24b916adb52f97c5f00efab4009ca337812001109084a740ec9b7a \
     --hash=sha256:f82bf179951d58f55dca78ab3706aeafa496b741a91b1911d371441127d64282
-sphinx-hoverxref==1.4.2 ; python_version >= "3.10" and python_version < "3.15" \
+sphinx-hoverxref==1.4.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:4fc2e283e908d9df61ea9196589934944a7e2e6e3cb753a420b938cd6d14e220 \
     --hash=sha256:74fab961b1b8c0e9c2cf22fa195c0e783d635e78686d39dd06ff157c196ca0c9
-sphinx-rtd-theme==3.1.0 ; python_version >= "3.10" and python_version < "3.15" \
+sphinx-rtd-theme==3.1.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:1785824ae8e6632060490f67cf3a72d404a85d2d9fc26bce3619944de5682b89 \
     --hash=sha256:b44276f2c276e909239a4f6c955aa667aaafeb78597923b1c60babc76db78e4c
 sphinx==8.1.3 ; python_version == "3.10" \
@@ -3152,58 +3302,58 @@ sphinx==8.1.3 ; python_version == "3.10" \
 sphinx==8.2.3 ; python_version == "3.11" \
     --hash=sha256:398ad29dee7f63a75888314e9424d40f52ce5a6a87ae88e7071e80af296ec348 \
     --hash=sha256:4405915165f13521d875a8c29c8970800a0141c14cc5416a38feca4ea5d9b9c3
-sphinx==9.1.0 ; python_version >= "3.12" and python_version < "3.15" \
+sphinx==9.1.0 ; python_version >= "3.12" and python_version < "3.16" \
     --hash=sha256:7741722357dd75f8190766926071fed3bdc211c74dd2d7d4df5404da95930ddb \
     --hash=sha256:c84fdd4e782504495fe4f2c0b3413d6c2bf388589bb352d439b2a3bb99991978
-sphinxcontrib-applehelp==2.0.0 ; python_version >= "3.10" and python_version < "3.15" \
+sphinxcontrib-applehelp==2.0.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:2f29ef331735ce958efa4734873f084941970894c6090408b079c61b2e1c06d1 \
     --hash=sha256:4cd3f0ec4ac5dd9c17ec65e9ab272c9b867ea77425228e68ecf08d6b28ddbdb5
-sphinxcontrib-devhelp==2.0.0 ; python_version >= "3.10" and python_version < "3.15" \
+sphinxcontrib-devhelp==2.0.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:411f5d96d445d1d73bb5d52133377b4248ec79db5c793ce7dbe59e074b4dd1ad \
     --hash=sha256:aefb8b83854e4b0998877524d1029fd3e6879210422ee3780459e28a1f03a8a2
-sphinxcontrib-htmlhelp==2.1.0 ; python_version >= "3.10" and python_version < "3.15" \
+sphinxcontrib-htmlhelp==2.1.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:166759820b47002d22914d64a075ce08f4c46818e17cfc9470a9786b759b19f8 \
     --hash=sha256:c9e2916ace8aad64cc13a0d233ee22317f2b9025b9cf3295249fa985cc7082e9
-sphinxcontrib-jquery==4.1 ; python_version >= "3.10" and python_version < "3.15" \
+sphinxcontrib-jquery==4.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:1620739f04e36a2c779f1a131a2dfd49b2fd07351bf1968ced074365933abc7a \
     --hash=sha256:f936030d7d0147dd026a4f2b5a57343d233f1fc7b363f68b3d4f1cb0993878ae
-sphinxcontrib-jsmath==1.0.1 ; python_version >= "3.10" and python_version < "3.15" \
+sphinxcontrib-jsmath==1.0.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:2ec2eaebfb78f3f2078e73666b1415417a116cc848b72e5172e596c871103178 \
     --hash=sha256:a9925e4a4587247ed2191a22df5f6970656cb8ca2bd6284309578f2153e0c4b8
-sphinxcontrib-qthelp==2.0.0 ; python_version >= "3.10" and python_version < "3.15" \
+sphinxcontrib-qthelp==2.0.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:4fe7d0ac8fc171045be623aba3e2a8f613f8682731f9153bb2e40ece16b9bbab \
     --hash=sha256:b18a828cdba941ccd6ee8445dbe72ffa3ef8cbe7505d8cd1fa0d42d3f2d5f3eb
-sphinxcontrib-serializinghtml==2.0.0 ; python_version >= "3.10" and python_version < "3.15" \
+sphinxcontrib-serializinghtml==2.0.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:6e2cb0eef194e10c27ec0023bfeb25badbbb5868244cf5bc5bdc04e4464bf331 \
     --hash=sha256:e9d912827f872c029017a53f0ef2180b327c3f7fd23c87229f7a8e8b70031d4d
-sse-starlette==3.5.0 ; python_version >= "3.10" and python_version < "3.15" \
+sse-starlette==3.5.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:3e6e1070df3f0f5d9cea81496de92dbb72f6721871d99748ece67441dd8b7997 \
     --hash=sha256:75de713aa8a9441513cc283220826da079d982770965b951e9437720e8bafdb2
-stack-data==0.6.3 ; python_version >= "3.10" and python_version < "3.15" \
+stack-data==0.6.3 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:836a778de4fec4dcd1dcd89ed8abff8a221f58308462e1c4aa2a3cf30148f0b9 \
     --hash=sha256:d5558e0c25a4cb0853cddad3d77da9891a08cb85dd9f9f91b9f8cd66e511e695
-starlette==1.3.1 ; python_version >= "3.10" and python_version < "3.15" \
+starlette==1.3.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:05d0213193f2fbaae60e2ecb593b4add4262ad4e46536b54abe36f11a71724e0 \
     --hash=sha256:c7372aae11c3c3f26a42df7bd626cec2f47d03483d261d369516a615a53714c6
-strip-ansi==0.1.1 ; python_version >= "3.10" and python_version < "3.15" \
+strip-ansi==0.1.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:5d60f239cc8a37fdd52b43c3e66e893d45ba0423115db59eca0d2eef83b07729 \
     --hash=sha256:9f55280e1b0ba84dac49d4f18aa6b51b90ff766b22e4918ffc01cc87b394ecd1
-svgelements==1.9.6 ; python_version >= "3.10" and python_version < "3.15" \
+svgelements==1.9.6 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:7c02ad6404cd3d1771fd50e40fbfc0550b0893933466f86a6eb815f3ba3f37f7 \
     --hash=sha256:8a5cf2cc066d98e713d5b875b1d6e5eeb9b92e855e835ebd7caab2713ae1dcad
-svgpathtools==1.7.2 ; python_version >= "3.10" and python_version < "3.15" \
+svgpathtools==1.7.2 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:5974daba24825e22f284ea10aa980d7d6f77a1ca55d914d80283e3ea8a7ac450 \
     --hash=sha256:ecb1885f7c6363be2903f39d8584ed772bd055a2e92044f43d412780b1d4c283
-svgwrite==1.4.3 ; python_version >= "3.10" and python_version < "3.15" \
+svgwrite==1.4.3 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:a8fbdfd4443302a6619a7f76bc937fc683daf2628d9b737c891ec08b8ce524c3 \
     --hash=sha256:bb6b2b5450f1edbfa597d924f9ac2dd099e625562e492021d7dd614f65f8a22d
-sympy==1.14.0 ; python_version >= "3.10" and python_version < "3.15" \
+sympy==1.14.0 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:d3d3fe8df1e5a0b42f0e7bdf50541697dbe7d23746e894990c030e2b05e72517 \
     --hash=sha256:e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5
-threadpoolctl==3.6.0 ; python_version >= "3.10" and python_version < "3.15" \
+threadpoolctl==3.6.0 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:43a0b8fd5a2928500110039e43a5eed8480b918967083ea48dc3ab9f13c4a7fb \
     --hash=sha256:8ab8b4aa3491d812b623328249fab5302a68d2d71745c8a4c719a2fcaba9f44e
-toml==0.10.2 ; python_version >= "3.10" and python_version < "3.15" \
+toml==0.10.2 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:806143ae5bfb6a3c6e736a764057db0e6a0e05e338b5630894a5f779cabb4f9b \
     --hash=sha256:b3bda1d108d5dd99f4a20d24d9c348e91c4db7ab1b749200bded2f839ccbe68f
 tomli==2.4.1 ; python_version == "3.10" \
@@ -3254,28 +3404,28 @@ tomli==2.4.1 ; python_version == "3.10" \
     --hash=sha256:fd0409a3653af6c147209d267a0e4243f0ae46b011aa978b1080359fddc9b6cf \
     --hash=sha256:ff18e6a727ee0ab0388507b89d1bc6a22b138d1e2fa56d1ad494586d61d2eae9 \
     --hash=sha256:ff2983983d34813c1aeb0fa89091e76c3a22889ee83ab27c5eeb45100560c049
-tomlkit==0.15.1 ; python_version >= "3.10" and python_version < "3.15" \
+tomlkit==0.15.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:177a05aece5a8ca5266fd3c448abb47b8d352f09d477d3ca8332db4d89b24304 \
     --hash=sha256:e25bbf38843005246210a12982776f27f99cb9be67160e14434d0c0d21ee1e97
-traitlets==5.15.1 ; python_version >= "3.10" and python_version < "3.15" \
+traitlets==5.15.1 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:770a53705f84b81ac107e83a1b3328ff2dae16094d8fc3cfc004e4b22dfd8e92 \
     --hash=sha256:7b1c07854fe25acb39e009bae49f11b79ff6cbb2f27999104e9110e7a6b53722
-trianglesolver==1.2 ; python_version >= "3.10" and python_version < "3.15" \
+trianglesolver==1.2 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:4af18aade579d5c0d64389b3e65aeaf06cff26319762ccd859e3268559a76aea \
     --hash=sha256:aa0903c3708b4e2b496f06d490cae72c6ff6274b00d1edce420fcfa3b2b76682
-trove-classifiers==2026.6.1.19 ; python_version >= "3.10" and python_version < "3.15" \
+trove-classifiers==2026.6.1.19 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:ab4c4ec93cc4a4e7815fa759906e05e6bb3f2fbd92ea0f897288c6a43efd15b3 \
     --hash=sha256:c5132b4b61a829d11cfbd2d72e97f20a45ed6edb95e45c5efdeb5e00836b2745
-truststore==0.10.5 ; python_version >= "3.10" and python_version < "3.15" and sys_platform != "emscripten" \
+truststore==0.10.5 ; python_version >= "3.10" and python_version < "3.16" and sys_platform != "emscripten" \
     --hash=sha256:30d36967ccaded5cbb38d602c433f53600036c79d502f4533a49b60a03bbefcd \
     --hash=sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c
-typing-extensions==4.16.0 ; python_version >= "3.10" and python_version < "3.15" \
+typing-extensions==4.16.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
     --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5
-typing-inspection==0.4.4 ; python_version >= "3.10" and python_version < "3.15" \
+typing-inspection==0.4.4 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:547274fa6b0a561ccf549cc9524b999a578e737d015d8709d021f9d0d13bea47 \
     --hash=sha256:65b8397ba37ccbce054456aaccddfc91e6e3083c92824df348d96ca832f3f147
-ujson==5.13.0 ; python_version >= "3.10" and python_version < "3.15" \
+ujson==5.13.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:02200035bc80e830f076ffc1b329a94c295aee6d9de8c9043647cb9a7bd4f76f \
     --hash=sha256:0354d6b50b0d153ed7c629845b18a953d0c727b7e768fd94a94e0602abfa1f29 \
     --hash=sha256:0806683e8171ec06817e6af22f14ba0cd2f16def8a2ffb22a28a10615249355d \
@@ -3369,19 +3519,36 @@ ujson==5.13.0 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:fb296a0aa480ab88d895ddaa90372604c08ccc72323f02590612c775426ab413 \
     --hash=sha256:fdde6341d213b29f413b5fa9fad1392d5408074c75f0900ed949e97e546fa5df \
     --hash=sha256:ffc61fc756a64f4d169a78cc638d769e3c324f45fc51997626abf4e5e5dd6460
-urllib3==2.7.0 ; python_version >= "3.10" and python_version < "3.15" \
+urllib3==2.7.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:231e0ec3b63ceb14667c67be60f2f2c40a518cb38b03af60abc813da26505f4c \
     --hash=sha256:9fb4c81ebbb1ce9531cce37674bbc6f1360472bc18ca9a553ede278ef7276897
-uvicorn==0.51.0 ; python_version >= "3.10" and python_version < "3.15" \
+usd-core==26.11 ; python_version >= "3.11" and python_version <= "3.14" \
+    --hash=sha256:24d8bdedc4696cdde55b31f7dcb934dcc2deab33f6f7aaa35db221cc4787cb4b \
+    --hash=sha256:2e7df4865f9e997b460b29d397e3a3e802a6c08837c0b8ac8deb91bd88e7da4b \
+    --hash=sha256:3480fa1b68e421185a18b1651226077549e7b7047c83a7930006e83b2efd7275 \
+    --hash=sha256:39ed21e43b0d2624b354e3703da957d8689b1e5e186817723f432fd56e3a1781 \
+    --hash=sha256:4bbf496be5c71d9e5ac98a91d631b03ea0c401e0c539abe3167cd77ab9742b20 \
+    --hash=sha256:543ea11f24416aa98e3d956374c6c443b8d621348708ef4711c02b7fb452e8db \
+    --hash=sha256:934edc9e11f276e93a45f5cca08fc6fb8f66d94c78ca788975cc62e7fd8b562e \
+    --hash=sha256:9d6dab0d6933b23bd567b90532fea3c5aef8f6d435ccf3551f788f93c366e0b4 \
+    --hash=sha256:9f31e6a1a6b81242b9856660efe3a5f37d5df02c8c065cfbd8a376a1d51f5911 \
+    --hash=sha256:c3684b90075c56f986e96860142ee586092ba202a12a2b70512c5a05b0ea1af1 \
+    --hash=sha256:c412fa1d2a5dd0c7bc65484ffe34add8f3fc7b03510867e7e019bcaf06b76177 \
+    --hash=sha256:da42ec136033a69975655b44c65c75c6a494ddc8f1e6a52d57cb7cd2dc4603a8 \
+    --hash=sha256:e0eb21b39464f3bb4fed1393072fea3f19cf6ff5b2844f49832c6f075e5b1e2f \
+    --hash=sha256:e1e420ae1d0d92072fa9793e0f0d499aa3c51991d50db8160f2a15c9934a4afd \
+    --hash=sha256:eddc3c58dfc1d5ec70a74986afeea5280bacb7f52b9bc5d6f3e000ee314d6219 \
+    --hash=sha256:f546816f4a565731bb9e1e8c168b074cfb3c2f44131e18e8df926baeb52a2d5e
+uvicorn==0.51.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:5d38af6cd620f2ae3849fb44fd4879e0890aa1febe8d47eb355fb45d93fe6a5b \
     --hash=sha256:f6f4b69b657c312f516dd2d268ab9ae6f254b11e4bac504f37b2ab58b24dd0b0
-virtualenv==21.7.0 ; python_version >= "3.10" and python_version < "3.15" \
+virtualenv==21.7.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:7f9519b9432ff11b6e1a3e94061664efc2ff99ea21780e3cf4f6bd0a5da8b37c \
     --hash=sha256:a8370c1c5530fbabf955e40b8fbbc68a431648b10f9433faa587db30a06e51dd
-vyper-config==1.2.1 ; python_version >= "3.10" and python_version < "3.15" \
+vyper-config==1.2.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:a9907a5707602e7c289f964498a0d5d6e477e8005a9e3797bdab90771ec421c1 \
     --hash=sha256:d7e6ecaf363539caab4e3cb85d55a98df00a42547965b2703d1989302d30ec57
-watchdog==6.0.0 ; python_version >= "3.10" and python_version < "3.15" \
+watchdog==6.0.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:07df1fdd701c5d4c8e55ef6cf55b8f0120fe1aef7ef39a1c6fc6bc2e606d517a \
     --hash=sha256:20ffe5b202af80ab4266dcd3e91aae72bf2da48c0d33bdb15c66658e685e94e2 \
     --hash=sha256:212ac9b8bf1161dc91bd09c048048a95ca3a4c4f5e5d4a7d1b1a7d5752a7f96f \
@@ -3412,7 +3579,7 @@ watchdog==6.0.0 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:e6f0e77c9417e7cd62af82529b10563db3423625c5fce018430b249bf977f9e8 \
     --hash=sha256:e7631a77ffb1f7d2eefa4445ebbee491c720a5661ddf6df3498ebecae5ed375c \
     --hash=sha256:ef810fbf7b781a5a593894e4f439773830bdecb885e6880d957d5b9382a960d2
-watchfiles==1.2.0 ; python_version >= "3.10" and python_version < "3.15" \
+watchfiles==1.2.0 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:01859b11fd9fbca670f4d5da00fbac282cfea9bd67a2125d8b2833a3b5617ea9 \
     --hash=sha256:01ea8d66f0693b9b60a6541c8d10263091ca9a9060d242f3c1f3143f9aad2c98 \
     --hash=sha256:027ae72bfdfd254862065d8b3e2a815c6ab9b1853ce41e6648ece84afd34a551 \
@@ -3520,13 +3687,13 @@ watchfiles==1.2.0 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:f88af53d6ddaf72179ef613ddc905e6f4785f712b49b80b3bef9f3525e6194b4 \
     --hash=sha256:faea288b6f0ab1902ef08f4ca6de005dccf856c4e0c4f21b8c5fce02d90a1b08 \
     --hash=sha256:fff610d7bb2256a317bb1e96f0d7862c7aa8076733ee5df0fd41bbe76a24a4f4
-wcwidth==0.8.2 ; python_version >= "3.10" and python_version < "3.15" \
+wcwidth==0.8.2 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:91fbef97204b96a3d4d421609b80340b760cf33e26da123ff243d76b1fda8dda \
     --hash=sha256:d63947694a0539a1d51e01eda7caf800c291020e6cdd7e28ad7b14dd33ad4f85
-webcolors==24.8.0 ; python_version >= "3.10" and python_version < "3.15" \
+webcolors==24.8.0 ; python_version >= "3.10" and python_version <= "3.14" \
     --hash=sha256:08b07af286a01bcd30d583a7acadf629583d1f79bfef27dd2c2c5c263817277d \
     --hash=sha256:fc4c3b59358ada164552084a8ebee637c221e4059267d0f8325b3b560f6c7f0a
-websockets==16.1.1 ; python_version >= "3.10" and python_version < "3.15" \
+websockets==16.1.1 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:01fbdcbac298efe19360b94bc0039c8f746f0220ba570f327577bfee81059175 \
     --hash=sha256:024193f8551a2b0eafbdd160911012c4e6c228c28430c84433253299a9e42d6a \
     --hash=sha256:04fd29a0e2fe9414a95b00e92c67ae51bf900c50c0f8a4b2dafdad621f49ea1d \
@@ -3636,10 +3803,10 @@ websockets==16.1.1 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:fb9a0a6dc3d1b3986cb88091b6899f0396651e0f74e2c9766ab8d6ffc3842e29 \
     --hash=sha256:fce6c48559c86d1ac3632ccb1bebc7d5442fbe79bd9bb0e40379ee54be2a4051 \
     --hash=sha256:fd46fff7eb62c24804d234f0051c7a8ea81285ad63e0337d3dcf33ca82aee58a
-werkzeug==3.1.8 ; python_version >= "3.10" and python_version < "3.15" \
+werkzeug==3.1.8 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:63a77fb8892bf28ebc3178683445222aa500e48ebad5ec77b0ad80f8726b1f50 \
     --hash=sha256:9bad61a4268dac112f1c5cd4630a56ede601b6ed420300677a869083d70a4c44
-wrapt==1.17.3 ; python_version >= "3.10" and python_version < "3.15" \
+wrapt==1.17.3 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:02b551d101f31694fc785e58e0720ef7d9a10c4e62c1c9358ce6f63f23e30a56 \
     --hash=sha256:042ec3bb8f319c147b1301f2393bc19dba6e176b7da446853406d041c36c7828 \
     --hash=sha256:0610b46293c59a3adbae3dee552b648b984176f8562ee0dba099a56cfbe4df1f \
@@ -3721,7 +3888,7 @@ wrapt==1.17.3 ; python_version >= "3.10" and python_version < "3.15" \
     --hash=sha256:f9b2601381be482f70e5d1051a5965c25fb3625455a2bf520b5a077b22afb775 \
     --hash=sha256:fbd3c8319de8e1dc79d346929cd71d523622da527cca14e0c1d257e31c2b8b10 \
     --hash=sha256:fd341868a4b6714a5962c1af0bd44f7c404ef78720c7de4892901e540417111c
-xattr==1.3.0 ; python_version >= "3.10" and python_version < "3.15" and sys_platform == "darwin" \
+xattr==1.3.0 ; python_version >= "3.10" and python_version < "3.16" and sys_platform == "darwin" \
     --hash=sha256:03712f84e056dcd23c36db03a1f45417a26eef2c73d47c2c7d425bf932601587 \
     --hash=sha256:05f8e068409742d246babba60cff8310b2c577745491f498b08bf068e0c867a3 \
     --hash=sha256:196360f068b74fa0132a8c6001ce1333f095364b8f43b6fd8cdaf2f18741ef89 \
@@ -3772,7 +3939,7 @@ xattr==1.3.0 ; python_version >= "3.10" and python_version < "3.15" and sys_plat
     --hash=sha256:f3bef26fd2d5d7b17488f4cc4424a69894c5a8ed71dd5f657fbbf69f77f68a51 \
     --hash=sha256:fa23a25220e29d956cedf75746e3df6cc824cc1553326d6516479967c540e386 \
     --hash=sha256:fe92bb05eb849ab468fe13e942be0f8d7123f15d074f3aba5223fad0c4b484de
-yarl==1.24.5 ; python_version >= "3.10" and python_version < "3.15" \
+yarl==1.24.5 ; python_version >= "3.10" and python_version < "3.16" \
     --hash=sha256:0055afc45e864b92729ac7600e2d102c17bef060647e74bca75fa84d66b9ff36 \
     --hash=sha256:0465ec8cedc2349b97a6b595ace64084a50c6e839eca40aa0626f38b8350e331 \
     --hash=sha256:0ebfaffe1a16cb72141c8e09f18cc76856dbe58639f393a4f2b26e474b96b871 \

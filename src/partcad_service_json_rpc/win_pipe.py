@@ -107,7 +107,7 @@ def _launcher_argv() -> list:
     return [sys.executable, "-m", "partcad_service_json_rpc"]
 
 
-def spawn_pipe_daemon(root_path: str, extra_args=()) -> "subprocess.Popen":
+def spawn_pipe_daemon(root_path: str, state_dir: str, extra_args=()) -> "subprocess.Popen":
     """Start a detached server process serving the workspace's named pipe.
 
     ``extra_args`` are the launcher's own settings flags (`--python-sandbox`,
@@ -124,9 +124,9 @@ def spawn_pipe_daemon(root_path: str, extra_args=()) -> "subprocess.Popen":
     creationflags = 0
     creationflags |= getattr(subprocess, "DETACHED_PROCESS", 0)
     creationflags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    with _daemon_log(root_path) as log:
+    with _daemon_log(root_path, state_dir) as log:
         return subprocess.Popen(
-            _launcher_argv() + ["--serve-pipe", pipe_name(root_path), *extra_args],
+            _launcher_argv() + ["--serve-pipe", pipe_name(root_path, state_dir), *extra_args],
             close_fds=True,
             creationflags=creationflags,
             stdin=subprocess.DEVNULL,
@@ -161,7 +161,7 @@ def _daemon_cwd() -> str:
 
 
 @contextlib.contextmanager
-def _daemon_log(root_path: str):
+def _daemon_log(root_path: str, state_dir: str):
     """The file the detached daemon's own output goes to; ``None`` if there is none.
 
     ``DETACHED_PROCESS`` leaves the child with no console, so everything it says
@@ -174,7 +174,7 @@ def _daemon_log(root_path: str):
     Yields ``None`` when the file cannot be opened. Somewhere to log is worth
     having, and not worth refusing to start a daemon over.
     """
-    wdir = workspace_dir(root_path)
+    wdir = workspace_dir(root_path, state_dir)
     try:
         os.makedirs(wdir, exist_ok=True)
         log = open(os.path.join(wdir, "daemon.log"), "ab", buffering=0)

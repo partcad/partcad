@@ -17,6 +17,8 @@ method, and a setting left out of the text is a setting nobody applies.
 
 from . import cam as pc_cam
 from .part_config_manufacturing import (
+    ENGRAVING,
+    ETCHING,
     MACHINE_CNC,
     MACHINE_CUT,
     MACHINE_DRILL,
@@ -27,6 +29,7 @@ from .part_config_manufacturing import (
     METHOD_SHEET_METAL,
     METHOD_SUBTRACTIVE,
     PRINTERS,
+    SHORTHAND_METHODS,
     PartConfigManufacturing,
 )
 
@@ -55,6 +58,14 @@ _SETTING_NAMES = {
     "speed": ("spindle speed", "rpm"),
     "stepover": ("stepover", None),
     "power": ("power", None),
+}
+
+# What a part cut by a shorthand method is, as the sentence opening its
+# instructions says it: in the word it was declared with, since that is the
+# word the shop uses for it too.
+_SHORTHAND_PHRASES = {
+    ENGRAVING: "Engraved",
+    ETCHING: "Etched %s deep" % SHORTHAND_METHODS[ETCHING]["depth"],
 }
 
 _AXIS_NAMES = {
@@ -132,9 +143,10 @@ def _machine_lines(data: PartConfigManufacturing, kind: str) -> list:
         if machine.tool_axis:
             sentence += ", working along %s" % machine.tool_axis
         # Shared settings first, the machine's own over them: the same layering
-        # 'cam.declared_config' applies when it writes the program.
+        # 'cam.declared_config' applies when it writes the program, where a key
+        # the machine left empty ('MachineConfig.job_options') outranks nothing.
         options = dict(data.job)
-        options.update(machine.options)
+        options.update({key: value for key, value in machine.options.items() if value is not None})
         settings = _settings(options)
         lines.append(sentence + ("; %s." % settings if settings else "."))
     if machine.options.get("desc"):
@@ -201,7 +213,14 @@ def describe(data: PartConfigManufacturing, stock: str | None = None) -> list:
     """
     lines = []
     source = stock or data.source
-    if data.method == METHOD_SUBTRACTIVE:
+    if data.method == METHOD_SUBTRACTIVE and data.shorthand in _SHORTHAND_PHRASES:
+        sentence = _SHORTHAND_PHRASES[data.shorthand]
+        if source:
+            sentence += " into `%s`" % source
+        if data.instructions:
+            sentence += ", along the lines drawn in `%s`" % data.instructions
+        lines.append(sentence + ".")
+    elif data.method == METHOD_SUBTRACTIVE:
         lines.append("Made by taking material away from `%s`." % source if source else "Made by taking material away.")
     elif data.method == METHOD_SHEET_METAL:
         sentence = "Bent from `%s`" % source if source else "Bent from a flat blank"

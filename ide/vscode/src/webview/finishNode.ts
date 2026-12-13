@@ -15,7 +15,10 @@
 //
 //   * The positional lights - the spot and the two point lights - come to the
 //     lighting model one at a time, already attenuated ('direct'), and each adds
-//     what it sends along the mirrored direction.
+//     what it sends along the mirrored direction. Each adds its highlight too,
+//     written here rather than left to three's model, since that one reads the
+//     specular strength from a specular map and a finish says it of itself
+//     ('PhongLook.specularStrength' in 'finish.ts').
 //   * The room's light - the light probe, the ambient light and the hemisphere -
 //     reaches a node lighting model only as the irradiance along the normal, so
 //     it is evaluated again along the mirrored direction from the rig's own
@@ -32,19 +35,22 @@ import * as THREE from 'three';
 import { MeshPhongNodeMaterial, PhongLightingModel } from 'three/webgpu';
 import {
     cameraWorldMatrix,
+    diffuseColor,
     float,
     getShIrradianceAt,
     materialReference,
     mix,
     normalView,
     positionViewDirection,
+    property as propertyNode,
+    shininess,
     specularColor,
     uniform,
     uniformArray,
     vec3,
 } from 'three/tsl';
 
-import { Finish, FinishUniform, prepareFinish } from './finish';
+import { Finish, FinishUniform, MAX_SHININESS, prepareFinish } from './finish';
 
 /** The room's lights a finished face reflects, beyond those that come to it one at a time. */
 export interface Rig {
@@ -105,7 +111,24 @@ const PROPERTIES: Record<FinishUniform, string> = {
     roughness: 'partcadRoughness',
     strength: 'partcadRoomStrength',
     mapMetal: 'partcadMapMetal',
+    specularStrength: 'partcadSpecularStrength',
+    metallic: 'partcadMetallic',
+    transmission: 'partcadTransmission',
+    dielectric: 'partcadDielectric',
+    specular: 'partcadSpecular',
 };
+
+/**
+ * The roughness and the specular strength at the point being drawn: the
+ * finish's, or what a metallic-roughness image makes of them there
+ * ('METAL_ROUGHNESS' in 'finish.ts'). Set in 'setupVariants' and read by the
+ * lighting model, as three's own 'specularColor' and 'shininess' are.
+ */
+const POINT_ROUGHNESS = (propertyNode as NodeAny)('float', 'PartcadPointRoughness');
+const POINT_EDGE = (propertyNode as NodeAny)('float', 'PartcadPointEdge');
+
+/** Where it keeps what an image is multiplied by ('FinishState.mapTint'), which never changes. */
+const MAP_TINT = 'partcadMapTint';
 
 function property(name: FinishUniform): NodeAny {
     return (materialReference as NodeAny)(PROPERTIES[name], 'float');
@@ -114,7 +137,8 @@ function property(name: FinishUniform): NodeAny {
 /** Phong, plus the room as the face mirrors it ('finish.ts', 'ROOM_REFLECTION'). */
 class FinishedLightingModel extends (PhongLightingModel as NodeAny) {
     constructor(private readonly room: RigUniforms) {
-        super();
+        // Diffuse only: the highlights are 'direct''s own.
+        super(false);
     }
 
     /** 'dot(N, V)' clamped, and the view direction mirrored about the normal, in view space. */
@@ -126,10 +150,11 @@ class FinishedLightingModel extends (PhongLightingModel as NodeAny) {
 
     /** What the room's light from the mirrored direction is multiplied by: 'roomFresnel' over pi. */
     private reflects(dotNV: NodeAny): NodeAny {
-        const roughness = property('roughness');
-        const f0 = specularColor as NodeAny;
+        const roughness = POINT_ROUGHNESS;
+        const edge = POINT_EDGE;
+        const f0 = (specularColor as NodeAny).mul(edge);
         const strongest = f0.r.max(f0.g).max(f0.b);
-        const glance = vec3(float(1).sub(roughness).max(strongest));
+        const glance = vec3(float(1).sub(roughness).mul(edge).max(strongest));
         const fresnel = f0.add(glance.sub(f0).mul(float(1).sub(dotNV).pow(5)));
         return fresnel
             .mul(1 / Math.PI)
@@ -140,6 +165,19 @@ class FinishedLightingModel extends (PhongLightingModel as NodeAny) {
     direct(lightData: NodeAny, builder: NodeAny): void {
         super.direct(lightData, builder);
         const { lightDirection, lightColor, reflectedLight } = lightData;
+        // three's 'BRDF_BlinnPhong' times the specular strength: 'blinnPhong' in 'finish.ts'.
+        const irradiance = (normalView as NodeAny).dot(lightDirection).clamp().mul(lightColor);
+        const half = lightDirection.add(positionViewDirection).normalize();
+        const dotNH = (normalView as NodeAny).dot(half).clamp();
+        const dotVH = (positionViewDirection as NodeAny).dot(half).clamp();
+        const fresnel = dotVH.mul(-5.55473).sub(6.98316).mul(dotVH).exp2();
+        const f = (specularColor as NodeAny).mul(float(1).sub(fresnel)).add(fresnel);
+        const lobe = (shininess as NodeAny)
+            .mul(0.5)
+            .add(1)
+            .mul(1 / Math.PI)
+            .mul(dotNH.pow(shininess));
+        reflectedLight.directSpecular.addAssign(irradiance.mul(f).mul(0.25).mul(lobe).mul(POINT_EDGE));
         const { dotNV, mirrored } = this.mirror();
         const sent = mirrored.dot(lightDirection).clamp().mul(lightColor);
         reflectedLight.indirectSpecular.addAssign(sent.mul(this.reflects(dotNV)));
@@ -174,10 +212,33 @@ class FinishedPhongNodeMaterial extends (MeshPhongNodeMaterial as NodeAny) {
     setupVariants(builder: NodeAny): void {
         super.setupVariants(builder);
         const self = this as NodeAny;
-        if (self.map?.isTexture === true) {
+        POINT_ROUGHNESS.assign(property('roughness'));
+        POINT_EDGE.assign(property('specularStrength'));
+        const tint = (materialReference as NodeAny)(MAP_TINT, 'color');
+        const image = self.map?.isTexture === true ? (materialReference as NodeAny)('map', 'texture').rgb : undefined;
+        if (image !== undefined) {
             // Tinted by the image's colour where it is metal: 'IMAGE_TINT' in 'finish.ts'.
-            const image = (materialReference as NodeAny)('map', 'texture').rgb;
-            (specularColor as NodeAny).addAssign(image.sub(1).mul(property('mapMetal')));
+            (specularColor as NodeAny).addAssign(image.sub(1).mul(tint).mul(property('mapMetal')));
+        }
+        if (self.specularMap?.isTexture === true) {
+            // 'METAL_ROUGHNESS' in 'finish.ts', node for node.
+            const packed = (materialReference as NodeAny)('specularMap', 'texture');
+            const metal = property('metallic').mul(packed.b);
+            const rough = property('roughness').mul(packed.g);
+            const albedo = image !== undefined ? tint.mul(image) : tint;
+            const edge = float(1).sub(metal).mul(property('specular')).add(metal);
+            const f0 = vec3(property('dielectric').mul(float(1).sub(metal))).add(albedo.mul(metal));
+            // No edge is no metal and no specular strength, and so no 'f0' either.
+            const specular = f0.div(edge.max(1e-6));
+            const alpha = rough.max(0.05).pow(2);
+            const sharpness = float(2).div(alpha.mul(alpha)).sub(2).clamp(1, MAX_SHININESS);
+            const diffuse = albedo.mul(float(1).sub(metal)).mul(float(1).sub(property('transmission')));
+            const shown = property('strength');
+            (diffuseColor as NodeAny).rgb.assign(mix((diffuseColor as NodeAny).rgb, diffuse, shown));
+            (specularColor as NodeAny).assign(mix(specularColor, specular, shown));
+            (shininess as NodeAny).assign(mix(shininess, sharpness, shown));
+            POINT_EDGE.assign(mix(property('specularStrength'), edge, shown));
+            POINT_ROUGHNESS.assign(mix(property('roughness'), rough, shown));
         }
     }
 }
@@ -197,7 +258,7 @@ export function finishedNodeMaterial(
 ): THREE.MeshPhongMaterial {
     const material = new FinishedPhongNodeMaterial(parameters, rigUniforms(rig)) as unknown as THREE.MeshPhongMaterial;
     const values = material as unknown as Record<string, number>;
-    prepareFinish(material, albedo, finish, flat, (name, value) => {
+    const state = prepareFinish(material, albedo, finish, flat, (name, value) => {
         const key = PROPERTIES[name];
         values[key] = value;
         return {
@@ -209,5 +270,6 @@ export function finishedNodeMaterial(
             },
         };
     });
+    (material as unknown as Record<string, THREE.Color>)[MAP_TINT] = state.mapTint;
     return material;
 }

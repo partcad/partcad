@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A mounting plate, drawn as an editor saves a drawing for a laser cutter: one
+  layer of cut lines, the outline a path of its own with rounded corners, a
+  hole in each corner, a slot, and a square hole turned on its corner. Each
+  shape is an element of its own, and what PartCAD reads is what they enclose
+  together: one face with six holes in it.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="50mm" viewBox="0 0 80 50">
+  <title>Mounting plate</title>
+  <g id="cut" fill="none" stroke="#000000" stroke-width="0.5">
+    <path id="outline" d="M 6,0 H 74 A 6,6 0 0 1 80,6 V 44 A 6,6 0 0 1 74,50 H 6 A 6,6 0 0 1 0,44 V 6 A 6,6 0 0 1 6,0 Z"/>
+    <circle id="hole-top-left" cx="6" cy="6" r="2.25"/>
+    <circle id="hole-top-right" cx="74" cy="6" r="2.25"/>
+    <circle id="hole-bottom-left" cx="6" cy="44" r="2.25"/>
+    <circle id="hole-bottom-right" cx="74" cy="44" r="2.25"/>
+    <path id="slot" d="M 28,14 H 52 A 4,4 0 0 1 52,22 H 28 A 4,4 0 0 1 28,14 Z"/>
+    <rect id="square-hole" x="36.5" y="31.5" width="7" height="7" transform="rotate(45 40 35)"/>
+  </g>
+</svg>

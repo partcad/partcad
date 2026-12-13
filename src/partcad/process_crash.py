@@ -26,10 +26,13 @@ are kept.
 
 import signal
 
+from partcad_utils import framing
+
 # Windows has no signals: a native fault surfaces as a large unsigned status
 # code, and these two are the ones PartCAD's own sandboxes have produced. See
 # https://github.com/CadQuery/cadquery/issues/1564 for the second one, which
-# the Python runtimes deliberately tolerate.
+# the Python runtimes deliberately tolerate from a process that has answered
+# ('faulted_after_answering').
 WINDOWS_FAULTS = {
     3221225477: "EXCEPTION_ACCESS_VIOLATION",
     3221226356: "STATUS_HEAP_CORRUPTION",
@@ -44,6 +47,25 @@ FAULT_SIGNALS = frozenset(
     for name in ("SIGSEGV", "SIGBUS", "SIGILL", "SIGFPE", "SIGABRT", "SIGTRAP")
     if hasattr(signal, name)
 )
+
+
+def faulted_after_answering(returncode, answer) -> bool:
+    """Whether a sandbox's Windows fault is to be read as success: it died having answered.
+
+    Importing cadquery leaves the interpreter to die on its way out on Windows
+    (CadQuery/cadquery#1564), after the wrapper wrote its answer, and that run
+    worked. One that died before it answered did not, and the status is what
+    says how. Read as success too, it was an empty answer with no reason given,
+    and nothing could tell that the CAD kernel had crashed -- an exact
+    projection that falls back on the polygonal one included (see
+    'output.projection_fallback'). A wrapper's standard output is its answer and
+    nothing else: everything that prints goes to standard error.
+
+    Nor is a frame cut off part way an answer, however much of it there is:
+    the process died writing it. 'process_output.answer' hands a frame back as
+    its bytes only once it is whole, and one cut off as the text it decodes to.
+    """
+    return returncode in WINDOWS_FAULTS and bool(answer) and not framing.cut_off(answer)
 
 
 def killed_by_signal(returncode) -> bool:
@@ -97,6 +119,29 @@ def _faulted(returncode) -> bool:
     if returncode in WINDOWS_FAULTS:
         return True
     return returncode is not None and returncode < 0 and -returncode in FAULT_SIGNALS
+
+
+def native_fault(returncode) -> bool:
+    """Whether a process died of a fault in native code, however its death is reported.
+
+    A death by signal as Python reports it (negative) or as Windows does, and
+    also as a shell or 'docker exec' reports it: 128 plus the signal, which is
+    what a sandbox in a container hands back for a process that segfaulted.
+    """
+    if _faulted(returncode):
+        return True
+    return returncode is not None and returncode > 128 and (returncode - 128) in FAULT_SIGNALS
+
+
+def describe_native_fault(returncode) -> str:
+    """'describe_exit_code', naming the signal of a death reported as 128 plus it, too."""
+    if returncode is not None and not _faulted(returncode) and native_fault(returncode):
+        try:
+            name = signal.Signals(returncode - 128).name
+        except ValueError:
+            name = "unknown signal"
+        return "exit code %d: killed by signal %d (%s)" % (returncode, returncode - 128, name)
+    return describe_exit_code(returncode)
 
 
 def describe_termination(cmd, returncode, where=None, silent=True):
