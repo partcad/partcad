@@ -4,8 +4,46 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
+from ... import logging as pc_logging
 from ... import requirements
-from ..qualification import BasicQualification, Qualification
+from ..qualification import FAILED, NOT_APPLICABLE, PASSED, BasicQualification, Qualification
+
+# The check's name; a package's own 'requirements:' are recorded under it too.
+NAME = "requirements"
+
+
+def verdict_of(report) -> str:
+    """What the 'requirements' check comes to on what 'report' ('requirements.Report', verified) checked.
+
+    Read as a run reads the check: nothing to check is "not applicable", any
+    requirement not met fails it. Which is how the IDE's Requirements tab, which
+    asks for the report rather than the check, is recorded as the check would be.
+    """
+    if not report.checks:
+        return NOT_APPLICABLE
+    return FAILED if report.failed else PASSED
+
+
+def failure(check) -> str:
+    """One requirement not met, as the check says it."""
+    return "%s: %s: %s: %s" % (check.section, check.name, check.requirement, check.detail)
+
+
+async def package_report_async(ctx, project) -> typing.Optional["requirements.Report"]:
+    """A package's own 'requirements:', checked and each one not met said: None when it declares none.
+
+    What a run over a whole package holds it to beside its objects: the
+    yes-or-no requirements it says of every part it declares, as the IDE's
+    Requirements tab of the package checks them.
+    """
+    report = await requirements.check_package_async(ctx, project)
+    if report.declaration is None:
+        return None
+    for check in report.failed:
+        pc_logging.error("Qualification failed: %s: %s: %s" % (project.name, NAME, failure(check)))
+    return report
 
 
 class RequirementsTest(BasicQualification):
@@ -29,7 +67,7 @@ class RequirementsTest(BasicQualification):
     """
 
     def __init__(self) -> None:
-        super().__init__("requirements")
+        super().__init__(NAME)
 
     def inapplicable(self, shape):
         """Why this check does not apply to 'shape', or None when it does."""
@@ -49,7 +87,7 @@ class RequirementsTest(BasicQualification):
 
         for check in report.checks:
             if check.passed is False:
-                self.failed(shape, "%s: %s: %s: %s" % (check.section, check.name, check.requirement, check.detail))
+                self.failed(shape, failure(check))
             else:
                 self.debug(shape, "%s: %s: %s: %s" % (check.section, check.name, check.requirement, check.detail))
 

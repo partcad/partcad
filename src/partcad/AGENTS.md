@@ -390,7 +390,9 @@ at all).
 - **What a run of `pc qual test` leaves behind is `qual/receipt.py`: the qualification receipt.** `qual.run` hands
   a `Recorder` to every place a run puts a check to an object of its own accord -- a package's walk
   (`Project._run_test_async`) and an object named on the command line -- and nowhere else (`qual.report` with
-  `verify`, the IDE's tabs, records its lines with `record_results`), so a check that asks
+  `verify`, the IDE's tabs, records its lines with `record_results`; `requirements.check` with `verify` records
+  the `requirements` check's verdict, `qual.basic.requirements.verdict_of`; `qual.simulate` records each run
+  under the object's `simulations`, `simulation_verdict`), so a check that asks
   the others of what an object is made of is not recorded as verdicts on those parts. Each verdict is read the way
   the report reads it (`qualification.status_of`, beside the notes it reads, so the file and the IDE's tabs cannot
   read one run two ways), and the receipt of each package of the workspace is written after the last verdict, in

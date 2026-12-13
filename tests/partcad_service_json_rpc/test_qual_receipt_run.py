@@ -183,3 +183,123 @@ def test_what_the_ide_s_tabs_find_is_in_the_receipt_too(tmp_path):
     answer = operations.qual_run(_session(tmp_path, PACKAGE), {"object": "puck", "filter": "cad"})
     assert [entry["changed"] for entry in answer["receipts"]] == [False]
     assert path.read_bytes() == before
+
+
+# What the IDE's Requirements tab checks is the 'requirements' test's, and is recorded as it is.
+UNCOLOURED = dict(PACKAGE, parts={"puck": dict(PACKAGE["parts"]["puck"], requirements={"has_color": True})})
+
+
+def _requirements(session, **params):
+    return operations.requirements_check(session, {"package": "//", "verify": True, **params})
+
+
+def test_what_the_requirements_tab_finds_is_in_the_receipt(tmp_path):
+    session = _session(tmp_path, UNCOLOURED)
+    path = tmp_path / receipt.DEFAULT_FILE
+
+    operations.requirements_check(session, {"package": "//", "object": "puck", "kind": "part"})
+    assert not path.exists()
+
+    _requirements(session, object="puck", kind="part")
+    assert _read(path)["objects"]["puck"]["tests"] == {"requirements": "failed"}
+    assert _read(path)["verdict"] == "failed"
+
+    # And the command line comes to the same.
+    before = path.read_bytes()
+    answer = operations.qual_run(_session(tmp_path, UNCOLOURED), {"object": "puck", "filter": "requirements"})
+    assert answer["ok"] is False
+    assert [entry["changed"] for entry in answer["receipts"]] == [False]
+    assert path.read_bytes() == before
+
+
+# A package's own 'requirements:', said of every part it declares.
+REQUIRING = dict(PACKAGE, requirements={"has_color": True})
+
+
+def test_a_package_s_own_requirements_are_its_own_check(tmp_path):
+    session = _session(tmp_path, REQUIRING)
+    path = tmp_path / receipt.DEFAULT_FILE
+
+    _requirements(session, kind="package")
+    written = _read(path)
+    assert written["tests"] == {"requirements": "failed"}
+    assert written["verdict"] == "failed"
+    assert written["objects"] == {}
+
+    # A run over the whole package holds it to them too, and agrees.
+    before = path.read_bytes()
+    answer = operations.qual_run(_session(tmp_path, REQUIRING), {"filter": "requirements"})
+    assert answer["ok"] is False
+    assert answer["failed"] == ["//"]
+    assert _read(path)["tests"] == {"requirements": "failed"}
+
+    # One that does not ask for the check leaves its verdict as it was.
+    operations.qual_run(_session(tmp_path, REQUIRING), {"filter": "cad"})
+    assert _read(path)["tests"] == {"requirements": "failed"}
+    assert path.read_bytes() != before  # the objects the 'cad' run added
+
+    # And a package that requires nothing of itself has nothing of its own to record.
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    assert operations.qual_run(_session(plain, PACKAGE), {"filter": "requirements"})["ok"] is True
+    assert "tests" not in _read(plain / receipt.DEFAULT_FILE)
+
+
+# A claim of what the puck does once it is placed in a world: run by a plugin, faked here.
+SIMULATED = dict(
+    PACKAGE,
+    parts={
+        "puck": dict(
+            PACKAGE["parts"]["puck"],
+            qual={
+                "sim": {
+                    "stands": {"scene": "floor", "simulation": "//sim:engine", "validation": "after.z > 0"},
+                    "slides": {"scene": "floor", "simulation": "//sim:engine", "validation": "after.x < 1"},
+                }
+            },
+        )
+    },
+)
+
+
+@pytest.fixture
+def simulated(monkeypatch):
+    """'partcad.simulation.run_async' answering each simulation's verdict from 'verdicts', and what it was asked."""
+    from partcad import simulation as pc_simulation
+
+    verdicts = {"stands": True, "slides": False}
+    asked = []
+
+    async def run_async(ctx, shape, kind, declaration, plugin=None, viewport=None, **_):
+        asked.append((shape.name, declaration.name, plugin))
+        result = pc_simulation.SimulationResult(declaration, "%s:%s" % (shape.project_name, shape.name))
+        result.passed = verdicts[declaration.name]
+        return result
+
+    monkeypatch.setattr(pc_simulation, "run_async", run_async)
+    return asked
+
+
+def test_each_simulation_run_is_in_the_receipt(tmp_path, simulated):
+    session = _session(tmp_path, SIMULATED)
+    path = tmp_path / receipt.DEFAULT_FILE
+
+    answer = operations.qual_simulate(session, {"package": "//", "object": "puck", "filter": "stands"})
+    assert simulated == [("puck", "stands", None)]
+    assert answer["ok"] is True
+    assert [entry["file"] for entry in answer["receipts"]] == [receipt.DEFAULT_FILE]
+    assert _read(path)["objects"]["puck"]["simulations"] == {"stands": "passed"}
+
+    operations.qual_simulate(session, {"package": "//", "object": "puck"})
+    puck = _read(path)["objects"]["puck"]
+    assert puck["simulations"] == {"slides": "failed", "stands": "passed"}
+    assert puck["verdict"] == "failed"
+    assert sorted(puck["dependencies"]) == ["//:disc"]
+
+    # Run with another simulator than the puck names, it says nothing about the puck's claim.
+    before = path.read_bytes()
+    simulated.clear()
+    answer = operations.qual_simulate(session, {"package": "//", "object": "puck", "plugin": "//other:engine"})
+    assert [plugin for _, _, plugin in simulated] == ["//other:engine"] * 2
+    assert answer["receipts"] == []
+    assert path.read_bytes() == before

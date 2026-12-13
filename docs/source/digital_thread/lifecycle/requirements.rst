@@ -162,7 +162,8 @@ On the command line
 
 - ``pc req test`` -- ``pc qual test --basic --filter requirements`` -- runs the
   ``requirements`` check alone, and ``pc qual test`` runs it with all the others
-  (see :ref:`test-requirements`):
+  (see :ref:`test-requirements`); run over a whole package, it checks the
+  package's own requirements as well:
   every measured requirement, with what was found instead of each one not met --
   a parameter not declared, declared otherwise, or never read by the script. A
   value PartCAD cannot find out -- a mass with no density to work it out from --

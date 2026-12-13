@@ -189,10 +189,8 @@ def cli(
         if chosen
     ]
     if subtypes == ["sim"]:
-        if pre_commit:
-            raise click.UsageError(
-                "'--simulation' on its own runs the simulations and leaves no receipt for '--pre-commit' to print"
-            )
+        if pre_commit and as_json:
+            raise click.UsageError("'--json' and '--pre-commit' both print to standard output; ask for one of them")
         if impl_params:
             raise click.UsageError("'--impl-param' is for the analysis checks, which '--simulation' does not run")
         if sketch or interface:
@@ -220,6 +218,7 @@ def cli(
             before_path,
             after_path,
             video_path,
+            pre_commit,
         )
         return
     asked = [
@@ -306,7 +305,7 @@ def not_qualified(failed: list) -> str:
     return "Qualification failed: %s" % (named or "see the errors above")
 
 
-def simulate(cli_ctx, request: dict, as_json: bool, before_path, after_path, video_path) -> None:
+def simulate(cli_ctx, request: dict, as_json: bool, before_path, after_path, video_path, pre_commit=False) -> None:
     """Every simulation the object declares, run and reported as it ran: `qual.simulate`."""
     result = run(cli_ctx, "qual.simulate", request, needs_context=True)
 
@@ -333,6 +332,8 @@ def simulate(cli_ctx, request: dict, as_json: bool, before_path, after_path, vid
             save_state(result, moment, path, as_json)
     if video_path:
         save_video(result, recordings, video_path)
+    if pre_commit:
+        print_receipts(result)
 
     if not result.get("ok", True):
         raise click.ClickException(

@@ -415,7 +415,10 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   qualification receipt of each package of the workspace it qualified anything of (`partcad/qual/receipt.py`) --
   here, whoever asked, so the editor and an agent leave the receipt `pc qual test` does -- and answers what it
   wrote as `receipts`: `package`, `file`, `path`, `changed`, and `error` for one it could not write. `qual.report`
-  with `verify` writes it too, for the object it ran, so the IDE's tabs leave what the command line does. Whether
+  with `verify` writes it too, for the object it ran, and so do `requirements.check` with `verify` (as the
+  `requirements` check; of the package itself for a package) and `qual.simulate` (each run, as the object's
+  `simulations`; not one run with another `plugin`, which answers `receipts` too), so every qualification run
+  of the IDE's leaves what the command line does. Whether
   a receipt is staged is not the daemon's question: `pc qual test --pre-commit` prints the paths, and the git hook
   `pc init` installs asks git on the client. `qual.add` writes an entry of
   an object's `qual:` section, as `pc qual add` asks, resolving a plugin's test before anything is written, and

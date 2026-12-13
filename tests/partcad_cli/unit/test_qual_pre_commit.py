@@ -109,9 +109,27 @@ def test_nothing_to_print(monkeypatch, answer):
     assert result.stdout == ""
 
 
-def test_the_simulations_alone_leave_no_receipt_to_print(monkeypatch):
-    asked = _answering(monkeypatch, None)
+def test_the_simulations_alone_say_where_their_receipts_are_too(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    asked = _answering(
+        monkeypatch,
+        {
+            "simulations": [],
+            "total": 1,
+            "failed": 1,
+            "ok": False,
+            "receipts": [_receipt(tmp_path / "partcad-qual.yaml")],
+        },
+    )
     result = _run("--simulation", "--pre-commit")
+    assert asked == ["qual.simulate"]
+    assert result.exit_code == 1, result.output
+    assert result.stdout == "partcad-qual.yaml\n"
+
+
+def test_the_simulations_json_and_the_receipts_are_not_both_printed(monkeypatch):
+    asked = _answering(monkeypatch, None)
+    result = _run("--simulation", "--json", "--pre-commit")
     assert result.exit_code == 2, result.output
     assert asked == []
 

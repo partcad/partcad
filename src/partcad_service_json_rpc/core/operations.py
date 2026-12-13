@@ -2342,7 +2342,7 @@ def lint_run(session, params):
 
 
 async def _simulate_async(
-    ctx, pc, packages, object_name, kind, filter_name, fast_only=False, plugin=None, viewport=None
+    ctx, pc, packages, object_name, kind, filter_name, fast_only=False, plugin=None, viewport=None, recorder=None
 ):
     """Run every declared simulation of what was selected, one after another.
 
@@ -2361,8 +2361,13 @@ async def _simulate_async(
 
     ``viewport`` is where every run's pictures are taken from instead of where
     its scene says (see 'partcad.simulation.snapshot_request').
+
+    Each run is noted on ``recorder`` (see 'partcad.qual.receipt'), unless it was
+    run with another ``plugin`` than its declaration names: that run says what
+    another simulator makes of the claim, not whether the object meets it.
     """
     from partcad import simulation as pc_simulation
+    from partcad.qual import receipt as qual_receipt
 
     targets = []
     if object_name:
@@ -2417,11 +2422,12 @@ async def _simulate_async(
             # A safe point (see 'cancellation'): between one simulation and the next.
             cancellation.check()
             if viewport:
-                results.append(
-                    await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin, viewport=viewport)
-                )
+                result = await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin, viewport=viewport)
             else:
-                results.append(await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin))
+                result = await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin)
+            results.append(result)
+            if recorder is not None and not plugin:
+                recorder.record_simulation(shape, declaration.name, qual_receipt.simulation_verdict(result))
     return results
 
 
@@ -2436,8 +2442,14 @@ def qual_simulate(session, params):
     run from there rather than from where its scene is rendered from: what the
     IDE's Simulation tab sends when its viewpoint is moved. With ``inline``, each
     run says where its pictures were taken from (``viewport``).
+
+    Each run is recorded in the qualification receipt of its object's package
+    (see 'partcad.qual.receipt'), as ``qual.run`` records its checks, and the
+    answer says which receipts were written (``receipts``, as ``qual.run``'s).
     """
     import asyncio
+
+    from partcad.qual import receipt as qual_receipt
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -2474,8 +2486,10 @@ def qual_simulate(session, params):
                 raise JsonRpcError(USAGE_ERROR, _nowhere_message(object_name, package))
             packages = [target for target, _, _ in targets]
 
-        results = asyncio.run(
-            _simulate_async(
+        recorder = qual_receipt.Recorder()
+
+        async def simulate_async():
+            results = await _simulate_async(
                 ctx,
                 pc,
                 packages,
@@ -2487,8 +2501,12 @@ def qual_simulate(session, params):
                 # every simulation this runs ('pc qual test --simulation --plugin').
                 params.get("plugin") or None,
                 viewport or None,
+                recorder=recorder,
             )
-        )
+            # In the same loop, as 'qual.run' writes its receipt.
+            return results, await qual_receipt.write_async(ctx, recorder)
+
+        results, receipts = asyncio.run(simulate_async())
 
     # Asking for something in particular and matching nothing is a failure;
     # walking a tree that happens to declare no simulation is not. The two look
@@ -2552,6 +2570,7 @@ def qual_simulate(session, params):
         # What the CLI exits non-zero on, said once here rather than derived
         # from the list by every caller.
         "ok": not failed and not unmatched,
+        "receipts": receipts,
     }
 
 
@@ -4932,22 +4951,40 @@ def requirements_check(session, params):
     whether there is anything to show at all. With it each requirement is
     checked by the code ``pc qual test``'s ``requirements`` test runs, so the two
     cannot disagree.
+
+    And, with ``verify``, recorded as that test is: the qualification receipt of
+    the object's package is written here too (see 'partcad.qual.receipt'), with
+    the verdict the ``requirements`` test would have come to -- of the package
+    itself, for a package's own requirements, which a run over the whole package
+    checks as well.
     """
     import asyncio
+
+    from partcad import requirements
+    from partcad.qual import receipt as qual_receipt
+    from partcad.qual.basic import requirements as requirements_check
 
     ctx = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
+    verify = bool(params.get("verify"))
     if _said_kind(params) == "package":
         # A package's own 'requirements:': its features, and the yes-or-no
         # requirements said of every part it declares (see
         # 'requirements.check_package_async').
         project = _package_of_request(ctx, pc, {"package": params.get("package")})
-        from partcad import requirements
+
+        async def package_async():
+            report = await requirements.check_package_async(ctx, project, verify=verify)
+            if verify and report.declaration is not None:
+                recorder = qual_receipt.Recorder()
+                recorder.record_package(project, requirements_check.NAME, requirements_check.verdict_of(report))
+                await qual_receipt.write_async(ctx, recorder)
+            return report
 
         with pc.logging.Process("Requirements", project.name):
-            report = asyncio.run(requirements.check_package_async(ctx, project, verify=bool(params.get("verify"))))
+            report = asyncio.run(package_async())
         answer = report.to_dict()
         answer.update(_package_requirements_sections(project))
         return answer
@@ -4964,9 +5001,6 @@ def requirements_check(session, params):
     if obj is None:
         raise JsonRpcError(USAGE_ERROR, "%s %s is not found" % (kind.capitalize(), path))
 
-    from partcad import requirements
-
-    verify = bool(params.get("verify"))
     declaration = requirements.of_shape(obj) if verify else None
     if verify and kind == "assembly":
         if declaration is not None and (declaration.physics or declaration.match):
@@ -4988,8 +5022,19 @@ def requirements_check(session, params):
                 continue
             if other is not None and getattr(other, "kind", None) == "assembly":
                 _stage_subassemblies(session, ctx, other)
+
+    async def object_async():
+        report = await requirements.check_async(ctx, obj, verify=verify)
+        if verify:
+            # In the same loop, as 'qual.run' writes its receipt: what an
+            # object is made of is read off the shapes the check prepared.
+            recorder = qual_receipt.Recorder()
+            recorder.record(obj, requirements_check.NAME, requirements_check.verdict_of(report))
+            await qual_receipt.write_async(ctx, recorder)
+        return report
+
     with pc.logging.Process("Requirements", package, name):
-        report = asyncio.run(requirements.check_async(ctx, obj, verify=verify))
+        report = asyncio.run(object_async())
     answer = report.to_dict()
     answer.update(_requirements_sections(ctx, package, kind, name, obj))
     return answer

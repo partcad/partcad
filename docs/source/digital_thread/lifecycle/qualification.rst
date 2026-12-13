@@ -189,8 +189,9 @@ The receipt
 Every run leaves a **receipt** in each package of the workspace it qualified
 anything of: ``partcad-qual.yaml`` beside its ``partcad.yaml``, a record of every
 object the run asked anything of, what that object *is*, and the verdict of each
-test on it. That is every run, wherever it was asked from -- ``pc qual test``, the
-IDE's Qualification tabs as they run their checks, an AI agent's ``qual_test``. It is meant to be committed with the package, so that what a commit
+test on it. That is every qualification run, wherever it was asked from -- ``pc
+qual test``, ``pc qual test --simulation``, the IDE's Requirements, Basic,
+Topology, Other and Simulation tabs as they run, an AI agent's ``qual_test``. It is meant to be committed with the package, so that what a commit
 holds and the verdicts on it travel together:
 
 .. code-block:: yaml
@@ -209,6 +210,8 @@ holds and the verdicts on it travel together:
         cad: passed
         manufacturability: failed
         tolerance-edges: not-applicable
+      simulations:
+        stands-up: passed
 
 An object's ``hash`` is what it is made of, and nothing about where or when it
 was looked at: its declaration as ``pc copy`` writes it, less what people say
@@ -225,10 +228,20 @@ A verdict is one of the five the UI shows: ``passed``, ``failed``, ``warned``,
 ``not-made``. The file is sorted and holds no time, version or machine, so a run
 that finds nothing new leaves it exactly as it was.
 
+``simulations`` is each simulation of the object's ``qual: sim:`` that ran on its
+own -- ``pc qual test --simulation``, the Simulation tab -- by name: ``passed`` or
+``failed`` by its ``validation:`` (a run that did not deliver is ``failed``), and
+``skipped`` for one with no ``validation:`` to judge it by. The ``sim`` check, which
+runs them all, is under ``tests`` like any other. A run with another plugin than
+the simulation names (``--plugin``) is not recorded: it is not what the object
+claims. A package's own ``requirements:`` are the package's ``requirements``
+check, in a ``tests`` of its own beside its ``verdict``.
+
 A run of one object, or of some tests (``-f``, ``--basic``, one of the IDE's
-tabs), rewrites only what it ran: the other objects keep their entries, and an object keeps the verdicts
-of the tests not asked -- unless its hash moved, which makes them verdicts on
-something else. A run over a whole package also drops the objects it no longer
+tabs, one simulation), rewrites only what it ran: the other objects keep their
+entries, and an object keeps the verdicts of the tests and simulations not asked
+-- unless its hash moved, which makes them verdicts on something else, as the
+package's own verdicts are once its hash moves. A run over a whole package also drops the objects it no longer
 declares. Keys PartCAD did not write are left where they are.
 
 Only packages that are the user's get one -- inside the workspace's root, and

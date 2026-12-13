@@ -756,8 +756,9 @@ Object commands
   Every run leaves a **qualification receipt** in each package of the workspace it qualified anything of,
   ``partcad-qual.yaml`` unless the package's ``qual: receipt:`` names another file or ``false``: every object it
   asked anything of, its hash -- its declaration, its files and the hashes of what it uses -- and the verdict of
-  each test on it, rewriting only what the run ran (see :ref:`qualification-receipt`). The IDE's Qualification
-  tabs write it too, as they run their checks. ``--pre-commit`` is the run the git hook ``pc init`` installs
+  each test on it, rewriting only what the run ran (see :ref:`qualification-receipt`). ``--simulation`` on its
+  own records each simulation it ran, and the IDE's Requirements, Qualification and Simulation tabs write it
+  too, as they run. A run over a whole package also checks the package's own ``requirements:``. ``--pre-commit`` is the run the git hook ``pc init`` installs
   makes: it exits as any run does, and prints where each receipt it left is, one per line on standard output
   and relative to the current directory, for the hook to ask git whether the commit carries it -- so pass it
   with ``--no-ansi``, which keeps the log off standard output.

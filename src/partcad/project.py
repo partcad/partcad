@@ -4881,6 +4881,10 @@ class Project(project_config.Configuration):
         receipt: every verdict reached here is noted on it, with what could not
         be made and what was wrong with the package as a whole.
 
+        A run that asks the 'requirements' check holds the package to its own
+        'requirements:' as well -- the yes-or-no ones it says of every part it
+        declares -- and records that as the package's own check.
+
         A package that did not load as it is declared does not qualify, whatever
         was asked: a declaration it refused or could not make, which nothing was
         asked of, and a mating its own 'mates:' section asked for and could not
@@ -4890,11 +4894,15 @@ class Project(project_config.Configuration):
         """
         from .qual import receipt as qual_receipt
         from .qual import registry as qual_registry
+        from .qual.basic import requirements as requirements_check
 
         if tests is None:
             tests = qual_registry.select(ctx.get_all_tests(), subtypes, prefix)
 
         tasks = []
+        # Not of a package excluded by 'unless', which serves nothing to hold to them.
+        if qual_registry.asks(tests, requirements_check.NAME) and not self.skipped:
+            tasks.append(asyncio.create_task(self._test_requirements_async(ctx, recorder)))
         test_method = "test_log_wrapper" if use_wrapper else "test_cached"
         # Declared, and not made when asked for: (kind, name) -> why.
         unmade = {}
@@ -4968,6 +4976,17 @@ class Project(project_config.Configuration):
             recorder.walked(self, ["mates: %s" % problem for problem in self.mate_problems])
 
         return all(await asyncio.gather(*tasks)) and not problems
+
+    async def _test_requirements_async(self, ctx, recorder=None) -> bool:
+        """The package's own 'requirements:' (see 'qual.basic.requirements.package_report_async'): whether it meets them."""
+        from .qual.basic import requirements as requirements_check
+
+        report = await requirements_check.package_report_async(ctx, self)
+        if report is None:
+            return True
+        if recorder is not None:
+            recorder.record_package(self, requirements_check.NAME, requirements_check.verdict_of(report))
+        return not report.failed
 
     def _unmade_objects(self, unmade: dict) -> list:
         """What this package declares and does not serve, as ((kind, name), reason), by name.

@@ -5,10 +5,12 @@
 #
 """The qualification receipt: what `pc qual test` found, written into the package it found it in.
 
-Every run of `pc qual test` (the daemon's 'qual.run'), and every run of the
-IDE's Qualification tabs ('qual.report' with 'verify'), leaves a receipt in each
-package of the workspace it qualified something of, named 'partcad-qual.yaml'
-unless the package says otherwise:
+Every qualification run leaves a receipt in each package of the workspace it
+qualified something of -- `pc qual test` (the daemon's 'qual.run'), the IDE's
+Qualification tabs ('qual.report' with 'verify'), `pc qual test --simulation`
+and the Simulation tab ('qual.simulate'), and the Requirements tab
+('requirements.check' with 'verify') -- named 'partcad-qual.yaml' unless the
+package says otherwise:
 
     qual:
       receipt: qualification.yaml     # or 'false', to write none
@@ -30,6 +32,8 @@ of what it asked:
           cad: passed
           manufacturability: failed
           tolerance-edges: not-applicable
+        simulations:
+          stands-up: passed
 
 **What a hash is.** An object's hash is what the object *is*, and nothing about
 where or when it was looked at: its declaration as 'pc copy' writes it
@@ -55,10 +59,22 @@ package depends on, as 'partcad.object_dependencies' counts them too.
 the run asked of the object, read the way the IDE's Qualification tabs read
 them. An object that could not be made at all is 'not-made', with no checks.
 
+'simulations' is each simulation of the object's 'qual: sim:' that
+'qual.simulate' ran, by name: 'passed' or 'failed' by its 'validation:' (a run
+that did not deliver is 'failed'), and 'skipped' for one that states no
+'validation:' to judge it by. The 'sim' check, which runs them all, is a check
+like any other, under 'tests'. A run with another plugin than the declaration
+names ('--plugin') is not recorded: it is not what the object claims.
+
+A package's own 'requirements:' -- the yes-or-no ones said of every part it
+declares -- are the package's 'requirements' check, under its own 'tests',
+beside its 'verdict'.
+
 **Partial runs.** A run of one object, or of some checks ('-f', '--basic', ...),
 rewrites only what it ran: the other objects keep their entries, and an object
-keeps the verdicts of the checks the run did not ask -- unless its hash moved,
-in which case they were verdicts on something else, and go. A run over the whole
+keeps the verdicts of the checks and the simulations the run did not ask --
+unless its hash moved, in which case they were verdicts on something else, and
+go. So does the package's own 'tests' when its hash moves. A run over the whole
 package also drops the objects the package no longer declares. Keys the file
 holds that are not PartCAD's are left where they are, at either level.
 
@@ -86,7 +102,7 @@ import typing
 
 from .. import logging as pc_logging
 from . import config as qual_config
-from .qualification import FAILED, NOT_APPLICABLE, PASSED, _report, status_of
+from .qualification import FAILED, NOT_APPLICABLE, PASSED, SKIPPED, _report, status_of
 
 # The file a package's receipt is written to unless its 'qual: receipt:' names another.
 DEFAULT_FILE = "partcad-qual.yaml"
@@ -116,15 +132,16 @@ _SHAPE_KINDS = ("sketch", "part", "assembly", "scene")
 _RECORDED_KINDS = ("sketch", "interface", "part", "assembly", "scene")
 
 # PartCAD's keys of a receipt and of each of its objects, in the order written.
-_TOP_KEYS = ("package", "hash", "verdict", "problems", "objects")
-_OBJECT_KEYS = ("kind", "hash", "dependencies", "verdict", "tests")
+_TOP_KEYS = ("package", "hash", "verdict", "problems", "tests", "objects")
+_OBJECT_KEYS = ("kind", "hash", "dependencies", "verdict", "tests", "simulations")
 
 HEADER = (
-    "# The qualification receipt of a PartCAD package, written by 'pc qual test' and the IDE's\n"
-    "# Qualification tabs: every object they qualified, with its hash -- its declaration, the\n"
-    "# files it is built from and the hashes of what it uses ('dependencies') -- and the verdict\n"
-    "# of each check run on it at that hash. A run of some objects or some checks rewrites only\n"
-    "# what it ran. Named by 'qual: receipt:' in partcad.yaml, which says 'false' to write none.\n"
+    "# The qualification receipt of a PartCAD package, written by every qualification run, of\n"
+    "# 'pc qual test' and of the IDE's tabs: every object they qualified, with its hash -- its\n"
+    "# declaration, the files it is built from and the hashes of what it uses ('dependencies') --\n"
+    "# and the verdict of each check and each simulation run on it at that hash. A run of some\n"
+    "# objects or some checks rewrites only what it ran. Named by 'qual: receipt:' in\n"
+    "# partcad.yaml, which says 'false' to write none.\n"
 )
 
 
@@ -202,8 +219,11 @@ class Recorder:
 
     def __init__(self):
         self._lock = threading.Lock()
-        # package -> name -> {"shape", "kind", "tests": {check: verdict}, "made": bool}
+        # package -> name -> {"shape", "kind", "tests": {check: verdict},
+        # "simulations": {name: verdict}, "made": bool}
         self._objects: dict = {}
+        # package -> {check: verdict}, for the checks of a package as a whole.
+        self._package_tests: dict = {}
         # package -> the project, for every package walked as a whole.
         self._walked: dict = {}
         # package -> what was wrong with it as a whole, as said.
@@ -213,10 +233,17 @@ class Recorder:
 
     def _entry(self, package: str, name: str, kind: str) -> dict:
         objects = self._objects.setdefault(package, {})
-        return objects.setdefault(name, {"shape": None, "kind": kind, "tests": {}, "made": True})
+        return objects.setdefault(name, {"shape": None, "kind": kind, "tests": {}, "simulations": {}, "made": True})
 
     def record(self, shape, check: str, verdict: str) -> None:
         """'check' gave 'verdict' on 'shape', a shape or an interface."""
+        self._note(shape, "tests", check, verdict)
+
+    def record_simulation(self, shape, simulation: str, verdict: str) -> None:
+        """The simulation 'simulation' of 'shape''s 'qual: sim:' ran, and came to 'verdict'."""
+        self._note(shape, "simulations", simulation, verdict)
+
+    def _note(self, shape, section: str, name: str, verdict: str) -> None:
         package = getattr(shape, "project_name", None) or getattr(getattr(shape, "project", None), "name", None)
         if not package:
             return
@@ -224,10 +251,16 @@ class Recorder:
         with self._lock:
             entry = self._entry(package, shape.name, kind)
             entry["shape"] = shape
-            entry["tests"][check] = verdict
+            entry[section][name] = verdict
             project = getattr(shape, "project", None)
             if project is not None:
                 self._projects.setdefault(package, project)
+
+    def record_package(self, project, check: str, verdict: str) -> None:
+        """'check' gave 'verdict' on the package 'project' as a whole (its own 'requirements:')."""
+        with self._lock:
+            self._package_tests.setdefault(project.name, {})[check] = verdict
+            self._projects.setdefault(project.name, project)
 
     def unmade(self, project, kind: str, name: str) -> None:
         """'project' declares '<kind> <name>', and it could not be made: nothing could be asked of it."""
@@ -245,7 +278,11 @@ class Recorder:
 
     def packages(self) -> list:
         with self._lock:
-            return sorted(set(self._objects) | set(self._walked))
+            return sorted(set(self._objects) | set(self._walked) | set(self._package_tests))
+
+    def package_tests(self, package: str) -> dict:
+        with self._lock:
+            return dict(self._package_tests.get(package, {}))
 
     def objects(self, package: str) -> dict:
         with self._lock:
@@ -509,20 +546,37 @@ def declared(project) -> set:
 
 
 def object_verdict(entry: dict) -> str:
-    """An object's verdict from its entry: not made, failed when any check failed, and passed otherwise."""
-    if entry.get("verdict") == NOT_MADE and not entry.get("tests"):
+    """An object's verdict from its entry: not made, failed when a check or a simulation failed, passed otherwise."""
+    if entry.get("verdict") == NOT_MADE and not entry.get("tests") and not entry.get("simulations"):
         return NOT_MADE
-    tests = entry.get("tests") or {}
-    return FAILED if any(verdict == FAILED for verdict in tests.values()) else PASSED
+    verdicts = list((entry.get("tests") or {}).values()) + list((entry.get("simulations") or {}).values())
+    return FAILED if FAILED in verdicts else PASSED
+
+
+def simulation_verdict(result) -> str:
+    """A run of one simulation ('partcad.simulation.SimulationResult') as the receipt records it."""
+    if result.error is not None or result.passed is False:
+        return FAILED
+    if result.passed is None:
+        # It ran, and states no 'validation:' to judge the run by.
+        return SKIPPED
+    return PASSED
+
+
+def _kept(entry: dict, key: str, same: bool) -> dict:
+    """What 'entry' holds under 'key', when it is still about the same thing."""
+    value = entry.get(key)
+    return dict(value) if same and isinstance(value, dict) else {}
 
 
 def merge(existing: typing.Optional[dict], package: str, package_digest: str, entries: dict, **run) -> dict:
     """The receipt 'existing' was, with what this run found laid over it.
 
-    'entries' is {name: {"kind", "hash", "dependencies", "tests", "made"}}, of
-    what this run asked of. 'run' says what else the run knows: 'declared', the
-    names the package declares, when it was walked as a whole, and 'problems',
-    what was wrong with it as a whole then.
+    'entries' is {name: {"kind", "hash", "dependencies", "tests", "simulations",
+    "made"}}, of what this run asked of. 'run' says what else the run knows:
+    'declared', the names the package declares, when it was walked as a whole,
+    'problems', what was wrong with it as a whole then, and 'package_tests', the
+    verdicts of the checks of the package as a whole it asked.
     """
     existing = dict(existing or {})
     objects = existing.get("objects")
@@ -534,15 +588,18 @@ def merge(existing: typing.Optional[dict], package: str, package_digest: str, en
         old = objects.get(name)
         entry = dict(old) if isinstance(old, dict) else {}
         same = entry.get("hash") == found["hash"] and entry.get("kind") == found["kind"]
-        tests = dict(entry.get("tests") or {}) if same and isinstance(entry.get("tests"), dict) else {}
+        tests = _kept(entry, "tests", same)
+        simulations = _kept(entry, "simulations", same)
         if found.get("made", True):
             tests.update(found["tests"])
+            simulations.update(found.get("simulations") or {})
         else:
-            tests = {}
+            tests, simulations = {}, {}
         entry["kind"] = found["kind"]
         entry["hash"] = found["hash"]
         entry["dependencies"] = dict(sorted(found["dependencies"].items()))
         entry["tests"] = dict(sorted(tests.items()))
+        entry["simulations"] = dict(sorted(simulations.items()))
         entry["verdict"] = PASSED if found.get("made", True) else NOT_MADE
         entry["verdict"] = object_verdict(entry)
         objects[name] = entry
@@ -558,17 +615,27 @@ def merge(existing: typing.Optional[dict], package: str, package_digest: str, en
         ordered = {key: entry[key] for key in _OBJECT_KEYS if key in entry}
         if not ordered.get("dependencies"):
             ordered.pop("dependencies", None)
-        if not ordered.get("tests"):
-            ordered.pop("tests", None)
+        for key in ("tests", "simulations"):
+            if not ordered.get(key):
+                ordered.pop(key, None)
         ordered.update({key: value for key, value in entry.items() if key not in _OBJECT_KEYS})
         ordered_objects[name] = ordered
 
-    failed = bool(problems) or any(
-        entry.get("verdict") in (FAILED, NOT_MADE) for entry in ordered_objects.values() if isinstance(entry, dict)
+    package_tests = _kept(existing, "tests", existing.get("hash") == package_digest)
+    package_tests.update(run.get("package_tests") or {})
+
+    failed = (
+        bool(problems)
+        or FAILED in package_tests.values()
+        or any(
+            entry.get("verdict") in (FAILED, NOT_MADE) for entry in ordered_objects.values() if isinstance(entry, dict)
+        )
     )
     receipt = {"package": package, "hash": package_digest, "verdict": FAILED if failed else PASSED}
     if problems:
         receipt["problems"] = list(problems)
+    if package_tests:
+        receipt["tests"] = dict(sorted(package_tests.items()))
     receipt["objects"] = ordered_objects
     receipt.update({key: value for key, value in existing.items() if key not in _TOP_KEYS})
     return receipt
@@ -635,6 +702,7 @@ async def _entries(hashes: Hashes, package: str, recorded_objects: dict) -> dict
             "hash": digest,
             "dependencies": dependencies,
             "tests": dict(found["tests"]),
+            "simulations": dict(found.get("simulations") or {}),
             "made": found["made"],
         }
     return entries
@@ -651,7 +719,7 @@ def _lock_of(path: str) -> threading.Lock:
         return _locks.setdefault(key, threading.Lock())
 
 
-def _rewrite(path: str, package: str, digest: str, entries: dict, names, problems) -> bool:
+def _rewrite(path: str, package: str, digest: str, entries: dict, names, problems, package_tests=None) -> bool:
     """Merge 'entries' into the receipt at 'path' and write it when that changed it; whether it did."""
     before = None
     if os.path.exists(path):
@@ -664,7 +732,9 @@ def _rewrite(path: str, package: str, digest: str, entries: dict, names, problem
             "%s is there and is not a qualification receipt PartCAD can read (%s); move it, or name another file in "
             "'qual: %s:'" % (path, e, KEY)
         )
-    text = dumps(merge(existing, package, digest, entries, declared=names, problems=problems))
+    text = dumps(
+        merge(existing, package, digest, entries, declared=names, problems=problems, package_tests=package_tests)
+    )
     if text == before:
         return False
     _write(path, text)
@@ -700,7 +770,10 @@ async def write_async(ctx, recorder: Recorder) -> list:
             # tabs ask for their subtypes at once, and two runs merging into
             # the same file each from what it was would lose one's verdicts.
             with _lock_of(path):
-                if _rewrite(path, package, digest, entries, names, recorder.problems(package)):
+                changed = _rewrite(
+                    path, package, digest, entries, names, recorder.problems(package), recorder.package_tests(package)
+                )
+                if changed:
                     answer["changed"] = True
                     pc_logging.info("Wrote the qualification receipt of %s: %s" % (package, relative))
                 else:

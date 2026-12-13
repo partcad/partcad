@@ -165,6 +165,64 @@ def test_object_verdicts():
     assert receipt.object_verdict({"tests": {"a": "passed", "b": "warned", "c": "not-applicable"}}) == "passed"
     assert receipt.object_verdict({"tests": {"a": "passed", "b": "failed"}}) == "failed"
     assert receipt.object_verdict({"verdict": receipt.NOT_MADE}) == receipt.NOT_MADE
+    assert receipt.object_verdict({"tests": {"a": "passed"}, "simulations": {"stands": "failed"}}) == "failed"
+
+
+def _simulated(digest="ha", tests=None, simulations=None, made=True):
+    found = _found(digest, tests if tests is not None else {}, kind="part", made=made)
+    found["simulations"] = dict(simulations or {})
+    return found
+
+
+def test_each_simulation_run_is_recorded_beside_the_checks():
+    before = receipt.merge(None, "//pkg", "p1", {"a": _simulated(tests={"cad": "passed"})})
+    ran = receipt.merge(before, "//pkg", "p1", {"a": _simulated(simulations={"stands": "passed", "slides": "skipped"})})
+    assert list(ran["objects"]["a"]) == ["kind", "hash", "verdict", "tests", "simulations"]
+    assert ran["objects"]["a"]["tests"] == {"cad": "passed"}
+    assert ran["objects"]["a"]["simulations"] == {"slides": "skipped", "stands": "passed"}
+
+    # One simulation run again, alone, is that one rewritten; and a failure fails the object.
+    again = receipt.merge(ran, "//pkg", "p1", {"a": _simulated(simulations={"stands": "failed"})})
+    assert again["objects"]["a"]["simulations"] == {"slides": "skipped", "stands": "failed"}
+    assert again["objects"]["a"]["verdict"] == again["verdict"] == "failed"
+
+    # Another object is another thing to have run them on.
+    moved = receipt.merge(again, "//pkg", "p1", {"a": _simulated("ha2", tests={"cad": "passed"})})
+    assert "simulations" not in moved["objects"]["a"]
+    unmade = receipt.merge(again, "//pkg", "p1", {"a": _simulated(made=False)})
+    assert unmade["objects"]["a"] == {"kind": "part", "hash": "ha", "verdict": receipt.NOT_MADE}
+
+
+@pytest.mark.parametrize(
+    "error, passed, expected",
+    [(None, True, "passed"), (None, False, "failed"), ("no simulator", None, "failed"), (None, None, "skipped")],
+)
+def test_a_simulation_run_as_recorded(error, passed, expected):
+    assert receipt.simulation_verdict(types.SimpleNamespace(error=error, passed=passed)) == expected
+
+
+def test_what_is_checked_of_the_package_as_a_whole_is_the_package_s():
+    failed = receipt.merge(None, "//pkg", "p1", {"a": _found("ha")}, package_tests={"requirements": "failed"})
+    assert list(failed) == ["package", "hash", "verdict", "tests", "objects"]
+    assert failed["tests"] == {"requirements": "failed"}
+    assert failed["verdict"] == "failed"
+    # Kept by a run that did not ask, and replaced by one that did.
+    assert receipt.merge(failed, "//pkg", "p1", {"a": _found("ha")})["tests"] == {"requirements": "failed"}
+    met = receipt.merge(failed, "//pkg", "p1", {}, package_tests={"requirements": "passed"})
+    assert met["tests"] == {"requirements": "passed"}
+    assert met["verdict"] == "passed"
+    # A verdict on the package as it was is not one on the package as it is.
+    assert "tests" not in receipt.merge(failed, "//pkg", "p2", {"a": _found("ha")})
+
+
+def test_a_package_checked_as_a_whole_is_written_with_nothing_else_recorded():
+    recorder = receipt.Recorder()
+    project = types.SimpleNamespace(name="//pkg")
+    recorder.record_package(project, "requirements", "passed")
+    assert recorder.packages() == ["//pkg"]
+    assert recorder.package_tests("//pkg") == {"requirements": "passed"}
+    assert recorder.project("//pkg") is project
+    assert recorder.objects("//pkg") == {}
 
 
 # --------------------------------------------------------------------------- #

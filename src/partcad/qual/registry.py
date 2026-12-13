@@ -165,6 +165,11 @@ def select(quals: list, subtypes=None, prefix: typing.Optional[str] = None) -> l
     return [qual for qual in quals if qual.SUBTYPE in chosen and (not prefix or qual.name.startswith(prefix))]
 
 
+def asks(quals: list, name: str) -> bool:
+    """Whether a run of 'quals' (already selected) asks the check 'name'."""
+    return any(qual.name == name for qual in quals)
+
+
 def asks_interfaces(quals: list) -> bool:
     """Whether a run of 'quals' (already selected) qualifies interfaces: whether it asks 'INTERFACE_CHECK'."""
     return any(qual.name == INTERFACE_CHECK for qual in quals)
