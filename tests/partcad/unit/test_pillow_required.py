@@ -103,8 +103,13 @@ def test_the_3mf_file_type_declares_the_pillow_it_splits_images_with():
 def test_partcad_s_python_image_carries_the_pillow_wheel_partcad_pins():
     with open(os.path.join(ROOT, "tools", "containers", "python", "Dockerfile"), encoding="utf-8") as f:
         dockerfile = f.read()
-    (pinned,) = re.findall(r"pip download [^\n]*?(pillow==\S+)", dockerfile)
+    (pinned,) = re.findall(r"pip download [^\n]*?(pillow==[^\s;]+)", dockerfile)
     assert pinned == sandbox_versions.PILLOW
+    # Only up to the CAD ceiling, which is the last Python the pin has a wheel for.
+    (ceiling,) = re.findall(r"sys\.version_info\[:2\] > \((\d+), (\d+)\)", dockerfile)
+    assert tuple(int(part) for part in ceiling) == sandbox_versions.major_minor_tuple(
+        sandbox_versions.MAX_PYTHON_VERSION_CAD
+    )
     # Where the sandbox's pip finds it.
     assert "ENV PIP_FIND_LINKS=/opt/pc-wheels" in dockerfile
     assert "COPY --from=pycairo-wheel /wheels /opt/pc-wheels" in dockerfile

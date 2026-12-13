@@ -12,7 +12,7 @@ description: >
     * "pr"    -- one image per operating system and architecture, no macOS, and
                  the oldest and newest supported Python only.
     * "queue" -- what a pull request used to run: the current release of every
-                 operating system, macOS included, and the full Python range.
+                 operating system, macOS included, and every Python in PYTHONS.
     * "deep"  -- everything, older OS versions included.
 
 outputs:
@@ -56,7 +56,7 @@ runs:
         # manual dispatch, and any push, which includes the release path -- runs
         # everything. That way the complete matrix is never more than a day, or a
         # "#deepTest", away; a release is always built and checked in full; and
-        # nothing merges without having met macOS and the whole Python range in
+        # nothing merges without having met macOS and every Python in PYTHONS in
         # the queue.
         case "${EVENT_NAME}" in
         pull_request | pull_request_target) tier=pr ;;
@@ -128,7 +128,7 @@ runs:
         deep)
           echo "Full matrix (${reason})." >> "${GITHUB_STEP_SUMMARY}" ;;
         queue)
-          echo "Merge queue matrix (${reason}): every current OS image and the full Python range." \
+          echo "Merge queue matrix (${reason}): every current OS image and every Python in PYTHONS." \
             >> "${GITHUB_STEP_SUMMARY}" ;;
         pr)
           echo "Pull request matrix (${reason}): no macOS, no second image per OS, and the oldest and newest Python only. The merge queue runs the rest before this merges; put '#deepTest' in the pull request description for everything now." \

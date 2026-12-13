@@ -498,11 +498,15 @@ jobs:
         with:
           # The bundle embeds this interpreter, so this is the Python version
           # every user of the standalone tools ends up running. It is the newest
-          # version PartCAD supports: a standalone user cannot change it after
-          # the fact the way someone installing the wheels can, so shipping the
-          # oldest supported interpreter would leave them on it for the life of
-          # the bundle. Deliberately ahead of the wheels in "deploy.yml", which
-          # publish from 3.13.
+          # version PartCAD supports but one: a standalone user cannot change it
+          # after the fact the way someone installing the wheels can, so shipping
+          # the oldest supported interpreter would leave them on it for the life
+          # of the bundle. Deliberately ahead of the wheels in "deploy.yml", which
+          # publish from 3.13. Not yet 3.15, which PartCAD supports too: what
+          # every user runs should not be the first place an interpreter is
+          # exercised, and 3.15 has only just joined the test matrix. The bundle
+          # carries no CAD library (see "partcad.spec"), so nothing else holds
+          # it back.
           python-version: "3.14"
 
       - name: Install system prerequisites

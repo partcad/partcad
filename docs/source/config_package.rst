@@ -144,7 +144,7 @@ Besides the package properties and, optionally, a list of imported dependencies,
   url: <(optional) package or maintainer's url>
   poc: <(optional) point of contact, maintainer's email>
   partcad: <(optional) the PartCAD releases that can read this package, as an expression: ">=0.10.23"; see "The PartCAD it needs">
-  pythonVersion: <(optional) python version for sandboxing if applicable; defaults to the version PartCAD pins, not the one it runs on>
+  pythonVersion: <(optional) python version for sandboxing if applicable; defaults to the version PartCAD pins, not the one it runs on; see "The Python it runs on">
   pythonRequirements: <(python scripts only) the list of dependencies to install>
   javascriptVersion: <(optional) Node.js major version for sandboxing if applicable>
   javascriptRequirements: <(JavaScript scripts only) the list of npm dependencies to install>
@@ -422,6 +422,32 @@ says the opposite.
   false one comes back as the string ``"False"`` -- which is not empty, and so
   is true to ``{% if %}``. A comparison that reads as its own opposite is not a
   thing to leave lying in a template.
+
+.. _python-version:
+
+The Python it runs on
+---------------------
+
+``pythonVersion`` is the interpreter a package's scripts run on, in a sandbox
+PartCAD builds for it. It is not the Python PartCAD itself runs on, and need not
+be one that machine has installed: a ``conda`` or ``docker`` sandbox is built at
+the version asked for.
+
+.. code-block:: yaml
+
+  pythonVersion: "3.12"
+
+Every sandbox a part, an assembly or a file type is made in holds the CAD stack
+PartCAD pins -- OCP and build123d, and CadQuery for a script that imports it --
+so a version newer than the newest that stack is built for (Python 3.14 today)
+is held down to that one, with a warning that says so.
+
+A plugin, a simulation and a qualification check are the exception. What they
+answer is data, not a shape, so they get the version they asked for even above
+3.14 -- in a sandbox with **none** of the CAD stack in it, since none of it can be
+installed there. A script in such a sandbox that imports CadQuery or build123d
+fails on the import, and PartCAD says once, as it creates the sandbox, why. At
+3.14 or older they share a sandbox with everything else, stack and all.
 
 ==========
 Validation

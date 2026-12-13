@@ -116,6 +116,19 @@ def _words(output: str) -> str:
         ),
         (["has", "bracket", "material"], "has", "material", True),
         (["has", "bracket", "private_dependencies", "--not"], "has", "private_dependencies", False),
+        # A constraint: a value with expressions over the object's parameters, sent as typed.
+        (["physics", "bracket", "mass", "--value", "<=%width * 0.001%"], "physics", "mass", "<=%width * 0.001%"),
+        (
+            ["physics", "bracket", "dimensions", "--vector", "<=%width%", "null", "3"],
+            "physics",
+            "dimensions",
+            ["<=%width%", None, 3],
+        ),
+        (["param", "bracket", "lip", "--value", "<=%width / 4%"], "param", "lip", {"value": "<=%width / 4%"}),
+        # '--value' repeated is the list an array is built with.
+        (["param", "bracket", "holes", "--value", "10", "--value", ">0"], "param", "holes", {"value": [10, ">0"]}),
+        (["price", "bracket", "USD", "--value", "<=25"], "price", "USD", "<=25"),
+        (["price", "bracket", "eur", "--value", "20"], "price", "eur", 20),
     ],
 )
 def test_add_says_the_requirement_from_the_command_line_alone(monkeypatch, args, requirement, name, value):
@@ -194,6 +207,7 @@ def test_stdin_and_options_that_say_the_same_are_refused(monkeypatch):
         (["match", "bracket", ":old", "--weight"], "match", {"amounts": ["mass"]}),
         (["has", "bracket", "material"], "has", {}),
         (["param", "bracket", "width"], "param", {"name": "width"}),
+        (["price", "bracket", "USD"], "price", {"name": "USD"}),
     ],
 )
 def test_remove_and_rm_ask_the_same(monkeypatch, args, requirement, extra):
@@ -322,6 +336,19 @@ def test_a_sentence_under_parameters_is_listed_as_the_feature_it_is(monkeypatch)
     _calls(monkeypatch, req_list, answer)
     named = _invoke("list", "bracket", "--kind", "param")
     assert yaml.safe_load(named.output)["requirements"] == {"parameters": "width"}
+
+
+def test_a_sentence_under_price_is_listed_as_the_feature_it_is(monkeypatch):
+    """Before the section held prices, a paragraph under that heading was a feature, and it still is."""
+    answer = copy.deepcopy(ANSWER)
+    answer["declared"]["price"] = "Keep the purchase cost low."
+    _calls(monkeypatch, req_list, answer)
+    as_price = _invoke("list", "bracket", "--kind", "price")
+    assert as_price.exit_code == 0, as_price.output
+    assert "price" not in (yaml.safe_load(as_price.output)["requirements"] or {})
+    _calls(monkeypatch, req_list, answer)
+    as_feature = _invoke("list", "bracket", "--kind", "feature")
+    assert yaml.safe_load(as_feature.output)["requirements"]["price"] == "Keep the purchase cost low."
 
 
 def test_a_requirement_piped_in_that_is_not_utf_8_is_refused_saying_so(monkeypatch):

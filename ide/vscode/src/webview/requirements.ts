@@ -9,9 +9,10 @@
 // because a requirement is one of two kinds of thing:
 //
 //   - what PartCAD can measure - the parameters the design has to declare and
-//     use, the ports, the interfaces, the physical properties, how closely
-//     the volume, the displacement and the mass match another object's, and
-//     the yes-or-no 'has_' requirements - listed with a mark beside each:
+//     use, the ports, the interfaces, the physical properties (its dimensions
+//     among them), how closely the volume, the displacement and the mass match
+//     another object's, what buying one may cost, and the yes-or-no 'has_'
+//     requirements - listed with a mark beside each:
 //     green where 'pc req test' finds the model meets it, red where it does
 //     not;
 //   - the features, which are prose, in a table: what each is, and what it is
@@ -27,8 +28,10 @@
 // refuse, and a refusal is said here in the daemon's words. A form's fields are
 // sent as typed ('text'), and the daemon reads each as the same text in
 // 'partcad.yaml' is read: '5' is the number, '>5' the comparison, and no YAML
-// quoting is needed in a field. An object whose requirements are not its own to
-// change - an alias, a template - says why instead of offering the buttons.
+// quoting is needed in a field. A value may be a constraint on the object's
+// parameters ('<=%width / 4%'), which the daemon works out as it checks it. An
+// object whose requirements are not its own to change - an alias, a template -
+// says why instead of offering the buttons.
 //
 // None of the verdicts is worked out here. The daemon's 'requirements.check'
 // answers with what 'partcad.requirements' decided, which is the code 'pc req
@@ -64,6 +67,7 @@ export const SECTIONS: [string, string][] = [
     ['interfaces', 'Interfaces'],
     ['physics', 'Physics'],
     ['match', 'Matches'],
+    ['price', 'Price'],
     // The yes-or-no requirements: has_color, ..., has_private_dependencies.
     ['has', 'Specified'],
 ];
@@ -79,6 +83,7 @@ export const KINDS: [RequirementKind, string][] = [
     ['interface', 'Interface'],
     ['physics', 'Physics'],
     ['match', 'Match'],
+    ['price', 'Price'],
     ['has', 'Specified'],
 ];
 
@@ -265,6 +270,12 @@ export function formFields(kind: RequirementKind, data: RequirementsData, editin
                 { key: 'max', label: 'Max', kind: 'text', placeholder: 'e.g. 100 exactly, or >=100' },
                 { key: 'default', label: 'Default', kind: 'text', placeholder: 'e.g. 50, or [10, 20] for an array' },
                 { key: 'enum', label: 'Enum', kind: 'text', placeholder: 'the values it takes, e.g. plain, oak' },
+                {
+                    key: 'value',
+                    label: 'Value',
+                    kind: 'text',
+                    placeholder: 'as built, e.g. <=%width / 4%',
+                },
             ];
         case 'port':
             return [named('Port'), ...locationFields(), { key: 'sketch', label: 'Boundary sketch', kind: 'text' }];
@@ -301,6 +312,11 @@ export function formFields(kind: RequirementKind, data: RequirementsData, editin
                 { key: 'volume', label: 'Volume', kind: 'text', placeholder: 'percent, e.g. 5' },
                 { key: 'displacement', label: 'Displacement', kind: 'text', placeholder: 'percent' },
                 { key: 'mass', label: 'Mass', kind: 'text', placeholder: 'percent' },
+            ];
+        case 'price':
+            return [
+                named('Currency', 'e.g. USD'),
+                { key: 'value', label: 'Price', kind: 'text', placeholder: 'e.g. <=25, or <=%width * 0.1%' },
             ];
         case 'has':
             return [
@@ -439,6 +455,8 @@ export function writtenAt(data: RequirementsData, address: RequirementAddress): 
         }
         case 'match':
             return record(section.match)[address.name];
+        case 'price':
+            return record(section.price)[address.name];
         case 'has': {
             const key = address.name.startsWith('has_') ? address.name : `has_${address.name}`;
             return section[key] ?? (key === 'has_weight' ? section.has_mass : undefined);
@@ -462,6 +480,7 @@ export function prefill(data: RequirementsData, address: RequirementAddress): Re
                 max: text(parameter.max),
                 default: flow(parameter.default),
                 enum: Array.isArray(parameter.enum) ? enumText(parameter.enum) : '',
+                value: flow(parameter.value),
             };
         }
         case 'port': {
@@ -496,6 +515,8 @@ export function prefill(data: RequirementsData, address: RequirementAddress): Re
                 mass: text(limits.mass ?? limits.weight),
             };
         }
+        case 'price':
+            return { name: address.name, value: text(raw) };
         case 'has':
             return { name: address.name.replace(/^has_/, ''), required: raw === false ? 'false' : 'true' };
     }
@@ -547,7 +568,7 @@ export function editFrom(
             // form with nothing in it requires that the parameter is declared
             // and used.
             const parameter: Record<string, unknown> = {};
-            for (const key of ['type', 'min', 'max', 'default']) {
+            for (const key of ['type', 'min', 'max', 'default', 'value']) {
                 const given = (values[key] ?? '').trim();
                 if (given !== '') {
                     parameter[key] = given;
@@ -611,6 +632,13 @@ export function editFrom(
                 return 'Say how closely: a percentage of its volume, its displacement or its mass.';
             }
             return { ...edit, value: limits };
+        }
+        case 'price': {
+            const value = (values.value ?? '').trim();
+            if (value === '') {
+                return `Say what one may cost in ${name}: the price is empty.`;
+            }
+            return { ...edit, name: name.toUpperCase(), value };
         }
         case 'has':
             return { ...edit, value: values.required !== 'false', text: false };

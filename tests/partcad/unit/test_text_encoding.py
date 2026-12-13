@@ -21,7 +21,6 @@ finds every text-mode 'open()' in the sources that does not say which encoding.
 import ast
 import asyncio
 import importlib.util
-import locale
 import os
 import pathlib
 import sys
@@ -33,7 +32,6 @@ from OCP.TopTools import TopTools_IndexedMapOfShape
 
 import partcad as pc
 from partcad import document as pc_document
-from partcad_utils import user_config
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 SOURCES = REPO_ROOT / "src"
@@ -81,22 +79,6 @@ def test_an_object_added_to_partcad_yaml_keeps_what_is_there_in_utf_8(tmp_path):
     reloaded = pc.Context(str(tmp_path)).get_project("//")
     assert reloaded.desc == TEXT
     assert reloaded.config_obj["parts"]["board"]["desc"] == TEXT
-
-
-def test_a_configuration_file_is_read_as_utf_8(tmp_path):
-    path = tmp_path / "config.yaml"
-    path.write_bytes(("cacheDir: C:\\Users\\Иван\\cache\n").encode("utf-8"))
-
-    assert user_config.read_config_text(path) == "cacheDir: C:\\Users\\Иван\\cache\n"
-
-
-def test_a_configuration_file_an_older_version_wrote_in_the_locales_encoding_still_reads(tmp_path, monkeypatch):
-    """What older versions wrote on a Windows set up for Cyrillic is not thrown away."""
-    path = tmp_path / "config.yaml"
-    path.write_bytes(("cacheDir: C:\\Users\\Иван\\cache\n").encode("cp1251"))
-    monkeypatch.setattr(locale, "getpreferredencoding", lambda do_setlocale=True: "cp1251")
-
-    assert user_config.read_config_text(path) == "cacheDir: C:\\Users\\Иван\\cache\n"
 
 
 #

@@ -42,7 +42,7 @@ def test_bounds_match_pyproject():
 
     check = PythonVersionCheck()
     assert check.min_version == (int(lower.group(1)), int(lower.group(2)))
-    # `< 3.15` is "3.14 and any patch release of it" once it has to be compared
+    # `< 3.16` is "3.15 and any patch release of it" once it has to be compared
     # against `sys.version_info`, which is what the healthcheck holds.
     assert check.latest_version[:2] == (int(upper.group(1)), int(upper.group(2)) - 1)
     assert check.latest_version[2] == float("inf")
@@ -68,7 +68,9 @@ VersionInfo = collections.namedtuple("VersionInfo", "major minor micro releasele
         # unsupported by the bundle carrying it.
         ((3, 14, 0, "final", 0), True),
         ((3, 14, 9, "final", 0), True),
-        ((3, 15, 0, "alpha", 1), False),
+        ((3, 15, 0, "final", 0), True),
+        ((3, 15, 3, "final", 0), True),
+        ((3, 16, 0, "alpha", 1), False),
     ],
 )
 def test_bounds_accept_and_reject(monkeypatch, version, supported):

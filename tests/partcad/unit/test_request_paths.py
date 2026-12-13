@@ -421,6 +421,7 @@ output = {"shapes": [], "dependencies": [layer, "relative.png"]}
 """
 
 
+@pytest.mark.cad
 def test_a_part_type_reads_its_file_and_reports_what_else_it_read_in_partcads_paths(server, tmp_path):
     plugin = tmp_path / "plugin"
     plugin.mkdir()

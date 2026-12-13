@@ -91,6 +91,7 @@ depth
 desc
 description
 diameter
+dimensions
 dir
 direction
 directional
@@ -339,6 +340,7 @@ position
 power
 precision
 prefix
+price
 prismatic
 private
 profile
@@ -466,6 +468,7 @@ usage
 usd
 use
 validation
+value
 velocity
 vendor
 version

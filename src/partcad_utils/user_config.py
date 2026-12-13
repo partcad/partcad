@@ -374,7 +374,23 @@ def read_config_text(path) -> str:
     try:
         return data.decode("utf-8")
     except UnicodeDecodeError:
-        return data.decode(locale.getpreferredencoding(False))
+        return data.decode(locale_encoding())
+
+
+def locale_encoding() -> str:
+    """The encoding of the locale itself, which is what older versions wrote files in.
+
+    Not 'locale.getpreferredencoding()': in Python's UTF-8 mode that answers
+    "utf-8" whatever the locale is, and from Python 3.15 UTF-8 mode is on by
+    default (PEP 686). Asked there, the fallback above would decode as UTF-8 a
+    second time and fail on exactly the files it exists for. 'getencoding()'
+    ignores UTF-8 mode. It arrived in 3.11; below that UTF-8 mode is off unless
+    somebody turned it on, so 'getpreferredencoding()' still means the locale.
+    """
+    getencoding = getattr(locale, "getencoding", None)
+    if getencoding is not None:
+        return getencoding()
+    return locale.getpreferredencoding(False)
 
 
 def _positive_seconds(value):

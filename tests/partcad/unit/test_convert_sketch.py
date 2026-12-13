@@ -151,6 +151,7 @@ def test_sketch_dry_run(tmp_path: Path):
 
 
 @pytest.mark.parametrize("target_format", ["svg", "dxf"])
+@pytest.mark.cad
 def test_a_converted_sketch_keeps_its_size(target_format, tmp_path: Path):
     """An SVG used to be written as a picture fitted into 512 millimetres, which is what reading it back measured."""
     import asyncio
@@ -174,6 +175,7 @@ def _bounds_and_edges(ctx, name):
 
 
 @pytest.mark.parametrize("target_format", ["svg", "dxf"])
+@pytest.mark.cad
 def test_a_converted_sketch_keeps_its_place_and_its_curves(target_format, tmp_path: Path):
     """A circle away from the origin comes back where it was, and a circle.
 
@@ -195,6 +197,7 @@ def test_a_converted_sketch_keeps_its_place_and_its_curves(target_format, tmp_pa
     assert kinds == ["CIRCLE"]
 
 
+@pytest.mark.cad
 def test_an_svg_is_read_from_its_page_unless_it_says_otherwise(tmp_path: Path):
     """'origin: page' is the default, and the reading there always was: an editor's page is laid out from its corner."""
     (tmp_path / "drawn.svg").write_text(
@@ -226,6 +229,7 @@ def test_an_svg_origin_is_one_of_the_two(tmp_path: Path):
     assert Context(str(tmp_path)).get_sketch(":bad") is None
 
 
+@pytest.mark.cad
 def test_a_copied_file_is_read_as_its_source_read_it(tmp_path: Path):
     """An alias made a sketch of its own takes a copy of its source's file, and how that file was read."""
     (tmp_path / "drawn.svg").write_text(
@@ -245,6 +249,7 @@ def test_a_copied_file_is_read_as_its_source_read_it(tmp_path: Path):
     assert _bounds_and_edges(Context(str(tmp_path)), ":pointer")[0] == pytest.approx((20, 30, 30, 40), abs=0.01)
 
 
+@pytest.mark.cad
 def test_a_line_weight_goes_from_a_dxf_to_an_svg_and_back(tmp_path: Path):
     """The weights a DXF states are the strokes and the marked weights of the SVG it is converted to, and its weights again.
 
@@ -313,6 +318,7 @@ def test_an_svg_read_for_its_faces_is_weighed_by_the_elements_it_read(tmp_path: 
     assert layers == {"Visible-0.35mm"}
 
 
+@pytest.mark.cad
 def test_an_element_under_a_flip_is_read_where_it_is_drawn(tmp_path: Path):
     """A '<rect>' and an '<ellipse>' under a 'scale(1,-1)', which ocpsvg 0.6 read somewhere else (see 'svg_reading')."""
     (tmp_path / "drawn.svg").write_text(
