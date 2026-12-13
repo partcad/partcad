@@ -44,6 +44,11 @@ def _invoke(*args):
 # (see 'src/partcad_cli/AGENTS.md'); one that takes it all the same is here too.
 # 'pc cae' sends from 'analysis', which its four analyses share.
 COMMANDS = [
+    # 'pc design export' and 'pc design render' send from 'design', which the
+    # two share; 'pc render' and 'pc export', the hidden names they had before,
+    # from modules of their own.
+    ("design", "render.objects", ["design", "render"]),
+    ("design", "render.objects", ["design", "export"]),
     ("commands.render", "render.objects", ["render"]),
     ("commands.export", "render.objects", ["export"]),
     ("commands.qual.test", "qual.run", ["qual", "test"]),
@@ -51,7 +56,9 @@ COMMANDS = [
     # 'pc req test' is 'pc qual test', and sends from there.
     ("commands.qual.test", "qual.run", ["req", "test"]),
     ("commands.req.list", "requirements.check", ["req", "list"]),
-    ("commands.cam", "cam.route", ["cam"]),
+    # 'pc cam' is 'pc design cam' under its old name, and sends from there.
+    ("commands.design.cam", "cam.route", ["design", "cam"]),
+    ("commands.design.cam", "cam.route", ["cam"]),
     ("commands.instructions", "assembly.guide", ["instructions"]),
     ("commands.info", "info.object", ["info"]),
     ("commands.bom", "bom", ["bom"]),

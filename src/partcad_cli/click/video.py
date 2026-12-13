@@ -3,65 +3,40 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The picture and video options of 'pc render': how a raster or a video of an object is made, for this one run.
+"""The "video" options: how long a video of an object is, how fast it turns, and how it is encoded.
 
-Each is a field of the raster file types ('png', 'jpeg') or of the video ones
-('mp4', 'mov', 'webm', ...) of '//builtin/render', which a package declares once
-in its 'render:' section and these override - so they mean exactly what the
-fields mean. Like '--view', each is handed to every file type a run renders, and
-means something to the ones that have a field of that name: '--style',
-'--size' and '--background' to a picture and a video alike, which draw their
-pictures the same way ('render_raster.py'), '--quality' to a video and a JPEG,
-whose 'quality' is the same 0 to 100, and the rest to a video. 'pc adhoc
-render', which writes pictures and no video, takes the four a picture reads
-('picture_options'). What each one accepts is the implementation's to say; what is checked here is only what can
-be checked without it, so that a typo costs a message rather than a round trip
-to the daemon.
+`--fps`, `--duration`, `--speed`, `--append` and `--preset`, each a field of the
+video file types of `//builtin/render` ('mp4', 'mov', 'webm', ...) - which a
+package declares once in its 'render:' section and these override for one run,
+so they mean exactly what the fields mean (`docs/design/export-and-render.md`,
+7.2). What each one accepts is the implementation's to say; what is checked here
+is only what can be checked without it, so that a typo costs a message rather
+than a round trip to the daemon.
 
-The preset and style names are inlined rather than imported for the reason
-'viewport.py' gives: the client does not load the package that renders.
+A video is drawn as a picture is, so it reads the "look" and "canvas" groups too
+(`look.py`, `canvas.py`). Those were here before there were groups, and two
+spellings of them stay here for the two commands that were written against
+them: `video_options` - every picture and video option, which is what `pc render`
+has always had - and `picture_options`, the four a picture reads, which is all
+`pc adhoc render` writes. Both are made of the options of `look.py` and
+`canvas.py`, so neither can come to spell one differently.
+
+The preset names are inlined rather than imported for the reason `viewport.py`
+gives: the client does not load the package that renders.
 """
 
 import rich_click as click
 
+from .canvas import QUALITY, SIZE
+from .look import BACKGROUND, STYLE
 from .viewport import turn_vector
+
+PANEL = "Video"
 
 # x264's names for the trade between encoding time and file size, fastest
 # first; the twin of 'PRESETS' in '//builtin/render/video_encode.py'.
 PRESETS = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"]
 
-# How a picture is drawn; the twin of 'STYLES' in '//builtin/render/render_raster.py'.
-STYLES = ["lines", "shaded"]
-
-_STYLE = click.option(
-    "--style",
-    help=(
-        "How a picture is drawn: lines (the projection's visible edges, what a PNG or a JPEG is by "
-        "default) or shaded (lit and in perspective, as the Digital Thread's 3D view draws it - and "
-        "as every frame of a video is drawn)"
-    ),
-    type=click.Choice(STYLES),
-    show_envvar=True,
-)
-_SIZE = click.option(
-    "--size",
-    help=(
-        "The size of a picture or a video, by where it is going: reels (a video's default: also shorts, "
-        "tiktok, story, vertical), portrait, square, pinterest, landscape (also youtube), 720p, 1080p, "
-        "1440p, 4k, 4:3, 21:9 -- or WIDTHxHEIGHT (a picture's default is 512x512)"
-    ),
-    type=str,
-    show_envvar=True,
-)
-_BACKGROUND = click.option(
-    "--background",
-    help=(
-        "What a picture or a video is drawn on, as '#RRGGBB': white for a PNG or a JPEG, the editor's "
-        "#1F1F1F for a video"
-    ),
-    type=str,
-    show_envvar=True,
-)
 _VIDEO = (
     click.option(
         "--fps",
@@ -102,21 +77,26 @@ _VIDEO = (
         show_envvar=True,
     ),
 )
-_QUALITY = click.option(
-    "--quality",
-    help=(
-        "How much of the picture survives a video's encoder, 0 to 100 (65 by default). Like the other "
-        "options here it is handed to every file type rendered, so it sets a JPEG's quality too"
-    ),
-    type=click.FloatRange(min=0, max=100),
-    show_envvar=True,
-)
 
-_OPTIONS = (_STYLE, _SIZE, _BACKGROUND, *_VIDEO, _QUALITY)
+# Every picture and video option, in the order 'pc render' has always listed them.
+_OPTIONS = (STYLE, SIZE, BACKGROUND, *_VIDEO, QUALITY)
 
 # The ones a picture reads, which is all 'pc adhoc render' writes: how it is
 # drawn, its size and background, and a JPEG's quality.
-_PICTURE_OPTIONS = (_STYLE, _SIZE, _BACKGROUND, _QUALITY)
+_PICTURE_OPTIONS = (STYLE, SIZE, BACKGROUND, QUALITY)
+
+
+def video_group_options(command):
+    """Add the group to a command: '--fps', '--duration', '--speed', '--append' and '--preset'."""
+    command = click.option_panel(PANEL, options=["--fps", "--duration", "--speed", "--append", "--preset"])(command)
+    for option in reversed(_VIDEO):
+        command = option(command)
+    return command
+
+
+def video_group_params(kwargs: dict) -> dict:
+    """The group as JSON-RPC params, taken out of a command's keyword arguments."""
+    return {key: kwargs.pop(key) for key in ("fps", "duration", "speed", "append", "preset")}
 
 
 def video_options(command):

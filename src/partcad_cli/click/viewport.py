@@ -3,9 +3,11 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The viewing angle options, shared by every command that writes a projection.
+"""The "camera" options: the viewing angle, shared by every command that writes a projection.
 
-`pc render` and `pc adhoc render` offer the same four, and have to: a viewport
+The camera group of the vocabulary `pc design render` and the commands after it
+share (`docs/design/export-and-render.md`, 7.2). `pc design render` and `pc
+adhoc render` offer the same four, and have to: a viewport
 is a property of the projection, not of where the shape came from, and a user
 who has learned `--view top` in one should not find it spelled differently in
 the other. The fourth, `--turn`, is how the object stands in front of the
@@ -125,3 +127,19 @@ def viewport_params(view, viewport_origin, viewport_up, turn=None):
         "viewport_up": viewport_up,
         "turn": turn,
     }
+
+
+PANEL = "Camera"
+
+
+def camera_options(command):
+    """The four as the camera group, listed under a panel of their own in '--help'."""
+    command = click.option_panel(PANEL, options=["--view", "--viewport-origin", "--viewport-up", "--turn"])(command)
+    return viewport_options(command)
+
+
+def camera_params(kwargs: dict) -> dict:
+    """The group as JSON-RPC params, taken out of a command's keyword arguments."""
+    return viewport_params(
+        kwargs.pop("view"), kwargs.pop("viewport_origin"), kwargs.pop("viewport_up"), kwargs.pop("turn")
+    )
