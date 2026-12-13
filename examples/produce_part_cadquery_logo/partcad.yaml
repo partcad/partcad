@@ -36,6 +36,32 @@ parts:
       color: "#DAA520"
     manufacturing:
       method: additive
+      # The printer, and what it is set to: an Original Prusa i3 MK3S as
+      # PrusaSlicer's own profile for it states it (the '0.20mm QUALITY @MK3'
+      # print settings on the 'Original Prusa i3 MK3S & MK3S+' printer, in the
+      # 'PrusaResearch' bundle PrusaSlicer ships). 'pc qual test -f print'
+      # judges the print by these and assumes none of them: how thin a wall
+      # prints is the line it lays, and how long it takes is how fast it moves.
+      # PartCAD's route prints at one speed, so 'feed' is the profile's
+      # perimeter speed, between its 25 mm/s outer and 80 mm/s infill; the
+      # route has no gyroid, so the infill is the bundle's MK3 'grid'. The other
+      # three parts are printed on the same printer.
+      #
+      # On its side: every layer is then the whole C, and nothing hangs but the
+      # crown of the bolt hole. Printed as modelled, the top flange - 37.5 by
+      # 20 mm - hangs over air from one side, and needs a support PartCAD's
+      # route does not lay.
+      fff: &mk3s
+        along: +Y
+        layerHeight: 0.2 mm
+        lineWidth: 0.45 mm
+        topLayers: 5
+        infill: 15%
+        infillPattern: grid
+        feed: 45 mm/s # 'perimeter_speed'
+        travel: 180 mm/s # 'travel_speed'
+        acceleration: 1000 mm/s^2 # 'default_acceleration'
+        jerk: 8 mm/s # 'machine_max_jerk_x' and '_y'
     parameters:
       # How precisely it has to be printed. Without this the part is asking for
       # perfect precision, which 'pc qual test' reports as no tolerance at all.
@@ -70,6 +96,7 @@ parts:
       color: "#DAA520"
     manufacturing:
       method: additive
+      fff: *mk3s
     parameters:
       tolerance:
         type: float
@@ -98,6 +125,9 @@ parts:
       color: "#DAA520"
     manufacturing:
       method: additive
+      fff:
+        <<: *mk3s
+        along: -Z # flat, as it is modelled: it is a plate
     parameters:
       tolerance:
         type: float
@@ -127,6 +157,9 @@ parts:
       color: "#DAA520"
     manufacturing:
       method: additive
+      fff:
+        <<: *mk3s
+        along: -Z
     parameters:
       tolerance:
         type: float

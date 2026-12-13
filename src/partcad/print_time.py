@@ -36,7 +36,7 @@ import re
 # Raise with any change that changes what 'estimate' answers: a route's stats
 # carry the version they were timed by, and a remembered route timed by another
 # is timed again ('Shape._time_print_async').
-VERSION = 1
+VERSION = 2
 
 AXES = "XYZE"
 WORD = re.compile(r"([A-Z])([-+]?[0-9]*\.?[0-9]+)")
@@ -50,33 +50,50 @@ ARC_SEGMENT = 1.0
 
 
 class Limits:
-    """What the printer can do: its rapid speed, accelerations, top speeds and jerks.
+    """What the printer can do: its travel speed, its accelerations, its jerk and any top speed per axis.
 
-    The defaults are a common bed-slinger's, and what PrusaSlicer was set to
-    for the cross-check; a part's `fff:` does not state its own yet.
+    Nothing here has a default, because there is no common printer to assume:
+    a bed-slinger travels at 150 mm/s and accelerates at 1000 mm/s², a CoreXY
+    machine at 500 mm/s and 20000 mm/s², and the same program takes three
+    times as long on one as on the other. The printer says them
+    ('Limits.from_printer', from its 'fff:' subsection), or the program is not
+    timed.
+
+    'jerk' is Marlin's classic jerk, one figure for every axis or one per axis
+    (X, Y, Z, E). A top speed or acceleration per axis is what a slicer's
+    machine limits state and a part's printer does not: None leaves the axis
+    unlimited, so that only the head's own speed and acceleration bind.
     """
 
     def __init__(
         self,
-        accel_extruding=1000.0,
-        accel_travel=1000.0,
-        accel_retracting=1000.0,
-        max_feed=(200.0, 200.0, 12.0, 120.0),
-        max_accel=(1000.0, 1000.0, 200.0, 5000.0),
-        jerk=(8.0, 8.0, 0.4, 4.5),
-        rapid=150.0,
+        rapid,
+        accel_extruding,
+        jerk,
+        accel_travel=None,
+        accel_retracting=None,
+        max_feed=None,
+        max_accel=None,
         min_feed=0.0,
         min_travel_feed=0.0,
     ):
         self.accel_extruding = float(accel_extruding)
-        self.accel_travel = float(accel_travel)
-        self.accel_retracting = float(accel_retracting)
-        self.max_feed = tuple(float(value) for value in max_feed)
-        self.max_accel = tuple(float(value) for value in max_accel)
-        self.jerk = tuple(float(value) for value in jerk)
+        self.accel_travel = float(self.accel_extruding if accel_travel is None else accel_travel)
+        self.accel_retracting = float(self.accel_extruding if accel_retracting is None else accel_retracting)
+        self.max_feed = _per_axis(max_feed)
+        self.max_accel = _per_axis(max_accel)
+        self.jerk = _per_axis(jerk)
         self.rapid = float(rapid)
         self.min_feed = float(min_feed)
         self.min_travel_feed = float(min_travel_feed)
+        for name, value in (("rapid", self.rapid), ("acceleration", self.accel_extruding)):
+            if not value > 0:
+                raise ValueError("a printer's %s has to be above 0, not %r" % (name, value))
+
+    @classmethod
+    def from_printer(cls, travel, acceleration, jerk) -> "Limits":
+        """The limits a part's printer states: 'travel' and 'jerk' in mm/min, as every feed is read, 'acceleration' in mm/s²."""
+        return cls(rapid=float(travel) / 60.0, accel_extruding=float(acceleration), jerk=float(jerk) / 60.0)
 
     def to_data(self) -> dict:
         """These limits as plain data, with the estimator's version: what a timed route says it was timed by."""
@@ -86,10 +103,27 @@ class Limits:
             "accelExtruding": self.accel_extruding,
             "accelTravel": self.accel_travel,
             "accelRetracting": self.accel_retracting,
-            "maxFeed": list(self.max_feed),
-            "maxAccel": list(self.max_accel),
-            "jerk": list(self.jerk),
+            "maxFeed": [_finite(value) for value in self.max_feed],
+            "maxAccel": [_finite(value) for value in self.max_accel],
+            "jerk": [_finite(value) for value in self.jerk],
         }
+
+
+def _per_axis(value) -> tuple:
+    """One figure for each of X, Y, Z and E: four as given, one repeated, or None for no limit."""
+    if value is None:
+        return (math.inf,) * len(AXES)
+    if isinstance(value, (int, float)):
+        return (float(value),) * len(AXES)
+    values = tuple(math.inf if each is None else float(each) for each in value)
+    if len(values) != len(AXES):
+        raise ValueError("one figure per axis is %d of them (%s), not %d" % (len(AXES), AXES, len(values)))
+    return values
+
+
+def _finite(value: float):
+    """A figure as JSON carries it: None for no limit."""
+    return None if math.isinf(value) else value
 
 
 class _Block:
@@ -335,19 +369,18 @@ def _estimate(text, limits):
     return total, flat, feeds
 
 
-def estimate(text, limits=None):
+def estimate(text, limits):
     """Seconds the program takes, and the same at constant feed (no acceleration), for comparison."""
-    total, flat, _feeds = _estimate(text, limits or Limits())
+    total, flat, _feeds = _estimate(text, limits)
     return total, flat
 
 
-def summary(text, limits=None) -> dict:
+def summary(text, limits) -> dict:
     """What a route's stats say about its time: the estimate, the constant-feed figure and what it was timed by.
 
     'model' is the limits, with the extrusion feed most of the print is laid at
     ('feed', mm/s), which is what a reader needs to make sense of the figure.
     """
-    limits = limits or Limits()
     total, flat, feeds = _estimate(text, limits)
     model = limits.to_data()
     model["feed"] = max(feeds.items(), key=lambda item: (item[1], item[0]))[0] if feeds else None

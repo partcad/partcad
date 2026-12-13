@@ -109,9 +109,15 @@ def _sections(cam, obj, **settings):
     return sections, heights, printer
 
 
+# The limits every case is asked with unless it says otherwise: test figures,
+# stated here as a part's printer and material would state them, because the
+# analysis assumes none.
+LIMITS = {"maxOverhangAngle": 45.0, "minWall": 0.45, "maxBridge": 10.0}
+
+
 def _analyse(cam, obj, params=None, **settings):
     sections, heights, printer = _sections(cam, obj, **settings)
-    answer, regions = cam[2].analyse(sections, heights, printer, params or {})
+    answer, regions = cam[2].analyse(sections, heights, printer, dict(LIMITS, **(params or {})))
     return answer, regions
 
 
@@ -232,6 +238,14 @@ def test_a_parameter_out_of_range_is_refused_naming_it(cam, params, said):
         _analyse(cam, _box(10, 10, 2), params)
 
 
+@pytest.mark.parametrize("missing", ["maxOverhangAngle", "minWall", "maxBridge"])
+def test_a_limit_the_request_leaves_out_is_refused_and_not_assumed(cam, missing):
+    sections, heights, printer = _sections(cam, _box(10, 10, 2))
+    params = {key: value for key, value in LIMITS.items() if key != missing}
+    with pytest.raises(Exception, match="does not say '%s'" % missing):
+        cam[2].analyse(sections, heights, printer, params)
+
+
 def test_only_the_bridges_longer_than_the_limit_are_drawn(cam):
     short, regions = _analyse(cam, _tunnel(8.0))
     assert short["bridges"] and regions["bridges"] == []
@@ -247,7 +261,7 @@ def test_only_the_bridges_longer_than_the_limit_are_drawn(cam):
 
 def _process(cam, tmp_path, obj, axis=None, **params):
     gcode = cam[0]
-    request = {"wrapped": obj.wrapped, "machine": "fff", "printability": params}
+    request = {"wrapped": obj.wrapped, "machine": "fff", "printability": dict(LIMITS, **params)}
     if axis is not None:
         request["tool_axis_vector"] = axis
     result = gcode.process(str(tmp_path / "print.nc"), request)
@@ -462,3 +476,71 @@ def test_the_chords_across_a_piece_are_the_ones_every_line_asking_every_edge_fin
         for degrees in (0, 10, 45, 90, 135, 170):
             angle = math.radians(degrees)
             assert printability._chords(piece, angle) == _chords_by_every_line(piece, angle, fff.SCALE)
+
+
+#
+# The order the route lays a layer in
+#
+
+
+def test_a_fill_is_laid_back_and_forth_not_from_one_side(cam):
+    """Lines found all running one way are laid nearest first, each from its nearer end: a serpentine."""
+    fff = cam[1]
+    lines = [fff.Path(0, 0.1, "skin", [(0.0, y * 0.5), (20.0, y * 0.5)], False) for y in (3, 0, 4, 1, 2)]
+    laid, here = fff.ordered(lines, (0.0, 0.0))
+    assert [path.points for path in laid] == [
+        [(0.0, 0.0), (20.0, 0.0)],
+        [(20.0, 0.5), (0.0, 0.5)],
+        [(0.0, 1.0), (20.0, 1.0)],
+        [(20.0, 1.5), (0.0, 1.5)],
+        [(0.0, 2.0), (20.0, 2.0)],
+    ]
+    assert here == (20.0, 2.0)
+
+
+def test_a_ring_is_entered_at_its_point_nearest_the_head(cam):
+    fff = cam[1]
+    square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
+    (laid,), here = fff.ordered([fff.Path(0, 0.1, "perimeter", square, True)], (11.0, 9.0))
+    assert laid.points == [(10.0, 10.0), (0.0, 10.0), (0.0, 0.0), (10.0, 0.0)]
+    assert laid.polyline()[-1] == (10.0, 10.0)
+    assert here == (10.0, 10.0)
+
+
+def test_a_layer_keeps_its_walls_before_its_skin_and_its_skin_before_its_infill(cam):
+    fff = cam[1]
+    wall = fff.Path(0, 0.1, "perimeter", [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)], True)
+    skin = fff.Path(0, 0.1, "skin", [(1.0, 1.0), (9.0, 1.0)], False)
+    infill = fff.Path(0, 0.1, "infill", [(1.0, 5.0), (9.0, 5.0)], False)
+    above = fff.Path(1, 0.3, "perimeter", [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)], True)
+    laid = fff.in_order([wall, skin, infill, above])
+    assert [(path.layer, path.role) for path in laid] == [
+        (0, "perimeter"),
+        (0, "skin"),
+        (0, "infill"),
+        (1, "perimeter"),
+    ]
+
+
+def test_the_route_travels_a_fraction_of_what_it_prints(cam, tmp_path):
+    """A plate is nearly all skin: laid from one side, the head travelled back across it after every line."""
+    gcode = cam[0]
+    result = gcode.process(str(tmp_path / "plate.nc"), {"wrapped": _box(40, 30, 2).wrapped, "machine": "fff"})
+    assert result["success"] is True, result.get("exception")
+    printed = travelled = 0.0
+    x = y = 0.0
+    with open(tmp_path / "plate.nc", encoding="utf-8") as program:
+        for line in program:
+            words = dict((word[0], float(word[1:])) for word in line.split(";")[0].split()[1:] if word[0] in "XYE")
+            if "X" not in words and "Y" not in words:
+                continue
+            nx, ny = words.get("X", x), words.get("Y", y)
+            length = math.hypot(nx - x, ny - y)
+            if words.get("E", 0.0) > 0:
+                printed += length
+            else:
+                travelled += length
+            x, y = nx, ny
+    assert printed > 10000.0
+    # PrusaSlicer travels 4% of what it prints on the examples' plate.
+    assert travelled < 0.1 * printed

@@ -4770,16 +4770,19 @@ class Shape(ShapeConfiguration):
 
         'stats["print_time"]' is seconds, and 'stats["print_time_model"]' the
         limits it was timed by (see 'partcad.print_time'), which is what a
-        reader needs to make sense of the figure. Read off the file rather than
-        asked of the implementation, so that one estimator times PartCAD's own
-        route and any other implementation's. A route remembered with a time
-        from this version of the estimator keeps it; any other is timed again.
+        reader needs to make sense of the figure: the part's printer's own
+        ('fff: travel', 'acceleration', 'jerk'), and where it states them not
+        all, no time at all and 'stats["print_time_missing"]' naming what it
+        does not. Read off the file rather than asked of the implementation, so
+        that one estimator times PartCAD's own route and any other
+        implementation's. A route remembered with a time from this version of
+        the estimator, at these limits, keeps it; any other is timed again.
 
         CPU work, so on a thread of its own: a daemon's event loop does not wait
         on a two-million-line program. Never raises: a route that cannot be
         timed is still a route.
         """
-        from . import print_time
+        from . import print_limits, print_time
         from .part_config_manufacturing import MACHINE_FFF
 
         stats = result.get("stats")
@@ -4787,17 +4790,28 @@ class Shape(ShapeConfiguration):
             return
         if (request.get("machine") or stats.get("machine")) != MACHINE_FFF:
             return
+        limits = print_limits.time_limits(self)
+        if limits is None:
+            # A printer that does not say how it moves is not timed: there is
+            # no common printer to assume (see 'partcad.print_limits').
+            stats.pop("print_time", None)
+            stats.pop("print_time_model", None)
+            stats["print_time_missing"] = [
+                key for key in print_limits.MOTION if key != "feed" and self._printer_states(key) is None
+            ]
+            return
+        stats.pop("print_time_missing", None)
         model = stats.get("print_time_model")
         if (
             isinstance(model, dict)
-            and model.get("version") == print_time.VERSION
             and stats.get("print_time") is not None
+            and {key: value for key, value in model.items() if key != "feed"} == limits.to_data()
         ):
             return
 
         def timed():
             with open(path, "r", encoding="utf-8", errors="replace") as f:
-                return print_time.summary(f.read())
+                return print_time.summary(f.read(), limits)
 
         try:
             answer = await asyncio.to_thread(timed)
@@ -4806,6 +4820,15 @@ class Shape(ShapeConfiguration):
             return
         stats["print_time"] = answer["seconds"]
         stats["print_time_model"] = answer["model"]
+
+    def _printer_states(self, key: str):
+        """What this part's printer states for one setting, or None (see 'partcad.print_limits')."""
+        from . import print_limits
+
+        chosen = print_limits.printer(self)
+        if chosen is None or not chosen.declared:
+            return None
+        return chosen.options.get(key)
 
     async def _route_subject_async(self, ctx):
         """What the route is written from: the design a print or a molding is made after, the instructions a cut follows, or the shape itself.
@@ -5088,15 +5111,17 @@ class Shape(ShapeConfiguration):
 
         Args:
             params: 'maxOverhangAngle' (degrees from vertical), 'minWall'
-                (mm) and 'maxBridge' (mm, which bridges are drawn); what is
-                left out is the analysis's default. Any other key is the
-                caller's and is not asked.
+                (mm) and 'maxBridge' (mm, which bridges are drawn), every one
+                of them: the analysis assumes none (see
+                'partcad.print_limits'). Any other key is the caller's and is
+                not asked. None asks for the route alone, and its time.
             machine: the printer, where the part names it; 'fff' is the only one.
 
         Returns:
             '{printability, stats, declared, settings}': the answer (see
-            'cam_printability.analyse'), its highlights as shape envelopes; the
-            route's stats, 'print_time' among them; whether the part names its
+            'cam_printability.analyse'), its highlights as shape envelopes, or
+            None where 'params' was; the route's stats, 'print_time' among them
+            where the printer states how it moves; whether the part names its
             printer, or the defaults stand in; and the settings printed with.
 
         Raises:
@@ -5124,7 +5149,7 @@ class Shape(ShapeConfiguration):
         if chosen is None:
             raise pc_cam.CamConfigError("%s names no printer this can ask: it reads '%s:'" % (name, MACHINE_FFF))
 
-        request = {key: (params or {}).get(key) for key in self.PRINTABILITY_PARAMS}
+        request = None if params is None else {key: params.get(key) for key in self.PRINTABILITY_PARAMS}
         key = json.dumps(request, sort_keys=True, default=str)
         loop = asyncio.get_running_loop()
         pending = self.__dict__.setdefault("_printability_pending", {})
@@ -5153,6 +5178,7 @@ class Shape(ShapeConfiguration):
         from .part_config_manufacturing import MACHINE_FFF
 
         scratch = tempfile.mkdtemp(prefix="partcad-printability-")
+        asked = {} if request is None else {pc_cam.PRINTABILITY_KEY: request}
         try:
             result = await self.route_async(
                 ctx,
@@ -5162,12 +5188,12 @@ class Shape(ShapeConfiguration):
                 # with the usual settings, as 'materialize_async' prints it.
                 machine=MACHINE_FFF,
                 own_directory=True,
-                **{pc_cam.PRINTABILITY_KEY: request},
+                **asked,
             )
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
-        # '_route_run_async' refuses an answer without it, so it is here.
-        return {"printability": result[pc_cam.PRINTABILITY_KEY], "stats": result.get("stats") or {}}
+        # '_route_run_async' refuses an answer without it where it was asked.
+        return {"printability": result.get(pc_cam.PRINTABILITY_KEY), "stats": result.get("stats") or {}}
 
     async def _product_run_async(self, ctx, chosen, implementation, extra, output_dir, own_directory=False) -> dict:
         """What a machine that runs no program makes -- a saw, a mold -- asked of the 'pc cam' implementation.

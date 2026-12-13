@@ -22,9 +22,26 @@ from partcad import print_time
 
 DATA = os.path.join(os.path.dirname(__file__), "data")
 
+# The printer every case is timed on: the machine limits PrusaSlicer was set to
+# for the program in 'data/', a common bed-slinger's. Test data, stated here,
+# because the estimator has no printer of its own to assume.
+PRINTER = {
+    "rapid": 150.0,
+    "accel_extruding": 1000.0,
+    "accel_travel": 1000.0,
+    "accel_retracting": 1000.0,
+    "max_feed": (200.0, 200.0, 12.0, 120.0),
+    "max_accel": (1000.0, 1000.0, 200.0, 5000.0),
+    "jerk": (8.0, 8.0, 0.4, 4.5),
+}
+
+
+def _limits(**limits):
+    return print_time.Limits(**dict(PRINTER, **limits))
+
 
 def _time(text, **limits):
-    return print_time.estimate(text, print_time.Limits(**limits) if limits else None)
+    return print_time.estimate(text, _limits(**limits))
 
 
 #
@@ -120,7 +137,7 @@ def test_a_slicer_s_program_takes_what_the_slicer_said_within_a_percent():
     assert said, "the file carries PrusaSlicer's estimate"
     hours, minutes, seconds = (int(value or 0) for value in said.groups())
     expected = hours * 3600 + minutes * 60 + seconds
-    total, flat = print_time.estimate(text)
+    total, flat = print_time.estimate(text, _limits())
     assert total == pytest.approx(expected, rel=0.01)
     assert flat < total
 
@@ -131,7 +148,7 @@ def test_a_slicer_s_program_takes_what_the_slicer_said_within_a_percent():
 
 
 def test_the_summary_says_what_it_was_timed_by():
-    answer = print_time.summary("G1 X100 E5 F1800\nG1 X0 E10\nG1 X10 E10.5 F600")
+    answer = print_time.summary("G1 X100 E5 F1800\nG1 X0 E10\nG1 X10 E10.5 F600", _limits())
     assert answer["seconds"] > answer["constant_feed_seconds"]
     model = answer["model"]
     assert model["version"] == print_time.VERSION
@@ -144,7 +161,48 @@ def test_the_summary_says_what_it_was_timed_by():
 
 
 def test_a_program_that_extrudes_nothing_has_no_feed_to_report():
-    assert print_time.summary("G0 X10")["model"]["feed"] is None
+    assert print_time.summary("G0 X10", _limits())["model"]["feed"] is None
+
+
+#
+# What a part's printer states
+#
+
+
+def test_a_printer_states_its_travel_acceleration_and_jerk_and_nothing_is_assumed():
+    """Feeds are read in mm/min, as 'pc cam' reads every feed; the axes are left unlimited."""
+    limits = print_time.Limits.from_printer(travel=9000.0, acceleration=1500.0, jerk=480.0)
+    model = limits.to_data()
+    assert model["rapid"] == pytest.approx(150.0)
+    assert model["accelExtruding"] == model["accelTravel"] == model["accelRetracting"] == 1500.0
+    assert model["jerk"] == [pytest.approx(8.0)] * 4
+    assert model["maxFeed"] == [None] * 4 and model["maxAccel"] == [None] * 4
+    # A straight rapid: 150 mm at 150 mm/s, with the ramps at 1500 mm/s².
+    total, _ = print_time.estimate("G0 X150", limits)
+    assert total == pytest.approx(1.0 + 150.0 / 1500.0, rel=1e-6)
+
+
+def test_a_faster_printer_prints_the_same_program_sooner():
+    program = "".join("G1 X%d Y%d E%d F6000\n" % ((k % 2) * 40, k, k) for k in range(200))
+    slow = print_time.estimate(program, print_time.Limits.from_printer(9000.0, 1000.0, 480.0))[0]
+    fast = print_time.estimate(program, print_time.Limits.from_printer(30000.0, 10000.0, 900.0))[0]
+    assert fast < slow
+
+
+@pytest.mark.parametrize("missing", ["rapid", "accel_extruding", "jerk"])
+def test_there_is_no_printer_to_assume(missing):
+    stated = dict(rapid=150.0, accel_extruding=1000.0, jerk=8.0)
+    del stated[missing]
+    with pytest.raises(TypeError):
+        print_time.Limits(**stated)
+
+
+@pytest.mark.parametrize("figure", ["rapid", "accel_extruding"])
+def test_a_printer_that_does_not_move_is_refused(figure):
+    stated = dict(rapid=150.0, accel_extruding=1000.0, jerk=8.0)
+    stated[figure] = 0.0
+    with pytest.raises(ValueError):
+        print_time.Limits(**stated)
 
 
 @pytest.mark.parametrize(

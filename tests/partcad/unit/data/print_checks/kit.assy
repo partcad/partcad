@@ -9,5 +9,7 @@ links:
     location: [[40, 0, 0], [0, 0, 1], 0]
   - part: tee-design
     location: [[80, 0, 0], [0, 0, 1], 0]
+  - part: block-bought
+    location: [[60, 0, 0], [0, 0, 1], 0]
   - assembly: bought
     location: [[0, 40, 0], [0, 0, 1], 0]

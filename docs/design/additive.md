@@ -497,13 +497,29 @@ whose geometry is its route's deposit:
   highlight prisms in the design's frame. It costs what the route costs: on the largest printed part in the index,
   openvmp's `hook` (a STEP of 8034 faces, 645 layers), 49 s for the route and every question asked of it, 35 s of
   that the sections (`cam_gcode._Slicer`; sectioning the whole part at every layer took 11 minutes, and ordering
-  each outline's edges with build123d's `order_edges()` 2 more). The `printability` check warns of a thin wall (and is
-  to fail it, once the index's printed parts are fixed: `ENFORCED`), an overhang or a long bridge, and `print-time`
-  says how long the route takes, read off its program by `partcad.print_time` (a firmware-like planner, within 1% of PrusaSlicer's own estimate of PrusaSlicer's program). What it does not see:
+  each outline's edges with build123d's `order_edges()` 2 more). The `printability` check fails a thin wall and warns
+  of an overhang or a long bridge, and `print-time` says how long the route takes, read off its program by `partcad.print_time` (a firmware-like planner, within 1% of PrusaSlicer's own estimate of PrusaSlicer's program). What it does not see:
   a feature thinner than a layer along the build direction can fall between two sections, the overhang area near the
   threshold angle is a few percent low (7% on a sphere) from the noise floor, lines are taken to be of fixed width
-  unless `minWall` says otherwise, and the time is PartCAD's own route's - a slicer's route of the same part took -3%
-  to +25% of it, and heating, homing and supports are not counted.
+  unless `minWall` says otherwise, and the time is PartCAD's own route's, with heating, homing, supports and slowing
+  a layer to cool not counted. Against PrusaSlicer 2.7.2 on the examples' printed parts at an Original Prusa i3 MK3S's
+  figures (`examples/produce_part_cadquery_logo`): PartCAD's estimate of PrusaSlicer's own program is within 1% of
+  PrusaSlicer's; set the same way (one speed, 45 mm/s), PrusaSlicer's program takes -1% to +9% of PartCAD's time,
+  laying 1-20% more filament; on the stock `0.20mm QUALITY @MK3` profile, +8% (a 2.5 mm plate) to +66% (a 20 mm
+  disc 10 mm tall, whose 50 layers the profile slows to 10 s each for PLA to cool). Until the route ordered a layer's
+  paths (`cam_fff.ordered`, nearest first, a line from its nearer end) it travelled back across the part after every
+  line of a fill - 53 m of travel to 47 m of print on the plate, against PrusaSlicer's 2 m - and took 43% longer
+  than PrusaSlicer's program set the same way.
+- **No limit is PartCAD's** (`partcad.print_limits`). The thinnest wall is the printer's `lineWidth` (or the part's
+  `minWall`); how steep an overhang and how long a bridge hold up is the material's `fff: maxOverhangAngle:` and
+  `fff: maxBridge:` (or the part's own, under `qual: topology: printability:`); the time is planned at the printer's
+  `fff:` `feed:`, `travel:`, `acceleration:` and `jerk:` (`print_time.Limits.from_printer`). A figure built in would be
+  right for one printer and one material and wrong for the rest, so where one is missing a part that is to be made
+  fails, naming the key to state, and the route still runs on its own defaults so that `pc cam` writes a program -- it
+  just is not judged or timed. The one built-in figure is `maxOverhangArea: 0`, which is not a guess about any printer:
+  the route lays no support. Neither check applies to a part that is not to be made (`manufacturable: false`, unless a
+  made assembly forces it) or that is bought (`vendor:` and `sku:`), and every figure read is in the verdict's key,
+  because the shape's hash leaves out `properties`, `manufacturing` and `vendor`.
 
 ### 9.4 Where SDF parts fit
 
@@ -577,17 +593,23 @@ geometry, whether it is a closed solid, and SHALL key its verdict on the design 
 
 **Requirement: what is printed is checked layer by layer.** `printability` SHALL ask the layer sections the route is
 written from, in the orientation the printer names, of the design where the part names one; it SHALL fail a wall thinner
-than the printer's line (or `minWall`) -- warn of it, saying so, while `printability.ENFORCED` is off, which it is until
-the index's printed parts with such walls (openvmp's motor mounts and enclosures) are fixed -- and warn of an overhang past `maxOverhangAngle` larger than `maxOverhangArea` and
-of a bridge longer than `maxBridge`. `print-time` SHALL say how long the route takes, fail above `maxMinutes`, and on an
-assembly sum its printed parts as often as each is placed, not entering a sub-assembly bought whole. Both SHALL key
-their verdict on the design, the printer and their parameters. (Also `tests/partcad/unit/test_print_checks.py`, which
+than the printer's `lineWidth` (or the part's `minWall`), and warn of an overhang past the material's `maxOverhangAngle`
+larger than `maxOverhangArea` and of a bridge longer than the material's `maxBridge` (either the part's own where it
+states one). `print-time` SHALL plan the route at the printer's stated `feed`, `travel`, `acceleration` and `jerk`, fail
+above `maxMinutes`, and on an assembly sum its printed parts as often as each is placed, not entering a sub-assembly
+bought whole. Neither SHALL assume a printer's or a material's figure: a part to be made that leaves one out SHALL fail,
+naming it. Neither SHALL apply to a part that is not to be made or that is bought. Both SHALL key their verdict on the
+design, the printer, the material's figures and their parameters. (Also `tests/partcad/unit/test_print_checks.py`, which
 runs them end to end, `test_cam_printability.py` and `test_print_time.py`.)
-- *Scenario:* a 0.3 mm fin → `printability` warns (fails, once enforced), "a wall 0.30 mm thick, thinner than the 0.45 mm
-  line ...: nothing is printed there (a warning for now; ...)"; a 0.8 mm fin passes.
-- *Scenario:* a T printed stem down → warns "200 mm² hangs more than 45° past vertical ..."; with `fff: along: +Z` →
-  passes.
-- *Scenario:* a block over a 25 mm tunnel → warns "a bridge spans 25.0 mm ..."; over an 8 mm one → passes.
+- *Scenario:* a 0.3 mm fin → `printability` fails, "a wall 0.30 mm thick, thinner than the 0.45 mm line its printer
+  lays ('fff: lineWidth') ...: nothing is printed there"; with `minWall: 0.25` → passes; a 0.8 mm fin passes.
+- *Scenario:* a T printed stem down in a material that holds up 45° → warns "200 mm² hangs past vertical by more than
+  the 45° TPLA holds up ('fff: maxOverhangAngle') ..."; with `fff: along: +Z` → passes.
+- *Scenario:* a block over a 25 mm tunnel in a material that bridges 10 mm → warns "a bridge spans 25.0 mm ..."; over
+  an 8 mm one → passes; with the part's own `maxBridge: 30` → passes.
+- *Scenario:* a printer that does not state `lineWidth:`, or a material with no `fff:` → `printability` fails "not
+  checked: ...", naming the key; a printer that does not state `travel:` → `print-time` fails "not timed: ...".
+- *Scenario:* `manufacturable: false`, or a `vendor:` and an `sku:` → both not applicable.
 - *Scenario:* `maxMinutes: 1` → `print-time` fails; `600` → passes; an assembly of a part placed twice and another
   → "its 3 printed parts take about ..."; a sub-assembly with a `vendor:` and an `sku:` is not counted.
 
@@ -612,7 +634,8 @@ its stock's) material and tolerance where it states none.
 | `printability`: thin walls, overhangs and bridges read off the route's sections, highlighted in the design's frame ([9.3](#93-the-print-is-the-part)) | built |
 | `print-time`: the route timed by a firmware-like planner; an assembly's printed parts summed | built |
 | Suggest the orientation that needs the least support: route the six axes, cached like any route | proposed |
-| The printer's limits (accelerations, jerk, top speeds) stated in `fff:` and read by `print-time` | proposed |
+| The printer's motion (`travel:`, `acceleration:`, `jerk:`) stated in `fff:` and read by `print-time`; the material's `fff: maxOverhangAngle:`/`maxBridge:` read by `printability`; nothing assumed ([9.3](#93-the-print-is-the-part)) | built |
+| Per-axis top speeds and accelerations, and a separate travel acceleration, stated in `fff:` | proposed |
 | A slicer's route timed, and its own estimate compared, where a slicer writes the part's route | proposed |
 | A print kept as an SDF (`type: sdf`) ([9.4](#94-where-sdf-parts-fit)) | built |
 | SDF sections and details of a print; gyroid infill as a field | proposed |

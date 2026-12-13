@@ -390,7 +390,12 @@ at all).
   `.../long-bridges`): the layers each is on, as thin prisms the sandbox built from the route's own sections
   (`Shape.printability_async`, `builtin/cam/cam_printability.py`); `print-time` is its basic twin, the route's time
   (`partcad.print_time`), and the one check that keeps what it says on a pass with the cached verdict
-  (`Qualification.KEEP_INFO`), because the time is its answer.
+  (`Qualification.KEEP_INFO`), because the time is its answer. **Neither has a limit of its own**
+  (`partcad.print_limits`): the thinnest wall is the printer's `lineWidth`, the overhang and bridge the material
+  holds up are its `fff:`, the time is planned at the printer's `feed`/`travel`/`acceleration`/`jerk`, and the
+  part's `qual:` outranks both. A part that is to be made and leaves a figure out fails, naming it; one that is
+  `manufacturable: false` (unless forced) or bought is not applicable. Every figure read goes into the verdict's
+  key, because the shape's hash leaves out `properties`, `manufacturing` and `vendor`.
 
 - **What a run of `pc qual test` leaves behind is `qual/receipt.py`: the qualification receipt.** `qual.run` hands
   a `Recorder` to every place a run puts a check to an object of its own accord -- a package's walk

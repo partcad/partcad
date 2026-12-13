@@ -10,15 +10,23 @@ printer's subsection names (`fff: toolAxis:` or `along:`). Three things go wrong
 with that which no other check sees, because each is a property of the layers
 rather than of the solid:
 
-* **A thin wall.** Narrower than the line the printer lays, it is not printed
-  at all: the route has nothing to put there, and the feature is missing from
-  what comes off the bed. A failure.
-* **An overhang.** Layer area with nothing under it, past the angle a print
-  holds up on its own (`maxOverhangAngle`, 45 degrees from vertical) and with a
-  free edge, needs support -- which a slicer adds and PartCAD's route does not.
-  A warning, above `maxOverhangArea` (none by default).
-* **A long bridge.** Area that spans air between two anchors prints, and sags.
-  A warning, longer than `maxBridge` (10 mm by default).
+* **A thin wall.** Narrower than the line the printer lays (`fff: lineWidth:`),
+  it is not printed at all: the route has nothing to put there, and the feature
+  is missing from what comes off the bed. A failure.
+* **An overhang.** Layer area with nothing under it, past the angle its material
+  holds up on its own (the material's `fff: maxOverhangAngle:`) and with a free
+  edge, needs support -- which a slicer adds and PartCAD's route does not. A
+  warning, above `maxOverhangArea` (none, unless the part says).
+* **A long bridge.** Area that spans air between two anchors prints, and sags
+  past the span its material holds up (the material's `fff: maxBridge:`). A
+  warning.
+
+No limit is PartCAD's: each is read from the part's printer, its material, or
+the part's own `qual: topology: printability:` (see 'partcad.print_limits'), and
+a limit nothing states fails the check, naming where to state it. It applies to
+what is to be made: a part that says `manufacturable: false`, or that is bought,
+is not printed by anybody this package speaks for, unless an assembly that is
+made holds it to being made.
 
 All three are asked of the same layer sections the route is written from
 (`Shape.printability_async`, `//builtin/cam`'s `cam_printability`), so the check
@@ -40,6 +48,7 @@ import hashlib
 import json
 
 from ... import cam as pc_cam
+from ... import print_limits
 from ... import runtime as pc_runtime
 from ... import shape_envelope, source_key
 from ...part import Part
@@ -50,21 +59,6 @@ from .. import highlight
 from ..basic.manufacturability_reference import reference_key, resolve_reference
 from ..qualification import Qualification, TopologyQualification
 
-# Whether a wall too thin to print fails the part. A warning while it is not,
-# which is how a check whose findings are new to the index is landed (the
-# catalog says which it is). Off: printed parts in the index -- openvmp's motor
-# mounts and enclosures, STEP files -- have walls 0.04 to 0.33 mm thick, and
-# they are fixed in the index's 'devel' before this fails them.
-ENFORCED = False
-
-# The defaults a part that says nothing is held to (docs/design/additive.md,
-# section 9.3): the usual support threshold, from vertical; no overhang at all;
-# a bridge a printer holds up without sagging much. 'minWall' has none here: it
-# is the printer's line width.
-DEFAULT_MAX_OVERHANG_ANGLE = 45.0
-DEFAULT_MAX_OVERHANG_AREA = 0.0
-DEFAULT_MAX_BRIDGE = 10.0
-
 # Where the check's verdicts and findings live: 'qual: topology: printability:'.
 NAME = "printability"
 
@@ -73,10 +67,10 @@ class ParameterError(ValueError):
     """A parameter of 'qual: topology: printability:' that cannot be read as what it is."""
 
 
-def _number(params: dict, key: str, default, low: float, high=None):
+def _number(params: dict, key: str, low: float, high=None):
     value = params.get(key)
     if value is None:
-        return default
+        return None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ParameterError("'qual: topology: %s: %s:' is a number, not %r" % (NAME, key, value))
     value = float(value)
@@ -86,23 +80,44 @@ def _number(params: dict, key: str, default, low: float, high=None):
     return value
 
 
-def parameters(shape) -> dict:
-    """The check's four parameters as 'shape' states them, the defaults filling the rest.
+def stated(shape) -> dict:
+    """The check's four parameters as 'shape' states them, None for each it does not.
 
-    Read by both print checks, because both ask 'printability_async' the same
-    question -- 'print-time' with this check's parameters, so that the two are
-    answered by one route run.
+    What the part says for itself, outranking its printer and its material
+    (see 'partcad.print_limits'). Nothing fills in what it leaves out.
 
     Raises:
         ParameterError: a value that is not the number it has to be.
     """
     params = qual_config.params(shape, qual_config.TOPOLOGY, NAME)
     return {
-        "maxOverhangAngle": _number(params, "maxOverhangAngle", DEFAULT_MAX_OVERHANG_ANGLE, 0.0, 90.0),
-        "maxOverhangArea": _number(params, "maxOverhangArea", DEFAULT_MAX_OVERHANG_AREA, 0.0),
-        "maxBridge": _number(params, "maxBridge", DEFAULT_MAX_BRIDGE, 0.0),
-        "minWall": _number(params, "minWall", None, 0.0),
+        "maxOverhangAngle": _number(params, "maxOverhangAngle", 0.0, 90.0),
+        "maxOverhangArea": _number(params, "maxOverhangArea", 0.0),
+        "maxBridge": _number(params, "maxBridge", 0.0),
+        "minWall": _number(params, "minWall", 0.0),
     }
+
+
+def inputs(ctx, shape) -> print_limits.Inputs:
+    """What the print of 'shape' is held to: its printer's, its material's and its own figures.
+
+    Raises:
+        ParameterError: a parameter the part states is not the number it has to be.
+    """
+    return print_limits.printability_inputs(ctx, shape, stated(shape))
+
+
+def request(held: print_limits.Inputs):
+    """What 'Shape.printability_async' is asked with, or None where a figure the analysis needs is missing.
+
+    Both checks ask with this, so that the two checks of one part are answered
+    by one route run; 'print-time' asks with None when printability's figures
+    are missing, and gets the route alone.
+    """
+    values = {key: held.get(key) for key in Part.PRINTABILITY_PARAMS}
+    if any(value is None for value in values.values()):
+        return None
+    return values
 
 
 def is_printed(shape) -> bool:
@@ -119,19 +134,22 @@ async def declaration_key(ctx, shape) -> str:
     """What a print's answer depends on beyond the part's own hash, as a digest.
 
     The design it is printed from (another object, with its own key), the
-    printer as declared -- its axis and its settings, PartCAD's defaults among
-    them -- the job it is printed with (its feed, at every layer that can set
-    one), the four parameters as written, the code that answers (the sections
-    are `//builtin/cam`'s, which no wrapper version covers) and the estimator's
+    printer as declared -- its axis and its settings, what it states and what
+    PartCAD's defaults fill in -- the job it is printed with (its feed, at every
+    layer that can set one), every limit it is held to and where each came from
+    (its material's among them: 'properties:' is not in the part's hash, and a
+    material is another package's), the code that answers (the sections are
+    `//builtin/cam`'s, which no wrapper version covers) and the estimator's
     version. `manufacturing:` and `qual:` are among the keys a part's hash leaves
     out, so none of these would move it.
     """
     data = PartConfiguration.get_manufacturing_data(shape)
     printer = data.machine_named(MACHINE_FFF)
     try:
-        answer = parameters(shape)
+        answer = inputs(ctx, shape).key()
     except ParameterError as e:
         answer = "malformed:%s" % e
+    answer += print_limits.print_time_inputs(shape).key()
     try:
         code = source_key.package_key(ctx.get_project(Part.PRINTABILITY_IMPLEMENTATION.split(":")[0]))
     except Exception as e:  # pylint: disable=broad-except
@@ -160,7 +178,8 @@ async def declaration_key(ctx, shape) -> str:
         job,
         str(bool(printer is not None and printer.declared)),
         "error:%s" % (data.machine_error or ""),
-        json.dumps(answer, sort_keys=True, default=str),
+        answer,
+        "bought:%d" % int(print_limits.is_bought(shape)),
         code,
         "time:%d" % print_time.VERSION,
     ]
@@ -255,18 +274,15 @@ class PrintabilityTest(TopologyQualification):
             return "only a part is printed; an assembly's parts are each checked in their own right"
         if not is_printed(shape):
             return "it is not made by the 'additive' method ('manufacturing: method')"
-        return None
+        # Held to being made by an assembly that is, it applies all the same:
+        # 'test' asks with the run's 'test_ctx'.
+        return print_limits.not_made(shape)
 
     async def cache_key_suffix(self, ctx, shape) -> str:
-        """The design, the printer, the parameters and the code (see 'declaration_key'), and 'ENFORCED'.
-
-        A verdict is keyed on the wrappers it ran and not on this module, so a
-        release that turns 'ENFORCED' on would otherwise read back the passes it
-        left with a thin wall warned of.
-        """
+        """The design, the printer, the limits and where each came from, and the code (see 'declaration_key')."""
         if not is_printed(shape):
             return ""
-        return ".printability=%s.thin=%s" % (await declaration_key(ctx, shape), "fails" if ENFORCED else "warns")
+        return ".printability=%s" % await declaration_key(ctx, shape)
 
     async def restore_artifact_async(self, ctx, shape, artifact: dict) -> bool:
         return await highlight.restore_async(ctx, artifact)
@@ -274,19 +290,27 @@ class PrintabilityTest(TopologyQualification):
     async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = None) -> bool:
         if test_ctx is None:
             test_ctx = {}
-        reason = self.inapplicable(shape)
+        if not isinstance(shape, Part) or not is_printed(shape):
+            return self.not_applicable(shape, self.inapplicable(shape))
+        reason = print_limits.not_made(shape, test_ctx)
         if reason is not None:
             return self.not_applicable(shape, reason)
         try:
-            params = parameters(shape)
+            held = inputs(ctx, shape)
         except ParameterError as e:
             return self.failed(shape, "%s", e)
         problem = await subject_problem(ctx, shape)
         if problem is not None:
             return self.not_applicable(shape, problem)
+        if held.missing:
+            # Nothing is assumed in place of a limit nobody stated: the part is
+            # to be made, and what it is held to is part of saying how.
+            for sentence in held.missing:
+                self.failed(shape, "not checked: %s", sentence)
+            return self.TEST_FAILED
 
         try:
-            answer = await shape.printability_async(ctx, params)
+            answer = await shape.printability_async(ctx, request(held))
         except pc_cam.CamConfigError as e:
             return self.failed(shape, "%s", e)
         except pc_runtime.SandboxUnavailable as e:
@@ -312,60 +336,55 @@ class PrintabilityTest(TopologyQualification):
 
         found = answer.get("printability") or {}
         # Each says what it found and whether it said anything; only thin walls fail.
-        passes, thin = self._thin_walls(shape, found, answer.get("declared"))
-        hangs = self._overhangs(shape, found, params)
-        spans = self._bridges(shape, found, params)
-        for kind, check, title, desc, labels in self._drawings(shape, found, params):
+        thin = self._thin_walls(shape, found, held)
+        hangs = self._overhangs(shape, found, held)
+        spans = self._bridges(shape, found, held)
+        for kind, check, title, desc, labels in self._drawings(shape, found, held):
             await self._draw(ctx, shape, found, kind, check, title, desc, labels)
-        if not passes:
+        if thin:
             return self.TEST_FAILED
-        if thin or hangs or spans:
+        if hangs or spans:
             return self.TEST_PASSED
-        return self.passed(shape, "%s", self._clean(found, params))
+        return self.passed(shape, "%s", self._clean(found, held))
 
-    def _thin_walls(self, shape, found: dict, declared) -> tuple:
-        """Say every wall too thin to print: (whether the part passes, whether anything was said)."""
+    def _thin_walls(self, shape, found: dict, held) -> bool:
+        """Fail every wall too thin to print; whether there was any."""
         walls = found.get("thin_walls") or []
         if not walls:
-            return True, False
+            return False
         axis = found.get("height_axis") or "z"
-        line = float(found.get("line_width") or 0.0)
-        least = float(found.get("min_wall") or line)
-        printer = "this printer lays" if declared else "a printer lays with the default printer settings"
-        say = self.failed if ENFORCED else self.warned
-        suffix = "" if ENFORCED else " (a warning for now; a later release fails the part for it)"
+        line = held.get("lineWidth")
+        least = float(found.get("min_wall") or held.get("minWall"))
+        limit = "thinner than the %.2f mm %s" % (least, held.phrase("minWall"))
 
         def sentence(thickness: float, at, count: int = 1) -> str:
-            if abs(least - line) < 1e-9:
-                limit = "thinner than the %.2f mm line %s" % (line, printer)
-            else:
-                limit = "thinner than the %.2f mm this part allows ('minWall')" % least
             if at is None:
                 # All of it: said, with nothing drawn (see 'highlight.covers_all').
                 tail = ": none of it is printed" if thickness < line else ""
-                return "all of it is a wall %.2f mm thick, %s%s%s" % (thickness, limit, tail, suffix)
+                return "all of it is a wall %.2f mm thick, %s%s" % (thickness, limit, tail)
             tail = ": nothing is printed there" if thickness < line else ""
             walls = "a wall" if count == 1 else "%d walls" % count
-            return "%s %.2f mm thick, %s, %s%s%s" % (walls, thickness, limit, at, tail, suffix)
+            return "%s %.2f mm thick, %s, %s%s" % (walls, thickness, limit, at, tail)
 
         if _covers_all(found, "thin_area"):
-            say(shape, "%s", sentence(min(float(wall.get("thickness") or 0.0) for wall in walls), None))
-            return not ENFORCED, True
+            self.failed(shape, "%s", sentence(min(float(wall.get("thickness") or 0.0) for wall in walls), None))
+            return True
         alike = _alike(
             walls, lambda wall: ("%.2f" % float(wall.get("thickness") or 0.0), where(axis, wall.get("z") or [0.0]))
         )
         for (_, at), group in alike[: highlight.MAX_FEATURES]:
-            say(shape, "%s", sentence(float(group[0].get("thickness") or 0.0), at, len(group)))
+            self.failed(shape, "%s", sentence(float(group[0].get("thickness") or 0.0), at, len(group)))
         rest = sum(len(group) for _, group in alike[highlight.MAX_FEATURES :])
         if rest:
-            say(shape, "and %d more walls thinner than %.2f mm%s", rest, least, suffix)
-        return not ENFORCED, True
+            self.failed(shape, "and %d more walls thinner than %.2f mm", rest, least)
+        return True
 
-    def _overhangs(self, shape, found: dict, params: dict) -> bool:
+    def _overhangs(self, shape, found: dict, held) -> bool:
         """Warn of what hangs over air past what the part allows; whether there was any."""
         overhangs = found.get("overhangs") or []
         total = float(found.get("overhang_area") or 0.0)
-        if not overhangs or total <= params["maxOverhangArea"]:
+        allowed_area = held.get("maxOverhangArea")
+        if not overhangs or total <= allowed_area:
             return False
         axis = found.get("height_axis") or "z"
         largest = overhangs[0]
@@ -378,22 +397,24 @@ class PrintabilityTest(TopologyQualification):
                 where(axis, largest.get("z") or [0.0]),
             )
         allowed = ""
-        if params["maxOverhangArea"] > 0:
-            allowed = ", more than the %s mm² this part allows" % number(params["maxOverhangArea"])
+        if allowed_area > 0:
+            allowed = ", more than the %s mm² %s" % (number(allowed_area), held.phrase("maxOverhangArea"))
         self.warned(
             shape,
-            "%s mm² hangs more than %s° past vertical with a free edge%s (%s): it needs support, which PartCAD's "
-            "route does not lay - print it along another axis ('fff: along:') or let a slicer support it",
+            "%s mm² hangs past vertical by more than the %s° %s, with a free edge%s (%s): it needs support, "
+            "which PartCAD's route does not lay - print it along another axis ('fff: along:') or let a slicer "
+            "support it",
             area(total),
-            number(float(found.get("max_angle") or params["maxOverhangAngle"])),
+            number(held.get("maxOverhangAngle")),
+            held.phrase("maxOverhangAngle"),
             allowed,
             places,
         )
         return True
 
-    def _bridges(self, shape, found: dict, params: dict) -> bool:
-        """Warn of every bridge longer than the part allows; whether there was any."""
-        longest = params["maxBridge"]
+    def _bridges(self, shape, found: dict, held) -> bool:
+        """Warn of every bridge longer than the part's material holds up; whether there was any."""
+        longest = held.get("maxBridge")
         bridges = [bridge for bridge in found.get("bridges") or [] if float(bridge.get("span") or 0.0) > longest]
         if not bridges:
             return False
@@ -405,18 +426,19 @@ class PrintabilityTest(TopologyQualification):
         for (span, at), group in alike[: highlight.MAX_FEATURES]:
             self.warned(
                 shape,
-                "%s %s mm %s, longer than the %s mm this part allows",
+                "%s %s mm %s, longer than the %s mm %s: it sags",
                 "a bridge spans" if len(group) == 1 else "%d bridges span" % len(group),
                 span,
                 at,
                 number(longest),
+                held.phrase("maxBridge"),
             )
         rest = sum(len(group) for _, group in alike[highlight.MAX_FEATURES :])
         if rest:
             self.warned(shape, "and %d more bridges longer than %s mm", rest, number(longest))
         return True
 
-    def _drawings(self, shape, found: dict, params: dict):
+    def _drawings(self, shape, found: dict, held):
         """Each kind that was a finding, as what '_draw' needs: never one that is all of the part."""
         axis = found.get("height_axis") or "z"
         walls = found.get("thin_walls") or []
@@ -434,7 +456,7 @@ class PrintabilityTest(TopologyQualification):
             )
         overhangs = found.get("overhangs") or []
         overhang_area = float(found.get("overhang_area") or 0.0)
-        if overhangs and overhang_area > params["maxOverhangArea"] and not _covers_all(found, "overhang_area"):
+        if overhangs and overhang_area > held.get("maxOverhangArea") and not _covers_all(found, "overhang_area"):
             yield (
                 "overhangs",
                 "overhangs",
@@ -446,15 +468,15 @@ class PrintabilityTest(TopologyQualification):
                     for item in overhangs
                 ],
             )
-        bridges = [item for item in found.get("bridges") or [] if float(item.get("span") or 0.0) > params["maxBridge"]]
+        longest = held.get("maxBridge")
+        bridges = [item for item in found.get("bridges") or [] if float(item.get("span") or 0.0) > longest]
         if bridges:
             yield (
                 "bridges",
                 "long-bridges",
-                "%d bridge%s longer than %s mm"
-                % (len(bridges), "" if len(bridges) == 1 else "s", number(params["maxBridge"])),
+                "%d bridge%s longer than %s mm" % (len(bridges), "" if len(bridges) == 1 else "s", number(longest)),
                 "'%s', with the bridges longer than %s mm drawn in the colour of a finding"
-                % (shape.name, number(params["maxBridge"])),
+                % (shape.name, number(longest)),
                 [
                     (item, "%s %.1f mm: a %.1f mm bridge" % (axis, (item.get("z") or [0.0])[0], item["span"]))
                     for item in bridges
@@ -485,22 +507,26 @@ class PrintabilityTest(TopologyQualification):
             self.artifact(shape, artifact)
 
     @staticmethod
-    def _clean(found: dict, params: dict) -> str:
-        """What a part that passes was held to, in one sentence."""
+    def _clean(found: dict, held) -> str:
+        """What a part that passes was held to, and where each limit came from, in one sentence."""
         said = []
         overhang = float(found.get("overhang_area") or 0.0)
-        angle = number(float(found.get("max_angle") or params["maxOverhangAngle"]))
+        angle = "the %s° %s" % (number(held.get("maxOverhangAngle")), held.phrase("maxOverhangAngle"))
         if overhang > 0:
             said.append(
-                "%s mm² hangs past %s°, within the %s mm² it allows"
-                % (area(overhang), angle, number(params["maxOverhangArea"]))
+                "%s mm² hangs past %s, within the %s mm² %s"
+                % (area(overhang), angle, number(held.get("maxOverhangArea")), held.phrase("maxOverhangArea"))
             )
         else:
-            said.append("nothing hangs past %s°" % angle)
+            said.append("nothing hangs past %s" % angle)
         bridges = found.get("bridges") or []
+        bridge = "the %s mm %s" % (number(held.get("maxBridge")), held.phrase("maxBridge"))
         if bridges:
-            said.append("its longest bridge spans %.1f mm" % max(float(item.get("span") or 0.0) for item in bridges))
+            said.append(
+                "its longest bridge spans %.1f mm, within %s"
+                % (max(float(item.get("span") or 0.0) for item in bridges), bridge)
+            )
         else:
             said.append("nothing bridges")
-        said.append("no wall is thinner than %.2f mm" % float(found.get("min_wall") or 0.0))
-        return "%s, %s and %s" % tuple(said)
+        said.append("no wall is thinner than the %.2f mm %s" % (held.get("minWall"), held.phrase("minWall")))
+        return "%s; %s; and %s" % tuple(said)

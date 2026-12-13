@@ -1217,7 +1217,7 @@ REPRESENTATION_KEY = "representation"
 
 # The request key that asks a print, beside its route, where it hangs over air,
 # spans air and is thinner than a line (see 'cam_printability'). Its value is the
-# check's parameters: '{"maxOverhangAngle": 45, "minWall": null}'.
+# check's limits, every one given: '{"maxOverhangAngle": 50, "minWall": 0.45, "maxBridge": 20}'.
 PRINTABILITY_KEY = "printability"
 
 

@@ -419,10 +419,12 @@ close the shape, keep the feature that collapsed, orient the faces outward. A
 part that fails one of these is a part nothing downstream can compute with,
 however good the picture of it looks.
 
-A printed part is asked about the print as well — `printability` warns of a
-wall thinner than the printer's line (a failure in a later release: treat it as
-one), of overhangs and of long bridges,
-`print-time` says how long it takes:
+A printed part is asked about the print as well — `printability` fails a
+wall thinner than its printer's line and warns of overhangs and long bridges its
+material does not hold up, and `print-time` says how long it takes at its
+printer's speeds. Every figure is the printer's (`fff:`) or the material's
+(`fff:` in the material); where one is missing the check fails naming it, so
+ask the user for it rather than inventing one:
 
 ```sh
 pc --no-ansi qual test -f print <name>

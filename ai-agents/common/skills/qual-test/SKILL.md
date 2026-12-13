@@ -133,12 +133,16 @@ far as anybody can show.
 
 A printed part (`manufacturing: method: additive`), and an assembly of them, is
 also told how the print goes (`pc --no-ansi qual test -f print <object> 2>&1`):
-`printability` warns of a wall thinner than the printer's line, which is missing
-from the print (a warning only until a later release fails it: treat it as a
-failure), and of an overhang that needs support or a bridge that
-sags, each in the orientation `fff:` names; `print-time` says how long PartCAD's
-own route takes (no supports, no heating), and fails only above a stated
-`maxMinutes`. A requirement that the part "prints without support" or "prints in
+`printability` fails a wall thinner than the printer's `lineWidth`, which is
+missing from the print, and warns of an overhang that needs support or a bridge
+that sags past what the part's material states (`fff: maxOverhangAngle:`,
+`maxBridge:`), each in the orientation `fff:` names; `print-time` says how long
+PartCAD's own route takes at the printer's stated `feed`, `travel`,
+`acceleration` and `jerk` (no supports, no heating), and fails only above a
+stated `maxMinutes`. Neither assumes a figure: a part to be made whose printer or
+material leaves one out fails `not checked: ...` or `not timed: ...`, naming it
+-- report that as missing data to ask the user for, not as a defect of the
+design. Neither applies to a part that is `manufacturable: false` or bought. A requirement that the part "prints without support" or "prints in
 under an hour" takes these verdicts as its evidence; say that the time is
 PartCAD's estimate, not a slicer's.
 

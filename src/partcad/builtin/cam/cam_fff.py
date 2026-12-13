@@ -30,6 +30,15 @@ Per layer, at `z_i = z_min + (i + 1/2) h`:
   degrees on alternate layers ('rectilinear'; 'grid' crosses both on every
   layer), or with rings that far apart ('concentric', a pocket's rings).
 
+Within a layer the walls are laid first, then the skins, then the infill, and
+within each the head goes to the nearest path it has not laid (`ordered`): an
+open line from whichever end is nearer, a ring from its nearest point. Laid in
+the order they are found, every line of a fill starts on the same side and the
+head travels back across the part after each one -- on a 2.5 mm plate, 53 m of
+travel to 47 m of print where PrusaSlicer travels 2 m -- and the print took 43%
+longer than PrusaSlicer's program set the same way (docs/design/additive.md,
+section 9.3).
+
 What it deposits (`deposit`) is that route stroked at the line spacing -- the
 rectangle with the stadium's area -- and extruded by a layer: a compound of
 planar prisms, never fused (fusing ten layers of a 20 mm cube takes longer than
@@ -39,6 +48,7 @@ printed part with no geometry of its own is.
 
 import math
 
+import numpy as np
 import pyclipper
 
 # Clipper's integer units per millimetre: 10 nm, far below anything a nozzle
@@ -111,6 +121,64 @@ class Path:
     def length(self):
         pts = self.polyline()
         return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+
+
+def ordered(paths, start):
+    """'paths' in the order the head lays them from 'start', each the nearest to where the last ended.
+
+    Greedy nearest-neighbour, as slicers order a layer: an open path is laid
+    from whichever end is nearer, and reversed for it; a closed one is entered
+    at its vertex nearest the head, which is where its seam falls. Returns the
+    paths, reoriented, and where the head ends.
+    """
+    if not paths:
+        return [], start
+    vertices = []
+    owners = []
+    ends = []
+    for index, path in enumerate(paths):
+        # A closed path may be entered anywhere; an open one only at an end.
+        each = path.points if path.closed else [path.points[0], path.points[-1]]
+        vertices.extend(each)
+        owners.extend([index] * len(each))
+        ends.extend(range(len(each)))
+    vertices = np.asarray(vertices, dtype=float)
+    owners = np.asarray(owners)
+    ends = np.asarray(ends)
+    left = np.ones(len(vertices), dtype=bool)
+    out = []
+    here = start
+    for _ in range(len(paths)):
+        candidates = np.flatnonzero(left)
+        offsets = vertices[candidates] - here
+        nearest = candidates[int(np.argmin(np.einsum("ij,ij->i", offsets, offsets)))]
+        index, end = int(owners[nearest]), int(ends[nearest])
+        left[owners == index] = False
+        path = paths[index]
+        if path.closed:
+            points = path.points[end:] + path.points[:end]
+            here = points[0]
+        else:
+            points = path.points if end == 0 else path.points[::-1]
+            here = points[-1]
+        out.append(Path(path.layer, path.z, path.role, points, path.closed))
+    return out, here
+
+
+def in_order(paths):
+    """Every path, layer by layer and role by role as 'layers' made them, each role laid nearest first ('ordered')."""
+    out = []
+    here = (0.0, 0.0)
+    group = []
+    for path in paths:
+        if group and (path.layer, path.role) != (group[0].layer, group[0].role):
+            laid, here = ordered(group, here)
+            out.extend(laid)
+            group = []
+        group.append(path)
+    laid, here = ordered(group, here)
+    out.extend(laid)
+    return out
 
 
 def _to_clipper(points):
@@ -274,6 +342,7 @@ def route(request, obj, units, helpers):
     paths, heights, sections = layers(obj, settings, helpers.slicer(obj).wires_at, helpers.wire_points)
     if not paths:
         raise Exception("This object has no section to print at any layer")
+    paths = in_order(paths)
 
     feed = float(request.get("feed") or 1800.0)
     per_mm = settings.bead_area / (math.pi * (settings.filament / 2.0) ** 2)

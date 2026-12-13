@@ -57,13 +57,11 @@ BRIDGE_STEP = 5.0
 # Bisection steps for a thin piece's thickness: a 0.45 mm line to a micron.
 THICKNESS_STEPS = 12
 
-# The defaults a part that says nothing is held to: the usual support threshold,
-# from vertical, and what PrusaSlicer was set to in the cross-check
-# (docs/design/additive.md, section 9.3).
-DEFAULT_MAX_ANGLE = 45.0
-
-# The longest bridge a part allows when it does not say ('maxBridge'), in mm.
-DEFAULT_MAX_BRIDGE = 10.0
+# The limits a request has to give: none is assumed here. Each is the part's
+# printer's or its material's (see 'partcad.print_limits'), and a print that
+# held a part to a figure of this file's would be judging it for a printer and a
+# material nobody named.
+REQUIRED = ("maxOverhangAngle", "minWall", "maxBridge")
 
 
 def _components(paths):
@@ -166,7 +164,7 @@ def grace(settings, max_angle):
     return settings.layer_height * math.tan(math.radians(max_angle)) + 2.0 * settings.tolerance
 
 
-def overhangs_and_bridges(sections, heights, settings, max_angle=DEFAULT_MAX_ANGLE, floor=None):
+def overhangs_and_bridges(sections, heights, settings, max_angle, floor=None):
     """What hangs over air, layer by layer: every piece that counts, as an overhang or a bridge.
 
     Returns {'overhang_area': mm2 projected, 'overhangs': [...], 'bridges': [...]},
@@ -333,11 +331,11 @@ def _point(piece, to_design):
 def analyse(sections, heights, settings, params=None, to_design=None):
     """Every overhang, bridge and thin wall of a print, as features a person can read, and their regions.
 
-    'params' are the check's: 'maxOverhangAngle' (degrees from vertical, 45 by
-    default), 'minWall' (mm, the printer's line width by default) and
-    'maxBridge' (mm, 10 by default), which decides only which bridges are drawn:
-    every one is listed, and only those longer are worth pointing at.
-    'to_design' turns a point of the machine's frame into the design's.
+    'params' are the check's, every one of them given: 'maxOverhangAngle'
+    (degrees from vertical), 'minWall' (mm) and 'maxBridge' (mm), which decides
+    only which bridges are drawn: every one is listed, and only those longer
+    are worth pointing at. 'to_design' turns a point of the machine's frame
+    into the design's.
 
     Returns (answer, regions): the answer is plain data (see
     'docs/design/additive.md', section 9.3), every point and height in the
@@ -346,16 +344,19 @@ def analyse(sections, heights, settings, params=None, to_design=None):
     """
     params = params or {}
     to_design = to_design or _identity
-    max_angle = params.get("maxOverhangAngle")
-    max_angle = DEFAULT_MAX_ANGLE if max_angle is None else float(max_angle)
+    missing = [key for key in REQUIRED if params.get(key) is None]
+    if missing:
+        raise Exception(
+            "The request does not say %s: nothing is assumed in place of a printer's or a material's figure"
+            % ", ".join("'%s'" % key for key in missing)
+        )
+    max_angle = float(params["maxOverhangAngle"])
     if not 0.0 <= max_angle < 90.0:
         raise Exception("'maxOverhangAngle' is degrees from vertical, from 0 to under 90, not %r" % max_angle)
-    min_wall = params.get("minWall")
-    min_wall = settings.line_width if min_wall is None else float(min_wall)
+    min_wall = float(params["minWall"])
     if min_wall < 0:
         raise Exception("'minWall' cannot be negative: %r" % min_wall)
-    max_bridge = params.get("maxBridge")
-    max_bridge = DEFAULT_MAX_BRIDGE if max_bridge is None else float(max_bridge)
+    max_bridge = float(params["maxBridge"])
     if max_bridge < 0:
         raise Exception("'maxBridge' cannot be negative: %r" % max_bridge)
 

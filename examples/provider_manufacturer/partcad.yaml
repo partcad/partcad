@@ -94,6 +94,20 @@ parts:
         default: 0.1
     manufacturing:
       method: additive
+      # How it is printed: an Original Prusa i3 MK3S as PrusaSlicer's own
+      # profile for it states it ('0.20mm QUALITY @MK3'; see the logo example,
+      # 'produce_part_cadquery_logo', for which figure is which). 'pc qual test
+      # -f print' judges the print by these and assumes none of them.
+      fff:
+        layerHeight: 0.2 mm
+        lineWidth: 0.45 mm
+        topLayers: 5
+        infill: 15%
+        infillPattern: grid
+        feed: 45 mm/s
+        travel: 180 mm/s
+        acceleration: 1000 mm/s^2
+        jerk: 8 mm/s
 
 assemblies:
   assembly:
