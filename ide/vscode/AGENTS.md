@@ -1111,6 +1111,122 @@ npm run pretest && PARTCAD_TEST_WITH_CSPELL=streetsidesoftware.code-spell-checke
 `npm test` runs that test too rather than skipping it. Take it out again with the downloaded editor's
 `bin/code --extensions-dir .vscode-test/extensions --uninstall-extension streetsidesoftware.code-spell-checker`.
 
+## From an Explorer row to its declaration, and from `partcad.yaml` and ASSY files to the objects they name
+
+A click on a row shows the object; a **double-click** opens the `partcad.yaml` that declares it with the cursor at
+the start of the declaration, and **Go to Declaration** on the row's context menu does the same from the keyboard or
+under `workbench.list.openMode: doubleClick`. A package's row goes to the `partcad.yaml` of the package it is listed
+under, at its key under `dependencies:` -- or, for a subfolder, which nothing declares, to that file as it is. In the
+other direction, every `partcad.yaml` links each declaration to the file its object is made from: the `path:` value,
+or the name where the file is `<name>.<extension>`, and doing what **Edit** does on the row; and every other name of
+an object in it -- each object and dependency declared, by its name, and each object a declaration points at -- to
+that object, doing what "Edit" does on its row where it has a file to edit, and otherwise what a click on the row
+does: the object shown, and no file opened. And every ASSY file links
+each `part:`, `assembly:` and `scene:` to the object it places, doing what a double-click on the object's row does:
+the object shown, and its declaration opened. A link is a `DocumentLink`, so it is underlined as links are and
+followed with Ctrl+click, and every kind selects the object's row in the Explorer, as the click it stands for would
+have.
+
+**Which fields of a `partcad.yaml` name an object is `RULES` in `src/configReferences.ts`, kept by hand**: an alias's
+or an enrich's `source:` (with `package:`, as `reference.source_of` puts them together), an extrude's or a scene's
+`sketch:`, `visual:`, a scene's `medium:`, a material's `color:`, the colour, material and finish of `parameters:` and
+`with:`, `implements:` and `inherits:` (and the `sketch:` of an instance of either), an interface's `alias:` -- or the
+interface it is declared as outright -- and its `mates:`, a port's `sketch:`, and at the top level `cover:` and
+`mates:`. A colour, material or finish is a reference only when it has a `:` in it, since `red` and `"#C91A09"` are
+colours of their own (`object_dependencies._package_of`); a key or a value with `{{ }}` or `%...%` in it is no one
+object as written. The schema marks some of these fields (`object-reference`) and not all, and each factory reads its
+own, so there is no PartCAD table to copy: `configReferences.test.ts` holds `RULES` to the schema both ways it can --
+every place the schema uses `object-reference` is mapped to the rule that reads it, so a new one fails until a rule
+does, and every field a rule names is one the schema has. A field that names objects and is not marked is found by
+nobody; mark it in the schema and the test says where the rule goes.
+
+Those links run `partcad.showObject` with the reference and the `partcad.yaml` it is written in, and
+`followObjectLink` resolves it against that file's package and selects the row -- a dependency's or a `cover:`
+package's is a package row (`locatePackage`). A row with a file to edit (`itemPath`) then gets what a link to that file
+gets, `editSource`; a package's file is its `partcad.yaml`, and since the daemon shows nothing for one, the package is
+shown by its row's own command as well. Any other row is shown by its row's own command alone, with nothing to open.
+A reference with parameters selects and shows the
+object, not that instance of it. A name that is also the name of the object's file is the file's link (which shows
+and selects as well); the two never share a span. `configReferences` reads through `outline` (`src/declarations.ts`),
+the one reader of the file's block mappings, which `sectionsOf` is built on too: a key belongs to the nearest one
+above it indented less, a scalar list item is an item of its key, and a `{...}` or `[...]` written whole on one line
+is read as keys or items.
+
+**A tree has no double-click event, so it is told by time** (`src/explorerClicks.ts`). VS Code runs a row's command
+whenever the row is opened -- on the click, and again on the double-click that follows, skipping the second click
+itself -- with the same arguments both times. So every row's `command` is `partcad.explorerClick` with the row, and
+what the row does is its `open` (`PartcadItem.open`): the dispatcher runs `open`, unless the same row was clicked
+within `DOUBLE_CLICK_MS`, and then goes to the declaration instead of showing the object a second time. Read a row's
+action from `open`, never from `command`. The dispatcher is a contributed command, with the same `enablement` as
+every other, because a tree checks the enablement of the command it runs and nothing else: the inspect command it
+forwards to is run through `executeCommand`, which checks none.
+
+The first click's inspection opens a root-package object's source beside the viewer once its render has been asked
+for, which can land after the declaration the second click opened, and would cover it. `PartcadInspector.keepEditor`
+is how the dispatcher says so: an inspection that began before it opens no source.
+
+**Where a declaration is is read off the text** (`src/declarations.ts`), the editor's buffer, saved or not -- never
+asked of the daemon, for the reason `pc lint --file` is not: it is the client's own file, and a place in what the
+user wrote is not a value PartCAD computes. It is a line scanner for block-style YAML with every `{% %}` and `{# #}`
+blanked out, not a parser: a section is a key at column 0, its entries the keys at the indentation of its first line,
+an entry's fields the one-line keys at the indentation of the first line under it. A key a loop makes
+(`bolt_{{ i }}`) is matched as a pattern, the most literal one winning; a name nothing declares lands on its section.
+The section each kind is declared in is `SECTION_OF`, a copy of `partcad_utils.object_names.SECTIONS` and the CMF
+sections of `OBJECT_KIND_SECTIONS`, which `tests/partcad_client/test_vscode_declarations.py` holds to both.
+
+A package's own `partcad.yaml` is in no listing of its own: the Explorer finds it in the listing of the package that
+has it as a child, or, for the workspace's package, from `?/partcad/packageLoaded` (`setRoot`). A package the tree
+lists in place of the workspace's (`openPackage`) has neither until something lists it as a child.
+
+**A link is offered exactly where "Edit" is**, and there is one table of that: `EDITABLE_SOURCES` in
+`PartcadItem.ts`, which `expandItems` decides `itemPath` by and the links decide by too, with the extension each type
+is stored in for the file an undeclared `path:` implies. `packageConfigNavigation.test.ts` holds those extensions to
+`PART_TYPE_CHOICES` and the conversion targets, which are held to PartCAD's tables in turn. The type and the path are
+read from the text, so a link follows an edit before it is saved; the Explorer's listing of the package
+(`packageWithConfig`) answers what the text leaves open -- a type or a path written as an expression, the file of a
+format a plugin implements (`sim-gazebo:world`), whose extension the client cannot know. A provider is asked again
+when the document changes, not when a listing arrives, so a link that needs the listing appears on the next edit.
+A link is offered only to a file that is there.
+
+Its target is `command:partcad.editObjectSource?[file, object]` rather than the file, so that it shows the object as
+**Edit** does (`editSource`, which both call) and selects its row (`object` is its kind, its name and the
+`partcad.yaml`, which says whose). The editor's link opener runs command links with no regard to `enablement`, so
+both link commands refuse themselves while another application has the package (`PartcadExplorer.editing`); what they
+do is `followSourceLink` and `followReference` in `packageConfigNavigation.ts`, against a `LinkHost` that is the
+Explorer, so that they are tested without one.
+
+**An ASSY reference is read off the text and resolved here** (`src/assyReferences.ts`, `src/resourcePaths.ts`). A node
+is a mapping a `- ` starts, or the file's own; its `part:`, `assembly:` or `scene:` and its `package:` are put together
+as `AssyFactory.node_object_name` does, and resolved against the package the file belongs to by a TypeScript twin of
+`resolve_resource_path`. `src/test/fixtures/resourcePaths.json` is a table of references and what they resolve to:
+`assyReferences.test.ts` holds the twin to it and `tests/partcad_client/test_vscode_resource_paths.py` holds PartCAD to
+it, so a change to the rule is a change to the table. What the twin does not do is `Project.relocate`: the client
+does not know the names packages declare, so a vendored copy's reference to its own declared name resolves to that
+name. A value or a `package:` written as an expression is not linked. Every other reference is, whether or not its
+package is listed yet; which object it is, is worked out when the link is followed. The package the file belongs to
+is the one whose listing declares it (`declaringPackage`), or the one whose `partcad.yaml` is nearest above it.
+
+The object is shown with `keepEditor` (an `InspectOptions` the inspect commands take as a fourth argument), since the
+declaration is where the editor goes: the counter `keepEditor()` bumps covers an inspection that began before, as a
+double-click's did, and cannot cover one started and navigated away from in one go.
+
+**Selecting a row may mean listing and expanding every package above it** (`PartcadExplorer.reveal`). `TreeView.reveal`
+needs `getParent`, and finds a row by its `id` (`rowKey`), since the tree makes new rows every time it is asked; the
+parent of a row is the row of the package it is listed under, from the listing that has that package. `getParent` and
+`getChildren` answer only from listings the tree has, so `locate` lists every package on the way first, the way
+PartCAD finds a package by name (`Context.get_project`): from the root one segment at a time, each a subfolder or a
+dependency key -- what a row shows -- with a name under the root's taken from there and any other from `//`. So
+`//pub/std` asked of a workspace called `//pub/examples` is reached through its `pub` dependency, under the name
+PartCAD loaded it as, which is the name the row has. `ensureListed` asks `partcad.loadPackageContents` and relies on
+the listing arriving, as a notification, before the request is answered, which `convertObject` relies on too. A
+`partcad.yaml` no listing names is found by going down into whichever listed package's directory holds it
+(`packageOfConfig`). `reveal` opens the view, as `TreeView.reveal` always does, but leaves the focus in the editor;
+selecting a row runs nothing, so a link shows the object itself.
+
+**Every sketch with a file has Edit**: a DXF and an SVG, which already had an `itemPath` and no menu entry, and a
+CadQuery or build123d script, which had neither. A script sketch keeps `sketchScript` as its context value with an
+`itemPath` too, so the menus that tell a drawing from a script still can.
+
 ## Changing an object's type: the Inspector's Type list and "Convert to"
 
 A part's, a sketch's or an assembly's **Type** row in the Inspector is a `<select>` of its own type and every type
@@ -1201,8 +1317,9 @@ part or an assembly whose type a plugin implements for DWG or DXF (`cadcraft:dwg
 engine scene types (`isDrawing`). A DXF sketch is handed over as it is; an SVG sketch, or a sketch written as a
 CadQuery or build123d script, is drawn as a DXF first -- `pc ide open --kind sketch`, which the extension passes
 for every sketch, because a `cadquery` type is a part or a sketch depending on where it was declared. An edit to
-an SVG sketch's DXF goes back into the SVG; an edit to a script's is kept beside it. A script sketch has a file
-this tree does not open for editing, so it gets a value of its own (`sketchScript`) rather than `sketchWithCode`.
+an SVG sketch's DXF goes back into the SVG; an edit to a script's is kept beside it. A script sketch gets a value
+of its own (`sketchScript`) rather than `sketchWithCode`, because what is handed over is not its file but a drawing
+of it.
 A solid would have to be drawn first, and an edit to that drawing would have nowhere to go back to, so solid parts
 are not offered; and the applications that open solids are kept off every sketch (none of `sketchDrawing`,
 `sketchWithCode` and `sketchScript`).

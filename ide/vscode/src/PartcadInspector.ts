@@ -57,6 +57,15 @@ const KINDS = {
 
 type ItemKind = keyof typeof KINDS;
 
+/** How an object is shown, beside what it is. */
+export interface InspectOptions {
+    /**
+     * Open none of the object's source beside the viewer: what shows it is
+     * about to take the editor somewhere else (see `keepEditor`).
+     */
+    keepEditor?: boolean;
+}
+
 export class PartcadInspector implements vscode.WebviewViewProvider {
     public static readonly viewType = 'partcadInspector';
 
@@ -87,6 +96,12 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
 
     private shownPackage: string = '';
     private shownItem: string = '';
+
+    /**
+     * Counted up by `keepEditor`: an inspection opens its object's source only
+     * if this is what it was when the inspection began.
+     */
+    private editorClaims = 0;
     private shown: Shown | undefined;
     private stateRequests = 0;
     private readonly stateReplies = new Map<number, (reply: InspectorReply) => void>();
@@ -118,29 +133,43 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
         }
     }
 
+    /**
+     * Leave the editor to what the user has just been taken to: an inspection
+     * already under way opens no source over it.
+     *
+     * A double-click on an Explorer row is a click that has started an
+     * inspection and then a second click that opens the object's declaration
+     * (see `explorerClicks.ts`); the inspection opens the object's script once
+     * the render has been asked for, which can be after the declaration has
+     * opened, and would then put the script in front of it.
+     */
+    public keepEditor(): void {
+        this.editorClaims += 1;
+    }
+
     public async inspectPackage(pkg: ItemData) {
         this.shown = { kind: 'package', item: pkg, params: {} };
         await this._view?.webview.postMessage({ type: 'package', obj: pkg, params: {} });
     }
 
-    public async inspectSketch(sketch: ItemData, params: Object) {
-        await this.inspect('sketch', sketch, params);
+    public async inspectSketch(sketch: ItemData, params: Object, options?: InspectOptions) {
+        await this.inspect('sketch', sketch, params, options);
     }
 
-    public async inspectInterface(intf: ItemData, params: Object) {
-        await this.inspect('interface', intf, params);
+    public async inspectInterface(intf: ItemData, params: Object, options?: InspectOptions) {
+        await this.inspect('interface', intf, params, options);
     }
 
-    public async inspectPart(part: ItemData, params: Object) {
-        await this.inspect('part', part, params);
+    public async inspectPart(part: ItemData, params: Object, options?: InspectOptions) {
+        await this.inspect('part', part, params, options);
     }
 
-    public async inspectAssembly(assembly: ItemData, params: Object) {
-        await this.inspect('assembly', assembly, params);
+    public async inspectAssembly(assembly: ItemData, params: Object, options?: InspectOptions) {
+        await this.inspect('assembly', assembly, params, options);
     }
 
-    public async inspectScene(scene: ItemData, params: Object) {
-        await this.inspect('scene', scene, params);
+    public async inspectScene(scene: ItemData, params: Object, options?: InspectOptions) {
+        await this.inspect('scene', scene, params, options);
     }
 
     /**
@@ -187,11 +216,13 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
      * the render itself - which is what the '?/partcad/showPartDone'
      * notification, and so 'showDone()', resolves.
      */
-    private async inspect(kind: ItemKind, item: ItemData, params: Object) {
+    private async inspect(kind: ItemKind, item: ItemData, params: Object, options?: InspectOptions) {
         const { command, progress: progressMessage } = KINDS[kind];
         const itemName = item['name'];
         const packageName = item['pkg'];
         const itemPath = item['itemPath'];
+        const claims = this.editorClaims;
+        const opensSource = !options?.keepEditor;
         this.shown = { kind, item, params: { ...(params as Record<string, unknown>) } };
 
         if (this.shownPackage !== packageName || this.shownItem !== itemName) {
@@ -264,8 +295,9 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
                 // inspecting. Not for items pulled in from a dependency, whose
                 // files are not the user's to edit. Started after the render is
                 // already under way so it costs no latency - the render is the
-                // slow half, and nothing about it depends on the editor.
-                if (itemPath !== undefined && packageName === '//') {
+                // slow half, and nothing about it depends on the editor. Not
+                // once the user has been taken elsewhere since (`keepEditor`).
+                if (opensSource && itemPath !== undefined && packageName === '//' && claims === this.editorClaims) {
                     await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(itemPath), 'default', {
                         viewColumn: vscode.ViewColumn.One,
                         preview: true,

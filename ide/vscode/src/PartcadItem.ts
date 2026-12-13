@@ -11,6 +11,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 
 import { convertToTokens, isConvertKind } from './conversions';
+import { EXPLORER_CLICK, rowKey } from './explorerClicks';
 
 /**
  * An object type without the package that declares it.
@@ -49,6 +50,9 @@ export function isDrawing(objectType: string | undefined): boolean {
  * or a CadQuery or build123d script (`pc ide open --kind sketch`).
  */
 export const CONVERTIBLE_SKETCH_TYPES = ['svg', 'dxf', 'cadquery', 'build123d'];
+
+/** The sketch types that are scripts: a sketch PartCAD runs to draw, rather than a drawing it reads. */
+const SKETCH_SCRIPT_TYPES = ['cadquery', 'build123d'];
 
 export const ITEM_TYPE_NONE = 'none';
 export const ITEM_TYPE_PACKAGE = 'package';
@@ -96,12 +100,61 @@ const DECLARATION_ICONS: Record<string, string> = {
  */
 export const ITEM_TYPE_BROKEN = 'broken';
 
+/**
+ * The object types whose file the Explorer opens for editing -- the rows
+ * "Edit" is on, and the files a `partcad.yaml` links to -- by kind, each with
+ * the extension it is stored in: an object declared without a `path:` is read
+ * from `<name>.<extension>` (`SourceFile.locate_source`). A format a plugin
+ * package implements declares its extension there, where a client cannot read
+ * it, so it has none here and only the daemon's listing says what its file is.
+ *
+ * A scene's type is compared bare, for the reason `bareType` gives; every other
+ * kind's as it is written. `packageConfigNavigation.test.ts` holds the extensions to
+ * `PART_TYPE_CHOICES` and the conversion targets, which are held to PartCAD's
+ * own tables in turn.
+ */
+export const EDITABLE_SOURCES: Record<string, Record<string, string | undefined>> = {
+    [ITEM_TYPE_ASSEMBLY]: { assy: 'assy', urdf: 'urdf' },
+    [ITEM_TYPE_PART]: { cadquery: 'py', build123d: 'py', chili3d: 'chili', scad: 'scad' },
+    [ITEM_TYPE_SKETCH]: { dxf: 'dxf', svg: 'svg', cadquery: 'py', build123d: 'py' },
+    [ITEM_TYPE_SCENE]: { assy: 'assy', world: undefined, mjcf: undefined },
+};
+
+/** The entry of `EDITABLE_SOURCES` an object of ``kind`` and ``objectType`` is, if any. */
+function editableType(kind: string, objectType: string | undefined): string | undefined {
+    const types = EDITABLE_SOURCES[kind];
+    if (types === undefined || objectType === undefined) {
+        return undefined;
+    }
+    const type = kind === ITEM_TYPE_SCENE ? bareType(objectType) : objectType;
+    return Object.prototype.hasOwnProperty.call(types, type) ? type : undefined;
+}
+
+/** Whether an object of ``kind`` and ``objectType`` has a file the Explorer opens for editing. */
+export function hasEditableSource(kind: string, objectType: string | undefined): boolean {
+    return editableType(kind, objectType) !== undefined;
+}
+
+/**
+ * The file an object of ``kind`` and ``objectType`` called ``name`` is read
+ * from when its declaration names none, relative to its package; undefined
+ * when it has no file to edit, or when only the daemon knows which.
+ */
+export function impliedSource(kind: string, objectType: string | undefined, name: string): string | undefined {
+    const type = editableType(kind, objectType);
+    const extension = type === undefined ? undefined : EDITABLE_SOURCES[kind][type];
+    return extension === undefined ? undefined : `${name}.${extension}`;
+}
+
 export type PartConfig = {
     name: string;
     desc?: string;
     type: string;
     // eslint-disable-next-line @typescript-eslint/naming-convention
     item_path?: string;
+    /** A package's directory: where its `partcad.yaml` is. */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    item_dir?: string;
     /** A colour's, a material's or a finish's display as written, for its row. */
     display?: string;
     /** Whether a colour, a material or a finish is a claim, or only a picture. */
@@ -115,7 +168,12 @@ function isInWorkspace(file: string): boolean {
     return vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file)) !== undefined;
 }
 
-function shortenName(name: string, parentName: string): string {
+/**
+ * A package's name as a row of the package ``parentName`` shows it: the part
+ * after the parent's, which is the key it is declared under in the parent's
+ * `dependencies:`, or the name of its subfolder.
+ */
+export function shortenName(name: string, parentName: string): string {
     if (name.startsWith(parentName)) {
         name = name.substring(parentName.length);
         while (name.startsWith('/')) {
@@ -127,6 +185,17 @@ function shortenName(name: string, parentName: string): string {
 
 export class PartcadItem extends vscode.TreeItem {
     params: { [id: string]: string };
+
+    /**
+     * What a click on the row does: shows the object (or says why it could not
+     * be loaded). VS Code calls it opening the row.
+     *
+     * The row's own `command` is `partcad.explorerClick` with the row, which
+     * runs this -- unless the click is the second of a double-click, which goes
+     * to the object's declaration instead (see `explorerClicks.ts`). A tree
+     * hands a command nothing to tell the two apart by.
+     */
+    open: vscode.Command | undefined;
 
     constructor(
         public readonly dir: string | undefined,
@@ -144,6 +213,10 @@ export class PartcadItem extends vscode.TreeItem {
         );
         this.params = {};
         this.config = config;
+        // What the tree knows a row by across refreshes, and what 'reveal'
+        // finds a row by: the tree makes new rows every time it is asked, so a
+        // row handed to 'reveal' is never one the tree has seen.
+        this.id = rowKey({ itemType, pkg, name });
         if (itemType === ITEM_TYPE_PACKAGE) {
             this.tooltip = name;
             if (config.desc !== undefined && config.desc !== 'undefined') {
@@ -164,7 +237,7 @@ export class PartcadItem extends vscode.TreeItem {
             // One value for the three: the same command opens each, and nothing
             // in the context menu is about one kind and not the others.
             this.contextValue = 'cmf';
-            this.command = {
+            this.open = {
                 title: 'Display',
                 command: 'partcad.inspectCmf',
                 arguments: [{ name, pkg, config, itemPath, kind: itemType }],
@@ -179,7 +252,7 @@ export class PartcadItem extends vscode.TreeItem {
             this.description = config.desc;
             this.tooltip = `${name}\n\n${config.desc ?? 'This object could not be loaded.'}`;
             this.contextValue = 'brokenItem';
-            this.command = {
+            this.open = {
                 title: 'Why can this not be loaded?',
                 command: 'partcad.showBrokenItem',
                 arguments: [{ name, pkg, reason: config.desc }],
@@ -190,7 +263,7 @@ export class PartcadItem extends vscode.TreeItem {
                 dark: vscode.Uri.file(path.join(__filename, '..', '..', 'resources', 'dark', 'file-submodule.svg')),
             };
             this.contextValue = itemPath === undefined ? 'package' : 'packageWithCode';
-            this.command = {
+            this.open = {
                 title: 'Inspect',
                 command: 'partcad.inspectPackage',
                 arguments: [{ name, pkg, config, itemPath }, {/*params*/}],
@@ -203,18 +276,24 @@ export class PartcadItem extends vscode.TreeItem {
             // Every sketch PartCAD reads from a file can be opened in an
             // application that opens drawings ("Open in > CADCraft"): a DXF as it
             // is, an SVG or a script converted into one. A DXF gets a value of its
-            // own, as a 'kicad' part does below, and so does a script, which this
-            // tree does not open for editing (no `itemPath`) but which still has a
-            // file to convert; a sketch with no file of its own -- 'basic', an
-            // alias -- has nothing to open and stays 'sketch'.
+            // own, as a 'kicad' part does below, and so does a CadQuery or
+            // build123d script, which is converted on the way rather than handed
+            // over; a sketch with no file of its own -- 'basic', an alias -- has
+            // nothing to open and stays 'sketch'. All three with a file are
+            // opened for editing ("Edit"), as the script a part is written in is.
+            const script = SKETCH_SCRIPT_TYPES.includes(bareType(config.type));
             if (itemPath !== undefined) {
-                this.contextValue = isDrawing(config.type) ? 'sketchDrawing' : 'sketchWithCode';
+                this.contextValue = isDrawing(config.type)
+                    ? 'sketchDrawing'
+                    : script
+                      ? 'sketchScript'
+                      : 'sketchWithCode';
             } else if (config?.item_path && CONVERTIBLE_SKETCH_TYPES.includes(bareType(config.type))) {
                 this.contextValue = 'sketchScript';
             } else {
                 this.contextValue = 'sketch';
             }
-            this.command = {
+            this.open = {
                 title: 'Inspect',
                 command: 'partcad.inspectSketch',
                 arguments: [{ name, pkg, config, itemPath }, {/*params*/}],
@@ -225,7 +304,7 @@ export class PartcadItem extends vscode.TreeItem {
                 dark: vscode.Uri.file(path.join(__filename, '..', '..', 'resources', 'dark', 'interface.svg')),
             };
             this.contextValue = itemPath === undefined ? 'interface' : 'interfaceWithCode';
-            this.command = {
+            this.open = {
                 title: 'Inspect',
                 command: 'partcad.inspectInterface',
                 arguments: [{ name, pkg, config, itemPath }, {/*params*/}],
@@ -260,7 +339,7 @@ export class PartcadItem extends vscode.TreeItem {
                       : bareType(config.type) === 'mjcf'
                         ? 'sceneMjcf'
                         : 'sceneWithCode';
-            this.command = {
+            this.open = {
                 title: 'Inspect',
                 command: 'partcad.inspectScene',
                 arguments: [{ name, pkg, config, itemPath }, {/*params*/}],
@@ -275,7 +354,7 @@ export class PartcadItem extends vscode.TreeItem {
             // drawing sketch above and a drawing part below.
             this.contextValue =
                 itemPath !== undefined ? 'assemblyWithCode' : isDrawing(config.type) ? 'assemblyDrawing' : 'assembly';
-            this.command = {
+            this.open = {
                 title: 'Inspect',
                 command: 'partcad.inspectAssembly',
                 arguments: [{ name, pkg, config, itemPath }, {/*params*/}],
@@ -292,7 +371,7 @@ export class PartcadItem extends vscode.TreeItem {
             // disk image rather than source, so the explorer hands over no path
             // for it and there is nothing for the 'Edit' actions to open.
             this.contextValue = 'software';
-            this.command = {
+            this.open = {
                 title: 'Inspect',
                 command: 'partcad.inspectSoftware',
                 arguments: [{ name, pkg, config, itemPath }, {/*params*/}],
@@ -326,11 +405,14 @@ export class PartcadItem extends vscode.TreeItem {
                       : itemPath === undefined
                         ? 'part'
                         : 'partWithCode';
-            this.command = {
+            this.open = {
                 title: 'Inspect',
                 command: 'partcad.inspectPart',
                 arguments: [{ name, pkg, config, itemPath }, {/*params*/}],
             };
+        }
+        if (this.open !== undefined) {
+            this.command = { title: this.open.title, command: EXPLORER_CLICK, arguments: [this] };
         }
         // The types the Explorer's "Convert to" menu offers, after the value
         // every other menu compares: each of its entries shows on the rows

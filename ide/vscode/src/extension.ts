@@ -28,7 +28,7 @@ import { getLSClientTraceLevel } from './common/utilities';
 import { createOutputChannel, isVirtualWorkspace, onDidChangeConfiguration, registerCommand } from './common/vscodeapi';
 
 import { PartcadExplorer } from './PartcadExplorer';
-import { PartcadInspector } from './PartcadInspector';
+import { InspectOptions, PartcadInspector } from './PartcadInspector';
 import { PartcadContext } from './PartcadContext';
 import { PartcadLint } from './PartcadLint';
 import { registerSpellingDictionary } from './spelling';
@@ -43,6 +43,24 @@ import { convertObject } from './convertObject';
 import { OFFERED_TARGETS, asConvertible, isConvertKind, whyNotConvertible } from './conversions';
 import { PART_TYPE_CHOICES, partTypeChoice, partTypeDescription, partTypeFilters } from './partTypes';
 import { PartcadTerminals, setTerminalWriter, TERMINAL_PROFILE_ID, writeTerminal } from './terminal';
+import { DoubleClicks, EXPLORER_CLICK, rowKey } from './explorerClicks';
+import {
+    ASSY_SELECTOR,
+    AssyReferenceLinks,
+    EDIT_OBJECT_SOURCE,
+    LinkHost,
+    OPEN_REFERENCE,
+    ObjectLink,
+    SHOW_OBJECT,
+    PACKAGE_CONFIG_SELECTOR,
+    PackageConfigLinks,
+    ReferenceLink,
+    SourceObject,
+    followObjectLink,
+    followReference,
+    followSourceLink,
+    goToDeclaration,
+} from './packageConfigNavigation';
 import * as utils from './utils';
 
 let lsClient: PartcadBackend | undefined;
@@ -61,6 +79,25 @@ let currentItemName: string = '//';
 let currentItemPackage: string = '//';
 let currentItemParams: { [id: string]: string } = {};
 let itemToSelectOnRestart: string | undefined = undefined;
+
+/** The clicks on the Explorer's rows, for telling a double-click (see 'explorerClicks.ts'). */
+const explorerClicks = new DoubleClicks();
+
+/** What following a link in a 'partcad.yaml' or an ASSY file needs: the Explorer. */
+const linkHost: LinkHost = {
+    editing: () => partcadExplorer?.editing,
+    packageOfConfig: async (file) => partcadExplorer?.packageOfConfig(file),
+    packageOfFile: async (file) => partcadExplorer?.packageOfFile(file),
+    reveal: async (kind, pkg, name) => partcadExplorer?.reveal(kind, pkg, name),
+    configOf: (pkg) => partcadExplorer?.packageConfigPath(pkg),
+};
+
+/** Open the 'partcad.yaml' that declares an Explorer row, at its declaration. */
+async function goToRowDeclaration(row: PartcadItem.PartcadItem | undefined): Promise<void> {
+    if (row !== undefined) {
+        await goToDeclaration(row, (pkg) => partcadExplorer?.packageConfigPath(pkg));
+    }
+}
 
 /**
  * Run one of the `partcad.add*Real` commands, asking before it replaces a declaration of the same name.
@@ -349,7 +386,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                         }
                     }
 
-                    partcadExplorer?.setRoot(root);
+                    partcadExplorer?.setRoot(root, configPath);
                     // The workspace's own package again, whatever the tree was
                     // listing in its place (see 'partcad.openInExplorer').
                     await vscode.commands.executeCommand('setContext', 'partcad.explorerAway', false);
@@ -1082,6 +1119,46 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             await vscode.commands.executeCommand('vscode.open', uri);
             await vscode.commands.executeCommand('partcad.restart');
         }),
+        // Every Explorer row runs this with itself when it is clicked: what the
+        // row does (`PartcadItem.open`), or, for the second click of a
+        // double-click, its declaration (see 'explorerClicks.ts').
+        registerCommand(EXPLORER_CLICK, async (row?: PartcadItem.PartcadItem) => {
+            if (row?.open === undefined) {
+                return;
+            }
+            if (explorerClicks.second(rowKey(row))) {
+                // The first click has shown it, and its inspection may yet open
+                // the object's source over the declaration this opens.
+                partcadInspector?.keepEditor();
+                await goToRowDeclaration(row);
+                return;
+            }
+            await vscode.commands.executeCommand(row.open.command, ...(row.open.arguments ?? []));
+        }),
+        registerCommand('partcad.goToDeclaration', (row?: PartcadItem.PartcadItem) => goToRowDeclaration(row)),
+        // A link in a 'partcad.yaml' to the file an object is made from (see
+        // 'PackageConfigLinks'): what "Edit" does on the object's row, and the
+        // row selected.
+        registerCommand(EDIT_OBJECT_SOURCE, async (file?: string, object?: SourceObject) => {
+            if (typeof file === 'string' && file) {
+                await followSourceLink(linkHost, file, object);
+            }
+        }),
+        // A link in a 'partcad.yaml' to an object, on its name or on a reference
+        // to it (see 'PackageConfigLinks'): what a click on the object's row does.
+        registerCommand(SHOW_OBJECT, async (link?: ObjectLink) => {
+            if (link?.config && link.pattern) {
+                await followObjectLink(linkHost, link);
+            }
+        }),
+        // A link in an ASSY file to the object a 'part:', an 'assembly:' or a
+        // 'scene:' places (see 'AssyReferenceLinks'): what a double-click on
+        // the object's row does.
+        registerCommand(OPEN_REFERENCE, async (reference?: ReferenceLink) => {
+            if (reference?.file && reference.value) {
+                await followReference(linkHost, reference);
+            }
+        }),
         registerCommand(`partcad.inspectPackage`, async (pkg) => {
             currentItemType = PartcadItem.ITEM_TYPE_PACKAGE;
             currentItemName = pkg.pkg;
@@ -1116,7 +1193,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             partcadExplorer?.goHome();
             await vscode.commands.executeCommand('setContext', 'partcad.explorerAway', false);
         }),
-        registerCommand(`partcad.inspectSketch`, async (sketch, params, doNotMemorize) => {
+        registerCommand(`partcad.inspectSketch`, async (sketch, params, doNotMemorize, options?: InspectOptions) => {
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_SKETCH;
                 currentItemName = sketch.name;
@@ -1125,10 +1202,10 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = sketch.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectSketch(sketch, params);
+            await partcadInspector?.inspectSketch(sketch, params, options);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
-        registerCommand(`partcad.inspectInterface`, async (intf, params, doNotMemorize) => {
+        registerCommand(`partcad.inspectInterface`, async (intf, params, doNotMemorize, options?: InspectOptions) => {
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_INTERFACE;
                 currentItemName = intf.name;
@@ -1137,10 +1214,10 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = intf.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectInterface(intf, params);
+            await partcadInspector?.inspectInterface(intf, params, options);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
-        registerCommand(`partcad.inspectPart`, async (part, params, doNotMemorize) => {
+        registerCommand(`partcad.inspectPart`, async (part, params, doNotMemorize, options?: InspectOptions) => {
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_PART;
                 currentItemName = part.name;
@@ -1149,7 +1226,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = part.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectPart(part, params);
+            await partcadInspector?.inspectPart(part, params, options);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         // An object's type, changed: the user is asked, the object is
@@ -1183,7 +1260,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 );
             }),
         ),
-        registerCommand(`partcad.inspectAssembly`, async (assy, params, doNotMemorize) => {
+        registerCommand(`partcad.inspectAssembly`, async (assy, params, doNotMemorize, options?: InspectOptions) => {
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_ASSEMBLY;
                 currentItemName = assy.name;
@@ -1192,10 +1269,10 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = assy.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectAssembly(assy, params);
+            await partcadInspector?.inspectAssembly(assy, params, options);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
-        registerCommand(`partcad.inspectScene`, async (scene, params, doNotMemorize) => {
+        registerCommand(`partcad.inspectScene`, async (scene, params, doNotMemorize, options?: InspectOptions) => {
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_SCENE;
                 currentItemName = scene.name;
@@ -1204,7 +1281,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = scene.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectScene(scene, params);
+            await partcadInspector?.inspectScene(scene, params, options);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         registerCommand(`partcad.inspectSoftware`, async (software) => {
@@ -1320,6 +1397,8 @@ location: [[100, 0, 0], [0, 0, 1], 0]
         treeDataProvider: partcadExplorer,
     });
     context.subscriptions.push(partcadExplorerView);
+    // What a link selects a row in (see 'PartcadExplorer.reveal').
+    partcadExplorer.setView(partcadExplorerView);
 
     /* Instantiate the inspector */
     partcadInspector = new PartcadInspector(context.extensionUri);
@@ -1468,6 +1547,23 @@ location: [[100, 0, 0], [0, 0, 1], 0]
         },
     });
     context.subscriptions.push(completionYaml);
+
+    // A package's 'partcad.yaml' links each declaration to the file its object
+    // is made from, where "Edit" would open one (see 'packageConfigNavigation.ts').
+    context.subscriptions.push(
+        vscode.languages.registerDocumentLinkProvider(
+            PACKAGE_CONFIG_SELECTOR,
+            new PackageConfigLinks({
+                listing: (file) => partcadExplorer?.packageWithConfig(file),
+                packageOf: (file) => partcadExplorer?.nameOfConfig(file),
+            }),
+        ),
+        // And an ASSY file links each object it places to the object.
+        vscode.languages.registerDocumentLinkProvider(
+            ASSY_SELECTOR,
+            new AssyReferenceLinks((file) => partcadExplorer?.declaringPackage(file)),
+        ),
+    );
 
     setImmediate(async () => {
         await runServer();
