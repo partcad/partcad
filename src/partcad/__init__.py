@@ -158,6 +158,7 @@ from .part import Part
 from .plugin_provider_data_cart import ProviderCart
 from .plugin_request_provider_caps import ProviderRequestCaps
 from .plugin_request_provider_quote import ProviderRequestQuote
+from .pre_commit_hook import install as install_pre_commit_hook
 from .project import Project
 from .project_factory_git import ProjectFactoryGit
 from .project_factory_local import ProjectFactoryLocal
@@ -217,6 +218,7 @@ __all__ = [
     "healthcheck",
     "init",
     "install_agent_skills",
+    "install_pre_commit_hook",
     "logging",
     "part",
     "shape",

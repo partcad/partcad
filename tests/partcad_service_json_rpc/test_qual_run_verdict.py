@@ -39,6 +39,11 @@ def _no_errors_left_behind():
     pc_logging.reset_errors()
 
 
+def _verdict(answer):
+    """The verdict of an answer, without the receipts the run left (see 'test_qual_receipt_run.py')."""
+    return {key: answer[key] for key in ("ok", "failed")}
+
+
 def _session(tmp_path, package):
     (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(package))
     session = Session(EventEmitter(lambda event, payload: None))
@@ -62,21 +67,21 @@ def test_a_check_that_fails_without_a_word_fails_the_run(tmp_path, monkeypatch):
     monkeypatch.setattr(qual_registry, "builtin", lambda concurrency_cap=None: [_Silent()])
     session = _session(tmp_path, {"sketches": {"disc": SKETCH}})
 
-    assert operations.qual_run(session, {}) == {"ok": False, "failed": ["//"]}
-    assert operations.qual_run(session, {"object": "disc"}) == {"ok": False, "failed": ["//:disc: silent"]}
+    assert _verdict(operations.qual_run(session, {})) == {"ok": False, "failed": ["//"]}
+    assert _verdict(operations.qual_run(session, {"object": "disc"})) == {"ok": False, "failed": ["//:disc: silent"]}
     assert not pc_logging.had_errors
 
 
 def test_a_run_that_passes_says_so(tmp_path):
     session = _session(tmp_path, {"sketches": {"disc": SKETCH}, "interfaces": {"mount": {"ports": ["top"]}}})
-    assert operations.qual_run(session, {"filter": "cad"}) == {"ok": True, "failed": []}
-    assert operations.qual_run(session, {"object": "mount", "interface": True}) == {"ok": True, "failed": []}
+    assert _verdict(operations.qual_run(session, {"filter": "cad"})) == {"ok": True, "failed": []}
+    assert _verdict(operations.qual_run(session, {"object": "mount", "interface": True})) == {"ok": True, "failed": []}
     assert not pc_logging.had_errors
 
 
 def test_what_was_asked_for_and_not_found_fails_the_run(tmp_path):
     session = _session(tmp_path, {"sketches": {"disc": SKETCH}})
-    assert operations.qual_run(session, {"object": "nosuch", "sketch": True}) == {
+    assert _verdict(operations.qual_run(session, {"object": "nosuch", "sketch": True})) == {
         "ok": False,
         "failed": ["//:nosuch"],
     }
@@ -84,13 +89,13 @@ def test_what_was_asked_for_and_not_found_fails_the_run(tmp_path):
 
 def test_a_package_refused_a_declaration_of_fails_on_a_warm_daemon_too(tmp_path):
     session = _session(tmp_path, DUPLICATE)
-    first = operations.qual_run(session, {"filter": "cad"})
+    first = _verdict(operations.qual_run(session, {"filter": "cad"}))
     assert first == {"ok": False, "failed": ["//"]}
 
     # The next command, on the context the first one loaded: nothing loads
     # again, so nothing but the run can say it.
     pc_logging.reset_errors()
-    assert operations.qual_run(session, {"filter": "cad"}) == first
+    assert _verdict(operations.qual_run(session, {"filter": "cad"})) == first
     assert pc_logging.had_errors
 
 
@@ -107,7 +112,7 @@ def test_a_package_refused_a_declaration_of_fails_on_a_warm_daemon_too(tmp_path)
 def test_a_run_that_does_not_ask_whether_things_build_asks_nothing_of_an_interface(tmp_path, params):
     """'pc req test' and 'pc qual test --topology' failed on an interface that does not build."""
     session = _session(tmp_path, BROKEN_INTERFACE)
-    assert operations.qual_run(session, params) == {"ok": True, "failed": []}
+    assert _verdict(operations.qual_run(session, params)) == {"ok": True, "failed": []}
     assert not pc_logging.had_errors
 
 
@@ -118,5 +123,5 @@ def test_a_run_that_does_not_ask_whether_things_build_asks_nothing_of_an_interfa
 )
 def test_a_run_that_asks_whether_things_build_asks_it_of_an_interface(tmp_path, params, failed):
     session = _session(tmp_path, BROKEN_INTERFACE)
-    assert operations.qual_run(session, params) == {"ok": False, "failed": failed}
+    assert _verdict(operations.qual_run(session, params)) == {"ok": False, "failed": failed}
     assert pc_logging.had_errors

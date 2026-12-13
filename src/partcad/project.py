@@ -4866,6 +4866,7 @@ class Project(project_config.Configuration):
         subtypes=None,
         prefix=None,
         test_ctx=None,
+        recorder=None,
     ) -> bool:
         """Qualify every object of this package: the built-in checks 'tests', and what each object declares.
 
@@ -4876,6 +4877,14 @@ class Project(project_config.Configuration):
         'test_ctx' what every check of a shape is handed beside it (see
         'Qualification.IMPL_PARAMS').
 
+        'recorder' is the 'partcad.qual.receipt.Recorder' of a run that leaves a
+        receipt: every verdict reached here is noted on it, with what could not
+        be made and what was wrong with the package as a whole.
+
+        A run that asks the 'requirements' check holds the package to its own
+        'requirements:' as well -- the yes-or-no ones it says of every part it
+        declares -- and records that as the package's own check.
+
         A package that did not load as it is declared does not qualify, whatever
         was asked: a declaration it refused or could not make, which nothing was
         asked of, and a mating its own 'mates:' section asked for and could not
@@ -4883,12 +4892,17 @@ class Project(project_config.Configuration):
         and again on every run: it was said as the package loaded, and a warm
         daemon loaded it for an earlier command.
         """
+        from .qual import receipt as qual_receipt
         from .qual import registry as qual_registry
+        from .qual.basic import requirements as requirements_check
 
         if tests is None:
             tests = qual_registry.select(ctx.get_all_tests(), subtypes, prefix)
 
         tasks = []
+        # Not of a package excluded by 'unless', which serves nothing to hold to them.
+        if qual_registry.asks(tests, requirements_check.NAME) and not self.skipped:
+            tasks.append(asyncio.create_task(self._test_requirements_async(ctx, recorder)))
         test_method = "test_log_wrapper" if use_wrapper else "test_cached"
         # Declared, and not made when asked for: (kind, name) -> why.
         unmade = {}
@@ -4921,7 +4935,12 @@ class Project(project_config.Configuration):
         interfaces = list(get_objects("interface", self.interface_configs, self.get_interface))
         if qual_registry.asks_interfaces(tests):
             interface_method = "test_log_wrapper_async" if use_wrapper else "test_async"
-            tasks.extend(asyncio.create_task(getattr(obj, interface_method)(ctx, tests)) for obj in interfaces)
+            tasks.extend(
+                asyncio.create_task(
+                    qual_receipt.recorded_interface_async(recorder, obj, getattr(obj, interface_method)(ctx, tests))
+                )
+                for obj in interfaces
+            )
 
         for kind, config_dict, getter in [
             ("sketch", self.sketch_configs, self.get_sketch),
@@ -4932,19 +4951,61 @@ class Project(project_config.Configuration):
             # Each check is handed the built-in list as what "the suite" is,
             # and is asked of the object beside the checks it declares itself.
             tasks.extend(
-                asyncio.create_task(getattr(t, test_method)(tests, ctx, obj, *([test_ctx] if test_ctx else [])))
+                asyncio.create_task(
+                    qual_receipt.recorded_async(
+                        recorder, t, obj, getattr(t, test_method)(tests, ctx, obj, *([test_ctx] if test_ctx else []))
+                    )
+                )
                 for obj in get_objects(kind, config_dict, getter)
                 for t in qual_registry.for_shape(tests, obj, subtypes, prefix)
             )
 
+        unmade_objects = self._unmade_objects(unmade)
         problems = [
             "%s:%s: the %s was not made, so nothing was asked of it: %s" % (self.name, name, kind, reason)
-            for (kind, name), reason in self._unmade_objects(unmade)
+            for (kind, name), reason in unmade_objects
         ] + ["%s: mates: %s" % (self.name, problem) for problem in self.mate_problems]
         for problem in problems:
             pc_logging.error("Qualification failed: %s" % problem)
+        if recorder is not None and not self.skipped:
+            # A declaration refused for a name another object of the package
+            # has is not that object: the receipt's entry under the name is the
+            # one the package serves, and the refusal is the package's problem.
+            served = {
+                "interface": self.interface_configs,
+                "sketch": self.sketch_configs,
+                "part": self.part_configs,
+                "assembly": self.assembly_configs,
+                "scene": self.scene_configs,
+            }
+            refused = []
+            for (kind, name), _reason in unmade_objects:
+                # Declared under the name, or claimed by another's 'aliases:'.
+                if any(
+                    name in (configs or {}) or self.alias_declared_by(other, name) is not None
+                    for other, configs in served.items()
+                    if other != kind
+                ):
+                    refused.append("%s: declared again, as a %s, and refused" % (name, kind))
+                else:
+                    recorder.unmade(self, kind, name)
+            # What was wrong with the package as a whole, in words that are the
+            # same wherever it is qualified: a reason an object was not made can
+            # name a file by where it is on this machine, and is not written.
+            recorder.walked(self, refused + ["mates: %s" % problem for problem in self.mate_problems])
 
         return all(await asyncio.gather(*tasks)) and not problems
+
+    async def _test_requirements_async(self, ctx, recorder=None) -> bool:
+        """The package's own 'requirements:' (see 'qual.basic.requirements.package_report_async'): whether it meets them."""
+        from .qual.basic import requirements as requirements_check
+
+        report = await requirements_check.package_report_async(ctx, self)
+        if report is None:
+            return True
+        if recorder is not None:
+            recorder.record_package(self, requirements_check.NAME, requirements_check.verdict_of(report))
+        return not report.failed
 
     def _unmade_objects(self, unmade: dict) -> list:
         """What this package declares and does not serve, as ((kind, name), reason), by name.
@@ -4971,10 +5032,17 @@ class Project(project_config.Configuration):
         return asyncio.run(self.test_async(ctx, tests, fast_only=fast_only, subtypes=subtypes, prefix=prefix))
 
     async def test_log_wrapper_async(
-        self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None, test_ctx=None
+        self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None, test_ctx=None, recorder=None
     ) -> bool:
         return await self._run_test_async(
-            ctx, tests, use_wrapper=True, fast_only=fast_only, subtypes=subtypes, prefix=prefix, test_ctx=test_ctx
+            ctx,
+            tests,
+            use_wrapper=True,
+            fast_only=fast_only,
+            subtypes=subtypes,
+            prefix=prefix,
+            test_ctx=test_ctx,
+            recorder=recorder,
         )
 
     def test_log_wrapper(self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:

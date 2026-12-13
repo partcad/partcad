@@ -696,7 +696,9 @@ Parameters, ports, interfaces, physical properties and ``match`` are properties
 of one object, and are required of the objects themselves; written on a
 package, each is reported as a requirement that cannot be read. The Digital
 Thread shows a package's requirements on its Requirements tab when the package
-is selected in the Package Explorer, and checks the yes-or-no ones there.
+is selected in the Package Explorer, and checks the yes-or-no ones there; ``pc
+qual test`` of the whole package checks them too, as its ``requirements`` check,
+and fails the package on one that is not met.
 
 .. code-block:: yaml
 
