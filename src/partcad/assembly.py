@@ -687,7 +687,7 @@ class Assembly(Shape):
         return self._bounding_box
 
     async def get_interference_async(
-        self, ctx, min_volume=0.05, min_fraction=0.0, expected=(), opaque=(), keep_common=False
+        self, ctx, min_volume=0.05, min_fraction=0.0, expected=(), opaque=(), keep_common=False, routes=None
     ):
         """The pairs of parts in this assembly whose solids share space.
 
@@ -716,6 +716,11 @@ class Assembly(Shape):
         'opaque' names the declared sub-assemblies under this one whose inside
         has a verdict of its own already. Only what crosses the boundary of one
         is examined; what lies wholly inside it is that sub-assembly's business.
+
+        'routes' are the routed parts whose joints say they share space with what
+        they join them to, by path (see 'qual/topology/interference._Plan'). A
+        pair at such a joint is measured, and only what it shares outside the
+        joint's region is reported, as 'volume'.
 
         'keep_common' asks for what each reported pair shares as well: every
         overlap then carries 'solids', the solids of the boolean common as shape
@@ -760,6 +765,7 @@ class Assembly(Shape):
                 "expected": [list(pair) for pair in expected],
                 "opaque": list(opaque),
                 "keep_common": bool(keep_common),
+                "routes": dict(routes or {}),
             }
 
             runtime = ctx.get_python_runtime(version="3.11")

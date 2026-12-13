@@ -4,6 +4,9 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import json
+import math
+
 from partcad_utils import assy_filter
 
 from ...assembly import Assembly
@@ -71,6 +74,15 @@ class InterferenceTest(TopologyQualification):
     is not reported. Every other overlap between them still is: a screw may
     bite the bracket it is driven into without also being inside the housing.
 
+    A route's ends and 'through' entries are joints too (issue #975), and the
+    same three ways say a cable shares space with what it is joined to there: a
+    hose pushed over a barb, a cable a grommet grips. A cable is long, though,
+    and can pass the same part again elsewhere, so such a joint excuses only
+    what lies in its own region rather than the pair: a cylinder on the joint's
+    axis, as deep as its push distance (or the cable's diameter), holding the
+    piece of the cable within that depth along its path. What the two share
+    outside it is reported, with where.
+
         assemblies:
           gearbox:
             qual:
@@ -137,6 +149,7 @@ class InterferenceTest(TopologyQualification):
                 min_fraction=float(config.get("minFraction", 0.0)),
                 expected=sorted(expected),
                 opaque=sorted(set(plan.opaque)),
+                routes=plan.routes,
                 # What each pair shares, to leave behind for whoever has to
                 # see where it is (see 'interference_artifact').
                 keep_common=True,
@@ -201,10 +214,18 @@ class InterferenceTest(TopologyQualification):
         # it contains; it is not failed for it. See 'Qualification.warned'.
         say = self.failed if getattr(shape, "is_manufacturable", True) else self.warned
         for overlap in reported:
-            said = say(
-                shape,
-                "'%s' and '%s' share %.3f mm^3" % (overlap["a"], overlap["b"], overlap["volume"]),
-            )
+            message = "'%s' and '%s' share %.3f mm^3" % (overlap["a"], overlap["b"], overlap["volume"])
+            if overlap.get("unexcused"):
+                message += " (the joint between them could not be allowed for: %s)" % overlap["unexcused"]
+            elif overlap.get("joint"):
+                # Where the rest is, since the two are meant to meet somewhere
+                # else: the centre of its largest piece.
+                message += " beyond the joint between them"
+                pieces = overlap.get("pieces") or []
+                if pieces:
+                    largest = max(pieces, key=lambda piece: piece["volume"])
+                    message += " at (%s)" % ", ".join("%.1f" % c for c in largest["at"])
+            said = say(shape, message)
             verdict = verdict and said
             # The two parts and what they share, as an assembly to turn in the
             # Digital Thread: where the overlap is, which a volume does not say.
@@ -232,6 +253,11 @@ class _Plan:
 
     'problems' are declarations that cannot be honoured: an 'interferes:'
     naming something that is not a named link where it is written.
+
+    'routes' holds, by the path of each routed part, its sampled path and the
+    joints at its ends and 'through' entries that say it shares space with what
+    they join it to (issue #975, D13). Such a pair is not expected as a whole:
+    the wrapper measures it, and excuses only what lies in the joint's own region.
     """
 
     def __init__(self):
@@ -239,6 +265,7 @@ class _Plan:
         self.opaque = []
         self.subassemblies = []
         self.problems = []
+        self.routes = {}
 
 
 def _children(assembly):
@@ -423,6 +450,9 @@ async def _plan_level(ctx, level, prefix, plan, root):
             plan.subassemblies.append((path, item))
 
     siblings = {_link_name(level, index, child): child for index, child in enumerate(children)}
+    for child in children:
+        if getattr(child, "route", None) is not None:
+            await _plan_route(ctx, level, prefix, paths[id(child)], child, plan)
     named = None
     for child in children:
         connection = getattr(child, "connection", None)
@@ -448,6 +478,52 @@ async def _plan_level(ctx, level, prefix, plan, root):
                 )
                 continue
             plan.expected.add((here, other))
+
+
+async def _plan_route(ctx, level, prefix, here, child, plan):
+    """The joints of the route 'child' places that say it shares space with what they join it to (D13).
+
+    Each is kept with what the wrapper needs to work out its region on the
+    cable's solid: which end or 'through' entry it is and the sample of the path
+    it is at, how deep the joint goes (its push distance, where the joint
+    gives one) and how far the profile reaches from the path, where the part
+    declares its profile. A script part declares none, and the wrapper measures
+    its built solid instead.
+    """
+    record = child.route
+    joints = [("first", record["ends"][0]), ("last", record["ends"][1])]
+    joints += [("through", entry) for entry in record.get("through") or []]
+    if not any(end.get("overlaps") for _, end in joints):
+        return
+    document = (getattr(ctx, "routes", None) or {}).get(record.get("digest"))
+    if document is None:
+        return
+    path = json.loads(document)["path"]
+    radius = None
+    measure = getattr(child.item, "route_outer_radius_async", None)
+    if measure is not None:
+        radius = await measure()
+    planned = []
+    for kind, end in joints:
+        if not end.get("overlaps") or not end.get("name"):
+            continue
+        target = _join(prefix, end["name"])
+        planned.append(
+            {
+                "kind": kind,
+                "index": _sample_at(path, end["origin"]) if kind == "through" else None,
+                "depth": end.get("pushDistance"),
+                "radius": radius,
+                "other": await _port_owner(_item_at(level, end["name"]), target, end.get("to")),
+            }
+        )
+    plan.routes[here] = {"path": {"points": path["points"], "z": path["z"]}, "joints": planned}
+
+
+def _sample_at(path, origin):
+    """The knot of the path at 'origin': a 'through' entry's sample."""
+    knots = path.get("knots") or range(len(path["points"]))
+    return min(knots, key=lambda index: math.dist(path["points"][index], origin))
 
 
 async def _cuts_its_own_thread(ctx, interface_spec):

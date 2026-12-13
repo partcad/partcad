@@ -86,7 +86,7 @@ Tests marked *(sandbox)* run OCP in the Python sandbox and are kept few. Everyth
   - within limits passes;
   - no limits declared passes;
   - a D9 refusal fails with its own text.
-- [ ] 5.3 Make the interference check treat each route end and `through` entry as a joint (D13). Verify with cases in `tests/partcad/unit/test_qual_route.py` *(sandbox)*:
+- [x] 5.3 Make the interference check treat each route end and `through` entry as a joint (D13). Verify with cases in `tests/partcad/unit/test_route_interference.py` *(sandbox)*, and those that turn on a script cable's own shape on solids made in `tests/partcad/unit/test_route_joint.py` (a port has no `snapIn`; the barb cases declare it in the end's `how`):
   - a `via` point listed on the second end instead of the grommet sends the cable back through the panel, and the check fails naming the cable and the panel;
   - the same point listed on the grommet passes;
   - a tube end overlapping a barb whose port declares `snapIn` passes, and fails without it;

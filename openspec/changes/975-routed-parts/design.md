@@ -625,6 +625,23 @@ later stretch is still the joint's.
 Further geometric edge cases of this region are settled where it is built (task
 5.3), against real solids, rather than by refining this text.
 
+Settled in 5.3 (`wrappers/route_joint.py`):
+- The joint's how is resolved as any connection's (`ConnectHow`), from the end's
+  own `how`, the mating, the interfaces and the ports; a `snapIn` or
+  `selfScrew` there makes it a joint that overlaps, and its `pushDistance` its
+  depth. The route record keeps both per end (`overlaps`, `pushDistance`).
+- The cylinder's radius is how far the joint's own stretch reaches from the
+  joint's axis, and never less than the declared profile's: a cable that bends
+  on its way into a grommet strays a few tenths of a millimetre off the axis
+  within the joint and is still the joint's. The stretch, cut by connection,
+  keeps any other stretch out, however wide the cylinder.
+- The margin is 0.1 mm on the radius, and at an end the cylinder starts 0.1 mm
+  behind the end face.
+- An end's local section is taken 0.001 mm into the cable: at the end face
+  itself the plane lies on that face.
+- A region is worked out only for a pair that does overlap, once per joint.
+  Where it cannot be, the overlap is reported whole, saying why.
+
 Whatever is left is reported, naming the cable, the part and where, including
 overlap of another stretch of the same cable inside the cylinder. Overlaps of ordinary connected parts keep the pair
 rule; tightening that too would be a separate change to the check.

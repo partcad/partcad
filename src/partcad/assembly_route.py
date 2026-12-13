@@ -30,6 +30,7 @@ import math
 
 from . import logging as pc_logging
 from .assembly import AssemblyChild
+from .assembly_connect import ConnectHow
 from .assembly_ports import NODE_SEPARATOR
 from .geom import Location
 from .interface import InterfacePort
@@ -311,10 +312,25 @@ class _EndResolver:
         )
         self.problems.extend(f"{label}: {problem}" for problem in resolved.joint_problems)
         frame = EndFrame.from_location(resolved.location, lead)
+        how = ConnectHow(spec.section.get("how"), where=f"{self.factory.name}: route {self.name}, {label}")
+        how.resolve(
+            self.item,
+            target.item,
+            source_interface=resolved.source_iface_obj,
+            target_interface=resolved.target_iface_obj,
+            source_port=resolved.source_port,
+            target_port=resolved.target_port,
+        )
+        self.problems.extend(f"{label}: {problem}" for problem in how.problems)
         record = {
             "name": target_name,
             "with": None if resolved.source_port is None or source_port is not None else resolved.source_port.name,
             "to": None if resolved.target_port is None else resolved.target_port.name,
+            # Whether the joint says the cable shares space with the part it is
+            # joined to there - pushed over a barb, gripped by a grommet - and
+            # how deep: what the interference check allows for at this joint (D13).
+            "overlaps": bool(how.snap_in or how.self_screw),
+            "pushDistance": how.push_distance if how.push_distance_specified else None,
             **frame.as_dict(),
         }
         return frame, record
