@@ -2358,15 +2358,11 @@ function tabsFor(message: ShowMessage | undefined): TabSpec[] {
     }
     if (kind === 'package') {
         // Not an object: no shape at all. Its own requirements, what it holds
-        // - the document 'pc render' writes of it - and its history. Opened on
-        // what it holds, as an object opens on its design: Operations is
-        // secondary here, so that a package looked at after another one's
-        // history comes up on its contents all the same.
-        return [
-            ...required,
-            { id: 'contents', label: 'Contents', pane: panes.contents },
-            { ...operations, secondary: true },
-        ];
+        // - the document 'pc render' writes of it - and its history. The tab
+        // last opened is opened again, as on any strip, when a package has it
+        // (Operations); otherwise Contents, the first that is not secondary,
+        // as an object opens on its design.
+        return [...required, { id: 'contents', label: 'Contents', pane: panes.contents }, operations];
     }
     return [
         ...required,
