@@ -2122,7 +2122,7 @@ async def _test_async(
                 tasks.append(
                     (
                         _qualified(target, obj),
-                        qual_receipt.recorded_interface(
+                        qual_receipt.recorded_interface_async(
                             recorder, shape, shape.test_log_wrapper_async(ctx, tests_to_run)
                         ),
                     )
@@ -2150,7 +2150,7 @@ async def _test_async(
                 tasks.extend(
                     (
                         "%s: %s" % (_qualified(target, obj), t.name),
-                        qual_receipt.recorded(
+                        qual_receipt.recorded_async(
                             recorder, t, shape, t.test_log_wrapper(tests_to_run, ctx, shape, test_ctx)
                         ),
                     )
@@ -2426,9 +2426,27 @@ async def _simulate_async(
             else:
                 result = await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin)
             results.append(result)
-            if recorder is not None and not plugin:
+            if recorder is not None and _declared_plugin(pc, shape, declaration, plugin):
                 recorder.record_simulation(shape, declaration.name, qual_receipt.simulation_verdict(result))
     return results
+
+
+def _declared_plugin(pc, shape, declaration, plugin) -> bool:
+    """Whether a run 'plugin' asked for is the one 'declaration' claims: no other named, or its own by another spelling.
+
+    Both resolved from the object's package, as 'partcad.simulation' resolves
+    them: ':mujoco' and '//sim:mujoco' are one plugin there.
+    """
+    if not plugin:
+        return True
+    if not declaration.simulation:
+        return False
+    try:
+        return pc.utils.resolve_resource_path(shape.project_name, plugin) == pc.utils.resolve_resource_path(
+            shape.project_name, declaration.simulation
+        )
+    except Exception:  # pylint: disable=broad-except
+        return False
 
 
 # The kinds of object that declare what they are supposed to do ('qual: sim:').

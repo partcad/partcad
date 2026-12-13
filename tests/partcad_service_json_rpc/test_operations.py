@@ -2101,8 +2101,8 @@ def fake_receipt_module() -> dict:
     """'partcad.qual.receipt' for a fake PartCAD: noted and written nowhere (see 'test_qual_receipt_run' for the real)."""
     return {
         "Recorder": FakeRecorder,
-        "recorded": _recorded,
-        "recorded_interface": _recorded_interface,
+        "recorded_async": _recorded,
+        "recorded_interface_async": _recorded_interface,
         "record_results": lambda recorder, obj, results: recorder.record_results(obj, results),
         "simulation_verdict": lambda result: "passed",
         "write_async": _write_receipt_async,

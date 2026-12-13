@@ -40,7 +40,8 @@ where or when it was looked at: its declaration as 'pc copy' writes it
 ('partcad.serialize': rendered, normalized, defaults left out), less what people
 say about it ('UNREAD_KEYS'); the files it is built from, each by the id git
 gives its content, read through the repository's filters so that a checkout
-with CRLF line ends is no change ('partcad.changes'); and the hashes of what it
+with CRLF line ends is no change ('partcad.changes'), and a symbolic link by
+its target and what that holds; and the hashes of what it
 uses, as its 'dependencies' list them. So it is the same on every machine that
 has the same files, a verdict written on one is read on another as the verdict
 for the same thing, and an object changes its hash when anything it is made of
@@ -301,7 +302,7 @@ class Recorder:
             return list(self._problems[package]) if package in self._problems else None
 
 
-async def recorded(recorder: typing.Optional[Recorder], test, shape, verdict_coroutine) -> bool:
+async def recorded_async(recorder: typing.Optional[Recorder], test, shape, verdict_coroutine) -> bool:
     """Await a check's verdict on a shape, and note it on 'recorder', read as a report reads it.
 
     What the check says on the way to it is collected the way 'partcad.qual.report'
@@ -333,7 +334,7 @@ async def recorded(recorder: typing.Optional[Recorder], test, shape, verdict_cor
     return verdict
 
 
-async def recorded_interface(recorder: typing.Optional[Recorder], interface, verdict_coroutine) -> bool:
+async def recorded_interface_async(recorder: typing.Optional[Recorder], interface, verdict_coroutine) -> bool:
     """Await an interface's qualification -- that it builds, the one check it is asked -- and note it."""
     verdict = await verdict_coroutine
     if recorder is not None:
@@ -374,6 +375,29 @@ def _digest(value) -> str:
 
 def _base(name: str) -> str:
     return name.partition(";")[0]
+
+
+def _source_digest(path: str, repository) -> typing.Optional[str]:
+    """What the file at 'path' holds, as 'partcad.changes' says it; a symbolic link by what it says and what it holds.
+
+    Git keeps a link as its target, and 'partcad.changes' asks after it as git
+    does. What an object is built from is what the link points at, though, and a
+    verdict on it is one on that content: so a link's digest folds in the digest
+    of the file it leads to, read the same way (through the repository's filters
+    when it is in the repository's working tree).
+    """
+    from .. import changes
+
+    digest = changes._digest(path, repository)
+    if digest is None or not os.path.islink(path):
+        return digest
+    target = os.path.realpath(path)
+    held = None
+    if repository is not None and _within(target, repository.repo.workdir):
+        held = changes._digest(target, repository)
+    if held is None:
+        held = changes._digest(target)
+    return _digest({"link": digest, "target": held})
 
 
 class Hashes:
@@ -429,7 +453,7 @@ class Hashes:
 
         repository = self._repository(project)
         return {
-            rel: changes._digest(os.path.join(project.config_dir, *rel.split("/")), repository)
+            rel: _source_digest(os.path.join(project.config_dir, *rel.split("/")), repository)
             for rel in changes.object_files(project, kind, _base(name))
         }
 
@@ -475,7 +499,9 @@ class Hashes:
             found[(package, used)] = (used_kind, None)
         return {key: value for key, value in found.items() if not object_dependencies.is_builtin(key[0])}
 
-    async def of(self, package: str, kind: str, name: str, shape=None) -> typing.Tuple[typing.Optional[str], dict]:
+    async def of_async(
+        self, package: str, kind: str, name: str, shape=None
+    ) -> typing.Tuple[typing.Optional[str], dict]:
         """The hash of '<package>:<name>', a '<kind>', and the hash of each object it uses, by full name.
 
         'shape' is the object itself, when the caller holds it: what it was
@@ -498,7 +524,7 @@ class Hashes:
             dependencies = {}
             uses = await self._uses(project, kind, name, shape)
             for (used_package, used), (used_kind, used_shape) in sorted(uses.items(), key=lambda item: item[0]):
-                found, _ = await self.of(used_package, used_kind, used, used_shape)
+                found, _ = await self.of_async(used_package, used_kind, used, used_shape)
                 dependencies["%s:%s" % (used_package, used)] = found
             value = _digest(
                 {
@@ -663,7 +689,12 @@ def _plain(value):
 
 
 def loads(text: str) -> dict:
-    """What a receipt file holds; raises ReceiptError for a file that is not a mapping PartCAD can read."""
+    """What a receipt file holds; raises ReceiptError for a file that is not a receipt PartCAD can read.
+
+    A mapping that names no 'package' is somebody else's file -- the package's
+    own 'partcad.yaml', named by mistake -- and not a receipt to lay this run's
+    findings over: replaced, it would be gone. An empty file is an empty receipt.
+    """
     import ruamel.yaml
 
     try:
@@ -674,6 +705,8 @@ def loads(text: str) -> dict:
         return {}
     if not isinstance(value, dict):
         raise ReceiptError("it is not a mapping")
+    if value and not isinstance(value.get("package"), str):
+        raise ReceiptError("it names no 'package'")
     return value
 
 
@@ -696,7 +729,7 @@ async def _entries(hashes: Hashes, package: str, recorded_objects: dict) -> dict
     for name in sorted(recorded_objects):
         found = recorded_objects[name]
         kind = found["kind"]
-        digest, dependencies = await hashes.of(package, kind, name, found["shape"])
+        digest, dependencies = await hashes.of_async(package, kind, name, found["shape"])
         entries[name] = {
             "kind": kind,
             "hash": digest,
@@ -762,6 +795,13 @@ async def write_async(ctx, recorder: Recorder) -> list:
         answer = {"package": package, "file": relative, "path": path, "changed": False}
         answers.append(answer)
         try:
+            if not _within(path, project.config_dir):
+                # A link on the way -- the file or a directory above it -- that
+                # leads out of the package: 'file_of' reads the path as written.
+                raise ReceiptError(
+                    "%s leads out of the package through a symbolic link; name a file inside it in 'qual: %s:'"
+                    % (relative, KEY)
+                )
             entries = await _entries(hashes, package, recorder.objects(package))
             walked = recorder.was_walked(package)
             names = declared(project) if walked else None

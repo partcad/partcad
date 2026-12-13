@@ -135,7 +135,8 @@ def test_the_simulations_json_and_the_receipts_are_not_both_printed(monkeypatch)
 
 
 def test_a_path_is_written_with_forward_slashes(monkeypatch):
+    # The path Windows gives, on every platform: '\\' between its parts.
+    monkeypatch.setattr(test.os.path, "relpath", lambda path, start: "sub\\partcad-qual.yaml")
     if os.sep == "/":
         monkeypatch.setattr(os, "sep", "\\")
-        monkeypatch.setattr(test.os.path, "relpath", lambda path, start: "sub\\partcad-qual.yaml")
     assert test.shown_path("anything") == "sub/partcad-qual.yaml"

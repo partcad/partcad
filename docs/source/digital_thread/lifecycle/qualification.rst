@@ -216,7 +216,8 @@ holds and the verdicts on it travel together:
 An object's ``hash`` is what it is made of, and nothing about where or when it
 was looked at: its declaration as ``pc copy`` writes it, less what people say
 about it (``desc``, ``docs``, ``comments``); the files it is built from, by the
-id git gives their content, so a checkout with other line endings is no change;
+id git gives their content, so a checkout with other line endings is no change
+(a symbolic link by its target and by what that holds);
 and the hashes of what it uses, which ``dependencies`` lists -- the sketch a part
 is extruded from, the parts an assembly places, the interfaces it implements.
 So the same files give the same hash on every machine, and changing a part moves
@@ -253,6 +254,11 @@ its own ``qual:`` section (which is why no qualification plugin can be called
 
   qual:
     receipt: qualification/receipt.yaml   # or false, for none
+
+The file has to be inside the package, a symbolic link on the way to it included.
+A file that is there and is not a receipt -- not YAML, or no ``package:`` in it,
+like the package's own ``partcad.yaml`` -- is left as it is, and the run says it
+could not write the receipt.
 
 Before a commit
 ^^^^^^^^^^^^^^^

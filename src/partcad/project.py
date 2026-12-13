@@ -4937,7 +4937,7 @@ class Project(project_config.Configuration):
             interface_method = "test_log_wrapper_async" if use_wrapper else "test_async"
             tasks.extend(
                 asyncio.create_task(
-                    qual_receipt.recorded_interface(recorder, obj, getattr(obj, interface_method)(ctx, tests))
+                    qual_receipt.recorded_interface_async(recorder, obj, getattr(obj, interface_method)(ctx, tests))
                 )
                 for obj in interfaces
             )
@@ -4952,7 +4952,7 @@ class Project(project_config.Configuration):
             # and is asked of the object beside the checks it declares itself.
             tasks.extend(
                 asyncio.create_task(
-                    qual_receipt.recorded(
+                    qual_receipt.recorded_async(
                         recorder, t, obj, getattr(t, test_method)(tests, ctx, obj, *([test_ctx] if test_ctx else []))
                     )
                 )

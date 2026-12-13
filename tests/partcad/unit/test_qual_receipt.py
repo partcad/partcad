@@ -12,10 +12,12 @@ cache is recorded as the one the check gave.
 """
 
 import asyncio
+import os
 import types
 
 import pytest
 
+from partcad import changes
 from partcad.qual import receipt
 from partcad.qual.qualification import Qualification
 
@@ -155,10 +157,34 @@ def test_the_file_reads_back_as_it_was_written():
     assert "  a:\n    kind: sketch\n" in text
 
 
-@pytest.mark.parametrize("text", ["- a\n- b\n", "[unclosed\n"])
+@pytest.mark.parametrize("text", ["- a\n- b\n", "[unclosed\n", "name: //pkg\nparts: {}\n"])
 def test_a_file_that_is_not_a_receipt_is_said_so(text):
     with pytest.raises(receipt.ReceiptError):
         receipt.loads(text)
+
+
+def test_an_empty_file_is_an_empty_receipt():
+    assert receipt.loads("") == {}
+    assert receipt.loads("{}\n") == {}
+
+
+def test_a_file_is_hashed_as_git_has_it(tmp_path):
+    source = tmp_path / "bracket.py"
+    source.write_text("print(1)\n", encoding="utf-8")
+    assert receipt._source_digest(str(source), None) == changes._digest(str(source))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symbolic links need a privilege there")
+def test_a_linked_source_is_hashed_by_what_it_leads_to_too(tmp_path):
+    shared = tmp_path / "shared.py"
+    shared.write_text("print(1)\n", encoding="utf-8")
+    link = tmp_path / "bracket.py"
+    link.symlink_to(shared)
+    before = receipt._source_digest(str(link), None)
+    assert before != changes._digest(str(link))
+
+    shared.write_text("print(2)\n", encoding="utf-8")
+    assert receipt._source_digest(str(link), None) != before
 
 
 def test_object_verdicts():
@@ -279,16 +305,16 @@ class _Warns(Qualification):
 
 
 @pytest.mark.parametrize("check, expected", [(_NothingToAsk, "not-applicable"), (_Warns, "warned")])
-def test_a_remembered_verdict_is_recorded_as_the_one_worked_out(check, expected):
+def test_a_remembered_verdict_is_recorded_as_the_one_worked_out(check, expected, monkeypatch):
     """Recorded as 'passed' on every run after the first, a receipt changed when nothing had."""
-    Qualification.MAX_CONCURRENT_TESTS = 8
+    monkeypatch.setattr(Qualification, "MAX_CONCURRENT_TESTS", 8)
     test = check()
     ctx = types.SimpleNamespace(cache_tests=_MemoryCache())
     shape = _Shape()
     verdicts = []
     for _ in range(2):
         recorder = receipt.Recorder()
-        assert asyncio.run(receipt.recorded(recorder, test, shape, test.test_cached([], ctx, shape)))
+        assert asyncio.run(receipt.recorded_async(recorder, test, shape, test.test_cached([], ctx, shape)))
         verdicts.append(recorder.objects("//pkg")["bracket"]["tests"])
     assert verdicts == [{test.name: expected}] * 2
     if isinstance(test, _NothingToAsk):
@@ -302,10 +328,10 @@ def test_an_interface_is_recorded_as_built_or_not():
     async def verdict(value):
         return value
 
-    assert asyncio.run(receipt.recorded_interface(recorder, interface, verdict(True)))
+    assert asyncio.run(receipt.recorded_interface_async(recorder, interface, verdict(True)))
     assert recorder.objects("//pkg")["mount"]["kind"] == "interface"
     assert recorder.objects("//pkg")["mount"]["tests"] == {"cad": "passed"}
-    assert not asyncio.run(receipt.recorded_interface(recorder, interface, verdict(False)))
+    assert not asyncio.run(receipt.recorded_interface_async(recorder, interface, verdict(False)))
     assert recorder.objects("//pkg")["mount"]["tests"] == {"cad": "failed"}
 
 

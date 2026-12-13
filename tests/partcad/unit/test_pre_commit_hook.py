@@ -103,6 +103,19 @@ def test_installed_into_the_repository_of_the_root(repository, caplog):
     assert "in place already" in caplog.text
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a file mode git reads")
+def test_a_hook_that_lost_its_mode_is_made_executable_again(repository, caplog):
+    assert hook.install(str(repository / "sub"))
+    path = _hook_file(repository)
+    text = path.read_text(encoding="utf-8")
+    path.chmod(0o644)
+    caplog.set_level(logging.INFO, logger="partcad")
+    assert hook.install(str(repository / "sub"))
+    assert path.stat().st_mode & 0o777 == 0o755
+    assert path.read_text(encoding="utf-8") == text
+    assert "in place already" not in caplog.text
+
+
 def test_the_root_is_the_partcad_root_and_not_the_package(repository):
     inner = repository / "sub" / "inner"
     inner.mkdir()

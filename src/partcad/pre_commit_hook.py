@@ -202,6 +202,22 @@ def merged(existing: Optional[str], new_block: str) -> str:
     return new_block + "\n" + existing
 
 
+def _made_executable(path: str) -> bool:
+    """Make the hook at 'path' executable by whoever can read it, as git runs only such a hook; whether it had to be.
+
+    Not on Windows, where a file has no such bits to set and Git for Windows
+    runs a hook by the '#!' it starts with.
+    """
+    if os.name == "nt":
+        return False
+    mode = os.stat(path).st_mode
+    executable = mode | ((mode & 0o444) >> 2)
+    if executable == mode:
+        return False
+    os.chmod(path, executable)
+    return True
+
+
 def install(package_dir: str = ".") -> bool:
     """Install the pre-commit hook into the git repository holding the PartCAD root of `package_dir`.
 
@@ -239,15 +255,16 @@ def install(package_dir: str = ".") -> bool:
             with open(path, "r", encoding="utf-8", newline="") as f:
                 existing = f.read()
         text = merged(existing, block(os.path.relpath(root, repository)))
-        if text == existing:
+        unchanged = text == existing
+        if not unchanged:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+        # Made executable even when its text is as it would be written: a hook
+        # git skips is no hook at all, whatever it says.
+        if not _made_executable(path) and unchanged:
             pc_logging.info("The git pre-commit hook is in place already: %s" % path)
             return True
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="") as f:
-            f.write(text)
-        mode = os.stat(path).st_mode
-        # Executable by whoever can read it: git runs a hook only if it is.
-        os.chmod(path, mode | ((mode & 0o444) >> 2))
     except HookError as e:
         pc_logging.warning("Not installing a git pre-commit hook: %s: %s; %s" % (path, e, advice))
         return False

@@ -11,6 +11,8 @@ checks a receipt records is the run's business, and a partial run is the case
 that has rules.
 """
 
+import os
+
 import pytest
 import yaml
 
@@ -138,6 +140,33 @@ def test_a_file_that_is_not_a_receipt_is_left_alone_and_said_so(tmp_path):
     assert pc_logging.had_errors
 
 
+def test_a_package_s_own_configuration_is_not_taken_for_its_receipt(tmp_path):
+    named = dict(PACKAGE, qual={"receipt": "partcad.yaml"})
+    session = _session(tmp_path, named)
+    before = (tmp_path / "partcad.yaml").read_bytes()
+
+    answer = operations.qual_run(session, {"filter": "cad"})
+
+    assert "names no 'package'" in answer["receipts"][0]["error"]
+    assert (tmp_path / "partcad.yaml").read_bytes() == before
+    assert pc_logging.had_errors
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symbolic links need a privilege there")
+def test_a_receipt_is_not_written_out_of_the_package_through_a_link(tmp_path):
+    package, elsewhere = tmp_path / "package", tmp_path / "elsewhere"
+    package.mkdir()
+    elsewhere.mkdir()
+    (package / "out").symlink_to(elsewhere, target_is_directory=True)
+    named = dict(PACKAGE, qual={"receipt": "out/receipt.yaml"})
+
+    answer = operations.qual_run(_session(package, named), {"filter": "cad"})
+
+    assert "leads out of the package" in answer["receipts"][0]["error"]
+    assert list(elsewhere.iterdir()) == []
+    assert pc_logging.had_errors
+
+
 def test_an_object_that_cannot_be_made_is_in_the_receipt_as_such(tmp_path):
     broken = dict(PACKAGE, parts=dict(PACKAGE["parts"], missing={"type": "step", "path": "nowhere.step"}))
     answer = operations.qual_run(_session(tmp_path, broken), {"filter": "cad"})
@@ -253,8 +282,8 @@ SIMULATED = dict(
             PACKAGE["parts"]["puck"],
             qual={
                 "sim": {
-                    "stands": {"scene": "floor", "simulation": "//sim:engine", "validation": "after.z > 0"},
-                    "slides": {"scene": "floor", "simulation": "//sim:engine", "validation": "after.x < 1"},
+                    "stands": {"scene": "floor", "path": "//sim:engine", "validation": "after.z > 0"},
+                    "slides": {"scene": "floor", "path": "//sim:engine", "validation": "after.x < 1"},
                 }
             },
         )
@@ -303,3 +332,11 @@ def test_each_simulation_run_is_in_the_receipt(tmp_path, simulated):
     assert [plugin for _, _, plugin in simulated] == ["//other:engine"] * 2
     assert answer["receipts"] == []
     assert path.read_bytes() == before
+
+    # Named all the same, the simulator the puck names runs the puck's claim.
+    simulated.clear()
+    answer = operations.qual_simulate(
+        session, {"package": "//", "object": "puck", "filter": "stands", "plugin": "//sim:engine"}
+    )
+    assert simulated == [("puck", "stands", "//sim:engine")]
+    assert [(entry["file"], entry["changed"]) for entry in answer["receipts"]] == [(receipt.DEFAULT_FILE, False)]
