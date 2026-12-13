@@ -284,3 +284,28 @@ def test_a_reference_style_picture_comes_with_the_page_and_a_link_to_a_picture_d
     page = _page(project, tmp_path, render_missing=False)
 
     assert page["images"] == {"overview.png": os.path.realpath(package / "overview.png")}
+
+
+def test_a_picture_the_object_s_own_export_section_puts_outside_the_scratch_is_not_rendered(tmp_path, monkeypatch):
+    """Where the render writes is the renderer's to say: the object's own 'export:' prefix, not the document's."""
+    package, project = _package(
+        tmp_path,
+        "render:\n  svg:\n    prefix: images\n"
+        "sketches:\n"
+        "  plan:\n    type: basic\n    square:\n      side: 10.0\n    export:\n      svg:\n        prefix: ../outside\n"
+        "  disc:\n    type: basic\n    circle: 5.0\n",
+    )
+    asked = []
+
+    async def render_async(sketches=None, **_):
+        asked.append(sketches)
+
+    monkeypatch.setattr(project, "render_async", render_async)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+
+    _page(project, scratch)
+
+    # The one whose file stays in the scratch directory, and not the other.
+    assert asked == [["disc"]]
+    assert not (tmp_path / "outside").exists()

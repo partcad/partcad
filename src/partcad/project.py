@@ -6135,7 +6135,7 @@ class Project(project_config.Configuration):
             # the page, which the pass after the render writes.
             self.readme_lines(render_cfg, output_dir, footer=False, image_found=found_or_missing)
             for fmt, by_kind in missing.items():
-                named = await self._readme_images_to_render_async(fmt, by_kind)
+                named = await self._readme_images_to_render_async(fmt, by_kind, scratch_dir)
                 if not any(named.values()):
                     continue
                 if checkpoint is not None:
@@ -6169,8 +6169,15 @@ class Project(project_config.Configuration):
                     images[link] = file
         return {"path": path, "lines": lines, "images": images, "packages": packages}
 
-    async def _readme_images_to_render_async(self, fmt, by_kind) -> dict:
-        """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc render' over the package renders."""
+    async def _readme_images_to_render_async(self, fmt, by_kind, scratch_dir) -> dict:
+        """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc render' over the package renders.
+
+        And only those whose picture the render would write inside 'scratch_dir':
+        where it goes is the renderer's to say ('Shape.output_getopts', every
+        layer of the object's configuration included - its own 'export:' as
+        much as the package's 'render:'), so it is asked, and an object whose
+        file would land anywhere else is not rendered for the page.
+        """
         # A part on this loop: one an assembly materializes is built by its
         # asynchronous accessor (see 'get_part').
         getters = {"sketch": self.get_sketch, "assembly": self.get_assembly, "scene": self.get_scene}
@@ -6187,6 +6194,14 @@ class Project(project_config.Configuration):
                 if not self._should_render_format(fmt, self._output_cfg(shape), None, kind):
                     continue
                 if _unfinalized_reason(shape) is not None or fast_only_mod.leaves_out(shape):
+                    continue
+                try:
+                    _, written = shape.output_getopts(self.ctx, fmt, project=self, output_dir=scratch_dir)
+                except Exception as e:
+                    # What the render would fail on too: not rendered for the page.
+                    pc_logging.debug("Not rendering %s for the package document: %s" % (name, e))
+                    continue
+                if not _readme_contained(written, (scratch_dir,)):
                     continue
                 named.setdefault(kind, []).append(name)
         return named
