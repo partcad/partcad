@@ -66,7 +66,7 @@ import {
 import { el, empty, placeholder } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
 import { LOOK_CHANGED } from './look';
-import { ANALYSIS_LABELS, AnalysisTabId, CaeData, CaeFinding } from './messages';
+import { ANALYSIS_LABELS, CaeData, CaeFinding, isAnalysis } from './messages';
 import { Bounds } from './section';
 import { Navigable, onScreen, spaceMouse } from './spacemouse';
 import {
@@ -855,8 +855,6 @@ function dispose(object: THREE.Object3D): void {
  * what it is handed, and ends whatever it drew before.
  */
 export class CaeResult implements CaeResultView {
-    /** What the analysis is called on its tab, which is what the pane calls it too. */
-    private readonly label: string;
     private readonly model = el('div', 'cae-model');
     private readonly findings = el('div', 'cae-findings');
     private imageView: ImageView | undefined;
@@ -877,8 +875,7 @@ export class CaeResult implements CaeResultView {
      */
     public onViewChange: (() => void) | undefined;
 
-    constructor(host: HTMLElement, analysis: AnalysisTabId) {
-        this.label = ANALYSIS_LABELS[analysis];
+    constructor(host: HTMLElement) {
         host.appendChild(this.model);
         host.appendChild(this.findings);
         this.setBusy('Waiting for PartCAD…');
@@ -918,7 +915,9 @@ export class CaeResult implements CaeResultView {
             // A fresh one each time: 'clearModel()' disposed of whatever the
             // previous run put here, listeners included.
             this.imageView = new ImageView(this.model);
-            this.imageView.show(data.content, IMAGE_TYPES[extension], `${this.label} result for ${data.object}`);
+            // Called what the list calls its analysis: the FEA tab draws three.
+            const label = isAnalysis(data.analysis) ? ANALYSIS_LABELS[data.analysis] : data.analysis;
+            this.imageView.show(data.content, IMAGE_TYPES[extension], `${label} result for ${data.object}`);
             return;
         }
 

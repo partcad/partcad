@@ -3577,6 +3577,48 @@ body.busy * {
     color: inherit;
 }
 
+/* A group of a list of scenarios - the FEA tab's Static, Dynamic and Thermal -
+   as a tree's heading: the arrow saying whether it is open, its name, and how
+   many scenarios are under it. The rows under it are indented by the arrow's
+   width, so that their marks line up under its name. */
+.scenario-group {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.4rem 0.15rem;
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.85em;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+
+.scenario-group:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+.scenario-group:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+}
+
+.scenario-twisty {
+    flex: 0 0 1em;
+    text-align: center;
+}
+
+.scenario-count {
+    margin-left: auto;
+    font-weight: normal;
+}
+
+.build-item.scenario-grouped {
+    padding-left: calc(0.4rem + 1em + 0.3rem);
+}
+
 .ops-section {
     margin-top: 0.8rem;
 }

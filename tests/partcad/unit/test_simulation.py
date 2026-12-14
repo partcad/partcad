@@ -138,6 +138,16 @@ def test_the_whole_result_is_available_beside_the_two():
     assert simulation.validate(entry, dict(result_with(1.0, 1.0), steps=5000), "//p:block") is True
 
 
+def test_an_expression_written_over_several_lines_is_one_expression():
+    """What a YAML block ('validation: |') hands over: lines Python joins only inside brackets."""
+    entry = declaration(
+        validation='after["bodies"]["block"]["pos"][2] > 5.0\n'
+        'and before["bodies"]["block"]["pos"][2] > 5.0  # it started up there too\n'
+    )
+    assert simulation.validate(entry, result_with(10.0, 9.9), "//p:block") is True
+    assert simulation.validate(entry, result_with(10.0, 0.1), "//p:block") is False
+
+
 def test_no_validation_is_no_verdict_rather_than_a_pass():
     """A run that states no condition ran; it did not pass anything."""
     assert simulation.validate(declaration(), result_with(1.0, 1.0), "//p:block") is None

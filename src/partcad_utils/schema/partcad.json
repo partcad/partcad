@@ -242,7 +242,7 @@
       "pattern": "^[a-zA-Z0-9_/./-]+$",
       "description": "A scenario's name: what 'pc cae <analysis> -f' selects, what a report prints beside the findings, and what names the model file a run writes ('<part>.<analysis>.<name>.<extension>'). It cannot be a key a scenario takes, which is what tells a section of named scenarios from the one unnamed set of conditions a section used to be",
       "not": {
-        "enum": ["desc", "feature", "implementation", "params", "fix", "load", "gravity", "outlet", "temperature", "heat", "convection"]
+        "enum": ["desc", "feature", "implementation", "params", "validation", "fix", "load", "gravity", "outlet", "temperature", "heat", "convection"]
       }
     },
     "cae-scenario-feature": {
@@ -255,6 +255,11 @@
     "cae-scenario-params": {
       "type": "object",
       "description": "Parameter values handed to the implementation for this scenario, overriding what its 'cae:' configuration says (e.g. 'mesh_size'); a run's own parameters override these in turn"
+    },
+    "cae-scenario-validation": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What the answer has to be: a Python expression over what the implementation measured, true when the object is what it has to be - for 'fea', 'peak_von_mises' in MPa, 'peak_displacement' in mm and 'reaction' in N (e.g. 'peak_von_mises <= 120 and peak_displacement <= 0.5'), plus any the implementation measures under names of its own, and all of them as 'measurements'. A scenario that states one is judged by it, and the implementation's findings are reported beside it without deciding; one that states none is judged by its findings ('pc cae info' lists the names)"
     },
     "cae-set": {
       "description": "Interface types this object implements, each meaning every instance of it: a name, a list of names, or a map from a name to the instances meant (nothing under a name is all of them)",
@@ -315,6 +320,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "fix": { "$ref": "#/definitions/cae-set" },
         "load": { "$ref": "#/definitions/cae-load-values" },
@@ -348,6 +354,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "fix": { "$ref": "#/definitions/cae-set" },
         "load": { "$ref": "#/definitions/cae-load-values" },
@@ -375,6 +382,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "fix": { "$ref": "#/definitions/cae-set" }
       },
@@ -400,6 +408,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "temperature": { "$ref": "#/definitions/cae-values" },
         "heat": { "$ref": "#/definitions/cae-values" },

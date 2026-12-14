@@ -1082,6 +1082,8 @@ Object commands
                 rail:
                   left: 30 N      # one named instance carries this
                   right: 30 N
+              # what the answer has to be, in N, mm and MPa
+              validation: peak_von_mises <= 120 and peak_displacement <= 0.5
             hook-only:            # another, asked of the same part
               fix:
                 - m3-screw
@@ -1194,9 +1196,62 @@ Object commands
   other's. Which format the model is — 3D or 2D — is the implementation's choice, and PartCAD does not convert
   it. The **findings** are the other half of the answer: a JSON array of
   what the analysis has to say about the part, printed as a table under the scenario it is of, or with
-  ``--json`` as one array of every scenario's findings, each carrying the ``scenario`` it is of. ``pc cae``
-  exits non-zero when there is at least one, or when a scenario did not run -- each says why in the log, and
-  the others are run all the same -- so it can be used as a gate.
+  ``--json`` as one array of every scenario's findings, each carrying the ``scenario`` it is of.
+
+  .. _cae-validation:
+
+  **What the answer has to be** is the part's to say, beside the load it is for. The findings are the
+  implementation's opinion, against thresholds of its own (CalculiX's ``safety_factor`` and
+  ``max_displacement``); a scenario that states ``validation:`` holds the part to a limit of its own instead -- a
+  Python expression, the kind ``qual: sim:`` writes, over the numbers the implementation **measured**, true when
+  the part is what it has to be. So the limit lives with the part and the solver is neutral -- it measures, and
+  the part judges. The names an expression reads are PartCAD's, in PartCAD's units, so that it means the same
+  whichever implementation ``-i`` picks. They are the numbers every implementation in the index can work out for
+  the analysis:
+
+  =============  ======================  =========  ===============================================================
+  Analysis       Name                    Unit       What it is
+  =============  ======================  =========  ===============================================================
+  ``fea``        ``peak_von_mises``      MPa        the highest von Mises stress anywhere in the part
+  ``fea``        ``peak_displacement``   mm         the furthest any point of the part moves
+  ``fea``        ``reaction``            N          the magnitude of the total force the fixtures hold the part with
+  ``dynamic``    ``first_frequency``     Hz         the lowest natural frequency of the part, held as it is
+  ``dynamic``    ``frequencies``         Hz         the natural frequencies found, lowest first, as a list
+  ``thermal``    ``peak_temperature``    °C         the highest temperature anywhere in the part
+  ``thermal``    ``min_temperature``     °C         the lowest temperature anywhere in the part
+  ``cfd``        ``flow_rate``           m³/s       the volume of fluid leaving through the outlets each second
+  ``cfd``        ``peak_speed``          m/s        the highest speed of the fluid anywhere
+  ``cfd``        ``mean_speed``          m/s        the flow rate over the outlets' area
+  ``cfd``        ``pressure_drop``       Pa         the static pressure the flow is driven across, inlets to outlets
+  ``cfd``        ``reynolds``                       the Reynolds number at the outlets: laminar below about 2300
+  =============  ======================  =========  ===============================================================
+
+  A structural analysis is in N, mm and MPa -- one consistent set, since a newton per square millimetre is a
+  megapascal -- a temperature is in degrees Celsius, as a part states one, and a flow is in SI, which every flow
+  solver works in and every flow threshold is written in. A lower bound on ``reaction`` is how a validation proves
+  the load actually landed on the part; ``frequencies`` is a list, so ``min(frequencies) > 200`` and
+  ``len(frequencies) >= 3`` read as they look. An implementation reports these as ``measurements`` beside its
+  findings, and may measure more under names of its own, which an expression reads the same way; all of them are
+  ``measurements`` too, which is how a name that is not a Python name is read. An expression that reads a name the
+  implementation did not measure fails its scenario and says what it did measure, rather than letting the part
+  pass unjudged. ``pc cae info <analysis>`` lists the names; the run prints the expression, whether it held and
+  every measurement it was judged on. A validation is not part of what the implementation is asked, so editing
+  one judges the last solve again without solving again, and one that is not a Python expression is refused
+  before anything is solved.
+
+  A scenario that states a validation is judged by it **and** by every finding the validation does not replace.
+  A finding made by one of the implementation's own thresholds says which, as ``limit`` -- the parameter that
+  decided it, such as ``max_displacement`` -- and is printed with ``[limit: max_displacement, which the
+  'validation' replaces]``: it does not decide. Any other finding still fails the scenario, because it says that
+  the numbers are not to be trusted rather than that they are too high -- a port that reached no material, a flow
+  that did not settle -- and a limit held against numbers like that holds nothing. An implementation that marks
+  none of its findings is judged by all of them.
+
+  ``pc cae`` exits non-zero when a scenario fails by that rule -- its validation does not hold, or it found
+  something its validation does not replace, or, for a scenario that states none, it has any finding at all -- or
+  when a scenario did not run: each says why in the log, and the others are run all the same, so it can be used
+  as a gate. A validation that does not hold is one of the findings ``--json`` prints, with ``where:
+  validation``.
 
   Who runs the analysis is ``<package>:<file type>``. It defaults to the :doc:`user configuration
   </maintenance/automation>` option named after the analysis — ``caeFeaImplementation`` (``//pub/feature/cae/calculix:fea``),
@@ -1213,8 +1268,8 @@ Object commands
   -- ``-i``, a scenario's own ``implementation:``, or the ``caeFeaImplementation`` option and its siblings --
   and what that implementation is: its package and what the package says of itself, its script and the model
   format it writes, what it reads (``reads:``), what it runs in (its Python, its requirements, its image or
-  container), and every parameter it declares. Given a part, it lists the part's scenarios of the analysis
-  too, each with its conditions as PartCAD hands them over and its ``params:``, and adds a ``VALUE`` column to
+  container), every parameter it declares, and the measurements a ``validation:`` reads. Given a part, it lists the part's scenarios of the analysis
+  too, each with its conditions as PartCAD hands them over, its ``params:`` and its ``validation:``, and adds a ``VALUE`` column to
   the parameters where the part's package re-tunes one. ``-f <scenario>`` says whose ``implementation:`` to
   read, and ``--json`` prints the answer as a JSON object::
 
@@ -1257,8 +1312,9 @@ Object commands
 
   ``pc qual test`` runs the same analyses. Its ``fea``, ``dynamic``, ``thermal`` and ``cfd`` tests apply to a part that declares the matching
   section — and to nothing else, so a package of bolts pays nothing for them — and run every scenario of it,
-  failing the part on any of them and naming which. **One thing passes: every scenario ran and reported no
-  findings.** A malformed section fails; a plugin that cannot be resolved fails (the
+  failing the part on any of them and naming which. **One thing passes: every scenario ran, and its**
+  ``validation:`` **held with nothing else found -- or, for a scenario that states none, it reported no
+  findings** (see :ref:`what a validation reads <cae-validation>`, which says what "nothing else" leaves out). A malformed section fails, a validation that is not a Python expression among it; a plugin that cannot be resolved fails (the
   package is not a dependency, did not load, or declares no such file type — the configuration is wrong
   wherever the package is opened); a plugin that resolves and cannot run fails too, whether what is missing is
   the solver, the mesher, or a sandbox that will not build. That last one is not a skip on purpose: a part
@@ -1996,7 +2052,8 @@ instead.
   ``--analysis-dynamic``, ``--analysis-thermal``, ``--analysis-cfd``; ``--manufacturing-bvb``,
   ``--manufacturing-build``, ``--manufacturing-buy``, ``--manufacturing-bom``, ``--manufacturing-assembly``;
   ``--validation-test``, ``--validation-simulation``; ``--operations-revisions``, ``--operations-used-by``. With
-  none, the viewer stays on whichever tab it is on. The analysis tabs and the
+  none, the viewer stays on whichever tab it is on. ``--analysis-dynamic`` and ``--analysis-thermal`` open the
+  FEA tab, on its Dynamic or Thermal group. The analysis tabs and the
   Simulation tab list what the object declares -- its scenarios of that analysis, its simulations -- and select
   the first; ``--scenario <name>`` selects the one of that name instead, and is refused with any other tab. The tab travels with the
   shape, so it is the window that draws the object that switches; a tab that does not apply to the object (FEA

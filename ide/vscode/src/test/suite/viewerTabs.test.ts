@@ -14,7 +14,15 @@
 
 import * as assert from 'assert';
 
-import { ANALYSIS_LABELS, ANALYSIS_TABS, TabId, isAnalysisTab } from '../../webview/messages';
+import {
+    ANALYSES,
+    ANALYSES_ON,
+    ANALYSIS_LABELS,
+    ANALYSIS_TABS,
+    ANALYSIS_TAB_LABELS,
+    TabId,
+    isAnalysisTab,
+} from '../../webview/messages';
 import { TabSpec, Tabs } from '../../webview/tabs';
 
 class FakeElement {
@@ -335,23 +343,29 @@ suite('The tab strips', () => {
         assert.strictEqual(tabs.current, 'cfd');
     });
 
-    test('the Analysis strip is FEA, Dynamic FEA, Heat Transfer and CFD, in that order', () => {
-        // The id is what 'pc cae' and 'cae.analyze' call the analysis; the label
-        // is what the tab, and the field over its model, call it.
+    test('the Analysis strip is FEA and CFD, and FEA lists the static, dynamic and thermal analyses', () => {
+        // The id is what the tab is opened by; the label is what the strip says.
         assert.deepStrictEqual(
-            ANALYSIS_TABS.map((id) => [id, ANALYSIS_LABELS[id]]),
+            ANALYSIS_TABS.map((id) => [id, ANALYSIS_TAB_LABELS[id], ANALYSES_ON[id]]),
             [
-                ['fea', 'FEA'],
-                ['dynamic', 'Dynamic FEA'],
-                ['thermal', 'Heat Transfer'],
-                ['cfd', 'CFD'],
+                ['fea', 'FEA', ['fea', 'dynamic', 'thermal']],
+                ['cfd', 'CFD', ['cfd']],
             ],
         );
-        // A label for an analysis the strip does not show is one nobody reads.
-        assert.deepStrictEqual(Object.keys(ANALYSIS_LABELS).sort(), [...ANALYSIS_TABS].sort());
+        // Every analysis is listed by one tab, and called something there.
+        assert.deepStrictEqual(
+            ANALYSIS_TABS.flatMap((id) => ANALYSES_ON[id]),
+            ANALYSES,
+        );
+        assert.deepStrictEqual(
+            ANALYSES.map((analysis) => ANALYSIS_LABELS[analysis]),
+            ['Static', 'Dynamic', 'Thermal', 'CFD'],
+        );
         for (const tab of ANALYSIS_TABS) {
             assert.strictEqual(isAnalysisTab(tab), true, tab);
         }
+        // An analysis the FEA tab groups is not a tab of its own.
+        assert.strictEqual(isAnalysisTab('dynamic'), false);
         assert.strictEqual(isAnalysisTab('3d'), false);
         assert.strictEqual(isAnalysisTab('analysis'), false);
 
@@ -362,16 +376,16 @@ suite('The tab strips', () => {
         tabs.setTabs(
             ANALYSIS_TABS.map((id) => ({
                 id,
-                label: ANALYSIS_LABELS[id],
+                label: ANALYSIS_TAB_LABELS[id],
                 pane: new FakeElement('div') as unknown as HTMLElement,
             })),
         );
         assert.deepStrictEqual(
             bar.children.map((child) => child.textContent),
-            ['FEA', 'Dynamic FEA', 'Heat Transfer', 'CFD'],
+            ['FEA', 'CFD'],
         );
         assert.strictEqual(tabs.current, 'fea');
-        button(bar, 'Heat Transfer').click();
-        assert.strictEqual(tabs.current, 'thermal');
+        button(bar, 'CFD').click();
+        assert.strictEqual(tabs.current, 'cfd');
     });
 });

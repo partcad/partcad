@@ -254,8 +254,8 @@ one tab is no choice, so neither strip is drawn. Its strip is rebuilt `transient
 shown next goes back to the Design tab that was open before rather than to CMF. The CMF tab asks `cmf.info` with the
 show's `kind`, which is the one thing that finds a declaration: its name is no object's.
 
-**The panel is a strip of tabs over one object, not a canvas.** 3D first, then FEA, Dynamic FEA, Heat Transfer and
-CFD for a part, then Manufacturing: what is built and what is bought, how to build it, the bill of materials, where
+**The panel is a strip of tabs over one object, not a canvas.** 3D first, then FEA (the static, dynamic and
+thermal scenarios, a group each) and CFD for a part, then Manufacturing: what is built and what is bought, how to build it, the bill of materials, where
 to buy it and the assembly instructions; then Qualification, a tab per subtype of qualification test: Basic (first)
 and Topology, every test of theirs `pc qual test` runs, test by test, a topology finding with the place on the
 object it is about; Simulation, the simulations the object declares under `qual: sim:`, each run and shown as the
@@ -462,18 +462,25 @@ as data rather
 than as a file -- the same rule as everywhere else in this extension: extend the one backend, do not
 reimplement it in TypeScript.
 
-The Analysis tabs -- FEA, Dynamic FEA, Heat Transfer and CFD -- are the ones that *act* rather than ask:
-selecting a scenario runs a solver. Each is named after its analysis on the command line (`fea`, `dynamic`,
-`thermal`, `cfd`), which is the id the host asks `cae.analyze` for; the label a person reads is
-`ANALYSIS_LABELS` in `src/webview/messages.ts`, and it is never derived from the id -- "DYNAMIC" is not what
-anybody calls a modal analysis. A part's section for an analysis is a map of named scenarios, as `qual: sim:` is a
-map of simulations, so each tab is a list of them, laid out and run like the Simulation tab
-(`src/webview/analysis.ts`, `AnalysisView`). What a part declares for all four is asked once per show
-(`partcad.caeList` -> `cae.list`, fetched under the group's own id, `analysis`, beside the `partcad.cae` runs the
-analysis tabs' ids fetch -- the list-then-run split Simulation has with `SIMULATION_RUN`); a tab is enabled only
-when the part declares a scenario for it, or has a section that cannot be read, which the tab then says. Each run
-carries a token of its own (`analysisRuns`), as a simulation's does, and its answer is kept per scenario *and*
-implementation while the object is on screen. A scenario that could not run comes back as that scenario's
+The Analysis tabs -- FEA and CFD -- are the ones that *act* rather than ask: selecting a scenario runs a solver.
+**An analysis is not a tab.** There are four analyses, named as on the command line (`fea`, `dynamic`, `thermal`,
+`cfd`: `ANALYSES` in `src/webview/messages.ts`), and two tabs (`ANALYSIS_TABS`): FEA lists the static, the dynamic
+and the thermal scenarios, because all three analyse the part's solid, and CFD the flow ones, because it meshes
+the fluid (`ANALYSES_ON`). The FEA tab's list is a tree, a group per analysis (Static, Dynamic, Thermal --
+`ANALYSIS_LABELS`, never derived from the id: "FEA" is what all three are), which folds away
+(`scenarioList.ts`). A run is asked for, answered and kept by its **analysis**, which is the id the host asks
+`cae.analyze` for, never by the tab it is listed on; and two groups may each have a scenario of one name. The
+sections stay four in `partcad.yaml`, and `pc cae` four commands: what an analysis is is what a solver
+implements. A show may still name `dynamic` or `thermal` as its tab (`pc ide view --analysis-dynamic`), which is
+an alias (`TAB_ALIASES`, kept equal to `partcad_ide_client.protocol.TAB_ALIASES` by a test) for the FEA tab on
+that group. A part's section for an analysis is a map of named scenarios, as `qual: sim:` is a map of
+simulations, so each tab is a list of them, laid out and run like the Simulation tab (`src/webview/analysis.ts`,
+`AnalysisView`). What a part declares for all four is asked once per show (`partcad.caeList` -> `cae.list`,
+fetched under the group's own id, `analysis`, beside the `partcad.cae` runs each analysis's id fetches -- the
+list-then-run split Simulation has with `SIMULATION_RUN`); a tab is enabled only when the part declares a
+scenario it lists, or has a section that cannot be read, which the tab then says -- on the FEA tab, as a row of
+that section's group. Each run carries a token of its own (`analysisRuns`), as a simulation's does, and its
+answer is kept per scenario *and* implementation while the object is on screen. A scenario that could not run comes back as that scenario's
 `error`, not as a JSON-RPC error, and is shown where the model would be. Over the model is **the Simulation
 tab's toolbar, not a UX of its own**: "Analysed by" is the package field Draft's "Drawn by" and Simulation's
 "Simulated by" are too (`packagePicker.ts`, below), offering `CAE_IMPLEMENTATIONS` -- the solvers

@@ -862,9 +862,10 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
-        // The Analysis tabs - FEA, Dynamic FEA, Heat Transfer and CFD. What a
-        // part declares for each of them is configuration, read on every show
-        // to decide which apply: the scenarios of every analysis, one request.
+        // The Analysis tabs - FEA, which lists the static, dynamic and thermal
+        // scenarios, and CFD. What a part declares for each analysis is
+        // configuration, read on every show to decide which apply: the
+        // scenarios of every analysis, one request.
         reg('partcad.caeList', (a) => this.send('cae.list', { package: a.pkg, object: a.name }, a.cancellation));
         // Running one is one command for all of them, as one operation backs
         // every 'pc cae <analysis>' (fea, dynamic, thermal, cfd): which one is

@@ -129,7 +129,7 @@ export class PackagePicker {
         this.input = el('input', `render-select render-plugin package-picker-input ${options.className ?? ''}`.trim());
         this.input.type = 'text';
         this.input.spellcheck = false;
-        this.input.title = `${options.title}. Choose one, or type the name of any other, as '<package>:<name>'`;
+        this.retitle(options.title);
         this.input.setAttribute('aria-label', options.label);
         this.input.setAttribute('role', 'combobox');
         this.input.setAttribute('aria-autocomplete', 'list');
@@ -182,6 +182,11 @@ export class PackagePicker {
     public set disabled(disabled: boolean) {
         this.input.disabled = disabled;
         this.toggle.disabled = disabled;
+    }
+
+    /** Say what the field is, when pointed at, afresh: an owner whose field runs more than one thing. */
+    public retitle(title: string): void {
+        this.input.title = `${title}. Choose one, or type the name of any other, as '<package>:<name>'`;
     }
 
     /**

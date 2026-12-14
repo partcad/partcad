@@ -72,7 +72,8 @@ _OPTIONS = (
         "as_json",
         help=(
             "Print the findings as the JSON array they are, instead of as a table: every scenario's, "
-            "each carrying the 'scenario' it is of"
+            "each carrying the 'scenario' it is of, and a 'validation' that does not hold among them. "
+            "The exit status is the verdict"
         ),
         is_flag=True,
         show_envvar=True,
@@ -132,8 +133,10 @@ def analysis_command(
         raise click.ClickException(
             "%d of %d %s scenario(s) did not run" % (result["failed"], result.get("total", 0), analysis.upper())
         )
-    # A finding is what the user asked about, so a run that produced one is a
-    # run whose answer is "no": `pc cae fea && ...` has to stop there, the same
-    # way `pc qual test` exits non-zero on a failed test.
-    if result and result.get("findings"):
+    # A run whose answer is "no" -- a validation that does not hold, or a
+    # finding where the scenario states none -- has to stop `pc cae fea && ...`
+    # there, the same way `pc qual test` exits non-zero on a failed test. The
+    # daemon says which it was ('ok'), by the rule the check judges by; an
+    # older one that does not say is read the way it always was.
+    if result and not result.get("ok", not result.get("findings")):
         raise SystemExit(1)

@@ -1841,6 +1841,17 @@ def test_the_scenario_asked_for_goes_with_the_tab():
     assert (part.shown_on, part.shown_scenario) == ("fea", "loaded")
 
 
+def test_a_group_of_the_fea_tab_goes_with_the_show_by_its_own_name():
+    """'pc ide view --analysis-dynamic': no tab of its own any more, and the viewer opens the FEA tab on it."""
+    session, _ = make_session()
+    part = FakeShape(name="widget")
+    session.partcad_ctx.shapes[("part", "//:widget")] = part
+
+    operations.inspect_object(session, {"package": "//", "object": "widget", "tab": "dynamic", "scenario": "ringing"})
+
+    assert (part.shown_on, part.shown_scenario) == ("dynamic", "ringing")
+
+
 class FakeSectionable(FakeShape):
     """A shape whose show takes a section, as 'Shape.show()' does."""
 
@@ -4321,9 +4332,15 @@ class FakeCae:
     titled = staticmethod(_real.titled)
     dysfunction_report = staticmethod(_real.dysfunction_report)
     client_model_async = staticmethod(_real.client_model_async)
+    VALIDATION = _real.VALIDATION
+    MEASUREMENTS_KEY = _real.MEASUREMENTS_KEY
+    MEASUREMENTS = _real.MEASUREMENTS
+    judge = staticmethod(_real.judge)
+    validation_finding = staticmethod(_real.validation_finding)
+    validation_report = staticmethod(_real.validation_report)
 
     @staticmethod
-    def findings_report(path, analysis, findings, scenario=None):
+    def findings_report(path, analysis, findings, scenario=None, validated=False):
         return "%s %s%s: %d finding(s)" % (path, analysis, "" if scenario is None else " " + scenario, len(findings))
 
 
@@ -4439,6 +4456,89 @@ def test_cae_analyze_runs_every_scenario_one_after_another():
     assert (result["total"], result["failed"], result["ok"]) == (2, 0, False)
     # Several ran, so nothing is promoted to the top for an older client.
     assert "filepath" not in result
+
+
+def _validated(expression, measurements):
+    """What 'Shape.analyze_async' answers for a scenario stating 'validation:', judged by the real rule."""
+    from partcad import cae
+
+    return {
+        "findings": [],
+        "filepath": "/w/bracket.fea.loaded.glb",
+        "measurements": measurements,
+        "validation": cae.validate("fea", expression, measurements, "//:bracket", "//pkg:fea", "loaded"),
+    }
+
+
+def test_cae_analyze_judges_a_scenario_by_its_validation_and_lists_one_that_does_not_hold():
+    """'ok' is each scenario's verdict by the rule 'pc qual test' judges by, so no client works it out itself."""
+    held = _validated("peak_von_mises <= 200", {"peak_von_mises": 180.0})
+    # A finding of the implementation's own threshold, which a validation that holds does not fail over.
+    held["findings"] = [{"message": "The part does not reach the safety factor of 1.50", "limit": "safety_factor"}]
+    broken = _validated("peak_von_mises <= 120", {"peak_von_mises": 180.0})
+    broken["filepath"] = "/w/bracket.fea.dropped.glb"
+    session, part = make_cae_session(
+        FakeAnalysablePart("bracket", config=TWO, results={"loaded": held, "dropped": broken})
+    )
+
+    result = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea"})
+
+    loaded, dropped = result["analyses"]
+    assert (loaded["ok"], dropped["ok"]) == (True, False)
+    assert loaded["measurements"] == {"peak_von_mises": 180.0}
+    assert loaded["validation"]["holds"] is True
+    # The one that does not hold is among the findings, where '--json' and the IDE's tab look.
+    assert dropped["findings"] == [
+        {
+            "severity": "error",
+            "message": "The 'validation' does not hold: peak_von_mises <= 120",
+            "where": "validation",
+        }
+    ]
+    assert [finding["scenario"] for finding in result["findings"]] == ["loaded", "dropped"]
+    assert (result["total"], result["failed"], result["ok"]) == (2, 0, False)
+
+
+def test_cae_analyze_passes_a_validation_that_holds_over_the_implementation_s_findings():
+    held = _validated("peak_von_mises <= 200", {"peak_von_mises": 180.0})
+    held["findings"] = [{"message": "The part does not reach the safety factor of 1.50", "limit": "safety_factor"}]
+    session, part = make_cae_session(FakeAnalysablePart("bracket", config=TWO, results={"dropped": held}))
+
+    result = operations.cae_analyze(
+        session, {"package": "//", "object": "bracket", "analysis": "fea", "scenario": "dropped"}
+    )
+
+    assert result["ok"] is True
+    # Said, and not the verdict: what '--json' prints, with the exit status 0.
+    assert [finding["message"] for finding in result["findings"]] == [
+        "The part does not reach the safety factor of 1.50"
+    ]
+    # The one it ran is where a client written before scenarios looks for it.
+    assert result["validation"]["holds"] is True
+    assert result["measurements"] == {"peak_von_mises": 180.0}
+
+
+def test_cae_analyze_fails_a_validation_that_holds_over_a_finding_that_is_not_a_threshold_s():
+    """A port that reached nothing, or a flow that did not settle: numbers no limit can be held against."""
+    held = _validated("peak_von_mises <= 200", {"peak_von_mises": 180.0})
+    held["findings"] = [{"message": "The flow did not settle in 50 iterations"}]
+    session, part = make_cae_session(FakeAnalysablePart("bracket", config=TWO, results={"dropped": held}))
+
+    result = operations.cae_analyze(
+        session, {"package": "//", "object": "bracket", "analysis": "fea", "scenario": "dropped"}
+    )
+
+    assert result["ok"] is False
+    assert result["validation"]["holds"] is True
+
+
+def test_a_scenario_that_did_not_run_is_not_ok():
+    session, part = make_cae_session(
+        FakeAnalysablePart("bracket", config=TWO, errors={"loaded": FakeCae.CaeFailed("no solver")})
+    )
+    result = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea"})
+    assert [entry["ok"] for entry in result["analyses"]] == [False, True]
+    assert result["ok"] is False
 
 
 def test_cae_analyze_runs_the_scenario_it_is_asked_for():
@@ -4918,6 +5018,7 @@ def test_cae_list_says_what_each_analysis_declares_without_running_any():
         "implementation": None,
         "features": ["shelf"],
         "legacy": False,
+        "validation": None,
     }
     assert listed["analyses"]["fea"][1]["implementation"] == "//pkg:fea"
     # Nothing declared is nothing listed, and not an error.
@@ -6900,6 +7001,12 @@ def test_cae_info_says_who_runs_the_analysis_and_why_and_what_it_is():
     assert (described["package_desc"], described["path"], described["extension"]) == ("A solver", "solve.py", "glb")
     assert [row["name"] for row in described["parameters"]] == ["order", "mesh_size", "timeout"]
     assert result["object"] is None and result["scenarios"] is None
+    # The names a scenario's 'validation:' reads, whoever implements the analysis.
+    assert result["measurements"]["peak_von_mises"] == {
+        "unit": "MPa",
+        "desc": "the highest von Mises stress anywhere in the part",
+    }
+    assert list(result["measurements"]) == ["peak_von_mises", "peak_displacement", "reaction"]
 
 
 def test_cae_info_of_the_default_names_the_option_it_came_from_and_logs_the_description():
@@ -6913,6 +7020,11 @@ def test_cae_info_of_the_default_names_the_option_it_came_from_and_logs_the_desc
     assert logged[0] == ("INFO: Analysis: fea, run by //solver:fea (the user configuration's 'caeFeaImplementation')")
     assert "INFO: Extension: glb" in logged
     assert any(line.startswith("INFO: Parameters: //solver:fea: 3 parameter(s):") for line in logged)
+    assert (
+        "INFO: Measurement a 'validation:' reads: reaction, in N: "
+        + ("the magnitude of the total force the fixtures hold the part with")
+        in logged
+    )
 
 
 ENGINE = {

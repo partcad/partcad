@@ -393,8 +393,8 @@ suite('The Requirements tab', () => {
             bannersOf(feature).map((banner) => [banner.label, banner.kind]),
             [
                 ['upright', 'simulation'],
-                ['FEA: loaded', 'analysis'],
-                ['Heat Transfer: sunlit', 'analysis'],
+                ['Static FEA: loaded', 'analysis'],
+                ['Thermal FEA: sunlit', 'analysis'],
                 ['acoustic: hum', 'analysis'],
                 ['LLM', 'llm'],
             ],
@@ -402,17 +402,35 @@ suite('The Requirements tab', () => {
         // The tooltip is the command that runs it, by the analysis's own id.
         assert.strictEqual(
             bannersOf(feature)[1].title,
-            "Demonstrated by the FEA scenario 'loaded' (pc cae fea -f loaded)",
+            "Demonstrated by the Static FEA scenario 'loaded' (pc cae fea -f loaded)",
         );
         assert.strictEqual(
             bannersOf(feature)[2].title,
-            "Demonstrated by the Heat Transfer scenario 'sunlit' (pc cae thermal -f sunlit)",
+            "Demonstrated by the Thermal FEA scenario 'sunlit' (pc cae thermal -f sunlit)",
         );
         // A daemon from before analyses had scenarios says nothing of them.
         assert.deepStrictEqual(
             bannersOf({ name: 'stands', desc: '', simulations: [] }).map((banner) => banner.kind),
             ['llm'],
         );
+    });
+
+    test("a scenario's validation is the number the feature is held to, said in its banner's tooltip", () => {
+        const feature = {
+            name: 'carries-a-shelf',
+            desc: 'Holds a full shelf',
+            simulations: [],
+            analyses: [
+                { analysis: 'fea', name: 'loaded', validation: 'peak_von_mises <= 120\nand reaction >= 95' },
+                { analysis: 'fea', name: 'dropped', validation: null },
+            ],
+        };
+        const [loaded, dropped] = bannersOf(feature);
+        assert.strictEqual(
+            loaded.title,
+            "Demonstrated by the Static FEA scenario 'loaded' (pc cae fea -f loaded), held to: peak_von_mises <= 120 and reaction >= 95",
+        );
+        assert.strictEqual(dropped.title, "Demonstrated by the Static FEA scenario 'dropped' (pc cae fea -f dropped)");
     });
 
     test('the line over the lists says how it stands', () => {
@@ -448,7 +466,7 @@ suite('The Requirements tab', () => {
         const banners = find(root, 'banner');
         assert.deepStrictEqual(
             banners.map((banner) => banner.textContent),
-            ['upright', 'LLM', 'LLM', 'FEA: loaded', 'Heat Transfer: sunlit', 'LLM'],
+            ['upright', 'LLM', 'LLM', 'Static FEA: loaded', 'Thermal FEA: sunlit', 'LLM'],
         );
         assert.deepStrictEqual(
             find(root, 'analysis').map((banner) => banner.className),

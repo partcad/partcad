@@ -8,7 +8,7 @@ import functools
 
 import rich_click as click
 
-from partcad_ide_client.protocol import SCENARIO_TABS, VIEWER_TABS
+from partcad_ide_client.protocol import SCENARIO_TABS, TAB_ALIASES, VIEWER_TABS
 
 from ... import object_kind
 from ...parameters import param_option, param_params
@@ -24,9 +24,9 @@ _TAB_HELP = {
     "2d": "the 2D tab: the object rendered to a picture",
     "draft": "the Draft tab: a dimensioned drawing",
     "cmf": "the CMF tab: the colour, material and finish of each item",
-    "fea": "the FEA tab, which runs the first (or the '--scenario') of the part's structural analyses",
-    "dynamic": "the Dynamic FEA tab, which finds the part's natural frequencies in its first (or '--scenario') scenario",
-    "thermal": "the Heat Transfer tab, which runs the first (or the '--scenario') of the part's thermal analyses",
+    "fea": "the FEA tab, on its Static group: it runs the first (or the '--scenario') of the part's static analyses",
+    "dynamic": "the FEA tab, on its Dynamic group: it finds the natural frequencies of its first (or '--scenario')",
+    "thermal": "the FEA tab, on its Thermal group: it runs the first (or the '--scenario') of the part's thermal analyses",
     "cfd": "the CFD tab, which runs the first (or the '--scenario') of the part's flow analyses",
     "bvb": "the Build vs Buy tab",
     "build": "the Build tab: how what is built is made",
@@ -51,12 +51,17 @@ def _tab_flags():
     the viewer is a flag here without anybody writing one. Each is a flag of its
     own rather than a value of one option so that the command reads the way the
     viewer does (a group, then a tab), and they are refused in pairs below,
-    because a viewer is on one tab.
+    because a viewer is on one tab. A name the viewer takes for a part of a tab
+    ('TAB_ALIASES': '--analysis-dynamic', the FEA tab's Dynamic group) is a flag
+    too, right after the tab it opens.
     """
     flags = []
     for group, tabs in VIEWER_TABS.items():
         for tab in tabs:
             flags.append(("%s-%s" % (group, _FLAG_NAMES.get(tab, tab)), tab))
+            for alias, opened in TAB_ALIASES.items():
+                if opened == tab:
+                    flags.append(("%s-%s" % (group, _FLAG_NAMES.get(alias, alias)), alias))
     return flags
 
 
