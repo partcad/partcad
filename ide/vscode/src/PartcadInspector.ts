@@ -64,6 +64,14 @@ export interface InspectOptions {
      * about to take the editor somewhere else (see `keepEditor`).
      */
     keepEditor?: boolean;
+    /**
+     * How many times the editor had been claimed (`keepEditor`) when this
+     * inspection was asked for; one claim more since keeps the source closed.
+     * Whatever asks takes it before anything it awaits, since a second click
+     * can claim the editor during that wait; left out, the inspection takes it
+     * itself as it starts.
+     */
+    claims?: number;
 }
 
 export class PartcadInspector implements vscode.WebviewViewProvider {
@@ -147,6 +155,11 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
         this.editorClaims += 1;
     }
 
+    /** How many times `keepEditor` has been called: what `InspectOptions.claims` is taken from. */
+    public claimsSoFar(): number {
+        return this.editorClaims;
+    }
+
     public async inspectPackage(pkg: ItemData) {
         this.shown = { kind: 'package', item: pkg, params: {} };
         await this._view?.webview.postMessage({ type: 'package', obj: pkg, params: {} });
@@ -221,7 +234,7 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
         const itemName = item['name'];
         const packageName = item['pkg'];
         const itemPath = item['itemPath'];
-        const claims = this.editorClaims;
+        const claims = options?.claims ?? this.editorClaims;
         const opensSource = !options?.keepEditor;
         this.shown = { kind, item, params: { ...(params as Record<string, unknown>) } };
 

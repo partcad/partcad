@@ -105,6 +105,15 @@ async function goToRowDeclaration(row: PartcadItem.PartcadItem | undefined): Pro
 }
 
 /**
+ * ``options``, saying how many times the editor had been claimed by now if
+ * they do not say already: what an inspect command does first, before anything
+ * it awaits (see `InspectOptions.claims`).
+ */
+function claimsNow(options: InspectOptions | undefined): InspectOptions {
+    return { ...options, claims: options?.claims ?? partcadInspector?.claimsSoFar() };
+}
+
+/**
  * Run one of the `partcad.add*Real` commands, asking before it replaces a declaration of the same name.
  *
  * The service refuses a name the package declares already, and says what has
@@ -1136,7 +1145,11 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 await goToRowDeclaration(row);
                 return;
             }
-            await vscode.commands.executeCommand(row.open.command, ...(row.open.arguments ?? []));
+            // The claims so far go with the click, taken before anything is
+            // awaited: a second click claims the editor while this one is on
+            // its way to the inspection.
+            const options: InspectOptions = { claims: partcadInspector?.claimsSoFar() };
+            await vscode.commands.executeCommand(row.open.command, ...(row.open.arguments ?? []), false, options);
         }),
         registerCommand('partcad.goToDeclaration', (row?: PartcadItem.PartcadItem) => goToRowDeclaration(row)),
         // A link in a 'partcad.yaml' to the file an object is made from (see
@@ -1197,6 +1210,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             await vscode.commands.executeCommand('setContext', 'partcad.explorerAway', false);
         }),
         registerCommand(`partcad.inspectSketch`, async (sketch, params, doNotMemorize, options?: InspectOptions) => {
+            const asked = claimsNow(options);
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_SKETCH;
                 currentItemName = sketch.name;
@@ -1205,10 +1219,11 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = sketch.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectSketch(sketch, params, options);
+            await partcadInspector?.inspectSketch(sketch, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         registerCommand(`partcad.inspectInterface`, async (intf, params, doNotMemorize, options?: InspectOptions) => {
+            const asked = claimsNow(options);
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_INTERFACE;
                 currentItemName = intf.name;
@@ -1217,10 +1232,11 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = intf.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectInterface(intf, params, options);
+            await partcadInspector?.inspectInterface(intf, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         registerCommand(`partcad.inspectPart`, async (part, params, doNotMemorize, options?: InspectOptions) => {
+            const asked = claimsNow(options);
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_PART;
                 currentItemName = part.name;
@@ -1229,7 +1245,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = part.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectPart(part, params, options);
+            await partcadInspector?.inspectPart(part, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         // An object's type, changed: the user is asked, the object is
@@ -1264,6 +1280,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             }),
         ),
         registerCommand(`partcad.inspectAssembly`, async (assy, params, doNotMemorize, options?: InspectOptions) => {
+            const asked = claimsNow(options);
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_ASSEMBLY;
                 currentItemName = assy.name;
@@ -1272,10 +1289,11 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = assy.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectAssembly(assy, params, options);
+            await partcadInspector?.inspectAssembly(assy, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         registerCommand(`partcad.inspectScene`, async (scene, params, doNotMemorize, options?: InspectOptions) => {
+            const asked = claimsNow(options);
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_SCENE;
                 currentItemName = scene.name;
@@ -1284,7 +1302,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = scene.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectScene(scene, params, options);
+            await partcadInspector?.inspectScene(scene, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         registerCommand(`partcad.inspectSoftware`, async (software) => {

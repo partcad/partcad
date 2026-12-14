@@ -1165,7 +1165,10 @@ forwards to is run through `executeCommand`, which checks none.
 The first click's inspection opens a root-package object's source beside the viewer once its render has been asked
 for, which can land after the declaration the second click opened, and would cover it. `PartcadInspector.keepEditor`
 is how every way to a declaration says so -- the double-click and **Go to Declaration** (both `goToRowDeclaration`)
-and an ASSY link (`LinkHost.keepEditor`): an inspection that began before it opens no source.
+and an ASSY link (`LinkHost.keepEditor`): an inspection that began before it opens no source. "Began" is when the
+inspection was asked for, not when the inspector got to it: the dispatcher hands the claim count it saw with the
+click (`InspectOptions.claims`), and an inspect command takes it before it awaits anything, so a second click that
+lands while the first is still on its way does not count as earlier.
 
 **Where a declaration is is read off the text** (`src/declarations.ts`), the editor's buffer, saved or not -- never
 asked of the daemon, for the reason `pc lint --file` is not: it is the client's own file, and a place in what the
