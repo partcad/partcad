@@ -1254,6 +1254,7 @@ def test_routes_of_one_part_at_once_wait_or_say_what_they_are_for(ctx, tmp_path,
 
     async def scenario():
         released = asyncio.Event()
+        first_entered = asyncio.Event()
         first_may_end = asyncio.Event()
         reached = []
 
@@ -1261,6 +1262,7 @@ def test_routes_of_one_part_at_once_wait_or_say_what_they_are_for(ctx, tmp_path,
             label = "scratch" if args[9] else "shared"
             reached.append((label, released.is_set()))
             if label == "scratch" and len([1 for what, _ in reached if what == "scratch"]) == 1:
+                first_entered.set()
                 await first_may_end.wait()
             return {"stats": {}}
 
@@ -1278,10 +1280,8 @@ def test_routes_of_one_part_at_once_wait_or_say_what_they_are_for(ctx, tmp_path,
             first = asyncio.create_task(route(True))
             second = asyncio.create_task(route(True))
             # The first scratch route is in its body while the lock is held; the second waits its turn.
-            for _ in range(200):
-                if reached:
-                    break
-                await asyncio.sleep(0.01)
+            # The bound is a deadlock's, not a duration: a loaded worker gets all of it.
+            await asyncio.wait_for(first_entered.wait(), 60)
             assert reached == [("scratch", False)]
             first_may_end.set()
             await asyncio.wait_for(asyncio.gather(first, second), 60)
@@ -1336,18 +1336,42 @@ def test_a_time_from_other_limits_is_dropped_when_it_cannot_be_worked_out_again(
     assert "print_time" not in stats and "print_time_model" not in stats
 
 
-def test_a_route_s_answer_moves_with_the_package_files_its_implementation_reads(tmp_path):
+def test_a_route_s_answer_moves_with_the_package_files_its_implementation_reads(tmp_path, monkeypatch):
+    """The key a route is cached under, as the route works it out: before its request names the package's directory."""
     from partcad import output
+    from partcad.cam import CamFailed
 
-    implementation = output.Implementation(output.CAM, "gcode", {"path": "slice.py", "packageFiles": ["profile"]})
-    (tmp_path / "printer.ini").write_text("temperature = 210\n")
-    request = {"package_dir": str(tmp_path), "profile": "printer.ini"}
-    before = pc.shape._package_files_read(implementation, request)
-    assert list(before) == ["printer.ini"]
-    (tmp_path / "printer.ini").write_text("temperature = 215\n")
-    assert pc.shape._package_files_read(implementation, request) != before
+    cam = {"gcode": {"path": "router.py", "extension": "gcode", "packageFiles": ["profile"], "profile": "p.ini"}}
+    context = _routed(tmp_path, cam)
+    part = context.get_part("//test:stated")
+    keys, requests = [], []
+    real = pc.shape.Shape._artifact_hash
+
+    class Keyed(Exception):
+        pass
+
+    async def keyed(self, *args, **kwargs):
+        requests.append(dict(args[4]))
+        keys.append((await real(self, *args, **kwargs)).get())
+        raise Keyed()  # Stopped here: what is cached under the key is not the question.
+
+    async def subject(self, ctx):
+        return object()
+
+    monkeypatch.setattr(pc.shape.Shape, "_artifact_hash", keyed)
+    monkeypatch.setattr(pc.shape.Shape, "_route_subject_async", subject)
+    out = tmp_path / "out"
+    out.mkdir()
+    for profile in ("temperature = 210\n", "temperature = 210\n", "temperature = 215\n"):
+        (tmp_path / "p.ini").write_text(profile)
+        with pytest.raises(CamFailed):
+            asyncio.run(part.route_async(context, output_dir=str(out), machine="fff"))
+    assert all(output.PACKAGE_DIR_KEY not in request for request in requests)
+    # The same profile is the same question; an edited one is another.
+    assert keys[0] == keys[1] != keys[2]
     # An implementation that reads no file of the package keeps the key it had.
-    assert pc.shape._package_files_read(output.Implementation(output.CAM, "gcode", {}), request) == {}
+    plain = output.Implementation(output.CAM, "gcode", {"profile": "p.ini"})
+    assert pc.shape.package_files_read(plain, {"profile": "p.ini"}, str(tmp_path)) == {}
 
 
 def test_the_print_checks_route_is_partcad_s_whatever_router_the_package_names(tmp_path):
@@ -1364,3 +1388,16 @@ def test_the_print_checks_route_is_partcad_s_whatever_router_the_package_names(t
     assert pinned.config["package"] == "//builtin/cam" and pinned.script == "cam_gcode.py"
     # What the package and the part set is still handed over; only who runs it is pinned.
     assert pinned.config["profile"] == "printer.ini"
+
+
+def test_the_print_checks_route_is_pinned_when_a_package_names_another_script_of_partcad_s(tmp_path):
+    """'package: //builtin/cam' with a 'path:' of its own is not '//builtin/cam:gcode' as that package declares it."""
+    context = _routed(tmp_path, {"gcode": {"package": "//builtin/cam", "path": "cam_fff.py", "extension": "gcode"}})
+    part = context.get_part("//test:stated")
+    builtin = context.get_project("//builtin/cam")
+    implementation, _ = part.cam_getopts(context, "gcode", context.get_project("//test"), None, builtin, str(tmp_path))
+    assert implementation.config["package"] == "//builtin/cam" and implementation.config["path"] == "cam_fff.py"
+    pinned = pc.shape._pinned_implementation(implementation, builtin, "gcode")
+    assert pinned.script == "cam_gcode.py" and pinned.config["path"] == "cam_gcode.py"
+    # As declared, it is left alone.
+    assert pc.shape._pinned_implementation(pinned, builtin, "gcode") is pinned

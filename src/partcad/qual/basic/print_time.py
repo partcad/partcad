@@ -41,7 +41,6 @@ every route is.
 
 import hashlib
 import json
-import os
 import shutil
 import tempfile
 
@@ -49,6 +48,7 @@ from ... import cam as pc_cam
 from ... import print_limits
 from ... import print_time as pc_print_time
 from ... import runtime as pc_runtime
+from ... import shape as pc_shape
 from ...assembly import Assembly
 from ...part import Part
 from ..qualification import BasicQualification, Qualification
@@ -106,16 +106,8 @@ def router_key(ctx, part) -> str:
         code = implementation.source_cache_key()
     except Exception as e:  # pylint: disable=broad-except
         code = "unkeyed:%s" % e
-    project = ctx.get_project(part.project_name)
-    root = getattr(project, "config_dir", None) or "."
-    files = {}
-    for field in implementation.package_files:
-        values = implementation.config.get(field)
-        for value in values if isinstance(values, list) else [values]:
-            path = value.get("path") if isinstance(value, dict) else value
-            if isinstance(path, str) and os.path.isfile(os.path.join(root, path)):
-                with open(os.path.join(root, path), "rb") as f:
-                    files[path] = hashlib.sha256(f.read()).hexdigest()
+    # By content, as the route's own answer is keyed ('Shape._artifact_hash').
+    files = pc_shape.package_files_read(implementation, implementation.config, pc_shape.package_dir_of(ctx, part))
     return json.dumps(
         {"router": name, "code": code, "options": implementation.config, "files": files}, sort_keys=True, default=str
     )

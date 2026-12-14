@@ -693,18 +693,32 @@ def _waits_for(preparation, chain) -> bool:
 # method of the class, which a static method or a context manager does not survive.
 
 
-def _package_files_read(impl, request: dict) -> dict:
+def package_dir_of(ctx, shape, request=None):
+    """The directory of the package 'shape' is in, which a relative path in its request is read from; None for none.
+
+    What the request says, once it has been completed; until then, the
+    package's own directory. Never part of a key: it is a path on this machine.
+    """
+    named = (request or {}).get(output.PACKAGE_DIR_KEY)
+    if named:
+        return named
+    package = ctx.get_project(shape.project_name) if ctx is not None and shape.project_name else None
+    config_dir = getattr(package, "config_dir", None)
+    return os.path.abspath(config_dir) if config_dir else None
+
+
+def package_files_read(impl, request: dict, root) -> dict:
     """The files of the object's package the implementation reads ('packageFiles'), by content: '{path: digest}'.
 
     A profile a slicer package reads is named in the request by its path,
     which does not change when the profile does: so its content is part of
     what the answer is keyed on, and an edited profile is a question asked
-    again. A path that names no file is left to the implementation to
-    refuse.
+    again. 'root' is the package's directory ('package_dir_of'), which the
+    request does not carry yet when its key is worked out. A path that names
+    no file is left to the implementation to refuse.
     """
     import hashlib
 
-    root = request.get("package_dir")
     if not root:
         return {}
     read = {}
@@ -751,7 +765,12 @@ def _pinned_implementation(impl, options_project, format_name: str):
     ('output.IMPLEMENTATION_KEYS') is the named package's own.
     """
     own = output.normalize(((options_project.config_obj or {}).get(output.CAM) or {}).get(format_name))
-    if not own.get("path") or impl.config.get("package") == options_project.name:
+    if not own.get("path"):
+        return impl
+    if impl.config.get("package") == options_project.name and all(
+        impl.config.get(key) == own.get(key) for key in output.IMPLEMENTATION_KEYS if key != "package"
+    ):
+        # Its own, as it declares it: a layer naming the package and another of its scripts is not.
         return impl
     config = {key: value for key, value in impl.config.items() if key not in output.IMPLEMENTATION_KEYS}
     config.update({key: own[key] for key in output.IMPLEMENTATION_KEYS if key in own})
@@ -2790,9 +2809,9 @@ class Shape(ShapeConfiguration):
             # reason: what a file type names by a relative path - the soundtrack
             # and the logo of a video - is named from there, the way every other
             # path in a 'partcad.yaml' is.
-            package = ctx.get_project(self.project_name) if ctx is not None and self.project_name else None
-            if getattr(package, "config_dir", None):
-                request.setdefault(output.PACKAGE_DIR_KEY, os.path.abspath(package.config_dir))
+            package_dir = package_dir_of(ctx, self)
+            if package_dir:
+                request.setdefault(output.PACKAGE_DIR_KEY, package_dir)
 
         together = len(outputs) > 1
         impl = outputs[0].impl
@@ -3178,6 +3197,7 @@ class Shape(ShapeConfiguration):
             request,
             "%s:%s" % (impl.project.name, impl.format_name),
             extra,
+            ctx=ctx,
         )
         if visuals is not None and not visuals.cacheable:
             artifact = None
@@ -4312,6 +4332,7 @@ class Shape(ShapeConfiguration):
                             request,
                             "%s:%s" % (options_project.name, format_name),
                             extra=meshed,
+                            ctx=ctx,
                         )
                     model = {"model": final_filepath}
                     result = await cache_artifacts.restore_async(cache, artifact, files=model)
@@ -4382,7 +4403,7 @@ class Shape(ShapeConfiguration):
         return set(opts) | {key for key, value in kwargs.items() if value is not None}
 
     async def _artifact_hash(
-        self, section: str, label: str, impl, script: str, request: dict, implementation: str, extra=None
+        self, section: str, label: str, impl, script: str, request: dict, implementation: str, extra=None, ctx=None
     ):
         """The cache key of one analysis's, one route's or one output file's answer, or None.
 
@@ -4431,7 +4452,8 @@ class Shape(ShapeConfiguration):
                 "source": impl.source_cache_key(),
                 "wrappers": source_key.wrappers_key(),
             }
-            read = _package_files_read(impl, request)
+            # 'ctx' finds the package's directory, which the request does not carry yet.
+            read = package_files_read(impl, request, package_dir_of(ctx, self, request))
             if read:
                 # Only when there are some, for the same reason as 'extra'.
                 question["package_files"] = read
@@ -4840,6 +4862,7 @@ class Shape(ShapeConfiguration):
                     script,
                     request,
                     "%s:%s" % (options_project.name, format_name),
+                    ctx=ctx,
                 )
             )
             route = {"route": final_filepath}
