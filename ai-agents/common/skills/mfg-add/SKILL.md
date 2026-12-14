@@ -272,7 +272,8 @@ orientation `fff:` names:
 - `print-time` says `prints in about 1 h 09 min on PartCAD's own route, as its
   printer states it (...)`, or `on its router's program (...)` for a part a
   slicer package routes (`implementation:`). Report it as PartCAD's estimate of
-  that program, with no heating (and, on PartCAD's own route, no supports). It fails
+  that program. On PartCAD's own route it counts no supports and no heating. On
+  a slicer's program it counts the supports the slicer lays, and no heating. It fails
   `not timed: ...` where the printer does not say how it moves, and otherwise
   only above a stated `qual: basic: print-time: maxMinutes:`. Raise
   `fff: feed:` or `layerHeight:`, or print less infill, to bring it down.
