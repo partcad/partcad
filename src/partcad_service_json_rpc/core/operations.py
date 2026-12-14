@@ -8413,7 +8413,13 @@ def render_inline(session, params):
                 USAGE_ERROR,
                 "The package %s is not found. Is it imported by this workspace?" % options_package,
             )
-    _validate_output_format(pc, ctx, fmt, [package] + ([options_package] if options_package else []))
+    # The verb, where 'design.export' or 'design.render' said it: held to as
+    # 'render.objects' holds a run to it, and handed on, so that an inline
+    # export is the export - before this, 'design.export' with 'inline'
+    # answered with the picture. None from the IDE's 2D and Draft tabs and
+    # every older client: the picture, as it always was.
+    verb = params.get("verb")
+    _validate_output_format(pc, ctx, fmt, [package] + ([options_package] if options_package else []), verb=verb)
 
     link_filter = _link_filter(params, "the filter")
     if link_filter is not None and kind not in ("assembly", "scene"):
@@ -8461,6 +8467,7 @@ def render_inline(session, params):
                     section=section,
                     compound=compound,
                     visuals=visuals,
+                    **({"verb": verb} if verb else {}),
                     **render_opts,
                 )
             )

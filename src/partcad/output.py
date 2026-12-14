@@ -1469,6 +1469,18 @@ def stamp(config: dict, package_name: str) -> dict:
 BOTH = frozenset({"svg", "dxf"})
 
 
+def data_verb(format_name) -> Optional[str]:
+    """The verb a file handed to a program as the object's data is asked for in: EXPORT for a type that is both, else None.
+
+    A qualification plugin's 'format:', a simulation plugin's: what such a
+    program reads is the object, so an SVG or a DXF it is handed is the export -
+    every layer, at the object's size, and no credit line, which read back would
+    be geometry. Any other type is the one section it is in either way, so it
+    is asked for as it always was.
+    """
+    return EXPORT if format_name in BOTH else None
+
+
 def config_sections(section: str, format_name=None, verb=None, package=None) -> tuple:
     """The 'partcad.yaml' sections a file type's configuration is read from.
 

@@ -28,6 +28,7 @@ import re
 import tempfile
 
 from . import logging as pc_logging
+from . import output
 
 # Bumped whenever what is stored under a thumbnail key changes: a stale entry is
 # then never looked up again rather than read back as if it were current.
@@ -101,6 +102,9 @@ async def svg_thumbnail_async(ctx, shape, width: int, height: int):
             line_weight=LINE_PIXELS * PROJECTION_SIZE / min(width, height),
             # Part of an interface rather than an output: no credit line.
             credit=False,
+            # A picture of the object, configured as one: a package's
+            # 'export: svg:' tunes its data, not this.
+            verb=output.RENDER,
         )
         if not os.path.exists(path):
             pc_logging.debug("No thumbnail was drawn for %s:%s" % (shape.project_name, shape.name))

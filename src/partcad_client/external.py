@@ -64,6 +64,8 @@ import contextlib
 import functools
 import glob
 import hashlib
+import importlib.util
+import json
 import os
 import platform
 import shutil
@@ -973,15 +975,23 @@ def _produce(
     what makes it necessary, and none of that is here.
     """
     target = transcode_path(root, source, extension)
-    if os.path.isfile(target) and os.path.getmtime(target) >= os.path.getmtime(source):
-        # The conversion is the slow part of opening a part, and the source has
-        # not changed since the last one. A `touch` of the source is enough to
-        # ask for it again, and so is deleting the file.
+    made = _made_by(source, source_type, target_type, kind, transcode)
+    if os.path.isfile(target) and os.path.getmtime(target) >= os.path.getmtime(source) and _stamp(target) == made:
+        # The conversion is the slow part of opening a part, and this very
+        # conversion of this very source made the copy that is there: the
+        # source's bytes, the types and options, and the exporter that wrote it
+        # (see '_made_by'). A copy an older exporter made is made again - it is
+        # what the application shows, and an edit to it is converted back over
+        # the source - and so is one that says nothing of what made it, and one
+        # of a source that changed, whatever the times say. A `touch` of the
+        # source is still enough to ask for it again, and so is deleting it.
         say("Reusing %s..." % target)
         return target
 
     with contextlib.suppress(OSError):
         os.makedirs(os.path.dirname(target), exist_ok=True)
+    with contextlib.suppress(OSError):
+        os.remove(_stamp_path(target))
     say("Converting %s to %s for %s..." % (source, target_type.upper(), spec.display_name))
     transcode(source, source_type, target, target_type, kind)
     if not os.path.isfile(target):
@@ -989,7 +999,55 @@ def _produce(
             "Failed to convert %s to %s for %s; the conversion wrote nothing to %s."
             % (source, target_type.upper(), spec.display_name, target)
         )
+    with contextlib.suppress(OSError):
+        with open(_stamp_path(target), "w", encoding="utf-8") as f:
+            json.dump(made, f, sort_keys=True)
     return target
+
+
+def _stamp_path(target: str) -> str:
+    """Where a converted copy says what made it: beside it."""
+    return target + ".made-by.json"
+
+
+def _stamp(target: str) -> Optional[dict]:
+    """What made the converted copy at 'target', as '_made_by' said it - None for a copy that says nothing."""
+    try:
+        with open(_stamp_path(target), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _made_by(source: str, source_type: str, target_type: str, kind: str, transcode) -> dict:
+    """What a converted copy is a copy of, and by what: compared whole before one is reused.
+
+    The source's bytes rather than its time, which a checkout or a copy resets;
+    the conversion, with any option the caller converts with ('transcode.options',
+    such as a sketch's 'origin'); and the exporter, '_exporter()'.
+    """
+    return {
+        "source": _digest(source),
+        "conversion": [kind, source_type, target_type, getattr(transcode, "options", None)],
+        "exporter": _exporter(),
+    }
+
+
+@functools.lru_cache(maxsize=1)
+def _exporter() -> str:
+    """Which PartCAD writes the copies: its version, and a digest of the code that converts.
+
+    The version alone does not change between two commits of a checkout, and a
+    conversion fixed between them is exactly what must not be reused. The code
+    is PartCAD's wrappers and built-in packages, read off disk where the package
+    is installed - found, not imported: a client stays cheap to start.
+    """
+    digest = hashlib.sha256(__version__.encode("utf-8"))
+    spec = importlib.util.find_spec("partcad")
+    for location in (spec.submodule_search_locations or []) if spec else []:
+        for part in ("wrappers", "builtin"):
+            digest.update((_tree_digest(os.path.join(location, part)) or "").encode("utf-8"))
+    return digest.hexdigest()
 
 
 # ---------------------------------------------------------------------------

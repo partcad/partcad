@@ -274,8 +274,14 @@ class PluginQualification(Qualification):
         if not format_name:
             return None
         project = ctx.get_project(shape.project_name)
+        # The object's data, for a test to judge: an SVG or a DXF is the
+        # export, never the picture ('output.data_verb'), and nothing it is
+        # handed says who drew it - "Rendered by PartCAD" read as geometry is a
+        # finding about the credit line. A plugin's 'formatOptions:' can still
+        # ask for it.
+        verb = output.data_verb(format_name)
         export_impl, _ = shape.output_getopts(
-            ctx, format_name, project=project, options_project=impl.project, output_dir=directory
+            ctx, format_name, project=project, options_project=impl.project, output_dir=directory, verb=verb
         )
         path = os.path.join(directory, "subject." + export_impl.extension(format_name))
         await shape.render_async(
@@ -284,7 +290,8 @@ class PluginQualification(Qualification):
             project=project,
             options_project=impl.project,
             filepath=path,
-            **(impl.config.get("formatOptions") or {}),
+            verb=verb,
+            **{output.CREDIT_KEY: False, **(impl.config.get("formatOptions") or {})},
         )
         if not os.path.isfile(path):
             raise Exception("the object was not written as '%s'" % format_name)

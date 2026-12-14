@@ -820,6 +820,53 @@ def test_the_converted_mesh_is_reused_until_the_source_changes(monkeypatch, spaw
     assert len(converter.calls) == 2
 
 
+def test_a_copy_another_exporter_made_is_made_again(monkeypatch, spawned, part, converter):
+    """A copy an older PartCAD wrote - the render, with its credit line - must not be handed out, or written back."""
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+    monkeypatch.setattr(external, "_exporter", lambda: "an older PartCAD")
+    external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert len(converter.calls) == 2
+    assert external._stamp(first.path)["exporter"] == "an older PartCAD"
+
+
+def test_a_copy_that_says_nothing_of_what_made_it_is_made_again(monkeypatch, spawned, part, converter):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+    os.remove(external._stamp_path(first.path))
+    external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert len(converter.calls) == 2
+
+
+def test_a_copy_of_a_source_that_changed_is_made_again_whatever_the_times_say(monkeypatch, spawned, part, converter):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+    part.write_text("ISO-10303-21; another part\n")
+    os.utime(str(part), (os.path.getmtime(first.path) - 10,) * 2)
+    external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert len(converter.calls) == 2
+
+
+def test_a_copy_made_with_other_options_is_made_again(monkeypatch, spawned, part, converter):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+
+    external.open_file(str(part), tool="blender", transcode=converter)
+    converter.options = {"origin": "drawing"}
+    external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert len(converter.calls) == 2
+
+
+def test_the_exporter_is_the_version_and_the_code_that_converts():
+    assert external._exporter() == external._exporter() and len(external._exporter()) == 64
+
+
 def test_two_parts_of_the_same_name_do_not_share_a_mesh(monkeypatch, spawned, part, converter, tmp_path):
     monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
     other = tmp_path / "elsewhere"

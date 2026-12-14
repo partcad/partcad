@@ -5216,6 +5216,9 @@ class Shape(ShapeConfiguration):
             reproducible=reproducible,
             **({output.CREDIT_KEY: credit} if credit is not None else {}),
             defaults_only=defaults_only,
+            # A picture: an instruction book's page, a thumbnail - never the
+            # object's data, and configured as the render is.
+            verb=output.RENDER,
         )
         if not annotations and not defaults_only and os.path.exists(filepath):
             # An annotated projection is a one-off illustration, not this shape's

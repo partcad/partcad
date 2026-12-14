@@ -394,7 +394,7 @@ def test_a_dxf_is_the_same_but_for_the_line_and_its_strip(tmp_path):
 @pytest.mark.parametrize("style", ["lines", "shaded"])
 def test_a_png_drawn_as_a_run_draws_it_is_the_same_in_every_other_pixel(style):
     """Specification 12 end to end: the sandbox, the declared file type and '--no-credit' as the daemon hands it on."""
-    ctx = pc.init("examples")
+    ctx = pc.Context("examples")
     bolt = ctx.get_part("//feature_export:bolt")
     assert bolt is not None
     with tempfile.TemporaryDirectory(prefix="partcad-credit-") as directory:
@@ -413,7 +413,7 @@ def test_a_png_drawn_as_a_run_draws_it_is_the_same_in_every_other_pixel(style):
 @pytest.mark.parametrize("credit_argument, carries", [(None, True), (False, False)])
 def test_a_picture_drawn_somewhere_carries_the_line_unless_its_caller_says_no(credit_argument, carries):
     """'render_svg_somewhere_async(credit=False)': what an instruction book and a thumbnail draw has no line."""
-    ctx = pc.init("examples")
+    ctx = pc.Context("examples")
     bolt = ctx.get_part("//feature_export:bolt")
     with tempfile.TemporaryDirectory(prefix="partcad-credit-") as directory:
         path = os.path.join(directory, "bolt.svg")

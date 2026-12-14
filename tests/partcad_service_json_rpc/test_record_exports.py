@@ -111,7 +111,7 @@ def solver(tmp_path, monkeypatch):
 def _session(root, monkeypatch, implementation="//:fea"):
     session = Session()
     session.partcad = partcad
-    session.partcad_ctx = partcad.init(str(root))
+    session.partcad_ctx = partcad.Context(str(root))
     monkeypatch.setattr(session.partcad_ctx.user_config, "cae_fea_implementation", implementation)
     session.partcad_ctx.cache_artifacts = None
     return session
@@ -339,7 +339,7 @@ def simulated(tmp_path, monkeypatch):
     monkeypatch.chdir(root)
     session = Session()
     session.partcad = partcad
-    session.partcad_ctx = partcad.init(str(root))
+    session.partcad_ctx = partcad.Context(str(root))
     sim_fixtures._equip(session.partcad_ctx, tmp_path, monkeypatch)
     session.partcad_ctx.cache_artifacts = None
     return session

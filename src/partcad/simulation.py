@@ -1143,8 +1143,15 @@ def _scene_export(ctx, scene, impl, directory: str):
     # the plugin's package is the only place the exporter can be found. It goes
     # in below the scene's own package rather than above it so that a package
     # re-tuning the export for its own scenes still wins.
+    # The scene as data for a program: an SVG or a DXF would be the export
+    # ('output.data_verb'); every engine's own format is one section either way.
     export_impl, _ = scene.output_getopts(
-        ctx, format_name, project=scene_project, options_project=impl.project, output_dir=directory
+        ctx,
+        format_name,
+        project=scene_project,
+        options_project=impl.project,
+        output_dir=directory,
+        verb=output.data_verb(format_name),
     )
     return format_name, export_impl, scene_project
 
@@ -1249,6 +1256,7 @@ async def _export_scene_async(ctx, scene, impl, directory: str) -> str:
         project=scene_project,
         options_project=impl.project,
         filepath=path,
+        verb=output.data_verb(format_name),
         **options,
     )
     if not os.path.isfile(path):

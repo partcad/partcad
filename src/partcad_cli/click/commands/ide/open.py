@@ -214,6 +214,10 @@ def cli(
             if not as_json:
                 click.echo("Could not ask the daemon which applications packages declare: %s" % e, err=True)
 
+    # What a converted copy is made with besides the types, so that one made
+    # otherwise is not reused (see 'external._made_by').
+    transcode.options = {"origin": origin} if origin else None
+
     spec = external.TOOLS.get(tool)
     if spec is not None and spec.deprecated and not as_json:
         click.echo(

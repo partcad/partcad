@@ -34,7 +34,7 @@ for directory in (WRAPPERS_DIR, RENDER_DIR):
 
 @pytest.fixture(scope="module")
 def ctx():
-    return pc.init("examples")
+    return pc.Context("examples")
 
 
 # --------------------------------------------------------------------------- #
@@ -320,7 +320,7 @@ def test_a_dxf_sketch_exported_and_read_back_has_the_layers_it_had(tmp_path):
     (tmp_path / "partcad.yaml").write_text(
         "name: //\nsketches:\n  outline:\n    type: dxf\n  again:\n    type: dxf\n    path: exported/outline.dxf\n"
     )
-    ctx = pc.init(str(tmp_path))
+    ctx = pc.Context(str(tmp_path))
     outline = ctx.get_sketch("//:outline")
     read = asyncio.run(outline.get_metadata_async(ctx))
     assert set(_layers(read)) == {"OUTLINE", "BEND"}
@@ -394,7 +394,7 @@ def test_a_run_of_the_export_verb_writes_a_dxf_sketch_on_its_layers_moved_or_not
         "name: //\nsketches:\n  outline:\n    type: dxf\n"
         "  moved:\n    type: dxf\n    path: outline.dxf\n    scale: 2\n    offset: [[5, 5, 0], [0, 0, 1], 0]\n"
     )
-    ctx = pc.init(str(tmp_path))
+    ctx = pc.Context(str(tmp_path))
     project = ctx.get_project("//")
     written = tmp_path / "written"
     written.mkdir()

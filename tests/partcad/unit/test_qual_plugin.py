@@ -136,3 +136,73 @@ def test_an_object_that_declares_nothing_has_no_other_tests(ctx):
 def test_a_package_walk_asks_each_object_what_it_declares(ctx):
     project = ctx.get_project("//")
     assert asyncio.run(project.test_async(ctx, subtypes=["other"], prefix="count")) is False
+
+
+# --- What a plugin that reads a drawing is handed ---------------------------------
+
+KEEPING = """
+import os
+import shutil
+
+def process(path, request):
+    shutil.copyfile(request["subject_file"], os.path.join(path, "handed" + os.path.splitext(request["subject_file"])[1]))
+    return {"success": True, "passed": True, "findings": []}
+"""
+
+DRAWING_PACKAGE = """
+qual:
+  reads_svg:
+    path: keep.py
+    subtype: other
+    format: svg
+  reads_dxf:
+    path: keep.py
+    subtype: other
+    format: dxf
+parts:
+  box:
+    type: brep
+    path: box.brep
+    qual:
+      other:
+        svg:
+          path: :reads_svg
+        dxf:
+          path: :reads_dxf
+"""
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("format_name", ["svg", "dxf"])
+def test_a_plugin_that_reads_a_drawing_is_handed_the_export_and_no_credit_line(tmp_path, format_name):
+    """The object's own data, for a test to judge: every layer, what the object is, at its size - not the picture.
+
+    It was handed the render: everything on one layer, "Rendered by PartCAD" as
+    28 polylines of a DXF, and an SVG fitted to a picture's size.
+    """
+    from partcad.qual import plugin
+
+    (tmp_path / "partcad.yaml").write_text(DRAWING_PACKAGE)
+    (tmp_path / "keep.py").write_text(KEEPING)
+    shutil.copy(BOX, tmp_path / "box.brep")
+    config = pc.UserConfig()
+    config.cache_bypass = True
+    context = pc.Context(str(tmp_path), user_config=config)
+
+    results = _other(context, "box")
+    assert results[format_name].status == report.PASSED, results[format_name].doc
+    handed = os.path.join(
+        plugin.run_directory(context, context.get_part("//:box"), format_name), "handed." + format_name
+    )
+    text = open(handed, encoding="utf-8", errors="replace").read()
+
+    if format_name == "svg":
+        assert "partcad-object" in text and "partcad-credit" not in text
+        assert 'id="Drawing"' not in text
+    else:
+        import ezdxf
+
+        layers = {entity.dxf.layer for entity in ezdxf.readfile(handed).modelspace()}
+        assert layers and layers != {"0"}
+        assert "PARTCAD_NAME" in text
+        assert not any(entity.dxftype() == "LWPOLYLINE" for entity in ezdxf.readfile(handed).modelspace())
