@@ -257,11 +257,14 @@ its own ``qual:`` section (which is why no qualification plugin can be called
   qual:
     receipt: qualification/receipt.yaml   # or false, for none
 
-The file has to be inside the package, a symbolic link on the way to it included.
-A file that is there and is not a receipt -- not YAML, or not laid out as one
-(``package``, ``hash``, ``verdict`` and ``objects``), like the package's own
-``partcad.yaml`` -- is left as it is, and the run says it could not write the
-receipt. Which package a receipt names is not asked: one that moved keeps it.
+The file has to be inside the package, a symbolic link on the way to it included,
+and is named the same way on every system: relative, with ``/`` (or ``\``)
+between directories and no ``:`` anywhere in it, which Windows would read as a
+drive or a stream. A file that is there and is not a receipt -- not YAML, or
+not laid out as one (``package``, ``hash``, ``verdict`` and ``objects``), like
+the package's own ``partcad.yaml`` -- is left as it is, and the run says it could
+not write the receipt. Which package a receipt names is not asked: one that
+moved keeps it.
 
 Before a commit
 ^^^^^^^^^^^^^^^

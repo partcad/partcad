@@ -103,7 +103,6 @@ import copy
 import hashlib
 import io
 import json
-import ntpath
 import os
 import posixpath
 import threading
@@ -176,9 +175,11 @@ def file_of(project) -> typing.Optional[str]:
         relative = value.strip().replace("\\", "/")
         normalized = posixpath.normpath(relative)
         # Judged alike on every system, as the package is checked out on all of
-        # them: no root ('/etc', which Windows calls relative to the drive) and
-        # no drive ('C:/', or 'C:' alone, which POSIX calls a file name).
-        rooted = posixpath.isabs(relative) or ntpath.splitdrive(relative)[0]
+        # them: no root ('/etc', which Windows calls relative to the drive), and
+        # no ':' in any part of it -- 'C:' is a drive on Windows wherever it
+        # stands ('./C:/x' as much as 'C:/x'), and 'x.yaml:y' a stream of
+        # 'x.yaml', where POSIX takes either for a file name.
+        rooted = posixpath.isabs(relative) or ":" in normalized
         if not rooted and normalized not in (".", "..") and not normalized.startswith("../"):
             return normalized
     pc_logging.warning(
