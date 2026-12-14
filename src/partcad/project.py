@@ -445,34 +445,19 @@ def _readme_picture_links(lines) -> list:
     return links
 
 
-def _readme_contained(file, roots) -> bool:
-    """Whether 'file', with every link in its path followed, is in one of the directories 'roots'."""
-    real = os.path.realpath(file)
-    for root in roots:
-        root = os.path.realpath(root)
-        try:
-            if os.path.commonpath([real, root]) == root:
-                return True
-        except ValueError:
-            # Another drive.
-            continue
-    return False
+def _readme_local_picture(link, document_dir):
+    """The file a picture link of a package document names, relative to the document as a browser reads it, or None.
 
-
-def _readme_local_picture(link, document_dir, package_dir):
-    """The file of the package a picture link of its document names, or None.
-
-    Relative to the document, as a browser reads it, and only a picture inside
-    the package: a link with a scheme, an absolute one, one that leaves the
-    package and one to anything but a picture name no file to be sent.
+    None for what is not a file next to the document: an address, an absolute
+    link, a fragment, anything but a picture, and a file that is not there.
     """
     if not link or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", link) or link.startswith(("/", "\\", "#")):
         return None
     relative = urllib.parse.unquote(re.split(r"[?#]", link, maxsplit=1)[0])
-    if not relative or os.path.isabs(relative) or not relative.lower().endswith(_README_PICTURE_EXTENSIONS):
+    if not relative or not relative.lower().endswith(_README_PICTURE_EXTENSIONS):
         return None
-    file = os.path.realpath(os.path.join(document_dir, relative))
-    return file if _readme_contained(file, (package_dir,)) and os.path.isfile(file) else None
+    file = os.path.normpath(os.path.join(document_dir, relative))
+    return file if os.path.isfile(file) else None
 
 
 def _readme_cell(text) -> str:
@@ -6063,15 +6048,14 @@ class Project(project_config.Configuration):
 
         The pictures are those of the objects listed and those the document's
         own text links to - a 'docs: intro:' picture, an object's input
-        'images:' - wherever in the package they are; nothing outside it, and
-        nothing that is not a picture, is sent. An object's picture is where
-        'pc render' writes it, in the package. One that is
-        not there yet - the package has not been rendered since the object was
-        added, or ever - is rendered into 'scratch_dir' with the file type the
-        document asks for, exactly as 'pc render' would render it, so that the
-        page is the one rendering the package leaves rather than one with
-        whatever happens to be on disk; asked again, it comes from the cache.
-        Nothing is written into the package. Only what a run over the whole
+        'images:' - found relative to the document, as a browser finds them. An
+        object's picture is where 'pc render' writes it, in the package. One
+        that is not there yet - the package has not been rendered since the
+        object was added, or ever - is rendered with 'scratch_dir' as the output
+        directory, with the file type the document asks for, exactly as 'pc
+        render' would render it (its 'prefix' included), so that the page is the
+        one rendering the package leaves rather than one with whatever happens
+        to be on disk; asked again, it comes from the cache. Only what a run over the whole
         package renders is rendered here: an object that file type excludes, an
         object that is not finalized ('_unfinalized_reason') and one that says
         it is slow ('timeout:', which '--fast-only' passes over) are listed
@@ -6105,11 +6089,7 @@ class Project(project_config.Configuration):
         def located(src, test_path) -> bool:
             for directory in (output_dir, scratch_dir):
                 file = os.path.join(directory, test_path)
-                # Where it really is, inside the package or the scratch
-                # directory: a picture that is a link to a file elsewhere - or
-                # one an absolute 'prefix' puts elsewhere - is no picture of the
-                # package to be sent with its page.
-                if os.path.isfile(file) and _readme_contained(file, (output_dir, scratch_dir)):
+                if os.path.isfile(file):
                     images[src] = file
                     return True
             return False
@@ -6118,13 +6098,7 @@ class Project(project_config.Configuration):
             if located(src, test_path):
                 return True
             fmt = self._README_IMAGE_FORMATS.get(os.path.splitext(test_path)[1].lower())
-            # Not rendered where the render would write it outside the scratch
-            # directory - an absolute 'prefix', which is used whatever the output
-            # directory is, or one that climbs out of it ('../pictures'): the page
-            # writes nothing anywhere else. Listed only once 'pc render' has
-            # written it.
-            inside = _readme_contained(os.path.join(scratch_dir, test_path), (scratch_dir,))
-            if fmt is not None and inside:
+            if fmt is not None:
                 missing.setdefault(fmt, {}).setdefault(kind, []).append(name)
             # Listed for now: whether it is, once its picture has been asked
             # for, is the second pass's to say.
@@ -6135,7 +6109,7 @@ class Project(project_config.Configuration):
             # the page, which the pass after the render writes.
             self.readme_lines(render_cfg, output_dir, footer=False, image_found=found_or_missing)
             for fmt, by_kind in missing.items():
-                named = await self._readme_images_to_render_async(fmt, by_kind, scratch_dir)
+                named = await self._readme_images_to_render_async(fmt, by_kind)
                 if not any(named.values()):
                     continue
                 if checkpoint is not None:
@@ -6164,20 +6138,13 @@ class Project(project_config.Configuration):
         path = self.readme_path(render_cfg)
         for link in _readme_picture_links(lines):
             if link not in images:
-                file = _readme_local_picture(link, os.path.dirname(path), self.config_dir)
+                file = _readme_local_picture(link, os.path.dirname(path))
                 if file is not None:
                     images[link] = file
         return {"path": path, "lines": lines, "images": images, "packages": packages}
 
-    async def _readme_images_to_render_async(self, fmt, by_kind, scratch_dir) -> dict:
-        """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc render' over the package renders.
-
-        And only those whose picture the render would write inside 'scratch_dir':
-        where it goes is the renderer's to say ('Shape.output_getopts', every
-        layer of the object's configuration included - its own 'export:' as
-        much as the package's 'render:'), so it is asked, and an object whose
-        file would land anywhere else is not rendered for the page.
-        """
+    async def _readme_images_to_render_async(self, fmt, by_kind) -> dict:
+        """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc render' over the package renders."""
         # A part on this loop: one an assembly materializes is built by its
         # asynchronous accessor (see 'get_part').
         getters = {"sketch": self.get_sketch, "assembly": self.get_assembly, "scene": self.get_scene}
@@ -6194,14 +6161,6 @@ class Project(project_config.Configuration):
                 if not self._should_render_format(fmt, self._output_cfg(shape), None, kind):
                     continue
                 if _unfinalized_reason(shape) is not None or fast_only_mod.leaves_out(shape):
-                    continue
-                try:
-                    _, written = shape.output_getopts(self.ctx, fmt, project=self, output_dir=scratch_dir)
-                except Exception as e:
-                    # What the render would fail on too: not rendered for the page.
-                    pc_logging.debug("Not rendering %s for the package document: %s" % (name, e))
-                    continue
-                if not _readme_contained(written, (scratch_dir,)):
                     continue
                 named.setdefault(kind, []).append(name)
         return named
