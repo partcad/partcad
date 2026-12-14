@@ -114,6 +114,9 @@ def test_every_key_that_names_a_file_is_held_to_portable_file_names():
             # Not a file: a simulation plugin is an object reference, whose ':' is its own.
             "box": {"type": "cadquery", "qual": {"sim": {"rests": {"path": "//pub/feature/simulate/mujoco:mujoco"}}}},
         },
+        # Not a file either: the short form of an object other than software is
+        # the object it is an alias of, as '//pub/std/metric/m' declares its sketches.
+        "sketches": {"m1-major": ":m-major;size=1"},
         "software": {"tool": "tool\tv1.sh", "fw": {"path": "fw.bin", "export": {"raw": {"prefix": "x:y"}}}},
     }
 

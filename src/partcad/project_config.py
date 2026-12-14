@@ -31,7 +31,8 @@ def non_portable_paths(config_obj) -> list:
     """Every file path of a package's configuration that is not portable, as '(key, value)'.
 
     The keys that name a file: an object's 'path:' (the value itself, for the
-    short form of a 'software:' entry), every 'render:' and 'export:' file
+    short form of a 'software:' entry - the short form of any other kind names
+    the object it is an alias of, which is no file), every 'render:' and 'export:' file
     type's 'prefix:' - the package's and each object's own - and 'readme:
     path:'. A key is spelled the way 'partcad.yaml' nests it ('parts: cube:
     path:').
@@ -62,7 +63,11 @@ def non_portable_paths(config_obj) -> list:
             continue
         for name, config in section.items():
             if isinstance(config, str):
-                check("%s: %s:" % (kind, name), config)
+                # The short form: the file for 'software:', and for every other
+                # kind the object it is an alias of (':m-major;size=1'), which is
+                # no file.
+                if kind == "software":
+                    check("%s: %s:" % (kind, name), config)
             elif isinstance(config, dict):
                 check("%s: %s: path:" % (kind, name), config.get("path"))
                 outputs(config.get("render"), "%s: %s: render" % (kind, name))
