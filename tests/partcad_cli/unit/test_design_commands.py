@@ -246,6 +246,117 @@ def test_pc_cam_is_pc_design_cam_and_says_nothing_about_it(monkeypatch):
     assert old.output == new.output == ""
 
 
+# Every option 'pc render', 'pc export' and 'pc cam' had at cc85f43, the commit
+# before 'pc design', as (name, spellings, type, default, repeated) - printed
+# from that tree and written out, so that a shim cannot lose a short flag, a
+# choice or a default along with the code that declares it. In name order: the
+# order '--help' lists them in is the panels', and the shims are in no help.
+SHIM_RENDER_OPTIONS = [
+    ("append", ("--append",), "boolean", None, False),
+    ("assembly", ("-a", "--assembly"), "boolean", False, False),
+    ("background", ("--background",), "text", "unset", False),
+    ("duration", ("--duration",), ("float", 0, None), "unset", False),
+    ("exclude", ("--exclude", "-x"), "text", "unset", True),
+    ("fast_only", ("--fast-only", "-f"), "boolean", False, False),
+    ("format", ("-t", "--format"), "text", "unset", False),
+    ("fps", ("--fps",), ("float", 1, 240), "unset", False),
+    ("ignore_manufacturability", ("--ignore-manufacturability",), "boolean", False, False),
+    ("interface", ("-i", "--interface"), "boolean", False, False),
+    ("interface_names", ("--with-interface-names", "--without-interface-names"), "boolean", True, False),
+    ("link_filter", ("--filter",), "text", "unset", False),
+    ("no_visuals", ("--no-visuals",), "boolean", False, False),
+    ("object", ("object",), "text", "unset", False),
+    ("options_package", ("-e", "--options-package"), "text", "unset", False),
+    ("output_dir", ("-O", "--output-dir"), "directory", "unset", False),
+    ("package", ("-P", "--package"), "text", "unset", False),
+    ("params", ("-p", "--param"), "text", "unset", True),
+    ("port_names", ("--with-port-names", "--without-port-names"), "boolean", True, False),
+    ("ports", ("--port",), "text", "unset", True),
+    (
+        "preset",
+        ("--preset",),
+        ("choice", "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"),
+        "unset",
+        False,
+    ),
+    ("quality", ("--quality",), ("float", 0, 100), "unset", False),
+    ("recursive", ("-r", "--recursive"), "boolean", False, False),
+    ("reproducible", ("--reproducible", "--no-reproducible"), "boolean", None, False),
+    ("scene", ("-S", "--scene"), "boolean", False, False),
+    ("size", ("--size",), "text", "unset", False),
+    ("sketch", ("-s", "--sketch"), "boolean", False, False),
+    ("speed", ("--speed",), "text", "unset", False),
+    ("style", ("--style",), ("choice", "lines", "shaded"), "unset", False),
+    ("turn", ("--turn",), "text", "unset", False),
+    ("view", ("--view",), ("choice", "front", "back", "left", "right", "top", "bottom", "iso"), "unset", False),
+    ("viewport_origin", ("--viewport-origin",), "text", "unset", False),
+    ("viewport_up", ("--viewport-up",), "text", "unset", False),
+    ("with_all", ("--with-all",), "boolean", False, False),
+    ("with_component_names", ("--with-component-names",), "boolean", False, False),
+    ("with_component_prices", ("--with-component-prices",), "boolean", False, False),
+    ("with_interfaces", ("--with-interfaces",), "boolean", False, False),
+    ("with_internals", ("--with-internals",), "boolean", False, False),
+    ("with_materials", ("--with-materials",), "boolean", False, False),
+    ("with_ports", ("--with-ports",), "boolean", False, False),
+]
+SHIM_EXPORT_OPTIONS = [
+    ("assembly", ("-a", "--assembly"), "boolean", False, False),
+    ("compound", ("--compound",), "boolean", False, False),
+    ("exclude", ("--exclude", "-x"), "text", "unset", True),
+    ("fast_only", ("--fast-only", "-f"), "boolean", False, False),
+    ("format", ("-t", "--format"), "text", "unset", False),
+    ("interface", ("-i", "--interface"), "boolean", False, False),
+    ("link_filter", ("--filter",), "text", "unset", False),
+    ("object", ("object",), "text", "unset", False),
+    ("options_package", ("-e", "--options-package"), "text", "unset", False),
+    ("output_dir", ("-O", "--output-dir"), "directory", "unset", False),
+    ("package", ("-P", "--package"), "text", "unset", False),
+    ("params", ("-p", "--param"), "text", "unset", True),
+    ("recursive", ("-r", "--recursive"), "boolean", False, False),
+    ("scene", ("-S", "--scene"), "boolean", False, False),
+    ("sketch", ("-s", "--sketch"), "boolean", False, False),
+]
+SHIM_CAM_OPTIONS = [
+    ("as_json", ("--json",), "boolean", False, False),
+    ("exclude", ("--exclude", "-x"), "text", "unset", True),
+    ("implementation", ("-i", "--implementation"), "text", "unset", False),
+    ("machine", ("-m", "--machine"), "text", "unset", False),
+    ("materialize", ("--materialize",), "boolean", False, False),
+    ("object", ("object",), "text", "unset", False),
+    ("output_dir", ("-O", "--output-dir"), "directory", "unset", False),
+    ("package", ("-P", "--package"), "text", "unset", False),
+    ("params", ("-p", "--param"), "text", "unset", True),
+    ("recursive", ("-r", "--recursive"), "boolean", False, False),
+    ("sketch", ("-s", "--sketch"), "boolean", False, False),
+]
+
+
+def _described(command):
+    def kind(param_type):
+        if isinstance(param_type, click.Choice):
+            return ("choice",) + tuple(param_type.choices)
+        if isinstance(param_type, click.FloatRange):
+            return ("float", param_type.min, param_type.max)
+        return param_type.name
+
+    def default(param):
+        # click's own "nothing given", which is no value of the option's.
+        return "unset" if type(param.default).__name__ == "Sentinel" else param.default
+
+    return sorted(
+        (param.name, tuple(param.opts) + tuple(param.secondary_opts), kind(param.type), default(param), param.multiple)
+        for param in command.params
+    )
+
+
+@pytest.mark.parametrize(
+    "name, options",
+    [("render", SHIM_RENDER_OPTIONS), ("export", SHIM_EXPORT_OPTIONS), ("cam", SHIM_CAM_OPTIONS)],
+)
+def test_the_old_names_have_every_option_they_had_spelled_typed_and_defaulted_as_it_was(name, options):
+    assert _described(_command(name)) == options
+
+
 def test_the_old_names_keep_every_option_they_had_and_take_no_new_one():
     """'pc render --section' is refused as it always was: the shims are what they were."""
     assert _options(_command("export")) == _options(_command("design", "export"))

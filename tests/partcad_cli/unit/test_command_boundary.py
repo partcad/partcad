@@ -34,7 +34,8 @@ import pytest
 from partcad_service_json_rpc.rpc.methods import build_registry
 
 PARTCAD_CLI_SRC = Path(__file__).resolve().parents[3] / "src" / "partcad_cli"
-COMMANDS_DIR = PARTCAD_CLI_SRC / "click" / "commands"
+CLICK_DIR = PARTCAD_CLI_SRC / "click"
+COMMANDS_DIR = CLICK_DIR / "commands"
 
 # ---------------------------------------------------------------------------
 # The command boundary.
@@ -152,7 +153,7 @@ CLI_STARTUP_MODULES = (
 # to be exact.
 HEAVY_PACKAGE = "partcad"
 
-CommandModule = namedtuple("CommandModule", "rel partcad_imports imports_run run_calls unresolved_run_calls")
+CommandModule = namedtuple("CommandModule", "rel partcad_imports imports_run run_calls unresolved_run_calls forwards")
 
 
 def _is_heavy(name: str) -> bool:
@@ -222,34 +223,146 @@ def _method_argument(call):
     return None
 
 
-def _scan_command_modules():
-    modules = []
-    for path in sorted(COMMANDS_DIR.rglob("*.py")):
+# A command's body is not always in its own module: the commands of one family
+# share it, in a module beside them under click/ -- 'design.py' is the body of
+# 'pc design export' and 'pc design render', 'analysis.py' of every 'pc cae'
+# analysis. Those modules are read too, and a command that calls one of their
+# functions is credited with the methods that function sends: either a literal
+# it names itself ('design_command' sends 'render.objects'), or the literal the
+# command hands it in place of one of its own parameters ('engine.answer',
+# 'operations_args.run_subject' take the method from their caller).
+SHARED_MODULES_SKIPPED = {Path(rel).name for rel in CLI_STARTUP_MODULES if rel.startswith("click/")}
+
+
+def _shared_module_paths():
+    return [path for path in sorted(CLICK_DIR.glob("*.py")) if path.name not in SHARED_MODULES_SKIPPED]
+
+
+def _service_calls(node, run_names, service_names):
+    for child in ast.walk(node):
+        if isinstance(child, ast.Call) and _is_service_run_call(child.func, run_names, service_names):
+            yield child
+
+
+def _shared_functions(paths):
+    """What each top-level function of the shared modules sends, by (module, function).
+
+    Each is (literal methods, the position and name of the parameter it sends as
+    the method, or None).
+    """
+    table = {}
+    for path in paths:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         run_names, service_names = _service_run_bindings(tree)
-        run_calls = []
-        unresolved = []
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call) or not _is_service_run_call(node.func, run_names, service_names):
+        for function in tree.body:
+            if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
+            parameters = [arg.arg for arg in function.args.args]
+            literals, forwarded = [], None
+            for call in _service_calls(function, run_names, service_names):
+                method = _method_argument(call)
+                if isinstance(method, ast.Constant) and isinstance(method.value, str):
+                    literals.append(method.value)
+                elif isinstance(method, ast.Name) and method.id in parameters:
+                    forwarded = (parameters.index(method.id), method.id)
+            if literals or forwarded:
+                table[(path.stem, function.name)] = (literals, forwarded)
+    return table
+
+
+def _shared_bindings(tree, shared):
+    """The local names the shared functions and the shared modules are bound to in one module."""
+    functions, modules = {}, {}
+    stems = {stem for stem, _ in shared}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            source = (node.module or "").rsplit(".", 1)[-1]
+            for alias in node.names:
+                if (source, alias.name) in shared:
+                    functions[alias.asname or alias.name] = (source, alias.name)
+                elif alias.name in stems:
+                    modules[alias.asname or alias.name] = alias.name
+    return functions, modules
+
+
+def _shared_call(func, functions, modules):
+    if isinstance(func, ast.Name):
+        return functions.get(func.id)
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id in modules:
+        return (modules[func.value.id], func.attr)
+    return None
+
+
+def _scan(path, rel, shared):
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    run_names, service_names = _service_run_bindings(tree)
+    functions, modules = _shared_bindings(tree, shared)
+    forwarders = {name for (stem, name), (_, forwarded) in shared.items() if stem == path.stem and forwarded}
+    run_calls = []
+    unresolved = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if _is_service_run_call(node.func, run_names, service_names):
             method = _method_argument(node)
             if isinstance(method, ast.Constant) and isinstance(method.value, str):
                 run_calls.append((node.lineno, method.value))
+            elif not (isinstance(method, ast.Name) and _forwarded_here(tree, node, forwarders)):
+                unresolved.append(node.lineno)
+            continue
+        target = _shared_call(node.func, functions, modules)
+        if target is None or target not in shared:
+            continue
+        literals, forwarded = shared[target]
+        run_calls.extend((node.lineno, method) for method in literals)
+        if forwarded is not None:
+            position, name = forwarded
+            given = next((keyword.value for keyword in node.keywords if keyword.arg == name), None)
+            if given is None and len(node.args) > position:
+                given = node.args[position]
+            if isinstance(given, ast.Constant) and isinstance(given.value, str):
+                run_calls.append((node.lineno, given.value))
             else:
                 unresolved.append(node.lineno)
-        modules.append(
-            CommandModule(
-                rel=path.relative_to(COMMANDS_DIR).as_posix(),
-                partcad_imports=list(_partcad_imports(tree)),
-                imports_run=bool(run_names or service_names),
-                run_calls=run_calls,
-                unresolved_run_calls=unresolved,
-            )
-        )
-    return modules
+    return CommandModule(
+        rel=rel,
+        partcad_imports=list(_partcad_imports(tree)),
+        imports_run=bool(run_names or service_names),
+        run_calls=run_calls,
+        unresolved_run_calls=unresolved,
+        forwards=bool(forwarders),
+    )
+
+
+def _forwarded_here(tree, call, forwarders):
+    """Whether 'call' is the one by which a shared function sends the method its caller names."""
+    for function in tree.body:
+        if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) and function.name in forwarders:
+            if any(child is call for child in ast.walk(function)):
+                return True
+    return False
+
+
+SHARED_FUNCTIONS = _shared_functions(_shared_module_paths())
+
+
+def _scan_command_modules():
+    return [
+        _scan(path, path.relative_to(COMMANDS_DIR).as_posix(), SHARED_FUNCTIONS)
+        for path in sorted(COMMANDS_DIR.rglob("*.py"))
+    ]
+
+
+def _scan_shared_modules():
+    return [
+        _scan(path, path.relative_to(PARTCAD_CLI_SRC).as_posix(), SHARED_FUNCTIONS) for path in _shared_module_paths()
+    ]
 
 
 COMMAND_MODULES = _scan_command_modules()
+SHARED_MODULES = _scan_shared_modules()
+# Every module a command's body is in, its own and the shared ones.
+ALL_MODULES = COMMAND_MODULES + SHARED_MODULES
 
 _BOUNDARY_RULE = """\
     The rule (src/partcad_cli/AGENTS.md, "Command boundary"): a command belongs on the
@@ -276,11 +389,25 @@ def test_command_tree_is_discoverable():
     assert len(COMMAND_MODULES) > 20, f"Only {len(COMMAND_MODULES)} command modules found under {COMMANDS_DIR}"
 
 
+def test_the_shared_modules_are_read_and_their_methods_credited_to_the_commands_calling_them():
+    """Guard the scan of the bodies shared between commands, which the checks below rely on as well."""
+    by_rel = {module.rel: module for module in ALL_MODULES}
+    assert ("design", "design_command") in SHARED_FUNCTIONS
+    assert ("analysis", "analysis_command") in SHARED_FUNCTIONS
+    assert {method for _, method in by_rel["click/design.py"].run_calls} == {"render.objects"}
+    for command in ("design/export.py", "design/render.py"):
+        assert "render.objects" in {method for _, method in by_rel[command].run_calls}, command
+    assert "cae.analyze" in {method for _, method in by_rel["cae/fea.py"].run_calls}
+    # A method a shared function takes from its caller is the caller's literal.
+    assert "sim.info" in {method for _, method in by_rel["sim/info.py"].run_calls}
+    assert "ops.rev.status" in {method for _, method in by_rel["ops/rev/status.py"].run_calls}
+
+
 def test_every_method_the_cli_calls_is_registered_by_the_daemon():
     registry = build_registry()
     offenders = [
         (module.rel, lineno, method)
-        for module in COMMAND_MODULES
+        for module in ALL_MODULES
         for lineno, method in module.run_calls
         if method not in registry
     ]
@@ -307,7 +434,7 @@ def test_every_method_the_cli_calls_is_registered_by_the_daemon():
 
 def test_every_daemon_call_names_its_method_with_a_string_literal():
     """A computed method name is invisible to the check above, so forbid it."""
-    offenders = [(module.rel, lineno) for module in COMMAND_MODULES for lineno in module.unresolved_run_calls]
+    offenders = [(module.rel, lineno) for module in ALL_MODULES for lineno in module.unresolved_run_calls]
     if offenders:
         pytest.fail(dedent("""
                 These service.run() calls do not pass the method name as a plain string
@@ -327,8 +454,8 @@ def test_modules_that_import_service_run_actually_call_it():
     """Second guard on the scan: an unused import means the detector missed the call."""
     offenders = [
         module.rel
-        for module in COMMAND_MODULES
-        if module.imports_run and not module.run_calls and not module.unresolved_run_calls
+        for module in ALL_MODULES
+        if module.imports_run and not module.run_calls and not module.unresolved_run_calls and not module.forwards
     ]
     assert not offenders, (
         "These modules import partcad_cli.click.service but no run() call was found in them: "
@@ -341,7 +468,7 @@ def test_modules_that_import_service_run_actually_call_it():
 def test_thin_commands_do_not_import_partcad():
     offenders = [
         (module.rel, lineno, name)
-        for module in COMMAND_MODULES
+        for module in ALL_MODULES
         if module.rel not in MAY_IMPORT_PARTCAD
         for lineno, name in module.partcad_imports
     ]

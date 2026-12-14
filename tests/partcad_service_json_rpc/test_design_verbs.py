@@ -132,6 +132,62 @@ def test_without_a_verb_any_type_is_written_as_it_always_was(package, monkeypatc
     assert recorded.files == [("cube", "png")]
 
 
+# Everything a request without a verb logged at info and above at cc85f43, the
+# commit before there were verbs - printed from that tree, for these packages
+# and requests, and written out, so that 'pc render' and 'pc export' cannot
+# come to say more than they did along with the code that says it. The time
+# each took is left out of its 'DONE:' line.
+SAID_WITHOUT_A_VERB = [
+    ("export:\n  step:\nrender:\n  png:\n  readme:\n", None, {}, []),
+    (
+        "export:\n  step:\nrender:\n  png:\n  readme:\n",
+        None,
+        {"format": "dxf", "object": "cube", "style": "shaded"},
+        [],
+    ),
+    (
+        "export:\n  step:\nrender:\n  png:\n",
+        None,
+        {"format": "step", "object": "cube", "view": "top", "with_ports": True},
+        [],
+    ),
+    ("export:\n  step:\nrender:\n  png:\n", None, {"format": "png", "object": "cube", "visuals": False, "fps": 12}, []),
+    (SHEET_RENDER, SHEET_EXPORT, {"format": "sheet", "recursive": True}, []),
+    ("render:\n  dxf:\n    path: dxf.py\n", "", {"format": "dxf", "recursive": True, "style": "shaded"}, []),
+    (
+        SHEET_RENDER,
+        "",
+        {"format": "sheet", "object": "//other:bolt"},
+        [("error", "Nothing is written for the part '//other:bolt': it is not written as 'sheet'")],
+    ),
+]
+
+
+@pytest.mark.parametrize("root, other, params, said", SAID_WITHOUT_A_VERB)
+def test_without_a_verb_a_run_says_what_it_said_before_there_were_verbs(
+    tmp_path, monkeypatch, root, other, params, said
+):
+    if other is None:
+        package = _package(tmp_path, monkeypatch, root)
+    else:
+        package = _two_packages(tmp_path, monkeypatch, root, other)
+    Recorded(monkeypatch)
+    logged = []
+    for level in ("info", "warning", "error"):
+        monkeypatch.setattr(
+            pc_logging,
+            level,
+            lambda message, *args, level=level: logged.append((level, message % args if args else message)),
+        )
+
+    render(package, **params)
+
+    assert [line for line in logged if not line[1].startswith("DONE: ")] == said
+    # The run's own, beside the one of loading the context the helper above makes.
+    done = [message.rsplit(":", 1)[0] for _, message in logged if message.startswith("DONE: Render")]
+    assert done == ["DONE: Render: //"]
+
+
 def test_a_type_a_package_declares_is_held_to_the_section_it_declares_it_in(tmp_path, monkeypatch):
     package = _package(tmp_path, monkeypatch, "render:\n  sheet:\n    path: sheet.py\n")
     Recorded(monkeypatch)

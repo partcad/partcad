@@ -346,9 +346,12 @@ when they are missing — a prompt inside a background daemon or a CI job is a h
 travels in the configuration copy for the same reason as everything else, and the git helpers take the
 context's configuration rather than the process-wide singleton so the copy is what actually authenticates.
 
-Both halves of this split are enforced by `tests/unit/test_command_boundary.py`, which also checks that every
-method name a command sends exists in the daemon's registry. The in-process and unmigrated lists live at the
-top of that file; update them there when a command intentionally moves.
+Both halves of this split are enforced by `tests/partcad_cli/unit/test_command_boundary.py`, which also checks
+that every method name a command sends exists in the daemon's registry. It reads the modules beside the commands
+under `click/` too, where the body several commands share lives (`design.py`, `analysis.py`), and credits a
+command with what the shared function it calls sends -- a literal of its own, or the one the command hands it
+(`engine.answer`, `operations_args.run_subject`). The in-process and unmigrated lists live at the top of that
+file; update them there when a command intentionally moves.
 
 ## What a command writes, and in what encoding
 
