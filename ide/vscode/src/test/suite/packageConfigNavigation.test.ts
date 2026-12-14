@@ -138,6 +138,19 @@ suite('Getting around partcad.yaml', () => {
         assert.strictEqual(broken.open?.command, 'partcad.showBrokenItem');
     });
 
+    test('every row has an id of its own, a name broken as two kinds included', () => {
+        const row = (name: string, type: string, itemType: string) =>
+            new PartcadItem(undefined, name, '//', { name, type }, undefined, itemType);
+        const ids = [
+            row('body', 'part', ITEM_TYPE_BROKEN).id,
+            row('body', 'assembly', ITEM_TYPE_BROKEN).id,
+            row('body', 'step', ITEM_TYPE_PART).id,
+        ];
+        assert.strictEqual(new Set(ids).size, ids.length);
+        // And the same row made again is the same row: what 'reveal' finds it by.
+        assert.strictEqual(row('body', 'part', ITEM_TYPE_BROKEN).id, ids[0]);
+    });
+
     test('a double-click is a second click on the same row soon enough after the first', () => {
         let now = 0;
         const clicks = new DoubleClicks(DOUBLE_CLICK_MS, () => now);

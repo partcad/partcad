@@ -228,6 +228,27 @@ suite('Object references in partcad.yaml', () => {
         );
     });
 
+    test('a declaration a template names still links what it points at as written', () => {
+        assert.deepStrictEqual(
+            found(
+                file(
+                    'parts:',
+                    '{% for i in range(3) %}',
+                    '  bolt_{{ i }}:',
+                    '    type: alias',
+                    '    source: //pub/std:bolt',
+                    '    package: "{{ pkg }}"',
+                    '  nut_{{ i }}:',
+                    '    type: enrich',
+                    '    source: :nut',
+                    '{% endfor %}',
+                ),
+            ),
+            // A 'package:' written as an expression makes its 'source:' no one object either.
+            ['source part :nut @:nut'],
+        );
+    });
+
     test('a field the rules read is one the schema has', () => {
         const schema = JSON.parse(fs.readFileSync(SCHEMA_FILE, 'utf8'));
         const deref = (node: any): any => {

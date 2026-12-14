@@ -347,10 +347,11 @@ export function configReferences(text: string): ConfigReference[] {
         const kind = KIND_OF_SECTION[top.name];
         if (kind !== undefined) {
             for (const entry of top.children) {
-                if (entry.templated) {
-                    continue;
+                // A name a template makes is no one object, but what the
+                // declaration points at may still be written as it is.
+                if (!entry.templated) {
+                    found(kind, entry.nameSpan, `:${entry.name}`, 'declaration');
                 }
-                found(kind, entry.nameSpan, `:${entry.name}`, 'declaration');
                 const context: Context = { kind, entry, found };
                 RULES.filter((rule) => rule.kinds.includes(kind)).forEach((rule) => rule.read(context));
             }

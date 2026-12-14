@@ -433,6 +433,8 @@ export interface LinkHost {
     reveal(kind: string, pkg: string, name: string): Promise<RevealedRow | undefined>;
     /** `PartcadExplorer.packageConfigPath`. */
     configOf(pkg: string): string | undefined;
+    /** `PartcadInspector.keepEditor`: no inspection on its way opens a source over what follows. */
+    keepEditor(): void;
 }
 
 /**
@@ -498,6 +500,7 @@ export async function followReference(host: LinkHost, reference: ReferenceLink):
         void vscode.window.showWarningMessage(`PartCAD does not list the ${reference.kind} '${name}' in ${pkg}.`);
         return;
     }
+    host.keepEditor();
     show(row, `${pkg}:${name}`);
     await goToDeclaration(row, (of) => host.configOf(of));
 }

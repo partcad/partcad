@@ -1116,7 +1116,8 @@ npm run pretest && PARTCAD_TEST_WITH_CSPELL=streetsidesoftware.code-spell-checke
 A click on a row shows the object; a **double-click** opens the `partcad.yaml` that declares it with the cursor at
 the start of the declaration, and **Go to Declaration** on the row's context menu does the same from the keyboard or
 under `workbench.list.openMode: doubleClick`. A package's row goes to the `partcad.yaml` of the package it is listed
-under, at its key under `dependencies:` -- or, for a subfolder, which nothing declares, to that file as it is. In the
+under, at its key under `dependencies:` -- or, for a subfolder, which nothing declares, to that same parent's file,
+with the cursor left where it was: the parent's file is what the row is listed in, which is what was asked for. In the
 other direction, every `partcad.yaml` links each declaration to the file its object is made from: the `path:` value,
 or the name where the file is `<name>.<extension>`, and doing what **Edit** does on the row; and every other name of
 an object in it -- each object and dependency declared, by its name, and each object a declaration points at -- to
@@ -1163,7 +1164,8 @@ forwards to is run through `executeCommand`, which checks none.
 
 The first click's inspection opens a root-package object's source beside the viewer once its render has been asked
 for, which can land after the declaration the second click opened, and would cover it. `PartcadInspector.keepEditor`
-is how the dispatcher says so: an inspection that began before it opens no source.
+is how every way to a declaration says so -- the double-click and **Go to Declaration** (both `goToRowDeclaration`)
+and an ASSY link (`LinkHost.keepEditor`): an inspection that began before it opens no source.
 
 **Where a declaration is is read off the text** (`src/declarations.ts`), the editor's buffer, saved or not -- never
 asked of the daemon, for the reason `pc lint --file` is not: it is the client's own file, and a place in what the
@@ -1211,7 +1213,9 @@ declaration is where the editor goes: the counter `keepEditor()` bumps covers an
 double-click's did, and cannot cover one started and navigated away from in one go.
 
 **Selecting a row may mean listing and expanding every package above it** (`PartcadExplorer.reveal`). `TreeView.reveal`
-needs `getParent`, and finds a row by its `id` (`rowKey`), since the tree makes new rows every time it is asked; the
+needs `getParent`, and finds a row by its `id` (`rowKey`), since the tree makes new rows every time it is asked. A
+broken row's id has the kind it was declared as in it too: one name can be broken as two kinds, and VS Code refuses a
+tree with two rows of one id. The
 parent of a row is the row of the package it is listed under, from the listing that has that package. `getParent` and
 `getChildren` answer only from listings the tree has, so `locate` lists every package on the way first, the way
 PartCAD finds a package by name (`Context.get_project`): from the root one segment at a time, each a subfolder or a

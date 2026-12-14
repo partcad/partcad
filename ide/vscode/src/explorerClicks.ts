@@ -35,9 +35,19 @@ export const EXPLORER_CLICK = 'partcad.explorerClick';
  */
 export const DOUBLE_CLICK_MS = 500;
 
-/** What identifies a row across refreshes of the tree: the tree makes new rows each time. */
-export function rowKey(row: { itemType: string; pkg: string; name: string }): string {
-    return JSON.stringify([row.itemType, row.pkg, row.name]);
+/**
+ * What identifies a row across refreshes of the tree: the tree makes new rows
+ * each time. ``of`` is the kind of object a row of an item type of its own
+ * stands for -- a broken row's -- since one name can be broken as two kinds
+ * (a part and an assembly called 'body'), and VS Code refuses a tree in which
+ * two rows have one id.
+ */
+export function rowKey(row: { itemType: string; pkg: string; name: string; of?: string }): string {
+    const key = [row.itemType, row.pkg, row.name];
+    if (row.of !== undefined) {
+        key.push(row.of);
+    }
+    return JSON.stringify(key);
 }
 
 /** The clicks on the rows of one tree, as they arrive. */

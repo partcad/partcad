@@ -216,7 +216,7 @@ export class PartcadItem extends vscode.TreeItem {
         // What the tree knows a row by across refreshes, and what 'reveal'
         // finds a row by: the tree makes new rows every time it is asked, so a
         // row handed to 'reveal' is never one the tree has seen.
-        this.id = rowKey({ itemType, pkg, name });
+        this.id = rowKey({ itemType, pkg, name, of: itemType === ITEM_TYPE_BROKEN ? config.type : undefined });
         if (itemType === ITEM_TYPE_PACKAGE) {
             this.tooltip = name;
             if (config.desc !== undefined && config.desc !== 'undefined') {

@@ -123,6 +123,7 @@ function hostOf(explorer: PartcadExplorer, revealed: string[]): LinkHost {
                   };
         },
         configOf: (pkg) => explorer.packageConfigPath(pkg),
+        keepEditor: () => undefined,
     };
 }
 

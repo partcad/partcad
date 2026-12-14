@@ -90,11 +90,16 @@ const linkHost: LinkHost = {
     packageOfFile: async (file) => partcadExplorer?.packageOfFile(file),
     reveal: async (kind, pkg, name) => partcadExplorer?.reveal(kind, pkg, name),
     configOf: (pkg) => partcadExplorer?.packageConfigPath(pkg),
+    keepEditor: () => partcadInspector?.keepEditor(),
 };
 
 /** Open the 'partcad.yaml' that declares an Explorer row, at its declaration. */
 async function goToRowDeclaration(row: PartcadItem.PartcadItem | undefined): Promise<void> {
     if (row !== undefined) {
+        // An inspection still on its way -- the first click of a double-click,
+        // or a click just before "Go to Declaration" -- may yet open the
+        // object's source over the declaration this opens.
+        partcadInspector?.keepEditor();
         await goToDeclaration(row, (pkg) => partcadExplorer?.packageConfigPath(pkg));
     }
 }
@@ -1126,10 +1131,8 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             if (row?.open === undefined) {
                 return;
             }
-            if (explorerClicks.second(rowKey(row))) {
-                // The first click has shown it, and its inspection may yet open
-                // the object's source over the declaration this opens.
-                partcadInspector?.keepEditor();
+            if (explorerClicks.second(row.id ?? rowKey(row))) {
+                // The first click has shown it.
                 await goToRowDeclaration(row);
                 return;
             }
