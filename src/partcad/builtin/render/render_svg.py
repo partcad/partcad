@@ -57,7 +57,27 @@ CACHE_VERSION = 6
 # way the ports and annotations drawn on top go through the same projection.
 # Only the mesh is left on the shape. Every renderer that draws through
 # 'process()' below declares the same.
-TESSELLATION = ("projection", "reproducible", "normalize_mesh", "with_ports", "with_interfaces", "ports", "annotations")
+#
+# And where it is looked at from - what 'viewport_origin()', 'viewport_up()'
+# and 'viewpoint.turn_of()' read - because the size the deflection is worked out
+# from can depend on it: a one-sided shape loses the faces the camera sees from
+# behind ('appearance.split_for_view'), and the size is of what is left. Two
+# views of a room would otherwise share a mesh, and the second, finding the
+# first one's finer one on the faces, keep it: a drawing that differs from the
+# same drawing written alone.
+TESSELLATION = (
+    "projection",
+    "reproducible",
+    "normalize_mesh",
+    "with_ports",
+    "with_interfaces",
+    "ports",
+    "annotations",
+    "viewport_origin",
+    "viewport_up",
+    "turn",
+    "shape_kind",
+)
 
 # Two points closer than this are the same point, as far as a drawn line goes.
 TOLERANCE = 1e-9

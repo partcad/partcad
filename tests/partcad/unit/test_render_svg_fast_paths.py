@@ -20,7 +20,9 @@ object needed:
 - The size the mesh is worked out from was measured by build123d, which strips
   the mesh first: a drawing written after another of the same object, sharing
   its decoding (see 'TESSELLATION'), threw away the mesh it found and meshed
-  the object again. '_size' measures the same box and leaves the mesh on it.
+  the object again. '_size' measures the same box and leaves the mesh on it -
+  and since the mesh is now really shared, what it is shared on has to be all
+  it depends on, the view included.
 - What kind of curve each edge is - which decides whether a sliver of it can be
   drawn at all ('drawable') - was asked through build123d's wrapping of OCCT.
   That is checked beside 'drawable''s other tests, in
@@ -213,3 +215,41 @@ def test_a_second_drawing_finds_the_mesh_the_first_one_made(real_svg, tmp_path):
 
     assert [_triangulation(face).Deflection() for face in faces] == [1e-9] * len(faces)
     assert second.read_bytes() == first.read_bytes()
+
+
+# Every renderer that draws through 'render_svg.process()' or 'render_svg.draw()'.
+RENDERERS = ("render_svg.py", "render_png.py", "render_jpeg.py", "render_dxf.py")
+
+
+def test_every_renderer_drawn_through_the_projection_declares_the_same_mesh(real_svg):
+    """Each states it as a literal of its own, read without running it, and the four have to agree."""
+    import wrapper_export
+
+    declared = [wrapper_export.declared_tessellation(os.path.join(RENDER_DIR, name)) for name in RENDERERS]
+
+    assert declared == [tuple(real_svg.TESSELLATION)] * len(RENDERERS)
+
+
+@pytest.mark.parametrize(
+    "field, other",
+    [("viewport_origin", [0, -100, 0]), ("viewport_up", [0, 1, 0]), ("turn", 90), ("shape_kind", "sketch")],
+)
+def test_two_views_of_one_object_do_not_share_a_mesh(real_svg, field, other):
+    """What is meshed, and so how finely, can depend on where the object is looked at from.
+
+    A one-sided shape loses the faces the camera sees from behind, and the
+    deflection is worked out from the size of what is left (see
+    'render_svg.TESSELLATION'): a second view sharing the first one's decoding
+    would keep the first one's mesh where it is the finer. The same view still
+    shares.
+    """
+    import wrapper_export
+
+    script = os.path.join(RENDER_DIR, "render_svg.py")
+    view = {"viewport_origin": [100, -100, 100], "viewport_up": [0, 0, 1], "turn": 0, "shape_kind": "part"}
+
+    def key(request):
+        return wrapper_export.sharing_key(script, {"request": request, "subject": 0})
+
+    assert key(dict(view)) == key(dict(view))
+    assert key(dict(view, **{field: other})) != key(dict(view))
