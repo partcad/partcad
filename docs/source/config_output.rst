@@ -1159,7 +1159,7 @@ package whose script writes the part's route and from no other layer.
 ``//builtin/cam``'s ``gcode`` states ``0``, because it lays no support -- no
 brim, no raft -- and a package that re-tunes it cannot change that, any more
 than it can make it lay support. An implementation that does lay support (a
-slicer's) states how much it carries:
+slicer's) states how much it carries, ``.inf`` where that is whatever needs it:
 
 .. code-block:: yaml
 
@@ -1167,7 +1167,7 @@ slicer's) states how much it carries:
     gcode:
       path: slice.py
       extension: gcode
-      maxOverhangArea: 10000   # mm² it carries on the support it lays
+      maxOverhangArea: .inf    # it lays support wherever a print needs it
 
 One that states nothing leaves the overhangs of the parts it prints unjudged:
 ``printability`` fails them, naming the key, until the implementation states it

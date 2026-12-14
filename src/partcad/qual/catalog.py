@@ -853,7 +853,7 @@ Three things are looked for:
 - an **overhang**: layer area with nothing under it, hanging past vertical by
   more than its material holds up (the material's `fff: maxOverhangAngle:`),
   with a free edge. It needs support. A warning, above what the part's router
-  prints without support (`maxOverhangArea`).
+  supports (`maxOverhangArea`).
 - a **long bridge**: area spanning air between two anchors, longer than its
   material holds up (the material's `fff: maxBridge:`). It prints, and sags. A
   warning.
@@ -925,7 +925,8 @@ On the part's printer, under `manufacturing: fff:`: `lineWidth:` and
 printer's or the material's: `maxOverhangAngle:`, `maxBridge:`, `minWall:` (mm)
 and `maxOverhangArea:` (mm², over what its router states). On a route
 implementation, in its own `cam:` declaration of the file type:
-`maxOverhangArea:` (mm² it prints without support).
+`maxOverhangArea:` (mm² of overhang it supports: 0 for one that lays no support,
+`.inf` for one that lays it wherever a print needs it).
 """,
     ),
     "print-time": Entry(

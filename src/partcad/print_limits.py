@@ -21,8 +21,9 @@ part's declaration:
   longest bridge (`maxBridge`);
 * its router, the package whose script writes the part's route (`pc cam`'s
   implementation, '//builtin/cam:gcode' unless the part or its package names
-  another): how much overhang it prints without support (`maxOverhangArea`,
-  in its own declaration of the file type). '//builtin/cam:gcode' states 0,
+  another): how much overhang it supports (`maxOverhangArea`, in its own
+  declaration of the file type; `.inf` for a slicer that lays support wherever
+  a print needs it). '//builtin/cam:gcode' states 0,
   because it lays no support -- a fact about that router, not a guess about a
   printer -- and a package re-tuning it does not change it ('router_inputs');
 * the part itself, where it says better: `qual: topology: printability:`
@@ -235,7 +236,7 @@ def printability_inputs(ctx, shape, stated: dict) -> Inputs:
 
 
 def router_inputs(ctx, shape, inputs: Inputs) -> None:
-    """How much overhang the part's router prints without support, into 'inputs': what that router states.
+    """How much overhang the part's router supports, into 'inputs': what that router states.
 
     Read from the package whose script writes the part's route, in its own
     declaration of the file type ('Shape.print_router'), and never from a
@@ -247,21 +248,19 @@ def router_inputs(ctx, shape, inputs: Inputs) -> None:
         name, implementation = shape.print_router(ctx)
         allowed = implementation.max_overhang_area
     except Exception as e:  # pylint: disable=broad-except
-        inputs.missing.append(
-            "its router cannot be asked how much overhang it prints without support (%s): %s" % (ROUTER_KEY, e)
-        )
+        inputs.missing.append("its router cannot be asked how much overhang it supports (%s): %s" % (ROUTER_KEY, e))
         return
     if allowed is None:
         package, _, format_name = name.rpartition(":")
         inputs.missing.append(
-            "its router ('%s') does not say how much overhang it prints without support: state '%s:' in "
+            "its router ('%s') does not say how much overhang it supports: state '%s:' in "
             "'cam: %s:' of '%s', or '%s: %s:' on the part"
             % (name, ROUTER_KEY, format_name, package, PART_SECTION, ROUTER_KEY)
         )
         return
     inputs.figures["maxOverhangArea"] = Figure(
         allowed,
-        "its router ('%s') prints without support ('%s')" % (name, ROUTER_KEY),
+        "its router ('%s') supports ('%s')" % (name, ROUTER_KEY),
         "its router ('%s') does not lay" % name,
     )
 

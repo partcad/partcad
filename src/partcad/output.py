@@ -427,7 +427,8 @@ SIMULATION_KEYS = frozenset({"format", "formatOptions"})
 # routes it writes rather than a parameter of one. 'maxOverhangArea' is how much
 # of a print may hang over air, past what its material holds up, and still be
 # printed by this implementation (mm²): none for one that lays no support, as
-# '//builtin/cam:gcode' does not. The 'printability' check reads it from the
+# '//builtin/cam:gcode' does not, and `.inf` for a slicer that lays support
+# wherever a print needs it. The 'printability' check reads it from the
 # package whose script writes a printed part's route, never from the layers of
 # options around it, because what an implementation lays is not a setting a
 # package re-tuning it can change (see 'Implementation.max_overhang_area').
@@ -916,7 +917,10 @@ class Implementation:
 
     @property
     def max_overhang_area(self):
-        """How much overhang (mm²) the routes this implementation writes carry without support; None if it does not say.
+        """How much overhang (mm²) the routes this implementation writes carry; None if it does not say.
+
+        0 for one that lays no support, and infinite (YAML's `.inf`) for one
+        that lays support wherever a print needs it.
 
         A 'cam:' file type's own statement (MAX_OVERHANG_AREA_KEY), read from the
         implementing package's declaration as 'visuals' is: a package that

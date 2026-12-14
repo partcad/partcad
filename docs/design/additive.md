@@ -616,8 +616,8 @@ runs them end to end, `test_cam_printability.py` and `test_print_time.py`.)
 - *Scenario:* `manufacturable: false`, or a `vendor:` and an `sku:` → both not applicable.
 - *Scenario:* a package's `cam: gcode:` re-tuning `//builtin/cam:gcode` with `maxOverhangArea: 500` → the T still warns,
   "which its router ('//builtin/cam:gcode') does not lay"; a router of the package's own stating `maxOverhangArea: 500`
-  → passes, "within the 500 mm² its router ('//test:gcode') prints without support"; one stating nothing → fails "not
-  checked: its router ('//test:gcode') does not say how much overhang it prints without support ...".
+  → passes, "within the 500 mm² its router ('//test:gcode') supports"; one stating nothing → fails "not
+  checked: its router ('//test:gcode') does not say how much overhang it supports ...".
 - *Scenario:* `maxMinutes: 1` → `print-time` fails; `600` → passes; an assembly of a part placed twice and another
   → "its 3 printed parts take about ..."; a sub-assembly with a `vendor:` and an `sku:` is not counted.
 

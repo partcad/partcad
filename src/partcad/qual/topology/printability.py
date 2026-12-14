@@ -47,6 +47,7 @@ overhang it is rather than as the teardrop a designer might mean.
 
 import hashlib
 import json
+import math
 
 from ... import cam as pc_cam
 from ... import print_limits
@@ -513,7 +514,10 @@ class PrintabilityTest(TopologyQualification):
         said = []
         overhang = float(found.get("overhang_area") or 0.0)
         angle = "the %s° %s" % (number(held.get("maxOverhangAngle")), held.phrase("maxOverhangAngle"))
-        if overhang > 0:
+        if overhang > 0 and math.isinf(held.get("maxOverhangArea")):
+            # A router that lays support wherever a print needs it carries any.
+            said.append("%s mm² hangs past %s, which %s" % (area(overhang), angle, held.phrase("maxOverhangArea")))
+        elif overhang > 0:
             said.append(
                 "%s mm² hangs past %s, within the %s mm² %s"
                 % (area(overhang), angle, number(held.get("maxOverhangArea")), held.phrase("maxOverhangArea"))

@@ -771,7 +771,7 @@ def test_the_overhang_a_print_may_have_is_what_its_router_prints_without_support
     held = printability.inputs(ctx, ctx.get_part("//test:stated"))
     assert held.figures["maxOverhangArea"] == print_limits.Figure(
         0.0,
-        "its router ('//builtin/cam:gcode') prints without support ('maxOverhangArea')",
+        "its router ('//builtin/cam:gcode') supports ('maxOverhangArea')",
         "its router ('//builtin/cam:gcode') does not lay",
     )
 
@@ -802,10 +802,24 @@ def test_a_router_that_lays_support_says_how_much_overhang_it_carries(tmp_path, 
         (
             "passed",
             "412 mm² hangs past the 45° PLA holds up ('fff: maxOverhangAngle'), within the 500 mm² its router "
-            "('//test:gcode') prints without support ('maxOverhangArea'); nothing bridges; and no wall is thinner "
-            "than the 0.45 mm line its printer lays ('fff: lineWidth')",
+            "('//test:gcode') supports ('maxOverhangArea'); nothing bridges; and no wall is thinner than the "
+            "0.45 mm line its printer lays ('fff: lineWidth')",
         )
     ]
+
+
+def test_a_slicer_that_supports_whatever_hangs_says_so(tmp_path, monkeypatch):
+    """'.inf': it lays support wherever a print needs it, so no overhang warns, and the pass says whose support."""
+    from partcad.qual.topology.printability import PrintabilityTest
+
+    context = _routed(tmp_path, {"gcode": {"path": "router.py", "extension": "gcode", "maxOverhangArea": float("inf")}})
+    _print_answers(monkeypatch, {"overhangs": [_OVERHANG], "overhang_area": 412.0})
+    verdict, said = _said_by(PrintabilityTest(), context, "stated", monkeypatch)
+    assert verdict is PrintabilityTest.TEST_PASSED
+    assert said[0][1].startswith(
+        "412 mm² hangs past the 45° PLA holds up ('fff: maxOverhangAngle'), which its router ('//test:gcode') "
+        "supports ('maxOverhangArea'); "
+    )
 
 
 def test_a_router_that_does_not_say_leaves_the_print_unjudged(tmp_path, monkeypatch):
@@ -821,7 +835,7 @@ def test_a_router_that_does_not_say_leaves_the_print_unjudged(tmp_path, monkeypa
     assert said == [
         (
             "failed",
-            "not checked: its router ('//test:gcode') does not say how much overhang it prints without support: "
+            "not checked: its router ('//test:gcode') does not say how much overhang it supports: "
             "state 'maxOverhangArea:' in 'cam: gcode:' of '//test', or 'qual: topology: printability: "
             "maxOverhangArea:' on the part",
         )
@@ -849,7 +863,7 @@ def test_a_router_s_statement_that_is_no_area_is_refused(tmp_path, monkeypatch):
     assert said == [
         (
             "failed",
-            "not checked: its router cannot be asked how much overhang it prints without support (maxOverhangArea): "
+            "not checked: its router cannot be asked how much overhang it supports (maxOverhangArea): "
             "The 'gcode' implementation's 'maxOverhangArea' is 'lots': it has to be a number of mm² from 0",
         )
     ]

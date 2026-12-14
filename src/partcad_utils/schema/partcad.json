@@ -942,7 +942,7 @@
       "type": "object",
       "properties": {
         "maxOverhangAngle": { "type": "number", "minimum": 0, "exclusiveMaximum": 90, "description": "Degrees from vertical past which a layer's edge hangs over air and needs support. Its material's 'fff: maxOverhangAngle:' unless stated" },
-        "maxOverhangArea": { "type": "number", "minimum": 0, "description": "mm^2 of overhang the part allows before it warns, in place of what its router prints without support: the 'maxOverhangArea' the package writing its route states for its file type ('//builtin/cam:gcode' states 0: it lays no support)" },
+        "maxOverhangArea": { "type": "number", "minimum": 0, "description": "mm^2 of overhang the part allows before it warns, in place of what its router supports: the 'maxOverhangArea' the package writing its route states for its file type ('//builtin/cam:gcode' states 0: it lays no support)" },
         "maxBridge": { "type": "number", "minimum": 0, "description": "mm: the longest span over air between two anchors the part allows before it warns. Its material's 'fff: maxBridge:' unless stated" },
         "minWall": { "type": "number", "minimum": 0, "description": "mm: the thinnest wall the part means to have; by default the 'lineWidth' its printer states, below which nothing is printed" }
       },
@@ -1418,7 +1418,7 @@
             "maxOverhangArea": {
               "type": "number",
               "minimum": 0,
-              "description": "For a 'cam:' file type that writes a filament printer's route: how much of a print, in mm^2, may hang over air past what its material holds up and still be printed by this implementation -- 0 for one that lays no support, as '//builtin/cam:gcode' does not. The implementing package's word, read from its own declaration of the file type and from no other layer, so a package re-tuning someone else's implementation cannot change it; never handed to the implementation. What the 'printability' check allows a part printed with it, unless the part states its own ('qual: topology: printability: maxOverhangArea'). An implementation that does not say leaves its parts' overhangs unjudged"
+              "description": "For a 'cam:' file type that writes a filament printer's route: how much of a print, in mm^2, may hang over air past what its material holds up and still be printed by this implementation -- 0 for one that lays no support, as '//builtin/cam:gcode' does not, and .inf for a slicer that lays support wherever a print needs it. The implementing package's word, read from its own declaration of the file type and from no other layer, so a package re-tuning someone else's implementation cannot change it; never handed to the implementation. What the 'printability' check allows a part printed with it, unless the part states its own ('qual: topology: printability: maxOverhangArea'). An implementation that does not say leaves its parts' overhangs unjudged"
             },
             "filter": {
               "$ref": "#/definitions/link-filter",
