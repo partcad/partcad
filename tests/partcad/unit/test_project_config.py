@@ -135,9 +135,18 @@ def test_every_key_that_names_a_file_is_held_to_portable_file_names():
 def test_an_absolute_path_and_one_that_climbs_out_are_portable():
     from partcad.project_config import non_portable_paths
 
-    config = {"render": {"svg": {"prefix": "/srv/pictures"}, "png": "../pictures"}, "parts": {"a": {"path": "../a.py"}}}
+    config = {
+        "render": {"svg": {"prefix": "/srv/pictures"}, "png": "../pictures", "jpeg": "D:\\pictures"},
+        # A Windows absolute path's drive is no part of a file name.
+        "parts": {"a": {"path": "../a.py"}, "b": {"path": "C:/work/b.step"}},
+    }
 
     assert non_portable_paths(config) == []
+    # A ':' anywhere else still is, a drive-relative 'C:b.step' included.
+    assert non_portable_paths({"parts": {"b": {"path": "C:b.step"}, "c": {"path": "D:/x:y.step"}}}) == [
+        ("parts: b: path:", "C:b.step"),
+        ("parts: c: path:", "D:/x:y.step"),
+    ]
 
 
 def test_a_package_naming_a_file_windows_cannot_is_broken_and_says_which_key(tmp_path, monkeypatch):

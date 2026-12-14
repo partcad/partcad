@@ -22,6 +22,7 @@ from . import sandbox_versions, telemetry
 # with it cannot be used there: refused as the package is parsed (see
 # 'non_portable_paths'), so that nothing past it has to cope with such a name.
 NON_PORTABLE_PATH_CHARACTERS = re.compile(r'[<>:"|?*\x00-\x1f]')
+WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
 
 # The kinds of object whose 'path:' names a file of the package.
 FILE_OBJECT_KINDS = ("parts", "sketches", "assemblies", "scenes", "software")
@@ -40,7 +41,9 @@ def non_portable_paths(config_obj) -> list:
     found = []
 
     def check(key, value):
-        if isinstance(value, str) and NON_PORTABLE_PATH_CHARACTERS.search(value):
+        # An absolute path on Windows starts with its drive ('D:/'), whose ':' is
+        # no part of a file name.
+        if isinstance(value, str) and NON_PORTABLE_PATH_CHARACTERS.search(WINDOWS_DRIVE.sub("", value)):
             found.append((key, value))
 
     def outputs(section, where):
