@@ -1300,6 +1300,16 @@ class Implementation:
 # asks nothing of anybody: the peak stress of an analysis that found nothing to
 # report, how long a route is. A note said as a warning is a warning nobody can
 # act on, and teaches a reader to skip the real ones.
+def keyed_options(section: str, format_name: str, options: dict) -> dict:
+    """A file type's layered options as a cache key holds them: 'Implementation.keyed_config' of them.
+
+    For a key built from 'Shape._output_getopts()' directly rather than from an
+    'Implementation' - a manufactured part's product, the 'cam' and the analysis
+    checks - so that what is left out of one key is left out of all of them.
+    """
+    return Implementation(section, format_name, options).keyed_config
+
+
 WARNINGS_KEY = "warnings"
 NOTES_KEY = "notes"
 

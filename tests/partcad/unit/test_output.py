@@ -1518,11 +1518,36 @@ def test_reads_is_never_handed_to_an_export_or_a_render_script():
     assert impl.parameters == {"a": 1}
 
 
-def test_neither_a_nickname_nor_reads_is_in_the_key_of_what_is_written():
-    """Naming a type, or saying what it reads, writes nothing again."""
-    plain = output.Implementation(output.RENDER, "svg", {"path": "s.py", "a": 1})
-    said = output.Implementation(output.RENDER, "svg", {"path": "s.py", "a": 1, "nickname": "SVG", "reads": []})
-    assert plain.keyed_config == said.keyed_config
-    # A 'cae:' type's 'reads' changes what it is handed, and has always been in the key.
+@pytest.mark.parametrize("format_name", ["png", "step"])
+def test_neither_a_nickname_nor_reads_is_in_the_key_of_what_is_written(ctx, format_name):
+    """Naming a type, or saying what it reads, writes nothing again - pinned on the key itself.
+
+    The cache key of a file a render or an export writes ('Shape._artifact_hash'),
+    computed for a part with the built-in implementation's configuration as it
+    is and with another 'nickname' and 'reads' declared on it, must be one key;
+    a real parameter changed must make another, or the comparison proves
+    nothing.
+    """
+    project, part = _part(ctx, "//produce_part_step", "bolt")
+    impl, _ = part.output_getopts(ctx, format_name, project)
+    script = asyncio.run(output.materialize_script(ctx, impl))
+    implementation = "%s:%s" % (impl.project.name, format_name)
+
+    def key(config):
+        layered = output.Implementation(impl.section, format_name, config, project=impl.project)
+        artifact = asyncio.run(part._artifact_hash(impl.section, format_name, layered, script, {}, implementation))
+        return None if artifact is None else artifact.get()
+
+    as_declared = key(impl.config)
+    assert as_declared is not None
+    said = {**impl.config, output.NICKNAME_KEY: "Another name", output.READS_KEY: ["camera", "video"]}
+    unsaid = {k: v for k, v in impl.config.items() if k not in (output.NICKNAME_KEY, output.READS_KEY)}
+    assert key(said) == as_declared
+    assert key(unsaid) == as_declared
+    assert key({**impl.config, "reproducible": True}) != as_declared
+
+
+def test_a_cae_types_reads_stays_in_its_key():
+    """A 'cae:' type's 'reads' changes what it is handed, and has always been in the key."""
     cae = output.Implementation(output.CAE, "fea", {"path": "f.py", "reads": ["force"], "nickname": "Solver"})
     assert cae.keyed_config == {"path": "f.py", "reads": ["force"]}

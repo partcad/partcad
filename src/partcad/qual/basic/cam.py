@@ -150,7 +150,7 @@ class CamTest(BasicQualification):
             opts, _output_dir = shape._output_getopts(
                 ctx, format_name, output.CAM, ctx.get_project(shape.project_name), options_project
             )
-            parts.append(json.dumps(opts, sort_keys=True, default=str))
+            parts.append(json.dumps(output.keyed_options(output.CAM, format_name, opts), sort_keys=True, default=str))
         except Exception as e:
             # The implementation could not be resolved -- not installed, not a
             # dependency, misspelt. Its own question and its own answer, so it

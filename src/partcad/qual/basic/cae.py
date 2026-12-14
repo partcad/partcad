@@ -144,7 +144,9 @@ class CaeTest(ImplementationTest):
                 opts, _output_dir = shape._output_getopts(
                     ctx, format_name, output.CAE, ctx.get_project(shape.project_name), options_project
                 )
-                parts.append(json.dumps(opts, sort_keys=True, default=str))
+                parts.append(
+                    json.dumps(output.keyed_options(output.CAE, format_name, opts), sort_keys=True, default=str)
+                )
             except Exception as e:
                 # The implementation could not be resolved -- not installed, not
                 # a dependency, misspelt. That is its own question and its own

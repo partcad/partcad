@@ -396,7 +396,7 @@ def _layered_options(ctx, part, declared) -> str:
         return "options:%s:%s:%s:%s" % (
             options_project.name,
             format_name,
-            json.dumps(options, sort_keys=True, default=str),
+            json.dumps(output.keyed_options(output.CAM, format_name, options), sort_keys=True, default=str),
             source_key.package_key(options_project),
         )
     except Exception as e:  # pylint: disable=broad-except
