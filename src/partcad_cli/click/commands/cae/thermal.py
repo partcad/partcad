@@ -13,7 +13,19 @@ from ...analysis import analysis_command, analysis_options
 @analysis_options
 @click.argument("object", type=str, required=True)  # The part to analyse
 @click.pass_obj
-def cli(cli_ctx, package, filter_name, implementation, output_dir, as_json, params, impl_params, object):
+def cli(
+    cli_ctx,
+    package,
+    filter_name,
+    implementation,
+    remesh,
+    no_remesh,
+    output_dir,
+    as_json,
+    params,
+    impl_params,
+    object,
+):
     """Ask the configured solver how hot the part gets, heated and cooled as it is.
 
     The part says where it is held at a temperature, heated and cooled in the
@@ -21,5 +33,16 @@ def cli(cli_ctx, package, filter_name, implementation, output_dir, as_json, para
     `analysis_command`, shared with `pc cae fea`.
     """
     analysis_command(
-        cli_ctx, "thermal", package, filter_name, implementation, output_dir, as_json, params, object, impl_params
+        cli_ctx,
+        "thermal",
+        package,
+        filter_name,
+        implementation,
+        output_dir,
+        as_json,
+        params,
+        object,
+        impl_params,
+        remesh=remesh,
+        no_remesh=no_remesh,
     )

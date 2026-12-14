@@ -884,6 +884,7 @@ def test_what_a_scenario_says_about_itself():
         "features": ["carries-a-shelf"],
         "legacy": False,
         "validation": None,
+        "remesh": None,
     }
     config = scenario.conditions()
     assert config.name == "loaded"

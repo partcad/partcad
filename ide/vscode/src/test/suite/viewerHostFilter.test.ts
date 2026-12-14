@@ -306,6 +306,28 @@ suite('The Digital Thread host, asked to analyse', () => {
         return { viewer, host, posted };
     }
 
+    test('a remesh is sent only when the panel says one, a plugin or false, over what the scenario says', async () => {
+        sent.length = 0;
+        const { viewer, host } = bracket();
+        await host.fetchTab({ tab: 'fea', token: 1, scenario: 'loaded' });
+        await host.fetchTab({
+            tab: 'fea',
+            token: 2,
+            scenario: 'loaded',
+            remesh: '//pub/feature/remesh/quadwild-bimdf:quadmesh;quadSize=2',
+        });
+        await host.fetchTab({ tab: 'fea', token: 3, scenario: 'loaded', remesh: false });
+        assert.deepStrictEqual(
+            sent.map((args) => ['remesh' in args, args.remesh]),
+            [
+                [false, undefined],
+                [true, '//pub/feature/remesh/quadwild-bimdf:quadmesh;quadSize=2'],
+                [true, false],
+            ],
+        );
+        viewer.dispose();
+    });
+
     test('runs the scenario asked for, of the analysis each run names, overriding nothing it was not told to', async () => {
         sent.length = 0;
         const { viewer, host, posted } = bracket();

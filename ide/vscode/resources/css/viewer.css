@@ -132,6 +132,14 @@ body {
     color: var(--vscode-descriptionForeground);
 }
 
+/* "Remeshed with" on an analysis tab's toolbar: the box and its words, one label to click. */
+.cae-remesh-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    cursor: pointer;
+}
+
 .render-select {
     padding: 0.2em 0.4em;
     border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, transparent));

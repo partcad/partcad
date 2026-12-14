@@ -102,7 +102,15 @@
 
 import { marked } from 'marked';
 
-import { AnalysisView, CaeListState, analysisGroupHint, analysisTabSpecs, isAnalysed, uncutReason } from './analysis';
+import {
+    AnalysisView,
+    CaeListState,
+    RemeshAsk,
+    analysisGroupHint,
+    analysisTabSpecs,
+    isAnalysed,
+    uncutReason,
+} from './analysis';
 import { AssemblyView } from './assembly';
 import { panelBackground } from './background';
 import { renderBom } from './bom';
@@ -376,9 +384,10 @@ for (const tab of ANALYSIS_TABS) {
         panes[tab],
         tab,
         {
-            onRun: (analysis, scenario, implementation) => runAnalysis(analysis, scenario, implementation),
-            onCut: (analysis, scenario, implementation, section) =>
-                runAnalysis(analysis, scenario, implementation, section),
+            onRun: (analysis, scenario, implementation, remesh) =>
+                runAnalysis(analysis, scenario, implementation, undefined, remesh),
+            onCut: (analysis, scenario, implementation, section, remesh) =>
+                runAnalysis(analysis, scenario, implementation, section, remesh),
             onSectionNote: (note, error) => viewPanels[tab]?.setSectionNote(note, error),
             onFailure: (message) => reportError(message),
         },
@@ -2225,7 +2234,13 @@ let analyses: CaeListState;
  */
 const analysisRuns = new Map<
     number,
-    { analysis: AnalysisId; scenario: string; implementation: string | undefined; section?: Section }
+    {
+        analysis: AnalysisId;
+        scenario: string;
+        implementation: string | undefined;
+        section?: Section;
+        remesh?: RemeshAsk;
+    }
 >();
 
 /** The thumbnails and measurements still to ask for, and the batch in flight. */
@@ -3069,7 +3084,8 @@ function resetAnalyses(text: (tab: AnalysisTabId) => string): void {
 
 /**
  * Run one scenario of one analysis of the part on screen: 'pc cae <analysis> -f
- * <name>', with the implementation typed over the model when one was.
+ * <name>', with the implementation typed over the model when one was, and the
+ * remesh "Remeshed with" asks for when it says otherwise than the scenario.
  *
  * A token per run rather than the tab's one token, for the reason the
  * simulations have one: a reader who selects one scenario and then the next has
@@ -3082,17 +3098,27 @@ function runAnalysis(
     scenario: string,
     implementation: string | undefined,
     section?: Section,
+    remesh?: RemeshAsk,
 ): void {
     if (shown === undefined) {
         return;
     }
     lastToken += 1;
-    analysisRuns.set(lastToken, { analysis, scenario, implementation, section });
+    analysisRuns.set(lastToken, { analysis, scenario, implementation, section, remesh });
     // A cut is the same run asked again with the section: PartCAD reads the
     // result rather than solving it again, and cuts it (see 'cae.analyze').
     // Asked by the analysis rather than by the tab: the FEA tab runs three.
     const cut = section === undefined ? undefined : (sectionRequest(section) ?? undefined);
-    fetchTab({ type: 'fetchTab', tab: analysis, token: lastToken, scenario, implementation, section: cut });
+    fetchTab({
+        type: 'fetchTab',
+        tab: analysis,
+        token: lastToken,
+        scenario,
+        implementation,
+        section: cut,
+        // Only when it says otherwise than the scenario: left out, its own 'remesh:' decides.
+        ...(remesh === undefined ? {} : { remesh }),
+    });
 }
 
 /**
@@ -3584,17 +3610,17 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
         }
         analysisRuns.delete(token);
         const view = caeViews[analysisTabOf(analysed.analysis)];
-        const { analysis, scenario, implementation, section } = analysed;
+        const { analysis, scenario, implementation, section, remesh } = analysed;
         if (section !== undefined) {
             if (error !== undefined) {
-                view?.showCutError(analysis, scenario, implementation, section, error);
+                view?.showCutError(analysis, scenario, implementation, section, error, remesh);
             } else {
-                view?.showCut(analysis, scenario, implementation, section, data as CaeRunData | undefined);
+                view?.showCut(analysis, scenario, implementation, section, data as CaeRunData | undefined, remesh);
             }
         } else if (error !== undefined) {
-            view?.showRunError(analysis, scenario, error, implementation);
+            view?.showRunError(analysis, scenario, error, implementation, remesh);
         } else {
-            view?.showRun(analysis, scenario, data as CaeRunData | undefined, implementation);
+            view?.showRun(analysis, scenario, data as CaeRunData | undefined, implementation, remesh);
         }
         return;
     }

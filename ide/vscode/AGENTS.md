@@ -502,7 +502,13 @@ the one the scenario runs with unasked (`implementationChoices`, the twin of `pl
 `implementation:`, else `cae.defaults` (the user configuration's `cae<Analysis>Implementation`), which the host
 adds to `cae.list`'s answer; "Analyse" runs it afresh. **Neither side sends the one it runs with unasked as `implementation`**,
 exactly as a simulation's own plugin is not sent: the daemon resolves the scenario's own, then the configured
-one, and either sent as an override would outrank the scenario's.
+one, and either sent as an override would outrank the scenario's. Beside it, **"Remeshed with"** is a box and a
+second `packagePicker.ts` field, enabled while the box is ticked: ticked with the scenario's own `remesh:` (`cae.list`
+lists it, as the remesh plugin's full name with its parameters) or unticked with the first of `REMESH_PLUGINS`
+-- the remesh plugins `//pub/feature/remesh` registers, held to `partcad.cae_remesh.REMESH_PLUGINS` by a Python
+test -- waiting in the field (`remeshChoices`). The same rule holds for it: `remesh` is sent (`fetchTab`, then
+`cae.analyze`) only when the toolbar says otherwise than the scenario, as a plugin's full name, or `false` for
+none; and an answer is kept per scenario, implementation *and* remesh (`RemeshAsk`).
 
 **Every field that names somebody else's package is one widget, `packagePicker.ts`** -- Draft's "Drawn by",
 Simulation's "Simulated by" and each Analysis tab's "Analysed by" -- an editable combo box: always filled in

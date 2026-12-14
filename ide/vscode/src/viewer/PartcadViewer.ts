@@ -188,6 +188,8 @@ interface FetchTabRequest extends RenderRequest {
     tab: string;
     token: number;
     implementation?: string;
+    /** On an analysis tab: the remesh plugin's full name, or false for none; absent, the scenario's own. */
+    remesh?: string | false;
     format?: string;
     plugin?: string;
     choices?: Record<string, 'build' | 'buy'>;
@@ -732,6 +734,12 @@ export class PartcadViewer implements vscode.Disposable {
                 // never filled in here: sent as an override, it would outrank
                 // the scenario's own.
                 args.implementation = implementation || undefined;
+                // Likewise only what "Remeshed with" says when it says otherwise
+                // than the scenario: a remesh plugin's full name, or false for
+                // none. Left out, the scenario's own 'remesh:' decides.
+                if (message.remesh !== undefined) {
+                    args.remesh = message.remesh;
+                }
                 // The panel is a webview with no file system in reach, so the
                 // model has to arrive as bytes rather than as the path the
                 // daemon wrote it to -- which may not even be this machine.

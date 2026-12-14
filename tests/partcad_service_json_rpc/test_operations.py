@@ -5019,6 +5019,7 @@ def test_cae_list_says_what_each_analysis_declares_without_running_any():
         "features": ["shelf"],
         "legacy": False,
         "validation": None,
+        "remesh": None,
     }
     assert listed["analyses"]["fea"][1]["implementation"] == "//pkg:fea"
     # Nothing declared is nothing listed, and not an error.
@@ -6950,6 +6951,42 @@ def test_cae_analyze_without_implementation_parameters_asks_as_it_always_did():
     session, part = make_cae_session()
     operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "impl_params": []})
     assert "impl_params" not in part.calls[0]
+
+
+def test_cae_analyze_hands_on_the_runs_remesh_and_only_when_it_gives_one():
+    """A plugin's full name, '{plugin, with}', or false for none; absent or null, the scenario decides."""
+    quadwild = "//pub/feature/remesh/quadwild-bimdf:quadmesh"
+    asked = {"package": "//", "object": "bracket", "analysis": "fea"}
+    for remesh, expected in (
+        (quadwild + ";quadSize=2", quadwild + ";quadSize=2"),
+        ({"plugin": quadwild, "with": {"quadSize": 2}}, {"plugin": quadwild, "with": {"quadSize": 2}}),
+        (False, False),
+        ("", ""),
+    ):
+        session, part = make_cae_session()
+        operations.cae_analyze(session, dict(asked, remesh=remesh))
+        assert part.calls[0]["remesh"] == expected
+    for given in ({}, {"remesh": None}):
+        session, part = make_cae_session()
+        operations.cae_analyze(session, dict(asked, **given))
+        assert "remesh" not in part.calls[0]
+
+
+def test_cae_analyze_says_what_each_scenario_is_remeshed_with_by_its_own_say():
+    quadwild = "//pub/feature/remesh/quadwild-bimdf:quadmesh"
+    config = {"fea": {"loaded": {"fix": ["m3"], "remesh": {"plugin": quadwild, "with": {"quadSize": 2}}}}}
+    session, _part = make_cae_session(FakeAnalysablePart("bracket", config=config))
+    result = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "json": True})
+    assert result["analyses"][0]["remesh"] == quadwild + ";quadSize=2"
+
+
+def test_cae_analyze_keeps_a_result_per_remesh():
+    """A section of a result remeshed one way is not a section of one remeshed another."""
+    ctx = object()
+    plain = operations._cae_run_key(ctx, "//:bracket", "fea", "loaded", {})
+    remeshed = operations._cae_run_key(ctx, "//:bracket", "fea", "loaded", {"remesh": "//x:quadmesh"})
+    none = operations._cae_run_key(ctx, "//:bracket", "fea", "loaded", {"remesh": False})
+    assert len({plain, remeshed, none}) == 3
 
 
 def test_cae_analyze_refuses_a_parameter_for_another_analysis():

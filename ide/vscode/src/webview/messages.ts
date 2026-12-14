@@ -291,6 +291,16 @@ export const CAE_IMPLEMENTATIONS: Record<AnalysisId, string[]> = {
 };
 
 /**
+ * The remesh plugins "Remeshed with" offers, as their full names,
+ * '<package>:<part type>': the ones registered at '//pub/feature/remesh', the
+ * first selected for a scenario that names none of its own ('remesh:'). A
+ * remesh plugin is a part type that reads a file; an analysis meshes the part
+ * as it remakes it (see 'partcad.cae_remesh', whose 'REMESH_PLUGINS' a test
+ * holds this to).
+ */
+export const REMESH_PLUGINS = ['//pub/feature/remesh/quadwild-bimdf:quadmesh'];
+
+/**
  * The tabs that run an analysis rather than ask a question about the object,
  * in the order the Analysis strip shows them: FEA, then CFD.
  */
@@ -797,6 +807,13 @@ export interface FetchTabMessage {
      * outrank the scenario's own.
      */
     implementation?: string;
+    /**
+     * On an analysis tab: what the part is remade as before it is meshed - a
+     * remesh plugin's full name, parameters and all, or false for none ('pc cae
+     * <analysis> --remesh' and '--no-remesh'). Left out, the scenario's own
+     * 'remesh:' decides; sent only once "Remeshed with" says otherwise.
+     */
+    remesh?: string | false;
     /** On a render tab: which file type to render to ('png', 'svg', ...). */
     format?: string;
     /**
@@ -1466,6 +1483,8 @@ export interface CaeData {
     legacy?: boolean;
     /** The implementation that ran, or was to, as '<package>:<file type>'; null when nothing named one. */
     implementation?: string | null;
+    /** What the part was remade as before it was meshed, by the remesh plugin's full name; null for as it is. */
+    remesh?: string | null;
     /** Where the model was written on the machine running the daemon; null when nothing was. */
     filepath?: string | null;
     extension?: string | null;
@@ -1524,6 +1543,12 @@ export interface CaeScenario {
     legacy?: boolean;
     /** What the answer has to be ('validation:'), or null to judge it by its findings. */
     validation?: string | null;
+    /**
+     * What the part is remade as before it is meshed ('remesh:'): the remesh
+     * plugin's full name, parameters and all; null, or absent from an older
+     * daemon, for as it is.
+     */
+    remesh?: string | null;
 }
 
 /**
