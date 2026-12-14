@@ -5685,3 +5685,15 @@ body.busy * {
     color: #fff;
     text-align: center;
 }
+
+/* The Grid boxes, a box per plane of PartCAD's frame, and how big a cell is. */
+.view-grid {
+    cursor: default;
+}
+
+.view-grid-plane {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    cursor: pointer;
+}
