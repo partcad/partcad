@@ -284,19 +284,64 @@ def scale(document, factor) -> list:
     ]
 
 
-def layers(document, include, exclude):
+# What a layer whose name ezdxf refuses is called while the drawing is read:
+# '<this><n>', which no drawing names a layer by.
+STAND_IN = "PARTCAD-STAND-IN-"
+
+
+def stand_in_layers(document) -> dict:
+    """Give every layer whose name DXF does not allow a name it does, while the drawing is read: '{stand-in: name}'.
+
+    A DXF's layer names may not hold '<', '>', '/', '\\', '"', ':', ';',
+    '?', '*', '|', '=' or '`', and ezdxf refuses to make an entity on one - so
+    a file that names one anyway, which ezdxf reads, could not be read for a
+    sketch: exploding a polyline into lines, or a block into what it places,
+    makes entities on its layer. Each such layer is renamed on its entities and
+    in the layer table, its colour, weight and line type kept, and is given its
+    own name back where the layers are told apart ('layers'): the sketch
+    records its edges under the name the file gave them.
+    """
+    from ezdxf.lldxf.validator import is_valid_layer_name
+
+    named = {}
+    spaces = [document.modelspace()] + [block for block in document.blocks]
+    for space in spaces:
+        for entity in space:
+            name = entity.dxf.get("layer", "0")
+            if is_valid_layer_name(name):
+                continue
+            stand_in = named.get(name)
+            if stand_in is None:
+                stand_in = named[name] = "%s%d" % (STAND_IN, len(named) + 1)
+                if document.layers.has_entry(name):
+                    layer = document.layers.get(name)
+                    attributes = {
+                        key: layer.dxf.get(key) for key in ("color", "linetype", "lineweight") if layer.dxf.hasattr(key)
+                    }
+                    document.layers.add(stand_in, **attributes)
+                    if layer.rgb is not None:
+                        document.layers.get(stand_in).rgb = layer.rgb
+                else:
+                    document.layers.add(stand_in)
+            entity.dxf.layer = stand_in
+    return {stand_in: name for name, stand_in in named.items()}
+
+
+def layers(document, include, exclude, stand_ins=None):
     """The selected layers of the drawing's modelspace, each as the entities on it.
 
     Layer selection is CadQuery's own, mirrored here because the wrapper no
     longer goes through its importer: names are matched case-insensitively, and
     'include' and 'exclude' are mutually exclusive ('read' refuses both).
     'dxf_metadata.is_included' is the rule, and applies it to the annotations
-    too, so the two describe one set of elements.
+    too, so the two describe one set of elements. A layer read under a stand-in
+    ('stand_in_layers') is selected, and named, by the name the file gave it.
     """
+    stand_ins = stand_ins or {}
     selected = {
-        name: entities
+        stand_ins.get(name, name): entities
         for name, entities in document.modelspace().groupby(dxfattrib="layer").items()
-        if dxf_metadata.is_included(name, include, exclude)
+        if dxf_metadata.is_included(stand_ins.get(name, name), include, exclude)
     }
     if not selected:
         raise ValueError("no DXF layers selected")
@@ -316,9 +361,12 @@ class Drawing:
       name (None for a drawing taken as millimetres).
     """
 
-    def __init__(self, document, layers, warnings, origins, scale, units):
+    def __init__(self, document, layers, warnings, origins, scale, units, stand_ins=None):
         self.document = document
         self.layers = layers
+        # The layers read under a name DXF allows, by that name: '{stand-in: name}'
+        # ('stand_in_layers').
+        self.stand_ins = stand_ins or {}
         self.warnings = warnings
         self.origins = origins
         self.scale = scale
@@ -338,13 +386,15 @@ def read(path, include=None, exclude=None, units=None):
         # which sketch; this is the reader being right on its own.
         raise ValueError("you may specify either 'include' or 'exclude' but not both")
     document = ezdxf.readfile(path)
+    # Before anything makes an entity: see 'stand_in_layers'.
+    stand_ins = stand_in_layers(document)
     factor, unit, warning = millimetres_per_unit(document, units)
     warnings = [warning] if warning else []
     exploded, origins = explode_blocks(document)
     warnings += exploded
     upright_all(document.modelspace())
     warnings += scale(document, factor)
-    return Drawing(document, layers(document, include, exclude), warnings, origins, factor, unit)
+    return Drawing(document, layers(document, include, exclude, stand_ins), warnings, origins, factor, unit, stand_ins)
 
 
 def sketch(edges_by_layer, outline, compound):

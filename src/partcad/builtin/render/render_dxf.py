@@ -41,8 +41,10 @@ import render_svg
 # root location rather than replacing it ('ocp_serialize.placed'). 5: "Rendered
 # by PartCAD" in the bottom left corner, with 'credit'. 6: the credit line in a
 # strip under the drawing, the extents growing downward by it; and a sketch drawn
-# on '0' or 'Defpoints' exported on them.
-CACHE_VERSION = 6
+# on '0' or 'Defpoints' exported on them. 7: a layer named as a DXF cannot name
+# it is written under a name it can, said; and a nameless one is '0', with no
+# nameless entry in the layer table (see 'DrawingDXF.layer_name').
+CACHE_VERSION = 7
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
 # by 'render_svg.draw()'. A literal, because it is read without running this.
@@ -59,6 +61,11 @@ DXF_VERSION = ezdxf.DXF2010
 # can look like a number in exponent notation ('1E5') and must never be read
 # as one.
 FLOAT_CODES = (range(10, 60), range(110, 150), range(210, 240), range(460, 470), range(1010, 1060))
+
+
+# What a DXF layer's name may not have in it: ezdxf refuses to write one that has
+# ('ezdxf.lldxf.validator.is_valid_layer_name'), and every DXF reader agrees.
+FORBIDDEN_IN_LAYER_NAMES = ("<", ">", "/", "\\", '"', ":", ";", "?", "*", "|", "=", "`")
 
 
 class DrawingDXF(b3d.ExportDXF):
@@ -106,8 +113,56 @@ class DrawingDXF(b3d.ExportDXF):
         # is in its header (see 'render_svg.flattens').
         self.flatten = bool(flatten)
         self.described = described
+        # The name each layer asked for is written under, where DXF does not
+        # allow it (see 'layer_name'), and what was said of it.
+        self._names = {}
+        self.warnings = []
+
+    def layer_name(self, name):
+        """The name a DXF layer asked for as 'name' is written under: 'name', unless DXF does not allow it.
+
+        A DXF's layer names may not hold '<', '>', '/', '\\', '"', ':', ';',
+        '?', '*', '|', '=' or '`'. A sketch read from a file that names one
+        anyway - ezdxf reads it - records its edges under that name, and writing
+        it failed the whole drawing. Each such character is written as '_', two
+        names that come out the same are kept apart by a number, and both names
+        are said once (the SVG, which allows any name, keeps the real one). An
+        empty name is no layer: what is on it is drawn on '0', as a DXF
+        reader takes it, with no nameless entry in the layer table.
+        """
+        if name in self._names:
+            return self._names[name]
+        from ezdxf.lldxf.validator import is_valid_layer_name
+
+        if not name:
+            written = "0"
+        elif is_valid_layer_name(name) and name not in self._names.values():
+            written = name
+        else:
+            forbidden = not is_valid_layer_name(name)
+            base = "".join("_" if character in FORBIDDEN_IN_LAYER_NAMES else character for character in name)
+            written, number = base, 1
+            taken = set(self._names.values())
+            while written in taken or (forbidden and self._document.layers.has_entry(written)):
+                number += 1
+                written = "%s-%d" % (base, number)
+            self.warnings.append(
+                "The layer '%s' is written as '%s' in the DXF: %s"
+                % (
+                    name,
+                    written,
+                    (
+                        "a DXF layer's name cannot have any of %s in it" % " ".join(FORBIDDEN_IN_LAYER_NAMES)
+                        if forbidden
+                        else "another layer's name is written as '%s'" % name
+                    ),
+                )
+            )
+        self._names[name] = written
+        return written
 
     def add_layer(self, name, *, line_color=None, line_weight=None, line_type=None, fill_color=None):
+        name = self.layer_name(name)
         if self._document.layers.has_entry(name):
             # A layer every DXF has from the start - '0', 'Defpoints' - which a
             # sketch drawn on it names too: the one there is is that layer,
@@ -132,14 +187,14 @@ class DrawingDXF(b3d.ExportDXF):
         takes two dozen values and no others. '$LWDISPLAY' is set too, so that
         an editor shows the drawing with them rather than every line alike.
         """
-        self._document.layers.get(layer).dxf.lineweight = line_weights.dxf_weight(weight)
+        self._document.layers.get(self.layer_name(layer)).dxf.lineweight = line_weights.dxf_weight(weight)
         self._document.header["$LWDISPLAY"] = 1
 
     def add_shape(self, shape, layer=""):
         # build123d reports a shape that is not flat by printing to standard
         # output, which is where a wrapper's answer goes.
         with contextlib.redirect_stdout(sys.stderr):
-            return super().add_shape(shape, layer=layer)
+            return super().add_shape(shape, layer=self.layer_name(layer) if layer else layer)
 
     def _flatten(self):
         """Everything on layer '0', each entity in the colour, weight and line type its layer gave it.

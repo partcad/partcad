@@ -51,7 +51,10 @@ import wrapper_common
 # 7: "Rendered by PartCAD" in the bottom left corner, with 'credit'.
 # 8: the credit line in a strip of its own under the drawing, the canvas taller
 # by it (see 'credit'); and the export exact and at the object's size.
-CACHE_VERSION = 8
+# 9: the export says where its (0, 0) is ('ORIGIN_ATTRIBUTE'), and a sketch
+# read from it is where it was; a DXF's layer it cannot name is written under
+# one it can (see 'render_dxf.DrawingDXF.layer_name').
+CACHE_VERSION = 9
 
 # How this implementation meshes what it is handed, for the files of one
 # object to share a decoding and a mesh when they are written together (see
@@ -1486,7 +1489,9 @@ def draw(path, request, writer):
             layer = weighed_layer(color, weight)
             if sketch_layer is not None:
                 # The layer the sketch's drawing had them on - under its own
-                # name, unless two colours or weights of it need two.
+                # name, unless two colours or weights of it need two. A drawing
+                # that names none drew on '0', as any reader of it takes it.
+                sketch_layer = sketch_layer or "0"
                 layer = sketch_layer if sketch_layer not in named else "%s-%s" % (sketch_layer, layer)
             named.add(layer)
             exporter.add_layer(
@@ -1578,6 +1583,9 @@ def draw(path, request, writer):
 
         exporter.write(path)
         writer.finish(path, request, writer.scale(request, max_dimension))
+        # What the writer had to say of what it wrote: a layer a DXF cannot
+        # name as the drawing did ('render_dxf.DrawingDXF.layer_name').
+        warnings.extend(getattr(exporter, "warnings", None) or [])
 
         result = {"success": True, "exception": None, "files": []}
         # A colour a part states that is not one: drawn in the colour it would

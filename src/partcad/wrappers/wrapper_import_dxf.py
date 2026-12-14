@@ -146,6 +146,7 @@ def process(path, request):
             exclude=request["exclude"],
             origins=drawing.origins,
             millimetres_per_unit=drawing.scale,
+            stand_ins=drawing.stand_ins,
         )
         # Both halves go under the protocol's own section names - the per-element
         # records under 'annotations', what the drawing says about itself under

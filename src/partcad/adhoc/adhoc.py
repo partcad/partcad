@@ -17,6 +17,7 @@ built cannot mean one thing for a conversion and another for a projection.
 
 import asyncio
 import json
+import os
 import re
 import shutil
 import stat
@@ -310,6 +311,17 @@ def deliver(staging: Path, destination: Path, object_name: str, input_path, para
     return str(target)
 
 
+def _state_of(path):
+    """What is at 'path' now, to tell a file written from one left as it was: None where nothing is."""
+    if path is None:
+        return None
+    try:
+        status = os.stat(path)
+    except OSError:
+        return None
+    return (status.st_ino, status.st_size, status.st_mtime_ns)
+
+
 def write_output_file(
     input_filename: str,
     input_type: str,
@@ -479,6 +491,10 @@ def write_output_file(
             staging = temp_dir / "output" if output_filename is None else None
             if staging is not None:
                 staging.mkdir()
+            # What is at the file asked for before it is written: a conversion
+            # written back over its source finds the source there, and a render
+            # that failed leaves it as it was - which is no conversion at all.
+            before = _state_of(output_filename)
             obj.render(
                 ctx=ctx,
                 format_name=output_type,
@@ -493,6 +509,10 @@ def write_output_file(
                 **options,
             )
             if staging is None:
+                if _state_of(output_filename) in (None, before):
+                    raise RuntimeError(
+                        "no %s file was written to %s; the log says why" % (output_type, output_filename)
+                    )
                 return str(Path(output_filename))
             delivered = deliver(staging, destination, object_name, input_path, parameters)
             if delivered is None:

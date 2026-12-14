@@ -240,3 +240,96 @@ def test_the_export_and_the_reader_name_the_frame_alike(monkeypatch):
         svg_reading.METADATA_NAMESPACE,
         svg_reading.ORIGIN_ATTRIBUTE,
     )
+
+
+# --- Layer names a DXF does not allow (the review of the stage-2 fixes, F6) ----------
+
+ODD_NAMES = ["a<b>c", "x/y\\z", 'q"r:s;t', "u?v*w|x=y`z"]
+
+
+def _odd(path):
+    """A sketch whose layers are named as a DXF may not name them, and one nameless: ezdxf reads such a file."""
+    import ezdxf
+
+    document = ezdxf.new("R2010")
+    document.header["$INSUNITS"] = 4
+    stand_ins = ["LAYERONE", "LAYERTWO", "LAYERTRE", "LAYERFOR", "NAMELESS"]
+    for name in stand_ins[:4]:
+        document.layers.add(name)
+    space = document.modelspace()
+    space.add_lwpolyline([(0, 0), (80, 0), (80, 30), (0, 30)], close=True, dxfattribs={"layer": "LAYERONE"})
+    for x, layer in ((20, "LAYERTWO"), (40, "LAYERTRE"), (60, "LAYERFOR"), (70, "NAMELESS")):
+        space.add_line((x, 0), (x, 30), dxfattribs={"layer": layer})
+    document.saveas(path)
+    text = open(path, encoding="utf-8").read()
+    for stand_in, name in zip(stand_ins, ODD_NAMES + [""]):
+        text = text.replace(stand_in, name)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+@pytest.mark.cad
+def test_a_sketch_on_layers_a_dxf_cannot_name_converts_with_each_written_as_it_can_and_said(tmp_path, caplog):
+    """It failed: "Invalid value a<b>c for attribute ...", after "Conversion complete" had been logged."""
+    import logging
+
+    import ezdxf
+
+    source, converted = str(tmp_path / "odd.dxf"), str(tmp_path / "out.dxf")
+    _odd(source)
+
+    with caplog.at_level(logging.WARNING):
+        convert_sketch_file(source, "dxf", converted, "dxf")
+
+    document = ezdxf.readfile(converted)
+    on = {entity.dxf.layer for entity in document.modelspace()}
+    assert on == {"a_b_c", "x_y_z", "q_r_s_t", "u_v_w_x_y_z", "0"}
+    # No nameless entry in the layer table: what was on it is on '0'.
+    assert "" not in {layer.dxf.name for layer in document.layers}
+    for name, written in zip(ODD_NAMES, ["a_b_c", "x_y_z", "q_r_s_t", "u_v_w_x_y_z"]):
+        assert any("'%s' is written as '%s'" % (name, written) in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.cad
+def test_the_svg_of_such_a_sketch_keeps_the_names_the_drawing_gave_its_layers(tmp_path):
+    source, converted = str(tmp_path / "odd.dxf"), str(tmp_path / "out.svg")
+    _odd(source)
+
+    convert_sketch_file(source, "dxf", converted, "svg")
+
+    ids = {group.get("id") for group in ET.parse(converted).getroot().iter("{http://www.w3.org/2000/svg}g")}
+    assert set(ODD_NAMES) <= ids
+
+
+@pytest.mark.cad
+def test_two_names_that_come_out_the_same_are_kept_apart(monkeypatch):
+    from partcad import output
+
+    monkeypatch.syspath_prepend(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
+    monkeypatch.syspath_prepend(output.BUILTIN_PATHS[output.BUILTIN_PACKAGES[output.RENDER]])
+    import render_dxf
+
+    drawing = render_dxf.DrawingDXF(flatten=False)
+    assert [drawing.layer_name(name) for name in ("a<b", "a>b", "a_b", "OUTLINE", "a<b", "")] == [
+        "a_b",
+        "a_b-2",
+        "a_b-3",
+        "OUTLINE",
+        "a_b",
+        "0",
+    ]
+    assert len(drawing.warnings) == 3
+
+
+@pytest.mark.cad
+def test_a_conversion_that_wrote_nothing_is_a_failure_not_complete(tmp_path, monkeypatch):
+    """Over an existing file - the source 'pc ide open' writes an edit back over - nothing written is no conversion."""
+    from partcad.sketch import Sketch
+
+    source, converted = str(tmp_path / "odd.dxf"), str(tmp_path / "out.dxf")
+    _odd(source)
+    shutil.copyfile(source, converted)
+    monkeypatch.setattr(Sketch, "render", lambda self, *args, **kwargs: None)
+
+    with pytest.raises(RuntimeError, match="no dxf file was written"):
+        convert_sketch_file(source, "dxf", converted, "dxf")
