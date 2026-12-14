@@ -82,6 +82,11 @@ extension names the file itself, which is the one way to give an object's output
 a name of its own. Otherwise the file is named after the object, with the
 extension the file type declares.
 
+A ``prefix`` has to be a name every operating system can use: one carrying any
+of ``< > : " | ? *`` or a control character -- none of which Windows allows in a
+file name -- is an error, and the package fails to load. So is such a name in an
+object's ``path:`` or in ``readme: path:``.
+
 An object whose name carries a ``/`` is written into a sub-directory of that
 name, and the directories are created on the way. A package may declare an
 object that way itself, and the objects another file materializes are named that
