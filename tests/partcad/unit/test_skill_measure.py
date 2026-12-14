@@ -524,3 +524,42 @@ def test_a_picture_partcad_rendered_is_read_with_its_credit_line_left_out(measur
     assert close(report["extent"]["width"], 100.0) and close(report["extent"]["height"], 60.0)
     assert drawing.layers == ["Drawing"]
     assert measure._rendered_by_partcad(drawing.layers)
+
+
+def test_in_a_render_the_overlays_are_told_apart_by_their_colour_and_left_out(measure, tmp_path):
+    """A render is one layer, so a '--with-ports' line is known by its colour, not its group's name."""
+    ports = '    <g fill="none" stroke="rgb(32,96,224)" stroke-width="0.2">\n%s\n    </g>' % line(0, 0, 500, 0)
+    picture = (
+        render(PLATE, overlays=ports)
+        .replace('<g transform="scale(1,-1)"', '<g id="Drawing" transform="scale(1,-1)"')
+        .replace(' id="Visible"', "")
+    )
+
+    assert close(measured(measure, tmp_path, picture)["extent"]["width"], 100.0)
+    assert close(measured(measure, tmp_path, picture, all_layers=True)["extent"]["width"], 550.0)
+
+
+def test_the_overlay_colours_are_the_renderers():
+    """measure.py's copy of the colours PartCAD draws its overlays in, held to 'render_svg's own."""
+    import importlib.util as util
+    import os
+
+    from partcad import output
+
+    render_dir = output.BUILTIN_PATHS[output.BUILTIN_PACKAGES[output.RENDER]]
+    wrappers = os.path.join(os.path.dirname(output.__file__), "wrappers")
+    sys.path[:0] = [p for p in (wrappers, render_dir) if p not in sys.path]
+    spec = util.spec_from_file_location("render_svg_for_measure", os.path.join(render_dir, "render_svg.py"))
+    render_svg = util.module_from_spec(spec)
+    spec.loader.exec_module(render_svg)
+    spec = util.spec_from_file_location("measure_colors", HELPER)
+    measure = util.module_from_spec(spec)
+    spec.loader.exec_module(measure)
+
+    assert measure.OVERLAY_COLORS == {
+        render_svg.PORTS_COLOR,
+        render_svg.INTERFACES_COLOR,
+        render_svg.ANNOTATIONS_COLOR,
+        render_svg.COMPONENTS_COLOR,
+        render_svg.MATERIALS_COLOR,
+    }

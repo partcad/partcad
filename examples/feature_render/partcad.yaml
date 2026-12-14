@@ -118,8 +118,10 @@ render:
     exclude:
       - sketches
 
-  # A DXF is a drawing another CAD tool opens, which is what a sketch is for;
-  # the parts stay out of it.
+  # A rendered DXF is a picture of the drawing, one layer of what is seen with
+  # the credit line under it, shown here for the sketch; the parts stay out of
+  # it. The DXF another CAD tool opens - every layer the sketch has, at its size,
+  # saying what it is - is its export: 'pc design export -t dxf -s :outline'.
   #
   # A DXF is also stamped on every save with the time it was written and a
   # fresh pair of GUIDs, on top of being a projection like the rest.

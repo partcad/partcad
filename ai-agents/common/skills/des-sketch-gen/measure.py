@@ -44,8 +44,10 @@ an ellipse too, and an arc the hidden-line algorithm cut on a chord; a
 silhouette, which that projection works out from the triangulation and so draws
 only near the curve, is taken as more of the curve whose edge it carries on, or
 as an approximate one, and said to be.
-Only the `Visible*` layers are read when there are any, so the ports, interfaces
-and annotations an overlay adds are not mistaken for geometry.
+Only the `Visible*` layers of an export are read when there are any, so the
+ports, interfaces and annotations an overlay adds are not mistaken for geometry;
+in a render, which is one layer, what is drawn in an overlay's colour is left out
+for the same reason (`--all-layers` reads both whole).
 
 `image` reads a raster picture (Pillow is needed for it, and for it only) and
 reports, in pixels: the bounding box of everything that is not background; and,
@@ -488,10 +490,23 @@ def _page(root):
     return page or None
 
 
-# The "Rendered by PartCAD" a render draws in the corner of its picture, which is
-# no part of the object; and the one layer a render is flattened to.
+# The "Rendered by PartCAD" a render draws under its drawing, which is no part of
+# the object; and the one layer a render is flattened to.
 CREDIT_ID = "partcad-credit"
 FLAT_LAYER = "Drawing"
+
+# The colours PartCAD draws its overlays in - the ports, the interfaces, the
+# annotations, the components' callouts, the materials' - which in a render, one
+# layer, are what tells an overlay from the object. A copy of the constants of
+# PartCAD's 'render_svg', which this script cannot import; a test holds the two
+# together.
+OVERLAY_COLORS = frozenset({(32, 96, 224), (176, 48, 192), (192, 64, 64), (48, 48, 48), (0, 112, 96)})
+
+
+def _rgb(stroke):
+    """'rgb(r,g,b)' as a triple, or None for any other way of saying a colour."""
+    match = re.match(r"\s*rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)\s*$", stroke or "")
+    return tuple(int(value) for value in match.groups()) if match else None
 
 
 def _rendered_by_partcad(layers):
@@ -513,26 +528,31 @@ def read_svg(path, layers=None, all_layers=False):
     root = tree.getroot()
     found = []
 
-    def walk(element, transform, layer):
+    def walk(element, transform, layer, stroke):
         tag = element.tag.rsplit("}", 1)[-1]
         if tag in _SKIPPED or element.get("id") == CREDIT_ID:
             return
         transform = transform @ parse_transform(element.get("transform"))
         if tag == "g" and element.get("id"):
             layer = element.get("id")
+        stroke = element.get("stroke") or stroke
         if tag in ("line", "polyline", "polygon", "rect", "circle", "ellipse", "path"):
-            found.append((element, tag, transform, layer))
+            found.append((element, tag, transform, layer, stroke))
         for child in element:
-            walk(child, transform, layer)
+            walk(child, transform, layer, stroke)
 
-    walk(root, Y_UP, None)
+    walk(root, Y_UP, None, None)
     drawing = Drawing()
     drawing.page = _page(root)
     drawing.rounding = _rounding(root)
-    drawing.layers = sorted({layer for _e, _t, _m, layer in found if layer})
-    visible_only = not all_layers and any((layer or "").startswith("Visible") for _e, _t, _m, layer in found)
-    for element, tag, transform, layer in found:
+    drawing.layers = sorted({layer for _e, _t, _m, layer, _s in found if layer})
+    visible_only = not all_layers and any((layer or "").startswith("Visible") for _e, _t, _m, layer, _s in found)
+    # A render: one layer, the overlays told apart by their colour alone.
+    flattened = not visible_only and not all_layers and not layers and FLAT_LAYER in drawing.layers
+    for element, tag, transform, layer, stroke in found:
         if not _wanted(layer, layers, visible_only):
+            continue
+        if flattened and _rgb(stroke) in OVERLAY_COLORS:
             continue
         if layer:
             drawing.read.add(layer)
