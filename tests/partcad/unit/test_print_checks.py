@@ -99,8 +99,9 @@ def test_a_tee_printed_stem_down_warns_of_its_plate(ctx):
     (sentence,) = _said(printability, "warning")
     assert sentence == (
         "200 mm² hangs past vertical by more than the 45° TPLA holds up ('fff: maxOverhangAngle'), with a free "
-        "edge (2 places, the largest 100 mm² at z 20.1 mm): it needs support, which PartCAD's route does not lay "
-        "- print it along another axis ('fff: along:') or let a slicer support it"
+        "edge (2 places, the largest 100 mm² at z 20.1 mm): it needs support, which its router "
+        "('//builtin/cam:gcode') does not lay - print it along another axis ('fff: along:'), or have a router that "
+        "lays support write its route"
     )
     (artifact,) = printability.artifacts
     assert artifact["name"] == "tee/printability/overhangs"

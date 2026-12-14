@@ -392,8 +392,10 @@ at all).
   (`partcad.print_time`), and the one check that keeps what it says on a pass with the cached verdict
   (`Qualification.KEEP_INFO`), because the time is its answer. **Neither has a limit of its own**
   (`partcad.print_limits`): the thinnest wall is the printer's `lineWidth`, the overhang and bridge the material
-  holds up are its `fff:`, the time is planned at the printer's `feed`/`travel`/`acceleration`/`jerk`, and the
-  part's `qual:` outranks both. A part that is to be made and leaves a figure out fails, naming it; one that is
+  holds up are its `fff:`, the overhang area allowed is what the part's router states in its own `cam:`
+  declaration (`maxOverhangArea`, reserved there and never handed to the script; `//builtin/cam:gcode` states 0,
+  and a package re-tuning it cannot change that -- `Shape.print_router`), the time is planned at the printer's
+  `feed`/`travel`/`acceleration`/`jerk`, and the part's `qual:` outranks them all. A part that is to be made and leaves a figure out fails, naming it; one that is
   `manufacturable: false` (unless forced) or bought is not applicable. Every figure read goes into the verdict's
   key, because the shape's hash leaves out `properties`, `manufacturing` and `vendor`.
 

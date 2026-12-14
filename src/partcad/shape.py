@@ -5086,6 +5086,36 @@ class Shape(ShapeConfiguration):
     # PartCAD's (docs/design/additive.md, section 9.3).
     PRINTABILITY_IMPLEMENTATION = "//builtin/cam:gcode"
 
+    def print_router(self, ctx: Context):
+        """Who writes this printed part's route, as 'pc cam' would ask: '(name, implementation)'.
+
+        'name' is '<package>:<file type>' of the package whose script writes it
+        -- the one the layered options end up naming ('output.stamp') -- and the
+        implementation is read from that package, so that what it says about the
+        routes it writes ('output.Implementation.max_overhang_area') is its own
+        and not what a package re-tuning it wrote. The print checks still ask
+        PRINTABILITY_IMPLEMENTATION for the sections they read; this is about
+        what the part is printed with.
+
+        Raises:
+            partcad.cam.CamConfigError: the part's route cannot be read.
+            Exception: who writes it cannot be resolved.
+        """
+        from .part_config_manufacturing import MACHINE_FFF
+
+        config = pc_cam.config_of(self, MACHINE_FFF)
+        options_project, format_name = self._route_implementation(
+            ctx, None, declared=config.implementation if config is not None else None
+        )
+        opts, _ = self._output_getopts(
+            ctx, format_name, output.CAM, ctx.get_project(self.project_name), options_project
+        )
+        writer = opts.get("package") or options_project.name
+        writer_project = options_project if writer == options_project.name else ctx.get_project(writer)
+        return "%s:%s" % (writer, format_name), output.Implementation(
+            output.CAM, format_name, opts, project=writer_project
+        )
+
     # The parameters of the question, and nothing else, travel in the request:
     # they are what keys its answer.
     PRINTABILITY_PARAMS = ("maxOverhangAngle", "minWall", "maxBridge")

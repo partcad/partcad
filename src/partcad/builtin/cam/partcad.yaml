@@ -108,6 +108,20 @@ cam:
     # A laser reads neither `tool` nor `depth_per_pass`: its width is the
     # `kerf` its machine declares and it cuts through in one pass.
 
+    # --- what a printer's route lays --------------------------------------
+    # Nothing but the part: no support, no brim, no raft. So a print whose
+    # layers hang over air past what its material holds up is one this route
+    # cannot print, and the 'printability' check allows none of it: this says
+    # how much overhang, in mm², the routes written here print without support.
+    # It is a statement about this implementation, not a parameter of it: it is
+    # not handed to 'cam_gcode.py', and the check reads it from this package
+    # alone ('output.Implementation.max_overhang_area'), so a package that
+    # re-tunes this file type cannot make it lay support. An implementation
+    # that lays support says how much it carries in its own declaration; one
+    # that says nothing leaves the parts it prints unjudged until each states
+    # its own ('qual: topology: printability: maxOverhangArea').
+    maxOverhangArea: 0
+
     # --- what the file says -----------------------------------------------
     # The units the file is written in, and so whether it opens with G21 or
     # G20. It converts: a part 18 mm thick is cut 18 mm deep whichever this is.

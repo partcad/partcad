@@ -659,8 +659,9 @@ def test_an_overhang_or_a_long_bridge_warns_and_passes(ctx, monkeypatch):
         (
             "warned",
             "624 mm² hangs past vertical by more than the 45° PLA holds up ('fff: maxOverhangAngle'), with a free "
-            "edge (2 places, the largest 412 mm² at z 20.1 mm): it needs support, which PartCAD's route does not "
-            "lay - print it along another axis ('fff: along:') or let a slicer support it",
+            "edge (2 places, the largest 412 mm² at z 20.1 mm): it needs support, which its router "
+            "('//builtin/cam:gcode') does not lay - print it along another axis ('fff: along:'), or have a router "
+            "that lays support write its route",
         ),
         (
             "warned",
@@ -749,6 +750,111 @@ def test_the_print_checks_are_keyed_on_the_design_the_printer_and_their_paramete
         assert suffix("printed") and suffix("printed") != suffix("printed_denser")
 
 
+def _routed(tmp_path, cam):
+    """The fixture package with a 'cam:' section of its own, and a script for a router it names."""
+    package = yaml.safe_load(yaml.safe_dump(PACKAGE))
+    package["cam"] = cam
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(package))
+    (tmp_path / "design.stl").write_text("")
+    (tmp_path / "router.py").write_text("")
+    return pc.Context(str(tmp_path))
+
+
+_OVERHANG = {"area": 412.0, "largest": 50.0, "z": [20.1, 20.1], "point": [5, 5, 20.1], "layers": [100, 100]}
+
+
+def test_the_overhang_a_print_may_have_is_what_its_router_prints_without_support(ctx):
+    """'//builtin/cam:gcode' lays no support, and says so in its own declaration: the 0 is its, not the check's."""
+    from partcad import print_limits
+    from partcad.qual.topology import printability
+
+    held = printability.inputs(ctx, ctx.get_part("//test:stated"))
+    assert held.figures["maxOverhangArea"] == print_limits.Figure(
+        0.0,
+        "its router ('//builtin/cam:gcode') prints without support ('maxOverhangArea')",
+        "its router ('//builtin/cam:gcode') does not lay",
+    )
+
+
+def test_a_package_re_tuning_partcad_s_router_does_not_make_it_lay_support(tmp_path, monkeypatch):
+    from partcad.qual.topology import printability
+    from partcad.qual.topology.printability import PrintabilityTest
+
+    context = _routed(tmp_path, {"gcode": {"feed": 900, "maxOverhangArea": 500}})
+    part = context.get_part("//test:stated")
+    assert printability.inputs(context, part).get("maxOverhangArea") == 0.0
+    assert part.print_router(context)[0] == "//builtin/cam:gcode"
+    _print_answers(monkeypatch, {"overhangs": [_OVERHANG], "overhang_area": 412.0})
+    verdict, said = _said_by(PrintabilityTest(), context, "stated", monkeypatch)
+    assert [level for level, _ in said] == ["warned"]
+    assert "which its router ('//builtin/cam:gcode') does not lay" in said[0][1]
+
+
+def test_a_router_that_lays_support_says_how_much_overhang_it_carries(tmp_path, monkeypatch):
+    from partcad.qual.topology.printability import PrintabilityTest
+
+    context = _routed(tmp_path, {"gcode": {"path": "router.py", "extension": "gcode", "maxOverhangArea": 500}})
+    _print_answers(monkeypatch, {"overhangs": [_OVERHANG], "overhang_area": 412.0})
+    check = PrintabilityTest()
+    verdict, said = _said_by(check, context, "stated", monkeypatch)
+    assert verdict is check.TEST_PASSED
+    assert said == [
+        (
+            "passed",
+            "412 mm² hangs past the 45° PLA holds up ('fff: maxOverhangAngle'), within the 500 mm² its router "
+            "('//test:gcode') prints without support ('maxOverhangArea'); nothing bridges; and no wall is thinner "
+            "than the 0.45 mm line its printer lays ('fff: lineWidth')",
+        )
+    ]
+
+
+def test_a_router_that_does_not_say_leaves_the_print_unjudged(tmp_path, monkeypatch):
+    """What a router lays is its own to state; PartCAD's 0 is not assumed of one that is not PartCAD's."""
+    from partcad.qual.basic.print_time import PrintTimeTest
+    from partcad.qual.topology.printability import PrintabilityTest
+
+    context = _routed(tmp_path, {"gcode": {"path": "router.py", "extension": "gcode"}})
+    asked = _print_answers(monkeypatch)
+    check = PrintabilityTest()
+    verdict, said = _said_by(check, context, "stated", monkeypatch)
+    assert verdict is check.TEST_FAILED
+    assert said == [
+        (
+            "failed",
+            "not checked: its router ('//test:gcode') does not say how much overhang it prints without support: "
+            "state 'maxOverhangArea:' in 'cam: gcode:' of '//test', or 'qual: topology: printability: "
+            "maxOverhangArea:' on the part",
+        )
+    ]
+    assert asked == []
+    # The time is the route's, and the route needs no allowance.
+    verdict, said = _said_by(PrintTimeTest(), context, "stated", monkeypatch)
+    assert verdict is PrintTimeTest.TEST_PASSED
+
+
+def test_a_router_s_statement_is_never_handed_to_it():
+    from partcad import output
+
+    implementation = output.Implementation(output.CAM, "gcode", {"path": "cam.py", "feed": 900, "maxOverhangArea": 0})
+    assert implementation.parameters == {"feed": 900}
+
+
+def test_a_router_s_statement_that_is_no_area_is_refused(tmp_path, monkeypatch):
+    from partcad.qual.topology.printability import PrintabilityTest
+
+    context = _routed(tmp_path, {"gcode": {"path": "router.py", "extension": "gcode", "maxOverhangArea": "lots"}})
+    _print_answers(monkeypatch)
+    verdict, said = _said_by(PrintabilityTest(), context, "stated", monkeypatch)
+    assert verdict is PrintabilityTest.TEST_FAILED
+    assert said == [
+        (
+            "failed",
+            "not checked: its router cannot be asked how much overhang it prints without support (maxOverhangArea): "
+            "The 'gcode' implementation's 'maxOverhangArea' is 'lots': it has to be a number of mm² from 0",
+        )
+    ]
+
+
 def test_the_print_checks_are_keyed_on_what_the_material_and_the_printer_state(tmp_path):
     """'properties:', 'manufacturing:', 'vendor:' and 'sku:' are not in a part's hash: each moves the verdict's key."""
     from partcad.qual.basic.print_time import PrintTimeTest
@@ -773,6 +879,11 @@ def test_the_print_checks_are_keyed_on_what_the_material_and_the_printer_state(t
     bought = changed(lambda package: package["parts"]["stated"].update(vendor="partcad", sku="S-1"))
     for after in (stiffer, faster, bought):
         assert after[0] != before[0] and after[1] != before[1]
+    # Who routes it decides how much it may hang: the printability verdict moves with the router.
+    routed = changed(
+        lambda package: package.update(cam={"gcode": {"path": "router.py", "extension": "gcode", "maxOverhangArea": 9}})
+    )
+    assert routed[0] != before[0]
 
 
 def test_a_part_that_is_not_made_or_is_bought_owes_neither_check_any_data(tmp_path, monkeypatch):

@@ -836,10 +836,10 @@ On the part, under ``qual: topology: tolerance-edges:``: ``minLength:`` (mm), be
 Whether a printed part prints as it is drawn, asked of the layers PartCAD's own route lays down (the same sections ``pc cam`` writes the route from), in the orientation the printer's subsection names (``fff: along:`` or ``toolAxis:``) and at the layer height and line width it states. What is asked is the part's design (``manufacturing: source:``) where it names one, and the part itself otherwise. Three things are looked for:
 
 * a **thin wall**: narrower than the line its printer lays (``fff: lineWidth:``), or than the part's own ``minWall``. The route has nothing to put there, so the feature is missing from the print. A failure.
-* an **overhang**: layer area with nothing under it, hanging past vertical by more than its material holds up (the material's ``fff: maxOverhangAngle:``), with a free edge. It needs support, which a slicer adds and PartCAD's route does not lay. A warning, above ``maxOverhangArea``.
+* an **overhang**: layer area with nothing under it, hanging past vertical by more than its material holds up (the material's ``fff: maxOverhangAngle:``), with a free edge. It needs support. A warning, above what the part's router prints without support (``maxOverhangArea``).
 * a **long bridge**: area spanning air between two anchors, longer than its material holds up (the material's ``fff: maxBridge:``). It prints, and sags. A warning.
 
-**No limit is PartCAD's.** Each is its printer's, its material's (the part's ``properties: material:``, and the ``fff:`` under that material), or the part's own under ``qual: topology: printability:``, which outranks both - and every message says which. A part that is to be made and whose printer or material does not state one fails, naming where to state it; nothing is assumed in its place. The one figure that is not a printer's or a material's is ``maxOverhangArea``, none by default, because PartCAD's route lays no support.
+**No limit is PartCAD's.** Each is its printer's, its material's (the part's ``properties: material:``, and the ``fff:`` under that material), or the part's own under ``qual: topology: printability:``, which outranks both - and every message says which. A part that is to be made and whose printer or material does not state one fails, naming where to state it; nothing is assumed in its place. How much may hang without support is the part's router's: the package whose script writes its route states ``maxOverhangArea:`` in its own declaration of the file type, and ``//builtin/cam:gcode`` - what ``pc cam`` writes a printer's route with unless the part or its package names another - states 0, because it lays no support. A package re-tuning that router does not change it; a router of a package's own that states nothing leaves the part unjudged, as a printer that does not state its line does.
 
 The orientation decides overhangs and bridges: a T printed stem down hangs its plate over air, and printed plate down hangs nothing. Each kind found is left behind to look at - the layers it is on, drawn in red, with a callout on each place - in the IDE's Topology tab. A finding that is all of the part is said and not drawn.
 
@@ -855,7 +855,7 @@ When it fails
 
 * ``not checked: its printer does not say how wide a line it lays ('fff: lineWidth:')``, ``... it names no material ...``, ``... its material '...' does not say how long a bridge it holds up ...``: state the figure where the sentence says - the printer's ``fff:``, the material's ``fff:`` in its catalogue, or the part's own ``qual: topology: printability:``.
 * ``a wall 0.30 mm thick, thinner than the 0.45 mm line its printer lays ('fff: lineWidth'), ...: nothing is printed there``: thicken the wall in the design, narrow the line (``fff: lineWidth:``, with a nozzle that lays it), or state the thinnest wall the part means to have (``minWall:``). Walls alike - one thickness over one stretch of height, such as the four beside a motor's screw holes - are one sentence (``4 walls 0.30 mm thick, ...``), and so are bridges alike.
-* ``... hangs past vertical by more than the 45° PLA holds up ...`` (a warning): print it along another axis (``fff: along:``), turn the hanging edge into a chamfer its material holds up, make a round hole printed on its side a teardrop, or let a slicer support it.
+* ``... hangs past vertical by more than the 45° PLA holds up ...`` (a warning): print it along another axis (``fff: along:``), turn the hanging edge into a chamfer its material holds up, make a round hole printed on its side a teardrop, or have a router that lays support write its route (one whose declaration states the ``maxOverhangArea`` it carries).
 * ``a bridge spans 25.0 mm ..., longer than the 10 mm PLA holds up ...`` (a warning): shorten the span, add a pillar under it, or print it along another axis.
 * A sentence about a parameter: it is not the number it has to be.
 * A verdict remembered from an earlier run says so; ``pc --cache-bypass qual test`` asks again.
@@ -863,7 +863,7 @@ When it fails
 Settings
 ^^^^^^^^
 
-On the part's printer, under ``manufacturing: fff:``: ``lineWidth:`` and ``layerHeight:``. On its material, under the material's ``fff:``: ``maxOverhangAngle:`` (degrees from vertical, from 0 to under 90) and ``maxBridge:`` (mm). On the part, under ``qual: topology: printability:``, each outranking the printer's or the material's: ``maxOverhangAngle:``, ``maxBridge:``, ``minWall:`` (mm) and ``maxOverhangArea:`` (mm², 0 unless stated).
+On the part's printer, under ``manufacturing: fff:``: ``lineWidth:`` and ``layerHeight:``. On its material, under the material's ``fff:``: ``maxOverhangAngle:`` (degrees from vertical, from 0 to under 90) and ``maxBridge:`` (mm). On the part, under ``qual: topology: printability:``, each outranking the printer's or the material's: ``maxOverhangAngle:``, ``maxBridge:``, ``minWall:`` (mm) and ``maxOverhangArea:`` (mm², over what its router states). On a route implementation, in its own ``cam:`` declaration of the file type: ``maxOverhangArea:`` (mm² it prints without support).
 
 .. _qual-sim:
 

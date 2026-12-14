@@ -516,8 +516,11 @@ whose geometry is its route's deposit:
   `fff:` `feed:`, `travel:`, `acceleration:` and `jerk:` (`print_time.Limits.from_printer`). A figure built in would be
   right for one printer and one material and wrong for the rest, so where one is missing a part that is to be made
   fails, naming the key to state, and the route still runs on its own defaults so that `pc cam` writes a program -- it
-  just is not judged or timed. The one built-in figure is `maxOverhangArea: 0`, which is not a guess about any printer:
-  the route lays no support. Neither check applies to a part that is not to be made (`manufacturable: false`, unless a
+  just is not judged or timed. How much may hang without support is the router's: the package whose script writes the
+  part's route states `maxOverhangArea:` in its own declaration of the file type (`output.CAM_KEYS`, never handed to
+  the script, read by `Shape.print_router` from that package alone), and `//builtin/cam:gcode` states 0 because it
+  lays no support - so a package re-tuning it cannot change it, and a route implementation of a package's own that
+  states nothing leaves its parts unjudged. Neither check applies to a part that is not to be made (`manufacturable: false`, unless a
   made assembly forces it) or that is bought (`vendor:` and `sku:`), and every figure read is in the verdict's key,
   because the shape's hash leaves out `properties`, `manufacturing` and `vendor`.
 
@@ -594,7 +597,8 @@ geometry, whether it is a closed solid, and SHALL key its verdict on the design 
 **Requirement: what is printed is checked layer by layer.** `printability` SHALL ask the layer sections the route is
 written from, in the orientation the printer names, of the design where the part names one; it SHALL fail a wall thinner
 than the printer's `lineWidth` (or the part's `minWall`), and warn of an overhang past the material's `maxOverhangAngle`
-larger than `maxOverhangArea` and of a bridge longer than the material's `maxBridge` (either the part's own where it
+larger than the `maxOverhangArea` its router states for itself (0 for `//builtin/cam:gcode`, and not changed by a
+package re-tuning it) and of a bridge longer than the material's `maxBridge` (either the part's own where it
 states one). `print-time` SHALL plan the route at the printer's stated `feed`, `travel`, `acceleration` and `jerk`, fail
 above `maxMinutes`, and on an assembly sum its printed parts as often as each is placed, not entering a sub-assembly
 bought whole. Neither SHALL assume a printer's or a material's figure: a part to be made that leaves one out SHALL fail,
@@ -610,6 +614,10 @@ runs them end to end, `test_cam_printability.py` and `test_print_time.py`.)
 - *Scenario:* a printer that does not state `lineWidth:`, or a material with no `fff:` → `printability` fails "not
   checked: ...", naming the key; a printer that does not state `travel:` → `print-time` fails "not timed: ...".
 - *Scenario:* `manufacturable: false`, or a `vendor:` and an `sku:` → both not applicable.
+- *Scenario:* a package's `cam: gcode:` re-tuning `//builtin/cam:gcode` with `maxOverhangArea: 500` → the T still warns,
+  "which its router ('//builtin/cam:gcode') does not lay"; a router of the package's own stating `maxOverhangArea: 500`
+  → passes, "within the 500 mm² its router ('//test:gcode') prints without support"; one stating nothing → fails "not
+  checked: its router ('//test:gcode') does not say how much overhang it prints without support ...".
 - *Scenario:* `maxMinutes: 1` → `print-time` fails; `600` → passes; an assembly of a part placed twice and another
   → "its 3 printed parts take about ..."; a sub-assembly with a `vendor:` and an `sku:` is not counted.
 

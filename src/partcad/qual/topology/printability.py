@@ -15,8 +15,9 @@ rather than of the solid:
   is missing from what comes off the bed. A failure.
 * **An overhang.** Layer area with nothing under it, past the angle its material
   holds up on its own (the material's `fff: maxOverhangAngle:`) and with a free
-  edge, needs support -- which a slicer adds and PartCAD's route does not. A
-  warning, above `maxOverhangArea` (none, unless the part says).
+  edge, needs support. A warning, above what the part's router prints without
+  support (`maxOverhangArea` in the router's own declaration: 0 for
+  '//builtin/cam:gcode', which lays none), or what the part says.
 * **A long bridge.** Area that spans air between two anchors prints, and sags
   past the span its material holds up (the material's `fff: maxBridge:`). A
   warning.
@@ -396,19 +397,19 @@ class PrintabilityTest(TopologyQualification):
                 area(float(largest.get("area") or 0.0)),
                 where(axis, largest.get("z") or [0.0]),
             )
-        allowed = ""
         if allowed_area > 0:
             allowed = ", more than the %s mm² %s" % (number(allowed_area), held.phrase("maxOverhangArea"))
+        else:
+            allowed = ", which %s" % held.figures["maxOverhangArea"].none
         self.warned(
             shape,
-            "%s mm² hangs past vertical by more than the %s° %s, with a free edge%s (%s): it needs support, "
-            "which PartCAD's route does not lay - print it along another axis ('fff: along:') or let a slicer "
-            "support it",
+            "%s mm² hangs past vertical by more than the %s° %s, with a free edge (%s): it needs support%s - "
+            "print it along another axis ('fff: along:'), or have a router that lays support write its route",
             area(total),
             number(held.get("maxOverhangAngle")),
             held.phrase("maxOverhangAngle"),
-            allowed,
             places,
+            allowed,
         )
         return True
 

@@ -295,7 +295,7 @@ same layers ``pc cam`` writes the route from, in the orientation ``fff:`` names:
   (``a wall 0.30 mm thick, thinner than the 0.45 mm line its printer lays
   ('fff: lineWidth'), from z 2.0 to 12.0 mm: nothing is printed there``). It
   **warns** of what hangs past vertical by more than its material holds up, with
-  a free edge, which needs a support PartCAD's route does not lay, and of a
+  a free edge, which needs a support its router does not lay, and of a
   bridge longer than its material holds up, which sags. Each is drawn on the
   part in the IDE's Topology tab.
 - ``print-time`` says how long the route takes at the speeds its printer states
@@ -345,7 +345,7 @@ state better for itself, under ``qual:``:
         qual:
           topology:
             printability:
-              maxOverhangArea: 20  # mm² allowed to hang (0: the route lays no support)
+              maxOverhangArea: 20  # mm² allowed to hang, over what its router lays (none)
               maxBridge: 25        # mm, this part's own, over its material's
               minWall: 0.4         # mm, over the printer's lineWidth
           basic:

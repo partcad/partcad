@@ -852,8 +852,8 @@ Three things are looked for:
   feature is missing from the print. A failure.
 - an **overhang**: layer area with nothing under it, hanging past vertical by
   more than its material holds up (the material's `fff: maxOverhangAngle:`),
-  with a free edge. It needs support, which a slicer adds and PartCAD's route
-  does not lay. A warning, above `maxOverhangArea`.
+  with a free edge. It needs support. A warning, above what the part's router
+  prints without support (`maxOverhangArea`).
 - a **long bridge**: area spanning air between two anchors, longer than its
   material holds up (the material's `fff: maxBridge:`). It prints, and sags. A
   warning.
@@ -862,9 +862,14 @@ Three things are looked for:
 `properties: material:`, and the `fff:` under that material), or the part's own
 under `qual: topology: printability:`, which outranks both - and every message
 says which. A part that is to be made and whose printer or material does not
-state one fails, naming where to state it; nothing is assumed in its place. The
-one figure that is not a printer's or a material's is `maxOverhangArea`, none by
-default, because PartCAD's route lays no support.
+state one fails, naming where to state it; nothing is assumed in its place. How
+much may hang without support is the part's router's: the package whose script
+writes its route states `maxOverhangArea:` in its own declaration of the file
+type, and `//builtin/cam:gcode` - what `pc cam` writes a printer's route with
+unless the part or its package names another - states 0, because it lays no
+support. A package re-tuning that router does not change it; a router of a
+package's own that states nothing leaves the part unjudged, as a printer that
+does not state its line does.
 
 The orientation decides overhangs and bridges: a T printed stem down hangs its
 plate over air, and printed plate down hangs nothing. Each kind found is left
@@ -902,7 +907,8 @@ or is not a closed solid: `manufacturability-additive` reports those.
 - `... hangs past vertical by more than the 45° PLA holds up ...` (a warning):
   print it along another axis (`fff: along:`), turn the hanging edge into a
   chamfer its material holds up, make a round hole printed on its side a
-  teardrop, or let a slicer support it.
+  teardrop, or have a router that lays support write its route (one whose
+  declaration states the `maxOverhangArea` it carries).
 - `a bridge spans 25.0 mm ..., longer than the 10 mm PLA holds up ...` (a
   warning): shorten the span, add a pillar under it, or print it along another
   axis.
@@ -917,7 +923,9 @@ On the part's printer, under `manufacturing: fff:`: `lineWidth:` and
 `maxOverhangAngle:` (degrees from vertical, from 0 to under 90) and `maxBridge:`
 (mm). On the part, under `qual: topology: printability:`, each outranking the
 printer's or the material's: `maxOverhangAngle:`, `maxBridge:`, `minWall:` (mm)
-and `maxOverhangArea:` (mm², 0 unless stated).
+and `maxOverhangArea:` (mm², over what its router states). On a route
+implementation, in its own `cam:` declaration of the file type:
+`maxOverhangArea:` (mm² it prints without support).
 """,
     ),
     "print-time": Entry(

@@ -1150,6 +1150,30 @@ list, a list can only hold what PartCAD knows the name of, and PartCAD cannot
 know the parameters of an implementation somebody else writes. So a package sets
 those for its objects, and the closed set is what buys the error message.
 
+**One key is neither: what a printer's route lays besides the part.**
+``maxOverhangArea`` is how much of a print, in mm², may hang over air past what
+its material holds up and still be printed by the routes this implementation
+writes. It is a statement about the implementation, not a parameter of it: it
+is never handed to the script, and the ``printability`` check reads it from the
+package whose script writes the part's route and from no other layer.
+``//builtin/cam``'s ``gcode`` states ``0``, because it lays no support -- no
+brim, no raft -- and a package that re-tunes it cannot change that, any more
+than it can make it lay support. An implementation that does lay support (a
+slicer's) states how much it carries:
+
+.. code-block:: yaml
+
+  cam:
+    gcode:
+      path: slice.py
+      extension: gcode
+      maxOverhangArea: 10000   # mm² it carries on the support it lays
+
+One that states nothing leaves the overhangs of the parts it prints unjudged:
+``printability`` fails them, naming the key, until the implementation states it
+or each part states its own (``qual: topology: printability: maxOverhangArea``),
+as it fails a part whose printer does not state the line it lays.
+
 .. _drawing-ports:
 
 Drawing the ports and the interfaces

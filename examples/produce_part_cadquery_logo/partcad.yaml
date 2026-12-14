@@ -50,7 +50,7 @@ parts:
       # On its side: every layer is then the whole C, and nothing hangs but the
       # crown of the bolt hole. Printed as modelled, the top flange - 37.5 by
       # 20 mm - hangs over air from one side, and needs a support PartCAD's
-      # route does not lay.
+      # router ('//builtin/cam:gcode') does not lay.
       fff: &mk3s
         along: +Y
         layerHeight: 0.2 mm

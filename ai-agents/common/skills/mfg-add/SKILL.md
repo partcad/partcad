@@ -261,7 +261,9 @@ orientation `fff:` names:
   another `fff: along:` first, and run the check again: the orientation decides
   it. Otherwise a chamfer the material holds up under the hanging edge, or a
   teardrop for a round hole on its side, is a change to the design: ask before
-  making it. `maxOverhangArea:` accepts what the user is happy to support.
+  making it. PartCAD's own router lays no support, so any overhang warns;
+  `qual: topology: printability: maxOverhangArea:` accepts what the user is
+  happy to support themselves.
 - It **warns** `a bridge spans 25.0 mm ..., longer than the 10 mm PLA holds up`:
   shorten the span, add a pillar, or print along another axis; the part's own
   `maxBridge:` raises the limit when the user knows their material does better.

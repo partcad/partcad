@@ -19,8 +19,15 @@ part's declaration:
 * its material, the part's `properties: material:`, under the material's own
   `fff:`: the steepest overhang it holds up (`maxOverhangAngle`) and the
   longest bridge (`maxBridge`);
+* its router, the package whose script writes the part's route (`pc cam`'s
+  implementation, '//builtin/cam:gcode' unless the part or its package names
+  another): how much overhang it prints without support (`maxOverhangArea`,
+  in its own declaration of the file type). '//builtin/cam:gcode' states 0,
+  because it lays no support -- a fact about that router, not a guess about a
+  printer -- and a package re-tuning it does not change it ('router_inputs');
 * the part itself, where it says better: `qual: topology: printability:`
-  states `maxOverhangAngle`, `maxBridge` or `minWall` for this part alone.
+  states `maxOverhangAngle`, `maxBridge`, `minWall` or `maxOverhangArea` for
+  this part alone.
 
 A figure that nothing states is **missing**, and said to be: the check fails
 naming where to state it, rather than assuming one. That is the rule for what is
@@ -30,11 +37,6 @@ printed by whoever made the package, and neither check applies to it
 ('not_made'). A part that says it is not manufacturable is still held to being
 made when it is part of an assembly that is (`force_manufacturing`, which
 'manufacturability' sets as it tests what an assembly is made of).
-
-One figure stays PartCAD's, and it is not a judgment of the print: an overhang
-of any area is one too many (`maxOverhangArea`, 0 unless the part says), because
-PartCAD's route lays no support -- a fact about the method, not a guess about a
-printer.
 """
 
 import json
@@ -69,6 +71,11 @@ _WORDS = {
     "maxBridge": "how long a bridge it holds up",
 }
 
+# Where a route implementation states how much overhang it prints without
+# support ('output.MAX_OVERHANG_AREA_KEY'): in its own declaration of the file
+# type, beside 'path'.
+ROUTER_KEY = "maxOverhangArea"
+
 
 class Figure(typing.NamedTuple):
     """One limit, and where it was read.
@@ -76,10 +83,13 @@ class Figure(typing.NamedTuple):
     'phrase' is what a message says after the figure itself: "the 10 mm" and
     then "TPLA holds up ('fff: maxBridge')", "this part allows ('qual: topology:
     printability: maxBridge')" or "line its printer lays ('fff: lineWidth')".
+    'none' is what a message says of a figure that is 0, after "which": "its
+    router ('//builtin/cam:gcode') does not lay".
     """
 
     value: float
     phrase: str
+    none: str = ""
 
 
 class Inputs:
@@ -108,6 +118,10 @@ class Inputs:
 
 def _part_phrase(key: str) -> str:
     return "this part allows ('%s: %s')" % (PART_SECTION, key)
+
+
+def _part_none(key: str) -> str:
+    return "this part allows none of ('%s: %s')" % (PART_SECTION, key)
 
 
 def printer(shape):
@@ -202,8 +216,8 @@ def printability_inputs(ctx, shape, stated: dict) -> Inputs:
 
     'minWall' is the part's own where it states one, and otherwise the line its
     printer lays: a region narrower than that is one no line fits in, and the
-    route leaves it empty. 'maxOverhangArea' is the part's own, or none at all
-    (see the module's docstring).
+    route leaves it empty. 'maxOverhangArea' is the part's own, or its router's
+    ('router_inputs').
     """
     inputs = printer_inputs(shape, GEOMETRY)
     material_inputs(ctx, shape, stated, inputs)
@@ -212,10 +226,44 @@ def printability_inputs(ctx, shape, stated: dict) -> Inputs:
     elif "lineWidth" in inputs.figures:
         inputs.figures["minWall"] = Figure(inputs.get("lineWidth"), "line its printer lays ('fff: lineWidth')")
     if stated.get("maxOverhangArea") is not None:
-        inputs.figures["maxOverhangArea"] = Figure(float(stated["maxOverhangArea"]), _part_phrase("maxOverhangArea"))
+        inputs.figures["maxOverhangArea"] = Figure(
+            float(stated["maxOverhangArea"]), _part_phrase("maxOverhangArea"), _part_none("maxOverhangArea")
+        )
     else:
-        inputs.figures["maxOverhangArea"] = Figure(0.0, "PartCAD's route allows, laying no support")
+        router_inputs(ctx, shape, inputs)
     return inputs
+
+
+def router_inputs(ctx, shape, inputs: Inputs) -> None:
+    """How much overhang the part's router prints without support, into 'inputs': what that router states.
+
+    Read from the package whose script writes the part's route, in its own
+    declaration of the file type ('Shape.print_router'), and never from a
+    package that re-tunes it: what a route implementation lays is not a
+    setting. One that states nothing leaves the figure missing, as a printer
+    that does not state its line does.
+    """
+    try:
+        name, implementation = shape.print_router(ctx)
+        allowed = implementation.max_overhang_area
+    except Exception as e:  # pylint: disable=broad-except
+        inputs.missing.append(
+            "its router cannot be asked how much overhang it prints without support (%s): %s" % (ROUTER_KEY, e)
+        )
+        return
+    if allowed is None:
+        package, _, format_name = name.rpartition(":")
+        inputs.missing.append(
+            "its router ('%s') does not say how much overhang it prints without support: state '%s:' in "
+            "'cam: %s:' of '%s', or '%s: %s:' on the part"
+            % (name, ROUTER_KEY, format_name, package, PART_SECTION, ROUTER_KEY)
+        )
+        return
+    inputs.figures["maxOverhangArea"] = Figure(
+        allowed,
+        "its router ('%s') prints without support ('%s')" % (name, ROUTER_KEY),
+        "its router ('%s') does not lay" % name,
+    )
 
 
 def print_time_inputs(shape) -> Inputs:
