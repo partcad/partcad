@@ -106,7 +106,14 @@ class DrawingDXF(b3d.ExportDXF):
         self.described = described
 
     def add_layer(self, name, *, line_color=None, line_weight=None, line_type=None, fill_color=None):
-        super().add_layer(name, line_type=line_type)
+        if self._document.layers.has_entry(name):
+            # A layer every DXF has from the start - '0', 'Defpoints' - which a
+            # sketch drawn on it names too: the one there is is that layer,
+            # and adding it again is an error ('LAYER '0' already exists').
+            if line_type is not None:
+                self._document.layers.get(name).dxf.linetype = self._linetype(line_type)
+        else:
+            super().add_layer(name, line_type=line_type)
         if line_color is not None:
             # 'render_svg.line_color' hands each channel over half a step above
             # what it means, for 'ExportSVG' to truncate back to it; so does

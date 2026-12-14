@@ -13,11 +13,13 @@
 # `reproducible` is the one field here that is worth reading twice. Unlike the
 # exporters, where it is so far only declared, every projection below acts on
 # it: it picks the hidden-line algorithm the projection goes through, and for
-# DXF the metadata that goes in the header. It is `false` on all four, which is
-# the default everywhere -- a picture produced to be looked at should be the
+# DXF the metadata that goes in the header. It is `false` on every render, which
+# is the default everywhere -- a picture produced to be looked at should be the
 # fastest correct one. A package that *keeps* its drawings, so that a diff
 # answers whether they changed, sets it to `true` on the file type; every example
-# in this repository does.
+# in this repository does. It is `true` on the two exports under `export:`: an
+# export is the object's data, read back as geometry, and the fast projection
+# draws a circle as straight lines.
 #
 # `visuals` is said by every file type here that draws a *picture* - the SVG,
 # PNG and JPEG the IDE's 2D tab shows, and the videos - and by none other: each
@@ -633,17 +635,22 @@ render:
 # is the type's own, or the one the kind of object has.
 export:
   svg:
-    desc: The 2D projection of the shape as SVG data - every layer, the hidden edges, and what the object is.
+    desc: The 2D projection of the shape as SVG data, at its size - every layer, the hidden edges, and what the object is.
     nickname: SVG drawing
     reads: []
     path: render_svg.py
     extension: svg
     flatten: false
+    # Millimetre for millimetre: an export is the object, and whoever reads the
+    # file back - PartCAD's SVG sketch included - takes its width in millimetres
+    # to be what it measures. The render is fitted to a size to be looked at.
+    scale: 1.0
     line_weight: 1.0
     port_marker_size: 0.1
     port_label_size: 0.035
     precision: 10
-    reproducible: false
+    # Exact: data is read back as geometry (see the top of this file).
+    reproducible: true
 
   dxf:
     desc: The 2D projection of the shape as DXF data - every layer, a sketch's own included, the hidden edges, and what the object is.
@@ -659,4 +666,5 @@ export:
     viewport_up: [0, 1, 0]
     port_marker_size: 0.1
     port_label_size: 0.035
-    reproducible: false
+    # Exact: data is read back as geometry (see the top of this file).
+    reproducible: true

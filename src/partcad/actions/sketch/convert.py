@@ -234,15 +234,11 @@ def convert_sketch_action(
                 f"Converting sketch '{sketch_name}': '{source_type}' -> '{target_format}' ({final_output_path})"
             )
             with pc_logging.Process("Convert", sketch_name):
-                # Drawn as a drawing rather than as a picture of one: at its own
-                # size -- an SVG is otherwise fitted into 512 millimetres, which
-                # is what its reader then takes it to measure -- and with the
+                # As data rather than as a picture ('output.BOTH'): at its own
+                # size, with its layers and line weights, what it is, and no
+                # credit line - all of which the export declares - and with the
                 # exact projection, which is the same on every machine.
-                # And as data rather than as a picture ('output.BOTH'): with its
-                # layers and line weights, what it is, and no credit line.
                 options = {"reproducible": True}
-                if target_format == "svg":
-                    options["scale"] = 1.0
                 project.get_sketch(sketch_name).render(
                     project.ctx,
                     target_format,

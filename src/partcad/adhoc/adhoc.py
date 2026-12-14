@@ -468,6 +468,11 @@ def write_output_file(
                 output_dir=str(staging) if staging is not None else None,
                 options_package=options_name,
                 options_project=options_project,
+                # A conversion writes the object as data - an SVG or a DXF of a
+                # sketch with its layers, at its size, and no credit line, which
+                # read back would be geometry - and a render a picture of it
+                # (see 'output.BOTH').
+                verb=output.EXPORT if verb == "Convert" else output.RENDER,
                 **options,
             )
             if staging is None:

@@ -40,8 +40,10 @@ import wrapper_common
 # beside the geometry. 5: lines that touch or cross are one group, and a group
 # encloses what its outer boundary does (see 'outlines'). 6: an edge is told from
 # another by its quarter points too, and only an edge that ends on a weighted one
-# is a piece of it (see 'line_weights').
-CACHE_VERSION = 6
+# is a piece of it (see 'line_weights'). 7: the layer each edge was drawn on
+# is recorded beside the geometry ('edge_layers'), which the DXF export writes
+# it back on - a sketch read before would come back with every line on one.
+CACHE_VERSION = 7
 
 
 def _edges(entities):
