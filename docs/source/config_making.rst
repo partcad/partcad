@@ -212,11 +212,12 @@ apart from itself, and say how it is filled:
   optional; one left out is the printer's default:
 
   +-------------------+----------------------------------------------+------------------------------+-------------------------------------+
-  | Key               | What it is                                   | In ``pc design cam``'s terms        | PrusaSlicer / Cura                  |
+  | Key               | What it is                                   | In ``pc design cam``'s terms | PrusaSlicer / Cura                  |
   +===================+==============================================+==============================+=====================================+
   | ``toolAxis``      | The axis the nozzle comes down along, in the | the same key, the same axis: | the orientation on the bed          |
-  | (or ``along``)    | design's frame: ``-Z`` (the default) prints  | ``pc design cam`` orients a print   |                                     |
-  |                   | it as modelled, ``-Y`` on its back           | the way it orients a cut     |                                     |
+  | (or ``along``)    | design's frame: ``-Z`` (the default) prints  | ``pc design cam`` orients a  |                                     |
+  |                   | it as modelled, ``-Y`` on its back           | print the way it orients a   |                                     |
+  |                   |                                              | cut                          |                                     |
   +-------------------+----------------------------------------------+------------------------------+-------------------------------------+
   | ``nozzle``,       | The nozzle's diameter and the filament's: the| a laser's ``kerf``: the      | ``nozzle_diameter``,                |
   | ``filament``      | machine's own                                | machine's own property       | ``filament_diameter``               |
@@ -464,7 +465,7 @@ design -- so it is not something PartCAD can answer from the geometry, and a
 check that guessed would refuse parts the shop next door cuts every day.
 
 What ``pc design cam`` writes
-^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The same ``gcode`` file type produces a different program for each machine, and
 which one it writes for is the part's own statement rather than a job parameter

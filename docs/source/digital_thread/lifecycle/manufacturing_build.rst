@@ -43,7 +43,7 @@ On the command line
 .. _cam-routes:
 
 Machine routes: ``pc design cam``
-==========================
+=================================
 
 An object can say what is cut out of it and how, and ``pc design cam`` writes the
 program a machine does it with. The job lives on the object, in its
