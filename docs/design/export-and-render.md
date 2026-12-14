@@ -239,19 +239,29 @@ commands hold to it, and that it is said of analyses and simulations too.
 - as a **render** they are flattened and stripped to what is seen: one layer, nothing hidden, nothing that is not
   visual, and the credit line ([5.3](#53-rendered-by-partcad)).
 
-Neither falls back to the other, and the command says which is meant. The shims keep today's answer for both
-commands: the render.
+Under a verb neither falls back to the other, and the command says which is meant. The shims keep today's answer
+for both commands: the render, configured as it was - a package's `export:` and `render:` entries for the type layered
+together, `render:` last - so that what a package wrote under `export: svg:` before the type was both still tunes
+what `pc render` and `pc export` write.
 
 Built in stage 2: `output.BOTH` names the two; `//builtin/render` declares the renders (`flatten: true`) and,
 under an `export:` section of its own, the exports (`flatten: false`) - the same scripts, whose package's
 declaration is what says what they need, and `//builtin/export` left as the 3D and CAD formats'.
 `section_of`, `type_section` and `fixed_section` take the verb, and with none it is the render;
-`config_sections(section, name)` reads one of them from its own section only. The export draws a `Hidden`
+`config_sections(section, name, verb, package)` reads a type that is both from the verb's own section only when
+there is a verb, and with none layers a package's two sections as above (the built-in package is read in its one
+section either way). The export draws a `Hidden`
 layer (dashed, grey) and says what the object is in an SVG `<metadata>` and a DXF's `PARTCAD_*` header
 properties; the DXF reader records which layer each edge of a sketch came from (`edge_layers`, on
 `line_weights`' edge signatures), the core moves it with the shape as it moves the weights, and the export
 writes each edge on its layer again - specification 4. A render is flattened to one layer (`Drawing`, `0`),
 each line still in its colour, weight and dashes. `pc adhoc convert` of a sketch asks for the export.
+
+An export is drawn with the **exact** projection by implication, as the DXF render is (`output.implied_projection`):
+it is read back as geometry, and a circle has to come back a circle. That is not `reproducible`, which keeps its one
+meaning and its default (`false`) on an export as everywhere - the same bytes every time, the numbers rounded and a
+DXF's clock and GUIDs fixed - and is not declared by either export (corrected in the review of the stage-2 fixes: the
+first fix declared `reproducible: true` on both, which bought the projection by fixing the DXF's header).
 
 ### 3.2 The subjects, and what each leaves behind
 

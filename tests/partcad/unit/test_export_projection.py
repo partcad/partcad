@@ -1,0 +1,143 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""An export of a drawing is drawn the exact way, and 'reproducible' means on it what it means everywhere.
+
+'pc design export -t svg|dxf' writes the object's data, read back as geometry,
+so a circle has to come back a circle: the export's projection is the exact one
+by implication, as the DXF render's always was ('output.implied_projection').
+Whether the file is the same bytes every time is a question of its own -
+'reproducible', 'false' by default on an export as everywhere else - and only
+it rounds the numbers and fixes a DXF's clock (docs/design/export-and-render.md,
+3.1; the review of the stage-2 fixes, F7).
+"""
+
+import asyncio
+import re
+
+import pytest
+
+import partcad as pc
+from partcad import output
+
+# --- What is implied, read from the declarations -----------------------------------
+
+
+def _builtin(ctx, section, format_name, layer=None):
+    """The implementation of 'format_name' in 'section' that a package re-tuning the built-in one with 'layer' gets."""
+    config = output.stamp(output.normalize(output.builtin_formats(ctx, section)[format_name]), "//builtin/render")
+    return output.Implementation(section, format_name, output.merge(config, layer or {}))
+
+
+@pytest.fixture(scope="module")
+def ctx():
+    return pc.Context("examples")
+
+
+@pytest.mark.parametrize("name", ["svg", "dxf"])
+def test_an_export_of_a_drawing_is_drawn_the_exact_way_whatever_reproducible_says(ctx, name):
+    for layer in (None, {"reproducible": False}, {"reproducible": True}, {"line_weight": 2.0}):
+        assert output.implied_projection(_builtin(ctx, output.EXPORT, name, layer)) == "exact", layer
+
+
+def test_the_render_of_an_svg_is_left_to_reproducible_and_the_dxf_render_is_exact(ctx):
+    assert output.implied_projection(_builtin(ctx, output.RENDER, "svg")) is None
+    assert output.implied_projection(_builtin(ctx, output.RENDER, "dxf")) == "exact"
+
+
+def test_neither_export_declares_reproducible_true(ctx):
+    """'false', the default everywhere: the exact projection is no longer bought with it."""
+    for name in ("svg", "dxf"):
+        declared = output.builtin_formats(ctx, output.EXPORT)[name]
+        assert output.as_flag(declared.get(output.REPRODUCIBLE_KEY)) is False
+        assert output.PROJECTION_KEY not in declared
+
+
+def test_an_export_another_package_writes_is_told_no_projection(ctx):
+    impl = output.Implementation(output.EXPORT, "svg", {"path": "draw.py", "package": "//mine"})
+    assert output.implied_projection(impl) is None
+
+
+# --- What is drawn, through the real path ---------------------------------------------
+
+PACKAGE = """\
+name: //
+parts:
+  washer:
+    type: build123d
+    path: washer.py
+"""
+
+WASHER = """\
+import build123d as bd
+
+with bd.BuildPart() as result:
+    bd.Cylinder(20, 3)
+    bd.Hole(8)
+
+if "show_object" in locals():
+    show_object(result.part.wrapped, name="washer")
+"""
+
+
+@pytest.fixture
+def washer(tmp_path):
+    (tmp_path / "partcad.yaml").write_text(PACKAGE)
+    (tmp_path / "washer.py").write_text(WASHER)
+    context = pc.Context(str(tmp_path))
+    return context, context.get_part("//:washer"), tmp_path
+
+
+def _export(washer, format_name, name="washer", **options):
+    context, part, tmp_path = washer
+    path = str(tmp_path / ("%s.%s" % (name, format_name)))
+    asyncio.run(part.render_async(context, format_name, filepath=path, verb=output.EXPORT, **options))
+    return path
+
+
+@pytest.mark.cad
+@pytest.mark.slow
+@pytest.mark.parametrize("reproducible", [None, False])
+def test_an_svg_export_draws_a_circle_as_a_circle_and_rounds_nothing_it_was_not_asked_to(washer, reproducible):
+    """A washer seen at an angle: its rims as elliptical arcs and its two sides - a dozen elements, not a hundred lines.
+
+    The polygonal projection draws each rim as the edges of a triangulation of
+    it; the exact one as the curve it is.
+    """
+    options = {} if reproducible is None else {"reproducible": reproducible}
+    text = open(_export(washer, "svg", **options), encoding="utf-8").read()
+
+    visible = re.search(r'<g[^>]*\bid="Visible"[^>]*>(.*?)</g>', text, re.S).group(1)
+    assert len(re.findall(r"<line\b", visible)) <= 4
+    assert re.search(r'\bd="[^"]*\bA\s', visible), "no elliptical arc: the rims were not drawn as curves"
+    assert len(re.findall(r"<(?:line|circle|ellipse|path)\b", visible)) <= 16
+    # And not rounded to 'precision': a measurement goes in as the float it is.
+    numbers = re.findall(r"-?\d+\.(\d+)", visible)
+    assert numbers and max(len(digits) for digits in numbers) > 10
+
+
+def _header(path, name):
+    """A header variable as the file has it - read from the text, because 'ezdxf.readfile' stamps its own clock and GUID."""
+    lines = [line.strip() for line in open(path, encoding="utf-8").read().splitlines()]
+    index = lines.index(name)
+    return lines[index + 2]
+
+
+@pytest.mark.cad
+@pytest.mark.slow
+def test_a_dxf_export_has_its_circles_and_the_real_header_unless_asked_for_the_same_bytes(washer):
+    import ezdxf
+
+    path = _export(washer, "dxf")
+    document = ezdxf.readfile(path)
+    kinds = [entity.dxftype() for entity in document.modelspace() if entity.dxf.layer == "Visible"]
+    assert kinds.count("CIRCLE") + kinds.count("ELLIPSE") + kinds.count("ARC") >= 2 and kinds.count("LINE") <= 4
+    # When it was made, and a GUID of its own: what a drawing that records that writes.
+    assert float(_header(path, "$TDCREATE")) != 2451545.0
+    assert set(_header(path, "$VERSIONGUID").strip("{}").replace("-", "")) != {"0"}
+
+    fixed = _export(washer, "dxf", name="fixed", reproducible=True)
+    assert float(_header(fixed, "$TDCREATE")) == 2451545.0
+    assert set(_header(fixed, "$VERSIONGUID").strip("{}").replace("-", "")) == {"0"}

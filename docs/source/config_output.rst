@@ -60,8 +60,12 @@ render -t svg``), it is a *picture*: one layer of what is seen, each line still 
 its colour, weight and dashes, no metadata, and the credit line. The command
 says which; one that says neither -- ``pc render``, ``pc export``, the IDE --
 gets the picture, as it always did. A sketch exported as a DXF and read back as a
-sketch has the layers it had. Neither falls back to the other: a package's
-``render: svg:`` tunes the picture and nothing else, its ``export: svg:`` the data.
+sketch has the layers it had. Under a verb neither falls back to the other: for
+``pc design render`` a package's ``render: svg:`` tunes the picture and nothing
+else, and for ``pc design export`` its ``export: svg:`` the data. A command that
+says neither reads both, as it always did, ``render:`` last: a package that
+wrote ``export: svg: {line_weight: 7.0}`` before ``svg`` was both still has
+``pc render`` draw its lines that heavy.
 
 For every other type, whichever section owns it, the other one is read first and
 acts as a fallback, so the owning section always wins where both set the same
@@ -325,8 +329,9 @@ What it does depends on the file type, and on four of them it does something
 today:
 
 ``svg``, ``png``, ``jpeg``
-  The projection goes through OpenCASCADE's **exact** hidden-line algorithm
-  rather than the polygonal one. The exact algorithm works from the surfaces;
+  The render's projection goes through OpenCASCADE's **exact** hidden-line
+  algorithm rather than the polygonal one (an ``svg`` *export* is drawn the
+  exact way whatever ``reproducible`` says; see :ref:`output-projection`). The exact algorithm works from the surfaces;
   the polygonal one works from a triangulation, which is floating point all the
   way down, so the same shape meshed to the same deflection comes out with a
   slightly different silhouette on a different architecture.
@@ -391,13 +396,17 @@ that names ``render_svg.py`` or ``render_dxf.py``:
   a large assembly, and it does not crash.
 
 Unset, ``reproducible`` decides: exact when it is true, polygonal when it is
-not. That is what ``svg``, ``png`` and ``jpeg`` do. ``dxf`` is drawn the
-``exact`` way, whatever ``reproducible`` says, because a DXF is what a laser
-cuts and another CAD tool edits, and a circle there has to be a circle.
+not. That is what the ``svg``, ``png`` and ``jpeg`` renders do. The ``dxf``
+render, and both exports -- ``pc design export -t svg`` and ``-t dxf`` -- are
+drawn the ``exact`` way whatever ``reproducible`` says, because what they are
+for is to be read back: a DXF is what a laser cuts and another CAD tool edits,
+an export is the object's data, and a circle there has to be a circle. On them
+``reproducible`` keeps its one meaning and its default, ``false``: the numbers
+are rounded, and a DXF's clock and GUIDs fixed, only when it is asked for.
 
-That default belongs to PartCAD's own DXF, not to the ``dxf`` file type: a
-package that writes ``dxf`` with an implementation of its own, or names another
-package's, is handed no ``projection`` it did not declare, since another
+That default belongs to PartCAD's own drawings, not to the ``dxf`` or ``svg``
+file type: a package that writes one with an implementation of its own, or
+names another package's, is handed no ``projection`` it did not declare, since another
 implementation may mean something else by the word (a technical drawing reads
 it as first- or third-angle projection).
 

@@ -786,16 +786,30 @@ IMPLIED_PROJECTIONS = {"render_dxf.py": PROJECTIONS[0]}
 PROJECTION_FALLBACK_KEY = "projection_fallback"
 
 
+# The scripts of '//builtin/render' that draw a projection, by the name of the
+# file. Every one of them is drawn the exact way when it is asked for as an
+# export (see 'implied_projection').
+PROJECTING_SCRIPTS = frozenset({"render_svg.py", "render_dxf.py"})
+
+
 def implied_projection(impl) -> Optional[str]:
     """The projection 'impl' is asked for when no layer of its file type names one, or None.
 
-    Only PartCAD's own scripts have one (see IMPLIED_PROJECTIONS): a package
-    that re-tunes the built-in 'dxf' still has it drawn the exact way, and one
-    that writes its own 'dxf', or names another package's, is told nothing.
+    Only PartCAD's own scripts have one: the DXF render's (IMPLIED_PROJECTIONS),
+    and every export of a drawing - 'pc design export -t svg|dxf' - which is the
+    object's data, read back as geometry, so that a circle has to come back a
+    circle. That is a fact about what the file is for, not about whether it is
+    the same every time: 'reproducible' is not read here, and an export that is
+    not asked for it is still drawn the exact way. A package that re-tunes one
+    of them still has it drawn so, and one that writes its own, or names
+    another package's, is told nothing.
     """
     if impl.config.get("package") != BUILTIN_PACKAGES[RENDER]:
         return None
-    return IMPLIED_PROJECTIONS.get(posixpath.basename(str(impl.script or "")))
+    script = posixpath.basename(str(impl.script or ""))
+    if getattr(impl, "section", None) == EXPORT and script in PROJECTING_SCRIPTS:
+        return PROJECTIONS[0]
+    return IMPLIED_PROJECTIONS.get(script)
 
 
 def projection_fallback(request: dict):
