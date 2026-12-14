@@ -1705,7 +1705,9 @@ Object commands
   ``pc design export`` and ``pc design render`` are the Design phase of the Digital Thread on the command line,
   with ``pc design cam`` beside them, and they are two **verbs**: an export is data for the next tool and takes
   no viewpoint, no size and no colour, because nobody is looking; a render is a view for a person. Each command
-  holds to its verb. Asked for a file type of the other's, it is refused with the command that writes it::
+  holds to its verb. Asked for a file type of the other's, it writes it for no object, and a run nothing of which
+  was its verb's is refused with the command that writes it -- before anything is built, for one named object
+  and for PartCAD's own types::
 
       $ pc design export -t png :bracket
       'png' is a render type, not an export one: pc design render -t png
@@ -1744,8 +1746,9 @@ Object commands
   picture (``png``, ``jpeg``), a video of the object turning (see :ref:`videos`), a document (``readme``,
   ``pdf``, ``html``), or any file type a package declares under ``render:`` (see :ref:`output-files`). With no
   ``-t``, every type the object declares under ``render:``, and the documents -- the package's README and the
-  books its assemblies ask for. A file type of ``export:`` is refused with the command that writes it, as
-  ``pc design export`` refuses a ``render:`` one. ``-e`` works the same way as it does for ``pc design
+  books its assemblies ask for. A file type of ``export:`` is held off with the command that writes it, as
+  ``pc design export`` holds off a ``render:`` one (see below for a type each object may say otherwise of).
+  ``-e`` works the same way as it does for ``pc design
   export``, reading the ``render:`` options from another package. ``-P <package>...`` and ``...:<name>`` render
   a whole subtree, the same way they do for ``pc design export`` (see :ref:`recursive-names`). ``-p
   <name>=<value>`` renders the object with that value of one of its parameters, the same as naming it

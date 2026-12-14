@@ -1295,12 +1295,6 @@ class Implementation:
         return source_key.package_key(self.project)
 
 
-# What an implementation's result says beside its answer, and how loud each is.
-# 'warnings' are what the user should look at: something the file could not
-# hold, a condition that landed nowhere. 'notes' are what is worth reading and
-# asks nothing of anybody: the peak stress of an analysis that found nothing to
-# report, how long a route is. A note said as a warning is a warning nobody can
-# act on, and teaches a reader to skip the real ones.
 def keyed_options(section: str, format_name: str, options: dict) -> dict:
     """A file type's layered options as a cache key holds them: 'Implementation.keyed_config' of them.
 
@@ -1311,6 +1305,12 @@ def keyed_options(section: str, format_name: str, options: dict) -> dict:
     return Implementation(section, format_name, options).keyed_config
 
 
+# What an implementation's result says beside its answer, and how loud each is.
+# 'warnings' are what the user should look at: something the file could not
+# hold, a condition that landed nowhere. 'notes' are what is worth reading and
+# asks nothing of anybody: the peak stress of an analysis that found nothing to
+# report, how long a route is. A note said as a warning is a warning nobody can
+# act on, and teaches a reader to skip the real ones.
 WARNINGS_KEY = "warnings"
 NOTES_KEY = "notes"
 

@@ -1421,7 +1421,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 100,
-      "description": "A few words this is picked by where it is offered in a list beside others - the IDE's 'Save to ...', an analysis's or a simulation's implementation - shown as '<nickname> (<package>)'. Without one it is shown under its name. Never handed to the script"
+      "description": "A few words a person knows this by where it is offered beside others - a file type, an analysis's or a simulation's implementation - shown as '<nickname> (<package>)'. Without one it is shown under its name. Never handed to the script, and in no cache key"
     },
     "url": {
       "type": "string",
