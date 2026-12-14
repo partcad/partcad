@@ -1236,3 +1236,35 @@ def test_a_molding_is_drawn_as_its_cavity_unless_the_mold_shrinks_it(picture_ctx
     """A shrunk molding is smaller than its cavity: drawn as the cavity, it would be drawn the wrong size."""
     assert _drawn_as(picture_ctx, "molded") == "//:design"
     assert _drawn_as(picture_ctx, "molded-shrunk") is None
+
+
+def test_routes_of_one_part_at_once_wait_or_say_what_they_are_for(ctx, tmp_path, monkeypatch):
+    """The 'cam' check twice (for the part, and for an assembly holding it) and the print checks, all at once.
+
+    Two routes to one path wait for each other under the shape's lock; a route
+    in a directory of its own is not locked, and its action says what it is
+    for. The suite fails any test in which two open actions share a key
+    ('no_overlapping_actions').
+    """
+    part = ctx.get_part("//test:stated")
+    ran = []
+
+    async def body(self, *args):
+        ran.append(args[-1])
+        await asyncio.sleep(0.05)
+        return {"stats": {}}
+
+    monkeypatch.setattr(pc.shape.Shape, "_route_run_locked", body)
+    shared, scratch = tmp_path / "shared", tmp_path / "scratch"
+    shared.mkdir()
+    scratch.mkdir()
+
+    async def at_once():
+        return await asyncio.gather(
+            part.route_async(ctx, output_dir=str(shared), machine="fff"),
+            part.route_async(ctx, output_dir=str(shared), machine="fff"),
+            part.route_async(ctx, output_dir=str(scratch), machine="fff", own_directory=True, purpose="print checks"),
+        )
+
+    assert len(asyncio.run(at_once())) == 3
+    assert sorted(ran) == [False, False, True]

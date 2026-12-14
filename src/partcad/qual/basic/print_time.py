@@ -292,7 +292,9 @@ class PrintTimeTest(BasicQualification):
 
         scratch = tempfile.mkdtemp(prefix="partcad-print-time-")
         try:
-            return await part.route_async(ctx, output_dir=scratch, machine=MACHINE_FFF, own_directory=True)
+            return await part.route_async(
+                ctx, output_dir=scratch, machine=MACHINE_FFF, own_directory=True, purpose="print time"
+            )
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
 

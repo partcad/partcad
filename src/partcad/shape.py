@@ -4400,6 +4400,7 @@ class Shape(ShapeConfiguration):
         output_dir=None,
         machine: Optional[str] = None,
         own_directory: bool = False,
+        purpose: Optional[str] = None,
         **kwargs,
     ) -> dict:
         """Produce the route file this shape declares, and report what it is.
@@ -4409,6 +4410,9 @@ class Shape(ShapeConfiguration):
         'materialize_async') -- so there is no other run of this shape to keep
         off its file, and this shape's lock is not taken for it. It must not
         be: that build holds the lock already, possibly from another task.
+        Such a run can be under way beside another route of this shape, so
+        'purpose' says what it is for ('print checks', 'materialize'), which is
+        what tells its action apart from the other's.
 
         Args:
             ctx: Execution context.
@@ -4475,7 +4479,17 @@ class Shape(ShapeConfiguration):
 
         try:
             return await self._route_run_async(
-                ctx, config, project, options_project, format_name, filepath, output_dir, kwargs, machine, own_directory
+                ctx,
+                config,
+                project,
+                options_project,
+                format_name,
+                filepath,
+                output_dir,
+                kwargs,
+                machine,
+                own_directory,
+                purpose,
             )
         except pc_cam.CamConfigError as e:
             # The same naming, for the layers underneath the object: a feed the
@@ -4599,155 +4613,180 @@ class Shape(ShapeConfiguration):
         kwargs: dict,
         machine: Optional[str] = None,
         own_directory: bool = False,
+        purpose: Optional[str] = None,
     ) -> dict:
         """'route_async' once it knows what to run and who runs it.
 
         Split out so that the caller can say what every failure in here means
         without a ninety-line 'try:' around the part that does the work - the
         same split 'analyze_async' and '_analysis_run_async' are.
+
+        Its action is opened under the shape's lock, so that two routes of one
+        shape to one path -- the 'cam' check run for it, and run again for an
+        assembly that holds it -- wait for each other rather than both showing
+        as one line; a route in a directory of its own is not locked, and says
+        what it is for instead ('purpose').
         """
-        with pc_logging.Action("CAM", self.project_name, self.name):
-            impl, final_filepath = self.cam_getopts(ctx, format_name, project, filepath, options_project, output_dir)
-            if machine is not None and (filepath is None or os.path.isdir(filepath)):
-                # 'panel.laser.nc' beside 'panel.drill.nc'. Only when a machine
-                # was chosen, which only happens when the part offered more than
-                # one -- so an object with a single machine keeps the name it
-                # has always had, and a caller that named a path gets that path.
-                #
-                # A directory is not naming a path: 'cam_getopts' has just read
-                # it as the *output_dir* and derived the filename from the
-                # object, which is the same filename for every machine. Asking
-                # the same question it asked is what keeps two alternatives from
-                # resolving to one file -- where the second route deletes the
-                # first before writing itself, and the run reports two.
-                root, extension = os.path.splitext(final_filepath)
-                final_filepath = "%s.%s%s" % (root, machine, extension)
-            final_filepath = os.path.abspath(final_filepath)
+        async with contextlib.nullcontext() if own_directory else self.locked():
+            with pc_logging.Action("CAM", self.project_name, self.name, purpose if own_directory else None):
+                return await self._route_run_locked(
+                    ctx,
+                    config,
+                    project,
+                    options_project,
+                    format_name,
+                    filepath,
+                    output_dir,
+                    kwargs,
+                    machine,
+                    own_directory,
+                )
 
-            # Clearing the path, writing it and checking it afterwards are one
-            # operation on one file, and the path is derived from the shape --
-            # so a second run over the same shape resolves to the same path and
-            # would otherwise interleave with this one. Held for all three; the
-            # nested 'get_wrapped' and '_run_implementation_async' take the same
-            # re-entrant lock without waiting for it. Not where the directory is
-            # this run's own: a part made on demand is routed while it is being
-            # built, under this lock, and the build that routes it may be on a
-            # task of the pools ('Part.get_shape') that would wait for it for
-            # good.
-            async with contextlib.nullcontext() if own_directory else self.locked():
-                ctx.ensure_dirs_for_file(final_filepath)
-                # A route is the answer to *this* run, and the path it goes to
-                # is stable. So one an earlier run left there would satisfy the
-                # check below and be handed back as the new result: last week's
-                # depths under today's tool, with nothing to say they are not
-                # today's. Removed before the implementation is asked, which
-                # makes the file's existence afterwards mean what it is read as
-                # meaning -- the same thing 'analyze_async' does and for the
-                # same reason.
-                if os.path.exists(final_filepath):
-                    os.remove(final_filepath)
+    async def _route_run_locked(
+        self, ctx, config, project, options_project, format_name, filepath, output_dir, kwargs, machine, own_directory
+    ) -> dict:
+        """'_route_run_async''s body, under its action (and its lock, where the directory is shared)."""
+        impl, final_filepath = self.cam_getopts(ctx, format_name, project, filepath, options_project, output_dir)
+        if machine is not None and (filepath is None or os.path.isdir(filepath)):
+            # 'panel.laser.nc' beside 'panel.drill.nc'. Only when a machine
+            # was chosen, which only happens when the part offered more than
+            # one -- so an object with a single machine keeps the name it
+            # has always had, and a caller that named a path gets that path.
+            #
+            # A directory is not naming a path: 'cam_getopts' has just read
+            # it as the *output_dir* and derived the filename from the
+            # object, which is the same filename for every machine. Asking
+            # the same question it asked is what keeps two alternatives from
+            # resolving to one file -- where the second route deletes the
+            # first before writing itself, and the run reports two.
+            root, extension = os.path.splitext(final_filepath)
+            final_filepath = "%s.%s%s" % (root, machine, extension)
+        final_filepath = os.path.abspath(final_filepath)
 
-                obj = await self._route_subject_async(ctx)
-                if obj is None:
-                    raise Exception("Cannot route '%s': shape is empty" % self.name)
+        # Clearing the path, writing it and checking it afterwards are one
+        # operation on one file, and the path is derived from the shape --
+        # so a second run over the same shape resolves to the same path and
+        # would otherwise interleave with this one. Held for all three; the
+        # nested 'get_wrapped' and '_run_implementation_async' take the same
+        # re-entrant lock without waiting for it. Not where the directory is
+        # this run's own: a part made on demand is routed while it is being
+        # built, under this lock, and the build that routes it may be on a
+        # task of the pools ('Part.get_shape') that would wait for it for
+        # good.
+        async with contextlib.nullcontext() if own_directory else self.locked():
+            ctx.ensure_dirs_for_file(final_filepath)
+            # A route is the answer to *this* run, and the path it goes to
+            # is stable. So one an earlier run left there would satisfy the
+            # check below and be handed back as the new result: last week's
+            # depths under today's tool, with nothing to say they are not
+            # today's. Removed before the implementation is asked, which
+            # makes the file's existence afterwards mean what it is read as
+            # meaning -- the same thing 'analyze_async' does and for the
+            # same reason.
+            if os.path.exists(final_filepath):
+                os.remove(final_filepath)
 
-                script = await self._materialize_output_script(ctx, impl)
-                # Handed no kwargs, deliberately: '_output_request' applies them
-                # before the object's own section is merged in, and the object
-                # would then overwrite the very values this call was given.
-                # 'route_async' promises the opposite -- an explicit parameter
-                # is the most specific thing anybody said -- so they go on top,
-                # below.
-                request = await self._output_request(ctx, obj, impl, {})
-                # The object's own job, on top of the file type's parameters:
-                # only what the object actually declared, so that a package that
-                # set a tool for all of its parts still answers for the ones
-                # that did not name one (see 'partcad.cam.CamConfig.to_data').
-                request.update(config.to_data())
-                # And last, what this call was told: 'pc cam' passes none today,
-                # but 'route_async(tool=...)' is the documented way to route one
-                # object against another cutter without editing its section.
-                request.update({key: value for key, value in kwargs.items() if value is not None})
-                # And last of all, which machine this is cut on. It comes from
-                # the part's 'manufacturing:' section rather than from any of
-                # the three layers above, so it is applied after them and
-                # cannot be overridden by a 'cam:' key: what a part is made on
-                # is a property of the part, not a parameter of the route, and
-                # a route written for a laser by a section that said 'machine'
-                # would be a program for a machine nobody owns.
-                request.update(self._route_machine_data(machine))
-                # And then every layer of it converted together. The object's
-                # own values are already numbers; the ones the package and
-                # '//builtin/cam' contributed have never been near a parser, and
-                # a '2400 mm/min' written one layer down is as much PartCAD's to
-                # understand as the same words written on the object.
-                request = pc_cam.normalize_job(request)
+            obj = await self._route_subject_async(ctx)
+            if obj is None:
+                raise Exception("Cannot route '%s': shape is empty" % self.name)
 
-                # The same route asked for again is a read, exactly as an
-                # analysis is: the program goes back where this run would have
-                # written it, with what the implementation counted. Keyed after
-                # the request is complete, because the machine and the job are
-                # in it and in nothing else.
-                # What the machine makes, asked for beside the route, is an
-                # answer the artifact cache has no file for: it is the part's
-                # own geometry, cached as that (see 'part_factory_manufactured').
-                materializing = bool(kwargs.get(pc_cam.MATERIALIZE_KEY))
-                cache = None if materializing else getattr(ctx, "cache_artifacts", None)
-                artifact = (
-                    None
-                    if materializing
-                    else await self._artifact_hash(
-                        output.CAM,
-                        "cam.%s" % (machine or request.get("machine") or "default"),
-                        impl,
-                        script,
-                        request,
-                        "%s:%s" % (options_project.name, format_name),
+            script = await self._materialize_output_script(ctx, impl)
+            # Handed no kwargs, deliberately: '_output_request' applies them
+            # before the object's own section is merged in, and the object
+            # would then overwrite the very values this call was given.
+            # 'route_async' promises the opposite -- an explicit parameter
+            # is the most specific thing anybody said -- so they go on top,
+            # below.
+            request = await self._output_request(ctx, obj, impl, {})
+            # The object's own job, on top of the file type's parameters:
+            # only what the object actually declared, so that a package that
+            # set a tool for all of its parts still answers for the ones
+            # that did not name one (see 'partcad.cam.CamConfig.to_data').
+            request.update(config.to_data())
+            # And last, what this call was told: 'pc cam' passes none today,
+            # but 'route_async(tool=...)' is the documented way to route one
+            # object against another cutter without editing its section.
+            request.update({key: value for key, value in kwargs.items() if value is not None})
+            # And last of all, which machine this is cut on. It comes from
+            # the part's 'manufacturing:' section rather than from any of
+            # the three layers above, so it is applied after them and
+            # cannot be overridden by a 'cam:' key: what a part is made on
+            # is a property of the part, not a parameter of the route, and
+            # a route written for a laser by a section that said 'machine'
+            # would be a program for a machine nobody owns.
+            request.update(self._route_machine_data(machine))
+            # And then every layer of it converted together. The object's
+            # own values are already numbers; the ones the package and
+            # '//builtin/cam' contributed have never been near a parser, and
+            # a '2400 mm/min' written one layer down is as much PartCAD's to
+            # understand as the same words written on the object.
+            request = pc_cam.normalize_job(request)
+
+            # The same route asked for again is a read, exactly as an
+            # analysis is: the program goes back where this run would have
+            # written it, with what the implementation counted. Keyed after
+            # the request is complete, because the machine and the job are
+            # in it and in nothing else.
+            # What the machine makes, asked for beside the route, is an
+            # answer the artifact cache has no file for: it is the part's
+            # own geometry, cached as that (see 'part_factory_manufactured').
+            materializing = bool(kwargs.get(pc_cam.MATERIALIZE_KEY))
+            cache = None if materializing else getattr(ctx, "cache_artifacts", None)
+            artifact = (
+                None
+                if materializing
+                else await self._artifact_hash(
+                    output.CAM,
+                    "cam.%s" % (machine or request.get("machine") or "default"),
+                    impl,
+                    script,
+                    request,
+                    "%s:%s" % (options_project.name, format_name),
+                )
+            )
+            route = {"route": final_filepath}
+            result = None if materializing else await cache_artifacts.restore_async(cache, artifact, files=route)
+            if result is not None:
+                # Kept as JSON, with what it holds of geometry encoded: a
+                # print's printability answer carries its highlights.
+                result = shape_envelope.decode(result)
+            cached = result is not None
+            if not cached:
+                # In a directory of its own, nobody else writes the file:
+                # see 'own_directory'.
+                run = self._run_implementation_locked if own_directory else self._run_implementation_async
+                result = await run(ctx, impl, script, request, final_filepath)
+
+            if result is None:
+                raise Exception("The '%s' implementation reported nothing: %s" % (format_name, script))
+            if not result.get("success", False):
+                raise Exception(
+                    "No route for %s:%s: %s%s"
+                    % (
+                        self.project_name,
+                        self.name,
+                        result.get("exception", "Unknown error"),
+                        sandbox_note(ctx, impl),
                     )
                 )
-                route = {"route": final_filepath}
-                result = None if materializing else await cache_artifacts.restore_async(cache, artifact, files=route)
-                if result is not None:
-                    # Kept as JSON, with what it holds of geometry encoded: a
-                    # print's printability answer carries its highlights.
-                    result = shape_envelope.decode(result)
-                cached = result is not None
-                if not cached:
-                    # In a directory of its own, nobody else writes the file:
-                    # see 'own_directory'.
-                    run = self._run_implementation_locked if own_directory else self._run_implementation_async
-                    result = await run(ctx, impl, script, request, final_filepath)
-
-                if result is None:
-                    raise Exception("The '%s' implementation reported nothing: %s" % (format_name, script))
-                if not result.get("success", False):
-                    raise Exception(
-                        "No route for %s:%s: %s%s"
-                        % (
-                            self.project_name,
-                            self.name,
-                            result.get("exception", "Unknown error"),
-                            sandbox_note(ctx, impl),
-                        )
-                    )
-                if request.get(pc_cam.PRINTABILITY_KEY) is not None and not isinstance(
-                    result.get(pc_cam.PRINTABILITY_KEY), dict
-                ):
-                    # Asked where the print fails and answered with only the
-                    # route: an implementation that does not know the question,
-                    # and an answer that must not be remembered as this one.
-                    raise Exception("The '%s' implementation said nothing about the print: %s" % (format_name, script))
-                written = os.path.exists(final_filepath)
-                if written:
-                    # How long a print takes, read off the program it runs:
-                    # before it is remembered, so a second ask reads that too.
-                    await self._time_print_async(result, request, final_filepath)
-                if written and not cached and not materializing:
-                    # Only an answer is remembered: everything that failed has
-                    # raised by now (see 'partcad.cache_artifacts').
-                    storable = _storable_answer(result)
-                    if storable is not None:
-                        await cache_artifacts.store_async(cache, artifact, storable, files=route)
+            if request.get(pc_cam.PRINTABILITY_KEY) is not None and not isinstance(
+                result.get(pc_cam.PRINTABILITY_KEY), dict
+            ):
+                # Asked where the print fails and answered with only the
+                # route: an implementation that does not know the question,
+                # and an answer that must not be remembered as this one.
+                raise Exception("The '%s' implementation said nothing about the print: %s" % (format_name, script))
+            written = os.path.exists(final_filepath)
+            if written:
+                # How long a print takes, read off the program it runs:
+                # before it is remembered, so a second ask reads that too.
+                await self._time_print_async(result, request, final_filepath)
+            if written and not cached and not materializing:
+                # Only an answer is remembered: everything that failed has
+                # raised by now (see 'partcad.cache_artifacts').
+                storable = _storable_answer(result)
+                if storable is not None:
+                    await cache_artifacts.store_async(cache, artifact, storable, files=route)
 
         if not written:
             # The meta-wrapper reports what the script returned and does not look
@@ -5031,6 +5070,7 @@ class Shape(ShapeConfiguration):
                     output_dir=output_dir,
                     machine=chosen.kind if (machine or len(data.machines) > 1 or not chosen.declared) else None,
                     own_directory=scratch is not None,
+                    purpose="materialize",
                     **extra,
                 )
             else:
@@ -5230,6 +5270,7 @@ class Shape(ShapeConfiguration):
                 ctx,
                 implementation=self.PRINTABILITY_IMPLEMENTATION,
                 output_dir=scratch,
+                purpose="print checks",
                 # Named, so that a printer the part does not name is printed on
                 # with the usual settings, as 'materialize_async' prints it.
                 machine=MACHINE_FFF,
