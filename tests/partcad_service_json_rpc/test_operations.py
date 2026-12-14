@@ -16,6 +16,7 @@ import asyncio
 import base64
 import contextlib
 import copy
+import importlib
 import json
 import os
 import sys
@@ -2716,7 +2717,14 @@ class FakeProvider:
 
 
 def install_fake_supply(monkeypatch):
-    install_fake_partcad_modules(
+    # What is under test is the real 'partcad.supply_quote', with what it
+    # imports lazily faked below. It is imported here, before 'partcad' is
+    # replaced, and hung on the fake: reached through a fake package that has no
+    # path, it used to be found only when another test in the same worker had
+    # happened to import it first, so these tests passed or failed by the order
+    # a worker ran them in.
+    real = importlib.import_module("partcad.supply_quote")
+    created = install_fake_partcad_modules(
         monkeypatch,
         {
             "partcad.plugin_provider_data_cart": {
@@ -2726,6 +2734,8 @@ def install_fake_supply(monkeypatch):
             "partcad.plugin_request_provider_quote": {"ProviderRequestQuote": FakeQuoteRequest},
         },
     )
+    created["partcad"].supply_quote = real
+    monkeypatch.setitem(sys.modules, "partcad.supply_quote", real)
 
 
 # ---- the viewing angle of a render -----------------------------------------

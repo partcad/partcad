@@ -1063,6 +1063,7 @@ Each stage starts when the review of the one before it says so.
 | The command file `commands/sim.py` and the chapter `docs/source/simulation.rst` are named, and neither exists; the request, the result and the cache key are listed without `snapshot` and `video` | `docs/design/simulation.md` | 1, and rewritten at 5 |
 | A scenario's `params:` were said to sit "under what `-p` says for one run", where `-p` is a parameter of the object | `docs/source/cli.rst` - already corrected on `devel`, which added `-I`/`--impl-param` for a parameter of the implementation for one run; and the new commands take that same `-I` | 1; 3 |
 | CalculiX is said to be the default CFD implementation; OpenFOAM is | `partcad-cae-calculix/README.md` | 3 |
+| The `supply_*` and `prices` tests replaced `partcad` with a fake package and reached the real `partcad.supply_quote` through it, which works only when a test before them in the same worker imported it - an order dependence CLAUDE.md forbids, hidden by the order a serial run happens to keep (found in the review of the stage 1 fixes) | `tests/partcad_service_json_rpc/test_operations.py` (`install_fake_supply`) | 1 |
 
 ## 18. Open questions
 
