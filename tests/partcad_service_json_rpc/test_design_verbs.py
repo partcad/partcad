@@ -500,6 +500,142 @@ def test_what_an_object_that_replaces_a_script_reads_is_what_it_says(tmp_path, m
     assert recorded.warnings == ["'dxf' reads no '--with-ports': it is written without it"]
 
 
+# A package's own 'sheet', whose 'reads:' has a word that is no option in it.
+SHEET_MISREAD = "render:\n  sheet:\n    path: sheet.py\n    reads: [camra, look]\n"
+THREE_PARTS = "parts:\n" + "".join("  %s:\n    type: stl\n" % name for name in ("cube", "box", "brick"))
+
+
+def _three_parts(tmp_path, monkeypatch, sections):
+    (tmp_path / "partcad.yaml").write_text("name: //\n" + THREE_PARTS + sections)
+    for name in ("cube", "box", "brick"):
+        (tmp_path / ("%s.stl" % name)).write_bytes(STL)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def _errors(monkeypatch):
+    errors = []
+    monkeypatch.setattr(pc_logging, "error", lambda message, *args: errors.append(message % args if args else message))
+    return errors
+
+
+def test_a_reads_that_names_no_option_is_not_read_by_a_run_that_asks_for_none(tmp_path, monkeypatch):
+    package = _three_parts(tmp_path, monkeypatch, SHEET_MISREAD)
+    recorded = Recorded(monkeypatch)
+    errors = _errors(monkeypatch)
+
+    render(package, verb="render")
+
+    assert sorted(recorded.files) == [("box", "sheet"), ("brick", "sheet"), ("cube", "sheet")]
+    assert recorded.warnings == [] and errors == []
+
+
+def test_a_reads_that_names_no_option_is_said_once_with_its_type_and_package(tmp_path, monkeypatch):
+    package = _three_parts(tmp_path, monkeypatch, SHEET_MISREAD)
+    recorded = Recorded(monkeypatch)
+    errors = _errors(monkeypatch)
+
+    render(package, verb="render", format="sheet", style="shaded")
+
+    assert len(recorded.files) == 3
+    assert errors == []
+    # Said once for the three parts; '--style' is 'look', which it does read.
+    assert recorded.warnings == [
+        "'reads:' of the file type 'sheet' of '//' names 'camra', which is no option group "
+        "(camera, look, canvas, overlays, video) and no option: it is read as if it were not there"
+    ]
+
+
+# A package whose 'pdf' is a drawing a script of its own writes, and an
+# assembly 'odd' whose own 'render: pdf:' is the instruction book.
+PDF_EXPORT = "export:\n  pdf:\n    path: drawing.py\nassemblies:\n  odd:\n    type: assy\n    render:\n      pdf:\n"
+
+
+def _guides(monkeypatch):
+    guides = []
+
+    async def render_assembly_guide_async(project, name, document_format, *args, **kwargs):
+        guides.append((name, document_format))
+
+    monkeypatch.setattr(Project, "render_assembly_guide_async", render_assembly_guide_async)
+    return guides
+
+
+@pytest.mark.parametrize("recursive", [False, True], ids=["before anything is built", "as the run writes it"])
+def test_a_named_object_whose_document_shares_the_name_of_an_export_is_told_the_command_that_writes_it(
+    tmp_path, monkeypatch, recursive
+):
+    package = _package(tmp_path, monkeypatch, PDF_EXPORT)
+    (package / "odd.assy").write_text("links:\n  - part: cube\n")
+    recorded = Recorded(monkeypatch)
+    guides = _guides(monkeypatch)
+
+    with pytest.raises(JsonRpcError) as refused:
+        render(package, verb="export", format="pdf", object="odd", recursive=recursive)
+
+    assert refused.value.message == "'pdf' is a render type, not an export one: pc design render -t pdf"
+    assert recorded.files == [] and guides == []
+
+
+def test_an_object_whose_document_was_written_is_not_said_to_be_passed_over(tmp_path, monkeypatch):
+    """'pc design render -t pdf -a rig' writes rig's instruction book, whatever the package's export 'pdf' is."""
+    package = _package(tmp_path, monkeypatch, PDF_EXPORT.replace("odd", "rig").replace("    render:\n      pdf:\n", ""))
+    (package / "rig.assy").write_text("links:\n  - part: cube\n")
+    recorded = Recorded(monkeypatch)
+    guides = _guides(monkeypatch)
+    monkeypatch.setattr(operations, "_stage_subassemblies", lambda *args: None)
+
+    render(package, verb="render", format="pdf", object="rig")
+
+    assert guides == [("rig", "pdf")]
+    assert recorded.files == []
+    assert recorded.warnings == []
+
+
+def test_what_was_passed_over_names_a_few_objects_and_counts_the_rest(tmp_path, monkeypatch):
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //\nparts:\n"
+        + "".join("  p%d:\n    type: stl\n" % n for n in range(6))
+        + "dependencies:\n  other:\n    type: local\n    path: other\n"
+        + SHEET_RENDER
+    )
+    for n in range(6):
+        (tmp_path / ("p%d.stl" % n)).write_bytes(STL)
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "partcad.yaml").write_text("parts:\n  bolt:\n    type: stl\n" + SHEET_EXPORT)
+    (tmp_path / "other" / "bolt.stl").write_bytes(STL)
+    monkeypatch.chdir(tmp_path)
+    recorded = Recorded(monkeypatch)
+
+    render(tmp_path, verb="export", format="sheet", recursive=True)
+
+    assert recorded.files == [("bolt", "sheet")]
+    assert recorded.warnings == [
+        "'sheet' is a render type for the part 'p0', the part 'p1', the part 'p2' and 3 more of '//', "
+        "which are not written: pc design render -t sheet"
+    ]
+
+
+def test_what_was_not_read_names_a_few_objects_and_counts_the_rest(tmp_path, monkeypatch):
+    replaced = "".join("  q%d:\n    type: stl\n    render:\n      dxf:\n        path: dxf.py\n" % n for n in range(5))
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //\nparts:\n" + "".join("  p%d:\n    type: stl\n" % n for n in range(5)) + replaced
+    )
+    for n in range(5):
+        (tmp_path / ("p%d.stl" % n)).write_bytes(STL)
+        (tmp_path / ("q%d.stl" % n)).write_bytes(STL)
+    monkeypatch.chdir(tmp_path)
+    recorded = Recorded(monkeypatch)
+
+    render(tmp_path, verb="render", format="dxf", style="shaded")
+
+    assert len(recorded.files) == 10
+    assert recorded.warnings == [
+        "'dxf' reads no '--style' for the part '//:p0', the part '//:p1', the part '//:p2' and 2 more: "
+        "they are written without it"
+    ]
+
+
 # --- '--section' --------------------------------------------------------------
 
 

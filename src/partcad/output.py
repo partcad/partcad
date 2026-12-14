@@ -535,21 +535,25 @@ OPTION_GROUPS = {
 OPTION_FIELDS = frozenset(field for fields in OPTION_GROUPS.values() for field in fields)
 
 
-def option_reads(declared) -> Optional[frozenset]:
+def option_reads(declared, unknown=None) -> Optional[frozenset]:
     """The options a file type's 'reads:' says it reads, every group spelled out into its fields.
 
     None where it says nothing - a file type that reads whatever it is handed -
     and an empty set for one that says it reads none of them, which is what
-    every export says. An entry that is neither a group nor a field is reported
-    and left out rather than taken to mean everything: a typo in 'reads:' is the
-    package's to hear about.
+    every export says. An entry that is neither a group nor a field is left out
+    rather than taken to mean everything, and handed to 'unknown', a callable
+    taking the entry, for whoever knows which type and package said it to
+    report once; a 'reads:' that is no list at all is handed over whole and
+    read as saying nothing. The schema refuses both, so 'pc lint' finds them
+    before a run does.
     """
     if declared is None:
         return None
     if isinstance(declared, str):
         declared = [declared]
     if not isinstance(declared, (list, tuple)):
-        pc_logging.error("'reads:' of an output file type is a list of option groups and options, not %r" % declared)
+        if unknown is not None:
+            unknown(declared)
         return None
     fields = set()
     for entry in declared:
@@ -558,11 +562,8 @@ def option_reads(declared) -> Optional[frozenset]:
             fields.update(OPTION_GROUPS[entry])
         elif entry in OPTION_FIELDS:
             fields.add(entry)
-        else:
-            pc_logging.error(
-                "'reads:' of an output file type names '%s', which is no option group (%s) and no option"
-                % (entry, ", ".join(OPTION_GROUPS))
-            )
+        elif unknown is not None:
+            unknown(entry)
     return frozenset(fields)
 
 
@@ -1595,7 +1596,7 @@ def implementing_layer(ctx, format_name: str, section: str, layers=(), impl_proj
     return found
 
 
-def declared_reads(ctx, format_name: str, layers=(), impl_project=None) -> Optional[frozenset]:
+def declared_reads(ctx, format_name: str, layers=(), impl_project=None, unknown=None) -> Optional[frozenset]:
     """The options of one run a file type reads for one object, as whoever ships its script says ('option_reads').
 
     'reads' describes a script, so it is read where the script's 'path' was
@@ -1608,11 +1609,17 @@ def declared_reads(ctx, format_name: str, layers=(), impl_project=None) -> Optio
 
     Which section the type is of is asked of the layers the other way round,
     the object before its package before the options package, as 'Shape' asks.
+
+    'unknown', when given, is handed '(file type, package, entry)' for every
+    entry of that 'reads:' that is no option ('option_reads'), the package
+    being the one whose declaration it is.
     """
     layers = tuple(layers)
     section = type_section(ctx, format_name, [config for _, config in reversed(layers)], impl_project)
     project, config_obj = implementing_layer(ctx, format_name, section, layers, impl_project)
-    return option_reads(declared_by(project, section, format_name, READS_KEY, config_obj))
+    package = getattr(project, "name", None)
+    said = (lambda entry: unknown((format_name, package, entry))) if unknown is not None else None
+    return option_reads(declared_by(project, section, format_name, READS_KEY, config_obj), said)
 
 
 def object_configs(project) -> list:
@@ -1659,21 +1666,35 @@ class VerbTally:
     which verb a type is of, and what its script reads, is each object's own
     layers' to say; read once the run is over by whoever asked, to refuse what
     nothing in the run was of this verb and to say what was passed over.
+
+    'asked' is the options of the run a file type may or may not read, by
+    field: what a script reads is looked up only when there is one, so a
+    'reads:' a run has no use for is not read, nor reported on.
     """
 
-    def __init__(self, verb: str):
-        self.verb = verb
+    def __init__(self, asked=frozenset()):
+        self.asked = frozenset(asked)
         # (package, kind, name, file type, the options its script reads or None)
         self.written = []
-        # package -> [(kind, name, file type, the section it is of there)]
+        # package -> [(kind, name, file type)]
         self.passed_over = {}
         self.documents = 0
+        # (file type, package, entry): what a 'reads:' names that is no option, each once.
+        self.unknown_reads = set()
 
     def write(self, package: str, kind: str, name: str, format_name: str, reads) -> None:
         self.written.append((package, kind, name, format_name, reads))
 
-    def pass_over(self, package: str, kind: str, name: str, format_name: str, section: str) -> None:
-        self.passed_over.setdefault(package, []).append((kind, name, format_name, section))
+    def pass_over(self, package: str, kind: str, name: str, format_name: str) -> None:
+        self.passed_over.setdefault(package, []).append((kind, name, format_name))
+
+    def documented(self, package: str, kind: str, name: str) -> None:
+        """A document was written of this object after all: it was not passed over."""
+        kept = [entry for entry in self.passed_over.get(package, []) if entry[:2] != (kind, name)]
+        if kept:
+            self.passed_over[package] = kept
+        else:
+            self.passed_over.pop(package, None)
 
 
 def builtin_part_type(ctx, name):

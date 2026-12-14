@@ -776,3 +776,11 @@ def test_schema_partcad_rejects_what_is_no_specifier(value):
     with pytest.raises(InvalidSpecifier):
         SpecifierSet(value)
     failure({"partcad": value})
+
+
+@pytest.mark.parametrize("section", ["export", "render"])
+def test_schema_a_file_types_reads_names_only_option_groups_and_options(section):
+    """'pc lint' finds a mistyped 'reads:' before a run that asks for an option does."""
+    validate({"name": "//pkg", section: {"sheet": {"path": "sheet.py", "reads": ["camera", "look", "size"]}}})
+    err = failure({"name": "//pkg", section: {"sheet": {"path": "sheet.py", "reads": ["camra", "look"]}}})
+    assert "'camra' is not one of" in err.message

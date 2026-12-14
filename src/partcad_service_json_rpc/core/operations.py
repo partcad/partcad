@@ -7643,9 +7643,16 @@ def _either(names) -> str:
     return quoted[0] if len(quoted) == 1 else "%s or %s" % (", ".join(quoted[:-1]), quoted[-1])
 
 
+# How many objects a warning names before it counts the rest: a recursive run
+# over a large tree would otherwise print every one of them on one line.
+_NAMED_AT_MOST = 3
+
+
 def _both(things) -> str:
-    """'a', 'a and b', 'a, b and c'."""
+    """'a', 'a and b', 'a, b and c' - and 'a, b, c and 4 more' past '_NAMED_AT_MOST'."""
     things = list(things)
+    if len(things) > _NAMED_AT_MOST:
+        return "%s and %d more" % (", ".join(things[:_NAMED_AT_MOST]), len(things) - _NAMED_AT_MOST)
     return things[0] if len(things) == 1 else "%s and %s" % (", ".join(things[:-1]), things[-1])
 
 
@@ -7668,6 +7675,10 @@ def _say_tally(pc, params, fmt, verb, tally, render_opts):
     '--style shaded' over a package declaring an SVG and a PNG is the PNG's, and
     saying that the SVG ignores it is noise.
 
+    A 'reads:' entry that is no option is said once, with the type and the
+    package that declares it, and only where the run asked for an option -
+    which is the only time 'reads:' is read ('output.VerbTally.asked').
+
     Only for a request that names its verb: 'pc render' and 'pc export' say
     what they always said, and nothing more.
     """
@@ -7679,7 +7690,7 @@ def _say_tally(pc, params, fmt, verb, tally, render_opts):
         if not tally.written and not tally.documents:
             raise JsonRpcError(USAGE_ERROR, _other_verb(bare, fmt, other, verb))
         for package in sorted(tally.passed_over):
-            objects = ["the %s '%s'" % (kind, name) for kind, name, _, _ in tally.passed_over[package]]
+            objects = ["the %s '%s'" % (kind, name) for kind, name, _ in tally.passed_over[package]]
             pc.logging.warning(
                 "'%s' is %s %s type for %s of '%s', which %s not written: pc design %s -t %s"
                 % (
@@ -7693,6 +7704,12 @@ def _say_tally(pc, params, fmt, verb, tally, render_opts):
                     fmt,
                 )
             )
+
+    for format_name, package, entry in sorted(tally.unknown_reads, key=str):
+        pc.logging.warning(
+            "'reads:' of the file type '%s' of '%s' names %r, which is no option group (%s) and no option: "
+            "it is read as if it were not there" % (format_name, package, entry, ", ".join(pc.output.OPTION_GROUPS))
+        )
 
     asked = _asked_options(pc, params, render_opts)
     if not asked or not tally.written:
@@ -8237,7 +8254,7 @@ def _render_objects(
     # What each object was written as, and what was passed over as the other
     # verb's: whether a file type is an export or a render is each object's own
     # layers' to say, so it is known only as each is written ('_say_tally').
-    tally = pc.output.VerbTally(verb) if verb is not None else None
+    tally = pc.output.VerbTally(_asked_options(pc, params, render_opts)) if verb is not None else None
 
     asyncio.run(
         _render_packages_async(

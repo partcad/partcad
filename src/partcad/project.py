@@ -5260,23 +5260,37 @@ class Project(project_config.Configuration):
                     for name in selected:
                         bare, package_path = output.split_format(self.name, name)
                         impl_project = self.ctx.get_project(package_path) if package_path else None
-                        name_section = output.type_section(self.ctx, bare, configs, impl_project)
-                        if name_section != verb:
+                        if output.type_section(self.ctx, bare, configs, impl_project) != verb:
                             if format is not None and tally is not None:
-                                tally.pass_over(self.name, shape.kind, shape.name, name, name_section)
+                                tally.pass_over(self.name, shape.kind, shape.name, name)
                             continue
                         kept.append(name)
                         if tally is not None:
-                            tally.write(
-                                self.name,
-                                shape.kind,
-                                shape.name,
-                                name,
-                                output.declared_reads(self.ctx, bare, layers, impl_project),
-                            )
+                            # What its script reads matters only to a run
+                            # that asked for an option, and is read only then.
+                            reads = None
+                            if tally.asked:
+                                reads = output.declared_reads(
+                                    self.ctx, bare, layers, impl_project, tally.unknown_reads.add
+                                )
+                            tally.write(self.name, shape.kind, shape.name, name, reads)
                     if format is not None and selected and not kept:
                         # Passed over, which the caller says once for the
                         # package rather than as an object nothing is written for.
+                        continue
+                    if (
+                        format is not None
+                        and not selected
+                        and asked
+                        and output.type_section(self.ctx, format, configs) != verb
+                    ):
+                        # Named, and no file of it as this verb's type - an
+                        # assembly whose 'render: pdf:' is the instruction
+                        # book, under 'pc design export -t pdf' of a package
+                        # whose 'pdf' is a drawing: passed over too, so that
+                        # the command named is the one that writes it.
+                        if tally is not None:
+                            tally.pass_over(self.name, shape.kind, shape.name, format)
                         continue
                     selected = kept
                 if selected:
@@ -5337,6 +5351,7 @@ class Project(project_config.Configuration):
                     documented.add(("assembly", assembly_name))
                     if tally is not None:
                         tally.documents += 1
+                        tally.documented(self.name, "assembly", assembly_name)
                     view = await self._document_view_async(
                         shapes, configured, "assembly", assembly_name, document_format, link_filter
                     )
@@ -5361,6 +5376,7 @@ class Project(project_config.Configuration):
                 documented.add(("scene", scene_name))
                 if tally is not None:
                     tally.documents += 1
+                    tally.documented(self.name, "scene", scene_name)
                 await self.render_assembly_readme_async(
                     scene_name,
                     render,
@@ -5433,8 +5449,9 @@ class Project(project_config.Configuration):
         if isinstance(section, dict) and plural in (section.get("exclude") or []):
             return "the file type '%s' is configured to exclude %s" % (format, plural)
         if output.is_document_format(format, shape_cfg):
-            return "'%s' is a document PartCAD writes of a package or an assembly, not a file of a %s" % (
+            return "'%s' is a document PartCAD writes of a package or an assembly, not a file of %s %s" % (
                 format,
+                "an" if shape.kind[:1] in "aeiou" else "a",
                 shape.kind,
             )
         return "it is not written as '%s'" % format
