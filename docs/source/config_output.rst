@@ -336,7 +336,7 @@ today:
 ``svg``, ``png``, ``jpeg``
   The render's projection goes through OpenCASCADE's **exact** hidden-line
   algorithm rather than the polygonal one (an ``svg`` *export* is drawn the
-  exact way whatever ``reproducible`` says; see :ref:`output-projection`). The exact algorithm works from the surfaces;
+  exact way whatever ``reproducible`` says; see :ref:`projection <output-projection>`). The exact algorithm works from the surfaces;
   the polygonal one works from a triangulation, which is floating point all the
   way down, so the same shape meshed to the same deflection comes out with a
   slightly different silhouette on a different architecture.
