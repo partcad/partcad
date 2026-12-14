@@ -476,6 +476,18 @@ once, exports and 3D types included, because every key holds the hash of the who
 (`source_key.wrappers_key`) and this stage changed it - the credit, and for specification 4 the DXF reader.
 Beside that, an export's key question and a 3D type's are what they were.
 
+Fourteen files under `examples/` were not rendered again in stage 2 but are what stage 2 does applied to the
+checked-in file, because the machine that did it could not reproduce them: the three `clock.svg` drawings
+(`produce_part_extrude`, `produce_part_sweep`, `produce_sketch_build123d`), which it projects differently along a
+curved silhouette - flattened, credited and rounded by `render_svg`'s own functions; and eleven furnished storeys
+of the estates, whose shading needs more memory than it had - `grant_kohrs_ranch` `storey-1-wing`,
+`storey-1-wing-above`, `storey-2-above`, `storey-3`, `storey-3-above`, `gunston_hall` `storey-1`,
+`storey-1-above`, `storey-2`, `storey-2-above` and `scottys_castle` `storey-1`, `storey-1-above` - with the line
+drawn by `draw_credit_image` and saved as `render_raster` saves a shaded PNG, every pixel outside the credit's box
+the checked-in one. Applied to pictures that machine did render, each transform gives that render byte for byte.
+Whoever renders them next on a machine that can will see a diff: in a clock's curves, and a level or two in a
+storey's shading; that is the machine, not the renderer.
+
 ## 6. What is built in
 
 **Decided:** every format and feature the Digital Thread needs to do what it does by default is in `//builtin`, not
@@ -1088,6 +1100,7 @@ Each stage starts when the review of the one before it says so.
 | A scenario's `params:` were said to sit "under what `-p` says for one run", where `-p` is a parameter of the object | `docs/source/cli.rst` - already corrected on `devel`, which added `-I`/`--impl-param` for a parameter of the implementation for one run; and the new commands take that same `-I` | 1; 3 |
 | CalculiX is said to be the default CFD implementation; OpenFOAM is | `partcad-cae-calculix/README.md` | 3 |
 | The `supply_*` and `prices` tests replaced `partcad` with a fake package and reached the real `partcad.supply_quote` through it, which works only when a test before them in the same worker imported it - an order dependence CLAUDE.md forbids, hidden by the order a serial run happens to keep (found in the review of the stage 1 fixes) | `tests/partcad_service_json_rpc/test_operations.py` (`install_fake_supply`) | 1 |
+| A video whose frame row is not a multiple of four bytes - `--size 480p`, 854 pixels of RGB, 2562 bytes - comes out sheared, credit or not (found in stage 2): `rawvideoparse` takes a row of `format=rgb` to be padded to four bytes, 2564, while the frames are written packed, so every row starts two bytes later than the one above it; and `decode_frames` reads `width*height*3` bytes a frame from a `video/x-raw,format=RGB` that GStreamer pads the same way, so it shears what it reads back too. A few lines, and the encoder half tried: `plane-strides=<width*3>` on both `rawvideoparse` elements (the new frames and the prefix) makes an 854-wide frame of vertical stripes come back vertical; `decode_frames` reads rows of `width*3` rounded up to four and drops the padding. A width whose RGB row is a multiple of four - 640, 1280, 1920 - was never affected | `src/partcad/builtin/render/video_encode.py` (`Pipeline.argv`, `decode_frames`) | 4 |
 
 ## 18. Open questions
 
