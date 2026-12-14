@@ -51,6 +51,16 @@ cae:
   old:
     path: solve.py
     extension: vtu
+  stringy:
+    path: solve.py
+    extension: vtu
+    keeps: inp
+  cased:
+    path: solve.py
+    extension: vtu
+    keeps:
+      case: {directory: true, desc: the solver's case}
+      inp: {directory: true}
 """
 
 
@@ -66,7 +76,9 @@ class Solver:
         self.findings = [{"message": "the part yields"}]
 
     def deck(self):
-        return ("*NODE\n** run %d\n" % len(self.runs)).encode("utf-8")
+        deck = ("*NODE\n** run %d\n" % len(self.runs)).encode("utf-8")
+        # A deck larger than a cache entry, where a test asks for one.
+        return deck + os.urandom(self.padding) if getattr(self, "padding", 0) else deck
 
     async def run(self, _ctx, impl, _script, request, final_filepath):
         self.runs.append(impl.format_name)
@@ -483,3 +495,158 @@ def test_a_sandbox_that_is_sent_files_is_told_the_record_comes_back(solver, monk
     assert command[-2:] == [request_paths.ARGUMENT, kept_at]
     assert request[records.KEY] == kept_at and request[request_paths.KEY] == [[records.KEY, None]]
     assert kwargs["output_dirs"] == [kept_at]
+
+
+# --- P13 and P14 of the review of stage 3 part A -------------------------------------
+
+
+def test_a_keeps_that_is_not_one_is_said_for_what_it_is(solver, monkeypatch):
+    """'keeps: inp' was refused as "it declares no 'keeps:'"."""
+    root, fake = solver
+    with pytest.raises(JsonRpcError) as refused:
+        _export(_session(root, monkeypatch, "//:stringy"), format="inp", scenario="loaded")
+
+    assert str(refused.value) == (
+        "//:bracket: FEA 'loaded': '//:stringy' keeps no 'inp': its 'keeps:' is 'inp': a list of types "
+        "('[inp, frd]'), or a mapping of each to what it is"
+    )
+    assert fake.runs == []
+
+
+def test_a_run_that_keeps_other_than_it_declares_is_said(solver, monkeypatch, caplog):
+    """'directory:' was read by nothing: a deck kept as a file where it says a directory is a WARNING."""
+    import logging
+
+    root, _fake = solver
+    with caplog.at_level(logging.WARNING):
+        answer = _export(_session(root, monkeypatch, "//:cased"), format="case", scenario="loaded")
+
+    assert answer["exports"]
+    assert "it kept 'job.inp' as 'inp', a file, where its 'keeps:' says a directory ('directory: true')" in caplog.text
+
+
+@pytest.mark.parametrize("as_json", [True, False])
+def test_cae_info_lists_what_an_implementation_keeps(solver, monkeypatch, caplog, as_json):
+    import logging
+
+    root, _fake = solver
+    session = _session(root, monkeypatch, "//:cased")
+    with caplog.at_level(logging.INFO):
+        answer = operations.cae_info(session, {"analysis": "fea", "json": as_json})
+
+    assert answer["described"]["keeps"] == [
+        {"type": "case", "desc": "the solver's case", "directory": True},
+        {"type": "inp", "desc": None, "directory": True},
+    ]
+    if not as_json:
+        assert "Keeps: case (a directory: the solver's case), inp (a directory)" in caplog.text
+
+
+def test_cae_info_says_what_is_wrong_with_a_keeps(solver, monkeypatch):
+    root, _fake = solver
+    answer = operations.cae_info(_session(root, monkeypatch, "//:stringy"), {"analysis": "fea", "json": True})
+
+    assert answer["described"]["keeps"] == []
+    assert answer["described"]["keeps_problem"].startswith("is 'inp'")
+
+
+def test_sim_info_lists_what_a_plugin_keeps(simulated):
+    answer = operations.sim_info(simulated, {"engine": "//sim:stub", "json": True})
+
+    assert answer["described"]["keeps"] == [{"type": "mjcf", "desc": None, "directory": None}]
+
+
+def test_with_no_analysis_named_the_implementations_that_keep_the_type_are_exported(solver, monkeypatch, caplog):
+    """One implementation that did not keep the type refused the whole export; it is said at INFO now."""
+    import logging
+
+    root, fake = solver
+    (root / "partcad.yaml").write_text(
+        PACKAGE.replace("        load: {hook: 1 kg}\n", "        load: {hook: 1 kg}\n        implementation: //:old\n")
+    )
+    with caplog.at_level(logging.INFO):
+        answer = _export(_session(root, monkeypatch), format="inp")
+
+    assert list(_written(answer, "inp")) == ["bracket.fea.loaded.inp"]
+    assert "//:bracket: FEA 'light': not exported: '//:old' keeps no 'inp'" in caplog.text
+    assert fake.runs == ["fea"]
+
+
+def test_with_an_analysis_named_one_that_does_not_keep_the_type_is_refused(solver, monkeypatch):
+    root, fake = solver
+    (root / "partcad.yaml").write_text(
+        PACKAGE.replace("        load: {hook: 1 kg}\n", "        load: {hook: 1 kg}\n        implementation: //:old\n")
+    )
+    with pytest.raises(JsonRpcError) as refused:
+        _export(_session(root, monkeypatch), format="inp", analyses=["fea"])
+
+    assert "//:bracket: FEA 'light': '//:old' keeps no 'inp'" in str(refused.value)
+    assert fake.runs == []
+
+
+@pytest.mark.parametrize(
+    "impl_params, said",
+    [(["nosuch=1"], "declares no parameter 'nosuch'"), (["fea.nosuch=1"], "declares no parameter 'nosuch'")],
+)
+def test_a_parameter_the_implementation_does_not_take_is_refused_before_anything_runs(
+    solver, monkeypatch, impl_params, said
+):
+    """'-I nosuch=1' ran every scenario first and exited 1 as "1 run(s) could not be exported"."""
+    root, fake = solver
+    with pytest.raises(JsonRpcError) as refused:
+        _export(_session(root, monkeypatch), format="inp", impl_params=impl_params)
+
+    assert refused.value.code == operations.USAGE_ERROR and said in str(refused.value)
+    assert fake.runs == []
+
+
+def test_a_missing_implementation_is_refused_as_pc_cae_says_it(solver, monkeypatch):
+    """'-i :nosuch' answered "'//:nosuch' keeps no 'inp'"."""
+    root, fake = solver
+    session = _session(root, monkeypatch)
+    with pytest.raises(JsonRpcError) as refused:
+        _export(session, format="inp", scenario="loaded", implementation="//:nosuch")
+
+    assert (
+        str(refused.value)
+        == "//:bracket: FEA 'loaded': '//' declares no 'nosuch' under 'cae:': there is no such implementation"
+    )
+    assert fake.runs == []
+
+
+def test_a_record_too_large_for_the_cache_keeps_the_analysis_cached_and_says_so(solver, monkeypatch, tmp_path, caplog):
+    """P5: a 60 MB kept file turned caching of the analysis off, said only at DEBUG."""
+    import logging
+    import types
+
+    from partcad.cache import Cache
+
+    root, fake = solver
+    fake.padding = 256 * 1024
+    session = _session(root, monkeypatch)
+    session.partcad_ctx.cache_artifacts = Cache(
+        "artifacts",
+        types.SimpleNamespace(
+            cache=True,
+            internal_state_dir=str(tmp_path / "cache-state"),
+            cache_min_entry_size=1,
+            cache_max_entry_size=64 * 1024,
+        ),
+    )
+    analyse = {"object": "bracket", "analysis": "fea", "scenario": "loaded"}
+
+    with caplog.at_level(logging.WARNING):
+        operations.cae_analyze(session, analyse)
+    (said,) = [line for line in caplog.messages if "a cache entry may be" in line]
+    assert (
+        "the FEA run's record is 0.3 MB, more than the 0.1 MB a cache entry may be ('cacheFilesMaxEntrySize')" in said
+    )
+    assert "an export of one runs the analysis again" in said
+
+    # The analysis itself is the cache's answer from now on ...
+    again = operations.cae_analyze(session, analyse)
+    assert fake.runs == ["fea"] and again["analyses"][0]["findings"]
+    # ... and an export of what it kept, which the cache does not hold, runs it.
+    answer = _export(session, format="inp", scenario="loaded")
+    assert fake.runs == ["fea", "fea"]
+    assert len(_written(answer, "inp")["bracket.fea.loaded.inp"]) > 256 * 1024

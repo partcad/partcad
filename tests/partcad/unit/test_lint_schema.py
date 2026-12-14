@@ -784,3 +784,32 @@ def test_schema_a_file_types_reads_names_only_option_groups_and_options(section)
     validate({"name": "//pkg", section: {"sheet": {"path": "sheet.py", "reads": ["camera", "look", "size"]}}})
     err = failure({"name": "//pkg", section: {"sheet": {"path": "sheet.py", "reads": ["camra", "look"]}}})
     assert "'camra' is not one of" in err.message
+
+
+# --- 'keeps:' - what a run leaves for an export (P13 of the review of stage 3 part A) ---
+
+
+@pytest.mark.parametrize("keeps", [["inp", "frd"], {"case": {"directory": True, "desc": "the case"}}, {"inp": None}])
+def test_an_analysis_s_implementation_keeps_what_it_declares(keeps):
+    validate({"cae": {"fea": {"path": "fea.py", "extension": "vtu", "keeps": keeps}}})
+
+
+@pytest.mark.parametrize("section", ["export", "render", "cam"])
+def test_an_export_a_render_or_a_route_keeps_nothing(section):
+    """Only an analysis and a simulation leave a record; 'keeps:' anywhere else would be read by nobody."""
+    assert failures({section: {"x": {"path": "x.py", "keeps": ["inp"]}}})
+
+
+@pytest.mark.parametrize("keeps", [["."], [".."], {"..": {}}, "inp", {"case": {"directory": "yes"}}, {"x": {"y": 1}}])
+def test_a_type_kept_is_a_name_and_keeps_is_a_list_or_a_mapping(keeps):
+    assert failures({"cae": {"fea": {"path": "fea.py", "extension": "vtu", "keeps": keeps}}})
+
+
+@pytest.mark.parametrize("keeps", [["yaml"], ["json"], {"yaml": {}}, ["."]])
+def test_a_simulation_keeps_no_type_its_state_is_written_as(keeps):
+    """'yaml' and 'json' are every run's state ('--at before'), whatever a plugin keeps."""
+    assert failures({"simulation": {"stub": {"path": "s.py", "format": "mjcf", "keeps": keeps}}})
+
+
+def test_a_simulation_keeps_what_it_declares():
+    validate({"simulation": {"stub": {"path": "s.py", "format": "mjcf", "keeps": ["mjcf", "world"]}}})

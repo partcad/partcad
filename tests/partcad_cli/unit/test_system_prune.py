@@ -17,6 +17,7 @@ leaves the machine holding what the user asked to be rid of, and so has to reach
 the exit code -- which, in PartCAD, is what logging an error does.
 """
 
+import os
 import types
 from collections.abc import Iterator
 
@@ -71,6 +72,15 @@ class _Daemon:
 
         self.images = types.SimpleNamespace(list=lambda all=False: list(images), remove=remove_image)
         self.containers = types.SimpleNamespace(list=lambda all=False: list(containers))
+
+
+@pytest.fixture(autouse=True)
+def state_dir(tmp_path, monkeypatch):
+    """A state directory of the test's own: a prune removes the records runs left in it."""
+    state = tmp_path / "state"
+    state.mkdir()
+    monkeypatch.setattr(pc.user_config, "internal_state_dir", str(state))
+    return state
 
 
 @pytest.fixture
@@ -207,3 +217,40 @@ def test_a_thing_with_no_tag_and_no_name_is_still_nameable() -> None:
     """`name_of` is only ever used to build a log line, so it must not raise."""
     assert docker_prune.name_of(types.SimpleNamespace(tags=[], name=None, short_id="abc123")) == "abc123"
     assert docker_prune.name_of(types.SimpleNamespace(tags=[], name=None, short_id=None, id="")) == "?"
+
+
+# --------------------------------------------------------------------------- #
+# The records runs left                                                        #
+# --------------------------------------------------------------------------- #
+
+
+def _records(state_dir):
+    for name in ("analyze", "simulate"):
+        (state_dir / name / "0123456789abcdef").mkdir(parents=True)
+        (state_dir / name / "0123456789abcdef" / "record.json").write_text("{}")
+    (state_dir / "cache").mkdir()
+
+
+@pytest.mark.parametrize("runtime_here", [True, False])
+def test_the_records_of_runs_are_removed_and_nothing_else_of_the_state(
+    click_runner: Iterator[CliRunner], daemon, monkeypatch, state_dir, runtime_here
+) -> None:
+    """'pc system prune' cleared neither 'analyze/' nor 'simulate/' (P15 of the review of stage 3 part A)."""
+    _records(state_dir)
+    if runtime_here:
+        daemon()
+    else:
+        monkeypatch.setattr(pc.runtime, "docker_available", lambda: False)
+
+    result = _prune(click_runner)
+
+    assert result.exit_code == 0, result.output
+    assert sorted(os.listdir(state_dir)) == ["cache"]
+
+
+def test_stale_leaves_the_records_of_runs(click_runner: Iterator[CliRunner], daemon, state_dir) -> None:
+    _records(state_dir)
+    daemon()
+
+    assert _prune(click_runner, "--stale").exit_code == 0
+    assert sorted(os.listdir(state_dir)) == ["analyze", "cache", "simulate"]

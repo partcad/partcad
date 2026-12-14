@@ -2721,9 +2721,12 @@ def qual_sim_export(session, params):
             except ValueError as e:
                 raise JsonRpcError(USAGE_ERROR, str(e)) from e
         if not state:
-            kept = pc.records.kept_declared(impl.config)
+            # Read as an analysis's implementation's is: the plugin's own package's word.
+            declared = pc.records.declaration(impl.project, impl.format_name, pc.output.SIMULATE)
+            kept = pc.records.kept_declared(declared)
             if fmt not in kept:
-                raise JsonRpcError(USAGE_ERROR, pc.records.not_kept(fmt, kept, "'%s'" % who))
+                problem = pc.records.keeps_problem(declared)
+                raise JsonRpcError(USAGE_ERROR, pc.records.not_kept(fmt, kept, "'%s'" % who, problem))
 
     with pc.logging.Process("Export", package, object_name):
         results = asyncio.run(
@@ -6291,11 +6294,12 @@ def cae_export(session, params):
                 )
             except ValueError as e:
                 raise JsonRpcError(USAGE_ERROR, "%s: %s: %s" % (path, named, e)) from e
-        kept = pc.records.kept_by(project, format_name, pc.output.CAE)
+        declared = pc.records.declaration(project, format_name, pc.output.CAE)
+        kept = pc.records.kept_declared(declared)
         if fmt in kept:
             keeping.append((analysis, scenario, impl_params, named))
         else:
-            not_keeping.append((named, pc.records.not_kept(fmt, kept, who)))
+            not_keeping.append((named, pc.records.not_kept(fmt, kept, who, pc.records.keeps_problem(declared))))
     if not_keeping and (named_analyses or not keeping):
         raise JsonRpcError(USAGE_ERROR, "%s: %s: %s" % (path, not_keeping[0][0], not_keeping[0][1]))
     for named, refusal in not_keeping:

@@ -998,6 +998,7 @@ async def run_async(
             )
             result.artifact_key = artifact.get() if artifact is not None else None
             result.result = await cache_artifacts.restore_async(cache, artifact, directory=directory)
+            ran = result.result is None
             if result.result is None:
                 # Whatever a failed restore managed to write is not this run's.
                 _empty(directory)
@@ -1021,12 +1022,20 @@ async def run_async(
             # directory now, and so is what the plugin kept for an export.
             result.record = directory
             kept = records.read(directory)
+            plugin_name = "%s:%s" % (impl.project.name, impl.format_name)
             if kept.get("problem"):
                 # A manifest that is not one keeps nothing; the run's own answer stands.
                 pc_logging.warning(
-                    "%s: the simulation '%s': the record '%s:%s' wrote keeps nothing: %s"
-                    % (object_name, declaration.name, impl.project.name, impl.format_name, kept["problem"])
+                    "%s: the simulation '%s': the record '%s' wrote keeps nothing: %s"
+                    % (object_name, declaration.name, plugin_name, kept["problem"])
                 )
+            elif ran:
+                for said in records.kept_against_declared(
+                    directory, kept, records.kept_by(impl.project, impl.format_name, output.SIMULATE)
+                ):
+                    pc_logging.warning(
+                        "%s: the simulation '%s': '%s': %s" % (object_name, declaration.name, plugin_name, said)
+                    )
             result.kept = sorted(kept["kept"])
             result.snapshots = collect_snapshots(directory, result.result, object_name, declaration.name)
             result.video = collect_video(directory, result.result, object_name, declaration.name)
@@ -1050,7 +1059,7 @@ def plugin_of(ctx, shape, declaration: SimulationDeclaration, plugin: typing.Opt
     """The plugin a declaration runs with - or 'plugin', where one is asked for instead - resolved, nothing run.
 
     What 'qual.sim.export' asks before a run: whether the plugin keeps the type
-    asked for, which its declaration says ('partcad.records.kept_declared').
+    asked for, which its declaration says ('partcad.records.kept_by').
     Raises what a run would, for a plugin that cannot be resolved.
     """
     if plugin:

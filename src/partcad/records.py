@@ -72,14 +72,51 @@ def kept_declared(config) -> dict:
 
     'keeps: [inp, frd]' and 'keeps: {case: {directory: true}}' say the same kind
     of thing, the second with more of it. Nothing declared is an empty mapping:
-    an implementation from before records keeps nothing.
+    an implementation from before records keeps nothing. A type whose name is
+    no name is left out, and a declaration that is neither form keeps nothing;
+    'keeps_problem' says what is wrong with either.
     """
     declared = (config or {}).get(output.KEEPS_KEY) if isinstance(config, dict) else None
     if isinstance(declared, (list, tuple)):
-        return {str(kind): {} for kind in declared if kind}
+        return {kind: {} for kind in declared if exported_names.kind_problem(kind) is None}
     if isinstance(declared, dict):
-        return {str(kind): dict(spec) if isinstance(spec, dict) else {} for kind, spec in declared.items() if kind}
+        return {
+            kind: dict(spec) if isinstance(spec, dict) else {}
+            for kind, spec in declared.items()
+            if exported_names.kind_problem(kind) is None
+        }
     return {}
+
+
+def keeps_problem(config):
+    """What is wrong with the 'keeps:' of 'config' - what 'kept_declared' reads as less than it says - or None."""
+    declared = (config or {}).get(output.KEEPS_KEY) if isinstance(config, dict) else None
+    if declared is None:
+        return None
+    if isinstance(declared, (list, tuple)):
+        kinds = list(declared)
+    elif isinstance(declared, dict):
+        kinds = list(declared)
+        for kind, spec in declared.items():
+            if spec is not None and not isinstance(spec, dict):
+                return "says '%s' is %r, where it takes 'desc:' and 'directory:'" % (kind, spec)
+            if isinstance(spec, dict) and not isinstance(spec.get("directory", False), bool):
+                return "says '%s' has 'directory: %r', which is true or false" % (kind, spec.get("directory"))
+    else:
+        return "is %r: a list of types ('[inp, frd]'), or a mapping of each to what it is" % (declared,)
+    for kind in kinds:
+        reason = exported_names.kind_problem(kind)
+        if reason is not None:
+            return "names a type %r, which is no type's name: %s" % (kind, reason)
+    return None
+
+
+def declaration(project, format_name: str, section: str) -> dict:
+    """The implementing package 'project''s own declaration of 'format_name' in 'section': '{}' where it has none."""
+    config_obj = getattr(project, "config_obj", None)
+    declarations = config_obj.get(section) if isinstance(config_obj, dict) else None
+    declared = declarations.get(format_name) if isinstance(declarations, dict) else None
+    return declared if isinstance(declared, dict) else {}
 
 
 def kept_by(project, format_name: str, section: str) -> dict:
@@ -87,12 +124,42 @@ def kept_by(project, format_name: str, section: str) -> dict:
 
     Read from that package's own declaration, as the script's requirements are
     ('output.Implementation._declared'): what a script keeps is the package's to
-    say, beside the script, and no object using it changes that.
+    say, beside the script, and no object using it changes that. An analysis's
+    implementation and a simulation's plugin are read alike.
     """
-    config_obj = getattr(project, "config_obj", None)
-    declarations = config_obj.get(section) if isinstance(config_obj, dict) else None
-    declaration = declarations.get(format_name) if isinstance(declarations, dict) else None
-    return kept_declared(declaration if isinstance(declaration, dict) else {})
+    return kept_declared(declaration(project, format_name, section))
+
+
+def kept_against_declared(directory, manifest, declared) -> list:
+    """What a run kept that its 'keeps:' does not say: a type it does not declare, a directory declared a file or back.
+
+    Said at WARNING once a run has written its record: an export can ask for
+    only what is declared, and a 'directory:' that is wrong describes the type
+    wrongly to whoever reads 'pc cae info'.
+    """
+    said = []
+    for kind, names in (manifest or {}).get("kept", {}).items():
+        if kind not in declared:
+            said.append("it kept '%s', which its 'keeps:' does not declare, so no export can ask for it" % kind)
+            continue
+        expected = (declared.get(kind) or {}).get("directory")
+        if expected is None:
+            continue
+        for name in names:
+            status = _status(directory, name)
+            if status is None:
+                continue
+            if stat.S_ISDIR(status.st_mode) != bool(expected):
+                said.append(
+                    "it kept '%s' as '%s', a %s, where its 'keeps:' says %s"
+                    % (
+                        name,
+                        kind,
+                        "directory" if stat.S_ISDIR(status.st_mode) else "file",
+                        "a directory ('directory: true')" if expected else "files ('directory: false')",
+                    )
+                )
+    return said
 
 
 # How large a manifest may be: a list of names, which a record writer keeps to
@@ -396,8 +463,14 @@ def stem_of(object_name: str, suffix: str) -> str:
     return exported_names.SEPARATOR.join(output.name_to_segments(object_name, suffix))
 
 
-def not_kept(kind, kept, who) -> str:
-    """The refusal of a type 'who' keeps none of, naming the types it does keep (specification 8)."""
+def not_kept(kind, kept, who, problem=None) -> str:
+    """The refusal of a type 'who' keeps none of, naming the types it does keep (specification 8).
+
+    'problem' is what is wrong with its 'keeps:' ('keeps_problem'), said rather
+    than "it declares none" of a declaration that is there and is not one.
+    """
+    if problem:
+        return "%s keeps no '%s': its 'keeps:' %s" % (who, kind, problem)
     if kept:
         return "%s keeps no '%s': it keeps %s" % (who, kind, ", ".join("'%s'" % name for name in sorted(kept)))
     return "%s keeps no '%s': it keeps no files of its own (it declares no 'keeps:')" % (who, kind)

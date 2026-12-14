@@ -352,7 +352,9 @@ Host commands
     paste into a bug.
   - ``pc system reset`` — Reset all internal state maintained by PartCAD, for example to clear a corrupted
     cache.
-  - ``pc system prune`` — Remove the containers and images PartCAD created for the ``docker`` sandbox.
+  - ``pc system prune`` — Remove the containers and images PartCAD created for the ``docker`` sandbox, and the
+    records analyses and simulations left under its state directory (``analyze/``, ``simulate/``); ``--stale``
+    leaves the records.
     Only what carries PartCAD's labels (see ``tools/containers/README.md``), so an image somebody else put on
     the machine is never touched — and neither is a third-party sandbox image whose author did not adopt the
     convention, which has to be removed by hand. ``--stale`` narrows it to what is out of date: images built

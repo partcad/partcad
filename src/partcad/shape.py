@@ -3776,6 +3776,17 @@ class Shape(ShapeConfiguration):
         # the implementation from an implementation that does not work. Without
         # a project those read as "declared nothing", which is the same answer a
         # package that really declares nothing gives.
+        # One that is declared nowhere is not an implementation that says too
+        # little: '-i :nosuch' was answered "it needs an 'extension:'".
+        if (
+            options_project is not None
+            and not records.declaration(options_project, format_name, output.CAE)
+            and output.builtin_project(ctx, output.CAE, format_name) is None
+        ):
+            raise Exception(
+                "'%s' declares no '%s' under 'cae:': there is no such implementation"
+                % (options_project.name, format_name)
+            )
         impl = output.Implementation(output.CAE, format_name, opts, project=options_project)
         extension = impl.extension(None)
         if not extension:
@@ -4414,6 +4425,13 @@ class Shape(ShapeConfiguration):
                 "%s:%s: the record '%s:%s' wrote keeps nothing: %s"
                 % (self.project_name, self.name, options_project.name, format_name, kept["problem"])
             )
+        elif not cached:
+            for said in records.kept_against_declared(
+                record, kept, records.kept_by(options_project, format_name, output.CAE)
+            ):
+                pc_logging.warning(
+                    "%s:%s: '%s:%s': %s" % (self.project_name, self.name, options_project.name, format_name, said)
+                )
 
         return {
             "object": "%s:%s" % (self.project_name, self.name),

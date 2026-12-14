@@ -48,9 +48,26 @@
         "output_dir": { "type": "string", "minLength": 1 }
       },
       "patternProperties": {
+        "^[a-zA-Z0-9_.-]+$": { "allOf": [{ "$ref": "#/definitions/output-type" }, { "$ref": "#/definitions/keeps-nothing" }] }
+      },
+      "additionalProperties": false
+    },
+    "cae-section": {
+      "type": ["object", "null"],
+      "description": "The analyses this package implements: an output section whose types may say what a run keeps ('keeps:'), which an export of 'export:', 'render:' or 'cam:' does not",
+      "properties": {
+        "output_dir": { "type": "string", "minLength": 1 }
+      },
+      "patternProperties": {
         "^[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/output-type" }
       },
       "additionalProperties": false
+    },
+    "keeps-nothing": {
+      "description": "What an 'export:', 'render:' or 'cam:' type is not: a run that keeps files of its own. Only an analysis's implementation ('cae:') and a simulation keep any, for 'pc cae export' and 'pc qual sim export'",
+      "properties": {
+        "keeps": false
+      }
     },
     "machine-axis": {
       "description": "The axis the tool, the beam, the drill or the saw approaches along ('toolAxis:', or 'along:', which says the same), as one of '+X', '-X', '+Y', '-Y', '+Z' or '-Z'. Defaults to '-Z': the part sits on the bed and the tool comes down to it. It is what 'every cut wall is vertical' is measured against, and what 'pc design cam' orients the part by. Not to be confused with 'direction:', which says which way round a contour is cut.",
@@ -676,7 +693,7 @@
       "properties": {
         "desc": { "type": "string", "maxLength": 1000 },
         "nickname": { "$ref": "#/definitions/nickname" },
-        "keeps": { "$ref": "#/definitions/keeps" },
+        "keeps": { "$ref": "#/definitions/simulation-keeps" },
         "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
         "path": { "type": "string", "minLength": 1, "description": "The script that runs the simulation, relative to the package that declares it" },
         "package": { "type": "string", "minLength": 1, "description": "The package holding 'path', when it is not this one" },
@@ -1425,24 +1442,42 @@
       "pattern": "^(?!.*\\.$)(?:(?:[a-zA-Z]:\\|\\\\[^\\/:*?\"<>|\r\n]+\\[^\\/:*?\"<>|\r\n]+\\|\\.{1,2}[\\/]|[a-zA-Z0-9_ -]+[\\/]|[\\/])?(?:[^\\/:*?\"<>|\r\n]+[\\/]?)*)$"
     },
     "keeps": {
-      "description": "The files of its own a run leaves for 'pc cae export' or 'pc qual sim export', by type: a list of type names ('inp', 'frd', 'case'), or a mapping of each to what it is and whether it is a directory. Never handed to the script, and in no cache key",
+      "description": "The files of its own a run leaves for 'pc cae export' or 'pc qual sim export', by type: a list of type names ('inp', 'frd', 'case'), or a mapping of each to what it is and whether it is a directory. Never handed to the script, and in no cache key. A type is a name a file can be called by: not '.' or '..'",
       "oneOf": [
-        { "type": "array", "items": { "type": "string", "pattern": "^[a-zA-Z0-9_.-]+$" }, "uniqueItems": true },
+        { "type": "array", "items": { "type": "string", "pattern": "^(?!\\.\\.?$)[a-zA-Z0-9_.-]+$" }, "uniqueItems": true },
         {
           "type": "object",
           "patternProperties": {
-            "^[a-zA-Z0-9_.-]+$": {
-              "type": ["object", "null"],
-              "properties": {
-                "desc": { "type": "string", "maxLength": 1000 },
-                "directory": { "type": "boolean", "description": "Whether a run keeps this type as a directory - a solver's case - rather than as files" }
-              },
-              "additionalProperties": false
-            }
+            "^(?!\\.\\.?$)[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/kept-type" }
           },
           "additionalProperties": false
         }
       ]
+    },
+    "simulation-keeps": {
+      "description": "What a simulation's run keeps, as 'keeps' says it - but for 'yaml' and 'json', which are every run's state ('pc qual sim export -t yaml --at before') and name no file a plugin keeps",
+      "oneOf": [
+        {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^(?!(?:\\.\\.?|yaml|json)$)[a-zA-Z0-9_.-]+$" },
+          "uniqueItems": true
+        },
+        {
+          "type": "object",
+          "patternProperties": {
+            "^(?!(?:\\.\\.?|yaml|json)$)[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/kept-type" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "kept-type": {
+      "type": ["object", "null"],
+      "properties": {
+        "desc": { "type": "string", "maxLength": 1000 },
+        "directory": { "type": "boolean", "description": "Whether a run keeps this type as a directory - a solver's case - rather than as files. A run that keeps it otherwise is said at WARNING" }
+      },
+      "additionalProperties": false
     },
     "nickname": {
       "type": "string",
@@ -2544,7 +2579,7 @@
     },
     "render": { "$ref": "#/definitions/render" },
     "export": { "$ref": "#/definitions/output-section" },
-    "cae": { "$ref": "#/definitions/output-section" },
+    "cae": { "$ref": "#/definitions/cae-section" },
     "cam": { "$ref": "#/definitions/output-section" },
     "simulation": { "$ref": "#/definitions/simulation-section" },
     "qual": { "$ref": "#/definitions/qual-section" },
@@ -2737,7 +2772,7 @@
                 "parameters": { "$ref": "#/definitions/shape-parameter"},
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
-                "cae": { "$ref": "#/definitions/output-section" },
+                "cae": { "$ref": "#/definitions/cae-section" },
                 "fea": { "$ref": "#/definitions/cae-fea" },
                 "dynamic": { "$ref": "#/definitions/cae-dynamic" },
                 "thermal": { "$ref": "#/definitions/cae-thermal" },

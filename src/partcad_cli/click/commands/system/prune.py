@@ -4,6 +4,9 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import os
+import shutil
+
 import rich_click as click
 
 import partcad as pc
@@ -14,12 +17,26 @@ from partcad import docker_prune, runtime
     "--stale",
     is_flag=True,
     default=False,
-    help="Remove only what is out of date: images built for another PartCAD release, and containers nothing is using.",
+    help=(
+        "Remove only what is out of date: images built for another PartCAD release, and containers nothing is "
+        "using. The records of runs are left"
+    ),
 )
-@click.command(help="Remove the containers and images PartCAD created")
+@click.command(
+    help=(
+        "Remove the containers and images PartCAD created, and the records analyses and simulations left under "
+        "its state directory"
+    )
+)
 @click.pass_obj
 def cli(cli_ctx, stale: bool) -> None:
-    """Clean up after the ``docker`` sandbox.
+    """Clean up after the ``docker`` sandbox, and the records runs left.
+
+    A record - what an analysis or a simulation kept of its run, for an
+    export - is derived data under PartCAD's state directory ('analyze/' and
+    'simulate/', see 'partcad.records'): removing it costs the next export a
+    run, or a read from the cache. Left alone by '--stale', which removes what
+    is out of date, and a record is not.
 
     Only what carries PartCAD's labels, and that is the whole point: a machine
     running PartCAD is a machine somebody also uses for other things, and a
@@ -29,6 +46,8 @@ def cli(cli_ctx, stale: bool) -> None:
     """
     with pc.telemetry.set_context(cli_ctx.otel_context):
         with pc.logging.Process("Prune", "global"):
+            if not stale:
+                _remove_records(pc.user_config.internal_state_dir)
             if not runtime.docker_available():
                 pc.logging.info("No container runtime here, so there is nothing of PartCAD's to remove.")
                 return
@@ -81,3 +100,23 @@ def cli(cli_ctx, stale: bool) -> None:
 
             if not containers and not images:
                 pc.logging.info("Nothing to remove%s." % (" that is out of date" if stale else " that PartCAD created"))
+
+
+# What the records of runs are kept under, in the state directory: an
+# analysis's ('records.analysis_directory') and a simulation's
+# ('simulation.run_directory').
+RECORD_DIRECTORIES = ("analyze", "simulate")
+
+
+def _remove_records(state_dir) -> None:
+    """Remove the records analyses and simulations left under 'state_dir', saying what went."""
+    for name in RECORD_DIRECTORIES:
+        path = os.path.join(state_dir, name)
+        if not os.path.isdir(path) or os.path.islink(path):
+            continue
+        with pc.logging.Action("Records", name):
+            try:
+                shutil.rmtree(path)
+                pc.logging.info("Removed the records of runs: %s" % path)
+            except OSError as e:
+                pc.logging.error("Could not remove the records of runs in %s: %s" % (path, e))
