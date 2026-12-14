@@ -166,15 +166,21 @@ iterations.
 will be printed, or it is declared `manufacturing: method: additive`. Choose
 which way up it prints first (the face it stands on), and then:
 
-- keep every wall at least one line thick: 0.45 mm with PartCAD's defaults, two
-  lines (0.9 mm) where it carries anything. A thinner wall is not printed at all;
-- let nothing hang more than 45° past vertical with a free edge: chamfer the
-  underside of an overhang at 45° rather than filleting it, and give a round
-  hole that prints on its side a teardrop top;
-- keep a span over air between two supports under 10 mm, or add a pillar.
+- keep every wall at least one line thick -- its printer's `lineWidth` -- and
+  two lines where it carries anything. A thinner wall is not printed at all;
+- let nothing hang past vertical, with a free edge, further than its material
+  holds up: chamfer the underside of an overhang rather than filleting it, and
+  give a round hole that prints on its side a teardrop top;
+- keep a span over air between two supports shorter than its material
+  bridges, or add a pillar.
 
-`pc qual test -f print` holds the part to all three in the orientation its
-`fff:` names (§6), and says how long it takes to print.
+Until the printer and the material are chosen, design to common figures -- a
+0.45 mm line, 45° from vertical, 10 mm bridges -- as **provisional guidance
+only**. They are not what the part is held to: `pc qual test -f print` holds
+the printed part to its own printer's `lineWidth`, its material's
+`maxOverhangAngle` and `maxBridge`, and what the part states for itself, in the
+orientation its `fff:` names (§6) -- a 0.5 mm wall fails with a 0.6 mm line, and
+a 15 mm bridge passes in a material that bridges 25 mm.
 
 ## 5. Author, register, and mark it
 
@@ -203,7 +209,12 @@ Language conventions for the script:
   external modules; no export.
 
 Then mark the part **not manufacturable** in `partcad.yaml` — a generated part is
-not a catalog/supplier item, and this is what lets `pc qual test` pass:
+not a catalog/supplier item, and this is what lets `pc qual test` pass. A part
+that is **to be printed** is the exception: what is printed is made, so either
+leave `manufacturable: false` off it and give it its `manufacturing:` section
+(see `/pc:mfg-add`), or keep this design `manufacturable: false` and declare the
+print as a part of its own with `source: <name>` -- the print checks (§6) judge
+only a part that is to be made, and say "not applicable" of one that is not:
 
 ```yaml
 parts:
@@ -427,8 +438,13 @@ printer's speeds. Every figure is the printer's (`fff:`) or the material's
 ask the user for it rather than inventing one:
 
 ```sh
-pc --no-ansi qual test -f print <name>
+pc --no-ansi qual test -f print <the printed part>
 ```
+
+Run it on the part that is printed -- the one with the `manufacturing:` section
+(§5) -- not on a design marked `manufacturable: false`: of that, both checks say
+"not applicable", which is no verdict on the print. Do not report a print as
+checked on that answer.
 
 Fix a thin wall in the geometry. For an overhang, try the part's other
 orientations (`fff: along:`) before changing the design.

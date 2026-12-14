@@ -188,12 +188,14 @@ async def declaration_key(ctx, shape) -> str:
     return hashlib.sha256("\n".join(declared).encode()).hexdigest()[:16]
 
 
-async def subject_problem(ctx, shape):
+async def subject_problem(ctx, shape, test_ctx=None):
     """Why the print of 'shape' cannot be asked about, in 'manufacturability-additive''s words, or None.
 
     The design that is not found, does not build or is not a closed solid is
     that check's finding, and reported there; this one has nothing to say about
-    the print of it.
+    the print of it. A design whose build could not be asked about -- the
+    sandbox failed, rather than the design -- says so in 'test_ctx', so that the
+    verdict is not remembered and the next run asks again.
     """
     data = PartConfiguration.get_manufacturing_data(shape)
     if data.machine_error:
@@ -211,6 +213,8 @@ async def subject_problem(ctx, shape):
     except Exception:  # pylint: disable=broad-except
         solidity = None
     if solidity is None:
+        if test_ctx is not None:
+            test_ctx[Qualification.NOT_CACHEABLE] = True
         return "%s does not build: 'manufacturability-additive' reports it" % what
     volume = solidity.get("volume")
     if not solidity.get("solids") or volume is None or volume <= 0:
@@ -301,7 +305,7 @@ class PrintabilityTest(TopologyQualification):
             held = inputs(ctx, shape)
         except ParameterError as e:
             return self.failed(shape, "%s", e)
-        problem = await subject_problem(ctx, shape)
+        problem = await subject_problem(ctx, shape, test_ctx)
         if problem is not None:
             return self.not_applicable(shape, problem)
         if held.missing:

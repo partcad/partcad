@@ -217,7 +217,7 @@ class PrintTimeTest(BasicQualification):
         if isinstance(shape, Assembly):
             return await self._assembly(ctx, shape, limit, test_ctx)
 
-        problem = await pc_printability.subject_problem(ctx, shape)
+        problem = await pc_printability.subject_problem(ctx, shape, test_ctx)
         if problem is not None:
             return self.not_applicable(shape, problem)
         missing = print_limits.print_time_inputs(shape).missing
@@ -310,7 +310,7 @@ class PrintTimeTest(BasicQualification):
         for name in sorted(parts):
             part = parts[name]
             label = part.name if part.project_name == shape.project_name else name
-            problem = await pc_printability.subject_problem(ctx, part)
+            problem = await pc_printability.subject_problem(ctx, part, test_ctx)
             if problem is not None:
                 self.failed(shape, "'%s' cannot be timed: %s", label, problem)
                 untimed = True
@@ -321,15 +321,34 @@ class PrintTimeTest(BasicQualification):
         if untimed:
             return self.TEST_FAILED
 
+        # Every part that can be timed is, before any verdict: one part whose
+        # sandbox is not there must not hide another that alone takes longer
+        # than the assembly allows.
         times = {}
+        failed = unknown = False
         for name in sorted(parts):
             timed = await self._time(ctx, shape, parts[name], test_ctx)
-            if not isinstance(timed, tuple):
-                return timed
-            times[name] = timed[0]
+            if isinstance(timed, tuple):
+                times[name] = timed[0]
+            elif timed is self.TEST_FAILED:
+                failed = True
+            else:
+                # Not timed for want of a sandbox: said, and not remembered.
+                unknown = True
+        total = sum(times[name] * counts[name] for name in times)
+        if (failed or unknown) and limit is not None and total > limit * 60.0:
+            return self.failed(
+                shape,
+                "its printed parts take at least about %s to print, longer than the %s min it allows",
+                pc_print_time.describe(total),
+                pc_printability.number(limit),
+            )
+        if failed:
+            return self.TEST_FAILED
+        if unknown:
+            return self.TEST_PASSED
 
         placed = sum(counts.values())
-        total = sum(times[name] * counts[name] for name in times)
         longest = max(sorted(times), key=lambda name: times[name])
         label = parts[longest].name if parts[longest].project_name == shape.project_name else longest
         if placed == 1:

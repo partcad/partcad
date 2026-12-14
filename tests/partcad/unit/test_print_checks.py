@@ -420,3 +420,57 @@ def test_the_time_is_kept_with_a_remembered_pass_and_said_again(monkeypatch):
         monkeypatch.setattr(check, "info", lambda shape, *args: said.append(args[0] % args[1:]))
         assert asyncio.run(check._replay_async(None, shape, record)) is check.TEST_PASSED
         assert said == ["prints in about 4 min"]
+
+
+#
+# What a run that cannot ask everything still says
+#
+
+
+def _print_time_with(ctx, monkeypatch, answers, max_minutes):
+    """The kit's print-time, each part's time replaced: seconds, or None for a sandbox that is not there."""
+    from partcad.qual.basic.print_time import PrintTimeTest
+
+    async def timed(self, ctx_, shape, part, test_ctx):
+        seconds = answers[part.name]
+        if seconds is None:
+            test_ctx[self.NOT_CACHEABLE] = True
+            self.info(shape, "not timed: no sandbox")
+            return self.TEST_PASSED
+        return seconds, {"router": "//builtin/cam:gcode"}
+
+    monkeypatch.setattr(PrintTimeTest, "_time", timed)
+    monkeypatch.setattr(PrintTimeTest, "params", lambda self, shape: {"maxMinutes": max_minutes})
+    check = PrintTimeTest()
+    test_ctx = {}
+    verdict = asyncio.run(check.test([], ctx, ctx._get_assembly(":kit"), test_ctx))
+    return check, verdict, test_ctx
+
+
+def test_a_part_that_cannot_be_timed_does_not_hide_one_that_is_too_slow(ctx, monkeypatch):
+    """The fin alone takes two hours of the hour the kit allows; the block's sandbox is not there."""
+    check, verdict, test_ctx = _print_time_with(ctx, monkeypatch, {"block": None, "fin-080": 7200.0}, 60)
+    assert verdict is check.TEST_FAILED
+    # A run that could not ask everything is not remembered.
+    assert test_ctx.get(check.NOT_CACHEABLE) is True
+
+
+def test_a_part_that_cannot_be_timed_leaves_the_kit_untimed_but_not_failed(ctx, monkeypatch):
+    check, verdict, test_ctx = _print_time_with(ctx, monkeypatch, {"block": None, "fin-080": 600.0}, 60)
+    assert verdict is check.TEST_PASSED
+    assert test_ctx.get(check.NOT_CACHEABLE) is True
+
+
+def test_a_design_that_cannot_be_asked_about_is_not_remembered(ctx, monkeypatch):
+    """A sandbox that failed to build the design is not the design failing to build: the next run asks again."""
+    from partcad.qual.qualification import Qualification
+    from partcad.qual.topology import printability as pc_printability
+
+    async def broken(self, ctx_):
+        raise RuntimeError("the sandbox went away")
+
+    monkeypatch.setattr(pc.shape.Shape, "get_solidity_async", broken)
+    test_ctx = {}
+    problem = asyncio.run(pc_printability.subject_problem(ctx, ctx.get_part("//:block"), test_ctx))
+    assert problem.endswith("does not build: 'manufacturability-additive' reports it")
+    assert test_ctx.get(Qualification.NOT_CACHEABLE) is True
