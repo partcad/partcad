@@ -76,7 +76,7 @@ def _number(params: dict, key: str, low: float, high=None):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ParameterError("'qual: topology: %s: %s:' is a number, not %r" % (NAME, key, value))
     value = float(value)
-    if value < low or (high is not None and value >= high):
+    if not value >= low or (high is not None and not value < high):
         span = "from %g to under %g" % (low, high) if high is not None else "at least %g" % low
         raise ParameterError("'qual: topology: %s: %s:' is %s, not %g" % (NAME, key, span, value))
     return value

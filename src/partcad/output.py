@@ -934,7 +934,7 @@ class Implementation:
         value = self._declared(MAX_OVERHANG_AREA_KEY)
         if value is None:
             return None
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not value >= 0:
             raise ValueError(
                 "The '%s' implementation's '%s' is %r: it has to be a number of mm² from 0"
                 % (self.format_name, MAX_OVERHANG_AREA_KEY, value)

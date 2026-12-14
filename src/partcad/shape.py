@@ -689,6 +689,76 @@ def _waits_for(preparation, chain) -> bool:
     return False
 
 
+# Helpers of 'Shape' that live outside it: 'telemetry.instrument' wraps every
+# method of the class, which a static method or a context manager does not survive.
+
+
+def _package_files_read(impl, request: dict) -> dict:
+    """The files of the object's package the implementation reads ('packageFiles'), by content: '{path: digest}'.
+
+    A profile a slicer package reads is named in the request by its path,
+    which does not change when the profile does: so its content is part of
+    what the answer is keyed on, and an edited profile is a question asked
+    again. A path that names no file is left to the implementation to
+    refuse.
+    """
+    import hashlib
+
+    root = request.get("package_dir")
+    if not root:
+        return {}
+    read = {}
+    for field in impl.package_files:
+        values = request.get(field)
+        for value in values if isinstance(values, list) else [values]:
+            path = value.get("path") if isinstance(value, dict) else value
+            full = os.path.join(root, path) if isinstance(path, str) else None
+            if full and os.path.isfile(full):
+                with open(full, "rb") as f:
+                    read[path] = hashlib.sha256(f.read()).hexdigest()
+    return read
+
+
+@contextlib.asynccontextmanager
+async def _scratch_turn(shape, purpose):
+    """'shape''s turn at a route of 'purpose' in a directory of its own: one at a time, as a shared one is.
+
+    Not the shape's lock, which a part being built holds while it routes
+    itself (see 'route_async'): one lock per purpose, on this event loop,
+    dropped when nobody is waiting on it.
+    """
+    loop = asyncio.get_running_loop()
+    turns = shape.__dict__.setdefault("_scratch_turns", {})
+    entry = turns.get(purpose)
+    if entry is None or entry["loop"] is not loop:
+        entry = {"loop": loop, "lock": asyncio.Lock(), "waiters": 0}
+        turns[purpose] = entry
+    entry["waiters"] += 1
+    try:
+        async with entry["lock"]:
+            yield
+    finally:
+        entry["waiters"] -= 1
+        if entry["waiters"] == 0 and turns.get(purpose) is entry:
+            turns.pop(purpose, None)
+
+
+def _pinned_implementation(impl, options_project, format_name: str):
+    """'impl' run as 'options_project' declares 'format_name', whatever a package layered over it names as its script.
+
+    The parameters stay as layered -- the part's printer and job, what the
+    package sets -- and only what picks the script and its environment
+    ('output.IMPLEMENTATION_KEYS') is the named package's own.
+    """
+    own = output.normalize(((options_project.config_obj or {}).get(output.CAM) or {}).get(format_name))
+    if not own.get("path") or impl.config.get("package") == options_project.name:
+        return impl
+    config = {key: value for key, value in impl.config.items() if key not in output.IMPLEMENTATION_KEYS}
+    config.update({key: own[key] for key in output.IMPLEMENTATION_KEYS if key in own})
+    config["package"] = options_project.name
+    return output.Implementation(output.CAM, format_name, config, project=options_project)
+
+
 @telemetry.instrument(exclude=["locked"])
 class Shape(ShapeConfiguration):
     name: str
@@ -4361,6 +4431,10 @@ class Shape(ShapeConfiguration):
                 "source": impl.source_cache_key(),
                 "wrappers": source_key.wrappers_key(),
             }
+            read = _package_files_read(impl, request)
+            if read:
+                # Only when there are some, for the same reason as 'extra'.
+                question["package_files"] = read
             if extra:
                 # Only when there is some, so that an analysis and a route keep
                 # the keys - and the cached answers - they had before.
@@ -4401,6 +4475,7 @@ class Shape(ShapeConfiguration):
         machine: Optional[str] = None,
         own_directory: bool = False,
         purpose: Optional[str] = None,
+        pinned: bool = False,
         **kwargs,
     ) -> dict:
         """Produce the route file this shape declares, and report what it is.
@@ -4412,7 +4487,13 @@ class Shape(ShapeConfiguration):
         be: that build holds the lock already, possibly from another task.
         Such a run can be under way beside another route of this shape, so
         'purpose' says what it is for ('print checks', 'materialize'), which is
-        what tells its action apart from the other's.
+        what tells its action apart from the other's; two of one purpose take
+        turns.
+
+        'pinned' runs 'implementation' as its own package declares it, whatever
+        a package layered over it says its 'path' is: the print checks ask
+        '//builtin/cam:gcode' for the sections they read, and a package whose
+        'cam: gcode:' names a slicer of its own must not answer in its place.
 
         Args:
             ctx: Execution context.
@@ -4490,6 +4571,7 @@ class Shape(ShapeConfiguration):
                 machine,
                 own_directory,
                 purpose,
+                pinned,
             )
         except pc_cam.CamConfigError as e:
             # The same naming, for the layers underneath the object: a feed the
@@ -4614,6 +4696,7 @@ class Shape(ShapeConfiguration):
         machine: Optional[str] = None,
         own_directory: bool = False,
         purpose: Optional[str] = None,
+        pinned: bool = False,
     ) -> dict:
         """'route_async' once it knows what to run and who runs it.
 
@@ -4625,9 +4708,10 @@ class Shape(ShapeConfiguration):
         shape to one path -- the 'cam' check run for it, and run again for an
         assembly that holds it -- wait for each other rather than both showing
         as one line; a route in a directory of its own is not locked, and says
-        what it is for instead ('purpose').
+        what it is for instead ('purpose'), and takes turns with any other of
+        that purpose.
         """
-        async with contextlib.nullcontext() if own_directory else self.locked():
+        async with _scratch_turn(self, purpose) if own_directory else self.locked():
             with pc_logging.Action("CAM", self.project_name, self.name, purpose if own_directory else None):
                 return await self._route_run_locked(
                     ctx,
@@ -4640,13 +4724,27 @@ class Shape(ShapeConfiguration):
                     kwargs,
                     machine,
                     own_directory,
+                    pinned,
                 )
 
     async def _route_run_locked(
-        self, ctx, config, project, options_project, format_name, filepath, output_dir, kwargs, machine, own_directory
+        self,
+        ctx,
+        config,
+        project,
+        options_project,
+        format_name,
+        filepath,
+        output_dir,
+        kwargs,
+        machine,
+        own_directory,
+        pinned=False,
     ) -> dict:
         """'_route_run_async''s body, under its action (and its lock, where the directory is shared)."""
         impl, final_filepath = self.cam_getopts(ctx, format_name, project, filepath, options_project, output_dir)
+        if pinned:
+            impl = _pinned_implementation(impl, options_project, format_name)
         if machine is not None and (filepath is None or os.path.isdir(filepath)):
             # 'panel.laser.nc' beside 'panel.drill.nc'. Only when a machine
             # was chosen, which only happens when the part offered more than
@@ -4841,10 +4939,12 @@ class Shape(ShapeConfiguration):
         from .part_config_manufacturing import MACHINE_FFF
 
         stats = result.get("stats")
+        if (request.get("machine") or (stats or {}).get("machine")) != MACHINE_FFF:
+            return
         if not isinstance(stats, dict):
-            return
-        if (request.get("machine") or stats.get("machine")) != MACHINE_FFF:
-            return
+            # A router that wrote the program and counted nothing still wrote
+            # a program to time.
+            stats = result["stats"] = {}
         limits = print_limits.time_limits(self)
         if limits is None:
             # A printer that does not say how it moves is not timed: there is
@@ -4863,6 +4963,10 @@ class Shape(ShapeConfiguration):
             and {key: value for key, value in model.items() if key != "feed"} == limits.to_data()
         ):
             return
+        # Taken out before it is worked out again: a re-estimate that fails
+        # leaves no time rather than one from other limits.
+        stats.pop("print_time", None)
+        stats.pop("print_time_model", None)
 
         def timed():
             with open(path, "r", encoding="utf-8", errors="replace") as f:
@@ -5271,6 +5375,7 @@ class Shape(ShapeConfiguration):
                 implementation=self.PRINTABILITY_IMPLEMENTATION,
                 output_dir=scratch,
                 purpose="print checks",
+                pinned=True,
                 # Named, so that a printer the part does not name is printed on
                 # with the usual settings, as 'materialize_async' prints it.
                 machine=MACHINE_FFF,

@@ -1239,32 +1239,128 @@ def test_a_molding_is_drawn_as_its_cavity_unless_the_mold_shrinks_it(picture_ctx
 
 
 def test_routes_of_one_part_at_once_wait_or_say_what_they_are_for(ctx, tmp_path, monkeypatch):
-    """The 'cam' check twice (for the part, and for an assembly holding it) and the print checks, all at once.
+    """A shared route waits for the shape's lock; a route in a directory of its own does not, and says what it is for.
 
-    Two routes to one path wait for each other under the shape's lock; a route
-    in a directory of its own is not locked, and its action says what it is
-    for. The suite fails any test in which two open actions share a key
-    ('no_overlapping_actions').
+    The order is checked with events rather than with time: while one task
+    holds the shape's lock, a route in a directory of its own reaches its body
+    and a route to a shared path does not, until the lock is let go. Two of one
+    purpose take turns. The suite fails any test in which two open actions
+    share a key ('no_overlapping_actions').
     """
     part = ctx.get_part("//test:stated")
-    ran = []
-
-    async def body(self, *args):
-        ran.append(args[-1])
-        await asyncio.sleep(0.05)
-        return {"stats": {}}
-
-    monkeypatch.setattr(pc.shape.Shape, "_route_run_locked", body)
     shared, scratch = tmp_path / "shared", tmp_path / "scratch"
     shared.mkdir()
     scratch.mkdir()
 
-    async def at_once():
-        return await asyncio.gather(
-            part.route_async(ctx, output_dir=str(shared), machine="fff"),
-            part.route_async(ctx, output_dir=str(shared), machine="fff"),
-            part.route_async(ctx, output_dir=str(scratch), machine="fff", own_directory=True, purpose="print checks"),
-        )
+    async def scenario():
+        released = asyncio.Event()
+        first_may_end = asyncio.Event()
+        reached = []
 
-    assert len(asyncio.run(at_once())) == 3
-    assert sorted(ran) == [False, False, True]
+        async def body(self, *args):
+            label = "scratch" if args[9] else "shared"
+            reached.append((label, released.is_set()))
+            if label == "scratch" and len([1 for what, _ in reached if what == "scratch"]) == 1:
+                await first_may_end.wait()
+            return {"stats": {}}
+
+        monkeypatch.setattr(pc.shape.Shape, "_route_run_locked", body)
+
+        async def route(own):
+            if own:
+                return await part.route_async(
+                    ctx, output_dir=str(scratch), machine="fff", own_directory=True, purpose="print checks"
+                )
+            return await part.route_async(ctx, output_dir=str(shared), machine="fff")
+
+        async with part.locked():
+            shared_task = asyncio.create_task(route(False))
+            first = asyncio.create_task(route(True))
+            second = asyncio.create_task(route(True))
+            # The first scratch route is in its body while the lock is held; the second waits its turn.
+            for _ in range(200):
+                if reached:
+                    break
+                await asyncio.sleep(0.01)
+            assert reached == [("scratch", False)]
+            first_may_end.set()
+            await asyncio.wait_for(asyncio.gather(first, second), 60)
+            assert not shared_task.done()
+            assert reached == [("scratch", False), ("scratch", False)]
+            released.set()
+        await asyncio.wait_for(shared_task, 60)
+        return reached
+
+    assert asyncio.run(scenario())[-1] == ("shared", True)
+
+
+def test_a_limit_that_is_no_number_is_refused_not_ignored(tmp_path):
+    """NaN compares false with every bound: each is written as what has to hold, so NaN fails it."""
+    from partcad.qual.basic import print_time as pc_print_time_check
+    from partcad.qual.topology import printability
+
+    with pytest.raises(printability.ParameterError, match="maxMinutes"):
+        pc_print_time_check._max_minutes({"maxMinutes": float("nan")})
+    with pytest.raises(printability.ParameterError, match="maxBridge"):
+        printability._number({"maxBridge": float("nan")}, "maxBridge", 0.0)
+    package = tmp_path / "nan"
+    package.mkdir()
+    context = _routed(package, {"gcode": {"path": "router.py", "extension": "gcode", "maxOverhangArea": float("nan")}})
+    _, implementation = context.get_part("//test:stated").print_router(context)
+    with pytest.raises(ValueError, match="maxOverhangArea"):
+        implementation.max_overhang_area
+
+
+def test_a_program_is_timed_when_its_router_counted_nothing(ctx, tmp_path):
+    part = ctx.get_part("//test:stated")
+    program = tmp_path / "route.gcode"
+    program.write_text("G90\nM83\nG1 Z0.2 F600\nG1 X10 Y0 E0.5 F2700\nG1 X10 Y10 E0.5\n")
+    result = {"success": True}
+    asyncio.run(part._time_print_async(result, {"machine": "fff"}, str(program)))
+    assert result["stats"]["print_time"] > 0
+
+
+def test_a_time_from_other_limits_is_dropped_when_it_cannot_be_worked_out_again(ctx, tmp_path, monkeypatch):
+    from partcad import print_time
+
+    part = ctx.get_part("//test:stated")
+    program = tmp_path / "route.gcode"
+    program.write_text("G1 X10 E1\n")
+    stats = {"machine": "fff", "print_time": 99.0, "print_time_model": {"version": 2, "rapid": 1.0}}
+
+    def broken(text, limits):
+        raise RuntimeError("cannot read it")
+
+    monkeypatch.setattr(print_time, "summary", broken)
+    asyncio.run(part._time_print_async({"stats": stats}, {"machine": "fff"}, str(program)))
+    assert "print_time" not in stats and "print_time_model" not in stats
+
+
+def test_a_route_s_answer_moves_with_the_package_files_its_implementation_reads(tmp_path):
+    from partcad import output
+
+    implementation = output.Implementation(output.CAM, "gcode", {"path": "slice.py", "packageFiles": ["profile"]})
+    (tmp_path / "printer.ini").write_text("temperature = 210\n")
+    request = {"package_dir": str(tmp_path), "profile": "printer.ini"}
+    before = pc.shape._package_files_read(implementation, request)
+    assert list(before) == ["printer.ini"]
+    (tmp_path / "printer.ini").write_text("temperature = 215\n")
+    assert pc.shape._package_files_read(implementation, request) != before
+    # An implementation that reads no file of the package keeps the key it had.
+    assert pc.shape._package_files_read(output.Implementation(output.CAM, "gcode", {}), request) == {}
+
+
+def test_the_print_checks_route_is_partcad_s_whatever_router_the_package_names(tmp_path):
+    """A package whose 'cam: gcode:' names a slicer of its own still has its prints analysed by '//builtin/cam'."""
+    context = _routed(
+        tmp_path,
+        {"gcode": {"path": "router.py", "extension": "gcode", "maxOverhangArea": 0, "profile": "printer.ini"}},
+    )
+    part = context.get_part("//test:stated")
+    builtin = context.get_project("//builtin/cam")
+    implementation, _ = part.cam_getopts(context, "gcode", context.get_project("//test"), None, builtin, str(tmp_path))
+    assert implementation.config["package"] == "//test"
+    pinned = pc.shape._pinned_implementation(implementation, builtin, "gcode")
+    assert pinned.config["package"] == "//builtin/cam" and pinned.script == "cam_gcode.py"
+    # What the package and the part set is still handed over; only who runs it is pinned.
+    assert pinned.config["profile"] == "printer.ini"

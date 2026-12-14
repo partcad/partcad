@@ -61,7 +61,7 @@ def _max_minutes(params: dict):
     value = params.get("maxMinutes")
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
         raise pc_printability.ParameterError(
             "'qual: basic: %s: maxMinutes:' is a number of minutes above 0, not %r" % (NAME, value)
         )
