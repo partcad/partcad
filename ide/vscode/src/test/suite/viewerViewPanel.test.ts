@@ -882,8 +882,9 @@ suite('The view panel: the widget', () => {
         assert.strictEqual(row.title, 'Nothing is shown');
 
         const [spacing] = byClass(row, 'control-value');
-        view.setGridSpacing(20);
+        view.setGridSpacing({ major: 20, minor: 2 });
         assert.strictEqual(spacing.textContent, '20 mm');
+        assert.strictEqual(spacing.title, 'Major lines every 20 mm, minor lines every 2 mm');
         view.setGridSpacing(undefined);
         assert.strictEqual(spacing.textContent, '');
 
@@ -1029,7 +1030,12 @@ suite('The view panel: the coordinate grid', () => {
 
     test('about ten cells across the object, and past all of it from the origin', () => {
         // A 100 mm cube on the origin: 10 mm cells, a cell past each face.
-        assert.deepStrictEqual(gridSize({ min: [-50, -50, -50], max: [50, 50, 50] }), { spacing: 10, extent: 60 });
+        assert.deepStrictEqual(gridSize({ min: [-50, -50, -50], max: [50, 50, 50] }), {
+            spacing: 10,
+            minor: 1,
+            extent: 60,
+        });
+        assert.strictEqual(gridSize({ min: [0, 0, 0], max: [2, 1, 1] }).minor, 0.02);
         // A 20 mm part far from the origin: the grid still reaches it.
         const far = gridSize({ min: [480, 0, 0], max: [500, 20, 5] });
         assert.strictEqual(far.spacing, 2);
@@ -1041,7 +1047,7 @@ suite('The view panel: the coordinate grid', () => {
         assert.deepStrictEqual(planeAxes('xy'), [0, 1]);
         assert.deepStrictEqual(planeAxes('xz'), [0, 2]);
         assert.deepStrictEqual(planeAxes('yz'), [1, 2]);
-        const { positions, colors } = gridLines('xz', { spacing: 10, extent: 20 });
+        const { positions, colors } = gridLines('xz', { spacing: 10, minor: 1, extent: 20 });
         // Five lines each way, two points each, three numbers a point.
         assert.strictEqual(positions.length, 5 * 2 * 2 * 3);
         assert.strictEqual(colors.length, positions.length);
@@ -1061,5 +1067,19 @@ suite('The view panel: the coordinate grid', () => {
         };
         assert.deepStrictEqual(through(0), [1, 0, 0]);
         assert.deepStrictEqual(through(2), [0, 0, 1]);
+    });
+
+    test('as graph paper: ten minor cells to a major one, none of them on a major line', () => {
+        const size = { spacing: 10, minor: 1, extent: 20 };
+        const minor = gridLines('xy', size, 'minor');
+        // 41 places from -20 to 20 a millimetre apart, less the 5 major ones; two lines at each.
+        assert.strictEqual(minor.positions.length, (41 - 5) * 2 * 2 * 3);
+        for (let i = 0; i < minor.positions.length; i += 6) {
+            // Where the line is across the plane: the coordinate its two ends share.
+            const across = minor.positions[i] === minor.positions[i + 3] ? minor.positions[i] : minor.positions[i + 1];
+            assert.notStrictEqual(Math.round(across) % 10, 0, `a minor line at ${across} is on a major one`);
+        }
+        // All grey: the axes are major lines.
+        assert.ok(minor.colors.every((channel, k) => channel === minor.colors[k % 3]));
     });
 });

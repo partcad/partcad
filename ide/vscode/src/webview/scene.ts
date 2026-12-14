@@ -3108,9 +3108,13 @@ scene.add(grid);
 function drawGrid(): void {
     for (const child of [...grid.children]) {
         grid.remove(child);
-        const lines = child as THREE.LineSegments;
-        lines.geometry.dispose();
-        (lines.material as THREE.Material).dispose();
+        child.traverse((node) => {
+            const lines = node as THREE.LineSegments;
+            if (lines.isLineSegments) {
+                lines.geometry.dispose();
+                (lines.material as THREE.Material).dispose();
+            }
+        });
     }
     if (content !== undefined && shownGridSize !== undefined) {
         for (const plane of GRID_PLANES) {
@@ -3130,9 +3134,9 @@ export function setGrid(planes: GridPlanes): void {
     drawGrid();
 }
 
-/** The side of a cell of the grid, in millimetres; undefined with nothing on the stage. */
-export function gridSpacing(): number | undefined {
-    return shownGridSize?.spacing;
+/** The sides of the grid's major and minor cells, in millimetres; undefined with nothing on the stage. */
+export function gridSpacing(): { major: number; minor: number } | undefined {
+    return shownGridSize === undefined ? undefined : { major: shownGridSize.spacing, minor: shownGridSize.minor };
 }
 
 /**

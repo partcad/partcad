@@ -567,11 +567,13 @@ export class ViewPanel {
         return planes;
     }
 
-    /** How big a cell of the grid is, in millimetres, beside the boxes; undefined says nothing. */
-    public setGridSpacing(spacing: number | undefined): void {
-        this.gridValue.textContent = spacing === undefined ? '' : `${formatLength(spacing)} mm`;
+    /** How big the grid's major and minor cells are, in millimetres, beside the boxes; undefined says nothing. */
+    public setGridSpacing(spacing: { major: number; minor: number } | undefined): void {
+        this.gridValue.textContent = spacing === undefined ? '' : `${formatLength(spacing.major)} mm`;
         this.gridValue.title =
-            spacing === undefined ? '' : `Each cell of the grid is ${formatLength(spacing)} mm across`;
+            spacing === undefined
+                ? ''
+                : `Major lines every ${formatLength(spacing.major)} mm, minor lines every ${formatLength(spacing.minor)} mm`;
     }
 
     /** A group's heading: its title, then 'beside' it, and 'buttons' at the far end. */
