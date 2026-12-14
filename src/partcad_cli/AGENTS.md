@@ -62,10 +62,11 @@ share, so the commands are a name and a docstring each and cannot drift apart.
 
 **`pc design export` and `pc design render` are one daemon operation with a verb, and `click/design.py` is the
 command.** Both send `render.objects` with `verb` (`export` or `render`), and the daemon holds a run to it
-(`docs/design/export-and-render.md`): a file type of the other verb is refused naming the command that writes it,
-no `-t` writes the types the object declares for that verb (and, for `render`, the documents), and an option a
-file type's `reads:` does not list is said rather than handed over to be ignored. All three are the daemon's to
-decide, because a package may declare a type of its own in either section, and a client does not load packages.
+(`docs/design/export-and-render.md`): a file type of the other verb is written for no object and a run nothing
+of was the verb's is refused naming the command that writes it, no `-t` writes the types the object declares for
+that verb (and, for `render`, the documents), and an option a file type's `reads:` does not list is said, as it
+was typed, rather than handed over to be ignored. All three are the daemon's to decide, object by object, because
+a package -- or one object -- may declare a type of its own in either section, and a client does not load packages.
 The options are **groups**, one module each under `click/` -- `what.py`, `where_to.py`, `subset.py`, the camera
 (`viewport.py`), `cut.py`, `look.py`, `canvas.py`, `overlays.py`, `video.py`, `documents.py` -- each a decorator
 that adds the group (under a `--help` panel of its name) and a `*_params(kwargs)` that takes the group's options
