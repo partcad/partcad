@@ -14,6 +14,8 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
+import { removeTemporary } from './temporary';
+
 import { CONVERT_TARGETS } from '../../conversions';
 import { DOUBLE_CLICK_MS, DoubleClicks, EXPLORER_CLICK, rowKey } from '../../explorerClicks';
 import {
@@ -265,8 +267,9 @@ suite('Getting around partcad.yaml', () => {
             assert.strictEqual(target.scheme, 'command');
             // The file, and the object, for the link to select it in the Explorer.
             assert.deepStrictEqual(JSON.parse(decodeURIComponent(target.query)), [
-                path.join(directory, 'src', 'bracket.py'),
-                { kind: ITEM_TYPE_PART, name: 'bracket', config },
+                // Spelled as the editor spells a path, which is not as 'path' does on Windows.
+                vscode.Uri.file(path.join(directory, 'src', 'bracket.py')).fsPath,
+                { kind: ITEM_TYPE_PART, name: 'bracket', config: document.uri.fsPath },
             ]);
             assert.strictEqual(links[1].tooltip, 'Edit bracket.py');
             // Every other object's name is a link that shows it, and no name has two.
@@ -280,11 +283,11 @@ suite('Getting around partcad.yaml', () => {
                 all.length,
             );
             assert.deepStrictEqual(JSON.parse(decodeURIComponent(shown[2].target!.query)), [
-                { kind: ITEM_TYPE_PART, pattern: ':housing', config },
+                { kind: ITEM_TYPE_PART, pattern: ':housing', config: document.uri.fsPath },
             ]);
             assert.strictEqual(shown[2].tooltip, "Show the part 'housing'");
         } finally {
-            fs.rmSync(directory, { recursive: true, force: true });
+            removeTemporary(directory);
         }
     });
 
@@ -312,7 +315,7 @@ suite('Getting around partcad.yaml', () => {
             assert.deepStrictEqual(cursor(), [5, 0]);
         } finally {
             await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-            fs.rmSync(directory, { recursive: true, force: true });
+            removeTemporary(directory);
         }
     });
 

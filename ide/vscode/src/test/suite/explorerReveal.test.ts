@@ -18,6 +18,8 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
+import { removeTemporary } from './temporary';
+
 import { PartcadExplorer } from '../../PartcadExplorer';
 import { ITEM_TYPE_PACKAGE, ITEM_TYPE_PART } from '../../PartcadItem';
 import { LinkHost, followObjectLink, followReference, followSourceLink } from '../../packageConfigNavigation';
@@ -154,7 +156,7 @@ suite('Selecting an object in the Explorer from a link', () => {
     teardown(async () => {
         registrations.forEach((registration) => registration.dispose());
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-        fs.rmSync(directory, { recursive: true, force: true });
+        removeTemporary(directory);
     });
 
     test('a package is found the way PartCAD finds it, listing each package on the way', async () => {

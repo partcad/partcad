@@ -14,6 +14,8 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
+import { removeTemporary } from './temporary';
+
 import { REFERENCE_KINDS, assyReferences, referencePattern } from '../../assyReferences';
 import { AssyReferenceLinks, OPEN_REFERENCE } from '../../packageConfigNavigation';
 import { ITEM_TYPE_ASSEMBLY, ITEM_TYPE_PART, ITEM_TYPE_SCENE } from '../../PartcadItem';
@@ -148,7 +150,7 @@ suite('References in ASSY files', () => {
                 ['Go to //pub/robot/assemblies:bolt', 'Go to //pub/robot/parts:arm'],
             );
         } finally {
-            fs.rmSync(directory, { recursive: true, force: true });
+            removeTemporary(directory);
         }
     });
 
