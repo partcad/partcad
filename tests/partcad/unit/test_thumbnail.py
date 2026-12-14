@@ -89,3 +89,14 @@ def test_a_thumbnail_is_drawn_once_per_shape_and_size():
     # Lines are drawn wider for a smaller picture, so that they come out the
     # same width on screen.
     assert shape.renders[0]["line_weight"] == 2 * shape.renders[1]["line_weight"]
+
+
+def test_a_thumbnail_carries_no_credit_line():
+    # A thumbnail is part of an interface - the IDE's tree, a picker - and not
+    # a picture of the object anyone keeps: "Rendered by PartCAD" in its corner
+    # would be noise at 64 pixels. See 'output.CREDIT_KEY'.
+    ctx, shape = _Context(), _Shape()
+
+    asyncio.run(thumbnail.svg_thumbnail_async(ctx, shape, 64, 64))
+
+    assert shape.renders[0]["credit"] is False
