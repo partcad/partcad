@@ -170,7 +170,7 @@ UNEXPORTABLE_PART_TYPES = {
     # single payload. Returning only the XML would quietly lose the geometry.
     "urdf": (
         "a URDF export is a .urdf file plus the mesh files it references, so it cannot be "
-        "returned in memory; export it to a path instead ('pc export -t urdf')"
+        "returned in memory; export it to a path instead ('pc design export -t urdf')"
     ),
 }
 
@@ -2258,7 +2258,7 @@ class Shape(ShapeConfiguration):
         self.errors.append(msg)
 
     # ------------------------------------------------------------------ #
-    # Output files: 'pc export' and 'pc render'                          #
+    # Output files: 'pc design export' and 'pc design render'                          #
     # ------------------------------------------------------------------ #
     #
     # Neither the formats nor the implementations that write them are listed
@@ -2291,7 +2291,7 @@ class Shape(ShapeConfiguration):
     def _output_section(self, ctx, format_name, project=None, options_project=None, impl_project=None) -> str:
         """Whether a file type is an 'export:' or a 'render:' one.
 
-        A package named explicitly ('pc export -t sim-mujoco:mjcf') answers
+        A package named explicitly ('pc design export -t sim-mujoco:mjcf') answers
         first: the caller said whose implementation this is, so that package's
         sections are what the file type means, even where a built-in of the same
         name would have said otherwise.
@@ -2315,8 +2315,8 @@ class Shape(ShapeConfiguration):
         single parameter keeps the built-in implementation for everything else.
         Directly above it, the package a 'package:format' name pointed at, if
         the caller named one. On top of that come the package the options were
-        asked to come from (the '--options-package' of 'pc export' /
-        'pc render'), then the package the shape belongs to, then the shape
+        asked to come from (the '--options-package' of 'pc design export' /
+        'pc design render'), then the package the shape belongs to, then the shape
         itself.
 
         A named package goes in as a layer rather than replacing the lot -- which
@@ -2403,7 +2403,7 @@ class Shape(ShapeConfiguration):
 
         This is the whole of what a format's configuration means, in one place:
         which script writes the file, what it is handed, and where the file
-        lands. 'pc export' and 'pc render' differ only in which section the
+        lands. 'pc design export' and 'pc design render' differ only in which section the
         answer is read from.
         """
         format_name, impl_project = self._output_implementor(ctx, format_name)
@@ -2411,7 +2411,7 @@ class Shape(ShapeConfiguration):
         opts, configured_output_dir = self._output_getopts(
             ctx, format_name, section, project, options_project, impl_project, defaults_only=defaults_only
         )
-        # An explicitly requested output directory (e.g. 'pc export -O') beats
+        # An explicitly requested output directory (e.g. 'pc design export -O') beats
         # whatever the configuration asked for.
         output_dir = output_dir or configured_output_dir
 
@@ -3455,7 +3455,7 @@ class Shape(ShapeConfiguration):
             output_dir: Where the file goes when 'filepath' does not say,
                 overriding whatever the configuration asked for.
             overlay: A 'render_overlay.Overlay' asking for this shape's ports
-                and/or interfaces to be drawn on the projection ("pc render
+                and/or interfaces to be drawn on the projection ("pc design render
                 --with-ports"/"--with-interfaces"), or None. A file type that
                 declares 'with_ports:'/'with_interfaces:' of its own draws them
                 either way - see 'render_overlay.effective'.
@@ -3472,7 +3472,7 @@ class Shape(ShapeConfiguration):
                 geometry is not made to draw pictures by being asked.
             compound: Write an assembly or a scene as its compound - one part,
                 every item it places in it - rather than as the tree of what it
-                places ('pc export --compound'; see 'partcad.assembly_compound').
+                places ('pc design export --compound'; see 'partcad.assembly_compound').
                 Nothing for a part or a sketch, which are one shape already. A
                 file type that declares 'compound: true' is written that way
                 whether or not this asks.
@@ -3750,12 +3750,12 @@ class Shape(ShapeConfiguration):
         thing that differs: the bottom of it is 'camImplementation', and unlike
         the CAE defaults that one names a package PartCAD ships. So the chain is
 
-        * 'implementation' -- this run's answer, from 'pc cam -i'.
+        * 'implementation' -- this run's answer, from 'pc design cam -i'.
         * 'declared' -- the object's own, from 'implementation:' in its 'cam:'
           section. A statement about the object: the post-processor its numbers
           were written for.
         * the user configuration ('camImplementation'), which is what makes
-          'pc cam' work in a package that says nothing about machines.
+          'pc design cam' work in a package that says nothing about machines.
 
         A relative package name is resolved against whoever said it, which is
         why the two are handed over separately rather than picked between here.
@@ -3922,7 +3922,7 @@ class Shape(ShapeConfiguration):
         """Where the boundary conditions this analysis was given actually are.
 
         The part names interfaces; a solver needs coordinate frames. The lookup
-        is the very one 'pc render --with-ports --with-internals' does, so a user
+        is the very one 'pc design render --with-ports --with-internals' does, so a user
         who cannot work out why a fixture did nothing can draw the same ports on
         a projection and look at them. All the way down rather than to the first
         boundary: a load is carried by a face of something, and on an assembly
@@ -4151,7 +4151,7 @@ class Shape(ShapeConfiguration):
                 # What this does not make it is a snapshot. The path below is the
                 # shape's model file, not this call's, and a later run of the same
                 # analysis on the same shape replaces it once this one has returned
-                # -- the same contract 'pc render' and 'pc export' have, and the
+                # -- the same contract 'pc design render' and 'pc design export' have, and the
                 # reason the IDE and the CLI can both name the file without being
                 # told where it went. A caller that needs the bytes to outlive the
                 # next run copies them; giving each run its own path instead would
@@ -4479,7 +4479,7 @@ class Shape(ShapeConfiguration):
 
         Read from the part's own declaration rather than passed in as a job
         parameter, because the machine is not something a run gets to re-tune:
-        `pc cam` on a laser-cut part produces a laser program on anybody's
+        `pc design cam` on a laser-cut part produces a laser program on anybody's
         machine, and the day it does not is the day somebody sends a router
         program to a laser. What a run *may* do is choose between the machines
         the part itself named, which is what `machine` is.
@@ -4499,7 +4499,7 @@ class Shape(ShapeConfiguration):
         routes as CNC. (`cam.declared_config` refuses first for the same reason,
         which makes this the backstop; the sentence is the same either way.) So a part whose `laser:` subsection has a typo in it
         would be handed a *router* program, silently. `pc qual test` reporting it too
-        is not enough, because nothing makes `pc cam` wait for `pc qual test`.
+        is not enough, because nothing makes `pc design cam` wait for `pc qual test`.
         """
         try:
             from .part_config import PartConfiguration
@@ -4623,7 +4623,7 @@ class Shape(ShapeConfiguration):
                 # set a tool for all of its parts still answers for the ones
                 # that did not name one (see 'partcad.cam.CamConfig.to_data').
                 request.update(config.to_data())
-                # And last, what this call was told: 'pc cam' passes none today,
+                # And last, what this call was told: 'pc design cam' passes none today,
                 # but 'route_async(tool=...)' is the documented way to route one
                 # object against another cutter without editing its section.
                 request.update({key: value for key, value in kwargs.items() if value is not None})
@@ -4772,7 +4772,7 @@ class Shape(ShapeConfiguration):
     ) -> dict:
         """What this part's manufacturing makes: the part's own geometry, by following its instructions.
 
-        A print is what the printer deposits along the route `pc cam` writes for
+        A print is what the printer deposits along the route `pc design cam` writes for
         its design; a cut part is what the router, the laser or the drill leaves
         of its stock along its route, or what a saw leaves of it; a molded part
         is its mold's cavity, shrunk. The same implementation that writes the
@@ -4867,7 +4867,7 @@ class Shape(ShapeConfiguration):
             fmt = self.config.get(IMPLIED_TYPE_KEY) or self.config.get("type")
             if fmt not in MATERIALIZED_FORMATS:
                 raise pc_cam.CamConfigError(
-                    "%s is a '%s' part, whose geometry is its own file or script rather than one 'pc cam' writes;"
+                    "%s is a '%s' part, whose geometry is its own file or script rather than one 'pc design cam' writes;"
                     " leave 'type:' out, or say 'brep', 'step' or 'sdf'" % (name, fmt)
                 )
             if fmt == "sdf" and chosen.kind != MACHINE_FFF:
@@ -4948,7 +4948,7 @@ class Shape(ShapeConfiguration):
             payload = text.encode("utf-8")
         else:
             if made["product"] is None:
-                raise pc_cam.CamFailed("%s: the 'pc cam' implementation made nothing" % name)
+                raise pc_cam.CamFailed("%s: the 'pc design cam' implementation made nothing" % name)
             payload = shape_envelope.brep_plain(made["product"][shape_envelope.KEY_BREP])
         ctx.ensure_dirs_for_file(target)
         # Written beside it and moved over it, so that the file is the old
@@ -4968,7 +4968,7 @@ class Shape(ShapeConfiguration):
         return made
 
     async def _product_run_async(self, ctx, chosen, implementation, extra, output_dir, own_directory=False) -> dict:
-        """What a machine that runs no program makes -- a saw, a mold -- asked of the 'pc cam' implementation.
+        """What a machine that runs no program makes -- a saw, a mold -- asked of the 'pc design cam' implementation.
 
         The same implementation as a route, asked only for the product: there is
         no route file, and the request carries the machine as the part names

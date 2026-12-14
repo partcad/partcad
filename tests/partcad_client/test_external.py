@@ -908,7 +908,7 @@ def test_an_assy_is_refused_by_name_rather_than_sent_to_be_refused(monkeypatch, 
         external.open_file(str(assembly), tool="blender", transcode=converter)
 
     assert "inside a package" in str(caught.value)
-    assert "pc export" in str(caught.value)
+    assert "pc design export" in str(caught.value)
     assert converter.calls == []
 
 
@@ -1056,7 +1056,7 @@ def test_a_world_cannot_be_made_into_a_model_with_no_package_to_do_it(monkeypatc
     assert "MJCF" in message
     # The advice has to name a package, because a bare 'mjcf' resolves to
     # nothing now.
-    assert "pc export -S -t <package>:mjcf" in message
+    assert "pc design export -S -t <package>:mjcf" in message
     # Nothing was attempted: a conversion that cannot work must not be started.
     assert converter.calls == []
 
@@ -1093,7 +1093,7 @@ def test_an_assy_scene_is_refused_by_name_rather_than_converted(monkeypatch, tmp
         external.open_file(str(path), tool="mujoco", transcode=converter)
 
     assert "only means anything inside a package" in str(error.value)
-    assert "pc export -S -t <package>:mjcf" in str(error.value)
+    assert "pc design export -S -t <package>:mjcf" in str(error.value)
     assert converter.calls == []
 
 

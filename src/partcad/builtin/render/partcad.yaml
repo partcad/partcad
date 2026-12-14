@@ -1,5 +1,5 @@
 # The render implementations PartCAD ships with: the 2D projections that
-# `pc render` writes, and the videos of an object turning (see the video file
+# `pc design render` writes, and the videos of an object turning (see the video file
 # types at the end).
 #
 # The structure is identical to `//builtin/export` -- see that package for what
@@ -37,7 +37,7 @@
 name: //builtin/render
 desc: |
   The render implementations PartCAD ships with: the 2D projections that
-  `pc render` writes, and videos of an object turning as it turns in the
+  `pc design render` writes, and videos of an object turning as it turns in the
   Digital Thread's 3D view. A package replaces any of them, or adds one of its
   own, by declaring that file type in its own `render:` section.
 
@@ -89,7 +89,7 @@ render:
     # instead; 1 is what a sketch converted into SVG is drawn at, so that it
     # reads back as large as it was ('partcad.actions.sketch.convert').
     #
-    # How big the overlays `pc render --with-ports`/`--with-interfaces` draw
+    # How big the overlays `pc design render --with-ports`/`--with-interfaces` draw
     # are, as a fraction of the projection's largest dimension: the length of a
     # port's +Z arrow, and the cap height of the names written beside it. A
     # package whose port names are long, or whose ports are crowded, tunes them
@@ -130,7 +130,7 @@ render:
     # How the picture is drawn: 'lines' - the SVG projection's visible edges,
     # rasterized - or 'shaded': the object lit and in perspective, the way the
     # Digital Thread's 3D view draws it, which is also what every frame of a
-    # video is (see 'render_raster.py'). 'pc render --style' picks one for a run.
+    # video is (see 'render_raster.py'). 'pc design render --style' picks one for a run.
     style: lines
     line_weight: 1.0
     # The size of the picture: '<width>x<height>', or a name a video takes too
@@ -266,8 +266,8 @@ render:
   # 'turn' plus 'speed' times the time - encoded by GStreamer into the container
   # each file type names as its 'container_format' (not 'container', which is
   # the protocol's: an implementation declaring one is run in that image). None
-  # of them is written by a bare 'pc render': a package asks for one by declaring
-  # it, or a command by naming it ('pc render -t mp4').
+  # of them is written by a bare 'pc design render': a package asks for one by declaring
+  # it, or a command by naming it ('pc design render -t mp4').
   #
   # GStreamer is not something pip can install, so each of these names the
   # image PartCAD publishes with it in ('dockerImage'), and a machine rendering
@@ -301,7 +301,7 @@ render:
   #                 The default is Animate's thirty about the vertical.
   #   turn          where the turn starts: the first frame is the picture of
   #                 the object turned by this, about X, Y and Z, as every
-  #                 render takes it ('pc render --turn').
+  #                 render takes it ('pc design render --turn').
   #   append        add to the video already at the output path rather than
   #                 writing it again. The video keeps where its turn stopped in
   #                 one of its container's tags - in an Ogg file, as Vorbis

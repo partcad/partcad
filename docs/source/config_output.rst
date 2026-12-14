@@ -88,11 +88,12 @@ a picture or a report is the latter -- so declare it under ``render:``, where
 ``pc design render`` writes it, rather than under ``export:``, where it would
 promise a part it cannot deliver.
 
-``nickname`` is what a file type is called where it is offered in a list beside
-others -- the IDE's "Save to ..." dialog -- shown as ``<nickname> (<package>)``:
-``PNG (//builtin/render)``, ``Drawing, PDF (//pub/feature/render/draftwright)``.
-A file type without one is shown under its name. The same key names a ``cae:``
-implementation and a ``simulation:`` plugin. It is never handed to the script.
+``nickname`` is a few words a person knows a file type by where it is offered
+beside others -- ``PNG``, ``Drawing, PDF``, ``CalculiX deck`` -- shown with the
+package it comes from, ``<nickname> (<package>)``; a file type without one goes
+by its name. Nothing lists the file types that way yet. The same key names a
+``cae:`` implementation and a ``simulation:`` plugin. It is never handed to the
+script, and declaring or changing it writes nothing again: it is in no cache key.
 
 ``reads`` says which options of one run the script reads, so that a run asking
 it for one it does not read says so rather than handing it over to be ignored:

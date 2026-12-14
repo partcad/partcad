@@ -556,9 +556,10 @@ pc qual sim render -f climbs -t glb :rover                 # the run, to walk ar
   and `pc design render` together write what `pc render` writes.
 - `pc cae export|render` choose the analysis with `--fea`, `--dynamic`, `--thermal`, `--cfd`, combinable, the way
   `pc qual test` chooses subtypes; none of them is every analysis the part declares. `-f` names a scenario and `-i` an
-  implementation, as on `pc cae fea`. `--set KEY=VALUE` is a parameter of the implementation for this run, spelled as
-  `pc qual add` spells it: `-p` is a parameter of the *object*, here as everywhere
-  ([17](#17-roadmap), the corrections).
+  implementation, as on `pc cae fea`. `-I`/`--impl-param <name>=<value>` is a parameter of the implementation for this
+  run, spelled as `pc cae` and `pc qual test` already spell it (decided in the review of stage 1, in place of a new
+  `--set`: one spelling); `-p` is a parameter of the *object*, here as everywhere ([17](#17-roadmap), the
+  corrections).
 - `pc qual sim export|render` take `-f` and `--plugin`, as `pc qual test --simulation` does.
 - An export or a render **runs what it needs**: `pc cae render` of a scenario that has no cached result runs the
   solver, exactly as `pc design render` builds the shape. It does not judge: only `pc cae <analysis>` and
@@ -576,7 +577,7 @@ gains a group by a decorator and cannot spell it differently. Each option is als
 | Group | Options | design export | design render | cae export | cae render | sim export | sim render |
 |---|---|---|---|---|---|---|---|
 | what | `OBJECT`, `-P`, `-r`/`...`, `-p`, `--exclude`, `--fast-only`, `-s -i -a -S` | yes | yes | part | part | `-a -S` | `-a -S` |
-| which run | `--fea ...`, `-f`, `-i`, `--set` / `-f`, `--plugin` | | | yes | yes | yes | yes |
+| which run | `--fea ...`, `-f`, `-i`, `-I` / `-f`, `--plugin`, `-I` | | | yes | yes | yes | yes |
 | where to | `-t`, `-O`, `-e` | yes | yes | yes | yes | yes | yes |
 | subset | `--filter`, `--compound` | yes | yes | | | | |
 | camera | `--view`, `--viewport-origin`, `--viewport-up`, `--turn` | | yes | | yes | | yes |
@@ -720,9 +721,10 @@ Method names mirror the commands, as the registry says they do:
   builds nothing, so it is asked whenever the dialog opens. `render.formats`, which answers for one package, stays.
 - `live: true` on a render asks for the feed's events ([4.3](#43-a-feed-is-live-and-its-frames-live-in-the-cache)).
 - Built in stage 1: `verb` and `section` on `render.objects`, each sent only when it says something, so that `pc
-  render`, `pc export` and every older client are answered as they were. The method names of the table are not
+  render`, `pc export` and every older client are answered as they were. The six method names of the table are not
   registered yet; `pc design export|render` send `render.objects`, which a daemon from before the verb answers as it
-  always did.
+  always did. **Stage 3 registers all six** (`design.export|render`, `cae.export|render`, `qual.sim.export|render`),
+  when the body becomes one over three subjects (decided in the review of stage 1).
 - `render.objects`, `render.inline`, `render.formats` and `export.part|assembly|scene` stay, answering as they do
   today; `cae.analyze` and `qual.simulate` keep `inline`, so an older extension still gets its model, its pictures and
   its recording. The protocol stays additive: a parameter is sent only when it says something.
@@ -864,7 +866,7 @@ Decided: in scope, and moved with the stage that changes what it describes ([sec
 | This record's neighbours | `docs/design/simulation.md` (its contract, cache and roadmap sections) |
 | The screenshots | `docs/source/images`, retaken with `dev-tools/screenshots/shoot.mjs` (`docs/notes/screenshots.md`) |
 | The examples | every `README.md` and picture under `examples/`, rendered again; `examples/feature_cae`, `feature_simulate*`, `feature_render*`, `feature_export*` rewritten to the new commands |
-| The translations | `docs/update-translations.sh`, once per stage |
+| The translations | `docs/update-translations.sh`, in one commit of its own at the very end of the project, not per stage (decided in the review of stage 1: the catalogs were already some 45,000 lines behind `devel`'s English when stage 1 began) |
 | Each plugin | its `README.md` and `partcad.yaml` `docs:`; the index's entry for it |
 
 ## 13. Compatibility
@@ -1027,7 +1029,7 @@ Each stage ships on its own and leaves everything before it working. The documen
 |---|---|---|---|
 | 1 | **The commands.** `pc design export\|render\|cam`; `pc render`, `pc export`, `pc cam` hidden; verbs held to; the option groups as modules; `--section`; `verb` on the daemon; `nickname` in the schema; `launch_config` reads both spellings; the corrections below | `partcad_cli`, `operations.py`, `launch_config.py`, `schema/partcad.json` | specifications 1-3, 14, 21; `test_command_help`, `test_command_boundary`, `test_param_option` |
 | 2 | **What a design's picture carries.** The credit line; `svg` and `dxf` as exports with their layers and metadata, and flattened as renders; everything under `examples/` rendered again | `builtin/render`, `builtin/export`, `wrappers`, `examples/` | 4, 12 |
-| 3 | **Records and exports.** An analysis caches a directory with a manifest; `keeps:`; `--set`; `pc cae export`, `pc qual sim export`; the record writer and the verdicts in `cae_support` | `shape.py`, `simulation.py`, `cache_artifacts.py`, `cae_support.py`; `keeps` in the eight plugins | 7, 8 |
+| 3 | **Records and exports.** An analysis caches a directory with a manifest; `keeps:`; `-I`/`--impl-param` on the new commands; `pc cae export`, `pc qual sim export`; the six method names of section 9; the record writer and the verdicts in `cae_support` | `shape.py`, `simulation.py`, `cache_artifacts.py`, `cae_support.py`; `keeps` in the eight plugins | 7, 8 |
 | 4 | **Renders of what there is.** The sheet of a run from its two pictures; a recorded WebM trimmed, transcoded and sampled; the coloured GLB as a picture with the verdict in its legend; the FFmpeg backend | `builtin/render`, `raster_scene.py`, `video_encode.py` | 10, 13, 16; no plugin changes |
 | 5 | **Feeds.** `partcad_utils.feed`; frames live out of a sandbox and out of a container (`collect`); frames as cache entries; posing; pictures and video out of a run's key; animated `glb` | `simulation.py`, `wrapper_simulate.py`, `runtime_python.py`, `containers`, `container_service.py`, `builtin/render`; the two simulation plugins | 5, 6, 9, 15, 17 |
 | 6 | **Fields, not colours.** The result record; fields, limits and modes; the legend with the material; `vtu` and `csv` | `cae_support.py`, `builtin/render`; the six solver packages | 11, 16 |
@@ -1044,11 +1046,12 @@ Each stage starts when the review of the one before it says so.
 | `pc export` and `pc render` are said to "differ in their defaults"; they differ in the options they offer and in a log label | `docs/source/config_output.rst` | 1 |
 | "`pc qual test` and `pc qual test --simulation` are the older spellings of" themselves - a rename applied to its own history | `src/partcad_cli/click/commands/qual/__init__.py` | 1 |
 | The flag is named `--validation-simulation`; it is `--qualification-simulation` | `ide/vscode/src/webview/simulation.ts` | 1 |
+| `pc ide view`'s tab flags are listed as `--validation-test`, `--validation-simulation` and two of the four `--operations-*`; they are the four `--qualification-*` and the four `--operations-*` (found in the review of stage 1) | `docs/source/cli.rst` | 1 |
 | `_TAB_HELP` has no entry for `cam` | `src/partcad_cli/click/commands/ide/view.py` | 1 |
 | Requirements is said to appear "only for an object that declares any"; it is offered for every object that can declare one | `ide/vscode/src/webview/messages.ts`; `docs/source/digital_thread/lifecycle/index.rst` | 1 |
 | A simulation plugin is said to be named in `simulation:`; the key is `path` | `docs/source/cli.rst`; `docs/design/simulation.md` | 1 |
 | The command file `commands/sim.py` and the chapter `docs/source/simulation.rst` are named, and neither exists; the request, the result and the cache key are listed without `snapshot` and `video` | `docs/design/simulation.md` | 1, and rewritten at 5 |
-| A scenario's `params:` are said to sit "under what `-p` says for one run"; `-p` is a parameter of the object, and nothing sets one of the implementation for one run | `docs/source/cli.rst` (already corrected on `devel` by `-I`/`--impl-param`, which sets one of the implementation for one run); and `--set` | 1; 3 |
+| A scenario's `params:` were said to sit "under what `-p` says for one run", where `-p` is a parameter of the object | `docs/source/cli.rst` - already corrected on `devel`, which added `-I`/`--impl-param` for a parameter of the implementation for one run; and the new commands take that same `-I` | 1; 3 |
 | CalculiX is said to be the default CFD implementation; OpenFOAM is | `partcad-cae-calculix/README.md` | 3 |
 
 ## 18. Open questions

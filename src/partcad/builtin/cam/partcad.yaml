@@ -1,4 +1,4 @@
-# The route implementations PartCAD ships with: the machine programs `pc cam`
+# The route implementations PartCAD ships with: the machine programs `pc design cam`
 # writes.
 #
 # The structure is identical to `//builtin/export` and `//builtin/render` -- see
@@ -30,7 +30,7 @@
 
 name: //builtin/cam
 desc: |
-  The route implementations PartCAD ships with: the machine programs `pc cam`
+  The route implementations PartCAD ships with: the machine programs `pc design cam`
   writes. A package replaces any of them, or adds one of its own, by declaring
   that file type in its own `cam:` section.
 

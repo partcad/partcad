@@ -7,7 +7,7 @@
 
 File in, file out: the input is wrapped in a throwaway package (see `adhoc.py`)
 and written back out as another format. Nothing is added to any package - that
-is `pc convert`, which also rewrites the object's definition, and `pc export`,
+is `pc convert`, which also rewrites the object's definition, and `pc design export`,
 which writes a file for an object a package already declares.
 
 The 2D projections are the sibling module, `render.py`: a picture of a shape is
@@ -49,7 +49,7 @@ def convert_cad_file(
         reject_package_only(
             None if (input_type or "").lower() in COMPOUND_INPUT_TYPES else input_type,
             output_type,
-            advice="Use 'pc export --compound' on the assembly in its package instead.",
+            advice="Use 'pc design export --compound' on the assembly in its package instead.",
         )
         write_output_file(
             input_filename, input_type, output_filename, output_type, kind="assembly", verb="Convert", compound=True
@@ -95,6 +95,6 @@ def convert_scene_file(input_filename: str, input_type: str, output_filename: st
     reject_package_only(
         input_type,
         output_type,
-        advice="Use 'pc export' on the scene in its package instead.",
+        advice="Use 'pc design export' on the scene in its package instead.",
     )
     write_output_file(input_filename, input_type, output_filename, output_type, kind="scene", verb="Convert")

@@ -61,7 +61,7 @@ class GStreamerCheck(HealthCheckTest):
         super().__init__(
             name="GStreamer",
             tags=["gstreamer", "video", "render"],
-            description="check that the video file types of 'pc render' have GStreamer to encode with",
+            description="check that the video file types of 'pc design render' have GStreamer to encode with",
             severity=SEVERITY_WARNING,
         )
 

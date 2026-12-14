@@ -1,5 +1,5 @@
 # The export implementations PartCAD ships with: the 3D and CAD file formats
-# that `pc export` (and `Shape.convert()`) can write.
+# that `pc design export` (and `Shape.convert()`) can write.
 #
 # Every subsection of `export:` below declares one output file type. The fields
 # it carries are exactly the fields a package may declare for that type in its
@@ -47,14 +47,14 @@
 name: //builtin/export
 desc: |
   The export implementations PartCAD ships with: the 3D and CAD file formats
-  that `pc export` writes. A package replaces any of them, or adds one of its
+  that `pc design export` writes. A package replaces any of them, or adds one of its
   own, by declaring that file type in its own `export:` section.
 
 # What is *not* here is as deliberate as what is. An engine's own scene format
 # is written by that engine's plugin package -- `mjcf` by
 # `partcad/partcad-sim-mujoco` and `world` by `partcad/partcad-sim-gazebo` --
 # beside the reader and the simulator that share their knowledge of it, so it is
-# `pc export -t sim-mujoco:mjcf` rather than `pc export -t mjcf`. `urdf` stays
+# `pc design export -t sim-mujoco:mjcf` rather than `pc design export -t mjcf`. `urdf` stays
 # here: it describes a robot rather than any one engine's world.
 
 export:

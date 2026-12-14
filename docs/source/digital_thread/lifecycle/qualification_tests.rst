@@ -112,7 +112,7 @@ Never: everything PartCAD tests is built first.
 When it fails
 ^^^^^^^^^^^^^
 
-* ``Failed to get the shape``: building it produced nothing. The reason is in the log above the verdict - the error the script raised, the file that could not be read or fetched, the link of an assembly that names an object nobody declares. Build it on its own to see it again: ``pc --no-ansi info <object>`` or ``pc --no-ansi render -t png <object>``.
+* ``Failed to get the shape``: building it produced nothing. The reason is in the log above the verdict - the error the script raised, the file that could not be read or fetched, the link of an assembly that names an object nobody declares. Build it on its own to see it again: ``pc --no-ansi info <object>`` or ``pc --no-ansi design render -t png <object>``.
 * A verdict remembered from an earlier run is said again with "remembered from an earlier run": once the cause is fixed, ``pc --cache-bypass qual test`` asks again rather than reading the cache.
 
 .. _test-manufacturability:

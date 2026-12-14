@@ -191,7 +191,7 @@ ImplParameters = Annotated[
 Analysis = Literal["fea", "dynamic", "thermal", "cfd"]
 
 # What a picture draws besides the geometry: the overlays and callouts of
-# `pc render`, under the parameter names `pc render` sends. Ports and interfaces
+# `pc design render`, under the parameter names `pc design render` sends. Ports and interfaces
 # are not geometry, so a picture shows them only when asked; the callouts are the
 # boxes the IDE's Design 3D and 2D tabs offer under the component tree.
 WithPorts = Annotated[bool, Field(description="Draw a labelled coordinate frame at every port ('--with-ports').")]
@@ -458,13 +458,13 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             Field(
                 description="Draw each part that declares a 'visual:' as that visual, as every picture does (the "
                 "default). False draws every part as it is - what an export, a test and a simulation see: "
-                "'pc render --no-visuals'."
+                "'pc design render --no-visuals'."
             ),
         ] = True,
     ) -> CallToolResult:
         """Render one part, assembly, scene or sketch and return the picture.
 
-        `pc render`, returned instead of written. The first render of an object builds it, which can take minutes.
+        `pc design render`, returned instead of written. The first render of an object builds it, which can take minutes.
         Ports, interfaces and callouts are drawn only when asked for.
         """
         request = {"package": package, "object": object, "format": format, **_kind(kind)}
@@ -531,9 +531,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     ) -> CallToolResult:
         """Export or render one object to a file in the workspace.
 
-        `pc export` / `pc render` for one object, written where the agent says. The ports, interfaces and
+        `pc design export` / `pc design render` for one object, written where the agent says. The ports, interfaces and
         callouts are drawn on a picture (png, svg, ...) and mean nothing to a model format such as step.
-        `compound` is `pc export --compound`.
+        `compound` is `pc design export --compound`.
         """
         try:
             target = scope.check(path)
@@ -2167,9 +2167,9 @@ def _drawn(
     with_port_names: bool,
     with_interface_names: bool,
 ) -> dict:
-    """The overlays and callouts a picture is asked for, as `pc render` sends them.
+    """The overlays and callouts a picture is asked for, as `pc design render` sends them.
 
-    Only what differs from the default is sent, the way `pc render` sends the two
+    Only what differs from the default is sent, the way `pc design render` sends the two
     name switches only when they are off: a render that asks for none of these
     is the request it always was -- which keeps the daemon's cached picture of
     it, and is all a daemon from before these existed understands.

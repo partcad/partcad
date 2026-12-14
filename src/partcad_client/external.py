@@ -130,7 +130,7 @@ def _extension_of(path: str) -> str:
 
 
 def _export_target(scene_type: str) -> str:
-    """How ``scene_type`` has to be spelled for `pc export -t` to resolve it.
+    """How ``scene_type`` has to be spelled for `pc design export -t` to resolve it.
 
     A format PartCAD implements is asked for by name. One an engine's plugin
     implements is not PartCAD's to resolve, so the package that declares it has
@@ -799,7 +799,7 @@ def _transcode(
         raise ExternalToolError(
             "%s cannot open %s: %s, so it only means anything inside a package and there is "
             "nothing here to convert.\n"
-            "Export the object to a format %s opens first, and open that: pc export -t %s -O <file> <object>"
+            "Export the object to a format %s opens first, and open that: pc design export -t %s -O <file> <object>"
             % (spec.display_name, source, reason, spec.display_name, spec.conversion_target() or "<type>")
         )
     target = spec.conversion_target()
@@ -903,7 +903,7 @@ def _transcode_scene(
         raise ExternalToolError(
             "%s cannot open %s: %s, so it only means anything inside a package and there is "
             "nothing here to convert.\n"
-            "Export the scene from its package instead, and open that: pc export -S -t %s -O <dir> <scene>"
+            "Export the scene from its package instead, and open that: pc design export -S -t %s -O <dir> <scene>"
             % (spec.display_name, source, reason, _export_target(spec.scene_type))
         )
     # The tool's own format, as PartCAD knows it. Absent for every engine format,
@@ -915,7 +915,7 @@ def _transcode_scene(
             "PartCAD cannot write %s here: the package that declares %s is what implements it, and a "
             "file opened on its own has no package to reach that from.\n"
             "Export the scene from a package that imports it, and open the result:\n"
-            "  pc export -S -t %s -O <dir> <scene>\n"
+            "  pc design export -S -t %s -O <dir> <scene>\n"
             "If %s already is %s, say so with --type ('pc ide open --type <package>:%s ...'); the VS Code "
             "extension passes the declared type of the object you clicked."
             % (
