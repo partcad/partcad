@@ -31,10 +31,11 @@
 # of its own says for itself.
 #
 # `credit` is declared `true` by every file type here: each writes "Rendered by
-# PartCAD", small, in the bottom left corner of the picture, the drawing or each
-# frame of the video, over its margin and changing nothing else in it (see
-# `output.CREDIT_KEY`). `credit: false` on a package's file type, or
-# `pc design render --no-credit`, leaves it off.
+# PartCAD", small - an SVG or a DXF in a strip added under the drawing, which the
+# canvas grows downward by, a raster and each frame of a video in its bottom left
+# corner, smaller in a small picture and left out of one too small for it - and
+# nothing in the drawing moves for it (see `output.CREDIT_KEY`). `credit: false`
+# on a package's file type, or `pc design render --no-credit`, leaves it off.
 #
 # `turn` is the other field every file type here takes, and none declares:
 # `[x, y, z]` degrees -- or one number, about Z -- that the object is turned by

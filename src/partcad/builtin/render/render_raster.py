@@ -507,6 +507,7 @@ def _shaded(path, request, fmt, config_pil):
     result = {"success": True, "exception": None, "files": []}
     if warnings:
         result["warnings"] = warnings
+    _note_credit(result, request, picture.size)
     # Where the picture was looked at from, as the projection says it (see
     # 'render_svg.VIEWPORT_KEY'): the object turned is the camera turned back.
     result[render_svg.VIEWPORT_KEY] = shaded.viewport()
@@ -579,4 +580,13 @@ def _lines(path, request, fmt, config_pil):
     # 'render_svg.VIEWPORT_KEY').
     if svg_response.get("viewport"):
         result["viewport"] = svg_response["viewport"]
+    _note_credit(result, request, (int(round(drawing.width)), int(round(drawing.height))))
     return result
+
+
+def _note_credit(result, request, size):
+    """Say, once for the file, that a picture asked to carry the credit line is too small for it (see 'credit')."""
+    if wrapper_common.credit_wanted(request):
+        said = wrapper_common.credit_left_out(*size)
+        if said:
+            result.setdefault("notes", []).append(said)

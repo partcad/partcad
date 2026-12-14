@@ -60,7 +60,8 @@ So in PartCAD:
 - **A picture says what it shows.** A picture of an analysis carries its legend, and the legend says whether the
   test passed and whether the material held. A picture of a simulation is the whole run on one sheet: what it was
   for, before, after, and how it ended.
-- **A picture says where it came from**: "Rendered by PartCAD", small, in a corner, unless asked not to.
+- **A picture says where it came from**: "Rendered by PartCAD", small, under a drawing or in a picture's corner,
+  unless asked not to.
 - **What the Digital Thread does by default is built in.** A package from the index may add a format or a look; no
   tab needs one to draw what it opens on.
 - **One vocabulary of options.** What `--view`, `--section`, `--size` or `-t` mean is said once, and every command and
@@ -447,11 +448,22 @@ so the sheet, the tab and the snapshots cannot show three different things.
 
 ### 5.3 "Rendered by PartCAD"
 
-Every picture and every frame of a video carries that line, small, in the bottom left corner, unless told not to:
+Every picture, every drawing and every frame of a video carries that line, small, unless told not to:
 `--no-credit`, or `credit: false` on the file type. Not a glTF or any other 3D file, and not an export.
 
-- **It changes nothing else.** It is drawn in the margin, over the picture: the object is framed, scaled and drawn
-  exactly as it is without the line.
+- **A drawing gets a strip of its own** (decided in the review of stage 2). An SVG or a DXF has no margin - its
+  canvas is the extents plus half a line - so a line drawn in its corner lay on the drawing's own lines. It stands in
+  a strip under the drawing instead: the canvas grows downward by it (the viewBox and the height of an SVG, the
+  extents of a DXF), not one element of the drawing moves or scales, and with `--no-credit` the canvas is what it
+  was.
+- **A raster keeps its size**, which is the user's. The line is drawn inside it, in its bottom left corner, in the
+  margin the picture has, and it is never cut off: where it does not fit the width at its legible size it is drawn
+  smaller, down to a floor, and below the floor it is left out, which the render says once at INFO. The object is
+  framed, scaled and drawn exactly as it is without the line.
+- **It can be read on what it is drawn on.** Grey, unless the pixels it lands on are too close to grey to read it
+  against; then black or white, whichever stands out more. On the backgrounds the built-in types default to -
+  white, a transparent PNG, a video's `#1F1F1F` - it keeps the grey, at the size it had, so the rasters already
+  rendered did not move.
 - **One way of writing it.** In an SVG or a DXF it is `stroke_text` - line segments, as port labels are written
   today, the same on every machine and with no font, so a `reproducible` drawing stays one. On a raster it is drawn
   into the picture, and into each frame before the frame is encoded, so both encoders
@@ -466,11 +478,14 @@ Every picture and every frame of a video carries that line, small, in the bottom
 
 Built in stage 2: `output.CREDIT_KEY`, set in every export and render request by `Shape._run_together_locked`
 (`Implementation.credit`: a render's unless it says `credit: false`, never an export's); `--no-credit` in the
-canvas group, and on `pc adhoc render`; `wrappers/credit.py` draws it - grey, its cap height 1.6% of the
-picture's shorter side (at least 7 pixels in a raster), in the corner of the viewBox, the extents or the
-pixels the picture already has - and `wrapper_common` offers it (`credit_wanted`, `draw_credit_svg`,
-`draw_credit_dxf`, `draw_credit_image`, `credit_frame_drawer`). A PNG or a JPEG of lines draws its SVG without
-it and has it drawn into the raster through renderPM's `preConvertCB`, so that it lands in the margin. The
+canvas group, and on `pc adhoc render`; `wrappers/credit.py` draws it - its cap height 1.6% of the drawing's or
+the picture's shorter side; in an SVG or a DXF in a strip that the viewBox and height, or the extents, grow
+downward by; in a raster at least 7 pixels high where that fits, smaller to fit its width or height down to 4
+pixels, and left out below that with a note (`credit_left_out`); grey, or black or white where what it lands on
+is too close to grey (WCAG contrast under 3) - and `wrapper_common` offers it (`credit_wanted`,
+`draw_credit_svg`, `draw_credit_dxf`, `draw_credit_image`, `credit_left_out`, `credit_frame_drawer`). A PNG or a
+JPEG of lines draws its SVG without it and has it drawn into the raster through renderPM's `preConvertCB`, so
+that it lands in the margin. The
 instruction book's pictures and the thumbnails ask for none. What it cost: every output's cache key moves
 once, exports and 3D types included, because every key holds the hash of the whole `wrappers/` directory
 (`source_key.wrappers_key`) and this stage changed it - the credit, and for specification 4 the DXF reader.
@@ -1014,9 +1029,10 @@ Each is a requirement and the scenario that pins it.
 11. **The legend says pass or fail.** Of a part loaded past its material's yield, `pc cae render --fea -t png` says
     the test failed and the material failed, naming the material, its limit and the peak. Of the same part within
     it, that both held. With `--no-legend` there is no legend.
-12. **The credit line.** A `png`, a `jpeg`, a rendered `svg` or `dxf` and every frame of a video carries "Rendered by
-    PartCAD" in its bottom left corner; with `--no-credit` the picture is the same in every other pixel. A `glb` and
-    an export carry none.
+12. **The credit line.** A `png`, a `jpeg` and every frame of a video carries "Rendered by PartCAD" in its bottom
+    left corner, never cut off, and on a background it can be read against; with `--no-credit` the picture is the
+    same in every other pixel. A rendered `svg` or `dxf` carries it in a strip under the drawing: every element of the
+    drawing is the same, and the canvas is taller by the strip the line stands in. A `glb` and an export carry none.
 13. **A legacy producer is served.** With a plugin that leaves only `video.webm`, `-t mp4 --from 1 --to 3` writes a
     two-second MP4; `--view front` is refused, saying the recording is from one viewpoint and which.
 14. **An unread option is said.** `pc design render -t dxf --style shaded` warns that `dxf` reads no `--style`.
@@ -1101,6 +1117,7 @@ Each stage starts when the review of the one before it says so.
 | CalculiX is said to be the default CFD implementation; OpenFOAM is | `partcad-cae-calculix/README.md` | 3 |
 | The `supply_*` and `prices` tests replaced `partcad` with a fake package and reached the real `partcad.supply_quote` through it, which works only when a test before them in the same worker imported it - an order dependence CLAUDE.md forbids, hidden by the order a serial run happens to keep (found in the review of the stage 1 fixes) | `tests/partcad_service_json_rpc/test_operations.py` (`install_fake_supply`) | 1 |
 | A video whose frame row is not a multiple of four bytes - `--size 480p`, 854 pixels of RGB, 2562 bytes - comes out sheared, credit or not (found in stage 2): `rawvideoparse` takes a row of `format=rgb` to be padded to four bytes, 2564, while the frames are written packed, so every row starts two bytes later than the one above it; and `decode_frames` reads `width*height*3` bytes a frame from a `video/x-raw,format=RGB` that GStreamer pads the same way, so it shears what it reads back too. A few lines, and the encoder half tried: `plane-strides=<width*3>` on both `rawvideoparse` elements (the new frames and the prefix) makes an 854-wide frame of vertical stripes come back vertical; `decode_frames` reads rows of `width*3` rounded up to four and drops the padding. A width whose RGB row is a multiple of four - 640, 1280, 1920 - was never affected | `src/partcad/builtin/render/video_encode.py` (`Pipeline.argv`, `decode_frames`) | 4 |
+| The MCP server's `render` tool has no `credit` parameter, so an agent cannot ask it for a picture without the line - which is what anything that measures a picture asks for (found in the review of stage 2) | `src/partcad_client/mcp_server` | 8 |
 
 ## 18. Open questions
 

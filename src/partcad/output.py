@@ -710,12 +710,13 @@ LOOK_KEY = "look"
 # precisely because implementations are meant to see it.
 REPRODUCIBLE_KEY = "reproducible"
 
-# Whether a picture says who drew it: "Rendered by PartCAD", small, in its
-# bottom left corner - every picture, every drawing and every frame of a video a
-# render writes (docs/design/export-and-render.md, 5.3). It is drawn over the
-# picture, in its margin, and changes nothing else in it: the object is framed,
-# scaled and drawn as it is without the line, so a picture with it and one
-# without differ only in the pixels of the line.
+# Whether a picture says who drew it: "Rendered by PartCAD", small - every
+# picture, every drawing and every frame of a video a render writes
+# (docs/design/export-and-render.md, 5.3). A drawing, which has no margin, gets
+# a strip of its own under it that its canvas grows downward by, and nothing in
+# it moves; a raster keeps its size and has the line in its bottom left corner,
+# smaller in a small picture and left out of one too small for it, so a picture
+# with it and one without differ only in the pixels of the line.
 #
 # A field of the protocol, as REPRODUCIBLE_KEY is: in every request of a render
 # file type ('Shape._run_together_locked'), true unless the file type says

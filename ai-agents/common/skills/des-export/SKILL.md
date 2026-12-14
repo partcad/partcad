@@ -80,7 +80,7 @@ sketch's own layers as it was read, the edges a picture hides on a layer of
 their own, and what the object is (name, package, parameters, units) — which is
 what a **sketch** is written to for another CAD tool or a laser cutter, and what
 reads back as the sketch it was. Rendered (`pc design render -t svg`), they are a
-**picture**: one layer of what is seen, with "Rendered by PartCAD" in a corner. A
+**picture**: one layer of what is seen, with "Rendered by PartCAD" under it. A
 part or an assembly exported to them is a projection, from the viewpoint its
 kind has (an export takes no `--view`). (`pc export`, the name this command had
 before, still writes any type of either section, and `svg` or `dxf` as the

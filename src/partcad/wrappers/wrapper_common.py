@@ -1033,28 +1033,48 @@ def credit_wanted(request) -> bool:
 
 
 def draw_credit_svg(path) -> bool:
-    """Draw the credit line into the SVG at 'path', in the bottom left corner of its viewBox."""
+    """Draw the credit line into the SVG at 'path', in a strip added under the drawing (see 'credit.with_strip')."""
     import credit
 
     return credit.add_to_svg(path)
 
 
 def draw_credit_dxf(document, extents, layer="0") -> bool:
-    """Draw the credit line into an ezdxf document, in the bottom left corner of '(xmin, ymin, xmax, ymax)'."""
+    """Draw the credit line into an ezdxf document, in a strip under '(xmin, ymin, xmax, ymax)'."""
     import credit
 
     return credit.add_to_dxf(document, extents, layer)
 
 
 def draw_credit_image(image):
-    """Draw the credit line into a Pillow image, in place, and hand it back."""
+    """Draw the credit line into a Pillow image, in place, and hand it back.
+
+    In its bottom left corner, smaller where the picture is small, and not at
+    all where it is too small ('credit_left_out' says which, for a note).
+    """
     import credit
 
-    return credit.draw_on_image(image)
+    credit.draw_on_image(image)
+    return image
+
+
+def credit_left_out(width, height):
+    """What to note when a raster 'width' by 'height' pixels is too small for the credit line, or None.
+
+    A render script that draws the line into a raster puts it in its result's
+    'notes', which PartCAD says at INFO, once for the file.
+    """
+    import credit
+
+    return credit.left_out(width, height)
 
 
 def credit_frame_drawer(width, height):
-    """A function that draws the credit line into an RGB numpy frame 'width' by 'height', in place."""
+    """A function that draws the credit line into an RGB numpy frame 'width' by 'height', in place.
+
+    It leaves frames too small for the line as they are ('credit_left_out').
+    """
     import credit
 
-    return credit.frame_drawer(width, height)
+    drawer = credit.frame_drawer(width, height)
+    return drawer if drawer is not None else (lambda frame: frame)

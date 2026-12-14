@@ -134,13 +134,18 @@ size and a quality, and nothing ``reproducible`` would change -- and every expor
 says ``reads: []``.
 
 ``credit`` is whether a render's picture says who drew it: "Rendered by PartCAD",
-small, in the bottom left corner of every picture, drawing and frame of a video a
-render writes. It is drawn over the margin the picture already has and changes
-nothing else in it -- the object is framed, scaled and drawn as it is without it,
-so a picture with it and one without differ only in the pixels of the line. In
-an SVG or a DXF it is line segments, the same on every machine; on a raster it is
-drawn into the pixels, and into each frame of a video before the frame is
-encoded. It is ``true`` for a render type unless the type says ``credit: false``
+small, on every picture, drawing and frame of a video a render writes. A drawing
+-- an SVG or a DXF, which have no margin -- gets a strip of its own under it: the
+canvas (the viewBox and height, or the extents) is taller by the strip, and not
+one element of the drawing moves or scales. A raster keeps the size it was asked
+for: the line is drawn in its bottom left corner, in the margin the picture has,
+smaller in a small picture and never cut off, and left out of one too small to
+read it in, which the run says at INFO. It is grey, or black or white where the
+picture under it is too close to grey to read it against. In an SVG or a DXF it
+is line segments, the same on every machine; on a raster it is drawn into the
+pixels, and into each frame of a video before the frame is encoded, so a picture
+with it and one without differ only in the pixels of the line. It is ``true`` for
+a render type unless the type says ``credit: false``
 or the command ``--no-credit``, and every export, every 3D file, the pictures an
 instruction book is illustrated with and the IDE's thumbnails carry none.
 Anything that *measures* a picture asks for ``--no-credit``. A package's own

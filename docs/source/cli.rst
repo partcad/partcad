@@ -1748,9 +1748,9 @@ Object commands
   Render parts, assemblies, scenes or sketches as **a view for a person**: a 2D projection (``svg``, ``dxf``), a
   picture (``png``, ``jpeg``), a video of the object turning (see :ref:`videos`), a document (``readme``,
   ``pdf``, ``html``), or any file type a package declares under ``render:`` (see :ref:`output-files`). Every
-  picture, projection and frame of a video says "Rendered by PartCAD", small, in its bottom left corner, and
-  nothing else in it changes for it; ``--no-credit`` leaves it off, which is what a measurement of the picture
-  asks for. An ``svg`` or a ``dxf`` rendered is one layer of what is seen; ``pc design export -t svg`` is the
+  picture, projection and frame of a video says "Rendered by PartCAD", small: a projection in a strip added under
+  the drawing, which nothing in the drawing moves for, and a picture or a frame in its bottom left corner, smaller
+  in a small one; ``--no-credit`` leaves it off, which is what a measurement of the picture asks for. An ``svg`` or a ``dxf`` rendered is one layer of what is seen; ``pc design export -t svg`` is the
   drawing as data, with its layers. With no
   ``-t``, every type the object declares under ``render:``, and the documents -- the package's README and the
   books its assemblies ask for. A file type of ``export:`` is held off with the command that writes it, as
@@ -2382,7 +2382,7 @@ Other commands
 
   - ``--view``, ``--viewport-origin``, ``--viewport-up`` and ``--turn`` aim the projection, and
     ``--reproducible`` / ``--no-reproducible`` pick the algorithm, exactly as for ``pc design render``;
-  - ``--no-credit`` leaves off the "Rendered by PartCAD" in the picture's corner, as for ``pc design render``:
+  - ``--no-credit`` leaves off the "Rendered by PartCAD" the picture carries, as for ``pc design render``:
     what a measurement of the picture asks for;
   - ``--style``, ``--size``, ``--background`` and ``--quality`` say how a ``png`` or a ``jpeg`` is drawn, also as
     for ``pc design render``: ``--style shaded`` is the 3D view's picture of the file;

@@ -65,7 +65,9 @@ import wrapper_common
 # 4: every frame is lit as its look and its file type's 'lighting' say
 # ('render_raster.lighting_of'), which it was handed before and did not read.
 # 5: "Rendered by PartCAD" in the bottom left corner of every frame, with 'credit'.
-CACHE_VERSION = 5
+# 6: the line drawn smaller in frames too small for it, or left out, and in
+# black or white on a background too close to its grey.
+CACHE_VERSION = 6
 
 # The size a video is when nothing says: the vertical 9:16 every short-video
 # feed plays full screen. 'size' names the others ('render_raster.SIZES').
@@ -655,6 +657,11 @@ def _process(path, request):
         result["warnings"] = warnings
     # Where the first new frame is looked at from, as a picture's result says it.
     result["viewport"] = shaded.viewport(start)
+    # Once for the file, not once a frame: frames too small for the credit line
+    # are left without it (see 'credit').
+    left_out = wrapper_common.credit_left_out(width, height) if wrapper_common.credit_wanted(request) else None
+    if left_out:
+        result.setdefault("notes", []).append(left_out)
     result["video"] = {
         "width": width,
         "height": height,

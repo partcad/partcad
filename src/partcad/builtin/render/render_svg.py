@@ -49,7 +49,9 @@ import wrapper_common
 # 6: a node's location composes onto its geometry's root location rather
 # than replacing it ('ocp_serialize.placed').
 # 7: "Rendered by PartCAD" in the bottom left corner, with 'credit'.
-CACHE_VERSION = 7
+# 8: the credit line in a strip of its own under the drawing, the canvas taller
+# by it (see 'credit'); and the export exact and at the object's size.
+CACHE_VERSION = 8
 
 # How this implementation meshes what it is handed, for the files of one
 # object to share a decoding and a mesh when they are written together (see

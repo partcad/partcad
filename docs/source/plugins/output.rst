@@ -91,7 +91,7 @@ Two fields are worth dwelling on:
   exported as an STL, and saying so once here is better than failing per object.
 
 Every request of a ``render:`` type also carries ``credit``: whether the picture
-says who drew it, "Rendered by PartCAD", in its bottom left corner -- ``true``
+says who drew it, "Rendered by PartCAD" -- ``true``
 unless the type declares ``credit: false`` or the run says ``--no-credit``, and
 ``false`` in every ``export:`` request. PartCAD stamps no file somebody else drew,
 so a script that wants its pictures to carry the line draws it, with what
@@ -104,13 +104,16 @@ so a script that wants its pictures to carry the line draws it, with what
     def process(path, request):
         ...                                       # write the picture at 'path'
         if wrapper_common.credit_wanted(request):
-            wrapper_common.draw_credit_svg(path)  # an SVG, in its viewBox's corner
+            wrapper_common.draw_credit_svg(path)  # an SVG, in a strip under the drawing
         return {"success": True}
 
-``draw_credit_dxf(document, extents)`` draws it into an ezdxf document,
-``draw_credit_image(image)`` into a Pillow image, and ``credit_frame_drawer(width,
-height)`` hands back a function that draws it into each RGB frame of a video. Each
-draws over the margin the picture already has and changes nothing else in it.
+``draw_credit_dxf(document, extents)`` draws it into an ezdxf document, in a strip
+under the extents; ``draw_credit_image(image)`` into a Pillow image, in its bottom
+left corner; and ``credit_frame_drawer(width, height)`` hands back a function that
+draws it into each RGB frame of a video. A drawing grows downward by the strip and
+nothing in it moves; a raster keeps its size, and the line is drawn smaller in a
+small one and left out of one too small for it, which
+``credit_left_out(width, height)`` says in words for the result's ``notes``.
 
 An example
 ==========

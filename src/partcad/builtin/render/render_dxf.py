@@ -39,8 +39,10 @@ import render_svg
 # before is produced again. 3: curves are written as curves, and the layers of
 # the drawing as layers. 4: a node's location composes onto its geometry's
 # root location rather than replacing it ('ocp_serialize.placed'). 5: "Rendered
-# by PartCAD" in the bottom left corner, with 'credit'.
-CACHE_VERSION = 5
+# by PartCAD" in the bottom left corner, with 'credit'. 6: the credit line in a
+# strip under the drawing, the extents growing downward by it; and a sketch drawn
+# on '0' or 'Defpoints' exported on them.
+CACHE_VERSION = 6
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
 # by 'render_svg.draw()'. A literal, because it is read without running this.
