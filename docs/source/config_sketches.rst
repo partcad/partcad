@@ -389,18 +389,26 @@ Such sketches are declared using the following syntax:
       use-faces: <(optional) boolean>
       ignore-visibility: <(optional) boolean>
       flip-y: <(optional) boolean, true by default>
-      origin: <(optional) "page" (the default) or "drawing">
+      origin: <(optional) "page" or "drawing"; unsaid, as the file says, else "page">
 
-``origin`` says where the drawing's (0, 0) is. ``page``, the default, puts the
-lower left corner of the page there, wherever the file places its page: a
-drawing made in an editor is usually laid out on its page, and where that page
-sits among the file's coordinates is the editor's business rather than the
-drawing's. ``drawing`` keeps the file's own coordinates, as its ``viewBox``
-states them, so that a circle drawn at (20, 30) is read at (20, 30).
+``origin`` says where the drawing's (0, 0) is. ``page`` puts the lower left
+corner of the page there, wherever the file places its page: a drawing made in
+an editor is usually laid out on its page, and where that page sits among the
+file's coordinates is the editor's business rather than the drawing's.
+``drawing`` keeps the file's own coordinates, as its ``viewBox`` states them, so
+that a circle drawn at (20, 30) is read at (20, 30). Unsaid, the file decides,
+and a file that says nothing is read from its page.
 
-A sketch converted into SVG (``pc convert sketch <name> -t svg``) is declared
-with ``origin: drawing``: PartCAD writes the page around the sketch where the
-sketch is, and read from the page's corner it would move by as much. The line
+A drawing PartCAD exported says where its (0, 0) is: ``origin="drawing"`` in
+its ``<metadata>``, because it is the object at the object's own coordinates and
+its page is only the drawing with half a line around it. Such a file is read in
+its own coordinates **whatever** ``origin`` declares -- a declaration written
+about the file an editor made, which this one replaced. That is what keeps a
+sketch where it was when ``pc ide open`` writes an edit back over its source:
+read from the page's corner, it moved by half a line's width every time. A
+sketch converted into SVG (``pc convert sketch <name> -t svg``) is declared
+with ``origin: drawing`` as well. A length in ``mm`` or ``cm`` is read exactly:
+``width="120mm"`` over ``viewBox="0 0 120 40"`` is 120 millimetres wide. The line
 weights such a file marks its layers with are read as the sketch's own (see
 :ref:`sketch-line-weights`).
 

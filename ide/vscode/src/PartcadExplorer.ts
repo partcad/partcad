@@ -27,6 +27,7 @@ import {
     ITEM_TYPE_MATERIAL,
     ITEM_TYPE_FINISH,
     bareType,
+    sketchOrigin,
 } from './PartcadItem';
 
 /** An object the package declares that PartCAD could not create, and why. */
@@ -246,6 +247,8 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
                         // type does not say it is one: a 'cadquery' file is a
                         // part or a sketch depending on where it is declared.
                         kind: item?.itemType === ITEM_TYPE_SKETCH ? 'sketch' : undefined,
+                        // And where an SVG sketch's (0, 0) is, as declared.
+                        origin: item?.itemType === ITEM_TYPE_SKETCH ? sketchOrigin(item?.config) : undefined,
                         signal: stop.signal,
                     })) as OpenOutcome;
                 },

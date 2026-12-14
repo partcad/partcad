@@ -1187,8 +1187,8 @@ class FakeConverter:
         self.calls = []
         self.error = error
 
-    def __call__(self, input_filename, input_type, output_filename, output_type):
-        self.calls.append((input_filename, input_type, output_filename, output_type))
+    def __call__(self, input_filename, input_type, output_filename, output_type, **said):
+        self.calls.append((input_filename, input_type, output_filename, output_type, *said.items()))
         if self.error is not None:
             raise self.error
 
@@ -1253,6 +1253,23 @@ def test_adhoc_convert_reports_uninferrable_types(monkeypatch, tmp_path, kind, i
 
     assert session.partcad.logging.messages("error") == [expected]
     assert part.calls == [] and sketch.calls == []
+
+
+def test_adhoc_convert_reads_a_sketch_at_the_origin_it_is_declared_with(monkeypatch, tmp_path):
+    """What 'pc ide open --origin' sends: how the SVG is read, and only for a sketch that says."""
+    part, sketch = install_fake_convert(monkeypatch)
+    session, _ = make_session()
+    source, target = str(tmp_path / "plate.svg"), str(tmp_path / "plate.dxf")
+
+    operations.adhoc_convert(
+        session, {"kind": "sketch", "input_filename": source, "output_filename": target, "origin": "drawing"}
+    )
+    operations.adhoc_convert(session, {"kind": "sketch", "input_filename": source, "output_filename": target})
+
+    assert sketch.calls == [
+        (source, "svg", target, "dxf", ("origin", "drawing")),
+        (source, "svg", target, "dxf"),
+    ]
 
 
 def test_adhoc_convert_sketch_converts_and_reports_progress(monkeypatch, tmp_path):

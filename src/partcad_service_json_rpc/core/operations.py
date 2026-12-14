@@ -1800,6 +1800,10 @@ def adhoc_convert(session, params):
     ``compound``, for a part, reads the input as the assembly it holds and writes
     its compound (``pc adhoc convert part --compound``; see
     `partcad.adhoc.convert.convert_cad_file`).
+
+    ``origin``, for a sketch, is where an SVG input's (0, 0) is, as the sketch it
+    holds declares it (``page`` or ``drawing``): what ``pc ide open`` sends, so
+    that an application is handed the sketch at the coordinates it has.
     """
     from pathlib import Path
 
@@ -1849,6 +1853,10 @@ def adhoc_convert(session, params):
         pc.logging.info("Converting %s (%s) to %s (%s)..." % (input_path, input_type, output_path, output_type))
         if compound:
             convert_fn(str(input_path), input_type, str(output_path), output_type, compound=True)
+        elif kind == "sketch" and params.get("origin"):
+            # Where an SVG's (0, 0) is, as the sketch declares it: 'pc ide
+            # open' converts a sketch at the coordinates it has in PartCAD.
+            convert_fn(str(input_path), input_type, str(output_path), output_type, origin=params["origin"])
         else:
             convert_fn(str(input_path), input_type, str(output_path), output_type)
         pc.logging.info("Conversion complete: %s" % output_path)

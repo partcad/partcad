@@ -117,6 +117,15 @@ from ...service import run
     "alone does not say, since a 'cadquery' file can hold either. A scene is the application's to say.",
 )
 @click.option(
+    "--origin",
+    type=click.Choice(["page", "drawing"]),
+    default=None,
+    help="For an SVG sketch: where its (0, 0) is, as its declaration's 'origin:' says -- 'page', the lower "
+    "left corner of its page, or 'drawing', the file's own coordinates. The application is handed the "
+    "sketch at the coordinates it has in PartCAD, and an edit is converted back over the source there. "
+    "Unsaid: as the file says, and from its page where it says nothing.",
+)
+@click.option(
     "--use-docker",
     is_flag=True,
     help="If the application is not installed here, run it in a container PartCAD keeps for it.",
@@ -141,6 +150,7 @@ def cli(
     tool: str,
     object_type: str,
     object_kind: str,
+    origin: str,
     use_docker: bool,
     docker_image: str,
     as_json: bool,
@@ -172,6 +182,9 @@ def cli(
                 "output_type": target_type,
                 "input_filename": source,
                 "output_filename": target,
+                # How the sketch is read, where it is the SVG the declaration
+                # is about: the edit converted back is a DXF, which has none.
+                **({"origin": origin} if origin and kind == "sketch" and source_type == "svg" else {}),
             },
             needs_context=False,
         )

@@ -114,17 +114,84 @@ def wires_from_svg_element(element):
             yield from svg.wires_from_svg_path(path)
 
 
+# An inch, in millimetres: exactly, by definition.
+MM_PER_INCH = 25.4
+
+
+# The lengths svgelements converts through 0.0393701 inches to the millimetre -
+# 1/25.4 rounded to seven places - by how many millimetres each unit is.
+_METRIC = {"mm": 1.0, "cm": 10.0}
+
+
+def _in_inches(length):
+    """'svgelements.Length.in_inches', with the millimetre exact (see '_exact_value')."""
+    if length.units in _METRIC:
+        return length.amount * _METRIC[length.units] / MM_PER_INCH
+    if length.units == "in":
+        return length.amount
+    return None
+
+
+def _exact_value(original):
+    """'svgelements.Length.value', with a length in millimetres or centimetres converted exactly.
+
+    svgelements converts one by multiplying by 0.0393701, which is 1/25.4
+    rounded to seven places, and ocpsvg reads a drawing at 25.4 units to the
+    inch so that a unit is a millimetre. So every drawing whose size is said in
+    'mm' came out 1.00000054 times its size - 120 mm wide read as 120.0000648 -
+    and a sketch written back over its source and read again grew by that every
+    time. Every other unit is converted as svgelements converts it.
+    """
+
+    def value(length, ppi=None, *args, **kwargs):
+        if length.amount is not None and ppi is not None and length.units in _METRIC:
+            return length.amount * _METRIC[length.units] * ppi / MM_PER_INCH
+        return original(length, ppi, *args, **kwargs)
+
+    value.exact = True
+    return value
+
+
 def install():
-    """Read every SVG from here on with 'wires_from_svg_element' rather than ocpsvg's own.
+    """Read every SVG from here on with 'wires_from_svg_element' rather than ocpsvg's own, and its millimetre exact.
 
     ocpsvg looks the function up in its module each time it reads an element,
     so replacing it there is all it takes; build123d's 'import_svg' reads
     through ocpsvg. For this process alone, which is a sandbox reading one
     file.
     """
+    import svgelements
     from ocpsvg import svg
 
     svg.wires_from_svg_element = wires_from_svg_element
+    svgelements.Length.in_inches = _in_inches
+    if not getattr(svgelements.Length.value, "exact", False):
+        svgelements.Length.value = _exact_value(svgelements.Length.value)
+
+
+# What a drawing PartCAD wrote says of itself, in a '<metadata>' element
+# ('render_svg.METADATA_NAMESPACE', whose twin this is: a wrapper cannot import
+# the renderer), and the attribute that says where its (0, 0) is.
+METADATA_NAMESPACE = "https://partcad.org/xmlns/drawing/1"
+ORIGIN_ATTRIBUTE = "origin"
+
+
+def stated_origin(path):
+    """Where the drawing at 'path' says its (0, 0) is - 'drawing', for one PartCAD wrote - or None for one that says nothing.
+
+    A drawing exported by PartCAD is the object at its own coordinates, with a
+    page laid around what is drawn: its page's corner is wherever the half of a
+    line's width beyond the drawing put it, and means nothing.
+    """
+    import xml.etree.ElementTree as ElementTree
+
+    try:
+        for _event, element in ElementTree.iterparse(path, events=("start",)):
+            if element.tag == "{%s}object" % METADATA_NAMESPACE:
+                return element.get(ORIGIN_ATTRIBUTE)
+    except (OSError, ElementTree.ParseError):
+        return None
+    return None
 
 
 def _fused(faces):

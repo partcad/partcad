@@ -227,6 +227,29 @@ def test_a_conversion_is_the_daemon_s_adhoc_convert(click_runner: Iterator[CliRu
     ]
 
 
+def test_a_sketch_s_declared_origin_reaches_the_conversion_of_its_svg_and_nothing_else(
+    click_runner: Iterator[CliRunner], opened, monkeypatch
+) -> None:
+    """'--origin' is how the SVG is read for the application; the edit coming back is a DXF, which has none."""
+    sent = []
+    monkeypatch.setattr(open_command, "run", lambda cli_ctx, method, params, **kw: sent.append(params))
+
+    _invoke(click_runner, "--with", "cadcraft", "--kind", "sketch", "--origin", "drawing", "/w/plate.svg")
+    transcode = opened.calls[0]["transcode"]
+    transcode("/w/plate.svg", "svg", "/state/plate.dxf", "dxf", "sketch")
+    transcode("/state/plate.dxf", "dxf", "/w/plate.svg", "svg", "sketch")
+    _invoke(click_runner, "--with", "cadcraft", "--kind", "sketch", "/w/plate.svg")
+    opened.calls[1]["transcode"]("/w/plate.svg", "svg", "/state/plate.dxf", "dxf", "sketch")
+
+    assert sent[0]["origin"] == "drawing"
+    assert "origin" not in sent[1] and "origin" not in sent[2]
+
+
+def test_an_origin_is_page_or_drawing(click_runner: Iterator[CliRunner], opened) -> None:
+    result = _invoke(click_runner, "--with", "cadcraft", "--kind", "sketch", "--origin", "corner", "/w/plate.svg")
+    assert result.exit_code == 2
+
+
 def test_a_failed_conversion_is_reported_like_any_other_reason(
     click_runner: Iterator[CliRunner], opened, monkeypatch
 ) -> None:

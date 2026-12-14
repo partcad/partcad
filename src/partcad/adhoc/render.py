@@ -18,6 +18,7 @@ the input's parameter values are declared on it in the throwaway package; and a
 package to read the file type from is imported into it.
 """
 
+from .. import output
 from .adhoc import reject_package_only, write_output_file
 
 # The 2D projections '//builtin/render' implements, which an ad-hoc render can
@@ -55,6 +56,8 @@ def render_cad_file(input_filename: str, input_type: str, output_filename: str, 
         output_type,
         kind="part",
         verb="Render",
+        # A picture of it, with the credit line: never the object's data.
+        written_as=output.RENDER,
         **options,
     )
 
@@ -78,5 +81,7 @@ def render_sketch_file(input_filename: str, input_type: str, output_filename: st
         output_type,
         kind="sketch",
         verb="Render",
+        # A picture of it, with the credit line: never the object's data.
+        written_as=output.RENDER,
         **options,
     )

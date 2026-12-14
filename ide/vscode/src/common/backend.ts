@@ -505,6 +505,7 @@ class JsonRpcBackend implements PartcadBackend {
         tool?: string;
         type?: string;
         kind?: string;
+        origin?: string;
         signal?: AbortSignal;
     }): Promise<{
         detail: string;
@@ -529,6 +530,10 @@ class JsonRpcBackend implements PartcadBackend {
             // 'sketch' for a sketch, which is converted between sketch formats
             // -- into a DXF, for an application that opens drawings.
             ...(arg?.kind ? ['--kind', arg.kind] : []),
+            // Where an SVG sketch's (0, 0) is, as its declaration says, so that
+            // the application is handed it - and the edit converted back - at
+            // the coordinates it has in PartCAD.
+            ...(arg?.origin ? ['--origin', arg.origin] : []),
             ...((config.get<boolean>('open.useDocker') ?? true) ? ['--use-docker'] : []),
             ...(image ? ['--docker-image', image] : []),
             arg?.path ?? '',

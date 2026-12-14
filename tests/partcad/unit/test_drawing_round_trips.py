@@ -130,43 +130,113 @@ SVG_SKETCH = """<?xml version="1.0" encoding="utf-8"?>
 </svg>
 """
 
+# The same plate drawn about the origin of its file, on a page that starts at
+# (-60, -20): read from its page it is where the one above is, and read in its
+# own coordinates it straddles both axes.
+SVG_SKETCH_ABOUT_THE_ORIGIN = """<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="120mm" height="40mm" viewBox="-60 -20 120 40">
+  <rect x="-60" y="-20" width="120" height="40" fill="none" stroke="black" stroke-width="0.5"/>
+  <circle cx="-30" cy="0" r="6" fill="none" stroke="black" stroke-width="0.5"/>
+  <circle cx="30" cy="0" r="6" fill="none" stroke="black" stroke-width="0.5"/>
+</svg>
+"""
 
-def _sketch_of(directory, name, path):
-    """The sketch PartCAD reads 'path' as: '(edges, (width, height))'."""
+
+def _sketch_of(directory, name, path, origin=None):
+    """The sketch PartCAD reads 'path' as, declared with 'origin': '(edges, (xmin, ymin, xmax, ymax))'."""
     os.makedirs(directory, exist_ok=True)
+    declared = "    origin: %s\n" % origin if origin else ""
     with open(os.path.join(directory, "partcad.yaml"), "w") as f:
-        f.write("name: //\nsketches:\n  %s:\n    type: svg\n    path: %s\n" % (name, os.path.abspath(path)))
-    ctx = pc.init(directory)
+        f.write("name: //\nsketches:\n  %s:\n    type: svg\n    path: %s\n%s" % (name, os.path.abspath(path), declared))
+    ctx = pc.Context(directory)
     shape = asyncio.run(ctx.get_sketch("//:" + name).get_build123d(ctx))
     box = shape.bounding_box()
-    return len(shape.edges()), (round(box.size.X, 3), round(box.size.Y, 3))
+    return len(shape.edges()), (box.min.X, box.min.Y, box.max.X, box.max.Y)
 
 
-@pytest.mark.cad
-def test_the_ide_open_conversions_leave_a_sketchs_source_as_it_was(tmp_path):
-    """An SVG sketch opened in an application that reads DXF, and the edit written back over it.
+def _same(read, expected, tolerance=1e-6):
+    return read[0] == expected[0] and all(abs(a - b) <= tolerance for a, b in zip(read[1], expected[1]))
 
-    'pc ide open' converts the sketch for the application and, when the
-    application closes, converts the copy back over the source - both through
-    'adhoc.convert', which runs 'convert_sketch_file'. Unedited, that round
-    trip must leave the sketch what it was: its size, its edges, no letters.
+
+def _round_trip(tmp_path, source, origin):
+    """What 'pc ide open' does to an SVG sketch opened in an application that reads DXF, with no edit made.
+
+    It converts the sketch for the application, with the 'origin' its
+    declaration names ('pc ide open --origin', which the editor extension
+    passes), and when the application closes converts the copy back over the
+    source - both through 'adhoc.convert', which runs 'convert_sketch_file'.
     """
     from partcad_client import external
 
-    source = tmp_path / "plate.svg"
-    source.write_text(SVG_SKETCH, encoding="utf-8")
-    before = _sketch_of(str(tmp_path / "before"), "plate", str(source))
-
     def transcode(source, source_type, target, target_type, kind="part"):
-        # What 'pc ide open' asks the daemon for ('adhoc.convert', kind sketch).
         assert kind == "sketch"
-        convert_sketch_file(source, source_type, target, target_type)
+        # As 'pc ide open' sends it: for the SVG the declaration is about.
+        convert_sketch_file(source, source_type, target, target_type, origin=origin if source_type == "svg" else None)
 
     copy = str(tmp_path / "plate.dxf")
     transcode(str(source), "svg", copy, "dxf", "sketch")
     result = external.OpenResult(tool="cadcraft", method="native", path=copy, command=[], detail="")
     external._bring_back(None, result, str(source), copy, "dxf", "svg", "sketch", transcode, lambda said: None)
-
     assert result.written_back == str(source)
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize("drawn", [SVG_SKETCH, SVG_SKETCH_ABOUT_THE_ORIGIN], ids=["positive", "about-the-origin"])
+@pytest.mark.parametrize("origin", [None, "page", "drawing"])
+def test_the_ide_open_conversions_leave_a_sketch_where_it_was_and_what_it_was(tmp_path, drawn, origin):
+    """Unedited, the round trip leaves the sketch where it was, its size and its edges, to a millionth of a millimetre.
+
+    It moved by half a line's width every time: the source was written over
+    with the export, whose page is laid half a line beyond the drawing, and
+    read again from that page. The export now says it is the object at its own
+    coordinates, and a drawing that says so is read there.
+    """
+    source = tmp_path / "plate.svg"
+    source.write_text(drawn, encoding="utf-8")
+    before = _sketch_of(str(tmp_path / "before"), "plate", str(source), origin)
+
+    _round_trip(tmp_path, source, origin)
+
     assert "partcad-credit" not in source.read_text(encoding="utf-8")
-    assert _sketch_of(str(tmp_path / "after"), "plate", str(source)) == before
+    after = _sketch_of(str(tmp_path / "after"), "plate", str(source), origin)
+    assert _same(after, before), (before, after)
+
+
+@pytest.mark.cad
+def test_ten_round_trips_end_where_one_did(tmp_path):
+    """Nothing drifts: the reader's millimetre is exact, and nothing moves the sketch, so ten trips are one."""
+    source = tmp_path / "plate.svg"
+    source.write_text(SVG_SKETCH_ABOUT_THE_ORIGIN, encoding="utf-8")
+    before = _sketch_of(str(tmp_path / "before"), "plate", str(source))
+
+    trips = []
+    for trip in range(10):
+        _round_trip(tmp_path, source, None)
+        trips.append(_sketch_of(str(tmp_path / ("after-%d" % trip)), "plate", str(source)))
+
+    assert all(_same(read, before, 1e-9) for read in trips), trips
+
+
+@pytest.mark.cad
+def test_a_millimetre_in_an_svg_is_read_as_exactly_one(tmp_path):
+    """'width="120mm"' over 'viewBox="0 0 120 40"' is 120 wide: it read as 120.0000648 (svgelements' 0.0393701 in/mm)."""
+    source = tmp_path / "plate.svg"
+    source.write_text(SVG_SKETCH, encoding="utf-8")
+
+    edges, (xmin, ymin, xmax, ymax) = _sketch_of(str(tmp_path / "read"), "plate", str(source))
+
+    assert abs((xmax - xmin) - 120.0) < 1e-9 and abs((ymax - ymin) - 40.0) < 1e-9
+
+
+def test_the_export_and_the_reader_name_the_frame_alike(monkeypatch):
+    from partcad import output
+
+    monkeypatch.syspath_prepend(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
+    monkeypatch.syspath_prepend(output.BUILTIN_PATHS[output.BUILTIN_PACKAGES[output.RENDER]])
+    import render_svg
+    import svg_reading
+
+    assert (render_svg.METADATA_NAMESPACE, render_svg.ORIGIN_ATTRIBUTE) == (
+        svg_reading.METADATA_NAMESPACE,
+        svg_reading.ORIGIN_ATTRIBUTE,
+    )

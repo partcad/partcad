@@ -2246,6 +2246,12 @@ instead.
   The type alone does not say which: a ``cadquery`` file declared under ``sketches:`` is a drawing, the same
   file under ``parts:`` a solid. The VS Code extension passes the kind of the object you clicked.
 
+  ``--origin page|drawing`` says where an SVG sketch's (0, 0) is, as its declaration's ``origin:`` does (see
+  :doc:`/config_sketches`), so that the application is handed the sketch at the coordinates it has in PartCAD.
+  The edit is converted back over the source as PartCAD's export, which says it is drawn at the sketch's own
+  coordinates and is read there: unedited, the round trip leaves the sketch where it was. The VS Code extension
+  passes the sketch's ``origin:`` when it declares one.
+
   When the application closes, the file it was given is compared with what it was before:
 
   * **Unchanged** -- nothing happens, and ``No changes.`` says so.

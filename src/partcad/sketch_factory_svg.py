@@ -26,6 +26,13 @@ from .sketch_factory_python import SketchFactoryPython
 # says of itself -- 'render_svg' sets the page around the shape where the shape
 # is -- and so what a sketch converted into SVG is declared with: read the
 # other way, it would move by where its page starts.
+#
+# Declared neither, a drawing is read from its page - unless it says where its
+# (0, 0) is: a drawing PartCAD exported says 'drawing' in its metadata, and is
+# read so whatever its declaration names, since its page is only the drawing
+# with half a line around it ('wrapper_import_svg.origin_of'). That is what
+# keeps a sketch where it was when 'pc ide open' writes an edit back over its
+# source.
 ORIGINS = ("page", "drawing")
 
 
@@ -35,8 +42,9 @@ class SketchFactorySvg(SketchFactoryPython):
 
     flip_y = True
     ignore_visibility = False
-    # Where the drawing's (0, 0) is: see 'ORIGINS'.
-    origin = "page"
+    # Where the drawing's (0, 0) is: see 'ORIGINS'. None: as the file says,
+    # and from its page where it says nothing.
+    origin = None
     use_wires = False
     use_faces = False
 

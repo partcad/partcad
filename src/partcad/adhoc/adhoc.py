@@ -199,6 +199,7 @@ def generate_partcad_config(
     kind: str = "part",
     parameters: dict = None,
     dependencies: dict = None,
+    declared: dict = None,
 ) -> None:
     """
     Generate a temporary partcad.yaml configuration for processing.
@@ -212,6 +213,9 @@ def generate_partcad_config(
             declared with the type it is written in (see 'declare_parameter').
         dependencies (dict): Packages to import, by name: what '-e' reads its
             file type from.
+        declared (dict): Keys the input is declared with besides its type and
+            path, as its own package declares them: a sketch's 'origin', which
+            says where an SVG's (0, 0) is.
     """
     section, name = KINDS[kind]
 
@@ -228,6 +232,8 @@ def generate_partcad_config(
         lines.append("dependencies:")
         lines.extend("  %s: %s" % (key, json.dumps(value)) for key, value in dependencies.items())
     lines.extend(["%s:" % section, "  %s:" % name, "    type: %s" % input_type, "    path: '%s'" % quoted_path])
+    # JSON, as the dependencies are: a value is written as it is, whatever it has in it.
+    lines.extend("    %s: %s" % (json.dumps(key), json.dumps(value)) for key, value in (declared or {}).items())
     if parameters:
         lines.append("    parameters:")
         lines.extend(
@@ -315,6 +321,9 @@ def write_output_file(
     options_package: str = None,
     output_dir: str = None,
     compound: bool = False,
+    *,
+    written_as: str,
+    declared: dict = None,
     **options,
 ) -> str:
     """Produce one output file from a CAD file that belongs to no package.
@@ -329,6 +338,15 @@ def write_output_file(
         kind: "part", "sketch" or "scene", which decides how the input is
             declared and which section of the throwaway package declares it.
         verb: What is being done, for the progress label and the error message.
+            Only that: which of the two a drawing is written as is 'written_as'.
+        written_as: 'output.EXPORT' or 'output.RENDER' - whether the file is
+            the object's data or a picture of it (see 'output.BOTH'). Said by
+            every caller, because an SVG or a DXF is either: a conversion asks
+            for the export, whose layers and size read back as the object, and
+            a render for the picture, whose credit line read back would be
+            geometry.
+        declared: Keys the input is declared with besides its type and path
+            (see 'generate_partcad_config'): a sketch's 'origin'.
         parameters: Parameter values of the input, by name (see
             'generate_partcad_config').
         options_package: A package to read the file type from: one in the
@@ -373,6 +391,7 @@ def write_output_file(
             kind=kind,
             parameters=parameters,
             dependencies=dict([dependency]) if dependency else None,
+            declared=declared,
         )
 
         ctx = Context(root_path=temp_dir, search_root=False)
@@ -468,11 +487,9 @@ def write_output_file(
                 output_dir=str(staging) if staging is not None else None,
                 options_package=options_name,
                 options_project=options_project,
-                # A conversion writes the object as data - an SVG or a DXF of a
-                # sketch with its layers, at its size, and no credit line, which
-                # read back would be geometry - and a render a picture of it
-                # (see 'output.BOTH').
-                verb=output.EXPORT if verb == "Convert" else output.RENDER,
+                # What the caller said the file is: the object's data or a
+                # picture of it (see 'written_as').
+                verb=written_as,
                 **options,
             )
             if staging is None:

@@ -118,6 +118,10 @@ ANNOTATIONS_COLOR = (192, 64, 64)
 HIDDEN_LAYER = "Hidden"
 HIDDEN_COLOR = (128, 128, 128)
 METADATA_NAMESPACE = "https://partcad.org/xmlns/drawing/1"
+# The attribute of that element saying where the drawing's (0, 0) is: 'drawing',
+# the file's own coordinates, which are the object's. Its twin is
+# 'svg_reading.ORIGIN_ATTRIBUTE', which a sketch read from the file honours.
+ORIGIN_ATTRIBUTE = "origin"
 # The one layer a drawing is flattened to.
 FLAT_LAYER = "Drawing"
 
@@ -1363,7 +1367,11 @@ class SvgWriter:
         if flattens(request):
             text = _flattened_svg(text)
         else:
-            text = _described_svg(text, description(request, scale))
+            # And where its (0, 0) is: the object's own, at the coordinates
+            # the object has - its page is laid around what is drawn, half a
+            # line beyond it, and means nothing to a reader (see
+            # 'svg_reading.stated_origin', which reads this back).
+            text = _described_svg(text, description(request, scale) + [(ORIGIN_ATTRIBUTE, "drawing")])
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
         # "Rendered by PartCAD", in the corner of the viewBox the drawing
