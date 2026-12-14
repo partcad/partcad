@@ -109,6 +109,129 @@ def failed(exception):
 
 
 # --------------------------------------------------------------------------- #
+# The record, and the verdicts                                                #
+# --------------------------------------------------------------------------- #
+
+# The record writer, here so that a solver package has the half of its run that
+# is not the solver in one place: what it keeps for an export (see 'record').
+from record import Record  # noqa: E402,F401  (re-exported for implementations)
+
+
+def verdict(kind, quantity, peak, limit, unit, where=None, above=True, message=None):
+    """A finding when 'peak' is past 'limit', or None when it is within it.
+
+    Every solver reports a limit it judged the same way, which is what lets the
+    legend of a picture print it and the Digital Thread pin it on the model
+    (docs/design/export-and-render.md, 11.1): 'kind' - what was judged, the
+    same word whichever solver judged it ('yield', 'safety_factor', ...) -
+    'quantity', what was measured ('von Mises stress'), its 'peak', the 'limit'
+    and the 'unit' both are in, and 'where' on the part the peak is: a point
+    '[x, y, z]' in the part's own millimetres, or a name, or None. 'above' says
+    which side of the limit fails: a stress above it, a frequency below it.
+
+    'message' is the sentence that says it; a plain one is made of the numbers
+    otherwise.
+    """
+    if peak is None or limit is None:
+        return None
+    peak, limit = float(peak), float(limit)
+    if (peak <= limit) if above else (peak >= limit):
+        return None
+    finding = {
+        "kind": kind,
+        "quantity": quantity,
+        "peak": peak,
+        "limit": limit,
+        "unit": unit,
+        "message": message
+        or "%s %s %s the limit of %s"
+        % (_title(quantity), _number(peak, unit), "exceeds" if above else "is under", _number(limit, unit)),
+    }
+    if where is not None:
+        finding["where"] = [float(value) for value in where] if isinstance(where, (list, tuple)) else where
+    return finding
+
+
+def _title(text):
+    return text[:1].upper() + text[1:]
+
+
+def _number(value, unit):
+    return ("%.4g %s" % (value, unit)).strip()
+
+
+def yields(peak_stress, yield_strength, unit="Pa", where=None):
+    """A finding when the peak von Mises stress passes the material's yield strength: the part yields."""
+    found = verdict("yield", "von Mises stress", peak_stress, yield_strength, unit, where)
+    if found is not None:
+        found["message"] = "The part yields: the peak von Mises stress, %s, exceeds the yield strength, %s" % (
+            _number(found["peak"], unit),
+            _number(found["limit"], unit),
+        )
+    return found
+
+
+def safety_factor(peak_stress, allowable, required, where=None):
+    """A finding when the allowable stress over the peak is under the safety factor 'required'.
+
+    The factor itself is the peak reported, and 'required' the limit: what a
+    reader compares is the one number either way.
+    """
+    if peak_stress is None or allowable is None or required is None:
+        return None
+    factor = float("inf") if float(peak_stress) <= 0 else float(allowable) / float(peak_stress)
+    found = verdict("safety_factor", "safety factor", factor, required, "", where, above=False)
+    if found is not None:
+        found["message"] = "The safety factor is %.3g, under the %.3g required" % (found["peak"], found["limit"])
+    return found
+
+
+def displacement(peak, limit, unit="m", where=None):
+    """A finding when the largest displacement passes 'limit'."""
+    found = verdict("displacement", "displacement", peak, limit, unit, where)
+    if found is not None:
+        found["message"] = "The part moves %s, past the %s allowed" % (
+            _number(found["peak"], unit),
+            _number(found["limit"], unit),
+        )
+    return found
+
+
+def frequency(lowest, minimum, unit="Hz", where=None):
+    """A finding when the lowest natural frequency is under 'minimum': the part resonates within the band to avoid."""
+    found = verdict("frequency", "natural frequency", lowest, minimum, unit, where, above=False)
+    if found is not None:
+        found["message"] = "The lowest natural frequency, %s, is under the %s required" % (
+            _number(found["peak"], unit),
+            _number(found["limit"], unit),
+        )
+    return found
+
+
+def temperature(peak, limit, unit="K", where=None):
+    """A finding when the hottest point passes 'limit'."""
+    found = verdict("temperature", "temperature", peak, limit, unit, where)
+    if found is not None:
+        found["message"] = "The part reaches %s, past the %s allowed" % (
+            _number(found["peak"], unit),
+            _number(found["limit"], unit),
+        )
+    return found
+
+
+def flow_not_settled(residual, tolerance, quantity="residual", where=None):
+    """A finding when a flow's final 'residual' is above 'tolerance': it has not settled, and its numbers are not an answer."""
+    found = verdict("flow_not_settled", quantity, residual, tolerance, "", where)
+    if found is not None:
+        found["message"] = "The flow has not settled: the final %s, %.3g, is above the %.3g it has to fall to" % (
+            quantity,
+            found["peak"],
+            found["limit"],
+        )
+    return found
+
+
+# --------------------------------------------------------------------------- #
 # Faces                                                                       #
 # --------------------------------------------------------------------------- #
 

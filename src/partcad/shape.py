@@ -14,6 +14,7 @@ import contextvars
 import copy
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -35,7 +36,7 @@ from . import logging as pc_logging
 from . import material as pc_material
 from . import output
 from . import physics as pc_physics
-from . import render_overlay
+from . import records, render_overlay, request_paths
 from . import runtime as pc_runtime
 from . import sandbox_versions, scene_look, scene_world, shape_ports, shape_section, source_key
 from . import surface as pc_surface
@@ -2819,6 +2820,17 @@ class Shape(ShapeConfiguration):
                         command += [output.PACKAGE_DIR_ARGUMENT, str(index), package_dir]
                         if container:
                             input_dirs.append(package_dir)
+            # The directory a run keeps its record in (an analysis's: see
+            # 'partcad.records'), which its implementation writes into: named in
+            # the request, so on the command line as well, where a sandbox that
+            # is sent files rewrites it (see 'partcad.request_paths'), and named
+            # to the runtime as written, so that what is kept in it comes back.
+            # One file at a time: an analysis is never written with others.
+            recorded = [output_.request[records.KEY] for output_ in outputs if output_.request.get(records.KEY)]
+            if recorded and not together:
+                command = request_paths.carry(command, outputs[0].request, [records.KEY])
+                if container:
+                    input_dirs.extend(recorded)
             if container:
                 # The interpreter is named rather than pathed: the container's
                 # allowlist maps the name to the executable, which is what keeps
@@ -2838,8 +2850,10 @@ class Shape(ShapeConfiguration):
             written = [output_.path for output_ in outputs]
             if container:
                 extra = {"input_dirs": input_dirs, "output_files": written}
+                if recorded:
+                    extra["output_dirs"] = recorded
             elif getattr(runtime, "EXCHANGES_FILES", False):
-                extra = {"output_files": written, "session": session}
+                extra = {"output_files": written, "session": session, **request_paths.written(runtime, *recorded)}
             else:
                 extra = {"session": session}
             exitcode, response_serialized, errors = await runtime.run_async(command, request_serialized, **extra)
@@ -4259,10 +4273,34 @@ class Shape(ShapeConfiguration):
                             "%s:%s" % (options_project.name, format_name),
                             extra=meshed,
                         )
-                    model = {"model": final_filepath}
-                    result = await cache_artifacts.restore_async(cache, artifact, files=model)
-                    cached = result is not None
-                    if not cached:
+                    # The run's record: what the implementation keeps of what
+                    # its solver wrote, for an export (see 'partcad.records').
+                    # Its own directory, emptied first - what it holds is this
+                    # run's and nothing else's - and cached whole with the model.
+                    implementation = "%s:%s" % (options_project.name, format_name)
+                    record = records.analysis_directory(
+                        ctx,
+                        "%s:%s" % (self.project_name, self.name),
+                        analysis,
+                        getattr(scenario, "name", scenario),
+                        implementation,
+                        where=getattr(project, "config_dir", ""),
+                    )
+                    records.empty(record)
+                    # The model goes in the record too, which is the whole answer:
+                    # read back, it is put where this call asked for it.
+                    held = records.model_in(record, os.path.splitext(final_filepath)[1])
+                    result = await cache_artifacts.restore_async(cache, artifact, directory=record)
+                    cached = result is not None and os.path.isfile(held)
+                    if cached:
+                        shutil.copyfile(held, final_filepath)
+                    else:
+                        result = None
+                        records.empty(record)
+                        # Named in a copy of the request, the question asked:
+                        # where this machine keeps it is no part of the question,
+                        # which is worked out of the request it was asked with.
+                        request = {**request, records.KEY: record}
                         result = await self._run_implementation_async(ctx, impl, script, request, final_filepath)
 
                     if result is None:
@@ -4280,9 +4318,10 @@ class Shape(ShapeConfiguration):
                         )
                     written = os.path.exists(final_filepath)
                     if written and not cached:
+                        shutil.copyfile(final_filepath, held)
                         # Only an answer is remembered: everything that failed has
                         # raised by now (see 'partcad.cache_artifacts').
-                        await cache_artifacts.store_async(cache, artifact, result, files=model)
+                        await cache_artifacts.store_async(cache, artifact, result, directory=record)
 
         if not written:
             # The meta-wrapper reports what the script returned and does not look
@@ -4309,6 +4348,11 @@ class Shape(ShapeConfiguration):
             # What it said beside them, already logged: the summary of the
             # numbers, for a client that shows the run rather than the log.
             "notes": output.messages(result, output.NOTES_KEY),
+            # What the run kept for an export, by type, and where its record is
+            # on this machine - which is the daemon's to read, and is taken out
+            # of what a client is answered with (see 'records.KEY').
+            "kept": sorted(records.read(record)["kept"]),
+            records.KEY: record,
             # Without the sketches: they are geometry for the sandbox, and a
             # client -- the CLI's '--json', the IDE's tab -- is told where each
             # condition landed, not handed a BREP of every port outline.

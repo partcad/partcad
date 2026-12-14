@@ -12,12 +12,11 @@ the states as YAML, which reads, unless '--json' was asked for or the path ends
 in '.json'.
 """
 
-import json
 import os
 
 import rich_click as click
 
-from partcad_utils import framing
+from partcad_utils import framing, simulation_state
 
 
 def save_video(result: dict, recordings: list, path: str) -> None:
@@ -84,14 +83,9 @@ def save_state(result: dict, moment: str, path: str, as_json: bool) -> None:
             )
         )
 
-    if as_json or path.lower().endswith(".json"):
-        text = json.dumps(state, indent=2) + "\n"
-    else:
-        import yaml
-
-        # Flow style for the innermost lists, so that a position or a quaternion
-        # is a line rather than a column.
-        text = yaml.safe_dump(state, sort_keys=False, default_flow_style=None, allow_unicode=True)
+    # The way 'pc qual sim export -t yaml|json' writes it too (see
+    # 'partcad_utils.simulation_state'): one state, one file, whichever wrote it.
+    text = simulation_state.text(state, simulation_state.format_of(path, as_json))
 
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)

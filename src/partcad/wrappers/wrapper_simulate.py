@@ -132,12 +132,14 @@ import threading
 
 sys.path.append(os.path.dirname(__file__))
 import process_tree
+import record
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
-# before is produced again.
-CACHE_VERSION = 1
+# before is produced again. 2: the run's directory is named to the plugin as its
+# record ('record.KEY'), which is where what it keeps for an export goes.
+CACHE_VERSION = 2
 
 # Where the implementation script's path is: the third argument, after the two
 # 'wrapper_common.handle_input()' spends on the run directory and the working
@@ -247,6 +249,11 @@ def anchor(path, request):
         candidate = os.path.join(path, os.path.basename(scene_file))
         if os.path.exists(candidate):
             request["scene_file"] = candidate
+    # The run's directory is its record: what the plugin keeps for an export
+    # goes into it, said in its manifest ('record.Record(request)'). Named as
+    # this side spells it, for the reason the scene file is re-pointed above.
+    if path:
+        request[record.KEY] = path
     return request
 
 

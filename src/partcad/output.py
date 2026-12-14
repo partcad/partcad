@@ -420,9 +420,19 @@ OUTPUT_KEYS = frozenset({"extension", "prefix", "exclude", "output_dir"})
 # reader, as 'desc' does, and is no parameter of the script.
 NICKNAME_KEY = "nickname"
 
+# The files of its own a run of a 'cae:' implementation or a 'simulation:' plugin
+# leaves for an export, by type - 'keeps: [inp, frd]' - so that which types an
+# export can ask for is known without running anything (see 'partcad.records').
+# A list of type names, or a mapping of each to what it is ('desc') and whether
+# it is a directory ('directory'). Declared beside the script it describes; no
+# parameter of it, and no part of the cache key of a run, which the script's own
+# code decides.
+KEEPS_KEY = "keeps"
+
 # What a reader is told about the declaration, and not the implementation:
-# what it is, what it is called in a list, and where to read about it.
-RESERVED_KEYS = IMPLEMENTATION_KEYS | OUTPUT_KEYS | frozenset({"desc", "url", NICKNAME_KEY})
+# what it is, what it is called in a list, what it keeps, and where to read
+# about it.
+RESERVED_KEYS = IMPLEMENTATION_KEYS | OUTPUT_KEYS | frozenset({"desc", "url", NICKNAME_KEY, KEEPS_KEY})
 
 # The same, for the 'simulation:' section. Both say how the scene reaches the
 # plugin rather than what the plugin is handed once it has it: 'format' is the
@@ -1121,15 +1131,16 @@ class Implementation:
     def keyed_config(self) -> dict:
         """The configuration as the cache key of what it writes holds it.
 
-        Without 'nickname' (NICKNAME_KEY), and without 'reads' on an 'export:'
-        or a 'render:' type (OPTION_GROUPS): one says what the declaration is
-        called in a list and the other which options of a run its script reads,
-        and neither changes a byte the script writes. So naming a file type, or
+        Without 'nickname' (NICKNAME_KEY) and 'keeps' (KEEPS_KEY), and without
+        'reads' on an 'export:' or a 'render:' type (OPTION_GROUPS): they say
+        what the declaration is called in a list, which files a run of it keeps
+        and which options of a run its script reads, and none changes a byte the
+        script writes. So naming a file type, or
         saying what it reads, writes nothing again - which declaring both on
         every built-in type would otherwise have done to every cache there is.
         A 'cae:' type's 'reads' stays: it has always been in the key.
         """
-        left_out = {NICKNAME_KEY} | ({READS_KEY} if self.section in SECTIONS else set())
+        left_out = {NICKNAME_KEY, KEEPS_KEY} | ({READS_KEY} if self.section in SECTIONS else set())
         return {key: value for key, value in self.config.items() if key not in left_out}
 
     def extension(self, default: str) -> str:

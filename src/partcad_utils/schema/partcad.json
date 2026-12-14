@@ -676,6 +676,7 @@
       "properties": {
         "desc": { "type": "string", "maxLength": 1000 },
         "nickname": { "$ref": "#/definitions/nickname" },
+        "keeps": { "$ref": "#/definitions/keeps" },
         "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
         "path": { "type": "string", "minLength": 1, "description": "The script that runs the simulation, relative to the package that declares it" },
         "package": { "type": "string", "minLength": 1, "description": "The package holding 'path', when it is not this one" },
@@ -1349,6 +1350,7 @@
           "properties": {
             "desc": { "type": "string", "maxLength": 1000 },
             "nickname": { "$ref": "#/definitions/nickname" },
+            "keeps": { "$ref": "#/definitions/keeps" },
             "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
             "path": { "type": "string", "minLength": 1 },
             "package": { "type": "string", "minLength": 1 },
@@ -1421,6 +1423,26 @@
     "file_path":{
       "type": "string",
       "pattern": "^(?!.*\\.$)(?:(?:[a-zA-Z]:\\|\\\\[^\\/:*?\"<>|\r\n]+\\[^\\/:*?\"<>|\r\n]+\\|\\.{1,2}[\\/]|[a-zA-Z0-9_ -]+[\\/]|[\\/])?(?:[^\\/:*?\"<>|\r\n]+[\\/]?)*)$"
+    },
+    "keeps": {
+      "description": "The files of its own a run leaves for 'pc cae export' or 'pc qual sim export', by type: a list of type names ('inp', 'frd', 'case'), or a mapping of each to what it is and whether it is a directory. Never handed to the script, and in no cache key",
+      "oneOf": [
+        { "type": "array", "items": { "type": "string", "pattern": "^[a-zA-Z0-9_.-]+$" }, "uniqueItems": true },
+        {
+          "type": "object",
+          "patternProperties": {
+            "^[a-zA-Z0-9_.-]+$": {
+              "type": ["object", "null"],
+              "properties": {
+                "desc": { "type": "string", "maxLength": 1000 },
+                "directory": { "type": "boolean", "description": "Whether a run keeps this type as a directory - a solver's case - rather than as files" }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
     },
     "nickname": {
       "type": "string",

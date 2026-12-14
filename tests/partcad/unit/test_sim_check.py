@@ -754,8 +754,9 @@ def test_pc_sim_still_reports_for_itself(package, monkeypatch, caplog):
     assert "the simulation 'stays' did not validate" in caplog.text
     assert _errors(caplog)
     # And nothing of the check's in what '--json' prints: the exception, the
-    # resolved plugin, the problem and the artifact key stay off it. The
-    # pictures and the video are on it, because they are what the run produced.
+    # resolved plugin, the problem, the artifact key and where its record is
+    # stay off it. The pictures, the video and the types of file it kept are on
+    # it, because they are what the run produced.
     assert set(result.to_dict()) == {
         "object",
         "simulation",
@@ -767,6 +768,7 @@ def test_pc_sim_still_reports_for_itself(package, monkeypatch, caplog):
         "result",
         "snapshots",
         "video",
+        "kept",
     }
 
 

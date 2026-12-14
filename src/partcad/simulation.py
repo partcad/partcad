@@ -96,7 +96,7 @@ from partcad_utils import timeouts
 
 from . import cache_artifacts
 from . import logging as pc_logging
-from . import output, shape_envelope, source_key, wrapper
+from . import output, records, shape_envelope, source_key, wrapper
 from .process_crash import describe_exit_code
 from .qual import config as qual_config
 
@@ -384,6 +384,12 @@ class SimulationResult:
         # or None when it never got that far. What the IDE's Simulation tab shows
         # as the viewpoint the pictures beside it were taken from.
         self.snapshot: typing.Optional[dict] = None
+        # The run's record - its directory, which is the run directory - or
+        # None when it never got that far; and the types the plugin kept in it
+        # for an export, by its manifest (see 'partcad.records'). Where the
+        # directory is is this machine's, and in no answer to a client.
+        self.record: typing.Optional[str] = None
+        self.kept: typing.List[str] = []
 
     @property
     def name(self) -> str:
@@ -418,6 +424,7 @@ class SimulationResult:
             "result": self.result,
             "snapshots": dict(self.snapshots),
             "video": self.video,
+            "kept": list(self.kept),
         }
 
 
@@ -893,6 +900,7 @@ async def run_async(
     report: bool = True,
     plugin: typing.Optional[str] = None,
     viewport: typing.Optional[dict] = None,
+    impl_params: typing.Optional[dict] = None,
 ) -> SimulationResult:
     """Run one declared simulation of one object and validate what came back.
 
@@ -929,6 +937,20 @@ async def run_async(
         try:
             impl = _resolve_plugin_of(ctx, shape, declaration)
             result.plugin = impl
+            # '-I'/'--impl-param': parameters of the plugin for this run, read
+            # as the plugin declares each, and refused when it declares none of
+            # that name - before anything is exported or run.
+            run_params = {}
+            if impl_params:
+                from . import implementation_parameters as pc_impl_parameters
+
+                run_params = pc_impl_parameters.check(
+                    pc_impl_parameters.declarations(impl.project, impl.format_name, output.SIMULATE),
+                    impl_params,
+                    "%s:%s" % (impl.project.name, impl.format_name),
+                    error=SimulationConfigError,
+                    listed_by="pc sim params",
+                )
             scene = _resolve_scene_of(ctx, shape, kind, declaration)
             # The gravity the scene states and the fluid it is filled with,
             # worked out before anything is exported: a medium nothing answers
@@ -962,7 +984,18 @@ async def run_async(
             # and is evaluated below either way, so editing it re-judges the
             # run rather than repeating it.
             cache = getattr(ctx, "cache_artifacts", None)
-            artifact = await _artifact_hash(ctx, scene, impl, declaration, object_name, kind, world, snapshot, video)
+            artifact = await _artifact_hash(
+                ctx,
+                scene,
+                impl,
+                declaration,
+                object_name,
+                kind,
+                world,
+                snapshot,
+                video,
+                **({"impl_params": run_params} if run_params else {}),
+            )
             result.artifact_key = artifact.get() if artifact is not None else None
             result.result = await cache_artifacts.restore_async(cache, artifact, directory=directory)
             if result.result is None:
@@ -970,12 +1003,24 @@ async def run_async(
                 _empty(directory)
                 scene_file = await _export_scene_async(ctx, scene, impl, directory)
                 result.result = await _run_plugin_async(
-                    ctx, impl, directory, scene_file, declaration, object_name, kind, snapshot=snapshot, video=video
+                    ctx,
+                    impl,
+                    directory,
+                    scene_file,
+                    declaration,
+                    object_name,
+                    kind,
+                    snapshot=snapshot,
+                    video=video,
+                    # Only when there are any: a run with none is asked as it always was.
+                    **({"impl_params": run_params} if run_params else {}),
                 )
                 # Only an answer is remembered: a run that failed raised above.
                 await cache_artifacts.store_async(cache, artifact, result.result, directory=directory)
             # Restored or run, the pictures and the video are files in the
-            # directory now.
+            # directory now, and so is what the plugin kept for an export.
+            result.record = directory
+            result.kept = sorted(records.read(directory)["kept"])
             result.snapshots = collect_snapshots(directory, result.result, object_name, declaration.name)
             result.video = collect_video(directory, result.result, object_name, declaration.name)
         except Exception as e:  # pylint: disable=broad-except
@@ -992,6 +1037,19 @@ async def run_async(
         elif result.passed is True:
             say_info("%s: the simulation '%s' validated" % (object_name, declaration.name))
         return result
+
+
+def plugin_of(ctx, shape, declaration: SimulationDeclaration, plugin: typing.Optional[str] = None):
+    """The plugin a declaration runs with - or 'plugin', where one is asked for instead - resolved, nothing run.
+
+    What 'qual.sim.export' asks before a run: whether the plugin keeps the type
+    asked for, which its declaration says ('partcad.records.kept_declared').
+    Raises what a run would, for a plugin that cannot be resolved.
+    """
+    if plugin:
+        declaration = copy.copy(declaration)
+        declaration.simulation = plugin
+    return _resolve_plugin_of(ctx, shape, declaration)
 
 
 def _resolve_plugin_of(ctx, shape, declaration: SimulationDeclaration):
@@ -1091,7 +1149,9 @@ def _scene_export(ctx, scene, impl, directory: str):
     return format_name, export_impl, scene_project
 
 
-async def _artifact_hash(ctx, scene, impl, declaration, subject: str, kind: str, world=None, snapshot=None, video=None):
+async def _artifact_hash(
+    ctx, scene, impl, declaration, subject: str, kind: str, world=None, snapshot=None, video=None, impl_params=None
+):
     """The cache key of one simulation's answer, or None when it has none.
 
     The scene's own key - which covers the subject, since the subject is a
@@ -1132,6 +1192,10 @@ async def _artifact_hash(ctx, scene, impl, declaration, subject: str, kind: str,
             # answer, so giving a run longer is no reason to run it again.
             "options": without_budget(impl.keyed_config),
             "params": without_budget(declaration.params),
+            # And one run's '--impl-param', where it gave any: another
+            # question, and only then in the key, so that a run with none is
+            # asked as it always was.
+            **({"impl_params": without_budget(impl_params)} if impl_params else {}),
             "subject": subject,
             "subject_kind": kind,
             # Declared, never observed: see 'Implementation.environment_cache_key'.
@@ -1331,7 +1395,16 @@ def _beginning(response) -> str:
 
 
 async def _run_plugin_async(
-    ctx, impl, directory: str, scene_file: str, declaration, subject: str, kind: str, snapshot=None, video=None
+    ctx,
+    impl,
+    directory: str,
+    scene_file: str,
+    declaration,
+    subject: str,
+    kind: str,
+    snapshot=None,
+    video=None,
+    impl_params=None,
 ) -> dict:
     """Start the plugin in its sandbox and return the JSON it produced.
 
@@ -1346,6 +1419,8 @@ async def _run_plugin_async(
 
     request = dict(impl.parameters)
     request.update(declaration.params)
+    # One run's '--impl-param' over both: the more specific answer.
+    request.update(impl_params or {})
     request.update(
         {
             "scene_file": os.path.abspath(scene_file),

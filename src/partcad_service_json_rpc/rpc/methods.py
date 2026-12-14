@@ -107,6 +107,8 @@ _OPERATIONS = {
     # 'pc qual add': one entry of an object's 'qual:' section, written.
     "qual.add": operations.qual_add,
     "cae.analyze": operations.cae_analyze,
+    # What a run kept, of one type, byte for byte: 'pc cae export'.
+    "cae.export": operations.cae_export,
     "cae.defaults": operations.cae_defaults,
     # 'pc cae info' and 'pc cae params': everything about the implementation an
     # analysis runs under, and the parameters it declares alone.
@@ -139,6 +141,10 @@ _OPERATIONS = {
     # opened by the client, never here (see 'operations.plugin_login').
     "plugin.login": operations.plugin_login,
     "render.objects": operations.render_objects,
+    # 'pc design export' and 'pc design render': 'render.objects' with the verb
+    # said - or 'render.inline' - under the names of the commands.
+    "design.export": operations.design_export,
+    "design.render": operations.design_render,
     # Not CLI commands: one object to one file, returned as bytes, and the file
     # types a package declares -- the IDE's 2D and Draft tabs, which show a file
     # and save it where the user says rather than into the package.
@@ -161,6 +167,8 @@ _OPERATIONS = {
     "qual.run": operations.qual_run,
     # 'pc qual test --simulation': each simulation run and reported as it ran.
     "qual.simulate": operations.qual_simulate,
+    # What a simulation's run kept, of one type, or its state: 'pc qual sim export'.
+    "qual.sim.export": operations.qual_sim_export,
     # Not a CLI command: what an object declares under 'qual: sim:', read rather
     # than run -- what the IDE's Simulation tab (Qualification) is enabled by
     # and lists.

@@ -2342,7 +2342,17 @@ def lint_run(session, params):
 
 
 async def _simulate_async(
-    ctx, pc, packages, object_name, kind, filter_name, fast_only=False, plugin=None, viewport=None, recorder=None
+    ctx,
+    pc,
+    packages,
+    object_name,
+    kind,
+    filter_name,
+    fast_only=False,
+    plugin=None,
+    viewport=None,
+    recorder=None,
+    impl_params=None,
 ):
     """Run every declared simulation of what was selected, one after another.
 
@@ -2421,10 +2431,12 @@ async def _simulate_async(
                 continue
             # A safe point (see 'cancellation'): between one simulation and the next.
             cancellation.check()
-            if viewport:
-                result = await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin, viewport=viewport)
-            else:
-                result = await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin)
+            # A viewpoint and one run's '--impl-param' only when there are
+            # any, so that a run with neither is asked as it always was.
+            extra = {"viewport": viewport} if viewport else {}
+            if impl_params:
+                extra["impl_params"] = impl_params
+            result = await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin, **extra)
             results.append(result)
             if recorder is not None and _declared_plugin(pc, shape, declaration, plugin):
                 recorder.record_simulation(shape, declaration.name, qual_receipt.simulation_verdict(result))
@@ -2590,6 +2602,152 @@ def qual_simulate(session, params):
         "ok": not failed and not unmatched,
         "receipts": receipts,
     }
+
+
+def qual_sim_export(session, params):
+    """Hand out what a simulation's run kept, of one type: ``pc qual sim export``.
+
+    The subject is one simulation of a part, an assembly or a scene - every
+    one the object declares under ``qual: sim:``, or those ``filter`` names the
+    way ``pc qual test --simulation -f`` does - run with its declared plugin or
+    with ``plugin``, and ``impl_params`` as parameters of the plugin for this
+    run. Each is run, or read back from the cache when nothing it depends on has
+    changed, and the answer is every file of ``format`` it kept, as attachments
+    under ``files``, each named for a client to write it under
+    (``<object>.<simulation>.<extension>``).
+
+    Two types are every run's: ``yaml`` and ``json``, the state it started from
+    or ended at - ``at``, ``before`` or ``after`` (the default) - written the way
+    ``pc qual test --simulation --before|--after`` writes it, by the same code
+    (``partcad_utils.simulation_state``), as ``<object>.<simulation>.<at>.<type>``.
+    Every other type is one the plugin keeps, declared by its ``keeps:``: one it
+    does not keep is refused as a ``USAGE_ERROR`` naming the ones it does, before
+    anything is run (specification 8).
+
+    An export judges nothing: a validation that did not hold is no failure of
+    this, and writes no qualification receipt. A run that failed is said, and
+    nothing of it is answered. No path on this machine is taken or returned
+    (specification 20).
+    """
+    import asyncio
+
+    from partcad_utils import simulation_state
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    from partcad import simulation as pc_simulation
+
+    fmt = params.get("format")
+    if not fmt:
+        raise JsonRpcError(USAGE_ERROR, "Name the type of file to export with '-t'")
+    state = fmt in simulation_state.FORMATS
+    at = params.get("at")
+    if at is not None and not state:
+        raise JsonRpcError(
+            USAGE_ERROR, "'--at' says which state to write, and '%s' is no state: ask for -t yaml or json" % fmt
+        )
+    at = at or "after"
+    if at not in simulation_state.MOMENTS:
+        raise JsonRpcError(USAGE_ERROR, "A run has a state 'before' and 'after', not '%s'" % at)
+
+    _, named, _ = _request(params)
+    if not named:
+        raise JsonRpcError(USAGE_ERROR, "Name the object whose simulation to export")
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        return None
+    package, object_name = resolved
+    kind = "scene" if params.get("scene") else ("assembly" if params.get("assembly") else None)
+    plugin = params.get("plugin") or None
+    impl_params = _plugin_params(params)
+
+    # The object, as '_simulate_async' finds it: what the package says it is.
+    project = ctx.get_project(package)
+    if project is None:
+        raise JsonRpcError(USAGE_ERROR, "Package %s is not found" % package)
+    found = _kind_of(ctx, package, object_name, kind, _SIMULATED) or "part"
+    shape = {"assembly": project.get_assembly, "scene": project.get_scene}.get(found, project.get_part)(object_name)
+    if shape is None:
+        raise JsonRpcError(USAGE_ERROR, "%s is not found" % _qualified(package, object_name))
+    declarations = [
+        declaration
+        for declaration in pc_simulation.of_shape(shape)
+        if not params.get("filter") or declaration.name.startswith(params["filter"])
+    ]
+    if not declarations:
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "%s declares no simulation ('qual: sim:')%s"
+            % (_qualified(package, object_name), " matching '%s'" % params["filter"] if params.get("filter") else ""),
+        )
+    if not state:
+        for declaration in declarations:
+            try:
+                impl = pc_simulation.plugin_of(ctx, shape, declaration, plugin)
+            except Exception as e:  # pylint: disable=broad-except
+                raise JsonRpcError(USAGE_ERROR, "%s: %s" % (declaration.name, e))
+            kept = pc.records.kept_declared(impl.config)
+            if fmt not in kept:
+                raise JsonRpcError(
+                    USAGE_ERROR, pc.records.not_kept(fmt, kept, "'%s:%s'" % (impl.project.name, impl.format_name))
+                )
+
+    with pc.logging.Process("Export", package, object_name):
+        results = asyncio.run(
+            _simulate_async(
+                ctx, pc, [package], object_name, kind, params.get("filter"), plugin=plugin, impl_params=impl_params
+            )
+        )
+
+    files = []
+    for result in results:
+        stem = "%s.%s" % (object_name.replace("/", "_"), result.name.replace("/", "_"))
+        if result.error is not None:
+            pc.logging.error("%s: the simulation '%s' failed: %s" % (result.object_name, result.name, result.error))
+            continue
+        if state:
+            moment = (result.result or {}).get(at)
+            if moment is None:
+                pc.logging.warning(
+                    "%s: the simulation '%s' has no '%s': its plugin reported none"
+                    % (result.object_name, result.name, at)
+                )
+                continue
+            files.append(
+                {
+                    "name": "%s.%s.%s" % (stem, at, fmt),
+                    "content": simulation_state.text(moment, fmt).encode("utf-8"),
+                }
+            )
+            continue
+        manifest = pc.records.read(result.record)
+        kept_files = pc.records.files_of(result.record, manifest, fmt)
+        if not kept_files:
+            pc.logging.warning(
+                "%s: %s: %s"
+                % (
+                    result.object_name,
+                    result.name,
+                    pc.records.not_written(fmt, manifest["kept"], "'%s'" % result.plugin_name),
+                )
+            )
+            continue
+        files.extend(_attachments(pc.records.exported_names(stem, fmt, kept_files)))
+    for entry in files:
+        pc.logging.info("%s: %s" % (_qualified(package, object_name), entry["name"]))
+    return {"object": _qualified(package, object_name), "format": fmt, "files": files}
+
+
+def _plugin_params(params) -> dict:
+    """One run's '--impl-param' for a simulation plugin, by name: unscoped, as a plugin's parameters are."""
+    from partcad_utils import parameters as pc_parameters
+
+    try:
+        return pc_parameters.assignments(params.get(impl_params_mod.REQUEST_KEY))
+    except ValueError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
 
 def _inline_snapshots(pc, snapshots: dict) -> dict:
@@ -5831,7 +5989,7 @@ def _kept_cae_result(session, run):
     return dict(entry), content
 
 
-async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params=None) -> dict:
+async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params=None, record=False) -> dict:
     """One scenario's run, as its entry of 'cae.analyze': what it produced, or why it produced nothing.
 
     Every failure is said in the log as it is caught, by the report the command,
@@ -5896,12 +6054,177 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
             e,
         )
     else:
+        # Where the run's record is is this machine's, and no client's to be
+        # told (specification 20): kept only for 'cae.export', which reads it.
+        kept_at = result.pop(RECORD_KEY, None)
         entry.update(result)
         entry["legacy"] = scenario.legacy
+        if record:
+            entry[RECORD_KEY] = kept_at
         entry["error"] = None
         return entry
     pc.logging.error(entry["error"])
     return entry
+
+
+# Where a run's record is, under the key 'Shape.analyze_async' answers it with:
+# this machine's to read, and no client's to be told. A copy of
+# 'partcad.records.KEY', held to it by a test.
+RECORD_KEY = "record"
+
+
+def _attachments(files) -> list:
+    """Files to hand back as the answer's attachments: '[{"name", "content"}]', each read whole.
+
+    'files' is '[(name, path)]', 'name' the relative name a client writes it
+    under. Bytes, never a path: the daemon may be on another machine, so a file
+    crosses as its content (specification 20), and a client that reads no
+    attachments is sent base64 under the same key (see 'partcad_utils.framing').
+    """
+    attached = []
+    for name, path in files:
+        with open(path, "rb") as f:
+            attached.append({"name": name, "content": f.read()})
+    return attached
+
+
+def _requested_analyses(pc, shape, path, params) -> list:
+    """The analyses a 'cae.export' asks for: the ones it names, each declared by the part, or every one it declares."""
+    declared = []
+    for analysis in pc.cae.ANALYSES:
+        try:
+            if pc.cae.of_shape(shape, analysis):
+                declared.append(analysis)
+        except pc.cae.CaeConfigError as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    asked = [analysis for analysis in params.get("analyses") or () if analysis]
+    unknown = [analysis for analysis in asked if analysis not in pc.cae.ANALYSES]
+    if unknown:
+        raise JsonRpcError(
+            USAGE_ERROR, "Unknown analysis '%s'. PartCAD runs: %s" % (unknown[0], ", ".join(pc.cae.ANALYSES))
+        )
+    if not asked:
+        if not declared:
+            raise JsonRpcError(USAGE_ERROR, "%s declares no analysis, so there is nothing to export" % path)
+        return declared
+    missing = [analysis for analysis in asked if analysis not in declared]
+    if missing:
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "%s declares no '%s:' section, so there is nothing to export" % (path, missing[0]),
+        )
+    return asked
+
+
+def cae_export(session, params):
+    """Hand out the files an analysis's run kept, of one type, byte for byte: ``pc cae export``.
+
+    The subject is one scenario of one analysis of a part - every one the part
+    declares, of every analysis ``analyses`` names (``--fea``, ``--dynamic``,
+    ``--thermal``, ``--cfd``) or of all of them, narrowed to the scenario
+    ``scenario`` names (``-f``). Each is run as ``pc cae <analysis>`` runs it -
+    ``implementation`` and ``impl_params`` as there - or read back from the
+    cache when nothing it depends on has changed, and what its implementation
+    kept in its record of ``format`` (see 'partcad.records') is answered with:
+    every file of that type, as attachments under ``files``, each with the name
+    a client writes it under (``<part>.<analysis>.<scenario>.<extension>``, or a
+    directory of that name for a type kept as several files or as a directory).
+
+    An export judges nothing: a finding of the analysis is no failure of this,
+    and its run's verdict is ``pc cae <analysis>``'s to give. A run that produced
+    nothing is: it is said, and nothing of it is answered.
+
+    A type the implementation does not keep - declared by its ``keeps:`` - is
+    refused as a ``USAGE_ERROR`` naming the types it does keep, before anything
+    is run (specification 8). One it keeps and that the run did not write is
+    said, as an answer rather than a failure of the run. No path on this
+    machine is taken or returned (specification 20).
+    """
+    import asyncio
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+
+    fmt = params.get("format")
+    if not fmt:
+        raise JsonRpcError(USAGE_ERROR, "Name the type of file to export with '-t'")
+
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        return None
+    package, object_name = resolved
+    path = _qualified(package, object_name)
+    shape = ctx.get_part(path)
+    if shape is None:
+        raise JsonRpcError(USAGE_ERROR, "Part %s is not found" % path)
+
+    analyses = _requested_analyses(pc, shape, path, params)
+    runs = []
+    for analysis in analyses:
+        try:
+            scenarios = pc.cae.of_shape(shape, analysis)
+            if params.get("scenario"):
+                named = [scenario for scenario in scenarios if scenario.name == params["scenario"]]
+                if not named and len(analyses) == 1:
+                    # One analysis asked for: what it says of the name it does not know.
+                    pc.cae.choose(scenarios, params["scenario"], path, analysis)
+                scenarios = named
+        except pc.cae.CaeConfigError as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
+        try:
+            impl_params = impl_params_mod.for_analysis(
+                params.get(impl_params_mod.REQUEST_KEY), analysis, strict=len(analyses) == 1
+            )
+        except ValueError as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
+        runs.extend((analysis, scenario, impl_params) for scenario in scenarios)
+    if not runs:
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "%s declares no scenario '%s' in %s" % (path, params.get("scenario"), ", ".join(analyses)),
+        )
+
+    # What each implementation keeps, before anything runs: a type it does not
+    # keep is refused with the ones it does (specification 8).
+    for analysis, scenario, _ in runs:
+        try:
+            project, format_name = shape._analysis_implementation(
+                ctx, analysis, params.get("implementation") or None, declared=scenario.implementation
+            )
+        except Exception as e:  # pylint: disable=broad-except
+            raise JsonRpcError(USAGE_ERROR, "%s: the %s implementation could not be resolved: %s" % (path, analysis, e))
+        kept = pc.records.kept_by(project, format_name, pc.output.CAE)
+        if fmt not in kept:
+            raise JsonRpcError(USAGE_ERROR, pc.records.not_kept(fmt, kept, "'%s:%s'" % (project.name, format_name)))
+
+    files = []
+    with pc.logging.Process("Export", package, object_name):
+        for analysis, scenario, impl_params in runs:
+            # A safe point (see 'cancellation'): between one solver run and the next.
+            cancellation.check()
+            entry = asyncio.run(
+                _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params, record=True)
+            )
+            named = pc.cae.titled(analysis, None if scenario.legacy else scenario.name)
+            if entry["error"] is not None:
+                pc.logging.error(entry["error"])
+                continue
+            record = entry.get(RECORD_KEY)
+            manifest = pc.records.read(record)
+            kept_files = pc.records.files_of(record, manifest, fmt)
+            if not kept_files:
+                pc.logging.warning(
+                    "%s: %s: %s"
+                    % (path, named, pc.records.not_written(fmt, manifest["kept"], "'%s'" % entry["implementation"]))
+                )
+                continue
+            stem = object_name.replace("/", "_") + pc.cae.model_suffix(analysis, scenario)
+            for name, _ in pc.records.exported_names(stem, fmt, kept_files):
+                pc.logging.info("%s: %s: %s" % (path, named, name))
+            files.extend(pc.records.exported_names(stem, fmt, kept_files))
+    return {"object": path, "format": fmt, "files": _attachments(files)}
 
 
 def cae_list(session, params):
@@ -7763,6 +8086,29 @@ def _say_tally(pc, params, fmt, verb, tally, render_opts):
             "No file type this run writes reads %s (it writes %s): %s ignored"
             % (_either(names), ", ".join(types), "they are" if len(names) > 1 else "it is")
         )
+
+
+def design_export(session, params):
+    """``pc design export``: ``render.objects`` with the verb said, or with ``inline`` ``render.inline``.
+
+    The method the command is named after (docs/design/export-and-render.md,
+    section 9), so that what it writes is the export whichever ``verb`` the
+    request carried: a type that is both (``svg``, ``dxf``) is written as data,
+    and a render type is refused with the command that writes it.
+    """
+    return _design(session, params, "export")
+
+
+def design_render(session, params):
+    """``pc design render``: ``render.objects`` with the verb said, or with ``inline`` ``render.inline``."""
+    return _design(session, params, "render")
+
+
+def _design(session, params, verb):
+    params = {**params, "verb": verb}
+    if params.get("inline"):
+        return render_inline(session, params)
+    return render_objects(session, params)
 
 
 def render_objects(session, params):

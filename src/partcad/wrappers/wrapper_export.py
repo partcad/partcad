@@ -783,11 +783,14 @@ def run_together(outputs, document):
 
 
 if __name__ == "__main__":
-    # The packages first: what is left of the arguments is then the triples.
-    packages = package_dirs(sys.argv)
     # Read raw and decoded below rather than on the way in, because the
     # properties index is read off the envelopes, and decoding consumes them.
+    # First, because the paths the request names - an analysis's record - are
+    # the last thing on the command line ('partcad.request_paths.carry'), after
+    # the packages.
     path, request = wrapper_common.handle_input(decode=False)
+    # The packages next: what is left of the arguments is then the triples.
+    packages = package_dirs(sys.argv)
     outputs = arguments(sys.argv)
     if len(outputs) > 1:
         entries = request.get(OUTPUTS_KEY) if isinstance(request, dict) else None

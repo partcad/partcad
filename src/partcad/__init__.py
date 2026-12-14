@@ -108,6 +108,10 @@ from . import plugin  # noqa: F401
 # 'plugin' line above exists not to have.
 from . import cae  # noqa: F401
 
+# And 'partcad.records': what an analysis or a simulation keeps for an export,
+# which the daemon's 'cae.export' and 'qual.sim.export' read through it.
+from . import records  # noqa: F401
+
 # And 'partcad.cam', for the same reason: it is what the daemon's 'cam.route'
 # operation reaches a route through, and what 'Shape.route_async()' reads.
 from . import cam  # noqa: F401
