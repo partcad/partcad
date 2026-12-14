@@ -20,6 +20,7 @@ import * as assert from 'assert';
 import { RequirementCheck, RequirementEdit, RequirementsData } from '../../webview/messages';
 import {
     LLM_HINT,
+    PACKAGE_INTRO,
     PROBLEMS,
     RequirementsView,
     bannersOf,
@@ -682,5 +683,38 @@ suite('The Requirements tab', () => {
 
         assert.strictEqual(find(root, 'subtitle')[0].textContent, 'No requirements are declared.');
         assert.strictEqual(find(root, 'requirements-add').length, 1);
+        // An object says nothing about where its requirements apply: they are its own.
+        assert.deepStrictEqual(find(root, 'requirements-intro'), []);
+    });
+
+    test('a package opens by saying its requirements apply to everything in it, whatever it requires', () => {
+        const root = new FakeElement('div');
+        const view = new RequirementsView(root as unknown as HTMLElement, { onEdit: () => undefined });
+        const opening = () => root.children[0];
+
+        // While the tab waits, and when it fails, as much as once it is drawn.
+        view.about('package');
+        view.setBusy('Asking PartCAD what this is required to be…');
+        assert.strictEqual(opening().className, 'requirements-intro');
+        assert.strictEqual(opening().textContent, PACKAGE_INTRO);
+        view.showError('PartCAD had nothing to say.');
+        assert.strictEqual(opening().textContent, PACKAGE_INTRO);
+
+        // Nothing declared: first, over the line saying so.
+        const pkg = { object: '//pkg', kind: 'package', kinds: ['feature', 'has'] };
+        view.show(editable({ ...pkg, defined: false, features: [], requirements: [], section: null }), false);
+        assert.strictEqual(opening().textContent, PACKAGE_INTRO);
+        assert.strictEqual(root.children[1].textContent, 'No requirements are declared.');
+
+        // And just as first where it declares some.
+        view.show(editable(pkg), false);
+        assert.strictEqual(opening().textContent, PACKAGE_INTRO);
+        assert.strictEqual(find(root, 'requirements-intro').length, 1);
+        assert.ok(find(root, 'requirement-checks').length > 0);
+
+        // Another kind of subject after it: not said.
+        view.about('part');
+        view.setBusy('Asking PartCAD what this is required to be…');
+        assert.deepStrictEqual(find(root, 'requirements-intro'), []);
     });
 });

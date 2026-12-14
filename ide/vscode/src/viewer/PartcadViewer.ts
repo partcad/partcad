@@ -17,6 +17,7 @@ import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
 import { NO_AUTHOR, attachmentNames, gitAuthor } from './comments';
 import { WebviewLedger } from './geometryStore';
+import { linkedFile } from './links';
 import {
     NO_IDENTITY,
     OPS_COMMANDS,
@@ -69,6 +70,10 @@ const TAB_COMMANDS: Record<string, string> = {
     // What the object is required to be, and with 'verify' whether the model is
     // it - the verdicts 'pc qual test -f requirements' reaches.
     requirements: 'partcad.requirements',
+    // What a package holds: the document 'pc render' writes of it, with its
+    // pictures, as its 'render:' section has it - rendered where they are not
+    // there yet, into no file of the package.
+    contents: 'partcad.packageContents',
     // Every test of one subtype of qualification 'pc qual test' runs on the
     // object, and with 'verify' its verdict: the subtype is the tab's (see
     // 'QUAL_TEST_TABS').
@@ -1203,6 +1208,35 @@ export class PartcadViewer implements vscode.Disposable {
     }
 
     /**
+     * Open a file a package's document links to, as the explorer's Edit action
+     * opens the file an object is made from: in the first editor column, with
+     * the object the file defines shown in the panel ('partcad.inspectSource').
+     *
+     * The link is relative to the directory the document is written in, which
+     * is the daemon's, and the daemon's is this machine's whenever the
+     * workspace is local. When it is not, or the link names no file, the user
+     * is told so rather than shown an editor for a path that does not exist.
+     */
+    private async openLinkedFile(directory: string, link: string): Promise<void> {
+        const file = linkedFile(directory, link);
+        if (file === undefined) {
+            void vscode.window.showWarningMessage(`PartCAD: '${link}' is not a file of this package.`);
+            return;
+        }
+        if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
+            void vscode.window.showWarningMessage(
+                `PartCAD: ${file} is not on this machine (it is where the PartCAD daemon runs), so it cannot be opened here.`,
+            );
+            return;
+        }
+        try {
+            await vscode.commands.executeCommand('partcad.inspectSource', { itemPath: file });
+        } catch (error: any) {
+            void vscode.window.showErrorMessage(`PartCAD could not open ${file}: ${error?.message ?? error}`);
+        }
+    }
+
+    /**
      * Show another object in the panel, as the explorer would: what a Qualification tab
      * artifact opens with (an interference's two parts and what they share).
      *
@@ -1216,6 +1250,13 @@ export class PartcadViewer implements vscode.Disposable {
         name: string | undefined,
         kind: string | undefined,
     ): Promise<void> {
+        if (kind === 'package' && pkg) {
+            // A package of the same tree, which a package's Contents tab links
+            // to: shown here as the explorer shows one, and not remembered
+            // either.
+            this.showPackage(pkg);
+            return;
+        }
         const command = INSPECT_COMMANDS[kind ?? ''];
         if (!pkg || !name || command === undefined) {
             traceError(`Digital Thread: cannot show '${pkg}:${name}', a '${kind}'`);
@@ -1474,6 +1515,11 @@ export class PartcadViewer implements vscode.Disposable {
                     void this.saveRendered(message.tab ?? '');
                 } else if (message.type === 'showObject') {
                     void this.showObject(message.package, message.name, message.kind);
+                } else if (message.type === 'openFile') {
+                    // A file the Contents tab's document links to.
+                    if (message.directory && message.path) {
+                        void this.openLinkedFile(message.directory, message.path);
+                    }
                 } else if (message.type === 'openPackage') {
                     // A package an Operations tab names: in the Package
                     // Explorer (see 'PartcadExplorer.openPackage').
@@ -1705,6 +1751,7 @@ export class PartcadViewer implements vscode.Disposable {
 					<div id="tabs" class="tabs" hidden></div>
 					<div class="panes">
 						<div id="pane-requirements" class="pane" hidden></div>
+						<div id="pane-contents" class="pane" hidden></div>
 						<div id="pane-design" class="pane pane-group">
 						<div id="design-tabs" class="tabs sub-tabs" hidden></div>
 						<div class="panes">

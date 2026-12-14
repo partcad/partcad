@@ -222,6 +222,61 @@ suite('The tab strips', () => {
         assert.strictEqual(tabs.current, 'fea');
     });
 
+    test('a package opens on the tab last opened when it has that tab, and on Contents otherwise', () => {
+        // The panel's own strip, as 'tabsFor' builds it for a part and for a
+        // package: Requirements in front of both, secondary.
+        const bar = new FakeElement('div');
+        const tabs = new Tabs(bar as unknown as HTMLElement, () => undefined);
+        const pane = (id: string) => ({ [id]: new FakeElement('div') });
+        const panes: Record<string, FakeElement> = {
+            ...pane('requirements'),
+            ...pane('design'),
+            ...pane('contents'),
+            ...pane('operations'),
+        };
+        const tab = (id: TabId, label: string, extra: Partial<TabSpec> = {}): TabSpec => ({
+            id,
+            label,
+            pane: panes[id] as unknown as HTMLElement,
+            ...extra,
+        });
+        const part = () => [
+            tab('requirements', 'Requirements', { secondary: true }),
+            tab('design', 'Design'),
+            tab('operations', 'Operations'),
+        ];
+        const pkg = (operations = true) => [
+            tab('requirements', 'Requirements', { secondary: true }),
+            tab('contents', 'Contents'),
+            tab('operations', 'Operations', { disabled: !operations }),
+        ];
+
+        // Nothing opened before: Contents, not Requirements in front of it.
+        tabs.setTabs(pkg());
+        assert.strictEqual(tabs.current, 'contents');
+
+        // A part on its design, then a package, which has no Design.
+        tabs.setTabs(part());
+        assert.strictEqual(tabs.current, 'design');
+        tabs.setTabs(pkg());
+        assert.strictEqual(tabs.current, 'contents');
+
+        // The history of a part, then a package: its history too.
+        tabs.setTabs(part());
+        button(bar, 'Operations').click();
+        tabs.setTabs(pkg());
+        assert.strictEqual(tabs.current, 'operations');
+        // ... unless it has none to show.
+        tabs.setTabs(pkg(false));
+        assert.strictEqual(tabs.current, 'contents');
+
+        // Requirements, clicked, is not chosen for the next one either.
+        tabs.setTabs(part());
+        button(bar, 'Requirements').click();
+        tabs.setTabs(pkg());
+        assert.strictEqual(tabs.current, 'contents');
+    });
+
     test('a rebuild for the same object keeps the tab on screen, secondary or not', () => {
         const { tabs, bar, panes } = strip();
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));

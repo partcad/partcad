@@ -5451,6 +5451,98 @@ def test_render_formats_of_a_package_that_renders_nothing():
     assert operations.render_formats(session, {"package": "//plain"}) == {"package": "//plain", "formats": []}
 
 
+# 'render.readme': the IDE's Contents tab of a package. The package document
+# 'pc render' leaves, returned rather than written, with its pictures as bytes:
+# the daemon may be on another machine, and the tab is a webview on no file
+# system at all.
+
+
+class FakeDocumentedProject(FakeProject):
+    """A package whose document is one picture in the package and one rendered for the page."""
+
+    def __init__(self, name, path):
+        super().__init__(name=name, path=path)
+        self.pages_asked = []
+
+    async def readme_page_async(self, scratch_dir, render_missing=True, checkpoint=None):
+        self.pages_asked.append({"scratch": scratch_dir, "render_missing": render_missing})
+        checkpoint()
+        rendered = os.path.join(scratch_dir, "images", "new.svg")
+        os.makedirs(os.path.dirname(rendered))
+        with open(rendered, "wb") as f:
+            f.write(b"<svg>new</svg>")
+        return {
+            "path": os.path.join(self.config_dir, "README.md"),
+            "lines": [
+                "# //pkg",
+                "",
+                "### old",
+                '<img src="./images/old.png">',
+                "### new",
+                '<img src="./images/new.svg">',
+            ],
+            "images": {
+                "./images/old.png": os.path.join(self.config_dir, "images", "old.png"),
+                "./images/new.svg": rendered,
+            },
+            "packages": {"./child/README.md": "//pkg/child"},
+        }
+
+
+def _readme_session(tmp_path):
+    from partcad import output as pc_output
+
+    package = tmp_path / "pkg"
+    (package / "images").mkdir(parents=True)
+    (package / "images" / "old.png").write_bytes(b"\x89PNG")
+    session = _inline_session()
+    session.partcad.output.as_flag = pc_output.as_flag
+    project = FakeDocumentedProject("//pkg", str(package))
+    session.partcad_ctx.projects["//pkg"] = project
+    return session, project
+
+
+def test_render_readme_returns_the_document_and_its_pictures_as_bytes(tmp_path):
+    session, project = _readme_session(tmp_path)
+
+    result = operations.render_readme(session, {"package": "//pkg"})
+
+    assert result["package"] == "//pkg"
+    assert result["markdown"].splitlines()[0] == "# //pkg"
+    assert result["markdown"].endswith('<img src="./images/new.svg">\n')
+    # Where its relative links - a source file, a sub-package - are relative to.
+    assert result["directory"] == str(tmp_path / "pkg")
+    assert result["packages"] == {"./child/README.md": "//pkg/child"}
+    assert result["images"] == [
+        {"src": "./images/old.png", "type": "image/png", "content": b"\x89PNG"},
+        {"src": "./images/new.svg", "type": "image/svg+xml", "content": b"<svg>new</svg>"},
+    ]
+    # Each picture after the message for a client that reads attachments.
+    assert framing.encode_message(result, attachments=True)[2:] == [b"\x89PNG", b"<svg>new</svg>"]
+    # What was rendered for the page is not kept: the cache is what keeps it.
+    (asked,) = project.pages_asked
+    assert asked["render_missing"] is True
+    assert not os.path.exists(asked["scratch"])
+
+
+def test_render_readme_renders_nothing_when_asked_not_to(tmp_path):
+    session, project = _readme_session(tmp_path)
+
+    operations.render_readme(session, {"package": "//pkg", "render_missing": "false"})
+
+    assert project.pages_asked[0]["render_missing"] is False
+
+
+def test_render_readme_of_a_package_that_is_not_there():
+    session = _inline_session()
+
+    with pytest.raises(JsonRpcError) as caught:
+        operations.render_readme(session, {"package": "//nowhere"})
+
+    assert caught.value.code == operations.USAGE_ERROR
+    assert "//nowhere" in caught.value.message
+
+
 # ---- --fast-only -------------------------------------------------------------
 #
 # An assembly that declares 'timeout:' is one its package says is slow, and a

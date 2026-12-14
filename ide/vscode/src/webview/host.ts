@@ -34,6 +34,7 @@ import {
     FetchTabMessage,
     GeometryMissingMessage,
     LocateCommentMessage,
+    OpenFileMessage,
     OpenPackageMessage,
     OpsWriteMessage,
     SaveCamMessage,
@@ -83,6 +84,12 @@ export function saveChoices(message: SaveChoicesMessage): void {
 /** Ask the host to open a source file in an editor; only the host can reach the file system. */
 export function openSource(path: string): void {
     vscode.postMessage({ type: 'openSource', path });
+}
+
+/** Ask the host to open a file a package's document links to, as the explorer's Edit action would. */
+export function openFile(directory: string, path: string): void {
+    const message: OpenFileMessage = { type: 'openFile', directory, path };
+    vscode.postMessage(message);
 }
 
 /** Ask the host to show another object in the panel: an artifact a check left behind. */

@@ -63,7 +63,8 @@ export function detailsBytes(items: unknown): void {
  * The render tabs carry the file, an analysis carries the model of each
  * scenario (and of the only one, where a client from before scenarios reads
  * it), a run of a simulation its pictures and its video, and the Assembly and
- * Build tabs the pictures of their pages. The Assembly tab's file is not here:
+ * Build tabs the pictures of their pages, and a package's Contents tab the
+ * pictures of its document. The Assembly tab's file is not here:
  * it stays in the extension host, where Save copies it from, and is written
  * down with `bytesOf` there.
  */
@@ -100,6 +101,11 @@ export function filesAsBytes(tab: string, data: unknown): unknown {
         case 'assembly':
         case 'build':
             documentBytes(data);
+            break;
+        case 'contents':
+            for (const image of records(data.images)) {
+                inBytes(image, 'content');
+            }
             break;
     }
     return data;

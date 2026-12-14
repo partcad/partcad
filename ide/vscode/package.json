@@ -1486,6 +1486,7 @@
   "dependencies": {
     "@videojs/html": "^10.2.0",
     "fs-extra": "^11.4.0",
+    "marked": "^18.4.1",
     "three": "^0.187.0",
     "vscode-jsonrpc": "^8.2.0"
   },

@@ -100,6 +100,8 @@
 // contents are asked for ('fetchTab') and delivered ('tabData'), never fetched.
 //
 
+import { marked } from 'marked';
+
 import { AnalysisView, CaeListState, analysisGroupHint, analysisTabSpecs, isAnalysed, uncutReason } from './analysis';
 import { AssemblyView } from './assembly';
 import { panelBackground } from './background';
@@ -110,6 +112,7 @@ import { hasCallouts } from './callouts';
 import { CaeResult } from './cae';
 import { CamView, sameSettings } from './cam';
 import { CommentDialog } from './commentDialog';
+import { ContentsView } from './contents';
 import {
     CommentAdded,
     CommentLocated,
@@ -136,6 +139,7 @@ import {
     fetchFormats,
     cancelTab,
     fetchTab,
+    openFile,
     openPackage,
     openSource,
     ready,
@@ -169,6 +173,7 @@ import {
     Choices,
     CommentsAnswerMessage,
     CmfData,
+    ContentsData,
     DESIGN_TABS,
     DRAFT_PLUGINS,
     DetailsMessage,
@@ -247,6 +252,7 @@ import { Viewpoint } from './viewpoint';
 
 const panes: Record<TabId, HTMLElement> = {
     requirements: byId('pane-requirements'),
+    contents: byId('pane-contents'),
     design: byId('pane-design'),
     analysis: byId('pane-analysis'),
     manufacturing: byId('pane-manufacturing'),
@@ -381,6 +387,18 @@ for (const tab of ANALYSIS_TABS) {
 }
 const requirementsView = new RequirementsView(panes.requirements, {
     onEdit: (edit) => sendRequirementEdit(edit),
+});
+/**
+ * A package's Contents tab: its README, parsed here into a document of the
+ * parser's own and copied out of it node by node (see 'contents.ts'). A file it
+ * links to opens as the explorer's Edit action opens one; a package of the same
+ * tree is shown in its place, as the host shows any package.
+ */
+const contentsView = new ContentsView(panes.contents, {
+    parse: (markdown) =>
+        new DOMParser().parseFromString(marked.parse(markdown, { async: false, gfm: true }), 'text/html').body,
+    openFile: (directory, path) => openFile(directory, path),
+    openPackage: (name) => showObject({ type: 'showObject', package: name, name, kind: 'package' }),
 });
 /**
  * The Operations tabs. Each asks the daemon several questions - the Revisions
@@ -2346,9 +2364,12 @@ function tabsFor(message: ShowMessage | undefined): TabSpec[] {
         return [...required, design, operations];
     }
     if (kind === 'package') {
-        // Not an object: no shape at all. Its own requirements, and its
-        // history - opened on the history, as an object opens on its design.
-        return [...required, operations];
+        // Not an object: no shape at all. Its own requirements, what it holds
+        // - the document 'pc render' writes of it - and its history. The tab
+        // last opened is opened again, as on any strip, when a package has it
+        // (Operations); otherwise Contents, the first that is not secondary,
+        // as an object opens on its design.
+        return [...required, { id: 'contents', label: 'Contents', pane: panes.contents }, operations];
     }
     return [
         ...required,
@@ -2758,9 +2779,13 @@ async function show(message: ShowMessage): Promise<void> {
         requirements = undefined;
         requirementEditing = undefined;
     }
+    // A package's tab opens by saying where its requirements apply, while it
+    // waits as much as once it is drawn.
+    requirementsView.about(message.kind);
     if (requirements === undefined) {
         requirementsView.setBusy('Asking PartCAD what this is required to be…');
     }
+    contentsView.setBusy('Select this tab to see what this package contains.');
     if (message.package && REQUIRED_KINDS.includes(message.kind ?? '')) {
         request('requirements', { verify: false });
     } else {
@@ -3017,7 +3042,9 @@ function clear(): void {
     resetManufacturing('Nothing to show.');
     eachTestView((view) => view.setBusy('Nothing to test: select an object.'));
     requirements = undefined;
+    requirementsView.about(undefined);
     requirementsView.setBusy('Nothing to show.');
+    contentsView.setBusy('Nothing to show.');
     resetOperations(() => 'Nothing to show.');
     resetSimulations('Nothing to simulate.');
     simulationView.setViewpoint(undefined);
@@ -3393,7 +3420,7 @@ function choicesOf(formats: RenderFormat[]): Choice[] {
 
 /** The panel's strip opened a group: open whichever of its tabs it is on. */
 function onTabSelected(tab: TabId): void {
-    if (tab === 'requirements') {
+    if (tab === 'requirements' || tab === 'contents') {
         // A tab of its own, with no strip under it.
         onLeafSelected(tab);
         return;
@@ -3462,6 +3489,14 @@ function onLeafSelected(tab: TabId): void {
     }
     if (tab === 'requirements') {
         verifyRequirements();
+        return;
+    }
+    if (tab === 'contents') {
+        // Asked when looked at: an object listed whose picture was never
+        // rendered is rendered for it, which takes a while the first time.
+        requested.add('contents');
+        contentsView.setBusy('Asking PartCAD for the contents of this package…');
+        request('contents');
         return;
     }
     if (isOpsTab(tab)) {
@@ -3627,6 +3662,10 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
         onRequirements(data as RequirementsData | undefined, error);
         return;
     }
+    if (tab === 'contents') {
+        onContents(data as ContentsData | undefined, error);
+        return;
+    }
     if (isQualTestTab(tab)) {
         onTests(tab, data as TestData | undefined, error);
         return;
@@ -3775,6 +3814,20 @@ function onRequirements(data: RequirementsData | undefined, error: string | unde
             requirementsView.showError(`Failed to display this: ${e}`);
             reportError(`failed to render the 'requirements' tab: ${e}`);
         }
+    }
+}
+
+/** The package's document has arrived, or could not be made. */
+function onContents(data: ContentsData | undefined, error: string | undefined): void {
+    if (error !== undefined || data === undefined || data === null) {
+        contentsView.showError(error ?? 'PartCAD had nothing to say about what this package contains.');
+        return;
+    }
+    try {
+        contentsView.show(data);
+    } catch (e: unknown) {
+        contentsView.showError(`Failed to display this: ${e}`);
+        reportError(`failed to render the 'contents' tab: ${e}`);
     }
 }
 

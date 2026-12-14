@@ -140,6 +140,13 @@ first requirement is added -- though what is opened when an object is shown is
 still Design. It is the one tab with no strip of its own -- there is nothing to
 divide it into, because a requirement is one thing either met or not.
 
+A package selected in the Package Explorer has one too, for its own
+requirements, which apply to every object it contains -- and the tab says so
+first, above whatever the package requires: "Package requirements apply to all
+objects contained in the package." What is opened when a package is shown is its
+**Contents** (see :doc:`/digital_thread/lifecycle/operations`), unless the tab
+last opened was **Operations**.
+
 It lists every parameter, port, interface, physical property and price required, each with a green
 or a red mark from the same check ``pc qual test`` runs, and then a table of the
 features. Each feature carries its description and a banner per thing that
