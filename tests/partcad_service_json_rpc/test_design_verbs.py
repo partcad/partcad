@@ -592,6 +592,37 @@ def test_an_object_whose_document_was_written_is_not_said_to_be_passed_over(tmp_
     assert recorded.warnings == []
 
 
+def test_a_run_that_wrote_only_a_document_is_not_refused_for_what_it_passed_over(monkeypatch):
+    """A document of this verb is something of the run that was this verb's: what was passed over is said."""
+    warnings = []
+    monkeypatch.setattr(
+        pc_logging, "warning", lambda message, *args: warnings.append(message % args if args else message)
+    )
+    tally = partcad.output.VerbTally()
+    tally.documents = 1
+    tally.pass_over("//", "part", "cube", "pdf")
+
+    operations._say_tally(partcad, {}, "pdf", "render", tally, {})
+
+    assert warnings == [
+        "'pdf' is an export type for the part 'cube' of '//', which is not written: pc design export -t pdf"
+    ]
+
+
+def test_an_export_writes_no_document_even_of_a_type_a_package_writes_with_a_script(tmp_path, monkeypatch):
+    """'pc design export -t pdf -a rig' writes the package's drawing of rig, and not rig's instruction book."""
+    package = _package(tmp_path, monkeypatch, PDF_EXPORT.replace("odd", "rig").replace("    render:\n      pdf:\n", ""))
+    (package / "rig.assy").write_text("links:\n  - part: cube\n")
+    recorded = Recorded(monkeypatch)
+    guides = _guides(monkeypatch)
+    monkeypatch.setattr(operations, "_stage_subassemblies", lambda *args: None)
+
+    render(package, verb="export", format="pdf", object="rig")
+
+    assert recorded.files == [("rig", "pdf")]
+    assert guides == []
+
+
 def test_what_was_passed_over_names_a_few_objects_and_counts_the_rest(tmp_path, monkeypatch):
     (tmp_path / "partcad.yaml").write_text(
         "name: //\nparts:\n"
