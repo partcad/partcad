@@ -159,53 +159,268 @@ def test_an_analysis_record_is_one_directory_per_run_and_per_package(tmp_path):
     assert os.path.isdir(one) and os.path.dirname(one) == os.path.join(str(tmp_path), "analyze")
 
 
-# --- The verdicts ----------------------------------------------------------------
+# --- The verdicts: the solver packages' own findings, one implementation of each ---
+#
+# Every message below is copied from the six packages (partcad-cae-calculix,
+# -elmer, -openfoam, -code-aster, -code-saturne, -moose) as they write it today,
+# so that moving them onto these changes no message (P8 of the review of stage 3
+# part A).
 
 
-def test_a_part_that_yields_is_one_finding_with_its_numbers_and_where():
-    found = cae_support.yields(312e6, 250e6, where=[10.0, 0.0, 5.0])
+def _json(finding):
+    """The finding as a client reads it: JSON, and only JSON - a NaN is refused here."""
+    return json.loads(json.dumps(finding, allow_nan=False))
 
-    assert found == {
+
+def test_a_part_that_yields_is_the_packages_error_with_its_numbers():
+    found = cae_support.yields(312e6, 250e6, at=(10, 0, 5))
+
+    assert _json(found) == {
+        "severity": "error",
+        "message": "The part yields under this load: peak stress 312 MPa against a yield strength of 250 MPa.",
+        "where": "peak von Mises stress",
+        "limit": "yield_strength",
         "kind": "yield",
         "quantity": "von Mises stress",
         "peak": 312e6,
-        "limit": 250e6,
+        "threshold": 250e6,
         "unit": "Pa",
-        "where": [10.0, 0.0, 5.0],
-        "message": "The part yields: the peak von Mises stress, 3.12e+08 Pa, exceeds the yield strength, 2.5e+08 Pa",
+        "at": [10.0, 0.0, 5.0],
     }
-    assert cae_support.yields(200e6, 250e6) is None
+    assert list(found)[:4] == ["severity", "message", "where", "limit"]
+
+
+def test_the_safety_factor_is_judged_only_where_the_part_does_not_yield():
+    (missed,) = cae_support.stress(200e6, 250e6, 1.5)
+    (yielded,) = cae_support.stress(300e6, 250e6, 1.5)
+
+    assert missed["severity"] == "warning" and missed["limit"] == "safety_factor"
+    assert missed["message"] == (
+        "The part does not reach the safety factor of 1.50: peak stress 200 MPa against an allowable 167 MPa."
+    )
+    assert yielded["limit"] == "yield_strength"
+    assert cae_support.stress(100e6, 250e6, 1.5) == []
 
 
 @pytest.mark.parametrize(
-    "found, kind, peak, limit",
+    "found, message, where, limit",
     [
-        (cae_support.safety_factor(200e6, 250e6, 1.5), "safety_factor", 1.25, 1.5),
-        (cae_support.displacement(0.003, 0.001), "displacement", 0.003, 0.001),
-        (cae_support.frequency(40.0, 50.0), "frequency", 40.0, 50.0),
-        (cae_support.temperature(400.0, 373.15), "temperature", 400.0, 373.15),
-        (cae_support.flow_not_settled(1e-2, 1e-4), "flow_not_settled", 1e-2, 1e-4),
+        (
+            cae_support.displacement(1.5, 1.0),
+            "The part moves 1.5 mm under this load, past the 1 mm it is allowed.",
+            "peak displacement",
+            "max_displacement",
+        ),
+        (
+            cae_support.temperature(120.0, 100.0),
+            "The part reaches 120 C, past the 100 C it may.",
+            "hottest point",
+            "max_temperature",
+        ),
+        (
+            cae_support.frequency(40.0, 50.0),
+            "The part's first natural frequency is 40 Hz, under the 50 Hz it has to stay above: it will resonate "
+            "with anything driving it near that.",
+            "first natural frequency",
+            "min_frequency",
+        ),
+        (
+            cae_support.velocity(3.0, 2.0),
+            "The flow reaches 3 m/s, past the 2 m/s it is allowed.",
+            "peak speed",
+            "max_velocity",
+        ),
+        (
+            cae_support.velocity(3.0, 2.0, meant_to_hold=True),
+            "The flow reaches 3 m/s, past the 2 m/s this geometry is meant to hold.",
+            "peak velocity",
+            "max_velocity",
+        ),
+        (
+            cae_support.pressure_drop(500.0, 400.0),
+            "The pressure drop across the part is 500 Pa, past the 400 Pa allowed.",
+            "pressure drop",
+            "max_pressure_drop",
+        ),
+        (
+            cae_support.flow_rate(1e-5, 2e-5),
+            "The part passes 1e-05 m^3/s, short of the 2e-05 m^3/s it has to.",
+            "flow rate",
+            "min_flow_rate",
+        ),
     ],
 )
-def test_every_limit_is_reported_as_one_structure(found, kind, peak, limit):
-    assert found["kind"] == kind
-    assert found["peak"] == pytest.approx(peak) and found["limit"] == pytest.approx(limit)
-    assert set(found) >= {"kind", "quantity", "peak", "limit", "unit", "message"}
+def test_every_limit_is_the_packages_warning_with_its_numbers(found, message, where, limit):
+    assert found["severity"] == "warning"
+    assert (found["message"], found["where"], found["limit"]) == (message, where, limit)
+    assert {"kind", "quantity", "peak", "threshold", "unit"} <= set(found)
+    _json(found)
+
+
+@pytest.mark.parametrize(
+    "judge, peak, limit",
+    [
+        (lambda peak, limit: cae_support.yields(peak, limit), 250e6, 250e6),
+        (lambda peak, limit: cae_support.safety_factor(peak, limit * 1.5, 1.5), 250e6, 250e6),
+        (cae_support.displacement, 1.0, 1.0),
+        (cae_support.temperature, 100.0, 100.0),
+        (cae_support.frequency, 50.0, 50.0),
+        (cae_support.velocity, 2.0, 2.0),
+        (cae_support.pressure_drop, 400.0, 400.0),
+        (cae_support.flow_rate, 2e-5, 2e-5),
+    ],
+)
+def test_a_value_exactly_at_its_limit_is_within_it(judge, peak, limit):
+    """C1, C2: '>' and '<', as every package compares - exactly at the limit is no finding."""
+    assert judge(peak, limit) is None
 
 
 @pytest.mark.parametrize(
     "within",
     [
-        cae_support.safety_factor(100e6, 250e6, 1.5),
-        cae_support.displacement(0.0005, 0.001),
+        cae_support.displacement(0.5, 1.0),
+        cae_support.temperature(90.0, 100.0),
         cae_support.frequency(60.0, 50.0),
-        cae_support.temperature(300.0, 373.15),
-        cae_support.flow_not_settled(1e-5, 1e-4),
-        cae_support.yields(None, 250e6),
+        cae_support.velocity(1.0, 2.0),
+        cae_support.flow_rate(3e-5, 2e-5),
+        cae_support.yields(0.0, 250e6),
+        cae_support.safety_factor(0.0, 250e6, 1.5),
+        # No limit set is nothing judged, whatever the peak.
+        cae_support.displacement(9.0, None),
+        cae_support.temperature(float("nan"), None),
+        # A value not measured is not a value of 0 (C6): nothing is judged of it,
+        # above a limit or below one.
+        cae_support.velocity(None, 2.0),
+        cae_support.turbulent(None),
+        cae_support.frequency(None, 50.0),
+        cae_support.flow_rate(None, 1e-5),
     ],
 )
-def test_within_the_limit_is_no_finding(within):
+def test_within_the_limit_or_with_none_set_is_no_finding(within):
     assert within is None
+
+
+@pytest.mark.parametrize(
+    "found",
+    [
+        cae_support.yields(float("nan"), 250e6),
+        cae_support.stress(float("inf"), 250e6, 1.5)[0],
+        cae_support.displacement(float("nan"), 1.0),
+        cae_support.temperature(float("nan"), 100.0),
+        cae_support.frequency(float("nan"), 50.0),
+        cae_support.velocity(float("-inf"), 2.0),
+        cae_support.flow_rate(float("nan"), 1e-5),
+        cae_support.turbulent(float("nan")),
+    ],
+)
+def test_a_value_that_is_no_number_is_an_error_of_its_own_and_plain_json(found):
+    """P8 (c), decided: NaN passed every '>' check, and 'yields(nan, ...)' answered "peak": NaN, which is not JSON."""
+    assert found["severity"] == "error"
+    assert "which is no number: its answer cannot be judged" in found["message"]
+    assert "peak" not in found and "threshold" not in found
+    _json(found)
+
+
+def test_a_limit_that_is_no_number_fails_the_run_as_one_that_is_not_one_did():
+    with pytest.raises(ValueError):
+        cae_support.temperature(90.0, "hot")
+    with pytest.raises(ValueError, match="no limit"):
+        cae_support.temperature(90.0, float("nan"))
+
+
+def test_where_on_the_part_is_a_point_in_floats():
+    """C7: a point given as integers or a tuple is written as JSON numbers, three of them."""
+    assert cae_support.displacement(2.0, 1.0, at=(1, 2, 3))["at"] == [1.0, 2.0, 3.0]
+
+
+@pytest.mark.parametrize(
+    "settled, iterations, advice, message",
+    [
+        (False, None, None, "The flow did not settle: these numbers are not a steady state."),
+        (
+            False,
+            2000,
+            "Raise 'iterations', or refine the mesh where the flow turns.",
+            "The flow did not settle within 2000 iterations, so these numbers are not a steady state. Raise "
+            "'iterations', or refine the mesh where the flow turns.",
+        ),
+        (
+            False,
+            500,
+            "Raise 'iterations'.",
+            "The flow did not settle within 500 iterations, so these numbers are not a steady state. Raise "
+            "'iterations'.",
+        ),
+    ],
+    ids=["elmer", "openfoam", "code_saturne"],
+)
+def test_a_flow_that_did_not_settle_is_said_as_each_package_says_it(settled, iterations, advice, message):
+    found = cae_support.flow_not_settled(settled, iterations, advice)
+
+    assert found == {"severity": "warning", "message": message, "kind": "flow_not_settled"}
+    assert cae_support.flow_not_settled(True, iterations, advice) is None
+
+
+@pytest.mark.parametrize("settled", [None, 1e-3, "no"])
+def test_whether_a_flow_settled_is_true_or_false(settled):
+    """A residual and a tolerance decided it, and None read as a pass: the package decides, and says which."""
+    with pytest.raises(TypeError):
+        cae_support.flow_not_settled(settled)
+
+
+@pytest.mark.parametrize(
+    "reached, advice, message",
+    [
+        (
+            "covers no surface of the part",
+            "Place the port on the face it means, or draw its interface with a sketch that lies on one.",
+            "The port covers no surface of the part, so the condition on it did nothing. Place the port on the face "
+            "it means, or draw its interface with a sketch that lies on one.",
+        ),
+        (
+            "covers no surface of the part",
+            "Draw its interface with a sketch that lies on a face, or place the port on the face it means.",
+            "The port covers no surface of the part, so the condition on it did nothing. Draw its interface with a "
+            "sketch that lies on a face, or place the port on the face it means.",
+        ),
+        (
+            "covers no surface of the part",
+            "Draw its interface with a sketch that lies on a face -- a circle of the bore's radius for a pipe's end "
+            "-- or place the port on the face.",
+            "The port covers no surface of the part, so the condition on it did nothing. Draw its interface with a "
+            "sketch that lies on a face -- a circle of the bore's radius for a pipe's end -- or place the port on "
+            "the face.",
+        ),
+        (
+            "is not near any material",
+            "Check where the port is placed, or raise 'port_radius'.",
+            "The port is not near any material, so the condition on it did nothing. Check where the port is placed, "
+            "or raise 'port_radius'.",
+        ),
+    ],
+    ids=["elmer-aster-moose", "code_saturne", "openfoam", "calculix"],
+)
+def test_a_condition_that_reached_nothing_is_said_as_each_package_says_it(reached, advice, message):
+    found = cae_support.nothing_covered({"interface_label": "inlet"}, advice, reached)
+
+    assert (found["severity"], found["message"], found["where"]) == ("warning", message, "inlet")
+    assert cae_support.nothing_covered({}, advice, reached)["where"] == "a port"
+
+
+def test_turbulence_and_unmatched_surfaces_are_the_packages_words():
+    assert cae_support.turbulent(4000.0)["message"] == (
+        "The flow is likely turbulent (Reynolds number about 4000, past 2300), and this analysis is laminar."
+    )
+    assert cae_support.turbulent(4000.0, rate_reported=True)["message"].endswith(
+        "laminar: the flow rate it reports is not what a turbulent flow would carry."
+    )
+    assert cae_support.turbulent(2300.0) is None
+    assert cae_support.unmatched_surfaces(2) == {
+        "severity": "info",
+        "message": "2 surface(s) of the mesh match no face of the part and are treated as walls",
+        "kind": "unmatched",
+    }
+    assert cae_support.unmatched_surfaces(0) is None
 
 
 # --- A simulation's state, written one way -----------------------------------------
@@ -221,3 +436,65 @@ def test_a_state_is_yaml_with_its_vectors_on_one_line_or_json():
     assert simulation_state.format_of("after.txt") == "yaml"
     with pytest.raises(ValueError):
         simulation_state.text(state, "csv")
+
+
+# --- The surviving mutants of the review of stage 3 part A (P12) --------------------
+
+
+def test_a_state_s_text_is_as_pc_qual_test_writes_it():
+    """T2, T4, T5: JSON ends its last line, and YAML keeps the order and the letters it was given."""
+    state = {"zeta": {"pos": [1.0]}, "alpha": {"name": "Größe"}}
+
+    assert simulation_state.text(state, "json").endswith("}\n")
+    written = simulation_state.text(state)
+    assert written.index("zeta") < written.index("alpha")
+    assert "Größe" in written
+
+
+def test_one_kept_file_in_a_subdirectory_is_one_file_beside_the_run_s_others(tmp_path):
+    """R3: one file kept as 'out/job.frd' is '<stem>.frd', as one file kept is - not a directory of one."""
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "job.frd").write_text("frd")
+    (tmp_path / records.MANIFEST).write_text(json.dumps({"kept": {"frd": ["out/job.frd"]}}))
+
+    kept, _problems = records.files_of(str(tmp_path), records.read(str(tmp_path)), "frd")
+
+    assert records.exported("b.fea", "frd", kept) == {
+        "stem": "b.fea",
+        "whole": False,
+        "files": [("job.frd", "out/job.frd")],
+    }
+
+
+def test_a_kept_directory_s_files_are_in_sorted_order(tmp_path):
+    """R9: in the order the file system lists them, an export of a case differed between two machines."""
+    names = ["f%02d" % n for n in range(40)]
+    (tmp_path / "case").mkdir()
+    for name in reversed(names):
+        (tmp_path / "case" / name).write_text(name)
+    (tmp_path / records.MANIFEST).write_text(json.dumps({"kept": {"case": ["case"]}}))
+
+    kept, _problems = records.files_of(str(tmp_path), records.read(str(tmp_path)), "case")
+
+    assert kept[0].files == names
+
+
+def test_a_directory_kept_again_replaces_what_was_kept(tmp_path):
+    """W4: a file the first copy had and the second does not stayed in the record."""
+    case = tmp_path / "case"
+    case.mkdir()
+    (case / "old").write_text("x")
+    kept = record.Record(directory=str(tmp_path / "rec"))
+    kept.keep("case", str(case))
+    os.remove(case / "old")
+    (case / "new").write_text("y")
+
+    kept.keep("case", str(case))
+
+    assert os.listdir(tmp_path / "rec" / "case") == ["new"]
+
+
+def test_keeping_what_is_not_there_is_an_error_of_the_implementation(tmp_path):
+    """W7: a missing file skipped silently is a type the export then says 'this run wrote none' of."""
+    with pytest.raises(FileNotFoundError, match="does not exist"):
+        record.Record(directory=str(tmp_path / "rec")).keep("inp", str(tmp_path / "job.inp"))

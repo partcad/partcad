@@ -116,119 +116,375 @@ def failed(exception):
 # is not the solver in one place: what it keeps for an export (see 'record').
 from record import Record  # noqa: E402,F401  (re-exported for implementations)
 
+# A finding's severity, as every solver package spells it and as PartCAD ranks
+# and prints it ('partcad.cae.findings_report', the IDE's badges).
+ERROR = "error"
+WARNING = "warning"
+INFO = "info"
 
-def verdict(kind, quantity, peak, limit, unit, where=None, above=True, message=None):
-    """A finding when 'peak' is past 'limit', or None when it is within it.
+# The Reynolds number past which a laminar analysis's flow is likely turbulent.
+TURBULENT_REYNOLDS = 2300.0
 
-    Every solver reports a limit it judged the same way, which is what lets the
-    legend of a picture print it and the Digital Thread pin it on the model
-    (docs/design/export-and-render.md, 11.1): 'kind' - what was judged, the
-    same word whichever solver judged it ('yield', 'safety_factor', ...) -
-    'quantity', what was measured ('von Mises stress'), its 'peak', the 'limit'
-    and the 'unit' both are in, and 'where' on the part the peak is: a point
-    '[x, y, z]' in the part's own millimetres, or a name, or None. 'above' says
-    which side of the limit fails: a stress above it, a frequency below it.
 
-    'message' is the sentence that says it; a plain one is made of the numbers
-    otherwise.
+def _finite(value):
+    """'value' as a float when it is a finite number, else None."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _threshold(limit, name):
+    """A limit the request set, as a number - None where it is not set; a ValueError where it is no number.
+
+    Read as every solver package reads one: 'float(limit)', so that text that
+    is no number fails the run as it did. One that is not finite fails it too,
+    where it used to judge nothing (a NaN compares false with everything).
     """
-    if peak is None or limit is None:
+    if limit is None:
         return None
-    peak, limit = float(peak), float(limit)
-    if (peak <= limit) if above else (peak >= limit):
-        return None
-    finding = {
-        "kind": kind,
-        "quantity": quantity,
-        "peak": peak,
-        "limit": limit,
-        "unit": unit,
-        "message": message
-        or "%s %s %s the limit of %s"
-        % (_title(quantity), _number(peak, unit), "exceeds" if above else "is under", _number(limit, unit)),
-    }
+    number = float(limit)
+    if not math.isfinite(number):
+        raise ValueError("'%s' is %r, which is no limit" % (name, limit))
+    return number
+
+
+def verdict(severity, message, where=None, limit=None, **fields):
+    """One finding, as every solver package writes one, and with the numbers that decided it.
+
+    'severity', 'message', 'where' (a label: "peak von Mises stress") and
+    'limit' (the request's parameter that decided it: "yield_strength") are the
+    keys a package's finding has always had, in that order. 'fields' adds what
+    a legend prints and the Digital Thread pins (docs/design/export-and-render.md,
+    11.1) - 'kind', 'quantity', 'peak', 'threshold', 'unit' and 'at', a point
+    '[x, y, z]' in the part's millimetres - each only where it is known. Every
+    value is plain JSON: a number that is not finite is never written.
+    """
+    finding = {"severity": severity, "message": message}
     if where is not None:
-        finding["where"] = [float(value) for value in where] if isinstance(where, (list, tuple)) else where
+        finding["where"] = where
+    if limit is not None:
+        finding["limit"] = limit
+    for key, value in fields.items():
+        if value is None:
+            continue
+        if key == "at":
+            value = [float(coordinate) for coordinate in value]
+        elif isinstance(value, float) and not math.isfinite(value):
+            continue
+        finding[key] = value
     return finding
 
 
-def _title(text):
-    return text[:1].upper() + text[1:]
+def cannot_judge(quantity, value, where=None, limit=None, kind=None, at=None):
+    """The finding for a measured value that is no finite number: the solver's answer cannot be judged.
 
-
-def _number(value, unit):
-    return ("%.4g %s" % (value, unit)).strip()
-
-
-def yields(peak_stress, yield_strength, unit="Pa", where=None):
-    """A finding when the peak von Mises stress passes the material's yield strength: the part yields."""
-    found = verdict("yield", "von Mises stress", peak_stress, yield_strength, unit, where)
-    if found is not None:
-        found["message"] = "The part yields: the peak von Mises stress, %s, exceeds the yield strength, %s" % (
-            _number(found["peak"], unit),
-            _number(found["limit"], unit),
-        )
-    return found
-
-
-def safety_factor(peak_stress, allowable, required, where=None):
-    """A finding when the allowable stress over the peak is under the safety factor 'required'.
-
-    The factor itself is the peak reported, and 'required' the limit: what a
-    reader compares is the one number either way.
+    An ERROR of its own (decided in the review of stage 3 part A): every check
+    compares with '>' or '<', and a NaN compares false with everything, so a
+    solver that answered NaN passed every limit - or, written the other way
+    round, failed it with "nan" in the sentence. The value is said in words, and
+    'peak' is null: nothing that is not JSON is written.
     """
-    if peak_stress is None or allowable is None or required is None:
+    return verdict(
+        ERROR,
+        "The solver's %s is %s, which is no number: its answer cannot be judged against any limit." % (quantity, value),
+        where,
+        limit,
+        kind=kind,
+        quantity=quantity,
+        peak=None,
+        at=at,
+    )
+
+
+def _measured(value, quantity, where, limit, kind, at):
+    """'(number, None)' for a finite measurement, '(None, finding)' for one that is not, '(None, None)' for none."""
+    if value is None:
+        return None, None
+    number = _finite(value)
+    if number is None:
+        return None, cannot_judge(quantity, value, where, limit, kind, at)
+    return number, None
+
+
+def yields(peak_stress, yield_strength, at=None):
+    """An ERROR when the peak von Mises stress (in Pa) passes the yield strength: the part yields. None within it."""
+    peak, refused = _measured(
+        peak_stress, "peak von Mises stress", "peak von Mises stress", "yield_strength", "yield", at
+    )
+    if refused is not None or peak is None:
+        return refused
+    strength = _threshold(yield_strength, "yield_strength")
+    if strength is None or not peak > strength:
         return None
-    factor = float("inf") if float(peak_stress) <= 0 else float(allowable) / float(peak_stress)
-    found = verdict("safety_factor", "safety factor", factor, required, "", where, above=False)
-    if found is not None:
-        found["message"] = "The safety factor is %.3g, under the %.3g required" % (found["peak"], found["limit"])
-    return found
+    return verdict(
+        ERROR,
+        "The part yields under this load: peak stress %.3g MPa against a yield strength of %.3g MPa."
+        % (peak / 1e6, strength / 1e6),
+        "peak von Mises stress",
+        "yield_strength",
+        kind="yield",
+        quantity="von Mises stress",
+        peak=peak,
+        threshold=strength,
+        unit="Pa",
+        at=at,
+    )
 
 
-def displacement(peak, limit, unit="m", where=None):
-    """A finding when the largest displacement passes 'limit'."""
-    found = verdict("displacement", "displacement", peak, limit, unit, where)
-    if found is not None:
-        found["message"] = "The part moves %s, past the %s allowed" % (
-            _number(found["peak"], unit),
-            _number(found["limit"], unit),
+def allowable(yield_strength, safety_factor):
+    """The stress a part is held to, in Pa: its yield strength over the safety factor."""
+    return float(yield_strength) / max(float(safety_factor), 1e-9)
+
+
+def safety_factor(peak_stress, yield_strength, required, at=None):
+    """A WARNING when the peak von Mises stress passes the allowable one - the yield strength over 'required'.
+
+    Only where the part does not yield: 'stress' is the two as every package
+    asks them, one or the other.
+    """
+    peak, refused = _measured(
+        peak_stress, "peak von Mises stress", "peak von Mises stress", "safety_factor", "safety_factor", at
+    )
+    if refused is not None or peak is None:
+        return refused
+    strength, factor = _threshold(yield_strength, "yield_strength"), _threshold(required, "safety_factor")
+    if strength is None or factor is None:
+        return None
+    held_to = allowable(strength, factor)
+    if not peak > held_to:
+        return None
+    return verdict(
+        WARNING,
+        "The part does not reach the safety factor of %.2f: peak stress %.3g MPa against an allowable %.3g MPa."
+        % (factor, peak / 1e6, held_to / 1e6),
+        "peak von Mises stress",
+        "safety_factor",
+        kind="safety_factor",
+        quantity="von Mises stress",
+        peak=peak,
+        threshold=held_to,
+        unit="Pa",
+        at=at,
+    )
+
+
+def stress(peak_stress, yield_strength, required, at=None):
+    """What a peak stress means, as every FEA package judges it: the part yields, or misses its safety factor, or neither."""
+    found = yields(peak_stress, yield_strength, at)
+    if found is None:
+        found = safety_factor(peak_stress, yield_strength, required, at)
+    return [found] if found is not None else []
+
+
+def displacement(peak_mm, limit_mm, at=None):
+    """A WARNING when the part moves (in mm) past 'max_displacement'; None within it, or with no limit set."""
+    peak, refused = _measured(peak_mm, "peak displacement", "peak displacement", "max_displacement", "displacement", at)
+    limit = _threshold(limit_mm, "max_displacement")
+    if refused is not None or peak is None or limit is None:
+        return refused if limit is not None else None
+    if not peak > limit:
+        return None
+    return verdict(
+        WARNING,
+        "The part moves %.3g mm under this load, past the %.3g mm it is allowed." % (peak, limit),
+        "peak displacement",
+        "max_displacement",
+        kind="displacement",
+        quantity="displacement",
+        peak=peak,
+        threshold=limit,
+        unit="mm",
+        at=at,
+    )
+
+
+def temperature(hottest_c, limit_c, at=None):
+    """A WARNING when the hottest point (in Celsius) passes 'max_temperature'; None within it, or with no limit set."""
+    peak, refused = _measured(hottest_c, "hottest temperature", "hottest point", "max_temperature", "temperature", at)
+    limit = _threshold(limit_c, "max_temperature")
+    if refused is not None or peak is None or limit is None:
+        return refused if limit is not None else None
+    if not peak > limit:
+        return None
+    return verdict(
+        WARNING,
+        "The part reaches %.4g C, past the %.4g C it may." % (peak, limit),
+        "hottest point",
+        "max_temperature",
+        kind="temperature",
+        quantity="temperature",
+        peak=peak,
+        threshold=limit,
+        unit="C",
+        at=at,
+    )
+
+
+def frequency(lowest_hz, minimum_hz):
+    """A WARNING when the first natural frequency is under 'min_frequency': the part resonates with what drives it there."""
+    lowest, refused = _measured(
+        lowest_hz, "first natural frequency", "first natural frequency", "min_frequency", "frequency", None
+    )
+    minimum = _threshold(minimum_hz, "min_frequency")
+    if refused is not None or lowest is None or minimum is None:
+        return refused if minimum is not None else None
+    if not lowest < minimum:
+        return None
+    return verdict(
+        WARNING,
+        "The part's first natural frequency is %.4g Hz, under the %.4g Hz it has to stay above: it will resonate "
+        "with anything driving it near that." % (lowest, minimum),
+        "first natural frequency",
+        "min_frequency",
+        kind="frequency",
+        quantity="natural frequency",
+        peak=lowest,
+        threshold=minimum,
+        unit="Hz",
+    )
+
+
+def velocity(peak_speed, limit, meant_to_hold=False, at=None):
+    """A WARNING when the flow's peak speed (m/s) passes 'max_velocity'.
+
+    'meant_to_hold' is CalculiX's wording - "past the ... this geometry is meant
+    to hold", of its "peak velocity" - where the others say "it is allowed" of
+    the "peak speed".
+    """
+    where = "peak velocity" if meant_to_hold else "peak speed"
+    peak, refused = _measured(peak_speed, "peak speed", where, "max_velocity", "velocity", at)
+    allowed = _threshold(limit, "max_velocity")
+    if refused is not None or peak is None or allowed is None:
+        return refused if allowed is not None else None
+    if not peak > allowed:
+        return None
+    return verdict(
+        WARNING,
+        "The flow reaches %.3g m/s, past the %.3g m/s %s."
+        % (peak, allowed, "this geometry is meant to hold" if meant_to_hold else "it is allowed"),
+        where,
+        "max_velocity",
+        kind="velocity",
+        quantity="speed",
+        peak=peak,
+        threshold=allowed,
+        unit="m/s",
+        at=at,
+    )
+
+
+def pressure_drop(drop_pa, limit_pa):
+    """A WARNING when the pressure drop across the part (Pa) passes 'max_pressure_drop'."""
+    drop, refused = _measured(drop_pa, "pressure drop", "pressure drop", "max_pressure_drop", "pressure_drop", None)
+    limit = _threshold(limit_pa, "max_pressure_drop")
+    if refused is not None or drop is None or limit is None:
+        return refused if limit is not None else None
+    if not drop > limit:
+        return None
+    return verdict(
+        WARNING,
+        "The pressure drop across the part is %.3g Pa, past the %.3g Pa allowed." % (drop, limit),
+        "pressure drop",
+        "max_pressure_drop",
+        kind="pressure_drop",
+        quantity="pressure drop",
+        peak=drop,
+        threshold=limit,
+        unit="Pa",
+    )
+
+
+def flow_rate(flow, minimum):
+    """A WARNING when the part passes less flow (m^3/s) than 'min_flow_rate'."""
+    passed, refused = _measured(flow, "flow rate", "flow rate", "min_flow_rate", "flow_rate", None)
+    least = _threshold(minimum, "min_flow_rate")
+    if refused is not None or passed is None or least is None:
+        return refused if least is not None else None
+    if not passed < least:
+        return None
+    return verdict(
+        WARNING,
+        "The part passes %.4g m^3/s, short of the %.4g m^3/s it has to." % (passed, least),
+        "flow rate",
+        "min_flow_rate",
+        kind="flow_rate",
+        quantity="flow rate",
+        peak=passed,
+        threshold=least,
+        unit="m^3/s",
+    )
+
+
+def turbulent(reynolds, rate_reported=False):
+    """A WARNING when a laminar analysis's flow is likely turbulent: its Reynolds number past TURBULENT_REYNOLDS.
+
+    None where the number is not known. 'rate_reported' is OpenFOAM's longer
+    sentence, which says what that does to the flow rate it reports.
+    """
+    number, refused = _measured(reynolds, "Reynolds number", None, None, "turbulent", None)
+    if refused is not None or number is None:
+        return refused
+    if not number > TURBULENT_REYNOLDS:
+        return None
+    message = "The flow is likely turbulent (Reynolds number about %.0f, past %.0f), and this analysis is laminar" % (
+        number,
+        TURBULENT_REYNOLDS,
+    )
+    message += ": the flow rate it reports is not what a turbulent flow would carry." if rate_reported else "."
+    return verdict(
+        WARNING, message, kind="turbulent", quantity="Reynolds number", peak=number, threshold=TURBULENT_REYNOLDS
+    )
+
+
+def flow_not_settled(settled, iterations=None, advice=None):
+    """A WARNING when a steady flow did not settle: its numbers are not a steady state. None when it did.
+
+    Whether it settled is the package's to decide, from what its solver says -
+    Elmer's log, OpenFOAM's "converged in" line, Code_Saturne's residuals - and
+    is handed in as True or False; anything else is an error of the caller's,
+    since a run that cannot say is not one that settled. 'iterations' and
+    'advice' make the longer sentence ("within 2000 iterations ... Raise
+    'iterations'.").
+    """
+    if not isinstance(settled, bool):
+        raise TypeError("'settled' is whether the flow settled, True or False: %r" % (settled,))
+    if settled:
+        return None
+    if iterations is None:
+        message = "The flow did not settle: these numbers are not a steady state."
+    else:
+        message = "The flow did not settle within %d iterations, so these numbers are not a steady state." % int(
+            iterations
         )
-    return found
+    if advice:
+        message += " " + advice
+    return verdict(WARNING, message, kind="flow_not_settled")
 
 
-def frequency(lowest, minimum, unit="Hz", where=None):
-    """A finding when the lowest natural frequency is under 'minimum': the part resonates within the band to avoid."""
-    found = verdict("frequency", "natural frequency", lowest, minimum, unit, where, above=False)
-    if found is not None:
-        found["message"] = "The lowest natural frequency, %s, is under the %s required" % (
-            _number(found["peak"], unit),
-            _number(found["limit"], unit),
-        )
-    return found
+def nothing_covered(record, advice, reached="covers no surface of the part"):
+    """A WARNING for a condition whose port reached nothing of the part: it did nothing.
+
+    'record' is the boundary record ('port', 'interface_label'); 'reached' what
+    the port did ("covers no surface of the part", CalculiX's "is not near any
+    material") and 'advice' what to do about it, each package's own.
+    """
+    return verdict(
+        WARNING,
+        "The port %s, so the condition on it did nothing. %s" % (reached, advice),
+        record.get("port") or record.get("interface_label") or "a port",
+        kind="nothing_covered",
+    )
 
 
-def temperature(peak, limit, unit="K", where=None):
-    """A finding when the hottest point passes 'limit'."""
-    found = verdict("temperature", "temperature", peak, limit, unit, where)
-    if found is not None:
-        found["message"] = "The part reaches %s, past the %s allowed" % (
-            _number(found["peak"], unit),
-            _number(found["limit"], unit),
-        )
-    return found
-
-
-def flow_not_settled(residual, tolerance, quantity="residual", where=None):
-    """A finding when a flow's final 'residual' is above 'tolerance': it has not settled, and its numbers are not an answer."""
-    found = verdict("flow_not_settled", quantity, residual, tolerance, "", where)
-    if found is not None:
-        found["message"] = "The flow has not settled: the final %s, %.3g, is above the %.3g it has to fall to" % (
-            quantity,
-            found["peak"],
-            found["limit"],
-        )
-    return found
+def unmatched_surfaces(count):
+    """An INFO when surfaces of the mesh match no face of the part, and are walls for it; None for none."""
+    if not count:
+        return None
+    return verdict(
+        INFO, "%d surface(s) of the mesh match no face of the part and are treated as walls" % count, kind="unmatched"
+    )
 
 
 # --------------------------------------------------------------------------- #

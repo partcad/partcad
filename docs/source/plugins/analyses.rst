@@ -130,21 +130,40 @@ without running anything (see :ref:`what a run keeps <cae-keeps>`):
 
 Keep them before the solver's working directory is deleted: what is not in the
 record is gone. The record is cached whole with the model, so a run read back
-from the cache hands out the same files. A script run by a PartCAD from before
-records is handed no ``record``, and ``Record`` then keeps nothing and writes
-nothing: it goes on working there exactly as it did. One that keeps nothing at
-all has a record of one file, its model.
+from the cache hands out the same files. ``Record`` is part of PartCAD, in the
+wrappers its sandbox runs with, from the release that introduced records on: a
+script that imports it needs that release, and its package says so with its
+``partcad:`` floor - on an older one, ``import record`` (or ``from cae_support
+import Record``) fails. Handed no ``record`` - run outside PartCAD, say -
+``Record`` keeps nothing and writes nothing. A script that keeps nothing, and
+imports neither, works with any release, and its record is one file, its model.
 
-**It judges its limits one way.** ``cae_support`` has the verdicts every solver
-package reports, each returning a finding or ``None``: ``yields`` (the peak von
-Mises stress past the yield strength), ``safety_factor`` (the allowable stress
-over the peak under the factor required), ``displacement``, ``frequency`` (the
-lowest natural frequency under the minimum), ``temperature`` and
-``flow_not_settled`` (a final residual above the tolerance). Each finding has the
-same fields whichever solver judged it -- ``kind``, ``quantity``, ``peak``,
-``limit``, ``unit``, ``message`` and, where it is known, ``where`` the peak is --
-so that a picture's legend and the Digital Thread can read any of them;
-``verdict`` makes one for a limit of the package's own.
+A record holds regular files and directories and nothing else: a link is not
+kept - ``keep`` refuses one, and a directory is copied without the links in it -
+and neither is a named pipe, a socket or a device; each one left out of a
+directory is named on standard error, which PartCAD logs. Two files are not kept
+under one name: keep the second with ``keep(kind, source, name=...)``. What
+PartCAD reads back from a record it reads through no link, so a link would be
+handed out as nothing anyway.
+
+**It judges its limits one way.** ``cae_support`` has the verdicts the solver
+packages report, each the finding a package has always written -- its
+``severity``, its sentence, ``where`` (a label: ``peak von Mises stress``) and
+``limit`` (the parameter that decided it: ``yield_strength``) -- or ``None``:
+``stress`` (the part yields, an ERROR, or misses its safety factor; ``yields``
+and ``safety_factor`` each), ``displacement``, ``temperature``, ``frequency``
+(the first natural frequency under ``min_frequency``), ``velocity``,
+``pressure_drop``, ``flow_rate``, ``turbulent``, ``flow_not_settled`` (handed
+whether the flow settled, which the package decides from what its solver says),
+``nothing_covered`` and ``unmatched_surfaces``. Each threshold finding also
+carries its numbers -- ``kind``, ``quantity``, ``peak``, ``threshold``, ``unit``
+and, where it is known, ``at`` the peak is on the part -- so that a picture's
+legend and the Digital Thread can read any of them. Every comparison is the one
+the packages make: a value exactly at its limit is within it, and a limit that
+is not set judges nothing. A measured value that is no finite number is an
+ERROR of its own -- the solver's answer cannot be judged -- and no finding ever
+holds a number JSON cannot write. ``verdict`` makes a finding for a limit of the
+package's own.
 
 A plugin that needs a solver ``pip`` cannot install names a ``dockerImage``
 carrying it, which is the one case where a check that could not run is excused
