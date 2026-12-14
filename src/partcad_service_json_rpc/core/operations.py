@@ -7470,6 +7470,46 @@ def _hold_to_verb(pc, ctx, fmt, bare, verb, packages, impl_project=None):
     raise JsonRpcError(USAGE_ERROR, _other_verb(bare, fmt, section, verb))
 
 
+def _hold_named_object_to_verb(pc, ctx, params, package, object_name, recursive, fmt, verb, options_package):
+    """Refuse, before anything is built, a file type the one object a request names writes as the other verb.
+
+    Which verb a package's own type is, is the object's to say, by its
+    declaration, its package and the '-e' package ('output.type_section') -
+    none of which needs the object built. So a single named object is held to
+    the verb here, before its sub-assemblies are staged: '-t sheet' of an
+    assembly whose package declares 'render: sheet:' is answered with the
+    command that writes it, not with "build these sub-assemblies first" and the
+    same answer after them. A run over packages decides object by object as it
+    writes them ('Project.render_async').
+
+    A document a render writes of an assembly or a scene (its README, its
+    instruction book) is left to the run, which writes it even where a package
+    names a script of its own under the same name, for the other verb.
+    """
+    if verb is None or fmt is None or object_name is None or recursive:
+        return
+    bare, package_path = pc.output.split_format(package, fmt)
+    if package_path is not None:
+        # The named package says, whatever the object: '_hold_to_verb' has.
+        return
+    owner, name = pc.utils.resolve_resource_path(package, object_name)
+    kind = _kind_of(ctx, owner, name, _object_kind(params))
+    if kind not in ("part", "assembly", "sketch", "scene"):
+        return
+    if verb == pc.output.RENDER and bare in pc.output.NON_WRAPPER_FORMATS and kind in ("assembly", "scene"):
+        return
+    project = ctx.get_project(owner)
+    shape = _getter(ctx, kind)(_qualified(owner, name))
+    if project is None or shape is None:
+        # Nothing to judge: the run says what is missing when it gets to it.
+        return
+    options_project = ctx.get_project(options_package) if options_package else None
+    configs = (shape.config, project.config_obj, options_project.config_obj if options_project else None)
+    section = pc.output.type_section(ctx, bare, configs)
+    if section != verb:
+        raise JsonRpcError(USAGE_ERROR, _other_verb(bare, fmt, section, verb))
+
+
 def _other_verb(bare, fmt, section, verb) -> str:
     """The refusal of a file type of the other verb, which names the command that writes it."""
     return "'%s' is %s %s type, not %s %s one: pc design %s -t %s" % (
@@ -8192,6 +8232,7 @@ def _render_objects(
     if options_package:
         validated_packages.append(options_package)
     _validate_output_format(pc, ctx, fmt, validated_packages, verb)
+    _hold_named_object_to_verb(pc, ctx, params, package, object_name, recursive, fmt, verb, options_package)
     _stage_named_object(session, ctx, pc, params, package, object_name, recursive)
     # What each object was written as, and what was passed over as the other
     # verb's: whether a file type is an export or a render is each object's own

@@ -246,6 +246,25 @@ def test_the_objects_package_says_more_than_the_options_package(
         assert recorded.files == written
 
 
+def test_a_named_assemblys_type_of_the_other_verb_is_refused_before_anything_is_built(tmp_path, monkeypatch):
+    """Its sub-assemblies would be staged first, and the answer is the same after them: it comes before."""
+    package = _package(
+        tmp_path, monkeypatch, SHEET_RENDER + "assemblies:\n  top:\n    type: assy\n  sub:\n    type: assy\n"
+    )
+    (package / "top.assy").write_text("links:\n  - assembly: sub\n")
+    (package / "sub.assy").write_text("links:\n  - part: cube\n")
+    Recorded(monkeypatch)
+    staged = []
+    monkeypatch.setattr(operations, "_stage_subassemblies", lambda *args: staged.append(args))
+
+    with pytest.raises(JsonRpcError) as refused:
+        render(package, verb="export", format="sheet", object="top")
+
+    assert refused.value.code == operations.USAGE_ERROR
+    assert refused.value.message == "'sheet' is a render type, not an export one: pc design render -t sheet"
+    assert staged == []
+
+
 def test_the_object_says_more_than_its_package(tmp_path, monkeypatch):
     package = _two_packages(
         tmp_path, monkeypatch, SHEET_RENDER, "", cube="    " + SHEET_EXPORT.replace("\n  ", "\n      ")
